@@ -80,7 +80,7 @@ it("says in words that a turn nobody stopped was cut off, and retries the room r
   try {
     await api("PATCH", "/api/config", { openaiCompat: { key: "synthetic-fixture-key", url: `http://127.0.0.1:${address.port}/v1`, model: "fixture-model" } });
 
-    const { bot } = await control(["new-bot", "--name", "Stopper"]);
+    const { bot } = await control(["new-bot", "--connect", "teamwork", "--name", "Stopper"]);
     await control(["set-model", "--bot", bot.id, "--instance", "openaiCompat", "--model", "fixture-model"]);
     await api("PATCH", `/api/bots/${bot.id}`, { notifications: true });
     expect((await control(["send", "--bot", bot.id, "--task", bot.activeTaskId, "--text", "Use the tool, then stop."])).success).toBe(true);

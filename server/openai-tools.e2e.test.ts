@@ -154,7 +154,7 @@ it.each(["openaiCompat", "groq", "meta"] as const)("%s runs structured MCP calls
         expect(instance.capabilities).toMatchObject({ agentsMcp: false, composioMcp: false });
       }
       await api("PATCH", `/api/mcp/servers/${mode}`, { enabled: true });
-      const { bot } = await control(["new-bot", "--name", `API tool ${mode}`]);
+      const { bot } = await control(["new-bot", "--connect", "teamwork", "--name", `API tool ${mode}`]);
       await control(["set-model", "--bot", bot.id, "--instance", instanceId, "--model", "fixture-model"]);
       // On Ask, so each structured call stops on the harness's own card.
       await api("PATCH", `/api/bots/${bot.id}`, { mcpServers: [mode], approvalMode: "ask", description: "Verification assistant", soul: "Use structured tools when an operation is requested." });

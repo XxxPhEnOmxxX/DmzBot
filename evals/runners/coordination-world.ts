@@ -6,6 +6,7 @@ import { buildScriptedPlan } from "../providers/mock/scripted-plan.ts";
 import { BaseWorld, type WorldContext } from "./base-world.ts";
 import { waitUntil } from "./api.ts";
 import { installLibrarySkill } from "../../server/skill-library.ts";
+import { withEverything } from "../../server/testing/bot-with-everything.ts";
 import { readHandoffs as readRuntimeHandoffs } from "../../server/testing/handoff-rows.ts";
 
 /** The coordination world: the real server plus the scripted engine, with room
@@ -25,7 +26,8 @@ export class CoordinationWorld extends BaseWorld {
     await this.initBase(this.session.info.url, this.planPath + ".evidence.jsonl", join(this.dataDir, "eval-gates"), this.session.auth);
     for (const bot of scenario.bots) {
       // The owner's session, not their script token: putting a bot in a team is an admin's act.
-      const created = await this.api.post("/api/bots", { name: bot.name, ...(bot.section === undefined ? {} : { section: bot.section }) });
+      // The recorded cases are about a bot that has every tool: what it chooses, not what it was given.
+      const created = await this.api.post("/api/bots", withEverything({ name: bot.name, ...(bot.section === undefined ? {} : { section: bot.section }) }));
       if (created.status >= 300) throw new Error("bot creation failed: " + JSON.stringify(created.body));
       this.bots.set(bot.key, { id: created.body.bot.id, threadId: created.body.bot.threadId });
     }

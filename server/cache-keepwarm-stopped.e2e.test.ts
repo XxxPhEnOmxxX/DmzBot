@@ -25,7 +25,7 @@ it("preserves a stopped cache window's diagnostics in the task projection after 
     return result as T;
   };
   try {
-    const { bot } = await control("new-bot", "--name", "Stopped cache fixture") as { bot: { id: string; activeTaskId: string } };
+    const { bot } = await control("new-bot", "--connect", "automations", "--name", "Stopped cache fixture") as { bot: { id: string; activeTaskId: string } };
     await api("PATCH", `/api/bots/${bot.id}`, { cacheKeepWarm: true });
     const threadId = bot.activeTaskId;
     const planPath = join(dataDir, "room-plan.json");

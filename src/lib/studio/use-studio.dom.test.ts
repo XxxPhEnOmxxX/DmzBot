@@ -5,6 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { STUDIO_ROOT, type StudioView } from "../../../shared/studio";
+import { setLocale } from "@/lib/i18n";
 import { publishLiveFrame, publishMissedFrames } from "@/lib/live-events";
 import { useStudio } from "./use-studio";
 
@@ -58,6 +59,17 @@ describe("reading the structure", () => {
     await asked[0]!.answer(200, view("v1"));
     expect(shown).toMatchObject({ view: view("v1"), status: "ready" });
     await wait(60_000);
+    expect(asked).toHaveLength(1);
+  });
+
+  it("says what the server names by a code in the language in use, and again when that changes", async () => {
+    const people = { ...view("v1"), nodes: [...view("v1").nodes, { id: "people:others", kind: "people", name: "Other people", can: [] }] };
+    setLocale("en");
+    await opened(people);
+    expect(shown.view!.nodes[1]!.name).toBe("Other people");
+    act(() => { setLocale("pt-BR"); });
+    expect(shown.view!.nodes[1]!.name).toBe("Outras pessoas");
+    act(() => { setLocale("en"); });
     expect(asked).toHaveLength(1);
   });
 

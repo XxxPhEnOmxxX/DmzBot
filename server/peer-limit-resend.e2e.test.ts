@@ -8,6 +8,7 @@ import { launchVerificationServer, runControlDmz, verificationServerEnvironment 
 import { waitForExit } from "./testing/cleanup.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const LIMIT = "You've hit your weekly limit · resets Oct 12 at 2:30pm (Asia/Calcutta)";
 const BACKUP_REPLY = "done from fake codex";
@@ -68,7 +69,7 @@ async function withHandoffFixture(helperPlan: Record<string, unknown>, check: (f
     }, { timeout: 30_000 }).toBe(true);
     // Naming a department is the administrator's, which the fixture's script token is not: the owner's session makes these.
     const newBot = async (name: string, section: string) => {
-      const { bot } = await api("POST", "/api/bots", { name, section });
+      const { bot } = await api("POST", "/api/bots", withOnly({ name, section }, "teamwork"));
       return { ...bot, activeTaskId: bot.threadId };
     };
     const chief = await newBot("Limit Chief", "Leadership");

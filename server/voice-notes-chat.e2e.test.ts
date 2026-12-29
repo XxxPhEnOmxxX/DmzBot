@@ -121,7 +121,7 @@ async function withChatVoice(test: (f: {
       messages: async (threadId) => inOrder((await api("GET", `/api/threads/${threadId}/messages?limit=200`)).messages),
       audioFiles: () => existsSync(attachments) ? readdirSync(attachments).filter((name) => name.endsWith(".mp3")) : [],
       newBot: async (name) => {
-        const { bot } = await control(["new-bot", "--name", name]);
+        const { bot } = await control(["new-bot", "--connect", "voice", "--name", name]);
         await control(["set-model", "--bot", bot.id, "--instance", "openaiCompat", "--model", "fixture-model"]);
         return bot;
       },

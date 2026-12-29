@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { launchVerificationServer } from "../scripts/control-dmz.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const CAPABILITY_KEY = randomBytes(16).toString("hex");
 let fixture: Awaited<ReturnType<typeof launchVerificationServer>>;
@@ -29,7 +30,7 @@ afterAll(async () => {
 
 it("keeps an owner-only page on this server, serves its stable link to the owner alone, opens it elsewhere only through a one-time code", async () => {
   const api = fixture.api!;
-  const bot = (await api("POST", "/api/bots", { name: "Private publisher" })).body.bot;
+  const bot = (await api("POST", "/api/bots", withOnly({ name: "Private publisher" }, "pages"))).body.bot;
   const site = join(fixture.info.dataDir, "workspaces", bot.id, "private-site");
   mkdirSync(site, { recursive: true });
   writeFileSync(join(site, "index.html"), "<!doctype html><h1>Traffic</h1>");
@@ -75,7 +76,7 @@ it("keeps an owner-only page on this server, serves its stable link to the owner
 // The owner's own signed-in GET of the stable link (the route table declares its trailing slash, 2026-12-18-07).
 it("serves the stable link to the signed-in owner themself", async () => {
   const api = fixture.api!;
-  const bot = (await api("POST", "/api/bots", { name: "Link publisher" })).body.bot;
+  const bot = (await api("POST", "/api/bots", withOnly({ name: "Link publisher" }, "pages"))).body.bot;
   const site = join(fixture.info.dataDir, "workspaces", bot.id, "link-site");
   mkdirSync(site, { recursive: true });
   writeFileSync(join(site, "index.html"), "<!doctype html><h1>Link</h1>");
@@ -91,7 +92,7 @@ it("serves the stable link to the signed-in owner themself", async () => {
 it("asks for a public link that only the person puts up, and lengthens it only on their answer to the bot's card", async () => {
   const api = fixture.api!;
   expect((await api("PUT", "/api/server/public-links/settings", { enabled: true })).status).toBe(200);
-  const bot = (await api("POST", "/api/bots", { name: "Public publisher" })).body.bot;
+  const bot = (await api("POST", "/api/bots", withOnly({ name: "Public publisher" }, "pages"))).body.bot;
   const threadId = bot.threadId ?? bot.activeTaskId;
   const site = join(fixture.info.dataDir, "workspaces", bot.id, "status-site");
   mkdirSync(site, { recursive: true });
@@ -120,7 +121,7 @@ it("asks for a public link that only the person puts up, and lengthens it only o
 it("renews an updating public link from the person's turn, and never from a routine's", async () => {
   const api = fixture.api!;
   expect((await api("PUT", "/api/server/public-links/settings", { enabled: true })).status).toBe(200);
-  const bot = (await api("POST", "/api/bots", { name: "Renewer" })).body.bot;
+  const bot = (await api("POST", "/api/bots", withOnly({ name: "Renewer" }, "pages"))).body.bot;
   const threadId = bot.threadId ?? bot.activeTaskId;
   const site = join(fixture.info.dataDir, "workspaces", bot.id, "renew-site");
   mkdirSync(site, { recursive: true });
@@ -152,7 +153,7 @@ it("renews an updating public link from the person's turn, and never from a rout
 
 it("refuses a public link to a routine's turn, where nobody could confirm it, and publishes nothing", async () => {
   const api = fixture.api!;
-  const bot = (await api("POST", "/api/bots", { name: "Nightly publisher" })).body.bot;
+  const bot = (await api("POST", "/api/bots", withOnly({ name: "Nightly publisher" }, "pages"))).body.bot;
   const site = join(fixture.info.dataDir, "workspaces", bot.id, "night-site");
   mkdirSync(site, { recursive: true });
   writeFileSync(join(site, "index.html"), "<!doctype html><h1>Night</h1>");
