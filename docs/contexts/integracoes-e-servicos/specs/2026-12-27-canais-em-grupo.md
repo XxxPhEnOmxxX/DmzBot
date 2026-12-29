@@ -279,7 +279,9 @@ Todo texto do grupo é **conteúdo de fora**, com autor. A autoridade é decidid
 
 **Quem perdeu o acesso no meio** para na ação seguinte: as permissões são relidas a cada chamada.
 
-**Comandos, arquivos e navegador** do motor: recusados para quem não é vinculado e nos turnos sem ninguém. Para a pessoa vinculada, cada um pede o sim dela, porque não se sabe pelo nome o que um comando fará.
+**Comandos, arquivos, busca e navegador** do motor: recusados em todo turno de grupo, também no da pessoa vinculada. A ela o bot oferece continuar na conversa direta; o pedido não é levado para lá sozinho. O que o bot faz no grupo por ela passa pelas conexões marcadas, com o sim.
+
+> **Emenda de 2026-12-28, decidida pelo Chefe por delegação do usuário.** O texto aprovado deixava a pessoa vinculada usar comandos, arquivos e navegador no grupo, com um sim para cada um. Motivos: o resultado de um comando é lido por todos do grupo; a leitura de arquivo pelo motor nem sempre pede o sim; e vale o princípio “restringir sim, ampliar não”. **Citação da delegação, como o Chefe a transmitiu:** “prosseguir com as decisões mais coerentes com a spec, com a condução do desenvolvimento e com a eficiência” (2026-12-28). A liberação para a pessoa vinculada pode voltar por mudança própria.
 
 ### 6. O que o bot nunca diz num grupo
 

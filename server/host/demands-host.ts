@@ -198,6 +198,8 @@ export function createDemandsHost({ on, conversationLost, lines, store, actors, 
     reminds: (run: string): boolean => life?.reminds(run) ?? true,
     /** The demands of the turns running in this conversation. */
     ofTurn: (threadId: string): string[] => life?.demandsOfTurn(threadId) ?? [],
+    /** The same as it ends, when none of it runs any more. */
+    ofEndedTurn: (threadId: string): string[] => life?.demandsAt(threadId, Date.now()).map(({ id }) => id) ?? [],
   };
 }
 

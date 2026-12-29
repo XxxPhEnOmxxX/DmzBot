@@ -15,7 +15,7 @@ export const GROUP_SETUP_TOOL = {
 
 /** Answered, not listed: what a call without operations hands over. */
 export const GROUP_OPERATIONS_SCHEMA = { type: "array", minItems: 1, maxItems: 40, items: { type: "object", additionalProperties: false, properties: {
-  op: { type: "string", enum: ["create_group", "change_group", "archive_group", "add_person", "remove_person", "move_bot", "set_coordinator", "get_group_context", "set_group_context", "undo_group_context", "get_group_defaults", "set_group_defaults", "create_bot", "arrange"] },
+  op: { type: "string", enum: ["create_group", "change_group", "archive_group", "activate_unit", "add_person", "remove_person", "move_bot", "set_coordinator", "get_group_context", "set_group_context", "undo_group_context", "get_group_defaults", "set_group_defaults", "create_bot", "arrange"] },
   group: { type: "string", description: "Group id or name; none takes a bot out." }, name: { type: "string" },
   parent: { type: "string", description: "Group to sit inside, or top." }, label: { type: "string" }, level: { type: "string", enum: ["view", "chat"] },
   person: { type: "string", description: "Email or id." }, role: { type: "string", enum: ["member", "responsible"] },
@@ -31,7 +31,7 @@ export const GROUP_OPERATIONS_SCHEMA = { type: "array", minItems: 1, maxItems: 4
   title: { type: "string", description: "create_bot: its role." }, instructions: { type: "string", description: "create_bot: becomes its soul." },
   modelSelection: { type: "object", description: "create_bot: omit for the group's or the workspace default." },
 }, required: ["op"] } };
-const HOW = "Send reason and operations, applied together. Giving access or archiving waits for the person's yes. A group's context is read by every bot in it and below: get_group_context first, then set_group_context; undo_group_context goes back to the text the last change replaced. Each goes alone in its call; the person confirms the whole text. Defaults work the same way: get_group_defaults, then set_group_defaults. create_bot (leads only; name, title, instructions, group) makes one bot in a group with its defaults, alone in its call, four a turn at most. arrange sets the order everyone sees on the map, moves nothing between groups, and goes alone in its call.";
+const HOW = "Send reason and operations, applied together. Giving access, archiving or activating waits for the person's yes. A new group is assembling: its bots take no work until activate_unit, so once it is ready propose that. A group's context is read by every bot in it and below: get_group_context first, then set_group_context; undo_group_context goes back to the text the last change replaced. Each goes alone in its call; the person confirms the whole text. Defaults work the same way: get_group_defaults, then set_group_defaults. create_bot (leads only; name, title, instructions, group) makes one bot in a group with its defaults, alone in its call, four a turn at most. arrange sets the order everyone sees on the map, moves nothing between groups, and goes alone in its call.";
 
 const { properties } = GROUP_OPERATIONS_SCHEMA.items;
 /** The same, where the server keeps whom a group's blocked work goes to (features.singleLine): its groups then carry `work`. */

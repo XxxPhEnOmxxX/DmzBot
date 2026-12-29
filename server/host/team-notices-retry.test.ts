@@ -425,6 +425,25 @@ describe("a run stopped to free memory", () => {
     expect(f.told).toHaveLength(1);
   });
 
+  it.each([true, false])("never starts again by itself a run with no Chief to retry it that already sent a mail, and tells the person (self-hosted: %s)", (selfHosted) => {
+    const f = roomFixture({ selfHosted: () => selfHosted });
+    f.store.appendMessage("chief-main", { role: "user", kind: "text", text: "Tell Carla that her order ships today." });
+    f.store.appendMessage("chief-main", { role: "bot", kind: "activity", tool: { name: "mcp__email__EMAIL_SEND_MESSAGE", ok: true } });
+    f.notices.reportIncident({ kind: "failed", bot: f.chief as never, threadId: "chief-main", detail: STOPPED });
+    expect(f.waiting).toEqual([]);
+    expect(f.told).toHaveLength(1);
+  });
+
+  it("starts it again when the mail went out for an earlier request", () => {
+    const f = roomFixture();
+    f.store.appendMessage("chief-main", { role: "user", kind: "text", text: "Tell Carla that her order ships today." });
+    f.store.appendMessage("chief-main", { role: "bot", kind: "activity", tool: { name: "mcp__email__EMAIL_SEND_MESSAGE", ok: true } });
+    f.store.appendMessage("chief-main", { role: "user", kind: "text", text: "Now book the train." });
+    f.notices.reportIncident({ kind: "failed", bot: f.chief as never, threadId: "chief-main", detail: STOPPED });
+    f.settle();
+    expect(f.continued).toHaveLength(1);
+  });
+
   it("nor where the server is not the one that is short of room", () => {
     const f = roomFixture({ sentOnward: () => ["coordinate_bots: Bea"] });
     f.store.appendMessage("chief-main", { role: "user", kind: "text", text: "Pass the September invoices on." });
