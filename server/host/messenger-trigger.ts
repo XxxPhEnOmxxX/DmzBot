@@ -30,7 +30,7 @@ type Run = Pick<RoutineRun, "id" | "botId" | "webhookId" | "batchRef" | "threadI
 
 export interface TriggerWorkDeps {
   events: TriggerEvents;
-  triggers: Pick<MessengerTriggers, "byId" | "standingOf">;
+  triggers: Pick<MessengerTriggers, "byId" | "firesAt">;
   channelName(channel: string): string | null;
   /** Why who answers for it may not run it now (messenger-trigger-authority.ts). */
   check(trigger: string): AutomationPause | undefined;
@@ -48,7 +48,7 @@ export function createTriggerWork({ events, triggers, channelName, check, runs, 
   /** Runs the server let go of, whose end is no failure. */
   const letGo = new Set<string>();
 
-  const holding = (id: string): MessengerTrigger | null => (check(id) === undefined && triggers.standingOf(id)?.is === "on" ? triggers.byId(id) : null);
+  const holding = ({ trigger, place }: TriggerBatch): MessengerTrigger | null => (check(trigger) === undefined && triggers.firesAt(trigger, place) ? triggers.byId(trigger) : null);
   /** The batch of a run that is of a trigger. */
   const batchOf = ({ batchRef }: Pick<Run, "batchRef">): TriggerBatch | null => (batchRef === undefined ? null : events.batch(batchRef));
   const keyOf = ({ id, bot, name }: MessengerTrigger, place: string): NamedKey => ({ bot, origin: "group", source: `${SOURCE}${id}`, ref: refOf("trigger-line", place), label: name });
@@ -59,15 +59,15 @@ export function createTriggerWork({ events, triggers, channelName, check, runs, 
 
   /** What this run is for, while it may still be done. */
   function due(run: Run): { batch: TriggerBatch; trigger: MessengerTrigger } | null {
-    const batch = batchOf(run), trigger = batch && holding(batch.trigger);
+    const batch = batchOf(run), trigger = batch && holding(batch);
     if (batch && trigger && trigger.bot === run.botId) return { batch, trigger };
     if (batch) events.cancel({ batch: batch.id });
     letGo.add(run.id);
     return null;
   }
 
-  function launch({ id, trigger }: TriggerBatch): void {
-    const found = holding(trigger);
+  function launch(batch: TriggerBatch): void {
+    const { id, trigger } = batch, found = holding(batch);
     if (!found) return leave(events.cancel({ batch: id }));
     const run = runs.enqueueWebhook({ webhookId: trigger, webhookName: found.name, botId: found.bot, runOn: "computer", receivedAt: Date.now(), createdBy: personKeyOf(found.responsible), deliveryId: id, batchRef: id }).id;
     events.queued(id, run);

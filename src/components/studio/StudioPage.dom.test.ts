@@ -18,6 +18,7 @@ vi.mock("@/lib/studio/use-map-activity", () => ({ useMapActivity: (shown: boolea
 let state: AppState, dispatch: Mock<(action: Action) => void>;
 vi.mock("@/state/store", async (original) => ({ ...await original<typeof import("@/state/store")>(), useStore: () => ({ state, dispatch }) }));
 const { StudioPage } = await import("./StudioPage");
+const { askStudioNode } = await import("@/lib/studio/asked");
 
 const node = (id: string, name: string, more: Partial<StudioNode> = {}): StudioNode => ({ id, kind: id.split(":")[0]!, name, can: [], ...more });
 const view: StudioView = {
@@ -497,6 +498,23 @@ describe("a group being put together", () => {
     item("unit:pay")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));
     await settle();
     expect(button("Activate group")).toBeUndefined();
+  });
+});
+
+describe("a place asked for from another screen", () => {
+  const selected = () => [...container.querySelectorAll<HTMLElement>("[role=treeitem][aria-selected=true]")].map(({ dataset }) => dataset.key!.split("/").at(-1));
+
+  it("is selected once it is in the reading, whether the map was already there or not, and only once", async () => {
+    askStudioNode("bot:far");
+    await open();
+    expect(selected()).toEqual(["bot:far"]);
+    flushSync(() => askStudioNode("bot:rel"));
+    await settle();
+    expect(selected()).toEqual(["bot:rel"]);
+    flushSync(() => root.unmount());
+    root = createRoot(container);
+    await open();
+    expect(selected(), "what was asked is not asked again").not.toEqual(["bot:far"]);
   });
 });
 

@@ -8,6 +8,9 @@ import { copyText } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
 import { useFollowUp } from "@/lib/automation-activity";
 import { isRoutineProblemRun } from "@/lib/routines";
+import { mayFlip } from "@/lib/channel-triggers";
+import { askStudioNode } from "@/lib/studio/asked";
+import { nodeId } from "../../../shared/studio";
 import { loadWebhookCredentials, webhookCredentialStore } from "@/lib/webhook-credentials";
 import { AppEventsSection } from "./AppEventsSection";
 import { type AutomationActions, useAllAutomationActions } from "./app-actions";
@@ -42,6 +45,7 @@ export function AutomationPanel({ automation, sentence, onClose, onEdit, onDelet
   const ownActions = useAllAutomationActions();
   const actions = listActions ?? ownActions;
   const status = automationStatus(automation);
+  const trigger = automation.channelTrigger;
   const webhook = automation.kind === "webhook" ? state.webhooks.find((candidate) => candidate.id === automation.id) : undefined;
   const credential = webhook ? loadWebhookCredentials(webhookCredentialStore())[webhook.id] : undefined;
   const receiving = state.webhookIngress?.available !== false;
@@ -84,9 +88,14 @@ export function AutomationPanel({ automation, sentence, onClose, onEdit, onDelet
         {automation.contentHidden && (
           <div data-automation-summary="" className="space-y-2 text-[13px]">
             <p className="text-ink">{instructionsAre(automation)}</p>
-            <TakeButton automation={automation} label={t(automation.pausedReason && AUTHORITY_PAUSES.has(automation.pausedReason) ? "automations.take.reactivate" : "automations.take.button")} onTaken={() => {}} />
+            {automation.kind !== "channel" && <TakeButton automation={{ ...automation, kind: automation.kind }} label={t(automation.pausedReason && AUTHORITY_PAUSES.has(automation.pausedReason) ? "automations.take.reactivate" : "automations.take.button")} onTaken={() => {}} />}
           </div>
         )}
+        {trigger && <div className="flex flex-wrap items-center gap-2 text-[13px]">
+          {automation.authorName && <p className="text-ink-secondary">{t("automations.channel.responsible", { name: automation.authorName })}</p>}
+          <button type="button" onClick={() => { askStudioNode(nodeId("channel", trigger.channelId)); dispatch({ type: "showStudio" }); }} className="ui-button ui-button-sm">{t("automations.channel.openStudio")}</button>
+          {trigger.view.state === "paused" && trigger.view.can.change && <button type="button" disabled={Boolean(actions.busy)} onClick={() => void actions.take(automation)} className="ui-button ui-button-sm">{t("automations.take.button")}</button>}
+        </div>}
         <FollowUp key={automation.id} automation={automation} followUp={follow.followUp} reload={follow.reload} />
         {automation.useLentComputer && <p className="flex items-center gap-1.5 text-[12px] text-ink-secondary" data-automation-lent=""><Laptop size={12} aria-hidden="true" />{t("routines.lentComputer.card")}</p>}
 
@@ -183,10 +192,10 @@ export function AutomationPanel({ automation, sentence, onClose, onEdit, onDelet
       </div>
 
       <div className="grid grid-cols-2 gap-2 border-t border-hairline/40 px-5 py-3.5">
-        {runNowOffered(automation) && <button type="button" disabled={Boolean(actions.busy)} onClick={() => void actions.runNow(automation)} className={cn(BUTTON, "bg-accent text-accent-ink hover:brightness-110")}><Play size={14} />{actions.busy === `run:${automation.id}` ? t("automations.starting") : t("automations.runNow")}</button>}
-        {status.state !== "done" && !(automation.contentHidden && automation.pausedReason) && <button type="button" disabled={Boolean(actions.busy)} onClick={() => void actions.toggle(automation)} className={cn(BUTTON, "border border-hairline/50 bg-control text-ink hover:bg-raised-hover")}>{automation.enabled ? <Pause size={14} /> : <Play size={14} />}{automation.enabled ? t("automations.pause") : t(waitsForAuthor(automation) ? "automations.turnOn" : "automations.resume")}</button>}
-        {!automation.contentHidden && <button type="button" onClick={onEdit} className={cn(BUTTON, "text-ink hover:bg-raised")}><Pencil size={14} />{t("automations.edit")}</button>}
-        <button type="button" disabled={Boolean(actions.busy)} onClick={() => void actions.remove(automation, t("automations.deleteConfirm", { sentence })).then((gone) => { if (gone) onDeleted(); })} className={cn(BUTTON, "text-danger hover:bg-danger/10")}><Trash2 size={14} />{t("automations.delete")}</button>
+        {!trigger && runNowOffered(automation) && <button type="button" disabled={Boolean(actions.busy)} onClick={() => void actions.runNow(automation)} className={cn(BUTTON, "bg-accent text-accent-ink hover:brightness-110")}><Play size={14} />{actions.busy === `run:${automation.id}` ? t("automations.starting") : t("automations.runNow")}</button>}
+        {status.state !== "done" && mayFlip(automation) && !(automation.contentHidden && automation.pausedReason) && <button type="button" disabled={Boolean(actions.busy)} onClick={() => void actions.toggle(automation)} className={cn(BUTTON, "border border-hairline/50 bg-control text-ink hover:bg-raised-hover")}>{automation.enabled ? <Pause size={14} /> : <Play size={14} />}{automation.enabled ? t("automations.pause") : t(waitsForAuthor(automation) ? "automations.turnOn" : "automations.resume")}</button>}
+        {!trigger && !automation.contentHidden && <button type="button" onClick={onEdit} className={cn(BUTTON, "text-ink hover:bg-raised")}><Pencil size={14} />{t("automations.edit")}</button>}
+        {(!trigger || trigger.view.can.stop) && <button type="button" disabled={Boolean(actions.busy)} onClick={() => void actions.remove(automation, t("automations.deleteConfirm", { sentence })).then((gone) => { if (gone) onDeleted(); })} className={cn(BUTTON, "text-danger hover:bg-danger/10")}><Trash2 size={14} />{t("automations.delete")}</button>}
       </div>
     </aside>
   );
