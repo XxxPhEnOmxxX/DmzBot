@@ -31,7 +31,7 @@ export interface ContractRig {
   /** A file waits at the service. Says the reference a message would bring it by. Left out by a connection that does not
    * bring files yet: what the battery asks of them is then skipped, and said to be. */
   offer?(kind: MediaKind, bytes: number): string;
-  /** How many bytes of that file the service has handed over. */
+  /** How many bytes of that file were taken from the service; none until that is known. */
   handedOver?(ref: string): number;
   /** The texts that reached the service, in order. */
   arrived(): string[];
@@ -312,6 +312,7 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
       const large = offer("document", 5_000_000);
       await expect(connection.media(large, mediaSink(200_000, take))).rejects.toBeInstanceOf(MediaTooLargeError);
       expect(Buffer.concat(got).length).toBeLessThanOrEqual(200_000);
+      await waitFor(() => expect(rig.handedOver!(large)).toBeGreaterThan(0));
       expect(rig.handedOver!(large)).toBeLessThan(2_500_000);
     });
 
