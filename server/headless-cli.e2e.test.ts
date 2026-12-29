@@ -89,6 +89,7 @@ bots:
     description: Hands the site to every visitor, then writes the launch report.
     cwd: ${join(dir, "work", "room")}
     browser: false
+    connections: [teamwork]
     tools: { deny: [] }
     soul: Hand the site to every visitor, then write report.md and link it.
     skills:

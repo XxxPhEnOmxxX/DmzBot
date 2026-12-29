@@ -101,7 +101,7 @@ describe("groups on the server", () => {
   }, 120_000);
 
   it("puts a bot in a group on the person's yes, which gives it to the group's people, and takes it out at once", async () => {
-    const bot = ((await server.answer("POST", "/api/bots", owner, {}, withOnly({ name: "Balcão" }, "teamwork"))).body.bot as { id: string }).id;
+    const bot = ((await server.answer("POST", "/api/bots", owner, {}, { name: "Balcão" })).body.bot as { id: string }).id;
     const seen = async () => ((await server.answer("GET", "/api/bots", caio)).body.bots as { id: string }[]).some((one) => one.id === bot);
     const dmzBot = await dmzBotOf(owner);
     const turn = await say(owner, dmzBot, "give the south the counter bot");
@@ -159,7 +159,7 @@ describe("groups on the server", () => {
   }, 120_000);
 
   it("refuses a routine's run without a card, records it and tells its author", async () => {
-    const bot = ((await server.answer("POST", "/api/bots", owner, {}, withOnly({ name: "Nova", visibility: "everyone" }, "teamwork"))).body.bot as { id: string }).id;
+    const bot = ((await server.answer("POST", "/api/bots", owner, {}, withOnly({ name: "Nova", visibility: "everyone" }, "setup"))).body.bot as { id: string }).id;
     const made = await server.answer("POST", "/api/routines", owner, {}, { name: "GROUPS", prompt: "GROUPS now", botId: bot, enabled: true, schedule: LATER() });
     expect(made.status, JSON.stringify(made.body)).toBe(201);
     rmSync(dump, { force: true });
@@ -175,7 +175,7 @@ describe("groups on the server", () => {
   }, 120_000);
 
   it("tells a bot whose list is empty that bots shared with different people are left out", async () => {
-    const bot = ((await server.answer("POST", "/api/bots", owner, {}, withOnly({ name: "Só dela" }, "teamwork"))).body.bot as { id: string }).id;
+    const bot = ((await server.answer("POST", "/api/bots", owner, {}, { name: "Só dela" })).body.bot as { id: string }).id;
     expect((await server.answer("PUT", `/api/bots/${bot}/access`, owner, {}, { everyone: "none", people: { [personKeyOf((await me(gina)).id)]: "chat", [personKeyOf((await me(caio)).id)]: "chat" } })).status).toBe(200);
     const turn = await say(owner, bot, "who is there");
     const listed = await call(turn, "GET", "agents");
@@ -185,7 +185,7 @@ describe("groups on the server", () => {
 
   it("lets a bot reach another group's bot as the installation and the coordinators say", async () => {
     const made = async (name: string, group: string) => {
-      const bot = ((await server.answer("POST", "/api/bots", owner, {}, withOnly({ name }, "teamwork"))).body.bot as { id: string }).id;
+      const bot = ((await server.answer("POST", "/api/bots", owner, {}, { name })).body.bot as { id: string }).id;
       expect((await server.answer("PUT", `/api/bots/${bot}/access`, owner, {}, { everyone: "chat", people: {} })).status).toBe(200);
       expect((await server.answer("PUT", `/api/bots/${bot}/unit`, owner, {}, { unitId: group })).status).toBe(200);
       return bot;
@@ -250,7 +250,7 @@ describe("groups on the server", () => {
     const manned = await heard("PUT", `/api/org/units/${north}/people/${(await me(gina)).id}`, { role: "responsible" });
     expect(manned.version).toBeGreaterThan(renamed.version);
 
-    const bot = ((await server.answer("POST", "/api/bots", owner, {}, withOnly({ name: "Vitrine" }, "teamwork"))).body.bot as { id: string }).id;
+    const bot = ((await server.answer("POST", "/api/bots", owner, {}, { name: "Vitrine" })).body.bot as { id: string }).id;
     const moved = await heard("PUT", `/api/bots/${bot}/unit`, { unitId: north });
     expect(moved.version).toBeGreaterThan(manned.version);
     // Opening it to the subgroups moves nothing in the structure, and the screens that show the switch still follow.
@@ -259,7 +259,7 @@ describe("groups on the server", () => {
     // A group's defaults move no version either, and a bot made straight into the group changes what it holds.
     expect(await heard("PUT", `/api/org/units/${north}/defaults`, { soul: "Atenda pelo nome." }, false)).toMatchObject({ unitId: north });
     const creating = await open();
-    expect((await server.answer("POST", "/api/bots", owner, {}, withOnly({ name: "Caixa novo", unitId: north }, "teamwork"))).status).toBe(201);
+    expect((await server.answer("POST", "/api/bots", owner, {}, { name: "Caixa novo", unitId: north })).status).toBe(201);
     expect((await creating.screen.waitFor((one) => one.event === "org")).data).toHaveProperty("version");
     expect(creating.script.events.filter((one) => one.event === "org")).toEqual([]);
     creating.screen.close();
@@ -301,7 +301,7 @@ describe("groups on the server", () => {
     // The people of the bot's own group reach its prompt by the name they chose; one who chose none is left out.
     expect(inside.prompt).toContain("People in your group (East): Maya Chen (Lead).");
 
-    const loose = ((await server.answer("POST", "/api/bots", owner, {}, withOnly({ name: "Loose", visibility: "everyone" }, "teamwork"))).body.bot as { id: string }).id;
+    const loose = ((await server.answer("POST", "/api/bots", owner, {}, { name: "Loose", visibility: "everyone" })).body.bot as { id: string }).id;
     const outside = await listOf(loose);
     expect(outside.prompt).not.toContain("other group");
     expect(outside.prompt).not.toContain("People in your group");
@@ -325,7 +325,7 @@ describe("groups on the server", () => {
     const { token } = seedIdentity({ dataDir: dirname(server.dumpPath), people: [{ profile: "owner", email: "owner@example.test" }] })[0]!;
     const unit = ((await server.answer("POST", "/api/org/units", owner, {}, { name: "Oficina" })).body.unit as { id: string }).id;
     expect((await server.answer("PUT", `/api/org/units/${unit}/people/${(await me(gina)).id}`, owner, {}, { role: "member" })).status).toBe(200);
-    const bot = ((await server.answer("POST", "/api/bots", owner, {}, withOnly({ name: "Bancada" }, "teamwork"))).body.bot as { id: string }).id;
+    const bot = ((await server.answer("POST", "/api/bots", owner, {}, { name: "Bancada" })).body.bot as { id: string }).id;
     expect((await server.answer("PUT", `/api/bots/${bot}/unit`, owner, {}, { unitId: unit })).status).toBe(200);
     const found = async (cookie: string, headers: Record<string, string> = {}) => ((await server.answer("GET", "/api/bots?messages=0", cookie, headers)).body.bots as { id: string; unitId?: string; unitSubgroups?: true }[]).find((one) => one.id === bot);
     expect(await found(gina)).toMatchObject({ unitId: unit });
@@ -368,7 +368,7 @@ describe("groups on the server", () => {
     expect((await put(caio, "member")).status).toBe(200);
     const open = (cookie: string) => server.answer("POST", "/api/groups/default", cookie, {}, { kind: "unit", unitId: west });
     expect((await open(rita)).status).toBe(400);
-    const bot = ((await server.answer("POST", "/api/bots", owner, {}, withOnly({ name: "Oeste um" }, "teamwork"))).body.bot as { id: string }).id;
+    const bot = ((await server.answer("POST", "/api/bots", owner, {}, { name: "Oeste um" })).body.bot as { id: string }).id;
     expect((await server.answer("PUT", `/api/bots/${bot}/unit`, owner, {}, { unitId: west })).status).toBe(200);
     // Managing the structure is not being in the group.
     expect((await open(owner)).status).toBe(404);
@@ -402,7 +402,7 @@ describe("groups on the server", () => {
   it("sets a group's coordinator through the group tool on the person's yes, and tells the open screens", async () => {
     const east = ((await server.answer("POST", "/api/org/units", owner, {}, { name: "Coordena" })).body.unit as { id: string }).id;
     expect((await server.answer("PUT", `/api/org/units/${east}/people/${(await me(gina)).id}`, owner, {}, { role: "responsible" })).status).toBe(200);
-    const bot = ((await server.answer("POST", "/api/bots", owner, {}, withOnly({ name: "Chefe do turno" }, "teamwork"))).body.bot as { id: string }).id;
+    const bot = ((await server.answer("POST", "/api/bots", owner, {}, { name: "Chefe do turno" })).body.bot as { id: string }).id;
     expect((await server.answer("PUT", `/api/bots/${bot}/unit`, owner, {}, { unitId: east })).status).toBe(200);
     const coordinator = async () => ((await server.answer("GET", "/api/org", owner)).body.units as { id: string; coordinatorId?: string }[]).find((one) => one.id === east)?.coordinatorId ?? null;
     expect((await server.answer("PUT", "/api/org/reach", owner, {}, { reach: "coordinators" })).status).toBe(200);

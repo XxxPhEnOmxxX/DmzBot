@@ -189,7 +189,7 @@ it("tells the model nothing about the person or their work, works in no folder o
   const api = appApi();
   const project = join(dataDir, "the-persons-project");
   mkdirSync(project, { recursive: true });
-  const bot = (await runControlDmz(["new-bot", "--connect", "teamwork", "--name", "Fenced"], { env: fixture.auth!.env }) as any).bot;
+  const bot = (await runControlDmz(["new-bot", "--connect", "teamwork,data", "--name", "Fenced"], { env: fixture.auth!.env }) as any).bot;
   await api("PATCH", `/api/bots/${bot.id}`, { approvalMode: "full", applyToAllThreads: true, cwd: project, soul: "Answer in one line, standing-instruction-marker." });
   await api("PATCH", "/api/config", { profile: { name: "Ada", aboutMe: "about-the-person-marker" } });
   const read = () => JSON.parse(readFileSync(join(dataDir, "fake-claude-dump.json"), "utf8"));

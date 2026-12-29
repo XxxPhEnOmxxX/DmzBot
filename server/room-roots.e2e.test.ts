@@ -83,7 +83,7 @@ async function scenario(test: (f: any) => Promise<void>, options: { fake?: Recor
     const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
     // A section is the administrator's to set, which the fixture's script token is not: the owner's session makes the bot.
     const bot = async (name: string, section: string) => {
-      const made = await api("POST", "/api/bots", withOnly({ name, section }, "teamwork"));
+      const made = await api("POST", "/api/bots", withOnly({ name, section }, "teamwork", "credentials"));
       expect(made.status, JSON.stringify(made.body)).toBeLessThan(300);
       return { ...made.body.bot, activeTaskId: made.body.bot.threadId };
     };

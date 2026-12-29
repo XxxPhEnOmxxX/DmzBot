@@ -13,7 +13,7 @@ import { withOnly } from "./testing/bot-with-everything.ts";
 async function verbs(session: Pick<Awaited<ReturnType<typeof launchVerificationServer>>, "auth" | "api">, args: string[]): Promise<any> {
   const flag = (name: string) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
   if (args[0] !== "new-bot" || !flag("--section")) return runControlDmz(args, { env: session.auth!.env });
-  const made = await session.api!("POST", "/api/bots", withOnly({ name: flag("--name"), section: flag("--section") }, "teamwork"));
+  const made = await session.api!("POST", "/api/bots", withOnly({ name: flag("--name"), section: flag("--section") }, "teamwork", "computer"));
   if (made.status >= 300) throw new Error(`new bot: ${made.status} ${JSON.stringify(made.body)}`);
   return { bot: { ...made.body.bot, activeTaskId: made.body.bot.threadId } };
 }

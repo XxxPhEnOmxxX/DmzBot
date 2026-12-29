@@ -218,7 +218,7 @@ const settle = (ms = 500) => new Promise((resolve) => setTimeout(resolve, ms));
 const restrictTo = async (bot: Bot, people: Record<string, string>) =>
   expect((await server.answer("PUT", `/api/bots/${bot.id}/access`, owner, {}, { everyone: "none", people })).status).toBe(200);
 const sharedBot = async (name: string, section?: string, by = owner) => {
-  const made = await server.answer("POST", "/api/bots", by, {}, withOnly({ name, ...(section ? { section } : {}), visibility: "everyone", modelSelection: { instanceId: "claude", model: "claude-sonnet-5-5" } }, "teamwork"));
+  const made = await server.answer("POST", "/api/bots", by, {}, withOnly({ name, ...(section ? { section } : {}), visibility: "everyone", modelSelection: { instanceId: "claude", model: "claude-sonnet-5-5" } }, "teamwork", "setup"));
   expect(made.status, JSON.stringify(made.body)).toBe(201);
   return made.body.bot as Bot;
 };

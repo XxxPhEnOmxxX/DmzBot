@@ -72,7 +72,7 @@ const groupState = async (groupId: string) =>
   (await state(40)).groups.find((candidate: { id: string }) => candidate.id === groupId);
 
 const createBot = async (name: string, instanceId: string, model = "claude-sonnet-5") => {
-  const created = (await api("POST", "/api/bots", withOnly({}, "teamwork"))).body.bot;
+  const created = (await api("POST", "/api/bots", withOnly({}, "teamwork", "credentials"))).body.bot;
   // notifications on, explicitly: a silent bot would pass the "no banner" assertions for the wrong reason
   const patched = await api("PATCH", `/api/bots/${created.id}`, {
     name,

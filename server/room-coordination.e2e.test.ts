@@ -27,7 +27,7 @@ const ownerRequest = async (session: Awaited<ReturnType<typeof launchVerificatio
 const cliAs = async (session: Awaited<ReturnType<typeof launchVerificationServer>>, args: string[]): Promise<any> => {
   if (args[0] !== "new-bot" || !args.includes("--section")) return runControlDmz(args, { env: session.auth!.env });
   const flag = (name: string) => args[args.indexOf(name) + 1];
-  const { bot } = await ownerRequest(session, "/api/bots", { method: "POST", body: JSON.stringify(withOnly({ name: flag("--name"), section: flag("--section") }, "teamwork")) });
+  const { bot } = await ownerRequest(session, "/api/bots", { method: "POST", body: JSON.stringify(withOnly({ name: flag("--name"), section: flag("--section") }, "teamwork", "credentials", "setup")) });
   return { bot: { ...bot, activeTaskId: bot.threadId } };
 };
 

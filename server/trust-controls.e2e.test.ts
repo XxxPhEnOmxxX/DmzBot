@@ -49,7 +49,7 @@ const api = async (method: string, path: string, body?: unknown, token = admin) 
   return result;
 };
 const bot = async (name: string) => {
-  const created = await api("POST", "/api/bots", withOnly({ name }, "teamwork"));
+  const created = await api("POST", "/api/bots", withOnly({ name }, "teamwork", "setup"));
   expect(created.status, JSON.stringify(created.body)).toBe(201);
   // Seen by everyone, so what the member is refused is refused to someone who sees the bot.
   expect((await api("PATCH", `/api/bots/${created.body.bot.id}`, { approvalMode: "ask", visibility: "everyone" })).status).toBe(200);

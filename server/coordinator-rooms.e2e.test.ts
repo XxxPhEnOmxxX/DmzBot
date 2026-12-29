@@ -35,7 +35,7 @@ it("creates and manages an own-section room through the mounted Chief MCP proxy"
   try {
     const bots: Bot[] = [];
     for (const name of ["Fixture Chief", "Fixture Peer", "Fixture Second", "Foreign Peer"]) {
-      const { bot } = await control(["new-bot", "--connect", "teamwork", "--name", name]) as { bot: Bot };
+      const { bot } = await control(["new-bot", "--connect", "teamwork,setup", "--name", name]) as { bot: Bot };
       bots.push(bot);
       await api("PATCH", `/api/bots/${bot.id}`, { section: name === "Foreign Peer" ? "Private" : "Room verification" });
     }

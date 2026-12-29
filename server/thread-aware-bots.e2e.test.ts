@@ -134,7 +134,7 @@ const coordinated = async (headers: Record<string, string>, botId: string, messa
 };
 
 const createBot = async (name: string, instanceId: string, model = "claude-sonnet-5") => {
-  const created = (await api("POST", "/api/bots", withOnly({}, "teamwork"))).body.bot;
+  const created = (await api("POST", "/api/bots", withOnly({}, "teamwork", "setup"))).body.bot;
   const patched = await api("PATCH", `/api/bots/${created.id}`, { name, notifications: true, modelSelection: { instanceId, model } });
   expect(patched.status).toBe(200);
   return patched.body.bot;
