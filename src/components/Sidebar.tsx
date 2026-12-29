@@ -112,6 +112,7 @@ import { SectionPicker } from "./SidebarSectionPicker";
 export { PinnedBotCircle, PinnedCircleThreadPanel, PinnedCircleThreadSection } from "./PinnedCircleThreads";
 export { ArchivedBotRow, ArchivedBotsPanel, archivedDeleteAllCopy, botConfirmCopy, type BotConfirmKind } from "./ArchivedBotsPanel";
 import { roomDeleteCopy } from "./room-delete-copy"; export { roomDeleteCopy };
+import { useActiveLocale } from "@/lib/use-active-locale";
 
 const SECTION_LABEL_KEYS: Record<string, LocaleKey> = {
   [PINNED_SECTION_ID]: "sidebar.section.pinned",
@@ -662,6 +663,7 @@ export function useVisibleMessages(bot: Bot): Message[] {
 }
 
 export const BotListItem = memo(function BotListItem(props: BotRowProps) {
+  useActiveLocale();
   const advanced = useAdvancedMode();
   const { bot, selected, deleting, reveal, pendingQueued, instances, liveCall, density, query, dispatch, onMenu, renameRequest, botDrag: drag, botDrop: drop, botDragging: dragging } = props;
   const showThreads = useShowThreads();
@@ -870,6 +872,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
   /** Beside the rail, whether the list stands open. Closed, it stays mounted: its order numbers the bots, and its windows and notices still show. */
   shown?: boolean;
 }) {
+  useActiveLocale();
   const state = useStoreSelector(sidebarState, sameFields), dispatch = useStoreDispatch(), tables = useTablesGo();
   const showThreads = useShowThreads();
   const phone = useMediaQuery(PHONE_LAYOUT, false), closed = !shown && !phone;
@@ -898,7 +901,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
   const [roomSectionPicker, setRoomSectionPicker] = useState<{ groupId: string; x: number; y: number } | null>(null);
   const [deletingRoomId, setDeletingRoomId] = useState<string | null>(null);
   const deletingRoom = deletingRoomId ? state.groups.find((g) => g.id === deletingRoomId) : undefined;
-  const [plusOpen, setPlusOpen] = useState(false), closePlus = () => setPlusOpen(false), newBot = () => dispatch({ type: "newBot" });
+  const [plusOpen, setPlusOpen] = useState(false), closePlus = () => setPlusOpen(false), newBot = (limits?: true) => dispatch({ type: "newBot", limits });
   const plusMotion = useMenuMotion(plusOpen);
   const advanced = useAdvancedMode();
   const attentionPinned = useAttentionPinned();

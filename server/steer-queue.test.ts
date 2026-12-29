@@ -1269,3 +1269,16 @@ describe("a conversation someone answers in place of the bot", () => {
     expect(store.rows[0]).not.toHaveProperty("relayed");
   });
 });
+
+it("keeps the ids of what was selected on the map through a restart, and reads them again as each message runs", () => {
+  const rows: Message[] = [], prompts: string[] = [];
+  const store: SteerStore = { bot: () => fakeBot("b-map", "t-map", false), patchMessage: () => null, appendMessage: (_thread, row) => { const made = { ...row, id: `m${rows.length}`, at: 1 } as Message; rows.push(made); return made; } };
+  let name = "Caixa";
+  queueSteeredMessage("b-map", "t-map", "pause it", { prompt: "[Ana] pause it", sender: { name: "Ana", id: "p_ana" }, studioFocus: ["bot:till"] });
+  restoreSteeredMessages();
+  name = "Tesouraria";
+  drainSteeredMessages(store, (_bot, thread, prompt) => { if (thread === "t-map") prompts.push(prompt); }, (_bot, thread) => thread !== "t-map", (person, ids) => `<${person} ${ids.join()} ${name}>`);
+  expect(prompts).toEqual(["<p_ana bot:till Tesouraria>[Ana] pause it"]);
+  expect(rows).toMatchObject([{ text: "pause it", studioFocus: ["bot:till"] }]);
+  expect(JSON.stringify(rows)).not.toMatch(/Caixa|Tesouraria/);
+});

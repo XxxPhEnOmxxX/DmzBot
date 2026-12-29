@@ -4,6 +4,7 @@ import { Check, ChevronRight } from "lucide-react";
 import { t } from "@/lib/i18n";
 import type { Message } from "@/state/store";
 import { sameItems } from "@/state/store-select";
+import { useActiveLocale } from "@/lib/use-active-locale";
 
 type Props = {
   label: string;
@@ -16,6 +17,7 @@ const sameProps = (a: Props, b: Props) =>
   (a.steps === b.steps || (a.steps !== undefined && b.steps !== undefined && sameItems(a.steps, b.steps)));
 
 export const TurnNarrationRun = memo(function TurnNarrationRun({ label, title, forceOpen = false, children, steps, step }: Props) {
+  useActiveLocale();
   const [open, setOpen] = useState(forceOpen);
   useEffect(() => {
     if (forceOpen) setOpen(true);

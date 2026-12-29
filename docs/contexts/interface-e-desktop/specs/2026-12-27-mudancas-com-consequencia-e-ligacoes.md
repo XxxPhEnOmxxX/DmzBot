@@ -110,7 +110,7 @@ O que a pessoa não pode ler continua resumido em “algo mais muda”, sem nome
 | --- | --- | --- |
 | arrastar bot a um setor | `move_bot`, como hoje | menu “Mover para” |
 | arrastar setor para dentro de outro | `change_group` com `parent` | menu “Mover para” |
-| puxar linha de um nó a outro | `create_link` | menu “Ligar a…” |
+| puxar linha de um nó a outro | `create_agent_link` | menu “Ligar a…” |
 | soltar ferramenta sobre um setor ou a empresa | `release_resource` | menu “Conceder a…” |
 | soltar ferramenta sobre um bot | `connect_bot`, da 89 (P10) | ficha do bot |
 
@@ -151,7 +151,7 @@ A lista avisa e não impede. Bot que a pessoa não vê não é nomeado nem conta
 
 ### Ligações no mapa
 
-**Operações**, na família nova `link` do executor da 85: `create_link`, `change_link`, `pause_link`, `resume_link`, `end_link`. As rotas de `/api/agent-links` que hoje criam e mudam passam a chamar as mesmas funções, e a ferramenta `agent_link` continua sendo o caminho da conversa. As regras seguem num lugar só (`server/agent-links/`).
+**Operações**, na família nova `link` do executor da 85: `create_agent_link`, `change_agent_link`, `pause_agent_link`, `resume_agent_link`, `end_agent_link`. As rotas de `/api/agent-links` que hoje criam e mudam passam a chamar as mesmas funções, e a ferramenta `agent_link` continua sendo o caminho da conversa. As regras seguem num lugar só (`server/agent-links/`). (Emenda de 2026-12-29: os nomes ganham `agent_`, porque `change_link` já é a operação dos canais.)
 
 **Pontas.** Setor, bot compartilhado ou pessoa. O bot pessoal é representado pela pessoa, como hoje: o mapa nunca mostra o bot pessoal de outro como nó. Uma linha tem um sentido; “nos dois sentidos” cria duas, juntas, com uma prévia só.
 
@@ -348,7 +348,7 @@ Vale para o mapa, para as rotas e para a operação chamada por um bot: quem dec
 
 ## Segurança e operação
 
-- **Invariantes, com teste:** nenhuma ligação nasce sem passar por `create_link` ou `agent_link`; a administração nunca aparece como audiência de conversa pessoal; nada do dono é liberado por outro; grupo em montagem não inicia trabalho.
+- **Invariantes, com teste:** nenhuma ligação nasce sem passar por `create_agent_link` ou `agent_link`; a administração nunca aparece como audiência de conversa pessoal; nada do dono é liberado por outro; grupo em montagem não inicia trabalho.
 - **Vazamento:** prévia, destinos, histórico e motivo de recusa usam a mesma visibilidade da leitura da 85. Ligação que a pessoa não vê responde como a que não existe.
 - **Conteúdo de fora:** recado e pedido por ligação marcam a conversa. Texto recebido nunca cria, amplia nem ativa nada.
 - **Auditoria:** criar, mudar, pausar, encerrar e pedir a retirada; ativar; desfazer; tentativa negada. Sem conteúdo.
