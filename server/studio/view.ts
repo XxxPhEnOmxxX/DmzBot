@@ -57,7 +57,11 @@ const byText = (list: readonly unknown[]): string[] => list.map((one) => JSON.st
  * have, and the other people how many. Left out, all come. */
 export async function studioView(viewer: StudioViewer, deps: StudioDeps, open?: ReadonlySet<string>): Promise<StudioView> {
   const [apps, links] = await Promise.all([orNull("apps", deps.apps), orNull("links", () => deps.links(viewer.auth))]);
-  // From here on nothing waits, so the parts are of one moment.
+  return studioViewNow(viewer, deps, { apps, links }, open);
+}
+
+/** Nothing in it waits, so the parts are of one moment. Without what is waited for, it has no app and no link. */
+export function studioViewNow(viewer: StudioViewer, deps: StudioDeps, { apps, links }: { apps: readonly string[] | null; links: Awaited<ReturnType<StudioDeps["links"]>> | null } = { apps: null, links: null }, open?: ReadonlySet<string>): StudioView {
   const { root, ...structure } = readStructure(viewer, deps), others = readPeople(viewer, deps.people, structure.places);
   const tree = [...structure.nodes, ...others.nodes], places = [...structure.places, ...others.places];
   const present = new Set(tree.map((node) => node.id));

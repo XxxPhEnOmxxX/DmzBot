@@ -8,7 +8,7 @@ import { PASS, type RouteHandler } from "./table.ts";
 export interface ReactionRouteDeps {
   react(input: {
     auth: RequestAuth; threadId: string; messageId: string; emoji: Reaction; reactor: Reactor; on?: boolean;
-  }): Promise<{ message: Message; delivery: ReactionDelivery }>;
+  }): Promise<{ message: Message | Record<string, unknown>; delivery: ReactionDelivery }>;
   /** Who is reacting, from their session alone: a request body never names them. */
   reactorFor(auth: RequestAuth): Reactor;
 }
