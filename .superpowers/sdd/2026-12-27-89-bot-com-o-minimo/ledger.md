@@ -235,6 +235,11 @@ Sem efeito: a resposta continua "tudo", numa linha só de `server/connections.ts
 - **Aberto:** `connect_bot` e `disconnect_bot` em `server/studio/bot-tools.ts` (2026-12-27-91) ainda não estão na main. Quando entrarem, saem de `PENDING` em `bot-tools.test.ts`.
 - **Limite:** se o arquivo de pedidos não puder ser lido, apagar uma conversa é recusado até alguém o reparar.
 
+## T10 — Depois da ponta (2026-12-29)
+
+- **Rota retida:** `connection-requests` é `own` em `held-actions.ts`: turno retido ou sem pessoa pede, porque pedir não conecta nada; conectar segue retido na rota dele. Aprovado pelo Chefe.
+- **Um cartão por conversa enquanto o pedido está aberto** (Chefe): o registro já era um por bot e item (spec, “O registro”), mas cada turno postava outro cartão. O cartão é lido como as coisas estão, então o que já está na conversa responde ao pedido.
+
 ## T13 — Bot que cria bot (exec-81b, 2026-12-29)
 
 `create_bot`, `group_setup` e `propose_team_setup` ganham `connections` e `model`. O bot novo nasce com o pedido (e o que o modelo pede) que o criador tem e que a pessoa do turno pode conectar; app e servidor do modelo que ele não tem ficam em falta. A regra está em `server/host/born-{connections,host}.ts`. **Vale na virada (T14).**
