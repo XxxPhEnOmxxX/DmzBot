@@ -8,6 +8,7 @@ import type { Permission } from "../../shared/identity/permissions.ts";
 import { nameFromEmail } from "../../shared/bot-owner.ts";
 import { parseNodeId, studioViewSchema, type StudioView } from "../../shared/studio.ts";
 import { personKeyOf } from "../person-key.ts";
+import { startFakeConnectedApps } from "../testing/fake-connected-apps.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
 
 const flow = JSON.parse(readFileSync(new URL("../testing/fixtures/event-flows/format-1/work-orders.json", import.meta.url), "utf8")) as FlowDocument;
@@ -15,7 +16,7 @@ const EVERYTHING: Permission[] = ["org.manage", "connectors.manage", "bots.manag
 const PROFILES = ["owner", "administrator", "orgOnly", "connectorsOnly", "responsible", "member", "ungrouped", "botOwner"] as const;
 type Profile = (typeof PROFILES)[number];
 
-let server: IdentityServer;
+let server: IdentityServer, apps: Awaited<ReturnType<typeof startFakeConnectedApps>>;
 let who: Record<Profile, string>;
 const bots: Record<string, string> = {};
 let south: string, desk: string;
@@ -29,7 +30,9 @@ const idOf = async (cookie: string) => (await ok(cookie, "GET", "/api/identity/m
 const studio = async (cookie: string): Promise<StudioView> => studioViewSchema.parse(await ok(cookie, "GET", "/api/studio"));
 
 beforeAll(async () => {
-  server = await startIdentityServer({ DMZ_GET_WRITES: "throw" });
+  apps = await startFakeConnectedApps();
+  for (const app of ["slack", "notion", "linear", "github"]) apps.connected[app] = true;
+  server = await startIdentityServer({ ...apps.env, DMZ_GET_WRITES: "throw" });
   const owner = server.ownerCookie(), as = (...permissions: Permission[]) => server.cookieFor(permissions);
   who = {
     owner, administrator: as(...EVERYTHING), orgOnly: as("org.manage"), connectorsOnly: as("connectors.manage"),
@@ -59,6 +62,10 @@ beforeAll(async () => {
   }
   await ok(owner, "PUT", "/api/resource-grants/mcp/notes", { scope: "all" });
   await ok(owner, "PUT", "/api/resource-grants/mcp/sheets", { scope: "bots", bots: [bots["Loose-Bot"]], groups: [south] });
+  // One to every bot, one to a group and a bot, one to a bot, and github to nobody.
+  await ok(owner, "PUT", "/api/resource-grants/app/slack", { scope: "all" });
+  await ok(owner, "PUT", "/api/resource-grants/app/notion", { scope: "bots", bots: [bots["Loose-Bot"]], groups: [south] });
+  await ok(owner, "PUT", "/api/resource-grants/app/linear", { scope: "bots", bots: [bots["North-Secret-Bot"]] });
   await ok(owner, "PATCH", `/api/bots/${bots["Till-Bot"]}`, { mcpServers: ["notes"] });
   await ok(owner, "PATCH", "/api/config", { features: { skillsLibrary: true } });
   await ok(owner, "POST", "/api/skills-library", { text: "---\nname: till-closing\ndescription: How to close the till.\n---\nCount it twice.\n" });
@@ -75,7 +82,7 @@ beforeAll(async () => {
   await channel("Group-Orders", { unit: south }, { unit: south });
   await channel("North-Secret-Channel", { bots: [bots["North-Secret-Bot"]] });
 }, 180_000);
-afterAll(async () => { await server?.stop(); });
+afterAll(async () => { await server?.stop(); await apps?.close(); });
 
 type Told = { all: Set<string>; ofBot: Map<string, Set<string>> };
 /** Every text in what today's screens answer this person (ids, names, each person's key), and apart, what the settings
@@ -95,8 +102,8 @@ async function told(cookie: string): Promise<Told> {
   for (const path of ["/.well-known/dmzbot/environment", "/api/org", "/api/resource-grants", "/api/team-computers", "/api/agent-links", "/api/event-channels", "/api/routines", "/api/webhooks", "/api/app-triggers"]) await read(path, all);
   // Someone who chose no name goes by their own address, as on every list of people.
   all.add(nameFromEmail((await read("/api/identity/me", all)).body.person.email));
-  // A resource of the company is `mcp:<name>` in its own list, and the name alone here.
-  for (const one of Array.from(all)) if (one.startsWith("mcp:")) all.add(one.slice("mcp:".length));
+  // A resource of the company is `mcp:<name>` or `app:<name>` in its own list, and the name alone here.
+  for (const one of Array.from(all)) if (/^(?:mcp|app):/u.test(one)) all.add(one.slice("mcp:".length));
   for (const { id } of (await read("/api/bots", all)).body.bots as { id: string }[]) {
     const own = new Set<string>();
     ofBot.set(`bot:${id}`, own);
@@ -135,17 +142,20 @@ describe("the Studio's reading beside today's screens", () => {
     expect(JSON.stringify(view)).not.toMatch(/SECRET-PROMPT|Count it twice|--version/u);
   }, 60_000);
 
-  it.each(PROFILES)("gives %s of each bot the servers its own route says are released to it, no more and no less", async (profile) => {
+  it.each(PROFILES)("gives %s of each bot the servers and the apps its own route says are released to it, no more and no less", async (profile) => {
     const view = await studio(who[profile]), read = view.nodes.filter(({ kind, items }) => kind === "bot" && !items);
     const seen = new Set<string>();
     for (const { id } of read) {
-      const { mcp } = await ok(who[profile], "GET", `/api/bots/${parseNodeId(id)!.id}/resources`) as { mcp: { name: string; released: boolean }[] };
-      const released = mcp.filter((one) => one.released).map(({ name }) => name).sort();
-      expect(view.items.filter((item) => item.holder === id && item.family === "mcp").map(({ name }) => name).sort(), id).toEqual(released);
-      for (const name of released) seen.add(name);
+      const { mcp, apps: every } = await ok(who[profile], "GET", `/api/bots/${parseNodeId(id)!.id}/resources`) as { mcp: { name: string; released: boolean }[]; apps: { slug: string; released: boolean }[] };
+      expect(every.map(({ slug }) => slug)).toEqual(expect.arrayContaining(["slack", "notion", "linear", "github"]));
+      const released = { mcp: mcp.filter((one) => one.released).map(({ name }) => name).sort(), app: every.filter((one) => one.released).map(({ slug }) => slug).sort() };
+      for (const family of ["mcp", "app"] as const) {
+        expect(view.items.filter((item) => item.holder === id && item.family === family).map(({ name }) => name).sort(), `${id} ${family}`).toEqual(released[family]);
+        for (const name of released[family]) seen.add(name);
+      }
     }
     // One to every bot, one to a group and a bot, one to nobody.
-    if (profile === "owner") expect([...seen].sort()).toEqual(["notes", "sheets"]);
+    if (profile === "owner") expect([...seen].sort()).toEqual(["linear", "notes", "notion", "sheets", "slack"]);
   }, 60_000);
 
   it.each(PROFILES)("names to %s no bot their list of bots leaves out", async (profile) => {

@@ -1,4 +1,5 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import fs, { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -142,15 +143,20 @@ describe("durable skill rename recovery", () => {
     expect(new Store(selection).bot(bot.id)?.assignedSkills).toEqual(["new-name"]);
   });
 
-  it.skipIf(process.platform === "win32")("does not roll back committed assignments when intent deletion fails", () => {
-    const f = fixture();
-    const directory = join(f.root, "rename-recovery");
+  it("does not roll back committed assignments when intent deletion fails", () => {
+    const f = fixture(), remove = fs.rmSync;
+    // Failed by hand: taking the folder's permission away does not stop root.
+    const refused = vi.spyOn(fs, "rmSync").mockImplementation((path, options) => {
+      if (path === f.intentPath) throw Object.assign(new Error("EACCES: permission denied, unlink"), { code: "EACCES" });
+      remove(path, options);
+    });
     try {
       expect(renameLibrarySkill({ ...f.args, patchAssigned: (id, names) => {
         f.bots.find((bot) => bot.id === id)!.assignedSkills = names;
-        chmodSync(directory, 0o500);
+        syncBuiltinESMExports();
       } })).toMatchObject({ error: expect.stringContaining("recovery"), saved: true });
-    } finally { chmodSync(directory, 0o700); }
+      expect(refused).toHaveBeenCalledWith(f.intentPath);
+    } finally { refused.mockRestore(); syncBuiltinESMExports(); }
     expect(Object.keys(JSON.parse(readFileSync(join(f.root, "index.json"), "utf8")))).toEqual(["new-name"]);
     expect(f.bots.every((bot) => bot.assignedSkills.includes("new-name"))).toBe(true);
     expect(recoverLibrarySkillRename({ ...f.args, patchAssigned: () => {} })).toEqual({ recovered: true });
