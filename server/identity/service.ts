@@ -174,7 +174,7 @@ export function createServerIdentity(options: ServerIdentityOptions) {
     /** What was asked for each person as they were invited (2026-12-27-90). */
     arrivals,
     /** Whose each messenger account is. It needs what only the channels have: their seal, and what each service calls people. */
-    messengerPeople: (deps: MessengerPeopleDeps) => createMessengerPeople(context, deps),
+    messengerPeople: (deps: MessengerPeopleDeps) => createMessengerPeople(context, deps, (personId) => arrivals.of(personId)?.channels.map(({ id }) => id) ?? []),
     sensitive: services.sensitive,
     /** Where the Studio's nodes were arranged, and the changes made to the structure (2026-12-27-85). */
     studio: { layout: createLayout(db), changes: createChanges(db) },

@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 
 import { unfit } from "../abilities.ts";
 import type { DriverContext, MessengerAbilities, MessengerConnection, Outgoing, Sent } from "../driver.ts";
+import { outgoingFile, type OutgoingFile } from "./whatsapp-qr-files.ts";
 import type { LineOrder, LineSays } from "./whatsapp-qr-link.ts";
 import { conversationOf, onDay } from "./whatsapp-qr-news.ts";
 import { createPace, PACE, type PaceDeps, type PaceLimits } from "./whatsapp-qr-pace.ts";
@@ -21,8 +22,9 @@ const UNREAD = 50;
 const LONGEST_TIMER_MS = 2 ** 31 - 1;
 
 type Limit = { until: number | null } | null;
-type Said = Extract<LineSays, { say: "sent" | "limits" }>;
+type Said = Extract<LineSays, { say: "sent" | "limits" | "want" }>;
 type How = Extract<LineSays, { say: "sent" }>["how"];
+interface Going { message: Outgoing; file: OutgoingFile | undefined; done: Promise<How>; end(how: How): void }
 interface Copy { id: string; conversation: string; value: string }
 
 export interface SendingDeps {
@@ -49,7 +51,7 @@ const typingMs = (text: string): number => Math.min(TYPING_MOST_MS, Math.max(TYP
 
 /** `speed`: only the tests have it type faster. */
 export function createSending({ session, account, notebook, settings, can, order, limited, mayResend }: SendingDeps, speed = 1) {
-  const waiting = new Map<string, { message: Outgoing; done: Promise<How>; end(how: How): void }>(), holds = new Map<string, number>();
+  const waiting = new Map<string, Going>(), holds = new Map<string, number>();
   const unread = new Map<string, { to: string; ids: string[] }>(), typing = new Map<string, { from: number; last: number }>(), naps = new Set<() => void>();
   const pace = createPace({ notebook, limits: () => limitsOf(settings), knows: (conversation) => session.read([`${WROTE}/${conversation}`]).size > 0 });
   let closed = false, told: Limit = pace.limit(), timer: NodeJS.Timeout | undefined;
@@ -111,10 +113,9 @@ export function createSending({ session, account, notebook, settings, can, order
   }
 
   async function send(message: Outgoing): Promise<Sent> {
-    const { conversation, text } = message, why = unfit(message, can);
+    const { conversation, text = "", media } = message, why = unfit(message, can);
     if (why) return { is: "refused", why };
-    // Files are P7 of 2026-12-27-95.
-    if (message.media || !text) return { is: "refused", why: "unsupported" };
+    if (!media && !text) return { is: "refused", why: "unsupported" };
     if (closed) return { is: "later", afterMs: LATER_MS };
     const to = addressOf(conversation), id = idOf(message.id), under = waiting.get(id);
     if (to === null) return { is: "refused", why: "gone" };
@@ -135,9 +136,13 @@ export function createSending({ session, account, notebook, settings, can, order
     typing.delete(conversation);
     let end!: (how: How) => void;
     const done = new Promise<How>((resolve) => { end = resolve; });
-    waiting.set(id, { message, done, end });
-    order({ do: "send", id, to, text });
+    const one: Going = { message, file: undefined, done, end };
+    waiting.set(id, one);
+    try { one.file = media && await outgoingFile(media); } catch { end("failed"); }
+    if (closed) end("unknown");
+    else if (!media || one.file) order({ do: "send", id, to, text, ...(one.file ? { file: one.file.file } : {}) });
     const how = await done;
+    one.file?.close();
     waiting.delete(id);
     return resultOf(how, id, conversation);
   }
@@ -157,6 +162,11 @@ export function createSending({ session, account, notebook, settings, can, order
     },
 
     said(what: Said): void {
+      if (what.say === "want") {
+        const file = waiting.get(what.id)?.file;
+        void file?.next().then((part) => { if (waiting.get(what.id)?.file === file) order({ do: "part", id: what.id, part }); });
+        return;
+      }
       if (what.say === "sent") { waiting.get(what.id)?.end(what.how); return; }
       if (what.lock) pace.lock(what.lock.until ?? Date.now() + HOUR);
       if (what.cap) pace.cap(what.cap);
