@@ -2,16 +2,17 @@
 
 Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canais-em-grupo.md`.
 
-| Passo | Estado |
+| Passo | Estado (2026-12-29, sobre a main do #1194) |
 | --- | --- |
-| P1 | feito nesta branch; **a primeira prova passou** |
-| P2 | feito nesta branch |
-| P3 | feito nesta branch, sem ligação ao produto |
-| P4 | feito, sem quem o use ainda |
-| P12 | feito na conexão, contra o Telegram falso; a prova com o núcleo espera o P7 |
-| P5 | em andamento: peças prontas sem ligação (`group-calls.ts`, `messenger-group.ts`, avisos de pendentes); a ligação espera o P5 da 97 e as correções da transferência |
-| P6 | não começou; sai junto do P5 |
-| P8, P9 e P11 | esperam U1 |
+| P1 a P7 | na `main`; **a primeira prova (P1) passou** |
+| P8, Acompanha | na `main`, **não liberado** (`wholeReads: () => false` em `server/host/messenger-group-host.ts`) |
+| P9, prazo | na `main` (#1172) |
+| P10, apagar grupo | na `main` (#1184) |
+| P11, Atua | escrito, em entrega; desligado pelo mesmo `wholeReads` |
+| P12, Telegram | na `main` |
+| P13 e P13b, WhatsApp | na `main` (#1171, #1190) |
+| "procurar grupos" | na `main` (#1165) |
+| P14, prova real e fechamento | só o roteiro na `main` (#1179) |
 
 ## Resultado do P1
 
