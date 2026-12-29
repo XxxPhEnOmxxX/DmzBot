@@ -5,6 +5,7 @@ import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const primary = { instanceId: "opencodeGo", model: "fixture/recovery" };
 const backup = { instanceId: "claude", model: "claude-sonnet-5" };
@@ -105,7 +106,7 @@ async function withRecoveryFixture(
 
 it("recovers once on the same thread with its history and permissions, leaving the bot default and sibling unchanged", async () => {
   await withRecoveryFixture({}, async ({ api, control, calls, backupPrompts, backupReceipt, evidence }) => {
-    const { bot } = await control("new-bot", "--name", "Recover in place");
+    const { bot } = await control("new-bot", "--connect", "teamwork", "--name", "Recover in place");
     const threadId = bot.activeTaskId;
     const route = `/api/bots/${bot.id}/tasks/${threadId}`;
     const send = (text: string) => control("send", "--bot", bot.id, "--task", threadId, "--text", text);
@@ -152,7 +153,7 @@ it("recovers once on the same thread with its history and permissions, leaving t
 
 it("keeps a Set me up request a setup turn on the backup, and an edit of it too", async () => {
   await withRecoveryFixture({}, async ({ api, control, calls, backupPrompts, backupReceipt, evidence }) => {
-    const { bot } = await control("new-bot", "--name", "Recover setup");
+    const { bot } = await control("new-bot", "--connect", "teamwork", "--name", "Recover setup");
     const threadId = bot.activeTaskId;
     const route = `/api/bots/${bot.id}/tasks/${threadId}`;
     const wait = () => control("wait", "--bot", bot.id, "--task", threadId, "--timeout", "30");
@@ -185,8 +186,8 @@ it("keeps a Set me up request a setup turn on the backup, and an edit of it too"
 
 it("recovers a coordinated specialist and returns its result to the Chief exactly once", async () => {
   await withRecoveryFixture({ scripted: true }, async ({ api, control, calls, dataDir, evidence }) => {
-    const { bot: chief } = await api("POST", "/api/bots", { name: "Recovery Chief", section: "Leadership" }, 201).then(({ bot }) => ({ bot: { ...bot, activeTaskId: bot.threadId as string } }));
-    const { bot: specialist } = await api("POST", "/api/bots", { name: "Recovery specialist", section: "Engineering" }, 201).then(({ bot }) => ({ bot: { ...bot, activeTaskId: bot.threadId as string } }));
+    const { bot: chief } = await api("POST", "/api/bots", withOnly({ name: "Recovery Chief", section: "Leadership" }, "teamwork"), 201).then(({ bot }) => ({ bot: { ...bot, activeTaskId: bot.threadId as string } }));
+    const { bot: specialist } = await api("POST", "/api/bots", withOnly({ name: "Recovery specialist", section: "Engineering" }, "teamwork"), 201).then(({ bot }) => ({ bot: { ...bot, activeTaskId: bot.threadId as string } }));
     await api("PATCH", `/api/bots/${specialist.id}/tasks/${specialist.activeTaskId}`, {
       modelSelection: primary, updateBotDefault: true, approvalMode: "ask",
     });
@@ -241,7 +242,7 @@ it("recovers a coordinated specialist and returns its result to the Chief exactl
 
 it("tries the next backup when the first saved backup model is no longer offered", async () => {
   await withRecoveryFixture({ enabled: false }, async ({ api, control, calls, backupPrompts }) => {
-    const { bot } = await control("new-bot", "--name", "Retired backup model");
+    const { bot } = await control("new-bot", "--connect", "teamwork", "--name", "Retired backup model");
     const threadId = bot.activeTaskId;
     await api("PATCH", `/api/bots/${bot.id}/tasks/${threadId}`, { modelSelection: primary, updateBotDefault: true });
     await api("PATCH", `/api/bots/${bot.id}`, {
@@ -263,7 +264,7 @@ it("tries the next backup when the first saved backup model is no longer offered
 
 it.each([true, false])("uses the ordered bot list only for proven pre-prompt failures and leaves defaults and siblings unchanged (Automatic recovery on: %s)", async (enabled) => {
   await withRecoveryFixture({ enabled }, async ({ api, control, calls, backupPrompts, evidence }) => {
-    const { bot } = await control("new-bot", "--name", "Ordered startup fallback");
+    const { bot } = await control("new-bot", "--connect", "teamwork", "--name", "Ordered startup fallback");
     const threadId = bot.activeTaskId;
     await api("PATCH", `/api/bots/${bot.id}/tasks/${threadId}`, { modelSelection: primary, updateBotDefault: true });
     const { task: sibling } = await api("POST", `/api/bots/${bot.id}/tasks`, { title: "Unchanged sibling" });
@@ -292,7 +293,7 @@ it.each([
   { name: "authentication failure", error: { code: -32603, message: "Authentication required: invalid API key" } },
 ])("does not automatically replay when $name", async ({ name, ownBackups = true, ...options }) => {
   await withRecoveryFixture(options, async ({ api, control, calls, backupPrompts }) => {
-    const { bot } = await control("new-bot", "--name", "No replay");
+    const { bot } = await control("new-bot", "--connect", "teamwork", "--name", "No replay");
     const threadId = bot.activeTaskId;
     await api("PATCH", `/api/bots/${bot.id}/tasks/${threadId}`, { modelSelection: primary, updateBotDefault: true });
     if (ownBackups) await api("PATCH", `/api/bots/${bot.id}`, { fallback: [{ instanceId: "secondary", model: primary.model }, backup] });
@@ -334,7 +335,7 @@ it("rejects missing or unavailable backup settings through the API without chang
 
 it("stops after one failed backup instead of looping between engines", async () => {
   await withRecoveryFixture({ backupFails: true }, async ({ api, control, calls, backupPrompts }) => {
-    const { bot } = await control("new-bot", "--name", "One backup attempt");
+    const { bot } = await control("new-bot", "--connect", "teamwork", "--name", "One backup attempt");
     const threadId = bot.activeTaskId;
     await api("PATCH", `/api/bots/${bot.id}/tasks/${threadId}`, { modelSelection: primary, updateBotDefault: true });
     await control("send", "--bot", bot.id, "--task", threadId, "--text", "ONLY_ONE_BACKUP_4T");
@@ -352,7 +353,7 @@ it.each(["workspace", "bot"])("uses the configured %s backup when Claude refuses
   await withRecoveryFixture({ backupFails: true, codexBackup: true }, async ({ api, control, backupPrompts, evidence }) => {
     const healthy = { instanceId: "codex", model: "gpt-fake-default" };
     await api("PUT", "/api/config", { automaticRecovery: { enabled: true, backup: healthy } });
-    const { bot } = await control("new-bot", "--name", "Signed out primary");
+    const { bot } = await control("new-bot", "--connect", "teamwork", "--name", "Signed out primary");
     const threadId = bot.activeTaskId;
     await api("PATCH", `/api/bots/${bot.id}/tasks/${threadId}`, {
       modelSelection: backup, updateBotDefault: true, approvalMode: "ask",
@@ -387,7 +388,7 @@ it.each(["workspace", "bot"])("uses the configured %s backup when Claude refuses
 it("preserves the sign-in error when automatic recovery is disabled", async () => {
   await withRecoveryFixture({ backupFails: true, codexBackup: true }, async ({ api, control }) => {
     await api("PUT", "/api/config", { automaticRecovery: { enabled: false, backup: { instanceId: "codex", model: "gpt-fake-default" } } });
-    const { bot } = await control("new-bot", "--name", "Sign in manually");
+    const { bot } = await control("new-bot", "--connect", "teamwork", "--name", "Sign in manually");
     await api("PATCH", `/api/bots/${bot.id}/tasks/${bot.activeTaskId}`, { modelSelection: backup, approvalMode: "ask" });
     await control("send", "--bot", bot.id, "--text", "NO_SIGN_OUT_RECOVERY_4B");
     expect((await control("wait", "--bot", bot.id, "--timeout", "30")).status).toBe("needs-user");
@@ -400,7 +401,7 @@ it("preserves the sign-in error when automatic recovery is disabled", async () =
 
 it.each(["Stop", "new message"])("does not recover a superseded turn after %s", async (action) => {
   await withRecoveryFixture({ gated: true }, async ({ api, control, calls, backupPrompts, failureFile, gateFile }) => {
-    const { bot } = await control("new-bot", "--name", "Respect changed intent");
+    const { bot } = await control("new-bot", "--connect", "teamwork", "--name", "Respect changed intent");
     const threadId = bot.activeTaskId;
     await api("PATCH", `/api/bots/${bot.id}/tasks/${threadId}`, { modelSelection: primary, updateBotDefault: true });
     const pendingSend = control("send", "--bot", bot.id, "--task", threadId, "--text", "SUPERSEDED_WORK_5U");
@@ -428,7 +429,7 @@ it.each(["Stop", "new message"])("does not recover a superseded turn after %s", 
 it("carries an OpenCode bot at its usage limit on with the bot's own backup, and its next message stays there", async () => {
   await withRecoveryFixture({ enabled: false, method: "session/prompt", error: { code: -32603, message: "Free usage limit reached" } },
     async ({ api, control, calls, backupPrompts, backupReceipt, serverLog, evidence }) => {
-      const { bot } = await control("new-bot", "--name", "Researcher");
+      const { bot } = await control("new-bot", "--connect", "teamwork", "--name", "Researcher");
       const threadId = bot.activeTaskId;
       const selectedBackup = { ...backup, effort: "medium" };
       await api("PATCH", `/api/bots/${bot.id}`, { modelSelection: primary, fallback: [selectedBackup] });
@@ -469,7 +470,7 @@ it("carries an OpenCode bot at its usage limit on with the bot's own backup, and
 it("moves an OpenCode bot whose refused turn had already run a tool to its own backup without sending the message again", async () => {
   await withRecoveryFixture({ enabled: false, method: "session/prompt", afterOutput: true, error: { code: -32603, message: "Free usage limit reached" } },
     async ({ api, control, calls, backupPrompts, evidence }) => {
-      const { bot } = await control("new-bot", "--name", "Researcher");
+      const { bot } = await control("new-bot", "--connect", "teamwork", "--name", "Researcher");
       const threadId = bot.activeTaskId;
       await api("PATCH", `/api/bots/${bot.id}`, { modelSelection: primary, fallback: [backup] });
       const send = (text: string) => control("send", "--bot", bot.id, "--task", threadId, "--text", text);

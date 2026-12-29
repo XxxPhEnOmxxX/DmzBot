@@ -3,11 +3,13 @@
 // Security invariant: what WhatsApp sends is read in the thread alone, and an error or a line of its log comes out as a
 // level and a code, never as text: the library has put keys in both.
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 
+import { resolveProxy } from "../../proxy-paths.ts";
 import type { DriverContext, MediaKind, SessionEntry } from "../driver.ts";
 import { onDay, type FileRef } from "./whatsapp-qr-news.ts";
 import type { CapStatus } from "./whatsapp-qr-pace.ts";
@@ -54,10 +56,13 @@ export type LineSays =
   | { say: "connection"; is: "unpaired" }
   | { say: "connection"; is: "closed"; status: number | null }
   /** The last thing said by a thread that ends itself. */
+  /** The account has this device no more. */
+  | { say: "left" }
   | { say: "over"; why: LineOver };
 export type LineAnswer = { id: number; values: [string, Uint8Array][] } | { id: number; names: string[] } | { id: number; copy: Uint8Array | null } | { id: number; done: true };
 export type LineOrder =
-  | { do: "close" } | { do: "code"; phone: string }
+  /** `leave`: the one thing it does is take itself off the devices of the account. Said before anything else. */
+  | { do: "close" } | { do: "leave" } | { do: "code"; phone: string }
   | { do: "send"; id: string; to: string; text: string; file?: LineFile }
   /** What `want` asked for: null at the end of the file, undefined when it cannot be read. */
   | { do: "part"; id: string; part: Uint8Array | null | undefined }
@@ -77,6 +82,8 @@ export interface LinkOptions {
   said(what: Exclude<LineSays, { say: "over" }>): void;
   /** Pairs by a code typed on this phone, digits alone, in place of the QR code. */
   phone?: string;
+  /** It opens only to take itself off the devices of the account. */
+  leave?: true;
   /** Only the tests pass another thread. */
   thread?: { file: URL; data: unknown };
 }
@@ -85,16 +92,13 @@ const CLOSE_MS = 5000;
 /** The library in one thread takes about a tenth of this. */
 const MEMORY_MB = 256;
 
-function threadFile(): URL {
-  const source = new URL("./whatsapp-qr.worker.ts", import.meta.url);
-  return existsSync(source) ? source : new URL("./whatsapp-qr.worker.js", import.meta.url);
-}
+export const lineFile = (): URL => pathToFileURL(resolveProxy("messengers/drivers/whatsapp-qr.worker"));
 
-export function openLink({ session, journal, sending, said, phone, thread }: LinkOptions) {
+export function openLink({ session, journal, sending, said, phone, leave, thread }: LinkOptions) {
   // A file waits here, under its cipher, while it goes out; whatever ends the thread, nothing of it stays.
   const folder = join(tmpdir(), `dmzbot-whatsapp-${randomUUID()}`);
   let made = false;
-  const worker = new Worker(thread?.file ?? threadFile(), {
+  const worker = new Worker(thread?.file ?? lineFile(), {
     // Security: the variables of the server hold secrets, and its flags may load code; the thread gets neither.
     workerData: thread?.data, execArgv: [], env: { TMPDIR: folder },
     // Read and dropped: nothing the library prints is worth its risk.
@@ -104,6 +108,7 @@ export function openLink({ session, journal, sending, said, phone, thread }: Lin
   worker.stderr.resume();
   // Before any answer, so the thread has it when it opens.
   if (phone) worker.postMessage({ do: "code", phone } satisfies LineOrder);
+  if (leave) worker.postMessage({ do: "leave" } satisfies LineOrder);
   let over: LineOver | null = null, closing = false;
   let end: (why: LineOver) => void;
   const ended = new Promise<LineOver>((done) => { end = done; });

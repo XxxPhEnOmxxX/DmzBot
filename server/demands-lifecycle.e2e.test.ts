@@ -9,6 +9,7 @@ import type { Demand } from "../shared/demands.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 import { launchRestartableServer } from "./testing/restartable-server.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 it("follow the work of the server from its first message to its end", async () => {
   const from = Date.now(), server = await launchRestartableServer({ scripted: true });
@@ -27,7 +28,7 @@ it("follow the work of the server from its first message to its end", async () =
   const settled = (thread: string, bot: string) => expect.poll(async () => (await api("/api/bots?messages=0")).bots.find((one: any) => one.id === bot).tasks.find((one: any) => one.threadId === thread)?.busy, { timeout: 30_000 }).toBe(false);
   const say = (bot: any, text: string) => api(`/api/bots/${bot.id}/messages`, { text, threadId: bot.threadId, sendId: crypto.randomUUID() });
   try {
-    const kiwi = (await api("/api/bots", { name: "Kiwi" })).bot, mango = (await api("/api/bots", { name: "Mango" })).bot;
+    const kiwi = (await api("/api/bots", withOnly({ name: "Kiwi" }, "teamwork", "credentials"))).bot, mango = (await api("/api/bots", withOnly({ name: "Mango" }, "teamwork"))).bot;
     writeFileSync(server.planPath, JSON.stringify({
       [kiwi.id]: { script: [
         { key: "ask", match: ["READ-MAIL"], steps: [{ tool: "request_credential", arguments: { label: "Mailbox password", reason: "To read the mail.", delivery: "ref" } }], reply: "Waiting." },

@@ -7,6 +7,7 @@ import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.
 import { removeTempDir } from "./testing/cleanup.ts";
 import { openSse } from "./testing/sse.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const asked = (turn: any): string => JSON.stringify(turn.prompt?.message?.content ?? "");
 const ASKED_REPLY = "I asked you to sign in to example.com; I will continue once you have.";
@@ -38,7 +39,7 @@ async function signInFixture(ask: Record<string, unknown> = { site: "https://www
   };
   try {
     expect((await api("PATCH", "/api/config", { features: { browser: true } })).status).toBe(200);
-    const bot = (await api("POST", "/api/bots", { name: "Signer" })).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({ name: "Signer" }, "browser", "credentials"))).body.bot;
     expect((await api("PATCH", `/api/bots/${bot.id}`, { computer: "browser" })).status).toBe(200);
     writeFileSync(planPath, JSON.stringify({ [bot.id]: { turns: [
       { steps: [{ tool: "request_sign_in", arguments: ask }],

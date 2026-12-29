@@ -9,6 +9,7 @@ import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { CAPABILITIES, type CapabilityId } from "../shared/capabilities.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { EVERYTHING } from "./testing/bot-with-everything.ts";
 
 // The owner's session: an answer outside 2xx throws, as the API client it stands for does.
 const request = async (path: string, options: RequestInit, auth: { cookie: string }, url: string): Promise<any> => {
@@ -47,7 +48,8 @@ it("lists a bot none of the groups its person turned off, from its next conversa
     expect(groups).toEqual(expect.arrayContaining(["pages", "images"]));
     expect(groups).not.toContain("meetings");
     expect(groups).not.toContain("email");
-    const quiet = (await cli("new-bot", "--name", "Quiet")).bot, busy = (await cli("new-bot", "--name", "Busy")).bot;
+    // Both have it all: what is missing is then only what was turned off.
+    const quiet = (await cli("new-bot", "--connect", EVERYTHING.join(","), "--name", "Quiet")).bot, busy = (await cli("new-bot", "--connect", EVERYTHING.join(","), "--name", "Busy")).bot;
     for (const bot of [quiet, busy]) await api(`/api/bots/${bot.id}`, { computer: "off" }, "PATCH");
 
     const before = await turn(quiet);

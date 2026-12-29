@@ -25,7 +25,8 @@ function entered(res: ServerResponse, result: { session: NewSession; deviceToken
   json(res, 200, { status: "done" });
 }
 
-export function createPublicIdentityRoutes(services: IdentityServices, changed: (reason: string) => void) {
+/** `arrived`: an invited person came in, told once they were answered; it never throws. */
+export function createPublicIdentityRoutes(services: IdentityServices, changed: (reason: string) => void, arrived: (personId: string) => void) {
   const { signIn, onboarding, recovery, unlock, emailChange } = services;
 
   return async (req: IncomingMessage, res: ServerResponse, path: PublicIdentityPost, client: Client): Promise<void> => {
@@ -69,7 +70,8 @@ export function createPublicIdentityRoutes(services: IdentityServices, changed: 
         const result = await onboarding.acceptInvite(input, client);
         if (refused(res, result) || result.status !== "done") return;
         entered(res, result);
-        return changed("people");
+        changed("people");
+        return arrived(result.personId);
       }
       case "/api/identity/recovery": {
         const input = await body(recoveryRequestSchema);

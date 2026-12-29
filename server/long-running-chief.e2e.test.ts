@@ -14,6 +14,7 @@ import { readHandoffs } from "./testing/handoff-rows.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 import { openSse, type SseRecorder } from "./testing/sse.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const SETTLED = "Your downstream room requests have settled.";
@@ -90,7 +91,7 @@ async function chiefJob(test: (f: any) => Promise<void>) {
       const flag = (name: string) => args[args.indexOf(name) + 1];
       // A department is an admin's to set, so the owner's session creates a bot given one, not the token.
       if (args[0] !== "new-bot") return runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
-      const made = await session.api!("POST", "/api/bots", { name: flag("--name"), section: flag("--section") });
+      const made = await session.api!("POST", "/api/bots", withOnly({ name: flag("--name"), section: flag("--section") }, "teamwork"));
       expect(made.status, JSON.stringify(made.body)).toBeLessThan(300);
       return { bot: { ...(made.body as any).bot, activeTaskId: (made.body as any).bot.threadId } } as any;
     };

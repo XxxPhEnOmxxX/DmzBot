@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 const dump = join(mkdtempSync(join(tmpdir(), "dmz-vault-person-")), "spawn.json");
 const MODEL = { instanceId: "claude", model: "claude-sonnet-5-5" };
@@ -45,7 +46,7 @@ beforeAll(async () => {
   owner = server.ownerCookie();
   ana = server.cookieFor(["bots.create"]);
   bia = server.cookieFor([]);
-  const made = await server.answer("POST", "/api/bots", owner, {}, { name: "Shared", modelSelection: MODEL });
+  const made = await server.answer("POST", "/api/bots", owner, {}, withOnly({ name: "Shared", modelSelection: MODEL }, "credentials"));
   botId = (made.body.bot as { id: string }).id;
   expect((await server.answer("PUT", `/api/bots/${botId}/access`, owner, {}, { everyone: "chat", people: {} })).status).toBe(200);
   expect((await server.answer("POST", "/api/vault/secrets", owner, {}, { name: "Company key", value: "sk-company-1", bots: "all" })).status).toBe(201);
@@ -100,7 +101,7 @@ describe("a secret typed into a card in a private chat", () => {
   }, 60_000);
 
   it("stays out of her own other bot until she chooses it there, as before", async () => {
-    const made = await server.answer("POST", "/api/bots", ana, {}, { name: "Ana only", modelSelection: MODEL });
+    const made = await server.answer("POST", "/api/bots", ana, {}, withOnly({ name: "Ana only", modelSelection: MODEL }, "credentials"));
     const other = await turn(ana, (made.body.bot as { id: string }).id);
     expect(other.launched).not.toContain("Deploy token");
   }, 60_000);

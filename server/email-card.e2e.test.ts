@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { filesHolding } from "./testing/file-scan.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const ADDRESS = "e2e@dmz-test.example";
 const PASSWORD = "fake pässword-with spaces 7";
@@ -59,7 +60,7 @@ beforeAll(async () => {
   owner = server.ownerCookie();
   member = server.cookieFor(["connections.own"]);
   // A bot the owner shares, and the member's own private conversation with it, on a bot the member allows to use their mailbox.
-  const made = await api("POST", "/api/bots", owner, { name: "Postmeister", modelSelection: { instanceId: "claude", model: "claude-sonnet-5-5" } });
+  const made = await api("POST", "/api/bots", owner, withOnly({ name: "Postmeister", modelSelection: { instanceId: "claude", model: "claude-sonnet-5-5" } }, "email"));
   botId = (made.body.bot as { id: string }).id;
   expect((await api("PUT", `/api/bots/${botId}/access`, owner, { everyone: "chat", people: {} })).status).toBe(200);
   expect((await api("PUT", `/api/team/my-connections/bots/${botId}`, member, { allowed: true })).status).toBe(200);
