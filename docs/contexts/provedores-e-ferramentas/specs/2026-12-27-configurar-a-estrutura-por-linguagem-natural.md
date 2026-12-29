@@ -157,6 +157,7 @@ O que a ferramenta devolve fica na conversa, e o bot o repete em texto. Por isso
 
 - `look`, candidatos, prévia e cartão só trazem o que **todo leitor daquele fio** vê no Studio: a interseção das leituras da pessoa, dos demais participantes e, em bot da organização, dos operadores dele.
 - Uma mudança cujo alvo ou efeito algum leitor não vê é recusada ali: “peça isto ao seu bot principal”. A conversa com o bot pessoal só tem um leitor, e nela nada se perde.
+- **Bot operado por outro bot** (Chefe, 2026-12-29): a regra restringe; conta também quem lê a conversa do bot operador, pela ADR 0034, porque ele pode repetir ali o que leu. Contar alguém não lhe abre a conversa: só tira da resposta.
 - Sem conseguir listar os leitores, a ferramenta não responde naquele fio.
 - Entrada e saída da ferramenta nunca vão ao operador, como a 82 já faz. Quem virar leitor depois lê o texto do fio pela regra de hoje.
 

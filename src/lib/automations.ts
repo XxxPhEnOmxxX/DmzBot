@@ -12,8 +12,9 @@ import { limitResetWhen } from "@/lib/limit-resets";
 import { routineLineText } from "@/lib/activity-text";
 import { partlyDone } from "@/lib/routine-display";
 import type { OptionCardData } from "@/state/store";
+import { triggerWaits, triggerWhen, type ChannelTrigger } from "@/lib/channel-triggers";
 
-export type AutomationKind = "schedule" | "webhook" | "app";
+export type AutomationKind = "schedule" | "webhook" | "app" | "channel";
 
 export interface Automation {
   kind: AutomationKind;
@@ -36,6 +37,8 @@ export interface Automation {
   /** kind "app": no event service is there, so nothing arrives. */
   eventsUnavailable?: true;
   nextRunAt: number | null;
+  /** kind "channel": the trigger as its channel says it to this person. */
+  channelTrigger?: ChannelTrigger;
   /** This automation's runs, newest first. */
   runs: RoutineRun[];
   /** A routine with checks: when they last found nothing new, and why they cannot read an app. */
@@ -257,7 +260,8 @@ export function sourcePhrase(name: string): string {
 }
 
 /** "Every weekday at 9 AM, Scout sends you a summary of your inbox"; "When your sales form sends something, Scout drafts…". */
-export function automationSentence(automation: Pick<Automation, "kind" | "name" | "instructions" | "schedule" | "appTrigger" | "contentHidden" | "authorName">, botName: string): string {
+export function automationSentence(automation: Pick<Automation, "kind" | "name" | "instructions" | "schedule" | "appTrigger" | "contentHidden" | "authorName" | "channelTrigger">, botName: string): string {
+  if (automation.channelTrigger) return t("automations.sentence.channel", { when: triggerWhen(automation.channelTrigger), bot: botName, does: doesPhrase(automation.instructions) });
   if (automation.contentHidden) {
     const when = automation.kind === "app" && automation.appTrigger ? appWhen(automation.appTrigger)
       : automation.kind === "schedule" && automation.schedule ? plainWhen(automation.schedule)
@@ -313,11 +317,13 @@ export function runAwaitingAnswer(runs: readonly RoutineRun[]): RoutineRun | und
 /** Done when a one-time automation's time has passed, Paused when switched off. Needs you when its last run waits on the
  * person, its app needs reconnecting, failed for a reason only the person can fix, or failed twice running. A run that
  * failed and then recovered is Working. */
-export function automationStatus(automation: Pick<Automation, "enabled" | "runs"> & Partial<Pick<Automation, "schedule" | "appTrigger" | "checkTrouble" | "checkTroubleCode" | "scriptRun" | "eventsUnavailable">>, now = Date.now()): AutomationStatus {
+export function automationStatus(automation: Pick<Automation, "enabled" | "runs"> & Partial<Pick<Automation, "channelTrigger" | "schedule" | "appTrigger" | "checkTrouble" | "checkTroubleCode" | "scriptRun" | "eventsUnavailable">>, now = Date.now()): AutomationStatus {
   if (!automation.enabled) return isDone(automation, now) ? { state: "done" } : { state: "paused" };
   if (automation.eventsUnavailable) return { state: "needs-you", reason: t("automations.reason.noAppEvents") };
   const app = automation.appTrigger && appProblem(automation.appTrigger);
   if (app) return { state: "needs-you", ...app };
+  const waits = automation.channelTrigger?.view;
+  if (waits?.state === "waiting") return { state: "needs-you", reason: triggerWaits(waits.why) };
   if (automation.checkTrouble) return { state: "needs-you", reason: routineLineText(automation.checkTroubleCode, automation.checkTrouble), fix: SIGNED_OUT.test(automation.checkTrouble) ? "reconnect" : "run" };
   const settled = automation.runs.filter((run) => run.status !== "cancelled" && run.status !== "queued" && !isCountedSkip(run));
   const latest = settled[0];
