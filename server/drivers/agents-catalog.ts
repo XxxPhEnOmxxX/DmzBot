@@ -1,6 +1,7 @@
 // The agents tool catalog and which tools a turn sees: definitions only, no environment, no calls.
 import { GROUP_SETUP_TOOL } from "./agents-group-tool.ts";
 import { STUDIO_TOOL } from "./agents-studio-tool.ts";
+import { CONNECTION_IDS } from "../../shared/connections.ts";
 import { CREDENTIAL_TARGETS } from "../../shared/credential-request.ts";
 import { EMAIL_CREDENTIAL } from "../../shared/email.ts";
 import { OPTIONS_CARD_LIMITS, WATCHER_OPTIONS_CARD_BOT_ID } from "../../shared/options-card.ts";
@@ -362,6 +363,7 @@ const TOOL_DEFINITIONS = [
           instanceId: { type: "string" }, model: { type: "string" },
           effort: { type: "string" }, variant: { type: "string" },
         }, required: ["instanceId", "model"] },
+        connections: { type: "array", items: { type: "string", enum: [...CONNECTION_IDS] }, description: "What it is born connected to; you get back what it lacks." },
         cwd: {
           type: "string",
           maxLength: 1024,
@@ -405,6 +407,7 @@ const TOOL_DEFINITIONS = [
                 instanceId: { type: "string" }, model: { type: "string" }, effort: { type: "string" }, variant: { type: "string" },
               }, required: ["instanceId", "model"] },
               mcpServers: { type: "array", maxItems: MAX_MCP_SERVERS_TOTAL, items: { type: "string" }, description: "update: the bot's full MCP server list by name." },
+              connections: { type: "array", items: { type: "string", enum: [...CONNECTION_IDS] }, description: "create: what it is born connected to." },
             } },
           }, required: ["action", "fields"],
         } },

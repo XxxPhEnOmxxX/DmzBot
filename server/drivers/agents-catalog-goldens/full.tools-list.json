@@ -858,6 +858,31 @@
               "model"
             ]
           },
+          "connections": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "data",
+                "pages",
+                "automations",
+                "teamwork",
+                "skill-authoring",
+                "setup",
+                "credentials",
+                "images",
+                "voice",
+                "email",
+                "research",
+                "files",
+                "web",
+                "subagents",
+                "browser",
+                "computer"
+              ]
+            },
+            "description": "What it is born connected to; you get back what it lacks."
+          },
           "cwd": {
             "type": "string",
             "description": "Absolute path of the folder this specialist's tools read and write in (for example /Users/me/Projects/site). It must already exist. Leave it out for the specialist's private workspace."
@@ -977,6 +1002,31 @@
                         "type": "string"
                       },
                       "description": "update: the bot's full MCP server list by name."
+                    },
+                    "connections": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "data",
+                          "pages",
+                          "automations",
+                          "teamwork",
+                          "skill-authoring",
+                          "setup",
+                          "credentials",
+                          "images",
+                          "voice",
+                          "email",
+                          "research",
+                          "files",
+                          "web",
+                          "subagents",
+                          "browser",
+                          "computer"
+                        ]
+                      },
+                      "description": "create: what it is born connected to."
                     }
                   }
                 }
