@@ -188,6 +188,7 @@ describe("people and suppliers by three messengers at once", () => {
     { step: "kept, and not given yet", write: "SET batch = ?", when: "before" },
     { step: "chosen, and not given yet", write: "SET batch = ?", when: "after" },
     { step: "given, and not known to be", write: "SET sealed = NULL, batch = NULL", when: "before" },
+    { step: "of Lia's given, and not known to be", write: "SET sealed = NULL, batch = NULL", when: "before", lias: true },
     { step: "answered, and the answer not on its way", write: "INSERT INTO outbox", when: "before" },
     { step: "of Lia's answered, and the answer not on its way", write: "INSERT INTO outbox", when: "before", lias: true },
     { step: "the answer on its way", write: "INSERT INTO outbox", when: "after" },

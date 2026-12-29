@@ -15,7 +15,8 @@ export type DiesAt = "before-commit" | "after-commit" | "before-receive" | "afte
 interface Orders { dir: string; url: string; root: { publicKey: string; serial: number }; dies: DiesAt }
 
 const { dir, url, root, dies }: Orders = JSON.parse(readFileSync(0, "utf8"));
-const kept = join(dir, "kept.txt"), received = join(dir, "received.txt"), delivered = join(dir, "delivered.txt");
+const kept = join(dir, "kept.txt"), received = join(dir, "received.txt"), delivered = join(dir, "delivered.txt"), keys = join(dir, "keys.txt");
+const linesOf = (file: string) => (existsSync(file) ? readFileSync(file, "utf8").split("\n") : []);
 const note = (file: string, line: string) => {
   appendFileSync(file, `${line}\n`);
   const handle = openSync(file, "r+");
@@ -43,7 +44,13 @@ const session: DriverContext["session"] = {
 const intake = createIntake({
   store: messengers, blocks: createBlocks(messengers, () => "whatsapp-qr/c1"), service: () => ({ space: "whatsapp-qr/c1" }), personOf: () => "lia", attends: () => ({ bot: "orders", link: "l1", by: "default", as: "person" }),
   brought: () => null, waitsForYes: () => false, askAgain: () => null, notice: () => {}, ended: async () => {}, log: () => {},
-  async deliver({ messages }) { for (const { text } of messages) note(delivered, text!); },
+  // Killed before it noted that this was delivered, the core delivers it again by the same key, and who takes it lets it go
+  // (host/messenger-person.ts).
+  async deliver({ messages }) {
+    for (const { key, text } of messages) {
+      if (!linesOf(keys).includes(key)) { note(keys, key); note(delivered, text!); }
+    }
+  },
 });
 intake.resume();
 const over = (why: string, code: number) => { process.stderr.write(`${why}\n`); process.exit(code); };
@@ -52,7 +59,7 @@ await createWhatsAppQr({ thread: { file: new URL("./whatsapp-qr-test.worker.ts",
   address: () => {}, account: () => ({ read: () => null, write: () => {} }), mayResend: () => false, pairing: () => {}, signal: new AbortController().signal,
   state({ is }) { if (is === "down" || is === "refused") over(`the connection is ${is}`, 4); },
   async receive(message) {
-    const had = existsSync(received) ? readFileSync(received, "utf8").split("\n") : [];
+    const had = linesOf(received);
     // The test kills it, once the fake was told the message is here.
     if (dies === "before-receive" && !had.includes(message.id)) return new Promise<never>(() => {});
     // Whether it is the second time is for the core to know.
