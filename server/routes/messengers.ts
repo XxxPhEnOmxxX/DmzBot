@@ -24,6 +24,7 @@ import { MessengerError, type MessengerChannel, type Messengers } from "../ident
 import { permissionGaps } from "../messengers/abilities.ts";
 import type { MessengerDb } from "../messengers/db.ts";
 import type { MessengerDriver } from "../messengers/driver.ts";
+import { groupTitle } from "../messengers/group-view.ts";
 import { ruleOf, starts } from "../messengers/start-rule.ts";
 import { listStarts } from "../messengers/start-list.ts";
 import type { StartLimits } from "../messengers/starts.ts";
@@ -47,7 +48,7 @@ export interface MessengerRouteDeps {
   registry: ReturnType<typeof createRegistry>;
   store: Pick<MessengerDb, "db" | "open" | "refOf">;
   blocks: Pick<Blocks, "standing">;
-  groups: { botsFor(channel: string): GroupBot[]; views(channel: string): MessengerGroupView[] };
+  groups: { botsFor(channel: string): GroupBot[]; views(channel: string): MessengerGroupView[]; /** Those the service lists and nothing is kept of. */ listed(channel: string): Promise<readonly { found: string; name?: string }[]> };
   /** What wakes the bot of a link, as this reader may see it. */
   triggers(link: string, reader: { id: string; manages: boolean }): MessengerTriggerView[];
   starting: { limits: Pick<StartLimits, "today" | "held">; heldAfterRestore(): boolean };
@@ -66,7 +67,7 @@ export interface MessengerRouteDeps {
 }
 
 const ONE = /^\/api\/messengers\/([\w-]{1,128})$/;
-const READS = /^\/api\/messengers\/([\w-]{1,128})\/(pairing|contacts|starts)$/;
+const READS = /^\/api\/messengers\/([\w-]{1,128})\/(pairing|contacts|starts|groups)$/;
 const ACTS = /^\/api\/messengers\/([\w-]{1,128})\/(connect|disconnect|invites|simulate)$/;
 const CONTACT = /^\/api\/messengers\/([\w-]{1,128})\/contacts\/([\w-]{1,128})$/;
 const CONTACT_ACTS = /^\/api\/messengers\/([\w-]{1,128})\/contacts\/([\w-]{1,128})\/(block|unblock|bind)$/;
@@ -194,6 +195,7 @@ export function createMessengerRoutes(deps: MessengerRouteDeps): RouteHandler {
     if (part === undefined) return view();
     if (part === "contacts") return ok(contactsOf(channel, manages, url.searchParams.get("after")));
     if (!manages) throw new MessengerError("denied");
+    if (part === "groups") return ok({ groups: (await deps.groups.listed(id)).map(({ found, name }) => ({ found, name: groupTitle(name ?? null) })) });
     if (part === "starts") {
       const botOfLink = (link: string) => { const to = messengers.linksOf(id).find((one) => one.id === link)?.to; return to && "bot" in to ? to.bot : null; };
       const listed = listStarts(store.db, id, url.searchParams.get("after"), { now: Date.now(), botOfLink });

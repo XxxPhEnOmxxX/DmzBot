@@ -45,7 +45,7 @@ function fixture() {
   closes.push(() => connections.stop());
   const changed = vi.fn(), groupBots: GroupBot[] = [], asked: unknown[] = [];
   const deps: MessengerRouteDeps = {
-    groups: { botsFor: () => groupBots, views: () => (groupBots.length ? [{ id: "g", name: "Site", state: "active", mode: "called", bots: ["quotes", "deliveries"], tools: [{ bot: "deliveries", connection: "crm", mark: "act" }], responsible: "Admin", lastAt: 1, initiativePaused: false, batch: { size: 20, minutes: 10 }, revision: 2 }] : []) },
+    groups: { botsFor: () => groupBots, listed: async () => [{ found: "f1", id: "-200", name: "Obra\nnova" }, { found: "f2", id: "-300" }], views: () => (groupBots.length ? [{ id: "g", name: "Site", state: "active", mode: "called", bots: ["quotes", "deliveries"], tools: [{ bot: "deliveries", connection: "crm", mark: "act" }], responsible: "Admin", lastAt: 1, initiativePaused: false, batch: { size: 20, minutes: 10 }, revision: 2 }] : []) },
     triggers: (link, reader) => { asked.push([link, reader]); return []; }, messengers, connections, registry, store, changed, blocks: createBlocks(store, () => "org/one"), transaction: (work) => withTransaction(db, work),
     starting: { limits: { today: (link) => started.get(link) ?? 0, held: (link) => (started.has(link) ? "same-text" : null) }, heldAfterRestore: () => started.has("backup") },
     people: { invite: vi.fn(async () => ({ until: 9 })), personOf: (space, ref) => linked.get(`${space}/${ref}`) ?? null },
@@ -69,7 +69,7 @@ function fixture() {
   };
   return { db, store, admin, gina, lia, bo, desk, simulated, messengers, connections, deps, hidden, started, linked, changed, groupBots, asked, call, shared, personal, wrote, on };
 }
-const ROUTES = [["GET", ""], ["GET", "/kinds"], ["GET", "/c1"], ["POST", "/c1/connect"], ["POST", "/c1/disconnect"], ["GET", "/c1/pairing"], ["GET", "/c1/contacts"], ["GET", "/c1/starts"], ["POST", "/c1/contacts/k1/block"], ["POST", "/c1/contacts/k1/unblock"],
+const ROUTES = [["GET", ""], ["GET", "/kinds"], ["GET", "/c1"], ["POST", "/c1/connect"], ["POST", "/c1/disconnect"], ["GET", "/c1/pairing"], ["GET", "/c1/contacts"], ["GET", "/c1/starts"], ["GET", "/c1/groups"], ["POST", "/c1/contacts/k1/block"], ["POST", "/c1/contacts/k1/unblock"],
   ["POST", "/c1/contacts/k1/bind"], ["DELETE", "/c1/contacts/k1"], ["POST", "/c1/invites"], ["POST", "/c1/simulate"]] as const;
 
 describe("/api/messengers", () => {
@@ -124,6 +124,12 @@ describe("/api/messengers", () => {
     hidden.add("deliveries");
     const less = (await call(admin, "GET", `/${id}`)).body;
     expect([less.groupBots, less.groups]).toEqual([[{ bot: "quotes" }], [expect.objectContaining({ bots: ["quotes"], tools: [], hidden: true })]]);
+  });
+
+  it("lists the groups the service has to who manages it alone, by name and with no id of the service", async () => {
+    const { call, admin, gina, shared, desk } = fixture(), { id } = shared("simulated", { at: "unit", id: desk });
+    expect((await call(admin, "GET", `/${id}/groups`)).body).toEqual({ groups: [{ found: "f1", name: "Obra nova" }, { found: "f2", name: null }] });
+    expect((await call(gina, "GET", `/${id}/groups`)).status).toBe(403);
   });
 
   it("says of each link what it may do, and hides a bot out of sight", async () => {

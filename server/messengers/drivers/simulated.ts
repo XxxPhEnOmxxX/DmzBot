@@ -98,6 +98,8 @@ function createService(can: MessengerAbilities, lists: boolean) {
   return {
     /** For whoever plays the people and the service. */
     outside: {
+      /** The account was in this group before anything was told of it: it is listed, and no news of it comes. */
+      member(id: string, name?: string): void { groups.set(id, { id, ...(name === undefined ? {} : { name }) }); },
       /** Says the id of the news. */
       write,
       /** The same, for `signedCall` to bring in place of the connection asking for it. */
