@@ -79,3 +79,21 @@ it("answers the same of what a person does not see and of what does not exist, a
   expect((await call(owner, "POST", `/api/bots/${till}/messages`, { text: "x", threadId: elsewhere, studioFocus: { nodes: [`bot:${till}`] } })).status).toBe(400);
   expect((await call(owner, "POST", `/api/bots/${main}/messages`, { text: "x", threadId: await task(owner, main), studioFocus: { nodes: Array.from({ length: 41 }, (_, at) => `bot:${at}`) } })).status).toBe(400);
 }, 90_000);
+
+it("stops naming what the sender no longer sees", async () => {
+  const shared = (await ok(owner, "POST", "/api/bots", { name: "Balcão Aberto", visibility: "everyone" })).bot.id;
+  await ok(owner, "PUT", `/api/bots/${shared}/access`, { everyone: "chat", people: {} });
+  const bot = await ownBot(rui), threadId = await task(rui, bot);
+  const { message } = await ok(rui, "POST", `/api/bots/${bot}/messages`, { text: "before the cut", threadId, studioFocus: { nodes: [`bot:${shared}`] } });
+  expect(message.studioNodes).toEqual([{ id: `bot:${shared}`, kind: "bot", name: "Balcão Aberto" }]);
+
+  await ok(owner, "PUT", `/api/bots/${shared}/access`, { everyone: "none", people: {} });
+  const sent = [
+    await ok(rui, "GET", `/api/threads/${threadId}/messages`),
+    await ok(rui, "GET", "/api/bots"),
+    await ok(rui, "GET", `/api/threads/${threadId}/export?format=json`),
+    await ok(rui, "POST", `/api/threads/${threadId}/messages/${message.id}/reactions`, { emoji: "👍" }),
+  ];
+  expect(JSON.stringify(sent)).toContain("before the cut");
+  expect(JSON.stringify(sent)).not.toMatch(/Balcão|studioNodes|studioFocus/);
+}, 90_000);
