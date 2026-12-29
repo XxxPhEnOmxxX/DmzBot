@@ -25,7 +25,8 @@ holds the ceiling of nodes on the page for 30, 300 and 1,200 nodes, in every loo
 ## By eye
 
 `pnpm dev`, then `/studio-preview.html`, with made-up organisations: `?size=30|300|1200`, `&skin=midnight|daylight`,
-`&lang=pt-br`, `&mode=simple|advanced`, `&look=structure|resources|links|activity`, `&dir=rtl`, `&long=1`, `&scale=0.6`.
+`&lang=pt-br`, `&mode=simple|advanced`, `&look=structure|resources|links|activity`, `&dir=rtl`, `&long=1`, `&scale=0.6`,
+`&open=b0:routines,b1:card`, `&as=owner|editor|viewer|manager`, `&fails=links` (that node does not draw).
 Check both skins, Simple and Advanced, 1440 × 900, 1024 and 390px, the keyboard alone and reduced motion.
 
 Dragging and zooming fast, no line may blink or jump, and one that only crosses the screen, between two nodes far from
