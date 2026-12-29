@@ -11,7 +11,7 @@ const asks = { kind: "webhook", operation: { action: "take", webhookId: "w1" } }
 function fixture(more: Partial<TakeDeps> = {}) {
   const item = { id: "w1", name: "Leads", botId: "bot", createdBy: ANA, enabled: true, pausedReason: undefined as "author-inactive" | "awaiting-author" | undefined };
   const messages: any[] = [], changes: unknown[] = [];
-  const take = createTake({
+  const deps: TakeDeps = {
     authority: { item: () => item, subjectOf: () => ({ kind: "webhook", id: "w1" }), mustTake: () => {} },
     seen: () => true,
     change: (_kind, _id, patch, by) => { changes.push([patch, by]); item.createdBy = by.person; },
@@ -23,9 +23,10 @@ function fixture(more: Partial<TakeDeps> = {}) {
       patchMessage: (_thread, id, patch) => Object.assign(messages.find((one) => one.id === id), patch),
     },
     ...more,
-  });
+  };
+  const take = createTake(deps);
   const answer = (who: string, behavior = "allow") => take.answer({ threadId: "t1", requestId: messages.at(-1).card.requestId, behavior, auth: session(who) });
-  return { take, item, messages, changes, answer };
+  return { take, deps, item, messages, changes, answer };
 }
 
 describe("taking an automation over by talking", () => {
@@ -38,6 +39,12 @@ describe("taking an automation over by talking", () => {
   ])("posts nothing for %s", (_what, more) => {
     const made = fixture(more);
     expect(made.take.fromTool(asks, turn)?.status).toBe(403);
+    expect(made.messages).toEqual([]);
+  });
+
+  it("is not for what wakes a bot from a channel, which is changed on the screen alone", () => {
+    const made = fixture();
+    expect(createTake({ ...made.deps, authority: { ...made.deps.authority, subjectOf: () => ({ kind: "messenger-trigger", id: "w1" }) } }).fromTool(asks, turn)?.status).toBe(404);
     expect(made.messages).toEqual([]);
   });
 
