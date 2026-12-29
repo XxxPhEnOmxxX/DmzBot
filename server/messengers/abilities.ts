@@ -21,6 +21,7 @@ const DECLARED: readonly [string, Rule][] = [
   ["choices", count(0)],
   ["text", group], ["text.max", count(1)], ["text.style", oneOf("markdown", "messenger", "plain")],
   ["media", group], ...limits("media.in"), ...limits("media.out"),
+  ["soundAlone", (value) => value === undefined || value === true],
   ["signals", group], ["signals.read", flag], ["signals.typing", flag],
   ["extras", (value) => Array.isArray(value) && value.every((one) => EXTRAS.includes(one))],
   ["needsPublicAddress", flag],
@@ -51,5 +52,6 @@ export function unfit(message: Outgoing, can: MessengerAbilities): Extract<Refus
   const { text, choices, media } = message;
   if ((choices?.length ?? 0) > can.choices || (media && can.media.out[media.kind] === 0)) return "unsupported";
   if ((text?.length ?? 0) > can.text.max || (media && media.bytes > can.media.out[media.kind])) return "too-large";
+  if (can.soundAlone && text && (media?.kind === "audio" || media?.kind === "voice")) return "unsupported";
   return null;
 }

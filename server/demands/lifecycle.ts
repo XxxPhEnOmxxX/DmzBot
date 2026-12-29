@@ -246,7 +246,9 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
     const going = run.parentId === undefined ? continues(run, title, requester, by?.run) : undefined;
     if (requester.kind === "person") heard(thread, requester.ref, going?.id);
     if (going) {
+      const cut = by && by.run.id === going.run?.id ? lastRun(going.id) : undefined, said = cut?.status === "cancelled" ? saidBeforeCut(going, cut) : undefined;
       demands.addRun(going.id, run.id, thread);
+      if (said) { declared.set(going.id, said); return; }
       // A failure stays the reason while it is tried again, so the next one in a row stalls it.
       const next = by && by.run.id !== going.run?.id ? { run: { ...by.run, ...(going.run?.unconfirmed ? { unconfirmed: true as const } : {}) } } : {};
       if (going.status !== "active") change(going, { ...takeUp(), ...next }, going.owes === "person" && requester.kind === "person" ? "answered" : "updated", requester.kind === "person" ? { kind: "person", ref: requester.ref } : SERVER);
@@ -308,6 +310,8 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
       change(demand, { status: "cancelled", reason: null, nextCheckAt: null }, "cancelled", demand.person === null ? SERVER : { kind: "person", ref: demand.person });
       return;
     }
+    // The automation's run starts over in a turn of its own, which goes on from what this one said (begin).
+    if (run.status === "cancelled" && saidBeforeCut(demand, run)) return;
     // A wait nobody answered in time, or whose card went, ends the execution and not what is owed.
     if (run.outcome === "expired" || (run.status === "cancelled" && demand.status !== "active")) return;
     ended(demand, run, { kind: "failed" });
@@ -318,12 +322,24 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
     if (led !== undefined) { leading.delete(run.id); queueMicrotask(() => { try { deps.sessionDone(led, "done"); } catch (error) { deps.log(`session not ended: ${error instanceof Error ? error.name : "error"}`); } }); }
     for (const demand of demands.demandsOfRun(run.id)) if (!isClosed(demand.status)) moveOne(demand, run, kind);
   }
+  /** A restart cut this turn after its bot said how the demand stands, or it was left to its person, and nothing came since:
+   * the turn that runs again keeps to that, unless it says otherwise. */
+  function saidBeforeCut(demand: Demand, { id, status, restart, createdAt, assignee }: Assignment): Declared | undefined {
+    // One cancelled keeps no mark of the restart, only what happened to it.
+    const cut = restart === "rerun" || (status === "cancelled" && runtime.events(id).findLast(({ kind }) => kind === "started" || kind === "restart_reconciled")?.kind === "restart_reconciled");
+    const last = cut ? demands.events(demand.id).findLast(({ kind }) => kind !== "linked") : undefined;
+    if (!last || last.at < createdAt || !(last.kind === "asked" || (last.kind === "updated" && last.by.kind === "bot" && last.by.ref === assignee.botId))) return undefined;
+    const counted = demand.owes === "person" && demand.askedAt !== null && demand.askedAt >= createdAt;
+    return { owes: demand.owes, ...(demand.nextCheckAt === null ? {} : { checkAt: demand.nextCheckAt }), ...(counted ? { counted } : {}) };
+  }
   function moveOne(demand: Demand, run: Assignment, kind: EventKind): void {
     if (kind === "answered") {
       const { answeredBy } = run;
       declared.delete(demand.id);
       change(demand, takeUp(), "answered", !answeredBy && demand.person !== null ? { kind: "person", ref: demand.person } : answeredBy?.kind === "bot" ? { kind: "bot", ref: answeredBy.botId } : SERVER);
     } else if (kind === "started") {
+      const said = saidBeforeCut(demand, run);
+      if (said) { declared.set(demand.id, said); return; }
       // A wake begins its own turn: whoever owed the step still does.
       if (demand.status === "waiting" && !unchangedSinceWoken(demand.id)) change(demand, takeUp(), "updated");
     } else if (run.goalRunId !== undefined) return; // its goal ends it (goalEnded)
