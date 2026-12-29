@@ -123,10 +123,12 @@ describe("what waits for a yes when it may be given no more", () => {
   const waitsFor = async (box: ReturnType<typeof fixture>, ...keys: string[]) => { expect(await box.began(...keys)()).toBe(GROUP_WAITS); await vi.waitFor(() => { expect(box.said[`web-${keys[0]}`]).toHaveLength(1); }); return box.said[`web-${keys[0]}`]!.at(-1)!.card!; };
 
   it("ends with the group the bot is out of, and no turn begins there to say so", async () => {
-    const box = fixture(), card = await waitsFor(box, "ana");
+    const box = fixture();
+    await waitsFor(box, "ana");
     box.now.active = false;
     box.turns.letGo({ thread: "elsewhere" });
-    expect(card.expired).toBeUndefined();
+    await new Promise((done) => setTimeout(done, 5));
+    expect(box.said["web-ana"]!.at(-1)!.card!.expired).toBeUndefined();
     box.turns.letGo({ thread: "line" });
     await new Promise((done) => setTimeout(done, 5));
     expect(box.said["web-ana"]!.at(-1)!.card).toMatchObject({ expired: true });
