@@ -3,12 +3,12 @@
 ```text
 Mudança: 2026-12-27-90
 Responsável: exec-85b; server/identity/arrivals.ts, server/studio/people.ts e person-channels.ts, server/host/arrival-host.ts, src/components/studio/people/
-Base: 2026-12-29, branch dev/2026-12-29-90-chegada, sobre a T8 e a main
+Base: 2026-12-29, branch dev/2026-12-29-90-matriz, sobre a T6, a T8 e a main
 Autorização: spec e plano aprovados pelo Chefe em 2026-12-28 por delegação do usuário; ordem, níveis D e emenda da leitura por ramo aprovados pelo Chefe em 2026-12-29; U1, U2 e U3 esperam o usuário, com o padrão de cada uma valendo
-Progresso: T5, T1, T2 e T3 na main (#1088, #1095, #1096, #1097); T7 em parte e T8 na ponta (b90t8); T6 pronta, à espera da ponta
+Progresso: T5, T1, T2 e T3 na main (#1088, #1095, #1096, #1097); T8, T6 e T7 prontas numa pilha, à espera da ponta
 Evidência: T6: fluxo em servidor real com mensageiro e e-mail de teste; 17 regras retiradas uma a uma, cada uma com ao menos um teste falhando
 Bloqueios: T4 espera a 96 na main; T10 espera a T20 da 87; T4b só com sim à U3
-Próxima ação: ponta da T6; depois o resto da T7 e a T9
+Próxima ação: ponta da pilha (T8, T6 e T7); depois a T9
 ```
 
 [Spec](../../../docs/contexts/identidade-e-acesso/specs/2026-12-27-pessoas-como-nos-e-seus-canais.md), [plano](../../../docs/contexts/identidade-e-acesso/plans/2026-12-27-pessoas-como-nos-e-seus-canais.md) e [ADR 0014](../../../docs/architecture/decisions/0014-modelo-da-organizacao.md).
@@ -44,3 +44,7 @@ GitHub: branch local; push, pull request e merge são do Chefe.
   - o DmzBot da pessoa só é criado aqui quando há canal pedido; sem canal, ele nasce na primeira entrada, como hoje. Se a criação falhar, “ninguém atende” não é gravado como motivo;
   - com quem convidou desativado e sem grupo no pedido, só quem tem `people.manage` é avisado; quem também vê os canais recebe o detalhe. A própria pessoa que chegou não recebe o aviso;
   - de grupo arquivado, que ninguém gerencia, o aviso sai sem nome nem motivo, pela tabela da spec.
+- **2026-12-29, T7.** Ponta a ponta com dois mensageiros, regra do identificador e o que nenhum perfil lê. O plano não dizia:
+  - o teste entre espaços do mesmo tipo ficou no de unidade, `messenger-people.test.ts`: os mensageiros de teste do servidor real têm um espaço por tipo;
+  - a catraca das famílias, pedida pelo Chefe, achou `group-mode` e `channel` sem nome na tela, além do `person-channel` que a T8 já resolvia;
+  - `published-apps-ui` caiu uma vez na ponta da T8. Passou 3 de 3 na T8 e na main; a causa não foi provada. O roteiro clicava na barra lateral logo depois de voltar da largura do celular, e agora espera a entrada aparecer.
