@@ -1,6 +1,6 @@
 // Who may ask a shared bot, on its panel (2026-12-13-14, L6h): the server names who may be chosen and refuses the rest,
 // so who it does not let manage this bot sees nothing here.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Select } from "@/components/Select";
 import { t } from "@/lib/i18n";
@@ -12,8 +12,15 @@ import type { LinkAskers } from "../../../shared/agent-link-view";
 const ABILITIES = ["ask", "work", "notify"] as const;
 const KINDS = [["group", "groups", "agentLinks.askerGroup"], ["bot", "bots", "agentLinks.askerBot"], ["person", "people", "agentLinks.askerPerson"]] as const;
 
-export function BotAskers({ botId, onAdded }: { botId: string; onAdded: () => void | Promise<void> }) {
+export function BotAskers({ botId, onAdded, waiting = null, missing = null }: {
+  botId: string;
+  onAdded: () => void | Promise<void>;
+  /** In its place while the server is asked, and when it did not say who may be chosen. */
+  waiting?: ReactNode;
+  missing?: ReactNode;
+}) {
   const [askers, setAskers] = useState<LinkAskers | null>(null);
+  const [refused, setRefused] = useState(false);
   const [chosen, setChosen] = useState("");
   const [can, setCan] = useState<LinkAbility[]>(["ask"]);
   const [busy, setBusy] = useState(false);
@@ -21,10 +28,10 @@ export function BotAskers({ botId, onAdded }: { botId: string; onAdded: () => vo
   const form = useRef<HTMLElement>(null);
   useEffect(() => {
     let live = true;
-    void api<LinkAskers>(`/api/agent-links/askers/${botId}`).then((got) => { if (live) setAskers(got); }, () => {});
+    void api<LinkAskers>(`/api/agent-links/askers/${botId}`).then((got) => { if (live) setAskers(got); }, () => { if (live) setRefused(true); });
     return () => { live = false; };
   }, [botId]);
-  if (!askers) return null;
+  if (!askers) return refused ? missing : waiting;
 
   const add = async () => {
     const [kind, id] = [chosen.slice(0, chosen.indexOf(":")), chosen.slice(chosen.indexOf(":") + 1)];
@@ -35,8 +42,8 @@ export function BotAskers({ botId, onAdded }: { botId: string; onAdded: () => vo
       setChosen("");
       focusChoice(form.current);
       await onAdded();
-    } catch (refused) {
-      setError(t(refused instanceof ApiError && refused.status === 409 ? "agentLinks.exists" : "agentLinks.actionFailed"));
+    } catch (cause) {
+      setError(t(cause instanceof ApiError && cause.status === 409 ? "agentLinks.exists" : "agentLinks.actionFailed"));
       focusChoice(form.current);
     }
     setBusy(false);

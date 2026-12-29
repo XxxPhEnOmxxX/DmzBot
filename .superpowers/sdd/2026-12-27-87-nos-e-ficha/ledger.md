@@ -418,3 +418,8 @@ Com a VM carregada (40–48), só para comparar depois: rota com 5 bots, mediana
 - **Ruling: sem mandato, quem responde pela rotina escolhe no diálogo de hoje, e ela liga em seguida,** sem segunda prévia: a escolha acabou de ser feita. Com mandato, a prévia mostra o que ela pode fazer.
 - **De outra pessoa,** a prévia diz quem responde e não supõe o que a rotina pode fazer.
 - **Provado retirando:** oito proteções, cada uma com teste que falha sem ela.
+- **Ligações, feito:** `LinksNode` e `LinkModal`. Limites, arquivos, trocas, histórico e desfazer são passos de uma janela só; o conteúdo saiu dos diálogos de hoje (`LinkDialogs`), que continuam iguais.
+- **Ruling: pausar vale na hora, com desfazer; retomar, aceitar e aprovar mostram antes o que a ligação permite.** É a regra dos outros nós: tirar é imediato, dar é conferido. Se errado, custa um toque a mais.
+- **Ruling: limites recusados deixam a janela aberta com o que foi marcado,** e o erro aparece nela. No diálogo de hoje a janela já fechou quando o erro chega.
+- **Provado retirando:** nove proteções.
+- **Aceite novo da T13 (exec-86b, pelo Chefe):** percurso no navegador de “restringir sim, ampliar não” no nó Ferramentas, junto da troca de tela.
