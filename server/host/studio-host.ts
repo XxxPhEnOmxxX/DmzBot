@@ -18,6 +18,7 @@ import { applyPause, type BotHoldRouteDeps } from "../routes/bot-holds.ts";
 import { refusedSkills, shownSkills, type BotSkillsRouteDeps } from "../routes/bot-skills.ts";
 import { createStudioRoutes } from "../routes/studio.ts";
 import { createLinkTargets } from "../studio/link-targets.ts";
+import { createStudioHistory } from "../studio/history-reader.ts";
 import type { Store } from "../store.ts";
 import { createStudioOperations, StudioRefusal } from "../studio/apply.ts";
 import type { BotRecord } from "../store.ts";
@@ -225,8 +226,19 @@ export function createStudioHost({ store, identity, visible, resources, computer
       return { person: key, auth: now, visible: visible(now) };
     },
   });
+  /** Whether the node is nowhere any more; of a kind not asked here, it is taken to be there, and so is left out. */
+  const gone = (node: string): boolean => {
+    const at = node.indexOf(":"), kind = node.slice(0, at), id = node.slice(at + 1);
+    if (kind === "bot") return !store.bot(id);
+    if (kind === "unit") return identity.org.read().units.get(id)?.archived !== false;
+    return kind === "channel" && messengers !== undefined && !messengers.messengers.channels().some((one) => one.id === id);
+  };
+  const history = createStudioHistory({
+    changes: identity.studio.changes, view: (viewer) => studioView(viewer, studio), groups: (key) => org.view(key).units,
+    linkEnded: (id) => links.studio.store.get(id)?.state === "ended", gone, personName: identity.people.nameOf, personId, language,
+  });
   return {
-    routes: createStudioRoutes({ studio, operations, language, linkTargets: createLinkTargets({ nodes: async (viewer) => (await studioView(viewer, studio, new Set())).nodes, personalOwner: links.personalOwner, personId, preview: operations.preview, language }), viewer: (auth) => ({ person: personKey(auth.session), auth, visible: visible(auth) }) }),
+    routes: createStudioRoutes({ studio, operations, history, language, linkTargets: createLinkTargets({ nodes: async (viewer) => (await studioView(viewer, studio, new Set())).nodes, personalOwner: links.personalOwner, personId, preview: operations.preview, language }), viewer: (auth) => ({ person: personKey(auth.session), auth, visible: visible(auth) }) }),
     /** What the tool of a bot's turn takes (studio-tool-host.ts). */
     tool: { operations, viewer: viewerOf, read: (viewer: StudioViewer) => studioView(viewer, studio) },
     /** What a message's selection is read by (studio-focus-host.ts). */
