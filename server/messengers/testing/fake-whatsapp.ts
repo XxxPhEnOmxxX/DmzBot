@@ -194,11 +194,11 @@ export async function startFakeWhatsApp({ confirmed, refs = 3 }: { confirmed?: (
     let message: proto.IMessage | null = null;
     for (const one of getBinaryNodeChildren(getBinaryNodeChild(node, "participants"), "to")) {
       const person = people.get(one.attrs.jid!.replace(/:\d+@/, "@"));
-      if (person) await person.take(getBinaryNodeChild(one, "enc")!, from);
+      if (person?.take) await person.take(getBinaryNodeChild(one, "enc")!, from);
     }
     for (const lid of groups.get(to)!.members) {
       const person = people.get(lid);
-      if (person && !ours(lid)) message = await person.openIn(to, from, sealed);
+      if (person?.openIn && !ours(lid)) message = await person.openIn(to, from, sealed);
     }
     if (!message) throw new Error("Nobody in the group could read it.");
     const had = sent.find((one) => one.id === id);

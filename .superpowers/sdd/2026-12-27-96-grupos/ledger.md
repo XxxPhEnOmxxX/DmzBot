@@ -285,6 +285,8 @@ Toca `server/messengers/drivers/whatsapp-qr*.ts`, o falso, e, por decisão do Ch
 - Ruling: mensagem de grupo repetida vira `MISSING_KEYS_ERROR_TEXT`, como a biblioteca faz na conversa direta e não faz no grupo (7.3.1). Achado da prova de queda.
 - Limite: a biblioteca 7.3.1 não emite `groups.delete`; o formato do aviso bruto não foi conferido num serviço real, e não foi inventado.
 - Limite: apagar por administrador mensagem de outra pessoa não é reconhecido.
+- Limite, medido em 29/12 com um teste descartável: num grupo não autorizado a sessão guarda, selada, `sender-key/<grupo>::<membro>::<aparelho>`, que a biblioteca grava para abrir a mensagem; o texto não é gravado. Essa parte não tem conversa nem prazo. Nos grupos, ficam ainda `session`, `device-list` e `lid-mapping` por pessoa, sem ligação com o grupo.
+- Para o P9: as chaves não têm texto e o prazo não as alcança. Para o P10: apagar o grupo não leva `sender-key` sozinho (o gatilho de `conversations` só alcança parte com conversa); é preciso listar por `names("sender-key")` e remover as do grupo, ou gravá-las com a conversa. A prova tem de abrir o cofre e ler os nomes: nos bytes do banco eles não aparecem, por serem selados.
 - G13 (procurar grupos): a conexão expõe `groups`; a operação é da frente da Acompanha.
 - Retirada (cada teste falha sem a proteção): `keeps` no diário e no supervisor, conta própria por LID e por telefone, telefone escondido da biblioteca, quem tem a chave só em memória, lista em memória, `keeps` por id antigo e novo, menção.
 - O `tsc` não rodou (ordem de 29/12).

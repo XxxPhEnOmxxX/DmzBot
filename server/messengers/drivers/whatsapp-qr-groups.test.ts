@@ -151,7 +151,7 @@ describe("a group of WhatsApp", () => {
 
   it("keeps neither who is there nor their phones", async () => {
     const logged = (["log", "info", "warn", "error"] as const).map((level) => vi.spyOn(console, level));
-    const f = await fixture(), ana = await inGroup(f), bia = f.fake.person(BIA.phone, BIA.lid, "Bia");
+    const f = await fixture(), ana = await inGroup(f), bia = f.fake.person(BIA.phone, BIA.lid, "Bia-Marca");
     f.fake.addMember(GROUP, `${BIA.lid}@lid`, ADMIN);
     await bia.writeIn(GROUP, "oi");
     await ana.writeIn(GROUP, "oi");
@@ -159,7 +159,7 @@ describe("a group of WhatsApp", () => {
     expect(await f.supervisor.connectionOf("one")!.send({ conversation: HERE, id: "m1", reply: true, text: "olá" })).toMatchObject({ is: "sent" });
     await quiet(500);
     expect(session(f)).not.toContain(BIA.phone);
-    expect(session(f)).not.toContain("Bia");
+    expect(session(f)).not.toContain("Bia-Marca");
     expect(logged.flatMap((one) => one.mock.calls).join()).not.toContain(BIA.phone);
     expect(f.vault.sessionOf("one").names("sender-key-memory")).toEqual([]);
   }, 60_000);
