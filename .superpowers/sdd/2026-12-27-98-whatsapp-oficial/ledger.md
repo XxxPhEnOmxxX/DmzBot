@@ -16,7 +16,8 @@ Próxima ação: P9, na parte que só depende do contrato do P1; P2 quando as du
 | P1 | feito na branch `dev/2026-12-27-98-contrato` |
 | P2 | espera a 96 e o P6 da 97 |
 | P4, P5 e P6 | uma entrega só; esperam as versões 17 e 10 |
-| P3, P7, P9 a P12 | a fazer |
+| P9 | feito na branch `dev/2026-12-27-98-conexao`, sobre o P1 |
+| P3, P7, P10 a P12 | a fazer |
 | P8, P13, P14 | esperam outras mudanças |
 | P15, P16, P17 | aguardam o usuário |
 
@@ -38,3 +39,17 @@ Próxima ação: P9, na parte que só depende do contrato do P1; P2 quando as du
 - `renamed` ainda não tem efeito: a entrada o descarta, como a tudo que não é mensagem, até o P4.
 - Sem passo no plano: quem preenche `openChoices` na saída. Fica com o P7, que já mexe em `outbox.ts` e nos textos.
 - Vermelho que não é desta mudança: “hands over a file whole, and stops a larger one before its end”, na bateria do WhatsApp por QR Code, falha às vezes também na `main` sem este código, com o mesmo número de bytes. É da 95; avisado ao Chefe.
+
+## P9 — camada de chamada, serviço falso e abrir
+
+- A conexão confere as credenciais e a conta, registra o número com o PIN, aponta as mensagens para este canal e relê a situação a cada hora. **Ainda sem efeito:** fica fora de `registry.ts`, e um teste falha se entrar antes do P15.
+- Vermelho lido antes do código: os dois arquivos de teste falharam porque os módulos não existiam. Por isso o vermelho não mostra cada caso; quem mostra é a retirada das proteções.
+- Nenhuma chamada à Meta. O formato de cada pedido veio da documentação pública, relida em 2026-12-29 (F3, F7, F15 e F23).
+- **Achado na F3:** inscrever o aplicativo na conta sem endereço apaga o endereço que a conta tiver. A conexão só inscreve quando a conta não tem nenhum; com endereço, o aplicativo já está inscrito.
+- Ruling: “desligar tira só o endereço que pôs” vira `signOut`, chamado sem conexão aberta, e não algo do `close`. Fechar também acontece quando o servidor reinicia, e aí o endereço tem de ficar. **Decisão do Chefe:** o gancho entra no contrato pela 95 (exec-84a), com `secrets` e `call`, chamado antes de apagar os segredos, ao remover e ao desligar o canal, com o motivo. Quando estiver na `main`, este `signOut` passa a ser o do contrato, antes do P13. **Até o núcleo o chamar, ninguém tira o endereço.** **Custo se errado:** a Meta segue chamando um canal removido e recebe recusa.
+- Ruling: o PIN é apagado **antes** da tentativa. Se a resposta se perde, a pessoa digita outro. Tentar de novo sozinho poderia bloquear o número por 72 horas (F15).
+- Ruling: se o endereço do número sumir com o canal ligado, a releitura da hora o repõe. Sem isso o canal ficaria mudo, sem sinal nenhum. De outro sistema, vira `in-use`.
+- Ruling: situação desconhecida do número conta como no ar. A lista da Meta tem valores que não dizem se ele funciona; os erros de envio o dirão.
+- Ruling: a leitura de resposta e a separação entre “não saiu” e “em dúvida” saíram de `telegram-api.ts` para `drivers/network.ts`, sem mudar o que fazem, para não haver duas cópias.
+- O prazo de 2 minutos para arquivo existe como opção da chamada; quem o usa é o P10 e o P11. Enviar e receber ainda respondem que não dá.
+- **Forma do gancho, acertada com a exec-84a:** `signOut?(context: Pick<DriverContext, "channel" | "session" | "secrets" | "call" | "signal"> & { reason: "removed" | "disabled" }): Promise<boolean>`, com prazo de 10 segundos e a conexão já fechada. Desligar e depois remover chama duas vezes, e o que já saiu conta como `true`. Se o P1 ainda não estiver na `main`, a 95 deixa `call` de fora e esta mudança o acrescenta. **Para o P13:** o aviso de `false` fala em aparelho conectado no celular e precisa de outro texto aqui.
