@@ -22,6 +22,7 @@ import { avatarCropRadius, botAvatarProfile, clampAvatarFocus, clampAvatarZoom, 
 import type { BotBodyId } from "../../shared/bot-body";
 import { t } from "@/lib/i18n";
 import { steelBodyImage } from "@/lib/steel-body";
+import { useActiveLocale } from "@/lib/use-active-locale";
 
 export const EYE_SCALE = 1.12;
 export const MOUTH_WEIGHT = 11;
@@ -97,6 +98,7 @@ function MascotAvatarComponent(
   }: MascotAvatarProps,
   ref: React.Ref<MascotAvatarHandle>,
 ) {
+  useActiveLocale();
   const chrome = color === "chrome";
   const inner = useRef<CursorAvatarHandle>(null);
   useImperativeHandle(ref, () => ({

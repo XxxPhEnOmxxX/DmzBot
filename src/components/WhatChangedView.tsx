@@ -7,6 +7,7 @@ import { readTableResponse } from "./TableFilePreview";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { changeCount, type ChangeSegment, type TextComparison } from "../../shared/text-changes";
+import { useActiveLocale } from "@/lib/use-active-locale";
 
 /** What the view reads of each side: a preview limit, as for a Markdown file. */
 export const WHAT_CHANGED_MAX_BYTES = 2 * 1024 * 1024;
@@ -73,6 +74,7 @@ function Segment({ segment, current }: { segment: ChangeSegment; current: boolea
 
 /** One block, drawn again only when it opens or the current change enters or leaves it. */
 const BlockView = memo(function BlockView({ block, index, open, current, onOpen }: { block: Block; index: number; open: boolean; current: number; onOpen: (index: number) => void }) {
+  useActiveLocale();
   if (block.kind === "unchanged" && !open) {
     return <button type="button" className="mb-3 inline-flex h-7 items-center rounded-full px-2.5 text-[13px] leading-none text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus" onClick={() => onOpen(index)}>
       {t(block.paragraphs.length === 1 ? "changes.unchangedOne" : "changes.unchanged", { count: block.paragraphs.length })}

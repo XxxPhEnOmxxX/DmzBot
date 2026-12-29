@@ -13,6 +13,7 @@ import { intervalLabel, niceTime } from "@/lib/schedule-label";
 import type { BotApartFromTurns, GroupApartFromTurns } from "@/state/apart-from-turns";
 import type { CalendarEventItem } from "../RoutineCalendarPage";
 import { EVENT_DRAG_TYPE } from "./LimitResetMarkers";
+import { useActiveLocale } from "@/lib/use-active-locale";
 
 export const HOUR_HEIGHT = 64;
 
@@ -53,6 +54,7 @@ export const CalendarEventCard = memo(function CalendarEventCard({
   /** Drawn again in a new language. */
   locale?: string;
 }) {
+  useActiveLocale();
   const isCall = item.kind === "call", timeOnly = item.kind === "call" && item.call.timeOnly === true;
   const routine = item.kind === "routine" ? item.routine : null;
   const run = item.kind === "routine" ? item.run : null;
