@@ -88,11 +88,20 @@ describe("a group of WhatsApp", () => {
     expect(asks()).toBe(1);
   }, 60_000);
 
+  it("takes what the bot starts there without counting it as someone new to it", async () => {
+    const f = await fixture();
+    f.channels.get("one")!.settings = { newPerDay: "0", waitSeconds: "0" };
+    await inGroup(f);
+    expect(await f.supervisor.connectionOf("one")!.send({ conversation: HERE, id: "m1", reply: false, text: "bom dia" })).toMatchObject({ is: "sent" });
+    expect(await f.supervisor.connectionOf("one")!.send({ conversation: `${OURS.lid}/90000000000009`, id: "m2", reply: false, text: "oi" })).toMatchObject({ is: "later", paced: true });
+  }, 60_000);
+
   it("is left when the core says so", async () => {
     const f = await fixture();
     await inGroup(f);
-    const connection = f.supervisor.connectionOf("one")!;
+    const connection = f.supervisor.connectionOf("one")!, before = session(f);
     expect((await connection.groups!()).map(({ id, name }) => [id, name])).toEqual([[HERE, "Pedidos"]]);
+    expect(session(f), "listing keeps nothing").toBe(before);
     expect(await connection.leave!(HERE)).toBe(true);
     expect(await connection.groups!()).toEqual([]);
     expect(await connection.leave!(HERE)).toBe(false);
@@ -141,6 +150,7 @@ describe("a group of WhatsApp", () => {
   }, 120_000);
 
   it("keeps neither who is there nor their phones", async () => {
+    const logged = (["log", "info", "warn", "error"] as const).map((level) => vi.spyOn(console, level));
     const f = await fixture(), ana = await inGroup(f), bia = f.fake.person(BIA.phone, BIA.lid, "Bia");
     f.fake.addMember(GROUP, `${BIA.lid}@lid`, ADMIN);
     await bia.writeIn(GROUP, "oi");
@@ -150,6 +160,7 @@ describe("a group of WhatsApp", () => {
     await quiet(500);
     expect(session(f)).not.toContain(BIA.phone);
     expect(session(f)).not.toContain("Bia");
+    expect(logged.flatMap((one) => one.mock.calls).join()).not.toContain(BIA.phone);
     expect(f.vault.sessionOf("one").names("sender-key-memory")).toEqual([]);
   }, 60_000);
 });
