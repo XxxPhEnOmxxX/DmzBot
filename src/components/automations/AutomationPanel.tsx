@@ -88,7 +88,7 @@ export function AutomationPanel({ automation, sentence, onClose, onEdit, onDelet
         {automation.contentHidden && (
           <div data-automation-summary="" className="space-y-2 text-[13px]">
             <p className="text-ink">{instructionsAre(automation)}</p>
-            <TakeButton automation={{ ...automation, kind: automation.kind as "schedule" | "webhook" | "app" }} label={t(automation.pausedReason && AUTHORITY_PAUSES.has(automation.pausedReason) ? "automations.take.reactivate" : "automations.take.button")} onTaken={() => {}} />
+            {automation.kind !== "channel" && <TakeButton automation={{ ...automation, kind: automation.kind }} label={t(automation.pausedReason && AUTHORITY_PAUSES.has(automation.pausedReason) ? "automations.take.reactivate" : "automations.take.button")} onTaken={() => {}} />}
           </div>
         )}
         {trigger && <div className="flex flex-wrap items-center gap-2 text-[13px]">
