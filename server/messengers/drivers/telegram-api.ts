@@ -2,17 +2,14 @@
 // says leaves here as it came; what is answered or thrown has a method and a code, never an address or Telegram's words.
 import { randomUUID } from "node:crypto";
 
-import { FIXED_BLOCK_CODE, type SafeFetch } from "../../safe-fetch.ts";
+import type { SafeFetch } from "../../safe-fetch.ts";
 import type { MediaSink, OutMedia } from "../driver.ts";
+import { lost, textOf, type Lost } from "./network.ts";
 
 const HOST = "https://api.telegram.org";
 const TOKEN = /^\d{1,20}:[\w-]{1,200}$/;
 const CALL_MS = 30_000, FILE_MS = 2 * 60_000, IDLE_MS = 30_000;
-/** Far above a hundred messages at once, which is the most one answer has. */
-const ANSWER_BYTES = 16 * 1024 * 1024;
 
-/** `not-sent`: it never left. `in-doubt`: it may have arrived. */
-type Lost = "not-sent" | "in-doubt";
 export type Answer<T> =
   | { ok: true; result: T }
   /** `movedTo`: the group goes on under this id. */
@@ -39,28 +36,6 @@ export interface TelegramApi {
   call<T>(method: string, body: object, options?: CallOptions): Promise<Answer<T>>;
   /** Rejects with a `TelegramCallError`, or with the error of `to`. */
   download(path: string, to: MediaSink): Promise<void>;
-}
-
-type Failure = { code?: unknown; syscall?: unknown; errors?: unknown; cause?: unknown } | null | undefined;
-/** Whether it failed before anything was sent: the name was not found, the address is closed to this server or nobody
- * took the connection. What is not known to be so is in doubt. */
-function neverLeft(error: unknown): boolean {
-  for (let one = error as Failure, depth = 0; one && depth < 5; one = one.cause as Failure, depth += 1) {
-    if (one.code === "ENOTFOUND" || one.code === "EAI_AGAIN" || one.code === FIXED_BLOCK_CODE || one.syscall === "connect" || one.syscall === "getaddrinfo") return true;
-    if (Array.isArray(one.errors) && one.errors.length) return one.errors.every(neverLeft);
-  }
-  return false;
-}
-const lost = (error: unknown): Lost => (neverLeft(error) ? "not-sent" : "in-doubt");
-
-async function textOf(response: Response): Promise<string> {
-  const parts: Uint8Array[] = [];
-  let bytes = 0;
-  for await (const part of response.body ?? []) {
-    if ((bytes += part.length) > ANSWER_BYTES) throw new Error("The answer is too long.");
-    parts.push(part);
-  }
-  return Buffer.concat(parts).toString("utf8");
 }
 
 function answerOf<T>(status: number, text: string): Answer<T> {
