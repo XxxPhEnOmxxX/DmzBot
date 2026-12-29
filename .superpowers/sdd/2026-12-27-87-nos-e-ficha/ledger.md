@@ -409,3 +409,12 @@ Com a VM carregada (40–48), só para comparar depois: rota com 5 bots, mediana
 - **Falha minha nas T10 a T12:** a ficha não tinha “Conversas”, que a spec pede. O teste da matriz lia a spec só até a seção 17, e a linha está em “Só no painel simples”. Agora ele lê também essa tabela.
 - **Spec × matriz, linha a linha:** as 98 linhas das seções 1 a 17 são iguais. Das 6 de “Só no painel simples”, só “Conversas” faltava na ficha.
 - **`tasks` na lista de bots não prova quem lê conversa:** vem para todos. A linha é provada por `GET /api/threads/:id/messages`.
+
+## T9 — nós Rotinas e Ligações (2026-12-29, exec-86a)
+
+- **Rotinas, feito:** `RoutinesNode`, `RoutineCard`, `use-routine-switch`. A lista vem da loja, que já traz o que o servidor deixa a pessoa ver, e não dos itens da leitura do Studio.
+- **Linha comum:** `open/NodeRow.tsx` sai de `ItemRow`, porque rotina e ligação não têm `can` nem origem na leitura.
+- **Ruling: a rotina abre primeiro para ler, e “Editar” sai do cartão,** como memória e skills. As execuções ficam no mesmo cartão. Se errado, custa um toque a mais para editar.
+- **Ruling: sem mandato, quem responde pela rotina escolhe no diálogo de hoje, e ela liga em seguida,** sem segunda prévia: a escolha acabou de ser feita. Com mandato, a prévia mostra o que ela pode fazer.
+- **De outra pessoa,** a prévia diz quem responde e não supõe o que a rotina pode fazer.
+- **Provado retirando:** oito proteções, cada uma com teste que falha sem ela.
