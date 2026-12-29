@@ -224,8 +224,10 @@ export function createStudioHost({ store, identity, visible, resources, computer
       return { person: key, auth: now, visible: visible(now) };
     },
   });
+  const viewer = (auth: Extract<RequestAuth, { kind: "session" }>): StudioViewer => ({ person: personKey(auth.session), auth, visible: visible(auth) });
   return {
-    routes: createStudioRoutes({ studio, operations, language, viewer: (auth) => ({ person: personKey(auth.session), auth, visible: visible(auth) }) }),
+    operations, viewer, viewerOf,
+    routes: createStudioRoutes({ studio, operations, language, viewer }),
     /** What the tool of a bot's turn takes (studio-tool-host.ts). */
     tool: { operations, viewer: viewerOf, read: (viewer: StudioViewer) => studioView(viewer, studio) },
     /** What a message's selection is read by (studio-focus-host.ts). */

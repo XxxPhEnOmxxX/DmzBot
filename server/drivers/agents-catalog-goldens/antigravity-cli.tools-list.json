@@ -939,6 +939,25 @@
       }
     },
     {
+      "name": "request_connection",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "item": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "item",
+          "reason"
+        ]
+      }
+    },
+    {
       "name": "request_sign_in",
       "inputSchema": {
         "type": "object",

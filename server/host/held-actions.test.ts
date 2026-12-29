@@ -144,6 +144,18 @@ describe("held actions", () => {
     expect(setup({ holds: false, messengerTurn: false }).call(stop, messenger)).toBeNull();
   });
 
+  // 2026-12-27-89: asking for a connection only leaves a request. Holding it would ask for a yes to ask for a yes, and
+  // leave work with nobody there unable to say what it lacks; what connects stays held.
+  it("lets a held turn ask for a connection, with no card of its own, and still holds what would connect it", () => {
+    const ask = "/api/internal/connection-requests";
+    for (const f of [setup(), setup({ unattended: true })]) {
+      expect(f.call({ item: "browser", reason: "r" }, ask)).toBeNull();
+      expect(f.rows).toEqual([]);
+      expect(f.call({ action: "set", id: "tools" }, "/api/internal/app-settings")).toMatch(/needs the person's yes/);
+    }
+    expect(HELD_ROUTES[ask]).toBe("own");
+  });
+
   it("names every internal route a turn can POST to", () => {
     const posted = INTERNAL_ROUTES.filter((route) => route.methods.includes("POST")).map((route) => route.path);
     expect(posted.filter((path) => !(path in HELD_ROUTES))).toEqual([]);

@@ -57,6 +57,8 @@ export interface Turn {
   botId: string;
   threadId: string;
   generation: string;
+  /** Who asked for the turn (the capability's). */
+  actor?: string;
 }
 
 /** `before`: what Undo writes back; `after`: what the setting read as once applied, so Undo can tell it changed since. */
@@ -94,6 +96,8 @@ export interface AppSettingsDeps {
   /** For a setting that takes a picture file: stores the file the bot names, or says why not. */
   pictures?: { take(turn: Turn, path: string): Promise<TakenPicture>; discard(avatarUrl: string): void };
   /** about (this version's docs and the built-in guide) and doctor (a read-only setup check). Absent: neither here. */
+  /** host/connect-first.ts: the answer to a change that switches on what nobody connected, or null to make it. */
+  connectFirst?(turn: Turn, setting: string, value: unknown): Promise<{ status: number; body: Record<string, unknown> } | null>;
   selfHelp?: { about(topic?: string, settings?: readonly string[]): string; doctor(turn: Turn): Promise<string> };
 }
 
@@ -217,6 +221,8 @@ export function createAppSettings(deps: AppSettingsDeps) {
     if (described && "refusal" in described) return refuse(409, described.refusal);
     const budget = spendWrite(turn);
     if (budget) return refuse(429, budget);
+    const connecting = await deps.connectFirst?.(turn, entry.id, parsed.data);
+    if (connecting) return connecting;
     const picture = entry.fromFile ? await takePicture(turn, parsed.data) : { value: parsed.data };
     if ("refusal" in picture) return refuse(400, picture.refusal);
     const applied = await apply(turn, bot, entry, picture.value, described?.change);
