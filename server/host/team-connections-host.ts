@@ -21,6 +21,7 @@ import type { AppConfig } from "../config.ts";
 import type { McpServerSpec } from "../contracts.ts";
 import { composioSystemPrompt } from "../system-prompt.ts";
 import { describeConnectorScopes } from "../../shared/connector-scopes.ts";
+import { appResource, type ResourceKey } from "../../shared/resource-grants.ts";
 import { createCompanyApps } from "../company-apps.ts";
 import { advertisedGrants } from "../connector-advertisement.ts";
 import { appSandboxAllowed, serviceSlugFor } from "../connector-verdict.ts";
@@ -156,7 +157,9 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
   const via = (access?: PersonAppsAccess | null) => asPerson(deps.cfg(), access);
   // The company's apps are released bot by bot where there are rules (server mode); a member's own are theirs.
   const companyApps = createCompanyApps({ granted: (botId, app) => rules!.granted(botId, app), personApps });
-  const appReleased = (botId: string, app: string): boolean => !rules || companyApps.released(botId, app);
+  /** `granted`: the releases as the caller read them, in place of a query of its own (`ResourceGrants.atOnce`). */
+  const appReleased = (botId: string, app: string, granted?: (botId: string, resource: ResourceKey) => boolean): boolean =>
+    !rules || (granted ? createCompanyApps({ granted: (id, slug) => granted(id, appResource(slug)), personApps }) : companyApps).released(botId, app);
   /** With no key of the team's, nobody can connect an app of their own. */
   const ownAppsNeedKey = () => Boolean(team) && !projectApiKey(deps.cfg());
   const ownAppsPossible = () => rules?.available() !== false && Boolean(projectApiKey(deps.cfg()));

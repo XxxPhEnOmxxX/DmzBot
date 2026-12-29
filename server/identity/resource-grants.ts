@@ -93,6 +93,25 @@ export function createResourceGrants(db: DatabaseSync, now: () => number = Date.
     }
   }
 
+  /** `granted` for many bots at one moment: the releases are read once, and each bot's groups once. What cannot be read is
+   * no. Nothing keeps it past the answer it is for: a release written later is not in it. */
+  function atOnce(): (botId: string, resource: ResourceKey) => boolean {
+    const targets = new Map<ResourceKey, Set<GrantTarget>>(), reaches = new Map<string, GrantTarget[]>();
+    try {
+      for (const row of list()) targets.set(row.resource, (targets.get(row.resource) ?? new Set()).add(row.target));
+    } catch (error) {
+      console.error("the resource grants could not be read:", error);
+      return () => false;
+    }
+    return (botId, resource) => {
+      const to = botId && isResourceKey(resource) ? targets.get(resource) : undefined;
+      if (!to) return false;
+      const reach = reaches.get(botId) ?? (["all", botTarget(botId), ...groupTargetsOf(botId)] satisfies GrantTarget[]);
+      reaches.set(botId, reach);
+      return reach.some((target) => to.has(target));
+    };
+  }
+
   const list = (resource?: ResourceKey): ResourceGrant[] =>
     db.prepare(`SELECT resource, target, granted_by AS grantedBy, granted_at AS grantedAt FROM resource_grants
       ${resource === undefined ? "" : "WHERE resource = ?"} ORDER BY resource, target`)
@@ -163,6 +182,7 @@ export function createResourceGrants(db: DatabaseSync, now: () => number = Date.
   return {
     /** The one answer to "may this bot use this resource?". What cannot be read is no. */
     granted,
+    atOnce,
     /** Once, by the server: until then a release to a group reaches no bot. */
     readGroupsWith(next: BotGroups): void {
       groups = next;

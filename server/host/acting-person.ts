@@ -23,6 +23,7 @@ const WORK = /^[\w-]{1,128}$/;
 /** As long as the coordinator keeps finished work, and no more entries than a busy team hands on in that time. */
 const KEEP_MS = 30 * 24 * 60 * 60_000;
 const MAX_ENTRIES = 20_000;
+const REFUSED_LENGTH = 200, REFUSED_MOST = 20;
 
 type Card = { answered?: string; answeredText?: string; dismissed?: boolean; autoApplied?: boolean; answeredBy?: { kind: string; person?: string } };
 export type ActingLine = {
@@ -47,6 +48,8 @@ const fileSchema = z.object({
   /** The automation whose turn handed the work on. Security invariant: only which one it is, never who may answer for it nor
    * a run of it, so what it may do is read again from what the automation is now (host/turn-actor.ts). */
   automations: z.record(z.string().regex(WORK), z.object({ item: z.string().min(1).max(512), at: z.number().int().nonnegative(), messenger: z.literal(true).optional() })).optional(),
+  /** What the work was refused for lack of authorisation, by permission or tool, until it ends (host/refused-work.ts). */
+  refused: z.record(z.string().regex(WORK), z.object({ what: z.array(z.string().max(REFUSED_LENGTH)).max(REFUSED_MOST), at: z.number().int().nonnegative() })).optional(),
 });
 
 /** Whom each piece of handed-on work acts for, recorded once as it is handed on. A missing or damaged file holds nobody:
@@ -57,6 +60,7 @@ export class HandedPeople {
   readonly #work = new Map<string, { person: string; at: number; lends?: true; run?: string; messenger?: true }>();
   readonly #askers = new Map<string, { person: string; at: number; messenger?: true }>();
   readonly #automations = new Map<string, { item: string; at: number; messenger?: true }>();
+  readonly #refused = new Map<string, { what: string[]; at: number }>();
 
   constructor(file: string, now: () => number = Date.now) {
     this.#file = file;
@@ -67,6 +71,7 @@ export class HandedPeople {
         for (const [id, entry] of Object.entries(parsed.data.work)) this.#work.set(id, entry);
         for (const [id, entry] of Object.entries(parsed.data.askers ?? {})) this.#askers.set(id, entry);
         for (const [id, entry] of Object.entries(parsed.data.automations ?? {})) this.#automations.set(id, entry);
+        for (const [id, entry] of Object.entries(parsed.data.refused ?? {})) this.#refused.set(id, entry);
       }
     } catch {
       // none yet, or unreadable: nobody
@@ -100,15 +105,33 @@ export class HandedPeople {
     this.#save(now);
   }
 
+  refuse(workId: string, what: string): void {
+    const had = this.#refused.get(workId)?.what ?? [], said = what.slice(0, REFUSED_LENGTH);
+    if (!WORK.test(workId) || had.includes(said) || had.length >= REFUSED_MOST) return;
+    const now = this.#now();
+    this.#refused.set(workId, { what: [...had, said], at: now });
+    this.#save(now);
+  }
+
+  refusals(workId: string): readonly string[] {
+    return this.#refused.get(workId)?.what ?? [];
+  }
+
+  /** The work ended, and whoever handed it on was told. */
+  forgetRefusals(workId: string): void {
+    if (this.#refused.delete(workId)) this.#save(this.#now());
+  }
+
   #save(now: number): void {
-    for (const kept of [this.#work, this.#askers, this.#automations]) {
+    for (const kept of [this.#work, this.#askers, this.#automations, this.#refused]) {
       for (const [id, entry] of kept) if (now - entry.at > KEEP_MS) kept.delete(id);
       while (kept.size > MAX_ENTRIES) kept.delete(kept.keys().next().value!);
     }
     try {
       const askers = this.#askers.size ? { askers: Object.fromEntries(this.#askers) } : {};
       const automations = this.#automations.size ? { automations: Object.fromEntries(this.#automations) } : {};
-      writeFileAtomic(this.#file, `${JSON.stringify({ v: 1, work: Object.fromEntries(this.#work), ...askers, ...automations })}\n`, { mode: 0o600 });
+      const refused = this.#refused.size ? { refused: Object.fromEntries(this.#refused) } : {};
+      writeFileAtomic(this.#file, `${JSON.stringify({ v: 1, work: Object.fromEntries(this.#work), ...askers, ...automations, ...refused })}\n`, { mode: 0o600 });
     } catch (error) {
       console.warn(`handed-on work: could not save ${this.#file}: ${error instanceof Error ? error.message : String(error)}`);
     }
