@@ -9687,6 +9687,7 @@
   "server.messengers.change.moved": "The channel \"{channel}\" goes to {place}.",
   "server.messengers.change.default": "On the channel \"{channel}\", {bot} answers when no other bot does.",
   "server.messengers.change.removed": "Removes the channel \"{channel}\": it disconnects and its credential is deleted. The conversations stay.",
+  "server.messengers.change.deviceStays": "The channel \"{channel}\" was removed, but its account did not confirm that this server left it. On the phone of the account, open the list of connected devices and remove DmzBot.",
   "server.messengers.change.linked": "{bot} starts to answer on the channel \"{channel}\".",
   "server.messengers.change.unlinked": "{bot} no longer answers on the channel \"{channel}\".",
   "server.messengers.change.more": "On the channel \"{channel}\", {bot} may now: {what}.",

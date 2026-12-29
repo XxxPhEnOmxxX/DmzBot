@@ -9185,6 +9185,7 @@
   "server.messengers.change.moved": "O canal \"{channel}\" vai para {place}.",
   "server.messengers.change.default": "No canal \"{channel}\", {bot} responde quando nenhum outro bot responde.",
   "server.messengers.change.removed": "Remove o canal \"{channel}\": ele é desconectado e a credencial é apagada. As conversas ficam.",
+  "server.messengers.change.deviceStays": "O canal \"{channel}\" foi removido, mas a conta não confirmou a saída deste servidor. No celular da conta, abra a lista de aparelhos conectados e remova o DmzBot.",
   "server.messengers.change.linked": "{bot} passa a responder no canal \"{channel}\".",
   "server.messengers.change.unlinked": "{bot} deixa de responder no canal \"{channel}\".",
   "server.messengers.change.more": "No canal \"{channel}\", {bot} passa a poder: {what}.",

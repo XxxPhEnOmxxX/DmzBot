@@ -158,6 +158,20 @@ export function createWhatsAppQr({ thread, unopenedMs, speed }: Pick<LinkOptions
     };
   }
 
+  async function signOut({ reason, session, signal }: Parameters<NonNullable<MessengerDriver["signOut"]>>[0]): Promise<boolean> {
+    // Turned off, it is still paired: turned on again, nobody has to read a code.
+    if (reason === "disabled") return true;
+    let left = false;
+    const link = openLink({
+      session, leave: true, ...(thread ? { thread } : {}), sending: { keep() {}, copy: () => null }, said: ({ say }) => { left ||= say === "left"; },
+      journal: { entry() { throw new Error("A device that leaves takes no message in."); } },
+    }), stop = () => { void link.kill(); };
+    if (signal.aborted) stop(); else signal.addEventListener("abort", stop, { once: true });
+    await link.ended;
+    signal.removeEventListener("abort", stop);
+    return left;
+  }
+
   return {
     kind: KIND,
     can,
@@ -166,5 +180,6 @@ export function createWhatsAppQr({ thread, unopenedMs, speed }: Pick<LinkOptions
     identitySpace: ({ id }) => `${KIND}/${id}`,
     link: ({ address }, text) => (address ? `https://wa.me/${address}?text=${encodeURIComponent(text)}` : null),
     open,
+    signOut,
   };
 }

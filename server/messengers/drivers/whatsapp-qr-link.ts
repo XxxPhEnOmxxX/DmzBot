@@ -56,10 +56,13 @@ export type LineSays =
   | { say: "connection"; is: "unpaired" }
   | { say: "connection"; is: "closed"; status: number | null }
   /** The last thing said by a thread that ends itself. */
+  /** The account has this device no more. */
+  | { say: "left" }
   | { say: "over"; why: LineOver };
 export type LineAnswer = { id: number; values: [string, Uint8Array][] } | { id: number; names: string[] } | { id: number; copy: Uint8Array | null } | { id: number; done: true };
 export type LineOrder =
-  | { do: "close" } | { do: "code"; phone: string }
+  /** `leave`: the one thing it does is take itself off the devices of the account. Said before anything else. */
+  | { do: "close" } | { do: "leave" } | { do: "code"; phone: string }
   | { do: "send"; id: string; to: string; text: string; file?: LineFile }
   /** What `want` asked for: null at the end of the file, undefined when it cannot be read. */
   | { do: "part"; id: string; part: Uint8Array | null | undefined }
@@ -79,6 +82,8 @@ export interface LinkOptions {
   said(what: Exclude<LineSays, { say: "over" }>): void;
   /** Pairs by a code typed on this phone, digits alone, in place of the QR code. */
   phone?: string;
+  /** It opens only to take itself off the devices of the account. */
+  leave?: true;
   /** Only the tests pass another thread. */
   thread?: { file: URL; data: unknown };
 }
@@ -89,7 +94,7 @@ const MEMORY_MB = 256;
 
 export const lineFile = (): URL => pathToFileURL(resolveProxy("messengers/drivers/whatsapp-qr.worker"));
 
-export function openLink({ session, journal, sending, said, phone, thread }: LinkOptions) {
+export function openLink({ session, journal, sending, said, phone, leave, thread }: LinkOptions) {
   // A file waits here, under its cipher, while it goes out; whatever ends the thread, nothing of it stays.
   const folder = join(tmpdir(), `dmzbot-whatsapp-${randomUUID()}`);
   let made = false;
@@ -103,6 +108,7 @@ export function openLink({ session, journal, sending, said, phone, thread }: Lin
   worker.stderr.resume();
   // Before any answer, so the thread has it when it opens.
   if (phone) worker.postMessage({ do: "code", phone } satisfies LineOrder);
+  if (leave) worker.postMessage({ do: "leave" } satisfies LineOrder);
   let over: LineOver | null = null, closing = false;
   let end: (why: LineOver) => void;
   const ended = new Promise<LineOver>((done) => { end = done; });

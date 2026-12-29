@@ -21,13 +21,13 @@ afterEach(async () => {
 const pass = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
 const gate = () => { let open!: () => void; const promise = new Promise<void>((done) => { open = done; }); return { promise, open }; };
 
-function fixture({ setup = [], ...more }: { setup?: SetupField[]; open?: (context: DriverContext, usual: () => Promise<MessengerConnection>) => Promise<MessengerConnection> } = {}) {
+function fixture({ setup = [], ...more }: { setup?: SetupField[]; signOut?: MessengerDriver["signOut"]; open?: (context: DriverContext, usual: () => Promise<MessengerConnection>) => Promise<MessengerConnection> } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "dmz-supervisor-")), store = openMessengers(dir), service = createSimulated();
   const channels = new Map(["one", "two"].map((id) => [id, { id, kind: "simulated", settings: {}, on: true }]));
   const opens: { channel: string; at: number }[] = [], contexts: DriverContext[] = [], live = new Map<string, number>();
   let most = 0;
   const driver: MessengerDriver = {
-    ...service, setup,
+    ...service, setup, ...(more.signOut ? { signOut: more.signOut } : {}),
     async open(context) {
       const { id } = context.channel;
       opens.push({ channel: id, at: Date.now() });
@@ -584,6 +584,96 @@ describe("the credential", () => {
     f.channels.delete("two");
     f.make().start();
     expect(kept()).toEqual([]);
+  });
+});
+
+describe("a device of the account", () => {
+  const paired = async (signOut: NonNullable<MessengerDriver["signOut"]>) => {
+    const f = fixture({ signOut }), supervisor = f.make();
+    supervisor.start();
+    await pass();
+    f.contexts[0]!.session.commit({ write: [{ name: "creds/main", value: Buffer.from("key") }] });
+    f.contexts[0]!.secrets.write("token", Buffer.from("typed"));
+    const rows = () => f.store.db.prepare("SELECT channel FROM sessions UNION ALL SELECT channel FROM secrets").all().length;
+    return { ...f, supervisor, rows, removed: () => { f.channels.delete("one"); return supervisor.disconnect("one"); } };
+  };
+
+  it("leaves the account once its connection is closed and before its session goes, when the channel is removed", async () => {
+    const at: unknown[] = [], f = await paired(async ({ reason, channel, session, secrets }) => { at.push([reason, channel.id, channel.settings, f.live("one"), session.read(["creds/main"]).get("creds/main")?.toString(), secrets.read("token")?.toString()]); return true; });
+    Object.assign(f.channels.get("one")!, { settings: { page: "p1" } });
+    await f.supervisor.connect("one", {}, "admin");
+    await pass();
+    expect(await f.removed()).toEqual({ stays: false });
+    expect([at, f.rows()]).toEqual([[["removed", "one", { page: "p1" }, 0, "key", "typed"]], 0]);
+  });
+
+  it("is asked too when the channel is only turned off, and what is kept of it stays", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    for (const signOut of [vi.fn(async () => true), vi.fn(async () => false), vi.fn(async () => { throw new Error("no"); })]) {
+      const f = await paired(signOut);
+      f.channels.get("one")!.on = false;
+      expect(await f.supervisor.disconnect("one"), "nobody has anything to do by hand").toEqual({ stays: false });
+      expect(signOut).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ reason: "disabled" }));
+      expect([f.rows(), f.supervisor.stateOf("one")]).toEqual([2, { is: "off" }]);
+    }
+  });
+
+  it("is not asked of a channel turned on again meanwhile", async () => {
+    const signOut = vi.fn(async () => true), f = await paired(signOut);
+    expect(await f.supervisor.disconnect("one")).toEqual({ stays: false });
+    expect(signOut).not.toHaveBeenCalled();
+  });
+
+  it("leaves it too from a channel that was already off", async () => {
+    const signOut = vi.fn(async () => true), f = await paired(signOut);
+    f.channels.get("one")!.on = false;
+    await f.supervisor.stop();
+    const again = f.make();
+    again.start();
+    f.channels.delete("one");
+    expect(await again.disconnect("one")).toEqual({ stays: false });
+    expect(signOut).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ reason: "removed", channel: expect.objectContaining({ id: "one" }) }));
+    expect(f.rows()).toBe(0);
+  });
+
+  it("may stay, and is said to, when it could not leave; its session goes all the same", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    for (const signOut of [async () => false, async () => { throw new Error("5511900000001"); }]) {
+      const f = await paired(signOut);
+      expect(await f.removed()).toEqual({ stays: true });
+      expect(f.rows()).toBe(0);
+    }
+    expect(JSON.stringify(vi.mocked(console.warn).mock.calls), "Security: nothing of the error").not.toContain("5511900000001");
+  });
+
+  it("is waited for ten seconds and no more, and writes nothing after", async () => {
+    let given!: Parameters<NonNullable<MessengerDriver["signOut"]>>[0];
+    const f = await paired((context) => { given = context; return new Promise(() => {}); }), done = vi.fn();
+    void f.removed().then(done);
+    await pass(9 * SECOND);
+    expect(done).not.toHaveBeenCalled();
+    await pass(SECOND);
+    expect([done.mock.calls, given.signal.aborted, f.rows()]).toEqual([[[{ stays: true }]], true, 0]);
+    expect(() => given.session.commit({ write: [{ name: "creds/main", value: Buffer.from("late") }] })).toThrow();
+    expect(() => given.secrets.read("token")).toThrow();
+    expect(f.rows()).toBe(0);
+  });
+
+  it("does not hold a server that stops", async () => {
+    const f = await paired(() => new Promise(() => {})), done = vi.fn();
+    void f.removed().then(done);
+    await pass();
+    await f.supervisor.stop();
+    expect(done).toHaveBeenCalledExactlyOnceWith({ stays: true });
+  });
+
+  it("is none where nothing was kept", async () => {
+    const signOut = vi.fn(async () => false), f = fixture({ signOut }), supervisor = f.make();
+    supervisor.start();
+    await pass();
+    f.channels.delete("one");
+    expect(await supervisor.disconnect("one")).toEqual({ stays: false });
+    expect(signOut).not.toHaveBeenCalled();
   });
 });
 

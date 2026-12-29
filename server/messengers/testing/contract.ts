@@ -53,6 +53,8 @@ export interface ContractRig {
     /** Someone writes there, to the bot by the service's own mark if it `calls`, or in answer to someone's `quoted` words. Says the id. */
     write(message: { group: string; sender: string; text: string; calls?: boolean; quoted?: { sender: string; text: string } }): string;
   };
+  /** Whether the service still has this server as one of the devices of the account. Only where the connection has `signOut`. */
+  inAccount?(): boolean;
   end?(): Promise<void> | void;
 }
 
@@ -313,6 +315,32 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
       await expect(connection.media(large, mediaSink(200_000, take))).rejects.toBeInstanceOf(MediaTooLargeError);
       expect(Buffer.concat(got).length).toBeLessThanOrEqual(200_000);
       expect(rig.handedOver!(large)).toBeLessThan(2_500_000);
+    });
+
+    it("leaves the account when the channel is removed, and only turned off it can be opened again", async (test) => {
+      const { signOut } = rig.driver;
+      if (!signOut) return test.skip();
+      const leave = (reason: "removed" | "disabled") => { const { channel, session, secrets, signal } = context(new AbortController()); return signOut({ channel, session, secrets, signal, reason }); };
+      await (await ready()).close();
+      const typed = [...secrets];
+      expect(await leave("disabled")).toBe(true);
+      expect([...secrets], "what was typed is the core's to delete").toEqual(typed);
+      await (await open()).close();
+      expect(rig.inAccount!()).toBe(true);
+      expect(await leave("disabled")).toBe(true);
+      expect(await leave("removed"), "after it was turned off").toBe(true);
+      expect(rig.inAccount!()).toBe(false);
+      expect([...secrets]).toEqual(typed);
+    });
+
+    it("gives up leaving the account when it is told to", async (test) => {
+      const { signOut } = rig.driver;
+      if (!signOut) return test.skip();
+      await (await ready()).close();
+      const stop = new AbortController(), { channel, session, secrets, signal } = context(stop);
+      stop.abort();
+      expect(await signOut({ channel, session, secrets, signal, reason: "removed" })).toBe(false);
+      expect(rig.inAccount!()).toBe(true);
     });
 
     describe("in a group", () => {

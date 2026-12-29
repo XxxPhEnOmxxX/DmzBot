@@ -118,7 +118,8 @@ export function useStudioChanges({ hold }: { hold: () => () => void }) {
       if (question.current !== mine) return;
       if (!answer.ok) { setAsking({ ...shown, preview: answer.preview ?? preview, error: answer.message, sending: false }); return; }
       close();
-      say(preview.lines.join(" "), { node: shown.node, ...(answer.data.undoable && answer.data.change !== null && { change: answer.data.change }) });
+      if (answer.data.notice) say(answer.data.notice, { node: shown.node, stays: true });
+      else say(preview.lines.join(" "), { node: shown.node, ...(answer.data.undoable && answer.data.change !== null && { change: answer.data.change }) });
     });
   }, [close, once, say]);
 
