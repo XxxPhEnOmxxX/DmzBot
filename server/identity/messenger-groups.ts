@@ -115,6 +115,14 @@ export function createMessengerGroups(db: DatabaseSync, messengers: Messengers, 
     return kept;
   });
 
+  /** The channel of a group, for who may delete what is kept of it; null when there is no such group. */
+  function deletable(by: string, id: string): MessengerChannel | null {
+    const at = channelOf(id);
+    if (!at) return null;
+    if (!messengers.maySee(by, at.id)) return refuse("missing");
+    return messengers.mayManage(by, at.id) ? at : refuse("denied");
+  }
+
   const takesGroups = (channel: string, bot: string) => messengers.linkFor(channel, bot)?.permissions.includes("groups") ?? false;
   const barred = (channel: string, bot: string): GroupBot["why"] => (!takesGroups(channel, bot) ? "permission" : facts?.confines(bot) ? undefined : "engine");
   function checked(channel: string, { mode, bots, tools, batch }: Pick<MessengerGroup, "mode" | "bots" | "batch"> & Pick<GroupDecision, "tools">): GroupTool[] {
@@ -239,6 +247,23 @@ export function createMessengerGroups(db: DatabaseSync, messengers: Messengers, 
       return deciding(by, id, revision, ["pending", "active", "stopped"], (was, at) => {
         record(by, "agents.messenger-group-refused", at, { group: id });
         return { ...was, state: "refused" };
+      });
+    },
+
+    /** Whether whoever asks may delete it, over what they saw, with nothing written. False when there is no such group. */
+    forgettable(by: string, id: string, revision: number): boolean {
+      const at = deletable(by, id);
+      if (at && stored(id, at.id).revision !== revision) refuse("stale");
+      return at !== null;
+    },
+
+    /** What was decided about it goes, with its bots and marks; a group met again is a new one. */
+    forget(by: string, id: string): void {
+      withTransaction(db, () => {
+        const at = deletable(by, id);
+        if (!at) return;
+        db.prepare("DELETE FROM messenger_groups WHERE conversation = ?").run(id);
+        record(by, "agents.messenger-group-forgotten", at, { group: id });
       });
     },
 

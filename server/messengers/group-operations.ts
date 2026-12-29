@@ -28,6 +28,7 @@ const operationSchema = z.discriminatedUnion("op", [
   z.strictObject({ op: z.literal("take_out_messenger_group"), ...seen }),
   z.strictObject({ op: z.literal("resume_messenger_initiative"), ...seen }),
   z.strictObject({ op: z.literal("resend_messenger_presentation"), ...seen }),
+  z.strictObject({ op: z.literal("forget_messenger_group"), ...seen }),
 ]);
 type GroupOperation = z.infer<typeof operationSchema>;
 const OPERATIONS = operationSchema.options.map((option) => option.shape.op.value);
@@ -39,6 +40,8 @@ export interface MessengerGroupFamilyDeps {
   connectionView(bot: string): Promise<readonly ConnectionView[]>;
   /** Has the bot leave the group; false when the service did not let it. */
   leave(group: string): Promise<boolean>;
+  /** Has the bot leave, and deletes all that is kept of the group. Rejects when it could not, to be asked again. */
+  forget(group: string, by: string): Promise<void>;
   /** Tells the group that the bot reads it, where it is to; `again`: also when it was told. */
   present(group: string, again: boolean): void;
   /** On the database of the groups' registry. */
@@ -56,7 +59,7 @@ type Done = Pick<FamilyOutcome, "lines" | "confirm"> & { shown?: string[]; kept:
 /** By bot. */
 type Views = ReadonlyMap<string, readonly ConnectionView[]>;
 
-export function messengerGroupFamily({ groups, connectionView, leave, present, transaction, personId, names, language, changed }: MessengerGroupFamilyDeps): OperationFamily {
+export function messengerGroupFamily({ groups, connectionView, leave, forget, present, transaction, personId, names, language, changed }: MessengerGroupFamilyDeps): OperationFamily {
   /** What the connections were seen to do when each operation was looked at: the run that follows goes by the same. */
   const looked = new WeakMap<object, Views>();
 
@@ -132,6 +135,9 @@ export function messengerGroupFamily({ groups, connectionView, leave, present, t
       case "resend_messenger_presentation":
         groups.presentable(by, asked.group, asked.revision);
         return { lines: [say("server.messengers.group.resent", { group })], confirm: true, kept: [at] };
+      case "forget_messenger_group":
+        // Asked again of one that is gone, it is done already.
+        return groups.forgettable(by, asked.group, asked.revision) ? { lines: [say("server.messengers.group.forgetting", { group })], confirm: true, kept: [at] } : { lines: [], confirm: false, kept: [] };
       case "resume_messenger_initiative": {
         const after = groups.resumeInitiative(by, asked.group, asked.revision);
         return after.revision === asked.revision ? { lines: [], confirm: false, kept: [] } : { lines: [say("server.messengers.group.initiative", { group })], confirm: false, kept: [at] };
@@ -161,6 +167,14 @@ export function messengerGroupFamily({ groups, connectionView, leave, present, t
 
     async run(viewer, operations, { expect, record }, _via, by) {
       const asked = one(operations), views = looked.get(asked) ?? await look(by, asked);
+      if (asked.op === "forget_messenger_group") {
+        const outcome = outcomeOf(perform(viewer, by, asked, views));
+        expect(outcome);
+        if (outcome.kept.length) await forget(asked.group, by);
+        record(outcome);
+        changed();
+        return;
+      }
       transaction(() => {
         const outcome = outcomeOf(perform(viewer, by, asked, views));
         expect(outcome);
