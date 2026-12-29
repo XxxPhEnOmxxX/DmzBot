@@ -12,6 +12,6 @@ registerHooks({
     const source = String(result.source);
     const anchor = 'export const PING_AFTER_MS = 50 * 60_000;';
     if (source.split(anchor).length !== 2) throw new Error('Keep-warm clock seam changed');
-    return { ...result, source: source.replace(anchor, 'export const PING_AFTER_MS = 1_000;') };
+    return { ...result, source: source.replace(anchor, `export const PING_AFTER_MS = ${Number(process.env.DMZ_TEST_KEEPWARM_PING_MS) || 1_000};`) };
   },
 });

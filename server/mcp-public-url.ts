@@ -11,7 +11,8 @@ import { isFixedBlock } from "./safe-fetch.ts";
 /** Every address a host name resolves to. */
 export type HostLookup = (host: string) => Promise<ReadonlyArray<{ address: string }>>;
 
-const LOCAL_NAME = /(?:^|\.)(?:localhost|local|internal|lan|home\.arpa|ts\.net)$/;
+/** A name only this machine or its network knows. */
+export const LOCAL_NAME = /(?:^|\.)(?:localhost|local|internal|lan|home\.arpa|ts\.net)$/;
 const lookupAll: HostLookup = (host) => dnsLookup(host, { all: true, verbatim: true });
 
 /** `own`: this machine's addresses, read when the URL is judged unless a test passes its own. */

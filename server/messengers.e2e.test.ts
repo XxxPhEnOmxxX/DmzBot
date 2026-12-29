@@ -74,6 +74,8 @@ describe("people and suppliers by three messengers at once", () => {
     writeFileSync(at("texts.json"), JSON.stringify({ [STATE_MARKER]: JSON.stringify(STATE) }));
     server = await startIdentityServer({
       NODE_OPTIONS: `--import=${new URL("./testing/simulated-messenger-hooks.mjs", import.meta.url).href}`, DMZ_TEST_SIMULATED_MESSENGER: folder, DMZ_TEST_MESSENGER_PROFILES: "1",
+      // One of the three is called by its service, which needs an address outside.
+      DMZ_WEBHOOK_PUBLIC_URL: "https://bots.example.com",
       FAKE_CLAUDE_MARKERS_LATEST: "1", FAKE_CLAUDE_MARKER_REPLIES: at("replies.json"), FAKE_CLAUDE_TOOL_CALLS_FILE: at("calls.json"), FAKE_CLAUDE_RELEASE: at("release"), FAKE_CLAUDE_TEXT_ROUTES: at("texts.json"),
     }, { features: { singleLine: true } });
     boss = server.ownerCookie();

@@ -32,13 +32,14 @@ describe("the notice that a channel is out", () => {
   });
 
   it("says what each refusal asks of them, in place of the notice that it was out", () => {
-    const f = fixture(), whys: Outage[] = ["down", "banned", "signed-out", "credentials", "in-use", "limited"];
+    const f = fixture(), whys: Outage[] = ["down", "banned", "signed-out", "credentials", "in-use", "limited", "unpaid"];
     for (const why of whys) f.outage.out("one", why);
     const told = f.told(BEN);
-    expect(told.map(({ tab }) => tab)).toEqual(["done", "done", "done", "done", "done", "info"]);
-    expect(new Set(told.map(({ text }) => text)).size).toBe(6);
+    expect(told.map(({ tab }) => tab)).toEqual(["done", "done", "done", "done", "done", "done", "info"]);
+    expect(new Set(told.map(({ text }) => text)).size).toBe(7);
     expect(f.notified.at(-1)!.title, "it still answers").toBe("Channel Sales is limited");
-    expect(told.at(-1)!.text).toMatch(/still answered/);
+    expect(told.at(-2)!.text).toMatch(/still answered/);
+    expect(told.at(-1)!.text, "nothing gets there until it is paid").toMatch(/payment/);
   });
 
   it("ends by itself when the channel is back, and only that channel's", () => {
