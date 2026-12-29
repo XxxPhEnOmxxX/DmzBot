@@ -8,11 +8,14 @@ export interface AttendDeps {
   /** Whether the person may use the bot now. */
   uses(personId: string, botId: string): boolean;
   nameOf(botId: string): string | null;
+  /** Whether this bot has a matter open with whom that conversation is of (matters.ts). */
+  matter?(conversation: string, botId: string): boolean;
 }
 
 export type Attend =
   /** `as`: a person the bot is not for is, to it, someone unknown. */
-  | { bot: string; link: string; by: "owner" | "named" | "default"; as: "person" | "contact" }
+  /** `matter`: answered about a matter the bot opened, and about nothing else: the link takes nobody else it does not know. */
+  | { bot: string; link: string; by: "owner" | "named" | "default"; as: "person" | "contact"; matter?: true }
   | { refuse: "strangers" | "no-permission" | "no-bot" };
 
 export const isLetter = (character: string | undefined) => character !== undefined && /[\p{L}\p{N}]/u.test(character);
@@ -25,9 +28,9 @@ function names(text: string, name: string): boolean {
   return false;
 }
 
-export function createAttend({ messengers, uses, nameOf }: AttendDeps) {
+export function createAttend({ messengers, uses, nameOf, matter }: AttendDeps) {
   /** `person` null: whoever writes is linked to nobody. `text`: what the first message says. */
-  return function attends(conversation: { channel: string; owner: string | null }, person: string | null, text: string): Attend {
+  return function attends(conversation: { channel: string; owner: string | null; id?: string }, person: string | null, text: string): Attend {
     const channel = messengers.channel(conversation.channel);
     if (!channel) return { refuse: "no-bot" };
     // A channel of someone's own answers them alone.
@@ -39,8 +42,10 @@ export function createAttend({ messengers, uses, nameOf }: AttendDeps) {
       if (bot === null || !link) return null;
       const as = known !== undefined && uses(known, bot) ? "person" : "contact";
       if (!link.permissions.includes("reply-direct")) refused.add("no-permission");
-      else if (as === "contact" && !link.strangers) refused.add("strangers");
-      else return { bot, link: link.id, by, as };
+      else if (as === "contact" && !link.strangers) {
+        if (by === "owner" && conversation.id !== undefined && matter?.(conversation.id, bot)) return { bot, link: link.id, by, as, matter: true };
+        refused.add("strangers");
+      } else return { bot, link: link.id, by, as };
       return null;
     };
 

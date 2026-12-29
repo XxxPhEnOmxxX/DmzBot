@@ -6,9 +6,10 @@ import { createInternalMessengerRoutes } from "./internal-messenger.ts";
 
 function world(result: Transferred = { ok: true, to: "Stock" }) {
   const transfer = vi.fn((_ask: unknown) => result), stop = vi.fn((_thread: string, _bot: string) => true);
+  const matter = vi.fn((_thread: string, _bot: string, ask: { action: string }) => (ask.action === "report" ? { ok: true, text: "Told." } : { ok: false, text: "Nothing is open." }));
   let active = true;
-  const post = (body: unknown, method = "POST", path = "/api/internal/messenger") => callRoute(createInternalMessengerRoutes({ transfer, stop })({ botId: "sales", threadId: "t", active: () => active, readBody: async () => body }), { method, path, auth: { kind: "turn" } as never });
-  return { transfer, stop, post, over: () => { active = false; } };
+  const post = (body: unknown, method = "POST", path = "/api/internal/messenger") => callRoute(createInternalMessengerRoutes({ transfer, stop, matter })({ botId: "sales", threadId: "t", active: () => active, readBody: async () => body }), { method, path, auth: { kind: "turn" } as never });
+  return { transfer, stop, matter, post, over: () => { active = false; } };
 }
 
 it("passes the conversation of the turn on, as its bot, whatever else the call says", async () => {
@@ -43,4 +44,12 @@ it("does nothing for a turn that is over, and is no other route", async () => {
   over();
   expect((await post({ action: "transfer", to: "Stock" })).status).toBe(401);
   expect(transfer).not.toHaveBeenCalled();
+});
+
+it("hands a report, or that the message is of something else, to what holds the matter", async () => {
+  const { post, matter } = world();
+  expect(await post({ action: "report", text: "It arrived.", quote: "arrived" })).toMatchObject({ status: 200, body: { text: "Told." } });
+  expect(await post({ action: "off_matter" })).toMatchObject({ status: 409, body: { error: "Nothing is open." } });
+  expect(matter.mock.calls).toEqual([["t", "sales", { action: "report", text: "It arrived.", quote: "arrived" }], ["t", "sales", { action: "off_matter" }]]);
+  expect((await post({ action: "report" })).status).toBe(400);
 });

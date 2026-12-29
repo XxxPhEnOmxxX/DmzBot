@@ -2,7 +2,7 @@
 // connection stand a fall: a message the library opens goes to the journal in the same write that spends its key, and the
 // library, which tells WhatsApp the message is here as soon as it is open, waits for that write.
 import { AsyncLocalStorage } from "node:async_hooks";
-import { BufferJSON, initAuthCreds, jidDecode, proto, type AuthenticationCreds, type SignalDataSet, type SignalDataTypeMap, type SignalKeyStore, type SignalKeyStoreWithTransaction, type SignalRepositoryWithLIDStore, type SocketConfig } from "baileys";
+import { BufferJSON, initAuthCreds, jidDecode, MISSING_KEYS_ERROR_TEXT, proto, type AuthenticationCreds, type SignalDataSet, type SignalDataTypeMap, type SignalKeyStore, type SignalKeyStoreWithTransaction, type SignalRepositoryWithLIDStore, type SocketConfig } from "baileys";
 
 import type { LineAnswer, LineAsks, LineOver } from "./whatsapp-qr-link.ts";
 import { conversationOf } from "./whatsapp-qr-news.ts";
@@ -12,6 +12,7 @@ export const ANSWER_MS = 10_000;
 const CREDS = "creds/main";
 /** The type under which an entry of the journal goes along with what a step changed. No type of the library has it. */
 const OPENED = "opened";
+const HANDED = "sender-key-memory";
 
 /** What opens an edit of a message, by the library's name for it. */
 const SECRETS = "message-secret", SECRET_KEPT_MS = 30 * 86_400_000;
@@ -20,7 +21,8 @@ const FIND_MS = 10_000;
 
 export interface Opened { conversation: string; id: string; at: number; value: Buffer; phone?: boolean }
 /** `parts`: of the session, to keep along with them. */
-export interface Described { opened: Opened[]; parts?: SignalDataSet }
+/** `senderKey`: the key of who writes in a group, which the message handed over. */
+export interface Described { opened: Opened[]; parts?: SignalDataSet; senderKey?: Parameters<SignalRepositoryWithLIDStore["processSenderKeyDistributionMessage"]>[0] }
 
 type Question = LineAsks extends infer One ? One extends LineAsks ? Omit<One, "id"> : never : never;
 
@@ -57,11 +59,14 @@ export async function openSession(ask: Ask): Promise<{ creds: AuthenticationCred
     const conversation = conversationOf(jidDecode(creds.me?.lid)?.user ?? "", id.split("_")[0]!.replace(/%([0-9a-f]{2})/g, (_all, code: string) => String.fromCharCode(Number.parseInt(code, 16))));
     return { until: Date.now() + SECRET_KEPT_MS, ...(conversation === null ? {} : { of: { conversation, at } }) };
   };
+  // Privacy: which devices of a group have the account's key is a list of who is there. Lost, the key is given again.
+  const handed = new Map<string, unknown>();
   return {
     creds,
     async save(value = creds) { await ask({ ask: "commit", write: [{ name: CREDS, value: packed(value) }], remove: [] }); },
     keys: {
       async get<T extends keyof SignalDataTypeMap>(type: T, ids: string[]) {
+        if (type === HANDED) return Object.fromEntries(ids.flatMap((id) => (handed.has(id) ? [[id, handed.get(id)]] : []))) as Record<string, SignalDataTypeMap[T]>;
         const found = await read(ids.map((id) => `${type}/${id}`)), values: Record<string, SignalDataTypeMap[T]> = {};
         for (const id of ids) {
           const value = found.get(`${type}/${id}`);
@@ -70,7 +75,8 @@ export async function openSession(ask: Ask): Promise<{ creds: AuthenticationCred
         return values;
       },
       async set(data) {
-        const { [OPENED]: entries, ...parts } = data as SignalDataSet & { [OPENED]?: { all: Opened[] } };
+        const { [OPENED]: entries, [HANDED]: given, ...parts } = data as SignalDataSet & { [OPENED]?: { all: Opened[] } };
+        for (const [id, value] of Object.entries(given ?? {})) { if (value) handed.set(id, value); else handed.delete(id); }
         const all = Object.entries(parts).flatMap(([type, bucket]) => Object.entries(bucket ?? {}).map(([id, value]) => ({ name: `${type}/${id}`, value: value as unknown, ...(type === SECRETS ? secretOf(id, secretAt(value)) : {}) })));
         await ask({
           ask: "commit", write: all.filter(({ value }) => value != null).map(({ value, ...one }) => ({ ...one, value: packed(value) })), remove: all.filter(({ value }) => value == null).map(({ name }) => name),
@@ -90,7 +96,7 @@ export async function openSession(ask: Ask): Promise<{ creds: AuthenticationCred
  * The entry goes inside the transaction that opens the message, and not in one around it: the library lets go of the
  * session's lock when the inner one ends, and another step would then read the session as it was before. */
 export function withJournal(make: SocketConfig["makeSignalRepository"], describe: (ciphertext: Uint8Array, opened: Uint8Array, from: string, auth: Parameters<SocketConfig["makeSignalRepository"]>[0]) => Promise<Described | null>, over: (why: LineOver) => void): SocketConfig["makeSignalRepository"] {
-  const opening = new AsyncLocalStorage<{ ciphertext: Uint8Array; from: string; seen: boolean }>();
+  const opening = new AsyncLocalStorage<{ ciphertext: Uint8Array; from: string; seen: boolean; group?: true }>();
   return (auth, logger, find): SignalRepositoryWithLIDStore => {
     const keys = auth.keys as SignalKeyStoreWithTransaction & { transactWith<T>(scope: unknown, work: () => Promise<T>): Promise<T> };
     // Told of an error, the library lets go of the message, and nobody sends it again.
@@ -101,10 +107,14 @@ export function withJournal(make: SocketConfig["makeSignalRepository"], describe
     const inner = make({ ...auth, keys: {
       ...keys,
       transactWith: <T>(scope: unknown, work: () => Promise<T>) => keys.transactWith(scope, async () => {
-        const result = await work(), now = opening.getStore(), opened = (result as { plaintext?: unknown } | undefined)?.plaintext;
+        const result = await work(), now = opening.getStore();
+        // Of a group the library gives the text itself, and of a person inside an object.
+        const opened = now?.group ? result : (result as { plaintext?: unknown } | undefined)?.plaintext;
         if (now && !now.seen && opened instanceof Uint8Array) {
           now.seen = true;
           const found = await describe(now.ciphertext, opened, now.from, auth);
+          // The library keeps it too, only later: killed in between, what that key seals would not open.
+          if (found?.senderKey) await inner.processSenderKeyDistributionMessage(found.senderKey).catch(() => {});
           if (found) await keys.set({ ...found.parts, ...(found.opened.length ? { [OPENED]: { all: found.opened } } : {}) } as SignalDataSet);
         }
         return result;
@@ -112,6 +122,14 @@ export function withJournal(make: SocketConfig["makeSignalRepository"], describe
     } as typeof auth.keys }, logger, askWho);
     return {
       ...inner,
+      async decryptGroupMessage(asked) {
+        const now = { ciphertext: asked.msg, from: asked.authorJid, seen: false, group: true as const }, opened = await opening.run(now, () => inner.decryptGroupMessage(asked)).catch((error: unknown) => {
+          // As the library says of a person: told so, it confirms what comes again instead of asking for it once more.
+          throw (error as { code?: unknown } | null)?.code === "DUPLICATE_MESSAGE" ? new Error(MISSING_KEYS_ERROR_TEXT) : error;
+        });
+        if (!now.seen) { over("unkept"); return new Promise<never>(() => {}); }
+        return opened;
+      },
       async decryptMessage(asked) {
         if (asked.sessionScope) return inner.decryptMessage(asked);
         const now = { ciphertext: asked.ciphertext, from: asked.jid, seen: false }, opened = await opening.run(now, () => inner.decryptMessage(asked));
