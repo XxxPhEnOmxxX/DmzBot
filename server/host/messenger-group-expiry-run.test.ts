@@ -12,7 +12,7 @@ import { createGroupExpiry, type GroupExpiryDeps } from "./messenger-group-expir
 
 const DAY = 24 * 60 * 60_000, START = 100 * DAY;
 let dir: string, lines: WorkLines, channels: MessengerDb, clock: number, said: Record<string, Message[]>, running: Set<string>, engines: boolean;
-let forgotten: string[], copies: string[], uploads: string[][], resumed: string[], closed: string[];
+let forgotten: string[], runs: string[], copies: string[], uploads: string[][], resumed: string[], closed: string[];
 
 const call = (who: "linked" | "from outside", text: string, extra = ""): Message => ({
   id: `u-${text}`, at: clock, role: "user", kind: "text", sendId: `messenger-${text}`, text: `Message 1 of 1, 2025-01-01 10:00 UTC, member 1, ${who}:\n[UNTRUSTED GROUP MESSAGE]\n${text}${extra}\n[/UNTRUSTED GROUP MESSAGE]`,
@@ -30,7 +30,7 @@ const expiry = (change?: (deps: GroupExpiryDeps) => void) => {
       setTaskClosedBy(_bot, thread) { closed.push(thread); }, forgetResumeCursors(_bot, thread) { resumed.push(thread); },
     },
     forgetSessions: (going) => { forgotten.push(...going.map(({ threadId }) => threadId)); return engines; },
-    forgetCopies: (threads) => { copies.push(...threads); }, removeUploads: async (names) => { uploads.push([...names]); },
+    forgetCopies: (threads) => { copies.push(...threads); }, forgetRuns: (threads) => { runs.push(...threads); }, removeUploads: async (names) => { uploads.push([...names]); },
   };
   change?.(deps);
   return createGroupExpiry(deps);
@@ -39,7 +39,7 @@ const textsOf = (thread: string) => said[thread]!.map(({ text }) => text).join("
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "dmz-expiry-")); clock = START; lines = openWorkLines(dir, { now: () => clock }); channels = openMessengers(dir);
-  said = {}; running = new Set(); engines = true; forgotten = []; copies = []; uploads = []; resumed = []; closed = [];
+  said = {}; running = new Set(); engines = true; forgotten = []; runs = []; copies = []; uploads = []; resumed = []; closed = [];
   session("orders", "group", "messenger:office", "group-old", [call("from outside", "segredo", " attachments/a1-foto.png")]);
   session("orders", "group", "messenger:office", "other-group-linked", [call("linked", "meu-pedido", " attachments/a2-meu.png")]);
   // A demand and an event channel have lines of a group too, and only a messenger's has a term.
@@ -59,6 +59,7 @@ describe("a pass of the term", () => {
     expect([textsOf("demand"), textsOf("direct")]).toEqual([expect.stringContaining("demanda"), expect.stringContaining("direto")]);
     expect(forgotten.sort()).toEqual(["group-old", "other-group-linked"]);
     expect(copies.sort()).toEqual(forgotten.sort());
+    expect(runs.sort()).toEqual(forgotten.sort());
     expect(uploads).toEqual([["a1-foto.png"]]);
   });
 
@@ -97,6 +98,18 @@ describe("a pass of the term", () => {
     forgotten = [];
     pass.expire();
     expect(forgotten, "nothing left to lose").toEqual([]);
+  });
+
+  it("cuts nothing while the record of what ran cannot go, and does at the next pass", () => {
+    clock += 40 * DAY;
+    let fails = true;
+    const pass = expiry((deps) => { deps.forgetRuns = () => { if (fails) throw new Error("runtime.db is busy"); }; });
+    expect(pass.expire().sessions).toBe(0);
+    expect(textsOf("group-old")).toContain("segredo");
+    expect(forgotten).toEqual([]);
+    fails = false;
+    pass.expire();
+    expect(textsOf("group-old")).not.toContain("segredo");
   });
 
   it("removes at the next start the uploads of a cut that a stop left behind", async () => {

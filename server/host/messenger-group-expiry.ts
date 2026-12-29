@@ -60,6 +60,9 @@ export interface GroupExpiryDeps {
   busy(bot: string, threadId: string): boolean;
   /** What the engines and the server's technical records keep of these conversations goes (delete-leftovers.ts). */
   forgetSessions(sessions: ReadonlyArray<{ botId: string; threadId: string }>): boolean;
+  /** The record of what ran for these conversations, which quotes what was asked: it goes as a deleted one's does
+   * (deleted-runs.ts). */
+  forgetRuns(threadIds: readonly string[]): void;
   /** Removes those of these uploads that no message names any more. */
   removeUploads(names: ReadonlySet<string>): Promise<void>;
   /** What else holds words of these conversations in messages.db (message-db.ts). */
@@ -87,6 +90,8 @@ export function createGroupExpiry(deps: GroupExpiryDeps) {
   function cutSession(botId: string, threadId: string): boolean {
     const marker = serverLine(deps.threadLanguage(threadId), "server.messengers.group.cut");
     const messages = deps.store.messagesFor(threadId), cuts = cutsOf(messages, now(), marker);
+    // First: should it not go, nothing is cut and the next pass asks again.
+    deps.forgetRuns([threadId]);
     const forgotten = deps.forgetSessions([{ botId, threadId }]);
     if (cuts.length) {
       const names = new Set(readOwed());
