@@ -165,7 +165,7 @@ describe("the whole reading", () => {
     const studio = {
       company: () => "Acme", org: { view: () => ({ version: 1, structure: false, units: [], reach: "open" }) }, person: () => null, bots: () => [], holds: { heldBots: () => [], groupPause: () => ({ paused: false }) },
       apps: async () => [], items: { servers: () => [], grants: { list: () => [], atOnce: () => () => false }, appReleased: () => false, lineOf: () => [], units: () => [], skills: () => ({ skills: [] }), memory: () => [], computer: () => undefined },
-      automations: () => ({ routines: () => [], webhooks: () => [], appTriggers: () => [], channels: () => [], hasBot: () => false }), links: async () => ({ links: [], ends: () => null, personalOwner: () => null }),
+      automations: () => ({ routines: () => [], webhooks: () => [], appTriggers: () => [] }), links: async () => ({ links: [], ends: () => null, personalOwner: () => null }),
       layout: { ordered: (places: unknown[]) => places }, ...(deps ? { channels: () => deps } : {}),
     } as unknown as StudioDeps;
     return studioView({ ...who, visible }, studio);

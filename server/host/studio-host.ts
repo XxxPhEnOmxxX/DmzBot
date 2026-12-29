@@ -40,6 +40,7 @@ import type { createManages } from "../identity/manages.ts";
 import type { createOrgSetupHost } from "./org-setup-host.ts";
 import type { StudioDeps } from "../studio/view.ts";
 import type { AutomationsDeps } from "../studio/automations.ts";
+import type { EventChannelsDeps } from "../studio/event-channels.ts";
 import type { TeamComputers } from "../team-computers.ts";
 import { unitLine } from "../unit-grants.ts";
 import type { createAgentLinkViewHost } from "./agent-link-view.ts";
@@ -51,14 +52,16 @@ const OF_CONFIG = ["mcpServers", "features", "computerName"] as const;
 
 export interface StudioHostDeps extends Pick<StudioDeps, "company" | "holds">, Pick<BotSkillsRouteDeps, "cfg" | "listBotSkills" | "readBotSkillFile"> {
   store: Pick<Store, "bot" | "bots" | "patchBot" | "profileOff">;
-  identity: { org: Pick<Org, "read">; people: Pick<PeopleDirectory, "byKey" | "permissionsOf" | "everyone">; manages: Pick<ReturnType<typeof createManages>, "managesUnit">; studio: { layout: Layout; changes: Changes } };
+  identity: { org: Pick<Org, "read">; people: Pick<PeopleDirectory, "byKey" | "permissionsOf" | "everyone" | "nameOf">; manages: Pick<ReturnType<typeof createManages>, "managesUnit">; studio: { layout: Layout; changes: Changes } };
   org: Pick<ReturnType<typeof createOrgSetupHost>, "view" | "studio">;
   visible(auth: RequestAuth): VisibleSet;
   resources: ResourceReleaseDeps & { grants: Pick<ResourceGrants, "list" | "granted" | "atOnce" | "gains" | "losses">; appReleased(botId: string, slug: string, granted?: ResourceGrants["granted"]): boolean };
   computers: Pick<TeamComputers, "forBot">;
   links: Pick<ReturnType<typeof createAgentLinkViewHost>, "views" | "ends" | "personalOwner" | "active" | "seen">;
   channels: Pick<EventChannelHost, "channels" | "views">;
-  automations: Pick<AutomationsDeps, "routines" | "webhooks" | "appTriggers">;
+  /** The mandate of an automation, while whoever gave it is still its author. */
+  mandateOf: EventChannelsDeps["mandateOf"];
+  automations: AutomationsDeps;
   /** The channels people talk to bots through. Absent: the reading has none, and their operations do not exist. */
   messengers?: Pick<MessengerFamilyDeps, "messengers" | "held" | "disconnect" | "starting"> & Pick<ChannelsDeps, "stateOf" | "gaps" | "ownerOf">
     & Pick<PersonChannelsDeps, "accounts">;
@@ -68,7 +71,7 @@ export interface StudioHostDeps extends Pick<StudioDeps, "company" | "holds">, P
   record(auth: RequestAuth, row: ReturnType<typeof botChangeRows>[number]): void;
 }
 
-export function createStudioHost({ store, identity, visible, resources, computers, links, channels, automations, cfg, listBotSkills, readBotSkillFile, company, org, holds, pauses, record, messengers }: StudioHostDeps): RouteHandler {
+export function createStudioHost({ store, identity, visible, resources, computers, links, channels, mandateOf, automations, cfg, listBotSkills, readBotSkillFile, company, org, holds, pauses, record, messengers }: StudioHostDeps): RouteHandler {
   const release = createResourceRelease(resources);
   onConfigSaved((before, after) => {
     if (OF_CONFIG.some((key) => JSON.stringify(before[key]) !== JSON.stringify(after[key]))) studioChanged();
@@ -89,11 +92,8 @@ export function createStudioHost({ store, identity, visible, resources, computer
       memory: memoryTopics,
       computer: (bot) => computers.forBot(bot),
     },
-    automations: ({ auth }) => ({
-      ...automations,
-      channels: () => channels.channels.list().filter((channel) => channels.views.sees(auth, channel)).map((channel) => channels.views.view(auth, channel)),
-      hasBot: (id) => Boolean(store.bot(id)),
-    }),
+    automations: () => automations,
+    eventChannels: () => ({ ...channels, mandateOf, nameOf: identity.people.nameOf, hasBot: (id) => Boolean(store.bot(id)) }),
     ...(messengers ? { channels: () => ({ ...messengers, personId }) } : {}),
     personChannels: () => (messengers ? { messengers: messengers.messengers, accounts: messengers.accounts, everyone: identity.people.everyone } : null),
     links: async (auth) => ({ links: (await links.views(auth))?.links ?? [], ends: links.ends, personalOwner: links.personalOwner }),

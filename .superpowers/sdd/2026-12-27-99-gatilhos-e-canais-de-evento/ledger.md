@@ -7,16 +7,17 @@ Mudança: 2026-12-27-99
 Responsável: exec-99; os arquivos de cada passo do plano, e os disputados só depois de avisar a dona pelo Chefe
 Base: 2026-12-29, dev/2026-12-27-99-regra-e-canal-de-evento, a partir de e9ea98a357, sem alteração local
 Autorização: plano aprovado pelo Chefe em 2026-12-28, por delegação do usuário; goal de 2026-12-29. U1 a U4 sem resposta: vale o padrão da spec
-Progresso: P1 e P14 feitos
+Progresso: P1, P14 e P15 feitos
 Evidência: na tabela e em cada passo abaixo. Typecheck inteiro, suíte e telas: não rodados, ficam para a ponta no Actions
 Bloqueios: P6, P7, P9, P10, P12 e P13 esperam a 96; P10 também a 81 e a U3; P17, a T19 da 87; P18, a T11 da 88; a prova real do P20, o usuário
-Próxima ação: P14 e P15, que não usam banco; depois P2, com a versão 17 do identity.db
+Próxima ação: P2, com a versão 17 do identity.db
 ```
 
 | Passo | Estado |
 | --- | --- |
 | P1 | feito: testes vermelhos antes; 17 proteções retiradas uma a uma, todas pegas (duas só depois de o teste melhorar) |
 | P14 | feito: teste vermelho antes; o estado sem tradução pede alguém |
+| P15 | feito: testes vermelhos antes; 14 proteções retiradas uma a uma, todas pegas; a trava de paridade confere filtro, endereço, segredo e mandato contra as rotas de hoje, para oito perfis |
 | P2 em diante | a fazer |
 
 Versões de banco dadas pelo Chefe em 2026-12-29: `identity.db` 17 (P2) e `messengers.db` 10 (P3), que só entra depois da 9, da 96.
@@ -29,3 +30,9 @@ Impacto visual aceito pelo Chefe em 2026-12-29: P17 e P18, D3, com protótipo da
 - Ruling (P1): `TriggerKind` já nasce em `shared/messenger-triggers.ts`, que o plano cria no P2, porque a regra do P1 o usa.
 - Limite conhecido (P1): palavra inteira segue o limite de letra do Unicode. Onde não há espaço entre palavras, como em japonês, ela só casa isolada ou junto de pontuação. Escrito nos riscos da spec, a pedido do Chefe.
 - Conferido (P1): a conta que a conexão do WhatsApp declara é o LID, o mesmo id de `Sender.id`, então `accounts.ours` compara o que deve. A do Telegram não declara conta e conta como “nunca disse”; lá, mensagem de robô nem chega.
+- Ruling (P15): não há porta “senão” no código: evento sem caso é ignorado, e o primeiro caso que casa vence. O filtro diz só as regras do próprio caso, sem a exclusão dos anteriores. Custo se errado: a frase pode parecer mais larga do que o canal é, quando dois casos se sobrepõem.
+- Ruling (P15): `routesTo` tem uma terceira resposta, `"many"`, acima de 40 caminhos para a mesma vaga: decidir em sequência multiplica, e 15 casos em seis passos dariam milhões. Custo se errado: o limite é uma constante.
+- Ruling (P15): a vaga que só empresta ferramentas à consulta tem linha e não tem filtro, porque nenhum evento vai por ela.
+- Ruling (P15): o canal que consulta sem segredo não tem `event-secret`; o que manda um segredo na consulta diz se ele foi dado. Só observando, a linha fica `paused`: ninguém é acordado.
+- Conferido (P15): a autora vê o próprio canal mesmo sem ver o bot (`views.sees`); o Studio continua a esconder o canal inteiro nesse caso, como antes. O primeiro teste disso não exercia a autora e foi corrigido.
+- Processo (P15): o aviso às donas dos arquivos disputados saiu pelo Chefe depois da edição local, e não antes, como a ordem pede.
