@@ -17,6 +17,7 @@ and `team export` run only there, in the container, for a person you name
 dmzbot serve --public-url https://bots.example.com &   # the server (in the container, this is its start command)
 dmzbot engine set claude --key-env ANTHROPIC_API_KEY
 dmzbot team apply launch-room.yaml
+# a group this made takes no work yet: activate it in the web app, in Groups
 dmzbot run "Room Lead" "Rehearse the launch of https://example.com" --export ./rehearsal
 ```
 
@@ -312,6 +313,10 @@ dmzbot team apply launch-room.yaml --dry-run   # only the plan
 dmzbot team apply launch-room.yaml --check     # exit 6 if anything would change (CI)
 dmzbot team export --team "Launch Room" --out exported.yaml
 ```
+
+A group that apply makes is still being put together: the plan says `create, to
+be activated in Groups`, and its bots take no work until someone who manages
+the group activates it. A group that already exists stays as it is.
 
 On a server (`--server-mode`) these two commands run only inside the
 container, on behalf of a person, and `--as EMAIL` is required:

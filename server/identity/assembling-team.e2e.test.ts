@@ -63,7 +63,7 @@ const asBot = (turn: Turn, route: string, body: unknown) => server.answer("POST"
 beforeAll(async () => {
   server = await startIdentityServer({ FAKE_CLAUDE_DUMP: dump, FAKE_CLAUDE_PROMPTS: prompts, FAKE_CLAUDE_MODE: "hang" }, { features: { singleLine: true } }, { assembling: true });
   owner = server.ownerCookie();
-  [gina, plain] = [server.cookieFor(["routines.create"]), server.cookieFor([])];
+  [gina, plain] = [server.cookieFor(["routines.create", "bots.trust"]), server.cookieFor([])];
   ginaId = await me(gina);
   const unit = async (name: string, parentId?: string) => (await ok(owner, "POST", "/api/org/units", { name, ...(parentId ? { parentId } : {}) })).unit.id as string;
   south = await unit("Sul");
@@ -178,7 +178,7 @@ describe("activating it", () => {
     await call(gina, "POST", `/api/bots/${outside.id}/interrupt`, { threadId: turn.threadId });
     await vi.waitFor(async () => expect(JSON.stringify((await call(gina, "GET", "/api/inbox")).body)).toContain(name), { timeout: 30_000, interval: 250 });
     await new Promise((done) => setTimeout(done, 1_000));
-    const told = ((await call(gina, "GET", "/api/inbox")).body as Json).items as Json[];
+    const told = ((await call(gina, "GET", "/api/inbox")).body as Json).rows as Json[];
     expect(told.filter((one) => JSON.stringify(one).includes(name)), JSON.stringify(told)).toHaveLength(1);
     expect(await state(gina, `unit:${south}`)).toBe("assembling");
   }, 90_000);

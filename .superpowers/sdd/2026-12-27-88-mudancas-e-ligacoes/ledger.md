@@ -62,3 +62,14 @@ Aprovado pelo Chefe no que não aguarda o usuário. Nenhum código começado: es
   - `born` (bots criados no mesmo ato) e `as` (nome do grupo novo dentro da lista) só o servidor escreve.
   - Backup de 400 grupos e 400 bots: 12 a 13 s. O anterior, 6,6 s sem gravar os bots, que sozinhos levam 4,6 s. A leitura da estrutura em transação agora vale até a próxima escrita.
   - O papel anterior de uma pessoa vinha da visão de quem pede, e quem não via a lista gravava o desfazer errado; agora vem da estrutura.
+- **T5 — marca, efeito e ativação (2026-12-29).** Vermelho lido antes do código nas unidades; a prova no servidor real veio depois dele. A marca nasce no `INSERT` do grupo e segura a árvore em `held`.
+  - **Quem inicia trabalho e onde pergunta** (`server/index.ts`): mensagem na web, mensageiro, API do bot, turno que o servidor começa sozinho e reenvio passam por `startTurn`, que usa `text`; repasse, por `handoff`; rotina, webhook e gatilho de app, por `pausedText`/`held` da fila; canal de entrada, por `botState`/`botPaused`; sala, por `held` antes de escolher quem fala; demanda, por `held` do relógio e da distribuição; motor aberto antes da hora, memória e retomada depois de limite, por `held`/`text`. Nenhum lê a marca direto.
+  - **Provado no servidor real:** web, sala, rotina, webhook, API do bot, repasse, canal e demanda (`server/identity/assembling-team.e2e.test.ts`). Mensageiro e turno que parte sozinho ficam pela porta única de `startTurn`, sem e2e próprio.
+  - **Quem lê “em montagem”:** a mensagem na web, a resposta da sala e a pergunta de lado sabem quem pergunta; os outros caminhos recebem o texto da pausa.
+  - **Ativação é um movimento da prévia** (`impact.ts`): a tela e o cartão do bot dizem o mesmo. Bot que uma pausa ou outro grupo em montagem ainda segura não é listado.
+  - **Turno sem pessoa:** sem mandato, a porta do mandato recusa (409); com “Dar acesso”, a dos grupos recusa (403). Um aviso por execução nos dois casos.
+  - **Telas avisadas:** mudar a estrutura não dizia às telas quem ficou parado; agora diz quando muda.
+  - **Linha de comando:** `team apply` cria grupos em montagem e diz que faltam ser ativados.
+  - **Testes:** as montagens dos testes de servidor ativam o grupo que um teste cria pela rota, salvo com `assembling: true`. `deploy/e2e/run.sh` confere a restauração real e só roda no gate; não foi rodado.
+  - **Verificação da T5:** 68 arquivos de servidor que criam grupo, 24 falhas lidas (clientes de teste sem ativação e três expectativas); corrigidas, os 11 arquivos que falhavam e o de `team apply` passam (12 arquivos, 150). Catracas, guardas, Studio e grupos: 60 arquivos, 484. Lint do que mudou e `check-context` limpos. Typecheck da versão final e telas ficam com a ponta.
+  - **Aberto, levado ao Chefe:** a spec não fala da linha de comando. Um grupo criado por `team apply` só trabalha depois de ativado na web; não há como ativar por comando.

@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { launchVerificationServer, type VerificationServer } from "../scripts/control-dmz.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
-import { serverModeEnvironment } from "./testing/fixture-fetch.ts";
+import { activateGroup, fixtureApi, serverModeEnvironment } from "./testing/fixture-fetch.ts";
 
 // Modo servidor (2026-12-17-42): os verbos comuns usam o token de script do dono; team apply e team export rodam como no
 // contêiner, em nome do dono (--as), pela credencial de operador, e nunca com o token.
@@ -119,6 +119,14 @@ rooms:
     expect(again.code, again.stderr).toBe(0);
     expect(json(again)).toMatchObject({ created: 0, changed: 0, deleted: 0, writes: 0, plan: [] });
     expect((await team(["apply", teamFile, "--check"])).code).toBe(0);
+
+    // The group is born being put together: its bots take work once who manages it activates it.
+    const early = await cli(["run", "Room Lead", "Too early.", "--timeout", "20s", "--json"]);
+    expect(early.code, early.stdout).not.toBe(0);
+    expect(`${early.stdout}${early.stderr}`).toContain("The Launch Room group is still being put together");
+    const api = fixtureApi(session.info.url, session.auth!);
+    const { units } = (await api("GET", "/api/org")).body as { units: Array<{ id: string; name: string }> };
+    await activateGroup(api, units.find((unit) => unit.name === "Launch Room")!.id);
 
     const bots = await botsNow();
     const byName = (name: string) => bots.find((bot) => bot.name === name);
