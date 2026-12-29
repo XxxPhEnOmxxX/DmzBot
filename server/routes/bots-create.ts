@@ -167,13 +167,6 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
         if (trusted) return json(res, 403, { ...permissionRefusal("bots.trust"), error: `forbidden: "${trusted}" takes the bots.trust permission` });
       }
       const { connections: own, model: named, ...unlisted } = body as Record<string, unknown>;
-      // With neither a model nor a list, New bot's, unless the request asks for none of the defaults.
-      const modelId = named ?? (own === undefined && unlisted.useDefaults !== false ? NEW_BOT_MODEL : undefined);
-      const model = typeof modelId === "string" ? botModel(cfg, modelId) : undefined;
-      if (modelId !== undefined && (!model || model.kind === "personal")) return json(res, 400, userError("serverError.bot.noModel"));
-      const listed = own ?? model?.connections ?? [];
-      if (!Array.isArray(listed) || !listed.every(isConnectionId) || new Set(listed).size !== listed.length) return json(res, 400, userError("serverError.bot.badConnections"));
-      const wanted: ConnectionId[] = listed;
       body = unlisted;
       let missing: NonNullable<BotCreateResponse["missing"]> = [];
       const heldToDefaults = !may(auth, "bots.manage");
@@ -185,6 +178,13 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
         // nothing, and hold it to what they take away (`limits`).
         body = { ...body, useDefaults: false };
       }
+      // With neither a model nor a list, New bot's, unless the request asks for none of the defaults.
+      const modelId = named ?? (own === undefined && unlisted.useDefaults !== false ? NEW_BOT_MODEL : undefined);
+      const model = typeof modelId === "string" ? botModel(cfg, modelId) : undefined;
+      if (modelId !== undefined && (!model || model.kind === "personal")) return json(res, 400, userError("serverError.bot.noModel"));
+      const listed = own ?? model?.connections ?? [];
+      if (!Array.isArray(listed) || !listed.every(isConnectionId) || new Set(listed).size !== listed.length) return json(res, 400, userError("serverError.bot.badConnections"));
+      const wanted: ConnectionId[] = listed;
       const kept = keptBotIds(body, store);
       if ("error" in kept) return json(res, kept.error.includes("already") ? 409 : 400, { error: kept.error });
       const { id: _id, threadId: _threadId, ...rest } = body;
