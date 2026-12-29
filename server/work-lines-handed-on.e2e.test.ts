@@ -61,7 +61,7 @@ beforeAll(async () => {
   writeFileSync(at("replies.json"), JSON.stringify({ "ask-stock": "STOCK-ANSWER" }));
   writeFileSync(at("calls.json"), JSON.stringify({
     "look-behind": [note("Papaya is behind the door")], "count-in-room": [], "ask-stock": [note("Carambola is out")], "count-the-boxes": [note("Tangerina has twelve"), hand("Clerk", "look-behind")],
-    "crate-room": [hand("Stock", "count-in-room", { group_id: room.id })], "crate-": [hand("Stock", "count-the-boxes")], "need-help": [hand("Stock", "ask-stock")],
+    "crate-room": [hand("Stock", "count-in-room", { group_id: room.id })], "crate-": [hand("Stock", "count-the-boxes")], "need-help": [hand("Stock", "ask-stock")], "just-look": [], "need-a-look": [hand("Stock", "just-look")],
   }));
   const people = (await ok(owner, "GET", "/api/team/people")).people as { key: string; email: string }[];
   const keyOf = async (cookie: string) => { const { email } = (await ok(cookie, "GET", "/api/identity/me")).person; return `person:${people.find((one) => one.email === email)!.key}`; };
@@ -99,7 +99,8 @@ it("of an item goes on in that item's line with each bot, and what is learned th
 
 it("of a contact goes on in a closed line that is never theirs, which the bot that helps answers nobody from", async () => {
   writes("lia", "need-help with a plum");
-  await vi.waitFor(() => { expect(sessions("Stock").find(({ origin }) => origin === "group")?.ended, server.output().slice(-2_000)).toBeGreaterThan(0); expect(out().length).toBeGreaterThan(0); }, WAIT);
+  const owed = () => demands().find(({ owner: who, line }) => who === bots.Stock && sessions("Stock").some((one) => one.origin === "group" && one.line === line));
+  await vi.waitFor(() => { expect(owed(), server.output().slice(-2_000)).toMatchObject({ status: "active", reason: "failure" }); expect(out().length).toBeGreaterThan(0); }, WAIT);
   const contact = sessions("Sales").find(({ origin }) => origin === "contact")!, helped = sessions("Stock").find(({ root }) => root === contact.line)!;
   expect(helped).toMatchObject({ origin: "group" });
   expect([helped.source, helped.ref]).not.toContain(contact.ref);
@@ -108,8 +109,9 @@ it("of a contact goes on in a closed line that is never theirs, which the bot th
   const layers = readdirSync(join(dataDir(), "workspaces"));
   expect(layers).toContain(`${bots.Stock}--subject-${helped.line}`);
   expect(layers, "nor does it share the contact's memory").not.toContain(`${bots.Stock}--subject-${contact.line}`);
-  // By a messenger nothing is kept for good, in work handed on too.
+  // By a messenger nothing is kept for good, in work handed on too: it was refused that, so it is still owed and its session goes on.
   expect(keptIn("Carambola")).toEqual([]);
+  expect(helped.ended).toBeNull();
   expect(out(), "only what Sales answers").not.toContain("STOCK-ANSWER");
   // What the operator of the bot that helps alone could read before: nothing of it.
   const seen = async (cookie: string) => ((await ok(cookie, "GET", `/api/bots/${bots.Stock}/lines`)).lines as LineView[]).map(({ id }) => id);
@@ -117,6 +119,9 @@ it("of a contact goes on in a closed line that is never theirs, which the bot th
   expect((await server.answer("GET", `/api/bots/${bots.Stock}/lines/${helped.line}`, op)).status).toBe(404);
   expect(await seen(both), "of both bots").toContain(helped.line);
   for (const cookie of [owner, op, both]) expect((await server.answer("GET", `/api/threads/${helped.thread}/messages`, cookie)).status, "as the contact's own").toBe(404);
+  // Refused nothing, it is done and its session ends.
+  writes("rui", "need-a-look at a plum");
+  await vi.waitFor(() => { expect(sessions("Stock").find(({ origin, line }) => origin === "group" && line !== helped.line)?.ended, server.output().slice(-2_000)).toBeGreaterThan(0); }, WAIT);
 }, 240_000);
 
 it("into a room keeps the room's line, and is found from where it entered", async () => {

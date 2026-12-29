@@ -338,3 +338,4 @@ Aprovada pelo Chefe, com três condições (memória isolada, visibilidade, cont
 - **Sessão encerrada não é reaproveitada:** o repasse seguinte abre outra, da mesma linha.
 - **Medido:** gravar memória com a ferramenta, em trabalho vindo de contato, é recusado; já era antes desta mudança (mesma prova com a linha nova desligada).
 - **Contraprova:** sem as linhas novas, os casos de item, contato e despertar do e2e falham.
+- **Com a 2026-12-28-08:** trabalho repassado que teve algo recusado volta como falha. A demanda do bot que ajuda fica aberta, com motivo `failure`, e a sessão dela não encerra. Sem recusa, encerra. Os dois casos estão no e2e, a partir de um contato.
