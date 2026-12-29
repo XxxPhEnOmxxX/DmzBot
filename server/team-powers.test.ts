@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { teamPowers, readPersonPowersWith, readTeamRolesWith } from "./team-powers.ts";
+import { readPersonOrgWith, readPersonPowersWith, readTeamRolesWith, roleToolEnv, teamPowers } from "./team-powers.ts";
 import { personKeyOf } from "./person-key.ts";
 
 const ana = personKeyOf("ana"), diego = personKeyOf("diego");
@@ -31,5 +31,18 @@ describe("a server person's own DmzBot holds a Chief's powers only while its per
   it("has none without a resolved person: no person on the mark, or a person the directory does not know", () => {
     readPersonPowersWith(() => false);
     expect([teamPowers({ defaultBot: {} }), teamPowers(own(personKeyOf("nobody")))]).toEqual([false, false]);
+  });
+});
+
+describe("the bots shown the structure's tool", () => {
+  afterEach(() => { readPersonPowersWith(null); readPersonOrgWith(null); });
+
+  it("are each person's main one in server mode, whatever the person may do, and no other", () => {
+    expect(roleToolEnv(own(ana)), "no Studio outside server mode").not.toHaveProperty("DMZ_STUDIO");
+    readPersonPowersWith(() => false);
+    expect(roleToolEnv(own(ana))).toMatchObject({ DMZ_STUDIO: "1", DMZ_TEAM_TOOLS: "0" });
+    expect(roleToolEnv(own("nobody's key"))).not.toHaveProperty("DMZ_STUDIO");
+    readPersonPowersWith(() => true); readPersonOrgWith(() => true);
+    expect(roleToolEnv({ id: "till", unitId: "u" })).not.toHaveProperty("DMZ_STUDIO");
   });
 });

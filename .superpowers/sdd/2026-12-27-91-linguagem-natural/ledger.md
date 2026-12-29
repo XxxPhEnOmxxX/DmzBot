@@ -73,3 +73,9 @@ Spec e plano aprovados pelo Chefe, com a U1 pendente do usuário. A T3 precisa c
 - **T3, servidor isolado:** `studio-tool` 4 de 4 e `studio-tool-origins` 3 de 3. O segundo chama de verdade `team-setup-requests`, `app-settings`, `mcp-servers` com `withdraw` e `studio` em conversa marcada: nada muda antes do sim.
 - **T3, as duas provas repetidas:** cada uma derrubou o seu teste. Nenhuma barreira da T3 no servidor está sem teste.
 - **T3, falta para fechar:** a 2026-12-29-04 na main; refazer sobre ela a linha de `internal-route-permissions.ts`, conferir o limite do bot na rota, com prova de retirada; catálogo, goldens, bytes, `action-class`, `activity`, `PENDING`.
+- **T3 fechada sobre a 2026-12-29-04 (2026-12-29).** `GET` e `POST studio` entraram em `ROUTE_USES` como `tools("studio")`: com a ferramenta desligada ou fora da seleção do bot, a rota recusa com `bot_limit`.
+- **T3, quem recebe (P3):** uma chave própria, `DMZ_STUDIO`, e só em modo servidor, para o bot principal de cada pessoa. Quem já tinha `group_setup` é sempre um bot principal, então a regra cobre os dois. A lista não é barreira: quem pode o quê se confere em cada chamada.
+- **T3, custo medido:** 302 bytes a mais na lista. Os goldens ganharam dois perfis novos; nenhum dos existentes mudou.
+- **T3, `callId`:** o número que o Claude Code manda em `_meta`, ou o `id` do pedido.
+- **T3, classe da ação:** consultar é leitura; mandar operação é escrita. Sem isso, a consulta contaria como mudança.
+- **T5 num ramo próprio** (`dev/2026-12-29-exec-91-t5`), para a ponta levar só a entrega A.

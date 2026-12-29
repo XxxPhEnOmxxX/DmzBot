@@ -192,6 +192,8 @@ export const ROUTE_USES: Readonly<Record<string, RouteUse>> = {
   "GET lines": tools("lines"),
   "POST line-act": tools("line_act"),
   "POST demands": tools("demands"),
+  "GET studio": tools("studio"),
+  "POST studio": tools("studio"),
   "POST connectors/mcp": { none: "the route reads the bot's apps and its tool selection itself, by service and tool (connector-gate.ts)" },
   "POST connectors/request": ASKS_FOR_APP,
   "POST connectors/find": ASKS_FOR_APP,

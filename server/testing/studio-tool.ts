@@ -24,14 +24,14 @@ export function studioToolBench(server: () => IdentityServer, dump: string) {
       expect(raw).toContain(marker);
       expect(raw).toContain("DMZ_COMMS_TOKEN");
     }, { timeout: 30_000, interval: 100 });
-    const seen = JSON.parse(raw) as { cwd: string; mcpConfig: { mcpServers: { agents: { env: { DMZ_COMMS_TOKEN: string } } } } };
+    const seen = JSON.parse(raw) as { cwd: string; mcpConfig: { mcpServers: { agents: { env: Record<string, string> & { DMZ_COMMS_TOKEN: string } } } } };
     const headers = { authorization: `Bearer ${seen.mcpConfig.mcpServers.agents.env.DMZ_COMMS_TOKEN}` };
     const internal = async (method: string, path: string, body?: unknown) => {
       const { status, body: answer } = await server().answer(method, `/api/internal/${path}`, undefined, headers, body);
       return { status, body: answer as any };
     };
     return {
-      threadId: seen.cwd.split("/").pop()!, internal,
+      threadId: seen.cwd.split("/").pop()!, env: seen.mcpConfig.mcpServers.agents.env, internal,
       look: (words = "") => internal("GET", `studio${words ? `?look=${encodeURIComponent(words)}` : ""}`),
       change: (operation: object, callId?: string) => internal("POST", "studio", { reason: "Asked", operations: [operation], ...(callId ? { callId } : {}) }),
     };

@@ -273,4 +273,11 @@ describe("what was turned off or left out for the bot", () => {
     expect(await say(joined, "GET agents")).toBeNull();
     expect(await say(joined, "POST pages/publish"), "each connection is its own").toMatchObject({ code: "bot_limit" });
   });
+
+  it("holds for the structure's tool: looking and changing alike", async () => {
+    for (const bot of [limited({ off: ["setup"] }), limited({ scope: { deny: ["mcp:agents:studio"] } })]) for (const route of ["GET studio", "POST studio"]) {
+      expect([route, await say(bot, route)]).toMatchObject([route, { code: "bot_limit", errorParams: { tool: "studio" } }]);
+    }
+    for (const route of ["GET studio", "POST studio"]) expect([route, await say(limited({}), route)]).toEqual([route, null]);
+  });
 });

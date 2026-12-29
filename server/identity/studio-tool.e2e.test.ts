@@ -86,3 +86,15 @@ it("asks of the bot's owner too: who manages bots alone lends no pause to an adm
   expect(refused, JSON.stringify(refused.body)).toMatchObject({ status: 403, body: { code: "denied" } });
   expect(await stateOf(owner, `bot:${till}`)).toBeUndefined();
 }, 90_000);
+
+it("is listed to a person's main bot alone, and answers nothing to a bot that had it left out", async () => {
+  const main = await turnOf(owner, "what is there"), other = await turnOf(owner, "and you", till);
+  expect([main.env.DMZ_STUDIO, other.env.DMZ_STUDIO]).toEqual(["1", undefined]);
+  await ok(owner, "PATCH", `/api/bots/${main.botId}`, { toolScope: { deny: ["mcp:agents:studio"] } });
+  try {
+    const before = changes(), refused = { status: 403, body: { code: "bot_limit", errorParams: { tool: "studio" } } };
+    expect(await main.look()).toMatchObject(refused);
+    expect(await main.change(pause(`bot:${till}`))).toMatchObject(refused);
+    expect(changes()).toBe(before);
+  } finally { await ok(owner, "PATCH", `/api/bots/${main.botId}`, { toolScope: null }); }
+}, 90_000);
