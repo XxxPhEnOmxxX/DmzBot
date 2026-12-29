@@ -79,7 +79,9 @@ export function createGroupTurns(deps: GroupTurnsDeps) {
   /** The bot hears how it ended, and says so in the group. */
   async function report(turn: GroupTurn, text: string): Promise<void> {
     const group = groupOf(turn.threadId), first = turns.get(turn.generation)?.at(-1), quotes = first ? callers.of(first)?.quotes : undefined;
-    if (group === null) return;
+    const standing = group === null ? null : groups.standing(group);
+    // It may be out of the group by now, where there is nobody to tell.
+    if (group === null || standing?.is !== "active" || !standing.bots.includes(turn.botId)) return;
     const key = randomBytes(32).toString("base64url");
     callers.keep(key, { conversation: group, reach: { nobody: true }, ...(quotes === undefined ? {} : { quotes }) });
     await deps.send({
@@ -121,6 +123,10 @@ export function createGroupTurns(deps: GroupTurnsDeps) {
     aside(threadId: string, request: string): { conversation: string; person: string } | null {
       const whose = asks.whose(threadId, request), at = whose && deps.of(whose.group), conversation = at && deps.directIn(at.channel, whose.bot, whose.person);
       return conversation ? { conversation, person: whose.person } : null;
+    },
+    /** What waits for a yes ends: all of a group's conversation, or what this person asked for on a channel. */
+    letGo(whose: { thread: string } | { channel: string; person: string }): void {
+      asks.letGo(({ person, group }) => ("thread" in whose ? group === whose.thread : person === whose.person && deps.of(group)?.channel === whose.channel));
     },
     close: asks.close,
   };

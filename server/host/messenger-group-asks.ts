@@ -89,6 +89,9 @@ export function createGroupAsks({ store, personOf, direct, language, whereOf, po
       return waits?.threadId === threadId ? { person: waits.person, group: waits.group, bot: waits.bot } : null;
     },
 
+    /** What waits for a yes that may be given no more: it was not done. */
+    letGo(which: (one: { person: string; group: string }) => boolean): void { for (const one of open.values()) if (which(one)) one.end("expired"); },
+
     /** The server stops: what waited was not done. */
     close(): void { for (const { end } of open.values()) end("expired"); },
   };
