@@ -72,4 +72,9 @@ Aprovado pelo Chefe no que não aguarda o usuário. Nenhum código começado: es
   - **Linha de comando:** `team apply` cria grupos em montagem e diz que faltam ser ativados.
   - **Testes:** as montagens dos testes de servidor ativam o grupo que um teste cria pela rota, salvo com `assembling: true`. `deploy/e2e/run.sh` confere a restauração real e só roda no gate; não foi rodado.
   - **Verificação da T5:** 68 arquivos de servidor que criam grupo, 24 falhas lidas (clientes de teste sem ativação e três expectativas); corrigidas, os 11 arquivos que falhavam e o de `team apply` passam (12 arquivos, 150). Catracas, guardas, Studio e grupos: 60 arquivos, 484. Lint do que mudou e `check-context` limpos. Typecheck da versão final e telas ficam com a ponta.
-  - **Aberto, levado ao Chefe:** a spec não fala da linha de comando. Um grupo criado por `team apply` só trabalha depois de ativado na web; não há como ativar por comando.
+  - **Linha de comando (decisão do Chefe por delegação, 2026-12-29, revisável pelo usuário):** `team apply --activate`, com as condições dele: só os grupos criados na execução, pela operação do Studio, em nome do `--as`; o que a prévia trouxer além do início de trabalho vai à web. `team apply` não tem `--yes` nem pergunta nada hoje, então `--activate` é o próprio sim. Antes de aplicar, o plano nomeia os bots pelo arquivo; a prévia do servidor só existe depois que o grupo existe, e é lida e conferida logo antes de ativar. Grupo pedido e não ativado sai com código 5, com o arquivo aplicado.
+
+- **T6 — o que falta (2026-12-29).** `server/studio/missing.ts` é a regra única, usada pelo mapa, pela prévia de ativar e pela resposta a um bot que cria um grupo.
+  - Fora da montagem só se diz `no-resource`, a regra da 81, para não cobrar coordenador de grupo que já funciona sem um.
+  - “Sem bots” e “sem coordenador” não aparecem juntos: o segundo pede que haja bots, como na tabela da spec.
+  - **Achado:** o aviso `no-resource` do mapa contava bot que a pessoa não vê, porque `visible.groupOf` não filtra. Corrigido, com teste.

@@ -16,8 +16,7 @@ and `team export` run only there, in the container, for a person you name
 ```sh
 dmzbot serve --public-url https://bots.example.com &   # the server (in the container, this is its start command)
 dmzbot engine set claude --key-env ANTHROPIC_API_KEY
-dmzbot team apply launch-room.yaml
-# a group this made takes no work yet: activate it in the web app, in Groups
+dmzbot team apply launch-room.yaml --activate   # the groups it makes start to work
 dmzbot run "Room Lead" "Rehearse the launch of https://example.com" --export ./rehearsal
 ```
 
@@ -314,9 +313,19 @@ dmzbot team apply launch-room.yaml --check     # exit 6 if anything would change
 dmzbot team export --team "Launch Room" --out exported.yaml
 ```
 
-A group that apply makes is still being put together: the plan says `create, to
-be activated in Groups`, and its bots take no work until someone who manages
-the group activates it. A group that already exists stays as it is.
+A group that apply makes is still being put together, and its bots take no work
+until it is activated. There are two ways:
+
+- **In the web app** (the default): the plan says `create, to be activated in
+  Groups`, and someone who manages the group activates it there.
+- **With `--activate`**, for a run with no screen: the plan names the bots that
+  start to take work, and once the file is applied each group **this run made**
+  is activated in the name of the `--as` person, with the same preview, checks
+  and activity record as in the web app. The flag is the yes; the command asks
+  nothing. A group that already existed is never activated by it. If the
+  preview shows anything besides bots starting to work, or the person may not
+  make groups, that group is not activated: the file stays applied, the output
+  says `Not activated` and why, and the command exits 5.
 
 On a server (`--server-mode`) these two commands run only inside the
 container, on behalf of a person, and `--as EMAIL` is required:
@@ -547,7 +556,7 @@ an engine that can limit built-in tools.
 - run: dmzbot serve --public-url "$URL" --data-dir "$RUNNER_TEMP/dmz" &
   env: { DMZ_ANTHROPIC_API_KEY: "${{ secrets.ANTHROPIC_API_KEY }}" }   # the workspace's Claude key from the start
 - run: dmzbot doctor --wait 2m          # the server answers and an engine is ready
-- run: dmzbot team apply team.yaml
+- run: dmzbot team apply team.yaml --activate   # its groups work from the start
 - run: dmzbot run "Release checker" "Check the deploy at ${{ env.URL }}" --timeout 20m --strict --export ./out
 - uses: actions/upload-artifact@v4
   with: { name: release-check, path: ./out }

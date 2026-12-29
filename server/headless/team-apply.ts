@@ -28,6 +28,8 @@ export interface ApplyOptions {
   apply: boolean;
   prune: boolean;
   rotateSecrets: boolean;
+  /** Activate the groups this run makes; the plan says it. */
+  activate?: boolean;
   waitIdleMs: number;
   env: NodeJS.ProcessEnv;
   /** Who applies, as `--as` resolved them: whoever a new group is answered by. Without it, no group is made. */
@@ -42,6 +44,10 @@ export interface Tally {
   unchanged: number;
   deleted: number;
   writes: number;
+  /** The groups this run made. */
+  made: { id: string; name: string }[];
+  /** The groups it could not make, with --activate asked of it. */
+  refused: string[];
   /** The permissions beyond bots.manage that the writes of this plan ask of the person: the route table's by what the plan does, and bots.trust for the bot fields that take it. */
   needs: Set<Permission>;
 }
@@ -126,7 +132,7 @@ const describeNew = (bot: DesiredBot, grouped: boolean) => [
 ].filter(Boolean).join(" · ");
 
 export async function reconcile(client: HeadlessClient, file: TeamFile, options: ApplyOptions): Promise<Tally> {
-  const tally: Tally = { lines: [], created: 0, changed: 0, unchanged: 0, deleted: 0, writes: 0, needs: new Set() };
+  const tally: Tally = { lines: [], created: 0, changed: 0, unchanged: 0, deleted: 0, writes: 0, made: [], refused: [], needs: new Set() };
   const note = (line: string, kind: "created" | "changed" | "unchanged" | "deleted" | "kept") => {
     if (kind !== "unchanged") tally.lines.push(line);
     if (kind !== "kept") tally[kind] += 1;
@@ -186,13 +192,21 @@ export async function reconcile(client: HeadlessClient, file: TeamFile, options:
     const briefWords = (current: string) => current.trim() ? `brief ${lines(changedLines(current, brief!))} changed` : `brief set (${lines(brief!.trimEnd().split("\n").length)})`;
     if (!groups.structure) {
       if (brief !== undefined) note(`team "${name}": brief not written (a brief is a group's context, which takes org.manage)`, "kept");
+      if (options.activate && !groupNamed(groups, name)) {
+        note(`group "${name}": not made, so not activated (making a group takes org.manage)`, "kept");
+        tally.refused.push(name);
+      }
       continue;
     }
     const found = groupNamed(groups, name);
+    if (found?.assembling && options.activate) note(`group "${name}": still being put together, and left so (--activate is for the groups this run makes; activate it in Groups)`, "kept");
     // A new group takes no work until who manages it activates it (2026-12-27-88).
-    const parts: string[] = found ? [] : ["create, to be activated in Groups"];
+    const parts: string[] = found ? [] : [options.activate ? "create" : "create, to be activated in Groups"];
     let id = found?.id;
-    if (!id && options.apply) id = (await write("/api/org/units", { method: "POST", body: JSON.stringify({ name }) })).unit.id as string;
+    if (!id && options.apply) {
+      id = (await write("/api/org/units", { method: "POST", body: JSON.stringify({ name }) })).unit.id as string;
+      tally.made.push({ id, name });
+    }
     // A bot enters no group nobody is in: whoever applies answers for it.
     if (options.apply && !found?.people.length) {
       await write(`/api/org/units/${enc(id!)}/people/${enc(options.person!)}`, { method: "PUT", body: JSON.stringify({ role: "responsible" }) });
@@ -203,6 +217,10 @@ export async function reconcile(client: HeadlessClient, file: TeamFile, options:
         parts.push(briefWords(current));
         if (options.apply) await write(`/api/org/units/${enc(id!)}/context`, { method: "PUT", body: JSON.stringify({ text: brief.trimEnd() }) });
       }
+    }
+    if (!found && options.activate) {
+      const starts = file.bots.filter((bot) => bot.team && key(bot.team) === key(name)).map((bot) => bot.name);
+      parts.push(`activate (${starts.length ? `${starts.join(", ")} start${starts.length === 1 ? "s" : ""} to take work` : "it has no bots yet"})`);
     }
     if (id) groupIds.set(key(name), id);
     if (parts.length) note(`group "${name}": ${parts.join(" · ")}`, found ? "changed" : "created");
@@ -416,6 +434,28 @@ async function waitIdle(client: HeadlessClient, bot: Rec, waitMs: number): Promi
 
 const summary = (tally: Tally) => `${tally.created} to create, ${tally.changed} to change, ${tally.unchanged} unchanged, ${tally.deleted} to delete`;
 
+/** Activates the groups this run made, by the Studio's own operation (2026-12-27-88): its preview, its checks and its
+ * record, in the name of `--as`. --activate is the yes to bots starting to work, and to nothing else: a preview that
+ * says more goes to a person in the web app. A group left waiting undoes nothing of the apply. */
+export async function activateMade(client: HeadlessClient, made: Tally["made"], person: string | undefined, progress: (event: Rec) => void): Promise<{ activated: string[]; waiting: { group: string; reason: string }[] }> {
+  const activated: string[] = [], waiting: { group: string; reason: string }[] = [];
+  for (const { id, name } of made) {
+    try {
+      if (!person) throw new Error("activating a group takes --as, the person who manages it");
+      const operations = [{ op: "activate_unit", group: id }];
+      const ask = (path: string, body: Rec) => client.json<Rec>(path, { method: "POST", body: JSON.stringify(body) });
+      const seen = await ask("/api/studio/preview", { operations });
+      progress({ event: "activation", group: name, lines: [...seen.lines, ...seen.gains.map((one: Rec) => one.text), ...seen.losses.map((one: Rec) => one.text)] });
+      if (seen.hidden || seen.losses.length || seen.shown.length || seen.gains.some((one: Rec) => one.family !== "assembling")) throw new Error("activating it changes more than who starts to work, which a person decides in the web app");
+      await ask("/api/studio/apply", { operations, mark: seen.mark });
+      activated.push(name);
+    } catch (error) {
+      waiting.push({ group: name, reason: (await explain(error, client.baseUrl)).message });
+    }
+  }
+  return { activated, waiting };
+}
+
 /** `preloaded`: the file already read (the standard input, `-`) by the operator wrapper. `guard` sees what the plan would write, before anything is. */
 export async function teamApplyVerb(ctx: VerbContext, preloaded?: TeamFile, guard?: (needs: ReadonlySet<Permission>) => void, person?: string): Promise<VerbOutcome> {
   const path = ctx.positionals[0];
@@ -425,7 +465,7 @@ export async function teamApplyVerb(ctx: VerbContext, preloaded?: TeamFile, guar
   if (check && dryRun) throw usageError("choose one of --dry-run and --check");
   const file = preloaded ?? loadTeamFile(path);
   const options = {
-    prune: ctx.flags.prune === true, rotateSecrets: ctx.flags["rotate-secrets"] === true, env: ctx.env, ...(person ? { person } : {}), progress: (event: Rec) => ctx.output.progress(event),
+    prune: ctx.flags.prune === true, rotateSecrets: ctx.flags["rotate-secrets"] === true, activate: ctx.flags.activate === true, env: ctx.env, ...(person ? { person } : {}), progress: (event: Rec) => ctx.output.progress(event),
     waitIdleMs: flag(ctx.flags, "wait-idle") ? parseDuration(flag(ctx.flags, "wait-idle")!, "--wait-idle", { min: 0 }) : 120_000,
   };
   for (const warning of file.warnings) ctx.output.progress({ event: "warning", warning });
@@ -447,10 +487,15 @@ export async function teamApplyVerb(ctx: VerbContext, preloaded?: TeamFile, guar
     const reported = await explain(error, client.baseUrl);
     throw new HeadlessError(`${reported.message} (stopped part way: apply the file again to carry on)`, reported.exitCode, reported.hint);
   }
+  const started = options.activate ? await activateMade(client, applied.made, person, options.progress) : undefined;
+  started?.waiting.push(...applied.refused.map((group) => ({ group, reason: "it was not made: that takes org.manage" })));
   return {
-    result: { ok: true, file: file.path, plan: plan.lines, ...countsOf(plan), applied: true, writes: applied.writes, warnings: file.warnings },
-    exitCode: EXIT.done,
-    human: [...planText, `Applied: ${applied.created} created, ${applied.changed} changed, ${applied.deleted} deleted.`],
+    result: { ok: !started?.waiting.length, file: file.path, plan: plan.lines, ...countsOf(plan), applied: true, writes: applied.writes, ...started, warnings: file.warnings },
+    // The file is applied either way; a group asked to work that does not is no success for a script.
+    exitCode: started?.waiting.length ? EXIT.notAllowed : EXIT.done,
+    human: [...planText, `Applied: ${applied.created} created, ${applied.changed} changed, ${applied.deleted} deleted.`,
+      ...(started?.activated ?? []).map((name) => `Activated: group "${name}".`),
+      ...(started?.waiting ?? []).map(({ group, reason }) => `Not activated: group "${group}" (${reason})`)],
   };
 }
 

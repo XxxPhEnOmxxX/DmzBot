@@ -10,7 +10,7 @@ import { approvalModeFor } from "../../shared/approval-mode.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import type { VerbContext } from "./context.ts";
 import { Output } from "./output.ts";
-import { botPatch, botSkillDirs, newBotSettings, reconcile, skillFilePath, teamExportVerb, type ApplyOptions } from "./team-apply.ts";
+import { activateMade, botPatch, botSkillDirs, newBotSettings, reconcile, skillFilePath, teamExportVerb, type ApplyOptions } from "./team-apply.ts";
 import { loadTeamFile, type DesiredBot, type TeamFile } from "./team-file.ts";
 
 type Rec = Record<string, any>;
@@ -161,6 +161,53 @@ describe("team apply", () => {
     const second = await reconcile(client, file(), options());
     expect(second).toMatchObject({ lines: [], created: 0, changed: 0, deleted: 0, writes: 0 });
     expect(writes).toEqual([]);
+  });
+
+  describe("with --activate", () => {
+    const activating = (seen: Rec = {}) => {
+      const own = workspace({ structure: true });
+      const asked: Array<[string, Rec]> = [];
+      const client: HeadlessClient = { ...own.client, json: (async (path: string, init?: RequestInit) => {
+        if (!path.startsWith("/api/studio/")) return own.client.json(path, init);
+        asked.push([path, JSON.parse(String(init!.body))]);
+        return path.endsWith("/preview") ? { mark: "m1", lines: ["Activate"], shown: [], gains: [{ family: "assembling", meaning: "granted", text: "Room Lead" }], losses: [], hidden: false, ...seen } : { change: "c1", undoable: true };
+      }) as HeadlessClient["json"] };
+      return { ...own, client, asked };
+    };
+    const OPERATIONS = [{ op: "activate_unit", group: "unit-1" }];
+
+    it("says in the plan who starts to work, and activates by the mark of the preview it read", async () => {
+      const { client, asked } = activating();
+      expect((await reconcile(client, file(), options({ apply: false, activate: true }))).lines[0]).toBe('group "Launch Room": create · activate (Room Lead, Priya start to take work)');
+      const applied = await reconcile(client, file(), options({ activate: true }));
+      expect(asked).toEqual([]);
+      expect(await activateMade(client, applied.made, "me", () => {})).toEqual({ activated: ["Launch Room"], waiting: [] });
+      expect(asked).toEqual([["/api/studio/preview", { operations: OPERATIONS }], ["/api/studio/apply", { operations: OPERATIONS, mark: "m1" }]]);
+    });
+
+    it.each([
+      ["something hidden", { hidden: true }],
+      ["something lost", { losses: [{ family: "conversation", meaning: "granted", text: "x" }] }],
+      ["a wider reach", { gains: [{ family: "conversation", meaning: "granted", text: "x" }] }],
+    ])("leaves to a person what the preview says beyond that: %s", async (_what, seen) => {
+      const { client, asked } = activating(seen);
+      expect(await activateMade(client, [{ id: "unit-1", name: "Launch Room" }], "me", () => {})).toMatchObject({ activated: [], waiting: [{ group: "Launch Room", reason: expect.stringContaining("web app") }] });
+      expect(asked.map(([path]) => path)).toEqual(["/api/studio/preview"]);
+    });
+
+    it("activates nothing without the person it acts for", async () => {
+      const { client, asked } = activating();
+      expect(await activateMade(client, [{ id: "unit-1", name: "Launch Room" }], undefined, () => {})).toMatchObject({ activated: [], waiting: [{ reason: expect.stringContaining("--as") }] });
+      expect(asked).toEqual([]);
+    });
+
+    it("leaves a group that was already waiting, and says so", async () => {
+      const { client, state } = activating();
+      await reconcile(client, file(), options());
+      state.units[0]!.assembling = true;
+      const again = await reconcile(client, file(), options({ activate: true }));
+      expect([again.made, again.lines]).toEqual([[], [expect.stringContaining("still being put together, and left so")]]);
+    });
   });
 
   it("changes only what differs, with the words for it", async () => {
