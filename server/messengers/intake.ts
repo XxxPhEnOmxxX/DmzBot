@@ -407,7 +407,7 @@ export function createIntake(deps: IntakeDeps) {
     if (message.is === "moved") {
       const { id: from } = message.conversation, done = transaction(() => moves.moved(channel, from, message.to));
       if (done.is === "same") groups.changed();
-      if (done.is === "taken") { groups.taken(done.group); empty(done.group); }
+      if (done.is === "taken") { groups.joined(done.group); empty(done.group); }
       return;
     }
     const group = moves.now(channel, message.conversation.id);

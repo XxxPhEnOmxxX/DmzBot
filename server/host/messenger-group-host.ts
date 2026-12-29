@@ -32,6 +32,8 @@ export interface MessengerGroupHostDeps extends Pick<MessengerGroupDeps, "lines"
   readOutside(threadId: string): void;
   /** Has the account leave, by the service's own id of the group. */
   leaves(channel: string, id: string): Promise<boolean>;
+  /** Whether an operator took this conversation over from its bot. */
+  taken(threadId: string): boolean;
   /** Ends the turn that runs in this conversation, and what waits behind it. */
   stop(bot: string, threadId: string): Promise<void>;
   /** The bot may do nothing more for this conversation: what waited for a yes of someone there is over. */
@@ -134,8 +136,12 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
   }
 
   const hooks: GroupHooks = {
-    decided: (group) => (groups.group(group)?.revision ?? 0) > 0, left: (group) => { outOf(group, "out"); }, taken: (group) => { outOf(group, "joined"); }, back: groups.back, changed: () => { deps.changed(); },
+    decided: (group) => (groups.group(group)?.revision ?? 0) > 0, left: (group) => { outOf(group, "out"); }, joined: (group) => { outOf(group, "joined"); }, back: groups.back, changed: () => { deps.changed(); },
     standing: groups.standing, nameOf: deps.nameOf, uses: deps.uses, deliver, pending: notices.pending, endless: (group) => { notices.tell(group, "endless"); },
+    taken(conversation, bot) {
+      const threadId = talk.openThread(conversation, bot);
+      return threadId !== null && deps.taken(threadId);
+    },
     busy(conversation, bot) {
       const threadId = talk.openThread(conversation, bot);
       return threadId !== null && (deps.busy(bot, threadId) || deps.queued(bot, threadId));

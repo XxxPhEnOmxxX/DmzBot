@@ -28,11 +28,11 @@ beforeEach(() => {
     deliver: async () => { throw new Error("direct"); }, notice: () => { throw new Error("direct"); }, log: () => {}, unwanted: (_group, keys) => { dropped.push(...keys); },
     groups: {
       standing: (id): Standing => { const { is } = stateOf(id); return is === "active" ? { is, mode: "called", bots: ["orders"], readsSince: 1 } : { is }; },
-      nameOf: () => "Orders", uses: () => true, busy: () => busy, pollMs: 5, async deliver(item) { got.push(item); }, endless: () => {},
+      nameOf: () => "Orders", uses: () => true, busy: () => busy, taken: () => false, pollMs: 5, async deliver(item) { got.push(item); }, endless: () => {},
       pending: (id) => { told.push(`pending ${name(id)}`); }, decided: (id) => stateOf(id).decided, changed: () => { told.push("changed"); },
       back: (id) => { told.push(`back ${name(id)}`); put(id, "pending"); },
       left(id) { told.push(`left ${name(id)} with ${waiting()}`); put(id, "out"); },
-      taken(id) { told.push(`taken ${name(id)}`); put(id, "out"); },
+      joined(id) { told.push(`taken ${name(id)}`); put(id, "out"); },
     },
   });
 });

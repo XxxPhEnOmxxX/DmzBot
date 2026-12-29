@@ -35,6 +35,8 @@ export interface GroupHooks {
   uses(channel: string, person: string, bot: string): boolean;
   /** Whether a turn of the bot runs or waits in this group. */
   busy(conversation: string, bot: string): boolean;
+  /** Whether a person took over what the bot says there, so that they answer and not the bot. */
+  taken(conversation: string, bot: string): boolean;
   /** As `Deliver` of a direct conversation. */
   deliver(item: ReceivedInGroup): Promise<void>;
   /** Whether somebody ever decided on this group. */
@@ -42,7 +44,7 @@ export interface GroupHooks {
   /** The bot is no longer in it. What waits there is forgotten after this; when it throws, it is told again. */
   left(conversation: string): void;
   /** The same, since the service made it one with another group that somebody had decided on. */
-  taken(conversation: string): void;
+  joined(conversation: string): void;
   /** The bot was put back in one it was out of. */
   back(conversation: string): void;
   /** What the service says of the group is another thing now. */
@@ -132,7 +134,7 @@ export function createGroupRounds({ store: { db, transaction, refOf }, blocks, w
       await hooks.deliver({ channel, conversation: group, bot, reach, messages: taken.map(({ said }) => said) });
       if (stopped()) return null;
       forget(rows);
-      if ("outsider" in reach) {
+      if ("outsider" in reach && !hooks.taken(group, bot)) {
         const members = new Set(taken.flatMap(({ entry: { first: { news } } }) => memberIn(group, news.from)));
         if ([...members].filter((member) => endless.answered(group, member)).length) hooks.endless(group);
       }
