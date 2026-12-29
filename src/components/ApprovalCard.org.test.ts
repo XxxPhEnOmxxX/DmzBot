@@ -41,7 +41,7 @@ describe("the card about the groups", () => {
   it("is one line with Undo when it applied at once, and without it when nothing can be taken back", () => {
     const applied = (undo: boolean) => groups({
       title: "Groups changed", options: [], answered: "allow", autoApplied: true,
-      orgRequest: { ...groups().card!.orgRequest!, result: { state: "applied" }, ...(undo ? { undo: [{ op: "archive_group", group: "u1" }], version: 2 } : {}) },
+      orgRequest: { ...groups().card!.orgRequest!, result: { state: "applied" }, ...(undo ? { undo: [{ op: "archive_group", group: "u1" }] } : {}) },
     });
     expect(drawn(applied(true))).toContain("Iris changed the groups");
     expect(drawn(applied(true))).toContain(">Undo</button>");
