@@ -400,3 +400,4 @@ Com a VM carregada (40–48), só para comparar depois: rota com 5 bots, mediana
 - **Peças separadas da tela de hoje, sem mudar comportamento:** `LendingReviewNotice`, `topicTemplate` (em `lib/memory.ts`).
 - **Testes:** vermelho antes em 39 dos 40 primeiros. 23 proteções retiradas uma a uma: 17 pegas de início; cinco ganharam teste e a sexta era código sem efeito, retirado.
 - **Defeito achado assim:** fechar a janela durante o “Salvar” e reabri-la fazia a resposta fechar a nova e acusar conflito com o próprio texto. Corrigido, com teste.
+- **Rascunho das notas (condição do Chefe):** aparece mesmo com a conversa fechada, e o de outra conversa vem com o título dela. A rota já recusa com 409 por `expectedHash`. Vermelho antes: 2 testes.
