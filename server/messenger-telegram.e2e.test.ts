@@ -46,6 +46,10 @@ describe("Telegram", () => {
   /** The number the fake gave a message: it counts them all. */
   const numberOf = (one: FakeCall) => telegram.fake.calls.filter(({ method }) => /^send(?!ChatAction)/.test(method)).indexOf(one) + 1;
   const texts = (to?: number) => sent(to).map(({ params }) => String(params.text ?? params.caption ?? ""));
+  /** How many times "typing" was shown to her. */
+  const typed = () => telegram.fake.calls.filter(({ method, params }) => method === "sendChatAction" && params.chat_id === LIA.id).length;
+  /** Longer than it takes to be shown again. */
+  const stays = async (why: string) => { await new Promise((resolve) => setTimeout(resolve, 500)); const had = typed(); await new Promise((resolve) => setTimeout(resolve, 6_000)); expect(typed(), why).toBe(had); };
   const comes = async (words: string, to?: number) => { await vi.waitFor(() => { expect(texts(to).at(-1), text()).toContain(words); }, WAIT); return sent(to).at(-1)!; };
   const lines = async () => (await server.answer("GET", `/api/threads/${bot.threadId}/messages?limit=100`, lia)).body.messages as Any[];
   const theirs = async () => (await lines()).filter(({ role }) => role === "user").map((line) => String(line.text ?? ""));
@@ -128,6 +132,8 @@ describe("Telegram", () => {
     const asked = (await theirs()).filter((line) => line.includes("<attached-image"));
     expect(asked).toHaveLength(1);
     expect(asked[0]!.match(/<attached-image/g)).toHaveLength(3);
+    const had = typed();
+    await vi.waitFor(() => { expect(typed(), `she sees it at work: ${text()}`).toBeGreaterThan(had + 1); }, WAIT);
 
     const id = randomUUID(), socket = connect(dump.askSocket);
     const answer = new Promise<string>((resolve, reject) => { socket.on("data", (chunk) => resolve(String(chunk))); socket.on("error", reject); });
@@ -135,14 +141,26 @@ describe("Telegram", () => {
     socket.write(`${JSON.stringify({ t: "ask", id, tool: "AskUserQuestion", input: { questions: [{ question: "Open the order?", options: [{ label: "Sim" }, { label: "Não" }] }] } })}\n`);
     const question = await comes("Open the order?"), keyboard = question.params.reply_markup as Any;
     expect(keyboard.inline_keyboard.flat().map((one: Any) => one.text)).toEqual(["Sim", "Não"]);
-    const number = numberOf(question), message = { message_id: number, date: Math.floor(Date.now() / 1000), chat: { id: LIA.id, type: "private" }, from: { id: 123456789, is_bot: true }, text: "Open the order?", reply_markup: keyboard };
+    await stays("it waits for her");
+    const waited = typed(), number = numberOf(question), message = { message_id: number, date: Math.floor(Date.now() / 1000), chat: { id: LIA.id, type: "private" }, from: { id: 123456789, is_bot: true }, text: "Open the order?", reply_markup: keyboard };
     telegram.fake.tell({ callback_query: { id: "tap-1", from: LIA, message, data: "0" } });
     expect(await answer).toContain("Sim");
     socket.destroy();
     await vi.waitFor(() => { expect(telegram.fake.calls.filter(({ method }) => method === "editMessageReplyMarkup").map(({ params }) => params)).toEqual([{ chat_id: LIA.id, message_id: number }]); }, WAIT);
+    await vi.waitFor(() => { expect(typed(), text()).toBeGreaterThan(waited); }, WAIT);
     writeFileSync(at("release"), "");
     await comes("Order opened.");
-  }, 150_000);
+    await stays("the turn ended");
+    expect(text()).not.toContain("typing was not shown");
+  }, 180_000);
+
+  it("shows nothing of a turn that was asked for on the web", async () => {
+    const had = typed(), before = (await lines()).filter(({ role }) => role === "bot").length;
+    expect((await server.answer("POST", `/api/bots/${bot.id}/messages`, lia, {}, { text: "asked at the desk", threadId: bot.threadId })).status).toBeLessThan(300);
+    await vi.waitFor(async () => { expect((await lines()).filter(({ role }) => role === "bot").length, text()).toBeGreaterThan(before); }, WAIT);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(typed()).toBe(had);
+  }, 90_000);
 
   it("receiving goods: a forwarded document counts as from outside, and a file too large is said to be", async () => {
     const pdf = Buffer.concat([Buffer.from("%PDF-1.4\n"), Buffer.alloc(3 * 1024 * 1024, 32)]);
