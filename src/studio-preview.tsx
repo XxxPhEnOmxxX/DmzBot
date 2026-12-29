@@ -6,7 +6,7 @@ import { useLayoutEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Settings } from "lucide-react";
 import type { BotShow } from "./components/studio/BotNode";
-import { createStudioConfig, useConfigLayers, useUnsavedGuard } from "./components/studio/open/studio-config";
+import { createStudioConfig, goToConfig, useConfigLayers, useUnsavedGuard } from "./components/studio/open/studio-config";
 import { useStudioMoves } from "./components/studio/StudioMoves";
 import { StudioTopBar } from "./components/studio/StudioTopBar";
 import { StudioTreeView } from "./components/studio/StudioTreeView";
@@ -27,7 +27,7 @@ import type { Handed } from "./lib/studio/lines";
 import type { OpenedChoice } from "./lib/studio/opened";
 import { FAMILIES, type OpenWhat } from "./lib/studio/config/open-nodes";
 import { buildTree, type TreeNode } from "./lib/studio/tree";
-import { previewOpen } from "./studio-preview-open";
+import { previewBot, previewOpen, PreviewStore } from "./studio-preview-open";
 import "./styles.css";
 
 const params = new URLSearchParams(location.search);
@@ -103,7 +103,7 @@ function Preview() {
   const button = "ui-button ui-button-sm";
   return <main className="flex h-dvh flex-col bg-app text-ink">
     <div className="flex items-start border-b border-hairline">
-      <div className="min-w-0 flex-1"><StudioTopBar tree={tree} look={look} onLook={setLook} advanced={advanced} focus={focus} bots={bots} links={view.links} work={WORK} choice={choice} onChoice={setChoice} onSelect={select} onGo={setGoTo} /></div>
+      <div className="min-w-0 flex-1"><PreviewStore><StudioTopBar settingsOf={previewBot(chosen.length ? tree.nodes.get(chosen.at(-1)!)?.id : [...config.nodes.all().keys()].at(-1))} onSetting={(bot, target) => goToConfig(config, `bot:${bot}`, target)} tree={tree} look={look} onLook={setLook} advanced={advanced} focus={focus} bots={bots} links={view.links} work={WORK} choice={choice} onChoice={setChoice} onSelect={select} onGo={setGoTo} /></PreviewStore></div>
       <button type="button" className={`${button} m-2`} onClick={happen}>balloons</button>
       <output className="py-3 text-[12px]">{said}</output>
     </div>

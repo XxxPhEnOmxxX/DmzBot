@@ -22,7 +22,7 @@ const view: StudioView = {
 const SIZE = { width: 1440, height: 900 }, NOTHING: never[] = [];
 const happenings = { get: () => NOTHING, subscribe: () => () => {} };
 const rect = HTMLElement.prototype.getBoundingClientRect;
-let container: HTMLDivElement, root: Root, camera: Camera, config: StudioConfig, late: ((shown: boolean) => void) | undefined, windows: string[], fold: (choice: OpenedChoice) => void;
+let container: HTMLDivElement, root: Root, camera: Camera, config: StudioConfig, late: ((shown: boolean) => void) | undefined, windows: string[], resized: Set<() => void>, fold: (choice: OpenedChoice) => void;
 
 const row = (id: string, more: ReactNode) => h("div", { key: id, "data-card-row": id }, more);
 function Card() {
@@ -48,7 +48,8 @@ const own = () => container.querySelector("[data-studio-open]")!.closest("[role=
 beforeEach(async () => {
   setLocale("en");
   document.documentElement.dataset.reducedMotion = "true";
-  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  resized = new Set();
+  vi.stubGlobal("ResizeObserver", class { constructor(private readonly call: () => void) {} observe() { resized.add(this.call); } disconnect() { resized.delete(this.call); } });
   HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) { return this.matches("[data-studio-canvas]") ? new DOMRect(0, 0, SIZE.width, SIZE.height) : rect.call(this); };
   camera = createCamera({ x: SIZE.width / 2, y: SIZE.height / 2, scale: 1 });
   config = createStudioConfig(); windows = []; late = undefined;
@@ -150,4 +151,23 @@ it("is for the bot and the node it names, whatever else is open", async () => {
   flushSync(() => config.asks.ask("bot:led", { open: "card", row: "voice" }));
   await settle();
   expect(document.activeElement!.textContent).toBe("Gmail");
+});
+
+it("keeps the row in view while what is around it still comes, until the person does something", async () => {
+  await go({ open: "card", row: "usage" });
+  const scroller = container.querySelector<HTMLElement>("[data-studio-open-content]")!.parentElement!, usage = container.querySelector<HTMLElement>("[data-card-row=usage]")!;
+  let top = 700;
+  scroller.getBoundingClientRect = () => new DOMRect(0, 100, 440, 500);
+  usage.getBoundingClientRect = () => new DOMRect(0, top - scroller.scrollTop, 440, 100);
+  const grow = () => { for (const call of [...resized]) flushSync(call); };
+  grow();
+  const first = scroller.scrollTop;
+  expect(first).toBeGreaterThan(0);
+  top = 900;
+  grow();
+  expect(scroller.scrollTop).toBeCloseTo(first + 200, 0);
+  document.body.dispatchEvent(new Event("wheel", { bubbles: true }));
+  top = 1200;
+  grow();
+  expect(scroller.scrollTop).toBeCloseTo(first + 200, 0);
 });

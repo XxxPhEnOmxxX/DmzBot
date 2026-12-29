@@ -1,4 +1,4 @@
-import { useLayoutEffect, useSyncExternalStore, type RefObject } from "react";
+import { useLayoutEffect, useRef, useSyncExternalStore, type RefObject } from "react";
 import type { Asks } from "@/lib/studio/config/asks";
 import type { OpenPlace } from "@/lib/studio/config/open-tree";
 import { appResourceOf } from "@/lib/resource-grants";
@@ -6,6 +6,21 @@ import { appResourceOf } from "@/lib/resource-grants";
 const FIELDS = ["button", "input", "select", "textarea"].map((one) => `${one}:not(:disabled):not([tabindex="-1"])`).concat("a[href]").join();
 /** What a person does that says they are no longer waiting to be taken there. */
 const ACTS = ["pointerdown", "keydown", "wheel"] as const;
+
+/** Not scrollIntoView, which would move the map under its own camera. */
+function bringTo(row: HTMLElement, view: HTMLElement): void {
+  const seen = view.getBoundingClientRect(), at = row.getBoundingClientRect(), scale = view.offsetHeight ? seen.height / view.offsetHeight : 1;
+  view.scrollTop += (at.top - seen.top - Math.max(0, seen.height - at.height) / 2) / scale;
+}
+
+/** Keeps the row where it was brought to while the rest of the content comes. Returns how to stop, as anything the person does. */
+function follow(row: HTMLElement, view: HTMLElement, content: Element): () => void {
+  const watch = new ResizeObserver(() => { if (row.isConnected) bringTo(row, view); }), gone = new AbortController();
+  const stop = () => { watch.disconnect(); gone.abort(); };
+  watch.observe(content);
+  for (const act of ACTS) window.addEventListener(act, stop, { capture: true, signal: gone.signal });
+  return stop;
+}
 
 function rowIn(content: Element, name: string): HTMLElement | undefined {
   const app = appResourceOf(name);
@@ -21,15 +36,17 @@ function rowIn(content: Element, name: string): HTMLElement | undefined {
  * a row this person is not shown leaves them, with nothing said of it. */
 export function useLanding(asks: Asks, { bot, what }: OpenPlace, scroller: RefObject<HTMLElement | null>, content: RefObject<HTMLElement | null>): void {
   const asked = useSyncExternalStore(asks.subscribe, asks.now);
+  const following = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => () => following.current?.(), []);
   useLayoutEffect(() => {
     if (!asked || asked.bot !== bot || asked.target.open !== what) return;
     const { row: name, modal } = asked.target, within = content.current!, done = () => asks.done(asked);
+    following.current?.();
     const arrive = (): boolean => {
       const row = name === undefined ? undefined : rowIn(within, name);
       if (!row) return false;
-      const view = scroller.current!, seen = view.getBoundingClientRect(), at = row.getBoundingClientRect(), scale = seen.height / view.offsetHeight || 1;
-      // Not scrollIntoView, which would move the map under its own camera.
-      view.scrollTop += (at.top - seen.top - Math.max(0, seen.height - at.height) / 2) / scale;
+      bringTo(row, scroller.current!);
+      following.current = follow(row, scroller.current!, within);
       const opens = modal === undefined ? null : row.querySelector<HTMLElement>("[data-card-window]"), field = opens ?? row.querySelector<HTMLElement>(FIELDS);
       if (!field) row.tabIndex = -1;
       (field ?? row).focus({ preventScroll: true });

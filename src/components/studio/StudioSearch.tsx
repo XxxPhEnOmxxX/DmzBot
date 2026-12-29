@@ -71,7 +71,7 @@ export function StudioSearch({ tree, listed = false, onFind, bot, onSetting }: {
       role="combobox" aria-autocomplete="list" aria-expanded={listing} aria-controls={listId} aria-activedescendant={listing ? `${listId}-${current}` : undefined}
       onChange={(event) => { setText(event.target.value); setActive(0); setOpen(true); }} onFocus={() => setOpen(true)} onKeyDown={onKeyDown}
       className="h-8 touch:h-10 w-full rounded-lg border border-hairline bg-inset ps-8 pe-2.5 text-[13px] text-ink placeholder:text-ink-tertiary" />
-    <div className={cn(asked ? MENU_SHEET : "hidden", "absolute inset-x-0 top-full mt-1 w-72 max-w-[calc(100vw-24px)]")} onMouseDown={(event) => event.preventDefault()}>
+    <div className={cn(asked ? MENU_SHEET : "hidden", "absolute inset-x-0 top-full z-30 mt-1 w-72 max-w-[calc(100vw-24px)]")} onMouseDown={(event) => event.preventDefault()}>
       <ul ref={list} id={listId} role="listbox" aria-label={label} hidden={!listing} className="max-h-[min(320px,50vh)] overflow-y-auto">
         {asked && shown.map((one, index) => {
           const [name, path] = "place" in one ? [tree.nodes.get(one.place)!.name, where(one.place)] : [one.setting.label, t("studio.search.settingOf", { bot: bot?.name ?? "" })];
