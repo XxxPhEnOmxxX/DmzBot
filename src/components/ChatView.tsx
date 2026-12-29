@@ -994,7 +994,7 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
           >
             <Monitor size={16} />{busy && place === "browser" && <span aria-hidden="true" className="absolute right-1 top-1 size-1.5 animate-pulse rounded-full bg-success" data-testid="computer-button-live" />}
           </button>}
-          {isPlaceId(bot.id) ? null : phoneMenu ? <ChatMoreMenu bot={bot} phoneHeader /> : advanced && <ChatHeaderMenu key={`menu:${bot.threadId}`} bot={bot} />}{!inForkPanel && <ChatPaneButtons />}
+          {isPlaceId(bot.id) ? null : phoneMenu ? <ChatMoreMenu bot={bot} phoneHeader /> : simpleHead ? <ChatMoreMenu bot={bot} /> : <ChatHeaderMenu key={`menu:${bot.threadId}`} bot={bot} />}{!inForkPanel && <ChatPaneButtons />}
         </div>
         </div>{besideMap && activityControls}
       </div>
