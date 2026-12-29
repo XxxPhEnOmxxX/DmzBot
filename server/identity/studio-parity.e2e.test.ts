@@ -17,9 +17,10 @@ const PROFILES = ["owner", "administrator", "orgOnly", "connectorsOnly", "respon
 type Profile = (typeof PROFILES)[number];
 
 let server: IdentityServer, apps: Awaited<ReturnType<typeof startFakeConnectedApps>>;
-let who: Record<Profile, string>;
+let who: Record<Profile, string>, invited: string;
 const bots: Record<string, string> = {};
 let south: string, desk: string;
+const INVITED = "waiting@example.test", TEAM = "Setor-Pretendido";
 
 const ok = async (cookie: string, method: string, path: string, body?: unknown) => {
   const answer = await server.answer(method, path, cookie, {}, body);
@@ -81,6 +82,15 @@ beforeAll(async () => {
   await channel("Orders", { bots: [bots["Till-Bot"]] });
   await channel("Group-Orders", { unit: south }, { unit: south });
   await channel("North-Secret-Channel", { bots: [bots["North-Secret-Bot"]] });
+
+  // Someone invited, with a group asked for, which no screen says.
+  const wanted = await unit(TEAM);
+  server.database((db) => {
+    const inviter = db.prepare("SELECT id FROM people WHERE profile_id = 'owner'").get()!.id as string, id = "invited-person";
+    db.prepare("INSERT INTO people (id, email, name, role, profile_id, state, created_at, updated_at) VALUES (?, ?, 'Waiting-Name', 'member', 'member', 'invited', 1, 1)").run(id, INVITED);
+    db.prepare(`INSERT INTO person_arrivals (person_id, unit_id, role, unit_state, "by", created_at) VALUES (?, ?, 'member', 'waits', ?, 1)`).run(id, wanted, inviter);
+    invited = id;
+  });
 }, 180_000);
 afterAll(async () => { await server?.stop(); await apps?.close(); });
 
@@ -102,6 +112,7 @@ async function told(cookie: string): Promise<Told> {
   for (const path of ["/.well-known/dmzbot/environment", "/api/org", "/api/resource-grants", "/api/team-computers", "/api/agent-links", "/api/event-channels", "/api/routines", "/api/webhooks", "/api/app-triggers"]) await read(path, all);
   // Someone who chose no name goes by their own address, as on every list of people.
   all.add(nameFromEmail((await read("/api/identity/me", all)).body.person.email));
+  for (const { email } of (await read("/api/identity/people", all)).body.people ?? []) all.add(nameFromEmail(email));
   // A resource of the company is `mcp:<name>` or `app:<name>` in its own list, and the name alone here.
   for (const one of Array.from(all)) if (/^(?:mcp|app):/u.test(one)) all.add(one.slice("mcp:".length));
   for (const { id } of (await read("/api/bots", all)).body.bots as { id: string }[]) {
@@ -113,6 +124,7 @@ async function told(cookie: string): Promise<Told> {
   }
   return { all, ofBot };
 }
+const invitedNode = () => `person:${personKeyOf(invited)}`;
 const SETTINGS = new Set(["mcp", "app", "skill", "memory"]);
 
 describe("the Studio's reading beside today's screens", () => {
@@ -124,6 +136,8 @@ describe("the Studio's reading beside today's screens", () => {
     const ids = new Set(view.nodes.map((node) => node.id));
     for (const node of view.nodes) {
       const { kind, id } = parseNodeId(node.id)!;
+      // One node for the people no group shows, with a name of its own and nobody's.
+      if (kind === "people") { expect(node).toMatchObject({ id: "people:others", name: "Other people" }); continue; }
       if (kind !== "company") check(kind, id);
       check(`${kind} name`, node.name);
     }
@@ -156,6 +170,26 @@ describe("the Studio's reading beside today's screens", () => {
     }
     // One to every bot, one to a group and a bot, one to nobody.
     if (profile === "owner") expect([...seen].sort()).toEqual(["linear", "notes", "notion", "sheets", "slack"]);
+  }, 60_000);
+
+  it.each(PROFILES)("shows %s everyone of the People screen when they have it, and otherwise nobody invited nor how many", async (profile) => {
+    const cookie = who[profile], view = await studio(cookie), listed = await server.answer("GET", "/api/identity/people", cookie);
+    const others = view.places.filter((place) => place.parent === "people:others");
+    expect(listed.status).toBe(["owner", "administrator"].includes(profile) ? 200 : 403);
+    if (listed.status === 200) {
+      const people = (listed.body as { people: { id: string }[] }).people.map(({ id }) => `person:${personKeyOf(id)}`);
+      expect(people.filter((id) => !view.places.some((place) => place.node === id))).toEqual([]);
+      expect(new Set(others.map((place) => place.node)).size).toBe(others.length);
+      for (const { node } of others) expect(view.places.filter((place) => place.node === node)).toHaveLength(1);
+      expect(view.places.filter((place) => place.node === invitedNode())).toMatchObject([{ parent: "people:others" }]);
+      expect(view.nodes.find((node) => node.id === invitedNode())).toMatchObject({ name: INVITED, state: "invited" });
+    } else {
+      expect(others).toEqual([]);
+      expect(JSON.stringify(view)).not.toMatch(new RegExp(`people:others|${INVITED}|Waiting-Name|${personKeyOf(invited)}`));
+    }
+    // The group asked for is a group like the others: nothing ties it to them.
+    const group = view.nodes.find((node) => node.name === TEAM)!;
+    expect(view.places.filter((place) => place.parent === group.id || (place.node === invitedNode() && place.parent !== "people:others"))).toEqual([]);
   }, 60_000);
 
   it.each(PROFILES)("names to %s no bot their list of bots leaves out", async (profile) => {
