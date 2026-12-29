@@ -7,12 +7,15 @@ const NAME_MAX = 80;
 /** Security: anyone chooses their own name at the service, so it cannot break a line or turn the text around it. */
 export const shownName = (name: string): string => [...name.replace(/\s+/g, " ").replace(/[\p{Cc}\p{Cf}]/gu, "").trim()].slice(0, NAME_MAX).join("");
 
-export function sealSender(seal: Pick<Seal, "seal">, purpose: SealPurpose, row: string, sender: Sender): Uint8Array {
+/** `said`: the name is the one a person here gave them, until the service tells another. */
+export type KeptSender = Sender & { said?: true };
+
+export function sealSender(seal: Pick<Seal, "seal">, purpose: SealPurpose, row: string, sender: KeptSender): Uint8Array {
   const name = sender.name === undefined ? "" : shownName(sender.name);
-  return seal.seal(purpose, row, JSON.stringify({ id: sender.id, ...(sender.passing ? { passing: true } : {}), ...(sender.phone ? { phone: sender.phone } : {}), ...(name ? { name } : {}) }));
+  return seal.seal(purpose, row, JSON.stringify({ id: sender.id, ...(sender.passing ? { passing: true } : {}), ...(sender.phone ? { phone: sender.phone } : {}), ...(name ? { name, ...(sender.said ? { said: true } : {}) } : {}) }));
 }
 
-export function openSender(seal: Pick<Seal, "open">, purpose: SealPurpose, row: string, sealed: Uint8Array): Sender | null {
+export function openSender(seal: Pick<Seal, "open">, purpose: SealPurpose, row: string, sealed: Uint8Array): KeptSender | null {
   const opened = seal.open(purpose, row, sealed);
-  return opened && JSON.parse(opened.toString("utf8")) as Sender;
+  return opened && JSON.parse(opened.toString("utf8")) as KeptSender;
 }
