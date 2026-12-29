@@ -392,3 +392,9 @@ export function topicFileName(input: string): string | null {
   if (!stem) return null;
   return `${stem}.md`;
 }
+
+/** What a new topic file starts with. */
+export function topicTemplate(fileName: string): string {
+  const title = fileName.replace(/\.md$/, "");
+  return `---\ntitle: ${title}\ndescription: \naliases: []\n---\n\n`;
+}
