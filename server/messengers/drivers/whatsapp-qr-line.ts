@@ -129,9 +129,12 @@ export function startLine(port: MessagePort, fake?: Pick<SocketConfig, "waWebSoc
           : !given.fromMe && !isJidGroup(given.remoteJid ?? undefined) && isLidUser(from) && !isLidUser(given.remoteJid ?? undefined) && !given.remoteJidAlt ? { ...given, remoteJidAlt: from } : given;
         const cleaned = { key: { ...key } }, secret = getMessageSecret(message);
         cleanMessage(cleaned, me!.id, me!.lid ?? "");
-        const secretId = secret && getMessageSecretKeyId(cleaned.key, me!.id);
+        const secretId = secret && getMessageSecretKeyId(cleaned.key, me!.id), item = message.senderKeyDistributionMessage, author = node.attrs.participant;
+        // Alone, it says nothing to anybody.
+        const onlyKey = item && Object.keys(plainOf(message)).every((name) => name === "senderKeyDistributionMessage" || name === "messageContextInfo");
         return {
-          opened: entryOf(key, at, pushName, await unsealed(cleaned.key, message, { creds, keys: stored }) ?? message),
+          opened: onlyKey ? [] : entryOf(key, at, pushName, await unsealed(cleaned.key, message, { creds, keys: stored }) ?? message),
+          ...(item && author ? { senderKey: { item, authorJid: author } } : {}),
           // The library keeps it too, only later: killed in between, an edit of this message would not open.
           ...(secretId ? { parts: { "message-secret": { [secretId]: { secret: Buffer.from(secret), timestampS: Number(at) } } } } : {}),
         };

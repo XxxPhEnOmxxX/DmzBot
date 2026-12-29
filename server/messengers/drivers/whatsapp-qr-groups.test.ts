@@ -129,6 +129,17 @@ describe("a group of WhatsApp", () => {
     nowhere();
   }, 60_000);
 
+  it("does not hold up a conversation with a person under a minute's worth of a group not let in", async () => {
+    const f = await fixture(), ana = await inGroup(f);
+    for (let n = 0; n < 1000; n += 1) await ana.writeIn(GROUP, `ruído ${n}`);
+    const from = Date.now();
+    await ana.write("direto");
+    await vi.waitFor(() => { expect(of(f, "message").some(({ text }) => text === "direto")).toBe(true); }, WAIT);
+    // A thousand come in a minute, and all of them at once take a fraction of it.
+    console.info(`the direct message waited ${Date.now() - from} ms behind a thousand of a group`);
+    expect(Date.now() - from).toBeLessThan(30_000);
+  }, 120_000);
+
   it("keeps neither who is there nor their phones", async () => {
     const f = await fixture(), ana = await inGroup(f), bia = f.fake.person(BIA.phone, BIA.lid, "Bia");
     f.fake.addMember(GROUP, `${BIA.lid}@lid`, ADMIN);

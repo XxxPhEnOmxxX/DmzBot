@@ -2,7 +2,7 @@
 // connection stand a fall: a message the library opens goes to the journal in the same write that spends its key, and the
 // library, which tells WhatsApp the message is here as soon as it is open, waits for that write.
 import { AsyncLocalStorage } from "node:async_hooks";
-import { BufferJSON, initAuthCreds, jidDecode, proto, type AuthenticationCreds, type SignalDataSet, type SignalDataTypeMap, type SignalKeyStore, type SignalKeyStoreWithTransaction, type SignalRepositoryWithLIDStore, type SocketConfig } from "baileys";
+import { BufferJSON, initAuthCreds, jidDecode, MISSING_KEYS_ERROR_TEXT, proto, type AuthenticationCreds, type SignalDataSet, type SignalDataTypeMap, type SignalKeyStore, type SignalKeyStoreWithTransaction, type SignalRepositoryWithLIDStore, type SocketConfig } from "baileys";
 
 import type { LineAnswer, LineAsks, LineOver } from "./whatsapp-qr-link.ts";
 import { conversationOf } from "./whatsapp-qr-news.ts";
@@ -21,7 +21,8 @@ const FIND_MS = 10_000;
 
 export interface Opened { conversation: string; id: string; at: number; value: Buffer; phone?: boolean }
 /** `parts`: of the session, to keep along with them. */
-export interface Described { opened: Opened[]; parts?: SignalDataSet }
+/** `senderKey`: the key of who writes in a group, which the message handed over. */
+export interface Described { opened: Opened[]; parts?: SignalDataSet; senderKey?: Parameters<SignalRepositoryWithLIDStore["processSenderKeyDistributionMessage"]>[0] }
 
 type Question = LineAsks extends infer One ? One extends LineAsks ? Omit<One, "id"> : never : never;
 
@@ -112,6 +113,8 @@ export function withJournal(make: SocketConfig["makeSignalRepository"], describe
         if (now && !now.seen && opened instanceof Uint8Array) {
           now.seen = true;
           const found = await describe(now.ciphertext, opened, now.from, auth);
+          // The library keeps it too, only later: killed in between, what that key seals would not open.
+          if (found?.senderKey) await inner.processSenderKeyDistributionMessage(found.senderKey).catch(() => {});
           if (found) await keys.set({ ...found.parts, ...(found.opened.length ? { [OPENED]: { all: found.opened } } : {}) } as SignalDataSet);
         }
         return result;
@@ -120,7 +123,10 @@ export function withJournal(make: SocketConfig["makeSignalRepository"], describe
     return {
       ...inner,
       async decryptGroupMessage(asked) {
-        const now = { ciphertext: asked.msg, from: asked.authorJid, seen: false, group: true as const }, opened = await opening.run(now, () => inner.decryptGroupMessage(asked));
+        const now = { ciphertext: asked.msg, from: asked.authorJid, seen: false, group: true as const }, opened = await opening.run(now, () => inner.decryptGroupMessage(asked)).catch((error: unknown) => {
+          // As the library says of a person: told so, it confirms what comes again instead of asking for it once more.
+          throw (error as { code?: unknown } | null)?.code === "DUPLICATE_MESSAGE" ? new Error(MISSING_KEYS_ERROR_TEXT) : error;
+        });
         if (!now.seen) { over("unkept"); return new Promise<never>(() => {}); }
         return opened;
       },
