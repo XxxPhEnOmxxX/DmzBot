@@ -16,6 +16,7 @@ vi.mock("@/lib/use-permission", async (original) => ({ ...await original<typeof 
 vi.mock("@/state/team-people", async (original) => ({ ...await original<typeof import("@/state/team-people")>(), useYourBot: () => fixture.mine }));
 
 import { forgetConnectedApps } from "@/lib/connected-apps";
+import { GiveContext, type Give } from "../open/give";
 import { ToolsNode } from "./ToolsNode";
 
 const may = (op: string): StudioAction[] => [{ op, allowed: true }];
@@ -24,13 +25,13 @@ const item = (family: "mcp" | "app", name: string, more: Partial<StudioItem> = {
 const account = (id: string, alias: string) => ({ id, alias, status: "ACTIVE" });
 const OFF = { origin: { kind: "blocked" as const, from: "unit:buy" } };
 
-let host: HTMLDivElement, root: Root, items: StudioItem[], unavailable: string[], has: StudioNode["has"], stale: boolean, services: Record<string, unknown>, servers: unknown[], released: { mcp: unknown[]; apps: unknown[]; personApps?: string[] }, personApps: string[], email: unknown;
+let gives: Give | null, host: HTMLDivElement, root: Root, items: StudioItem[], unavailable: string[], has: StudioNode["has"], stale: boolean, services: Record<string, unknown>, servers: unknown[], released: { mcp: unknown[]; apps: unknown[]; personApps?: string[] }, personApps: string[], email: unknown;
 let calls: { method: string; path: string; body?: any }[], reload: ReturnType<typeof vi.fn<() => void>>, refuse: string | null;
 
 const settle = () => act(async () => { for (let turn = 0; turn < 60; turn += 1) await Promise.resolve(); await new Promise((go) => setTimeout(go, 0)); });
 const draw = async () => {
   const view: StudioView = { version: "1", root: "company", places: [], links: [], unavailable, items, nodes: [{ id: "bot:led", kind: "bot", name: "Cotações", can: [], ...(has && { has }) }, { id: "unit:buy", kind: "unit", name: "Compras", can: [] }] };
-  await act(async () => root.render(h(ToolsNode, { bot: "bot:led", view, hold: () => () => {}, stale, reload })));
+  await act(async () => root.render(h(GiveContext.Provider, { value: gives }, h(ToolsNode, { bot: "bot:led", view, hold: () => () => {}, stale, reload }))));
   await settle();
 };
 const row = (id: string) => host.querySelector<HTMLElement>(`[data-studio-item="bot:led/${id}"]`)!;
@@ -41,6 +42,7 @@ const wrote = () => calls.filter(({ method }) => method !== "GET");
 
 beforeEach(() => {
   setLocale("en");
+  gives = null;
   resetGrants(); forgetConnectedApps();
   fixture.manages = true; fixture.mine = false; fixture.configured = true;
   fixture.dispatch = vi.fn();
@@ -452,4 +454,23 @@ it("asks again when a turn of the bot ends, as an app may have lost its connecti
   expect(asked()).toBe(before + 1);
   expect(reload).toHaveBeenCalledTimes(1);
   expect(row("app/slack")).toBeNull();
+});
+
+describe("giving a tool to a group", () => {
+  it("is offered under the rows the map lets this person give, apart from the switch, and opens its menu", async () => {
+    const open = vi.fn<Give["open"]>();
+    gives = { keyOf: (id) => (id === "bot:led/mcp/estoque" ? "company/bot:led/family/item" : undefined), open };
+    await draw();
+    const give = button("Give to…", row("mcp/estoque"))!;
+    expect(row("mcp/estoque").dataset.studioTool).toBe("company/bot:led/family/item");
+    // On a line of its own: a finger that misses it does not switch the tool.
+    expect(toggle("mcp/estoque")!.parentElement!.contains(give)).toBe(false);
+    await press(give);
+    expect(open).toHaveBeenCalledExactlyOnceWith("company/bot:led/family/item", give);
+    expect(button("Give to…", row("app/slack"))).toBeUndefined();
+    expect(row("app/slack").dataset.studioTool).toBeUndefined();
+    gives = null;
+    await draw();
+    expect(button("Give to…")).toBeUndefined();
+  });
 });

@@ -231,7 +231,7 @@ const MESSAGE = 'textarea[aria-label="Message to bots"]';
     await api("PUT", "/api/resource-grants/mcp/agenda", { scope: "bots", bots: [ledger.id], groups: [] });
     const parentOf = async (id: string) => ((await api("GET", "/api/org")).units as { id: string; parentId: string | null }[]).find((one) => one.id === id)?.parentId ?? null;
     const unitOf = (id: string) => `${studioNode(`unit:${id}`)} button`;
-    const tools = `[data-studio-node][data-key$="/family:bot:${ledger.id}:mcp"]`, tool = `[data-studio-node][data-key$="/bot:${ledger.id}%2Fmcp%2Fagenda"]`;
+    const tools = `[data-studio-node][data-key$="/family:bot:${ledger.id}:mcp"]`, tool = `[data-studio-what=tools] [data-studio-tool$="/bot:${ledger.id}%2Fmcp%2Fagenda"]`;
     const asks = async (title: string, name: string, ...said: string[]) => {
       await until(`document.querySelector("${card}").getAnimations().every(({ playState }) => playState === "finished")`, 5000);
       for (const words of [title, ...said]) expect(await evaluate(says(card, words)), words).toBe(true);
@@ -269,6 +269,7 @@ const MESSAGE = 'textarea[aria-label="Message to bots"]';
       await slideTo(tools);
       await click(`${tools} button`);
       await slideTo(tool);
+      await evaluate(`document.querySelector(${JSON.stringify(tool)}).scrollIntoView({ block: "nearest" })`);
       // Where the tool and the group do not fit on the screen together, the menu gives it as the drag does.
       if (width === 1440) await drag(tool, unitOf(fresh), async () => {
         expect(await evaluate(says("[data-studio-ghost]", "Give to Contracts"))).toBe(true);
@@ -276,7 +277,7 @@ const MESSAGE = 'textarea[aria-label="Message to bots"]';
         await shot(`13-tool-over-${width}-${value}`);
       });
       else {
-        await until(studioMenu(`bot:${ledger.id}%2Fmcp%2Fagenda`), 10_000);
+        await until(`(() => { const give = document.querySelector(${JSON.stringify(`${tool} [data-studio-give]`)}); give?.click(); return Boolean(give); })()`, 10_000);
         await until(studioMenuItem("Give to…"), 10_000);
         await until(`Boolean([...document.querySelectorAll("[role=menu] [role=menuitem]")].find((one) => one.textContent.trim() === "The whole company"))`, 5000);
         await shot(`13-tool-menu-${width}-${value}`);
