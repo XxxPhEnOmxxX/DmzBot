@@ -385,7 +385,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     news: { deliver: (to, item) => deps.inbox().deliver(to, item), language: deps.personLanguage, isActive: (key) => people.byKey(key)?.state === "active", botName: nameOf },
   });
   const supervisor = createSupervisor({
-    store: db, channels: messengers, driverOf, receive: intake.receive, mayResend: gate.mayResend, changed: (channel) => { outbox.changed(channel); studioChanged(); }, out: triggers.out, over: triggers.over,
+    store: db, channels: messengers, driverOf, receive: intake.receive, keeps: intake.keeps, mayResend: gate.mayResend, changed: (channel) => { outbox.changed(channel); studioChanged(); }, out: triggers.out, over: triggers.over,
     accountChanged(id, actor) {
       identity.recordAudit({ actor, event: "agents.messenger-account-changed", details: channelNamed(messengers.channel(id) ?? { id, name: "" }) });
       // It is said inside a transaction, which the emptying has of its own.

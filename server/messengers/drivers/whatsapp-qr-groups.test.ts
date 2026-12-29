@@ -1,0 +1,137 @@
+import { describe, expect, it, vi } from "vitest";
+
+import type { Incoming } from "../driver.ts";
+import { fixture, OURS, WAIT } from "../testing/whatsapp-qr-fixture.ts";
+
+const ANA = { phone: "5511900000002", lid: "90000000000002" }, BIA = { phone: "5511900000003", lid: "90000000000003" };
+const GROUP = "120363000000000001@g.us", HERE = `${OURS.lid}/${GROUP}`, US = `${OURS.lid}@lid`, ADMIN = `${ANA.lid}@lid`;
+type Fixture = Awaited<ReturnType<typeof fixture>>;
+const all = (f: Fixture) => f.received.map(({ message }) => message);
+const of = <K extends Incoming["is"]>(f: Fixture, is: K) => all(f).filter((one): one is Extract<Incoming, { is: K }> => one.is === is);
+const arrives = <K extends Incoming["is"]>(f: Fixture, is: K, count = 1) => vi.waitFor(() => { expect(of(f, is).length, JSON.stringify(all(f))).toBeGreaterThanOrEqual(count); return of(f, is); }, WAIT);
+const quiet = (ms: number) => new Promise((done) => { setTimeout(done, ms); });
+
+/** A group with Ana in it, and the account put there by her. */
+async function inGroup(f: Fixture) {
+  const ana = f.fake.person(ANA.phone, ANA.lid);
+  await f.ready();
+  f.fake.group(GROUP, [ADMIN], "Pedidos");
+  f.fake.addAccount(GROUP, ADMIN);
+  await arrives(f, "joined");
+  return ana;
+}
+/** Every name and value of the session, as the server reads them. */
+const session = (f: Fixture): string => {
+  const kept = f.vault.sessionOf("one");
+  return ["creds", "lid-mapping", "device-list", "session", "sender-key", "sender-key-memory", "message-secret", "journal", "unopened", "pre-key", "tctoken", "identity-key"]
+    .flatMap((kind) => kept.names(kind)).flatMap((name) => [name, kept.read([name]).get(name)?.toString() ?? ""]).join("\n");
+};
+
+describe("a group of WhatsApp", () => {
+  it("is told of when the account is put there, and when it is taken out", async () => {
+    const f = await fixture();
+    await inGroup(f);
+    expect(of(f, "joined")[0]).toMatchObject({ bot: true, conversation: { id: HERE, kind: "group", name: "Pedidos" }, from: { id: ANA.lid } });
+    f.fake.removeMember(GROUP, US, ADMIN);
+    expect((await arrives(f, "left"))[0]).toMatchObject({ conversation: { id: HERE, kind: "group" }, from: { id: ANA.lid } });
+  }, 60_000);
+
+  it.each([["by the hidden id alone", US], ["by the phone alone", `${OURS.phone}@s.whatsapp.net`]])("knows its own account %s when it is taken out", async (_how, jid) => {
+    const f = await fixture();
+    await inGroup(f);
+    f.fake.removeMember(GROUP, jid, ADMIN);
+    await arrives(f, "left");
+  }, 60_000);
+
+  it("does not take someone else coming or going for the bot", async () => {
+    const f = await fixture();
+    await inGroup(f);
+    f.fake.addMember(GROUP, `${BIA.lid}@lid`, ADMIN);
+    f.fake.removeMember(GROUP, `${BIA.lid}@lid`, ADMIN);
+    await quiet(500);
+    expect([of(f, "joined").length, of(f, "left").length]).toEqual([1, 0]);
+  }, 60_000);
+
+  it("brings what is written there, with who wrote, who was called and what was answered", async () => {
+    const f = await fixture(), ana = await inGroup(f), bia = f.fake.person(BIA.phone, BIA.lid, "Bia");
+    f.fake.group(GROUP, [`${BIA.lid}@lid`]);
+    await ana.writeIn(GROUP, "bom dia");
+    await bia.writeIn(GROUP, { extendedTextMessage: { text: "@x por LID", contextInfo: { mentionedJid: [US] } } });
+    await bia.writeIn(GROUP, { extendedTextMessage: { text: "@x por telefone", contextInfo: { mentionedJid: [`${OURS.phone}@s.whatsapp.net`] } } });
+    await bia.writeIn(GROUP, { extendedTextMessage: { text: "isso", contextInfo: { stanzaId: "3EB0Q", participant: ADMIN, quotedMessage: { conversation: "pague hoje" } } } });
+    const said = await arrives(f, "message", 4);
+    expect(said.map(({ text, mentioned }) => [text, mentioned])).toEqual([["bom dia", false], ["@x por LID", true], ["@x por telefone", true], ["isso", false]]);
+    expect(said[0]).toMatchObject({ conversation: { id: HERE, kind: "group" }, from: { id: ANA.lid, phone: `+${ANA.phone}`, name: "Ana" }, ownNumber: false });
+    expect(said[3]).toMatchObject({ replyTo: "3EB0Q", quoted: { from: { id: ANA.lid }, text: "pague hoje" } });
+  }, 60_000);
+
+  it("says when only administrators write there, and when anybody does again", async () => {
+    const f = await fixture();
+    await inGroup(f);
+    f.fake.announce(GROUP, true, ADMIN);
+    expect((await arrives(f, "group"))[0]).toMatchObject({ conversation: { id: HERE }, reads: "all", writes: false });
+    f.fake.announce(GROUP, false, ADMIN);
+    expect((await arrives(f, "group", 2))[1]).toMatchObject({ writes: true });
+  }, 60_000);
+
+  it("takes what the bot sends, asking who is there only once", async () => {
+    const f = await fixture(), ana = await inGroup(f);
+    await ana.writeIn(GROUP, "oi");
+    await arrives(f, "message");
+    // Someone came: the list that came with the group no longer serves.
+    f.fake.addMember(GROUP, `${BIA.lid}@lid`, ADMIN);
+    f.fake.person(BIA.phone, BIA.lid, "Bia");
+    await quiet(500);
+    const asks = () => f.fake.asked.filter((node) => node.attrs.xmlns === "w:g2" && node.attrs.to === GROUP).length, connection = f.supervisor.connectionOf("one")!;
+    for (const id of ["m1", "m2"]) expect(await connection.send({ conversation: HERE, id, reply: true, text: `resposta ${id}` })).toMatchObject({ is: "sent" });
+    expect(f.fake.sent.map(({ text, to }) => [text, to])).toEqual([["resposta m1", GROUP], ["resposta m2", GROUP]]);
+    expect(asks()).toBe(1);
+  }, 60_000);
+
+  it("is left when the core says so", async () => {
+    const f = await fixture();
+    await inGroup(f);
+    const connection = f.supervisor.connectionOf("one")!;
+    expect((await connection.groups!()).map(({ id, name }) => [id, name])).toEqual([[HERE, "Pedidos"]]);
+    expect(await connection.leave!(HERE)).toBe(true);
+    expect(await connection.groups!()).toEqual([]);
+    expect(await connection.leave!(HERE)).toBe(false);
+  }, 60_000);
+
+  it("keeps in the journal what the core lets in, and hands it over after it fell", async () => {
+    const f = await fixture(), ana = await inGroup(f);
+    f.lets(HERE);
+    f.breaks((message) => message.is === "message");
+    await ana.writeIn(GROUP, "fica guardado");
+    await vi.waitFor(() => { expect(f.states.one).toContainEqual({ is: "down" }); }, WAIT);
+    f.breaks(null);
+    expect((await arrives(f, "message"))[0]).toMatchObject({ text: "fica guardado" });
+  }, 90_000);
+
+  it("writes nothing of what the core does not let in, not even to hand it over later", async () => {
+    const f = await fixture(), ana = await inGroup(f), words = "MARCA-DE-GRUPO-NAO-AUTORIZADO";
+    f.breaks((message) => message.is === "message");
+    await ana.writeIn(GROUP, words);
+    await vi.waitFor(() => { expect(f.fake.confirmations.length).toBeGreaterThan(0); }, WAIT);
+    await quiet(500);
+    expect(session(f)).not.toContain(words);
+    expect(f.vault.sessionOf("one").names("journal")).toEqual([]);
+    expect(f.bytes()).not.toContain(words);
+    f.breaks(null);
+    await quiet(500);
+    expect(of(f, "message")).toEqual([]);
+  }, 60_000);
+
+  it("keeps neither who is there nor their phones", async () => {
+    const f = await fixture(), ana = await inGroup(f), bia = f.fake.person(BIA.phone, BIA.lid, "Bia");
+    f.fake.group(GROUP, [`${BIA.lid}@lid`]);
+    await bia.writeIn(GROUP, "oi");
+    await ana.writeIn(GROUP, "oi");
+    await arrives(f, "message", 2);
+    expect(await f.supervisor.connectionOf("one")!.send({ conversation: HERE, id: "m1", reply: true, text: "olá" })).toMatchObject({ is: "sent" });
+    await quiet(500);
+    expect(session(f)).not.toContain(BIA.phone);
+    expect(session(f)).not.toContain("Bia");
+    expect(f.vault.sessionOf("one").names("sender-key-memory")).toEqual([]);
+  }, 60_000);
+});

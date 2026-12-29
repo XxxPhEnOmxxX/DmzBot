@@ -8,7 +8,7 @@ import { type Blocks, wishOf } from "./blocks.ts";
 import type { MessengerDb } from "./db.ts";
 import type { Incoming, IncomingMedia, Sender } from "./driver.ts";
 import { isWritten, keepsOf, keptOf, type Keep, type Standing, type Written } from "./group-intake.ts";
-import { createGroupMoves, numberingOf } from "./group-moves.ts";
+import { createGroupMoves, numberingOf, groupBy } from "./group-moves.ts";
 import { createGroupRounds, type GroupHooks } from "./group-rounds.ts";
 import type { Brought } from "./invites.ts";
 import { shownName } from "./sender.ts";
@@ -462,6 +462,13 @@ export function createIntake(deps: IntakeDeps) {
         return add(id, message, { ...message, missed }) ? id : null;
       });
       if (conversation !== null) wake(conversation);
+    },
+
+    /** Whether the group was let in, so that a connection may keep what is written there before it is received. */
+    keeps(channel: string, conversation: string): boolean {
+      const ref = refOf(`conversation/${channel}`, conversation);
+      const id = groupBy(deps.store, channel, ref)?.id ?? db.prepare("SELECT id FROM conversations WHERE channel = ? AND ref = ?").get(channel, ref)?.id;
+      return id !== undefined && standingOf(String(id))?.is === "active";
     },
 
     /** What waited when the server stopped. Call it once the deliveries can be taken. */

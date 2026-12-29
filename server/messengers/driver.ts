@@ -118,6 +118,9 @@ export interface DriverContext {
   /** Asked before a connection that keeps what it sent gives it again to who could not read it, by its `Outgoing.id`.
    * Never throws: false when it is not to go, or that cannot be told. */
   mayResend(id: string): boolean;
+  /** Whether what is written in that group may be kept before the core has it. Never throws. Absent or false: a connection
+   * that keeps what it opened until it is stored keeps nothing of it. */
+  keeps?(conversation: string): boolean;
   /** Where the service calls this channel. `ours` tells an address of this server, of this channel or of another, from
    * another system's. */
   call?: { url: string; token: string; ours(url: string): "this" | "other" | null };

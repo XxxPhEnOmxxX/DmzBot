@@ -12,6 +12,7 @@ export const ANSWER_MS = 10_000;
 const CREDS = "creds/main";
 /** The type under which an entry of the journal goes along with what a step changed. No type of the library has it. */
 const OPENED = "opened";
+const HANDED = "sender-key-memory";
 
 /** What opens an edit of a message, by the library's name for it. */
 const SECRETS = "message-secret", SECRET_KEPT_MS = 30 * 86_400_000;
@@ -57,11 +58,14 @@ export async function openSession(ask: Ask): Promise<{ creds: AuthenticationCred
     const conversation = conversationOf(jidDecode(creds.me?.lid)?.user ?? "", id.split("_")[0]!.replace(/%([0-9a-f]{2})/g, (_all, code: string) => String.fromCharCode(Number.parseInt(code, 16))));
     return { until: Date.now() + SECRET_KEPT_MS, ...(conversation === null ? {} : { of: { conversation, at } }) };
   };
+  // Privacy: which devices of a group have the account's key is a list of who is there. Lost, the key is given again.
+  const handed = new Map<string, unknown>();
   return {
     creds,
     async save(value = creds) { await ask({ ask: "commit", write: [{ name: CREDS, value: packed(value) }], remove: [] }); },
     keys: {
       async get<T extends keyof SignalDataTypeMap>(type: T, ids: string[]) {
+        if (type === HANDED) return Object.fromEntries(ids.flatMap((id) => (handed.has(id) ? [[id, handed.get(id)]] : []))) as Record<string, SignalDataTypeMap[T]>;
         const found = await read(ids.map((id) => `${type}/${id}`)), values: Record<string, SignalDataTypeMap[T]> = {};
         for (const id of ids) {
           const value = found.get(`${type}/${id}`);
@@ -70,7 +74,8 @@ export async function openSession(ask: Ask): Promise<{ creds: AuthenticationCred
         return values;
       },
       async set(data) {
-        const { [OPENED]: entries, ...parts } = data as SignalDataSet & { [OPENED]?: { all: Opened[] } };
+        const { [OPENED]: entries, [HANDED]: given, ...parts } = data as SignalDataSet & { [OPENED]?: { all: Opened[] } };
+        for (const [id, value] of Object.entries(given ?? {})) { if (value) handed.set(id, value); else handed.delete(id); }
         const all = Object.entries(parts).flatMap(([type, bucket]) => Object.entries(bucket ?? {}).map(([id, value]) => ({ name: `${type}/${id}`, value: value as unknown, ...(type === SECRETS ? secretOf(id, secretAt(value)) : {}) })));
         await ask({
           ask: "commit", write: all.filter(({ value }) => value != null).map(({ value, ...one }) => ({ ...one, value: packed(value) })), remove: all.filter(({ value }) => value == null).map(({ name }) => name),
@@ -112,6 +117,11 @@ export function withJournal(make: SocketConfig["makeSignalRepository"], describe
     } as typeof auth.keys }, logger, askWho);
     return {
       ...inner,
+      async decryptGroupMessage(asked) {
+        const now = { ciphertext: asked.msg, from: asked.authorJid, seen: false }, opened = await opening.run(now, () => inner.decryptGroupMessage(asked));
+        if (!now.seen) { over("unkept"); return new Promise<never>(() => {}); }
+        return opened;
+      },
       async decryptMessage(asked) {
         if (asked.sessionScope) return inner.decryptMessage(asked);
         const now = { ciphertext: asked.ciphertext, from: asked.jid, seen: false }, opened = await opening.run(now, () => inner.decryptMessage(asked));

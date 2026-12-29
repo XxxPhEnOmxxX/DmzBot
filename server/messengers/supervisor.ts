@@ -28,6 +28,8 @@ export interface SupervisorDeps {
   receive(channel: string, message: Incoming, how: { missed: boolean }): Promise<void>;
   /** Whether what was sent by that id may be given again (gate.ts). */
   mayResend(channel: string, id: string): boolean;
+  /** Whether what is written in that group may be kept before it is received (intake.ts). */
+  keeps?(channel: string, conversation: string): boolean;
   changed?(channel: string, state: ConnectionState): void;
   /** Once for each outage since the server started. */
   out(channel: string, why: Outage): void;
@@ -252,6 +254,10 @@ export function createSupervisor(deps: SupervisorDeps) {
       mayResend(id) {
         try { return !attempt.closed && deps.mayResend(line.id, id); }
         catch (error) { warn("whether a message may go again could not be told", line.id, error); return false; }
+      },
+      keeps(id) {
+        try { return !attempt.closed && (deps.keeps?.(line.id, id) ?? false); }
+        catch (error) { warn("whether a group may be kept could not be told", line.id, error); return false; }
       },
       pairing(step) { if (!attempt.over) pairing.give(line.id, step); },
       signal: attempt.stop.signal,
