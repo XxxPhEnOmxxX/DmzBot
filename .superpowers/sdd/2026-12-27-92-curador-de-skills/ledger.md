@@ -6,12 +6,12 @@ Mudança: 2026-12-27-92
 Responsável: exec-92; server/skill-curator/, server/host/turn-usage-booking.ts, server/drivers/skill-read-formats/ e o que o plano lista por passo
 Base: 2026-12-29, branch dev/2026-12-29-exec-92-inicio, a partir de d594e3b3b3
 Autorização: spec e plano aprovados pelo Chefe em 2026-12-29, por delegação do usuário; goal de 2026-12-29; captura com motor real contra API falsa autorizada pelo Chefe no mesmo dia, com condições
-Progresso: P1 a P6 prontos; próximo P8
-Evidência: ver P1 a P6 abaixo; suíte, typecheck inteiro e e2e inteiro não rodaram aqui, ficam para a ponta
+Progresso: P1 a P6 e P8 prontos; falta o P7
+Evidência: ver P1 a P8 abaixo; suíte, typecheck inteiro e e2e inteiro não rodaram aqui, ficam para a ponta
 Bloqueios: P7 espera o nó Skills da 2026-12-27-87 aberto pelo produto; nenhum outro
-Próxima ação: P8 (ponta a ponta e documentos), na mesma pilha
+Próxima ação: P7 (rota e tela), quando a 87 abrir o nó Skills no produto
 
-GitHub: ponta pedida para P1, P2 e P3 sobre `bcd0c23773`; sem pull request ainda.
+GitHub: ponta de `bcd0c23773` (run 52455209773) vermelha por um erro de tipo em `turn-reads.ts`; suíte e e2e verdes. Corrigido; ponta nova pedida para P1 a P6 e P8. Sem pull request ainda.
 
 ## P1 — livro de uso e leitura, por motor (2026-12-29)
 
@@ -133,3 +133,11 @@ Vermelho lido antes do código (módulos ausentes). Retiradas uma a uma, caem os
 ### Verificação
 
 Vermelho lido antes do código: caíram os três testes de linha nova. Os testes de bot pessoal e de falha ao gravar já passavam sem o código (não havia linha nenhuma) e valem como guarda. Textos: `--check` válido nos dois idiomas; gravadas só as três chaves desta mudança em `source-hashes.json`.
+
+## P8 — ponta a ponta e documentos (2026-12-29)
+
+**Entregue.** `server/skill-curator.e2e.test.ts`: servidor real, motor falso, relógio do servidor movido por `server/testing/day-clock-hooks.mjs`. Um bot aprende duas skills e lê uma por 30 dias. No 29º dia nada muda; no 30º a outra é arquivada e sai do prompt. Dois reinícios não perdem nada. O bot a vê em `skills_list`, lê o arquivo e a tem de volta; a Atividade traz uma linha de cada. O segundo bot, parado, não perde nenhuma.
+
+- **O gancho de relógio** vale só para processos de teste que o carregam por `--import`; o servidor não mudou. O relógio parte de 40 dias atrás e termina hoje, para as sessões do teste não vencerem.
+- **Erro de tipo do P2** achado pela ponta (`turn-reads.ts`, nome opcional da ferramenta de um subagente): corrigido com filtro, em commit próprio.
+- **Contextos:** Provedores e ferramentas ganha o curador; Servidor e conversas, a marca `turn` do livro de uso.
