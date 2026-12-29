@@ -97,3 +97,11 @@ describe("GET /api/threads/:id/export", () => {
     expect(exported.messages[2]).toMatchObject({ replyToId: shown.messageId });
   });
 });
+
+it("exports what was selected on the Studio's map as its reader sees it, never the ids kept", async () => {
+  const store = new Store(() => sonnet), bot = store.createBot({ name: "Scout" });
+  store.appendMessage(bot.threadId, { role: "user", kind: "text", text: "pause it", studioFocus: ["bot:hidden"] });
+  const exported = await (await fetch(`${await serve(store)}/api/threads/${bot.threadId}/export?format=json`)).text();
+  expect(exported).toContain("pause it");
+  expect(exported).not.toMatch(/studioFocus|bot:hidden/);
+});

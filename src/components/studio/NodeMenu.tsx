@@ -20,10 +20,12 @@ function Item({ icon: Icon, off = false, inset = 0, onClick, children }: { icon?
 }
 
 /** What can be done to a node; and what the drag does, without it: up, down, across the company, and into another unit. */
-export function NodeMenu({ at, name, up, down, across, destinations, actions = [], onDrop, onClose }: {
+export function NodeMenu({ at, name, listTitle = t("studio.moveTo"), up, down, across, destinations, actions = [], onDrop, onClose }: {
   /** Where on the page it opens. */
   at: { left: number; top: number };
   name: string;
+  /** What choosing a destination does. */
+  listTitle?: string;
   /** Null is the end of the row; left out, this person does not arrange it. */
   up?: Arrange | null;
   down?: Arrange | null;
@@ -54,7 +56,7 @@ export function NodeMenu({ at, name, up, down, across, destinations, actions = [
     };
   }, [opener]);
   const choose = (drop: Drop) => { onClose(); onDrop(drop); };
-  return createPortal(<div ref={sheet} role="menu" aria-label={listing ? t("studio.moveTo") : t("studio.actionsOf", { name })} style={place}
+  return createPortal(<div ref={sheet} role="menu" aria-label={listing ? listTitle : t("studio.actionsOf", { name })} style={place}
     className={cn("fixed z-50 max-h-[min(420px,calc(100dvh-16px))] w-[260px] overflow-y-auto", MENU_SHEET)}
     onKeyDown={(event) => {
       event.stopPropagation();
@@ -68,7 +70,7 @@ export function NodeMenu({ at, name, up, down, across, destinations, actions = [
     </Item>) : <>
       {actions.map(({ icon, label, onClick }) => <Item key={label} icon={icon} onClick={() => { onClose(); onClick(opener ?? document.body); }}>{label}</Item>)}
       {actions.length > 0 && (destinations.length > 0 || up !== undefined || down !== undefined || across) && <div role="separator" className={MENU_ITEM_SEPARATOR} />}
-      {destinations.length > 0 && <Item icon={FolderInput} onClick={() => setListing(true)}>{t("studio.moveTo")}</Item>}
+      {destinations.length > 0 && <Item icon={FolderInput} onClick={() => setListing(true)}>{listTitle}</Item>}
       {up !== undefined && <Item icon={ArrowUp} off={!up} onClick={() => choose(up!)}>{t("studio.moveUp")}</Item>}
       {down !== undefined && <Item icon={ArrowDown} off={!down} onClick={() => choose(down!)}>{t("studio.moveDown")}</Item>}
       {across && <Item icon={ArrowLeftRight} onClick={() => choose(across)}>{t("studio.moveAcross")}</Item>}

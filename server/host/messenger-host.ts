@@ -12,7 +12,7 @@ import { deleteAttachments, openStoredFile } from "../attachments.ts";
 import type { DirectSendInput, DirectSendReceipt } from "../direct-send.ts";
 import { cameByMessenger, messengerKeyOf } from "../messenger-lines.ts";
 import type { MessengerPeople } from "../identity/messenger-people.ts";
-import { channelNamed } from "../identity/messengers.ts";
+import { channelNamed, MessengerError } from "../identity/messengers.ts";
 import type { IdentityServices, ServerIdentity } from "../identity/service.ts";
 import { permissionGaps } from "../messengers/abilities.ts";
 import { createAccounts } from "../messengers/accounts.ts";
@@ -259,15 +259,18 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     if (!channel) throw new Error("There is no such channel.");
     return ofChannel(channel);
   };
-  function tell(personId: string, title: ServerLineKey, text: ServerLineKey, channel: string): void {
+  function tell(personId: string, title: ServerLineKey, text: ServerLineKey, channel: string, more: Record<string, string> = {}): void {
     const key = personKeyOf(personId), language = deps.personLanguage(key);
-    deps.inbox().deliver(key, { kind: "notice", from: { name: "DmzBot" }, notify: "incident", title: serverLine(language, title), text: serverLine(language, text, { channel }) });
+    deps.inbox().deliver(key, { kind: "notice", from: { name: "DmzBot" }, notify: "incident", title: serverLine(language, title), text: serverLine(language, text, { channel, ...more }) });
   }
   const signedIn = createAccounts(db);
   const accounts = messengerPeople({
     ...db, messengers, service: ofChannel, uses, accounts: signedIn,
     tell: (personId, { channel }) => tell(personId, "server.messengers.linkedTitle", "server.messengers.linkedNotice", channel),
     ask: (personId, { channel, how }) => tell(personId, "server.messengers.confirmTitle", how === "again" ? "server.messengers.confirmAgainNotice" : "server.messengers.confirmNotice", channel),
+    untell: (personId, { channel, channels }) => tell(personId, "server.messengers.unlinkedTitle", "server.messengers.unlinkedNotice", channel, { channels: channels.join(", ") }),
+    // What they asked for in a group and still waits for their yes (2026-12-27-96).
+    unlinked: (personId, channel) => groupTurns.letGo({ channel, person: personId }),
     give: giveConversation(db),
     contactsAmong: (channel, refs) => new Set(db.db.prepare("SELECT ref FROM contacts WHERE channel = ? AND ref IN (SELECT value FROM json_each(?))").all(channel, JSON.stringify(refs)).map((row) => String(row.ref))),
   });
@@ -330,8 +333,14 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   });
   const callers = createGroupCallers(db);
   const groups = createMessengerGroupHost({
-    store: db, callers, talks: store, lines: deps.lines, busy: deps.busy, groups: messengerGroups, channel: messengers.channel, nameOf, confines: deps.confines, connects: deps.connects,
+    store: db, callers, enqueue: outbox.enqueue, onOutcome: outbox.onOutcome, talks: store, lines: deps.lines, busy: deps.busy, groups: messengerGroups, channel: messengers.channel, nameOf, confines: deps.confines, connects: deps.connects,
     uses: usesInGroup, leaves: (channel, id) => supervisor.leave(channel, id),
+    async lists(channel) {
+      const connection = supervisor.connectionOf(channel);
+      if (!connection) throw new MessengerError("off");
+      if (!connection.groups) throw new MessengerError("kind");
+      return connection.groups();
+    },
     inbox: deps.inbox, language: deps.personLanguage, threadLanguage: deps.threadLanguage, emailOf: (id) => people.byKey(personKeyOf(id))?.email ?? null, send: deps.send, readOutside: (threadId) => deps.markRead(threadId, { kind: "messenger" }),
     queued(bot, threadId) { let some = false; deps.takeQueued(bot, threadId, () => { some = true; return null; }); return some; },
     files: media.take, drop: media.drop, waits: (conversation, bot) => notices.work(conversation, bot, "waits"), failed: (conversation, bot) => notices.work(conversation, bot, "failed"),
@@ -415,21 +424,22 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     if (opens) matter.delivered(opens);
   };
   const invites = createInvites({ store: db, people: accounts });
+  const triggers = createTriggerHost({
+    store: db, triggers: messengerTriggers, messengers, authority: deps.authority, audit: identity.recordAudit, mandates: deps.mandates, edits: (personId, bot) => deps.level(personKeyOf(personId), bot) === "edit",
+    work: { runs: deps.runs, lines: deps.lines, store, kept: deps.kept }, notice: outage, personName: (id) => people.byKey(personKeyOf(id))?.name ?? null, groupName: groups.nameOf,
+    people: { spaceOf: (channel) => service(channel).space, personOf, uses: usesInGroup, ours: signedIn.ours },
+    news: { deliver: (to, item) => deps.inbox().deliver(to, item), language: deps.personLanguage, isActive: (key) => people.byKey(key)?.state === "active", botName: nameOf },
+  });
   const intake = createIntake({
     store: db, blocks, service, personOf, brought: invites.brought, waitsForYes: accounts.waitsForYes, askAgain: accounts.askAgain, deliver, notice: notices.say, unwanted: media.drop, meant,
     untold: (bot, channel) => identity.recordAudit({ actor: "system", event: "agents.messenger-result-untold", details: { ...channelNamed(messengers.channel(channel) ?? { id: channel, name: "" }), bot: nameOf(bot) ?? bot, botId: bot } }),
-    ended: (channel, contact) => contacts.end(channel, contact, null), groups: groups.hooks,
+    ended: (channel, contact) => contacts.end(channel, contact, null), groups: groups.hooks, triggers: triggers.heard,
     attends(conversation, personId, text) {
       if (personId !== null) deps.ensureOwn(personKeyOf(personId));
       const answer = attends(conversation, personId, text);
       // Whoever opened the link may not have it open now.
       return "as" in answer && answer.as === "contact" && !answer.matter && !strangers.takes(answer.link) ? { refuse: "strangers" } : answer;
     },
-  });
-  const triggers = createTriggerHost({
-    store: db, triggers: messengerTriggers, messengers, authority: deps.authority, audit: identity.recordAudit, mandates: deps.mandates, edits: (personId, bot) => deps.level(personKeyOf(personId), bot) === "edit",
-    work: { runs: deps.runs, lines: deps.lines, store, kept: deps.kept }, notice: outage, personName: (id) => people.byKey(personKeyOf(id))?.name ?? null, groupName: groups.nameOf,
-    news: { deliver: (to, item) => deps.inbox().deliver(to, item), language: deps.personLanguage, isActive: (key) => people.byKey(key)?.state === "active", botName: nameOf },
   });
   const calls = createCalls({ store: db, channel: (id) => messengers.channel(id), kinds, driverOf, connectionOf: (id) => supervisor.connectionOf(id), receiver: deps.receiver });
   const supervisor = createSupervisor({
@@ -443,7 +453,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   });
   const reply = createMessengerReply({
     // What came of a call in a group is told there by a turn that no message began.
-    store, conversationOf: (key) => trace.conversationOf(key) ?? callers.of(key)?.conversation ?? null, quotesOf: (key) => callers.of(key)?.quotes, personId: idOf, contact: contacts.has, alreadyOut: trace.alreadyOut, saidSince: trace.saidSince, enqueue: outbox.enqueue, say: notices.work, ownerOf: (conversation) => (trace.isGroup(conversation) ? undefined : owners.ownerOf(conversation)),
+    store, conversationOf: (key) => callers.answeredIn(key, trace.conversationOf(key)), quotesOf: (key) => callers.of(key)?.quotes, personId: idOf, contact: contacts.has, alreadyOut: trace.alreadyOut, saidSince: trace.saidSince, enqueue: outbox.enqueue, say: notices.work, ownerOf: (conversation) => (trace.isGroup(conversation) ? undefined : owners.ownerOf(conversation)),
     instead: (threadId, bot) => (contacts.has(threadId) ? matter.instead(threadId, bot) : undefined),
     undone: deps.undone, finished(conversation, key, bot, text, failed) { if (owners.finished(conversation, key, bot, text, failed)) intake.wake(conversation); },
     file: fileAt,
@@ -478,7 +488,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   const mine = createMyMessengersRoutes({ ...accounts, blocks, sensitive });
   const viewsOf = groupViews({ groups: messengerGroups, found: groups.found, person: (id) => people.byKey(personKeyOf(id))?.name ?? null });
   const shared = createMessengerRoutes({
-    groups: { botsFor: messengerGroups.botsFor, views: viewsOf }, triggers: triggers.viewsOf, messengers, connections: supervisor, registry: { kinds, driverOf }, store: db, blocks, starting, transaction: org.transaction, people: accounts, bindByHand: invites.bindByHand, ...outside,
+    groups: { botsFor: messengerGroups.botsFor, views: viewsOf, listed: groups.listed }, triggers: triggers.viewsOf, messengers, connections: supervisor, registry: { kinds, driverOf }, store: db, blocks, starting, transaction: org.transaction, people: accounts, bindByHand: invites.bindByHand, ...outside,
     names: { bot: nameOf, person: (id) => people.byKey(personKeyOf(id))?.name ?? null, byKey: (key) => people.byKey(key)?.name ?? null }, seesBot: deps.seesBot, language: languageOf, changed: studioChanged,
   });
   /** The server may have stopped between the end of a turn and its answer being on its way. One at a time, with room for
@@ -518,7 +528,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       return answered === PASS ? shared(context) : answered;
     },
     studio: {
-      triggers: { ...triggers.family, viewsOf: triggers.viewsOf }, groups: viewsOf, grouped: { groups: messengerGroups, connectionView: deps.connectionView, leave: groups.leave, group: groups.nameOf },
+      triggers: { ...triggers.family, viewsOf: triggers.viewsOf }, groups: viewsOf, grouped: { groups: messengerGroups, connectionView: deps.connectionView, leave: groups.leave, present: groups.present, list: groups.listed, keep: groups.meet, group: groups.nameOf },
       accounts,
       messengers, held: heldBy(db), disconnect: supervisor.disconnect, starting: { ...starting, held: starting.limits.held }, stateOf: (channel) => supervisor.stateOf(channel).is,
       gaps(kind) { const driver = driverOf(kind); return driver ? permissionGaps(driver.can) : {}; },

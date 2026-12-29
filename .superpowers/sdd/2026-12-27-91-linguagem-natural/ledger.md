@@ -2,6 +2,32 @@
 
 [Registro](../../../docs/changes/registro/2026-12-27-91.md) · [Spec](../../../docs/contexts/provedores-e-ferramentas/specs/2026-12-27-configurar-a-estrutura-por-linguagem-natural.md) · [Plano](../../../docs/contexts/provedores-e-ferramentas/plans/2026-12-27-configurar-a-estrutura-por-linguagem-natural.md) · [Grilling do Studio](../2026-12-27-85-studio/grilling.md)
 
+```text
+Mudança: 2026-12-27-91
+Responsável: exec-91; server/studio/{bot-tools,bot-look,thread-readers}.ts e, passo a passo, os arquivos que o plano marca
+Base: 2026-12-29, dev/2026-12-29-exec-91-inicio, sobre e9ea98a357
+Autorização: plano aprovado pelo Chefe em 2026-12-28; goal de 2026-12-29; commits locais apenas
+Progresso: T1 e T2 escritas
+Evidência: 314 testes de server/studio e das duas famílias de mensageiro verdes em 2026-12-29; typecheck inteiro não rodado (vai na ponta)
+Bloqueios: T13 espera a T15 da 88; T14 aguarda a prova do usuário (U1); T8 e T10 pedem aprovação visual do usuário
+Próxima ação: juntar a origin/main e dizer ao Chefe os arquivos da T3 antes de escrevê-la
+```
+
+## Execução (2026-12-29)
+
+**T1, tabela.** Vermelho lido: módulo inexistente. Diferenças do plano:
+
+- `set_reach` está como `app_settings`, não `group_setup`: é por ela que o bot já a muda (`server/host/org-setup-host.ts`), e o esquema de `group_setup` a recusa de propósito.
+- `action` e `only` do plano: só `only` ficou no tipo, e ninguém o usa até a T12. A ação de `mcp_server` se lê no nome da operação.
+- A recusa de operação repetida já existia. O nome da família entrou, porque a chave da tabela precisa dele.
+- Pendentes, numa lista que só encolhe: as quatro da T3 e as duas da T11.
+
+**T2, leitura.** Vermelho lido junto com o código da T1: os testes foram escritos antes do código, mas a primeira execução deles já foi com ele. A prova é a retirada de cada barreira.
+
+- `sharedViewer`, além do plano: a mudança é ensaiada por quem pede, vendo só os bots que todos os leitores veem. É o que recusa o efeito que alguém não vê (T3).
+- **Bot que opera outro,** aceito pelo Chefe em 2026-12-29: restringe; conta também quem lê a conversa do bot operador, pela ADR 0034. Na prática, quem vê esse bot. Contar alguém não lhe abre a conversa: só tira da resposta. Dois testes fixam: um leitor a mais nunca acrescenta nada, e o nome de setor que ele não vê não sai.
+- Estado, aviso e origem de um nó só saem quando são os mesmos para todos os leitores.
+
 ## Levantamento, spec e plano (2026-12-28)
 
 Lido no código, sem executar nada: nenhum teste de produto, typecheck, lint ou servidor, por ordem da tarefa.
@@ -33,3 +59,34 @@ Devolvida com dez achados, todos corrigidos. Decisões dele: P1 só reduz; P2 no
 ## Aprovação (2026-12-28)
 
 Spec e plano aprovados pelo Chefe, com a U1 pendente do usuário. A T3 precisa chamar de verdade as três rotas em conversa marcada: a conclusão de que só `group_setup` muda veio de leitura.
+- **T2 fechada (2026-12-29), sobre a main junta:** seis provas de retirada, cada uma derrubou o seu teste (`zz-mut-*` em cópia, apagada); `server/studio` e as famílias de mensageiro, 316 testes verdes; catracas de camada, tamanho, escrita e leitura e os cinco do preflight, 365 verdes; oxlint limpo.
+- **T3, vermelho lido:** `Cannot find module './requests.ts'`, e quatro testes do executor recusados com `wrong-path`.
+- **T3, dono do bot:** cruzar as permissões da pessoa e do dono não bastaria, porque quem responde pelo bot e quem gerencia o setor se conferem pela pessoa. O executor planeja a mesma operação com o dono, sem gravar, no instante em que grava a da pessoa. Bot sem dono recusa, como em `turn-authority.ts`.
+- **T3, desfazer do recibo:** depois de 60 s, o que devolve acesso pede a prévia; a linha manda ao Studio, e não à página dos grupos.
+- **Nome:** a operação da 88 que ativa setor é `activate_unit`. Quem entrar depois põe a linha na tabela.
+- **T3, duas pessoas no mesmo turno:** o turno não tem ator, logo conta como de ninguém e é recusado. É mais estrito que o “conta como repasse” do plano.
+- **T3, `callId`:** vira hash da geração do turno, do número e do corpo. O motor pode recomeçar a contagem dentro do turno, e o mesmo número com outro pedido não é repetição.
+- **T3, vermelho da rota e da origem:** lido pelos tipos (`internal-studio.ts` e `beganBy` inexistentes); o de `group_setup` em conversa marcada, pelo teste (`expected … applied: false`). A rodada própria dos três foi cancelada na fila, porque o código entrou antes da vaga.
+- **Para a T4:** `connectors.manage` ao devolver um app ou servidor (`heldToFloor`) só é conferido ao salvar. Não aparece na prévia nem na conferência do dono.
+- **T3, defeito achado pelo servidor isolado:** pausar ou bloquear pela conversa dava 500. A pessoa que age por um bot não tem sessão, e a auditoria lia `session.label`. Ela agora leva o nome da pessoa (`studio-host.ts`). Os testes de unidade não o viam.
+- **T3, provas de retirada (12):** nove derrubaram o seu teste. Das três que passaram: a prévia pelo dono repetia o que o executor confere ao gravar, e saiu; a marca de fora na prévia é segunda barreira, provada retirando as duas; a visão comum dos leitores não tinha teste, e ganhou um.
+- **T3, servidor isolado:** `studio-tool` 4 de 4 e `studio-tool-origins` 3 de 3. O segundo chama de verdade `team-setup-requests`, `app-settings`, `mcp-servers` com `withdraw` e `studio` em conversa marcada: nada muda antes do sim.
+- **T3, as duas provas repetidas:** cada uma derrubou o seu teste. Nenhuma barreira da T3 no servidor está sem teste.
+- **T3, falta para fechar:** a 2026-12-29-04 na main; refazer sobre ela a linha de `internal-route-permissions.ts`, conferir o limite do bot na rota, com prova de retirada; catálogo, goldens, bytes, `action-class`, `activity`, `PENDING`.
+- **T3, conferência do commit 7cb09f0074:** duas catracas caíram e foram corrigidas no commit da T5: o endereço montado no motor era lido como outra rota (`studiox`), e faltava listar os testes novos em `scripts/ci-scope.mjs`. O resto passou; `studio-tool*` 7 de 7.
+- **T5, vermelho lido:** os dois módulos inexistentes, a fila sem o bloco, a edição sem a seleção.
+- **T5, só os ids que a pessoa vê são guardados.** O plano mandava descartar na leitura; descartar já no envio dá a mesma resposta e não deixa id alheio no registro.
+- **T5, leitura imediata:** a fila resolve no instante de rodar, sem espera, para nada entrar no meio. Por isso a leitura não traz os apps, que vêm de fora: item de app na seleção é ignorado. Servidor, skill e os demais itens entram.
+- **T5, aviso ao vivo:** o quadro da mensagem sai sem ids e sem etiquetas; elas vêm na resposta do envio, na página da conversa, na reação e na exportação. A T6 precisa manter as do envio e pedir as da leitura inicial (`/api/bots`), que vem sem elas.
+- **T5, vazamento achado na própria revisão:** a exportação em JSON e a resposta da reação devolviam os ids crus.
+- **T3 fechada sobre a 2026-12-29-04 (2026-12-29).** `GET` e `POST studio` entraram em `ROUTE_USES` como `tools("studio")`: com a ferramenta desligada ou fora da seleção do bot, a rota recusa com `bot_limit`.
+- **T3, quem recebe (P3):** uma chave própria, `DMZ_STUDIO`, e só em modo servidor, para o bot principal de cada pessoa. Quem já tinha `group_setup` é sempre um bot principal, então a regra cobre os dois. A lista não é barreira: quem pode o quê se confere em cada chamada.
+- **T3, custo medido:** 302 bytes a mais na lista. Os goldens ganharam dois perfis novos; nenhum dos existentes mudou.
+- **T3, `callId`:** o número que o Claude Code manda em `_meta`, ou o `id` do pedido.
+- **T3, classe da ação:** consultar é leitura; mandar operação é escrita. Sem isso, a consulta contaria como mudança.
+- **T5 num ramo próprio** (`dev/2026-12-29-exec-91-t5`), para a ponta levar só a entrega A.
+- **Main com a 89 junta (2026-12-29):** a família `connections` ganhou nome e linha na tabela. Pela spec da 89, `connect_bot` e `disconnect_bot` vêm pela conversa em `app_settings`, mas hoje só aceitam a tela: ficam em `PENDING`, e a ferramenta `studio` não as anuncia. Quem abrir o caminho do bot tira as duas da lista.
+- **T3, provas de retirada do catálogo e da rota (7):** seis derrubaram o seu teste. A sétima, “só em modo servidor”, passou porque o caso usava um bot sem poder nenhum; o teste passou a usar o bot principal com todos, e agora cai.
+- **Main com a 88, a 96 e a 97 junta (2026-12-29):** `activate_unit` entrou na tabela como `group_setup`; as operações de grupo de mensageiro levam os nomes novos da 96 e seguem só na tela. Em conversa de grupo de mensageiro a rota `studio` fica fechada pela cerca da 97, sem linha própria. A marca de `activity.tool.team.studio` saiu de `source-hashes.json`: chave nova não leva marca.
+- **Ponta o91a vermelha (run 52529571878), consertada em 2026-12-29:** (1) a 99 trouxe as famílias `event-channels` e `triggers` sem `name`; ganharam nome e linha na tabela, só na tela. O `tsc` não roda na VM, e nenhum focado importava essas famílias na tabela. (2) `GET` e `POST studio` entraram em `GROUP_ROUTES` como fechadas, por decisão do Chefe; com elas abertas, três testes caem.
+- **T5, vazamento achado pelo e2e (2026-12-29):** a página sem limite (`GET /api/bots` e a leitura de uma conversa sem `?messages=`) devolvia as mensagens cruas, com os ids da seleção. A `messagePage` agora os tira nos dois casos; vermelho lido no teste de unidade.

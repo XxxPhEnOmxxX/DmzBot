@@ -8,7 +8,7 @@ import type { RequestAuth } from "../request-auth.ts";
 import { createResourceRelease } from "../resource-release.ts";
 import "../server-line-packs.ts";
 import { unitLine } from "../unit-grants.ts";
-import { createStudioOperations, OWN_UNDO_MS, StudioRefusal, type OperationFamily } from "./apply.ts";
+import { asksYes, createStudioOperations, OWN_UNDO_MS, StudioRefusal, type OperationFamily } from "./apply.ts";
 import { createChanges } from "./changes.ts";
 import { resourceFamily } from "./resource-operations.ts";
 import type { StudioViewer } from "./structure.ts";
@@ -30,6 +30,7 @@ const viewer = (...permissions: string[]): StudioViewer => ({
 });
 const keeper = () => viewer("connectors.manage");
 const other: OperationFamily = {
+  name: "groups",
   operations: { move_bot: { paths: ["screen"], input: { safeParse: (value) => ({ success: true, data: value as { op: string } }) }, touches: () => [] } }, valueOf: () => null,
   rehearse: () => { throw new Error("not reached"); }, run: () => { throw new Error("not reached"); },
 };
@@ -92,6 +93,12 @@ describe("releasing and withdrawing a resource", () => {
     expect(after).toHaveLength(2);
     for (const who of others) expect(await refused(service.undo(who, change!))).toMatchObject({ status: 403, code: "denied" });
     expect(targets(mcpResource("notas"))).toEqual(after);
+  });
+
+  it("is the bot's own when released to it alone, and granted when it comes from a group or the company", async () => {
+    const service = make(), meanings = async (operations: object[]) => (await service.preview(keeper(), operations)).gains.map((line) => line.meaning);
+    expect(await meanings(release("bot:till"))).toEqual(["assigned"]);
+    expect([await meanings(release("unit:ops")), await meanings(release("company"))]).toEqual([["granted"], ["granted"]]);
   });
 
   it("waits for the yes, says which bots gain, and is undone", async () => {
@@ -328,11 +335,11 @@ describe("pausing", () => {
   });
 });
 
-it("goes alone in its call, and not by the bot's path", async () => {
+it("goes alone in its call, and a bot neither releases nor withdraws by it", async () => {
   const service = make();
   for (const one of [release("unit:ops"), withdraw("unit:ops"), servers_(true), [{ op: "pause", node: "unit:ops", paused: true }]]) {
     for (const beside of [{ op: "move_bot" }, one[0]]) expect(await refused(service.apply(keeper(), [one[0], beside]))).toMatchObject({ status: 400, code: "mixed" });
-    expect(await refused(service.preview(keeper(), one, "bot"))).toMatchObject({ status: 403, code: "wrong-path" });
+    if ("family" in one[0]!) expect(await refused(service.preview(keeper(), one, "bot"))).toMatchObject({ status: 403, code: "wrong-path" });
   }
 });
 
@@ -341,4 +348,43 @@ it("undoing the release of an app that is no longer connected says it is gone to
   apps = async () => [];
   expect(await refused(service.previewUndo(keeper(), change!))).toMatchObject({ status: 409, code: "gone" });
   expect(await refused(service.apply(keeper(), release("bot:till", "gmail", "app")))).toMatchObject({ status: 404, code: "missing" });
+});
+
+describe("the same operation by a bot", () => {
+  const pause = (on = true, node = "bot:till") => [{ op: "pause", node, paused: on }];
+  const byBot = { via: "bot", botId: "helper" } as const;
+
+  it("blocks and pauses at once, and waits for the yes to give back, as at the screen", async () => {
+    grants.setTargets(mcpResource("notas"), ["all"], "cli");
+    const service = make(), who = viewer("server.manage", "connectors.manage");
+    expect(await service.apply(who, pause(), undefined, byBot)).toEqual({ change: expect.any(String), undoable: true });
+    expect(await service.apply(who, servers_(true), undefined, byBot)).toEqual({ change: expect.any(String), undoable: true });
+    expect(await refused(service.apply(who, servers_(false), undefined, byBot))).toMatchObject({ status: 409, code: "confirm" });
+    expect(rows()).toBe(2);
+  });
+
+  it("waits for the yes in everything once the conversation read content from outside, which the screen never does", async () => {
+    const service = make(), who = viewer("server.manage"), outside = { ...byBot, readOutside: true };
+    const seen = await service.preview(who, pause(), "bot", { readOutside: true });
+    expect(seen.confirm).toBe(true);
+    expect(await refused(service.apply(who, pause(), undefined, outside))).toMatchObject({ status: 409, code: "confirm", preview: { mark: seen.mark } });
+    expect([paused.size, rows()]).toEqual([0, 0]);
+    expect(await service.apply(who, pause(), seen.mark, outside)).toMatchObject({ undoable: true });
+    expect((await service.preview(who, pause(false), "screen", { readOutside: true })).confirm).toBe(false);
+    expect([asksYes({ confirm: false }, { via: "bot" }), asksYes({ confirm: true }, { via: "bot" }), asksYes({ confirm: false }, { via: "bot", readOutside: true }), asksYes({ confirm: false }, { via: "screen", readOutside: true })]).toEqual([false, true, true, false]);
+  });
+
+  it("asks the bot's owner too, as it is written, and records it by the person alone", async () => {
+    const service = make(), who = viewer("server.manage"), owner = (...held: string[]) => ({ ...viewer(...held), person: "person:owner" });
+    expect(await refused(service.apply(who, pause(), undefined, { ...byBot, owner: owner("bots.manage") }))).toMatchObject({ status: 403, code: "denied" });
+    asNow = (one) => (one.person === "person:owner" ? null : one);
+    expect(await refused(service.apply(who, pause(), undefined, { ...byBot, owner: owner("server.manage") }))).toMatchObject({ status: 403, code: "denied" });
+    asNow = (one) => one;
+    between = () => { asNow = (one) => (one.person === "person:owner" ? owner() : one); };
+    expect(await refused(service.apply(who, pause(), undefined, { ...byBot, owner: owner("server.manage") }))).toMatchObject({ status: 403, code: "denied" });
+    expect([paused.size, rows(), stopped]).toEqual([0, 0, []]);
+    between = () => {}; asNow = (one) => one;
+    expect(await service.apply(who, pause(), undefined, { ...byBot, owner: owner("server.manage") })).toMatchObject({ undoable: true });
+    expect([[...paused], rows(), stopped]).toEqual([["bot:till"], 1, ["till"]]);
+  });
 });

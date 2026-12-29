@@ -146,9 +146,23 @@ export function createMessengerGroups(db: DatabaseSync, messengers: Messengers, 
     return found && (lost(found) ? { ...found, state: "stopped" } : found);
   }
 
+  function adding(by: string, channel: string): void {
+    if (!messengers.maySee(by, channel)) refuse("missing");
+    if (!messengers.mayManage(by, channel)) refuse("denied");
+  }
+
   return {
     /** Once, by the server: until then there is no group. */
     judgeWith(next: GroupFacts): void { facts = next; },
+
+    /** Whether whoever asks may look for the groups of this channel and add one: who manages it. */
+    adding,
+    added(by: string, channel: string, id: string): void {
+      withTransaction(db, () => {
+        adding(by, channel);
+        record(by, "agents.messenger-group-changed", messengers.channel(channel)!, { group: id, changed: "found" });
+      });
+    },
 
     /** As it stands now, with nothing written. */
     group,
@@ -209,6 +223,20 @@ export function createMessengerGroups(db: DatabaseSync, messengers: Messengers, 
         if (stored(id, at.id).state === "stopped") return was;
         record(by, "agents.messenger-group-stopped", at, { group: id });
         return { ...was, state: "stopped" };
+      });
+    },
+
+    /** The group was told that the bot reads it, so it is read from `at`. */
+    presented(id: string, at: number): void {
+      db.prepare("UPDATE messenger_groups SET reads_since = ? WHERE conversation = ? AND state = 'active' AND mode != 'called' AND reads_since IS NULL").run(at, id);
+    },
+
+    /** Whether whoever asks may have it told again, over what they saw. */
+    presentable(by: string, id: string, revision: number): MessengerGroup {
+      return deciding(by, id, revision, ["active"], (was, at) => {
+        if (was.mode === "called") refuse("state");
+        record(by, "agents.messenger-group-changed", at, { group: id, changed: "presentation" });
+        return was;
       });
     },
 

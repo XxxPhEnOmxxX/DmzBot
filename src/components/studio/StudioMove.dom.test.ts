@@ -5,6 +5,7 @@ import { flushSync } from "react-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StudioPreview } from "../../../shared/studio";
 import { setLocale } from "@/lib/i18n";
+import { publishLiveFrame, publishMissedFrames } from "@/lib/live-events";
 import type { Drop, Move } from "@/lib/studio/drag";
 import { MovePreview } from "./MovePreview";
 import { NodeMenu } from "./NodeMenu";
@@ -75,6 +76,50 @@ describe("moving to another unit", () => {
     expect(calls).toEqual([{ path: "/api/studio/preview", body: { operations: [{ op: "move_bot", bot: "a", group: "tax" }] } }]);
     for (const text of ["Puts Ana in Tax.", "Gets the Bank tools.", "Loses Agenda.", "Its own things go along.", "There are other effects you can't see."]) expect(dialog()!.textContent).toContain(text);
     expect(dialog()!.contains(document.activeElement)).toBe(true);
+  });
+  it("says of each gain and loss what it means, in words", async () => {
+    const line = (meaning: "granted" | "routed" | "assigned", text: string) => ({ family: "x", meaning, text });
+    answers = [{ status: 200, body: preview("m1", { gains: [line("assigned", "Coordinates Tax."), line("granted", "Gets the Bank tools.")], losses: [line("routed", "Loses the link.")] }) }];
+    await act(() => changes.drop("bot:a", move));
+    const said = [...dialog()!.querySelectorAll("section")].map((side) => [...side.querySelectorAll("[data-meaning]")].map((one) => [one.querySelector("h4")!.textContent!.split(":")[0], one.querySelector("li")!.textContent]));
+    expect(said).toEqual([[["Granted", "Gets the Bank tools."], ["Assigned", "Coordinates Tax."]], [["Routed", "Loses the link."]]]);
+  });
+  describe("while someone else changes the organisation", () => {
+    const studio = () => act(() => { publishLiveFrame({ kind: "studio" } as never); });
+    const later = async () => { await vi.advanceTimersByTimeAsync(300); await settle(); };
+    const asked = () => calls.filter(({ path }) => path === "/api/studio/preview").length;
+
+    it("asks again, once for a burst, and the yes is to what is shown now", async () => {
+      answers = [{ status: 200, body: preview("m1") }, { status: 200, body: preview("m2", { lines: ["Puts Ana in Tax, below Money."] }) }, { status: 200, body: { change: "c1", undoable: true } }];
+      await act(() => changes.drop("bot:a", move));
+      await studio(); await studio(); await later();
+      expect(asked()).toBe(2);
+      expect(dialog()!.textContent).toContain("Puts Ana in Tax, below Money.");
+      expect(dialog()!.textContent).toContain("Something changed in the meantime.");
+      await act(() => button("Apply")!.click());
+      expect(calls.at(-1)).toMatchObject({ path: "/api/studio/apply", body: { mark: "m2" } });
+    });
+    it("says nothing when what it would do is the same, also after missed frames", async () => {
+      answers = [{ status: 200, body: preview("m1") }, { status: 200, body: preview("m1") }];
+      await act(() => changes.drop("bot:a", move));
+      await act(() => publishMissedFrames()); await later();
+      expect(asked()).toBe(2);
+      expect(dialog()!.querySelector("[role=alert]")).toBeNull();
+    });
+    it("keeps the question with the reason when it may no longer be asked, and an earlier answer does not count", async () => {
+      let first!: (value: Answer) => void;
+      answers = [new Promise((resolve) => { first = resolve; }), { status: 200, body: preview("m2") }, { status: 403, body: { error: "You may not do this." } }];
+      await act(() => changes.drop("bot:a", move));
+      await studio(); await later();
+      first({ status: 200, body: preview("m1", { lines: ["Old."] }) }); await settle();
+      expect(dialog()!.textContent).not.toContain("Old.");
+      await studio(); await later();
+      expect(dialog()!.querySelector("[role=alert]")!.textContent).toContain("You may not do this.");
+    });
+    it("asks nothing with no question on the screen", async () => {
+      await studio(); await later();
+      expect(calls).toEqual([]);
+    });
   });
   it("applies once however often it is pressed, with the mark of what was shown", async () => {
     answers = [{ status: 200, body: preview("m1") }, { status: 200, body: { change: "c1", undoable: true } }];

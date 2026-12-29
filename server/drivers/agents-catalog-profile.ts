@@ -31,6 +31,8 @@ export interface CatalogProfile {
   teammateSkills?: boolean;
   /** The bot's person manages a group (or holds `org.manage`): `group_setup` is listed. */
   org?: boolean;
+  /** A person's main bot in server mode: `studio` is listed. Absent means off. */
+  studio?: boolean;
   /** Only for Watcher's own tool. Never written into a schema: a list that names its bot can't share a prompt cache with other bots. */
   botId: string;
   /** A Team Cloud: message_person is mounted. */
@@ -88,6 +90,7 @@ export function catalogProfileFromEnv(env: NodeJS.ProcessEnv): CatalogProfile {
     ...(env.DMZ_COORDINATOR === "1" ? { coordinator: true, deferred: env[DEFER_TOOLS_ENV] === "1" } : {}),
     teammateSkills: env.DMZ_TEAMMATE_SKILLS !== "0",
     org: env.DMZ_ORG === "1",
+    studio: env.DMZ_STUDIO === "1",
     botId: env.DMZ_BOT_ID ?? "",
     team: env.DMZ_TEAM_PEOPLE === "1",
     dmzbot: env.DMZ_DMZBOT_TOOLS === "1",
