@@ -26,11 +26,14 @@ export const studioMenuItem = (label: string): string => `(() => {
 })()`;
 
 /** Opens the bot list, which starts closed: beside the page on a wide window; on a phone from the corner's button, which
- * first goes back to the Studio. True once it is open. */
-export const OPEN_BOT_LIST = `(() => {
+ * first goes back to the Studio. True once it is open and has stopped widening: until then its buttons move, and a click
+ * aimed at one of them lands beside it. Ask again while it answers false. */
+export const OPEN_BOT_LIST = `(async () => {
   const corner = document.querySelector("[data-phone-corner]"), rail = document.querySelector('[data-rail="list"]');
   const button = corner && getComputedStyle(corner).display !== "none" ? corner : rail;
-  if (button?.getAttribute("aria-expanded") === "true") return true;
-  button?.click();
-  return false;
+  const open = () => button?.getAttribute("aria-expanded") === "true";
+  if (!open()) button?.click();
+  await new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn)));
+  await Promise.all((document.querySelector("[data-sidebar]")?.getAnimations() ?? []).map((one) => one.finished.catch(() => {})));
+  return open();
 })()`;
