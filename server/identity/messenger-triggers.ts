@@ -128,6 +128,22 @@ export function createMessengerTriggers(db: DatabaseSync, messengers: Messengers
     if (next) put({ ...was, ...next });
   });
 
+  /** Whether it could fire now, read from everything it depends on, with nothing written. */
+  function standingOf(id: string): TriggerStanding | null {
+    const found = byId(id), channel = found && messengers.channel(found.channel);
+    if (!found || !channel) return null;
+    if (found.pausedReason !== null) return { is: "paused", why: found.pausedReason };
+    if (!found.enabled) return { is: "off" };
+    const waits = (why: TriggerWait): TriggerStanding => ({ is: "waiting", why });
+    if (!channel.on) return waits("channel");
+    if (!messengers.linkFor(channel.id, found.bot)) return waits("permission");
+    if (!hears(found.kind)) return { is: "on" };
+    if (!facts?.expires()) return waits("expiry");
+    if (!takesGroups({ channel, bot: found.bot })) return waits("permission");
+    const read = found.groups.map((group) => reads(group, found.bot));
+    return read.includes("all") ? { is: "on" } : waits(read.includes("called") ? "mode" : "group");
+  }
+
   return {
     /** Once, by the server: until then nobody may make one, and none is on. */
     judgeWith(next: TriggerFacts): void { facts = next; },
@@ -143,20 +159,12 @@ export function createMessengerTriggers(db: DatabaseSync, messengers: Messengers
     forChannel: (channel: string): MessengerTrigger[] => list("l.channel = ?", channel),
     forGroup: (group: string): MessengerTrigger[] => list("t.id IN (SELECT o.trigger_id FROM messenger_trigger_groups o JOIN messenger_groups g ON g.id = o.group_id WHERE g.conversation = ?)", group),
 
-    /** Whether it could fire now, read from everything it depends on, with nothing written. */
-    standingOf(id: string): TriggerStanding | null {
-      const found = byId(id), channel = found && messengers.channel(found.channel);
-      if (!found || !channel) return null;
-      if (found.pausedReason !== null) return { is: "paused", why: found.pausedReason };
-      if (!found.enabled) return { is: "off" };
-      const waits = (why: TriggerWait): TriggerStanding => ({ is: "waiting", why });
-      if (!channel.on) return waits("channel");
-      if (!messengers.linkFor(channel.id, found.bot)) return waits("permission");
-      if (!hears(found.kind)) return { is: "on" };
-      if (!facts?.expires()) return waits("expiry");
-      if (!takesGroups({ channel, bot: found.bot })) return waits("permission");
-      const read = found.groups.map((group) => reads(group, found.bot));
-      return read.includes("all") ? { is: "on" } : waits(read.includes("called") ? "mode" : "group");
+    standingOf,
+    /** The same, for what happens in one place: its group, or its channel for one that waits for it to fall. */
+    firesAt(id: string, place: string): boolean {
+      const found = byId(id);
+      if (!found || standingOf(id)?.is !== "on") return false;
+      return hears(found.kind) ? found.groups.includes(place) && reads(place, found.bot) === "all" : place === found.channel;
     },
 
     /** Born off: turning it on comes with what it may do alone. */

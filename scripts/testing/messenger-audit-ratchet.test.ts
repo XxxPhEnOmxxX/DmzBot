@@ -36,6 +36,7 @@ const ALLOWED: Record<string, string> = {
   "count: next.length": "how many",
   'changed: "initiative"': "a word of ours",
   'changed: "presentation"': "a word of ours",
+  'changed: "found"': "a word of ours",
   'reason: "responsible"': "a word of ours",
   "how": "a word of ours: how the person was linked",
   'how: "again"': "a word of ours: the person said again that an account is theirs",

@@ -52,6 +52,7 @@ export const BOT_TOOLS: Readonly<Record<`${FamilyName}/${string}`, BotTool>> = {
   "messenger-groups/take_out_messenger_group": CHANNELS,
   "messenger-groups/resume_messenger_initiative": CHANNELS,
   "messenger-groups/resend_messenger_presentation": CHANNELS,
+  "messenger-groups/add_messenger_group": CHANNELS,
   "event-channels/link_event_channel": CHANNELS,
   "event-channels/unlink_event_channel": CHANNELS,
   "event-channels/turn_event_channel": CHANNELS,

@@ -44,7 +44,7 @@ import { setLibrarySkillOptOut, skillsLibraryEnabled } from "../skill-library.ts
 import { mayManageUnit } from "../unit-audience.ts";
 import type { createManages } from "../identity/manages.ts";
 import type { createOrgSetupHost } from "./org-setup-host.ts";
-import { studioView, type StudioDeps } from "../studio/view.ts";
+import { studioView, studioViewNow, type StudioDeps } from "../studio/view.ts";
 import type { AutomationsDeps } from "../studio/automations.ts";
 import type { TeamComputers } from "../team-computers.ts";
 import { unitLine } from "../unit-grants.ts";
@@ -69,7 +69,7 @@ export interface StudioHostDeps extends Pick<StudioDeps, "company" | "holds">, P
   automations: AutomationsDeps;
   /** The channels people talk to bots through. Absent: the reading has none, and their operations do not exist. */
   messengers?: Pick<MessengerFamilyDeps, "messengers" | "held" | "disconnect" | "starting" | "offered"> & Pick<ChannelsDeps, "stateOf" | "gaps" | "ownerOf" | "groups">
-    & Pick<PersonChannelsDeps, "accounts"> & { grouped: Pick<MessengerGroupFamilyDeps, "groups" | "connectionView" | "leave" | "present"> & { group: MessengerGroupFamilyDeps["names"]["group"] }; triggers: Pick<TriggerFamilyDeps, "triggers" | "followed" | "mandates"> & NonNullable<ChannelsDeps["triggers"]> };
+    & Pick<PersonChannelsDeps, "accounts"> & { grouped: Pick<MessengerGroupFamilyDeps, "groups" | "connectionView" | "leave" | "present" | "list" | "keep"> & { group: MessengerGroupFamilyDeps["names"]["group"] }; triggers: Pick<TriggerFamilyDeps, "triggers" | "followed" | "mandates"> & NonNullable<ChannelsDeps["triggers"]> };
   /** What bots are missing: what is connected no longer is. */
   connectionRequests: Pick<ConnectionRequests, "close">;
   /** The pauses as their own route makes them. */
@@ -226,6 +226,8 @@ export function createStudioHost({ store, identity, visible, resources, computer
     routes: createStudioRoutes({ studio, operations, language, viewer: (auth) => ({ person: personKey(auth.session), auth, visible: visible(auth) }) }),
     /** What the tool of a bot's turn takes (studio-tool-host.ts). */
     tool: { operations, viewer: viewerOf, read: (viewer: StudioViewer) => studioView(viewer, studio) },
+    /** What a message's selection is read by (studio-focus-host.ts). */
+    focus: { viewer: viewerOf, read: (viewer: StudioViewer) => studioViewNow(viewer, studio) },
   };
 }
 export type StudioHost = ReturnType<typeof createStudioHost>;

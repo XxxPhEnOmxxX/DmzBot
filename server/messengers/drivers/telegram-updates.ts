@@ -15,14 +15,14 @@ export interface Tap {
 }
 export type Read =
   /** `besides`: what the same update says too, stored after it. */
-  | { is: "news"; message: Incoming; besides?: Incoming; tap?: Tap }
+  | { is: "news"; message: Incoming; besides?: Incoming[]; tap?: Tap }
   /** Nobody's word: another bot, a channel, or what the group itself tells. With `tap`, a button that chooses nothing. */
   | { is: "nothing"; tap?: Tap }
   /** Security: only its type, one of ours: it goes to the log. */
   | { is: "unreadable"; type: string };
 
 /** What is asked for at every read, since Telegram keeps the list of the last one. */
-export const UPDATE_TYPES = ["message", "edited_message", "callback_query", "my_chat_member"] as const;
+export const UPDATE_TYPES = ["message", "edited_message", "callback_query", "my_chat_member", "chat_member"] as const;
 const MOST_BYTES = 20 * 1024 * 1024;
 /** What a group or the service tells by itself: written by nobody, so nobody is told that it was not understood. */
 const SERVICE = /^(?:new_chat_|left_chat_|delete_chat_photo|(?:super)?group_chat_created|channel_chat_created|message_auto_delete|migrate_|pinned_message|(?:general_)?forum_topic_|video_chat_|proximity_alert|boost_added|chat_|users_shared|write_access|connected_website|giveaway_(?:created|completed)|suggested_post_|direct_message_price|paid_message_price|successful_payment|refunded_payment)/;
@@ -100,9 +100,30 @@ function quotedOf(reply: Fields): NonNullable<Extract<Incoming, { is: "message" 
   return { ...(from ? { from } : {}), ...(said === undefined ? {} : { text: fromTelegram(said, reply.text ? reply.entities : reply.caption_entities) }), ...(media.length ? { media } : {}) };
 }
 
+/** A person, never a bot of any kind: this one is told of by `stands`. */
+function newcomer(user: unknown, conversation: Incoming["conversation"], id: string, at: number): Incoming | null {
+  const from = fields(user).is_bot === true ? null : senderOf(user);
+  return from ? { is: "joined", bot: false, id, at, conversation, from } : null;
+}
+function entered(message: Fields, bot: Bot): Read {
+  const conversation = placeOf(message.chat, bot), id = whole(message.message_id);
+  if (!conversation || conversation === "channel" || conversation.kind !== "group" || id === undefined) return NOTHING;
+  const [first, ...rest] = list(message.new_chat_members).flatMap((user) => newcomer(user, conversation, `n${id}:${whole(user.id)}`, timeOf(message.date)) ?? []);
+  return first ? { is: "news", message: first, ...(rest.length ? { besides: rest } : {}) } : NOTHING;
+}
+/** Someone else's standing changed, which only an administrator hears of: it is news when they were out and are in. */
+function changed(change: Fields, bot: Bot, number: string): Read {
+  const conversation = placeOf(change.chat, bot), is = fields(change.new_chat_member);
+  if (!conversation || conversation === "channel" || conversation.kind !== "group" || inside(change.old_chat_member) || !inside(is)) return NOTHING;
+  const message = newcomer(is.user, conversation, `j${number}`, timeOf(change.date));
+  return message ? { is: "news", message } : NOTHING;
+}
+
 function written(message: Fields, bot: Bot, edit: string | null): Read | null {
   const conversation = placeOf(message.chat, bot), id = whole(message.message_id);
   if (edit === null && (message.migrate_to_chat_id !== undefined || message.migrate_from_chat_id !== undefined)) return migrated(message, bot);
+  // Whoever added them, in their own name or the group's.
+  if (edit === null && message.new_chat_members !== undefined) return entered(message, bot);
   // In the name of a group or a channel, nobody says who it was.
   if (conversation === "channel" || message.sender_chat || fields(message.from).is_bot === true) return NOTHING;
   const from = senderOf(message.from);
@@ -144,7 +165,7 @@ function stands(change: Fields, bot: Bot, number: string): Read | null {
   const envelope = { at: timeOf(change.date), conversation, from: senderOf(change.from) ?? { id: String(bot.id) } };
   if (!inside(is)) return { is: "news", message: { is: "left", id: `l${number}`, ...envelope } };
   const may: Incoming = { is: "group", id: `g${number}`, ...envelope, reads: bot.readsAll || is.status === "administrator" || is.status === "creator" ? "all" : "mentioned", writes: is.status !== "restricted" || is.can_send_messages === true };
-  return was ? { is: "news", message: may } : { is: "news", message: { is: "joined", bot: true, id: `j${number}`, ...envelope }, besides: may };
+  return was ? { is: "news", message: may } : { is: "news", message: { is: "joined", bot: true, id: `j${number}`, ...envelope }, besides: [may] };
 }
 
 /** Security: the app says which button it was, and an app can say anything: only a button the bot's own message has, as
@@ -168,6 +189,6 @@ export function readUpdate(update: unknown, bot: Bot): Read {
   const all = fields(update), type = UPDATE_TYPES.find((one) => all[one] !== undefined), number = String(whole(all.update_id) ?? "");
   if (!type) return { is: "unreadable", type: "other" };
   const it = fields(all[type]);
-  const read = type === "callback_query" ? tapped(it, bot) : type === "my_chat_member" ? stands(it, bot, number) : written(it, bot, type === "edited_message" ? number : null);
+  const read = type === "callback_query" ? tapped(it, bot) : type === "my_chat_member" ? stands(it, bot, number) : type === "chat_member" ? changed(it, bot, number) : written(it, bot, type === "edited_message" ? number : null);
   return read ?? { is: "unreadable", type };
 }
