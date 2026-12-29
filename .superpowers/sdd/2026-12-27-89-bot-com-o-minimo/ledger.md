@@ -192,3 +192,4 @@ Sem efeito: a resposta continua "tudo", numa linha só de `server/connections.ts
 - **O pedido some** quando o item é conectado e quando o bot sai, inclusive o bot que não chegou a ficar pronto. Pedido que não pode ser gravado impede a criação; pedido que não pode ser apagado não impede conectar nem apagar um bot.
 - **Ruling: `team apply` não conecta em bot que já existe.** A tabela da spec dá ao token de script só a criação, e conectar pede o sim de uma pessoa. O comando diz o que difere. Custo se errado: quem mantém a equipe por arquivo conecta pela web.
 - **Falta, para a T9 ou depois:** a varredura das escritas do campo, que a spec pede como invariante, quando a restauração também escrever.
+- **Fica para a T10:** motivo, conversa de origem e quem pediu, que a spec põe no registro. A T8 guarda item, origem e data; os outros campos nascem junto de quem os escreve e do que os apaga com a conversa.
