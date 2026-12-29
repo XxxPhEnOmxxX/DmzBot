@@ -42,7 +42,7 @@ export interface FamilyOutcome extends Omit<StudioPreview, "mark"> {
   undo: StoredOperation[];
   /** What changed, as `org_changes` keeps it; empty when it was already so. */
   kept: StoredOperation[];
-  /** What an undo could not put back, in the person's language. */
+  /** What is told once it is done, in the person's language: what an undo could not put back, or a limit that was opened. */
   notices?: string[];
 }
 
@@ -236,11 +236,11 @@ export function createStudioOperations({ families, changes, version, personId, n
       let applied: StudioApplied = { change: null, undoable: false };
       await family.run(who, operations, {
         expect,
-        record({ kept, undo, undoable }) {
+        record({ kept, undo, undoable, notices = [] }) {
           if (!kept.length) return;
           const back = undoable && undo.length > 0;
           applied = { change: changes.recordChange({ by, via, ...(botId ? { botId } : {}), operations: kept, undo: back ? undo : null, orgVersion: version(),
-            touched: touchedBy(kept, (op) => family.operations[op]?.touches, (key) => family.valueOf(key, who)) }), undoable: back };
+            touched: touchedBy(kept, (op) => family.operations[op]?.touches, (key) => family.valueOf(key, who)) }), undoable: back, ...(notices.length ? { notice: notices.join("\n") } : {}) };
         },
       }, via, by);
       return applied;

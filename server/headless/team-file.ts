@@ -1,4 +1,5 @@
 // Keys are never written in the file: an engine's key is { env: NAME } or { file: PATH }, read only when it must be written.
+import { CONNECTION_IDS, type ConnectionId } from "../../shared/connections.ts";
 import { readFileSync } from "node:fs";
 import { dirname, posix, resolve, win32 } from "node:path";
 
@@ -50,6 +51,7 @@ const botFields = {
   computer: z.enum(["auto", "off", "browser", "local", "vm", "cloud"]).optional(),
   cwd: z.string().min(1).optional(),
   browser: z.union([z.boolean(), z.object({ enabled: z.boolean(), profile: z.string().trim().min(1).max(100).optional() }).strict()]).optional(),
+  connections: z.array(z.enum(CONNECTION_IDS as [ConnectionId, ...ConnectionId[]])).refine((list) => new Set(list).size === list.length, "connections: one is listed twice").optional(),
   tools: z.object({ allow: z.array(z.string()).optional(), deny: z.array(z.string()).optional() }).strict().optional(),
   skills: z.array(z.object({ file: z.string().trim().min(1), enabled: z.boolean().optional() }).strict()).optional(),
 };
@@ -99,6 +101,8 @@ export interface DesiredBot {
   computer?: "auto" | "off" | "browser" | "local" | "vm" | "cloud";
   cwd?: string;
   browser?: { enabled: boolean; profile?: string };
+  /** What a new bot is made with; on one that is there, only compared. */
+  connections?: ConnectionId[];
   /** null: no selection, so every tool (a file's `tools: {}` or `{ deny: [] }`). */
   tools?: ToolScope | null;
   skills: DesiredSkill[];
@@ -242,7 +246,7 @@ export function checkTeamFile(input: TeamFileInput, file: string, dir: string): 
       ...(bot.chief !== undefined ? { chief: bot.chief } : {}), manages: bot.manages ?? [], ...(soul !== undefined ? { soul } : {}),
       ...(bot.model ? { model: { instanceId: bot.model.slice(0, slash), model: bot.model.slice(slash + 1) } } : {}),
       ...(bot.effort ? { effort: bot.effort } : {}), ...(bot.approval ? { approval: bot.approval } : {}),
-      ...(bot.computer ? { computer: bot.computer } : {}), ...(cwd ? { cwd } : {}), ...(browser ? { browser } : {}),
+      ...(bot.computer ? { computer: bot.computer } : {}), ...(cwd ? { cwd } : {}), ...(browser ? { browser } : {}), ...(bot.connections ? { connections: bot.connections } : {}),
       ...(tools !== undefined ? { tools } : {}), skills,
     };
   });

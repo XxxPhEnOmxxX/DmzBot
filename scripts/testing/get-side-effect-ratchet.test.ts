@@ -1,5 +1,6 @@
 // In server mode a GET changes nothing (spec 2026-12-12, M4): a write to identity.db or through `server/atomic.ts`
 // while one is being answered is a violation, but for the exceptions `server/request-context.ts` names and explains.
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,7 +10,7 @@ import { writeFileAtomic } from "../../server/atomic.ts";
 import { openIdentityDb } from "../../server/identity/db.ts";
 import { createPerson } from "../../server/identity/people.ts";
 import { createIdentityGate, createSession } from "../../server/identity/sessions.ts";
-import { enterRequest, withWritePurpose } from "../../server/request-context.ts";
+import { asUpkeep, enterRequest, withWritePurpose } from "../../server/request-context.ts";
 import { clientApiPaths, startIdentityServer, type IdentityServer } from "../../server/testing/identity-server.ts";
 
 /** Runs `work` as the handling of one request, leaving nothing behind for the next test. */
@@ -47,6 +48,21 @@ describe("the guard", () => {
     await during("GET", () => gate.renew(session.id));
     expect(db.prepare("SELECT last_used_at AS at FROM sessions").get()!.at).toBe(1_800_003_600_000);
     db.close();
+  });
+
+  it("lets the server's own upkeep write when a GET sets it off, and refuses that GET's own writes before and after it", async () => {
+    const db = openIdentityDb(dir);
+    const save = () => writeFileAtomic(join(dir, "saved.json"), "{}");
+    const insert = () => db.prepare("INSERT INTO settings (key, value) VALUES (?, ?)").run(String(Math.random()), "1");
+    await during("GET", () => asUpkeep("automation-check", () => { save(); insert(); }));
+    await expect(during("GET", () => { asUpkeep("automation-check", () => {}); save(); })).rejects.toThrow("GET wrote");
+    await expect(during("GET", () => { asUpkeep("automation-check", () => {}); insert(); })).rejects.toThrow("GET wrote");
+    db.close();
+  });
+
+  it("knows every place that runs as upkeep", () => {
+    const users = execFileSync("git", ["grep", "-lE", "asUpkeep[<(]", "--", "server/*.ts", ":!*.test.ts"], { encoding: "utf8" }).trim().split("\n");
+    expect(users.sort(), "upkeep is never what a request asks for: say why in server/request-context.ts").toEqual(["server/host/automation-authority.ts", "server/request-context.ts"]);
   });
 
   it.each(["own-dmzbot", "engine-status"] as const)("lets the %s purpose write a file, and nothing else: identity.db stays refused, and outside it all is as before", async (purpose) => {

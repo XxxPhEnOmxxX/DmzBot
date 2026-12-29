@@ -41,6 +41,7 @@ export const AREA_CHECKS = {
  * path; with them in "web-tests", a renderer change runs every test that can see it. */
 export const RENDERER_TESTS_ELSEWHERE = [
   "server/identity/team-backup-config.e2e.test.ts",
+  "server/identity/assembling-team.e2e.test.ts",
   "server/identity/stored-limits.e2e.test.ts",
   "server/identity/create-closed.e2e.test.ts",
   "server/identity/never-wider.e2e.test.ts",
@@ -80,6 +81,8 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/agent-links/agent-links-story-c.e2e.test.ts",
   "server/agent-links/agent-links.e2e.test.ts",
   "server/email/send-approval.e2e.test.ts",
+  "server/host/memory-stop-sent-mail.e2e.test.ts",
+  "server/host/automation-check-outside-get.e2e.test.ts",
   "server/identity/agent-authority.e2e.test.ts",
   "server/identity/agent-denials.e2e.test.ts",
   "server/no-other-instance.e2e.test.ts",
@@ -215,6 +218,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/identity/admin-activity-more.e2e.test.ts",
   "server/identity/bot-authored-activity.e2e.test.ts",
   "server/identity/bot-config-parity.e2e.test.ts",
+  "server/identity/bot-connections.e2e.test.ts",
   "server/identity/bot-copy.e2e.test.ts",
   "server/identity/unreleased-by-patch.e2e.test.ts",
   "server/identity/bot-config-seen.e2e.test.ts",
@@ -334,6 +338,7 @@ export const VITEST_SUBSETS = {
       "server/routes/studio.test.ts",
       "server/studio/changes.test.ts",
       "server/studio/choice-operations.test.ts",
+      "server/studio/connection-operations.test.ts",
       "server/studio/impact.test.ts",
       "server/studio/resource-operations.test.ts",
     ],

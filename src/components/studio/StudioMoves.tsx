@@ -1,7 +1,9 @@
-import { useMemo, type ReactNode } from "react";
+import { useCallback, useMemo, type ReactNode } from "react";
 import { t } from "@/lib/i18n";
 import type { Drop } from "@/lib/studio/drag";
-import type { StudioView } from "../../../shared/studio";
+import type { GroupRequest } from "@/lib/open-group";
+import { parseNodeId, type StudioView } from "../../../shared/studio";
+import { AssemblyNote } from "./AssemblyNote";
 import { MovePreview } from "./MovePreview";
 import { UndoNotice } from "./UndoNotice";
 import { useStudioChanges } from "./use-studio-changes";
@@ -14,6 +16,8 @@ export interface StudioMoves {
   hold: () => () => void;
   /** The move that waits for a yes: the node, and the unit it would go to. */
   landing: { node: string; unit: string | null } | null;
+  /** What activates a unit being put together, by its node's id; nothing for one this person may not. */
+  activating: (node: string) => (() => void) | undefined;
   /** The question, for the foot of the map: over the bar of messages where there is one. */
   question: ReactNode;
   /** Over the map: what was done. */
@@ -21,17 +25,25 @@ export interface StudioMoves {
 }
 
 /** Arranging and moving on the map, whole: what it returns goes to StudioTreeView. */
-export function useStudioMoves({ view, hold }: { view: StudioView; hold: () => () => void }): StudioMoves {
-  const { asking, notice, drop, apply, cancel, undo, dismiss } = useStudioChanges({ hold });
+export function useStudioMoves({ view, hold, onGroup }: { view: StudioView; hold: () => () => void; /** Opens a unit where what it lacks is put right. */ onGroup?: (unit: string, block: GroupRequest["block"]) => void }): StudioMoves {
+  const { asking, notice, drop, activate, apply, cancel, undo, dismiss } = useStudioChanges({ hold });
+  const activating = useCallback((id: string) => {
+    const node = view.nodes.find((one) => one.id === id);
+    return node?.can.some(({ op, allowed }) => op === "activate_unit" && allowed) ? () => activate(id, node.name) : undefined;
+  }, [view, activate]);
   return useMemo(() => {
     const name = (id: string) => view.nodes.find((one) => one.id === id)?.name ?? "";
     return {
-      onDrop: drop, hold,
-      landing: asking && { node: asking.node, unit: asking.unit },
-      question: asking && <MovePreview name={name(asking.node)} to={asking.unit === null ? null : name(asking.unit)} preview={asking.preview} error={asking.error} sending={asking.sending} onApply={apply} onCancel={cancel} />,
+      onDrop: drop, hold, activating,
+      landing: asking && asking.activated === undefined ? { node: asking.node, unit: asking.unit } : null,
+      question: asking && (asking.activated !== undefined
+        ? <MovePreview title={t("studio.assembly.ask", { name: name(asking.node) })} applyLabel={t("studio.assembly.activate")} name={name(asking.node)} to={null} preview={asking.preview} error={asking.error} sending={asking.sending} onApply={apply} onCancel={cancel}>
+          {onGroup && <AssemblyNote told missing={asking.preview?.warnings?.map(({ code }) => code) ?? []} onGo={(block) => { cancel(); onGroup(parseNodeId(asking.node)!.id, block); }} />}
+        </MovePreview>
+        : <MovePreview name={name(asking.node)} to={asking.unit === null ? null : name(asking.unit)} preview={asking.preview} error={asking.error} sending={asking.sending} onApply={apply} onCancel={cancel} />),
       over: !asking && notice && <UndoNotice key={notice.key} text={notice.text} node={notice.node} change={notice.change} failed={notice.failed} stays={notice.stays} sending={notice.sending} onUndo={undo} onDone={dismiss} />,
     };
-  }, [view, hold, asking, notice, drop, apply, cancel, undo, dismiss]);
+  }, [view, hold, activating, onGroup, asking, notice, drop, apply, cancel, undo, dismiss]);
 }
 
 /** What letting go here would do, in words; nothing for an order, which the map shows. */
