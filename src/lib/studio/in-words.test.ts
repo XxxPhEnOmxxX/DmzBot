@@ -22,6 +22,12 @@ it("says in the person's language what the server names by a code, and leaves ev
   expect(said.items.map(({ name }) => name), "a channel somebody called web keeps its name").toEqual(["Web", "web"]);
 });
 
+it("says how a bot takes part in a group of a messenger, and leaves a way it does not know as it came", () => {
+  const mode = (name: string): StudioItem => ({ id: `channel-group:${name}/group-mode`, holder: `channel-group:${name}`, family: "group-mode", name, meaning: "assigned", origin: { kind: "own" }, can: [] });
+  expect(inWords({ ...view, items: ["called", "follows", "acts", "later"].map(mode) }).items.map(({ name }) => name))
+    .toEqual(["Lê só quando é chamado", "Lê tudo e fala quando é chamado", "Lê tudo e também fala primeiro", "later"]);
+});
+
 it("is the same reading when there is nothing to say", () => {
   const plain = { ...view, nodes: [view.nodes[0]!], items: [] };
   expect(inWords(plain)).toBe(plain);
