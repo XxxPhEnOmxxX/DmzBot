@@ -44,7 +44,7 @@ function seed(): string {
   within((store) => {
     const vault = createVault(store);
     vault.sessionOf(paired).commit({ write: [{ name: "creds/main", value: Buffer.from(MARK) }, { name: `key/${randomUUID()}`, value: Buffer.from(MARK) }] });
-    vault.secretsOf("token").write("token", "typed");
+    vault.secretsOf("token").write("token", Buffer.from("typed"));
     vault.cursorOf("token").write("41");
   });
   return paired;

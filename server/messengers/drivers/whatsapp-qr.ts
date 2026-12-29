@@ -127,6 +127,8 @@ export function createWhatsAppQr({ thread, unopenedMs, speed }: Pick<LinkOptions
           context.state({ is: "pairing" });
           context.pairing({ show: what.show, value: what.value, until: what.until });
         }
+      } else if (what.say === "left") {
+        // Said only to who asked it to leave (signOut).
       } else if (what.is === "open") {
         on = true;
         context.state(now());

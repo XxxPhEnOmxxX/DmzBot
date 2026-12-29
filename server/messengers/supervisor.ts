@@ -131,8 +131,8 @@ export function createSupervisor(deps: SupervisorDeps) {
 
   /** Whether what the service keeps of this server is gone from there, as far as the reason asks. */
   async function signOut(line: Line, reason: "removed" | "disabled"): Promise<boolean> {
-    const channel = line.channel, driver = channel && deps.driverOf(channel.kind);
-    if (!driver?.signOut || !vault.holds(line.id)) return true;
+    const { channel } = line, driver = channel && deps.driverOf(channel.kind);
+    if (!channel || !driver?.signOut || !vault.holds(line.id)) return true;
     if (stopping) return false;
     const leaving = line.leaving = new AbortController(), { signal } = leaving, late = setTimeout(() => leaving.abort(), LEAVE_MS);
     const secrets = vault.secretsOf(line.id), session = vault.sessionOf(line.id), address = vault.addressOf(line.id).read();
