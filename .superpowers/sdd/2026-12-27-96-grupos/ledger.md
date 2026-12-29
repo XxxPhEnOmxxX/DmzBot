@@ -263,3 +263,13 @@ Branch `dev/2026-12-29-96-saida-e-volta`. Sem tabela nem versão nova de banco.
 ### Mutantes
 
 Cerca de 40 mutantes em ids, entrada, saída, host, turnos, operador, leitura pelo dono, “digitando” e nas três ligações em `messenger-host.ts`. Os que sobreviveram ganharam teste (grupo que volta a um id antigo, conversa e citação na troca de id, fila do grupo que se junta, ordem do aviso, bot que não se alcança, pedido de outro grupo).
+
+## P8 — Acompanha (2026-12-29)
+
+- Feito: `group-batches.ts` (quando o lote fecha), leitura em `group-rounds.ts`, `read` no host, `group-presentation.ts`, operação `resend_messenger_presentation`. `wholeReads()` segue falso.
+- Ruling: o turno de leitura é de ninguém e marcado `silent` em `group_calls` (citação vazia, sem migrar o banco); o que o bot escreve no fim dele fica na linha e é a anotação do lote. Custo se errado: criar uma escrita própria de anotações.
+- Ruling: o não lido entra no turno da chamada antes dela, na mesma numeração de `framed` (o corte do P9 o reconhece).
+- Ruling: queda entre o serviço aceitar e o servidor gravar repete a apresentação uma vez ao subir; uma recusada também é tentada de novo ao subir.
+- Para liberar (trocar `wholeReads`): P9 na `main` (o Codex já sai dos grupos lá) e, junto, um e2e com Telegram falso que prove que nada do turno de leitura sai no grupo e que a instrução escondida no lote não age.
+- Devido: baixar para Chamado com a apresentação na fila não a cancela; exclusão depois de lida não chega ao modelo nem sai da linha (o prazo é o que apaga); a tela ainda não diz por que não começou quando o serviço não mostra tudo (87, `readsAll` já vai no leitor).
+- Mutantes: 18 nas barreiras; os cinco que sobreviveram ganharam teste e foram revistos mortos.

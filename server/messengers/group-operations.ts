@@ -27,6 +27,7 @@ const operationSchema = z.discriminatedUnion("op", [
   z.strictObject({ op: z.literal("refuse_messenger_group"), ...seen }),
   z.strictObject({ op: z.literal("take_out_messenger_group"), ...seen }),
   z.strictObject({ op: z.literal("resume_messenger_initiative"), ...seen }),
+  z.strictObject({ op: z.literal("resend_messenger_presentation"), ...seen }),
 ]);
 type GroupOperation = z.infer<typeof operationSchema>;
 const OPERATIONS = operationSchema.options.map((option) => option.shape.op.value);
@@ -38,6 +39,8 @@ export interface MessengerGroupFamilyDeps {
   connectionView(bot: string): Promise<readonly ConnectionView[]>;
   /** Has the bot leave the group; false when the service did not let it. */
   leave(group: string): Promise<boolean>;
+  /** Tells the group that the bot reads it, where it is to; `again`: also when it was told. */
+  present(group: string, again: boolean): void;
   /** On the database of the groups' registry. */
   transaction<T>(work: () => T): T;
   /** The id of who has this key. */
@@ -53,7 +56,7 @@ type Done = Pick<FamilyOutcome, "lines" | "confirm"> & { shown?: string[]; kept:
 /** By bot. */
 type Views = ReadonlyMap<string, readonly ConnectionView[]>;
 
-export function messengerGroupFamily({ groups, connectionView, leave, transaction, personId, names, language, changed }: MessengerGroupFamilyDeps): OperationFamily {
+export function messengerGroupFamily({ groups, connectionView, leave, present, transaction, personId, names, language, changed }: MessengerGroupFamilyDeps): OperationFamily {
   /** What the connections were seen to do when each operation was looked at: the run that follows goes by the same. */
   const looked = new WeakMap<object, Views>();
 
@@ -126,6 +129,9 @@ export function messengerGroupFamily({ groups, connectionView, leave, transactio
       case "refuse_messenger_group":
         groups.refuse(by, asked.group, asked.revision);
         return { lines: [say("server.messengers.group.refused", { group })], confirm: true, kept: [at] };
+      case "resend_messenger_presentation":
+        groups.presentable(by, asked.group, asked.revision);
+        return { lines: [say("server.messengers.group.resent", { group })], confirm: true, kept: [at] };
       case "resume_messenger_initiative": {
         const after = groups.resumeInitiative(by, asked.group, asked.revision);
         return after.revision === asked.revision ? { lines: [], confirm: false, kept: [] } : { lines: [say("server.messengers.group.initiative", { group })], confirm: false, kept: [at] };
@@ -165,6 +171,8 @@ export function messengerGroupFamily({ groups, connectionView, leave, transactio
         const left = await leave(asked.group).catch(() => false);
         if (left && asked.op === "take_out_messenger_group") groups.left(asked.group);
       }
+      const resent = asked.op === "resend_messenger_presentation";
+      if (resent || asked.op === "activate_messenger_group" || asked.op === "change_messenger_group") present(asked.group, resent);
       changed();
     },
   };
