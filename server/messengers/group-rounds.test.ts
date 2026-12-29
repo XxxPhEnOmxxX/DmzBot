@@ -13,7 +13,7 @@ import { createIntake, type Intake } from "./intake.ts";
 
 type Text = Extract<Incoming, { is: "message" }>;
 const GROUP = { id: "g", kind: "group" as const, name: "Site" };
-let dir: string, store: MessengerDb, intake: Intake, got: ReceivedInGroup[], standing: Standing | null, busy: Set<string>, linked: Record<string, string>, failing: number, pending: string[], endless: string[], count: number, unread: boolean;
+let dir: string, store: MessengerDb, intake: Intake, got: ReceivedInGroup[], standing: Standing | null, busy: Set<string>, linked: Record<string, string>, failing: number, pending: string[], endless: string[], count: number, unread: boolean, taken: boolean;
 
 function open() {
   const blocks = createBlocks(store, () => "org/one");
@@ -22,7 +22,7 @@ function open() {
     attends: () => { throw new Error("the way of a direct conversation"); }, brought: () => { throw new Error("no code is read in a group"); }, waitsForYes: () => false, askAgain: () => null, ended: async () => {},
     deliver: async () => { throw new Error("the way of a direct conversation"); }, notice: () => { throw new Error("no notice in a group"); }, log: () => {},
     groups: {
-      standing: () => { if (unread) throw new Error("unread"); return standing; }, nameOf: (bot) => ({ orders: "Orders", stock: "Stock" })[bot] ?? null, uses: (_channel, person) => person !== "no-access", busy: (_group, bot) => busy.has(bot), pollMs: 5,
+      standing: () => { if (unread) throw new Error("unread"); return standing; }, nameOf: (bot) => ({ orders: "Orders", stock: "Stock" })[bot] ?? null, uses: (_channel, person) => person !== "no-access", taken: () => taken, busy: (_group, bot) => busy.has(bot), pollMs: 5,
       async deliver(item) { if (failing > 0) { failing -= 1; throw new Error("not now"); } got.push(item); },
       pending: (group) => { pending.push(group); }, endless: (group) => { endless.push(group); },
     },
@@ -30,7 +30,7 @@ function open() {
 }
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "dmz-rounds-")); store = openMessengers(dir);
-  got = []; standing = { is: "active", mode: "called", bots: ["orders", "stock"], readsSince: 1 }; busy = new Set(); linked = { ana: "ana", bia: "bia", out: "no-access" }; failing = 0; pending = []; endless = []; count = 0; unread = false;
+  got = []; standing = { is: "active", mode: "called", bots: ["orders", "stock"], readsSince: 1 }; busy = new Set(); linked = { ana: "ana", bia: "bia", out: "no-access" }; failing = 0; pending = []; endless = []; count = 0; unread = false; taken = false;
   open();
 });
 afterEach(() => { intake.close(); store.close(); rmSync(dir, { recursive: true, force: true }); });
@@ -177,6 +177,12 @@ describe("what calls a bot in a group", () => {
     expect(got).toHaveLength(11);
     for (let n = 0; n < 12; n++) { await says("ana", `a${n}`); await settled(); }
     expect(got, "a person is never one").toHaveLength(23);
+  });
+
+  it("does not count one after another what a person who took the line over answers", async () => {
+    taken = true;
+    for (let n = 0; n < 12; n++) { await says("eve", `n${n}`); await settled(); }
+    expect([got.length, endless.length]).toEqual([12, 0]);
   });
 
   it("is not what is only to be read later with the rest, which waits as it is", async () => {

@@ -10,12 +10,12 @@ const LIA = personKeyOf("lia"), KEY = "a".repeat(43), LATER = "b".repeat(43);
 const line = (id: string, more: Partial<Message>): Message => ({ id, at: 0, role: "user", kind: "text", text: id, ...more }) as Message;
 const far = (key = KEY, more: Partial<Message> = {}) => line(`m-${key[0]}`, { sendId: messengerSendId(key), ...more });
 const said = (id: string, more: Partial<Message> = {}) => line(id, { relayed: true, operator: "person", sender: { name: "Rui *Reis*", id: "p_rui" }, ...more });
-let path: Message[], out: OutItem[], contact: boolean, left: { is: "going" | "sent" } | { is: "failed"; why: "asked" | "blocked" | "blocked-by-them" } | null;
+let path: Message[], out: OutItem[], contact: boolean, group: string | null, left: { is: "going" | "sent" } | { is: "failed"; why: "asked" | "blocked" | "blocked-by-them" } | null;
 const { wrote, outOf } = createMessengerOperator({
-  store: { activePath: () => path }, conversationOf: (key) => (key === KEY || key === LATER ? "talk" : null), personId: (key) => (key === LIA ? "lia" : null), contact: () => contact,
+  store: { activePath: () => path }, conversationOf: (key) => (key === KEY || key === LATER ? "talk" : null), personId: (key) => (key === LIA ? "lia" : null), contact: () => contact, groupOf: () => group,
   language: () => "en", leftAs: () => left, enqueue: (item) => { out.push(item); return "id"; },
 });
-beforeEach(() => { path = []; out = []; contact = true; left = null; });
+beforeEach(() => { path = []; out = []; contact = true; group = null; left = null; });
 
 describe("what an operator writes in a line they took", () => {
   it("goes where the last message came from, as an answer to it, under their own name", () => {
@@ -46,6 +46,19 @@ describe("what an operator writes in a line they took", () => {
     path = [far(), said("one")];
     wrote("sales", "t", path[1]!);
     expect(out).toEqual([]);
+  });
+});
+
+describe("what an operator writes in a group they took", () => {
+  it("goes to the group, signed, whoever called last, and to nobody in particular", () => {
+    contact = false; group = "site";
+    path = [far("c".repeat(43)), said("one")];
+    wrote("sales", "t", path[1]!);
+    expect(out).toEqual([{ conversation: "site", purpose: "reply", bot: "sales", answering: "c".repeat(43), signed: "Rui Reis", text: "one", from: { thread: "t", message: "one" } }]);
+    path = [said("two")];
+    wrote("sales", "t", path[0]!);
+    expect(out[1]).toMatchObject({ conversation: "site", answering: null });
+    expect(outOf("t", said("three", { sendId: "operator-1234567890123456", at: Date.now() }))).toEqual({ is: "failed", why: "not-sent" });
   });
 });
 

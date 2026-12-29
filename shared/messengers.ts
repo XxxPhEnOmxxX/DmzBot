@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import type { IdleHours } from "./idle-hours.ts";
 import type { Mandate } from "./mandate.ts";
+import type { TriggerKind, TriggerStanding } from "./messenger-triggers.ts";
 
 /** What a link between a bot and a channel may allow, in the order the screen shows. */
 export const MESSENGER_PERMISSIONS = ["reply-direct", "start-user", "write-contact", "groups", "media", "manage-group"] as const;
@@ -48,7 +49,8 @@ export type PersonalPolicy = "allow" | "forbid" | { only: string[] };
 /** "called": it reads what calls it. "follows": it reads everything, and speaks when called. "acts": it also speaks first. */
 export const GROUP_MODES = ["called", "follows", "acts"] as const;
 export type GroupMode = (typeof GROUP_MODES)[number];
-/** "pending": nobody decided on it. "refused": the bot leaves, and says nothing if it is put back. "out": it is not there. */
+/** "pending": nobody decided on it. "refused": the bot leaves, and says nothing if it is put back. "stopped": the bot reads and answers nothing, and is
+ * still there, also when it was to be taken out and the service did not let it leave. "out": it is not there. */
 export type GroupState = "pending" | "active" | "stopped" | "refused" | "out";
 /** What a connection of the bot may do in a group. "act": only act, and nothing it answers is told. "read-act": what it
  * reads may be seen by everyone there. One with no mark is not used. */
@@ -106,6 +108,32 @@ export interface MessengerLinkView {
   idleHours: IdleHours | null;
   /** False once its bot may no longer serve the channel. */
   serves: boolean;
+  /** What wakes the bot there with nobody calling it. */
+  triggers: MessengerTriggerView[];
+}
+/** A trigger of a link, as whoever sees its channel reads it. */
+export interface MessengerTriggerView {
+  id: string;
+  kind: TriggerKind;
+  name: string;
+  /** How many it takes in ten minutes; null for a channel that falls. */
+  perPerson: number | null;
+  perGroup: number | null;
+  /** No name for who does not manage the channel, nor for a group whose name is not known. */
+  groups: { id: string; name: string | null }[];
+  /** Only for who manages the channel. */
+  words?: string[];
+  instructions?: string;
+  state: TriggerStanding["is"];
+  why?: string;
+  /** What who answers for it is called; null once they are gone. */
+  responsible: string | null;
+  /** How many it took in the last day, and how many came past its brake since its last work. */
+  day: number;
+  dropped: number;
+  revision: number;
+  /** `change`: also turning it on and answering for it. `stop`: turning it off and removing it. */
+  can: { change: boolean; stop: boolean };
 }
 /** What a bot started, as `GET /api/messengers/<id>/starts` answers it to who manages the channel: never whom it was to. */
 export interface MessengerStartView {
