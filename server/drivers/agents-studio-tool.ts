@@ -25,7 +25,7 @@ export async function callStudio(args: Json, { botId, threadId, client, callId }
   const operations = Array.isArray(args.operations) ? args.operations : [], look = typeof args.look === "string" ? args.look.trim() : "";
   const { ok, body } = operations.length
     ? await client.apiResponse("/api/internal/studio", { method: "POST", body: JSON.stringify({ fromBotId: botId, fromThreadId: threadId, reason: args.reason, operations, ...(callId ? { callId } : {}) }) })
-    : await client.apiResponse(`/api/internal/studio${look ? `?look=${encodeURIComponent(look)}` : ""}`);
+    : await client.apiResponse("/api/internal/studio" + (look ? `?look=${encodeURIComponent(look)}` : ""));
   if (!ok) return { text: `${String(body.error)}${body.candidates ? `\n\nIt may be: ${JSON.stringify(body.candidates)}` : ""}`, isError: true };
   if (!operations.length) return { text: JSON.stringify(look ? body : { how: HOW, operations: STUDIO_OPERATIONS_SCHEMA, ...body }) };
   if (body.already) return { text: `It was already so; nothing changed. ${String(body.detail)}` };
