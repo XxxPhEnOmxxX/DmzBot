@@ -27,8 +27,9 @@ it("tells only who asked, by an id with no name, and only of what a bot did", as
   await ok(owner, "POST", "/api/studio/apply", { operations: [pause(false)] });
   expect((await turn.change(pause(true))).status).toBe(201);
   const frame = await mine.waitFor(({ event }) => event === "studio-mark");
-  // The other's stream has heard of the structure by now, so it would have heard of the mark.
-  await theirs.waitFor(({ event }) => event === "studio");
+  // A later frame has reached the other's stream, so the mark would have reached it before.
+  await ok(owner, "POST", "/api/studio/apply", { operations: [pause(false)] });
+  await theirs.waitFor(({ event, data }) => event === "studio" && Number(data.seq) > Number(frame.data.seq));
   expect([marked(mine).length, marked(theirs).length]).toEqual([1, 0]);
   expect(Object.keys(frame.data).sort()).toEqual(["id", "kind", "seq"]);
 
