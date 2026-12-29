@@ -2,7 +2,7 @@
 // and nothing else puts an id in `connections`. Security invariant: connecting never goes past what who manages the bot
 // closed, and what cannot be told is a no.
 import { botOwner } from "../../shared/bot-owner.ts";
-import type { ConnectionId } from "../../shared/connections.ts";
+import { CONNECTION_IDS, type ConnectionId } from "../../shared/connections.ts";
 import type { Permission } from "../../shared/identity/permissions.ts";
 import type { ProfileOff } from "../never-wider.ts";
 import type { BotRecord } from "../store.ts";
@@ -52,4 +52,12 @@ export function mayConnect(who: Connecting, bot: BotRecord, item: ConnectionId, 
     return { ok: false, because: kind === "capability" ? "edits" : kind, who: also === "bots.trust" ? "bots.trust" : "manages-bot" };
   }
   return !setsItsFloor(who, bot) && closedByManager(bot, item, profileOff).length ? { ok: false, because: "manager-limit", who: "manages-bot" } : { ok: true };
+}
+
+/** What is missing of a list, and whom to ask for it. */
+export type MissingConnection = { item: ConnectionId } & Omit<Extract<MayConnect, { ok: false }>, "ok">;
+/** Security: the one rule for a whole list, whoever brings it: a new bot's, a backup's, a model's. */
+export function connectAllowed(who: Connecting, bot: BotRecord, wanted: readonly ConnectionId[], profileOff: ProfileOff): { connected: ConnectionId[]; missing: MissingConnection[] } {
+  const missing = wanted.flatMap((item): MissingConnection[] => { const answer = mayConnect(who, bot, item, profileOff); return answer.ok ? [] : [{ item, because: answer.because, who: answer.who }]; });
+  return { connected: CONNECTION_IDS.filter((id) => wanted.includes(id) && !missing.some(({ item }) => item === id)), missing };
 }

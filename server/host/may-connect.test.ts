@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { CONNECTION_IDS, type ConnectionId } from "../../shared/connections.ts";
 import type { BotRecord } from "../store.ts";
-import { mayConnect, type Connecting } from "./may-connect.ts";
+import { connectAllowed, mayConnect, type Connecting } from "./may-connect.ts";
 
 const bot = (over: Partial<BotRecord> = {}) => ({ id: "till", name: "Till", createdBy: "person:owner", ...over }) as BotRecord;
 const who = (over: Partial<Connecting> & { permissions?: string[] } = {}): Connecting => {
@@ -66,5 +66,14 @@ describe("what who manages the bot closed", () => {
 
   it("holds an owner who answers for the bot's group too: being the owner comes first", () => {
     expect(mayConnect(who({ ...owner, responds: true }), closed, "images", none)).toEqual(byManager);
+  });
+});
+
+describe("a whole list at once", () => {
+  it("connects what they may, in one order, and says why not the rest", () => {
+    const closed = bot({ managerLimits: { toolsOff: ["pages"] } });
+    expect(connectAllowed(owner, closed, ["computer", "browser", "pages", "images"], none)).toEqual({
+      connected: ["images", "browser"], missing: [{ item: "computer", because: "computer", who: "bots.trust" }, { item: "pages", because: "manager-limit", who: "manages-bot" }],
+    });
   });
 });
