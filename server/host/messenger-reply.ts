@@ -50,6 +50,11 @@ const KINDS = { image: "image", file: "document", audio: "audio" } as const;
 export const undoneAmong = (work: readonly Pick<HandoffView, "botId" | "status" | "reply">[]): boolean => work.some(({ botId, status, reply }, at) =>
   reply !== "none" && (status === "failed" || status === "cancelled") && !work.slice(at + 1).some((later) => later.botId === botId && later.status === "completed"));
 
+export const outFiles = (lines: readonly Message[], open: MessengerReplyDeps["file"]): OutFile[] => lines.flatMap((line) => line.attachments ?? []).flatMap((file) => {
+  const found = open(file.path);
+  return found ? [{ ...found, kind: KINDS[file.kind], name: ("name" in file ? file.name : undefined) ?? basename(file.path), mime: file.mime }] : [];
+});
+
 export function createMessengerReply(deps: MessengerReplyDeps) {
   /** Security invariant: a line only names the conversation it came by. Whether that one is still the person's, and the
    * bot's to answer, the way out checks as the answer leaves (messengers/gate.ts). */
@@ -62,10 +67,7 @@ export function createMessengerReply(deps: MessengerReplyDeps) {
     return person !== null ? { ...to, person } : deps.contact(threadId) && !line?.sender ? to : null;
   }
 
-  const filesOf = (lines: readonly Message[]): OutFile[] => lines.flatMap((line) => line.attachments ?? []).flatMap((file) => {
-    const found = deps.file(file.path);
-    return found ? [{ ...found, kind: KINDS[file.kind], name: ("name" in file ? file.name : undefined) ?? basename(file.path), mime: file.mime }] : [];
-  });
+  const filesOf = (lines: readonly Message[]): OutFile[] => outFiles(lines, deps.file);
 
   // Whose work ended with nothing done, told once: a turn cut short and the request it belonged to both end.
   const lost = new Set<string>();
@@ -126,6 +128,11 @@ export function createMessengerReply(deps: MessengerReplyDeps) {
     answered(threadId: string): { conversation: string; person?: string; answering: string } | null {
       const { key: _key, answering = null, ...where } = asked(threadId, deps.store.activePath(threadId)) ?? { key: "", conversation: "" };
       return answering === null ? null : { ...where, answering };
+    },
+    /** What a turn said last, when what it read came by no messenger and it ended well: nothing above takes it anywhere. */
+    unasked(threadId: string, turnId: string): Message | null {
+      const path = deps.store.activePath(threadId), final = path.findLastIndex((line) => line.role === "bot" && line.kind === "text" && line.turnId === turnId);
+      return final < 0 || asked(threadId, path.slice(0, final)) ? null : path[final]!;
     },
     /** Work this conversation had handed on is over, with no turn there to read what came of it. */
     workLost(bot: { id: string }, threadId: string): void {

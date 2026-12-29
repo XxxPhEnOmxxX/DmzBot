@@ -288,6 +288,16 @@ export function createOutbox(deps: OutboxDeps) {
       return id;
     },
 
+    /** Puts more words in a message that waits and none of which began to leave. False when it is not one. */
+    join(id: string, text: string): boolean {
+      const row = db.prepare("SELECT bot, sealed FROM outbox WHERE id = ? AND state = 'waiting' AND attempts = 0").get(id), opened = row?.sealed ? store.open("outgoing", id, row.sealed as Uint8Array) : null;
+      if (!row || opened === null) return false;
+      const held = JSON.parse(opened.toString()) as Held;
+      if (held.text === undefined || held.pieces || held.files?.length) return false;
+      db.prepare("UPDATE outbox SET sealed = ? WHERE id = ?").run(sealed(id, { ...held, text: `${held.text}\n\n${redactSecretsInText(text.trim(), row.bot === null ? undefined : String(row.bot))}` }), id);
+      return true;
+    },
+
     onOutcome(listener: (outcome: Outcome) => void): () => void {
       listeners.add(listener);
       return () => { listeners.delete(listener); };

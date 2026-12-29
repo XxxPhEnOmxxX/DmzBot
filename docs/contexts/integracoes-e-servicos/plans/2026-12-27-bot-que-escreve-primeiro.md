@@ -65,6 +65,7 @@ Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `t
 | P4 | Regra de início e origem do turno | P1; 84 P8 | B |
 | P5 | Registro, auditoria e limites | P3, P4 | B |
 | P6 | Aviso a usuário, por pessoa e por automação | P5; 81 P4 (na `main`) | C |
+| P6b | Lista de inícios por canal: rota e contrato, sem tela | P5 | C |
 | P7 | Ordem a contato: destino, sim e envio | P2, P5; 84 P11 | D |
 | P8 | Assunto, resposta e retorno | P7; **U1** no conteúdo e na leitura do dono | D |
 | P9 | O próprio bot | P6, P8; 81 P8 | D |
@@ -170,6 +171,38 @@ Usa a tabela `blocks`, que já existe, com a marca posta direto no banco: não e
 - **Consome:** `quietUntil` e o canal preferido de `server/person-preferences.ts`; `start`.
 - **Teste vermelho:** aviso entra na conversa principal e sai também pelo canal preferido; sem vínculo, sem permissão, sem alcance ou com “parar”, fica na web com o motivo e não tenta outro canal; no silêncio espera, e sai no fim, juntos, um por conversa; vinculado por um bot do Telegram e nunca visto pelo outro: não sai; pessoa desativada ou que perdeu o acesso: não sai; automação avisa só a pessoa que nomeia; colega que não usa o bot é contato, não usuário; o dono do aviso não aparece a mais ninguém.
 - **Commit:** `feat(integracoes-e-servicos): bot avisa a pessoa pelo canal que ela prefere (2026-12-27-97)`.
+
+### P6b — Lista de inícios por canal (rota e contrato)
+
+Decidido pelo Chefe em 2026-12-28: a tela vai com a de canais (T21 da 87). Aqui ficam a rota e o contrato dela, e o das duas liberações.
+
+- **Arquivos:** novo `server/messengers/start-list.ts` e teste; `server/routes/messengers.ts` e teste, `server/identity/route-permissions.ts`, `shared/messengers.ts`.
+- **Rota:** `GET /api/messengers/<id>/starts?after=<next>`, só com sessão de pessoa, nunca com token de script nem de turno. Cinquenta por página, do mais novo ao mais antigo.
+- **Quem lê:** só quem gere o canal (`mayManage`). Quem só o vê recebe 403; quem não o vê, o mesmo 404 de um canal que não existe.
+
+| Campo | O que é |
+| --- | --- |
+| `starts[].id`, `at` | o início, com o mesmo id da Auditoria, e quando foi pedido |
+| `starts[].bot` | `{ id, name }`; `name` nulo se quem lê não vê o bot |
+| `starts[].way` | `order`, `automation` ou `own` |
+| `starts[].by` | nome de quem deu a ordem; nulo nos outros caminhos |
+| `starts[].to` | `user` ou `contact`; nunca nome, telefone nem conversa |
+| `starts[].fresh` | a pessoa nunca tinha escrito |
+| `starts[].state` | `waiting`, `sent` ou `failed` |
+| `starts[].until`, `why` | até quando espera; por que não saiu, nos códigos de `Undelivered` |
+| `next` | o cursor da página seguinte, ou nulo |
+
+O texto não aparece em nenhum campo. A linha de um envio terminado há mais de 30 dias perde o resultado, porque a fila o apaga: vem com `state: null`.
+
+**Liberações, já na API desde o P5.** As duas são operações do Studio, com ensaio e confirmação, pela tela apenas:
+
+| Operação | Quem pode | O que solta | Onde se vê que está parado |
+| --- | --- | --- | --- |
+| `resume_link_starts { channel, revision, link }` | quem gere o canal | uma ligação parada por texto igual | `links[].startsHeld` em `GET /api/messengers` |
+| `release_starts` | administrador | o que bots e automações iniciam, depois de um backup | `startsHeld` na raiz da mesma resposta |
+
+- **Teste vermelho:** cada leitor da tabela; página e cursor com dois no mesmo instante; os três estados; envio apagado da fila; contato apagado; nenhum nome, telefone, texto ou id de conversa na resposta, lida em bruto.
+- **Commit:** `feat(integracoes-e-servicos): quem gere o canal lê o que os bots iniciaram (2026-12-27-97)`.
 
 ### P7 — Ordem a contato (E3, E4, E5, E9)
 

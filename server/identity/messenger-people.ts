@@ -198,6 +198,10 @@ export function createMessengerPeople(context: IdentityContext, deps: MessengerP
   return {
     personOf,
 
+    /** What the person is known by, wherever they were linked. */
+    refsOf: (personId: string): { space: string; ref: string }[] =>
+      db.prepare("SELECT space, ref FROM messenger_people WHERE person_id = ? ORDER BY created_at, rowid").all(personId).map(({ space, ref }) => ({ space: String(space), ref: String(ref) })),
+
     /** Who it speaks for on the channel. Read at every message: a disabled person is nobody at once. */
     speaks: (channelId: string, space: string, ref: string): string | null => (waitsAgain(channelId, space, ref) === null ? personOf(space, ref) : null),
 

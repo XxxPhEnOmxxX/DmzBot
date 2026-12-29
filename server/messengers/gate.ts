@@ -40,6 +40,8 @@ export interface GateDeps {
   startWaits: StartLimits["waits"];
   /** Which bots are let into a group now. Without it none is. */
   groups?: { standing(conversation: string): Standing | null };
+  /** Whether this person may use the bot now. */
+  uses(person: string, bot: string): boolean;
 }
 
 const PERMISSION: Record<Exclude<Purpose, "to-group">, MessengerPermission> = {
@@ -51,7 +53,7 @@ const PERMISSION: Record<Exclude<Purpose, "to-group">, MessengerPermission> = {
 const answersAfter = (stopped: number, { purpose, bot, answering }: Leaving): boolean =>
   answers(purpose) && typeof answering === "number" && (answering > stopped || (answering === stopped && bot === undefined));
 
-export function createGate({ store: { db }, blocks, messengers, service, personOf, accountBefore, startWaits, groups }: GateDeps) {
+export function createGate({ store: { db }, blocks, messengers, service, personOf, accountBefore, startWaits, groups, uses }: GateDeps) {
   const no = (why: Kept): Leave => ({ ok: false, why });
   const placeOf = (conversation: string) => db.prepare("SELECT v.channel, v.kind, v.owner, v.contact, k.ref FROM conversations v LEFT JOIN contacts k ON k.id = v.contact WHERE v.id = ?").get(conversation);
 
@@ -101,6 +103,8 @@ export function createGate({ store: { db }, blocks, messengers, service, personO
         if (!link.permissions.includes(permission) || permissionGaps(can)[permission]) return no("no-permission");
         // What started with nobody knows whom behind does not leave.
         if (direct && !answers(purpose) && !(leaving.way && ruleOf(link).ways.includes(leaving.way))) return no("no-permission");
+        // It may have waited a night.
+        if (purpose === "notify-user" && person !== undefined && !uses(person, bot)) return no("no-permission");
         if (direct && answers(purpose) && person === undefined && !link.strangers) return no("no-permission");
       } else if (purpose !== "notice") return no("no-link");
       // The phone may have changed hands since this was written.
