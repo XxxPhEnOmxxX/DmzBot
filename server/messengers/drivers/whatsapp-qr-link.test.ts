@@ -141,17 +141,39 @@ describe("the thread of the WhatsApp connection", () => {
     expect(await one.link.ended).toBe("closed");
   }, 60_000);
 
+  /** Whether the bytes of a secret are anywhere in what was said, as bytes or written as text, however deep. */
+  function carries(value: unknown, secret: Buffer): boolean {
+    if (value instanceof Uint8Array) return Buffer.from(value).includes(secret);
+    if (typeof value === "string") return ["base64", "hex", "latin1"].some((form) => value.includes(secret.toString(form as BufferEncoding)));
+    if (Array.isArray(value) && value.every((one) => typeof one === "number")) return Buffer.from(value).includes(secret);
+    return typeof value === "object" && value !== null && Object.values(value).some((one) => carries(one, secret));
+  }
+
+  it("would see a key however it travelled", () => {
+    const secret = Buffer.from("0123456789abcdef0123456789abcdef");
+    const forms = [secret, new Uint8Array(secret), secret.toJSON(), secret.toString("base64"), secret.toString("hex"), `a ${secret.toString("latin1")} b`, Buffer.concat([Buffer.from([1]), secret])];
+    for (const form of forms) expect(carries([{ say: "x", value: { deep: [form] } }], secret)).toBe(true);
+    expect(carries([{ say: "x", value: Buffer.from("other"), at: 1 }], secret)).toBe(false);
+  });
+
   it("lets no key out", async () => {
     const { fake, open, said, ana, creds } = await fixture(), one = open("c1");
     await vi.waitFor(() => { expect(fake.connected()).toBe(true); }, WAIT);
     // One it cannot open makes the library write about it, with what it holds.
     fake.send({ tag: "message", attrs: { id: "BROKEN", from: ana.lid, type: "text", t: "1800000000" }, content: [{ tag: "enc", attrs: { v: "2", type: "msg" }, content: Buffer.alloc(80, 0x33) }] });
     await vi.waitFor(() => { expect(said.some((what) => what.say === "log" && what.level === "error")).toBe(true); }, WAIT);
+    // Said as not opened in its own time, which under load is before the close and otherwise may not be.
+    await vi.waitFor(() => { expect(said.some((what) => what.say === "unopened")).toBe(true); }, WAIT);
     await one.link.close();
     expect(one.received).toEqual([]);
     const out = JSON.stringify(said);
-    for (const secret of [creds.noiseKey, creds.signedIdentityKey, creds.signedPreKey.keyPair]) for (const form of ["base64", "hex"] as const) expect(out).not.toContain(Buffer.from(secret.private).toString(form));
-    for (const what of said) expect(Object.keys(what).toSorted(), out).toEqual(what.say === "log" ? ["code", "level", "say"] : what.say === "account" ? ["lid", "phone", "say"] : expect.arrayContaining(["is", "say"]));
+    for (const secret of [creds.noiseKey, creds.signedIdentityKey, creds.signedPreKey.keyPair]) expect(carries(said, Buffer.from(secret.private)), out).toBe(false);
+    for (const what of said) {
+      expect(Object.keys(what).toSorted(), out).toEqual(what.say === "log" ? ["code", "level", "say"] : what.say === "account" ? ["lid", "phone", "say"] : what.say === "unopened" ? ["conversation", "say", "value"] : expect.arrayContaining(["is", "say"]));
+      if (what.say !== "unopened") continue;
+      expect(["at", "key", "name"]).toEqual(expect.arrayContaining(Object.keys(what.value)));
+      expect(["fromMe", "id", "remoteJid", "remoteJidAlt"]).toEqual(expect.arrayContaining(Object.keys(what.value.key)));
+    }
   }, 60_000);
 });
 
