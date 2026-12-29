@@ -1,0 +1,111 @@
+// The links between agents as operations of the Studio, on the real server in server mode (2026-12-27-88): previewed,
+// applied with a yes, undone, and kept in the history also when a route or a conversation made them.
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { studioViewSchema, type StudioView } from "../../shared/studio.ts";
+import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+
+let server: IdentityServer;
+let owner: string, rui: string, lia: string, gil: string, pay: string, tax: string, till: string, desk: string;
+
+const call = async (cookie: string, method: string, path: string, body?: unknown) => {
+  const { status, body: answer } = await server.answer(method, path, cookie, {}, body);
+  return { status, body: answer as any };
+};
+const ok = async (cookie: string, method: string, path: string, body?: unknown) => {
+  const answer = await call(cookie, method, path, body);
+  expect(answer.status, `${method} ${path}: ${JSON.stringify(answer.body).slice(0, 400)}`).toBeLessThan(300);
+  return answer.body;
+};
+const preview = (cookie: string, operation: object) => call(cookie, "POST", "/api/studio/preview", { operations: [operation] });
+const apply = async (cookie: string, operation: object) => {
+  const seen = await ok(cookie, "POST", "/api/studio/preview", { operations: [operation] });
+  return ok(cookie, "POST", "/api/studio/apply", { operations: [operation], mark: seen.mark });
+};
+const studio = async (cookie: string): Promise<StudioView> => studioViewSchema.parse(await ok(cookie, "GET", "/api/studio"));
+const lines = async (cookie: string) => (await studio(cookie)).links;
+const between = () => ({ op: "create_link", from: { kind: "group", id: pay }, to: { kind: "group", id: tax } });
+const listed = async (cookie: string) => (await ok(cookie, "GET", "/api/agent-links")).links as any[];
+const history = () => server.database((db) => db.prepare("SELECT via, operations FROM org_changes ORDER BY at, rowid").all()
+  .map((row) => ({ via: String(row.via), ops: JSON.parse(String(row.operations)) as { op: string }[] })).filter((one) => one.ops[0]!.op.endsWith("_link")));
+const texts = (seen: any) => [...seen.lines, ...[...seen.gains, ...seen.losses].map((one: { text: string }) => one.text)].join("\n");
+
+beforeAll(async () => {
+  server = await startIdentityServer();
+  owner = server.ownerCookie();
+  [rui, lia, gil] = [server.cookieFor([]), server.cookieFor([]), server.cookieFor([])];
+  const unit = async (name: string) => (await ok(owner, "POST", "/api/org/units", { name })).unit.id as string;
+  [pay, tax] = [await unit("Contas"), await unit("Fiscal")];
+  const id = async (cookie: string) => (await ok(cookie, "GET", "/api/identity/me")).person.id as string;
+  await ok(owner, "PUT", `/api/org/units/${pay}/people/${await id(rui)}`, { role: "responsible" });
+  await ok(owner, "PUT", `/api/org/units/${tax}/people/${await id(lia)}`, { role: "responsible" });
+  [till, desk] = [(await ok(owner, "POST", "/api/bots", { name: "Caixa" })).bot.id, (await ok(owner, "POST", "/api/bots", { name: "Balcão" })).bot.id];
+  for (const [group, bot] of [[pay, till], [tax, desk]]) {
+    await ok(owner, "PUT", `/api/bots/${bot}/unit`, { unitId: group });
+    await ok(owner, "PUT", `/api/org/units/${group}/coordinator`, { botId: bot });
+  }
+}, 120_000);
+afterAll(async () => { await server?.stop(); });
+
+describe("a link asked for on the map", () => {
+  it("between two groups waits for the other side when only who asks asks, and is refused to who is neither", async () => {
+    expect(await preview(gil, between())).toMatchObject({ status: 403 });
+    const seen = (await preview(rui, between())).body;
+    expect(seen).toMatchObject({ confirm: true, undoable: true, gains: [{ family: "link", meaning: "routed" }] });
+    expect(texts(seen)).toMatch(/Fiscal/);
+    expect(await listed(rui), "a preview writes nothing").toEqual([]);
+    expect(await call(rui, "POST", "/api/studio/apply", { operations: [between()] })).toMatchObject({ status: 409, body: { code: "confirm" } });
+    const done = await ok(rui, "POST", "/api/studio/apply", { operations: [between()], mark: seen.mark });
+    expect(done).toEqual({ change: expect.any(String), undoable: true });
+    expect((await listed(lia))[0]).toMatchObject({ standing: { status: "pending" } });
+    expect(await preview(rui, between())).toMatchObject({ status: 409, body: { code: "exists" } });
+    await ok(rui, "POST", `/api/studio/changes/${done.change}/undo`);
+    expect(await listed(rui)).toEqual([]);
+    expect(history().map(({ via, ops }) => [via, ops[0]!.op])).toEqual([["screen", "create_link"]]);
+  }, 60_000);
+
+  it("holds at once from who answers, narrows without a yes, widens and resumes with one, and is undone with nothing released", async () => {
+    const made = await apply(lia, between());
+    expect(made.undoable).toBe(true);
+    const [line] = await lines(lia);
+    expect(line).toMatchObject({ state: "active", from: `unit:${pay}`, to: `unit:${tax}` });
+    expect(line!.can.map(({ op }) => op).sort()).toEqual(["change_link", "end_link", "pause_link"]);
+    const link = line!.id.slice("link:".length);
+    expect((await preview(gil, { op: "end_link", link })).status, "a link one does not see answers as one that is not there").toBe(404);
+    expect((await preview(owner, { op: "end_link", link: "nope" })).status).toBe(404);
+    expect((await preview(lia, { op: "change_link", link, released: { sources: ["gmail"] } })).status).toBe(400);
+    expect((await preview(lia, { ...between(), released: {} })).status).toBe(400);
+
+    const widen = (await preview(lia, { op: "change_link", link, can: ["ask", "work"] })).body;
+    expect(widen).toMatchObject({ confirm: true });
+    expect((await preview(lia, { op: "change_link", link, can: ["ask"], rounds: 3 })).body).toMatchObject({ confirm: false });
+    await ok(owner, "PUT", "/api/agent-links/settings", { policy: "admin" });
+    expect(await call(lia, "POST", "/api/studio/apply", { operations: [{ op: "change_link", link, can: ["ask", "work"] }], mark: widen.mark })).toMatchObject({ status: 409, body: { code: "changed" } });
+    await ok(owner, "PUT", "/api/agent-links/settings", { policy: "owners" });
+
+    await ok(lia, "POST", "/api/studio/apply", { operations: [{ op: "pause_link", link }] });
+    expect((await lines(lia))[0]!.state).toBe("paused");
+    expect(await call(lia, "POST", "/api/studio/apply", { operations: [{ op: "resume_link", link }] })).toMatchObject({ status: 409, body: { code: "confirm" } });
+    await apply(lia, { op: "resume_link", link });
+    const ended = await ok(lia, "POST", "/api/studio/apply", { operations: [{ op: "end_link", link }] });
+    expect(await listed(lia)).toEqual([]);
+    const undo = await ok(lia, "POST", `/api/studio/changes/${ended.change}/preview`);
+    await ok(lia, "POST", `/api/studio/changes/${ended.change}/undo`, { mark: undo.mark });
+    expect(await listed(lia)).toMatchObject([{ can: ["ask"], reads: [] }]);
+    expect(history().slice(-1)[0]!.ops[0]!.op).toBe("end_link");
+    await ok(lia, "POST", "/api/studio/apply", { operations: [{ op: "end_link", link: (await lines(lia))[0]!.id.slice(5) }] });
+  }, 90_000);
+
+  it("to a shared bot is for who manages it, and what a route does is kept in the history too", async () => {
+    const asks = { op: "create_link", from: { kind: "bot", id: till }, to: { kind: "bot", id: desk } };
+    expect((await preview(rui, asks)).status).toBe(403);
+    await apply(lia, asks);
+    expect((await lines(lia))[0]).toMatchObject({ state: "active", from: `bot:${till}`, to: `bot:${desk}` });
+    const before = history().length;
+    const id = (await listed(lia))[0]!.id;
+    await ok(lia, "POST", `/api/agent-links/${id}/pause`);
+    await ok(lia, "POST", `/api/agent-links/${id}/end`);
+    await ok(lia, "POST", "/api/agent-links", { toBot: desk, from: { kind: "bot", id: till } });
+    expect(history().slice(before).map(({ via, ops }) => [via, ops[0]!.op])).toEqual([["screen", "pause_link"], ["screen", "end_link"], ["screen", "create_link"]]);
+  }, 60_000);
+});
