@@ -94,6 +94,20 @@ describe("a skill on all of the person's bots", () => {
     expect(shared(chief.id)).toEqual([]);
   });
 
+  it("asks whether the person is active once in a reading of many bots, and again in the next", () => {
+    const chief = bot("Chief"), writer = bot("Writer");
+    learn(chief.id, "stock-count");
+    putFrom(chief.id, "stock-count");
+    const active = vi.fn(() => true);
+    ops.wireAllBotsSkills({ active, bot: (id) => bots.find((one) => one.id === id), bots: () => bots });
+    const reading = {};
+    for (const one of [chief, writer]) expect(skills.listSkills(one.id, { names: reading }).map(({ name }) => name)).toEqual(["stock-count"]);
+    expect(active).toHaveBeenCalledTimes(1);
+    // Switched off between two readings: nothing is answered from the last one.
+    active.mockReturnValue(false);
+    expect(skills.listSkills(bot("Later").id, { names: {} })).toEqual([]);
+  });
+
   it("keeps each bot's switch its own, through an update too", () => {
     const chief = bot("Chief"), writer = bot("Writer");
     learn(chief.id, "weekly-report");
