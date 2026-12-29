@@ -23,7 +23,7 @@ function fixture() {
   let journal = open();
   return {
     box, kept, given, stuck, journal: () => journal, again: () => { journal = open(); },
-    keep(conversation: string, text: string, hand = true) { const { write, kept: go } = journal.entry({ conversation, value: Buffer.from(text) }); session.commit({ write: [write] }); if (hand) go(); return write; },
+    keep(conversation: string, text: string, hand = true) { const { write, kept: go } = journal.entry({ conversation, value: Buffer.from(text) }); session.commit({ write: [write!] }); if (hand) go(); return write!; },
     rest: () => new Promise((done) => { setTimeout(done, 5); }),
   };
 }
@@ -115,7 +115,7 @@ describe("the journal of the WhatsApp connection", () => {
     let refuse!: (error: Error) => void;
     const kept = new Map<string, Buffer>(), session = { read: () => new Map(), names: () => [], commit: ({ remove = [] }: { remove?: readonly string[] }) => { for (const name of remove) kept.delete(name); } };
     const journal = createJournal({ session, stuck: () => {}, deliver: () => new Promise((_done, fail) => { refuse = fail; }) }), { write, kept: go } = journal.entry({ conversation: "ana", value: Buffer.from("1") });
-    kept.set(write.name, write.value);
+    kept.set(write!.name, write!.value);
     go();
     await new Promise((done) => { setTimeout(done, 5); });
     const closing = journal.close(), from = Date.now();
