@@ -361,6 +361,7 @@ describe("who edits the bot and does not manage connections", () => {
     await press(boxes(tools)[0]);
     expect(sent()).toEqual([{ connectorTools: { gmail: { tools: "*" }, slack: { tools: ["SLACK_LIST_CHANNELS"] } } }]);
     await draw();
+    expect(button("Undo", modal)).toBeUndefined();
     expect(boxes(modal.querySelector("[data-tools-kept]")!).map(({ checked, disabled }) => [checked, disabled])).toEqual([[true, true]]);
     expect(button("All tools", modal)).toBeUndefined();
     expect(calls.some(({ path }) => path === "/api/connectors/tools")).toBe(false);
@@ -389,19 +390,23 @@ describe("who edits the bot and does not manage connections", () => {
     expect(calls.some(({ path }) => path === "/api/connectors/tools")).toBe(false);
   });
 
-  it("does not open another person's bot for being somebody's", async () => {
-    fixture.mine = true;
-    fixture.bot = { ...fixture.bot, composio: false };
-    await draw();
-    expect(button("Allow this bot to use connected apps")).toBeUndefined();
+  it("opens neither another bot of theirs nor the DmzBot of somebody else", async () => {
+    for (const [mine, more] of [[true, {}], [false, { defaultBot: { person: "p_ana" } }]] as const) {
+      fixture.mine = mine;
+      fixture.bot = { ...fixture.bot, composio: false, defaultBot: undefined, ...more };
+      await draw();
+      expect(button("Allow this bot to use connected apps")).toBeUndefined();
+    }
   });
 });
 
 it("gives who only sees the bot nothing to press, whatever else they manage", async () => {
   fixture.bot = { ...fixture.bot, yourAccess: "view", mcpServers: ["estoque"] };
+  email = { state: "connected" };
   await draw();
   expect(button("Allow this bot to use connected apps")).toBeUndefined();
   expect(host.querySelector("[data-tools-apps]")!.textContent).toContain("You don't manage this bot");
+  expect(toggle("app/email")).toBeNull();
   expect([button("Use all"), button("Slack", row("app/slack"))]).toEqual([undefined, undefined]);
 });
 

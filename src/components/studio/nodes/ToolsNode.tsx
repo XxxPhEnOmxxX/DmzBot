@@ -76,7 +76,7 @@ function Tools({ bot: node, view, hold, stale, reload, own: bot }: NodeBody & { 
   /** An app that is on and gives nothing until somebody picks its accounts asks for them right here. */
   const accountsOf = (item: StudioItem): ReactNode => {
     const app = item.family === "app" && !isOut(item) && connectedAppsEnabled ? appOf(item.name) : null;
-    if (!app || !edits || !appNeedsAccounts(bot, app)) return null;
+    if (!app || !appNeedsAccounts(bot, app)) return null;
     const ids = picked?.slug === app.slug ? picked.ids : [], at = `accounts:${app.slug}`;
     return <div className="mt-2 flex flex-col items-start gap-2">
       <AccountChoice app={app.label} accounts={app.company ?? []} value={ids} onChange={(next) => setPicked({ slug: app.slug, ids: next })} />
