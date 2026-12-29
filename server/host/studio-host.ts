@@ -20,6 +20,7 @@ import { createStudioOperations, StudioRefusal } from "../studio/apply.ts";
 import type { BotRecord } from "../store.ts";
 import { heldToFloor } from "./bot-floor.ts";
 import type { ChannelsDeps } from "../studio/channels.ts";
+import type { PersonChannelsDeps } from "../studio/person-channels.ts";
 import { choiceFamily, skillStamp } from "../studio/choice-operations.ts";
 import { skillKind } from "../studio/items.ts";
 import { arrangeFamily } from "../studio/arrange-operations.ts";
@@ -59,7 +60,8 @@ export interface StudioHostDeps extends Pick<StudioDeps, "company" | "holds">, P
   channels: Pick<EventChannelHost, "channels" | "views">;
   automations: Pick<AutomationsDeps, "routines" | "webhooks" | "appTriggers">;
   /** The channels people talk to bots through. Absent: the reading has none, and their operations do not exist. */
-  messengers?: Pick<MessengerFamilyDeps, "messengers" | "held" | "disconnect" | "starting"> & Pick<ChannelsDeps, "stateOf" | "gaps" | "ownerOf">;
+  messengers?: Pick<MessengerFamilyDeps, "messengers" | "held" | "disconnect" | "starting"> & Pick<ChannelsDeps, "stateOf" | "gaps" | "ownerOf">
+    & Pick<PersonChannelsDeps, "accounts">;
   /** The pauses as their own route makes them. */
   pauses: Pick<BotHoldRouteDeps, "holds" | "groups" | "stop" | "audit">;
   /** A row of the admin activity log. */
@@ -93,6 +95,7 @@ export function createStudioHost({ store, identity, visible, resources, computer
       hasBot: (id) => Boolean(store.bot(id)),
     }),
     ...(messengers ? { channels: () => ({ ...messengers, personId }) } : {}),
+    personChannels: () => (messengers ? { messengers: messengers.messengers, accounts: messengers.accounts, everyone: identity.people.everyone } : null),
     links: async (auth) => ({ links: (await links.views(auth))?.links ?? [], ends: links.ends, personalOwner: links.personalOwner }),
   };
   const { host, bots, language, changed, placed, hasContext, forBots } = org.studio;

@@ -118,8 +118,8 @@ export const namesIn = (view: StudioView): { id: string; holder: string; family:
 /** The families of each node, and the items of each family. */
 function held(view: StudioView, nodes: ReadonlyMap<string, StudioNode>): Map<string, Entry[]> {
   const families = new Map<string, Set<string>>(), found = new Map<string, Entry[]>();
-  // The links are lines, not something a node has.
-  const missing = new Set(view.unavailable.filter((family) => family !== "link"));
+  // The links are lines, not something a node has, and whose channels would be missing is not known.
+  const missing = new Set(view.unavailable.filter((family) => family !== "link" && family !== "person-channel"));
   for (const node of missing.size ? view.nodes : []) {
     const names = [...missing].filter((family) => mayHave(node, family));
     if (names.length) families.set(node.id, new Set(names));

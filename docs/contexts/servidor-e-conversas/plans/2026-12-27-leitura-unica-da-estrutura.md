@@ -26,6 +26,7 @@ Marcas: **[idx]** `server/index.ts`; **[rp]** `server/identity/route-permissions
 | F10 rotas de operação e desfazer | F5, F8, F9 | idx rp loc |
 | F11 recurso, bloqueio e pausa | F10 | loc |
 | F12 bot | F10 | — |
+| F14 cenário grande dentro do alvo | F5 | — |
 | F13 medição e fechamento | todas | — |
 
 **Em paralelo:** depois da F1, as F2, F3 e F4 não dividem arquivo; a F7 pode começar no primeiro dia, junto da F1. Depois da F10, a F11 e a F12 rodam juntas se a F11 for a única a tocar os catálogos. F5, F6 e F10 montam no `server/index.ts`: uma por vez.
@@ -112,6 +113,21 @@ Marcas: **[idx]** `server/index.ts`; **[rp]** `server/identity/route-permissions
 - **Produz:** `arrange` no esquema que `group_setup` devolve sem operações, sem aumentar o que cada turno carrega; toda mudança aplicada pelo bot grava `org_changes` com `via: "bot"`.
 - **Sem pessoa:** o turno continua recusado, com o texto de hoje.
 - **Teste vermelho:** a mesma operação pela tela e pelo bot deixa a mesma estrutura, a mesma auditoria e a mesma recusa, mudando só `via`; o bot de um dono sem permissão não passa da autoridade do dono; o mapa aberto recebe o quadro quando o bot muda a estrutura; `group_setup` recusa operação de canal e as preferências do bot pessoal não estão no executor.
+
+### F14 — Cenário grande dentro do alvo
+
+Emenda do Chefe de 2026-12-29, revisável pelo usuário. **O alvo de 300 ms fica:** critério de spec não muda porque a medida veio ruim. Vem antes da F13, que mede o resultado.
+
+- **O que se sabe:** a leitura mediu 224 ms com 300 bots (medida ligada ao #1073) e 1.210 ms de mediana no cenário da 2026-12-29-06, com a correção dela inteira e sem pessoas. Os dois números não foram comparados, e o segundo saiu com a VM em uso.
+- **Cenário:** 302 bots, 30 setores com 10 bots cada, 6 servidores de ferramentas e 4 aplicativos liberados a todos, 6 habilidades por bot no disco e uma memória por bot.
+- **Passos:**
+  1. Rodar os dois cenários na mesma máquina, no mesmo commit e em sequência, com nove leituras cada, anotando a carga da máquina. Dizer o que os separa, tirando um fator por vez.
+  2. Perfilar o cenário grande. O perfil já feito aponta habilidades de cada bot (42% do tempo da leitura), origem de cada recurso liberado (20%, quase tudo em perguntar a versão dos setores ao banco a cada item) e vínculos entre agentes (9%).
+  3. Cortar do maior para o menor, medindo depois de cada corte.
+- **Arquivos:** `server/studio/{view,items,links}.ts`, `server/studio/view.work.test.ts`, `server/studio/view.scale.test.ts` e o que o perfil apontar.
+- **Teste vermelho:** cada corte começa por um teto em `server/studio/view.work.test.ts`, que conta leituras de disco e consultas, e não tempo. A paridade da F5, nos oito perfis, segue verde: nenhum corte mostra ou esconde algo.
+- **Pronto:** mediana de até 300 ms no cenário grande, com os números e o perfil no relatório.
+- **Se não der:** com o perfil na mão e os cortes feitos, os números vão ao usuário. A saída que a spec já prevê é trazer por ramo os itens dos ramos recolhidos. Ninguém muda o alvo antes disso.
 
 ### F13 — Medição e fechamento
 

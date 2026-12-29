@@ -11,14 +11,15 @@ export const OTHER_PEOPLE = nodeId("people", "others");
 
 export interface PeopleDeps { everyone(): readonly (DirectoryPerson & { state: PersonState })[] }
 
-const STATE: Partial<Record<PersonState, string>> = { invited: "invited", disabled: "inactive" };
+/** What a node says of an account that is not active. */
+export const PERSON_STATE: Partial<Record<PersonState, string>> = { invited: "invited", disabled: "inactive" };
 
 /** `places`: the ones the rest of the tree gives. */
 export function readPeople({ auth }: Pick<StudioViewer, "auth">, deps: PeopleDeps, places: readonly StudioPlace[]): { nodes: StudioNode[]; places: StudioPlace[] } {
   if (!may(auth, "people.manage")) return { nodes: [], places: [] };
   const placed = new Set(places.map((place) => place.node));
   const others = deps.everyone().flatMap(({ key, name, email, state }): StudioNode[] => {
-    const id = nodeId("person", key), said = STATE[state];
+    const id = nodeId("person", key), said = PERSON_STATE[state];
     return placed.has(id) ? [] : [{ id, kind: "person", name: state === "invited" ? email : name, ...(said ? { state: said } : {}), can: [] }];
   });
   if (!others.length) return { nodes: [], places: [] };
