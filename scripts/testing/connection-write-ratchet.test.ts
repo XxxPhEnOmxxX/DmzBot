@@ -37,6 +37,7 @@ const CARRIERS: Record<string, { count: number; why: string }> = {
   "server/bot-models.ts": { count: 2, why: "the list a model asks for: it reaches a bot through the rule, at creation" },
   "server/chat-apps-mcp.ts": { count: 1, why: "another thing by that name: the connections of the chat apps" },
   "server/host/bot-floor.ts": { count: 1, why: "a refusal that names the field, not a list" },
+  "server/index.ts": { count: 1, why: "what create_bot asked, passed on to the team setup, where born-host.ts decides" },
   "server/package-import.ts": { count: 2, why: "another thing by that name: the servers a package's bots need" },
   "server/store.ts": { count: 1, why: "createBot keeps the list its caller passed, and the callers are the writers above" },
   "server/stored-limits.ts": { count: 1, why: "what was on disk is read back, keeping only the known ids" },
