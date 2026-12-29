@@ -118,8 +118,8 @@ export const namesIn = (view: StudioView): { id: string; holder: string; family:
 /** The families of each node, and the items of each family. */
 function held(view: StudioView, nodes: ReadonlyMap<string, StudioNode>): Map<string, Entry[]> {
   const families = new Map<string, Set<string>>(), found = new Map<string, Entry[]>();
-  // The links are lines, not something a node has.
-  const missing = new Set(view.unavailable.filter((family) => family !== "link"));
+  // The links are lines, not something a node has, and whose channels would be missing is not known.
+  const missing = new Set(view.unavailable.filter((family) => family !== "link" && family !== "person-channel"));
   for (const node of missing.size ? view.nodes : []) {
     const names = [...missing].filter((family) => mayHave(node, family));
     if (names.length) families.set(node.id, new Set(names));
@@ -149,7 +149,8 @@ export function buildTree(view: StudioView): StudioTree {
     if (entry.side) saved.set(key, entry.side);
     const path = new Set(above).add(entry.id);
     let weight = isStructure(entry.kind) ? 1 : 0;
-    for (const child of under.get(entry.id) ?? []) {
+    // Where a bot turns to a person, only the person: what is theirs shows in their own place, and counts there.
+    for (const child of entry.role === "resource" ? [] : under.get(entry.id) ?? []) {
       if (path.has(child.id)) continue;
       const childKey = keyUnder(key, child.id);
       node.children.push(childKey);

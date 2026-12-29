@@ -73,8 +73,8 @@ const NEWS: Record<LinkNews, ServerLineKey> = {
 export function createAgentLinkToolHost(deps: AgentLinkToolHostDeps) {
   const bot = (id: string) => deps.bots().find((one) => one.id === id && !one.hidden) ?? null;
   const facts = linkFacts({ people: deps.people, bot: (id) => deps.bots().find((one) => one.id === id), manages: deps.manages, org: deps.org, appHeld: deps.appHeld });
-  const person = (id: string) => deps.people.everyone().find((one) => one.id === id);
-  const idOf = (key: string | null | undefined) => (key ? deps.people.everyone().find((one) => one.key === key)?.id ?? null : null);
+  const person = (id: string) => deps.people.byId(id);
+  const idOf = (key: string | null | undefined) => (key ? deps.people.byKey(key)?.id ?? null : null);
   /** The person's own agent: where its news also lands, as a line in that conversation. */
   const ownAgent = (key: string, email: string) => deps.bots().find((one) => {
     const ref = !one.hidden && defaultBotPerson(one);
