@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Permission } from "../../shared/identity/permissions.ts";
 import type { PersonState } from "../../shared/identity/types.ts";
-import { nodeId } from "../../shared/studio.ts";
+import { nodeId, studioViewSchema } from "../../shared/studio.ts";
 import type { MyMessengers } from "../identity/messenger-people.ts";
 import { personKeyOf } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
@@ -95,9 +95,9 @@ it("tells a channel once to who manages it and has it, as their own", () => {
   expect(read("lia", { own: mine([{ id: "desk", linked: true }]) }).items[1]!.can).toEqual([{ op: "unlink_from_channel", allowed: false, reason: "connectors.manage" }]);
 });
 
-it("offers an invitation on every person who came in, only to who manages the company's channels", () => {
-  expect([...read("ana", { permissions: ["connectors.manage"] }).actions]).toEqual(["ana", "gina", "lia"].map((id) => [at(id), [{ op: "invite_to_channel", allowed: true }]]));
-  expect(read("ana", { permissions: ["people.manage", "org.manage"] }).actions.size).toBe(0);
+it("says once, on the company, who may invite to its channels, and nothing of it on each person", () => {
+  expect([...read("ana", { permissions: ["connectors.manage"] }).actions]).toEqual([["company", [{ op: "invite_to_channel", allowed: true }]]]);
+  expect([...read("ana", { permissions: ["people.manage", "org.manage"] }).actions]).toEqual([["company", [{ op: "invite_to_channel", allowed: false, reason: "connectors.manage" }]]]);
 });
 
 describe("in the whole reading", () => {
@@ -117,14 +117,16 @@ describe("in the whole reading", () => {
     accounts: { of: () => mine([{ id: "desk", asked: true }]), linkedOn: () => ["lia"], ...more },
   });
 
-  it("come whole for the reader and for who is open, and as names for the others", async () => {
+  it("come whole for the reader and for who is open, and only as how many for the others", async () => {
     const all = await whole(deps), closed = await whole(deps, []), lia = await whole(deps, [at("lia")]);
-    const has = (view: typeof all, id: string) => view.nodes.find((node) => node.id === at(id))!.has;
-    expect(has(closed, "lia")).toEqual({ "person-channel": [["Channel desk", "desk"], "web"] });
-    expect([has(closed, "ana"), has(lia, "lia"), has(all, "lia")]).toEqual([undefined, undefined, undefined]);
+    const counts = (view: typeof all, id: string) => view.nodes.find((node) => node.id === at(id))!.counts;
+    expect([counts(closed, "lia"), counts(closed, "gina"), counts(closed, "ana"), counts(lia, "lia"), counts(all, "lia")]).toEqual([{ "person-channel": 2 }, { "person-channel": 1 }, undefined, undefined, undefined]);
+    expect(closed.nodes.filter((node) => node.has)).toEqual([]);
+    expect(studioViewSchema.parse(closed)).toEqual(closed);
     expect(closed.items.map(({ holder }) => holder)).toEqual([at("ana"), at("ana")]);
     expect(lia.items.filter(({ holder }) => holder === at("lia"))).toEqual(all.items.filter(({ holder }) => holder === at("lia")));
-    expect(all.nodes.find((node) => node.id === at("lia"))!.can).toEqual([{ op: "invite_to_channel", allowed: true }]);
+    expect(all.nodes.find((node) => node.id === at("lia"))!.can).toEqual([]);
+    expect(all.nodes[0]!.can).toContainEqual({ op: "invite_to_channel", allowed: true });
   });
 
   it("answer for someone the reader does not see as for nobody", async () => {

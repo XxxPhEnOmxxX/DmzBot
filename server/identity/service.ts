@@ -148,7 +148,8 @@ export function createServerIdentity(options: ServerIdentityOptions) {
     userAgent: req.headers["user-agent"],
     deviceToken: parseCookies(req.headers.cookie).get(IDENTITY_DEVICE_COOKIE),
   });
-  const publicRoutes = createPublicIdentityRoutes(services, changed);
+  let cameIn: (personId: string) => void = () => {};
+  const publicRoutes = createPublicIdentityRoutes(services, changed, (personId) => cameIn(personId));
   const routes: RouteHandler[] = [
     createMyIdentityRoutes(services, (ctx) => clientOf(ctx.req), changed, environmentId),
     createAdminIdentityRoutes(services, (ctx) => clientOf(ctx.req), changed, options.auditShown),
@@ -176,6 +177,8 @@ export function createServerIdentity(options: ServerIdentityOptions) {
     messengerGroups: createMessengerGroups(db, messengers),
     /** What was asked for each person as they were invited (2026-12-27-90). */
     arrivals,
+    /** Who hears that an invited person came in, once they were answered (host/arrival-host.ts). */
+    onArrived(listener: (personId: string) => void): void { cameIn = listener; },
     /** Whose each messenger account is. It needs what only the channels have: their seal, and what each service calls people. */
     messengerPeople: (deps: MessengerPeopleDeps) => createMessengerPeople(context, deps, (personId) => arrivals.of(personId)?.channels.map(({ id }) => id) ?? []),
     sensitive: services.sensitive,

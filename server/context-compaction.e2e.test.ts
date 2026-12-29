@@ -414,6 +414,8 @@ it("books the usage Codex reports for a compaction, and the next turn still coun
   await f.send("FOURTH after compaction");
   await expect.poll(() => f.usageRows().length).toBe(5);
   expect(f.usageRows()[4]).toMatchObject({ input: 7, output: 3, cachedInput: 4 });
+  // The compaction carries the trigger of the turn before it: only the mark tells the two apart.
+  expect(f.usageRows().map((row: { turn?: true }) => row.turn)).toEqual([true, true, true, undefined, true]);
 }, { FAKE_CODEX_COMPACT_USAGE: JSON.stringify({ inputTokens: 50, outputTokens: 5, cachedInputTokens: 20 }) }), 90_000);
 
 it("folds, as before engines compacted themselves, when the person set where to fold", () => codexFixture(async f => {
@@ -487,6 +489,8 @@ it("books a compaction Codex sends no usage notification for as a row of no toke
   await f.send("FOURTH after compaction");
   await expect.poll(() => f.usageRows().length).toBe(5);
   expect(f.usageRows()[4]).toMatchObject({ input: 7, output: 3, cachedInput: 4 });
+  // The compaction carries the trigger of the turn before it: only the mark tells the two apart.
+  expect(f.usageRows().map((row: { turn?: true }) => row.turn)).toEqual([true, true, true, undefined, true]);
 }, { FAKE_CODEX_COMPACT_NO_USAGE: "1" }), 90_000);
 
 it("writes nothing, and folds nothing, when the effort the thread holds was set back to the default while Codex compacted", () => codexFixture(async f => {

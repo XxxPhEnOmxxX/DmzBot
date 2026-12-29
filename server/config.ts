@@ -211,6 +211,8 @@ const featureConfigSchema = z.object({
   parallelRoomJobs: z.boolean().optional(),
   /** One line per key, its board and its demands (2026-12-27-82, 2026-12-27-81). Off unless true. */
   singleLine: z.boolean().optional(),
+  /** Learned skills a bot stopped using are archived (2026-12-27-92). Off unless true; needs skillAuthoring. */
+  skillCurator: z.boolean().optional(),
   acpPlanLines: z.boolean().optional(), // An ACP agent's plan as activity lines. Off unless true.
 }).extend({ agentsToolBridge: z.boolean().optional(), continueAfterLimit: z.boolean().optional(), savedSteps: z.boolean().optional(), usbPhoneTakeover: z.boolean().optional(), cloudComputerAutoReplace: z.boolean().optional(), skillBurger: z.boolean().optional(), threadTabs: z.boolean().optional(), suggestedReplies: z.boolean().optional(), promotions: z.boolean().optional(), allPlaces: z.boolean().optional(), placesWorkTogether: z.boolean().optional(), moveBetweenPlaces: z.boolean().optional() }); // allPlaces: the desktop app lists every place that is the person's own in one list, off unless true; continueAfterLimit: a conversation whose turn, or whose teammate's hand-off, stopped on a usage limit continues by itself once that limit resets, off unless true; suggestedReplies: a faded next-line suggestion in an empty composer after a bot replies, written by the bot's own engine's smallest model, on unless false; skillBurger: Skill Burgers in chat, the side menu and the bot panel, and the tools that run them, on unless false; threadTabs: a bot's threads as tabs above its chat, off unless true; cloudComputerAutoReplace: set a dead or silent cloud computer aside (kept seven days with its files) and give its bot a new one by itself, on unless false (DMZ_CLOUD_COMPUTER_AUTO_REPLACE wins); agentsToolBridge: the find_tool / use_tool bridge, off unless true; savedSteps: repeat a computer task from its saved steps, on unless false; usbPhoneTakeover: watch and take over the bots' USB phone, off unless true;
 const onboardingConfigSchema = z.object({
@@ -560,6 +562,10 @@ export function threadEventLogRetentionDays(cfg: AppConfig): number | null {
 
 export function skillAuthoringEnabled(cfg: AppConfig): boolean {
   return cfg.features?.skillAuthoring !== false;
+}
+
+export function skillCuratorEnabled(cfg: AppConfig): boolean {
+  return skillAuthoringEnabled(cfg) && cfg.features?.skillCurator === true;
 }
 
 export const DEFAULT_SKILL_REVIEW_STEPS = 10;

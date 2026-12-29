@@ -47,6 +47,22 @@ describe("the tree of the Studio", () => {
     expect(buildTree(names)).toEqual(buildTree(whole));
   });
 
+  it("says that the channels did not load on each person, only to who would be told of everyone's", () => {
+    const company = (allowed: boolean) => ({ ...node("company"), can: [{ op: "new_person", allowed }] }), places = [{ node: "person:lia", parent: "company" }, { node: "bot:a", parent: "company" }];
+    const read = (allowed: boolean) => buildTree({ ...view([company(allowed), node("person:lia"), node("bot:a")], places), unavailable: ["person-channel"] });
+    expect(read(true).nodes.get("company/person:lia/family:person:lia:person-channel")).toMatchObject({ kind: FAMILY, missing: true });
+    expect([...read(true).nodes.values()].filter(({ kind }) => kind === FAMILY)).toHaveLength(1);
+    expect([...read(false).nodes.values()].filter(({ kind }) => kind === FAMILY)).toEqual([]);
+  });
+
+  it("says how many a closed person has, with nothing under the family until they come", () => {
+    const places = [{ node: "person:lia", parent: "company" }], key = "company/person:lia/family:person:lia:person-channel";
+    const closed = buildTree(view([{ ...node("person:lia"), counts: { "person-channel": 2 } }], places)).nodes.get(key);
+    expect(closed).toMatchObject({ kind: FAMILY, name: "person-channel", count: 2, children: [] });
+    const open = buildTree(view([node("person:lia")], places, [item("person:lia/person-channel/web", "person:lia", "person-channel", "web")])).nodes.get(key)!;
+    expect([open.count, open.children.length]).toEqual([undefined, 1]);
+  });
+
   it("draws a kind it doesn't know, with what is under it", () => {
     const tree = buildTree(view([node("robot:arm", "Arm"), node("sensor:heat")], [{ node: "robot:arm", parent: "company" }, { node: "sensor:heat", parent: "robot:arm" }]));
     expect(tree.nodes.get("company/robot:arm")).toMatchObject({ kind: "robot", name: "Arm", children: ["company/robot:arm/sensor:heat"] });
