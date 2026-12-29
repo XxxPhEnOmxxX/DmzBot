@@ -77,8 +77,10 @@ const skill = (name: string) => `---\nname: ${name}\ndescription: Does ${name}.\
     const parts = (name: string) => evaluate(`(() => { const row = document.querySelector(${JSON.stringify(row(name))}); return { toggle: row.querySelector("[role=switch]")?.getAttribute("aria-checked") ?? null, menu: Boolean(row.querySelector("[aria-haspopup=menu]")) }; })()`);
     const map = async () => {
       await until(STUDIO_SHOWN, 300_000);
-      await evaluate(studioPress("Expand all"));
-      await evaluate(studioPress("See everything"));
+      // "See everything" may stop so far out that bots are not drawn; the search takes the map to this one.
+      await click('input[aria-label="Find on the map"]');
+      await type("Ledger");
+      await key("Enter", 13);
       await until(has(node), 20_000);
     };
     const configure = async () => {
