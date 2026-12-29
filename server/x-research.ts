@@ -48,7 +48,7 @@ export const TREG_TOP_UP_URL = "https://treg.to";
 /** Every sentence a bot or the Settings page can be shown about X research. */
 export const X_MESSAGES = {
   noKey: "Research isn't set up on this server. Add a treg key in Settings → AI → Other services, or use a paid DmzBot Cloud plan.",
-  botOff: "Research is off for this bot. Turn it on in this bot's settings under Access.",
+  botOff: "Research is off for this bot. Turn it on in this bot's settings under Capabilities.",
   keyChanged: "The research key changed while this request ran, so it stopped before using the old one. Try again.",
   badKey: "Sign in to DmzBot Cloud again in Settings to use X research.",
   ownBadKey: "treg rejected your key. Check it in Settings → AI → Other services.",

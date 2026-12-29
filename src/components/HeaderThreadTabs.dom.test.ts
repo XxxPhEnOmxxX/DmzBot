@@ -107,7 +107,7 @@ describe("thread tab strip", () => {
     const chip = document.querySelector<HTMLButtonElement>("[data-thread-tabs-bot]")!;
     expect(chip.textContent).toBe("Kiwi");
     act(() => chip.click());
-    expect(sent()).toEqual([{ type: "toggleSettings", open: true }]);
+    expect(sent()).toEqual([{ type: "configure", section: "overview" }]);
   });
 
   it("opens a tab on click and makes a new thread with +", () => {

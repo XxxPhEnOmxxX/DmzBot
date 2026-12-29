@@ -12,8 +12,10 @@ export function FamiliesLine({ view }: { view: StudioView }) {
   const { node, config, who } = useCard();
   if (view.nodes.find(({ id }) => id === node)?.items) return <p className="px-3 py-2 text-[12px] leading-4 text-ink-secondary">{t("studio.withheld")}</p>;
   const mine = namesIn(view).filter(({ holder }) => holder === node);
-  const counts = (Object.keys(CODES) as Family[]).map((family) => ({ family, count: mine.filter((item) => CODES[family].includes(item.family)).length }));
-  const shown = counts.filter(({ family, count }) => count > 0 || (who.edits && family !== "links"));
+  // A bot's channels are not items of the reading: they are the lines to it.
+  const lines = view.links.filter((link) => link.to === node && link.kind === "channel").length;
+  const counts = (Object.keys(CODES) as Family[]).map((family) => ({ family, count: family === "channels" ? lines : mine.filter((item) => CODES[family].includes(item.family)).length }));
+  const shown = counts.filter(({ family, count }) => count > 0 || (who.edits && family !== "links" && family !== "channels"));
   if (!shown.length) return null;
   return <div data-card-families role="group" aria-label={t("studio.card.has")} className="flex flex-wrap gap-1.5 px-3 py-2">
     {shown.map(({ family, count }) => {

@@ -11,6 +11,10 @@ export interface Asker {
   setsUp: boolean;
   talks: boolean;
   advanced: boolean;
+  /** Not a person's own DmzBot, which has less to set. */
+  shared: boolean;
+  /** The bot is one that takes operators. */
+  operators: boolean;
   can: (permission: Permission) => boolean;
   apps: readonly { slug: string; label: string }[];
 }
@@ -25,7 +29,7 @@ interface Setting {
   shown?: (who: Asker) => boolean;
 }
 
-const edits = (who: Asker) => who.edits, setsUp = (who: Asker) => who.setsUp;
+const edits = (who: Asker) => who.edits, setsUp = (who: Asker) => who.setsUp, shared = (who: Asker) => who.shared;
 const card = (id: string, label: LocaleKey, words: string, shown?: Setting["shown"], modal = false): Setting => ({ id, label, words, target: { open: "card", row: id, ...(modal && { modal: id }) }, ...(shown && { shown }) });
 
 /** Among those that answer alike, the first here is the first found. */
@@ -35,18 +39,18 @@ const SETTINGS: readonly Setting[] = [
   card("instructions", "studio.card.instructions", "standing instructions persona rules soul.md", edits, true),
   card("style", "botSettings.replyStyle.title", "tone"),
   card("model", "studio.card.model", "engine provider cli"), card("effort", "model.simple.reasoning", "effort thinking"), card("fallback", "model.fallback.title", "fallback backup"),
-  card("image", "model.imageRoute.title", "pictures"), card("check", "botSettings.checkWork.title", "checker second opinion check before done"), card("light", "botSettings.lightPeerTurns.title", "light model teammates"),
+  card("image", "model.imageRoute.title", "pictures", shared), card("check", "botSettings.checkWork.title", "checker second opinion check before done", shared), card("light", "botSettings.lightPeerTurns.title", "light model teammates"),
   card("cache", "bot.keepWarm.title", "cache", (who) => who.advanced),
-  card("where", "computer.worksOn", "computer vm cloud vps"), card("cloud", "botAccess.cloud.provider", "server"), card("computer", "studio.card.screen", "watch", (who) => who.talks),
+  card("where", "computer.worksOn", "computer vm cloud vps"), card("cloud", "botAccess.cloud.provider", "server", shared), card("computer", "studio.card.screen", "watch", (who) => who.talks),
   card("browser", "botAccess.browser.title", "chrome record steps"), card("logins", "settings.sites.title", "sign in sites", (who) => !who.advanced && who.can("connectors.manage"), true),
   card("approval", "permissions.approval.title", "auto mode approve auto approve approvals review routine approvals permissions"), card("sends", "permissions.outbound.title", "outbound send"),
-  card("commands", "commandAllowlist.title", "allowlist terminal", (who) => who.can("bots.trust")), card("always", "botAccess.always.title", "always allow grants", edits, true),
-  card("capabilities", "botAccess.capabilities.title", "tool selection tools web research won't allow exclude", edits, true), card("team-files", "botAccess.teamFiles.title", "team files"),
+  card("commands", "commandAllowlist.title", "allowlist terminal", (who) => who.can("bots.trust")), card("always", "botAccess.always.title", "always allow grants", (who) => who.shared && who.edits, true),
+  card("capabilities", "botAccess.capabilities.title", "tool selection tools web research won't allow exclude", edits, true), card("team-files", "botAccess.teamFiles.title", "team files", shared),
   card("network", "botSettings.networkAllow.title", "network hosts", (who) => who.setsUp || who.can("agents.network")),
   card("vault", "botSettings.sections.vault", "vault passwords logins secrets api key credentials cofre senhas", undefined, true),
-  card("voice", "voice.title", "speak"), card("live", "voice.liveCall.title", "call"), card("service", "studio.card.service", "phone", (who) => who.advanced), card("notifications", "voice.notifications.title", "alerts"),
+  card("voice", "voice.title", "speak"), card("live", "voice.liveCall.title", "call", shared), card("service", "studio.card.service", "phone", (who) => who.shared && who.advanced), card("notifications", "voice.notifications.title", "alerts"),
   card("people", "botSettings.personAccess.title", "visibility who can see it private people admins members access hide", edits),
-  card("unit", "studio.card.unit", "group team"), card("operators", "botAccess.operators", "who guides supervise operadores supervisionar"),
+  card("unit", "studio.card.unit", "group team", shared), card("operators", "botAccess.operators", "who guides supervise operadores supervisionar", (who) => who.operators),
   card("bot-api", "botApi.title", "script"), card("webhooks", "botAccess.webhooks.title", "hook"),
   card("library", "studio.card.library", "library made pages apps files published", undefined, true),
   card("history", "botSettings.sections.history", "changes undo rollback log", setsUp, true), card("usage", "usage.title", "tokens cost billing", (who) => who.advanced),
@@ -62,16 +66,21 @@ const SETTINGS: readonly Setting[] = [
   { id: "links", label: "agentLinks.title", words: "links agents who can ask ligações pedir", target: { open: "links" }, shown: setsUp },
 ];
 
-/** The settings this person is shown that answer to `text`: by name before by another word, the closest first. */
+const appsOf = ({ edits, apps }: Asker): (ConfigRow & { words: string })[] => (edits ? apps.map(({ slug, label }) => ({ id: `app:${slug}`, label, words: slug, target: { open: "tools", row: slug } })) : []);
+
+/** The settings this person is shown, and the apps of the bot. */
+export const settingsFor = (who: Asker): (ConfigRow & { words: string })[] => [
+  ...SETTINGS.filter(({ shown }) => !shown || shown(who)).map(({ id, label, words, target }) => ({ id, label: t(label), words, target })), ...appsOf(who),
+];
+
+/** Those that answer to `text`: by name before by another word, the closest first. */
 export function findSettings(text: string, who: Asker): ConfigRow[] {
   const asked = plain(text);
   if (!asked) return [];
   const found: { row: ConfigRow; far: number }[] = [];
-  const add = (row: ConfigRow, words: string) => {
+  for (const { words, ...row } of settingsFor(who)) {
     const named = farFrom(plain(row.label), asked), far = named ?? farFrom(plain(words), asked);
     if (far !== null) found.push({ row, far: named === null ? far + 4 : far });
-  };
-  for (const { id, label, words, target, shown } of SETTINGS) if (!shown || shown(who)) add({ id, label: t(label), target }, words);
-  if (who.edits) for (const { slug, label } of who.apps) add({ id: `app:${slug}`, label, target: { open: "tools", row: slug } }, slug);
+  }
   return found.sort((one, other) => one.far - other.far).map(({ row }) => row);
 }

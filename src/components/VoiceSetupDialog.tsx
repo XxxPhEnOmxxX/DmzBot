@@ -4,8 +4,7 @@ import { CheckCircle2, ChevronRight, Loader2, Phone, X } from "lucide-react";
 
 import { glassPopupFrameStyle } from "@/lib/glass-popup";
 import { t } from "@/lib/i18n";
-import { useShowThreads } from "@/lib/thread-preferences";
-import { openBot, type Bot } from "@/state/store";
+import { type Bot } from "@/state/store";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { BotAvatar } from "./Avatar";
 import { VoiceSettings } from "./VoiceSettings";
@@ -34,7 +33,6 @@ export function VoiceSetupDialog({
 }) {
   const state = useStoreSelector((s) => ({ selectedId: s.selectedId, config: s.config }), sameFields);
   const dispatch = useStoreDispatch();
-  const showThreads = useShowThreads();
   const { patch } = useBotSettingsDerived(bot);
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
@@ -91,8 +89,7 @@ export function VoiceSetupDialog({
 
   const openAllSettings = () => {
     close();
-    if (state.selectedId !== bot.id) openBot(dispatch, bot, showThreads);
-    openBotSettings(dispatch, "voice");
+    openBotSettings(dispatch, "voice", { botId: bot.id });
   };
 
   return createPortal(

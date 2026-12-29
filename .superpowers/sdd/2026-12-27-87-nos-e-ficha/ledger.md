@@ -438,6 +438,43 @@ Com a VM carregada (40–48), só para comparar depois: rota com 5 bots, mediana
 - **Prévia:** `?fails=links` faz um nó falhar; antes era o próprio nó Ligações.
 - **Pendência da T15 (exec-88, pelo Chefe):** o aviso “Sem bot de recurso”, em `src/components/studio/AssemblyNote.tsx` (Entrega B da 88), ainda não leva a lugar nenhum. Quando o controle do bot de recurso entrar na tela, o aviso ganha o destino.
 
+## T13, parte 1 — chegada do link e busca (2026-12-29, exec-86a)
+
+- **Duas partes:** esta não troca porta nenhuma; a janela de hoje continua sendo a única (P4). A troca vem depois da correção da exec-86b no nó Ferramentas.
+- **Chegada:** `goToConfig` abre o nó ou a ficha e guarda o pedido em `asks`; `open/use-landing.ts` leva à linha, com o foco no controle, e abre a janela dela quando o destino pede. Espera a linha que carrega depois, e desiste quando a pessoa age.
+- **Ruling: linha que a pessoa não vê deixa o foco no nó, sem aviso.** É o que o plano pede: não dizer que a linha existe.
+- **Busca:** com um bot em foco, até cinco configurações dele vêm antes dos lugares, com “Configuração de {bot}”. Os apps só são pedidos quando há texto.
+- **Ruling: configurações antes dos lugares, no máximo cinco.** O plano só pede que “voz” leve ao campo. Se errado, custa trocar a ordem.
+- **Busca × ficha, por perfil:** teste nos dois sentidos, para os nove perfis. Achou que a busca oferecia ao DmzBot pessoal linhas que a ficha dele não tem, e “Operadores” onde o bot não os aceita. Corrigido. Ficam fora da conferência oito linhas que dependem de haver outra coisa (`DEPENDS`, no teste).
+- **Provado retirando:** 18 barreiras. Cinco passaram de início e ganharam teste. O teste da busca foi escrito junto com o código, sem vermelho antes; a retirada compensa.
+- **Visto no Chrome, na prévia (1440 e 390 px, Midnight e Daylight):** três defeitos que os testes não viam, corrigidos: linhas do mapa por cima da lista da busca (também na página de hoje), ficha encostada na borda ao vir de longe, última linha cortada ao crescer. A lista por cima do mapa não tem teste automático.
+- **Falta (parte 2):** subir `config` para `StudioPage`, trocar as portas com um caso por chamador, F2, “Configurar”, nome no chat, “Voltar à conversa”, link para bot que a pessoa não vê, textos do servidor, e os aceites no navegador.
+- **Para a T15 (exec-88, pelo Chefe, 2026-12-29; T8 dela ainda fora da main):** no Studio, tirar o coordenador e mudar o bot de recurso ou os tipos de trabalho do grupo pedem prévia. `set_group_work` sem a marca responde 409 com a prévia. O controle do setor tem de mostrar a prévia e mandar a marca.
+
+## T13, parte 2 — troca de tela (2026-12-29, exec-86a)
+
+- **A porta:** `openBotSettings` continua sendo a única e passa a deixar um pedido na loja (`configAsk`, ação `configure`). A moldura traz o mapa para a vista (`mapOver`) e `use-config-ask.ts` leva ao campo. `one-door.test.ts` recusa quem abrir a janela de antes por fora dela.
+- **A janela de antes não é mais desenhada** por `App.tsx`; os arquivos ficam até a T16. `toggleSettings` e `settingsOpen` também: reverter este passo devolve a janela.
+- **Configurar outro bot não troca mais a conversa.** Antes, “Editar perfil” e “Todas as configurações de voz” abriam primeiro o chat do bot.
+- **Onde os dois não cabem,** o mapa vem por cima da conversa, que fica montada, escondida e fora do alcance do teclado, com “Voltar à conversa”. Abrir qualquer conversa também a traz de volta.
+- **Bot que ainda não veio na leitura:** lê de novo e espera até 5 s. Bot que a pessoa não vê: não abre nada e diz.
+- **Achado: o “⋯” da conversa não existia no modo Simples largo;** ficava só no painel que saiu. A spec (“Só no painel simples”) diz que buscar, começar de novo, copiar, baixar e atividade continuam no “⋯” do chat. Agora ele aparece nos dois modos.
+- **Ruling: textos do servidor.** “Nas configurações do bot” continua certo. Mudam só os que citavam um lugar que não existe mais: Acesso (agora Ferramentas, Capacidades ou Sempre permitidas) e “Apps que ele pode usar” (Ferramentas). O passeio do modo Simples também.
+- **Fica para a T16:** `aria-expanded` do nome do bot no chat, que lê `settingsOpen` e agora é sempre falso.
+- **Roteiros de navegador que abriam a janela de antes, adaptados:** `bot-tools-ui`, `team-canvas-ui`, `usage-details-ui`, `trust-controls-ui`, `thinking-timer-ui`. Novo: `studio-config-ui`.
+
+### Achados do roteiro novo (2026-12-29)
+
+- **Configurar antes de o mapa carregar** mostrava o mapa inteiro: a chegada pendente do “ver tudo” cancelava a viagem até a ficha. Quem abre algo agora desiste da chegada anterior (`giveUp`, em `use-tree-keys`). Teste vermelho antes.
+- **Conversa usada ao lado do mapa** continuava marcada como coberta depois de configurar: ao estreitar a janela, o mapa a tapava. Ponteiro ou tecla na conversa a devolve; foco movido por programa não conta. Teste vermelho antes.
+- **Ordem do Chefe (2026-12-29):** o typecheck inteiro não roda mais na VM; roda na ponta do Actions.
+
+## T13 — quem só edita e os recursos retidos (2026-12-29, decisão do Chefe, revisável)
+
+Achado da T13: a ficha e os nós retêm os recursos do bot de quem tem acesso "edit" sem ser dono, sem gerir e sem `bots.manage`.
+Sonda em servidor real (essa pessoa): 403 em `/api/bots/:id/resources`, `/skills`, `/memory`, `/capabilities`, `/overview` (`bots.manage`), `/api/connectors` e `/api/mcp/servers` (`connectors.manage`); `/api/config` sem `mcpServers`. O registro do bot lhe entrega `cwd`, `mcpServers`, `connectorScopes`; a tela anterior só mostrava a pasta.
+Ruling: a opção (a) (abrir os itens no Studio) fica sem efeito; `items.ts` e as rotas não mudam; a ficha ganha a linha da pasta, só de leitura, quando os recursos estão retidos — daria mais do que antes em qualquer outra família — custo se errado: quem só edita não vê apps nem servidores que a matriz (linhas 313-314) prometia; spec emendada.
+Já existia e não foi mexido: essa pessoa consegue `PATCH mcpServers: []` (200) — restringir sim.
 ## “Novo bot com limites…” (2026-12-29, exec-86b)
 
 - **Ruling: a entrada aparece a quem tem `bots.create` e não tem `bots.manage`.** Quem gerencia bots muda tudo depois, e o aviso da janela seria falso para essa pessoa. Custo se errado: uma condição em `NewBotItems.tsx` e outro aviso.
@@ -448,6 +485,15 @@ Com a VM carregada (40–48), só para comparar depois: rota com 5 bots, mediana
 - **Recusa:** a janela fica aberta com o motivo, relê o padrão e mantém as escolhas. Enquanto cria, não fecha. O limite de bots tem aviso próprio.
 - **Sem lugar para perguntar, nenhum bot:** nunca um aberto no lugar do pedido.
 - **Testes:** vermelho antes no servidor real (2), na tela (24) e no Chrome (nomes de app cortados a 390 px em português). 28 proteções retiradas uma a uma: 26 pegas de início; as outras duas se cobriam, e o teste passou a separá-las.
+
+## T13 — a ponta t87t13 e a porta direta de conceder ferramenta (2026-12-29, exec-86a)
+
+- **Ponta vermelha em oito casos.** Causas: a janela antiga saiu da varredura de pré-carga com a chamada esquecida no `ChatHeadPill`; testes e roteiros ainda procuravam a janela e o painel antigos; a guarda de idioma listava como pendente o `StudioTreeView`, que a branch já tinha consertado.
+- **Perda que o roteiro do Studio acusou:** com o nó Ferramentas abrindo no lugar, o item do bot deixou de ser desenhado, e com ele o “Conceder a…” e o arrasto da 88. A busca ainda chegava ao item, mas não é porta direta.
+- **Ruling do Chefe:** cada linha do nó ganha “Conceder a…” (mesmo menu e mesma prévia do item no mapa) e é arrastável dali; mesma permissão; botão em linha própria, longe do interruptor. Sem protótipo: interação já aprovada em lugar novo; capturas vão ao usuário no lote.
+- **Como:** `open/give.ts` leva do mapa ao nó o lugar do item (`movingOf`) e o menu; soltar sobre o nó aberto não concede nada.
+- **Reservas na ficha:** o editor é o do painel simples (`BackupAis`); o texto do editor antigo (“Work that may have run is not replayed… charges may apply”) não aparece na ficha. Para a T16, antes de apagar o `FallbackChain`: confirmar que o texto pode sair.
+- **Para a T16:** `preloadOverNetwork` e a exportação `BotSettingsDialog` de `lazy-screens` ficaram sem uso no produto.
 
 ## T19 — nó de canal e ligação (exec-86b, 2026-12-29)
 

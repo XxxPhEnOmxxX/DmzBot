@@ -64,6 +64,7 @@ import type { ComputerStart } from "@/lib/computer-start";
 import { parseComputerHelp } from "@/lib/computer-control";
 import { dismissResponse, skillAnswerResponse, skillDecisionFields, type SkillDecisions } from "@/lib/card-answer";
 import { forgetLiveTurns, noteRuntimeTurn, sendStop } from "@/lib/stop-turn";
+import type { PageId } from "@/components/bot-panel/page-registry";
 import { readLastConversation, rememberConversation } from "@/lib/last-conversation"; import { landing, openingOn } from "@/lib/studio/home"; import { type Home, openingConversation, openingView, placeBehind, readPlace, rememberPlace } from "@/lib/studio/place";
 import { readLastBotSection, rememberBotSection } from "@/lib/last-bot-section";
 import { showNotification } from "@/lib/notify";
@@ -490,6 +491,8 @@ export type AppSettingsSection = SettingsPageId
 export type SettingsPageId = "overview" | "devices" | "ai" | "bots" | "desktops" | "vault" | "usage" | "transfer" | "storage" | "data" | "people" | "groups"
   | "installations" | "account" | "app" | "general" | "appearance" | "privacy" | "features" | "security" | "profiles" | "audit";
 
+/** A place of a bot's configuration to be taken to. A new object each time, so that the same link goes there again. */
+export interface ConfigAsk { botId: string; section: BotSettingsSection; page?: PageId; anchor?: string }
 export type BotSettingsSection =
   | "overview"
   | "identity"
@@ -540,6 +543,10 @@ export interface AppState {
   webhookAttempts: WebhookAttempt[];
   webhookIngress: WebhookIngressStatus | null;
   settingsOpen: boolean;
+  /** The bot configuration somebody asked for, until the map takes them there. */
+  configAsk: ConfigAsk | null;
+  /** The map is over the conversation where both do not fit, for the configuration. */
+  mapOver: boolean;
   pluginsOpen: boolean;
   pluginsSurface: "apps" | "mcp";
   botCreationPending: boolean;
@@ -604,6 +611,7 @@ export type Action =
   | { type: "botsOrdered"; botIds: string[] } | { type: "groupsOrdered"; groupIds: string[] }
   | { type: "showRoutines"; section?: "schedule" | "logs"; view?: "calendar" | "list"; botId?: string; routineId?: string; runStatus?: RoutineRunStatusFilter }
   | { type: "showStudio" } | { type: "showPublishedApps" } | { type: "showSkillBurgers" } | { type: "showTeamFiles" } | { type: "showAnnouncements" } | { type: "showWebPanel"; id: string }
+  | { type: "configure"; section: BotSettingsSection; botId?: string; page?: PageId; anchor?: string } | { type: "configured"; ask: ConfigAsk }
   | { type: "showChat" } | { type: "leavePage" }
   | { type: "peripheralSnapshot"; snapshot: Action; updates: readonly Action[] }
   | { type: "routinesHydrated"; routines: Routine[]; runs: RoutineRun[]; since?: number; runLimits?: RoutineRunLimits }
@@ -928,14 +936,20 @@ function reduceApp(state: AppState, action: Action): AppState {
         pluginsOpen: false,
       };
     case "showChat":
-      return state.activeView === "chat" ? state : { ...state, activeView: "chat" };
+      return state.activeView === "chat" && !state.mapOver ? state : { ...state, activeView: "chat", mapOver: false };
+    case "configure": {
+      const { type: _type, botId = state.selectedId, ...ask } = action;
+      return { ...state, configAsk: { ...ask, botId }, mapOver: true, activeView: placeBehind(state), settingsOpen: false, appSettingsOpen: false, pluginsOpen: false, shortcutsOpen: false };
+    }
+    case "configured":
+      return state.configAsk === action.ask ? { ...state, configAsk: null } : state;
     case "leavePage": return { ...state, activeView: placeBehind(state) };
     case "forkMessage": case "openForkPanel": case "forkPanelLoaded": case "forkPanelLoadFailed":
     case "forkPanelMessage": case "forkPanelActive": case "forkPanelResync": case "closeForkPanel":
       return reduceForkPanel(state, action);
     // Closing the conversation closes what stands beside it: a thread left in the panel would go on being read.
     case "showStudio":
-      return { ...state, activeView: "studio", forkPanel: null, settingsOpen: false, computerOpen: false, inspectorOpen: false, activityOpen: false, appSettingsOpen: false, pluginsOpen: false };
+      return { ...state, activeView: "studio", mapOver: false, forkPanel: null, settingsOpen: false, computerOpen: false, inspectorOpen: false, activityOpen: false, appSettingsOpen: false, pluginsOpen: false };
     case "showWebPanel": case "showPublishedApps": case "showSkillBurgers": case "showTeamFiles": case "showAnnouncements":
       return {
         ...state,
@@ -1038,6 +1052,7 @@ function reduceApp(state: AppState, action: Action): AppState {
             room.tasks?.find((task) => task.threadId === room.threadId)?.unread ?? room.unread,
             room.messages, room.lastReadMessageId, room.hasMore),
           activeView: "chat",
+          mapOver: false,
           selectedId: action.id,
           forkPanel: action.keepPanel && state.forkPanel?.ownerId === action.id ? state.forkPanel : null,
           groups: state.groups.map((g) => {
@@ -1055,6 +1070,7 @@ function reduceApp(state: AppState, action: Action): AppState {
             ? openedUnreadDivider(state, opened.threadId, threadOpensUnread(opened), visibleMessages(opened), threadReadCursor(opened), opened.hasMore)
             : state.unreadDivider,
           activeView: "chat",
+          mapOver: false,
           selectedId: action.id,
           forkPanel: action.keepPanel && state.forkPanel?.ownerId === action.id ? state.forkPanel : null,
         },
@@ -1089,7 +1105,7 @@ function reduceApp(state: AppState, action: Action): AppState {
         ...(action.preserveSelection || action.bot.id === state.selectedId ? state : closeUnpinnedTray(state)),
         // The HTTP response and its SSE broadcast race; fold both without showing the bot twice.
         bots: [action.bot.messages ? action.bot : { ...action.bot, messages: [] }, ...state.bots.filter((bot) => bot.id !== action.bot.id)],
-        ...(action.preserveSelection ? {} : { activeView: "chat" as const, selectedId: action.bot.id }),
+        ...(action.preserveSelection ? {} : { activeView: "chat" as const, mapOver: false, selectedId: action.bot.id }),
       };
     case "deleteBot": {
       const bots = state.bots.filter((b) => b.id !== action.botId);
@@ -1626,10 +1642,10 @@ function reduceApp(state: AppState, action: Action): AppState {
     case "regenerateTaskTitle":
       return state;
     case "newTask":
-      return action.cwd !== undefined ? state : { ...closeUnpinnedTray(state), selectedId: action.botId, activeView: "chat" };
+      return action.cwd !== undefined ? state : { ...closeUnpinnedTray(state), selectedId: action.botId, activeView: "chat", mapOver: false };
     case "switchTask": {
       const { [action.threadId]: _old, ...backgroundThreadEvents } = state.backgroundThreadEvents;
-      return updateBot({ ...closeTrayUnlessShown(state, action.botId, action.threadId), backgroundThreadEvents, selectedId: action.botId, forkPanel: null, activeView: "chat", revealThread: { threadId: action.threadId, nonce: (state.revealThread?.nonce ?? 0) + 1 } }, action.botId,
+      return updateBot({ ...closeTrayUnlessShown(state, action.botId, action.threadId), backgroundThreadEvents, selectedId: action.botId, forkPanel: null, activeView: "chat", mapOver: false, revealThread: { threadId: action.threadId, nonce: (state.revealThread?.nonce ?? 0) + 1 } }, action.botId,
         (bot) => ({ ...bot, switchingTo: action.threadId }));
     }
     case "switchTaskFailed":
@@ -1767,6 +1783,8 @@ export const initialState: AppState = {
   webhookAttempts: [],
   webhookIngress: null,
   settingsOpen: false,
+  configAsk: null,
+  mapOver: false,
   pluginsOpen: false,
   pluginsSurface: "apps",
   botCreationPending: false,

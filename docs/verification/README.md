@@ -370,6 +370,7 @@ export AGENT_BROWSER_EXECUTABLE_PATH=<Chrome for Testing>
 pnpm exec vitest run --maxWorkers=1 \
   scripts/testing/control-dmz-ui.e2e.test.ts \
   scripts/testing/studio-ui.e2e.test.ts \
+  scripts/testing/studio-config-ui.e2e.test.ts \
   scripts/testing/bot-tools-ui.e2e.test.ts \
   scripts/testing/tool-selection-ui.e2e.test.ts \
   scripts/testing/usage-details-ui.e2e.test.ts \

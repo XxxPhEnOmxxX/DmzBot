@@ -126,3 +126,14 @@ it("tells all that is open, the last one last, in the same map until it changes"
   expect([...open.all()]).toEqual([["bot:a", "tools"]]);
   expect(all.size).toBe(2);
 });
+
+it("leaves a margin around the node it goes to, also when that way it would only just fit", () => {
+  const size = { width: 1440, height: 900 }, box = { x: 500, y: 200, width: 440 / 0.78, height: 300 };
+  // At life size its left edge falls one pixel into the screen.
+  const from = { x: 1 - 500 * 0.6, y: 0, scale: 0.6 }, next = viewToOpen(from, box, "right", size);
+  expect(next.scale).toBe(1);
+  expect(next.x + box.x).toBeGreaterThanOrEqual(12);
+  // One that is there already stays, margin or not.
+  const there = { x: 1 - 500, y: 0, scale: 1 };
+  expect(viewToOpen(there, box, "right", size)).toBe(there);
+});

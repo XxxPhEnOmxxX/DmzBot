@@ -117,4 +117,11 @@ Impacto visual aceito pelo Chefe em 2026-12-29: P17 e P18, D3, com protótipo da
 - P19, Ruling: ligar e desligar passam pela prévia e confirmação do Studio (`turn_trigger`), e “Pausar todas” alcança só quem a pessoa pode desligar. Gatilho não tem “executar agora” nem “editar” nesta tela: nem a operação existe, nem o plano pede.
 - P19, Ruling: falha de leitura dos canais só vira aviso quando o servidor responde com erro (404 é servidor sem canais; sem rede, a página já avisa pelas rotinas).
 
+- P9, consequência da spec §5 levada ao Chefe (29/12): um bot comum tem arquivos, busca e ajudantes do motor, então o primeiro trabalho do gatilho já marca a linha e ele nunca fala no grupo; só fala com os três desligados e sem comandos no mandato. Segue a spec; a alternativa vai ao usuário como pergunta de desenho.
+- P9, alternativa confinada (não implementada): o trabalho de gatilho com grupo rodaria como o turno de grupo da 96, sem nada do motor (`groupTurn` e `confinesGroups`, de `messenger-group-turn.ts`) e só com as rotas e marcas de `GROUP_ROUTES`/`mayInGroup`.
+  O que muda: a preparação do turno de gatilho em `server/index.ts`; ele perde arquivos, comandos, navegador, busca e repasse, e só existiria em motor que confina; canal que caiu segue como hoje.
+  O que se reaproveita: a cerca, a seleção de ferramentas e a chamada feita pelo servidor da 96; a marca da linha continua para o que sobrar.
+
+- P9, entregue o motor: marca da linha, porta, ação `speak`, ligação. `speak()` do grupo não é passado até o P11 da 96 (responde que não). Fica para a entrega seguinte: `silent` na visão, o aviso na confirmação de ligar quando o bot vai marcar a linha, e o teste da frase de troca de responsável.
+- P9, Ruling: `tools/list` e `initialize` de app conectado não marcam (não trazem conteúdo); chamada de app conectado marca sempre, porque nenhuma marca lista as leituras dele por aquela rota.
 - P19, achado das capturas (29/12, aprovado pelo Chefe): o painel do gatilho pausado por falta de permissão mostra o motivo, com as frases que as outras automações já usam (não citam grupo nem pessoa). Não repete quando o acompanhamento responde.

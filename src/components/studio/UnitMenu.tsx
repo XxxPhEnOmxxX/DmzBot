@@ -34,9 +34,9 @@ export function useNodeActions(bots: ReadonlyMap<string, BotShow>, manageLinks?:
     if (kind === "bot") {
       const { bot, computer, browsing } = bots.get(id) ?? {};
       if (!bot) return [];
-      const settings = (section: "identity" | "model") => () => openBotSettings(dispatch, section, { botId: bot.id });
+      const settings = (section: "overview" | "model") => () => openBotSettings(dispatch, section, { botId: bot.id });
       return [
-        { icon: Settings, label: t("studio.configure"), onClick: settings("identity") },
+        { icon: Settings, label: t("studio.configure"), onClick: settings("overview") },
         { icon: Cpu, label: t("canvas.defaultModel"), onClick: settings("model") },
         ...(computer ? [{ icon: Monitor, label: t("studio.openScreen"), onClick: computer.onOpen }] : []),
         ...(browsing ? [{ icon: Globe, label: t("studio.openBrowser"), onClick: (opener: HTMLElement) => browsing.onOpen(opener, true) }] : []),

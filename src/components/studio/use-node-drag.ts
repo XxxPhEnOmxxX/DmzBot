@@ -42,9 +42,12 @@ export function useNodeDrag({ camera, view, tree, layout, moves }: { camera: Cam
   const props = useMemo(() => ({
     onPointerDownCapture: (event: PointerEvent<HTMLElement>) => {
       swallow.current = false;
-      const target = event.target as Element, item = target.closest<HTMLElement>("[data-studio-node]"), key = item?.dataset.key;
+      const target = event.target as Element, item = target.closest<HTMLElement>("[data-studio-node]");
+      // A tool's row in an open node is taken as the tool's own node is, by anything in it but what it has to press.
+      const row = target.closest<HTMLElement>("[data-studio-tool]"), key = row?.dataset.studioTool ?? item?.dataset.key;
       const { view, tree, moves } = latest.current;
-      if (!moves || key === undefined || target.closest("[data-studio-open]") || event.pointerType === "touch" || event.button !== 0 || event.ctrlKey || target.closest("[aria-expanded], [data-studio-more]") !== null && target.closest("[aria-expanded], [data-studio-more]") !== item) return;
+      const control = target.closest(row ? "button, input, select, textarea, a" : "[aria-expanded], [data-studio-more]");
+      if (!moves || key === undefined || (!row && target.closest("[data-studio-open]")) || event.pointerType === "touch" || event.button !== 0 || event.ctrlKey || (control !== null && (row !== null || control !== item))) return;
       const moving = movingOf(view, tree, key);
       if (!moving) return;
       event.stopPropagation();
@@ -61,7 +64,9 @@ export function useNodeDrag({ camera, view, tree, layout, moves }: { camera: Cam
           release = moves.hold();
         }
         swallow.current = true;
-        const { x, y, scale } = camera.get(), next = dropAt(latest.current.tree, latest.current.layout, moving, { x: (at.x - x) / scale, y: (at.y - y) / scale });
+        // Over the node it was taken from there is nobody to give it to: what is under it is not in sight.
+        const { x, y, scale } = camera.get(), covered = row !== null && (now.target as Element).closest?.("[data-studio-open]");
+        const next = covered ? null : dropAt(latest.current.tree, latest.current.layout, moving, { x: (at.x - x) / scale, y: (at.y - y) / scale });
         const same = JSON.stringify(next) === JSON.stringify(drop);
         drop = next;
         setDrag((held) => (held && same ? held : { moving, drop: next }));
