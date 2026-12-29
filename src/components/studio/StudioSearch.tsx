@@ -13,13 +13,14 @@ import { useAsker } from "./card/use-asker";
 
 const LISTED = 20, SETTINGS_LISTED = 5;
 
+interface Known { bot: string; asker: Asker }
 type Found = { place: string } | { setting: ConfigRow };
 
 /** Learns who looks for a setting of the bot, and the apps it has from when there is a text to look for. */
-function LearnAsker({ bot, asked, onAsker }: { bot: Bot; asked: boolean; onAsker: (asker: Asker | null) => void }) {
+function LearnAsker({ bot, asked, onAsker }: { bot: Bot; asked: boolean; onAsker: (known: Known) => void }) {
   const listed = JSON.stringify(useBotApps(bot, asked).apps.map(({ slug, label }) => ({ slug, label })));
   const asker = useAsker(bot, useMemo(() => JSON.parse(listed) as Asker["apps"], [listed]));
-  useEffect(() => { onAsker(asker); return () => onAsker(null); }, [asker, onAsker]);
+  useEffect(() => onAsker({ bot: bot.id, asker }), [bot.id, asker, onAsker]);
   return null;
 }
 
@@ -36,7 +37,7 @@ export function StudioSearch({ tree, listed = false, onFind, bot, onSetting }: {
   const label = t(listed ? "studio.search.listLabel" : "studio.search.label");
   const [text, setText] = useState(""), [open, setOpen] = useState(false), [active, setActive] = useState(0);
   const listId = useId(), list = useRef<HTMLUListElement>(null);
-  const [asker, setAsker] = useState<Asker | null>(null);
+  const [known, setKnown] = useState<Known | null>(null), asker = known && known.bot === bot?.id ? known.asker : null;
   const found = useMemo((): Found[] => [
     ...(asker ? findSettings(text, asker).slice(0, SETTINGS_LISTED).map((setting) => ({ setting })) : []), ...findNodes(tree, text).map((place) => ({ place })),
   ], [tree, text, asker]);
@@ -64,7 +65,7 @@ export function StudioSearch({ tree, listed = false, onFind, bot, onSetting }: {
   };
 
   return <div className="relative w-60 max-w-full max-md:order-last max-md:w-full" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}>
-    {bot && onSetting && <LearnAsker key={bot.id} bot={bot} asked={text.trim() !== ""} onAsker={setAsker} />}
+    {bot && onSetting && <LearnAsker key={bot.id} bot={bot} asked={text.trim() !== ""} onAsker={setKnown} />}
     <Search size={14} aria-hidden className="pointer-events-none absolute start-2.5 top-1/2 -translate-y-1/2 text-ink-tertiary" />
     <input value={text} placeholder={label} aria-label={label} autoComplete="off" spellCheck={false}
       role="combobox" aria-autocomplete="list" aria-expanded={listing} aria-controls={listId} aria-activedescendant={listing ? `${listId}-${current}` : undefined}

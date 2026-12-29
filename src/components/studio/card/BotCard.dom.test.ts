@@ -821,9 +821,9 @@ const OF_THE_MOMENT = ["waiting", "missing", "setup", "package", "wont", "resear
 /** Settings that are there only when something else is. */
 const DEPENDS = ["cloud", "live", "cache", "effort", "webhooks", "network", "vault", "logins"];
 describe("the search finds what the card draws, for each person", () => {
-  it.each(PROFILES.flatMap((who) => [true, false].map((advanced) => [who, advanced] as const)))("%s, advanced %s", async (who, advanced) => {
+  it.each(PROFILES.flatMap((who) => ([[true, NEEDS], [false, NEEDS], [true, []]] as const).map(([advanced, holds]) => [who, advanced, holds] as const)))("%s, advanced %s, with %j", async (who, advanced, holds) => {
     may.advanced = advanced;
-    await as(who);
+    await as(who, {}, holds);
     const drawn = rows();
     let found: string[] = [];
     function Ask() { found = settingsFor(useAsker(state.bots[0]!, [])).flatMap(({ target }) => (target.open === "card" ? [target.row!] : [])); return null; }

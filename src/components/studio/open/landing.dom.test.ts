@@ -76,9 +76,12 @@ it("opens the card at the row, with the focus on what changes it", async () => {
 it("puts the focus on a row with nothing to press", async () => {
   await go({ open: "card", row: "usage" });
   expect((document.activeElement as HTMLElement).dataset.cardRow).toBe("usage");
+  expect(document.activeElement!.getAttribute("tabindex")).toBe("-1");
 });
 
-it("opens the window of what has no room in the row", async () => {
+it("opens the window of what has no room in the row, only when that is asked", async () => {
+  await go({ open: "card", row: "library" });
+  expect(windows).toEqual([]);
   await go({ open: "card", row: "library", modal: "library" });
   expect(windows).toEqual(["library"]);
   expect(focusedRow()).toBe("library");
@@ -139,4 +142,12 @@ it("takes the keyboard from one open bot to the next one opened", async () => {
   flushSync(() => config.nodes.open("bot:law", "card"));
   await settle();
   expect(document.activeElement).toBe(container.querySelector("[data-studio-open='bot:law']")!.closest("[role=treeitem]"));
+});
+
+it("is for the bot and the node it names, whatever else is open", async () => {
+  flushSync(() => config.nodes.open("bot:law", "card"));
+  await go({ open: "tools", row: "gmail" });
+  flushSync(() => config.asks.ask("bot:led", { open: "card", row: "voice" }));
+  await settle();
+  expect(document.activeElement!.textContent).toBe("Gmail");
 });

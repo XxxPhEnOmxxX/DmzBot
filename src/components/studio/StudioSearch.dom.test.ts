@@ -131,6 +131,8 @@ it("finds no setting this person is not shown, nor any with no bot in focus", ()
   type("");
   type("instructions");
   expect(options()).toHaveLength(1);
+  flushSync(() => root.render(createElement(StudioSearch, { tree, onFind: found, bot: { ...BOT, id: "law" }, onSetting: vi.fn() })));
+  expect(options()).toHaveLength(0);
   flushSync(() => root.render(createElement(StudioSearch, { tree, onFind: found })));
   expect(options()).toHaveLength(0);
 });
