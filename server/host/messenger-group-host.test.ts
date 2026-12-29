@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { OutItem, Outcome } from "../messengers/outbox.ts";
 import type { DirectSendInput } from "../direct-send.ts";
 import type { GroupFacts, MessengerGroups } from "../identity/messenger-groups.ts";
 import { openMessengers, type MessengerDb } from "../messengers/db.ts";
@@ -19,14 +20,15 @@ let dir: string, lines: WorkLines, channels: MessengerDb, facts: GroupFacts, sta
 let kept: unknown[][], left: unknown[][], stopped: string[], state: string, revision: number, held: boolean, leaves: () => Promise<boolean>, marks: string[];
 let broken: boolean, files: Record<string, TakenFile[]>, whileFetching: () => void, users: Set<string>, outside: string[], told: string[], inbox: { to: string; title: string; text: string }[], host: ReturnType<typeof createMessengerGroupHost>;
 
+let enqueued: OutItem[], heard: (outcome: Outcome) => void;
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "dmz-group-host-")); lines = openWorkLines(dir); channels = openMessengers(dir);
   channels.db.prepare("INSERT INTO conversations (id, channel, ref, kind, sealed, last_at) VALUES ('sales', 'office', ?, 'group', ?, 1), ('lia', 'office', ?, 'direct', x'00', 1)").run(channels.refOf("c", "sales"), channels.seal("conversation", "sales", JSON.stringify({ id: "-100", name: "Vendas" })), channels.refOf("c", "lia"));
-  standing = { is: "active", mode: "called", bots: ["orders"], readsSince: 1 }; sent = []; kept = []; left = []; stopped = []; state = "active"; revision = 3; held = false; leaves = async () => true; marks = []; failing = []; broken = false; busy = new Set(); queue = new Set(); said = {}; files = {}; whileFetching = () => {}; users = new Set(["ana"]); outside = []; told = []; inbox = [];
+  standing = { is: "active", mode: "called", bots: ["orders"], readsSince: 1 }; sent = []; kept = []; left = []; stopped = []; state = "active"; revision = 3; held = false; leaves = async () => true; marks = []; enqueued = []; failing = []; broken = false; busy = new Set(); queue = new Set(); said = {}; files = {}; whileFetching = () => {}; users = new Set(["ana"]); outside = []; told = []; inbox = [];
   const tasks: (TaskRecord & { bot: string })[] = [];
   host = createMessengerGroupHost({
-    store: channels, callers: { keep: (...one) => { kept.push(one); } }, channel: (id) => (id === "office" ? { id, name: "Office" } : null), nameOf: (bot) => ({ orders: "Orders" })[bot] ?? null,
-    groups: { judgeWith(given: GroupFacts) { facts = given; }, standing: () => standing, group: () => ({ state, revision, bots: ["orders"] }), left: (id: string) => { marks.push(`left ${id}`); if (state !== "refused") { state = "out"; revision += 1; } }, back: (id: string) => { marks.push(`back ${id}`); state = "pending"; }, toTellOfGroup: () => ["resp"], responsibleOf: () => "resp" } as never as MessengerGroups,
+    store: channels, enqueue: (item) => { enqueued.push(item); return `o${enqueued.length}`; }, onOutcome: (listener) => { heard = listener; return () => {}; }, callers: { keep: (...one) => { kept.push(one); } }, channel: (id) => (id === "office" ? { id, name: "Office" } : null), nameOf: (bot) => ({ orders: "Orders" })[bot] ?? null,
+    groups: { judgeWith(given: GroupFacts) { facts = given; }, standing: () => standing, group: () => ({ state, revision, bots: ["orders"], mode: standing?.is === "active" ? standing.mode : null, readsSince: standing?.is === "active" ? standing.readsSince : null }), presented: (id: string) => { marks.push(`presented ${id}`); }, left: (id: string) => { marks.push(`left ${id}`); if (state !== "refused") { state = "out"; revision += 1; } }, back: (id: string) => { marks.push(`back ${id}`); state = "pending"; }, toTellOfGroup: () => ["resp"], responsibleOf: () => "resp" } as never as MessengerGroups,
     confines: (bot) => bot === "orders", connects: (bot, connection) => bot === "orders" && connection === "crm", uses: (_channel, person) => users.has(person), emailOf: (person) => `${person}@acme.test`,
     lines: { registry: () => lines, refusal: () => new Error("unreadable") } as never, language: () => "en", threadLanguage: () => "en",
     talks: {
@@ -286,5 +288,36 @@ describe("what was said there with nobody calling", () => {
     expect(text.indexOf("plan.pdf")).toBeLessThan(text.indexOf("@bot and?"));
     expect(text).toContain("asking nothing of you");
     expect(text).toContain("Message 2 of 2");
+  });
+});
+
+describe("a group that is to be told the bot reads it", () => {
+  const follows = () => { standing = { is: "active", mode: "follows", bots: ["orders"], readsSince: null }; };
+  const reads = (what: string) => channels.db.prepare("INSERT OR REPLACE INTO group_reads (conversation, reads, writes) VALUES ('sales', ?, 1)").run(what);
+
+  it("is told when the server starts, and read from when the service took it", () => {
+    follows(); reads("all");
+    host.start();
+    expect(enqueued).toEqual([expect.objectContaining({ conversation: "sales", purpose: "to-group", about: "presentation" })]);
+    heard({ id: "o1", conversation: "sales", purpose: "to-group", message: "presentation", state: "sent" });
+    expect(marks).toContain("presented sales");
+  });
+
+  it("answers only who calls while the service does not show the bot all of it", () => {
+    follows(); reads("mentioned");
+    host.start();
+    expect(enqueued).toEqual([]);
+    expect(host.hooks.standing("sales")).toMatchObject({ mode: "called" });
+    reads("all");
+    expect(host.hooks.standing("sales")).toMatchObject({ mode: "follows", readsSince: null });
+    host.hooks.readable!("sales");
+    expect(enqueued).toHaveLength(1);
+  });
+
+  it("tells whoever answers for it when the presentation could not be sent", () => {
+    follows(); reads("all");
+    host.present("sales", false);
+    heard({ id: "o1", conversation: "sales", purpose: "to-group", message: "presentation", state: "failed" });
+    expect(inbox).toEqual([expect.objectContaining({ text: expect.stringContaining("could not be sent") })]);
   });
 });

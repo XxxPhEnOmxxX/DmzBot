@@ -414,6 +414,7 @@ export function createIntake(deps: IntakeDeps) {
     if (group === null) return;
     if (message.is === "left") { groups.left(group); empty(group); return; }
     who.groupIs(group, message);
+    groups.readable?.(group);
     groups.changed();
   }
 

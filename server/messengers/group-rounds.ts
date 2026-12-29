@@ -45,6 +45,8 @@ export interface GroupHooks {
   deliver(item: ReceivedInGroup): Promise<void>;
   /** As `deliver`, of a batch of a group that is followed. */
   read(item: ReadInGroup): Promise<void>;
+  /** The service said something of the group that may let the bot be told it reads it. */
+  readable?(conversation: string): void;
   /** Whether somebody ever decided on this group. */
   decided(conversation: string): boolean;
   /** The bot is no longer in it. What waits there is forgotten after this; when it throws, it is told again. */

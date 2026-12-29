@@ -1,6 +1,8 @@
 // The groups of the messengers put together: what the way in, the way out and the turns ask of them (spec 2026-12-27-96).
 // Security invariants: a call in a group goes to the group's own conversation as words from outside, with nobody as its
 // sender, so its turn acts for nobody; whose the call was is kept here, by the server, and is never in what the model reads.
+import type { Standing } from "../messengers/group-intake.ts";
+import { createGroupPresentation, type GroupPresentationDeps } from "../messengers/group-presentation.ts";
 import type { DirectSendInput, DirectSendReceipt } from "../direct-send.ts";
 import type { GroupFacts, MessengerGroups } from "../identity/messenger-groups.ts";
 import { messengerSendId } from "../messenger-lines.ts";
@@ -25,6 +27,8 @@ export interface MessengerGroupHostDeps extends Pick<MessengerGroupDeps, "lines"
   channel(id: string): { id: string; name: string } | null;
   inbox: MessengerGroupNoticesDeps["inbox"];
   language: LineLanguage;
+  enqueue: GroupPresentationDeps["enqueue"];
+  onOutcome: GroupPresentationDeps["onOutcome"];
   threadLanguage(threadId: string): string | undefined;
   emailOf(person: string): string | null;
   /** Whether something waits in the queue of this conversation. */
@@ -74,6 +78,17 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
     // Until there is a term for what is kept, and the group is told (P8, P9).
     wholeReads: () => false,
   });
+
+  const readsOf = (group: string): unknown => db.prepare("SELECT reads FROM group_reads WHERE conversation = ?").get(group)?.reads;
+  const presentation = createGroupPresentation({
+    db, enqueue: deps.enqueue, onOutcome: deps.onOutcome, groups, readsAll: (group) => readsOf(group) === "all", nameOf: deps.nameOf, language: deps.language,
+    failed: (group) => { notices.tell(group, "unintroduced"); },
+  });
+  /** One whose service does not show the bot all of it answers only who calls, until it does (spec, section 2). */
+  function standing(group: string): Standing | null {
+    const found = groups.standing(group);
+    return found?.is === "active" && found.mode !== "called" && found.readsSince === null && readsOf(group) === "mentioned" ? { ...found, mode: "called" } : found;
+  }
 
   const refusals = createRefusals(deps);
   /** What is being handed over now, by the conversation of the bot. */
@@ -165,7 +180,7 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
 
   const hooks: GroupHooks = {
     decided: (group) => (groups.group(group)?.revision ?? 0) > 0, left: (group) => { outOf(group, "out"); }, joined: (group) => { outOf(group, "joined"); }, back: groups.back, changed: () => { deps.changed(); },
-    standing: groups.standing, nameOf: deps.nameOf, uses: deps.uses, deliver, read, pending: notices.pending, endless: (group) => { notices.tell(group, "endless"); },
+    standing, readable: (group) => { presentation.present(group); }, nameOf: deps.nameOf, uses: deps.uses, deliver, read, pending: notices.pending, endless: (group) => { notices.tell(group, "endless"); },
     taken(conversation, bot) {
       const threadId = talk.openThread(conversation, bot);
       return threadId !== null && deps.taken(threadId);
@@ -200,7 +215,12 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
       const from = handing.get(threadId);
       if (from) deps.waits(from.conversation, from.bot);
     },
-    start: notices.start,
+    present: (group: string, again: boolean): void => { presentation.present(group, { again }); },
+    start(): void {
+      notices.start();
+      // What was to be told and was not, or whose end was not kept when the server stopped.
+      for (const { id } of db.prepare("SELECT id FROM conversations WHERE kind = 'group'").all()) presentation.present(String(id));
+    },
     close: notices.close,
   };
 }
