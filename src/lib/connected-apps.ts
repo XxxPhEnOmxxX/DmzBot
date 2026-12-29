@@ -12,6 +12,7 @@ let cachedConnectorStatusAuthoritative = true;
 let connectorStatusRequest: Promise<ConnectorInventory> | null = null;
 const CONNECTOR_STATUS_CACHE_MS = 30_000;
 let ownAppsHere = false;
+let refusedHere = false;
 let personApps: readonly string[] = [];
 const withPersons = () => (personApps.length ? { personApps } : {});
 
@@ -49,6 +50,7 @@ export function preloadConnectedApps(force = false, background = false): Promise
   type ConnectedAnswer = { services?: Record<string, ConnectorStatus>; credentialStore?: string; inventoryComplete?: boolean; ownApps?: boolean; personApps?: string[] };
   connectorStatusRequest = unlessRefused<ConnectedAnswer | null>("/api/connectors/connected", () => api("/api/connectors/connected", force || background ? { ...(force ? { headers: { "cache-control": "no-cache" } } : {}), ...(background ? { background: true } : {}) } : undefined), null)
     .then((response): ConnectorInventory => {
+      refusedHere = !response;
       if (!response) return REFUSED_INVENTORY;
       ownAppsHere = response.ownApps === true;
       personApps = response.personApps ?? [];
@@ -83,6 +85,8 @@ export function connectorStatusMemory(): { services: Record<string, ConnectorSta
 
 /** The Apps panel's own reads land here, so the next preload within 30 s reuses them. */
 export function rememberConnectorStatus(services: Record<string, ConnectorStatus>, authoritative: boolean): void {
+  // Refused, the panel shows nothing: kept, it would read as nothing connected.
+  if (refusedHere) return;
   cachedConnectorStatus = services;
   cachedConnectorStatusAt = Date.now();
   cachedConnectorStatusAuthoritative = authoritative;

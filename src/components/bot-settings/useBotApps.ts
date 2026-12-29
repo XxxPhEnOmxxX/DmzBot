@@ -59,7 +59,7 @@ export function botAppsFrom(
   email: EmailStatus | null = null,
 ): BotApps {
   if (!inventory) return { phase: "loading", apps: [], connectedSlugs: [] };
-  if (!inventory.authoritative) return { phase: "unknown", apps: [], connectedSlugs: [] };
+  if (!inventory.authoritative || inventory.refused) return { phase: "unknown", apps: [], connectedSlugs: [] };
   const connectedSlugs = Object.entries(inventory.services)
     .filter(([, status]) => status.connected)
     .map(([slug]) => slug);

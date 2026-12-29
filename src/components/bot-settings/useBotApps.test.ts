@@ -30,6 +30,10 @@ describe("the connected apps as one bot sees them", () => {
     expect(botAppsFrom({}, inventory({ gmail: true }, false), cards)).toEqual({ phase: "unknown", apps: [], connectedSlugs: [] });
   });
 
+  it("does not tell who is refused the company's apps that there are none", () => {
+    expect(botAppsFrom({}, { ...inventory({}), refused: true }, cards).phase).toBe("unknown");
+  });
+
   it("lists only connected apps, in name order, with the catalog's name and mark", () => {
     const { phase, apps, connectedSlugs } = botAppsFrom({}, inventory({ slack: true, notion: false, gmail: true }), cards);
     expect(phase).toBe("ready");
