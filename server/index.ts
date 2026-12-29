@@ -4083,6 +4083,7 @@ function captureTurnFor(threadId: string, turnId: string): CaptureTurn | null {
 // instead of a full re-write on the next message.
 const keepWarmTargets = new Map<string, KeepWarmTarget>();
 const keepWarmContext = new Map<string, number>();
+const keepWarmCut = (botId: string, threadId: string): string => { const bot = store.projectBotForTask(botId, threadId) ?? store.bot(botId); return bot ? JSON.stringify([capabilitiesOff(conversationCapabilities.forTurn(bot, threadId)), mcpServersHost.given(bot)]) : ""; };
 function keepWarmBotFor(threadId: string): BotRecord | null {
   return store.botByThread(threadId) ?? (groupSpeakers.get(threadId) ? store.bot(groupSpeakers.get(threadId)!.botId) : null);
 }
@@ -4111,11 +4112,12 @@ const cacheKeepWarm = createCacheKeepWarm({
     const on = bot?.cacheKeepWarm ?? workspace.enabled;
     return bot && on ? workspace.windowMinutes * 60_000 : null;
   },
-  ineligible: ({ threadId, botId, instanceId }) => {
+  ineligible: ({ threadId, botId, instanceId, cut }) => {
     if (!store.bot(botId)) return "the bot was deleted";
     if (!store.taskByThread(botId, threadId) && !store.groupByThread(threadId)) return "the thread was deleted";
     const instance = registry.get(instanceId);
     if (!instance?.adapter.cacheKeepWarm) return "this engine cannot keep its cache warm";
+    if (cut !== keepWarmCut(botId, threadId)) return "what the bot can do was changed";
     return cacheKeepWarmUnavailableReason(registry.lastSnapshot(instanceId)?.billing, instanceConfigs(cfg)[instanceId]);
   },
   busy: (target) => keepWarmBusy(target, { thread: threadBusy, group: (threadId) => Boolean(store.groupByThread(threadId)?.busyBotId) }),
@@ -4152,7 +4154,7 @@ bus.subscribe((event: RuntimeEvent) => {
     } else if (event.type === "turn.started") {
       keepWarmContext.delete(event.threadId);
       const bot = keepWarmBotFor(event.threadId), kind = directRequestOwners.get(event.threadId)?.kind;
-      if (bot && event.providerInstanceId && (!kind || kind === "person") && !activeRoutineRunForThread(event.threadId)) keepWarmTargets.set(event.threadId, { threadId: event.threadId, botId: bot.id, instanceId: event.providerInstanceId }); else { keepWarmTargets.delete(event.threadId); cacheKeepWarm.cancelThread(event.threadId); }
+      if (bot && event.providerInstanceId && (!kind || kind === "person") && !activeRoutineRunForThread(event.threadId)) keepWarmTargets.set(event.threadId, { threadId: event.threadId, botId: bot.id, instanceId: event.providerInstanceId, cut: keepWarmCut(bot.id, event.threadId) }); else { keepWarmTargets.delete(event.threadId); cacheKeepWarm.cancelThread(event.threadId); }
       cacheKeepWarm.noteTurnStarted(event.threadId); warmSummaries.turnStarted(event.threadId);
     } else if (event.type === "turn.completed") {
       conversationCapabilities.requested(event.threadId); const target = keepWarmTargets.get(event.threadId);
@@ -7736,7 +7738,7 @@ let webhookIngressError: string | null = null;
 try {
   webhookIngress = await listenWebhookIngress(webhooks, {
     port: WEBHOOK_PORT, socketPath: process.env.DMZ_WEBHOOK_SOCKET?.trim() || undefined, publicBaseUrl: WEBHOOK_PUBLIC_URL,
-    door: firstDoor(botApi.door, eventChannels.door),
+    door: firstDoor(botApi.door, eventChannels.door, (...asked) => messengerHost.door(...asked)),
   });
   const advertised = WEBHOOK_PUBLIC_URL ? ` (advertised as ${webhookIngress.baseUrl})` : "";
   console.log(`dmzbot webhook receiver on http://${webhookIngress.host}:${webhookIngress.port}${webhookIngress.socketServer ? ` and ${process.env.DMZ_WEBHOOK_SOCKET?.trim()}` : ""}${advertised}`);
@@ -9974,7 +9976,7 @@ const orgInstallStatuses = () => orgLibrary?.installStatuses() ?? new Map();
 ROUTES.push(createBotPresetRoutes({ presets: presetStore, orgStatuses: orgInstallStatuses })); const botPauses: BotHoldRouteDeps = { holds: botHolds, groups: holdGroups(identity), named: (id) => store.bot(id)?.name ?? null, stop: async (botIds) => { let stopped = 0; for (const botId of botIds) { for (const { threadId } of store.tasks(botId)) if (threadBusy(botId, threadId) || coordinator.activeDirect(threadId)) { await stopThreadForPerson(botId, threadId); stopped++; } for (const group of store.groups) if (roomThreadIds(group).some((threadId) => groupSpeakers.get(threadId)?.botId === botId)) { await interruptHeldMember(group.id, botId); stopped++; } } return stopped; }, audit: (entry, auth) => { if (adminActivityRecording()) appendAdminAction(DATA_DIR, { category: "bot", action: `${entry.kind}.${entry.paused ? "pause" : "resume"}`, target: { kind: entry.kind, id: entry.id, name: entry.name }, actor: adminActorFor(auth) }); }, bots: () => store.bots.map((bot) => bot.id) }; ROUTES.push(createBotHoldRoutes(botPauses)); ROUTES.push(createWorkspaceBannerRoutes({ changed: () => broadcast({ kind: "config", ...configStatus() }) })); ROUTES.unshift(createUsageCapRoutes({ view: () => usageCapGate.view(), botExists: (botId) => Boolean(store.bot(botId)), save: (usageCaps) => { saveConfig({ usageCaps }); Object.assign(cfg, loadConfig()); } }));
 
 const personConversation = { store, privateTo: teamHost.privateTo, starters: threadStarters, startsOn: (bot: BotRecord) => ownThreads.startsOn(bot), startable: (selection: ModelSelection) => checkedModelSelection(selection).ok }, conversationOfPerson = createPersonConversation(personConversation), mainWith = (key: string, bot: BotRecord) => ((bot.defaultBot?.person ?? botOwner(bot)) === key ? botMainThread(bot.id) : undefined) ?? personMainThread(personConversation, key, bot.id), conversationWith = (key: string, bot: BotRecord): string => mainWith(key, bot) ?? conversationOfPerson(key, bot);
-const messengerHost = createMessengerHost({ mandates, kept: (threadId) => lineHolds.heldLine(threadId) === "taken",
+const messengerHost = createMessengerHost({ receiver: webhookIngressStatus, mandates, kept: (threadId) => lineHolds.heldLine(threadId) === "taken",
   runs: { enqueueWebhook: (input) => routines!.enqueueWebhook(input), cancelRun: (id, reason) => routines!.cancelRun(id, reason), runById: (id) => routines?.runById(id) },
   mainOf: (threadId, bot) => { const key = personConversation.privateTo(threadId) ?? bot.defaultBot?.person ?? botOwner(bot); return key && mainWith(key, bot) === threadId ? key : null; },
   wokenFor: (threadId) => wokenOrigin(turnActors, demandsHost.ofEndedTurn, threadId),
