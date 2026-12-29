@@ -5,10 +5,10 @@ Mudança: 2026-12-27-90
 Responsável: exec-85b; server/identity/arrivals.ts, server/studio/people.ts e person-channels.ts, server/host/arrival-host.ts, src/components/studio/people/
 Base: 2026-12-29, branch dev/2026-12-29-90-nova-pessoa, sobre a T4, a T7, a T6, a T8 e a main
 Autorização: spec e plano aprovados pelo Chefe em 2026-12-28 por delegação do usuário; ordem, níveis D e emenda da leitura por ramo aprovados pelo Chefe em 2026-12-29; U1, U2 e U3 esperam o usuário, com o padrão de cada uma valendo
-Progresso: T5, T1, T2 e T3 na main (#1088, #1095, #1096, #1097); T8, T6 e T7 numa pilha, à espera da ponta; T4 e T9 escritas sobre ela
+Progresso: T5, T1, T2, T3, T8, T6 e T7 na main (#1088, #1095, #1096, #1097, #1141); T4 e T9 prontas, à espera da ponta
 Evidência: T6: fluxo em servidor real com mensageiro e e-mail de teste; 17 regras retiradas uma a uma, cada uma com ao menos um teste falhando
 Bloqueios: T10 espera a T20 da 87; T4b só com sim à U3
-Próxima ação: ponta da pilha; fechar a prova da T4 e da T9; depois a T10
+Próxima ação: ponta da T4 e da T9; depois a T10
 ```
 
 [Spec](../../../docs/contexts/identidade-e-acesso/specs/2026-12-27-pessoas-como-nos-e-seus-canais.md), [plano](../../../docs/contexts/identidade-e-acesso/plans/2026-12-27-pessoas-como-nos-e-seus-canais.md) e [ADR 0014](../../../docs/architecture/decisions/0014-modelo-da-organizacao.md).
@@ -52,7 +52,7 @@ GitHub: branch local; push, pull request e merge são do Chefe.
   - saem todas as contas da pessoa no espaço do canal, e não só a que escreveu ali: uma que ficasse continuaria falando por ela;
   - o convite aberto por aquela conta também acaba quando a própria pessoa desfaz o vínculo, e não só o código;
   - quem desfaz o próprio vínculo como administrador não recebe aviso;
-  - o cartão de pedido em grupo continua respondível até vencer, sem efeito: `speakingFor` já fica vazio. A exec-84b fecha isso no P7 dela (`groupTurns.letGo`).
+  - desfazer fecha o que a pessoa esperava em grupo (`groupTurns.letGo`, em `unlinked` nas dependências de `messengerPeople`): o cartão vence no canal em que nenhuma conta dela ficou. Vale também para o desfazer pela própria pessoa.
 - **2026-12-29, T9.** A janela Nova pessoa. O plano não dizia:
   - sem setor nem canal, o pedido vai como `null`, para não ficar valendo o de um convite anterior;
   - “Abrir esta pessoa” só aparece quando ela está no mapa de quem convida;
