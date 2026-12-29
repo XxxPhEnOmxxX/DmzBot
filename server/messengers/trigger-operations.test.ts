@@ -114,6 +114,22 @@ describe("what the screen says of speaking in a group", () => {
   });
 });
 
+describe("resuming a paused one of somebody else", () => {
+  it("says before the yes that whoever resumes it answers for it from then on, and it then is theirs", async () => {
+    const { yes, add, seen, only, triggers, service, ana, bruno, BRUNO } = fixture();
+    await add();
+    triggers.pause(only().id, "author-lacks-access");
+    expect(only()).toMatchObject({ enabled: false, responsible: ana });
+    const operation = { op: "turn_trigger", ...seen(), on: true };
+    const asked = await service.preview(BRUNO, [operation]);
+    expect(asked.confirm).toBe(true);
+    expect(asked.lines).toContain('You become who answers for "Fell": it runs with what you may do.');
+    expect(only().responsible, "only looked").toBe(ana);
+    await yes(BRUNO, operation);
+    expect(only()).toMatchObject({ enabled: true, responsible: bruno });
+  });
+});
+
 describe("who may", () => {
   it("is a person at the screen: a bot is refused every operation, whoever it works for", async () => {
     const { service, add, seen, link, ANA, LIA, stored } = fixture();

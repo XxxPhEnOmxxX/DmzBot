@@ -111,6 +111,8 @@ export interface MessengerLinkView {
   /** What wakes the bot there with nobody calling it. */
   triggers: MessengerTriggerView[];
 }
+/** The kind of what the work of a trigger saw that its group may not, never its name. */
+export type TriggerSaw = "route" | "connection" | "command" | "engine";
 /** A trigger of a link, as whoever sees its channel reads it. */
 export interface MessengerTriggerView {
   id: string;
@@ -131,6 +133,9 @@ export interface MessengerTriggerView {
   /** How many it took in the last day, and how many came past its brake since its last work. */
   day: number;
   dropped: number;
+  /** Its work no longer speaks in a group: the newest of what it saw there; `all` is false while another of its groups may
+   * still hear it. */
+  silent?: { at: number; saw: TriggerSaw; all: boolean };
   revision: number;
   /** `change`: also turning it on and answering for it. `stop`: turning it off and removing it. */
   can: { change: boolean; stop: boolean };

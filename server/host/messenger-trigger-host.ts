@@ -56,6 +56,13 @@ export function createTriggerHost({ store, triggers, messengers, authority, audi
     return text !== null && run.threadId && !reach.begin({ botId: run.botId, threadId: run.threadId, generation: "" }) ? null : text;
   };
 
+  function silentOf(trigger: string): Pick<MessengerTriggerView, "silent"> {
+    const lines = work.linesOf(trigger), marks = lines.flatMap((line) => (line && reach.seen(line)) || []);
+    if (!marks.length) return {};
+    const newest = marks.reduce((one, other) => (other.at > one.at ? other : one));
+    return { silent: { ...newest, all: marks.length === lines.length } };
+  }
+
   return {
     say, lineReach: reach.before,
     /** Whether this conversation works for a trigger. */
@@ -74,7 +81,7 @@ export function createTriggerHost({ store, triggers, messengers, authority, audi
         return {
           id: one.id, kind: one.kind, name: one.name, perPerson: one.perPerson, perGroup: one.perGroup, groups: one.groups.map((id) => ({ id, name: reader.manages ? groupName(id) : null })),
           ...(reader.manages ? { words: one.words, instructions: one.instructions } : {}), state: standing.is, ...("why" in standing ? { why: standing.why } : {}),
-          responsible: personName(one.responsible), ...events.countOf(one.id), revision: one.revision, can: { change: changes, stop: reader.manages },
+          responsible: personName(one.responsible), ...events.countOf(one.id), ...silentOf(one.id), revision: one.revision, can: { change: changes, stop: reader.manages },
         };
       });
     },
