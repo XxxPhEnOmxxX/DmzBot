@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { EVERYDAY_PERMISSIONS, PERMISSIONS } from "../../shared/identity/permissions.ts";
 import { noteWrite } from "../request-context.ts";
 
-export const IDENTITY_SCHEMA_VERSION = 16;
+export const IDENTITY_SCHEMA_VERSION = 17;
 
 /** The schema of version 1, as the 07 shipped it. A new file is born with it and then migrated like an old one. */
 export const SCHEMA_V1 = `
@@ -535,6 +535,40 @@ CREATE INDEX IF NOT EXISTS person_arrival_channels_channel ON person_arrival_cha
 `);
 }
 
+/** Version 16 to 17 (2026-12-27-99, ADR 0021): what wakes a bot from a channel with nobody calling it, and in which groups
+ * (identity/messenger-triggers.ts). Additive. `per_person` and `per_group`: how many it takes in ten minutes. */
+function migrateToV17(db: DatabaseSync): void {
+  db.exec(`
+CREATE TABLE IF NOT EXISTS messenger_triggers (
+  id TEXT PRIMARY KEY,
+  link_id TEXT NOT NULL REFERENCES messenger_links (id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('word', 'newcomer', 'down')),
+  name TEXT NOT NULL CHECK (name <> ''),
+  words TEXT,
+  per_person INTEGER CHECK (per_person > 0),
+  per_group INTEGER CHECK (per_group > 0),
+  instructions TEXT NOT NULL CHECK (instructions <> ''),
+  created_by TEXT NOT NULL CHECK (created_by <> ''),
+  enabled INTEGER NOT NULL DEFAULT 0 CHECK (enabled IN (0, 1)),
+  paused_reason TEXT CHECK (paused_reason <> ''),
+  revision INTEGER NOT NULL DEFAULT 1,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  CHECK ((kind = 'word') = (words IS NOT NULL)),
+  CHECK ((kind = 'down') = (per_person IS NULL)),
+  CHECK ((kind = 'down') = (per_group IS NULL)),
+  CHECK (enabled = 0 OR paused_reason IS NULL)
+);
+CREATE INDEX IF NOT EXISTS messenger_triggers_link ON messenger_triggers (link_id);
+CREATE TABLE IF NOT EXISTS messenger_trigger_groups (
+  trigger_id TEXT NOT NULL REFERENCES messenger_triggers (id) ON DELETE CASCADE,
+  group_id TEXT NOT NULL REFERENCES messenger_groups (id) ON DELETE CASCADE,
+  PRIMARY KEY (trigger_id, group_id)
+);
+CREATE INDEX IF NOT EXISTS messenger_trigger_groups_group ON messenger_trigger_groups (group_id);
+`);
+}
+
 const schemaVersion = (db: DatabaseSync): number => Number(db.prepare("PRAGMA user_version").get()!.user_version);
 
 /** Has every changing statement of `db` ask whether the request at hand may write. */
@@ -716,6 +750,15 @@ export function openIdentityDb(dataDir: string): DatabaseSync {
           throw new Error(`identity.db could not be upgraded to schema 16 (${file}); it stays at schema 15: ${error instanceof Error ? error.message : String(error)}`);
         }
         db.exec("PRAGMA user_version = 16");
+        at = 16;
+      }
+      if (at === 16) {
+        try {
+          migrateToV17(db);
+        } catch (error) {
+          throw new Error(`identity.db could not be upgraded to schema 17 (${file}); it stays at schema 16: ${error instanceof Error ? error.message : String(error)}`);
+        }
+        db.exec("PRAGMA user_version = 17");
       }
     });
     guardWrites(db);

@@ -1,0 +1,99 @@
+# Ledger — 2026-12-27-99, gatilhos e canais de evento
+
+Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-gatilhos-e-canais-de-evento.md`. Spec: `docs/contexts/integracoes-e-servicos/specs/2026-12-27-gatilhos-e-canais-de-evento.md`. ADRs: 0020, 0021, 0022, 0027, 0034 e 0035.
+
+```text
+Mudança: 2026-12-27-99
+Responsável: exec-99; os arquivos de cada passo do plano, e os disputados só depois de avisar a dona pelo Chefe
+Base: 2026-12-29, dev/2026-12-27-99-regra-e-canal-de-evento, a partir de e9ea98a357, sem alteração local
+Autorização: plano aprovado pelo Chefe em 2026-12-28, por delegação do usuário; goal de 2026-12-29. U1 a U5 sem resposta: vale o padrão da spec
+Progresso: P1 a P4, P14 e P15 feitos
+Evidência: na tabela e em cada passo abaixo. Typecheck inteiro, suíte e telas: não rodados, ficam para a ponta no Actions
+Bloqueios: P6, P7, P9, P10, P12 e P13 esperam a 96; P10 também a 81 e a U3; P17, a T19 da 87; P18, a T11 da 88; a prova real do P20, o usuário
+Próxima ação: P5, no que não depende do P3; o P3, com a versão 10 do messengers.db, depois da 9 da 96
+```
+
+| Passo | Estado |
+| --- | --- |
+| P1 | feito: testes vermelhos antes; 17 proteções retiradas uma a uma, todas pegas (duas só depois de o teste melhorar) |
+| P14 | feito: teste vermelho antes; o estado sem tradução pede alguém |
+| P15 | feito: testes vermelhos antes; 14 proteções retiradas uma a uma, todas pegas; a trava de paridade confere filtro, endereço, segredo e mandato contra as rotas de hoje, para oito perfis |
+| P2 | feito: testes vermelhos antes; `identity.db` 17; 19 proteções retiradas uma a uma, todas pegas (duas só depois de completar o teste) |
+| P4 | feito: testes vermelhos antes; 12 proteções retiradas uma a uma, todas pegas (três só depois de completar o teste) |
+| P3 | feito: testes vermelhos antes; 22 proteções retiradas uma a uma, todas pegas |
+| P5 | pronto e ligado (`messenger-trigger-host.ts`), provado com o gatilho de queda num servidor de verdade |
+| P8 | pronto e ligado ao supervisor, provado no mesmo e2e |
+| P11 | pronto e ligado: operações, `MessengerLinkView.triggers` e item `channel-trigger`; falta `silent`, que é do P9 |
+| P16 | pronto e ligado ao Studio (operações, ações na leitura, e2e de ligar, desfazer, pausar e ligar) |
+| P6, P7, P9, P10, P12, P13, P17 a P20 | a fazer |
+
+Versões de banco dadas pelo Chefe em 2026-12-29: `identity.db` 17 (P2) e `messengers.db` 10 (P3), que só entra depois da 9, da 96.
+
+Impacto visual aceito pelo Chefe em 2026-12-29: P17 e P18, D3, com protótipo da diferença antes do código e aprovação visual do usuário; P19, D2.
+
+## Decisões e riscos
+
+- Ruling (P1): pessoa nova também só dispara para o bot que acompanha o grupo. A spec o diz da palavra (T3), mas o motivo é o mesmo: os outros bots estão ali em Chamado (G6 da 96), e a T4 não deixa pessoa nova disparar em Chamado. Custo se errado: um segundo bot do grupo não recebe a entrada; afrouxa-se numa linha.
+- Ruling (P1): `TriggerKind` já nasce em `shared/messenger-triggers.ts`, que o plano cria no P2, porque a regra do P1 o usa.
+- Limite conhecido (P1): palavra inteira segue o limite de letra do Unicode. Onde não há espaço entre palavras, como em japonês, ela só casa isolada ou junto de pontuação. Escrito nos riscos da spec, a pedido do Chefe.
+- Conferido (P1): a conta que a conexão do WhatsApp declara é o LID, o mesmo id de `Sender.id`, então `accounts.ours` compara o que deve. A do Telegram não declara conta e conta como “nunca disse”; lá, mensagem de robô nem chega.
+- Ruling (P15): não há porta “senão” no código: evento sem caso é ignorado, e o primeiro caso que casa vence. O filtro diz só as regras do próprio caso, sem a exclusão dos anteriores. Custo se errado: a frase pode parecer mais larga do que o canal é, quando dois casos se sobrepõem.
+- Ruling (P15): `routesTo` tem uma terceira resposta, `"many"`, acima de 40 caminhos para a mesma vaga: decidir em sequência multiplica, e 15 casos em seis passos dariam milhões. Custo se errado: o limite é uma constante.
+- Ruling (P15): a vaga que só empresta ferramentas à consulta tem linha e não tem filtro, porque nenhum evento vai por ela.
+- Ruling (P15): o canal que consulta sem segredo não tem `event-secret`; o que manda um segredo na consulta diz se ele foi dado. Só observando, a linha fica `paused`: ninguém é acordado.
+- Conferido (P15): a autora vê o próprio canal mesmo sem ver o bot (`views.sees`); o Studio continua a esconder o canal inteiro nesse caso, como antes. O primeiro teste disso não exercia a autora e foi corrigido.
+- Processo (P15): o aviso às donas dos arquivos disputados saiu pelo Chefe depois da edição local, e não antes, como a ordem pede.
+- Conferência do P10 pela exec-81b (2026-12-29), oito pontos: seis acolhidos nas emendas do passo. Dois decididos pelo Chefe: anotações ficam até a resposta do usuário (U5, nova), e `word` e `newcomer` não ligam com `features.singleLine` desligada.
+- Ordem de entrada (Chefe, 2026-12-29): a ponta do P1, P14 e P15 só é pedida depois de juntar a `main` com a 96, a T8 da 90 e a Entrega B da 88, e de repetir a paridade e os cinco do preflight.
+- Ruling (P2): quem muda palavras, grupos ou instrução passa a responder pelo gatilho, e o mandato anterior deixa de valer (o de quem não é mais o autor já não conta). Nome e freio não trocam o responsável. É a regra comum das automações. Custo se errado: trocar a lista de campos.
+- Ruling (P2): desligar e remover pedem só administrar o canal, sem editar o bot. Quem administra já pode tirar a ligação inteira, e parar não pode ser mais difícil que isso. Custo se errado: uma palavra em duas chamadas.
+- Ruling (P2): ligar `word` e `newcomer` depende de um fato que o servidor informa (`expires`), como `wholeReads` dos grupos. Até o P10 ele é falso; o P10 o liga a `features.singleLine`. Um gatilho já ligado passa a “esperando”, com o motivo `expiry`, que o plano não tinha.
+- Ruling (P2): pausar e retomar não gravam auditoria aqui, porque a autoridade das automações já grava a dela (`automation-notices.ts`), no P4. Todas as escritas de pessoa gravam na mesma transação.
+- Ruling (P2): a pausa desliga (`enabled` 0) e a volta religa, como nas outras automações; depois de assumido, um pausado fica desligado até alguém o ligar.
+- Conferido (P2): `node scripts/generate-locale.mjs --record-hashes` grava também 124 hashes que faltam de outras entregas; só os três desta entraram.
+- Ruling (P4): toda escrita de pessoa num gatilho passa por `messenger-trigger-authority.ts`. Trocar de responsável apaga o mandato, e não só o ignora: sem isso, quem reassumisse o gatilho encontraria de volta o mandato antigo.
+- Ruling (P4): “assumir” pela conversa (`take.ts`) não alcança gatilhos, que só se mudam pela tela. O plano não citava o arquivo.
+- Ruling (P4): `AutomationItem` ganhou também `home`. A pausa de um gatilho em canal pessoal só é avisada ao dono; sem isso, quem gere bots leria o nome dele.
+- Ruling (P4): a lista de tipos de trabalho virou uma só (`WORK_KINDS`), usada pelos dois arquivos que a repetiam.
+- Ruling (P4): gatilho que não existe mais não roda (`check` responde `no-author`). A autoridade comum responde “pode” para id desconhecido.
+- A conferir no P11: a ferramenta de mandato pela conversa (`mandate-tool.ts`) alcança todo tipo de automação; o gatilho só pode ser configurado pela tela.
+- Conhecido (P4): assumir um gatilho deixa duas linhas na auditoria, a do canal e a comum das automações.
+- Condição do Chefe (29/12): quem só administra o canal desliga ou remove o gatilho e nada mais. O código já era assim; faltava o teste de editar e assumir. Há agora um caso por operação (criar, nome, freio, instrução, religar, assumir), nos três estados, e cada recusa foi retirada sozinha.
+- Condição do Chefe (29/12): a Auditoria grava quem trocou o responsável e, quando havia mandato, que ele caiu (`agents.mandate-changed`, `changed: "removed"`).
+- Ruling (P3): `messengers.db` vai da 8 à 10; a 9 é da 96. A migração não conta com a 9, e o passo dela encaixa na junção.
+- Ruling (P3): `begin` devolve também gatilho, lugar e `more` (“e mais N”), que saiu de `due`: o texto do trabalho só é montado no começo, e a conta tem de zerar na mesma transação em que é lida.
+- Ruling (P3): o lote é escolhido ao gravar, e não ao vencer; por isso o id não muda se o servidor cair. O que chega durante um trabalho vai todo para o seguinte, até 20.
+- Ruling (P3): `drop` virou dois: `cancel` solta o que não começou e guarda a marca, para a repetição não disparar de novo; `forget` apaga tudo do gatilho ou do lugar, marcas também (P10).
+- Ruling (P3): `toTell` dá os gatilhos cujo responsável deve saber do excesso, no máximo uma vez por dia. O plano tinha a coluna e nenhuma função. Quem manda o aviso é o P5.
+- Conhecido (P3): repetição de um acontecimento já descartado pelo freio conta de novo, porque dele nada se guarda.
+- Decisão do Chefe (29/12): a ligação do P5 em `messenger-host.ts` e `index.ts` espera a 96 e o P6 da 97 na `main`, e só se faz depois de juntá-la aqui.
+- Ruling (P5): a execução não leva `subjectRef`. A ordem por gatilho e lugar já é garantida por `trigger-events.ts`, que só entrega um lote por vez; com ele, a execução passaria por turno de canal de evento (`channelRunOf`) sem ser.
+- Ruling (P5): o conteúdo some no primeiro começo. Se a execução recomeça, o texto é relido da própria conversa.
+- Ruling (P5): trabalho que deixou de valer não abre conversa nem conta como falha ao responsável.
+- Ruling (P5): o aviso de falha sai no máximo uma vez por dia por gatilho, com a conta; o de excesso também, e essa marca fica no banco.
+- Falta ao ligar o P5 em `index.ts`: `joinConversation`, `batchPrompt`, `onRunChanged` e `lineHeld` perguntam primeiro aos gatilhos; `channelAuthor` também; o fornecedor existe antes de `messengerHost`, então vai por variável preenchida depois; e a prova de ponta a ponta com motor falso (404 a quem só conversa, memória do dono, texto recebido).
+- Ruling (P8): o aviso de sempre sai primeiro e não depende do gatilho; nem o gatilho dele. Queda e disparo são gravados juntos.
+- P14: 10 proteções retiradas depois da entrega; uma pedia teste novo (canal ligado com motivo antigo), já escrito.
+- Ruling (P8): trocar o motivo no meio da queda (de “fora” para “banido”) não dispara de novo.
+- Ruling (P11): desfazer uma mudança ou remoção precisa do texto, que o histórico não pode guardar. Ele espera só na memória do servidor, por um dia e até 500 textos; depois, ou num reinício, a resposta é “não existe mais”. Se errado: um desfazer tardio não funciona, e a pessoa refaz.
+- Ruling (P11): `revert_trigger` e `restore_trigger` são as operações do desfazer; levam só a chave desse texto.
+- Ruling (P11): a prévia mexe só no cadastro, dentro da transação desfeita. Mandato e fila mudam na gravação, depois do sim conferido; se dar o mandato falha, tudo volta e o gatilho fica desligado.
+- Ruling (P11): quem não responde por um gatilho o assume para dizer o que ele faz sozinho; ligar o de outra pessoa com mandato é recusado.
+- Correção do P2: as recusas `trigger`, `group`, `follows` e `expiry` não tinham texto em `refusal-lines.ts`; o typecheck, que não rodo aqui, pararia nisso.
+- Mudança de comportamento fora do gatilho: a prévia de um mandato de canal passa a contar as regras próprias de ferramenta (`overrides`), que antes não dizia. O texto é o mesmo módulo (`mandate-words.ts`).
+- Pergunta ao Chefe (P16): o texto de aprovação do canal de evento é uma lista de frases que a tela traduz (`eventChannel.card.*`), e a prévia do Studio só leva textos prontos. Recomendação: campo opcional `phrases` em `StudioPreview` e `FamilyOutcome`, dentro da marca do sim; mexe em `server/studio/apply.ts`, da 88.
+- Decisão do Chefe (P16): campo opcional `phrases` em `StudioPreview` e `FamilyOutcome`, dentro da marca do sim, com teste de que a marca muda com as frases. Editar `server/studio/apply.ts` só depois da Entrega B da 88 na `main`. Se o cartão da tela mostrar as frases, partir da Entrega C da 88 em `PreviewBody.tsx` e `use-studio-changes.ts`.
+- Decisão do Chefe (P11): aceito o texto do desfazer só na memória por um dia, fora de log e de histórico; “não existe mais” testado depois do prazo e depois de reinício.
+- Conferido na VM: `tsc -p tsconfig.server.json` limpo. Achou 16 erros de tipo, todos no teste do P2; o preflight e o teste de textos acharam dois meus (chave de texto montada em pedaços, pacote de idiomas carregado sem precisar).
+- Ruling (P16): os canais de evento ficam num arquivo próprio; o histórico é gravado logo depois da mudança, não junto. Se essa gravação falhar, a mudança vale e não tem linha para desfazer.
+- Ruling (P16): desfazer uma ligação compara só a vaga, não a revisão do canal; outra parte que mudou não o impede. `fill_event_channel` é a operação do desfazer.
+- Ruling (P16): tirar o último destino de um canal em uso pausa e depois grava; desfazer devolve a vaga e avisa que o canal continua pausado.
+- Ruling (P16): ligar sem mandato dito por quem liga é recusado com o código `mandate`. Quando quem liga não é o responsável, o mandato é gravado logo depois, porque só o responsável o dá; se falhar, o canal volta a ficar pausado.
+- Regra do Chefe (29/12): marcas novas em `source-hashes.json` são recusadas na junção; as minhas saem.
+- Junção da main `bdf507a26b` (96 e 97): `messengers.db` vai da 8 para a 9 (96) e daí para a 10 (99), com teste de cada passo; `plain` fica só em `shared/trigger-words.ts`.
+- Ruling (P5): as peças se juntam em `server/host/messenger-trigger-host.ts`, que o `messenger-host.ts` cria e fecha. `index.ts` pergunta por `triggerRuns`, vazio até o anfitrião existir, porque a fila de automações nasce antes dele.
+- Achado (P5): a conversa do gatilho é linha `group`, e só o operador a lê, na rota de linhas. Operador só existe com `features.singleLine` ligada: desligada, o gatilho trabalha e o responsável é avisado da falha, mas ninguém lê o que o bot escreveu. É o que a spec pede (seção 6, "Quem vê"); vai ao Chefe como informação.
+- Ruling (P11): `can` do gatilho é `{ change, stop }`: mudar, ligar e assumir pedem administrar o canal e editar o bot; desligar e remover, só administrar o canal.
+- `word` e `newcomer` continuam sem ligar: `expires` responde `false` até o P10.
+- E2e novo: `server/messenger-trigger.e2e.test.ts` (4 casos). Barreiras das leituras: 11 retiradas, 11 pegas.
+- Ponta n99a vermelha (run 52512054670). Meus: variável sem uso em `studio/channels.test.ts`; três testes de migração fixavam `identity.db` 16; a guarda de `subject-audience.test.ts` não conhecia `messenger-trigger.ts`, que abre conversa de assunto e de nenhuma pessoa, como o canal de evento. Não é meu: `internal-addresses.e2e` acusa "4998" dentro de um horário (`roomFeedSince` 1798544998903), e os outros dois casos caem em cascata.
