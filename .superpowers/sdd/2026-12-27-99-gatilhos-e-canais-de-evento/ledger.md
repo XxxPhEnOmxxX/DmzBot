@@ -96,3 +96,4 @@ Impacto visual aceito pelo Chefe em 2026-12-29: P17 e P18, D3, com protótipo da
 - Ruling (P11): `can` do gatilho é `{ change, stop }`: mudar, ligar e assumir pedem administrar o canal e editar o bot; desligar e remover, só administrar o canal.
 - `word` e `newcomer` continuam sem ligar: `expires` responde `false` até o P10.
 - E2e novo: `server/messenger-trigger.e2e.test.ts` (4 casos). Barreiras das leituras: 11 retiradas, 11 pegas.
+- Ponta n99a vermelha (run 52512054670). Meus: variável sem uso em `studio/channels.test.ts`; três testes de migração fixavam `identity.db` 16; a guarda de `subject-audience.test.ts` não conhecia `messenger-trigger.ts`, que abre conversa de assunto e de nenhuma pessoa, como o canal de evento. Não é meu: `internal-addresses.e2e` acusa "4998" dentro de um horário (`roomFeedSince` 1798544998903), e os outros dois casos caem em cascata.

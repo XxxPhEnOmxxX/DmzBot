@@ -42,7 +42,7 @@ describe("a channel in the Studio", () => {
   it("has what wakes the bot of a link as items of that link, and says who may do what with each", () => {
     const { add, read, deps, desk, admin, ANA, GINA } = fixture(), { id } = add({ at: "unit", id: desk }), asked: unknown[] = [];
     expect(read(ANA).links[0]!.can.map(({ op }) => op), "a server without them").not.toContain("add_trigger");
-    deps.triggers = { viewsOf(link, reader) { asked.push(reader); return [{ id: "t1", kind: "down", name: "Fell", perPerson: null, perGroup: null, groups: [], state: "paused", responsible: "Ana", day: 0, dropped: 0, revision: 1, can: { change: false, stop: reader.manages } }]; } };
+    deps.triggers = { viewsOf(_link, reader) { asked.push(reader); return [{ id: "t1", kind: "down", name: "Fell", perPerson: null, perGroup: null, groups: [], state: "paused", responsible: "Ana", day: 0, dropped: 0, revision: 1, can: { change: false, stop: reader.manages } }]; } };
     const holder = `channel-link:${deps.messengers.linksOf(id)[0]!.id}`, of = (who: StudioViewer) => read(who).items.filter(({ family }) => family === "channel-trigger");
     const may = (op: string, allowed: boolean, reason?: string) => ({ op, allowed, ...(reason ? { reason } : {}) });
     expect(of(ANA)).toEqual([{ id: `${holder}/channel-trigger/t1`, holder, family: "channel-trigger", name: "Fell", state: "paused", meaning: "assigned", origin: { kind: "own" },
