@@ -9799,6 +9799,8 @@
   "server.messengers.orderSend": "Send",
   "server.messengers.orderDoNot": "Do not send",
   "server.messengers.orderGoing": "Your message is on its way.",
+  "server.messengers.orderSent": "Your message left.",
+  "server.messengers.orderLost": "Your message was not delivered.",
   "server.messengers.orderToUser": "This person uses the bot, so they were told in their own conversation with it.",
   "server.messengers.orderNotFound": "Not sent: nobody has this number on that service.",
   "server.messengers.orderUnreachable": "Not sent: the service could not be asked about this number. Try again later.",

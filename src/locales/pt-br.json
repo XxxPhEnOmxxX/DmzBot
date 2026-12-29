@@ -9296,6 +9296,8 @@
   "server.messengers.orderSend": "Enviar",
   "server.messengers.orderDoNot": "Não enviar",
   "server.messengers.orderGoing": "A sua mensagem está a caminho.",
+  "server.messengers.orderSent": "A sua mensagem saiu.",
+  "server.messengers.orderLost": "A sua mensagem não foi entregue.",
   "server.messengers.orderToUser": "Esta pessoa usa o bot, então recebeu o aviso na conversa dela com ele.",
   "server.messengers.orderNotFound": "Não enviada: ninguém tem este número nesse serviço.",
   "server.messengers.orderUnreachable": "Não enviada: não foi possível consultar este número no serviço. Tente de novo mais tarde.",

@@ -104,7 +104,7 @@ export type StartLimits = ReturnType<typeof createStartLimits>;
 
 /** What the audit keeps of a start: who, by which bot and where, and never whom it was to nor what it said. */
 export type StartRecord =
-  | { event: "started"; origin: StartOrigin; channel: string; bot: string; start: string; /** The row of the contact. */ contact: string; fresh: boolean }
+  | { event: "started"; origin: StartOrigin; channel: string; bot: string; start: string; /** The row of the contact. */ contact: string; fresh: boolean; /** How who ordered it said they know them. */ relation?: string }
   | { event: "settled"; channel: string; bot: string; start: string; state: "sent" | "failed"; why?: Undelivered }
   | { event: "stopped"; channel: string; bot: string; link: string };
 
@@ -118,6 +118,8 @@ export interface StartRequest extends Pick<OutItem, "conversation" | "files" | "
   /** The row of the matter it is about; none: all of those together. */
   matter?: string;
   text: string;
+  /** How who ordered it said they know them. */
+  relation?: string;
   /** The person said yes to one more, to someone who did not answer. */
   again?: true;
   /** The end of the quiet hours of the user it is for: what waits for it goes as one message. */
@@ -151,7 +153,7 @@ export function createStarts({ store, limits, gate, service, enqueue, join, onOu
 
   return {
     /** Has a bot write first. `at`: when it could be asked for again. */
-    start({ conversation, purpose, bot, person, origin, matter: about, text, files, from, again, notBefore }: StartRequest): { ok: true; id: string } | { ok: false; why: NotStarted; at?: number } {
+    start({ conversation, purpose, bot, person, origin, matter: about, text, files, from, again, relation, notBefore }: StartRequest): { ok: true; id: string } | { ok: false; why: NotStarted; at?: number } {
       const now = Date.now(), matter = about ?? null, no = (why: NotStarted, at?: number) => ({ ok: false as const, why, ...(at === undefined ? {} : { at }) });
       const place = db.prepare("SELECT k.id, k.sealed, k.last_at FROM conversations v JOIN contacts k ON k.id = v.contact WHERE v.id = ?").get(conversation);
       if (!place || origin === null) return no("no-permission");
@@ -178,7 +180,7 @@ export function createStarts({ store, limits, gate, service, enqueue, join, onOu
       }
 
       const id = randomUUID();
-      record({ event: "started", origin, channel, bot, start: id, contact, fresh });
+      record({ event: "started", origin, channel, bot, start: id, contact, fresh, ...(relation ? { relation } : {}) });
       return store.transaction(() => {
         // Of the same way, which is asked about again as it leaves.
         const waiting = notBefore === undefined || files?.length ? undefined : db.prepare(`SELECT o.id FROM outbox o JOIN starts s ON s.out = o.id
