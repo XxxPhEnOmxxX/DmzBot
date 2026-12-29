@@ -79,12 +79,19 @@ describe("one person's agent asking another's through a link", () => {
       const res = await fetch(`${env.DMZ_HARNESS_URL}${path}`, { method: body ? "POST" : "GET", headers: { authorization: `Bearer ${env.DMZ_COMMS_TOKEN}`, "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) });
       return { status: res.status, text: JSON.stringify(await res.json().catch(() => ({}))) };
     };
+    let handed = false;
+    /** A hand the server took comes back as one more turn of whoever asked. */
+    const handing = async (answer: Promise<{ status: number; text: string }>) => { const got = await answer; handed ||= got.status < 300; return got; };
     return {
       env,
       link: (args: Record<string, unknown>) => call("/api/internal/agent-links", args),
       list: () => call("/api/internal/agents"),
-      hand: (message: string, more: Record<string, unknown> = {}) => call("/api/internal/coordinate-bots", { botIds: [brunos.id], message, consult: true, ...more }),
-      finish: () => writeFileSync(gate, ""),
+      hand: (message: string, more: Record<string, unknown> = {}) => handing(call("/api/internal/coordinate-bots", { botIds: [brunos.id], message, consult: true, ...more })),
+      // The next message waits for that turn, or it would be queued behind it and reach no engine of its own.
+      finish: async () => {
+        writeFileSync(gate, "");
+        if (handed) await turnWith("own account, not verification");
+      },
     };
   }
 
@@ -195,7 +202,7 @@ describe("one person's agent asking another's through a link", () => {
     expect(typed.status).toBe(409); // and there is no message of theirs to edit: the request is the asking bot's line
     expect(JSON.stringify(typed.body)).toContain("only for reading");
 
-    turn.finish();
+    await turn.finish();
     await turnWith("reply to:", (one) => JSON.stringify(one.prompt).includes("LINK-REQUEST-ONE"));
     // Gone when its turn ended.
     await vi.waitFor(() => expect(existsSync(turnFolder)).toBe(false), { timeout: 20_000, interval: 100 });
@@ -225,7 +232,7 @@ describe("one person's agent asking another's through a link", () => {
     await turnWith("LINK-REQUEST-TWO", (one) => !JSON.stringify(one.prompt).includes("Ask again"));
     expect(await linkThread()).toHaveLength(1);
     setLink({ state: "ended", endedAt: 2, endedBy: ids.bruno });
-    turn.finish();
+    await turn.finish();
     // What resumes the asking agent is the refusal, without the other side's words.
     const resumed = await turnWith("no longer allows this");
     expect(JSON.stringify(resumed.prompt)).not.toContain("reply to:");
@@ -237,7 +244,7 @@ describe("one person's agent asking another's through a link", () => {
       const turn = await anaAsks(ask);
       expect((await turn.hand(`${request}: what are your hours?`)).status).toBeLessThan(300);
       const attendant = await turnWith(request, (one) => !JSON.stringify(one.prompt).includes(ask));
-      turn.finish();
+      await turn.finish();
       await turnWith("reply to:", (one) => JSON.stringify(one.prompt).includes(request));
       return attendant.systemPrompt ?? "";
     };
@@ -270,7 +277,7 @@ describe("one person's agent asking another's through a link", () => {
     expect(given).toContain("memory/owner-topic-name.md");
     expect(given).toContain("NOTE-FACT");
     for (const never of [PROFILE, OTHERS, ROOMS, "common-topic-name"]) expect(given, never).not.toContain(never);
-    turn.finish();
+    await turn.finish();
     await turnWith("reply to:", (one) => JSON.stringify(one.prompt).includes("LINK-REQUEST-MEMORY"));
     await server.restart(() => expect(layers.map((file) => readFileSync(file, "utf8"))).toEqual(before));
     setLink({ state: "ended", endedAt: 2, endedBy: ids.bruno });
@@ -295,13 +302,13 @@ describe("one person's agent asking another's through a link", () => {
     expect(JSON.stringify(attendant.prompt)).toContain(folder);
     expect(attendant.systemPrompt).not.toContain("1/prices.txt");
     expect(`${attendant.systemPrompt}${JSON.stringify(attendant.prompt)}`).not.toContain(path);
-    turn.finish();
+    await turn.finish();
     await turnWith("reply to:", (one) => JSON.stringify(one.prompt).includes("LINK-REQUEST-FILE"));
     await vi.waitFor(() => expect(existsSync(folder)).toBe(false), { timeout: 20_000, interval: 100 });
     const again = await anaAsks("Ask with the file once more");
     expect((await again.hand("LINK-REQUEST-FILE-TWO: and now?")).status).toBeLessThan(300);
     const second = await turnWith("LINK-REQUEST-FILE-TWO", (one) => !JSON.stringify(one.prompt).includes("once more"));
-    again.finish();
+    await again.finish();
     await turnWith("reply to:", (one) => JSON.stringify(one.prompt).includes("LINK-REQUEST-FILE-TWO"));
     expect(second.systemPrompt).toBe(attendant.systemPrompt);
     setLink({ state: "ended", endedAt: 2, endedBy: ids.bruno });
@@ -331,7 +338,7 @@ describe("one person's agent asking another's through a link", () => {
     expect((await listed()).files).toBeUndefined();
     const released = await managing.link({ action: "limit", link: id, use: ["file:terms.txt"] });
     expect(released.status, released.text).toBe(200);
-    managing.finish();
+    await managing.finish();
     expect((await listed()).files).toEqual(["terms.txt"]);
     expect(JSON.stringify(await listed())).not.toContain("workspaces");
 
@@ -341,7 +348,7 @@ describe("one person's agent asking another's through a link", () => {
       const attendant = await turnWith(mark, (one) => !JSON.stringify(one.prompt).includes("Ask the terms"));
       const folder = join(attendant.cwd, readdirSync(attendant.cwd).find((name) => name.startsWith("link-turn-"))!);
       const copied = readdirSync(folder, { recursive: true }).map(String).sort();
-      turn.finish();
+      await turn.finish();
       await turnWith("reply to:", (one) => JSON.stringify(one.prompt).includes(mark));
       return copied;
     };
@@ -385,7 +392,7 @@ describe("one person's agent asking another's through a link", () => {
       // The tool's route is the only one this opens.
       expect(await at.call("/api/internal/coordinate-bots", { botIds: [anas.id], message: "x" })).toBe(403);
       expect(await at.attach(at.write("report-one.txt"))).toBeLessThan(300);
-      at.asking.finish();
+      await at.asking.finish();
       await turnWith("reply to:");
       await vi.waitFor(async () => expect(await messages(ana, anas.threadId)).toContain("report-one.txt"), { timeout: 20_000, interval: 200 });
       expect((await server.answer("GET", `/api/threads/${anas.threadId}/messages`, owner)).status).toBeGreaterThanOrEqual(400);
@@ -402,7 +409,7 @@ describe("one person's agent asking another's through a link", () => {
       for (const path of [outside, beside, "../beside.txt", "soft.txt", "hard.txt"]) expect(await at.attach(path), path).toBeGreaterThanOrEqual(400);
       rmSync(beside);
       // The next question waits for this one's answer to be taken up, or it would queue behind it.
-      at.asking.finish();
+      await at.asking.finish();
       await turnWith("reply to:");
     }, 120_000);
 
@@ -411,7 +418,7 @@ describe("one person's agent asking another's through a link", () => {
       const statuses: number[] = [];
       for (let i = 0; i <= HANDOFF_FILES_PER_MESSAGE; i++) statuses.push(await at.attach(at.write(`part-${i}.txt`, `PART-${i}`)));
       expect(statuses.filter((status) => status < 300)).toHaveLength(HANDOFF_FILES_PER_MESSAGE);
-      at.asking.finish();
+      await at.asking.finish();
       await turnWith("reply to:");
     }, 120_000);
 
@@ -426,7 +433,7 @@ describe("one person's agent asking another's through a link", () => {
       expect(await at.attach(at.write(name))).toBeLessThan(300);
       setLink(change());
       expect(await at.attach(at.write(`late-${name}`, "LATE"))).toBeGreaterThanOrEqual(400);
-      at.asking.finish();
+      await at.asking.finish();
       await turnWith("no longer allows this");
       expect(await messages(ana, anas.threadId)).not.toContain(name);
       expect(readdirSync(join(dataRoot, "task-workspaces", anas.id, anas.threadId), { recursive: true }).map(String).filter((file) => file.endsWith(name))).toEqual([]);
@@ -443,7 +450,7 @@ describe("one person's agent asking another's through a link", () => {
     const none = await turn.hand("LINK-REQUEST-FOUR");
     expect(none.status).toBeGreaterThanOrEqual(400);
     expect(none.text).toMatch(/No bot with id/);
-    turn.finish();
+    await turn.finish();
   }, 120_000);
 
   const linkIn = (text: string) => /([\w-]{36}): /.exec(text)![1]!;
@@ -459,7 +466,7 @@ describe("one person's agent asking another's through a link", () => {
     const tainted = await anaTainted.link({ action: "invite", with: "nobody@acme.test" });
     expect(tainted.status, tainted.text).toBe(409);
     expect(tainted.text).toMatch(/content from outside/);
-    anaTainted.finish();
+    await anaTainted.finish();
 
     const [anaNew, brunoNew] = [await fresh(ana, anas), await fresh(bruno, brunos)];
     const brunoEmail = server.database((db) => String(db.prepare("SELECT email FROM people WHERE id = ?").get(ids.bruno)!.email));
@@ -471,28 +478,28 @@ describe("one person's agent asking another's through a link", () => {
     expect((await inviting.link({ action: "accept", link: id })).status).toBe(409);
     expect(await messages(ana, anaNew.threadId)).toContain("Link invitation sent");
     expect(await messages(bruno, brunos.threadId)).toContain("asks for a link"); // in the main conversation, not the one open now
-    inviting.finish();
+    await inviting.finish();
 
     const accepting = await asks(bruno, brunoNew, "Accept Ana");
     expect((await accepting.link({ action: "list" })).text).toContain("waiting for your yes");
     const accepted = await accepting.link({ action: "accept", link: id });
     expect(accepted.status, accepted.text).toBe(200);
     expect(await messages(bruno, brunoNew.threadId)).toContain("To undo it, just ask me");
-    accepting.finish();
+    await accepting.finish();
 
     const asking = await asks(ana, anaNew, "Ask Bruno's agent");
     const handed = await asking.hand("LINK-REQUEST-FIVE: are you there?");
     expect(handed.status, handed.text).toBeLessThan(300);
     await turnWith("LINK-REQUEST-FIVE", (one) => !JSON.stringify(one.prompt).includes("Ask Bruno"));
-    asking.finish();
+    await asking.finish();
     await turnWith("reply to:", (one) => JSON.stringify(one.prompt).includes("LINK-REQUEST-FIVE"));
 
     const undoing = await asks(bruno, brunoNew, "Undo it");
     expect((await undoing.link({ action: "end", link: id })).status).toBe(200);
-    undoing.finish();
+    await undoing.finish();
     const after = await asks(ana, anaNew, "Ask again after the undo");
     expect((await after.hand("LINK-REQUEST-SIX")).text).toMatch(/No bot with id/);
-    after.finish();
+    await after.finish();
     // No route of a person makes or changes a link: only the turn's own tool.
     expect((await server.answer("POST", "/api/internal/agent-links", ana, {}, { action: "list" })).status).toBeGreaterThanOrEqual(400);
   }, 180_000);
@@ -505,10 +512,10 @@ describe("one person's agent asking another's through a link", () => {
     expect(set.status, set.text).toBe(200);
     expect(set.text).toContain("Rounds per request: 9.");
     expect(await messages(owner, made.task.threadId)).toContain("Link settings changed");
-    asking.finish();
+    await asking.finish();
     const other = await asks(ana, anas, "Change the link rounds too");
     expect((await other.link({ action: "settings", rounds: 2 })).text).toContain("administers");
-    other.finish();
+    await other.finish();
     expect(server.database((db) => agentLinkStore(db).rounds())).toBe(9);
   }, 120_000);
 
@@ -554,19 +561,19 @@ describe("one person's agent asking another's through a link", () => {
 
     const early = await asks(ana, await chat(ana, anas, "Before"), "Ask before there is a link");
     expect((await early.hand("GROUP-REQUEST-ZERO", toInvoices)).text).toMatch(/No bot with id/);
-    early.finish();
+    await early.finish();
 
     const giving = await asks(gina, await chat(gina, ginas, "Give"), "Let Sales ask Invoices");
     const given = await giving.link({ action: "invite", from_group: "Sales", with: billing });
     expect(given.status, given.text).toBe(200);
     expect(given.text).toContain("It holds now.");
-    giving.finish();
+    await giving.finish();
 
     const first = await asks(ana, await chat(ana, anas, "First"), "Ana asks Invoices");
     const handed = await first.hand("GROUP-REQUEST-ONE: my secret is PLANTED-SECRET-42", toInvoices);
     expect(handed.status, handed.text).toBeLessThan(300);
     await turnWith("GROUP-REQUEST-ONE", (one) => !JSON.stringify(one.prompt).includes("Ana asks"));
-    first.finish();
+    await first.finish();
     await turnWith("reply to:", (one) => JSON.stringify(one.prompt).includes("GROUP-REQUEST-ONE"));
 
     const second = await asks(bia, await chat(bia, bias, "Second"), "Bia asks Invoices");
@@ -589,7 +596,7 @@ describe("one person's agent asking another's through a link", () => {
     expect(told.split("does not release (Bash)")).toHaveLength(2);
     expect(told).not.toContain("PLANTED-CLIENTS");
     for (const cookie of [ana, bia]) expect(await inbox(cookie)).not.toContain("does not release");
-    second.finish();
+    await second.finish();
     await turnWith("reply to:", (one) => JSON.stringify(one.prompt).includes("GROUP-REQUEST-TWO"));
 
     const threads = await answering();
@@ -618,12 +625,12 @@ describe("one person's agent asking another's through a link", () => {
     expect((await leaving.hand("GROUP-REQUEST-THREE: still there?", toInvoices)).status).toBeLessThan(300);
     await turnWith("GROUP-REQUEST-THREE", (one) => !JSON.stringify(one.prompt).includes("then leaves"));
     await ok(owner, "DELETE", `/api/org/units/${sales}/people/${await id(ana)}`);
-    leaving.finish();
+    await leaving.finish();
     await turnWith("no longer allows");
     expect((await rows(ana)).status).toBe(403);
     const gone = await asks(ana, await chat(ana, anas, "Gone"), "Ana asks after leaving");
     expect((await gone.hand("GROUP-REQUEST-FOUR", toInvoices)).text).toMatch(/No bot with id/);
-    gone.finish();
+    await gone.finish();
   }, 240_000);
 
   // Two groups' bots (L10): Sam answers for Buying, Rita for Stocking, and the groups are kept apart, so only the link
@@ -655,28 +662,28 @@ describe("one person's agent asking another's through a link", () => {
 
     const early = await asks(ana, await chat(ana, buyer, "Early"), "Buyer is asked before the link");
     expect((await early.hand("BOTS-REQUEST-ZERO", toKeeper)).status).toBeGreaterThanOrEqual(400);
-    early.finish();
+    await early.finish();
 
     const inviting = await asks(sam, await own(sam, "Invite"), "Link Buying to Stocking");
     const invited = await inviting.link({ action: "invite", from_group: "Buying", with: "Stocking" });
     expect(invited.status, invited.text).toBe(200);
     const linkId = /text":"([\w-]+):/.exec(invited.text)![1]!;
-    inviting.finish();
+    await inviting.finish();
 
     const accepting = await asks(rita, await own(rita, "Accept"), "Accept Buying");
     const accepted = await accepting.link({ action: "accept", link: linkId });
     expect(accepted.status, accepted.text).toBe(200);
-    accepting.finish();
+    await accepting.finish();
 
     const plain = await asks(ana, await chat(ana, helper, "Plain"), "Helper asks Keeper");
     expect((await plain.hand("BOTS-REQUEST-ONE", toKeeper)).status).toBeGreaterThanOrEqual(400);
-    plain.finish();
+    await plain.finish();
 
     const leading = await asks(ana, await chat(ana, buyer, "Leading"), "Ana has Keeper counted");
     const handed = await leading.hand("BOTS-REQUEST-TWO: how many?", toKeeper);
     expect(handed.status, handed.text).toBeLessThan(300);
     await turnWith("BOTS-REQUEST-TWO", (one) => !JSON.stringify(one.prompt).includes("Ana has Keeper counted"));
-    leading.finish();
+    await leading.finish();
     await turnWith("reply to:", (one) => JSON.stringify(one.prompt).includes("BOTS-REQUEST-TWO"));
 
     // The web (L10b). The responsibles of the two groups read what was asked and answered; nobody else does, and the
@@ -695,7 +702,7 @@ describe("one person's agent asking another's through a link", () => {
     expect((await cut.hand("BOTS-REQUEST-THREE: and tomorrow?", toKeeper)).status).toBeLessThan(300);
     await turnWith("BOTS-REQUEST-THREE", (one) => !JSON.stringify(one.prompt).includes("counted again"));
     expect((await server.answer("POST", `/api/agent-links/${linkId}/pause`, rita, {}, {})).status).toBe(200);
-    cut.finish();
+    await cut.finish();
     await turnWith("no longer allows this", (one) => JSON.stringify(one.prompt).includes("Keeper"));
     const after = (await read(sam, linkId)).body.entries as { request: string; answer?: string }[];
     expect(after.at(-1)).toEqual({ at: expect.any(Number), request: "@Keeper BOTS-REQUEST-THREE: and tomorrow?" });
@@ -785,13 +792,13 @@ describe("one person's agent asking another's through a link", () => {
     };
     const early = await asks(bruno, await asking("Too early"), "Bruno asks Clerk too early");
     expect((await early.hand("ASKER-ZERO", { botIds: [clerk] })).text).toMatch(/No bot with id/);
-    early.finish();
+    await early.finish();
 
     const reachingBack = async (words: string) => {
       const clerks = (await botsOf(lia)).find((bot) => bot.id === clerk)!;
       const turn = await asks(lia, { ...clerks, threadId: ((await ok(lia, "POST", `/api/bots/${clerk}/tasks`, { title: words })) as { task: { threadId: string } }).task.threadId }, words);
       const got = { listed: (await turn.list()).text.includes(brunos.id), handed: await turn.hand("ASKER-BACK", { botIds: [brunos.id] }) };
-      turn.finish();
+      await turn.finish();
       return got;
     };
     const before = await reachingBack("Clerk tries Bruno's agent");
@@ -805,7 +812,7 @@ describe("one person's agent asking another's through a link", () => {
     const handed = await now.hand("ASKER-ONE: hello", { botIds: [clerk] });
     expect(handed.status, handed.text).toBeLessThan(300);
     await turnWith("ASKER-ONE", (one) => !JSON.stringify(one.prompt).includes("Bruno asks Clerk"));
-    now.finish();
+    await now.finish();
     await turnWith("reply to:", (one) => JSON.stringify(one.prompt).includes("ASKER-ONE"));
 
     // Being let ask opens nothing of the person: the shared bot reaches their agent no more than before.
@@ -816,6 +823,6 @@ describe("one person's agent asking another's through a link", () => {
     expect((await server.answer("POST", `/api/agent-links/${link.id}/end`, lia, {}, {})).status).toBe(200);
     const after = await asks(bruno, await asking("After"), "Bruno asks Clerk after");
     expect((await after.hand("ASKER-TWO", { botIds: [clerk] })).text).toMatch(/No bot with id/);
-    after.finish();
+    await after.finish();
   }, 240_000);
 });
