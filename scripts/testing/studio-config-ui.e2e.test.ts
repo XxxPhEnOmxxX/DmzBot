@@ -149,7 +149,26 @@ const skill = (name: string) => `---\nname: ${name}\ndescription: Does ${name}.\
     await ok("PATCH", "/api/skills-library/closing", { enabled: true });
     await ok("PATCH", "/api/skills-library/closing", { groups: [unit] });
     await until(["closing", "deploy", "review", "invoices"].map((name) => has(row(name))).join(" && "), 30_000);
-    expect({ sector: await parts("closing"), project: await parts("deploy"), engine: await parts("review"), imported: await parts("invoices") }).toMatchInlineSnapshot();
+    expect({ sector: await parts("closing"), project: await parts("deploy"), engine: await parts("review"), imported: await parts("invoices") }).toMatchInlineSnapshot(`
+      {
+        "engine": {
+          "menu": false,
+          "toggle": "true",
+        },
+        "imported": {
+          "menu": true,
+          "toggle": "true",
+        },
+        "project": {
+          "menu": false,
+          "toggle": null,
+        },
+        "sector": {
+          "menu": true,
+          "toggle": "true",
+        },
+      }
+    `);
     expect(await read(row("closing"))).toContain("Payables");
 
     // Who does not manage connections takes a tool away, and is told why it cannot come back.
