@@ -226,6 +226,12 @@ describe("what a bot starts from a template", () => {
     expect(box.sent[0]).toMatchObject({ text: "We come on Monday.", template: TEMPLATE });
   });
 
+  it("takes no more words into it", async () => {
+    const box = fixture();
+    const id = box.outbox.enqueue({ conversation: box.lia, purpose: "reply", bot: "orders", person: "lia", text: "We come on Monday.", waitsUntil: NOON + HOUR }, TEMPLATE);
+    expect(box.outbox.join(id, "And on Tuesday.")).toBe(false);
+  });
+
   it("does not leave once that template was turned off", async () => {
     const box = fixture();
     box.now.off.push("visit");
