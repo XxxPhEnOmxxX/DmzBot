@@ -11574,6 +11574,7 @@
   "identity.people.noMatch": "Ninguém encontrado.",
   "identity.people.you": "Você",
   "identity.people.footnote": "O perfil decide o que cada pessoa pode fazer. Conversas e apps pessoais continuam só dela.",
+  "serverError.agents.botLimit": "Este bot não tem {tool}: está desligado, ou ficou de fora, nas configurações dele",
   "serverError.agents.permission": "Esta ação precisa da permissão {permission}",
   "serverError.agents.permissionOnWeb": "Esta ação precisa da permissão {permission}, que não vale pelo mensageiro. Peça à pessoa que a faça na web: {link}",
   "serverError.agents.outsidePolicy": "{destination} está fora do acesso à internet dos agentes. Peça a quem gerencia a rede dos agentes para permiti-lo.",

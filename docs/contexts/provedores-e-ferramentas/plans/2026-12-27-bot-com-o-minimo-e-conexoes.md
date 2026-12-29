@@ -50,7 +50,7 @@ Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `t
 | T12 | Pacote de terceiro | T11 | loc |
 | T13 | Bot que cria bot | T10, T11 | idx loc |
 | **Entrega D, virada** | | | |
-| T14 | A virada | T1 a T13 | idx loc |
+| T14 | A virada | T1 a T13; 2026-12-29-04 | idx loc |
 | T15 | Ficha, “+” do setor e mapa | T14; 87 T13 | loc ds |
 | T16 | Qualidade com modelo real | T14 | — |
 | T17 | Fechamento | T15, T16 | — |
@@ -121,6 +121,10 @@ O Codex entra em `leavesOut` com `files` se 1, 2, 4 e 5 passarem, e com `web` se
 *Feito em 2026-12-28, sem efeito:* `server/connections.ts` com `hasBrowser`, a catraca e os quatro leitores de fora. `server/bot-overview.ts` fica como está, porque lê os fatos que `index.ts` lhe dá: o campo `browser` desses fatos passa a `hasBrowser(bot)` no commit de `index.ts`. `effectiveBot`, `hasComputer` e `hasCapability` entram com o primeiro uso, nesse mesmo commit.
 
 *Feito em 2026-12-28, `index.ts`, sem efeito:* todas as leituras de `browser` passam a `hasBrowser`; `computerOn(bot)` (conexão própria ou computador da equipe) entra em `botPlace`, `botOff`, `turnSurfacePlan`, `roomPlan`, na prévia do prompt, na escolha de computador, na fixação automática, no lugar do login e na rotina na nuvem, que é recusada com o motivo. `withConnections(bot)` faz o papel de `effectiveBot`: na conversa entra do lado do bot, na prévia entra depois do perfil. `hasCapability` não foi criado, porque nada o usa.
+
+*Emenda de 2026-12-29 (Chefe, por delegação):* a [2026-12-29-04](../../../changes/registro/2026-12-29-04.md) entra antes da T14. O ensaio mostrou que as rotas internas não conferiam o que o bot não tem, e um bot com terminal as alcança. A recusa passa a sair do portão único, pela mesma conta da lista de ferramentas; a parte das conexões vale ali sem código novo quando o efeito for ligado.
+
+*Ordem emendada em 2026-12-29 (Chefe, por delegação):* os lotes do ajudante e a nova rodada de ensaio passam para depois da T8. Dos 196 arquivos que mudaram no ensaio, 132 criam o bot só por `POST /api/bots`, que ainda ignora `connections`; antes da T8 o ajudante não teria efeito neles, e o lote não poderia ser provado com o efeito ligado. Fica: T7, T8, três lotes, ensaio com o efeito ligado.
 
 *Para a T14 decidir:* as rotas em que uma pessoa cria, acorda ou abre o computador de um bot pela tela não olham a conexão, e a pergunta de recomeçar o computador próprio também não. Não dão nada ao bot, mas deixam criar uma máquina que ele não usa. A frase “Turned off for you” ainda chama de desligado o que só não foi conectado; é da T10.
 

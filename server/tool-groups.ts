@@ -6,7 +6,7 @@ import type { SendTurnInput } from "./contracts.ts";
 type SwitchedBot = { toolsOff?: readonly string[]; memoryEnabled?: boolean; xResearch?: boolean } | null | undefined;
 
 /** The capabilities `bot` has off: its `toolsOff`, and Memory by its own switch. `xResearch: false` is a permission taken
- * away by whoever manages bots, not a trim, so it is not one of them. */
+ * away by whoever manages bots, with a refusal of its own, so it is not one of them. */
 export function capabilitiesOff(bot: SwitchedBot): CapabilityId[] {
   return CAPABILITY_IDS.filter((id) => id === "memory" ? bot?.memoryEnabled === false : isToolGroup(id) && bot?.toolsOff?.includes(id));
 }
