@@ -1,0 +1,54 @@
+// One demand on a board (2026-12-27-87): what the server sent this reader, and, once clicked, all they may have of it.
+import { useEffect, useState } from "react";
+
+import type { DemandReply, DemandSeen } from "../../../../shared/demands";
+import { cn } from "@/lib/cn";
+import { t } from "@/lib/i18n";
+import { actOnDemand, openDemand } from "@/lib/studio/demands";
+import { ApiError } from "@/state/api";
+import { DemandActions, type Assignee } from "./DemandActions";
+
+const said = (error: unknown) => (error instanceof ApiError ? error.message : t("identity.error.unreachable"));
+
+export function DemandCard({ demand, bots, onChanged }: { demand: DemandSeen; bots: readonly Assignee[]; onChanged: () => void }) {
+  const [open, setOpen] = useState(false), [reply, setReply] = useState<DemandReply | null>(null);
+  const [pending, setPending] = useState(false), [refused, setRefused] = useState<string | null>(null);
+  const load = () => openDemand(demand.id).then(setReply, (error: unknown) => setRefused(said(error)));
+  // What is open follows the board: read again once someone else changed it.
+  const behind = open && reply?.demand != null && reply.demand.version < demand.version;
+  useEffect(() => { if (behind) void load(); }, [behind]); // eslint-disable-line react-hooks/exhaustive-deps
+  const toggle = () => {
+    setRefused(null);
+    setOpen(!open);
+    if (!open) void load(); else setReply(null);
+  };
+  const act = async (body: object) => {
+    setPending(true);
+    setRefused(null);
+    try {
+      setReply(await actOnDemand(demand.id, body));
+    } catch (error) {
+      setRefused(said(error));
+      // Never sent again: the person looks at how it stands now.
+      await load();
+    }
+    setPending(false);
+    onChanged();
+  };
+  const full = reply?.demand?.view === "all" ? reply.demand : null;
+  const title = demand.view === "all" ? demand.title : demand.label || t("studio.demands.kind");
+  return <li data-demand={demand.id} className="rounded-xl border border-hairline bg-surface">
+    <button type="button" aria-expanded={open} onClick={toggle} className="flex w-full flex-col gap-0.5 rounded-xl p-2.5 text-start hover:bg-ink/[0.04]">
+      <span className="break-words text-[13px] font-medium text-ink">{title}</span>
+      <span className="text-[12px] text-ink-secondary">{[t(`studio.demands.status.${demand.status}`), demand.owner?.name, demand.yours && t("studio.demands.yours")].filter(Boolean).join(" · ")}</span>
+      {demand.view === "all" && demand.need && <span className="break-words text-[12px] text-ink-secondary">{demand.need}</span>}
+      {demand.view === "all" && demand.urgent && <span className={cn("text-[12px] font-medium text-warning")}>{t("studio.demands.urgent")}</span>}
+    </button>
+    {open && <div className="flex flex-col gap-2 border-t border-hairline p-2.5">
+      {full?.quote && <p className="break-words text-[13px] text-ink-secondary">“{full.quote}”</p>}
+      {full?.evidence && <p className="break-words text-[13px] text-ink">{full.evidence}</p>}
+      {refused && <p role="alert" className="text-[13px] text-danger">{refused}</p>}
+      {reply?.demand && <DemandActions demand={reply.demand} can={reply.can} bots={bots.filter(({ id }) => id !== demand.owner?.id)} pending={pending} onAct={(body) => void act(body)} />}
+    </div>}
+  </li>;
+}
