@@ -6,10 +6,10 @@ Mudança: 2026-12-27-92
 Responsável: exec-92; server/skill-curator/, server/host/turn-usage-booking.ts, server/drivers/skill-read-formats/ e o que o plano lista por passo
 Base: 2026-12-29, branch dev/2026-12-29-exec-92-inicio, a partir de d594e3b3b3
 Autorização: spec e plano aprovados pelo Chefe em 2026-12-29, por delegação do usuário; goal de 2026-12-29; captura com motor real contra API falsa autorizada pelo Chefe no mesmo dia, com condições
-Progresso: P1 pronto, com dois motores provados; próximo P3, depois P2
-Evidência: ver P1 abaixo; suíte, typecheck inteiro e e2e inteiro não rodaram aqui, ficam para a ponta
+Progresso: P1 e P3 prontos; próximo P2
+Evidência: ver P1 e P3 abaixo; suíte, typecheck inteiro e e2e inteiro não rodaram aqui, ficam para a ponta
 Bloqueios: P7 espera o nó Skills da 2026-12-27-87 aberto pelo produto; nenhum outro
-Próxima ação: P3 (autoria da regra); o P5 só começa com P1 a P4 na main ou na mesma pilha
+Próxima ação: P2 (contagem de uso); o P5 só começa com P1 a P4 na main ou na mesma pilha
 
 GitHub: sem pull request ainda.
 
@@ -53,3 +53,11 @@ GitHub: sem pull request ainda.
 - **Vermelho lido antes:** reconhecedor e lista (módulos ausentes); agente filho do Codex (`expected [] to deeply equal ["invoice-check"]`). A marca de turno foi escrita junto com o código; a prova dela é a retirada.
 - **Retirada:** sem `turn: true`, três testes caem; com `piAgent` na lista sem captura, a guarda cai.
 - **Verde na VM:** `skill-reads`, `engines`, `turn-usage-booking`, `codex-turns`, `usage-turn-rows.e2e`, `usage-traces.e2e`, `cut-turn-usage.e2e`, `cache-keepwarm-stopped.e2e`, `group-thread-usage.e2e`; e só o caso tocado de `helper-model.e2e`, `context-compaction.e2e` e `event-channel-cycle.e2e`.
+
+## P3 — autoria da regra (2026-12-29)
+
+**Entregue.** `rulesBy` no estado da skill (`skills.json`) e na proposta em espera; `holdsRulesByPerson` em `server/skill-patch.ts`. A regra “pessoa nunca volta a ser bot” fica num ponto só, onde a atualização é aplicada, e vale para correção, revisão automática e desfazer.
+
+- **Conservador de propósito:** desfazer a exclusão de uma skill a recria sem `rulesBy`; se o texto traz a marca antiga, ela conta como de pessoa.
+- **Fora das listas:** o campo não sai em `listSkills`, no prompt nem no fio.
+- **Verificação:** vermelho lido em oito dos nove casos novos (o nono, texto sem mudança, já valia). Sem a regra que mantém a pessoa, e sem a leitura da marca antiga, os testes caem. Verdes: `skill-rules-by`, `skill-patch`, `skill-batch`, `skill-batch-host`, `skill-switch-host`, `skills`, `skills-library-migration`, `skills-for-all-bots`, `skill-share`, `skill-review`, `learned-skill-prompts`.

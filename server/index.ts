@@ -347,7 +347,7 @@ import { applyStagedSkillWrite, applySkillWriteWithReceipt, getStagedSkillWrite,
 import { setSkillOwnerView } from "./skills-owner-view.ts";
 import { fetchSkillFromSource, skillImportToken } from "./skill-fetch.ts"; import { readScriptSkill } from "./skill-burger/script/skill.ts";
 import { ensureTaskWorkspaceWithSkills } from "./skill-task-links.ts"; import { noteTurnTypingSession, sendingSession } from "./sending-sessions.ts";
-import { importedSkillRequest, parseSkillManageReferences, previousSkillVersion, skillCardCopy, skillRequestData, skillStagesForMessage } from "./skill-request-card.ts"; import { skillWriteRequest } from "./skill-patch.ts"; import { personRuleSkillTexts } from "./skills-index.ts";
+import { importedSkillRequest, parseSkillManageReferences, previousSkillVersion, skillCardCopy, skillRequestData, skillStagesForMessage } from "./skill-request-card.ts"; import { rulesByOf, skillWriteRequest } from "./skill-patch.ts"; import { personRuleSkillTexts } from "./skills-index.ts";
 import { skillReferencesSha256 } from "./skill-storage.ts";
 import { createSkillsLibraryHost } from "./host/skills-library.ts"; import { startSkillUsageHost } from "./host/skill-usage-host.ts";
 import { skillExport } from "./skill-export.ts";
@@ -11222,7 +11222,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
           targetName: targetName || undefined,
           files: [{ path: "SKILL.md", content: skillMd }, ...references],
           gist: typeof body.gist === "string" ? body.gist : undefined,
-          source: learnSource(source),
+          source: learnSource(source), rulesBy: rulesByOf(body),
           ...(typeof body.owner === "string" && body.owner ? { owner: body.owner } : {}),
         });
         if ("error" in staged) return json(res, 422, { error: staged.error });

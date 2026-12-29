@@ -20,7 +20,9 @@ import {
 import { dirname, join, relative, resolve } from "node:path";
 import { z } from "zod";
 
-import { writeFileAtomic } from "./atomic.ts"; import { studioChanged } from "./studio/live.ts";
+import { writeFileAtomic } from "./atomic.ts";
+import { holdsRulesByPerson, type RulesBy } from "./skill-patch.ts";
+import { studioChanged } from "./studio/live.ts";
 import { DATA_DIR } from "./config.ts";
 import { redactSecretsInText } from "./redact.ts";
 import {
@@ -66,6 +68,7 @@ export interface SkillManifestEntry {
   /** This bot's copy of a skill on all of the person's bots (skills-for-all-bots.ts); `adopted`: it had the same one before. */ allBots?: SharedSkillMark;
   /** The person (p_… key) whose own MCP server this skill came from; only that person's turns get it (setSkillOwnerView). */
   owner?: string;
+  /** Who wrote its rules (skill-patch.ts); once a person, always a person. */ rulesBy?: RulesBy;
 }
 export interface SharedSkillMark { store: string; sha256: string; adopted?: true }
 
@@ -101,6 +104,7 @@ export const skillManifestEntrySchema = z.object({
     r: z.string().regex(/^[a-f0-9]{64}$/), w: z.string().regex(/^[a-f0-9]{64}$/), via: z.literal("preset").optional() }).optional(),
   allBots: z.object({ store: z.string().max(64), sha256: z.string().max(200), adopted: z.literal(true).optional() }).optional(),
   owner: z.string().optional(),
+  rulesBy: z.enum(["person", "bot"]).optional(),
 });
 const skillManifestSchema = z.record(z.string(), skillManifestEntrySchema);
 
@@ -489,7 +493,7 @@ export function skillContentMatches(botId: string, name: string, entry: SkillMan
 }
 
 function skillListing(botId: string, name: string, entry: SkillManifestEntry, names?: SkillNames): SkillListing {
-  const { appliedStageId, storageRevision: _storageRevision, package: _package, allBots: mark, owner: _owner, ...visible } = entry;
+  const { appliedStageId, storageRevision: _storageRevision, package: _package, allBots: mark, owner: _owner, rulesBy: _rulesBy, ...visible } = entry;
   const intact = !names && skillContentMatches(botId, name, entry);
   return {
     name,
@@ -689,6 +693,7 @@ export interface StagedSkillWrite {
   baseSha256?: string;
   baseAppliedStageId?: string;
   owner?: string;
+  rulesBy?: RulesBy;
 }
 
 interface StagedStore {
@@ -709,7 +714,7 @@ const stagedSkillWriteSchema = z.object({
   createdAt: z.string(),
   baseSha256: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   baseAppliedStageId: z.string().optional(),
-  owner: z.string().optional(),
+  owner: z.string().optional(), rulesBy: z.enum(["person", "bot"]).optional(),
 }).superRefine((entry, ctx) => {
   if (entry.action === "update" && (!entry.baseSha256 || !entry.baseAppliedStageId)) {
     ctx.addIssue({ code: "custom", message: "updated skills require their reviewed base revision" });
@@ -849,7 +854,7 @@ function installPreparedSkill(
   botId: string,
   source: string,
   prepared: PreparedSkillFiles,
-  options: { enabled: boolean; appliedStageId?: string; package?: SkillPackageStamp; github?: GitHubSkillOrigin; owner?: string },
+  options: { enabled: boolean; appliedStageId?: string; package?: SkillPackageStamp; github?: GitHubSkillOrigin; owner?: string; rulesBy?: RulesBy },
 ): SkillListing | { error: string } {
   const name = prepared.parsed.name;
   const manifest = readManifest(botId);
@@ -885,7 +890,7 @@ function installPreparedSkill(
     appliedStageId: options.appliedStageId,
     ...(options.package ? { package: options.package } : {}),
     ...(options.github ? { github: options.github } : {}),
-    ...(options.owner ? { owner: options.owner } : {}),
+    ...(options.owner ? { owner: options.owner } : {}), ...(options.rulesBy ? { rulesBy: options.rulesBy } : {}),
   };
   const root = ensureSkillsRoot(botId);
   if (!root) return { error: "the workspace skills path must be a real directory, not a symlink or file" };
@@ -925,7 +930,7 @@ function updatePreparedSkill(
   botId: string,
   source: string,
   prepared: PreparedSkillFiles,
-  options: { appliedStageId: string; baseSha256: string; baseAppliedStageId: string },
+  options: { appliedStageId: string; baseSha256: string; baseAppliedStageId: string; rulesBy?: RulesBy },
 ): SkillListing | { error: string } {
   const name = prepared.parsed.name;
   const manifest = readManifest(botId);
@@ -969,8 +974,10 @@ function updatePreparedSkill(
       return { error: "the installed skill changed after this update was proposed — review a fresh update" };
     }
     const { referencesSha256: _previousReferences, ...unchanged } = latest;
+    const rulesBy = holdsRulesByPerson(latest, readSkillFile(botId, name)) ? "person" : options.rulesBy;
     const entry: SkillManifestEntry = {
       ...unchanged,
+      ...(rulesBy ? { rulesBy } : {}),
       ...(referencesSha256 ? { referencesSha256 } : {}),
       description: prepared.parsed.description,
       source,
@@ -1008,6 +1015,7 @@ export function stageSkillWrite(
     keepReferences?: boolean;
     /** The person whose own MCP server the skill came from (create only). */
     owner?: string;
+    rulesBy?: RulesBy;
   },
 ): StagedSkillWrite | { error: string } {
   if (input.action !== "create" && input.action !== "update") {
@@ -1109,7 +1117,7 @@ export function stageSkillWrite(
     warnings: prepared.warnings,
     skippedFiles: prepared.skippedFiles,
     createdAt: new Date().toISOString(),
-    ...(input.action === "create" && input.owner ? { owner: input.owner } : {}),
+    ...(input.action === "create" && input.owner ? { owner: input.owner } : {}), ...(input.rulesBy ? { rulesBy: input.rulesBy } : {}),
     ...(input.action === "update"
       ? { baseSha256: existing!.sha256, baseAppliedStageId: existing!.appliedStageId! }
       : {}),
@@ -1200,12 +1208,12 @@ export function applyStagedSkillWrite(
     ? installPreparedSkill(botId, staged.source, prepared, {
         enabled: true,
         appliedStageId: id,
-        ...(staged.owner ? { owner: staged.owner } : {}),
+        ...(staged.owner ? { owner: staged.owner } : {}), rulesBy: staged.rulesBy,
       })
     : updatePreparedSkill(botId, staged.source, prepared, {
         appliedStageId: id,
         baseSha256: staged.baseSha256!,
-        baseAppliedStageId: staged.baseAppliedStageId!,
+        baseAppliedStageId: staged.baseAppliedStageId!, rulesBy: staged.rulesBy,
       });
   if ("error" in installed) return installed;
   options.onApplied?.(installed);
