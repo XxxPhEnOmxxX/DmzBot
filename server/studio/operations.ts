@@ -7,6 +7,7 @@ import type { OrgOperation, OrgReach, OrgRole, UnitDefaults } from "../../shared
 import type { OrgHost } from "../host/org-host.ts";
 import { OrgError, type OrgRefusal, type Unit } from "../identity/org.ts";
 import type { GroupWork } from "../identity/unit-work.ts";
+import { missingOf, type MissingCode } from "../../shared/group-missing.ts";
 import type { StudioWarning } from "../../shared/studio.ts";
 import { serverLine, type ServerLineKey } from "../server-lines.ts";
 import { UNIT_REACHES } from "../unit-wall.ts";
@@ -30,6 +31,7 @@ export const OPERATION_PATHS: Paths = {
   create_group: BOTH,
   change_group: BOTH,
   archive_group: BOTH,
+  activate_unit: BOTH,
   add_person: BOTH,
   remove_person: BOTH,
   move_bot: BOTH,
@@ -82,7 +84,7 @@ class Rehearsal extends Error {}
 
 /** The bots, which live outside identity.db. A plan stages where they would go, and places them only once it holds. */
 export interface OrgBots {
-  all(): readonly { id: string; name: string; unitId?: string; unitSubgroups?: boolean; defaultBot?: unknown }[];
+  all(): readonly { id: string; name: string; unitId?: string; unitSubgroups?: boolean; defaultBot?: unknown; hidden?: boolean }[];
   /** Whether this person may move the bot from one group to another (routes/bot-unit.ts). */
   may(person: string, botId: string, from: string | null, to: string | null): boolean;
   /** Where the bot is for whoever counts a group's bots, while a plan runs. */
@@ -126,6 +128,8 @@ export type KeptOperation = { op: string } & Record<string, unknown>;
 /** What undoes the move of a bot that coordinated the group it left: written by this file alone, since what a call may
  * carry has no such field. */
 type MoveBack = Extract<OrgOperation, { op: "move_bot" }> & { led?: true };
+/** What undoes an activation: the mark back, which no call may ask for. */
+type ActivateBack = Extract<OrgOperation, { op: "activate_unit" }> & { back?: true };
 /** `as` is what the operations after it, in the same call, name the new group by. Only the server writes it: no call may
  * carry the field. */
 type NamedGroup = Extract<OrgOperation, { op: "create_group" }> & { as?: string };
@@ -137,7 +141,7 @@ export interface OperationHooks {
   born?: ReadonlySet<string>;
   /** The bots the person sees; one they don't is answered like one that does not exist. */
   sees?(botId: string): boolean;
-  /** Called before each move of a bot or a group, with its ids. What the move brings is for who asks to tell (impact.ts):
+  /** Called before each move of a bot or a group and each activation, with its ids. What the move brings is for who asks to tell (impact.ts):
    * the lines don't, since the person may not read all of it (P4). */
   moving?(move: ImpactMove): void;
   /** Called with what it is about to do, in the transaction and before anything is recorded: throwing takes it all back. */
@@ -146,6 +150,8 @@ export interface OperationHooks {
    * leaves with the rest when that fails. */
   record?(outcome: Outcome): void;
 }
+
+const MISSING_LINES = { "no-bots": "server.org.noBots", "no-coordinator": "server.org.noCoordinator", "no-resource": "server.org.noResource" } as const satisfies Record<MissingCode, ServerLineKey>;
 
 export function createOperations({ org, bots, language, paths = OPERATION_PATHS }: OperationsDeps) {
   const sayTo = (person: string) => {
@@ -188,7 +194,7 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
   }
   /** Runs the operations in order, in one transaction. `lines` is what each does, `undo` what takes it back (newest
    * first) and `confirm` whether one of them needs a yes. */
-  function execute(person: string, operations: readonly OrgOperation[], keep: boolean, { sees = () => true, born, moving, expect, record }: OperationHooks = {}): Outcome {
+  function execute(person: string, operations: readonly OrgOperation[], keep: boolean, via: OperationPath, { sees = () => true, born, moving, expect, record }: OperationHooks = {}): Outcome {
     const say = sayTo(person);
     /** `shown` is what only the card carries: a group's text is not for the decision log. */
     const lines: string[] = [], shown: string[] = [], undo: OrgOperation[] = [];
@@ -197,6 +203,8 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
     const warnings: StudioWarning[] = [], notices: string[] = [];
     /** The groups to look at once the plan is through: the ones being put together, and the ones that had a way to a person. */
     const assembled = new Set<string>();
+    /** The ones told of everything they lack: a bot that makes a group says it to its person, and activating one says it to all. */
+    const starting = new Set<string>();
     const hadResource = org.work ? org.units().filter((unit) => org.work!.resourceOf(unit.id)).map((unit) => unit.id) : [];
     const nameOf = (id: string) => org.units().find((unit) => unit.id === id)?.name ?? id;
     const named = new Map<string, string>();
@@ -264,8 +272,10 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
         if (operation.op === "create_group") {
           const unit = org.createUnit(person, { name: operation.name, parentId: parentId(operation.parent), label: operation.label, defaultLevel: operation.level });
           lines.push(unit.parentId ? say("server.org.createdInside", { name: unit.name, parent: nameOf(unit.parentId) }) : say("server.org.created", { name: unit.name }));
+          lines.push(say("server.org.assembling", { name: unit.name }));
           undo.unshift({ op: "archive_group", group: unit.id });
           assembled.add(unit.id);
+          if (via === "bot") starting.add(unit.id);
           const { as, ...asked } = operation as NamedGroup;
           if (as !== undefined) named.set(as, unit.id);
           kept.push({ ...asked, ...(operation.parent === undefined ? {} : { parent: unit.parentId ?? TOP }), id: unit.id });
@@ -313,6 +323,21 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
           continue;
         }
         const unit = sought(() => find(operation.group), () => (operation.op === "change_group" || operation.op === "archive_group") && changesStructure());
+        if (operation.op === "activate_unit") {
+          const back = (operation as ActivateBack).back === true;
+          manages(unit.id);
+          if (unit.assembling !== back) moving?.({ activate: unit.id, on: !back });
+          org.setAssembling(person, unit.id, back);
+          if (unit.assembling === back) continue;
+          lines.push(say(back ? "server.org.assembling" : "server.org.activated", { name: unit.name }));
+          gives ||= !back;
+          if (!back) starting.add(unit.id);
+          takes ||= back;
+          kept.push({ op: "activate_unit", group: unit.id });
+          const other: ActivateBack = { op: "activate_unit", group: unit.id, ...(back ? {} : { back: true }) };
+          undo.unshift(other);
+          continue;
+        }
         if (operation.op === "set_coordinator") {
           const to = operation.bot === NONE ? null : sought(() => botOf(operation.bot), () => org.hasStructure(person) || answersFor(unit.id));
           const before = org.view(person).units.find((one) => one.id === unit.id)?.coordinatorId ?? null;
@@ -436,10 +461,16 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
           }
         }
       }
-      if (org.work) for (const { id, name } of org.units()) {
-        if (!(assembled.has(id) || hadResource.includes(id)) || org.work.resourceOf(id)) continue;
-        warnings.push({ code: "no-resource", group: id });
-        lines.push(say("server.org.noResource", { group: name }));
+      for (const { id, name } of org.units()) {
+        const whole = starting.has(id);
+        if (!whole && !assembled.has(id) && !hadResource.includes(id)) continue;
+        const resource = org.work ? org.work.resourceOf(id) !== null : undefined;
+        const bare = whole && !bots.all().some((bot) => !bot.hidden && !bot.defaultBot && sees(bot.id) && placeOf(bot.id)?.unitId === id);
+        // One told only of its way to a person is told whether or not a bot is still in it.
+        for (const code of missingOf({ bots: !bare, coordinator: org.coordinatorOf(id) !== null, resource }, whole)) {
+          warnings.push({ code, group: id });
+          lines.push(say(MISSING_LINES[code], { group: name }));
+        }
       }
       confirm ||= gives;
       if (!keep) return;
@@ -479,12 +510,12 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
       if (fact.startsWith("person:")) return org.peopleOf(id).get(fact.slice("person:".length)) ?? null;
       if (fact === "coordinator") return org.coordinatorOf(id);
       if (fact.startsWith("work.")) return org.work?.current(id)[fact.slice("work.".length) as keyof GroupWork] ?? null;
-      return { name: unit.name, parent: unit.parentId, label: unit.label, level: unit.defaultLevel }[fact] ?? null;
+      return { name: unit.name, parent: unit.parentId, label: unit.label, level: unit.defaultLevel, assembling: unit.assembling }[fact] ?? null;
     },
     /** Runs the operations in order, all of them or none. */
     run(person: string, operations: readonly OrgOperation[], via: OperationPath, hooks?: OperationHooks): Outcome {
       assertPath(operations, via);
-      return execute(person, operations, true, hooks);
+      return execute(person, operations, true, via, hooks);
     },
     /** What the run would do, with nothing kept. */
     rehearse(person: string, operations: readonly OrgOperation[], via: OperationPath, hooks?: OperationHooks): Outcome {
@@ -492,7 +523,7 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
       let seen: Outcome | undefined;
       try {
         org.transaction(() => {
-          seen = execute(person, operations, false, hooks);
+          seen = execute(person, operations, false, via, hooks);
           throw new Rehearsal();
         });
       } catch (error) {
