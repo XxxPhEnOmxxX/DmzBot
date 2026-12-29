@@ -235,6 +235,30 @@ describe("a signal", () => {
     await sending.show("901:7", "typing");
     expect(methods(), "the one that was cut is not counted").toEqual(["sendChatAction", "sendChatAction"]);
   });
+
+  it("takes no place of an answer in a group, and is not shown where the group takes no more", async () => {
+    const there = () => out({ conversation: "900:-55" });
+    for (let one = 0; one < 25; one += 1) await sending.show("900:-55", "typing");
+    for (let one = 0; one < 20; one += 1) expect(await sending.send(there())).toMatchObject({ is: "sent" });
+    const had = fake.calls.length;
+    await sending.show("900:-55", "typing");
+    expect(fake.calls).toHaveLength(had);
+    await sending.show("900:-56", "typing");
+    expect(fake.calls, "another group").toHaveLength(had + 1);
+  });
+
+  it("is let go for as long as Telegram asks, everywhere, while the answers go", async () => {
+    fake.on("sendChatAction", () => ({ code: 429, description: "Too Many Requests", parameters: { retry_after: 0.2 } }));
+    await sending.show("900:7", "typing");
+    fake.on("sendChatAction", () => ({ result: true }));
+    await sending.show("900:7", "typing");
+    await sending.show("900:8", "typing");
+    expect(methods()).toEqual(["sendChatAction"]);
+    expect(await sending.send(out())).toMatchObject({ is: "sent" });
+    await new Promise((done) => setTimeout(done, 220));
+    await sending.show("900:7", "typing");
+    expect(methods()).toEqual(["sendChatAction", "sendMessage", "sendChatAction"]);
+  });
 });
 
 describe("a file from Telegram", () => {
