@@ -73,7 +73,7 @@ export function studioCompany(bots: number, { whole = false }: { whole?: boolean
   const views = [...units].map(([id, unit]): OrgUnitView => ({ id, parentId: unit.parentId, name: unit.name, label: "", defaultLevel: "chat", manages: true }));
   const deps: StudioDeps = {
     company: () => "Empresa", org: { view: () => ({ version: 1, structure: true, units: views, reach: "open" }) },
-    person: () => ({ id: "lia", name: "Lia" }), bots: () => list,
+    person: () => ({ id: "lia", name: "Lia" }), bots: () => list, people: { everyone: () => [] },
     holds: { heldBots: () => [], assemblingOf: () => null, groupPause: () => ({ paused: false, above: null }) },
     apps: release.companyApps,
     items: {

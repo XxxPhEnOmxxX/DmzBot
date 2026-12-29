@@ -185,6 +185,7 @@ export function convert(message: { text?: string; files?: readonly OutFile[]; ch
   const pieces: Piece[] = parts.map((text) => ({ text }));
   if (buttons && pieces.length) pieces.at(-1)!.choices = buttons;
   // Alone, the signature goes with the file it signs.
-  if (signature && parts.length === 1 && parts[0] === signature && files.length) return [{ text: signature, ...files[0] }, ...files.slice(1)];
+  const [first] = files, mute = can.soundAlone && (first?.file?.kind === "audio" || first?.file?.kind === "voice");
+  if (signature && parts.length === 1 && parts[0] === signature && first && !mute) return [{ text: signature, ...files[0] }, ...files.slice(1)];
   return [...pieces, ...files];
 }

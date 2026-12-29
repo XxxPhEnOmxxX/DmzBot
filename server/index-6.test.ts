@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { withoutCursor } from "./testing/bots-state.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
 import { createTeamManifest } from "./team-manifest.ts";
@@ -290,18 +291,21 @@ describe("harness HTTP API", () => {
       expect(invalid.status).toBe(400);
       expect((await api("POST", "/api/teams/import?mode=erase", exported.body)).status).toBe(400);
 
-      const beforeReplace = (await api("GET", "/api/bots")).body;
+      const everything = async () => withoutCursor((await api("GET", "/api/bots")).body);
+      const beforeReplace = await everything();
       const replaced = await api("POST", "/api/teams/import?mode=replace", exported.body);
       expect(replaced.status).toBe(400);
       expect(replaced.body.error).toContain("Replacing your team is no longer supported");
-      expect((await api("GET", "/api/bots")).body).toEqual(beforeReplace);
+      expect(await everything()).toEqual(beforeReplace);
       expect((await api("GET", "/api/bots")).body.groups).toHaveLength(roomsBefore);
 
-      for (const bot of [first, second, hidden, ...imported.body.bots]) {
-        expect((await api("DELETE", `/api/bots/${bot.id}`)).status).toBe(200);
-      }
     } finally {
       stream.close();
+      // Also when it fails: the file shares one server, and the next test counts on these names being free.
+      const kept = new Set(stateBefore.bots.map((bot: { id: string }) => bot.id).filter((id: string) => ![first.id, second.id, hidden.id].includes(id)));
+      for (const bot of (await api("GET", "/api/bots")).body.bots.filter((one: { id: string }) => !kept.has(one.id))) {
+        expect((await api("DELETE", `/api/bots/${bot.id}`)).status).toBe(200);
+      }
     }
   });
 

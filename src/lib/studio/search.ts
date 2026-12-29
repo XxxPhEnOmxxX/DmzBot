@@ -2,19 +2,25 @@
 import { FAMILY, isStructure, type StudioTree } from "./tree";
 
 /** Without case or accents, on either side. */
-const plain = (text: string) => text.toLowerCase().normalize("NFKD").replace(/\p{Diacritic}/gu, "").trim().split(/\s+/).join(" ");
+export const plain = (text: string) => text.toLowerCase().normalize("NFKD").replace(/\p{Diacritic}/gu, "").trim().split(/\s+/).join(" ");
+
+/** How far a name is from what was asked, both plain: 0 is the same, null has not every word of it. */
+export function farFrom(name: string, asked: string): number | null {
+  const words = asked.split(" ");
+  if (!words.every((word) => name.includes(word))) return null;
+  return name === asked ? 0 : name.startsWith(asked) ? 1 : words.every((word) => ` ${name}`.includes(` ${word}`)) ? 2 : 3;
+}
 
 /** The places whose name has every word of `text`, the closest match first. */
 export function findNodes(tree: StudioTree, text: string): string[] {
-  const asked = plain(text), words = asked.split(" ");
+  const asked = plain(text);
   if (!asked) return [];
   const found: { key: string; far: number; held: number }[] = [];
   for (const { key, kind, name } of tree.nodes.values()) {
     // The name of a family is a code the screen puts in words.
     if (kind === FAMILY) continue;
-    const plainName = plain(name);
-    if (!words.every((word) => plainName.includes(word))) continue;
-    const far = plainName === asked ? 0 : plainName.startsWith(asked) ? 1 : words.every((word) => ` ${plainName}`.includes(` ${word}`)) ? 2 : 3;
+    const far = farFrom(plain(name), asked);
+    if (far === null) continue;
     found.push({ key, far, held: isStructure(kind) ? 0 : 1 });
   }
   return found.sort((a, b) => a.far - b.far || a.held - b.held).map(({ key }) => key);

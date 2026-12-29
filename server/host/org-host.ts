@@ -37,7 +37,7 @@ export interface OrgHostDeps {
   /** The bots this person may move between groups. */
   movable?(person: string): OrgBot[];
   /** Whom each group's blocked work goes to; absent while the single line is off. */
-  work?: Pick<UnitWork, "change" | "current" | "resourceOf">;
+  work?: Pick<UnitWork, "change" | "current" | "resourceOf" | "turnsTo">;
   log: AutomationLog;
   /** The notice to one person who can fix a group left with no responsible. */
   tell(person: string, news: { unit: string; name: string }): void;
@@ -87,12 +87,14 @@ export function createOrgHost(deps: OrgHostDeps) {
       const list = snapshot.people.get(unit.id) ?? new Map<string, OrgRole>();
       const mine = manages.managesUnit(key, unit.id);
       const coordinator = mine || hasStructure(key) ? snapshot.coordinators.get(unit.id) : undefined;
+      const told = mine ? deps.work?.turnsTo(unit.id) : null;
+      const turnsTo = told && manages.managesUnit(key, told.unit) ? { id: told.person, name: byId.get(told.person)?.name ?? "" } : undefined;
       return {
         id: unit.id, parentId: unit.parentId, name: unit.name, label: unit.label, defaultLevel: unit.defaultLevel, manages: mine,
         ...(mine && unit.assembling ? { assembling: true as const } : {}),
         ...(coordinator ? { coordinatorId: coordinator } : {}),
         ...(deps.roomFor?.(key, unit.id) ? { room: true as const } : {}),
-        ...(mine && deps.work ? { work: { ...deps.work.current(unit.id), resource: deps.work.resourceOf(unit.id) !== null } } : {}),
+        ...(mine && deps.work ? { work: { ...deps.work.current(unit.id), resource: deps.work.resourceOf(unit.id) !== null, ...(turnsTo ? { turnsTo } : {}) } } : {}),
         ...(mine || list.has(me) ? {
           people: [...list].map(([id, role]) => ({ id, role, name: byId.get(id)?.name ?? "", active: byId.get(id)?.state === "active" })),
         } : {}),

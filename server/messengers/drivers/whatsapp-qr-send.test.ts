@@ -223,8 +223,12 @@ describe("closed", () => {
   });
 });
 
-it("a file does not go yet, and says so", async () => {
-  const { sending, sends } = fixture();
-  expect(await sending.send(answer({ media: { kind: "image", name: "a.png", mime: "image/png", bytes: 1, async *read() {} } }))).toEqual({ is: "refused", why: "unsupported" });
-  expect(sends()).toEqual([]);
+it("a file is told of without its bytes, which go one part at a time as they are asked for", async () => {
+  const { sending, orders, left } = fixture(), said = (id: string) => sending.said({ say: "want", id });
+  const sent = sending.send(answer({ text: "veja", media: { kind: "image", name: "a.png", mime: "image/png", bytes: 2, async *read() { yield Buffer.from("a"); yield Buffer.from("b"); } } }));
+  const id = await left(1000), parts = () => orders.flatMap((one) => (one.do === "part" ? [one.part && Buffer.from(one.part).toString()] : []));
+  expect(orders.at(-1)).toEqual({ do: "send", id, to: KEY, text: "veja", file: { kind: "image", name: "a.png", mime: "image/png" } });
+  for (const got of [["a"], ["a", "b"], ["a", "b", null]]) { said(id); await vi.advanceTimersByTimeAsync(0); expect(parts()).toEqual(got); }
+  sending.said({ say: "sent", id, how: "sent" });
+  expect(await sent).toEqual({ is: "sent", id });
 });
