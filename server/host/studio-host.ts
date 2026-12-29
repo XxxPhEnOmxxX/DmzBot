@@ -29,6 +29,7 @@ import { connectionsOf } from "../../shared/connections.ts";
 import { connectionFamily } from "../studio/connection-operations.ts";
 import type { PersonChannelsDeps } from "../studio/person-channels.ts";
 import { choiceFamily, skillStamp } from "../studio/choice-operations.ts";
+import { linkFamily } from "../studio/link-operations.ts";
 import { skillKind } from "../studio/items.ts";
 import { arrangeFamily } from "../studio/arrange-operations.ts";
 import type { Changes } from "../studio/changes.ts";
@@ -63,7 +64,7 @@ export interface StudioHostDeps extends Pick<StudioDeps, "company" | "holds">, P
   visible(auth: RequestAuth): VisibleSet;
   resources: ResourceReleaseDeps & { grants: Pick<ResourceGrants, "list" | "granted" | "atOnce" | "gains" | "losses">; appReleased(botId: string, slug: string, granted?: ResourceGrants["granted"]): boolean };
   computers: Pick<TeamComputers, "forBot">;
-  links: Pick<ReturnType<typeof createAgentLinkViewHost>, "views" | "ends" | "personalOwner" | "active" | "seen">;
+  links: Pick<ReturnType<typeof createAgentLinkViewHost>, "views" | "ends" | "personalOwner" | "active" | "seen" | "studio">;
   channels: Pick<EventChannelHost, "channels" | "views" | "changes">;
   /** The mandates of the automations: each is read while whoever gave it is still its author. */
   mandates: EventChannelFamilyDeps["mandates"];
@@ -150,6 +151,7 @@ export function createStudioHost({ store, identity, visible, resources, computer
     families: [
       groupFamily({ operations: createOperations({ org: host, bots, language }), impact, changed, heldBots: holds.heldBots, stop: pauses.stop }),
       arranging,
+      linkFamily({ ...links.studio, language }),
       ...(messengers ? [messengerFamily({
         ...messengers, transaction: host.transaction, personId, language, changed,
         names: { bot: (id) => store.bot(id)?.name ?? null, unit: (id) => identity.org.read().units.get(id)?.name ?? null },

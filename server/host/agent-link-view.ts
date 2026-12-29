@@ -5,7 +5,7 @@ import { LINK_ROUNDS } from "../agent-links/turn.ts";
 import { exchangeOf, type ExchangeLine } from "../agent-links/exchange.ts";
 import { requestsOf, type RequestLine } from "../agent-links/requests.ts";
 import { linkViews, outsideEntries, readsExchange, requestReader, webActions, type OutsideViewDeps } from "../agent-links/view.ts";
-import type { BotLinkInput, LinkAskers, LinkLimit, LinkViews, LinkWebAction } from "../../shared/agent-link-view.ts";
+import type { BotLinkInput, GroupLinkInput, LinkAskers, LinkLimit, LinkViews, LinkWebAction } from "../../shared/agent-link-view.ts";
 import type { AgentLink, LinkEnd, LinkTermsInput } from "../../shared/agent-link.ts";
 import type { OrgView } from "../../shared/org.ts";
 import type { RequestAuth } from "../request-auth.ts";
@@ -88,7 +88,7 @@ export function createAgentLinkViewHost(deps: AgentLinkViewHostDeps) {
     return { count: lines.reduce((sum, one) => sum + one.count, 0), lastAt: last.at, ...(last.tool && !last.link ? { tool: last.tool } : {}) };
   };
 
-  const ops = agentLinks({ store: deps.store, facts });
+  const ops = agentLinks({ store: deps.store, facts, via: "screen" });
   const viewerOf = (auth: RequestAuth) => {
     const key = auth.kind === "session" ? personKey(auth.session) : null;
     const person = key === null ? null : deps.people.byKey(key);
@@ -135,18 +135,20 @@ export function createAgentLinkViewHost(deps: AgentLinkViewHostDeps) {
       },
     };
   };
-  const letAsk = (auth: RequestAuth, { toBot, from, can, rounds, days }: BotLinkInput) => {
-    const may = askersOf(auth, toBot);
-    const offered = may && { group: may.askers.groups, bot: may.askers.bots, person: may.askers.people }[from.kind];
-    if (!may || !offered?.some((one) => one.id === from.id)) return "forbidden";
-    const asking: LinkEnd = from.kind === "group" ? { kind: "group", id: from.id, scope: "people" } : { kind: from.kind, id: from.id };
-    const result = ops.request(may.viewer, {
-      from: asking, to: { kind: "bot", id: toBot }, can: can ?? ["ask"], maxRounds: rounds ?? null,
-      expiresAt: days === undefined ? null : Date.now() + days * DAY,
-    });
-    if (!result.ok) return result.reason === "exists" ? "exists" : "forbidden";
-    told(may.viewer, result.link, from.kind === "person" && from.id !== may.viewer ? "added" : "accepted");
-    return "ok";
+  /** Who asks and what they ask, as the rules take it; null when the web offers them no such link to ask for. */
+  const proposal = (auth: RequestAuth, asked: GroupLinkInput | BotLinkInput) => {
+    const { can, rounds, days } = asked;
+    const input: LinkTermsInput = { can: can ?? ["ask"], maxRounds: rounds ?? null, expiresAt: days === undefined ? null : Date.now() + days * DAY };
+    if ("toBot" in asked) {
+      const { toBot, from } = asked, may = askersOf(auth, toBot);
+      const choices = may && { group: may.askers.groups, bot: may.askers.bots, person: may.askers.people }[from.kind];
+      if (!may || !choices?.some((one) => one.id === from.id)) return null;
+      const asking: LinkEnd = from.kind === "group" ? { kind: "group", id: from.id, scope: "people" } : { kind: from.kind, id: from.id };
+      return { viewer: may.viewer, from: asking, to: { kind: "bot", id: toBot } as LinkEnd, input };
+    }
+    const viewer = viewerOf(auth);
+    if (!viewer || !facts.groupLives(asked.fromGroup) || !facts.groupLives(asked.toGroup)) return null;
+    return { viewer: viewer.id, ...groupPair(asked.fromGroup, asked.toGroup, asked.allBots), input };
   };
 
   const nameOfPerson = (id: string) => deps.people.byId(id)?.name ?? null;
@@ -181,11 +183,21 @@ export function createAgentLinkViewHost(deps: AgentLinkViewHostDeps) {
 
   /** The links that apply now, for what a move of a bot changes (server/studio/impact.ts). */
   const active = () => deps.store.list().filter((link) => linkStatus(link, facts, settings().policy, Date.now()).status === "active");
+  const viewOf = (viewerId: string, link: AgentLink) =>
+    linkViews([link], viewerId, { ...naming(), policy: settings().policy, rounds: settings().rounds, now: Date.now(), conversation: () => null, refusals: () => null })[0] ?? null;
+  const namesOf = (auth: RequestAuth, link: AgentLink): { from: string; to: string } | null => {
+    const viewer = viewerOf(auth), found = viewer && viewOf(viewer.id, link);
+    return found ? { from: found.from.name, to: found.to.name } : null;
+  };
   /** The names of one link's two ends, as `views` tells this person; null when it is not on their list. */
   const seen = (auth: RequestAuth, linkId: string): { from: string; to: string } | null => {
+    const link = deps.store.get(linkId);
+    return link && namesOf(auth, link);
+  };
+  /** What the web offers this person on a link of their list; null for any other. */
+  const offers = (auth: RequestAuth, linkId: string) => {
     const viewer = viewerOf(auth), link = viewer && deps.store.get(linkId);
-    const [found] = viewer && link ? linkViews([link], viewer.id, { ...naming(), policy: settings().policy, rounds: settings().rounds, now: Date.now(), conversation: () => null, refusals: () => null }) : [];
-    return found ? { from: found.from.name, to: found.to.name } : null;
+    return viewer && link && viewOf(viewer.id, link) ? { viewer: viewer.id, actions: webActions(link, viewer.id, facts, settings().policy) } : null;
   };
 
   const routes: RouteHandler = createAgentLinkRoutes({
@@ -207,16 +219,12 @@ export function createAgentLinkViewHost(deps: AgentLinkViewHostDeps) {
       return result.ok;
     },
     create(auth, input) {
-      if ("toBot" in input) return letAsk(auth, input);
-      const { fromGroup, toGroup, allBots, can, rounds, days } = input;
-      const viewer = viewerOf(auth);
-      if (!viewer || !facts.groupLives(fromGroup) || !facts.groupLives(toGroup)) return "forbidden";
-      const result = ops.request(viewer.id, {
-        ...groupPair(fromGroup, toGroup, allBots), can: can ?? ["ask"], maxRounds: rounds ?? null,
-        expiresAt: days === undefined ? null : Date.now() + days * DAY,
-      });
+      const asked = proposal(auth, input);
+      if (!asked) return "forbidden";
+      const result = ops.request(asked.viewer, { from: asked.from, to: asked.to, ...asked.input });
       if (!result.ok) return result.reason === "exists" ? "exists" : "forbidden";
-      told(viewer.id, result.link, result.link.grantedBy === null ? "invited" : "accepted");
+      const added = result.link.from.kind === "person" && result.link.from.id !== asked.viewer;
+      told(asked.viewer, result.link, result.link.grantedBy === null ? "invited" : added ? "added" : "accepted");
       return "ok";
     },
     exchange(auth, linkId) {
@@ -252,6 +260,8 @@ export function createAgentLinkViewHost(deps: AgentLinkViewHostDeps) {
   });
   return {
     routes, views, active, seen,
+    /** What the Studio's operations on links are made of (server/studio/link-operations.ts). */
+    studio: { store: deps.store, facts, proposal, offered: offers, names: (auth: RequestAuth, link: AgentLink) => namesOf(auth, link) ?? { from: "?", to: "?" }, told },
     /** Between whom a link is; null when there is none. */
     ends: (linkId: string): Pick<AgentLink, "from" | "to"> | null => deps.store.get(linkId),
     personalOwner: facts.personalOwner,

@@ -15,15 +15,15 @@ export interface LinkChange { operations: StoredOperation[]; undo: StoredOperati
 export function linkChange(before: AgentLink | null, after: AgentLink): LinkChange {
   const paused = (link: AgentLink) => Number(link.fromPausedBy !== null) + Number(link.toPausedBy !== null);
   const made = before === null, ended = after.state === "ended";
-  const op = made ? "create_link" : ended ? "end_link" : paused(after) > paused(before) ? "pause_link" : paused(after) < paused(before) ? "resume_link" : "change_link";
+  const op = made ? "create_agent_link" : ended ? "end_agent_link" : paused(after) > paused(before) ? "pause_agent_link" : paused(after) < paused(before) ? "resume_agent_link" : "change_agent_link";
   const { id: link, from, to } = after;
-  // A yes to a request is not taken back by this: ending the link is how it is.
-  const granted = !made && before.grantedBy !== after.grantedBy && before.grantedBy === null;
-  const undo: StoredOperation[] | null = made ? [{ op: "end_link", link }]
-    : ended ? [{ op: "create_link", restore: { from: before.from, to: before.to, can: before.can, maxRounds: before.maxRounds, expiresAt: before.expiresAt } }]
-      : op === "pause_link" ? [{ op: "resume_link", link }]
-        : op === "resume_link" ? [{ op: "pause_link", link }]
-          : granted ? null : [{ op: "change_link", link, terms: { can: before.can, maxRounds: before.maxRounds, expiresAt: before.expiresAt } }];
+  // A yes, the admin's too, and what stopped being released are not taken back by this: ending the link is how.
+  const agreed = !made && (before.grantedBy !== after.grantedBy || before.adminBy !== after.adminBy || JSON.stringify(before.released) !== JSON.stringify(after.released));
+  const undo: StoredOperation[] | null = made ? [{ op: "end_agent_link", link }]
+    : ended ? [{ op: "create_agent_link", restore: { from: before.from, to: before.to, can: before.can, maxRounds: before.maxRounds, expiresAt: before.expiresAt } }]
+      : op === "pause_agent_link" ? [{ op: "resume_agent_link", link }]
+        : op === "resume_agent_link" ? [{ op: "pause_agent_link", link }]
+          : agreed ? null : [{ op: "change_agent_link", link, terms: { can: before.can, maxRounds: before.maxRounds, expiresAt: before.expiresAt } }];
   return {
     operations: [{ op, link, from: { kind: from.kind, id: from.id }, to: { kind: to.kind, id: to.id } }],
     undo,

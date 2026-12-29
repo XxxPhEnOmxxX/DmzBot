@@ -24,7 +24,7 @@ const apply = async (cookie: string, operation: object) => {
 };
 const studio = async (cookie: string): Promise<StudioView> => studioViewSchema.parse(await ok(cookie, "GET", "/api/studio"));
 const lines = async (cookie: string) => (await studio(cookie)).links;
-const between = () => ({ op: "create_link", from: { kind: "group", id: pay }, to: { kind: "group", id: tax } });
+const between = () => ({ op: "create_agent_link", from: { kind: "group", id: pay }, to: { kind: "group", id: tax } });
 const listed = async (cookie: string) => (await ok(cookie, "GET", "/api/agent-links")).links as any[];
 const history = () => server.database((db) => db.prepare("SELECT via, operations FROM org_changes ORDER BY at, rowid").all()
   .map((row) => ({ via: String(row.via), ops: JSON.parse(String(row.operations)) as { op: string }[] })).filter((one) => one.ops[0]!.op.endsWith("_link")));
@@ -61,7 +61,7 @@ describe("a link asked for on the map", () => {
     expect(await preview(rui, between())).toMatchObject({ status: 409, body: { code: "exists" } });
     await ok(rui, "POST", `/api/studio/changes/${done.change}/undo`);
     expect(await listed(rui)).toEqual([]);
-    expect(history().map(({ via, ops }) => [via, ops[0]!.op])).toEqual([["screen", "create_link"]]);
+    expect(history().map(({ via, ops }) => [via, ops[0]!.op])).toEqual([["screen", "create_agent_link"]]);
   }, 60_000);
 
   it("holds at once from who answers, narrows without a yes, widens and resumes with one, and is undone with nothing released", async () => {
@@ -69,35 +69,35 @@ describe("a link asked for on the map", () => {
     expect(made.undoable).toBe(true);
     const [line] = await lines(lia);
     expect(line).toMatchObject({ state: "active", from: `unit:${pay}`, to: `unit:${tax}` });
-    expect(line!.can.map(({ op }) => op).sort()).toEqual(["change_link", "end_link", "pause_link"]);
+    expect(line!.can.map(({ op }) => op).sort()).toEqual(["change_agent_link", "end_agent_link", "pause_agent_link"]);
     const link = line!.id.slice("link:".length);
-    expect((await preview(gil, { op: "end_link", link })).status, "a link one does not see answers as one that is not there").toBe(404);
-    expect((await preview(owner, { op: "end_link", link: "nope" })).status).toBe(404);
-    expect((await preview(lia, { op: "change_link", link, released: { sources: ["gmail"] } })).status).toBe(400);
+    expect((await preview(gil, { op: "end_agent_link", link })).status, "a link one does not see answers as one that is not there").toBe(404);
+    expect((await preview(owner, { op: "end_agent_link", link: "nope" })).status).toBe(404);
+    expect((await preview(lia, { op: "change_agent_link", link, released: { sources: ["gmail"] } })).status).toBe(400);
     expect((await preview(lia, { ...between(), released: {} })).status).toBe(400);
 
-    const widen = (await preview(lia, { op: "change_link", link, can: ["ask", "work"] })).body;
+    const widen = (await preview(lia, { op: "change_agent_link", link, can: ["ask", "work"] })).body;
     expect(widen).toMatchObject({ confirm: true });
-    expect((await preview(lia, { op: "change_link", link, can: ["ask"], rounds: 3 })).body).toMatchObject({ confirm: false });
+    expect((await preview(lia, { op: "change_agent_link", link, can: ["ask"], rounds: 3 })).body).toMatchObject({ confirm: false });
     await ok(owner, "PUT", "/api/agent-links/settings", { policy: "admin" });
-    expect(await call(lia, "POST", "/api/studio/apply", { operations: [{ op: "change_link", link, can: ["ask", "work"] }], mark: widen.mark })).toMatchObject({ status: 409, body: { code: "changed" } });
+    expect(await call(lia, "POST", "/api/studio/apply", { operations: [{ op: "change_agent_link", link, can: ["ask", "work"] }], mark: widen.mark })).toMatchObject({ status: 409, body: { code: "changed" } });
     await ok(owner, "PUT", "/api/agent-links/settings", { policy: "owners" });
 
-    await ok(lia, "POST", "/api/studio/apply", { operations: [{ op: "pause_link", link }] });
+    await ok(lia, "POST", "/api/studio/apply", { operations: [{ op: "pause_agent_link", link }] });
     expect((await lines(lia))[0]!.state).toBe("paused");
-    expect(await call(lia, "POST", "/api/studio/apply", { operations: [{ op: "resume_link", link }] })).toMatchObject({ status: 409, body: { code: "confirm" } });
-    await apply(lia, { op: "resume_link", link });
-    const ended = await ok(lia, "POST", "/api/studio/apply", { operations: [{ op: "end_link", link }] });
+    expect(await call(lia, "POST", "/api/studio/apply", { operations: [{ op: "resume_agent_link", link }] })).toMatchObject({ status: 409, body: { code: "confirm" } });
+    await apply(lia, { op: "resume_agent_link", link });
+    const ended = await ok(lia, "POST", "/api/studio/apply", { operations: [{ op: "end_agent_link", link }] });
     expect(await listed(lia)).toEqual([]);
     const undo = await ok(lia, "POST", `/api/studio/changes/${ended.change}/preview`);
     await ok(lia, "POST", `/api/studio/changes/${ended.change}/undo`, { mark: undo.mark });
     expect(await listed(lia)).toMatchObject([{ can: ["ask"], reads: [] }]);
-    expect(history().slice(-1)[0]!.ops[0]!.op).toBe("end_link");
-    await ok(lia, "POST", "/api/studio/apply", { operations: [{ op: "end_link", link: (await lines(lia))[0]!.id.slice(5) }] });
+    expect(history().slice(-1)[0]!.ops[0]!.op).toBe("end_agent_link");
+    await ok(lia, "POST", "/api/studio/apply", { operations: [{ op: "end_agent_link", link: (await lines(lia))[0]!.id.slice(5) }] });
   }, 90_000);
 
   it("to a shared bot is for who manages it, and what a route does is kept in the history too", async () => {
-    const asks = { op: "create_link", from: { kind: "bot", id: till }, to: { kind: "bot", id: desk } };
+    const asks = { op: "create_agent_link", from: { kind: "bot", id: till }, to: { kind: "bot", id: desk } };
     expect((await preview(rui, asks)).status).toBe(403);
     await apply(lia, asks);
     expect((await lines(lia))[0]).toMatchObject({ state: "active", from: `bot:${till}`, to: `bot:${desk}` });
@@ -106,6 +106,6 @@ describe("a link asked for on the map", () => {
     await ok(lia, "POST", `/api/agent-links/${id}/pause`);
     await ok(lia, "POST", `/api/agent-links/${id}/end`);
     await ok(lia, "POST", "/api/agent-links", { toBot: desk, from: { kind: "bot", id: till } });
-    expect(history().slice(before).map(({ via, ops }) => [via, ops[0]!.op])).toEqual([["screen", "pause_link"], ["screen", "end_link"], ["screen", "create_link"]]);
+    expect(history().slice(before).map(({ via, ops }) => [via, ops[0]!.op])).toEqual([["screen", "pause_agent_link"], ["screen", "end_agent_link"], ["screen", "create_agent_link"]]);
   }, 60_000);
 });

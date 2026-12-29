@@ -44,15 +44,15 @@ const terms = {
   days: z.number().int().min(1).max(3650).optional(),
 };
 const link = z.string().min(1).max(64);
-const createSchema = z.object({ op: z.literal("create_link"), from: end, to: end, allBots: z.boolean().optional(), ...terms }).strict();
-const changeSchema = z.object({ op: z.literal("change_link"), link, ...terms }).strict()
+const createSchema = z.object({ op: z.literal("create_agent_link"), from: end, to: end, allBots: z.boolean().optional(), ...terms }).strict();
+const changeSchema = z.object({ op: z.literal("change_agent_link"), link, ...terms }).strict()
   .refine(({ can, rounds, days }) => can !== undefined || rounds !== undefined || days !== undefined);
-const toggle = <O extends "pause_link" | "resume_link" | "end_link">(op: O) => z.object({ op: z.literal(op), link }).strict();
+const toggle = <O extends "pause_agent_link" | "resume_agent_link" | "end_agent_link">(op: O) => z.object({ op: z.literal(op), link }).strict();
 
 /** What undoing writes; the schemas above refuse its fields. */
-type Restore = { op: "create_link"; restore: { from: LinkEnd; to: LinkEnd; can: LinkAbility[]; maxRounds: number | null; expiresAt: number | null } };
-type PutBack = { op: "change_link"; link: string; terms: { can: LinkAbility[]; maxRounds: number | null; expiresAt: number | null } };
-type Asked = z.infer<typeof createSchema> | z.infer<typeof changeSchema> | { op: "pause_link" | "resume_link" | "end_link"; link: string } | Restore | PutBack;
+type Restore = { op: "create_agent_link"; restore: { from: LinkEnd; to: LinkEnd; can: LinkAbility[]; maxRounds: number | null; expiresAt: number | null } };
+type PutBack = { op: "change_agent_link"; link: string; terms: { can: LinkAbility[]; maxRounds: number | null; expiresAt: number | null } };
+type Asked = z.infer<typeof createSchema> | z.infer<typeof changeSchema> | { op: "pause_agent_link" | "resume_agent_link" | "end_agent_link"; link: string } | Restore | PutBack;
 
 const DAY = 86_400_000;
 const CAN = { ask: "server.links.can.ask", work: "server.links.can.work", notify: "server.links.can.notify" } as const satisfies Record<LinkAbility, ServerLineKey>;
@@ -91,7 +91,7 @@ export function linkFamily({ store, facts, proposal, offered, names, told, langu
       if (!result.ok) throw refusal(result.reason);
       return { before, after: result.link, who };
     };
-    if (asked.op === "create_link") {
+    if (asked.op === "create_agent_link") {
       const restore = "restore" in asked ? asked.restore : null;
       const from = restore ? restore.from : (asked as z.infer<typeof createSchema>).from, to = restore ? restore.to : (asked as z.infer<typeof createSchema>).to;
       const { can, rounds, days, allBots } = restore ? { can: restore.can, rounds: undefined, days: undefined, allBots: from.kind === "group" && from.scope === "bots-all" } : asked as z.infer<typeof createSchema>;
@@ -107,9 +107,9 @@ export function linkFamily({ store, facts, proposal, offered, names, told, langu
     }
     const may = offered(viewer.auth, asked.link), before = links.get(asked.link);
     if (!may || !before || before.state === "ended") throw missing();
-    const action = asked.op === "change_link" ? "limit" : asked.op === "pause_link" ? "pause" : asked.op === "resume_link" ? "resume" : "end";
+    const action = asked.op === "change_agent_link" ? "limit" : asked.op === "pause_agent_link" ? "pause" : asked.op === "resume_agent_link" ? "resume" : "end";
     if (!may.actions.includes(action)) throw denied();
-    if (asked.op !== "change_link") return done(ops[action as "pause" | "resume" | "end"](may.viewer, before.id), before, may.viewer);
+    if (asked.op !== "change_agent_link") return done(ops[action as "pause" | "resume" | "end"](may.viewer, before.id), before, may.viewer);
     const over: Partial<LinkTermsInput> = "terms" in asked ? asked.terms : {
       ...(asked.can ? { can: asked.can } : {}), ...(asked.rounds !== undefined ? { maxRounds: asked.rounds } : {}),
       ...(asked.days !== undefined ? { expiresAt: Date.now() + asked.days * DAY } : {}),
@@ -124,18 +124,18 @@ export function linkFamily({ store, facts, proposal, offered, names, told, langu
     const standing = linkStatus(after, facts, links.policy(), Date.now());
     const wider = before !== null && (after.can.some((one) => !before.can.includes(one)) || (before.maxRounds !== null && (after.maxRounds === null || after.maxRounds > before.maxRounds))
       || (before.expiresAt !== null && (after.expiresAt === null || after.expiresAt > before.expiresAt)));
-    const gives = asked.op === "create_link" || asked.op === "resume_link" || wider;
-    const takes = asked.op === "pause_link" || asked.op === "end_link" || (asked.op === "change_link" && !wider);
+    const gives = asked.op === "create_agent_link" || asked.op === "resume_agent_link" || wider;
+    const takes = asked.op === "pause_agent_link" || asked.op === "end_agent_link" || (asked.op === "change_agent_link" && !wider);
     const lines = [
-      say(`server.studio.link.${asked.op === "create_link" ? "created" : asked.op === "change_link" ? "changed" : asked.op === "pause_link" ? "paused" : asked.op === "resume_link" ? "resumed" : "ended"}`, params),
-      ...(asked.op === "create_link" || asked.op === "change_link" ? [
+      say(`server.studio.link.${asked.op === "create_agent_link" ? "created" : asked.op === "change_agent_link" ? "changed" : asked.op === "pause_agent_link" ? "paused" : asked.op === "resume_agent_link" ? "resumed" : "ended"}`, params),
+      ...(asked.op === "create_agent_link" || asked.op === "change_agent_link" ? [
         ...(after.maxRounds === null ? [] : [say("server.studio.link.rounds", { rounds: String(after.maxRounds) })]),
         ...(after.expiresAt === null ? [] : [say("server.studio.link.until", { date: new Date(after.expiresAt).toISOString().slice(0, 10) })]),
       ] : []),
-      ...(asked.op === "end_link" ? [] : [
+      ...(asked.op === "end_agent_link" ? [] : [
         ...(standing.status === "pending" ? [say(standing.reason === "awaiting-admin" ? "server.studio.link.awaitsAdmin" : "server.studio.link.awaitsAccept", params)] : []),
         ...(standing.status === "paused" && standing.reason === "no-coordinator" ? [say("server.studio.link.noCoordinator")] : []),
-        ...(asked.op === "create_link" ? [say(after.from.kind === "group" && after.to.kind === "group" ? "server.studio.link.readsGroups" : "server.studio.link.readsManager", params)] : []),
+        ...(asked.op === "create_agent_link" ? [say(after.from.kind === "group" && after.to.kind === "group" ? "server.studio.link.readsGroups" : "server.studio.link.readsManager", params)] : []),
       ]),
     ];
     const change = linkChange(before, after);
@@ -153,8 +153,8 @@ export function linkFamily({ store, facts, proposal, offered, names, told, langu
   const rules = { paths: ["screen"], alone: true, touches: ({ link: id }: StoredOperation) => [linkFactKey(String(id))] } as const;
   return {
     operations: {
-      create_link: { ...rules, input: createSchema }, change_link: { ...rules, input: changeSchema },
-      pause_link: { ...rules, input: toggle("pause_link") }, resume_link: { ...rules, input: toggle("resume_link") }, end_link: { ...rules, input: toggle("end_link") },
+      create_agent_link: { ...rules, input: createSchema }, change_agent_link: { ...rules, input: changeSchema },
+      pause_agent_link: { ...rules, input: toggle("pause_agent_link") }, resume_agent_link: { ...rules, input: toggle("resume_agent_link") }, end_agent_link: { ...rules, input: toggle("end_agent_link") },
     },
     valueOf: (key) => linkTermsNow(store.get(key.slice("link:".length, -".terms".length))),
     rehearse: (viewer, [one]) => plan(viewer, one as Asked),
@@ -164,8 +164,8 @@ export function linkFamily({ store, facts, proposal, offered, names, told, langu
       const done = act(viewer, asked, store);
       record(outcomeOf(viewer, asked, done, store));
       const added = done.before === null && done.after.from.kind === "person" && done.after.from.id !== done.who;
-      told(done.who, done.after, asked.op === "create_link" ? (done.after.grantedBy === null ? "invited" : added ? "added" : "accepted")
-        : asked.op === "change_link" ? "changed" : asked.op === "pause_link" ? "paused" : asked.op === "resume_link" ? "resumed" : "ended");
+      told(done.who, done.after, asked.op === "create_agent_link" ? (done.after.grantedBy === null ? "invited" : added ? "added" : "accepted")
+        : asked.op === "change_agent_link" ? "changed" : asked.op === "pause_agent_link" ? "paused" : asked.op === "resume_agent_link" ? "resumed" : "ended");
     },
   };
 }
