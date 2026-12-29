@@ -25,7 +25,7 @@ Motor falso, canal simulado, servidor de verdade.
 | automação cujo texto muda pelo canal | `messenger-automation.e2e` |
 | arquivos e áudio | `messenger-files.e2e` |
 | pergunta e resposta, uma por vez | `messenger-asks.e2e` |
-| transferência, com a falha do trabalho repassado | `messenger-transfer.e2e` |
+| transferência, com a falha do trabalho repassado e o estado final entregue uma vez a quem já tinha sessão aberta | `messenger-transfer.e2e` |
 | operador, e bloqueio | `messenger-operator.e2e`, `messenger-blocks.e2e` |
 
 A conversão com o `ffmpeg` de verdade foi provada na VM em 27/12, com sete formatos. AMR não foi provado, e a imagem do servidor, que usa outra versão, não foi construída.
@@ -42,9 +42,6 @@ Motor falso, na VM carregada: indicação, e não alvo. Os números estão no le
 
 - **Prova de áudio com um serviço real.** Roteiro em [prova-de-audio.md](prova-de-audio.md), na mesma hora da prova do Telegram.
 
-Dois pontos menores têm dona e não seguram esta mudança:
-
-- a mesma falha de trabalho repassado pode ser avisada duas vezes depois de um reinício: [2026-12-29-08](../../../docs/changes/registro/2026-12-29-08.md), aberta;
-- o estado final entregue a um bot que já tem sessão aberta com o contato está provado só em teste de unidade: a prova em servidor real é da [2026-12-27-96](../../../docs/changes/registro/2026-12-27-96.md).
+Um ponto menor tem dona e não segura esta mudança: a mesma falha de trabalho repassado pode ser avisada duas vezes depois de um reinício ([2026-12-29-08](../../../docs/changes/registro/2026-12-29-08.md), aberta).
 
 Antes de um canal real aceitar gente de fora, o disco do servidor onde ele roda precisa ser cifrado, com a chave à parte (decisão do usuário, U3 da 94).
