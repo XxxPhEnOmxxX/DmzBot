@@ -611,6 +611,23 @@ it("two families may not answer for the same operation", () => {
   expect(() => make([twice])).toThrow(/change_group/);
 });
 
+describe("the reach between groups", () => {
+  it("asks a yes, is written only once it is given, and goes back while it is as it was left", async () => {
+    const service = make(), open = [{ op: "set_reach", reach: "open" }];
+    expect(await service.preview(boss, open)).toMatchObject({ confirm: true, undoable: true, lines: [expect.stringMatching(/every group/)] });
+    expect(org.reach()).toBe("coordinators");
+    const { change } = await yes(service, boss, open);
+    expect(org.reach()).toBe("open");
+    await service.undo(boss, change!);
+    expect(org.reach()).toBe("coordinators");
+    const again = await yes(service, boss, open);
+    org.setReach(boss.person, "closed");
+    expect(await refused(service.undo(boss, again.change!))).toMatchObject({ status: 409, code: "stale" });
+    expect(await refused(service.apply(gina, open))).toMatchObject({ status: 403, code: "denied" });
+    expect(org.reach()).toBe("closed");
+  });
+});
+
 describe("arranging", () => {
   const order = () => layout.ordered(tree().places, tree().nodes).map((place) => `${tree().nodes.find((node) => node.id === place.node)!.name}${place.side ? ` ${place.side}` : ""}`);
 

@@ -55,3 +55,10 @@ Aprovado pelo Chefe no que não aguarda o usuário. Nenhum código começado: es
   - **A junção da T3 falhou (2026-12-29):** `POST /api/studio/changes/:id/preview` não tinha linha em `route-permissions.ts`. O lote de ponta levava os `*.guard.test.ts` e não as catracas de `scripts/testing`; agora leva as duas.
   - **Recusa única:** quem não pode desfazer a mudança de outra pessoa recebe o mesmo que num id inexistente, viva, velha, desfeita ou sem desfazer. A permissão é conferida antes do estado; a política de canais comparava o estado antes e foi invertida.
   - **Motivo certo a quem pode (2026-12-29, pedido do Chefe):** `OrgError` e `LayoutError` levam `gone` quando a permissão passou e só o destino falta; o desfazer responde 409 `gone`. Um grupo arquivado não tem responsável: para o responsável que não é o autor, vale o 404. Quem tem `bots.manage` ou `org.manage`, conforme a mudança, lê o motivo.
+- **T4 — toda mudança de estrutura pelas operações (2026-12-29):** `server/studio/structure-writes.ts` é a porta sem prévia: rotas antigas, alcance, bot novo em grupo, template e backup de equipe. Uma linha por ato, na mesma transação.
+  - Ordem de 403 e 404 das rotas mantida; grupo só por id nelas. Diferença de borda: quem tem só `org.manage`, num grupo que já tem responsável, recebe 404 (era 403) ao pôr uma pessoa que não existe.
+  - `set_reach` pela tela e pela ferramenta de ajustes (`via: bot`, sem o id do bot); o plano de um bot não o aceita.
+  - Template: o grupo nasce junto com os bots; `drop` saiu, porque a falha não deixa grupo. Antes ficava um grupo arquivado.
+  - `born` (bots criados no mesmo ato) e `as` (nome do grupo novo dentro da lista) só o servidor escreve.
+  - Backup de 400 grupos e 400 bots: 12 a 13 s. O anterior, 6,6 s sem gravar os bots, que sozinhos levam 4,6 s. A leitura da estrutura em transação agora vale até a próxima escrita.
+  - O papel anterior de uma pessoa vinha da visão de quem pede, e quem não via a lista gravava o desfazer errado; agora vem da estrutura.

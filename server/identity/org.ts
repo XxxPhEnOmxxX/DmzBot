@@ -5,7 +5,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type { AuditEventName } from "../../shared/identity/audit-events.ts";
 import { appendAudit, type AuditEntry } from "./audit.ts";
-import { withTransaction } from "./db.ts";
+import { transactionMark, withTransaction } from "./db.ts";
 import { authorityOf, holds, type Authority } from "./delegation.ts";
 import { managesUnitAs } from "./manages.ts";
 import { getPerson } from "./people.ts";
@@ -97,11 +97,17 @@ const depthOf = (snapshot: OrgSnapshot, id: string | null): number => (id === nu
 
 export function createOrg(db: DatabaseSync) {
   let cached: OrgSnapshot | null = null;
+  let open: { mark: string; snapshot: OrgSnapshot } | null = null;
 
-  /** Never keeps what an open transaction shows: a rollback would take it back. */
+  /** What an open transaction shows is kept apart, and only until its next write: a rollback would take it back. */
   function read(): OrgSnapshot {
     const version = Number(db.prepare("SELECT version FROM org_version WHERE id = 1").get()!.version);
-    if (db.isTransaction) return load(db, version);
+    if (db.isTransaction) {
+      const mark = transactionMark(db);
+      if (open?.mark !== mark) open = { mark, snapshot: load(db, version) };
+      return open.snapshot;
+    }
+    open = null;
     if (cached?.version !== version) cached = load(db, version);
     return cached;
   }
