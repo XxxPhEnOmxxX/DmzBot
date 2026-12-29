@@ -1,5 +1,5 @@
 // Dev-only: the Studio's tree with made-up organisations at /studio-preview.html.
-// ?size=30|300|1200 &skin=midnight|daylight &lang=pt-br &mode=simple|advanced &look=structure|resources|links|activity
+// ?size=30|300|1200 &skin=midnight|daylight &lang=pt-br &mode=simple|advanced &look=structure|resources|links|activity|demands|operation
 // &state=missing|company|people (the people no unit shows, opened) &list=1 (the list) &long=1 &dir=rtl &at=company/people:others (a place to go to) &scale=0.6 (the first zoom; left out, everything fits)
 // &open=b0:tools,b1:card (what is open on which bot; the menu of a bot opens its card) &fails=links (that one does not draw)
 import { useLayoutEffect, useMemo, useState } from "react";
@@ -10,6 +10,9 @@ import { createStudioConfig, goToConfig, useConfigLayers, useUnsavedGuard } from
 import { useStudioMoves } from "./components/studio/StudioMoves";
 import { StudioList } from "./components/studio/StudioList";
 import { StudioTopBar } from "./components/studio/StudioTopBar";
+import { WorkViews } from "./components/studio/StudioViews";
+import { workAnswer } from "./studio-preview-work";
+import { isWorkLook } from "./lib/studio/detail";
 import { StudioTreeView } from "./components/studio/StudioTreeView";
 import { useEscapeLayers } from "./components/studio/use-escape-layers";
 import { useStudioFocus } from "./components/studio/use-studio-focus";
@@ -34,7 +37,7 @@ import "./styles.css";
 const params = new URLSearchParams(location.search);
 const size = ([30, 300, 1200] as const).find((one) => String(one) === params.get("size")) ?? 30;
 const advanced = params.get("mode") !== "simple", scenario = params.get("state");
-const LOOKS = ["structure", "resources", "links", "activity"] as const satisfies readonly StudioLook[];
+const LOOKS = ["structure", "resources", "links", "activity", "demands", "operation"] as const satisfies readonly StudioLook[];
 const LONG = "Conciliação de títulos em aberto com o extrato do banco e o sistema de contas SA";
 const STATES: readonly [BotState, string?][] = [
   ["ready"], ["working", "Conferindo o extrato de dezembro"], ["needs-you", "Posso enviar a ordem de serviço?"], ["ready", "A versão 4.2 passou nos testes."], ["failed"], ["waiting-bot"], ["thinking"], ["writing"], ["done"], ["paused"],
@@ -60,7 +63,7 @@ const ANSWERS: Record<string, object> = {
   "/api/studio/apply": { change: "c1", undoable: true }, "/api/studio/changes/c1/undo": {},
 };
 const network = window.fetch.bind(window);
-window.fetch = (input, init) => (typeof input === "string" && ANSWERS[input] ? Promise.resolve(Response.json(ANSWERS[input])) : network(input, init));
+window.fetch = (input, init) => { const made = typeof input === "string" ? ANSWERS[input] ?? workAnswer(input) : null; return made ? Promise.resolve(Response.json(made)) : network(input, init); };
 const still = () => () => {};
 const bots = new Map(view.nodes.filter(({ kind }) => kind === "bot").map(({ id, name }, at): [string, BotShow] => {
   const [state, line] = STATES[at % STATES.length]!;
@@ -110,12 +113,12 @@ function Preview() {
   const button = "ui-button ui-button-sm";
   return <main className="flex h-dvh flex-col bg-app text-ink">
     <div className="flex items-start border-b border-hairline">
-      <div className="min-w-0 flex-1"><PreviewStore><StudioTopBar settingsOf={previewBot(chosen.length ? tree.nodes.get(chosen.at(-1)!)?.id : [...config.nodes.all().keys()].at(-1))} onSetting={(bot, target) => goToConfig(config, `bot:${bot}`, target)} tree={tree} look={look} onLook={setLook} advanced={advanced} focus={focus} bots={bots} links={view.links} work={WORK} choice={choice} onChoice={setChoice} onSelect={select} onGo={setGoTo} /></PreviewStore></div>
+      <div className="min-w-0 flex-1"><PreviewStore><StudioTopBar workLooks={["demands", "operation"]} settingsOf={previewBot(chosen.length ? tree.nodes.get(chosen.at(-1)!)?.id : [...config.nodes.all().keys()].at(-1))} onSetting={(bot, target) => goToConfig(config, `bot:${bot}`, target)} tree={tree} look={look} onLook={setLook} advanced={advanced} focus={focus} bots={bots} links={view.links} work={WORK} choice={choice} onChoice={setChoice} onSelect={select} onGo={setGoTo} /></PreviewStore></div>
       <button type="button" className={`${button} m-2`} onClick={happen}>balloons</button>
       <output className="py-3 text-[12px]">{said}</output>
     </div>
     <div className="relative min-h-0 flex-1">
-      {params.get("list") === "1" ? <StudioList view={view} tree={tree} bots={bots} goTo={goTo} choice={choice} onChoice={setChoice} chosen={chosen} onChoose={({ key }) => select(key)} /> : <StudioTreeView view={view} camera={camera} look={look} bots={bots} happenings={happenings} work={WORK} focus={focus} chosen={chosen} onPoint={point} choice={choice} onChoice={setChoice} onChoose={({ key }) => select(key)} onOpen={({ name }) => setSaid(`chat: ${name}`)} goTo={goTo} moves={moves} config={config} renderOpen={renderOpen} actionsOf={actionsOf} onRetry={() => setSaid("retry")} onBackgroundClick={() => select(null)} />}
+      {isWorkLook(look) ? <PreviewStore><WorkViews chatOpen={false} works={{ looks: [], work: look, focus: null, bots: [...bots.values()].map(({ bot }) => ({ id: bot.id.replace("bot:", ""), name: bot.name })), inFocus: [...bots.values()].map(({ bot }) => ({ id: bot.id.replace("bot:", ""), name: bot.name })).slice(0, 2) }}>{null}</WorkViews></PreviewStore> : params.get("list") === "1" ? <StudioList view={view} tree={tree} bots={bots} goTo={goTo} choice={choice} onChoice={setChoice} chosen={chosen} onChoose={({ key }) => select(key)} /> : <StudioTreeView view={view} camera={camera} look={look} bots={bots} happenings={happenings} work={WORK} focus={focus} chosen={chosen} onPoint={point} choice={choice} onChoice={setChoice} onChoose={({ key }) => select(key)} onOpen={({ name }) => setSaid(`chat: ${name}`)} goTo={goTo} moves={moves} config={config} renderOpen={renderOpen} actionsOf={actionsOf} onRetry={() => setSaid("retry")} onBackgroundClick={() => select(null)} />}
       <div className="pointer-events-none absolute inset-x-3.5 bottom-[18px] top-3 z-20 flex flex-col items-center justify-end *:pointer-events-auto">{moves.question}</div>
     </div>
   </main>;
