@@ -74,7 +74,7 @@ describe("the simulated channel", () => {
     const got: Incoming[] = [], states: ConnectionState[] = [], steps: PairingStep[] = [];
     const opening = driver.open({
       channel: { ...channel, id }, secrets: { read: () => null, write: () => {}, clear: () => {} }, session: memorySession(), cursor: { read: () => point, write: (value) => { point = value; } },
-      receive: receive ?? (async (message) => { got.push(message); }), state: (next) => { states.push(next); }, account: () => ({ read: () => null, write: () => {} }), address: () => {}, pairing: (step) => { steps.push(step); }, ...(call ? { call } : {}), mayResend: () => true, signal: stop.signal,
+      receive: receive ?? (async (message) => { got.push(message); }), state: (next) => { states.push(next); }, account: () => ({ read: () => null, write: () => {} }), address: () => {}, pairing: (step) => { steps.push(step); }, ...(call ? { call } : {}), notDelivered: () => {}, mayResend: () => true, signal: stop.signal,
     });
     void opening.then((one) => open.push(one), () => {});
     return { opening, got, states, steps, at: () => point };
@@ -113,7 +113,7 @@ describe("the simulated channel", () => {
     hears(fresh);
     open.push(await fresh.open({
       channel, secrets: { read: () => null, write: () => {}, clear: () => {} }, session: memorySession(), cursor: { read: () => before.at(), write: () => {} },
-      receive: async ({ id }) => { got.push(id); }, state: () => {}, account: () => ({ read: () => null, write: () => {} }), address: () => {}, pairing: () => {}, mayResend: () => true, signal: new AbortController().signal,
+      receive: async ({ id }) => { got.push(id); }, state: () => {}, account: () => ({ read: () => null, write: () => {} }), address: () => {}, pairing: () => {}, notDelivered: () => {}, mayResend: () => true, signal: new AbortController().signal,
     }));
     await vi.waitFor(() => expect(got.length).toBeGreaterThan(0));
   });

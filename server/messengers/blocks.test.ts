@@ -17,7 +17,7 @@ afterEach(() => { for (const end of ends.splice(0)) end(); });
 function fixture() {
   const dir = mkdtempSync(join(tmpdir(), "dmz-blocks-")), store = openMessengers(dir);
   ends.push(() => { store.close(); rmSync(dir, { recursive: true, force: true }); });
-  const channels: Record<string, { kind: string; owner: string | null }> = {
+  const channels: Record<string, { kind: string; owner: string | null; service?: string }> = {
     a: { kind: "one", owner: null }, b: { kind: "one", owner: null }, far: { kind: "one", owner: null }, other: { kind: "two", owner: null }, own: { kind: "one", owner: "p_ana" }, again: { kind: "one", owner: "p_ana" }, bo: { kind: "one", owner: "p_bo" },
   };
   const contact = (id: string, channel: string, who: string, phone?: string) => {
@@ -28,7 +28,7 @@ function fixture() {
   contact("lia", "a", "lia"); contact("rui", "a", "rui"); contact("lia-b", "b", "lia");
   const rows = () => store.db.prepare("SELECT channel, why, by, at FROM blocks ORDER BY channel, why").all().map((row) => ({ ...row }));
   const stops = () => store.db.prepare("SELECT scope, at FROM stops ORDER BY scope, at").all().map((row) => ({ ...row }));
-  return { dir, store, rows, stops, contact, channels, ...createBlocks(store, (channel) => reachOf(channels[channel]!)) };
+  return { dir, store, rows, stops, contact, channels, ...createBlocks(store, (channel) => reachOf(channels[channel]!, channels[channel]!.service)) };
 }
 
 describe("what asks for no more messages", () => {
@@ -51,6 +51,55 @@ describe("what asks for no more messages", () => {
     expect(wishOf({ text: "voltar", forwarded: false })).toBe("return");
     expect(wishOf({ ...own, media: [] })).toBe("stop");
     for (const other of [{ forwarded: true }, { media: [{ ref: "f", kind: "image" as const }] }, { choice: "parar" }, { text: undefined }]) expect(wishOf({ ...own, ...other })).toBeNull();
+  });
+});
+
+/** Two ways into one service, such as an account of its own and a company's: each knows the same person by an id of its own. */
+describe("a \"stop\" where one service is reached in two ways", () => {
+  const two = (owner: string | null = null) => {
+    const f = fixture();
+    f.channels.way = { kind: "one-way", service: "the-service", owner };
+    f.channels.other2 = { kind: "another-way", service: "the-service", owner: null };
+    return f;
+  };
+
+  it("holds in the other too, whichever they said it in, for who has their phone there", () => {
+    const f = two();
+    f.contact("here", "way", "lia", "+55 11 97770-0033");
+    f.contact("there", "other2", "BR.77", "5511977700033");
+    f.block("way", "here", "asked", null, 5);
+    expect([f.standing("other2", "there").asked, f.stops()[0]!.scope]).toEqual([5, "org/the-service"]);
+    f.unblock("way", "here", "asked");
+    expect([f.standing("way", "here").asked, f.standing("other2", "there").asked]).toEqual([null, null]);
+    f.block("other2", "there", "asked", null, 8);
+    expect(f.standing("way", "here").asked).toBe(8);
+  });
+
+  it("taken back in the other, is still held where they said it, by the id they said it with", () => {
+    const f = two();
+    f.contact("here", "way", "lia", "+55 11 97770-0033");
+    f.contact("there", "other2", "BR.77", "5511977700033");
+    f.block("way", "here", "asked", null, 5);
+    f.unblock("other2", "there", "asked");
+    expect([f.standing("other2", "there").asked, f.standing("way", "here").asked], "the phone may be another person's today").toEqual([null, 5]);
+  });
+
+  it("holds only where it was said when no phone tells it is them", () => {
+    const f = two();
+    f.contact("here", "way", "lia", "+55 11 97770-0033");
+    f.contact("there", "other2", "BR.77");
+    f.block("way", "here", "asked", null, 5);
+    expect([f.standing("way", "here").asked, f.standing("other2", "there").asked]).toEqual([5, null]);
+  });
+
+  it("stays apart on a channel of someone's own, and on one of a service with no other name", () => {
+    const f = two("p_ana");
+    f.contact("here", "way", "lia", "+55 11 97770-0033");
+    f.contact("there", "other2", "BR.77", "5511977700033");
+    f.contact("lia", "a", "lia", "+55 11 97770-0033");
+    f.block("way", "here", "asked", null, 5);
+    expect([f.standing("other2", "there").asked, f.standing("a", "lia").asked]).toEqual([null, null]);
+    expect(reachOf({ kind: "one", owner: null })).toBe("org/one");
   });
 });
 
