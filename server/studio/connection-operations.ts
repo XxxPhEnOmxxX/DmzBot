@@ -23,6 +23,26 @@ import type { StoredOperation } from "./changes.ts";
 import type { StudioViewer } from "./structure.ts";
 import { factOf } from "./touched.ts";
 
+/** What a person reads for each. */
+const ITEM_NAME = {
+  data: "server.studio.connection.item.data",
+  pages: "server.studio.connection.item.pages",
+  automations: "server.studio.connection.item.automations",
+  teamwork: "server.studio.connection.item.teamwork",
+  "skill-authoring": "server.studio.connection.item.skill-authoring",
+  setup: "server.studio.connection.item.setup",
+  credentials: "server.studio.connection.item.credentials",
+  images: "server.studio.connection.item.images",
+  voice: "server.studio.connection.item.voice",
+  email: "server.studio.connection.item.email",
+  research: "server.studio.connection.item.research",
+  files: "server.studio.connection.item.files",
+  web: "server.studio.connection.item.web",
+  subagents: "server.studio.connection.item.subagents",
+  browser: "server.studio.connection.item.browser",
+  computer: "server.studio.connection.item.computer",
+} as const satisfies Record<ConnectionId, string>;
+
 /** What the two operations write. */
 export type ConnectionPatch = Partial<Pick<BotRecord, "connections" | "toolsOff" | "toolsOn" | "browser">>;
 
@@ -72,7 +92,7 @@ export function stillOff(bot: BotRecord, item: ConnectionId, profileOff: Profile
 
 export function connectionFamily({ bots, profileOff, responds, save, denied, language }: ConnectionFamilyDeps): OperationFamily {
   const sayTo = (viewer: StudioViewer) => (key: ServerLineKey, params?: Record<string, string>) => serverLine(language?.(viewer.person), key, params);
-  const named = (viewer: StudioViewer, item: ConnectionId) => sayTo(viewer)(`server.studio.connection.item.${item}`);
+  const named = (viewer: StudioViewer, item: ConnectionId) => sayTo(viewer)(ITEM_NAME[item]);
   const seen = (viewer: StudioViewer, id: string): BotRecord => {
     const bot = bots().find((one) => one.id === id);
     if (!bot || !viewer.visible.bot(id)) throw missing();
