@@ -346,7 +346,7 @@ describe("harness HTTP API", () => {
   });
 
   it("applies a bot's own chat-created trigger and a teammate's at once, each with its card", async () => {
-    const bot = (await api("POST", "/api/bots", withOnly({}, "automations", "credentials"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "automations", "credentials", "teamwork"))).body.bot;
     let routineId = "";
     let orphanRoutineId = "";
     let legacyRoutineId = "";

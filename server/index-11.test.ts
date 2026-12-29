@@ -245,7 +245,7 @@ describe("harness HTTP API", () => {
       return dump.mcpConfig.mcpServers.browser!;
     };
     const mounted = async (computer: "browser" | undefined) => {
-      const bot = (await api("POST", "/api/bots", withOnly({}, "browser", "credentials"))).body.bot;
+      const bot = (await api("POST", "/api/bots", withOnly({}, "browser", "credentials", "computer"))).body.bot;
       bots.push(bot.id);
       expect((await api("PATCH", `/api/bots/${bot.id}`, {
         approvalMode: "auto",
@@ -323,7 +323,7 @@ describe("harness HTTP API", () => {
       // Direct only: the room leg mounts through the identical attachBotBoat seam.
       if (target === "direct") {
         expect((await api("PUT", "/api/config", { box: { token: "box_route" } })).status).toBe(200);
-        boatBot = (await api("POST", "/api/bots", withOnly({ name: "Beacon" }, "browser", "credentials"))).body.bot;
+        boatBot = (await api("POST", "/api/bots", withOnly({ name: "Beacon" }, "browser", "credentials", "computer"))).body.bot;
         expect((await api("PATCH", `/api/bots/${boatBot.id}`, {
           computer: "cloud", cloudBackend: "box",
           modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },

@@ -13,7 +13,7 @@ it("sends the instruction reminders once, not on every turn, when nothing change
   const table: unknown[] = [];
   const control = async (...args: string[]) => runControlDmz([...args, "--url", fixture.info.url], { env: fixture.auth!.env }) as Promise<any>;
   try {
-    const bot = (await control("new-bot", "--connect", "files", "--name", "Notes probe")).bot;
+    const bot = (await control("new-bot", "--connect", "files,browser", "--name", "Notes probe")).bot;
     const thread: string = bot.activeTaskId;
     for (const n of [1, 2, 3, 4]) {
       await control("send", "--bot", bot.id, "--task", thread, "--text", `TURN_${n} hello`);

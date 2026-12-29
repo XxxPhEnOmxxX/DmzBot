@@ -122,12 +122,12 @@ describe("a person with server.manage, in their own conversation", () => {
     for (const [id, value] of [["bots.tools", { turnOff: ["images"] }], ["bots.tools", { turnOn: ["images"] }], ["bots.settings", { browser: false }], ["bots.settings", { browser: true }]] as const) {
       const changed = await tool(launch, { action: "set", id, value: { botId: idle, ...value } });
       expect(changed.status, JSON.stringify(changed.body)).toBe(200);
-      expect(await connections()).toBeUndefined();
+      expect(await connections()).toEqual(["setup"]);
     }
     for (const id of ["bots.tools", "bots.settings"]) {
       expect((await tool(launch, { action: "set", id, value: { botId: idle, connections: ["images"] } })).status).toBe(400);
     }
-    expect(await connections()).toBeUndefined();
+    expect(await connections()).toEqual(["setup"]);
   });
 
   it("reaches the looks", async () => {

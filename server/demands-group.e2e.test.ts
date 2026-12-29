@@ -42,7 +42,7 @@ beforeAll(async () => {
   writeFileSync(wrapper, ["#!/usr/bin/env node", `process.env.FAKE_CLAUDE_DUMP = ${JSON.stringify(dump)} + "." + process.pid;`, `await import(${JSON.stringify(pathToFileURL(join(process.cwd(), "server/testing/fake-claude-cli.ts")).href)});`].join("\n"), { mode: 0o755 });
   await ok(owner, "PATCH", "/api/instances/claude", { cli: wrapper });
   [ana, chats, op, manager] = [server.cookieFor([]), server.cookieFor([]), server.cookieFor([]), server.cookieFor(["bots.manage"])];
-  [lead, kiwi] = await Promise.all(["Lead", "Kiwi"].map(async (name) => (await ok(owner, "POST", "/api/bots", withOnly({ name, visibility: "everyone" }, "files"))).bot.id as string)) as [string, string];
+  [lead, kiwi] = await Promise.all(["Lead", "Kiwi"].map(async (name) => (await ok(owner, "POST", "/api/bots", withOnly({ name, visibility: "everyone" }, "files", "web", "subagents"))).bot.id as string)) as [string, string];
   unit = (await ok(owner, "POST", "/api/org/units", { name: "Sales" })).unit.id;
   const idOf = async (cookie: string) => (await ok(cookie, "GET", "/api/identity/me")).person.id as string;
   for (const [cookie, role] of [[owner, "responsible"], [ana, "member"]] as const) await ok(owner, "PUT", `/api/org/units/${unit}/people/${await idOf(cookie)}`, { role });

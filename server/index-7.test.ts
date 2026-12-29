@@ -148,7 +148,7 @@ describe("harness HTTP API", () => {
   it("fill_login answers where it cannot reach with a status that sends the bot to request_sign_in", async () => {
     let botId: string | undefined;
     try {
-      const bot = (await api("POST", "/api/bots", withOnly({}, "browser", "credentials"))).body.bot;
+      const bot = (await api("POST", "/api/bots", withOnly({}, "browser", "credentials", "computer"))).body.bot;
       botId = bot.id;
       const fill = async () => {
         await ownerAsks({ botId: bot.id }, bot.threadId);

@@ -82,7 +82,7 @@ it("a copy a bot makes is no more open than its source, nor than who made it", a
   await ok(owner, "PUT", `/api/bots/${source.id}/unit`, { unitId: unit });
   await server.restart((dataDir) => {
     const file = join(dataDir, "bots.json"), bots = JSON.parse(readFileSync(file, "utf8")) as Any[];
-    for (const [id, connections] of [[lead.id, ["web", "data"]], [source.id, ["web", "browser", "computer"]]]) Object.assign(bots.find((bot) => bot.id === id)!, { connections });
+    for (const [id, connections] of [[lead.id, ["web", "data", "setup"]], [source.id, ["web", "browser", "computer"]]]) Object.assign(bots.find((bot) => bot.id === id)!, { connections });
     writeFileSync(file, JSON.stringify(bots));
   });
   const asLead = await turnOf(lead, unit);

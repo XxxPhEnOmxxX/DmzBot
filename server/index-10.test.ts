@@ -19,7 +19,7 @@ describe("harness HTTP API", () => {
   afterEach(drainSharedServer);
 
   it("lists the built-in skills in a real turn, without a body, and serves one to skill_read", async () => {
-    const bot = (await api("POST", "/api/bots", withOnly({}, "skill-authoring"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "skill-authoring", "data", "pages"))).body.bot;
     try {
       expect((await api("PATCH", `/api/bots/${bot.id}`, {
         modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },
@@ -126,7 +126,7 @@ describe("harness HTTP API", () => {
   });
 
   it("serves the data-dashboards skill, with the folder that holds its template, when the bot asks for it", async () => {
-    const bot = (await api("POST", "/api/bots", withOnly({}, "skill-authoring"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "skill-authoring", "data", "pages"))).body.bot;
     try {
       expect((await api("PATCH", `/api/bots/${bot.id}`, {
         modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },
@@ -257,7 +257,7 @@ describe("harness HTTP API", () => {
   });
 
   it("does not coach an ordinary request even when the bot profile is blank", async () => {
-    const bot = (await api("POST", "/api/bots", withOnly({ name: "Blank" }, "skill-authoring"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({ name: "Blank" }, "skill-authoring", "setup"))).body.bot;
     try {
       expect((await api("PATCH", `/api/bots/${bot.id}`, {
         modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },

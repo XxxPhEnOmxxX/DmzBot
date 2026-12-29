@@ -68,7 +68,7 @@ async function handOffFixture(test: (f: {
   };
   try {
     const asker = (await api("POST", "/api/bots", withOnly({ name: "Asker" }, "files", "teamwork"))).bot;
-    const helper = (await api("POST", "/api/bots", withOnly({ name: "Helper" }, "files", "teamwork"))).bot;
+    const helper = (await api("POST", "/api/bots", withOnly({ name: "Helper" }, "files", "teamwork", "data"))).bot;
     const helperTurn = async (start: () => Promise<unknown>) => {
       const before = rows(helper.id).length;
       await start();
