@@ -97,3 +97,14 @@ it("says why one was refused, reads again and does not repeat it", async () => {
   expect(container.textContent).toContain("Olga has it.");
   expect(details()).toBe(2);
 });
+
+it("writes its dates in the app's language: who took it, and the sessions", async () => {
+  setLocale("pt-br");
+  const at = Date.UTC(2026, 11, 29, 12);
+  listed = [view({ taken: { by: "Olga", mine: false, at } })];
+  api.mockImplementation(async (path: string) => (path.includes("lines?page=") ? { lines: listed, total: 1 }
+    : { line: listed[0], sessions: [{ thread: "t", openedAt: at }, { thread: "u", openedAt: at }], notes: "", session: "t", messages: [], earlier: null, can }));
+  await draw();
+  expect(container.querySelector('[role="status"]')!.textContent).toContain("29/12/2026");
+  expect(container.querySelector("option")!.textContent).toContain("29/12/2026");
+});

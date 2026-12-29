@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import type { LineCounts, LinesPage, LineView } from "../../../../shared/work-lines";
 import { ShowMoreRow } from "@/components/bot-panel/rows";
-import { t } from "@/lib/i18n";
+import { intlLocale, t } from "@/lib/i18n";
 import { readCounts, readLines } from "@/lib/studio/lines-view";
 import { ApiError } from "@/state/api";
 
@@ -67,7 +67,7 @@ function Row({ line, onOpen }: { line: LineView; onOpen: () => void }) {
     t(`studio.operation.origin.${line.origin}`), line.label, line.status && t(`studio.line.status.${line.status}`),
     line.blocked && t(`studio.line.blocked.${line.blocked}`), line.paused && line.blocked !== "paused" && t("studio.line.blocked.paused"),
     line.taken && (line.taken.mine ? t("studio.operation.takenByYou") : t("studio.operation.takenBy", { name: line.taken.by })),
-    new Date(line.since).toLocaleString(),
+    new Date(line.since).toLocaleString(intlLocale()),
   ];
   return <li data-line={line.id} className="rounded-xl border border-hairline bg-surface">
     <button type="button" onClick={onOpen} className="flex w-full flex-col gap-0.5 rounded-xl p-2.5 text-start hover:bg-ink/[0.04]">

@@ -80,3 +80,10 @@ it("shows a bot's counts only when the server answers them", async () => {
   await draw(["a"]);
   expect(container.querySelector("[data-line-counts]")!.textContent).toContain("2 open, 3 done, 1 failed");
 });
+
+it("writes a line's date in the app's language, not the browser's", async () => {
+  setLocale("pt-br");
+  lines = { a: [line("1", { since: Date.UTC(2026, 11, 29, 12) })] };
+  await draw(["a"]);
+  expect(rows()[0]!.textContent).toContain("29/12/2026");
+});

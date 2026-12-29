@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { RotateCw, X } from "lucide-react";
 
 import type { LineDetail, LineMessage, LineView } from "../../../../shared/work-lines";
-import { t } from "@/lib/i18n";
+import { intlLocale, t } from "@/lib/i18n";
 import { actOnLine, openLine, readListed } from "@/lib/studio/lines-view";
 import { ApiError } from "@/state/api";
 import { LineActions, type ActionBody } from "./LineActions";
@@ -72,7 +72,7 @@ function Pane({ botId, lineId, onClose }: Props) {
     <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-3">
       {detail && detail.sessions.length > 1 && <select className="rounded-lg border border-hairline bg-transparent px-2 py-1.5 text-[13px] text-ink" aria-label={t("studio.operation.session")}
         value={detail.session ?? ""} onChange={(event) => void read({ session: event.target.value })}>
-        {detail.sessions.map(({ thread, openedAt, state }) => <option key={thread} value={thread}>{state?.goal || new Date(openedAt).toLocaleString()}</option>)}
+        {detail.sessions.map(({ thread, openedAt, state }) => <option key={thread} value={thread}>{state?.goal || new Date(openedAt).toLocaleString(intlLocale())}</option>)}
       </select>}
       {detail?.notes && <p className="whitespace-pre-wrap break-words rounded-lg bg-ink/[0.04] p-2 text-[13px] text-ink-secondary">{detail.notes}</p>}
       {detail?.earlier && <button type="button" className="self-center rounded-lg px-2 py-1.5 text-[13px] text-ink-secondary hover:text-ink" onClick={() => void read({ before: detail.earlier!, ...(detail.session ? { session: detail.session } : {}) })}>{t("studio.operation.earlier")}</button>}
