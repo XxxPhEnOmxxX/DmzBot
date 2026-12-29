@@ -96,3 +96,17 @@ it("draws at first no more than the map does of a large organisation", () => {
   draw({ of: large, bots: new Map() });
   expect(host.querySelectorAll("[data-studio-row]").length).toBeLessThanOrEqual(60);
 });
+
+it("has the other people closed, counted as people, and says in words how each account is", () => {
+  const people: StudioView = { ...view,
+    nodes: [...view.nodes, node("people:others", "Other people"), node("person:new", "new@acme.test", { state: "invited" }), node("person:off", "Caio", { state: "inactive" })],
+    places: [...view.places, { node: "people:others", parent: "company" }, { node: "person:new", parent: "people:others" }, { node: "person:off", parent: "people:others" }, { node: "person:lia", parent: "bot:rev", role: "resource" }],
+  };
+  draw({ of: people });
+  expect(row("people:others")!.textContent).toBe("Other people2 people");
+  expect(row("person:new")).toBeUndefined();
+  press("people:others");
+  expect(row("person:new")!.textContent).toContain("Invited");
+  expect(row("person:off")!.textContent).toContain("Turned off");
+  expect(row("bot:rev/person:lia")!.textContent).toContain("Gets what the bot can't resolve");
+});

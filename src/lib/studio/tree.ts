@@ -105,8 +105,11 @@ function branches(view: StudioView): Map<string, Entry[]> {
 
 /** What a unit or the company may have: only the resources released to it. */
 const RELEASED = new Set(["mcp", "app"]);
-const mayHave = ({ kind, items, can }: StudioNode, family: string): boolean =>
-  (kind === "bot" ? !items : RELEASED.has(family) && can.some(({ op, allowed }) => op === "release_resource" && allowed));
+const allows = (node: StudioNode | undefined, asked: string) => node?.can.some(({ op, allowed }) => op === asked && allowed) === true;
+/** `everyPerson`: the reader is told how each person's account is, and so of a channel at least; another is told of their
+ * own alone, and whose they are the reading does not say. */
+const mayHave = ({ kind, items, can }: StudioNode, family: string, everyPerson: boolean): boolean =>
+  (family === "person-channel" ? kind === "person" && everyPerson : kind === "bot" ? !items : RELEASED.has(family) && can.some(({ op, allowed }) => op === "release_resource" && allowed));
 
 /** What every node has, by name: from its items, or from what it says it has while they did not come. */
 export const namesIn = (view: StudioView): { id: string; holder: string; family: string; name: string }[] => [
@@ -120,10 +123,10 @@ export const namesIn = (view: StudioView): { id: string; holder: string; family:
 /** The families of each node, and the items of each family. */
 function held(view: StudioView, nodes: ReadonlyMap<string, StudioNode>): Map<string, Entry[]> {
   const families = new Map<string, Set<string>>(), found = new Map<string, Entry[]>();
-  // The links are lines, not something a node has, and whose channels would be missing is not known.
-  const missing = new Set(view.unavailable.filter((family) => family !== "link" && family !== "person-channel"));
+  // The links are lines, not something a node has.
+  const missing = new Set(view.unavailable.filter((family) => family !== "link")), everyPerson = allows(nodes.get(view.root), "new_person");
   for (const node of missing.size ? view.nodes : []) {
-    const names = [...missing].filter((family) => mayHave(node, family));
+    const names = [...missing].filter((family) => mayHave(node, family, everyPerson));
     if (names.length) families.set(node.id, new Set(names));
   }
   for (const { id, holder, family, name } of namesIn(view)) {
