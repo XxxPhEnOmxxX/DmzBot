@@ -283,7 +283,8 @@ describe("who answers", () => {
     await box.settle();
     await box.receive(message("two"));
     await box.settle();
-    expect(box.attends.mock.calls).toEqual([[{ channel: "c", owner: null }, "p_lia", "one"], [{ channel: "c", owner: "orders" }, "p_lia", "two"]]);
+    const id = String(box.store.db.prepare("SELECT id FROM conversations").get()!.id);
+    expect(box.attends.mock.calls).toEqual([[{ channel: "c", owner: null, id }, "p_lia", "one"], [{ channel: "c", owner: "orders", id }, "p_lia", "two"]]);
     expect({ ...box.store.db.prepare("SELECT owner, owner_since AS since FROM conversations").get() }).toEqual({ owner: "orders", since: Date.now() });
   });
 
@@ -458,5 +459,36 @@ describe("someone linked, once the channel is of another account", () => {
     await box.receive(message("stop"));
     await box.settle(MINUTE);
     expect([askAgain.mock.calls, box.notices.map(([, what]) => what)]).toEqual([[], ["stopped"]]);
+  });
+});
+
+describe("an identity the service says is now another", () => {
+  const change: Incoming = { is: "renamed", id: "r1", at: 1, conversation: { id: "v-id-lia", kind: "direct" }, from: { id: "id-lia" }, to: { id: "id-new" } };
+
+  it("is told to who keeps the identities, and gives nobody a turn", async () => {
+    const renamed = vi.fn(), box = fixture({ renamed });
+    await box.receive(change);
+    await box.settle();
+    expect(renamed.mock.calls).toEqual([["c", "id-lia", { id: "id-new" }]]);
+    expect(box.delivered).toEqual([]);
+    expect(box.store.db.prepare("SELECT count(*) AS n FROM conversations").get()!.n).toBe(0);
+  });
+
+  it("is not taken as received when that fails, so the service says it again", async () => {
+    const box = fixture({ renamed: () => { throw new Error("not now"); } });
+    await expect(box.receive(change)).rejects.toThrow("not now");
+  });
+});
+
+describe("that they wrote", () => {
+  it("is told of the conversation before anything is delivered, and after what they ask of the server is kept", async () => {
+    const seen: string[] = [], box = fixture({ wrote: (conversation) => { seen.push(`wrote ${box.store.db.prepare("SELECT count(*) AS n FROM stops").get()!.n} ${conversation.length > 0}`); }, deliver: async () => { seen.push("delivered"); } });
+    await box.receive(message("hello"));
+    await box.settle();
+    expect(seen).toEqual(["wrote 0 true", "delivered"]);
+    seen.length = 0;
+    await box.receive(message("stop"));
+    await box.settle();
+    expect(seen).toEqual(["wrote 1 true"]);
   });
 });

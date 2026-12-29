@@ -1,14 +1,16 @@
 import { expect, it, vi } from "vitest";
 
 import type { Transferred } from "../host/messenger-transfer.ts";
+import type { TriggerSaid } from "../host/messenger-trigger-speech.ts";
 import { callRoute } from "./call-route.ts";
 import { createInternalMessengerRoutes } from "./internal-messenger.ts";
 
 function world(result: Transferred = { ok: true, to: "Stock" }) {
   const transfer = vi.fn((_ask: unknown) => result), stop = vi.fn((_thread: string, _bot: string) => true);
+  const matter = vi.fn((_thread: string, _bot: string, ask: { action: string }) => (ask.action === "report" ? { ok: true, text: "Told." } : { ok: false, text: "Nothing is open." }));
   let active = true;
-  const post = (body: unknown, method = "POST", path = "/api/internal/messenger") => callRoute(createInternalMessengerRoutes({ transfer, stop })({ botId: "sales", threadId: "t", active: () => active, readBody: async () => body }), { method, path, auth: { kind: "turn" } as never });
-  return { transfer, stop, post, over: () => { active = false; } };
+  const post = (body: unknown, method = "POST", path = "/api/internal/messenger") => callRoute(createInternalMessengerRoutes({ transfer, stop, matter })({ botId: "sales", threadId: "t", active: () => active, readBody: async () => body }), { method, path, auth: { kind: "turn" } as never });
+  return { transfer, stop, matter, post, over: () => { active = false; } };
 }
 
 it("passes the conversation of the turn on, as its bot, whatever else the call says", async () => {
@@ -43,4 +45,25 @@ it("does nothing for a turn that is over, and is no other route", async () => {
   over();
   expect((await post({ action: "transfer", to: "Stock" })).status).toBe(401);
   expect(transfer).not.toHaveBeenCalled();
+});
+
+it("speaks in the group of the turn's trigger, never one the call names, and says why not", async () => {
+  const say = vi.fn((_turn: unknown, _text: string): TriggerSaid => ({ ok: true }));
+  const post = (body: unknown, deps: { say?: typeof say } = { say }) => callRoute(createInternalMessengerRoutes({ transfer: vi.fn(), stop: vi.fn(), matter: vi.fn(), ...deps })({ botId: "sales", threadId: "t", generation: "g", active: () => true, readBody: async () => body }), { method: "POST", path: "/api/internal/messenger", auth: { kind: "turn" } as never });
+  expect((await post({ action: "speak", text: " On it. " })).status).toBe(200);
+  expect(say).toHaveBeenCalledWith({ botId: "sales", threadId: "t", generation: "g" }, "On it.");
+  for (const body of [{ action: "speak" }, { action: "speak", text: "" }, { action: "speak", text: "x", to: "conversation-2" }, { action: "speak", text: "x", group: "g2" }]) expect((await post(body)).status, JSON.stringify(body)).toBe(400);
+  for (const why of ["mode", "quiet", "mandate", "limit", "saw-more", "unknown"] as const) {
+    say.mockReturnValue({ ok: false, why });
+    expect(await post({ action: "speak", text: "x" }), why).toMatchObject({ status: 409, body: { error: expect.stringContaining("Not sent") } });
+  }
+  expect((await post({ action: "speak", text: "x" }, {})).status).toBe(409);
+});
+
+it("hands a report, or that the message is of something else, to what holds the matter", async () => {
+  const { post, matter } = world();
+  expect(await post({ action: "report", text: "It arrived.", quote: "arrived" })).toMatchObject({ status: 200, body: { text: "Told." } });
+  expect(await post({ action: "off_matter" })).toMatchObject({ status: 409, body: { error: "Nothing is open." } });
+  expect(matter.mock.calls).toEqual([["t", "sales", { action: "report", text: "It arrived.", quote: "arrived" }], ["t", "sales", { action: "off_matter" }]]);
+  expect((await post({ action: "report" })).status).toBe(400);
 });
