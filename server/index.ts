@@ -5606,7 +5606,7 @@ function runtimeWorkPending(threadId: string): boolean {
 const { reportIncident, incidentRefused, retryThread } = createTeamNotices({
   store, notify, threadBusy, botAtThreadCapacity, startTurn, quietThread: (_botId, threadId) => proactive.fence.confines(threadId) || botApiThread(threadId), privateThread: (threadId) => teamHost.ownTurn(threadId), threadLanguage,
   assignerOf: (threadId) => coordinator.assignerOf(threadId), failedRequester: (threadId) => failedRequester(coordinator, threadId),
-  threadSettling: (threadId) => settlingTurns.has(threadId), threadQueued: (botId, threadId) => queuedThreadPosition(botId, threadId) !== null,
+  threadSettling: (threadId) => settlingTurns.has(threadId), threadQueued: (botId, threadId) => queuedThreadPosition(botId, threadId) !== null, comesBack: runtimeWorkPending,
   groupTurnActive: (botId) => Boolean(activeGroupTurnForBot(botId)), lastActorOf: (threadId) => turnActors.lastActorOf(threadId),
   routing: teamOwners.noticeRouting,
   continueRequest: (botId, threadId, text) => startTurn(botId, text, { threadId, unattended: true, cardContinuation: true, requestMessageId: directRequestOwners.get(threadId)?.messageId }),
