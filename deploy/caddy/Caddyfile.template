@@ -22,8 +22,8 @@
 		format filter {
 			wrap json
 			fields {
-				request>uri regexp "(/hooks/(?:wh|ch)_[^/?]*[/?]).*|(/p/)[A-Za-z0-9_-]{16,}|([?&](?:code|state|ticket)=)[^&]*" "${1}${2}${3}redacted"
-				uri regexp "(/hooks/(?:wh|ch)_[^/?]*[/?]).*|(/p/)[A-Za-z0-9_-]{16,}|([?&](?:code|state|ticket)=)[^&]*" "${1}${2}${3}redacted"
+				request>uri regexp "(/hooks/(?:wh|ch|mg)_[^/?]*[/?]).*|(/p/)[A-Za-z0-9_-]{16,}|([?&](?:code|state|ticket)=)[^&]*" "${1}${2}${3}redacted"
+				uri regexp "(/hooks/(?:wh|ch|mg)_[^/?]*[/?]).*|(/p/)[A-Za-z0-9_-]{16,}|([?&](?:code|state|ticket)=)[^&]*" "${1}${2}${3}redacted"
 				request>headers delete
 			}
 		}

@@ -7789,7 +7789,7 @@ let webhookIngressError: string | null = null;
 try {
   webhookIngress = await listenWebhookIngress(webhooks, {
     port: WEBHOOK_PORT, socketPath: process.env.DMZ_WEBHOOK_SOCKET?.trim() || undefined, publicBaseUrl: WEBHOOK_PUBLIC_URL,
-    door: firstDoor(botApi.door, eventChannels.door),
+    door: firstDoor(botApi.door, eventChannels.door, (...asked) => messengerHost.door(...asked)),
   });
   const advertised = WEBHOOK_PUBLIC_URL ? ` (advertised as ${webhookIngress.baseUrl})` : "";
   console.log(`dmzbot webhook receiver on http://${webhookIngress.host}:${webhookIngress.port}${webhookIngress.socketServer ? ` and ${process.env.DMZ_WEBHOOK_SOCKET?.trim()}` : ""}${advertised}`);
@@ -10028,6 +10028,7 @@ ROUTES.push(createBotPresetRoutes({ presets: presetStore, orgStatuses: orgInstal
 
 const personConversation = { store, privateTo: teamHost.privateTo, starters: threadStarters, startsOn: (bot: BotRecord) => ownThreads.startsOn(bot), startable: (selection: ModelSelection) => checkedModelSelection(selection).ok }, conversationOfPerson = createPersonConversation(personConversation), mainWith = (key: string, bot: BotRecord) => ((bot.defaultBot?.person ?? botOwner(bot)) === key ? botMainThread(bot.id) : undefined) ?? personMainThread(personConversation, key, bot.id), conversationWith = (key: string, bot: BotRecord): string => mainWith(key, bot) ?? conversationOfPerson(key, bot);
 const messengerHost = createMessengerHost({
+  receiver: webhookIngressStatus,
   mainOf: (threadId, bot) => { const key = personConversation.privateTo(threadId) ?? bot.defaultBot?.person ?? botOwner(bot); return key && mainWith(key, bot) === threadId ? key : null; },
   wokenFor: (threadId) => wokenOrigin(turnActors, demandsHost.ofEndedTurn, threadId),
   preferences: { preferred: (person) => peoplePreferences?.read(person).channel, quietUntil: (person, at) => peoplePreferences?.quietUntil(person, at) ?? null },

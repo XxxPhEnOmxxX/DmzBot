@@ -26,6 +26,8 @@ export interface SupervisorDeps {
   receive(channel: string, message: Incoming, how: { missed: boolean }): Promise<void>;
   /** Whether what was sent by that id may be given again (gate.ts). */
   mayResend(channel: string, id: string): boolean;
+  /** Where the service calls the channel; null while there is nowhere it could (calls.ts). */
+  callAt(channel: string): DriverContext["call"] | null;
   /** The service took what was sent by that id, and says now that it did not get there. */
   notDelivered(channel: string, id: string, why: RefusedSend): void;
   changed?(channel: string, state: ConnectionState): void;
@@ -173,6 +175,9 @@ export function createSupervisor(deps: SupervisorDeps) {
     if (!channel?.on) return rest(line);
     startClock(line);
     if (!driver) return fell(line);
+    // The public address is of the install: without it, nothing the service has to say would arrive. It is looked for again.
+    const call = driver.can.needsPublicAddress ? deps.callAt(line.id) : null;
+    if (driver.can.needsPublicAddress && !call) return fell(line);
 
     const attempt: Attempt = { stop: new AbortController(), opening: Promise.resolve(null), connection: null, onAt: null, over: false, closed: false };
     line.attempt = attempt;
@@ -184,6 +189,7 @@ export function createSupervisor(deps: SupervisorDeps) {
     };
     const secrets = vault.secretsOf(line.id), session = vault.sessionOf(line.id), cursor = vault.cursorOf(line.id), address = vault.addressOf(line.id), known = address.read();
     const context: DriverContext = {
+      ...(call ? { call } : {}),
       channel: { id: channel.id, kind: channel.kind, settings: channel.settings, ...(known === null ? {} : { address: known }) },
       address: open(address.write),
       secrets: { read: open(secrets.read), write: open(secrets.write), clear: open(secrets.clear) },

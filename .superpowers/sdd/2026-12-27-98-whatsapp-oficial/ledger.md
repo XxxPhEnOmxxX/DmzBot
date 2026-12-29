@@ -102,6 +102,19 @@ Próxima ação: P9, na parte que só depende do contrato do P1; P2 quando as du
 - O plano não previa `whatsapp-official-templates.ts`; o que lê um modelo ficou separado do que envia.
 - A bateria comum e as mutações não provam o formato real da resposta da Meta; isso é do P15.
 
+## P2 — porta de entrada
+
+- O serviço de um canal chama `/hooks/mg_<canal>`, no receptor público que já existe. A prova é conferida sobre os bytes, e o 200 só sai depois de tudo gravado. Um canal que precisa de endereço público não abre sem ele, avisa aos 10 minutos e volta sozinho.
+- Vermelho lido antes do código. Vinte e cinco trocas: duas mostraram uma proteção repetida, que saiu, e uma pediu um teste a mais; refeitas, todas são pegas.
+- Processo morto de verdade com o corpo aqui, no meio da gravação e antes da resposta: nada se perde e nada chega duas vezes ao bot.
+- Ruling: quem não prova recebe sempre os mesmos bytes, e a conexão é fechada, para o resto de um corpo recusado não ser esperado. Exceções, iguais para canal que existe ou não: 411 sem tamanho, 413 acima de 3 MB, 503 com 8 corpos chegando.
+- Ruling: chave guardada vazia conta como nenhuma. Com chave vazia, qualquer um assinaria.
+- Ruling: o endereço público é lido ao abrir a conexão, não vigiado depois. Ele vem da instalação e só muda com o servidor reiniciado. **Custo se errado:** um endereço que mudasse com o servidor no ar só seria notado na próxima abertura.
+- Ruling: um endereço `mg_` deste canal é nosso também sob outro domínio, sem conferir o código, porque a Meta não o devolve e o id do canal é único. **Custo se errado:** uma cópia do servidor com os mesmos dados toma o número da original.
+- Ruling: com o módulo de canais fechado por banco ilegível, a porta responde 404, e não 503. A Meta repete do mesmo jeito.
+- Caddy: a máscara do log cobre `mg_`, conferido com o Caddy da VM. **Não conferido aqui:** o filtro (coraza) deixar passar 3 MB, porque o Caddy da VM não o tem. Pela configuração, a regra que bloqueia não lê o corpo e a que lê só registra. Fica para o P15.
+- A prova dos três canais (`messengers.e2e`) passou a informar um endereço público, porque um deles o declara necessário.
+
 ## P7 — falha depois do aceite
 
 - A mensagem que o serviço aceitou e depois não entregou passa de enviada para falha, com o motivo, uma vez, e não é enviada de novo. Quem ouve o resultado é avisado. Conta com problema de pagamento gera um aviso próprio a quem administra o canal.

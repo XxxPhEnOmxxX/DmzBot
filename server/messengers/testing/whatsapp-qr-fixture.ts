@@ -30,7 +30,7 @@ export async function fixture({ refs, qrMs, wrong, unopenedMs, ackMs, fileMs }: 
   let delay = 0, broken: ((message: Incoming) => boolean) | null = null;
   const supervisor = createSupervisor({
     store, channels: { channel: (id) => channels.get(id) ?? null, channels: () => [...channels.values()], mayManage: () => true }, driverOf: () => driver,
-    receive: async (channel, message) => { if (delay) await new Promise((done) => { setTimeout(done, delay); }); if (broken?.(message)) throw new Error("disk full"); received.push({ channel, message }); }, notDelivered: () => {}, mayResend: (_channel, id) => { resends.push(id); return true; },
+    receive: async (channel, message) => { if (delay) await new Promise((done) => { setTimeout(done, delay); }); if (broken?.(message)) throw new Error("disk full"); received.push({ channel, message }); }, callAt: () => null, notDelivered: () => {}, mayResend: (_channel, id) => { resends.push(id); return true; },
     changed: (id, state) => { (states[id] ??= []).push(state); }, out: () => {}, over: () => {}, accountChanged: changed, bannedSessionEnded: wiped,
   });
   clean.push(() => supervisor.stop());

@@ -5,10 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createAccounts } from "./accounts.ts";
 import { openMessengers } from "./db.ts";
-import type { ConnectionState, DriverContext, Incoming, MessengerConnection, MessengerDriver, SetupField } from "./driver.ts";
+import type { ConnectionState, DriverContext, Incoming, MessengerAbilities, MessengerConnection, MessengerDriver, SetupField } from "./driver.ts";
 import { createSimulated } from "./drivers/simulated.ts";
 import { FieldError } from "./secrets.ts";
 import { ConnectError, createSupervisor, type Supervisor } from "./supervisor.ts";
+import { PROFILES } from "./testing/profiles.ts";
 
 const SECOND = 1_000, MINUTE = 60 * SECOND;
 const ends: (() => Promise<void> | void)[] = [];
@@ -21,8 +22,8 @@ afterEach(async () => {
 const pass = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
 const gate = () => { let open!: () => void; const promise = new Promise<void>((done) => { open = done; }); return { promise, open }; };
 
-function fixture({ setup = [], ...more }: { setup?: SetupField[]; open?: (context: DriverContext, usual: () => Promise<MessengerConnection>) => Promise<MessengerConnection> } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "dmz-supervisor-")), store = openMessengers(dir), service = createSimulated();
+function fixture({ setup = [], can, ...more }: { setup?: SetupField[]; can?: MessengerAbilities; open?: (context: DriverContext, usual: () => Promise<MessengerConnection>) => Promise<MessengerConnection> } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), "dmz-supervisor-")), store = openMessengers(dir), service = createSimulated(can ? { can } : {});
   const channels = new Map(["one", "two"].map((id) => [id, { id, kind: "simulated", settings: {}, on: true }]));
   const opens: { channel: string; at: number }[] = [], contexts: DriverContext[] = [], live = new Map<string, number>();
   let most = 0;
@@ -43,12 +44,12 @@ function fixture({ setup = [], ...more }: { setup?: SetupField[]; open?: (contex
     },
   };
   const got: { channel: string; message: Incoming; missed: boolean }[] = [], states: string[] = [], told: string[] = [], over: string[] = [], moved: string[] = [], wiped: string[] = [];
-  const io = { undelivered: (_channel: string, _id: string, _why: string): void => {}, wiped: (channel: string): void => { wiped.push(channel); }, mayResend: (_channel: string, _id: string): boolean => true, receive: async (channel: string, message: Incoming, { missed }: { missed: boolean }) => { got.push({ channel, message, missed }); } };
+  const io = { call: null as DriverContext["call"] | null, undelivered: (_channel: string, _id: string, _why: string): void => {}, wiped: (channel: string): void => { wiped.push(channel); }, mayResend: (_channel: string, _id: string): boolean => true, receive: async (channel: string, message: Incoming, { missed }: { missed: boolean }) => { got.push({ channel, message, missed }); } };
   const make = (): Supervisor => {
     const made = createSupervisor({
       store, driverOf: (kind) => (kind === "simulated" ? driver : null),
       channels: { channel: (id) => channels.get(id) ?? null, channels: () => [...channels.values()], mayManage: (person) => person === "admin" },
-      receive: (channel, message, how) => io.receive(channel, message, how), mayResend: (channel, id) => io.mayResend(channel, id), notDelivered: (channel, id, why) => { io.undelivered(channel, id, why); },
+      receive: (channel, message, how) => io.receive(channel, message, how), mayResend: (channel, id) => io.mayResend(channel, id), notDelivered: (channel, id, why) => { io.undelivered(channel, id, why); }, callAt: (id) => io.call && { ...io.call, url: `${io.call.url}${id}` },
       changed: (channel, state) => { states.push(`${channel} ${state.is}`); },
       out: (channel, why) => { told.push(`${channel} ${why}`); }, over: (channel) => { over.push(channel); },
       accountChanged: (channel, by) => { moved.push(`${channel} ${by}`); }, bannedSessionEnded: (channel) => { io.wiped(channel); },
@@ -822,5 +823,33 @@ describe("the account of a channel", () => {
     held.open();
     await pass(SECOND);
     expect([supervisor.stateOf("one"), f.told, f.moved]).toEqual([{ is: "refused", why: "signed-out" }, ["one signed-out"], []]);
+  });
+});
+
+describe("a channel its service calls", () => {
+  const call = { url: "https://here.invalid/hooks/mg_", token: "t", ours: () => "this" as const };
+
+  it("does not open without an address, says so in ten minutes, and opens by itself once there is one", async () => {
+    const f = fixture({ can: PROFILES.templates }), supervisor = f.make();
+    f.channels.delete("two");
+    supervisor.start();
+    await pass(MINUTE);
+    expect([f.opens, supervisor.stateOf("one"), f.told]).toEqual([[], { is: "down" }, []]);
+    await pass(10 * MINUTE);
+    expect([f.opens, f.told]).toEqual([[], ["one down"]]);
+    f.io.call = call;
+    await pass(5 * MINUTE);
+    expect(supervisor.stateOf("one")).toEqual({ is: "on" });
+    expect(f.contexts[0]!.call).toMatchObject({ url: "https://here.invalid/hooks/mg_one", token: "t" });
+    expect(f.over).toEqual(["one"]);
+  });
+
+  it("is the only one told of an address, and the only one that waits for it", async () => {
+    const f = fixture(), supervisor = f.make();
+    f.io.call = call;
+    supervisor.start();
+    await pass();
+    expect(supervisor.stateOf("one")).toEqual({ is: "on" });
+    expect(f.contexts[0]!.call).toBeUndefined();
   });
 });
