@@ -24,8 +24,9 @@ import {
 } from "../package-import.ts";
 import type { Routine, RoutineManager } from "../routines.ts";
 import type { BotRecord, GroupRecord, Store } from "../store.ts";
-import { createTeamBackup, importTeamBackup } from "../team-backup.ts";
+import { createTeamBackup, importTeamBackup, previewTeamBackup } from "../team-backup.ts";
 import { restoreAutomations, type WaysIn } from "../team-backup-automations.ts";
+import type { Restoring } from "../team-backup-connections.ts";
 import type { LimitsBeside } from "../team-backup-beside.ts";
 import type { BackupStructure } from "../team-backup-structure.ts";
 import { fetchGithubTeam, fetchLibraryTeam, fetchTeamCatalog } from "../team-library.ts";
@@ -68,6 +69,8 @@ export interface TeamRouteDeps {
   botEdited(auth: RequestAuth): (botId: string) => boolean;
   /** The limits of a bot kept outside its record; false for who may not see usage caps. */
   limitsBeside(seesCaps: boolean): LimitsBeside;
+  /** What whoever restores a backup may give its bots, as they stand when it is asked. */
+  restoring(auth: RequestAuth): Restoring;
   /** Writes who took a backup away in the activity log. */
   record(auth: RequestAuth, row: Omit<AdminActionRow, "at" | "actor">): void;
   /** On a Team Cloud: false for a routine its asker does not see whole. */
@@ -87,7 +90,7 @@ export function createTeamRoutes(deps: TeamRouteDeps): RouteHandler {
     // Who administers the server backs up every routine, a copy to restore from; a route's answer still doesn't show them.
     return shown && !may(auth, "server.manage") ? all.filter(shown) : all;
   };
-  const { store, broadcast, publicBot, publicGroupState, groupWithThread, defaultSelection, packageImportDeps, serverPeople, routineShown, awaitingAuthors, automations, structure, limitsBeside } = deps;
+  const { store, broadcast, publicBot, publicGroupState, groupWithThread, defaultSelection, packageImportDeps, serverPeople, routineShown, awaitingAuthors, automations, structure, limitsBeside, restoring } = deps;
   const waysInFor = (auth: RequestAuth) => {
     const ways = automations?.();
     if (!ways) return undefined;
@@ -257,10 +260,15 @@ export function createTeamRoutes(deps: TeamRouteDeps): RouteHandler {
       const body = await readBody(req, MAX_TEAM_BACKUP_BYTES);
       // The folder was judged before the body; asked again of who the sender is now.
       if (projectCwd !== null && !mayRunCommands(requireSender(req, auth))) return json(res, 403, permissionRefusal("bots.trust"));
+      const preview = url.searchParams.has("preview");
+      if (preview && body?.format !== "dmzbot.backup") return json(res, 400, { error: "Only a backup has a summary to read before it is restored." });
       if (body?.format === "dmzbot.backup") {
         if (importMode !== "add") return json(res, 400, { error: "Import backups alongside your existing bots; project mode is only for templates" });
         try {
-          const imported = importTeamBackup(store, routines!, body, await defaultSelection(), { beside: limitsBeside(true), visibility: importVisibility, ...teamCreator(auth), author: editorOf(auth), awaiting: awaitingAuthors, structure: structure?.(auth) });
+          if (preview) return json(res, 200, { preview: true, ...previewTeamBackup(store, body, restoring(auth), teamCreator(auth)) });
+          const selection = await defaultSelection();
+          // Security: what the person may connect is asked of who they are now, with nothing to wait for until it is saved.
+          const imported = importTeamBackup(store, routines!, body, selection, { restoring: restoring(requireSender(req, auth)), beside: limitsBeside(true), visibility: importVisibility, ...teamCreator(auth), author: editorOf(auth), awaiting: awaitingAuthors, structure: structure?.(auth) });
           // A restore writes transcripts without store events: these frames carry the restored pages to other clients.
           const bots = imported.bots.map((bot) => publicBot(bot));
           const groups = imported.groups.map((group) => groupWithThread(group));
@@ -275,6 +283,8 @@ export function createTeamRoutes(deps: TeamRouteDeps): RouteHandler {
           const warnings = [...imported.warnings, ...(restored ? [TEAM_BACKUP_WAYS_IN, ...(restored.refused ? [`${restored.refused} webhook(s) or app event(s) in this file could not be restored.`] : [])] : [])];
           return json(res, 201, { ...imported, bots, groups, warnings, ...(restored ? { webhooks: restored.restored } : {}), routines: imported.routines.map((routine) => (!shown || shown(routine) ? routine : automationSummary(routine))) });
         } catch (error) {
+          // One that says its own status (the person may no longer do this, what is missing cannot be kept) is answered as it is.
+          if (error instanceof Error && "status" in error) throw error;
           return json(res, 400, { error: error instanceof Error ? error.message : "Backup could not be imported" });
         }
       }
