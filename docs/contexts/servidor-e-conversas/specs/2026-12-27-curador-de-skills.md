@@ -86,7 +86,7 @@ A passada diária só roda com `features.skillCurator` ligada, e a chave **nasce
 - **Desligada:** nada fica parado nem é arquivado, nenhum estado muda pela passada e nenhuma linha do curador entra na Atividade. O uso das skills segue contado, porque é a base do prazo.
 - **Ao ligar:** vale na próxima hora, sem reiniciar, e a contagem já feita pesa. Skill com 30 dias de trabalho sem uso é arquivada na primeira passada.
 - **Ao desligar de novo:** o que já está arquivado continua arquivado, e o bot segue podendo trazê-lo de volta, com a linha na Atividade.
-- **Ligada por padrão:** é o último ato do P7.
+- **Ligada por padrão:** é o último ato do P7, e pede antes a prévia sem efeito levada ao usuário e o sim do Chefe.
 
 ### 5. Arquivar e restaurar (P4, P11, P12, P14)
 

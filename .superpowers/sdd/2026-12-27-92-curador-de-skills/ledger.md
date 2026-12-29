@@ -6,10 +6,10 @@ Mudança: 2026-12-27-92
 Responsável: exec-92; server/skill-curator/, server/host/turn-usage-booking.ts, server/drivers/skill-read-formats/ e o que o plano lista por passo
 Base: 2026-12-29, branch dev/2026-12-29-exec-92-inicio, a partir de d594e3b3b3
 Autorização: spec e plano aprovados pelo Chefe em 2026-12-29, por delegação do usuário; goal de 2026-12-29; captura com motor real contra API falsa autorizada pelo Chefe no mesmo dia, com condições
-Progresso: P1 a P6 e P8 prontos; falta o P7
+Progresso: P1 a P6, P8 e a chave na main (#1134); rota, nó e prévia do P7 prontos; falta a prova na página real
 Evidência: ver P1 a P8 abaixo; suíte, typecheck inteiro e e2e inteiro não rodaram aqui, ficam para a ponta
-Bloqueios: P7 espera o nó Skills da 2026-12-27-87 aberto pelo produto; nenhum outro
-Próxima ação: P7 (rota e tela), quando a 87 abrir o nó Skills no produto
+Bloqueios: prova na página e ligar a chave esperam a T13 da 2026-12-27-87 abrir o nó Skills; ligar a chave espera ainda o sim do Chefe, que leva a prévia ao usuário
+Próxima ação: quando a T13 abrir o nó, capturas na página real; ligar a chave só com o sim do Chefe
 
 GitHub: ponta de `bcd0c23773` (run 52455209773) vermelha por um erro de tipo em `turn-reads.ts`; suíte e e2e verdes. Corrigido; ponta nova pedida para P1 a P6 e P8. Sem pull request ainda.
 
@@ -160,3 +160,26 @@ A ponta de `52e853dc02` (run 52463710737) caiu só em `server/studio/view.work.t
 - a listagem só de nomes, a do bot fechado, também o lia, sem usar.
 
 Agora a listagem inteira faz uma leitura, e a de nomes, nenhuma. `server/skill-curator/listing-work.test.ts` fixa os dois; sem o conserto ele conta 4 leituras.
+
+## P7 — rota, nó e prévia (2026-12-29)
+
+**Nível D2,** o da spec aprovada: nota de linha e menu que já existem. Restaurar fica só no nó; a tela antiga não ganha nada (Chefe).
+
+- **Rota** `POST /api/bots/:id/skills/:nome/restore`, com a permissão do `PATCH`; `curation` no `GET`. A volta feita por pessoa entra na Atividade em nome dela (`skill.restore`), sem linha do bot. Matriz de configuração com `skills.restore`.
+- **Nó Skills:** nota de parada e de arquivada (ligada ou desligada, em palavras), arquivadas no fim, “Restaurar” no menu de quem pode mexer na chave, erro na própria linha.
+- **Prévia sem efeito:** `preview()` do curador diz o que a primeira passada arquivaria, sem gravar nada e com a chave desligada. `preview.test.ts` usa dados envelhecidos. Não há comando para rodá-la sobre uma cópia de dados de verdade.
+- **Barreiras por retirada:** com a linha da rota afrouxada para qualquer sessão, a matriz cai (editor e quem conversa entram); sem a conferência no nó, cai o teste de quem não pode.
+
+**Falta:** capturas a 1440 e 390 px, Midnight e Daylight, na página que abrir o nó (T13 da 87); ligar a chave por padrão, que não acontece sem o sim do Chefe depois da prévia levada ao usuário. Ao ligar, toda skill com 30 dias de trabalho sem uso é arquivada na primeira passada.
+
+### Prova com o Claude real — aguarda a prova do usuário
+
+No ambiente funcional, com um bot no motor Claude:
+
+1. Pedir que ele aprenda um procedimento pequeno e confirmar que a skill apareceu na lista.
+2. Em outra conversa, pedir uma tarefa que a skill cobre, sem citar o nome.
+3. Conferir em `skill-state/<bot>/skill-curator.json`, na pasta de dados, que a skill tem `lastUsedAt` com a hora do passo 2.
+4. Sem `lastUsedAt` novo, a leitura não foi vista: não ligar a chave e guardar o registro da conversa.
+
+A do Codex segue o mesmo roteiro e também é do usuário.
+
