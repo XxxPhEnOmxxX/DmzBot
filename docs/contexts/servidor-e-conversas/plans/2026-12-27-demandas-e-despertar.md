@@ -169,6 +169,15 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 - **Prova:** com o mesmo bot, um pedido de pessoa e um lote de rotina. Cada um fica pendente, o servidor reinicia, desperta, pergunta três vezes, para, sobe ao bot de recurso, recebe a resposta e fecha com evidência. Nenhum aparece no conteúdo do outro. Ninguém abre a tela em nenhum momento.
 - **Medidas, no relatório:** bytes do quadro com 0, 10 e 30 demandas; bytes da ferramenta; tempo da abertura e do fechamento por turno com 10.000 demandas; despertares por dia num cenário de 200 abertas.
 
+### Passo final do roadmap — ligar `features.singleLine`
+
+Emenda do Chefe de 2026-12-29, revisável pelo usuário. Vale para a 81 e a 82, que dividem a chave. **Nenhum goal nem executora liga a chave:** o passo só começa com o sim do usuário, dado para isto.
+
+- **Depende, nesta ordem:** (a) todo o roadmap na `main`; (b) gate completo com build, verde e lido; (c) o teste do usuário com a chave ligada só no ambiente funcional. Somam-se as duas condições de 2026-12-28 no [registro](../../../changes/registro/2026-12-27-81.md) e as do relatório da mudança.
+- **Faz:** liga para todos e retira a chave do código, com os testes do caminho desligado.
+- **Teste vermelho:** configuração sem a chave tem quadro, demandas e operadores; a chave antiga gravada é ignorada; não resta leitura de `singleLine` no código.
+- **Desfazer:** depois da retirada, só revertendo a entrega.
+
 ## Efeitos e segurança
 
 - **Dados:** quatro tabelas novas no `runtime.db`, uma no `identity.db` e um arquivo por pessoa que definir preferência. Só acréscimo; nada existente é migrado ou apagado.
