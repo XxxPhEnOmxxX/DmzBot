@@ -9,6 +9,7 @@ import { serverDenies } from "./use-permission";
 import { isBotLimitRefusal, showCreatedPaused } from "./bot-limit";
 import { createConfiguredBot, turnOnRoutines } from "./create-configured-bot";
 import { t } from "./i18n";
+import type { LessSettings } from "./new-bot-limits";
 import { botCreated } from "./product-events";
 
 export interface BotDefaultsAnswer { defaults: NewBotDefaults; modelSelection: ModelSelection; suggestedName: string }
@@ -55,6 +56,12 @@ let nameAsker: (() => Promise<NewBotAnswer | null>) | null = null;
 /** Where New bot asks for the bot's name and who can use it on a team (the dialog mounted with the app); null takes it
  * away. */
 export function setNewBotNameAsker(ask: (() => Promise<NewBotAnswer | null>) | null): void { nameAsker = ask; }
+
+/** Makes the bot with the limits chosen; throws why it was not made. */
+export type MakeLimitedBot = (chosen: { name: string; settings: LessSettings }) => Promise<void>;
+let limitsAsker: ((create: MakeLimitedBot) => Promise<void>) | null = null;
+/** Where "New bot with limits…" asks for them (the dialog mounted with the app), until it is made or given up. */
+export function setNewBotLimitsAsker(ask: typeof limitsAsker): void { limitsAsker = ask; }
 
 type Placement = { visibility?: "everyone" };
 
@@ -125,6 +132,16 @@ const failed = (action: Extract<Action, { type: "newBot" }>, dispatch: (action: 
  * with others opens on the Team side, in the chat they all read. */
 export async function makeNewBot(action: Extract<Action, { type: "newBot" }>, bots: readonly Bot[], dispatch: (action: Action) => void,
   showThreads: boolean, request: typeof api = api): Promise<void> {
+  if (action.limits) {
+    dispatch({ type: "botCreationPending", on: false });
+    // With nowhere to choose them, no bot: never one without the limits asked for.
+    return limitsAsker?.(async (chosen) => {
+      const made = await postBot(chosen, request).catch((cause: unknown) => { if (isBotLimitRefusal(cause)) return null; throw cause; });
+      if (!made) return;
+      announceNewBot(dispatch, made.bot, made.warnings, { preserveSelection: action.preserveSelection, showThreads, source: "blank", paused: made.paused });
+      action.onCreated?.(made.bot);
+    });
+  }
   // A team's Cloud asks who the bot is for; in server mode it is its maker's.
   const people = currentTeamPeople(), team = people?.perPerson ? null : people;
   let asked: { name: string; chosen: Placement; template?: NewBotDefaults; shared: boolean } | undefined;

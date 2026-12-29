@@ -450,7 +450,7 @@ export const JOB_TESTS = {
     "scripts/testing/browser-fill.e2e.test.ts", "scripts/testing/browser-input.e2e.test.ts", "scripts/testing/rich-table-composer-ui.e2e.test.ts",
     "scripts/testing/computer-panel-focus-ui.e2e.test.ts", "scripts/testing/mobile-code-blocks-ui.e2e.test.ts",
     "scripts/testing/inline-page-height-ui.e2e.test.ts", "scripts/testing/room-pages-ui.e2e.test.ts", "scripts/testing/room-feed-ui.e2e.test.ts",
-    "scripts/testing/automations-journey.ui.e2e.test.ts", "scripts/testing/bot-draft-visibility-ui.e2e.test.ts", "scripts/testing/browser-script.e2e.test.ts",
+    "scripts/testing/automations-journey.ui.e2e.test.ts", "scripts/testing/bot-draft-visibility-ui.e2e.test.ts", "scripts/testing/new-bot-limits-ui.e2e.test.ts", "scripts/testing/browser-script.e2e.test.ts",
     "scripts/testing/cline-ui.e2e.test.ts", "scripts/testing/cloud-preview.e2e.test.ts", "scripts/testing/cron-routines-ui.e2e.test.ts",
     "scripts/testing/dictation.e2e.test.ts", "scripts/testing/direct-coordination-ui.e2e.test.ts", 
     "scripts/testing/new-group-chat-ui.e2e.test.ts", "scripts/testing/page-point-highlight-ui.e2e.test.ts", "scripts/testing/published-apps-ui.e2e.test.ts",
