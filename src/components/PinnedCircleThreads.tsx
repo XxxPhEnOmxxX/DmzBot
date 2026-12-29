@@ -19,6 +19,7 @@ import { SidebarSectionHeader } from "./SidebarSectionHeader";
 import { BotListItem, BotThreadList, type BotRowProps } from "./Sidebar";
 import { useBotUnread } from "./unread-notice";
 import { canChat } from "@/lib/can-chat";
+import { useActiveLocale } from "@/lib/use-active-locale";
 
 function useVisibleMessages(bot: Bot): Message[] {
   const { messages, activeLeafId } = bot;
@@ -177,6 +178,7 @@ export const PinnedBotCircle = memo(function PinnedBotCircle({
   nextId,
   ...props
 }: BotRowProps & PinnedCircleDragProps & { threadsOpen?: boolean; onToggleThreads?: (botId: string) => void }) {
+  useActiveLocale();
   const { bot, selected, pendingQueued, density, query, dispatch, onMenu } = props;
   const showThreads = useShowThreads();
   const visible = useVisibleMessages(bot);

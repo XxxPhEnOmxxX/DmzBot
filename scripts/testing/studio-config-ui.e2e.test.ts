@@ -14,7 +14,7 @@ import { releaseMcpServers } from "../../server/testing/mcp-release.ts";
 import { ensureUiBrowser, UI_TOOLS_DIR } from "./control-dmz-ui.ts";
 import type { HeadlessPage } from "./headless-chrome.ts";
 import { type MountedPreview, mountPreview, onChat } from "./preview-fixture.ts";
-import { STUDIO_SHOWN, studioMenu, studioMenuItem, studioMouse, studioNode, studioPress } from "./studio-page.ts";
+import { STUDIO_SHOWN, studioMenu, studioMenuItem, studioMouse, studioNode } from "./studio-page.ts";
 
 const binary = resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env });
 const enabled = process.env.DMZ_UI_E2E === "1" || Boolean(binary);
