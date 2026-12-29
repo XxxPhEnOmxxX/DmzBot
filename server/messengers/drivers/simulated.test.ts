@@ -13,6 +13,7 @@ const groupsOf = (service: SimulatedService): NonNullable<ContractRig["groups"]>
     account: "Desk",
     put: (group) => { service.write({ is: "joined", bot: true, ...at(group) }); },
     takeOut: (group) => { service.write({ is: "left", ...at(group) }); },
+    enter: (group, sender) => { service.write({ is: "joined", bot: false, ...at(group), from: { id: sender } }); },
     move(group, to) { for (let time = 0; time < 2; time += 1) service.write({ is: "moved", to, ...at(group) }); return true; },
     let(group, may) { service.write({ is: "group", ...may, ...at(group) }); return true; },
     write: ({ group, sender, text, calls = false, quoted }) => service.write({
@@ -74,7 +75,7 @@ describe("the simulated channel", () => {
     const got: Incoming[] = [], states: ConnectionState[] = [], steps: PairingStep[] = [];
     const opening = driver.open({
       channel: { ...channel, id }, secrets: { read: () => null, write: () => {}, clear: () => {} }, session: memorySession(), cursor: { read: () => point, write: (value) => { point = value; } },
-      receive: receive ?? (async (message) => { got.push(message); }), state: (next) => { states.push(next); }, account: () => ({ read: () => null, write: () => {} }), address: () => {}, pairing: (step) => { steps.push(step); }, ...(call ? { call } : {}), mayResend: () => true, signal: stop.signal,
+      receive: receive ?? (async (message) => { got.push(message); }), state: (next) => { states.push(next); }, account: () => ({ read: () => null, write: () => {} }), address: () => {}, pairing: (step) => { steps.push(step); }, ...(call ? { call } : {}), notDelivered: () => {}, mayResend: () => true, signal: stop.signal,
     });
     void opening.then((one) => open.push(one), () => {});
     return { opening, got, states, steps, at: () => point };
@@ -113,7 +114,7 @@ describe("the simulated channel", () => {
     hears(fresh);
     open.push(await fresh.open({
       channel, secrets: { read: () => null, write: () => {}, clear: () => {} }, session: memorySession(), cursor: { read: () => before.at(), write: () => {} },
-      receive: async ({ id }) => { got.push(id); }, state: () => {}, account: () => ({ read: () => null, write: () => {} }), address: () => {}, pairing: () => {}, mayResend: () => true, signal: new AbortController().signal,
+      receive: async ({ id }) => { got.push(id); }, state: () => {}, account: () => ({ read: () => null, write: () => {} }), address: () => {}, pairing: () => {}, notDelivered: () => {}, mayResend: () => true, signal: new AbortController().signal,
     }));
     await vi.waitFor(() => expect(got.length).toBeGreaterThan(0));
   });

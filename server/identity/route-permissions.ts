@@ -117,10 +117,13 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   base(["POST"], "/api/messengers/:id/disconnect"),
   base(["GET"], "/api/messengers/:id/pairing"),
   base(["GET"], "/api/messengers/:id/contacts"),
+  base(["GET"], "/api/messengers/:id/starts"),
+  base(["GET"], "/api/messengers/:id/groups"),
   base(["POST"], "/api/messengers/:id/contacts/:contact/block"),
   base(["POST"], "/api/messengers/:id/contacts/:contact/unblock"),
   base(["POST"], "/api/messengers/:id/contacts/:contact/bind"),
   base(["DELETE"], "/api/messengers/:id/contacts/:contact"),
+  base(["DELETE"], "/api/messengers/:id/people/:person"),
   base(["POST"], "/api/messengers/:id/invites"),
   base(["POST"], "/api/messengers/:id/simulate"),
   need("org.manage", "/api/org/units", ["POST"]),
@@ -362,6 +365,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
 
   // ── Where the spec gives a member less than CLIENT_ALLOW did, or an everyday permission rules ────────────────────────
   need("bots.create", "/api/new-bot", ["GET"]),
+  need("bots.create", "/api/bot-models", ["GET"]),
   need("bots.create", "/api/bots", ["POST"], "a member made a bot of their own on a Cloud; here only a profile with bots.create does"),
   // Its owner too, while nobody else has anything with it (server/host/bot-delete-refusal.ts).
   { ...need("bots.manage", "/api/bots/:id", ["DELETE"], "deleting a bot is configuring it"), ownerToo: true, managerToo: true },
@@ -439,6 +443,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   need("server.manage", "/api/paused"),
   need("server.manage", "/api/turns/*"),
   need("server.manage", "/api/bot-defaults/*"),
+  need("server.manage", "/api/bot-models/:id", ["PUT"]),
   need("server.manage", "/api/org-library/*"),
   need("server.manage", "/api/skills-library/*"),
   need("server.manage", "/api/teams/*"),
@@ -490,6 +495,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   ownerToo(["POST"], "history/rollback"),
   ownerToo(["GET", "POST"], "skills"),
   ownerToo(["GET", "PATCH", "DELETE"], "skills/:name"),
+  ownerToo(["POST"], "skills/:name/restore"),
   ownerToo(["POST", "DELETE"], "skills/:name/all-bots"),
   ownerToo(["POST"], "skill-template"),
   ownerToo(["PUT"], "skills-library"),

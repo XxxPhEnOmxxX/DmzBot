@@ -19,6 +19,8 @@ export interface OrgUnitView {
   defaultLevel: OrgLevel;
   /** Whether the reader may change its people. */
   manages: boolean;
+  /** Still being put together: its bots take no work until it is activated. Only to who manages it. */
+  assembling?: true;
   /** Only for a group the reader is in or manages. */
   people?: OrgPerson[];
   /** The bot that coordinates it, for who manages the group or the structure. */
@@ -65,6 +67,8 @@ export type OrgOperation =
   | { op: "create_group"; name: string; parent?: string; label?: string; level?: OrgLevel }
   | { op: "change_group"; group: string; name?: string; parent?: string; label?: string; level?: OrgLevel }
   | { op: "archive_group"; group: string }
+  /** Its bots start to work: a group is made being put together, and holds them until this. */
+  | { op: "activate_unit"; group: string }
   | { op: "set_reach"; reach: OrgReach }
   | { op: "add_person"; group: string; person: string; role?: OrgRole }
   | { op: "remove_person"; group: string; person: string }
@@ -96,6 +100,23 @@ export interface OrgRequestCard {
   /** The change it made, as `/api/studio/changes/:id/undo` takes it. */
   change?: string;
   result?: { state: "applied" | "denied" | "failed"; error?: string };
+}
+
+/** The receipt of what a bot changed on the structure with the tool `studio` (2026-12-27-91). */
+export interface StudioRequestCard {
+  requestId: string;
+  botId: string;
+  threadId: string;
+  /** The key of the person who asked, the only one who undoes. */
+  person: string;
+  reason: string;
+  /** By id, as the Studio's executor takes them. */
+  operations: ({ op: string } & Record<string, unknown>)[];
+  change?: string;
+  undoable?: boolean;
+  /** The engine's call it came from: the same one asked again is not done again. */
+  callId?: string;
+  result?: { state: "applied" };
 }
 
 /** What a new bot of a group starts with (2026-12-13-11 F6a3). */

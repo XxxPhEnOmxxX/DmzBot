@@ -21,7 +21,8 @@ describe("story (c): two agents that work alone ask each other", () => {
   const dir = mkdtempSync(join(tmpdir(), "dmz-link-story-c-"));
   const gate = join(dir, "finish");
   const dump = join(dir, "spawn.json");
-  const dumps = () => readdirSync(dir).filter((name) => name.startsWith("spawn.json.")).map((name) => join(dir, name))
+  // A dump still being written is spawn.json.<pid>.<pid>.tmp: read as one, its "pid" would be "tmp".
+  const dumps = () => readdirSync(dir).filter((name) => /^spawn\.json\.\d+$/.test(name)).map((name) => join(dir, name))
     .sort((a, b) => statSync(a).mtimeMs - statSync(b).mtimeMs).map((file) => ({ ...(JSON.parse(readFileSync(file, "utf8")) as Dump), pid: file.split(".").pop()! }));
   const turnWith = async (text: string, also: (one: Dump) => boolean = () => true) => {
     let found: Dump | undefined;

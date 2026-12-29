@@ -14,6 +14,7 @@ import { createOutbox, type Outcome, type OutItem } from "./outbox.ts";
 import { signatureOf } from "./sign.ts";
 import { testLink } from "./testing/link.ts";
 import { PROFILES } from "./testing/profiles.ts";
+import { createGroupMoves, numberingOf } from "./group-moves.ts";
 import { createWho } from "./who.ts";
 import "../server-line-packs.ts";
 
@@ -39,7 +40,7 @@ function fixture({ can = PROFILES.replies as MessengerAbilities, permissions = [
   const connection = { send: async (message: Outgoing) => { sent.push(message); return answers.shift() ?? { is: "sent", id: `s${++ids}` }; } } as unknown as MessengerConnection;
   const messengers = { channel: () => ({ id: "c", on: now.on } as MessengerChannel), linksOf: () => now.links, linkFor: (_channel: string, bot: string) => now.links.find((one) => "bot" in one.to && one.to.bot === bot) ?? null };
   const make = () => {
-    const service = () => ({ space: "one", can }), gate = createGate({ startWaits: () => null, store, blocks: createBlocks(store, () => "org/one"), service, messengers, accountBefore: (_channel, at) => at <= now.changed, personOf: (_channel, _space, ref) => ref === store.refOf("one", "lia") ? "lia" : null });
+    const service = () => ({ space: "one", can }), gate = createGate({ startWaits: () => null, groups: { standing: () => ({ is: "active", mode: "called", bots: ["orders"], readsSince: 1 }) }, uses: () => true, store, blocks: createBlocks(store, () => "org/one"), service, messengers, accountBefore: (_channel, at) => at <= now.changed, personOf: (_channel, _space, ref) => ref === store.refOf("one", "lia") ? "lia" : null });
     const outbox = createOutbox({
       store, gate, service, connectionOf: () => now.up ? connection : null, signatureOf: (channel, bot) => signatureOf({ messengers, nameOf: (one) => `Bot ${one}` }, channel, bot),
       webOf: () => WEB, language: () => "en", log: (line) => { logged.push(line); },
@@ -192,6 +193,70 @@ describe("what leaves", () => {
     expect(() => box.send(" ")).toThrow();
     expect(() => box.send("hi", { conversation: "none" })).toThrow();
     expect(() => box.send("hi", { purpose: "to-group" })).toThrow();
+  });
+});
+
+describe("in a group", () => {
+  function inGroup() {
+    const box = fixture({ permissions: ["groups", "media"] });
+    const group = createWho({ store: box.store, spaceOf: () => "one", personOf: () => null }).conversationOf("c", { is: "delete", of: "x", id: "n", at: 1, conversation: { id: "g", kind: "group" }, from: { id: "eve" } });
+    return { ...box, say: (text: string, more: Partial<OutItem> = {}) => box.outbox.enqueue({ conversation: group, purpose: "reply", bot: "orders", text, ...more }) };
+  }
+
+  it("quotes the message it answers, in the first of its parts, and says it again after a restart", async () => {
+    const box = inGroup(), max = PROFILES.replies.text.max;
+    box.answers.push({ is: "later", afterMs: MINUTE });
+    box.say(`${"a ".repeat(max * 0.6)}\n\n${"b ".repeat(max * 0.3)}`, { quotes: "m-7" });
+    await box.settle();
+    await box.settle(5 * MINUTE);
+    expect(box.sent.map(({ replyTo }) => replyTo)).toEqual(["m-7", "m-7", undefined]);
+  });
+
+  it("goes on by the id the group has when it leaves, quoting nothing of before by its number", async () => {
+    const box = inGroup(), { store } = box, moves = createGroupMoves({ store, decided: () => true });
+    box.answers.push({ is: "later", afterMs: MINUTE }, { is: "sent", id: "9" });
+    box.say("the total", { quotes: "m-7" });
+    await box.settle();
+    const { group } = moves.moved("c", "g", "g2") as { group: string };
+    await box.settle(5 * MINUTE);
+    box.say("and more", { quotes: "m-1" });
+    await box.settle();
+    expect(box.sent.map(({ conversation, replyTo }) => [conversation, replyTo])).toEqual([["g", "m-7"], ["g2", undefined], ["g2", "m-1"]]);
+    const said = store.db.prepare("SELECT sent_ref AS ref FROM outbox ORDER BY number").get()!.ref;
+    expect(said).toBe(store.refOf(numberingOf(store, group), "9"));
+    expect(said, "another message had that number").not.toBe(store.refOf(numberingOf(store, group, store.refOf("conversation/c", "g")), "9"));
+  });
+
+  it("keeps the quoted id out of the clear", () => {
+    const box = inGroup();
+    box.now.up = false;
+    box.say("hi", { quotes: "quoted-message-id" });
+    expect(readFileSync(join(box.dir, "messengers.db")).includes("quoted-message-id") || readFileSync(join(box.dir, "messengers.db-wal")).includes("quoted-message-id")).toBe(false);
+  });
+
+  it("never offers choices", async () => {
+    const box = inGroup();
+    box.say("which one?", { purpose: "question", choices: ["this", "that"] });
+    await box.settle();
+    expect(box.sent).toHaveLength(1);
+    expect(box.sent[0]!.choices).toBeUndefined();
+    expect(box.sent[0]!.text, "it asks in plain words").toMatch(/this[\s\S]*that/);
+  });
+
+  it("never says where it is on the web", async () => {
+    const box = inGroup();
+    box.say("here", { files: [{ ref: "f1", kind: "document", name: "a.txt", mime: "text/plain", bytes: 10 ** 12 }] });
+    await box.settle();
+    expect(box.texts().join()).toContain("a.txt");
+    expect(box.texts().join()).not.toContain("https://");
+  });
+
+  it("has more than three parts go as a file", async () => {
+    const box = inGroup();
+    box.say("word ".repeat(PROFILES.replies.text.max));
+    await box.settle();
+    expect(box.sent.length).toBeLessThanOrEqual(3);
+    expect(box.sent.some(({ media }) => media?.kind === "document")).toBe(true);
   });
 });
 
@@ -568,4 +633,69 @@ it("what waited for the account before fails, and what is said after the change 
   box.send("for the new one");
   await box.settle();
   expect([box.texts().map((text) => text?.includes("new one")), box.whys(), box.left()]).toEqual([[true], ["other-account", "sent"], 0]);
+});
+
+describe("a message the service took and then did not deliver", () => {
+  const rowOf = (box: ReturnType<typeof fixture>, id: string) => box.store.db.prepare("SELECT state, why, sent_ref FROM outbox WHERE id = ?").get(id);
+
+  it("turns from sent to failed, with the reason, once, and does not go again", async () => {
+    const box = fixture(), id = box.send("one", { purpose: "to-contact" });
+    await box.settle();
+    for (const why of ["held-back", "held-back", "gone"] as const) box.outbox.notDelivered("c", `${id}-0`, why);
+    await box.settle(60 * MINUTE);
+    expect(box.outcomes).toMatchObject([{ id, state: "sent" }, { id, conversation: box.lia, purpose: "to-contact", state: "failed", why: "held-back" }]);
+    expect(rowOf(box, id)).toMatchObject({ state: "failed", why: "held-back" });
+    expect(rowOf(box, id)!.sent_ref, "it still counts among what was started").not.toBeNull();
+    expect(box.sent).toHaveLength(1);
+  });
+
+  it("is nothing when it is of another channel, unknown, or no longer kept", async () => {
+    const box = fixture(), id = box.send("one");
+    await box.settle();
+    box.outbox.notDelivered("another", `${id}-0`, "gone");
+    for (const other of [id, "x-0", "", `${id}-`, `${id}-0-0`]) box.outbox.notDelivered("c", other, "gone");
+    expect(box.whys()).toEqual(["sent"]);
+    box.store.db.prepare("DELETE FROM outbox").run();
+    box.outbox.notDelivered("c", `${id}-0`, "gone");
+    expect(box.whys()).toEqual(["sent"]);
+  });
+
+  it("leaves alone what nobody knows to have been taken: it goes again", async () => {
+    const box = fixture();
+    box.answers.push({ is: "unknown" });
+    const id = box.send("one");
+    await box.settle();
+    box.outbox.notDelivered("c", `${id}-0`, "held-back");
+    await box.settle(60 * MINUTE);
+    expect(box.sent).toHaveLength(2);
+    expect(box.whys()).toEqual(["sent"]);
+  });
+
+  it("marks the whole of it when only a part was lost, and the parts still to go do not", async () => {
+    const box = fixture(), files = [{ ref: "f1", kind: "document" as const, name: "a.pdf", mime: "application/pdf", bytes: 5 }], last = held();
+    box.answers.push({ is: "sent", id: "p0" }, last.promise);
+    const id = box.send("one", { files: [...files, ...files] });
+    await box.settle();
+    expect(box.sent).toHaveLength(2);
+    box.outbox.notDelivered("c", `${id}-0`, "window");
+    last.open({ is: "sent", id: "p1" });
+    await box.settle(60 * MINUTE);
+    expect(box.sent).toHaveLength(2);
+    expect(box.whys()).toEqual(["window"]);
+    expect(rowOf(box, id)).toMatchObject({ state: "failed", why: "window" });
+    expect(box.left()).toBe(0);
+    box.send("two");
+    await box.settle();
+    expect(box.texts().at(-1), "and what follows goes").toContain("two");
+  });
+});
+
+it("choices go with the word that opens them where they are a list, in the language of who reads", async () => {
+  const box = fixture();
+  box.send("which?", { choices: ["a", "b"], purpose: "question" });
+  box.send("none");
+  await box.settle();
+  expect(box.sent[0]).toMatchObject({ choices: ["a", "b"], openChoices: "See the options" });
+  expect(box.sent[0]!.openChoices!.length).toBeLessThanOrEqual(20);
+  expect(box.sent[1]).not.toHaveProperty("openChoices");
 });

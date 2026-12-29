@@ -57,8 +57,8 @@ const AGENTS: Record<string, Rule> = {
     // It reaches only a conversation with the same audience as the turn's (server/index.ts, startedHere).
     "post_to_thread"),
 
-  ...every("send-pay", "message_person", "post_to_room"),
-  ...every("write", "memory_log", "line_act", "propose_profile", "propose_model", "propose_team_setup", "group_setup", "create_bot", "fill_login", "publish_page"),
+  ...every("send-pay", "message_person", "post_to_room", "write_first"),
+  ...every("write", "memory_log", "line_act", "propose_profile", "propose_model", "propose_team_setup", "group_setup", "studio", "create_bot", "fill_login", "publish_page"),
   // A shell command: the gates treat it as native; listed so it is never free.
   vm_exec: "write",
   ...every("delete", "delete_trigger", "unpublish_page", "propose_bot_deletion", "reset_cloud_computer"),
@@ -74,6 +74,8 @@ const AGENTS: Record<string, Rule> = {
   demands: by({ ...actions(null, "list", "read", "open", "update", "close", "same", "assign", "take", "link", "undo"), elsewhere: "write" }),
   // The route decides what of it goes: "elsewhere" is all but passing on the conversation the turn answers (host/held-actions.ts).
   messenger: by({ ...actions(null, "transfer", "stop_messages"), elsewhere: "write" }),
+  // Each call waits by itself for the yes of who asked (host/messenger-group-call.ts).
+  group_connections: by(actions(null, "list", "call")),
   trigger: by(actions("write", "create", "update", "pause", "resume", "run_now", "take", "allow", "deny")),
   event_flow: by({ ...actions(null, "guide", "list", "read", "test", "sample"), ...actions("write", "change", "turn_on", "pause"), delete: "delete" }),
   workflow_edit: by(actions("write", "add_case", "remove_case", "set_when", "undo")),
@@ -125,12 +127,12 @@ export function declaredActions(server: string, tool: string): string[] | null |
 
 const field = (args: unknown, name: string): unknown => (args && typeof args === "object" ? (args as Record<string, unknown>)[name] : undefined);
 
-/** `group_setup` (Q771): putting a person in or out, or raising what a group gives, is access. */
+/** `group_setup` (Q771): putting a person in or out, or raising what a group gives, is access; so is putting its bots to work. */
 function groupsClass(operations: unknown[]): ActionClass {
   const found = operations.map((one): ActionClass => {
     const op = field(one, "op");
     if (op === "archive_group") return "delete";
-    return op === "add_person" || op === "remove_person" || field(one, "level") === "chat" ? "grant-access" : "write";
+    return op === "add_person" || op === "remove_person" || op === "activate_unit" || field(one, "level") === "chat" ? "grant-access" : "write";
   });
   return STRENGTH.find((one) => found.includes(one)) ?? "write";
 }
@@ -140,6 +142,7 @@ function ownClass(rule: Rule, tool: string, args: unknown): Answer {
     const operations = field(args, "operations");
     return Array.isArray(operations) && operations.some((one) => !["get_group_context", "get_group_defaults"].includes(String(field(one, "op")))) ? groupsClass(operations) : null;
   }
+  if (tool === "studio") { const operations = field(args, "operations"); return Array.isArray(operations) && operations.length ? "write" : null; }
   // Asking for a public link is asking to send the page out; the person still confirms the link itself.
   if (tool === "publish_page" && field(args, "visibility") === "public") return "send-pay";
   if (tool === "EMAIL_MOVE_MESSAGES" && field(args, "role") === "trash") return "delete";

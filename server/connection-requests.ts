@@ -17,6 +17,8 @@ const requestSchema = z.object({
   item: z.string().min(1),
   /** Where it was asked: the list the bot was made with, the backup it came back from, or the bot itself. */
   origin: z.enum(["model", "backup", "bot"]),
+  /** The model that brought it (bot-models.ts). */
+  model: z.string().min(1).optional(),
   at: z.number(),
 }).strict();
 const fileSchema = z.object({ version: z.literal(1), requests: z.array(requestSchema) }).strict();
@@ -52,11 +54,11 @@ export function createConnectionRequests({ file, now = Date.now }: { file: strin
     /** What `bot` is missing, oldest first; null when that cannot be told. */
     openFor: (bot: string): ConnectionRequest[] | null => requests && requests.filter((one) => one.bot === bot).map(({ bot: _bot, ...one }) => one),
     /** Throws when it cannot be kept. Returns the items past the limit, which were not. */
-    open(bot: string, items: readonly string[], origin: ConnectionRequest["origin"]): string[] {
+    open(bot: string, items: readonly string[], origin: ConnectionRequest["origin"], model?: string): string[] {
       if (!requests) throw Object.assign(new Error("the list of what bots are missing could not be read"), { status: 503, ...userError("serverError.bot.requestsUnreadable") });
       const next = [...requests], past: string[] = [];
       for (const item of items) {
-        const at = next.findIndex((one) => one.bot === bot && one.item === item), request = { bot, item, origin, at: now() };
+        const at = next.findIndex((one) => one.bot === bot && one.item === item), request = { bot, item, origin, ...(model ? { model } : {}), at: now() };
         if (at >= 0) next[at] = request;
         else if (next.filter((one) => one.bot === bot).length < MAX_OPEN_REQUESTS) next.push(request);
         else past.push(item);

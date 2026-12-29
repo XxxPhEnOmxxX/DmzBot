@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { createSeal, MESSENGERS_KEY_FILE, readSeal, type Seal } from "./seal.ts";
 
 export const MESSENGERS_DB_FILE = "messengers.db";
-const SCHEMA_VERSION = 8;
+const SCHEMA_VERSION = 10;
 
 /** The operation of the channels; who has access to what is in identity.db. Every `ref` is a keyed reference and every
  * `sealed` a sealed value (seal.ts): the table refuses anything else in their place. `channel`, `bot`, `thread` and `by`
@@ -26,12 +26,16 @@ const SCHEMA_VERSION = 8;
  * group_members: who wrote in a group, by a reference that holds in it alone; `label` is their number there and `sealed` the
  * name they show, and nothing else of them is kept. group_marks: how far a bot read, and the session of its line it has open.
  * group_reads: what the service lets the bot do in it. group_notices: when a channel was last told of groups waiting for a
- * decision, and whether any came since.
+ * decision, and whether any came since. group_calls: whose each turn in a group is, by the key it was sent with, and in `sealed` the message its answer quotes.
  * `last_at` is null for who never wrote: the bot wrote first. stops: who asked for no more, and until where it holds
  * (`scope`, blocks.ts), by every reference known of them, and nothing here says who. matters: what a conversation a bot started is about, and who asked for it. starts: each time a bot wrote first,
  * which the limits count, also after the contact is forgotten; `fresh` when they had never written. same_texts: the mark of
  * a text sent to someone new. held_links: a link that starts nothing until someone lets it. messages_left: what strangers
- * left for the owner of a personal bot. In outbox, `answering` is when what it answers was received, and `matter` what it is about. */
+ * left for the owner of a personal bot. In outbox, `answering` is when what it answers was received, and `matter` what it is about.
+ * trigger_events: what wakes a bot from a channel (trigger-events.ts), where `place` is a conversation or a channel that fell,
+ * `batch` goes once its work ended, and `sealed` once it began. trigger_overflow: how many were not kept, since the last work
+ * and since who answers for the trigger was told. trigger_lines: a line of a trigger that saw more than its group may, and
+ * what showed it. trigger_outages: a channel that fell and is not back. */
 const REFUSALS = "CREATE TABLE refusals (channel TEXT PRIMARY KEY, why TEXT NOT NULL CHECK (why IN ('banned', 'signed-out', 'credentials', 'in-use', 'unpaired')), at INTEGER NOT NULL) STRICT;";
 const ADDRESSES = "CREATE TABLE addresses (channel TEXT PRIMARY KEY, sealed BLOB NOT NULL) STRICT;";
 const PAUSES = "CREATE TABLE pauses (link TEXT PRIMARY KEY, why TEXT NOT NULL, at INTEGER NOT NULL) STRICT;";
@@ -86,6 +90,13 @@ CREATE TABLE contact_refs (
   channel TEXT NOT NULL, ref TEXT NOT NULL CHECK (length(ref) = 43), contact TEXT NOT NULL REFERENCES contacts(id) ON DELETE CASCADE, PRIMARY KEY (channel, ref)
 ) STRICT;
 CREATE INDEX contact_refs_contact ON contact_refs(contact);`;
+const GROUP_CALLS = `
+CREATE TABLE group_calls (
+  key TEXT PRIMARY KEY CHECK (length(key) = 43), conversation TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  who TEXT NOT NULL CHECK (who IN ('person', 'outsider', 'nobody')), person TEXT, at INTEGER NOT NULL, sealed BLOB, CHECK ((who = 'person') = (person IS NOT NULL))
+) STRICT;
+CREATE INDEX group_calls_conversation ON group_calls(conversation);
+CREATE INDEX group_calls_at ON group_calls(at);`;
 const STARTS = `
 ALTER TABLE outbox ADD COLUMN answering INTEGER;
 ALTER TABLE outbox ADD COLUMN matter TEXT;
@@ -114,6 +125,20 @@ CREATE TABLE messages_left (
 ) STRICT;
 CREATE INDEX messages_left_from ON messages_left(channel, ref);
 CREATE INDEX messages_left_at ON messages_left(at);`;
+const TRIGGERS = `
+CREATE TABLE trigger_events (
+  number INTEGER PRIMARY KEY AUTOINCREMENT, trigger TEXT NOT NULL, place TEXT NOT NULL, ref TEXT NOT NULL CHECK (length(ref) = 43), sender TEXT CHECK (length(sender) = 43),
+  at INTEGER NOT NULL, received_at INTEGER NOT NULL, batch TEXT, run TEXT, sealed BLOB, UNIQUE (trigger, place, ref)
+) STRICT;
+CREATE INDEX trigger_events_batch ON trigger_events(batch) WHERE batch IS NOT NULL;
+CREATE INDEX trigger_events_run ON trigger_events(run) WHERE run IS NOT NULL;
+CREATE INDEX trigger_events_place ON trigger_events(place);
+CREATE INDEX trigger_events_received ON trigger_events(received_at);
+CREATE TABLE trigger_overflow (
+  trigger TEXT NOT NULL, place TEXT NOT NULL, count INTEGER NOT NULL, untold INTEGER NOT NULL, told INTEGER, PRIMARY KEY (trigger, place)
+) STRICT;
+CREATE TABLE trigger_lines (line TEXT PRIMARY KEY, saw TEXT NOT NULL, at INTEGER NOT NULL) STRICT;
+CREATE TABLE trigger_outages (channel TEXT PRIMARY KEY, why TEXT NOT NULL, at INTEGER NOT NULL) STRICT;`;
 const SCHEMA = `
 CREATE TABLE meta (key TEXT PRIMARY KEY, sealed BLOB NOT NULL) STRICT;
 ${CONTACTS}
@@ -153,6 +178,8 @@ ${GROUPS}
 ${STARTS}
 ${PASSES}
 ${CONTACT_REFS}
+${GROUP_CALLS}
+${TRIGGERS}
 `;
 const KEY_CHECK = "key";
 
@@ -162,7 +189,8 @@ const versionOf = (db: DatabaseSync) => Number((db.prepare("PRAGMA user_version"
  * more reasons in `refusals`, which only a new table takes. 3 to 4 (2026-12-27-84) brought `pauses`, and 4 to 5 (2026-12-27-96) what is kept of a group.
  * 5 to 6 (2026-12-27-97) brought what a bot starts, contacts who never wrote, and who asked for no more in a table of its own: from before,
  * all that is known is the channel it was asked on. 6 to 7 (2026-12-27-84) brought how often bots passed a conversation on,
- * and 7 to 8 (2026-12-27-95) the ids a contact was known by before.
+ * 7 to 8 (2026-12-27-95) the ids a contact was known by before, 8 to 9 (2026-12-27-96) whose each turn in a group is,
+ * and 9 to 10 (2026-12-27-99) what wakes a bot from a channel.
  * One step for each version, with the tables of that version. */
 function migrate(db: DatabaseSync, from: number): void {
   if (from < 2) db.exec(ADDRESSES);
@@ -185,6 +213,8 @@ function migrate(db: DatabaseSync, from: number): void {
   }
   if (from < 7) db.exec(PASSES);
   if (from < 8) db.exec(CONTACT_REFS);
+  if (from < 9) db.exec(GROUP_CALLS);
+  if (from < 10) db.exec(TRIGGERS);
 }
 
 /** Written beside its place and moved there whole, so a file in place that has no tables is damage, not a first start. */

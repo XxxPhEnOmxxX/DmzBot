@@ -11,6 +11,7 @@ import { forgetIdentity } from "./use-identity";
 import { buttonText, byLabel, scriptFetch, settle, typeInto, type Scripted } from "@/testing/identity-dom";
 import type { OrgView } from "../../shared/org";
 import { BotGroup, NewBotGroup } from "./BotGroups";
+import { openGroup } from "@/lib/open-group";
 import { GroupsPage } from "./GroupsPage";
 import { resetGrants } from "@/lib/resource-grants";
 
@@ -592,6 +593,55 @@ describe("moving a whole group inside another", () => {
   });
 });
 
+
+describe("a group being put together", () => {
+  const BOT = { id: "b1", name: "Caixa", unitId: "u1" };
+  const seen = (unit: Partial<OrgView["units"][number]> = {}, movable: OrgView["movable"] = [BOT]) => view({ movable }, { assembling: true, ...unit });
+  const block = () => host.querySelector<HTMLElement>('[data-settings-block="group-assembly"]');
+  const preview = { mark: "m1", confirm: true, lines: ["Activate the group."], shown: [], gains: [{ family: "assembling", meaning: "granted", text: "Caixa starts to take work." }], losses: [], hidden: false, undoable: true };
+  const studio: Scripted[] = [{ match: "/api/studio/preview", method: "POST", body: preview }, { match: "/api/studio/apply", method: "POST", body: { change: "c1", undoable: true } }];
+
+  it("says so on the list and on its page, with what it lacks and where that is put right", async () => {
+    serve(seen({}, []));
+    await mount();
+    expect(rowOf("Sul").textContent).toContain("Being put together");
+    expect(rowOf("Caixa").textContent).not.toContain("Being put together");
+    await open("Sul");
+    expect(block()!.textContent).toContain("No bots");
+    expect(block()!.textContent).not.toContain("No coordinator");
+    serve(seen({ work: { bot: null, person: null, pick: "load", types: [], resource: false } }));
+    await act(async () => { publishMissedFrames(); await new Promise((resolve) => setTimeout(resolve, 80)); });
+    await wait();
+    expect(block()!.textContent).toContain("No coordinator");
+    expect(block()!.textContent).toContain("No resource bot");
+    await click(buttonText(block()!, "Choose coordinator"));
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Coordinator");
+  });
+
+  it("is activated after what it does is shown, and says when it could not", async () => {
+    serve(seen(), studio);
+    await mount();
+    await open("Sul");
+    await click(buttonText(block()!, "Activate group"));
+    expect(block()!.textContent).toContain("Caixa starts to take work.");
+    expect(writes().map(({ path }) => path)).toEqual(["/api/studio/preview"]);
+    serve(seen(), [{ match: "/api/studio/apply", method: "POST", status: 403, body: { error: "You may not do that." } }]);
+    await click(buttonText(block()!, "Activate group"));
+    expect(block()!.querySelector("[role=alert]")!.textContent).toContain("You may not do that.");
+    serve(view({ movable: [BOT] }), studio);
+    await click(buttonText(block()!, "Activate group"));
+    expect(writes().at(-1)).toMatchObject({ path: "/api/studio/apply", body: { operations: [{ op: "activate_unit", group: "u1" }], mark: "m1" } });
+    expect(block()!.textContent).toContain("Sul is active.");
+    expect(buttonText(block()!, "Undo")).not.toBeNull();
+  });
+
+  it("opens where the map sent the person", async () => {
+    serve(seen());
+    openGroup("u1", "group-coordinator");
+    await mount();
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Coordinator");
+  });
+});
 
 describe("bots in no group", () => {
   const offered = () => [...host.querySelectorAll("button")].map((button) => button.textContent).filter((text) => text?.includes("General"));

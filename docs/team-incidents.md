@@ -46,8 +46,8 @@ DmzBot runs the teammate's thread once more by itself. It never does so when
 the failed run had already acted outward (sent, posted, paid, committed or
 pushed), or had sent work to another bot with reply `none`, which never comes
 back (2026-12-29-15): the lead bot hears at once and is told why. The same holds for the
-start DmzBot makes by itself after a teammate's run was stopped to free
-memory: then the person is told instead.
+start DmzBot makes by itself after any run was stopped to free memory, with a
+lead bot or without one (2026-12-29-18): then the person is told instead.
 
 A run that failed after handing work on that comes back to it is neither run
 again nor reported: that work starts the thread again when it ends, and a second

@@ -119,6 +119,7 @@ export interface OptionCardData extends Pick<WireOptionCard, "fixedOptions" | "c
   teamSetupRequest?: import("../../shared/team-setup").TeamSetupRequest;
   questionRequest?: QuestionRequestCardData;
   orgRequest?: import("../../shared/org").OrgRequestCard;
+  studioRequest?: import("../../shared/org").StudioRequestCard;
   publicLinkRequest?: { action: "switch_on" | "set_validity" };
 }
 
@@ -713,7 +714,7 @@ export type Action =
   | { type: "renameTask"; botId: string; threadId: string; title: string }
   | { type: "regenerateTaskTitle"; botId: string; threadId: string; onSettled?: (ok: boolean) => void }
   | { type: "deleteTask"; botId: string; threadId: string }
-  | { type: "newBot"; preserveSelection?: boolean; onCreated?: (bot: Bot) => void; onError?: (message: string) => void }
+  | { type: "newBot"; /** Its limits are asked for first. */ limits?: true; preserveSelection?: boolean; onCreated?: (bot: Bot) => void; onError?: (message: string) => void }
   | { type: "botCreationPending"; on: boolean }
   | { type: "updateTask"; botId: string; threadId: string; patch: TaskUpdatePatch }
   | { type: "refreshTaskPermissions"; botId: string; threadId: string }

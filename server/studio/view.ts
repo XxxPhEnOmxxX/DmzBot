@@ -8,6 +8,7 @@ import type { BotRecord } from "../store.ts";
 import { foldBranches } from "./branches.ts";
 import { readAutomations, type AutomationsDeps } from "./automations.ts";
 import { readChannels, type Channels, type ChannelsDeps } from "./channels.ts";
+import { readEventChannels, type EventChannelParts, type EventChannelsDeps } from "./event-channels.ts";
 import { readItems, type ItemsDeps } from "./items.ts";
 import type { Layout } from "./layout.ts";
 import { readLinks, type LinksDeps } from "./links.ts";
@@ -22,6 +23,8 @@ export interface StudioDeps extends Omit<StructureDeps, "bots"> {
   apps(): Promise<readonly string[]>;
   items: Omit<ItemsDeps, "bots" | "apps" | "open">;
   automations(viewer: StudioViewer): AutomationsDeps;
+  /** Absent where the server has none. */
+  eventChannels?(): EventChannelsDeps;
   links(auth: RequestAuth): Promise<LinksDeps>;
   /** Absent where the server has none. */
   channels?(): ChannelsDeps;
@@ -50,18 +53,28 @@ const orNull = async <T>(name: string, read: () => Promise<T>): Promise<T | null
 
 const byText = (list: readonly unknown[]): string[] => list.map((one) => JSON.stringify(one)).sort();
 
-/** `open`: the nodes whose items come whole, beside the reader's own; the other bots and people say only the names of what
- * they have. Left out, all come. */
+/** `open`: the nodes whose items come whole, beside the reader's own; the other bots say only the names of what they
+ * have, and the other people how many. Left out, all come. */
 export async function studioView(viewer: StudioViewer, deps: StudioDeps, open?: ReadonlySet<string>): Promise<StudioView> {
   const [apps, links] = await Promise.all([orNull("apps", deps.apps), orNull("links", () => deps.links(viewer.auth))]);
-  // From here on nothing waits, so the parts are of one moment.
+  return studioViewNow(viewer, deps, { apps, links }, open);
+}
+
+/** Nothing in it waits, so the parts are of one moment. Without what is waited for, it has no app and no link. */
+export function studioViewNow(viewer: StudioViewer, deps: StudioDeps, { apps, links }: { apps: readonly string[] | null; links: Awaited<ReturnType<StudioDeps["links"]>> | null } = { apps: null, links: null }, open?: ReadonlySet<string>): StudioView {
   const { root, ...structure } = readStructure(viewer, deps), others = readPeople(viewer, deps.people, structure.places);
   const tree = [...structure.nodes, ...others.nodes], places = [...structure.places, ...others.places];
   const present = new Set(tree.map((node) => node.id));
   const { items, withheld, unavailable } = readItems(viewer, { ...deps.items, bots: deps.bots, apps, open });
   const automations = readAutomations(viewer, deps.automations(viewer), present);
-  for (const node of automations.nodes) present.add(node.id);
   const missing = [...unavailable, ...automations.unavailable];
+  let events: EventChannelParts = { nodes: [], places: [], items: [], links: [] };
+  if (deps.eventChannels) {
+    const { unavailable: unread, ...read } = readEventChannels(viewer, deps.eventChannels(), present);
+    events = read;
+    missing.push(...unread);
+  }
+  for (const node of events.nodes) present.add(node.id);
   let channels: Channels = { nodes: [], places: [], items: [], links: [], actions: new Map() };
   try {
     if (deps.channels) channels = readChannels(viewer, deps.channels(), present);
@@ -89,11 +102,11 @@ export async function studioView(viewer: StudioViewer, deps: StudioDeps, open?: 
   });
   const nodes = [
     ...tree.map((node) => ({ ...node, ...(node.kind === "bot" && withheld.has(node.id.slice("bot:".length)) ? { items: "withheld" as const } : {}), can: [...node.can, ...channels.actions.get(node.id) ?? [], ...own.actions.get(node.id) ?? []] })),
-    ...automations.nodes, ...channels.nodes,
+    ...events.nodes, ...channels.nodes,
   ];
-  const every = [...shown, ...channels.items, ...own.items], told = open ? foldBranches(nodes, every, new Set([...open, nodeId("person", viewer.person)])) : { nodes, items: every };
+  const every = [...shown, ...events.items, ...channels.items, ...own.items], told = open ? foldBranches(nodes, every, new Set([...open, nodeId("person", viewer.person)])) : { nodes, items: every };
   const view = {
-    root, nodes: told.nodes, places: deps.layout.ordered([...places, ...automations.places, ...channels.places], nodes), items: told.items, links: [...lines, ...channels.links], unavailable: missing.sort(),
+    root, nodes: told.nodes, places: deps.layout.ordered([...places, ...events.places, ...channels.places], nodes), items: told.items, links: [...lines, ...events.links, ...channels.links], unavailable: missing.sort(),
   };
   const digest = createHash("sha256").update(JSON.stringify([root, byText(view.nodes), byText(view.places), byText(view.items), byText(view.links), view.unavailable])).digest("hex");
   return { version: digest, ...view };

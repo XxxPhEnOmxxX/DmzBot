@@ -6,7 +6,7 @@ import { t } from "@/lib/i18n";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import type { Gesture } from "@/lib/ipe-motion/types";
 import { areasOf, touches } from "@/lib/studio/areas";
-import { inProgress, stateWord } from "@/lib/studio/bot-state";
+import { heldOf, inProgress, stateWord } from "@/lib/studio/bot-state";
 import type { Camera } from "@/lib/studio/camera";
 import { carried, createDetail, openedAt, treeAt, type Detail, type StudioLook } from "@/lib/studio/detail";
 import { acrossOf, destinationsOf, movingOf, stepOf } from "@/lib/studio/drag";
@@ -30,6 +30,7 @@ import { NodeMenu } from "./NodeMenu";
 import { OpenNode, type RenderOpen } from "./open/OpenNode";
 import type { StudioConfig } from "./open/studio-config";
 import { useOpening, useOpenPlaces } from "./open/use-open-places";
+import { PeopleNode } from "./PeopleNode";
 import { PersonNode } from "./PersonNode";
 import { PlainNode } from "./PlainNode";
 import { StudioCanvas } from "./StudioCanvas";
@@ -74,9 +75,10 @@ const DrawnNode = memo(function DrawnNode({ onChoose, onRetry, state, item, from
   const choose = () => onChoose(placed.node);
   switch (placed.node.kind) {
     case STUDIO_ROOT: return <CompanyNode {...placed} bots={bots} needing={needing} onChoose={choose} />;
-    case "unit": return <UnitNode {...placed} bots={bots} needing={needing} paused={state === "paused"} onChoose={choose} />;
-    case "bot": return <BotNode {...placed} show={show} balloon={balloon} gesture={gesture} paused={state === "paused"} onChoose={choose} />;
-    case "person": return <PersonNode {...placed} inactive={state === "inactive"} onChoose={choose} />;
+    case "unit": return <UnitNode {...placed} bots={bots} needing={needing} held={heldOf(state)} onChoose={choose} />;
+    case "bot": return <BotNode {...placed} show={show} balloon={balloon} gesture={gesture} held={heldOf(state)} onChoose={choose} />;
+    case "person": return <PersonNode {...placed} state={state} onChoose={choose} />;
+    case "people": return <PeopleNode {...placed} onChoose={choose} />;
     case FAMILY: return <FamilyNode {...placed} onRetry={onRetry} />;
     case WITHHELD: return <WithheldNode {...placed} />;
     case ITEM: return <ItemNode {...placed} item={item} from={from} />;
@@ -285,8 +287,9 @@ function OpenMenu({ tree, view, menu: { key, at }, actionsOf, onDrop, onClose }:
   const node = tree.nodes.get(key), moving = node && onDrop && movingOf(view, tree, key);
   const actions = node ? actionsOf(node) : [], name = node?.name || t("studio.organization");
   if (!moving) return actions.length > 0 && <NodeMenu at={at} name={name} actions={actions} across={null} destinations={[]} onDrop={() => {}} onClose={onClose} />;
-  return <NodeMenu at={at} name={name} actions={actions} up={moving.arranges ? stepOf(tree, moving, -1) : undefined} down={moving.arranges ? stepOf(tree, moving, 1) : undefined} across={acrossOf(tree, moving)}
-    destinations={destinationsOf(tree, moving).map(({ key: to, drop }) => { const unit = tree.nodes.get(to)!; return { name: to === tree.root ? t("studio.noUnit") : unit.name, level: to === tree.root ? 1 : unit.level - 1, drop }; })}
+  const none = moving.tool ? t("studio.release.all") : t("studio.noUnit");
+  return <NodeMenu at={at} name={name} listTitle={moving.tool ? t("studio.release.menu") : undefined} actions={actions} up={moving.arranges ? stepOf(tree, moving, -1) : undefined} down={moving.arranges ? stepOf(tree, moving, 1) : undefined} across={acrossOf(tree, moving)}
+    destinations={destinationsOf(tree, moving).map(({ key: to, drop }) => { const unit = tree.nodes.get(to)!; return { name: to === tree.root ? none : unit.name, level: to === tree.root ? 1 : unit.level - 1, drop }; })}
     onDrop={(drop) => onDrop(moving.id, drop)} onClose={onClose} />;
 }
 

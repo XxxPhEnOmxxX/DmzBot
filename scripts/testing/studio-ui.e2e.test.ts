@@ -8,10 +8,11 @@ import { expect, it } from "vitest";
 
 import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import { launchVerificationServer } from "../control-dmz.ts";
-import { ensureUiBrowser, UI_TOOLS_DIR } from "./control-dmz-ui.ts";
+import { ENABLE_ADVANCED_UI, ensureUiBrowser, UI_TOOLS_DIR } from "./control-dmz-ui.ts";
 import type { HeadlessPage } from "./headless-chrome.ts";
 import { fixtureApi, mountPreview, type MountedPreview } from "./preview-fixture.ts";
-import { STUDIO_SHOWN, studioNode, studioPress } from "./studio-page.ts";
+import { STAYS_ASSEMBLING } from "../../server/testing/fixture-fetch.ts";
+import { STUDIO_SHOWN, studioLook, studioMenu, studioMenuItem, studioNode, studioPress } from "./studio-page.ts";
 
 const binary = resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env });
 const enabled = process.env.DMZ_UI_E2E === "1" || Boolean(binary);
@@ -164,15 +165,20 @@ const MESSAGE = 'textarea[aria-label="Message to bots"]';
     // Drag a bot to another unit: nothing changes before the preview is applied, and undoing puts it back.
     const where = async () => (await bots()).find(({ id }) => id === review.id)?.unitId;
     await wholeMap();
-    const from = await middle(`${nodeOf(review)} button`), to = await middle(`${studioNode(`unit:${payables}`)} button`);
-    await mouse("mousePressed", from, { buttons: 1 });
-    for (let step = 1; step <= 12; step++) {
-      await mouse("mouseMoved", { x: from.x + ((to.x - from.x) * step) / 12, y: from.y + ((to.y - from.y) * step) / 12 }, { buttons: 1 });
-      await rest(30);
-    }
-    await until(has("[data-studio-ghost]"), 5000);
-    await mouse("mouseReleased", to, { buttons: 0 });
-    await until(`document.querySelector("[data-studio-move]")?.getAttribute("aria-busy") === "false"`, 20_000);
+    /** Takes one node over another and lets it go; `over` runs before that. */
+    const drag = async (what: string, onto: string, over?: () => Promise<void>) => {
+      const from = await middle(what), to = await middle(onto);
+      await mouse("mousePressed", from, { buttons: 1 });
+      for (let step = 1; step <= 12; step++) {
+        await mouse("mouseMoved", { x: from.x + ((to.x - from.x) * step) / 12, y: from.y + ((to.y - from.y) * step) / 12 }, { buttons: 1 });
+        await rest(30);
+      }
+      await until(has("[data-studio-ghost]"), 5000);
+      await over?.();
+      await mouse("mouseReleased", to, { buttons: 0 });
+      await until(`document.querySelector("[data-studio-move]")?.getAttribute("aria-busy") === "false"`, 20_000);
+    };
+    await drag(`${nodeOf(review)} button`, `${studioNode(`unit:${payables}`)} button`);
     expect(await evaluate("document.querySelector('[data-studio-move]').getAttribute('aria-label') ?? document.querySelector('[data-studio-move]').textContent")).toContain("Move Review to Payables?");
     expect(await where()).toBe(engineering);
     await shot("4-move-preview");
@@ -199,6 +205,146 @@ const MESSAGE = 'textarea[aria-label="Message to bots"]';
     await shot("7-phone-chat");
     await click("[data-phone-corner]");
     await until(`!${has("[data-studio-chat]")} && ${has("[data-studio-list] [data-studio-row]")}`, 10_000);
+
+    // A group being put together: it says so, and starts to work once who starts was shown. In the three widths and both skins.
+    const { id: fresh } = (await fixtureApi(fixture, { headers: { [STAYS_ASSEMBLING]: "1" } })("POST", "/api/org/units", { name: "Contracts" })).unit as { id: string };
+    await api("PUT", `/api/org/units/${fresh}/people/${me}`, { role: "responsible" });
+    const { bot: scout } = await api("POST", "/api/bots", { name: "Scout" }) as { bot: Bot };
+    await api("PUT", `/api/bots/${scout.id}/unit`, { unitId: fresh });
+    const waits = async () => ((await api("GET", "/api/org")).units as { id: string; assembling?: true }[]).find(({ id }) => id === fresh)?.assembling === true;
+    const group = studioNode(`unit:${fresh}`), card = "[data-studio-move]";
+    const says = (selector: string, words: string) => `(document.querySelector(${JSON.stringify(selector)})?.textContent ?? "").includes(${JSON.stringify(words)})`;
+    const inView = `(() => { const r = document.querySelector("${card}").getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight && document.documentElement.scrollWidth <= innerWidth; })()`;
+    const shown = async (name: string) => {
+      await until(`document.querySelector("${card}")?.getAttribute("aria-busy") === "false"`, 20_000);
+      await until(`document.querySelector("${card}").getAnimations().every(({ playState }) => playState === "finished")`, 5000);
+      expect(await evaluate(says(card, "itself goes with it")), "nothing of a move").toBe(false);
+      for (const words of ["Activate Contracts?", "Scout", "Choose coordinator"]) expect(await evaluate(says(card, words)), words).toBe(true);
+      expect(await evaluate(inView), `${name}: the question is whole on the screen`).toBe(true);
+      expect(await evaluate(`document.querySelector("${card}").contains(document.activeElement)`)).toBe(true);
+      await shot(name);
+    };
+    /** The browser of a test counts as a prior install, which wears Midnight whatever the system prefers: the choice is kept, as Settings keeps it. */
+    const skin = (value: "dark" | "light") => evaluate(`localStorage.setItem("dmz-skin", "${value === "dark" ? "midnight" : "daylight"}")`);
+    const wears = (value: "dark" | "light") => until(`document.documentElement.dataset.skin === "${value === "dark" ? "midnight" : "daylight"}"`, 10_000);
+    /** The session keeps the last choice between list and map, so each step makes its own. */
+    const showing = (what: string) => until(`${what} || (document.querySelector("[data-studio-swap]")?.click(), false)`, 60_000);
+    for (const [width, height, value] of [[1440, 900, "dark"], [1024, 768, "light"]] as const) {
+      await skin(value);
+      await open(width, height);
+      await until(`!window.leavingStudio && ${has("[data-studio-swap]")}`, 60_000);
+      await wears(value);
+      await showing(STUDIO_SHOWN);
+      await wholeMap();
+      await until(says(group, "Being put together"), 10_000);
+      await until(studioMenu(`unit:${fresh}`), 10_000);
+      await until(studioMenuItem("Activate group"), 10_000);
+      await shown(`8-activate-${width}-${value}`);
+      await evaluate("document.documentElement.dir = 'rtl'");
+      await shown(`8-activate-${width}-${value}-rtl`);
+      for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+      await until(`!${has(card)}`, 10_000);
+      expect(await waits(), "given up, nothing changed").toBe(true);
+    }
+
+    // A unit into another, and a tool a bot has given to a whole unit: asked first with what each bot gets, then undone.
+    await api("POST", "/api/mcp/servers", { name: "agenda", command: process.execPath, args: ["--version"] });
+    const releaseOf = async () => ((await api("GET", "/api/resource-grants")).grants as Record<string, { groups?: string[] }>)["mcp:agenda"]?.groups ?? [];
+    await api("PUT", "/api/resource-grants/mcp/agenda", { scope: "bots", bots: [ledger.id], groups: [] });
+    const parentOf = async (id: string) => ((await api("GET", "/api/org")).units as { id: string; parentId: string | null }[]).find((one) => one.id === id)?.parentId ?? null;
+    const unitOf = (id: string) => `${studioNode(`unit:${id}`)} button`;
+    const tools = `[data-studio-node][data-key$="/family:bot:${ledger.id}:mcp"]`, tool = `[data-studio-node][data-key$="/bot:${ledger.id}%2Fmcp%2Fagenda"]`;
+    const asks = async (title: string, name: string, ...said: string[]) => {
+      await until(`document.querySelector("${card}").getAnimations().every(({ playState }) => playState === "finished")`, 5000);
+      for (const words of [title, ...said]) expect(await evaluate(says(card, words)), words).toBe(true);
+      expect(await evaluate(inView), `${name}: the question is whole on the screen`).toBe(true);
+      await shot(name);
+    };
+    for (const [width, height, value] of [[1440, 900, "dark"], [1024, 768, "light"]] as const) {
+      await skin(value);
+      await evaluate(ENABLE_ADVANCED_UI);
+      await open(width, height);
+      await until(`!window.leavingStudio && ${has("[data-studio-swap]")}`, 60_000);
+      await wears(value);
+      await showing(STUDIO_SHOWN);
+      await wholeMap();
+      await drag(unitOf(engineering), unitOf(payables), () => shot(`12-unit-over-${width}-${value}`));
+      await asks("Move Engineering to Payables?", `12-unit-into-${width}-${value}`);
+      expect(await parentOf(engineering), "only asked").toBe(null);
+      await until(press("Apply"), 10_000);
+      await expect.poll(() => parentOf(engineering), { timeout: 10_000 }).toBe(payables);
+      await until(press("Undo"), 10_000);
+      await expect.poll(() => parentOf(engineering), { timeout: 10_000 }).toBe(null);
+
+      await until(studioLook("resources"), 10_000);
+      await wholeMap();
+      // What a bot has is past the edge at this size: the wheel slides the map to it, as a person does.
+      const slideTo = (selector: string) => expect.poll(async () => {
+        const at = await evaluate(`(() => {
+          const canvas = document.querySelector("[data-studio-canvas]").getBoundingClientRect(), node = document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect();
+          return { x: canvas.left + canvas.width / 2, y: canvas.top + canvas.height / 2, past: node ? node.right - (canvas.right - 24) : 1 };
+        })()`) as Point & { past: number };
+        if (at.past <= 0) return true;
+        await send("Input.dispatchMouseEvent", { type: "mouseWheel", x: at.x, y: at.y, deltaX: 80, deltaY: 0 });
+        return false;
+      }, { timeout: 15_000, interval: 150, message: `${selector} on the screen` }).toBe(true);
+      await slideTo(tools);
+      await click(`${tools} button`);
+      await slideTo(tool);
+      // Where the tool and the group do not fit on the screen together, the menu gives it as the drag does.
+      if (width === 1440) await drag(tool, unitOf(fresh), async () => {
+        expect(await evaluate(says("[data-studio-ghost]", "Give to Contracts"))).toBe(true);
+        expect(await evaluate(`document.querySelector(${JSON.stringify(nodeOf(scout))}).hasAttribute("data-dim")`), "no bot takes a tool").toBe(true);
+        await shot(`13-tool-over-${width}-${value}`);
+      });
+      else {
+        await until(studioMenu(`bot:${ledger.id}%2Fmcp%2Fagenda`), 10_000);
+        await until(studioMenuItem("Give to…"), 10_000);
+        await until(`Boolean([...document.querySelectorAll("[role=menu] [role=menuitem]")].find((one) => one.textContent.trim() === "The whole company"))`, 5000);
+        await shot(`13-tool-menu-${width}-${value}`);
+        await until(studioMenuItem("Contracts"), 5000);
+        await until(`document.querySelector("${card}")?.getAttribute("aria-busy") === "false"`, 20_000);
+      }
+      await asks("Give agenda to Contracts?", `13-tool-given-${width}-${value}`, "Scout");
+      await evaluate("document.documentElement.dir = 'rtl'");
+      await asks("Give agenda to Contracts?", `13-tool-given-${width}-${value}-rtl`);
+      await evaluate("document.documentElement.dir = 'ltr'");
+      expect(await releaseOf(), "only asked").toEqual([]);
+      await until(press("Apply"), 10_000);
+      await expect.poll(releaseOf, { timeout: 10_000 }).toEqual([fresh]);
+      await until(press("Undo"), 10_000);
+      await expect.poll(releaseOf, { timeout: 10_000 }).toEqual([]);
+      await until(studioLook("structure"), 10_000);
+    }
+    await evaluate(`localStorage.removeItem("dmz-advanced-mode")`);
+    await open(390, 844);
+    await until(has("[data-studio-swap]"), 60_000);
+    await wears("light");
+    await showing(has("[data-studio-list]"));
+    await until(says("[data-studio-list]", "Being put together"), 60_000);
+    await shot("9-phone-being-put-together");
+    await click('[data-studio-list] button[aria-label="Activate the group Contracts"]');
+    await shown("9-phone-activate-light");
+    await click(`${card} .ui-button-primary`);
+    await expect.poll(waits, { timeout: 10_000 }).toBe(false);
+    await until(says("[data-studio-notice]", "Contracts is active."), 10_000);
+    await until(`!${says("[data-studio-list]", "Being put together")} && !document.querySelector('[data-studio-list] button[aria-label="Activate the group Contracts"]')`, 10_000);
+    await shot("9-phone-activated");
+    await until(press("Undo"), 10_000);
+    await expect.poll(waits, { timeout: 10_000 }).toBe(true);
+
+    // From what is missing to where it is chosen, on the group's own page.
+    await until(says("[data-studio-list]", "Being put together"), 20_000);
+    await click('[data-studio-list] button[aria-label="Activate the group Contracts"]');
+    await shown("10-phone-again");
+    await evaluate(`[...document.querySelectorAll("${card} button")].find((one) => one.textContent.trim() === "Choose coordinator").click()`);
+    await until(`document.activeElement?.getAttribute("aria-label") === "Coordinator"`, 20_000);
+    expect(await evaluate(says('[data-settings-block="group-assembly"]', "No coordinator"))).toBe(true);
+    await shot("10-phone-group-page");
+    await evaluate(`document.querySelector('[data-settings-block="group-assembly"]').scrollIntoView({ block: "center" })`);
+    await rest(400);
+    expect(await evaluate("document.documentElement.scrollWidth <= innerWidth")).toBe(true);
+    await shot("11-phone-group-assembly");
   } catch (error) {
     if (page) {
       const file = join(process.env.DMZ_STUDIO_SHOTS ?? "/tmp", "studio-failure.png");

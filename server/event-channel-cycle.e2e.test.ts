@@ -122,6 +122,10 @@ it("hands the next bot the state of the session it came from, and the one before
     } finally { lines.close(); }
     const booked = readdirSync(dataDir, { recursive: true, encoding: "utf8" }).filter((name) => /usage/.test(name) && name.endsWith(".jsonl")).map((name) => readFileSync(join(dataDir, name), "utf8")).join("\n");
     expect(booked).toMatch(/"threadId":"line-state-/);
+    // The traces beside the ledger have no trigger. One notice is one turn, and the state asked for after it is none.
+    const rows = booked.split("\n").filter(Boolean).map((line) => JSON.parse(line) as { threadId: string; turn?: true; trigger?: object }).filter((row) => row.trigger);
+    expect(rows.filter((row) => row.threadId === south).map((row) => row.turn)).toEqual([true]);
+    expect(rows.filter((row) => row.threadId.startsWith("line-state-")).every((row) => row.turn === undefined)).toBe(true);
   } finally { rmSync(at("texts.json"), { force: true }); }
 }, 180_000);
 

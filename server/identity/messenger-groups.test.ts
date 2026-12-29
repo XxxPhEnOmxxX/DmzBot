@@ -38,15 +38,15 @@ function fixture({ whole = false }: { whole?: boolean } = {}) {
   const own = messengers.add(lia, { kind: "simulated", name: "Mine", place: { at: "bot", id: "of-lia" } }).id;
   const channels: Record<string, string> = { g: company, u: unit, p: own };
   const connections: Record<string, string[]> = { quotes: ["crm", "stock"], deliveries: ["routes"], "of-lia": ["mail"] };
-  const lapsed = vi.fn((_group: string) => undefined);
-  const facts: GroupFacts = { channelOf: (group) => channels[group] ?? null, wholeReads: () => whole, connects: (bot, connection) => connections[bot]?.includes(connection) ?? false, lapsed };
+  const loose = new Set<string>(), lapsed = vi.fn((_group: string) => undefined);
+  const facts: GroupFacts = { channelOf: (group) => channels[group] ?? null, wholeReads: () => whole, connects: (bot, connection) => connections[bot]?.includes(connection) ?? false, confines: (bot) => !loose.has(bot), lapsed };
   const groups = createMessengerGroups(db, messengers, clock.now);
   groups.judgeWith(facts);
   const audited = () => readAudit(db, { limit: 200 }).events.filter(({ event }) => event.startsWith("agents.messenger-group-")).reverse();
   const disable = (id: string) => db.prepare("UPDATE people SET state = 'disabled' WHERE id = ?").run(id);
   const demote = (id: string) => db.prepare("UPDATE people SET profile_id = 'member' WHERE id = ?").run(id);
   const revision = (group = "g") => groups.group(group)!.revision;
-  return { db, clock, admin, second, gina, lia, bo, bots, messengers, groups, channels, company, unit, own, grant, audited, disable, demote, lapsed, revision, connections };
+  return { db, clock, admin, second, gina, lia, bo, bots, messengers, groups, channels, company, unit, own, grant, audited, disable, demote, lapsed, loose, revision, connections };
 }
 const refusal = (work: () => unknown): [number, string] | "done" => {
   try { work(); } catch (error) { if (error instanceof MessengerError) return [error.status, error.code]; throw error; }
@@ -196,6 +196,27 @@ describe("since when it reads", () => {
     expect(groups.standing("g")).toMatchObject({ mode: "acts", readsSince: null });
   });
 
+  it("reads from when the group was told, and only one that waits for that", () => {
+    const { groups, admin } = fixture({ whole: true });
+    groups.presented("g", 9);
+    groups.activate(admin, "g", 0, { ...CALLED, mode: "follows" });
+    groups.presented("g", 10); groups.presented("g", 20);
+    expect(groups.group("g")).toMatchObject({ readsSince: 10, revision: 1 });
+    groups.stop(admin, "g", 1); groups.presented("g", 30);
+    expect(groups.group("g")).toMatchObject({ state: "stopped", readsSince: 10 });
+    groups.activate(admin, "g", 2, { ...CALLED, mode: "follows" }); groups.stop(admin, "g", 3); groups.presented("g", 40);
+    expect(groups.group("g")).toMatchObject({ state: "stopped", readsSince: null });
+  });
+
+  it("is presented again by who may decide on an active group that reads all", () => {
+    const { groups, admin } = fixture({ whole: true });
+    groups.activate(admin, "g", 0, CALLED);
+    expect(refusal(() => groups.presentable(admin, "g", 1))).toEqual([409, "state"]);
+    groups.change(admin, "g", 1, { mode: "follows" });
+    expect(groups.presentable(admin, "g", 2).revision).toBe(2);
+    expect(refusal(() => groups.presentable(admin, "g", 1))).not.toBe("done");
+  });
+
   it("starts over when its channel is turned on again, and only then", () => {
     const { groups, messengers, admin, clock, company } = fixture(), at = () => messengers.channel(company)!.revision;
     messengers.connect(admin, company, at(), {});
@@ -240,6 +261,27 @@ describe("what is read of a group at each use", () => {
     groups.activate(second, "g", 1, CALLED);
     expect(groups.standing("g")).toMatchObject({ is: "active" });
     expect(groups.responsibleOf("g")).toBe(second);
+  });
+
+  it("leaves out a bot whose engine cannot be held to what a group may reach, for as long as it is so", () => {
+    const { groups, admin, loose } = fixture();
+    loose.add("quotes");
+    expect(refusal(() => groups.activate(admin, "g", 0, CALLED))).toEqual([409, "engine"]);
+    for (const mode of ["follows", "acts"] as const) expect(refusal(() => groups.activate(admin, "g", 0, { ...CALLED, mode })), mode).toEqual([409, "engine"]);
+    loose.clear();
+    groups.activate(admin, "g", 0, { ...CALLED, bots: ["quotes", "deliveries"] });
+    loose.add("quotes");
+    expect(groups.standing("g")).toMatchObject({ is: "active", bots: ["deliveries"] });
+    loose.clear();
+    expect(groups.standing("g")).toMatchObject({ bots: ["quotes", "deliveries"] });
+  });
+
+  it("is told of each bot of the channel: whether it may be in a group, and what keeps it out", () => {
+    const { groups, company, own, loose } = fixture();
+    loose.add("deliveries").add("mute");
+    expect(groups.botsFor(company)).toEqual([{ bot: "quotes" }, { bot: "deliveries", why: "engine" }, { bot: "mute", why: "permission" }]);
+    expect(groups.botsFor(own)).toEqual([{ bot: "of-lia" }]);
+    expect(groups.botsFor("nowhere")).toEqual([]);
   });
 
   it("a change by someone else does not bring back what stopped so", () => {

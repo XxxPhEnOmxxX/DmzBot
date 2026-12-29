@@ -26,6 +26,12 @@ export function agentsToolList(env: NodeJS.ProcessEnv) {
   return { profile, available, bridge, listed: toolsForShareProfile(listed as readonly ListedTool[], env[TOOL_SCHEMA_PROFILE_ENV], (line) => console.warn(`[agents] ${line}`), ownSchemasMayOpen("agents")) as typeof listed };
 }
 
+/** The engine's own number for a call (Claude Code sends it), or the request's. */
+function callIdOf(id: unknown, meta: unknown): string {
+  const own = meta && typeof meta === "object" ? (meta as Record<string, unknown>)["claudecode/toolUseId"] : undefined;
+  return typeof own === "string" && own ? own : String(id);
+}
+
 export function agentsMcp(env: NodeJS.ProcessEnv): (msg: Json) => Promise<Json | undefined> {
   const { profile, available, bridge, listed } = agentsToolList(env);
   /** What a tool this turn does not list answers: turned off, when only that kept it out. */
@@ -73,7 +79,7 @@ export function agentsMcp(env: NodeJS.ProcessEnv): (msg: Json) => Promise<Json |
         }
         const startedAt = Date.now();
         try {
-          const { text, isError, passthrough } = await callTool(name, args, context);
+          const { text, isError, passthrough } = await callTool(name, args, { ...context, callId: callIdOf(id, params._meta) });
           await sendToolReceipt(context, name, args, startedAt, { ok: !isError, error: text });
           if (passthrough) return ok(id, passthrough);
           return textResult(id, name === "tool_result_read" ? text : await capResult(text, context), isError);

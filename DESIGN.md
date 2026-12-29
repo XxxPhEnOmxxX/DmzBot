@@ -617,6 +617,14 @@ The organisation as a tree on a canvas, and the app's first page (change 2026-12
 - **A line is a permission.** Links have a word and a stroke for each state, and from afar the ones between two units
   become one, with the count. The only other line is work under way, in the look of activity alone: a row of beads,
   moving while it runs and still, with its words, while it waits. The legend names every stroke in sight.
+- **The middle goes in, the edge puts in order.** A group let go on the middle half of another's card goes inside it; near
+  the edge it takes its place between the two. A tool goes to a group or to the whole company. What cannot take it fades,
+  and the pointer says why. The menu has the same destinations, for the keyboard and for touch.
+- **What changes hands is told by how it arrives:** given by the group, brought by the work, or the bot's alone, each
+  under its own heading in the question. When something changes meanwhile, the question is asked again and says so.
+- **A group being put together says so in words,** on the map, in the list and on its page, only to who manages it. Its
+  activation is a question like a move's: who starts to work, what is still missing with a way to each, Activate and
+  Cancel, then Undo. What is missing warns and never blocks.
 - **Balloons come from a fixed catalogue** of things that really happened: writing, a reply, done, needs you, passed
   on, failed. No model and no chance picks one. Three at most, the ones that need the person first, from the third level
   on.

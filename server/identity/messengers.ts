@@ -90,9 +90,14 @@ const REFUSALS = {
   whole: [409, "no bot can read a whole group yet"],
   "one-bot": [400, "a group that is read has one bot"],
   groups: [400, "this bot may not take part in groups on this channel"],
+  engine: [409, "the engine of this bot cannot be confined, so it takes part in no group"],
   connection: [400, "the bot has no such connection, or it was named twice"],
   unreadable: [409, "what this connection reads could not be told"],
   batch: [400, "a batch cannot be of that size"],
+  trigger: [400, "this is no trigger, or its kind cannot change"],
+  group: [400, "there is no such group on this channel"],
+  follows: [409, "only the bot that follows a group is woken by what happens in it"],
+  expiry: [409, "what a group says cannot be deleted in time yet, so it wakes no bot"],
   person: [400, "there is no such active person this channel serves"],
   "never-in": [409, "this person never came in, so they have no bot of their own for the channel to serve"],
   passing: [409, "the service has not said who this is"],
@@ -267,6 +272,7 @@ export function createMessengers(db: DatabaseSync, readOrg: () => OrgSnapshot, n
     policy,
 
     botOf,
+    nameOfBot: (id: string): string | null => facts?.bot(id)?.name ?? null,
 
     /** Who has to look when this channel is out: whoever registered it, or every administrator of channels when that person
      * may no longer see it. Nobody else learns of a channel of someone's own. */

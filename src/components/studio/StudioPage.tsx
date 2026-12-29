@@ -3,7 +3,8 @@ import { useIdentity } from "@/identity/use-identity";
 import { useViewerEmail } from "@/lib/default-bot";
 import { t } from "@/lib/i18n";
 import { useAdvancedMode } from "@/lib/interface-mode";
-import type { BotState } from "@/lib/studio/bot-state";
+import { openGroup, type GroupRequest } from "@/lib/open-group";
+import { heldOf, type BotState } from "@/lib/studio/bot-state";
 import { brought, createCamera } from "@/lib/studio/camera";
 import { createDetail, openedAt, sizeAt, treeAt, type StudioLook } from "@/lib/studio/detail";
 import { createHappenings, handedTo, newestReply } from "@/lib/studio/happenings";
@@ -19,6 +20,7 @@ import { useServerGrants } from "@/lib/use-permission";
 import { api } from "@/state/api";
 import type { Bot } from "@/state/store";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
+import { personId, useTeamPeople } from "@/state/team-people";
 import { nodeId, parseNodeId, type StudioView } from "../../../shared/studio";
 import { LoadFailed, Loading } from "../LoadFailed";
 import { useOpenTreeBot } from "../SidebarGroups";
@@ -30,10 +32,11 @@ import { StudioList } from "./StudioList";
 import { StudioTopBar } from "./StudioTopBar";
 import { useStudioMoves } from "./StudioMoves";
 import { StudioTreeView } from "./StudioTreeView";
-import { useNodeActions } from "./UnitMenu";
+import { useNodeActions, type PeopleActions } from "./UnitMenu";
 import { useEscapeLayers } from "./use-escape-layers";
 import { usePickMany } from "./use-pick-many";
 import { useStudioFocus } from "./use-studio-focus";
+import { takeAskedNode, useAskedNode } from "@/lib/studio/asked";
 import type { StudioTarget } from "./use-tree-keys";
 
 const OPENS_WITH: StudioLook = "structure";
@@ -110,6 +113,15 @@ function StudioMap({ view, scope, choice, choose, shown, chatOpen, onRetry, hold
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chatOpen, selectedId]);
 
+  const askedNode = useAskedNode();
+  useEffect(() => {
+    const key = askedNode === null ? undefined : tree.places.get(askedNode)?.[0];
+    if (key === undefined) return;
+    takeAskedNode();
+    select(key);
+    setGoTo({ key });
+  }, [askedNode, tree, select]);
+
   // Back to where the person left the map, unless nothing of it is there any more.
   const mapSeen = useRef(false);
   useLayoutEffect(() => {
@@ -136,7 +148,8 @@ function StudioMap({ view, scope, choice, choose, shown, chatOpen, onRetry, hold
   // What was asked of one is not for the other; a map not seen yet opens whole, or where it was left.
   const show = (list: boolean) => { point(null); setGoTo(list || mapSeen.current || kept ? undefined : { all: true }); setListed(list); };
 
-  const moves = useStudioMoves({ view, hold });
+  const dispatch = useStoreDispatch(), onGroup = useCallback((unit: string, block: GroupRequest["block"]) => dispatch(openGroup(unit, block)), [dispatch]);
+  const moves = useStudioMoves({ view, hold, onGroup });
   const [happenings] = useState(createHappenings);
   useEffect(() => { happenings.connected(connected); }, [happenings, connected]);
   const [states, setStates] = useState<ReadonlyMap<string, BotState>>(new Map());
@@ -146,14 +159,14 @@ function StudioMap({ view, scope, choice, choose, shown, chatOpen, onRetry, hold
     const byId = new Map(bots.map((bot) => [bot.id, bot]));
     return view.nodes.flatMap((node) => {
       const bot = node.kind === "bot" ? byId.get(parseNodeId(node.id)?.id ?? "") : undefined;
-      return bot ? [{ node: node.id, bot, paused: node.state === "paused" }] : [];
+      return bot ? [{ node: node.id, bot, held: heldOf(node.state) }] : [];
     });
   }, [view, bots]);
   const drawn = useRef(new Map<string, { bot: Bot; state: BotState; show: BotShow }>());
   const shows = useMemo(() => {
     const next: typeof drawn.current = new Map();
-    for (const { node, bot, paused } of watched) {
-      const state = states.get(bot.id) ?? (paused ? "paused" : "ready"), held = drawn.current.get(node);
+    for (const { node, bot, held: stopped } of watched) {
+      const state = states.get(bot.id) ?? (stopped ?? "ready"), held = drawn.current.get(node);
       next.set(node, held?.bot === bot && held.state === state ? held : { bot, state, show: { bot, state, line: newestReply(bot)?.text } });
     }
     drawn.current = next;
@@ -166,7 +179,18 @@ function StudioMap({ view, scope, choice, choose, shown, chatOpen, onRetry, hold
   useEscapeLayers(shown ? { bar: talk.close, preview, selection: chatOpen ? undefined : selection } : {});
 
   const extras = useActivityExtras({ shown, look: listed ? OPENS_WITH : look, near: useSyncExternalStore(detail.subscribe, () => detail.get() === 4), bots: talk.bots, list: bots, activity });
-  const { actionsOf, dialogs } = useNodeActions(extras.dressed, extras.manageLinks);
+  const team = useTeamPeople()?.people;
+  const people = useMemo((): PeopleActions => {
+    const from = new Set(view.nodes.filter(({ can }) => can.some(({ op, allowed }) => op === "new_person" && allowed)).map(({ id }) => id));
+    return {
+      invites: (id) => from.has(id),
+      personOf: (email) => {
+        const one = team?.find((each) => each.email.toLowerCase() === email.toLowerCase()), key = one && tree.places.get(nodeId("person", personId(one)))?.[0];
+        return key === undefined ? undefined : () => { select(key); setGoTo({ key }); };
+      },
+    };
+  }, [view, tree, team, select]);
+  const { actionsOf, dialogs } = useNodeActions(extras.dressed, extras.manageLinks, moves.activating, people);
 
   const page = useRef<HTMLDivElement>(null), wasOpen = useRef(chatOpen);
   const itemOf = (botId: string) => {
@@ -195,15 +219,15 @@ function StudioMap({ view, scope, choice, choose, shown, chatOpen, onRetry, hold
 
   const open = ({ kind, id }: TreeNode) => { if (kind === "bot") openTreeBot(parseNodeId(id)?.id ?? ""); };
   return <div ref={page} className="flex size-full flex-col">
-    {watched.map(({ bot, paused }) => {
+    {watched.map(({ bot, held }) => {
       const handed = handedTo(activity, bot.id, bots);
-      return <BotWatch key={bot.id} bot={bot} paused={paused} handed={handed.length ? handed : NOBODY} open={chatOpen && selectedId === bot.id} happenings={happenings} onState={onState} />;
+      return <BotWatch key={bot.id} bot={bot} held={held} handed={handed.length ? handed : NOBODY} open={chatOpen && selectedId === bot.id} happenings={happenings} onState={onState} />;
     })}
     <div className="shrink-0 border-b border-hairline max-md:ps-12"><StudioTopBar listed={listed} onListed={show} tree={tree} look={look} onLook={setLook} advanced={advanced} focus={focus} bots={shows} links={view.links} work={work} choice={choice} onChoice={choose} onSelect={select} onGo={setGoTo}>{extras.controls}</StudioTopBar></div>
     <div className="relative flex min-h-0 flex-1">
       {/* A desktop dragged from its panel may be let go on the company: CanvasComputers looks for these two marks. */}
       <div data-team-canvas className="relative min-w-0 flex-1">
-      {listed ? <><StudioList view={view} tree={tree} bots={talk.bots} person={person} choice={choice} onChoice={choose} chosen={chosen} goTo={goTo} onChoose={(node) => { select(node.key); open(node); }} />{moves.over}</>
+      {listed ? <><StudioList view={view} tree={tree} bots={talk.bots} person={person} choice={choice} onChoice={choose} chosen={chosen} goTo={goTo} activating={moves.activating} onChoose={(node) => { select(node.key); open(node); }} />{moves.over}</>
       : <div {...picking} className="size-full"><StudioTreeView view={view} camera={camera} look={look} bots={extras.dressed} screens={extras.screens} actionsOf={actionsOf} happenings={happenings} work={work} focus={focus} chosen={chosen} onPoint={point} person={person} choice={choice} onChoice={choose}
         onChoose={(node) => { select(node.key); open(node); }} onSelect={({ key }, adds) => (adds ? toggle : select)(key)} onOpen={(node) => { select(node.key); open(node); }} onRetry={onRetry} goTo={goTo} moves={moves} onBackgroundClick={() => { if (!talk.open) select(null); }} /></div>}
       {talk.element}

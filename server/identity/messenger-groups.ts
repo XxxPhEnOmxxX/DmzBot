@@ -5,7 +5,7 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 
-import type { GroupMark, GroupMode, GroupState } from "../../shared/messengers.ts";
+import type { GroupBot, GroupMark, GroupMode, GroupState } from "../../shared/messengers.ts";
 import type { Standing } from "../messengers/group-intake.ts";
 import { appendAudit, type AuditEntry } from "./audit.ts";
 import { withTransaction } from "./db.ts";
@@ -20,6 +20,9 @@ export interface GroupFacts {
   wholeReads(): boolean;
   /** Whether this is a connection of the bot's own, and not one of a person. */
   connects(bot: string, connection: string): boolean;
+  /** Whether the engine of this bot can run a turn with no command, file or search of its own: what anyone in a group writes
+   * reaches the model, so a bot whose engine cannot is in none. */
+  confines(bot: string): boolean;
   /** Who answered for the group may no longer, and it was stopped. */
   lapsed(group: string): void;
 }
@@ -113,9 +116,11 @@ export function createMessengerGroups(db: DatabaseSync, messengers: Messengers, 
   });
 
   const takesGroups = (channel: string, bot: string) => messengers.linkFor(channel, bot)?.permissions.includes("groups") ?? false;
+  const barred = (channel: string, bot: string): GroupBot["why"] => (!takesGroups(channel, bot) ? "permission" : facts?.confines(bot) ? undefined : "engine");
   function checked(channel: string, { mode, bots, tools, batch }: Pick<MessengerGroup, "mode" | "bots" | "batch"> & Pick<GroupDecision, "tools">): GroupTool[] {
     if (!bots.length || twice(bots)) refuse("target");
     if (bots.some((bot) => !takesGroups(channel, bot))) refuse("groups");
+    if (bots.some((bot) => !facts?.confines(bot))) refuse("engine");
     if (mode !== "called" && !facts?.wholeReads()) refuse("whole");
     if (mode !== "called" && bots.length > 1) refuse("one-bot");
     if (!fitsIn(batch.size, MOST.size) || !fitsIn(batch.minutes, MOST.minutes)) refuse("batch");
@@ -141,9 +146,23 @@ export function createMessengerGroups(db: DatabaseSync, messengers: Messengers, 
     return found && (lost(found) ? { ...found, state: "stopped" } : found);
   }
 
+  function adding(by: string, channel: string): void {
+    if (!messengers.maySee(by, channel)) refuse("missing");
+    if (!messengers.mayManage(by, channel)) refuse("denied");
+  }
+
   return {
     /** Once, by the server: until then there is no group. */
     judgeWith(next: GroupFacts): void { facts = next; },
+
+    /** Whether whoever asks may look for the groups of this channel and add one: who manages it. */
+    adding,
+    added(by: string, channel: string, id: string): void {
+      withTransaction(db, () => {
+        adding(by, channel);
+        record(by, "agents.messenger-group-changed", messengers.channel(channel)!, { group: id, changed: "found" });
+      });
+    },
 
     /** As it stands now, with nothing written. */
     group,
@@ -151,6 +170,13 @@ export function createMessengerGroups(db: DatabaseSync, messengers: Messengers, 
       const at = channelOf(id);
       return at !== null && messengers.mayManage(by, at.id);
     },
+
+    /** The bots linked to the channel, each with what keeps it out of its groups now, if anything does. */
+    botsFor: (channel: string): GroupBot[] => (messengers.channel(channel) ? messengers.linksOf(channel) : []).flatMap(({ to }) => {
+      if (!("bot" in to)) return [];
+      const why = barred(channel, to.bot);
+      return [{ bot: to.bot, ...(why ? { why } : {}) }];
+    }),
 
     /** What decides whether a message of the group is kept. One whose responsible may no longer answer for it is stopped
      * here for good, so a permission given back later does not open it again. */
@@ -167,7 +193,7 @@ export function createMessengerGroups(db: DatabaseSync, messengers: Messengers, 
         return { is: "stopped" };
       }
       if (found.state !== "active") return { is: found.state };
-      return found.mode === null ? null : { is: "active", mode: found.mode, bots: found.bots.filter((bot) => takesGroups(at.id, bot)), readsSince: found.readsSince };
+      return found.mode === null ? null : { is: "active", mode: found.mode, bots: found.bots.filter((bot) => barred(at.id, bot) === undefined), readsSince: found.readsSince };
     },
 
     /** Whoever lets a bot in answers for it from then on. */
@@ -197,6 +223,20 @@ export function createMessengerGroups(db: DatabaseSync, messengers: Messengers, 
         if (stored(id, at.id).state === "stopped") return was;
         record(by, "agents.messenger-group-stopped", at, { group: id });
         return { ...was, state: "stopped" };
+      });
+    },
+
+    /** The group was told that the bot reads it, so it is read from `at`. */
+    presented(id: string, at: number): void {
+      db.prepare("UPDATE messenger_groups SET reads_since = ? WHERE conversation = ? AND state = 'active' AND mode != 'called' AND reads_since IS NULL").run(at, id);
+    },
+
+    /** Whether whoever asks may have it told again, over what they saw. */
+    presentable(by: string, id: string, revision: number): MessengerGroup {
+      return deciding(by, id, revision, ["active"], (was, at) => {
+        if (was.mode === "called") refuse("state");
+        record(by, "agents.messenger-group-changed", at, { group: id, changed: "presentation" });
+        return was;
       });
     },
 

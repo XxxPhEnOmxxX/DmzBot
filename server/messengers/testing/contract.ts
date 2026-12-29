@@ -61,6 +61,8 @@ export interface ContractRig {
     account: string;
     put(group: string): void;
     takeOut(group: string): void;
+    /** Someone who is not the account comes into it; left out where the service never tells. */
+    enter?(group: string, sender: string): void;
     /** The group goes on under another id. False where that never happens. */
     move(group: string, to: string): boolean;
     /** What the bot may read and write there changes. False where the service never says. */
@@ -68,6 +70,8 @@ export interface ContractRig {
     /** Someone writes there, to the bot by the service's own mark if it `calls`, or in answer to someone's `quoted` words. Says the id. */
     write(message: { group: string; sender: string; text: string; calls?: boolean; quoted?: { sender: string; text: string } }): string;
   };
+  /** Whether the service still has this server as one of the devices of the account. Only where the connection has `signOut`. */
+  inAccount?(): boolean;
   end?(): Promise<void> | void;
 }
 
@@ -331,6 +335,32 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
       expect(rig.handedOver!(large)).toBeLessThan(2_500_000);
     });
 
+    it("leaves the account when the channel is removed, and only turned off it can be opened again", async (test) => {
+      const { signOut } = rig.driver;
+      if (!signOut) return test.skip();
+      const leave = (reason: "removed" | "disabled") => { const { channel, session, secrets, call, signal } = context(new AbortController()); return signOut({ channel, session, secrets, call, signal, reason }); };
+      await (await ready()).close();
+      const typed = [...secrets];
+      expect(await leave("disabled")).toBe(true);
+      expect([...secrets], "what was typed is the core's to delete").toEqual(typed);
+      await (await open()).close();
+      expect(rig.inAccount!()).toBe(true);
+      expect(await leave("disabled")).toBe(true);
+      expect(await leave("removed"), "after it was turned off").toBe(true);
+      expect(rig.inAccount!()).toBe(false);
+      expect([...secrets]).toEqual(typed);
+    });
+
+    it("gives up leaving the account when it is told to", async (test) => {
+      const { signOut } = rig.driver;
+      if (!signOut) return test.skip();
+      await (await ready()).close();
+      const stop = new AbortController(), { channel, session, secrets, call, signal } = context(stop);
+      stop.abort();
+      expect(await signOut({ channel, session, secrets, call, signal, reason: "removed" })).toBe(false);
+      expect(rig.inAccount!()).toBe(true);
+    });
+
     describe("in a group", () => {
       const asks = (what: string, test: (groups: NonNullable<ContractRig["groups"]>, id: (name: string) => string) => Promise<void>) => it(what, async (context) => {
         if (!rig.groups) return context.skip();
@@ -354,6 +384,18 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
         expect(told.map((news) => (news.is === "message" ? news.text : news.is))).toEqual(["joined", "one", "left"]);
         expect(told[0]).toMatchObject({ is: "joined", bot: true });
         for (const news of told) expect(news.conversation).toMatchObject({ id: id("g1"), kind: "group" });
+      });
+
+      asks("tells of each person who comes in once, only where it says it does, and never of the account as a person", async ({ put, enter }, id) => {
+        if (!enter) return;
+        put(id("g1"));
+        for (const who of ["c1", "c2"]) enter(id("g1"), whose(who));
+        await open();
+        await waitFor(() => expect(stored.filter(({ is }) => is === "joined").length).toBeGreaterThan(rig.driver.can.tellsNewcomers ? 2 : 0));
+        const came = stored.flatMap((news) => (news.is === "joined" && !news.bot ? [news] : []));
+        expect(came.map((news) => news.from.id)).toEqual(rig.driver.can.tellsNewcomers ? [whose("c1"), whose("c2")] : []);
+        expect(new Set(came.map((news) => news.id)).size).toBe(came.length);
+        for (const news of came) expect(news.conversation).toMatchObject({ id: id("g1"), kind: "group" });
       });
 
       asks("says that a group goes on under another id, and what follows is there", async ({ put, write, move }, id) => {

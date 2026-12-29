@@ -11,6 +11,7 @@ import {
   LazyDmzBotWelcome, LazyPublishTemplateHost, LazyWelcomeGate,
 } from "@/components/lazy-overlays";
 import { NewBotNameHost } from "@/components/NewBotName";
+import { NewBotLimitsHost } from "@/components/NewBotLimits";
 import { noEnginesDue, spotlightsQuiet, type WelcomeViewer } from "@/lib/onboarding";
 import { LiveCallHost } from "@/components/LiveCallHost";
 import { ThreadRefsProvider } from "@/components/ThreadRefs";
@@ -157,7 +158,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   useReadAhead(store.state);
   const shownChat = useSwitchHold(activeView === "chat" ? drawnChat : undefined, (id) => bots.find((held) => held.id === id)) ?? drawnChat;
   const { open: drawerOpen, show: openDrawer, hide: hideDrawer, noteAction: noteDrawerAction, back: drawerBack, backSteps: drawerBackSteps } = useBotListDrawer({ selectedId, botThread: chatBot?.threadId, groupThread: group?.threadId,
-    view: activeView, pluginsOpen, settingsOpen });
+    view: activeView, pluginsOpen, settingsOpen, ready: hydrated === true });
   const closeDrawer = useCallback(() => { hideDrawer(); menuButtonRef.current?.focus(); }, [hideDrawer]);
   const notificationFeed = useNotificationFeed();
   const advanced = useAdvancedMode(), skillBurger = useFeature("skillBurger"), roomFeed = useRoomFeed(group);
@@ -456,6 +457,7 @@ function Application() {
       <LazyWelcomeGate viewer={viewer} />
       <LazyDmzBotWelcome viewer={viewer} />
       <NewBotNameHost />
+      <NewBotLimitsHost />
       <LazyGuidedTour />
       <LiveCallHost />
       <LazyFirstConversationTour quiet={spotlightsQuiet(viewer)} />

@@ -21,6 +21,7 @@ import type { BotRecord } from "../store.ts";
 import { configureUnitAccess } from "../unit-access.ts";
 import { unitLine } from "../unit-grants.ts";
 import { workspaceDir } from "../workspace.ts";
+import { createLayout } from "../studio/layout.ts";
 import { studioView, type StudioDeps } from "../studio/view.ts";
 
 const LIA = personKeyOf("lia");
@@ -35,8 +36,9 @@ export function closeCompanies(): void {
 }
 
 /** A company of `bots` bots, ten to a group, read by who manages all of it, which is the longest reading there is. `whole`:
- * with the library of skills on, and to each bot a routine, a webhook and a link, besides the 20 items. */
-export function studioCompany(bots: number, { whole = false }: { whole?: boolean } = {}) {
+ * with the library of skills on, and to each bot a routine, a webhook and a link, besides the 20 items. `people`: how many are in no
+ * group, each with the web and linked on the three channels of the company. */
+export function studioCompany(bots: number, { whole = false, people = 0 }: { whole?: boolean; people?: number } = {}) {
   const units = new Map(Array.from({ length: Math.ceil(bots / 10) }, (_, at) => [`g${at}`, { parentId: at % 5 ? `g${at - (at % 5)}` : null, name: `Setor de atendimento ${at}`, archived: false, defaultLevel: "chat" as const }]));
   const list = Array.from({ length: bots }, (_, at) => {
     const id: string = randomUUID(), topics = join(workspaceDir(id), "memory");
@@ -67,14 +69,23 @@ export function studioCompany(bots: number, { whole = false }: { whole?: boolean
   }
   const automation = (kind: string) => ({ id }: BotRecord) => ({ id: `${kind}-${id}`, name: "Fechamento do dia", enabled: true, botId: id, createdBy: LIA });
 
-  const auth = { kind: "session", via: "cookie", session: { id: "s", userId: "lia", identityPerson: true }, principal: { permissions: new Set(["org.manage", "bots.manage", "bots.trust", "connectors.manage"]) } } as unknown as RequestAuth;
+  const auth = { kind: "session", via: "cookie", session: { id: "s", userId: "lia", identityPerson: true }, principal: { permissions: new Set(["org.manage", "bots.manage", "bots.trust", "connectors.manage", ...(people ? ["people.manage"] : [])]) } } as unknown as RequestAuth;
   const visible = new VisibleSet(list, [], { kind: "member", person: LIA, org: true, manages: true }, undefined, { of: () => undefined, person: LIA, ownerActive: () => true });
   const release = createResourceRelease({ grants, mcpServers: () => servers as never, connectedApps: async () => apps, personApps: () => [], bot: () => null, cutTakesEffect: () => "now" });
   const views = [...units].map(([id, unit]): OrgUnitView => ({ id, parentId: unit.parentId, name: unit.name, label: "", defaultLevel: "chat", manages: true }));
+  const staff = people ? [{ key: LIA, id: "lia", name: "Lia", email: "lia@empresa.example", state: "active" as const }, ...Array.from({ length: people }, (_, at) => {
+    const id: string = randomUUID();
+    return { key: personKeyOf(id), id, name: `Maria Aparecida dos Santos ${at}`, email: `maria.santos.${at}@empresa.example`, state: at % 20 ? "active" as const : "invited" as const };
+  })] : [];
+  const lines = ["Atendimento", "Compras", "Suporte interno"].map((name) => ({ id: randomUUID() as string, name, owner: null }));
   const deps: StudioDeps = {
     company: () => "Empresa", org: { view: () => ({ version: 1, structure: true, units: views, reach: "open" }) },
-    person: () => ({ id: "lia", name: "Lia" }), bots: () => list, people: { everyone: () => [] },
-    holds: { heldBots: () => [], groupPause: () => ({ paused: false, above: null }) },
+    person: () => ({ id: "lia", name: "Lia" }), bots: () => list, people: { everyone: () => staff },
+    ...(people ? { personChannels: () => ({
+      messengers: { channels: () => lines as never, mayManage: () => true }, everyone: () => staff,
+      accounts: { of: () => ({ linked: [], codes: [], channels: [] }), linkedOn: () => staff.map((one) => one.id) },
+    }) } : {}),
+    holds: { heldBots: () => [], assemblingOf: () => null, groupPause: () => ({ paused: false, above: null }) },
     apps: release.companyApps,
     items: {
       profileOff: () => [], servers: release.servers, grants, lineOf, appReleased: (id, slug, granted) => granted(id, appResource(slug)),
@@ -85,9 +96,9 @@ export function studioCompany(bots: number, { whole = false }: { whole?: boolean
       }, bot, who, bot.threadId, names),
       computer: () => ({ id: "pc", name: "PC da oficina" }),
     },
-    automations: () => ({ routines: () => (whole ? list.map(automation("r")) : []), webhooks: () => (whole ? list.map(automation("w")) : []), appTriggers: () => [], channels: () => [], hasBot: (id: string) => byId.has(id) }) as never,
+    automations: () => ({ routines: () => (whole ? list.map(automation("r")) : []), webhooks: () => (whole ? list.map(automation("w")) : []), appTriggers: () => [] }) as never,
     links: async () => ({ links: whole ? list.map(({ id }) => ({ id: `l-${id}`, standing: { status: "active" } })) : [], ends: (id: string) => ({ from: { kind: "bot", id: id.slice(2) }, to: { kind: "bot", id: list[0]!.id } }), personalOwner: () => null }) as never,
-    layout: { ordered: (places) => [...places] },
+    layout: createLayout(db),
   };
   return { ids: list.map(({ id }) => id), read: (open?: ReadonlySet<string>) => studioView({ person: LIA, auth, visible }, deps, open) };
 }

@@ -12,9 +12,10 @@ import { createIntake } from "../intake.ts";
 import { createVault } from "../secrets.ts";
 
 export type DiesAt = "before-commit" | "after-commit" | "before-receive" | "after-receive" | null;
-interface Orders { dir: string; url: string; root: { publicKey: string; serial: number }; dies: DiesAt }
+/** `group`: a group a bot was let into, by the id of its conversation. */
+interface Orders { dir: string; url: string; root: { publicKey: string; serial: number }; dies: DiesAt; group?: string }
 
-const { dir, url, root, dies }: Orders = JSON.parse(readFileSync(0, "utf8"));
+const { dir, url, root, dies, group }: Orders = JSON.parse(readFileSync(0, "utf8"));
 const kept = join(dir, "kept.txt"), received = join(dir, "received.txt"), delivered = join(dir, "delivered.txt"), keys = join(dir, "keys.txt");
 const linesOf = (file: string) => (existsSync(file) ? readFileSync(file, "utf8").split("\n") : []);
 const note = (file: string, line: string) => {
@@ -46,19 +47,28 @@ const intake = createIntake({
   brought: () => null, waitsForYes: () => false, askAgain: () => null, notice: () => {}, ended: async () => {}, log: () => {},
   // Killed before it noted that this was delivered, the core delivers it again by the same key, and who takes it lets it go
   // (host/messenger-person.ts).
-  async deliver({ messages }) {
-    for (const { key, text } of messages) {
-      if (!linesOf(keys).includes(key)) { note(keys, key); note(delivered, text!); }
-    }
-  },
+  async deliver({ messages }) { take(messages); },
+  ...(group === undefined ? {} : { groups: {
+    standing: () => ({ is: "active", mode: "called", bots: ["orders"], readsSince: 0 }), nameOf: () => "Orders", uses: () => true, busy: () => false, taken: () => false,
+    async deliver({ messages }) { take(messages); }, decided: () => true, left: () => {}, joined: () => {}, back: () => {}, changed: () => {}, pending: () => {}, endless: () => {},
+  } }),
 });
+function take(messages: readonly { key: string; text?: string | undefined }[]): void {
+  for (const { key, text } of messages) {
+    if (!linesOf(keys).includes(key)) { note(keys, key); note(delivered, text!); }
+  }
+}
+// The group was let in before, so the connection may keep what is written there.
+if (group !== undefined) await intake.receive("c1", { is: "joined", bot: true, id: "room/0", at: 1, conversation: { id: group, kind: "group" }, from: { id: "someone" } });
 intake.resume();
 const over = (why: string, code: number) => { process.stderr.write(`${why}\n`); process.exit(code); };
 await createWhatsAppQr({ thread: { file: new URL("./whatsapp-qr-test.worker.ts", import.meta.url), data: { url, root: { ...root, publicKey: Buffer.from(root.publicKey, "base64") } } } }).open({
   channel: { id: "c1", kind: "whatsapp-qr", settings: {} }, session, secrets: vault.secretsOf("c1"), cursor: vault.cursorOf("c1"),
-  address: () => {}, account: () => ({ read: () => null, write: () => {} }), mayResend: () => false, pairing: () => {}, signal: new AbortController().signal,
+  keeps: (conversation) => intake.keeps("c1", conversation), address: () => {}, account: () => ({ read: () => null, write: () => {} }), mayResend: () => false, pairing: () => {}, notDelivered: () => {}, signal: new AbortController().signal,
   state({ is }) { if (is === "down" || is === "refused") over(`the connection is ${is}`, 4); },
   async receive(message) {
+    // What is said of a group is not what was written.
+    if (message.is !== "message") return intake.receive("c1", message, { missed: false });
     const had = linesOf(received);
     // The test kills it, once the fake was told the message is here.
     if (dies === "before-receive" && !had.includes(message.id)) return new Promise<never>(() => {});

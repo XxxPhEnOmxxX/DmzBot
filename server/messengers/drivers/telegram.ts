@@ -35,7 +35,7 @@ async function read({ api, bot, context, stop, now, times, tapped }: Reading): P
     if (got.is === "unreadable") console.warn(`channels: an update of Telegram could not be read (${context.channel.id}): ${got.type}`);
     for (let tries = 1; !stop.aborted; tries += 1) {
       try {
-        if (got.is === "news") for (const one of got.besides ? [got.message, got.besides] : [got.message]) await context.receive(one);
+        if (got.is === "news") for (const one of [got.message, ...got.besides ?? []]) await context.receive(one);
         context.cursor.write(`${bot.id}:${update.update_id + 1}:${now()}`);
         if ("tap" in got && got.tap) tapped(got.tap);
         return true;
@@ -73,9 +73,8 @@ async function read({ api, bot, context, stop, now, times, tapped }: Reading): P
   return null;
 }
 
-/** `groups`: takes part in those that exist. Only the tests say so, until what a group's turn may reach is decided in the
- * core (2026-12-27-96, P6): declared before that, whoever manages channels could give the permission. */
-export function createTelegram({ fetch, now = Date.now, times: given, groups = false }: { fetch: SafeFetch; now?: () => number; times?: Partial<Times>; groups?: boolean }): MessengerDriver {
+/** `groups`: takes part in those that exist. */
+export function createTelegram({ fetch, now = Date.now, times: given, groups = true }: { fetch: SafeFetch; now?: () => number; times?: Partial<Times>; groups?: boolean }): MessengerDriver {
   const times = { ...TIMES, ...given };
   /** The bots being read, by id: Telegram gives each message to one reader alone. */
   const reading = new Set<number>();
@@ -138,7 +137,7 @@ export function createTelegram({ fetch, now = Date.now, times: given, groups = f
   }
 
   return {
-    kind: "telegram", can: groups ? { ...TELEGRAM, groups: "existing" } : TELEGRAM, setup: [{ name: "token", secret: true }],
+    kind: "telegram", can: groups ? { ...TELEGRAM, groups: "existing", tellsNewcomers: true } : TELEGRAM, setup: [{ name: "token", secret: true }],
     /** Someone's id is the same for every bot. */
     identitySpace: () => "telegram",
     link: ({ address }, text) => (address !== undefined && NAME.test(address) && START.test(text) ? `https://t.me/${address}?start=${text}` : null),

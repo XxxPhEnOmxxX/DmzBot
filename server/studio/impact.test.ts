@@ -10,9 +10,10 @@ import { createImpact, type ImpactBot, type ImpactDeps, type ImpactViewer } from
 // Operações > (Contas a pagar, Fiscal > Notas). Conciliador is in Contas a pagar.
 let identity: ReturnType<typeof temporaryIdentity>;
 let grants: ReturnType<typeof createResourceGrants>;
-let units: Map<string, { name: string; parentId: string | null; archived: boolean; defaultLevel: "view" | "chat" }>;
+let units: Map<string, { name: string; parentId: string | null; archived: boolean; defaultLevel: "view" | "chat"; assembling?: boolean }>;
 let bots: ImpactBot[];
 let coordinators: Map<string, string>;
+let people: Map<string, Map<string, "member" | "responsible">>;
 let skills: Record<string, string[]>, own: Record<string, string[]>, computers: Record<string, string>;
 let contexts: Set<string | null>, paused: Set<string>;
 let links: Pick<AgentLink, "id" | "from" | "to">[], seenLinks: Set<string>;
@@ -26,7 +27,7 @@ beforeEach(() => {
   const unit = (name: string, parentId: string | null) => ({ name, parentId, archived: false, defaultLevel: "chat" as const });
   units = new Map([["ops", unit("Operações", null)], ["pay", unit("Contas a pagar", "ops")], ["tax", unit("Fiscal", "ops")], ["notes", unit("Notas", "tax")]]);
   bots = [{ id: "recon", name: "Conciliador", unitId: "pay" }];
-  coordinators = new Map();
+  coordinators = new Map(); people = new Map();
   skills = {}; own = {}; computers = {};
   contexts = new Set(); paused = new Set();
   links = []; seenLinks = new Set();
@@ -47,11 +48,13 @@ const deps = (): ImpactDeps => ({
   units: () => units,
   bots: () => bots,
   coordinatorOf: (unitId) => coordinators.get(unitId),
+  peopleOf: () => people,
   grants,
   skills: (bot) => [...(own[bot.id] ?? []), ...(bot.unitId ? skills[bot.unitId] ?? [] : [])],
   computer: (bot) => (computers[bot.unitId ?? ""] ? { id: bot.unitId ?? "", name: computers[bot.unitId ?? ""]! } : undefined),
   hasContext: (unitId) => contexts.has(unitId),
   pausedByName: (unitId) => paused.has(unitId),
+  pausedItself: (botId) => paused.has(botId),
   manages: (_viewer, unitId) => managed.has(unitId),
   activeLinks: () => links,
   seenLink: (_viewer, id) => {
@@ -135,6 +138,42 @@ describe("what comes down from the groups", () => {
   });
 });
 
+describe("a group being put together", () => {
+  it("says nothing of what goes with a bot, for none of them moves", () => {
+    units.set("tax", { ...units.get("tax")!, assembling: true });
+    for (const on of [true, false]) expect(impact({ activate: "tax", on })).not.toHaveProperty("stays");
+    expect(impact(toTax).stays).toBeTruthy();
+  });
+
+  const assemble = (...ids: string[]) => { for (const id of ids) units.set(id, { ...units.get(id)!, assembling: true }); };
+  const told = (seen: ReturnType<typeof impact>) => [of(seen.gains, "assembling"), of(seen.losses, "assembling")];
+
+  it("holds a bot that enters it, which is a loss, and lets go of one that leaves", () => {
+    assemble("tax");
+    expect(told(impact(toTax))).toEqual([[], ["Conciliador: no new work until \"Fiscal\" is activated."]]);
+    bots = [{ id: "recon", name: "Conciliador", unitId: "tax" }];
+    expect(told(impact({ bot: "recon", to: "pay" }))).toEqual([["Starts to take work: Conciliador."], []]);
+  });
+
+  it("names who starts to work when it is activated: nobody a pause or a group of its own still holds", () => {
+    assemble("tax", "notes");
+    bots = [{ id: "recon", name: "Conciliador", unitId: "tax" }, { id: "scribe", name: "Escriba", unitId: "tax" }, { id: "stamp", name: "Carimbo", unitId: "notes" }];
+    paused = new Set(["scribe"]);
+    const seen = impact({ activate: "tax", on: true });
+    expect(seen).toMatchObject({ gains: [{ family: "assembling", text: "Starts to take work: Conciliador." }], losses: [], hidden: false });
+    units.set("tax", { ...units.get("tax")!, assembling: false });
+    expect(told(impact({ activate: "tax", on: false }))).toEqual([[], ["Conciliador: no new work until \"Fiscal\" is activated."]]);
+  });
+
+  it("is not told to who does not manage it, only that something changes", () => {
+    assemble("tax");
+    managed.delete("tax");
+    const seen = impact(toTax);
+    expect(told(seen)).toEqual([[], []]);
+    expect(seen.hidden).toBe(true);
+  });
+});
+
 describe("the coordination", () => {
   it("is lost by a coordinator that leaves the group, and it is the bot's own", () => {
     coordinators.set("pay", "recon");
@@ -205,6 +244,118 @@ describe("the links between groups", () => {
   });
 });
 
+describe("the three meanings", () => {
+  const link = (scope: "bots-all" | "bots-coordinator") => ({ id: "l1", from: { kind: "group" as const, id: "pay", scope }, to: { kind: "group" as const, id: "notes", scope: "bots-all" as const } });
+
+  it("a link reaches a bot by its work, and what comes from the groups is granted", () => {
+    links = [link("bots-all")]; seenLinks = new Set(["l1"]);
+    grants.grant(mcpResource("planilha"), groupTarget("pay"), "p1");
+    const { losses } = impact(toTax);
+    expect(losses.map(({ family, meaning }) => [family, meaning])).toEqual([["mcp", "granted"], ["people", "granted"], ["people", "granted"], ["link", "routed"]]);
+  });
+
+  describe("another coordinator", () => {
+    beforeEach(() => {
+      bots.push({ id: "stamp", name: "Carimbo", unitId: "pay" });
+      coordinators.set("pay", "recon");
+      links = [link("bots-coordinator")]; seenLinks = new Set(["l1"]);
+    });
+
+    it("gives the coordination and its links to one and takes them from the other", () => {
+      const { gains, losses, hidden } = impact({ coordinate: "pay", bot: "stamp" });
+      expect(gains).toEqual([
+        { family: "coordination", meaning: "assigned", text: "Carimbo starts to coordinate \"Contas a pagar\"." },
+        { family: "link", meaning: "routed", text: "Starts to apply to Carimbo: the link that lets \"Contas a pagar\" ask \"Notas\"." },
+      ]);
+      expect(losses.map(({ family, meaning, text }) => [family, meaning, text.includes("Conciliador")])).toEqual([["coordination", "assigned", true], ["link", "routed", true]]);
+      expect(hidden).toBe(false);
+    });
+
+    it("leaves a link of every bot out, for it changes nothing", () => {
+      links = [link("bots-all")];
+      expect(of(impact({ coordinate: "pay", bot: "stamp" }).gains, "link")).toEqual([]);
+    });
+
+    it("only takes when the group is left with none, and says nothing when it is the same", () => {
+      const none = impact({ coordinate: "pay", bot: null });
+      expect([none.gains, none.losses.length]).toEqual([[], 2]);
+      expect(impact({ coordinate: "pay", bot: "recon" })).toMatchObject({ gains: [], losses: [], hidden: false });
+    });
+
+    it("the one before is only something else when the reader does not see it (P4)", () => {
+      visible.delete("recon");
+      const seen = impact({ coordinate: "pay", bot: "stamp" });
+      expect([seen.losses, seen.hidden]).toEqual([[], true]);
+      expect(JSON.stringify(seen)).not.toMatch(/Conciliador|recon/);
+    });
+  });
+
+  describe("the work of a group", () => {
+    const work = (bot: string | null, types: { type: string; bots: string[] }[] = [], pick: "load" | "order" | "type" = "type") => ({ bot, types, pick });
+    beforeEach(() => { bots.push({ id: "stamp", name: "Carimbo", unitId: "pay" }); });
+
+    it("the resource bot is assigned, and a type of work is routed", () => {
+      const { gains, losses } = impact({ work: "pay", was: work("recon", [{ type: "boleto", bots: ["recon"] }]), is: work("stamp", [{ type: "boleto", bots: ["stamp"] }]) });
+      expect(gains).toEqual([
+        { family: "resource", meaning: "assigned", text: "Carimbo becomes the resource bot of \"Contas a pagar\"." },
+        { family: "work", meaning: "routed", text: "Work of the type \"boleto\" in \"Contas a pagar\" starts to go to Carimbo." },
+      ]);
+      expect(losses).toEqual([
+        { family: "resource", meaning: "assigned", text: "Conciliador stops being the resource bot of \"Contas a pagar\"." },
+        { family: "work", meaning: "routed", text: "Work of the type \"boleto\" in \"Contas a pagar\" stops going to Conciliador." },
+      ]);
+    });
+
+    it("types say nothing while the group does not pick by them", () => {
+      const types = [{ type: "boleto", bots: ["stamp"] }];
+      expect(impact({ work: "pay", was: work(null, [], "load"), is: work(null, types, "load") })).toMatchObject({ gains: [], losses: [] });
+      expect(of(impact({ work: "pay", was: work(null, types, "load"), is: work(null, types) }).gains, "work")).toHaveLength(1);
+    });
+
+    it("has no word of a bot the reader does not see (P4)", () => {
+      visible.delete("stamp");
+      const seen = impact({ work: "pay", was: work(null), is: work("stamp", [{ type: "boleto", bots: ["stamp"] }]) });
+      expect(seen).toMatchObject({ gains: [], losses: [], hidden: true });
+    });
+  });
+
+  describe("a person of a group", () => {
+    const ana = { id: "ana", name: "Ana" };
+    beforeEach(() => { bots.push({ id: "scribe", name: "Escriba", unitId: "notes" }, { id: "stamp", name: "Carimbo", unitId: "ops", unitSubgroups: true }); });
+
+    it("who enters talks to its bots and to the open ones above, and who leaves stops", () => {
+      const enters = impact({ person: ana, group: "pay", role: "member" });
+      expect(enters.gains).toEqual([{ family: "people", meaning: "granted", text: "Through the group, Ana gets to chat with Conciliador, Carimbo." }]);
+      people.set("pay", new Map([["ana", "member"]]));
+      expect(impact({ person: ana, group: "pay", role: null }).losses).toEqual([{ family: "people", meaning: "granted", text: "Through the group, Ana stops chatting with Conciliador, Carimbo." }]);
+    });
+
+    it("a responsible manages the bots of the group and of those below, and a member again only talks", () => {
+      expect(of(impact({ person: ana, group: "tax", role: "responsible" }).gains, "people")).toEqual([
+        "Through the group, Ana gets to chat with Escriba, Carimbo.", "Through the group, Ana gets to manage Escriba.",
+      ]);
+      people.set("tax", new Map([["ana", "responsible"]]));
+      const again = impact({ person: ana, group: "tax", role: "member" });
+      expect(again.gains).toEqual([]);
+      expect(of(again.losses, "people")).toEqual(["Through the group, Ana stops chatting with Escriba.", "Through the group, Ana stops managing Escriba."]);
+    });
+
+    it("says only what another group does not give already, and to see where the level is to see", () => {
+      people.set("ops", new Map([["ana", "responsible"]]));
+      expect(impact({ person: ana, group: "pay", role: "member" })).toMatchObject({ gains: [], losses: [], hidden: false });
+      people.clear();
+      units.get("pay")!.defaultLevel = "view";
+      expect(of(impact({ person: ana, group: "pay", role: "member" }).gains, "people")).toContain("Through the group, Ana gets to see Conciliador.");
+    });
+
+    it("counts no bot the reader does not see (P4)", () => {
+      visible.delete("stamp");
+      const seen = impact({ person: ana, group: "pay", role: "member" });
+      expect([of(seen.gains, "people"), seen.hidden]).toEqual([["Through the group, Ana gets to chat with Conciliador."], true]);
+    });
+  });
+});
+
 describe("a group moved", () => {
   beforeEach(() => {
     units.set("lab", { name: "Laboratório", parentId: null, archived: false, defaultLevel: "chat" });
@@ -256,6 +407,7 @@ it("says that what is the bot's own goes with it, in the reader's language", () 
   language = "pt-BR";
   const seen = impact(toTax);
   expect(seen.stays).toBe("O que foi dado ao próprio bot vai com ele.");
+  expect(impact({ group: "tax", parent: "lab" }).stays, "a group brings more than one").toBe("O que foi dado a cada bot vai com ele.");
   expect(of(seen.gains, "people")[0]).toBe("Quem é de \"Fiscal\" passa a conversar com Conciliador.");
 });
 

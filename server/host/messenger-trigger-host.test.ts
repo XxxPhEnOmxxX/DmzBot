@@ -1,0 +1,63 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { createMessengerGroups } from "../identity/messenger-groups.ts";
+import { createMessengerTriggers } from "../identity/messenger-triggers.ts";
+import { createMessengers } from "../identity/messengers.ts";
+import { createOrg } from "../identity/org.ts";
+import { activePerson, temporaryIdentity } from "../identity/test-fixtures.ts";
+import { openMessengers } from "../messengers/db.ts";
+import { createTriggerEvents } from "../messengers/trigger-events.ts";
+import { createTriggerHost } from "./messenger-trigger-host.ts";
+
+const closes: (() => void)[] = [];
+afterEach(() => { for (const close of closes.splice(0).toReversed()) close(); });
+
+function fixture() {
+  const { db, close } = temporaryIdentity(), dir = mkdtempSync(join(tmpdir(), "dmz-trigger-host-")), store = openMessengers(dir);
+  closes.push(close, () => { rmSync(dir, { recursive: true, force: true }); }, () => { store.db.close(); });
+  const [ana, rui] = ["ana@acme.test", "rui@acme.test"].map((email) => activePerson(db, email, "admin").id) as [string, string];
+  const messengers = createMessengers(db, createOrg(db).read), groups = createMessengerGroups(db, messengers), triggers = createMessengerTriggers(db, messengers, groups);
+  messengers.judgeWith({ bot: () => ({ name: "Quotes", owner: null, own: false }), ownBotOf: () => null, gaps: () => ({}) });
+  const { id } = messengers.add(ana, { kind: "simulated", name: "Front", place: { at: "company" }, default: { bot: "quotes" } }), link = messengers.linksOf(id)[0]!.id;
+  messengers.changeLink(ana, id, messengers.channel(id)!.revision, link, { permissions: ["reply-direct", "groups"] });
+  messengers.change(ana, id, messengers.channel(id)!.revision, { on: true });
+  groups.judgeWith({ channelOf: () => id, wholeReads: () => true, confines: () => true, connects: () => false, lapsed: () => undefined });
+  groups.activate(ana, "g", groups.group("g")?.revision ?? 0, { mode: "follows", bots: ["quotes"], tools: [] });
+  const host = createTriggerHost({
+    store, triggers, messengers, authority: { register() {}, check: () => undefined, claim: () => undefined, removed() {} } as never, audit() {}, mandates: { get: () => undefined, check() {}, give() {} },
+    edits: (person) => person === ana, work: {} as never, notice: { out() {}, over() {} }, news: {} as never, people: {} as never, personName: (person) => (person === ana ? "Ana" : null), groupName: () => "The site",
+  });
+  return { ana, rui, id, link, store, triggers, host };
+}
+
+describe("what is read of a trigger", () => {
+  it("has its words, what it is told and its group's name for who manages the channel alone", () => {
+    const { ana, rui, link, triggers, host } = fixture();
+    const { id } = triggers.add(ana, link, { kind: "word", name: "Leaks", groups: ["g"], words: ["leak"], instructions: "Open a ticket." });
+    const common = { id, kind: "word", name: "Leaks", perPerson: 3, perGroup: 20, state: "off", responsible: "Ana", day: 0, dropped: 0, revision: 1 };
+    expect(host.viewsOf(link, { id: ana, manages: true })).toEqual([{ ...common, words: ["leak"], instructions: "Open a ticket.", groups: [{ id: "g", name: "The site" }], can: { change: true, stop: true } }]);
+    expect(host.viewsOf(link, { id: rui, manages: true })[0]!.can, "who does not edit the bot").toEqual({ change: false, stop: true });
+    expect(host.viewsOf(link, { id: ana, manages: false })).toEqual([{ ...common, groups: [{ id: "g", name: null }], can: { change: false, stop: false } }]);
+    expect(host.viewsOf("another", { id: ana, manages: true })).toEqual([]);
+  });
+
+  it("says that one of a group waits, since what is said there cannot be deleted in time yet", () => {
+    const { ana, link, triggers, host } = fixture();
+    const { id } = triggers.add(ana, link, { kind: "newcomer", name: "Hello", groups: ["g"], instructions: "Note who came." });
+    expect(() => triggers.turn(ana, id, 1, true)).toThrow();
+    expect(host.viewsOf(link, { id: ana, manages: true })[0]).toMatchObject({ state: "off" });
+  });
+
+  it("counts what it took in the last day, and what came past its brake", () => {
+    const { ana, id, link, store, triggers, host } = fixture(), made = triggers.add(ana, link, { kind: "down", name: "Fell", instructions: "Look." });
+    let now = Date.now() - 25 * 3_600_000;
+    const events = createTriggerEvents({ store, ruleOf: () => ({ kind: "word", perPerson: 1, perGroup: 20 }), now: () => now }), add = (one: string) => store.transaction(() => events.add(made.id, id, { id: one, sender: "x", at: now, content: { is: "fell", why: "down" } }));
+    add("old");
+    now = Date.now();
+    expect([add("one"), add("two")]).toEqual(["kept", "dropped"]);
+    expect(host.viewsOf(link, { id: ana, manages: true })).toMatchObject([{ day: 1, dropped: 1 }]);
+  });
+});

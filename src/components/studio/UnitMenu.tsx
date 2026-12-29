@@ -1,5 +1,5 @@
 import { useCallback, useState, type ReactNode } from "react";
-import { BookOpen, Brain, Cpu, Globe, Link2, Monitor, Settings, type LucideIcon } from "lucide-react";
+import { BookOpen, Brain, Cpu, Globe, Link2, Monitor, Play, Settings, UserPlus, type LucideIcon } from "lucide-react";
 import { GroupContext } from "@/identity/GroupContext";
 import { t } from "@/lib/i18n";
 import type { TreeNode } from "@/lib/studio/tree";
@@ -12,6 +12,7 @@ import { GeneralContextDialog } from "../GeneralContextDialog";
 import { SettingsDialog } from "../settings/SettingsDialog";
 import { TeamMemoryDialog } from "../TeamMemoryDialog";
 import type { BotShow } from "./BotNode";
+import { NewPersonModal } from "./people/NewPersonModal";
 
 export interface NodeAction {
   icon: LucideIcon;
@@ -20,10 +21,12 @@ export interface NodeAction {
   onClick: (opener: HTMLElement) => void;
 }
 
-type Editing = { what: "context" | "memory"; unit: string | null; name: string };
+type Editing = { what: "context" | "memory" | "person"; unit: string | null; name: string };
+/** Whether this person may invite somebody from that node, and the way to whoever already has an e-mail. */
+export interface PeopleActions { invites: (id: string) => boolean; personOf: (email: string) => (() => void) | undefined }
 
 /** What a node's menu has besides putting it elsewhere, for what this person may do; and the dialogs it opens. */
-export function useNodeActions(bots: ReadonlyMap<string, BotShow>, manageLinks?: () => void): { actionsOf: (node: TreeNode) => readonly NodeAction[]; dialogs: ReactNode } {
+export function useNodeActions(bots: ReadonlyMap<string, BotShow>, manageLinks?: () => void, activating?: (id: string) => (() => void) | undefined, people?: PeopleActions): { actionsOf: (node: TreeNode) => readonly NodeAction[]; dialogs: ReactNode } {
   const dispatch = useStoreDispatch(), manages = useCan("bots.manage") === true, units = useOrgView()?.units;
   const [editing, setEditing] = useState<Editing | null>(null), close = useCallback(() => setEditing(null), []);
   const actionsOf = useCallback(({ id, kind, name }: TreeNode): NodeAction[] => {
@@ -40,16 +43,21 @@ export function useNodeActions(bots: ReadonlyMap<string, BotShow>, manageLinks?:
         ...links,
       ];
     }
+    const invite = people?.invites(id) ? [{ icon: UserPlus, label: t("studio.newPerson"), onClick: () => setEditing({ what: "person", unit: kind === "unit" ? parseNodeId(id)?.id ?? null : null, name }) }] : [];
+    if (kind === "people") return invite;
     if (kind !== "unit" && kind !== STUDIO_ROOT) return [];
     const unit = kind === "unit" ? parseNodeId(id)?.id ?? null : null, edit = (what: Editing["what"]) => () => setEditing({ what, unit, name });
+    const activate = activating?.(id);
     const instructs = unit === null ? manages : units?.some((one) => one.id === unit && one.manages);
     return [
+      ...(activate ? [{ icon: Play, label: t("studio.assembly.activate"), onClick: activate }] : []),
+      ...invite,
       ...(instructs ? [{ icon: BookOpen, label: t("team.instructions"), onClick: edit("context") }] : []),
       ...(manages ? [{ icon: Brain, label: t("team.memory"), onClick: edit("memory") }] : []),
       ...(unit === null ? links : []),
     ];
-  }, [bots, dispatch, manageLinks, manages, units]);
-  return { actionsOf, dialogs: editing && <Editor {...editing} onClose={close} /> };
+  }, [activating, bots, dispatch, manageLinks, manages, people, units]);
+  return { actionsOf, dialogs: editing && (editing.what === "person" ? <NewPersonModal unit={editing.unit ?? undefined} personOf={people?.personOf} onClose={close} /> : <Editor {...editing} onClose={close} />) };
 }
 
 function Editor({ what, unit, name, onClose }: Editing & { onClose: () => void }) {

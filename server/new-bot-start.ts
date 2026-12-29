@@ -43,11 +43,15 @@ export interface NewBotAnswer {
   closedOnly: readonly string[];
   apps: ({ slug: string; released: boolean } & AppChoice)[];
   mcp: { name: string; enabled: boolean; on: boolean; released: boolean }[];
+  /** The apps each person connects for themselves, by name: a first list of the bot's apps takes away what it leaves out. */
+  personApps: readonly string[];
+  /** What it would run on, which decides the levels it can be given. */
+  engine?: string;
 }
 
 /** Security: who does not manage connections is named only what a bot made there would be given, and never a server another
  * bot keeps for itself. What the default gives (words, folder, commands always allowed) is not told: it is an admin's. */
-export async function newBotAnswer(auth: RequestAuth, start: NewBotStart, group: UnitDefaults | undefined, unitId: string | undefined, company: NewBotCompany, profileOff: ProfileOff): Promise<NewBotAnswer> {
+export async function newBotAnswer(auth: RequestAuth, start: NewBotStart, group: UnitDefaults | undefined, unitId: string | undefined, company: NewBotCompany, profileOff: ProfileOff, engine?: string): Promise<NewBotAnswer> {
   const { autoApprove: _twin, ...limits } = neverWiderThan({}, { ...start.limits, ...(group?.capabilityProfile ? { capabilityProfile: group.capabilityProfile } : {}) }, profileOff);
   const release = createResourceRelease(company.resources), line = new Set(unitLine(company.units(), unitId)), all = may(auth, "connectors.manage");
   const released = (resource: ResourceKey) => { const state = release.state(resource); return state.all || Boolean(state.groups?.some((id) => line.has(id))); };
@@ -61,5 +65,6 @@ export async function newBotAnswer(auth: RequestAuth, start: NewBotStart, group:
     mcp: release.servers().filter(({ server }) => mcpServerServes(server, undefined)).map(({ name, server }) => ({
       name, enabled: server.enabled, on: server.enabled && (!limits.mcpServers || limits.mcpServers.includes(name)), released: released(mcpResource(name)),
     })).filter((one) => all || one.released),
+    personApps: company.resources.personApps(), ...(engine ? { engine } : {}),
   };
 }

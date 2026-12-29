@@ -7,7 +7,7 @@ import { NODE_NOTE, NodeFace, StudioNodeFrame, type PlacedNode } from "./StudioN
 
 /** What a node has of one kind; its items open under it. One that did not load says so, and is not shown as empty. */
 export function FamilyNode({ onRetry, ...placed }: PlacedNode & { onRetry: () => void }) {
-  const { node, open, onToggle } = placed, { Icon, name } = familyLook(node.name);
+  const { node, open, onToggle } = placed, { Icon, name } = familyLook(node.name), count = node.count ?? node.children.length;
   const label = <span className="min-w-0 flex-1 truncate text-[13px] leading-[18px]"><bdi>{name}</bdi></span>;
   return <StudioNodeFrame {...placed} name={name} toggles={false}>
     {node.missing
@@ -21,11 +21,11 @@ export function FamilyNode({ onRetry, ...placed }: PlacedNode & { onRetry: () =>
           </span>
         </span>
       </div>
-      : <NodeFace onClick={() => onToggle(node)} title={name} expanded={open} label={open ? t("studio.close", { name }) : t("studio.open", { name, count: node.children.length })}
+      : <NodeFace onClick={() => onToggle(node)} title={name} expanded={open} label={open ? t("studio.close", { name }) : t("studio.open", { name, count })}
         className="gap-2 rounded-full px-2 text-ink-secondary hover:bg-ink/[0.06] hover:text-ink">
         <Icon size={14} aria-hidden className="shrink-0" />
         {label}
-        <span className={cn("shrink-0 tabular-nums text-ink-tertiary", NODE_NOTE)}>{node.children.length}</span>
+        <span className={cn("shrink-0 tabular-nums text-ink-tertiary", NODE_NOTE)}>{count}</span>
       </NodeFace>}
   </StudioNodeFrame>;
 }

@@ -70,4 +70,15 @@ describe("a bot as the author", () => {
     setLocale("pt-br");
     expect(renderToStaticMarkup(createElement(ActivityRow, { entry: memory }))).toContain("10 alterações · em nome de Ana");
   });
+
+  it("says which skills the curator archived and brought back", () => {
+    const archived: ActivityEntry = { ...memory, action: "skill.archive", target: { kind: "skill", name: "report, recap" }, author: { kind: "bot", tool: "skill_curator", count: 2 } };
+    const shown = (entry: ActivityEntry) => renderToStaticMarkup(createElement(ActivityRow, { entry }));
+    expect(shown(archived)).toContain("Archived unused skills: report, recap");
+    expect(shown(archived)).toContain("Skill tidying · 2 changes");
+    setLocale("pt-br");
+    expect(shown(archived)).toContain("Arquivou habilidades sem uso: report, recap");
+    expect(shown({ ...archived, action: "skill.restore" })).toContain("Trouxe habilidades de volta: report, recap");
+    expect(shown(archived)).toContain("Arrumação de habilidades · 2 alterações");
+  });
 });

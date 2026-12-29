@@ -9,9 +9,9 @@ import { api } from "@/state/store";
 /** Paused for want of authority; "awaiting-author" is a restored one, which has its own words. */
 export const AUTHORITY_PAUSES: ReadonlySet<string> = new Set(["no-author", "author-inactive", "author-lacks-permission", "author-lacks-access"]);
 
-const PATH: Record<Automation["kind"], string> = { schedule: "routines", webhook: "webhooks", app: "app-triggers" };
+const PATH: Record<Exclude<Automation["kind"], "channel">, string> = { schedule: "routines", webhook: "webhooks", app: "app-triggers" };
 
-export function TakeButton({ automation, label, onTaken }: { automation: Pick<Automation, "id" | "kind" | "name">; label: string; onTaken: () => void }) {
+export function TakeButton({ automation, label, onTaken }: { automation: Pick<Automation, "id" | "name"> & { kind: Exclude<Automation["kind"], "channel"> }; label: string; onTaken: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const take = async () => {

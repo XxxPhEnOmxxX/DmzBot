@@ -14,6 +14,8 @@ export interface MessengerAbilities {
   /** The groups it takes part in: those that exist already, only those made through it, or none. */
   groups: "existing" | "created" | "none";
   groupReads: "all" | "mentioned" | "by-role";
+  /** Whether it tells of who comes into a group. */
+  tellsNewcomers: boolean;
   /** Buttons in one question; 0 when the answer is always text. */
   choices: number;
   /** The longest a choice may be, in UTF-16 units; left out where any fits. */
@@ -66,6 +68,11 @@ export interface MessengerDriver {
   calls?: { mayRead(request: Omit<CallRequest, "body">): boolean; proves(request: CallRequest, keys: CallKeys): CallProof };
   /** Resolves once it is on. Rejects when it could not be; a service that refused says so by `state` first. */
   open(context: DriverContext): Promise<MessengerConnection>;
+  /** Takes back what the service keeps of this server, such as its place among the devices of the account. Asked with no
+   * connection open, when the channel is turned off (`disabled`: it may be turned on again, and what is kept of it stays) and
+   * when it is gone (`removed`: its credential and session are deleted right after). Each does what fits the reason. False
+   * when something that had to go may still be there; true also when it was gone already. Given up by `signal`. */
+  signOut?(context: Pick<DriverContext, "channel" | "session" | "secrets" | "call" | "signal"> & { reason: "removed" | "disabled" }): Promise<boolean>;
 }
 
 /** `in-use`: the credential is good, but another system reads the messages of the account. `unpaired`: nobody took the
@@ -113,11 +120,14 @@ export interface DriverContext {
   /** Asked before a connection that keeps what it sent gives it again to who could not read it, by its `Outgoing.id`.
    * Never throws: false when it is not to go, or that cannot be told. */
   mayResend(id: string): boolean;
+  /** Whether what is written in that group may be kept before the core has it. Never throws. Absent or false: a connection
+   * that keeps what it opened until it is stored keeps nothing of it. */
+  keeps?(conversation: string): boolean;
   /** Where the service calls this channel. `ours` tells an address of this server, of this channel or of another, from
    * another system's. */
   call?: { url: string; token: string; ours(url: string): "this" | "other" | null };
   /** The service took a message, by its `Outgoing.id`, and says later that it did not deliver it. */
-  notDelivered?(id: string, why: RefusedSend): void;
+  notDelivered(id: string, why: RefusedSend): void;
   /** Security: a step opens the account to whoever reads it, so it never goes to a log. */
   pairing(step: PairingStep): void;
   /** Aborted, it is as if `close` had been called; an `open` still under way rejects. */
@@ -144,6 +154,8 @@ export interface MessengerConnection {
   leave?(conversation: string): Promise<boolean>;
   /** The groups the account is in, where the service lists them. Rejects when it could not ask. */
   groups?(): Promise<readonly { id: string; name?: string }[]>;
+  /** What may be kept of a group may have changed (`DriverContext.keeps`): what it wrote down, or did not, follows. */
+  regroup?(): void;
   /** What a proven call brought. Resolves once all of it is stored; when it rejects, the service makes the call again. */
   called?(body: Buffer): Promise<void>;
   /** All the service has, usable or not. There exactly where a bot starts from one. Rejects when it could not ask. */

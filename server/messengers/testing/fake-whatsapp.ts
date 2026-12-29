@@ -107,6 +107,14 @@ export interface Confirmed { id: string; how: string }
 /** The phone that holds the account of a number. */
 export interface FakePhone { phone: string; lid: string }
 
+/** A group as WhatsApp holds it. `members` are hidden ids, the account's among them while it is in. */
+export interface FakeGroup {
+  id: string;
+  subject: string;
+  members: Set<string>;
+  announce: boolean;
+  suspended: boolean;
+}
 export interface FakePerson {
   lid: string;
   phone: string;
@@ -115,6 +123,8 @@ export interface FakePerson {
   askAgain(id: string, notTheirs?: true): Promise<boolean>;
   /** Writes to the account, whether or not it is connected, and gives the id of the message. */
   write(message: proto.IMessage | string, id?: string, how?: How): Promise<string>;
+  /** Writes in a group, to every device there by a key of their own. */
+  writeIn(group: string, message: proto.IMessage | string, id?: string, how?: How): Promise<string>;
 }
 /** What WhatsApp took from the account. `times`: how often it was given with that id. */
 export interface FakeSent { id: string; to: string; message: proto.IMessage; text: string; times: number }
@@ -150,15 +160,23 @@ export async function startFakeWhatsApp({ confirmed, refs = 3 }: { confirmed?: (
   const linked: FakePhone[] = [], codesAsked: string[] = [];
   /** The hidden ids WhatsApp tells when asked by phone; "broken", it answers with an error, and "silent", not at all. */
   const hidden = new Map<string, string>();
-  let lookup: "well" | "broken" | "silent" = "well";
+  let lookup: "well" | "broken" | "silent" = "well", leaving: "well" | "closes" | "silent" | "refused" = "well";
+  /** The devices that asked to be taken off the list of the phone. */
+  const left: string[] = [];
   /** Who has the application, by each of their addresses. */
-  const people = new Map<string, { keys: BinaryNode[]; open(enc: BinaryNode, from: string): Promise<proto.IMessage> }>();
+  const people = new Map<string, {
+    keys: BinaryNode[]; open(enc: BinaryNode, from: string): Promise<proto.IMessage>;
+    take?(enc: BinaryNode, from: string): Promise<void>; openIn?(group: string, from: string, enc: BinaryNode): Promise<proto.IMessage>;
+  }>();
   const sent: FakeSent[] = [], answers: FakeAnswer[] = [], held: (() => void)[] = [];
   let holding = false, limits: FakeLimits | "broken" = {};
+  const groups = new Map<string, FakeGroup>();
+  const ours = (lid: string) => account?.lid.replace(/:\d+@/, "@") === lid;
 
   /** The account sends: it is opened by who it is for, and kept once for each id. */
   const deliver = async (node: BinaryNode, send: (node: BinaryNode) => void): Promise<void> => {
     const { id, to } = node.attrs as { id: string; to: string }, from = to.endsWith("@lid") ? account!.lid : account!.id;
+    if (to.endsWith("@g.us")) return deliverToGroup(node, send);
     const inside = getBinaryNodeChildren(getBinaryNodeChild(node, "participants"), "to").find(({ attrs }) => attrs.jid!.replace(/:\d+@/, "@") === to), enc = getBinaryNodeChild(inside ?? node, "enc");
     const message = await people.get(to)!.open(enc!, from), had = sent.find((one) => one.id === id);
     if (had) had.times += 1;
@@ -167,6 +185,45 @@ export async function startFakeWhatsApp({ confirmed, refs = 3 }: { confirmed?: (
     if (answer === "silent") return;
     const reply = () => send({ tag: "ack", attrs: { class: "message", id, from: to, t: String(Math.floor(Date.now() / 1000)), ...(answer ? { error: String(answer.error) } : {}) } });
     if (holding) held.push(reply); else reply();
+  };
+
+  /** What the account sends to a group: the key of its own it hands each device, and the message under that key. */
+  const deliverToGroup = async (node: BinaryNode, send: (node: BinaryNode) => void): Promise<void> => {
+    const { id, to } = node.attrs as { id: string; to: string }, from = account!.lid;
+    const sealed = getBinaryNodeChildren(node, "enc").find(({ attrs }) => attrs.type === "skmsg")!;
+    let message: proto.IMessage | null = null;
+    for (const one of getBinaryNodeChildren(getBinaryNodeChild(node, "participants"), "to")) {
+      const person = people.get(one.attrs.jid!.replace(/:\d+@/, "@"));
+      if (person?.take) await person.take(getBinaryNodeChild(one, "enc")!, from);
+    }
+    for (const lid of groups.get(to)!.members) {
+      const person = people.get(lid);
+      if (person?.openIn && !ours(lid)) message = await person.openIn(to, from, sealed);
+    }
+    if (!message) throw new Error("Nobody in the group could read it.");
+    const had = sent.find((one) => one.id === id);
+    if (had) had.times += 1;
+    else sent.push({ id, to, message, text: message.conversation ?? message.extendedTextMessage?.text ?? "", times: 1 });
+    const answered = answers.shift();
+    if (answered === "silent") return;
+    const reply = () => send({ tag: "ack", attrs: { class: "message", id, from: to, t: String(Math.floor(Date.now() / 1000)), ...(answered ? { error: String(answered.error) } : {}) } });
+    if (holding) held.push(reply); else reply();
+  };
+
+  const groupNode = (group: FakeGroup): BinaryNode => ({
+    tag: "group",
+    attrs: { id: group.id.replace("@g.us", ""), subject: group.subject, addressing_mode: "lid", s_t: "1800000000", creation: "1800000000" },
+    content: [
+      ...[...group.members].map((jid) => ({ tag: "participant", attrs: { jid } })),
+      ...(group.announce ? [{ tag: "announcement", attrs: {} }] : []),
+      ...(group.suspended ? [{ tag: "suspended", attrs: {} }] : []),
+    ],
+  });
+  /** What the server tells of a group. Like a message, it waits for an account that is not connected. */
+  const tellGroup = (group: FakeGroup, child: BinaryNode, actor: string) => {
+    const id = `group-${++ids}`, stanza: BinaryNode = { tag: "notification", attrs: { id, from: group.id, participant: actor, type: "w:gp2", t: String(Math.floor(Date.now() / 1000)) }, content: [child] };
+    waiting.push({ id, stanza });
+    live?.send(stanza);
   };
 
   /** The phone said yes: it signs the device in, and the device has to sign back. */
@@ -216,6 +273,18 @@ export async function startFakeWhatsApp({ confirmed, refs = 3 }: { confirmed?: (
       setImmediate(() => finished?.(wrapped));
       return reply();
     }
+    if (xmlns === "w:g2") {
+      const leaves = getBinaryNodeChild(node, "leave");
+      if (leaves) {
+        const group = groups.get(getBinaryNodeChild(leaves, "group")!.attrs.id!);
+        if (!group || ![...group.members].some(ours)) return { tag: "iq", attrs: { id: id!, from: SERVER, type: "error" }, content: [{ tag: "error", attrs: { code: "404", text: "item-not-found" } }] };
+        for (const lid of group.members) if (ours(lid)) group.members.delete(lid);
+        return reply([{ tag: "leave", attrs: {} }]);
+      }
+      if (getBinaryNodeChild(node, "participating")) return reply([{ tag: "groups", attrs: {}, content: [...groups.values()].filter((group) => [...group.members].some(ours)).map(groupNode) }]);
+      const group = groups.get(node.attrs.to!);
+      return group ? reply([groupNode(group)]) : { tag: "iq", attrs: { id: id!, from: SERVER, type: "error" }, content: [{ tag: "error", attrs: { code: "404", text: "item-not-found" } }] };
+    }
     const users = getBinaryNodeChild(getBinaryNodeChild(node, "usync"), "list");
     if (xmlns === "usync" && lookup === "broken") return { tag: "iq", attrs: { id: id!, from: SERVER, type: "error" }, content: [{ tag: "error", attrs: { code: "500", text: "internal" } }] };
     if (xmlns === "w:mex") {
@@ -262,7 +331,15 @@ export async function startFakeWhatsApp({ confirmed, refs = 3 }: { confirmed?: (
         return;
       }
       if (node.tag === "iq" && node.attrs.xmlns === "usync" && lookup === "silent") return;
-      if (node.tag === "message" && people.has(node.attrs.to!)) return deliver(node, send);
+      const goes = node.tag === "iq" ? getBinaryNodeChild(node, "remove-companion-device") : undefined;
+      if (goes) {
+        if (leaving === "silent") return;
+        if (leaving === "refused") return send({ tag: "iq", attrs: { id: node.attrs.id!, from: SERVER, type: "error" }, content: [{ tag: "error", attrs: { code: "500", text: "internal" } }] });
+        left.push(goes.attrs.jid!);
+        account = null;
+        return send(leaving === "closes" ? { tag: "stream:error", attrs: { code: "401" }, content: [{ tag: "conflict", attrs: { type: "device_removed" } }] } : answer(node));
+      }
+      if (node.tag === "message" && (people.has(node.attrs.to!) || groups.has(node.attrs.to!))) return deliver(node, send);
       if (node.tag === "ack" && node.attrs.class === "receipt") asks.get(node.attrs.id!)?.();
       if (node.tag === "iq" && node.attrs.type !== "result") send(answer(node));
       else if (node.tag === "receipt" && node.attrs.type === "server-error") {
@@ -273,7 +350,10 @@ export async function startFakeWhatsApp({ confirmed, refs = 3 }: { confirmed?: (
         settle(node.attrs.id!, node.attrs.type ?? "delivered");
         send({ tag: "ack", attrs: { class: "receipt", id: node.attrs.id!, from: node.attrs.to! } });
       } else if (node.tag === "ack" && node.attrs.class === "message") settle(node.attrs.id!, node.attrs.error ? `ack ${node.attrs.error}` : "ack");
-      else if (node.tag === "ib" && getBinaryNodeChild(node, "offline_batch")) {
+      else if (node.tag === "ack" && node.attrs.class === "notification") {
+        const at = waiting.findIndex((one) => one.id === node.attrs.id);
+        if (at >= 0) waiting.splice(at, 1);
+      } else if (node.tag === "ib" && getBinaryNodeChild(node, "offline_batch")) {
         const batch = waiting.slice();
         batch.forEach(({ stanza }, at) => send({ ...stanza, attrs: { ...stanza.attrs, offline: String(at) } }));
         send({ tag: "ib", attrs: {}, content: [{ tag: "offline", attrs: { count: String(batch.length) } }] });
@@ -312,6 +392,42 @@ export async function startFakeWhatsApp({ confirmed, refs = 3 }: { confirmed?: (
   });
 
   return {
+    /** A group, made if there is none, with these hidden ids in it. */
+    group(id: string, members: string[] = [], subject = "Group"): FakeGroup {
+      let group = groups.get(id);
+      if (!group) groups.set(id, group = { id, subject, members: new Set(), announce: false, suspended: false });
+      for (const one of members) group.members.add(one);
+      return group;
+    },
+    /** Puts the account in the group, by someone else's hand, and tells it. */
+    addAccount(id: string, by: string): void {
+      const group = groups.get(id)!, lid = account!.lid.replace(/:\d+@/, "@");
+      group.members.add(lid);
+      tellGroup(group, { tag: "create", attrs: {}, content: [groupNode(group)] }, by);
+    },
+    /** Takes a member out, the account included, and tells it. */
+    removeMember(id: string, lid: string, by: string): void {
+      const group = groups.get(id)!;
+      group.members.delete(lid);
+      tellGroup(group, { tag: "remove", attrs: {}, content: [{ tag: "participant", attrs: { jid: lid } }] }, by);
+    },
+    /** Puts someone else in the group, and tells it. */
+    addMember(id: string, lid: string, by: string): void {
+      const group = groups.get(id)!;
+      group.members.add(lid);
+      tellGroup(group, { tag: "add", attrs: {}, content: [{ tag: "participant", attrs: { jid: lid } }] }, by);
+    },
+    /** Only administrators write, or everyone again. */
+    announce(id: string, on: boolean, by: string): void {
+      const group = groups.get(id)!;
+      group.announce = on;
+      tellGroup(group, { tag: on ? "announcement" : "not_announcement", attrs: {} }, by);
+    },
+    suspend(id: string, on: boolean, by: string): void {
+      const group = groups.get(id)!;
+      group.suspended = on;
+      tellGroup(group, { tag: on ? "suspended" : "unsuspended", attrs: {} }, by);
+    },
     url: `ws://127.0.0.1:${(http.address() as AddressInfo).port}/ws/chat`,
     /** What makes the library trust this server. */
     root: { publicKey: Uint8Array.from(root.public), serial: 0 },
@@ -354,6 +470,9 @@ export async function startFakeWhatsApp({ confirmed, refs = 3 }: { confirmed?: (
     /** WhatsApp tells who has the phone, or fails to. */
     tells: (phone: string, lid: string) => { hidden.set(`${phone}@${SERVER}`, `${lid}@lid`); },
     breakLookup: (how: "broken" | "silent") => { lookup = how; },
+    left,
+    /** What WhatsApp does when a device asks to go: "closes", it ends the connection in place of an answer. */
+    letGo: (how: typeof leaving) => { leaving = how; },
     refuseCodes: () => { codesRefused = true; },
     /** Every login from here on is turned away with that reason; null, none is. */
     refuseLogins: (reason: number | null) => { refusal = reason; },
@@ -382,7 +501,25 @@ export async function startFakeWhatsApp({ confirmed, refs = 3 }: { confirmed?: (
         { tag: "registration", attrs: {}, content: whole(registrationId, 4) }, { tag: "type", attrs: {}, content: Buffer.from([5]) }, { tag: "identity", attrs: {}, content: signedIdentityKey.public },
         { tag: "skey", attrs: {}, content: [{ tag: "id", attrs: {}, content: whole(signedPreKey.keyId, 3) }, { tag: "value", attrs: {}, content: signedPreKey.keyPair.public }, { tag: "signature", attrs: {}, content: signedPreKey.signature }] },
       ] };
-      for (const one of [`${lid}@lid`, `${phone}@${SERVER}`]) people.set(one, theirs);
+      /** Takes the key someone hands this device, and opens what that key seals. */
+      const take = async (enc: BinaryNode, from: string) => {
+        const { senderKeyDistributionMessage: key } = await open(enc, from);
+        if (key) await repository.processSenderKeyDistributionMessage({ authorJid: from, item: key });
+      };
+      const openIn = async (group: string, from: string, enc: BinaryNode) =>
+        proto.Message.decode(unpadRandomMax16(await repository.decryptGroupMessage({ group, authorJid: from, msg: enc.content as Uint8Array })));
+      const handed = new Set<string>();
+      for (const one of [`${lid}@lid`, `${phone}@${SERVER}`]) people.set(one, Object.assign(theirs, { take, openIn }));
+      /** A session with the account, made from what WhatsApp keeps of it. */
+      const meet = async (to: string): Promise<void> => {
+        if (met) return;
+        const { registrationId, identity, signed: key, oneTime } = bundle!, preKey = oneTime.shift();
+        await repository.injectE2ESession({ jid: to, session: {
+          registrationId, identityKey: generateSignalPubKey(identity), signedPreKey: { ...key, publicKey: generateSignalPubKey(key.publicKey) },
+          ...(preKey ? { preKey: { ...preKey, publicKey: generateSignalPubKey(preKey.publicKey) } } : {}),
+        } });
+        met = true;
+      };
       return {
         lid: `${lid}@lid`, phone: `${phone}@${SERVER}`,
         async askAgain(id, notTheirs) {
@@ -392,16 +529,27 @@ export async function startFakeWhatsApp({ confirmed, refs = 3 }: { confirmed?: (
           await done;
           return (sent.find((had) => had.id === id)?.times ?? 0) > before;
         },
+        async writeIn(group, message, id = `3EB0${String(++ids).padStart(16, "0")}`, { attrs = {} } = {}) {
+          const to = account!.lid, me = `${lid}@lid`;
+          await meet(to);
+          const { ciphertext, senderKeyDistributionMessage } = await repository.encryptGroupMessage({ group, meId: me, data: encodeWAMessage(typeof message === "string" ? { conversation: message } : message) });
+          const content: BinaryNode[] = [];
+          if (!handed.has(group)) {
+            const key = await repository.encryptMessage({ jid: to, data: encodeWAMessage({ senderKeyDistributionMessage: { groupId: group, axolotlSenderKeyDistributionMessage: senderKeyDistributionMessage } }) });
+            content.push({ tag: "enc", attrs: { v: "2", type: key.type }, content: key.ciphertext });
+            handed.add(group);
+          }
+          content.push({ tag: "enc", attrs: { v: "2", type: "skmsg" }, content: ciphertext });
+          const stanza: BinaryNode = {
+            tag: "message", attrs: Object.fromEntries(Object.entries({ id, from: group, participant: me, type: "text", t: String(Math.floor(Date.now() / 1000)), notify: name, participant_pn: `${phone}@${SERVER}`, addressing_mode: "lid", ...attrs }).filter((one): one is [string, string] => one[1] !== null)), content,
+          };
+          waiting.push({ id, stanza });
+          live?.send(stanza);
+          return id;
+        },
         async write(message, id = `3EB0${String(++ids).padStart(16, "0")}`, { attrs = {}, spoiled = false, absent } = {}) {
           const to = account!.lid;
-          if (!met) {
-            const { registrationId, identity, signed: key, oneTime } = bundle!, preKey = oneTime.shift();
-            await repository.injectE2ESession({ jid: to, session: {
-              registrationId, identityKey: generateSignalPubKey(identity), signedPreKey: { ...key, publicKey: generateSignalPubKey(key.publicKey) },
-              ...(preKey ? { preKey: { ...preKey, publicKey: generateSignalPubKey(preKey.publicKey) } } : {}),
-            } });
-            met = true;
-          }
+          await meet(to);
           const { type, ciphertext } = await repository.encryptMessage({ jid: to, data: encodeWAMessage(typeof message === "string" ? { conversation: message } : message) });
           const stanza: BinaryNode = {
             tag: "message", attrs: Object.fromEntries(Object.entries({ id, from: `${lid}@lid`, type: "text", t: String(Math.floor(Date.now() / 1000)), notify: name, sender_pn: `${phone}@${SERVER}`, addressing_mode: "lid", ...attrs }).filter((one): one is [string, string] => one[1] !== null)),

@@ -2,13 +2,14 @@
 import type { Agent } from "node:https";
 import type { MessagePort } from "node:worker_threads";
 import {
-  cleanMessage, configureSuccessfulPairing, DEFAULT_CONNECTION_CONFIG, decodeMessageNode, decryptMessageAddon, getMessageSecret, getMessageSecretKeyId, DisconnectReason, getBinaryNodeChild, getBinaryNodeChildren, isJidBroadcast, isJidGroup, isJidNewsletter, isLidUser, jidDecode, makeWASocket, normalizeMessageContent, proto, unpadRandomMax16,
+  cleanMessage, configureSuccessfulPairing, DEFAULT_CONNECTION_CONFIG, decodeMessageNode, decryptMessageAddon, getMessageSecret, getMessageSecretKeyId, DisconnectReason, getBinaryNodeChild, getBinaryNodeChildren, areJidsSameUser, isJidBroadcast, isJidGroup, isJidNewsletter, isLidUser, jidDecode, makeWASocket, normalizeMessageContent, proto, S_WHATSAPP_NET, unpadRandomMax16,
   type AuthenticationCreds, type BinaryNode, type SignalKeyStore, type SocketConfig, type WAMessageKey, type WASocket,
 } from "baileys";
 
 import type { LineAnswer, LineAsks, LineOrder, LineOver, LineSays } from "./whatsapp-qr-link.ts";
 import { createOut, type Out } from "./whatsapp-qr-out.ts";
 import { createFiles, type Files } from "./whatsapp-qr-media.ts";
+import { createRooms, type Rooms } from "./whatsapp-qr-rooms.ts";
 import { conversationOf } from "./whatsapp-qr-news.ts";
 import { createWhatsAppAgent } from "./whatsapp-qr-net.ts";
 import { createAsker, openSession, withJournal, type Described, type Opened } from "./whatsapp-qr-store.ts";
@@ -64,14 +65,18 @@ export function startLine(port: MessagePort, fake?: Pick<SocketConfig, "waWebSoc
   /** Ends the thread as it stands, with nothing more said to WhatsApp. */
   const over = (why: LineOver): void => { say({ say: "over", why }); process.exit(); };
   const { ask, answered } = createAsker((message: LineAsks) => port.postMessage(message), over, fake?.answerMs);
-  let leave = (): void => over("closed"), phone: string | null = null, restartedAt = -Infinity, out: Out | null = null, files: Files | null = null, current: WASocket;
+  let leave = (): void => over("closed"), phone: string | null = null, leaving = false, restartedAt = -Infinity, out: Out | null = null, files: Files | null = null, rooms: Rooms | null = null, current: WASocket;
   port.on("message", (message: LineAnswer | LineOrder) => {
     if (!("do" in message)) answered(message);
     else if (message.do === "code") ({ phone } = message);
+    else if (message.do === "leave") leaving = true;
     else if (message.do === "close") leave();
     else if (message.do === "fetch" || message.do === "more" || message.do === "drop" || message.do === "part") {
       if (files) files.do(message);
       else if (message.do === "fetch") say({ say: "file", file: message.file, how: "failed" });
+    } else if (message.do === "leave-group" || message.do === "groups") {
+      if (rooms) void rooms.ask(message);
+      else say({ say: "asked", ask: message.ask, value: message.do === "groups" ? null : false });
     } else if (out) void out.do(message);
     else if (message.do === "send") say({ say: "sent", id: message.id, how: "failed" });
   });
@@ -82,16 +87,25 @@ export function startLine(port: MessagePort, fake?: Pick<SocketConfig, "waWebSoc
     say({ say: "account", lid, phone: number });
   };
 
+  /** Said when WhatsApp has it no more, and not when it was only asked. */
+  const gone = (): void => { say({ say: "left" }); over("closed"); };
+
   async function run(): Promise<void> {
     const { creds, keys, save } = await openSession(ask);
+    if (leaving && !creds.me) return gone();
     /** Until then nothing is kept: a session half paired would open as one that WhatsApp ended. */
     let paired = creds.me !== undefined;
     if (paired) tellAccount(creds);
     /** The message each cipher came in: what opens it is not told. */
     const carriers = new WeakMap<Uint8Array, BinaryNode>();
+    /** The phone of who wrote in a group, kept from the library, which would write down whose each one is. */
+    const phones = new WeakMap<BinaryNode, string>();
+    const isMe = (jid: string) => [creds.me!.id, creds.me!.lid].some((own) => own && areJidsSameUser(jid, own));
     const entryOf = (key: WAMessageKey, at: unknown, name: string | null | undefined, message: proto.IMessage, phone = false): Opened[] => {
-      const conversation = conversationOf(jidDecode(creds.me!.lid)!.user, key.remoteJid, key.remoteJidAlt);
-      return conversation === null || !key.id ? [] : [{ conversation, id: key.id, at: Number(at) * 1000, value: Buffer.from(JSON.stringify({ key, at: Number(at) * 1000, name: name ?? undefined, message: plainOf(message) })), ...(phone ? { phone } : {}) }];
+      const account = jidDecode(creds.me!.lid)!.user, group = isJidGroup(key.remoteJid ?? undefined);
+      const conversation = group ? `${account}/${key.remoteJid}` : conversationOf(account, key.remoteJid, key.remoteJidAlt);
+      const called = group && Object.values(normalizeMessageContent(message) ?? {}).some((one) => (one as { contextInfo?: proto.IContextInfo } | null)?.contextInfo?.mentionedJid?.some(isMe));
+      return conversation === null || !key.id ? [] : [{ conversation, id: key.id, at: Number(at) * 1000, value: Buffer.from(JSON.stringify({ key, at: Number(at) * 1000, name: name ?? undefined, message: plainOf(message), ...(called ? { mentioned: true } : {}) })), ...(phone ? { phone } : {}) }];
     };
     const describe = async (ciphertext: Uint8Array, opened: Uint8Array, from: string, { keys: stored }: { keys: SignalKeyStore }): Promise<Described | null> => {
       const node = carriers.get(ciphertext);
@@ -110,12 +124,17 @@ export function startLine(port: MessagePort, fake?: Pick<SocketConfig, "waWebSoc
           }) };
         }
         // The library asked WhatsApp who has the phone, and opens it as from them.
-        const key = !given.fromMe && isLidUser(from) && !isLidUser(given.remoteJid ?? undefined) && !given.remoteJidAlt ? { ...given, remoteJidAlt: from } : given;
+        const wrote = phones.get(node);
+        const key = wrote ? { ...given, participantAlt: wrote }
+          : !given.fromMe && !isJidGroup(given.remoteJid ?? undefined) && isLidUser(from) && !isLidUser(given.remoteJid ?? undefined) && !given.remoteJidAlt ? { ...given, remoteJidAlt: from } : given;
         const cleaned = { key: { ...key } }, secret = getMessageSecret(message);
         cleanMessage(cleaned, me!.id, me!.lid ?? "");
-        const secretId = secret && getMessageSecretKeyId(cleaned.key, me!.id);
+        const secretId = secret && getMessageSecretKeyId(cleaned.key, me!.id), item = message.senderKeyDistributionMessage, author = node.attrs.participant;
+        // Alone, it says nothing to anybody.
+        const onlyKey = item && Object.keys(plainOf(message)).every((name) => name === "senderKeyDistributionMessage" || name === "messageContextInfo");
         return {
-          opened: entryOf(key, at, pushName, await unsealed(cleaned.key, message, { creds, keys: stored }) ?? message),
+          opened: onlyKey ? [] : entryOf(key, at, pushName, await unsealed(cleaned.key, message, { creds, keys: stored }) ?? message),
+          ...(item && author ? { senderKey: { item, authorJid: author } } : {}),
           // The library keeps it too, only later: killed in between, an edit of this message would not open.
           ...(secretId ? { parts: { "message-secret": { [secretId]: { secret: Buffer.from(secret), timestampS: Number(at) } } } } : {}),
         };
@@ -132,15 +151,24 @@ export function startLine(port: MessagePort, fake?: Pick<SocketConfig, "waWebSoc
       ...(fake?.qrMs ? { qrTimeout: fake.qrMs } : {}),
       markOnlineOnConnect: false, syncFullHistory: false, shouldSyncHistoryMessage: () => false,
       // Let go before they are opened.
-      shouldIgnoreJid: (jid) => Boolean(isJidGroup(jid) || isJidBroadcast(jid) || isJidNewsletter(jid)),
+      shouldIgnoreJid: (jid) => leaving || Boolean(isJidBroadcast(jid) || isJidNewsletter(jid)),
+      cachedGroupMetadata: (jid) => groups.roster(jid),
     });
     current = socket;
+    const groups = rooms = createRooms({ socket: () => current, say, me: () => creds.me! });
+    groups.watch();
     const held = files ??= createFiles({ socket: () => current, say, agent, waitMs: fake?.fileMs });
     const mine = out = createOut({ socket, say, ask, files: held, ackMs: fake?.ackMs });
     leave = () => { void socket.end(undefined).finally(() => over("closed")); };
     // Before the library's own listener, which starts to open the message in the same turn.
     socket.ws.prependListener("CB:message", (node: BinaryNode) => {
-      if (isJidGroup(node.attrs.from)) say({ say: "group", id: node.attrs.from! });
+      if (isJidGroup(node.attrs.from)) {
+        say({ say: "group", id: node.attrs.from! });
+        if (isLidUser(node.attrs.participant) && node.attrs.participant_pn) {
+          phones.set(node, node.attrs.participant_pn);
+          delete node.attrs.participant_pn;
+        }
+      }
       for (const { content } of getBinaryNodeChildren(node, "enc")) if (content instanceof Uint8Array) carriers.set(content, node);
     });
     socket.ev.on("messages.upsert", ({ messages }) => {
@@ -193,16 +221,26 @@ export function startLine(port: MessagePort, fake?: Pick<SocketConfig, "waWebSoc
         if (phone === null) showQr();
         else if (!asked) { asked = true; void askCode(phone); }
       }
+      if (connection === "open" && leaving) {
+        // The library's own way out does not wait to be answered.
+        void socket.query({ tag: "iq", attrs: { to: S_WHATSAPP_NET, type: "set", xmlns: "md" }, content: [{ tag: "remove-companion-device", attrs: { jid: creds.me!.id, reason: "user_initiated" } }] }).then(gone, () => {
+          // Closed meanwhile, how it closed tells whether it left.
+          if (socket.ws.isOpen) over("closed");
+        });
+        return;
+      }
       if (connection === "open") say({ say: "connection", is: "open" });
       if (connection !== "close") return;
       if (out === mine) out = null;
       const error = lastDisconnect?.error as { message?: string; output?: { statusCode?: unknown } } | undefined, status = error?.output?.statusCode;
+      if (leaving && status === DisconnectReason.loggedOut) return gone();
       if (error?.message === NO_MORE_QR) return say({ say: "connection", is: "unpaired" });
       if (status === DisconnectReason.restartRequired && Date.now() - restartedAt > RESTART_MS) {
         restartedAt = Date.now();
         void run().catch(crashed);
         return;
       }
+      if (leaving) return over("closed");
       say({ say: "connection", is: "closed", status: typeof status === "number" ? status : null });
     });
   }

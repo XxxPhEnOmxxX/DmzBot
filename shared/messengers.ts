@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import type { IdleHours } from "./idle-hours.ts";
 import type { Mandate } from "./mandate.ts";
+import type { TriggerKind, TriggerStanding } from "./messenger-triggers.ts";
 
 /** What a link between a bot and a channel may allow, in the order the screen shows. */
 export const MESSENGER_PERMISSIONS = ["reply-direct", "start-user", "write-contact", "groups", "media", "manage-group"] as const;
@@ -48,12 +49,17 @@ export type PersonalPolicy = "allow" | "forbid" | { only: string[] };
 /** "called": it reads what calls it. "follows": it reads everything, and speaks when called. "acts": it also speaks first. */
 export const GROUP_MODES = ["called", "follows", "acts"] as const;
 export type GroupMode = (typeof GROUP_MODES)[number];
-/** "pending": nobody decided on it. "refused": the bot leaves, and says nothing if it is put back. "out": it is not there. */
+/** "pending": nobody decided on it. "refused": the bot leaves, and says nothing if it is put back. "stopped": the bot reads and answers nothing, and is
+ * still there, also when it was to be taken out and the service did not let it leave. "out": it is not there. */
 export type GroupState = "pending" | "active" | "stopped" | "refused" | "out";
 /** What a connection of the bot may do in a group. "act": only act, and nothing it answers is told. "read-act": what it
  * reads may be seen by everyone there. One with no mark is not used. */
 export const GROUP_MARKS = ["act", "read-act"] as const;
 export type GroupMark = (typeof GROUP_MARKS)[number];
+
+/** A bot linked to a channel, and what keeps it out of the channel's groups: its link does not allow them, or its engine
+ * cannot be held to what a group may reach. */
+export interface GroupBot { bot: string; why?: "permission" | "engine" }
 
 /** A group as the Studio shows it, under its channel; never what was written there. */
 export interface MessengerGroupView {
@@ -102,6 +108,52 @@ export interface MessengerLinkView {
   idleHours: IdleHours | null;
   /** False once its bot may no longer serve the channel. */
   serves: boolean;
+  /** What wakes the bot there with nobody calling it. */
+  triggers: MessengerTriggerView[];
+}
+/** A trigger of a link, as whoever sees its channel reads it. */
+export interface MessengerTriggerView {
+  id: string;
+  kind: TriggerKind;
+  name: string;
+  /** How many it takes in ten minutes; null for a channel that falls. */
+  perPerson: number | null;
+  perGroup: number | null;
+  /** No name for who does not manage the channel, nor for a group whose name is not known. */
+  groups: { id: string; name: string | null }[];
+  /** Only for who manages the channel. */
+  words?: string[];
+  instructions?: string;
+  state: TriggerStanding["is"];
+  why?: string;
+  /** What who answers for it is called; null once they are gone. */
+  responsible: string | null;
+  /** How many it took in the last day, and how many came past its brake since its last work. */
+  day: number;
+  dropped: number;
+  revision: number;
+  /** `change`: also turning it on and answering for it. `stop`: turning it off and removing it. */
+  can: { change: boolean; stop: boolean };
+}
+/** What a bot started, as `GET /api/messengers/<id>/starts` answers it to who manages the channel: never whom it was to. */
+export interface MessengerStartView {
+  /** The one the audit has. */
+  id: string;
+  at: number;
+  /** Null when the reader does not see it, or nothing says any more which it was. */
+  bot: { id: string; name: string } | null;
+  way: StartRule["ways"][number];
+  /** The name of who ordered it; null by the other ways. */
+  by: string | null;
+  /** This and `state` are null once the outbox forgot it, a month after it ended. */
+  to: "user" | "contact" | null;
+  /** They had never written. */
+  fresh: boolean;
+  state: "waiting" | "sent" | "failed" | null;
+  /** While it waits: when it is tried next. */
+  until: number | null;
+  /** Why it did not leave (server/messengers/outbox.ts, `Undelivered`). */
+  why: string | null;
 }
 /** A channel as `GET /api/messengers` answers it, to one person. */
 export interface MessengerView {
@@ -123,4 +175,7 @@ export interface MessengerView {
   links: MessengerLinkView[];
   /** It has links to bots the reader does not see. */
   hidden: boolean;
+  /** Its groups, and which of its bots may go to one, for who manages it. `hidden`: one has bots the reader does not see. */
+  groups?: (MessengerGroupView & { hidden?: true })[];
+  groupBots?: GroupBot[];
 }

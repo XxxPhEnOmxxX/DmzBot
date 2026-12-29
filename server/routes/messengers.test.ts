@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { GroupBot } from "../../shared/messengers.ts";
 import { withTransaction } from "../identity/db.ts";
 import { readAudit } from "../identity/audit.ts";
 import { createMessengers, MessengerError } from "../identity/messengers.ts";
@@ -40,15 +41,16 @@ function fixture() {
   const bots: Record<string, { name: string; owner: string | null; own: boolean }> = { quotes: { name: "Quotes", owner: null, own: false }, deliveries: { name: "Deliveries", owner: null, own: false }, "of-lia": { name: "Lia's", owner: lia, own: true } };
   const messengers = createMessengers(db, org.read), hidden = new Set<string>(), linked = new Map<string, string>(), started = new Map<string, number>();
   messengers.judgeWith({ bot: (id) => bots[id] ?? null, ownBotOf: () => null, gaps: (kind) => { const driver = registry.driverOf(kind); return driver && permissionGaps(driver.can); } });
-  const connections = createSupervisor({ store, channels: messengers, driverOf: registry.driverOf, receive: async () => undefined, mayResend: () => false, out: () => undefined, over: () => undefined, accountChanged: () => undefined, bannedSessionEnded: () => undefined });
+  const connections = createSupervisor({ store, channels: messengers, driverOf: registry.driverOf, receive: async () => undefined, callAt: () => null, notDelivered: () => {}, mayResend: () => false, out: () => undefined, over: () => undefined, accountChanged: () => undefined, bannedSessionEnded: () => undefined });
   closes.push(() => connections.stop());
-  const changed = vi.fn();
+  const changed = vi.fn(), groupBots: GroupBot[] = [], asked: unknown[] = [];
   const deps: MessengerRouteDeps = {
-    messengers, connections, registry, store, changed, blocks: createBlocks(store, () => "org/one"), transaction: (work) => withTransaction(db, work),
+    groups: { botsFor: () => groupBots, listed: async () => [{ found: "f1", id: "-200", name: "Obra\nnova" }, { found: "f2", id: "-300" }], views: () => (groupBots.length ? [{ id: "g", name: "Site", state: "active", mode: "called", bots: ["quotes", "deliveries"], tools: [{ bot: "deliveries", connection: "crm", mark: "act" }], responsible: "Admin", lastAt: 1, initiativePaused: false, batch: { size: 20, minutes: 10 }, revision: 2 }] : []) },
+    triggers: (link, reader) => { asked.push([link, reader]); return []; }, messengers, connections, registry, store, changed, blocks: createBlocks(store, () => "org/one"), transaction: (work) => withTransaction(db, work),
     starting: { limits: { today: (link) => started.get(link) ?? 0, held: (link) => (started.has(link) ? "same-text" : null) }, heldAfterRestore: () => started.has("backup") },
-    people: { invite: vi.fn(async () => ({ until: 9 })), personOf: (space, ref) => linked.get(`${space}/${ref}`) ?? null },
+    people: { unlinkFrom: vi.fn((_by, _channel, person) => { if (person === "p1") throw new MessengerError("missing"); }), invite: vi.fn(async () => ({ until: 9 })), personOf: (space, ref) => linked.get(`${space}/${ref}`) ?? null },
     bindByHand: vi.fn(), block: vi.fn(), unblock: vi.fn(), forgetContact: vi.fn(),
-    names: { bot: (id) => bots[id]?.name ?? null, person: (id) => ({ [admin]: "Admin", [lia]: "Lia" })[id] ?? null }, seesBot: (_auth, id) => !hidden.has(id), language: () => undefined,
+    names: { bot: (id) => bots[id]?.name ?? null, byKey: (key) => (key === "p_lia" ? "Lia" : null), person: (id) => ({ [admin]: "Admin", [lia]: "Lia" })[id] ?? null }, seesBot: (_auth, id) => !hidden.has(id), language: () => undefined,
   };
   const route = createMessengerRoutes(deps);
   const call = (who: string | RequestAuth, method: string, path = "", body?: unknown) => callRoute(route, { method, path: `/api/messengers${path}`, body, auth: typeof who === "string" ? as(who) : who });
@@ -65,10 +67,10 @@ function fixture() {
     await vi.waitFor(() => expect(connections.stateOf(id).is).toBe("on"));
     return id;
   };
-  return { db, store, admin, gina, lia, bo, desk, simulated, messengers, connections, deps, hidden, started, linked, changed, call, shared, personal, wrote, on };
+  return { db, store, admin, gina, lia, bo, desk, simulated, messengers, connections, deps, hidden, started, linked, changed, groupBots, asked, call, shared, personal, wrote, on };
 }
-const ROUTES = [["GET", ""], ["GET", "/kinds"], ["GET", "/c1"], ["POST", "/c1/connect"], ["POST", "/c1/disconnect"], ["GET", "/c1/pairing"], ["GET", "/c1/contacts"], ["POST", "/c1/contacts/k1/block"], ["POST", "/c1/contacts/k1/unblock"],
-  ["POST", "/c1/contacts/k1/bind"], ["DELETE", "/c1/contacts/k1"], ["POST", "/c1/invites"], ["POST", "/c1/simulate"]] as const;
+const ROUTES = [["GET", ""], ["GET", "/kinds"], ["GET", "/c1"], ["POST", "/c1/connect"], ["POST", "/c1/disconnect"], ["GET", "/c1/pairing"], ["GET", "/c1/contacts"], ["GET", "/c1/starts"], ["GET", "/c1/groups"], ["POST", "/c1/contacts/k1/block"], ["POST", "/c1/contacts/k1/unblock"],
+  ["POST", "/c1/contacts/k1/bind"], ["DELETE", "/c1/contacts/k1"], ["DELETE", "/c1/people/p1"], ["POST", "/c1/invites"], ["POST", "/c1/simulate"]] as const;
 
 describe("/api/messengers", () => {
   it("is for a person's own session: a script token and a bot's turn are refused, and the table has every route", async () => {
@@ -111,6 +113,25 @@ describe("/api/messengers", () => {
     }
   });
 
+  it("shows its groups, and which bots may go to one, only to who manages it, and no bot out of sight", async () => {
+    const { call, admin, gina, shared, hidden, desk, groupBots } = fixture(), { id } = shared("simulated", { at: "unit", id: desk });
+    groupBots.push({ bot: "quotes" }, { bot: "deliveries", why: "engine" });
+    const { body } = await call(admin, "GET", `/${id}`);
+    expect([body.groupBots, body.groups]).toEqual([groupBots, [expect.objectContaining({ id: "g", bots: ["quotes", "deliveries"] })]]);
+    const seen = (await call(gina, "GET", `/${id}`)).body;
+    expect(seen).toMatchObject({ id, manages: false });
+    expect(seen).not.toHaveProperty("groups"); expect(seen).not.toHaveProperty("groupBots");
+    hidden.add("deliveries");
+    const less = (await call(admin, "GET", `/${id}`)).body;
+    expect([less.groupBots, less.groups]).toEqual([[{ bot: "quotes" }], [expect.objectContaining({ bots: ["quotes"], tools: [], hidden: true })]]);
+  });
+
+  it("lists the groups the service has to who manages it alone, by name and with no id of the service", async () => {
+    const { call, admin, gina, shared, desk } = fixture(), { id } = shared("simulated", { at: "unit", id: desk });
+    expect((await call(admin, "GET", `/${id}/groups`)).body).toEqual({ groups: [{ found: "f1", name: "Obra nova" }, { found: "f2", name: null }] });
+    expect((await call(gina, "GET", `/${id}/groups`)).status).toBe(403);
+  });
+
   it("says of each link what it may do, and hides a bot out of sight", async () => {
     const { call, admin, messengers, shared, hidden, started } = fixture(), { id } = shared("wired");
     messengers.link(admin, id, 1, { bot: "deliveries" });
@@ -127,6 +148,33 @@ describe("/api/messengers", () => {
     expect(less).toMatchObject({ hidden: true });
     expect(less.links).toHaveLength(1);
     expect(JSON.stringify(less)).not.toContain("eliveries");
+  });
+
+  it("reads what wakes each bot as who asks may, of the links they see alone", async () => {
+    const { call, admin, gina, desk, messengers, shared, hidden, asked } = fixture(), { id } = shared("simulated", { at: "unit", id: desk });
+    messengers.link(admin, id, 1, { bot: "deliveries" });
+    hidden.add("deliveries");
+    const link = messengers.linksOf(id)[0]!.id;
+    for (const who of [admin, gina]) expect((await call(who, "GET", `/${id}`)).body.links).toEqual([expect.objectContaining({ id: link, triggers: [] })]);
+    expect(asked).toEqual([[link, { id: admin, manages: true }], [link, { id: gina, manages: false }]]);
+  });
+
+  it("lists what bots started to who manages the channel alone, with nothing of whom it was to or what it said", async () => {
+    const { call, admin, gina, desk, shared, wrote, store, hidden } = fixture(), { id } = shared("simulated", { at: "unit", id: desk });
+    wrote(id, { id: "ana", name: "Ana Prado", phone: PHONE });
+    store.db.prepare("INSERT INTO conversations (id, channel, ref, kind, contact, sealed, owner, last_at) VALUES ('talk-1', ?, ?, 'direct', 'k-ana', x'00', 'quotes', 1)").run(id, "r".repeat(43));
+    store.db.prepare("INSERT INTO outbox (id, conversation, purpose, bot, state, created_at, due_at, sealed) VALUES ('out-1', 'talk-1', 'to-contact', 'quotes', 'sent', 1, 1, ?)").run(store.seal("outgoing", "out-1", "very-secret words"));
+    for (const [start, way, by] of [["s1", "order", "p_lia"], ["s2", "automation", "routine-1"]]) store.db.prepare("INSERT INTO starts (id, channel, link, contact, way, by, out, fresh, at) VALUES (?, ?, 'l', 'k-ana', ?, ?, 'out-1', 0, 1)").run(start!, id, way!, by!);
+    const { status, body } = await call(admin, "GET", `/${id}/starts`);
+    expect([status, body.next]).toEqual([200, null]);
+    expect(body.starts).toMatchObject([{ id: "s2", way: "automation", by: null }, { id: "s1", way: "order", by: "Lia", bot: { id: "quotes", name: "Quotes" }, to: "contact", state: "sent" }]);
+    expect(JSON.stringify(body)).not.toMatch(/Ana|4321|very-secret|talk-1|k-ana|out-1|routine-1/);
+    expect((await call(gina, "GET", `/${id}/starts`)).status, "who only sees the channel").toBe(403);
+    expect((await call(admin, "GET", `/${id}/starts?after=nothing`)).status).toBe(400);
+    hidden.add("quotes");
+    const less = JSON.stringify((await call(admin, "GET", `/${id}/starts`)).body);
+    expect(less).toContain('"bot":null');
+    expect(less).not.toMatch(/quotes/i);
   });
 
   it("tells the kinds with what each can do, what it cannot and the fields it asks for", async () => {
@@ -261,6 +309,25 @@ describe("the contacts of a channel", () => {
     for (const [method, end, done] of [["POST", "/block", deps.block], ["POST", "/unblock", deps.unblock], ["DELETE", "", deps.forgetContact]] as const) {
       vi.mocked(done as () => Promise<void>).mockRejectedValueOnce(new Error("still working"));
       await expect(call(admin, method, `/${id}/contacts/k-ana${end}`), method + end).rejects.toThrow("still working");
+    }
+  });
+});
+
+describe("a person's link", () => {
+  it("is undone in the name of who asks, and every refusal is the answer of a channel that is not there", async () => {
+    const { call, admin, gina, lia, bo, desk, deps, shared, personal } = fixture(), unlink = vi.mocked(deps.people.unlinkFrom);
+    const { id } = shared("simulated", { at: "unit", id: desk }), own = personal();
+    expect(await call(admin, "DELETE", `/${id}/people/${lia}`)).toMatchObject({ status: 200, body: { ok: true } });
+    expect(unlink.mock.calls).toEqual([[admin, id, lia]]);
+    unlink.mockClear();
+    // Who may is for messenger-people.ts to say; here, that nothing answers before it.
+    unlink.mockImplementation(() => { throw new MessengerError("missing"); });
+    const missing = await call(admin, "GET", "/none");
+    expect(missing.status).toBe(404);
+    for (const [who, channel, person] of [[gina, id, lia], [bo, id, lia], [admin, own.id, lia], [admin, id, "p1"], [admin, "none", lia]] as const) {
+      const got = await call(who, "DELETE", `/${channel}/people/${person}`);
+      expect([got.status, JSON.stringify(got.body)], `${channel} ${person}`).toEqual([404, JSON.stringify(missing.body)]);
+      expect(unlink).toHaveBeenLastCalledWith(who, channel, person);
     }
   });
 });

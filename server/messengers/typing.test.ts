@@ -1,7 +1,12 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { openMessengers } from "./db.ts";
 import type { Leave } from "./gate.ts";
-import { createTyping, type TypingDeps } from "./typing.ts";
+import { createGroupCallers } from "./group-callers.ts";
+import { createTyping, placesOf, type TypingDeps } from "./typing.ts";
 
 const TURN = { botId: "bot", threadId: "line", turnId: "t1" }, YES: Leave = { ok: true, channel: "ch", link: null, media: false };
 let running: string | undefined, leave: Leave, show: ReturnType<typeof vi.fn<(conversation: string, what: "read" | "typing") => Promise<void>>>, log: ReturnType<typeof vi.spyOn>;
@@ -107,4 +112,28 @@ it("shows nothing of a turn that begins once the messengers are closed", async (
   typing.began(TURN);
   await vi.advanceTimersByTimeAsync(8000);
   expect([show.mock.calls.length, vi.getTimerCount()]).toEqual([0, 0]);
+});
+
+it("is shown in a group only for a turn that someone there called for, by the name the group has now", () => {
+  const dir = mkdtempSync(join(tmpdir(), "dmz-typing-")), store = openMessengers(dir);
+  try {
+    const callers = createGroupCallers(store), place = placesOf(store, callers), key = (name: string) => name.padEnd(43, "x");
+    const has = (id: string, kind: string, name: string) => { store.db.prepare("INSERT INTO conversations (id, channel, ref, kind, sealed, last_at) VALUES (?, 'ch', ?, ?, ?, 1)").run(id, store.refOf("conversation/ch", name), kind, store.seal("conversation", id, JSON.stringify({ id: name }))); };
+    has("talk", "direct", "9/7"); has("crew", "group", "9/-5"); has("other", "group", "9/-6");
+    callers.keep(key("by-ana"), { conversation: "crew", reach: { person: "ana" } });
+    callers.keep(key("by-eve"), { conversation: "crew", reach: { outsider: true } });
+    callers.keep(key("by-server"), { conversation: "crew", reach: { nobody: true } });
+    expect(place("talk", "any")).toEqual({ channel: "ch", ref: "9/7" });
+    expect([place("crew", key("by-ana")), place("crew", key("by-eve"))]).toEqual([{ channel: "ch", ref: "9/-5" }, { channel: "ch", ref: "9/-5" }]);
+    expect([place("crew", key("by-server")), place("crew", "unknown"), place("other", key("by-ana")), place("gone", key("by-ana"))]).toEqual([null, null, null, null]);
+    store.db.prepare("UPDATE conversations SET sealed = ? WHERE id = 'crew'").run(store.seal("conversation", "crew", JSON.stringify({ id: "9/-77" })));
+    expect(place("crew", key("by-ana"))).toEqual({ channel: "ch", ref: "9/-77" });
+  } finally { store.close(); rmSync(dir, { recursive: true, force: true }); }
+});
+
+it("asks for the place by the message that is answered", async () => {
+  const place = vi.fn(() => null);
+  make({ place }).began(TURN);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(place).toHaveBeenCalledWith("talk", "key");
 });

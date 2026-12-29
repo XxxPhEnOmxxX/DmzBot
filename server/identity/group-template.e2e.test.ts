@@ -90,7 +90,7 @@ describe("a team template imported", () => {
     const added = await importing(owner, folder);
     expect((await names()).length).toBe(before.length + 1);
     const made = (await org()).units.find((unit) => unit.name === "Sul 2")!;
-    expect(made).toMatchObject({ parentId: null, defaultLevel: "chat", label: "" });
+    expect(made).toMatchObject({ parentId: null, defaultLevel: "chat", label: "", assembling: true });
     const me = (await ok(owner, "GET", "/api/identity/me")).person as { id: string };
     expect((made.people as Json[]).map((one) => [one.id ?? one.personId, one.role])).toEqual([[me.id, "responsible"]]);
     expect((added.bots as Json[]).map((bot) => bot.section ?? "")).toEqual(["", ""]);

@@ -224,11 +224,11 @@ export function createTurnActors(records: TurnRecords) {
       return actorNow(latest.get(threadId) ?? personOrigin([records.lines(threadId).findLast((line) => line.role === "user")]));
     },
     /** This conversation's latest turn, for the activity log: who or which automation it acts for (host/bot-authored.ts). */
-    latestTurn(threadId: string): { key: string; person: string | null; automation?: string } | null {
+    latestTurn(threadId: string): { key: string; person: string | null; automation?: string; woken?: true } | null {
       const origin = latest.get(threadId), key = latestKeys.get(threadId);
       if (!origin || key === undefined) return null;
       const automation = itemOf(origin);
-      return { key, person: actorNow(origin), ...(automation === undefined ? {} : { automation }) };
+      return { key, person: actorNow(origin), ...(automation === undefined ? {} : { automation }), ...(wokenIn(origin) ? { woken: true as const } : {}) };
     },
     /** Whom the chain of this handed-on work began with: who may stop it, and nothing else. */
     workActorOf: (workId: string): string | null => actorOf(chainOrigin(workId)),
@@ -250,6 +250,13 @@ export function createTurnActors(records: TurnRecords) {
     woken(threadId: string, generation: string): boolean {
       const origin = turns.get(keyOf(threadId, generation));
       return origin !== undefined && wokenIn(origin);
+    },
+    /** What this turn is to a person: `own`, their message began it; `passed`, a bot passed on what they asked for; `nobody`,
+     * an automation, a demand, somebody from outside, two people's lines at once or what is not known. */
+    beganBy(threadId: string, generation: string): "own" | "passed" | "nobody" {
+      const origin = turns.get(keyOf(threadId, generation));
+      if (!origin || wokenIn(origin) || firstOf(origin).kind !== "person" || !actorNow(origin)) return "nobody";
+      return origin.kind === "person" ? "own" : "passed";
     },
     /** Whether a person's words that came through a messenger are in this turn or in what it works for (spec 2026-12-27-84, D4). */
     throughMessenger(threadId: string, generation: string): boolean {

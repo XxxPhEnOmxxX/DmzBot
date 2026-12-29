@@ -79,6 +79,15 @@ A marca antiga no `SKILL.md` (`source: person-rule`) continua como está, porque
 
 **Limite conhecido.** A distinção depende de o bot declarar `person_rules` ao gravar o que a pessoa disse. Uma correção da pessoa gravada sem isso fica sob o curador, como o usuário decidiu na P8. O dano é limitado: arquivar não apaga, e o bot a encontra na lista.
 
+### 4b. A chave da passada (emenda do Chefe, 2026-12-29, revisável)
+
+A passada diária só roda com `features.skillCurator` ligada, e a chave **nasce desligada**. Motivo: o servidor não arquiva sozinho enquanto a pessoa não tem na tela como ver e restaurar.
+
+- **Desligada:** nada fica parado nem é arquivado, nenhum estado muda pela passada e nenhuma linha do curador entra na Atividade. O uso das skills segue contado, porque é a base do prazo.
+- **Ao ligar:** vale na próxima hora, sem reiniciar, e a contagem já feita pesa. Skill com 30 dias de trabalho sem uso é arquivada na primeira passada.
+- **Ao desligar de novo:** o que já está arquivado continua arquivado, e o bot segue podendo trazê-lo de volta, com a linha na Atividade.
+- **Ligada por padrão:** é o último ato do P7, e pede antes a prévia sem efeito levada ao usuário e o sim do Chefe.
+
 ### 5. Arquivar e restaurar (P4, P11, P12, P14)
 
 Arquivada é um estado próprio, que nunca toca em `enabled`. Uma skill arquivada:
@@ -154,6 +163,7 @@ Arquivo novo `<dados>/skill-state/<bot>/skill-curator.json` (0600), fora da past
 | R12 | Prompt | A12 | Sem arquivada, prompt e catálogo idênticos byte a byte; com arquivadas, uma linha só, também sem nenhuma outra skill |
 | R13 | Aparência | A13 | Data e motivo na lista; na Atividade, o bot como autor; bot pessoal em nenhuma Atividade |
 | R14 | Falhas seguras | A14 | Livro ilegível: nada muda. Arquivo do curador ilegível: tudo volta ao índice |
+| R15 | A chave | A15 | Desligada, 14 dias de trabalho sem uso não gravam nada; ligada, a mesma skill é arquivada nos 30. Sem a conferência, o teste cai |
 
 ## Decisões do Chefe
 

@@ -64,8 +64,8 @@ const tree = () => {
 };
 function make(more: OperationFamily[] = []) {
   const impact = createImpact({
-    units: () => structure.read().units, bots: now, coordinatorOf: (unit) => structure.read().coordinators.get(unit), grants,
-    skills: () => [], computer: () => undefined, hasContext: () => false, pausedByName: () => false, manages: () => true, activeLinks: () => [], seenLink: () => null,
+    units: () => structure.read().units, bots: now, coordinatorOf: (unit) => structure.read().coordinators.get(unit), peopleOf: () => structure.read().people, grants,
+    skills: () => [], computer: () => undefined, hasContext: () => false, pausedByName: () => false, pausedItself: () => false, manages: () => true, activeLinks: () => [], seenLink: () => null,
   });
   const operations = createOperations({ org, bots: {
     all: () => bots, may: (person) => movers.has(person),
@@ -73,7 +73,7 @@ function make(more: OperationFamily[] = []) {
     place: (_person, botId, at) => { saving(botId); Object.assign(bots.find((one) => one.id === botId)!, { unitId: at.unitId ?? undefined, unitSubgroups: at.subgroups || undefined }); },
   } });
   return createStudioOperations({
-    families: [groupFamily({ operations, impact, changed: () => { told += 1; } }), arrangeFamily({ layout, tree, transaction: org.transaction }), ...more].map(interrupted),
+    families: [groupFamily({ operations, impact, changed: () => { told += 1; }, heldBots: () => bots.filter((bot) => structure.read().units.get(bot.unitId ?? "")?.assembling).map((bot) => bot.id), stop: async (ids) => void stopped.push(...ids) }), arrangeFamily({ layout, tree, transaction: org.transaction }), ...more].map(interrupted),
     asNow: (viewer) => asNow(viewer), changes, version: org.version, personId: (key) => ({ [boss.person]: bossId, [gina.person]: ginaId })[key]!, now: () => Date.now() + later,
     nodeName: (viewer, node) => (node.startsWith("unit:") ? org.units().find((unit) => `unit:${unit.id}` === node)?.name : bots.find((bot) => `bot:${bot.id}` === node && viewer.visible.bot(bot.id))?.name) ?? null,
   });
@@ -92,7 +92,9 @@ const group = (name: string, parentId?: string) => {
 const yes = async (service: ReturnType<typeof make>, who: StudioViewer, operations: object[]) =>
   service.apply(who, operations, (await service.preview(who, operations)).mark);
 
+let stopped: string[] = [];
 beforeEach(() => {
+  stopped = [];
   identity = temporaryIdentity();
   dir = mkdtempSync(join(tmpdir(), "dmz-studio-changes-"));
   staged.clear();
@@ -130,6 +132,21 @@ describe("a preview", () => {
     expect(told).toBe(0);
   });
 
+  it("says what a coordinator and a person of the group gain and lose, each step on what the one before left", async () => {
+    const pay = group("Contas");
+    bots[0]!.unitId = pay; bots[1]!.unitId = pay;
+    const service = make();
+    await yes(service, boss, [{ op: "set_coordinator", group: pay, bot: "till" }]);
+    const other = await service.preview(boss, [{ op: "set_coordinator", group: pay, bot: "desk" }]);
+    expect([other.gains, other.losses].map((side) => side.map((line) => `${line.meaning}: ${line.text}`))).toEqual([["assigned: Mesa starts to coordinate \"Contas\"."], ["assigned: Caixa stops coordinating \"Contas\"."]]);
+    org.setPerson(boss.person, pay, bossId, "responsible");
+    const out = await service.preview(boss, [{ op: "remove_person", group: pay, person: ginaId }]);
+    expect(out.losses.map((line) => line.meaning)).toEqual(["granted", "granted"]);
+    expect(out.confirm).toBe(true);
+    const twice = await service.preview(boss, [{ op: "set_coordinator", group: pay, bot: "none" }, { op: "set_coordinator", group: pay, bot: "desk" }]);
+    expect(twice.gains.map((line) => line.text)).toEqual(["Mesa starts to coordinate \"Contas\"."]);
+  });
+
   it("names a coordinator without touching the rooms they would lead", async () => {
     const pay = group("Contas");
     bots[0]!.unitId = pay;
@@ -164,6 +181,25 @@ describe("a preview", () => {
   it("counts a bot into a group made in the same call", async () => {
     const seen = await make().preview(boss, [{ op: "create_group", name: "Sul" }, { op: "add_person", group: "Sul", person: ginaId, role: "responsible" }, { op: "move_bot", bot: "till", group: "Sul" }]);
     expect(seen.gains.map((line) => line.text).join()).toContain("Sul");
+  });
+});
+
+describe("activating a group", () => {
+  it("waits for the yes to who starts to work; undoing it puts the mark back and stops what they were doing", async () => {
+    const pay = group("Contas"), service = make(), asked = [{ op: "activate_unit", group: pay }];
+    bots[0]!.unitId = pay;
+    const seen = await service.preview(boss, asked);
+    expect(seen).toMatchObject({ confirm: true, undoable: true, gains: [{ family: "assembling", text: "Starts to take work: Caixa." }] });
+    await expect(service.apply(boss, asked)).rejects.toMatchObject({ code: "confirm" });
+    const { change } = await service.apply(boss, asked, seen.mark);
+    expect([structure.read().units.get(pay)!.assembling, stopped]).toEqual([false, []]);
+    await service.undo(boss, change!);
+    expect([structure.read().units.get(pay)!.assembling, stopped]).toEqual([true, ["till"]]);
+  });
+
+  it("takes the mark back from nobody's call: only an undo carries it", async () => {
+    const pay = group("Contas");
+    await expect(make().preview(boss, [{ op: "activate_unit", group: pay, back: true }])).rejects.toMatchObject({ code: "invalid" });
   });
 });
 
@@ -220,7 +256,7 @@ describe("what a call may carry", () => {
     const ran: string[] = [];
     const outcome = { lines: ["connected"], shown: [], undo: [], confirm: false, undoable: false, kept: [{ op: "add_channel" }], gains: [], losses: [], hidden: false };
     const input = { safeParse: (value: unknown) => ({ success: true as const, data: value as { op: string } }) };
-    const channels = (paths: readonly ("screen" | "bot")[]): OperationFamily => ({ operations: { add_channel: { paths, input, alone: true, touches: () => [] } }, valueOf: () => null, rehearse: () => outcome, run: async (_who, _operations, { expect: check, record }) => { check(outcome); record(outcome); ran.push("ran"); } });
+    const channels = (paths: readonly ("screen" | "bot")[]): OperationFamily => ({ name: "channels", operations: { add_channel: { paths, input, alone: true, touches: () => [] } }, valueOf: () => null, rehearse: () => outcome, run: async (_who, _operations, { expect: check, record }) => { check(outcome); record(outcome); ran.push("ran"); } });
     expect(await make([channels(["screen"])]).apply(boss, [{ op: "add_channel" }])).toMatchObject({ change: expect.any(String), undoable: false });
     expect(await refused(make([channels(["bot"])]).apply(boss, [{ op: "add_channel" }]))).toMatchObject({ status: 403, code: "wrong-path" });
     expect(ran).toEqual(["ran"]);
@@ -602,12 +638,12 @@ describe("what changes between looking and writing", () => {
 it("a yes holds for a group made in the call, whose id is another each time it is looked at", async () => {
   let made = 0;
   const outcome = () => ({ lines: ["made Sul"], shown: [], undo: [], confirm: true, undoable: false, kept: [{ op: "make" }], gains: [], losses: [], hidden: false, warnings: [{ code: "no-resource" as const, group: `new-${made += 1}` }] });
-  const family: OperationFamily = { operations: { make: { paths: ["screen"], input: { safeParse: (value) => ({ success: true, data: value as { op: string } }) }, touches: () => [] } }, valueOf: () => null, rehearse: outcome, run: (_who, _operations, hooks) => { const done = outcome(); hooks.expect(done); hooks.record(done); } };
+  const family: OperationFamily = { name: "arrange", operations: { make: { paths: ["screen"], input: { safeParse: (value) => ({ success: true, data: value as { op: string } }) }, touches: () => [] } }, valueOf: () => null, rehearse: outcome, run: (_who, _operations, hooks) => { const done = outcome(); hooks.expect(done); hooks.record(done); } };
   expect(await yes(make([family]), boss, [{ op: "make" }])).toMatchObject({ change: expect.any(String) });
 });
 
 it("two families may not answer for the same operation", () => {
-  const twice: OperationFamily = { operations: { change_group: { paths: ["screen"], input: { safeParse: () => ({ success: false }) }, touches: () => [] } }, valueOf: () => null, rehearse: () => { throw new Error("not reached"); }, run: () => { throw new Error("not reached"); } };
+  const twice: OperationFamily = { name: "messenger-groups", operations: { change_group: { paths: ["screen"], input: { safeParse: () => ({ success: false }) }, touches: () => [] } }, valueOf: () => null, rehearse: () => { throw new Error("not reached"); }, run: () => { throw new Error("not reached"); } };
   expect(() => make([twice])).toThrow(/change_group/);
 });
 

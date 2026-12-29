@@ -1,5 +1,5 @@
 // The client of the Studio's operations (2026-12-27-86): asked for a preview, applied with its mark, and undone.
-import { parseNodeId, type StudioApplied, type StudioItem, type StudioPreview } from "../../../shared/studio";
+import { parseNodeId, STUDIO_ROOT, type StudioApplied, type StudioItem, type StudioPreview } from "../../../shared/studio";
 import { t } from "@/lib/i18n";
 import { api, ApiError } from "@/state/api";
 import type { Drop } from "./drag";
@@ -9,7 +9,13 @@ const GIVE_UP_MS = 30_000;
 export type StudioOperation =
   | { op: "arrange"; node: string; parent: string; after: string | null; side?: "left" | "right" }
   | { op: "move_bot"; bot: string; group: string; /** Opens it to the groups under that one too. */ subgroups?: boolean }
+  | { op: "change_group"; group: string; parent: string }
+  | { op: "release_resource"; family: "mcp" | "app"; name: string; node: string }
+  | { op: "activate_unit"; group: string }
+  | TriggerOperation
   | ItemOperation;
+/** What Automations does to a trigger of a channel; `revision`: the one the person saw. */
+export type TriggerOperation = { trigger: string; revision: number } & ({ op: "turn_trigger"; on: boolean } | { op: "take_trigger" } | { op: "remove_trigger" });
 /** What the switch of an item does: on a bot it leaves the item out or takes it back; on a unit or the company it takes away what was released. */
 export type ItemOperation =
   | { op: "set_bot_servers"; bot: string; server: string; blocked: boolean }
@@ -22,10 +28,15 @@ export type ChangeAnswer<T> = { ok: true; data: T } | { ok: false; message: stri
 
 /** What moves a bot out of every group. */
 export const NONE = "none";
+/** What moves a unit out of every other. */
+const TOP = "top";
 
 export function operationOf(node: string, drop: Drop): StudioOperation {
   if (drop.kind === "arrange") return { op: "arrange", node, parent: drop.parent, after: drop.after, ...(drop.side && { side: drop.side }) };
-  return { op: "move_bot", bot: parseNodeId(node)!.id, group: drop.unit === null ? NONE : parseNodeId(drop.unit)!.id };
+  if (drop.release) return { op: "release_resource", ...drop.release, node: drop.unit ?? STUDIO_ROOT };
+  const { kind, id } = parseNodeId(node)!;
+  if (kind === "unit") return { op: "change_group", group: id, parent: drop.unit === null ? TOP : parseNodeId(drop.unit)!.id };
+  return { op: "move_bot", bot: id, group: drop.unit === null ? NONE : parseNodeId(drop.unit)!.id };
 }
 
 const SWITCHES = ["set_bot_servers", "set_bot_app", "set_bot_skill", "withdraw_resource"] as const;

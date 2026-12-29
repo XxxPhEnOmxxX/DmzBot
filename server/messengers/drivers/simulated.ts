@@ -8,7 +8,7 @@ import type { CallRequest, ConnectionState, DriverContext, Incoming, MessageTemp
 const MB = 1024 * 1024;
 const SIZES = { image: 20 * MB, document: 100 * MB, audio: 20 * MB, voice: 20 * MB };
 const EVERYTHING: MessengerAbilities = {
-  starts: "free", replyWindowMs: null, groups: "existing", groupReads: "all", choices: 10, text: { max: 4_096, style: "markdown" },
+  starts: "free", replyWindowMs: null, groups: "existing", groupReads: "all", tellsNewcomers: true, choices: 10, text: { max: 4_096, style: "markdown" },
   media: { in: SIZES, out: SIZES }, signals: { read: true, typing: true }, extras: ["reactions", "polls", "contacts", "edits"],
   needsPublicAddress: false, sameIdOnRetry: true, opensBy: "start-link",
 };
@@ -98,6 +98,8 @@ function createService(can: MessengerAbilities, lists: boolean) {
   return {
     /** For whoever plays the people and the service. */
     outside: {
+      /** The account was in this group before anything was told of it: it is listed, and no news of it comes. */
+      member(id: string, name?: string): void { groups.set(id, { id, ...(name === undefined ? {} : { name }) }); },
       /** Says the id of the news. */
       write,
       /** The same, for `signedCall` to bring in place of the connection asking for it. */
@@ -238,7 +240,7 @@ async function connect(service: Service, context: DriverContext, can: MessengerA
   };
 
   const sending = new Set<Promise<Sent>>(), storing = new Set<Promise<void>>();
-  const lost = (id: string, why: RefusedSend) => context.notDelivered?.(id, why);
+  const lost = (id: string, why: RefusedSend) => context.notDelivered(id, why);
   const told = (state: ConnectionState) => { if (state.is !== "on") finish(); context.state(state); };
   const resends = (id: string) => context.mayResend(id);
   const finish = () => { service.connections.delete(told); service.copies.delete(resends); service.losses.delete(lost); signal.removeEventListener("abort", finish); stop.abort(); };

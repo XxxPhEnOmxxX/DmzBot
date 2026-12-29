@@ -7,9 +7,12 @@ import type { Attend } from "./attend.ts";
 import { type Blocks, wishOf } from "./blocks.ts";
 import type { MessengerDb } from "./db.ts";
 import type { Incoming, IncomingMedia, Sender } from "./driver.ts";
-import { isWritten, keepsOf, keptOf, type Standing, type Written } from "./group-intake.ts";
+import { isWritten, keepsOf, keptOf, type Keep, type Standing, type Written } from "./group-intake.ts";
+import { createGroupMoves, groupBy, numberingOf } from "./group-moves.ts";
+import { createGroupRounds, type GroupHooks } from "./group-rounds.ts";
 import type { Brought } from "./invites.ts";
 import { shownName } from "./sender.ts";
+import type { TriggerHeard } from "./trigger-heard.ts";
 import { createWho, type Who } from "./who.ts";
 
 /** What another bot had, in a conversation it passed on. "message": what they wrote and it left for the other to answer, with
@@ -75,8 +78,11 @@ export interface IntakeDeps {
   ended(channel: string, contact: string): Promise<void>;
   /** What "stop" says there before that, to someone linked: it is an answer the open question has, or work of `owner` runs. */
   meant?(conversation: string, owner: string | null, person: string, text: string): "answer" | "work" | null;
-  /** Whether a bot was let into a group, and what it reads there. Without it none was. */
-  groups?: { standing(conversation: string): Standing | null };
+  /** Whether a bot was let into a group, and what it reads there; without it none was. The rest is what becomes of what is
+   * kept of it, which waits while nobody takes it. */
+  groups?: GroupHooks | Pick<GroupHooks, "standing">;
+  /** What is kept of a group may wake a bot with nobody calling it. It never throws. */
+  triggers?: TriggerHeard;
   /** What this bot finished was told to nobody, since they asked for no more or an admin blocked them. */
   untold?(bot: string, channel: string): void;
   /** These messages will not be delivered: what was fetched for them can go. Said before they are forgotten. */
@@ -91,8 +97,8 @@ const PER_MINUTE = 20;
 const SETTLE_MS = 1_500, SETTLE_MAX_MS = 30_000;
 const RETRY_MS = 1_000, RETRY_MAX_MS = 5 * MINUTE;
 
-interface Row { number: number; ref: string; batch: number | null; receivedAt: number; news: Written; missed: boolean; passed?: PassedOn }
-interface Entry { rows: Row[]; first: Row; text?: string; gone: boolean }
+export interface Row { number: number; ref: string; batch: number | null; receivedAt: number; news: Written; missed: boolean; passed?: PassedOn; /** In a group: it calls nobody, and is to be read with the rest. */ later?: true }
+export interface Entry { rows: Row[]; first: Row; text?: string; gone: boolean }
 type Next = { is: "none" } | { is: "wait"; ms: number } | { is: "ready"; entries: Entry[] };
 
 export function createIntake(deps: IntakeDeps) {
@@ -103,7 +109,11 @@ export function createIntake(deps: IntakeDeps) {
   const stop = new AbortController();
   let cleaned = 0, untold = false;
 
-  const keyOf = (conversation: string, id: string) => refOf(`message/${conversation}`, id);
+  /** `by`: the service's id of the conversation it came by. */
+  const keyOf = (conversation: string, id: string, by?: string): string => {
+    const channel = by === undefined ? undefined : db.prepare("SELECT channel FROM conversations WHERE id = ?").get(conversation)?.channel;
+    return refOf(numberingOf(store, conversation, channel === undefined ? undefined : refOf(`conversation/${String(channel)}`, by!)), id);
+  };
   const row = (number: number) => `inbox/${number}`;
 
   const sleep = (ms: number) => new Promise<void>((resolve) => {
@@ -122,8 +132,8 @@ export function createIntake(deps: IntakeDeps) {
   }
 
   /** False when it is there already. */
-  function add(conversation: string, { id, at }: Incoming, kept: object): boolean {
-    const made = db.prepare("INSERT INTO inbox (conversation, ref, at, received_at) VALUES (?, ?, ?, ?) ON CONFLICT (conversation, ref) DO NOTHING").run(conversation, keyOf(conversation, id), at, Date.now());
+  function add(conversation: string, { id, at, conversation: { id: by } }: Incoming, kept: object): boolean {
+    const made = db.prepare("INSERT INTO inbox (conversation, ref, at, received_at) VALUES (?, ?, ?, ?) ON CONFLICT (conversation, ref) DO NOTHING").run(conversation, keyOf(conversation, id, by), at, Date.now());
     if (made.changes === 0) return false;
     const number = Number(made.lastInsertRowid);
     db.prepare("UPDATE inbox SET sealed = ? WHERE number = ?").run(store.seal("incoming", row(number), JSON.stringify(kept)), number);
@@ -136,8 +146,8 @@ export function createIntake(deps: IntakeDeps) {
     return db.prepare("SELECT number, ref, batch, received_at, sealed FROM inbox WHERE conversation = ? AND sealed IS NOT NULL ORDER BY number").all(conversation).flatMap((one) => {
       const number = Number(one.number), opened = store.open("incoming", row(number), one.sealed as Uint8Array);
       if (!opened) return [];
-      const { missed, passed, ...news } = JSON.parse(opened.toString("utf8")) as Written & { missed: boolean; passed?: PassedOn };
-      return [{ number, ref: String(one.ref), batch: one.batch === null ? null : Number(one.batch), receivedAt: Number(one.received_at), news: news as Written, missed, ...(passed ? { passed } : {}) }];
+      const { missed, passed, keep, ...news } = JSON.parse(opened.toString("utf8")) as Written & { missed: boolean; passed?: PassedOn; keep?: Keep };
+      return [{ number, ref: String(one.ref), batch: one.batch === null ? null : Number(one.batch), receivedAt: Number(one.received_at), news: news as Written, missed, ...(passed ? { passed } : {}), ...(keep === "batch" ? { later: true as const } : {}) }];
     });
   }
 
@@ -155,7 +165,7 @@ export function createIntake(deps: IntakeDeps) {
   function entriesOf(conversation: string, rows: readonly Row[]): Entry[] {
     const entries: Entry[] = [], byRef = new Map<string, Entry>();
     for (const one of rows) {
-      const { news } = one, target = news.is === "message" ? undefined : byRef.get(keyOf(conversation, news.of));
+      const { news } = one, target = news.is === "message" ? undefined : byRef.get(keyOf(conversation, news.of, news.conversation.id));
       if (target && news.is !== "message") {
         target.rows.push(one);
         if (news.is === "delete") target.gone = true;
@@ -334,12 +344,28 @@ export function createIntake(deps: IntakeDeps) {
     return null;
   }
 
+  const groups = deps.groups && "deliver" in deps.groups ? deps.groups : null;
+  const rounds = groups && createGroupRounds({
+    store, blocks, who, hooks: groups, spaceOf: (channel) => deps.service(channel).space, waiting: (group) => entriesOf(group, waiting(group)), forget, stopped: () => stop.signal.aborted, ...(deps.unwanted ? { unwanted: deps.unwanted } : {}),
+  });
+  const moves = groups && createGroupMoves({ store, decided: groups.decided });
+  const isGroup = (conversation: string) => db.prepare("SELECT kind FROM conversations WHERE id = ?").get(conversation)?.kind === "group";
+
   async function run(conversation: string): Promise<void> {
+    const group = isGroup(conversation);
     for (let failures = 0; !stop.signal.aborted;) {
       try {
         const turn = inTurn();
         if (turn) await turn;
         if (stop.signal.aborted) break;
+        if (group) {
+          // Asked with nothing awaited before the end, or what comes in between would wake nobody.
+          if (!rounds?.waits(conversation)) break;
+          const wait = await rounds.round(conversation);
+          failures = 0;
+          if (wait !== null) await nap(conversation, wait);
+          continue;
+        }
         const found = next(conversation);
         if (found.is === "none") break;
         if (found.is === "wait") { await sleep(found.ms); continue; }
@@ -369,24 +395,82 @@ export function createIntake(deps: IntakeDeps) {
     }
   }
 
-  /** Nothing of the message is written before what is kept of it is decided. */
-  function receiveInGroup(channel: string, message: Incoming, missed: boolean): void {
-    if (!isWritten(message) && !(message.is === "joined" && message.bot)) return;
+  const isBlocked = (channel: string, { id, phone, passing }: Sender) => { const { asked, admin } = blocks.about(channel, refOf(deps.service(channel).space, id), phone, passing); return asked !== null || admin; };
+
+  /** Someone else came into a group. Nothing of it is written but for what waits for that, and no group is made by it. */
+  function newcomer(channel: string, message: Extract<Incoming, { is: "joined" }>): void {
     transaction(() => {
-      const id = who.conversationOf(channel, message), standing = standingOf(id);
-      if (standing?.is !== "active" || !isWritten(message)) return;
-      const { asked, admin } = blocks.about(channel, refOf(deps.service(channel).space, message.from.id), message.from.phone, message.from.passing), has = (sql: string, ...values: string[]) => db.prepare(sql).get(...values) !== undefined;
-      const keep = keepsOf(standing, message, {
-        // Redundant on purpose: `keyOf` is already of this conversation, so it and the condition on it cover each other.
-        answersBot: message.is === "message" && message.replyTo !== undefined && has("SELECT 1 FROM outbox WHERE conversation = ? AND sent_ref = ?", id, keyOf(id, message.replyTo)),
-        blocked: asked !== null || admin,
-        known: message.is !== "message" && has("SELECT 1 FROM inbox WHERE conversation = ? AND ref = ?", id, keyOf(id, message.of)),
-      });
-      if (keep !== "nothing") add(id, message, { ...keptOf(message, keep), missed, keep });
+      const ref = refOf(`conversation/${channel}`, message.conversation.id), found = groupBy(store, channel, ref);
+      // By the id it goes by now alone.
+      const group = found?.by === ref ? found.id : null;
+      const standing = group === null ? null : standingOf(group);
+      if (standing?.is !== "active" || standing.readsSince === null || message.at < standing.readsSince || isBlocked(channel, message.from)) return;
+      deps.triggers?.entered({ channel, group: group!, standing }, message);
     });
   }
 
+  /** The bot is in it no more: nothing said there is read any longer. */
+  function empty(group: string): void {
+    deps.triggers?.emptied(group);
+    const rows = waiting(group);
+    if (rows.length) deps.unwanted?.(group, rows.flatMap(({ news, ref }) => (news.is === "message" ? ref : [])));
+    forget(rows, () => { db.prepare("DELETE FROM group_reads WHERE conversation = ?").run(group); });
+  }
+
+  /** What the service tells of a group itself. Of one never heard of, or by an id it no longer goes by, it is nothing. */
+  function heardOf(channel: string, message: Extract<Incoming, { is: "left" | "moved" | "group" }>): void {
+    if (!groups || !moves) return;
+    if (message.is === "moved") {
+      const { id: from } = message.conversation, done = transaction(() => moves.moved(channel, from, message.to));
+      if (done.is === "same") groups.changed();
+      if (done.is === "taken") { groups.joined(done.group); empty(done.group); }
+      return;
+    }
+    const group = moves.now(channel, message.conversation.id);
+    if (group === null) return;
+    if (message.is === "left") { groups.left(group); empty(group); return; }
+    who.groupIs(group, message);
+    groups.readable?.(group);
+    groups.changed();
+  }
+
+  /** Nothing of the message is written before what is kept of it is decided. */
+  function receiveInGroup(channel: string, message: Incoming, missed: boolean): void {
+    if (message.is === "joined" && !message.bot) return newcomer(channel, message);
+    const joined = message.is === "joined";
+    if (!isWritten(message) && !joined) return;
+    const kept = transaction(() => {
+      const met = db.prepare("SELECT 1 FROM group_ids WHERE channel = ? AND ref = ?").get(channel, refOf(`conversation/${channel}`, message.conversation.id)) !== undefined;
+      const id = who.conversationOf(channel, message);
+      let standing = standingOf(id);
+      // Some services say it at each connection, of every group: only one the bot was out of is asked about again.
+      if (joined && standing?.is === "out" && groups) { groups.back(id); standing = standingOf(id); }
+      if (standing?.is === "pending" && (joined || !met)) groups?.pending(id);
+      if (standing?.is !== "active" || !isWritten(message)) return null;
+      if (message.is === "message" && !message.ownNumber) rounds?.spoke(id, message.from);
+      const has = (sql: string, ...values: string[]) => db.prepare(sql).get(...values) !== undefined;
+      const keep = keepsOf(standing, message, {
+        // Redundant on purpose: `keyOf` is already of this conversation, so it and the condition on it cover each other.
+        answersBot: message.is === "message" && message.replyTo !== undefined && has("SELECT 1 FROM outbox WHERE conversation = ? AND sent_ref = ?", id, keyOf(id, message.replyTo, message.conversation.id)),
+        blocked: isBlocked(channel, message.from),
+        known: message.is !== "message" && has("SELECT 1 FROM inbox WHERE conversation = ? AND ref = ?", id, keyOf(id, message.of, message.conversation.id)),
+      });
+      if (keep === "nothing") return null;
+      // Whoever is blocked may be known by the phone alone, which is not kept.
+      const quoted = message.is === "message" ? message.quoted?.from : undefined, hushed = quoted && isBlocked(channel, quoted) ? { ...message, quoted: undefined } : message;
+      if (!add(id, message, { ...keptOf(hushed, keep), missed, keep })) return null;
+      if (message.is === "message") deps.triggers?.heard({ channel, group: id, standing }, message);
+      return id;
+    });
+    if (kept !== null && rounds) wake(kept);
+  }
+
+  /** What waits for a batch of a group is cut short by what is written there next. */
+  const napping = new Map<string, () => void>();
+  const nap = (conversation: string, ms: number) => Promise.race([sleep(ms), new Promise<void>((resolve) => { napping.set(conversation, resolve); })]).finally(() => { napping.delete(conversation); });
+
   const wake = (conversation: string) => {
+    napping.get(conversation)?.();
     if (stop.signal.aborted || running.has(conversation)) return;
     running.add(conversation);
     void Promise.resolve().then(() => run(conversation));
@@ -395,7 +479,7 @@ export function createIntake(deps: IntakeDeps) {
   return {
     /** Resolves once it is stored, and rejects when it was not. */
     async receive(channel: string, message: Incoming, { missed = false }: { missed?: boolean } = {}): Promise<void> {
-      if (message.conversation.kind === "group") return receiveInGroup(channel, message, missed);
+      if (message.conversation.kind === "group") return message.is === "left" || message.is === "moved" || message.is === "group" ? heardOf(channel, message) : receiveInGroup(channel, message, missed);
       if (!isWritten(message) || (message.is === "message" && message.ownNumber)) return;
       const conversation = transaction(() => {
         const id = who.conversationOf(channel, message);
@@ -405,11 +489,21 @@ export function createIntake(deps: IntakeDeps) {
       if (conversation !== null) wake(conversation);
     },
 
-    /** What waited when the server stopped, in direct conversations. Call it once the deliveries can be taken. */
+    /** Whether the group was let in, so that a connection may keep what is written there before it is received. */
+    keeps(channel: string, conversation: string): boolean {
+      const ref = refOf(`conversation/${channel}`, conversation);
+      const id = groupBy(deps.store, channel, ref)?.id ?? db.prepare("SELECT id FROM conversations WHERE channel = ? AND ref = ?").get(channel, ref)?.id;
+      return id !== undefined && standingOf(String(id))?.is === "active";
+    },
+
+    /** What waited when the server stopped. Call it once the deliveries can be taken. */
     resume(): void {
       clean();
-      for (const one of db.prepare("SELECT DISTINCT i.conversation FROM inbox i JOIN conversations v ON v.id = i.conversation WHERE i.sealed IS NOT NULL AND v.kind = 'direct'").all()) wake(String(one.conversation));
+      for (const one of db.prepare("SELECT DISTINCT i.conversation FROM inbox i JOIN conversations v ON v.id = i.conversation WHERE i.sealed IS NOT NULL AND (v.kind = 'direct' OR ?)").all(rounds ? 1 : 0)) wake(String(one.conversation));
     },
+
+    /** The bot is out of this group, by something the service did not tell. */
+    empty,
 
     /** Something waits in this conversation that did not come by `receive`. */
     wake,
