@@ -142,6 +142,12 @@ describe("the history of changes", () => {
     expect(new Set([...first.rows, ...rest.rows].map((row) => row.id)).size).toBe(PAGE + 2);
   });
 
+  it("tells a group of a messenger that was forgotten to who did it, naming nothing", () => {
+    did([{ op: "forget_messenger_group", group: "g1" }]);
+    expect(lines(boss)).toEqual(["Deleted what was kept of a group of a channel."]);
+    expect(lines({ ...boss, id: "ze" })).toEqual([]);
+  });
+
   it("leaves out an operation it can not tell", () => {
     did([{ op: "something_new", bot: "till" }]);
     expect(read(boss)).toEqual({ rows: [] });

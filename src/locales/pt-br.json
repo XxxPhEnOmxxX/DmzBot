@@ -9733,6 +9733,7 @@
   "server.studio.history.startsReleased": "Liberou as conversas retidas depois de uma restauração.",
   "server.studio.history.channelGroupAdded": "Adicionou um grupo ao canal {channel}.",
   "server.studio.history.channelGroupChanged": "Mudou o grupo {group} de um canal.",
+  "server.studio.history.channelGroupForgotten": "Apagou o que havia guardado de um grupo de um canal.",
   "server.studio.history.eventChannelChanged": "Mudou o canal de eventos {channel}.",
   "server.studio.history.triggerChanged": "Mudou um gatilho de um canal.",
   "server.studio.history.goneGroup": "um grupo arquivado",

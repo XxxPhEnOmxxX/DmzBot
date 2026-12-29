@@ -151,6 +151,8 @@ const TABLE: Readonly<Record<string, Describe>> = {
   take_out_messenger_group: ofChannelGroup("server.studio.history.channelGroupChanged"),
   resume_messenger_initiative: ofChannelGroup("server.studio.history.channelGroupChanged"),
   resend_messenger_presentation: ofChannelGroup("server.studio.history.channelGroupChanged"),
+  // The group is gone with it, and what was kept of it names no channel.
+  forget_messenger_group: own("server.studio.history.channelGroupForgotten"),
   link_event_channel: ofEventChannel("server.studio.history.eventChannelChanged"),
   unlink_event_channel: ofEventChannel("server.studio.history.eventChannelChanged"),
   turn_event_channel: ofEventChannel("server.studio.history.eventChannelChanged"),
