@@ -37,3 +37,4 @@ Próxima ação: P9, na parte que só depende do contrato do P1; P2 quando as du
 - O perfil `templates` da bateria deixa de ter grupos, como a tabela da spec manda. Os casos de grupo continuam provados nos outros perfis.
 - `renamed` ainda não tem efeito: a entrada o descarta, como a tudo que não é mensagem, até o P4.
 - Sem passo no plano: quem preenche `openChoices` na saída. Fica com o P7, que já mexe em `outbox.ts` e nos textos.
+- Vermelho que não é desta mudança: “hands over a file whole, and stops a larger one before its end”, na bateria do WhatsApp por QR Code, falha às vezes também na `main` sem este código, com o mesmo número de bytes. É da 95; avisado ao Chefe.
