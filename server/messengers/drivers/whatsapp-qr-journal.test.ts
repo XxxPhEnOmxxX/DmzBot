@@ -110,4 +110,17 @@ describe("the journal of the WhatsApp connection", () => {
     await closing;
     expect([f.kept.size, f.stuck.mock.calls.length, f.given]).toEqual([1, 0, ["held 1"]]);
   });
+
+  it("closes at once when what was being handed over fails, and leaves it", async () => {
+    let refuse!: (error: Error) => void;
+    const kept = new Map<string, Buffer>(), session = { read: () => new Map(), names: () => [], commit: ({ remove = [] }: { remove?: readonly string[] }) => { for (const name of remove) kept.delete(name); } };
+    const journal = createJournal({ session, stuck: () => {}, deliver: () => new Promise((_done, fail) => { refuse = fail; }) }), { write, kept: go } = journal.entry({ conversation: "ana", value: Buffer.from("1") });
+    kept.set(write.name, write.value);
+    go();
+    await new Promise((done) => { setTimeout(done, 5); });
+    const closing = journal.close(), from = Date.now();
+    refuse(new Error("the core could not"));
+    await closing;
+    expect([Date.now() - from < 500, kept.size]).toEqual([true, 1]);
+  });
 });

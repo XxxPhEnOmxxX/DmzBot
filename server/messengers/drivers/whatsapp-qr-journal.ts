@@ -18,6 +18,7 @@ export interface JournalOptions {
 }
 
 const sleep = (ms: number, signal: AbortSignal) => new Promise<void>((done) => {
+  if (signal.aborted) return done();
   const timer = setTimeout(end, ms);
   function end() { clearTimeout(timer); signal.removeEventListener("abort", end); done(); }
   signal.addEventListener("abort", end);

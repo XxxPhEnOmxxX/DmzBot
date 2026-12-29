@@ -1,5 +1,7 @@
 # ADR 0039 — Dev Workflow 1.4.2, com a conferência sobre um arquivo por mudança
 
+> **Emenda de 2026-12-29:** o framework passa à 1.5.0, que só acrescenta à tabela de [capacidades de design](../../../.harness/design/capabilities.md) a origem de cada skill, a regra de ler antes de instalar e o aviso sobre hook automático. Nada do núcleo muda. As skills adotadas e a revisão lida de cada uma estão na [decisão de 2026-12-29](../../changes/decisions/2026-12-29-skills-de-design.md). `.harness/state.json` passa a dizer 1.5.0.
+
 | Campo | Valor |
 | --- | --- |
 | Estado | accepted |

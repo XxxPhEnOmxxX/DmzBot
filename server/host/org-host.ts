@@ -159,11 +159,14 @@ export function createOrgHost(deps: OrgHostDeps) {
       if (tell) deps.coordinatorChanged?.(unitId, former, botId);
       return { unitId, former, next: botId };
     },
+    /** Everyone in the group, by id: for the server's own reading, never an answer. */
+    peopleOf: (unitId: string): ReadonlyMap<string, OrgRole> => org.read().people.get(unitId) ?? new Map(),
     coordinatorOf: (unitId: string): string | null => org.read().coordinators.get(unitId) ?? null,
     coordinatorTold: (unitId: string, former: string | null, next: string | null): void => deps.coordinatorChanged?.(unitId, former, next),
     /** Absent while the single line is off. */
     work: deps.work && {
       change: (key: string, unitId: string, patch: Partial<GroupWork>) => deps.work!.change(idOf(key), unitId, patch, deps.now?.()),
+      current: deps.work.current,
       resourceOf: deps.work.resourceOf,
     },
     /** What this group sets, and what a new bot here starts with once the groups above are counted. */
