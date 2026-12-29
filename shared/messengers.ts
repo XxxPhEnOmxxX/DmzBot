@@ -49,7 +49,8 @@ export type PersonalPolicy = "allow" | "forbid" | { only: string[] };
 /** "called": it reads what calls it. "follows": it reads everything, and speaks when called. "acts": it also speaks first. */
 export const GROUP_MODES = ["called", "follows", "acts"] as const;
 export type GroupMode = (typeof GROUP_MODES)[number];
-/** "pending": nobody decided on it. "refused": the bot leaves, and says nothing if it is put back. "out": it is not there. */
+/** "pending": nobody decided on it. "refused": the bot leaves, and says nothing if it is put back. "stopped": the bot reads and answers nothing, and is
+ * still there, also when it was to be taken out and the service did not let it leave. "out": it is not there. */
 export type GroupState = "pending" | "active" | "stopped" | "refused" | "out";
 /** What a connection of the bot may do in a group. "act": only act, and nothing it answers is told. "read-act": what it
  * reads may be seen by everyone there. One with no mark is not used. */

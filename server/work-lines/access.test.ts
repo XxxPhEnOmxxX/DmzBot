@@ -100,3 +100,22 @@ it("shows what was handed on from another line to whoever reads that one too, an
   expect([access.shows({ person: "p_op" }, lines.other!), seen("p_op", "other")], "where it came from is gone").toEqual([false, [false]]);
   expect(access.allows({ thread: "t-closed" }, "closed", "read"), "the turn that does the work").toBe("own");
 });
+
+it("lets who a personal bot is of read what it talks with people from outside, on the web alone, each time on record", () => {
+  const recorded: unknown[] = [], record = vi.fn((...said: unknown[]) => { recorded.push(said); }), uses = vi.fn((): "none" | "read" => "none");
+  const access = createLineAccess({
+    line: (id) => LINES[id] ?? null, ofThread: () => null, uses, isOperator: () => false, privateTo: () => true, record, log: () => {},
+    owns: (person, { id }) => person === "p_ana" && (id === "group" || id === "contact"),
+  });
+  const may = (who: Asker, id: string) => [...ACTIONS, "demand" as const].filter((action) => access.reachLine(who, id, action).ok), ana: Asker = { person: "p_ana" };
+  expect([may(ana, "group"), may(ana, "contact"), may(ana, "ana"), may({ person: "p_bo" }, "group")]).toEqual([["read"], ["read"], [], []]);
+  expect(recorded).toEqual([["person:p_ana", LINES.group, "read"], ["person:p_ana", LINES.contact, "read"]]);
+  expect([access.shows(ana, LINES.group!), access.shows(ana, LINES.ana!), access.operates(ana, "orders")]).toEqual([true, false, false]);
+  expect([may({ ...ana, thread: "t-ana" }, "group"), may({ ...ana, bot: "helper" }, "group"), access.shows({ ...ana, thread: "t-ana" }, LINES.group!)], "no turn, of theirs or of a bot").toEqual([[], [], false]);
+  uses.mockReturnValue("read");
+  recorded.length = 0;
+  expect(may(ana, "group"), "also when they would read it anyway").toEqual(["read"]);
+  expect(recorded).toHaveLength(1);
+  record.mockImplementation(() => { throw new Error("disk full"); });
+  expect(may(ana, "group")).toEqual([]);
+});
