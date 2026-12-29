@@ -194,6 +194,8 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
     hooks,
     of: talk.of,
     groupOf: talk.groupOf,
+    linesOf: talk.linesOf,
+    gone,
     found,
     /** Has the bot leave the group; false when the service did not let it, or the channel is not connected. */
     async leave(group: string): Promise<boolean> {

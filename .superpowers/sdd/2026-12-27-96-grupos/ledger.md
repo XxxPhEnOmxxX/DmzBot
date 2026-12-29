@@ -314,3 +314,25 @@ Cerca de 40 mutantes em ids, entrada, saída, host, turnos, operador, leitura pe
 - Para liberar (trocar `wholeReads`): P9 na `main` (o Codex já sai dos grupos lá) e, junto, um e2e com Telegram falso que prove que nada do turno de leitura sai no grupo e que a instrução escondida no lote não age.
 - Devido: baixar para Chamado com a apresentação na fila não a cancela; exclusão depois de lida não chega ao modelo nem sai da linha (o prazo é o que apaga); a tela ainda não diz por que não começou quando o serviço não mostra tudo (87, `readsAll` já vai no leitor).
 - Mutantes: 18 nas barreiras; os cinco que sobreviveram ganharam teste e foram revistos mortos.
+
+## P10 — apagar grupo (exec-d, 29/12)
+
+- Feito: operação `forget_messenger_group` (só tela; o plano dizia `forget_group`, mas `change_group` já é a de setor);
+  `messenger-group-forget.ts` (ordem); `forgettable`/`forget` em `identity/messenger-groups.ts`; `linesOf` e `gone` no
+  host; `line-ending.ts`, tirado de `messenger-contact.ts` para servir ao contato e ao grupo; recusa `leave`; auditoria
+  `agents.messenger-group-forgotten`, sem nome.
+- Ruling: sem saída do grupo, nada é apagado; a ação falha e se repete (“a tela pergunta de novo”). Custo se errado:
+  com o canal desconectado não se apaga até reconectar.
+- Ruling: de grupo que já não existe, a operação não faz nada e não falha.
+- Ruling: ordem sair → fila → conversas de todos os bots → decisão (`identity.db`) → linha do grupo (`messengers.db`).
+  O que falha no meio deixa o grupo lá para pedir de novo.
+- Provado: e2e com servidor real e Telegram falso, por bytes (texto, resposta, nome do grupo); com o passo das
+  conversas retirado, ele cai. Unitário: sem a barreira da saída, cai.
+- **Fica fora** (não está na lista do plano): avisos já entregues na caixa das pessoas, que citam o nome do grupo
+  (saiu, parado, silenciado); auditoria; registros só com ids; o que um bot gravou num sistema ligado; cópias de
+  segurança.
+- Decisão do Chefe (por delegação, revisável): os nomes de membros não caem no prazo; ficam até “apagar grupo”.
+- Para a 99 P10: `forget_messenger_group` ainda não percorre as linhas dos gatilhos nem os repasses, nem
+  `trigger_events` do lugar (`events.forget({ place })`); hoje nada disso existe, porque `word` e `newcomer` não ligam.
+- Para a 84a (P13, WhatsApp): as chaves `sender-key/<jid>::` da conexão ainda não caem no “apagar grupo”; quem entrar
+  por último na `main` liga, com prova lendo os nomes no cofre aberto.
