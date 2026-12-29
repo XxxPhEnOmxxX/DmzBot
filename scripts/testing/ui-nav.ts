@@ -7,12 +7,3 @@ export const openFromSidebar = (label: string): string => `(() => {
   if (!document.querySelector('[role="menu"]')) document.querySelector("[data-sidebar-account]")?.closest("button")?.click();
   return false;
 })()`;
-
-/** Opens the bot list, which starts folded beside the rail; one already open stays. It answers once the list has stopped
- * widening: until then its buttons move, and a click aimed at one of them lands beside it. */
-export const OPEN_BOT_LIST = `(async () => {
-  document.querySelector('[data-rail=list][aria-expanded=false]')?.click();
-  await new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn)));
-  await Promise.all(document.getAnimations().filter((one) => one.transitionProperty === "width").map((one) => one.finished.catch(() => {})));
-  return true;
-})()`;

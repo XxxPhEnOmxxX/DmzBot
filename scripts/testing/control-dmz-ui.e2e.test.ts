@@ -17,7 +17,8 @@ import { fixtureApi } from "./preview-fixture.ts";
 import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
 import { asOwner, previewOf } from "./ui-owner.ts";
 import { stopAfterTest } from "./ui-launcher.ts";
-import { OPEN_BOT_LIST, openFromSidebar } from "./ui-nav.ts";
+import { OPEN_BOT_LIST } from "./studio-page.ts";
+import { openFromSidebar } from "./ui-nav.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const CLI = join(ROOT, "scripts", "control-dmz.ts");
@@ -161,7 +162,7 @@ describe("control-dmz ui drives the real renderer", () => {
     await ui("type", info.ui, "--name", "Find in this conversation", "--text", "fake claude");
     await expect.poll(highlighted, { timeout: 10_000 }).toBe("fake claude");
     await ui("press", info.ui, "--keys", "Escape");
-    await ui("eval", info.ui, "--js", OPEN_BOT_LIST);
+    await expect.poll(async () => (await ui("eval", info.ui, "--js", OPEN_BOT_LIST)).result, { timeout: 10_000 }).toBe(true);
     // The sidebar's search opens from its button into a field of the same name.
     await ui("click", info.ui, "--name", "Search bots and messages");
     let searchField = "";
