@@ -28,10 +28,11 @@ export interface ContractRig {
   /** The device of who got `text` could not read it, and asks the connection for it. Whether it came again. Left out where
    * a connection keeps nothing of what it sent. */
   askAgain?(text: string): Promise<boolean>;
-  /** A file waits at the service. Says the reference a message would bring it by. */
-  offer(kind: MediaKind, bytes: number): string;
+  /** A file waits at the service. Says the reference a message would bring it by. Left out by a connection that does not
+   * bring files yet: what the battery asks of them is then skipped, and said to be. */
+  offer?(kind: MediaKind, bytes: number): string;
   /** How many bytes of that file the service has handed over. */
-  handedOver(ref: string): number;
+  handedOver?(ref: string): number;
   /** The texts that reached the service, in order. */
   arrived(): string[];
   /** How the service answers the next message sent. */
@@ -61,6 +62,9 @@ const gate = () => {
   return { promise, open };
 };
 const nothing = async function* (): AsyncGenerator<Uint8Array> {};
+
+/** A connection that runs in a thread of its own takes longer than the usual second. */
+const waitFor = <T>(check: () => T | Promise<T>): Promise<T> => vi.waitFor(check, { timeout: 20_000, interval: 10 });
 
 /** What a channel keeps of a session, in memory, for a test that opens a connection by itself. */
 export function memorySession(): DriverContext["session"] {
@@ -114,7 +118,7 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
     const ready = async () => {
       say("hello");
       const connection = await open();
-      await vi.waitFor(() => expect(texts()).toContain("hello"));
+      await waitFor(() => expect(texts()).toContain("hello"));
       return connection;
     };
     const answer = (more: Partial<Outgoing> = {}): Outgoing => ({ conversation: where(), id: `m${++ids}`, reply: true, text: "hi", ...more });
@@ -153,7 +157,7 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
       await open();
       if (!rig.odd(where(), whose())) return;
       say("after");
-      await vi.waitFor(() => expect(texts()).toEqual([undefined, "after"]));
+      await waitFor(() => expect(texts()).toEqual([undefined, "after"]));
       expect(stored[0]).toMatchObject({ is: "message", unsupported: expect.any(String), conversation: { id: where() }, from: { id: whose() } });
       expect(stored[1]).not.toHaveProperty("unsupported");
     });
@@ -161,7 +165,7 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
     it("stops, and says why, when another system reads the messages in its place", async () => {
       const connection = await ready();
       if (!rig.takeOver()) return;
-      await vi.waitFor(() => expect(states.at(-1)).toEqual({ is: "refused", why: "in-use" }));
+      await waitFor(() => expect(states.at(-1)).toEqual({ is: "refused", why: "in-use" }));
       expect(await connection.send(answer())).toMatchObject({ is: "later" });
     });
 
@@ -174,7 +178,7 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
       const first = say("one"), before = Date.now();
       await open();
       const second = say("two");
-      await vi.waitFor(() => expect(texts()).toEqual(["one", "two"]));
+      await waitFor(() => expect(texts()).toEqual(["one", "two"]));
       expect(stored.map(({ id }) => id)).toEqual([first, second]);
       expect(stored[0]).toMatchObject({ is: "message", conversation: { id: where(), kind: "direct" }, from: { id: whose() }, forwarded: false, ownNumber: false });
       expect(Math.abs(stored[0]!.at - before)).toBeLessThan(60_000);
@@ -186,7 +190,7 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
       const brought = async (how: Parameters<ContractRig["sound"]>[0]) => {
         const had = stored.length;
         if (!rig.sound(how)) return null;
-        await vi.waitFor(() => expect(stored).toHaveLength(had + 1));
+        await waitFor(() => expect(stored).toHaveLength(had + 1));
         return stored[had];
       };
       expect(await brought("recorded")).toMatchObject({ forwarded: false, media: [{ kind: "voice" }] });
@@ -201,11 +205,11 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
       store = async (message) => { asked(); await promise; stored.push(message); };
       say("one");
       await open();
-      await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+      await waitFor(() => expect(asked).toHaveBeenCalled());
       const waiting = point;
       expect(waiting).toBeNull();
       resolve();
-      await vi.waitFor(() => expect(texts()).toEqual(["one"]));
+      await waitFor(() => expect(texts()).toEqual(["one"]));
     });
 
     it("keeps its point when a message could not be stored, and brings it again before the next", async () => {
@@ -214,12 +218,12 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
       const lost = say("one");
       say("two");
       const connection = await open();
-      await vi.waitFor(() => expect(failed).toHaveBeenCalled());
+      await waitFor(() => expect(failed).toHaveBeenCalled());
       await connection.close();
       expect(point).toBeNull();
       store = keep;
       await open();
-      await vi.waitFor(() => expect(texts()).toEqual(["one", "two"]));
+      await waitFor(() => expect(texts()).toEqual(["one", "two"]));
       expect(stored[0]!.id).toBe(lost);
     });
 
@@ -227,7 +231,7 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
       await (await ready()).close();
       say("meanwhile");
       await open();
-      await vi.waitFor(() => expect(texts().at(-1)).toBe("meanwhile"));
+      await waitFor(() => expect(texts().at(-1)).toBe("meanwhile"));
     });
 
     it("sends, and says the id the service gave", async () => {
@@ -298,15 +302,17 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
       expect(rig.arrived()).toEqual([]);
     });
 
-    it("hands over a file whole, and stops a larger one before its end", async () => {
+    it("hands over a file whole, and stops a larger one before its end", async (test) => {
+      const { offer } = rig;
+      if (!offer) return test.skip();
       const connection = await ready(), got: Uint8Array[] = [], take = async (part: Uint8Array) => { got.push(part); };
-      await connection.media(rig.offer("document", 200_000), mediaSink(200_000, take));
+      await connection.media(offer("document", 200_000), mediaSink(200_000, take));
       expect(Buffer.concat(got)).toHaveLength(200_000);
       got.length = 0;
-      const large = rig.offer("document", 5_000_000);
+      const large = offer("document", 5_000_000);
       await expect(connection.media(large, mediaSink(200_000, take))).rejects.toBeInstanceOf(MediaTooLargeError);
       expect(Buffer.concat(got).length).toBeLessThanOrEqual(200_000);
-      expect(rig.handedOver(large)).toBeLessThan(2_500_000);
+      expect(rig.handedOver!(large)).toBeLessThan(2_500_000);
     });
 
     describe("in a group", () => {
@@ -327,7 +333,7 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
         write({ group: id("g1"), sender: whose(), text: "one" });
         takeOut(id("g1"));
         await open();
-        await vi.waitFor(() => expect(stored.at(-1)?.is).toBe("left"));
+        await waitFor(() => expect(stored.at(-1)?.is).toBe("left"));
         const told = stored.filter(({ is }) => is !== "group");
         expect(told.map((news) => (news.is === "message" ? news.text : news.is))).toEqual(["joined", "one", "left"]);
         expect(told[0]).toMatchObject({ is: "joined", bot: true });
@@ -339,7 +345,7 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
         await open();
         if (!move(id("g1"), id("g2"))) return;
         write({ group: id("g2"), sender: whose(), text: "after" });
-        await vi.waitFor(() => expect(texts()).toContain("after"));
+        await waitFor(() => expect(texts()).toContain("after"));
         const moves = stored.filter(({ is }) => is === "moved");
         expect(moves.length).toBeGreaterThan(0);
         for (const news of moves) expect(news).toMatchObject({ conversation: { id: id("g1"), kind: "group" }, to: id("g2") });
@@ -351,7 +357,7 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
         await open();
         for (const may of [{ reads: "all", writes: false }, { reads: "all", writes: true }] as const) {
           if (!groups.let(id("g1"), may)) return;
-          await vi.waitFor(() => expect(stored.at(-1)).toMatchObject({ is: "group", conversation: { id: id("g1"), kind: "group" }, ...may }));
+          await waitFor(() => expect(stored.at(-1)).toMatchObject({ is: "group", conversation: { id: id("g1"), kind: "group" }, ...may }));
         }
       });
 
@@ -361,7 +367,7 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
         groups.write({ group: id("g1"), sender: whose(), text: `ask ${groups.account} tomorrow` });
         groups.write({ group: id("g1"), sender: whose(), text: "now", calls: true });
         await open();
-        await vi.waitFor(() => expect(stored.filter(({ is }) => is === "message")).toHaveLength(2));
+        await waitFor(() => expect(stored.filter(({ is }) => is === "message")).toHaveLength(2));
         expect(stored.flatMap((news) => (news.is === "message" ? [news.mentioned] : []))).toEqual([false, true]);
       });
 
@@ -369,7 +375,7 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
         groups.put(id("g1"));
         groups.write({ group: id("g1"), sender: whose(), text: "is this so", calls: true, quoted: { sender: whose("c2"), text: "pay it today" } });
         await open();
-        await vi.waitFor(() => expect(stored.some(({ is }) => is === "message")).toBe(true));
+        await waitFor(() => expect(stored.some(({ is }) => is === "message")).toBe(true));
         const news = stored.find((one) => one.is === "message") as Extract<Incoming, { is: "message" }>;
         expect(news).toMatchObject({ from: { id: whose() }, forwarded: false, quoted: { text: "pay it today", from: { id: whose("c2") } } });
         expect(news.text).toContain("is this so");
@@ -380,7 +386,7 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
         groups.put(id("g1"));
         groups.put(id("g2"));
         const connection = await open();
-        await vi.waitFor(() => expect(stored.filter(({ is }) => is === "joined")).toHaveLength(2));
+        await waitFor(() => expect(stored.filter(({ is }) => is === "joined")).toHaveLength(2));
         const list = async () => (await connection.groups?.())?.map((one) => one.id).sort();
         if (connection.groups) expect(await list()).toEqual([id("g1"), id("g2")].sort());
         expect(await connection.leave!(id("g1"))).toBe(true);
@@ -399,7 +405,7 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
     it("closes with no message left in the air", async () => {
       const connection = await ready(), release = rig.hold(), settled = vi.fn();
       void connection.send(answer({ text: "held" })).then(settled);
-      await vi.waitFor(() => expect(rig.arrived()).toEqual(["held"]));
+      await waitFor(() => expect(rig.arrived()).toEqual(["held"]));
       expect(settled).not.toHaveBeenCalled();
       await connection.close();
       expect(settled).toHaveBeenCalledWith({ is: "unknown" });
@@ -414,7 +420,7 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
       store = async (message) => { asked(); await promise; stored.push(message); };
       say("one");
       const connection = await open();
-      await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+      await waitFor(() => expect(asked).toHaveBeenCalled());
       const closing = connection.close().then(closed);
       say("two");
       await new Promise((done) => setTimeout(done, 20));
@@ -423,7 +429,7 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
       await closing;
       expect(texts()).toEqual(["one"]);
       await open();
-      await vi.waitFor(() => expect(texts()).toEqual(["one", "two"]));
+      await waitFor(() => expect(texts()).toEqual(["one", "two"]));
     });
 
     it("stops when it is told to, before it opens or after", async () => {
@@ -432,7 +438,7 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
       await expect(rig.driver.open(context(early))).rejects.toThrow();
       const connection = await ready();
       opened.at(-1)!.stop.abort();
-      await vi.waitFor(async () => expect(await connection.send(answer({ text: "after" }))).toMatchObject({ is: "later" }));
+      await waitFor(async () => expect(await connection.send(answer({ text: "after" }))).toMatchObject({ is: "later" }));
       say("unheard");
       await new Promise((done) => setTimeout(done, 20));
       expect(texts()).toEqual(["hello"]);

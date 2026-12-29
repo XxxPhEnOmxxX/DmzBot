@@ -9,6 +9,7 @@ import { JOB_TESTS } from "../ci-scope.mjs";
 const ROOT = new URL("../../", import.meta.url);
 
 const EXEMPT: Record<string, string> = {
+  "server/testing/required-browser.test.ts": "tests the switch that requires a browser, and opens none; the vitest shards run it",
   "server/themes.ui.e2e.test.ts": "needs DMZ_UI_CHROMIUM, DMZ_UI_PLAYWRIGHT_CORE and a vite build (DMZ_UI_DIST), not the agent-browser the CI jobs install",
 };
 

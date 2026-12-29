@@ -22,7 +22,7 @@ function world(more: Partial<EventChannelHostDeps> = {}) {
     ...lent.deps, dataDir: dir, ingress: () => ({ available: true, baseUrl: "https://bots.example.com" }),
     visible: () => ({ level: () => "edit", thread: () => true }), people: { permissionsOf: () => new Set(["webhooks.create"]) }, level: () => "edit", bot: () => ({ name: "Bot", ready: true, owner: null, open: false }), ...more,
   });
-  cleanups.push(() => { host.close(); rmSync(dir, { recursive: true, force: true }); });
+  cleanups.push(() => { host.close(); host.release(); rmSync(dir, { recursive: true, force: true }); });
   const { id } = host.channels.create({ flow, slots: { "north-team": { bots: ["a"] }, "south-team": { bots: ["b"] } }, log: true, by: "p_author" });
   host.channels.newSecret(id, "secret");
   host.channels.setState(id, "on");
@@ -107,6 +107,15 @@ describe("the entry channels of a server", () => {
     expect([host.listsEvent(from.thread), host.listsEvent("a-person's")]).toEqual([true, false]);
     host.close();
     expect(host.listsEvent(from.thread)).toBe(false);
+  });
+
+  it("still say what a conversation is about while the server stops, until they are released", async () => {
+    const { host, from } = await passed(), channel = host.channels.conversations.channelOf(from.thread);
+    expect(channel).toEqual(expect.any(String));
+    host.close();
+    expect(host.channels.conversations.channelOf(from.thread)).toEqual(channel);
+    host.release();
+    expect(() => host.channels.conversations.channelOf(from.thread)).toThrow();
   });
 
   it("wake nobody once closed", async () => {
@@ -228,7 +237,7 @@ describe("a channel of a group", () => {
   function desk() {
     const org = { living: true, responds: true, bots: [{ id: "a", unitId: "u_desk" }, { id: "b" }] };
     const parties = channelParties({ bot: (id) => ({ name: id }), get bots() { return org.bots; } }, {
-      org: { read: () => ({ version: 1, units: new Map(org.living ? [["u_desk", { id: "u_desk", parentId: null, name: "Desk", label: "", defaultLevel: "chat" as const, archived: false }]] : []), people: new Map(), coordinators: new Map() }) },
+      org: { read: () => ({ version: 1, units: new Map(org.living ? [["u_desk", { id: "u_desk", parentId: null, name: "Desk", label: "", defaultLevel: "chat" as const, archived: false, assembling: false }]] : []), people: new Map(), coordinators: new Map() }) },
       manages: { respondsFor: () => org.responds },
     });
     const one = world({ ...parties, bot: () => ({ name: "Bot", ready: true, owner: null, open: false }) }), { host } = one;

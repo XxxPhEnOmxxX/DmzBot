@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import type { StudioItem, StudioView } from "../../shared/studio.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { BotRecord } from "../store.ts";
+import { foldBranches } from "./branches.ts";
 import { readAutomations, type AutomationsDeps } from "./automations.ts";
 import { readChannels, type Channels, type ChannelsDeps } from "./channels.ts";
 import { readItems, type ItemsDeps } from "./items.ts";
@@ -16,7 +17,7 @@ export interface StudioDeps extends Omit<StructureDeps, "bots"> {
   bots(): readonly BotRecord[];
   /** The apps the company connected, asked of the service that holds them. */
   apps(): Promise<readonly string[]>;
-  items: Omit<ItemsDeps, "bots" | "apps">;
+  items: Omit<ItemsDeps, "bots" | "apps" | "open">;
   automations(viewer: StudioViewer): AutomationsDeps;
   links(auth: RequestAuth): Promise<LinksDeps>;
   /** Absent where the server has none. */
@@ -44,12 +45,13 @@ const orNull = async <T>(name: string, read: () => Promise<T>): Promise<T | null
 
 const byText = (list: readonly unknown[]): string[] => list.map((one) => JSON.stringify(one)).sort();
 
-export async function studioView(viewer: StudioViewer, deps: StudioDeps): Promise<StudioView> {
+/** `open`: the nodes whose items come whole; the other bots say only the names of what they have. Left out, all come. */
+export async function studioView(viewer: StudioViewer, deps: StudioDeps, open?: ReadonlySet<string>): Promise<StudioView> {
   const [apps, links] = await Promise.all([orNull("apps", deps.apps), orNull("links", () => deps.links(viewer.auth))]);
   // From here on nothing waits, so the parts are of one moment.
   const { root, nodes: tree, places } = readStructure(viewer, deps);
   const present = new Set(tree.map((node) => node.id));
-  const { items, withheld, unavailable } = readItems(viewer, { ...deps.items, bots: deps.bots, apps });
+  const { items, withheld, unavailable } = readItems(viewer, { ...deps.items, bots: deps.bots, apps, open });
   const automations = readAutomations(viewer, deps.automations(viewer), present);
   for (const node of automations.nodes) present.add(node.id);
   const missing = [...unavailable, ...automations.unavailable];
@@ -73,8 +75,9 @@ export async function studioView(viewer: StudioViewer, deps: StudioDeps): Promis
     ...tree.map((node) => ({ ...node, ...(node.kind === "bot" && withheld.has(node.id.slice("bot:".length)) ? { items: "withheld" as const } : {}), can: [...node.can, ...channels.actions.get(node.id) ?? []] })),
     ...automations.nodes, ...channels.nodes,
   ];
+  const every = [...shown, ...channels.items], told = open ? foldBranches(nodes, every, open) : { nodes, items: every };
   const view = {
-    root, nodes, places: deps.layout.ordered([...places, ...automations.places, ...channels.places], nodes), items: [...shown, ...channels.items], links: [...lines, ...channels.links], unavailable: missing.sort(),
+    root, nodes: told.nodes, places: deps.layout.ordered([...places, ...automations.places, ...channels.places], nodes), items: told.items, links: [...lines, ...channels.links], unavailable: missing.sort(),
   };
   const digest = createHash("sha256").update(JSON.stringify([root, byText(view.nodes), byText(view.places), byText(view.items), byText(view.links), view.unavailable])).digest("hex");
   return { version: digest, ...view };

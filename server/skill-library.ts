@@ -5,6 +5,7 @@ import { EventEmitter } from "node:events";
 import { mkdirSync, renameSync } from "node:fs";
 import { z } from "zod";
 
+import type { SkillNames } from "./skills-owner-view.ts";
 import { writeFileAtomic } from "./atomic.ts";
 import { studioChanged } from "./studio/live.ts";
 import { DATA_DIR, type AppConfig } from "./config.ts";
@@ -355,8 +356,9 @@ function libraryContentMatches(root: string, entry: SkillLibraryEntry): boolean 
   }
 }
 
-function librarySkillListing(root: string, entry: SkillLibraryEntry): LibrarySkillListing {
-  const intact = libraryContentMatches(root, entry);
+/** `names`: the files are not checked, and it is told as off. */
+function librarySkillListing(root: string, entry: SkillLibraryEntry, names?: SkillNames): LibrarySkillListing {
+  const intact = !names && libraryContentMatches(root, entry);
   return {
     name: entry.name,
     description: entry.description,
@@ -369,7 +371,7 @@ function librarySkillListing(root: string, entry: SkillLibraryEntry): LibrarySki
     ...(entry.license ? { license: entry.license } : {}),
     ...(entry.compatibility ? { compatibility: entry.compatibility } : {}),
     tags: entry.tags ?? [],
-    warnings: intact
+    warnings: intact || names
       ? entry.warnings
       : [...entry.warnings, "stored skill files changed after review — enablement is blocked"],
     skippedFiles: entry.skippedFiles,
@@ -467,9 +469,10 @@ export function librarySkillsForBot(
   assigned: Iterable<string>,
   owned: ReadonlySet<string>,
   dataDir: string = DATA_DIR,
+  names?: SkillNames,
 ): Array<LibrarySkillListing & { via: LibraryGrant }> {
   const grant = libraryGrantFor(bot, assigned, { dataDir });
-  return listLibrarySkills(skillsLibraryRoot(dataDir)).flatMap((skill) => {
+  return listLibrarySkills(skillsLibraryRoot(dataDir), names).flatMap((skill) => {
     const via = owned.has(skill.name) ? null : grant(skill);
     return via ? [{ ...skill, via }] : [];
   });
@@ -514,11 +517,14 @@ export function setLibrarySkillEveryBot(
   return librarySkillListing(root, entry);
 }
 
-export function listLibrarySkills(root: string = skillsLibraryRoot()): LibrarySkillListing[] {
+export function listLibrarySkills(root: string = skillsLibraryRoot(), names?: SkillNames): LibrarySkillListing[] {
+  if (names?.library) return names.library;
   if (skillRenameRecoveryPending(root)) return [];
-  return Object.values(readSkillLibraryIndex(root))
-    .map((entry) => librarySkillListing(root, entry))
+  const listed = Object.values(readSkillLibraryIndex(root))
+    .map((entry) => librarySkillListing(root, entry, names))
     .sort((a, b) => a.name.localeCompare(b.name));
+  if (names) names.library = listed;
+  return listed;
 }
 
 export function installLibrarySkill(input: {

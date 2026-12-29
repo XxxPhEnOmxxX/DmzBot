@@ -13,8 +13,9 @@ import { shownName } from "./sender.ts";
 import { createWho, type Who } from "./who.ts";
 
 /** What another bot had, in a conversation it passed on. "message": what they wrote and it left for the other to answer, with
- * a summary of that conversation when there is one. "result": what it finished since, for whoever answers them now. */
-export interface PassedOn { what: "message" | "result"; by: string; text: string; summary?: string; /** What that conversation had read of outside, or of another line: the marks go where its words go (turn-taint.ts). */ read?: OutsideSource[] }
+ * a summary of that conversation when there is one. "result": what it finished since, for whoever answers them now; `failed`: some or all
+ * of it did not get done, and `text` may be empty. */
+export interface PassedOn { what: "message" | "result"; by: string; text: string; summary?: string; failed?: true; /** What that conversation had read of outside, or of another line: the marks go where its words go (turn-taint.ts). */ read?: OutsideSource[] }
 
 export interface ReceivedMessage {
   /** The same at every delivery of this message, and no other's. */
@@ -374,7 +375,7 @@ export function createIntake(deps: IntakeDeps) {
     transaction(() => {
       const id = who.conversationOf(channel, message), standing = standingOf(id);
       if (standing?.is !== "active" || !isWritten(message)) return;
-      const { asked, admin } = blocks.about(channel, refOf(deps.service(channel).space, message.from.id), message.from.phone), has = (sql: string, ...values: string[]) => db.prepare(sql).get(...values) !== undefined;
+      const { asked, admin } = blocks.about(channel, refOf(deps.service(channel).space, message.from.id), message.from.phone, message.from.passing), has = (sql: string, ...values: string[]) => db.prepare(sql).get(...values) !== undefined;
       const keep = keepsOf(standing, message, {
         // Redundant on purpose: `keyOf` is already of this conversation, so it and the condition on it cover each other.
         answersBot: message.is === "message" && message.replyTo !== undefined && has("SELECT 1 FROM outbox WHERE conversation = ? AND sent_ref = ?", id, keyOf(id, message.replyTo)),

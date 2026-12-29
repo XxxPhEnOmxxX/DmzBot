@@ -12,8 +12,9 @@ const server = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method: st
 vi.mock("@/state/store", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/state/store")>(),
   api: vi.fn(async (path: string, init?: RequestInit) => {
-    const body = init?.body ? JSON.parse(String(init.body)) as { operators: string[] } : undefined;
-    server.calls.push({ path, method: init?.method ?? "GET", body });
+    const body = init?.body ? JSON.parse(String(init.body)) as { operators: string[]; seen: string[] } : undefined;
+    server.calls.push({ path, method: init?.method ?? "GET", body: body && { operators: body.operators } });
+    if (body) expect(body.seen, "what it goes over").toEqual((server.view as BotOperatorsView).operators.map(({ key }) => key));
     if (server.refuse) throw new Error(server.refuse);
     if (body) server.view = { ...server.view as BotOperatorsView, operators: body.operators.map((key) => KNOWN.find((one) => one.key === key)) };
     return server.view;
@@ -71,6 +72,21 @@ it("adds a person and a connected bot from the keyboard, and removes one", async
   expect(server.calls.at(-1)!.body).toEqual({ operators: [HELPER.key] });
   expect(shown()).toEqual([HELPER.key]);
   expect(document.activeElement).toBe(field());
+});
+
+it("adds and takes off over what someone else did while this list was open", async () => {
+  await show({ operators: [ADA, BOB], mayChange: true, connectable: [{ id: "helper", name: "Helper" }] });
+  server.view = { ...server.view as BotOperatorsView, operators: [ADA] };
+  field()!.focus();
+  await settle();
+  await press("ArrowDown");
+  await press("Enter");
+  expect(server.calls.at(-1)!.body, "Bob was taken off by someone else").toEqual({ operators: [ADA.key, HELPER.key] });
+  server.view = { ...server.view as BotOperatorsView, operators: [HELPER] };
+  remove("Helper")!.click();
+  await settle();
+  expect(server.calls.at(-1)!.body).toEqual({ operators: [] });
+  expect(shown()).toEqual([]);
 });
 
 it("shows who only uses the bot the list with nothing to change it, and says so when it is empty", async () => {

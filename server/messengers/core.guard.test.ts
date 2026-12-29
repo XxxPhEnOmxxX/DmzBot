@@ -41,6 +41,14 @@ describe("the core of the messengers", () => {
     for (const text of ["sender(message)", "resend", "sending.add(one)", "sendId(x)"]) expect(SENDS.test(text), text).toBe(false);
   });
 
+  it("Security: gives what a session keeps, copies of what was sent included, to its connection alone: no search, export or backup reads it", () => {
+    expect(core.filter((file) => /\.sessionOf\b/.test(read(file)))).toEqual(["supervisor.ts"]);
+    const server = join(import.meta.dirname, ".."), readers = readdirSync(server, { recursive: true, encoding: "utf8" }).map((file) => file.replaceAll("\\", "/"))
+      .filter((file) => file.endsWith(".ts") && !file.endsWith(".test.ts") && !file.startsWith("messengers/") && /\/messengers\/(?:db|secrets)\.ts["']/.test(readFileSync(join(server, file), "utf8")));
+    expect(readers).toContain("host/messenger-host.ts");
+    expect(readers.filter((file) => /search|export|backup/.test(file))).toEqual([]);
+  });
+
   it("names no trade, connections included", () => {
     expect(all.flatMap((file) => read(file).split("\n").filter((line) => TRADE_WORDS.test(line)).map((line) => `${file}: ${line.trim()}`))).toEqual([]);
   });

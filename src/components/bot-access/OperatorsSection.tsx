@@ -30,9 +30,6 @@ function Operators({ botId }: { botId: string }) {
   const [view, setView] = useState<BotOperatorsView | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const rootRef = useRef<HTMLDivElement | null>(null);
-  const team = useTeamPeople();
-  const bots = useStoreSelector((state) => state.bots);
   const path = `/api/bots/${botId}/operators`;
 
   const load = useCallback(async () => {
@@ -54,21 +51,37 @@ function Operators({ botId }: { botId: string }) {
     ) : null;
   }
 
-  const change = async (operators: OperatorView[]) => {
+  // Security: the route takes the whole list, so a change goes over what the server has now, or it would give back what someone
+  // else took away since this list was read.
+  const change = async (to: (now: OperatorView[]) => OperatorView[]) => {
     if (busy) return;
     const before = view;
     setBusy(true);
     setError("");
-    setView({ ...view, operators });
+    setView({ ...view, operators: to(view.operators) });
     try {
-      setView(await api<BotOperatorsView>(path, { method: "PUT", body: JSON.stringify({ operators: operators.map((one) => one.key) }) }));
+      const now = (await api<BotOperatorsView>(path)).operators, keysOf = (list: OperatorView[]) => list.map(({ key }) => key);
+      setView(await api<BotOperatorsView>(path, { method: "PUT", body: JSON.stringify({ operators: keysOf(to(now)), seen: keysOf(now) }) }));
     } catch (cause) {
-      setView(before);
+      setView(await api<BotOperatorsView>(path).catch(() => before));
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
       setBusy(false);
     }
   };
+  return (
+    <div data-bot-operators className={CARD}>
+      <OperatorsList view={view} busy={busy} onAdd={(one) => void change((now) => [...now.filter(({ key }) => key !== one.key), one])} onRemove={(one) => void change((now) => now.filter(({ key }) => key !== one.key))} />
+      {error && <p role="alert" className="mt-1.5 text-[13px] text-danger">{error}</p>}
+    </div>
+  );
+}
+
+/** The operators, and to who may change them the way to add one and to take each off. */
+export function OperatorsList({ view, busy, onAdd, onRemove }: { view: BotOperatorsView; busy: boolean; onAdd: (one: OperatorView) => void; onRemove: (one: OperatorView) => void }) {
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const team = useTeamPeople();
+  const bots = useStoreSelector((state) => state.bots);
   const faceOf = (key: OperatorKey) => {
     if (key.startsWith("person:")) return <EntryFace person={team?.people.find((one) => one.key === key.slice(7)) ?? null} size={32} />;
     const known = bots.find((one) => one.id === key.slice(4));
@@ -85,16 +98,16 @@ function Operators({ botId }: { botId: string }) {
   };
   const add = (key: string) => {
     const chosen = candidates.find((one) => one.key === key);
-    if (chosen) void change([...view.operators, { key: chosen.key as OperatorKey, name: chosen.name }]);
+    if (chosen) onAdd({ key: chosen.key as OperatorKey, name: chosen.name });
   };
-  const remove = (key: OperatorKey) => {
+  const remove = (one: OperatorView) => {
     // The row goes with its button: the keyboard stays here.
     rootRef.current?.querySelector("input")?.focus();
-    void change(view.operators.filter((one) => one.key !== key));
+    onRemove(one);
   };
 
   return (
-    <div ref={rootRef} data-bot-operators className={CARD}>
+    <div ref={rootRef}>
       <p className="mb-1.5 text-[12px] leading-relaxed text-ink-secondary">{t("botAccess.operators.hint")}</p>
       {view.operators.length === 0 ? (!view.mayChange && <p className="text-[13px] text-ink">{t("botAccess.operators.empty")}</p>) : (
         <ul aria-label={t("botAccess.operators")} className={cn("flex flex-col", view.mayChange && "mb-1.5")}>
@@ -108,7 +121,7 @@ function Operators({ botId }: { botId: string }) {
                 </span>}
               </span>
               {view.mayChange && (
-                <button type="button" disabled={busy} onClick={() => remove(one.key)} className="ui-icon-button shrink-0"
+                <button type="button" disabled={busy} onClick={() => remove(one)} className="ui-icon-button shrink-0"
                   aria-label={t("botAccess.operators.remove", { name: one.name })} title={t("botAccess.operators.remove", { name: one.name })}>
                   <X size={16} aria-hidden="true" />
                 </button>
@@ -121,7 +134,6 @@ function Operators({ botId }: { botId: string }) {
         <SuggestField label={t("botAccess.operators.add")} find={find} disabled={busy} onPick={add}
           none={t("botAccess.operators.nobodyLeft")} noMatch={t("botAccess.operators.noMatch")} listClassName="mt-1 max-h-[min(200px,30vh)]" />
       )}
-      {error && <p role="alert" className="mt-1.5 text-[13px] text-danger">{error}</p>}
     </div>
   );
 }

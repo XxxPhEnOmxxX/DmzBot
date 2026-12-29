@@ -223,6 +223,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/identity/unit-work.e2e.test.ts",
   "server/handed-work-restart.e2e.test.ts",
   "server/messenger-blocks.e2e.test.ts",
+  "server/cut-messengers.e2e.test.ts",
   "server/messenger-contact.e2e.test.ts",
   "server/messenger-transfer.e2e.test.ts",
   "server/messenger-files.e2e.test.ts",
@@ -263,6 +264,7 @@ export const VITEST_SUBSETS = {
     files: [
       "src/",
       "scripts/generate-locale.test.mjs",
+      "scripts/testing/bot-access-two-people.e2e.test.ts",
       "scripts/testing/bot-tools-ui.e2e.test.ts",
       "scripts/testing/key-readback.e2e.test.ts",
       "scripts/testing/secret-card-descriptions.test.ts",

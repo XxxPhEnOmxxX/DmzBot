@@ -10,7 +10,7 @@ import { readGroupSkills } from "../department-skills.ts";
 import { skillImportSummary } from "../skill-folder.ts";
 import { installLibrarySkill, libraryGrantFor, librarySkillOptOuts, listLibrarySkills, readLibrarySkillFile, readSkillLibraryIndex, setLibrarySkillEveryBot, setLibrarySkillGroups, setLibrarySkillOptOut, setLibrarySkillReviewState, renameLibrarySkill, skillsLibraryEnabled, skillsLibraryRoot, unassignLibrarySkill, type LibraryBot, type LibraryGrant, type LibrarySkillListing } from "../skill-library.ts";
 import { formatSkillScanWarning, installSkill, listBotSkillsWithOrigin, listSkills, listStagedSkillWrites, parseSkillMd, removeSkill, scanSkillText, setSkillEnabled, type SkillListing, type StagedSkillWrite } from "../skills.ts";
-import { type SkillViewContext } from "../skills-owner-view.ts";
+import { type SkillViewContext, type SkillNames } from "../skills-owner-view.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { BotRecord, Store } from "../store.ts";
 import { githubAudience } from "./github-sign-in.ts";
@@ -22,7 +22,7 @@ import { PASS, type RouteHandler } from "./table.ts";
 export interface BotSkillsRouteDeps {
   store: Store;
   cfg: AppConfig;
-  listBotSkills(bot: BotRecord, threadId?: string, person?: string | null): SkillListing[];
+  listBotSkills(bot: BotRecord, threadId?: string, person?: string | null, names?: SkillNames): SkillListing[];
   readBotSkillFile(bot: BotRecord, name: string, view?: SkillViewContext): string | null;
   /** The person's key for the session asking, when it is a person's; skills of a person's own MCP server are decided by it. */
   person?(auth: Parameters<RouteHandler>[0]["auth"]): string | null;
@@ -35,14 +35,16 @@ const libraryStamp = ({ sha256, filesSha256 }: { sha256: string; filesSha256?: s
 
 type ShownSkill = SkillListing & { origin?: string; via?: LibraryGrant };
 
-/** The skills one person is shown of a bot, each with where it came from, and the library's others while it is on. */
-export function shownSkills(deps: Pick<BotSkillsRouteDeps, "cfg" | "listBotSkills" | "person">, bot: BotRecord, auth: RequestAuth, threadId: string): { skills: ShownSkill[]; library?: LibrarySkillListing[] } {
+/** The skills one person is shown of a bot, each with where it came from, and the library's others while it is on. `names`:
+ * only which they are, each told as off (SkillViewContext). */
+export function shownSkills(deps: Pick<BotSkillsRouteDeps, "cfg" | "listBotSkills" | "person">, bot: BotRecord, auth: RequestAuth, threadId: string, names?: SkillNames): { skills: ShownSkill[]; library?: LibrarySkillListing[] } {
   const person = deps.person?.(auth) ?? null;
-  const listed = deps.listBotSkills(bot, threadId, person);
-  if (!skillsLibraryEnabled(deps.cfg)) return { skills: withAllBotsOffer(bot, auth, listed) };
-  const { skills, library } = listBotSkillsWithOrigin(bot, bot.assignedSkills, { threadId, person });
-  const names = new Set(skills.map((skill) => skill.name));
-  return { skills: withAllBotsOffer(bot, auth, [...skills, ...listed.filter((skill) => !names.has(skill.name))]), library };
+  const listed = deps.listBotSkills(bot, threadId, person, names);
+  const offered = (skills: ShownSkill[]) => (names ? skills : withAllBotsOffer(bot, auth, skills));
+  if (!skillsLibraryEnabled(deps.cfg)) return { skills: offered(listed) };
+  const { skills, library } = listBotSkillsWithOrigin(bot, bot.assignedSkills, { threadId, person, names });
+  const told = new Set(skills.map((skill) => skill.name));
+  return { skills: offered([...skills, ...listed.filter((skill) => !told.has(skill.name))]), library };
 }
 
 /** Of the library's others, those every bot or the bot's group would pass on and the bot itself refused. */

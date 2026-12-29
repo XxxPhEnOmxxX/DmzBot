@@ -4,11 +4,19 @@ Este diretório guarda a memória arquitetural de cada contexto (ou módulo, se 
 
 ## Protocolo para contexto limpo
 
-1. Leia `AGENTS.md` para conhecer autoridade, limites e processo.
-2. Leia `ROADMAP.md` e o registro de mudanças para saber o que está aberto e em andamento.
-3. Abra o `context.md` de cada contexto que a mudança toca.
-4. Em feature ou remoção, leia as ADRs vigentes, a spec e o plano da mudança.
-5. Use o Git como evidência e histórico, não como substituto da documentação atual.
+Carregue por necessidade, sem importar todo o histórico. Use a ordem abaixo e siga [`.harness/retomada.md`](../../.harness/retomada.md).
+
+1. **L0 — contrato.** Leia `AGENTS.md` para conhecer autoridade, limites e processo, e confira o estado por [`.harness/recovery.md`](../../.harness/recovery.md).
+2. **L1 — situação.** Leia `ROADMAP.md` e o que está aberto e em andamento (`node scripts/changes.mjs`), o arquivo da mudança em `docs/changes/registro/` e as decisões aplicáveis de `docs/changes/decisions/`, inclusive revogações.
+3. **L2 — código atual.** Abra o `context.md` de cada contexto que a mudança toca: fronteiras, dependentes, pontos de entrada e ADRs vigentes. Abra apenas os arquivos e testes necessários.
+4. **L3 — execução.** Leia o ledger da mudança, quando existe. Em feature ou remoção, leia as ADRs vigentes, a spec e o plano da mudança. Confira o checkout antes de prosseguir.
+5. **L4 — histórico sob demanda.** Relatórios antigos, ADRs substituídas e `docs/history/` só diante de dúvida concreta. Use o Git como evidência e histórico, não como substituto da documentação atual.
+
+## Conferência estrutural
+
+Na raiz, rode `bash .harness/check-context.sh` (no Windows, `powershell -File .harness/check-context.ps1`) depois de alterar registros e antes de entregar. Os dois chamam `node scripts/changes.mjs --check`, a mesma conferência que o job `static` faz em `scripts/changes.test.ts`. Saída 0 indica consistência no que é conferido; saída 1 lista o que corrigir. A validade de aprovações, conteúdo e evidência se confere à parte.
+
+Ela confere o arquivo de cada mudança (id, título, trilha, estado, contexto, resumo, registro, links e âncoras), a tabela histórica (id, linha repetida, trilha e estado), os estados e charters do `ROADMAP.md`, com no máximo um contexto `active`, e o ledger. Feature ou remoção `em andamento` precisa do link do ledger no `Registro`, com os oito campos do [modelo](_templates/ledger.md); um ledger ligado em qualquer outra mudança também é conferido. A regra do ledger vale para id a partir de 2026-12-29 ([ADR 0039](../architecture/decisions/0039-dev-workflow-1-4-2.md)).
 
 ## Estrutura
 

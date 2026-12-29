@@ -1,5 +1,7 @@
 // What came by WhatsApp, in the words of the core. It reads an entry of the journal as the thread wrote it (`plainOf`),
 // whatever its shape, and never throws: what it does not understand must not hold up what comes after.
+import { createHash } from "node:crypto";
+
 import type { Incoming, IncomingMedia, MediaKind, Sender } from "../driver.ts";
 
 export type Read =
@@ -88,22 +90,36 @@ function answered(context: Fields, chat: string): Pick<Message, "replyTo" | "quo
   return { replyTo, quoted: { ...(by?.by === "lid" ? { from: { id: by.user } } : {}), ...(text === undefined ? {} : { text }), ...(media.length ? { media } : {}) } };
 }
 
+/** With another account it is another conversation: the ids of messages are only told apart within one. */
+const directOf = (account: string, lid: string | undefined, phone: string | undefined): string => `${account}/${lid ?? `phone/${phone}`}`;
+/** The day where the server is. */
+const dayOf = (at: number): string => { const day = new Date(at); return [day.getFullYear(), day.getMonth() + 1, day.getDate()].map((part) => String(part).padStart(2, "0")).join("-"); };
+/** Security: a phone changes hands, so a conversation known by it alone is of one day, and the next has another. Never in
+ * the thread, whose clock stays in the zone it started in when the server's changes. */
+export const onDay = (conversation: string, at: number): string => (/^\d+\/phone\/\d+$/.test(conversation) ? `${conversation}/${dayOf(at)}` : conversation);
+/** Who a phone is for that day. */
+const passingId = (account: string, phone: string, at: number): string => `day/${createHash("sha256").update(`${account}/${phone}/${dayOf(at)}`).digest("base64url")}`;
+/** The conversation of these addresses of one person, null when they are no person's. Of a phone alone, `onDay` completes it. */
+export function conversationOf(account: string, ...given: unknown[]): string | null {
+  const found = given.map(addressOf), lid = found.find((one) => one?.by === "lid")?.user, phone = found.find((one) => one?.by === "phone")?.user;
+  return lid || phone ? directOf(account, lid, phone) : null;
+}
+
 const NOTHING: Read = { is: "nothing" };
 
 /** `account` is the channel's own account, by the id it is known by. */
 export function readNews(entry: unknown, account: string): Read {
-  const { key: keyed, at: sentAt, name: shown, message } = fields(entry), key = fields(keyed), id = words(key.id), chat = words(key.remoteJid);
+  const { key: keyed, at: sentAt, name: shown, message, unopened } = fields(entry), key = fields(keyed), id = words(key.id), chat = words(key.remoteJid);
   if (!id || !chat) return { is: "unreadable", type: "entry" };
   const addresses = [addressOf(chat), addressOf(key.remoteJidAlt)], lid = addresses.find((one) => one?.by === "lid")?.user, phone = addresses.find((one) => one?.by === "phone")?.user;
   if (!addresses[0]) return NOTHING;
 
   const at = timeOf(sentAt) ?? Date.now(), name = words(shown), fromMe = key.fromMe === true;
-  // With another account it is another conversation: the ids of messages are only told apart within one.
-  const conversation: Incoming["conversation"] = { id: `${account}/${lid ?? `phone/${phone}`}`, kind: "direct" };
-  // Security: a phone changes hands, so it identifies nobody. Known by it alone, each message is from somebody new, and no
-  // link made with one holds for the next.
-  const from: Sender = fromMe ? { id: account } : { id: lid ?? `unknown/${id}`, ...(phone ? { phone: `+${phone}` } : {}), ...(name ? { name } : {}) };
+  const conversation: Incoming["conversation"] = { id: onDay(directOf(account, lid, phone), at), kind: "direct" };
+  const known = phone === undefined ? undefined : passingId(account, phone, at);
+  const from: Sender = fromMe ? { id: account } : { ...(lid ? { id: lid, ...(known ? { aliases: [known] } : {}) } : { id: known!, passing: true }), ...(phone ? { phone: `+${phone}` } : {}), ...(name ? { name } : {}) };
   const envelope = { at, conversation, from };
+  if (unopened === true) return { is: "news", message: { is: "message", id, ...envelope, unsupported: "other", forwarded: false, mentioned: false, ownNumber: fromMe } };
 
   const { inside, passedOn, once, association } = contentOf(message), protocol = fields(inside.protocolMessage), target = fields(protocol.key), of = words(target.id);
   if (inside.protocolMessage) {

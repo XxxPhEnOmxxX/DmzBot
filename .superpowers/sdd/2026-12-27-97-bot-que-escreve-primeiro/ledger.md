@@ -66,7 +66,7 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-bot-que-escreve-pr
 - Ruling: o portão lê o caminho de `starts`, pela linha da fila. Sem registro, não sai.
 - Ruling: turno de contato não inicia nada, como no plano; a spec o admite no assunto dele. Despertado por uma demanda na conversa do contato, vale como o próprio bot. O P9 decide se amplia.
 - Ruling: turno despertado é sempre “o próprio bot”, mesmo que a demanda seja de uma pessoa ou de uma automação, que vão junto na origem. O envio marcado e já aprovado (“amanhã às 9h”) é do P7, que o cumpre pelo registro do sim, e não pela origem do turno.
-- **Corrigido em 2026-12-28.** O P4 dizia que trabalho repassado por um webhook podia voltar de uma reinicialização como pedido do autor dele. Não volta: quem pediu só é guardado com o trabalho quando o turno não é de automação (`asker`, em `index.ts`, e `requester`, em `acting-person.ts`). O trabalho fica sem dono, e não inicia nada. Provado em `server/host/handed-work-restart.test.ts`, com as peças reais e a ligação copiada do `index.ts`; sem essa guarda, o teste reprova. Efeito que fica: depois de reiniciar, esse trabalho perde a automação de que veio, e com ela a autorização. O de rotina não perde.
+- **Corrigido em 2026-12-28.** O P4 dizia que trabalho repassado por um webhook podia voltar de uma reinicialização como pedido do autor dele. Não volta: quem pediu só é guardado com o trabalho quando o turno não é de automação (`asker`, em `index.ts`, e `requester`, em `acting-person.ts`). O trabalho ficava sem dono, e não iniciava nada. Provado em `server/host/handed-work-restart.test.ts`, com as peças reais e a ligação copiada do `index.ts`; sem essa guarda, o teste reprova. Desde a 2026-12-28-08 ele guarda a automação de que veio, e continua a não ser pedido do autor.
 - `createStartOrigin` e `permits` não estão ligados a nada. Quem os liga é o P6 e o P7.
 - 29 proteções retiradas uma a uma. Sete sobreviveram à primeira rodada: duas eram redundantes e saíram, e cinco ganharam teste.
 
@@ -84,9 +84,11 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-bot-que-escreve-pr
 - **Sem passo no plano:** a lista de inícios por canal, prevista na spec. Precisa de um passo, com a tela de canais.
 - Provas por retirada: 42. Nove sobreviveram à primeira rodada. Uma era condição morta e saiu, com o código; oito ganharam teste, e com ele reprovam.
 
-### Achado: trabalho repassado por webhook perde a autorização ao reiniciar
+### Achado: trabalho repassado por webhook perdia a autorização ao reiniciar
 
-Provado num servidor inteiro com motor falso (`server/handed-work-restart.e2e.test.ts`), marcado como comportamento atual. Um webhook autorizado repassa trabalho a outro bot, e o servidor reinicia no meio. A mesma ação, aceita antes (201), passa a ser recusada (403). O trabalho de uma rotina continua com a autorização.
+**Corrigido na [2026-12-28-08](../../../docs/changes/registro/2026-12-28-08.md).** O que segue é o que se viu antes dela.
+
+Provado num servidor inteiro com motor falso (`server/handed-work-restart.e2e.test.ts`). Um webhook autorizado repassa trabalho a outro bot, e o servidor reinicia no meio. A mesma ação, aceita antes (201), passa a ser recusada (403). O trabalho de uma rotina continua com a autorização.
 
 **O que a pessoa vê:** uma linha na conversa do segundo bot. O repasse aparece como concluído, e quem responde pela automação não recebe aviso.
 

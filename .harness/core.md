@@ -26,6 +26,10 @@ Delegações temporárias do usuário ("pode decidir", "todas as recomendações
 
 ## Documentação
 
+Antes de trabalhar, confira estado e contrato conforme `.harness/recovery.md`. Em inconsistência, suspenda o produto.
+
+Em sessão nova, compactação ou transferência, siga `.harness/retomada.md` e a leitura seletiva de `docs/contexts/README.md`. Atualize o ledger por tarefa e antes de pausar. Correção e ajuste usam checkpoint só se interrompidos ou transferidos.
+
 Com contexto limpo, leia: este arquivo, `ROADMAP.md`, o que está aberto no registro (`node scripts/changes.mjs`), `docs/contexts/README.md` e o `context.md` de cada contexto tocado; em feature ou remoção, também as ADRs, a spec e o plano dela. `docs/history/` é arquivo, sem leitura obrigatória.
 
 O charter (`context.md`) é a verdade do estado atual e muda só quando muda o que ele descreve. Specs e planos ficam em `docs/contexts/<contexto>/`; decisões transversais ou duradouras exigem ADR em `docs/architecture/decisions/`. ADR aceita que altere o presente atualiza o charter na mesma mudança. Feature fora dos contextos do roadmap exige ADR e contexto novo antes de qualquer código. Divergência documental bloqueia implementação.
@@ -53,6 +57,8 @@ Remoção acontece em dois tempos: primeiro o código, com os dados intactos; a 
 
 ## Verificação
 
+Ao alterar registros, execute a conferência estrutural de `docs/contexts/README.md` antes da entrega.
+
 Teste primeiro: o teste falha antes da implementação. Nenhuma conclusão sem rodar a verificação e ler a saída. Correção e ajuste rodam os checks rápidos e os testes do que foi tocado; o gate inteiro é obrigatório em feature, remoção, migração e antes de atualizar o ambiente funcional.
 
 ## Fase construção
@@ -79,4 +85,4 @@ Preenchidas pelo grilling, nesta ordem, cada uma curta:
 - **Ambientes:** o do agente (portas, dados sintéticos, fakes) e o funcional ou de produção, com o que o agente pode fazer em cada um.
 - **Segredos:** onde ficam, o que nunca vai para log, commit ou chat.
 - **Git:** branches, padrão de commit, push, merge pelo agente, Auto-fix e o que exige pedido.
-- **Frontend:** design system, Impeccable e conferência na tela (só se houver interface).
+- **Frontend:** só se houver interface. Inclua o contrato visual, componentes, critérios de aprovação e conferência na tela. Oriente o agente a classificar o impacto pela `.harness/design/classification.md` junto da trilha. D0–D2 com cobertura dispensam skills visuais. Para D3, D4, lacuna ou auditoria especializada aprovada, siga `.harness/design/protocol.md`. Preserve a verificação da trilha.

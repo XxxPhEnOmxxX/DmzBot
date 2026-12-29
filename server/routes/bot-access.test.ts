@@ -58,4 +58,21 @@ describe("PUT /api/bots/:id/access on a server", () => {
     expect(store.bot(bot.id)!.access).toEqual({ everyone: "none", people: { [GONE]: "view", [ANA]: "chat" } });
   });
 
+  it("refuses a change made over a list that is not the one there now, and takes one made over it", async () => {
+    const { store, bot, put, rows } = fixture();
+    const now = { everyone: "none", people: { [ANA]: "chat" } };
+    expect((await put(now)).status).toBe(200);
+    for (const seen of [{ everyone: "none", people: {} }, { everyone: "chat", people: { [ANA]: "chat" } }, { everyone: "none", people: { [ANA]: "edit" } }, { everyone: "none", people: { [ANA]: "chat", [GONE]: "view" } }]) {
+      expect(await put({ everyone: "view", people: {}, seen })).toMatchObject({ status: 409, body: { errorKey: "serverError.botAccess.changedSince" } });
+    }
+    expect(store.bot(bot.id)!.access).toEqual(now);
+    expect(rows).toHaveLength(1);
+    const older = { everyone: "none", people: { "bia@acme.test": "chat" } } as const;
+    store.patchBot(bot.id, { access: older });
+    expect((await put({ everyone: "none", people: { [ANA]: "chat" }, seen: older })).status, "an older list still has addresses").toBe(200);
+    expect((await put({ everyone: "view", people: {}, seen: "all" })).status).toBe(400);
+    expect((await put({ everyone: "view", people: {}, seen: now })).status).toBe(200);
+    expect(store.bot(bot.id)!.access).toEqual({ everyone: "view", people: {} });
+  });
+
 });

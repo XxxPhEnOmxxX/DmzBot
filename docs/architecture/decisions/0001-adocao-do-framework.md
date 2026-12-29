@@ -1,6 +1,8 @@
 # ADR 0001 — Adoção do framework de desenvolvimento v1.0.0
 
 > **Emendada pelo passo 6 da 2026-12-14-26** (2026-12-18, [decisão](../../changes/decisions.md#sem-desktop-e-celular)): a stack não inclui mais o Electron: não há aplicativo de desktop. O texto original fica onde é história.
+>
+> **Emendada pela [ADR 0039](0039-dev-workflow-1-4-2.md)** (2026-12-28): a versão do framework passa a ser a 1.4.2. O cenário, a fase, as datas e o hook desativado continuam.
 
 | Campo | Valor |
 | --- | --- |

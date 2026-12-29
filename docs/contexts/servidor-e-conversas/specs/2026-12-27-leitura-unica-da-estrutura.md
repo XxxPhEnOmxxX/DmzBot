@@ -85,7 +85,7 @@ interface StudioView {
   links: StudioLink[];         // linhas de permissão fora da árvore
   unavailable: string[];       // famílias que não puderam ser lidas
 }
-interface StudioNode { id: string; kind: string; name: string; state?: string; items?: "withheld"; can: StudioAction[] }
+interface StudioNode { id: string; kind: string; name: string; state?: string; items?: "withheld"; has?: Record<string, (string | [name: string, key: string])[]>; can: StudioAction[] }
 interface StudioPlace { node: string; parent: string; role?: string; side?: "left" | "right"; order?: number }
 interface StudioItem {
   id: string; holder: string; family: string; name: string; state?: string;
@@ -184,7 +184,7 @@ Desfazer segue a regra de hoje: recusa se a estrutura mudou depois, confere a pe
 
 | Rota | O que faz |
 | --- | --- |
-| `GET /api/studio` | a leitura; `ETag` e 304 |
+| `GET /api/studio?open=<nó>,<nó>` | a leitura, com os itens inteiros dos bots pedidos; `ETag` e 304 |
 | `POST /api/studio/preview` `{ operations }` | `{ mark, confirm, lines, gains, losses, hidden, undoable }`; não grava |
 | `POST /api/studio/apply` `{ operations, mark? }` | aplica; `{ change, undoable }`; 409 com a prévia nova se falta o sim ou algo mudou |
 | `POST /api/studio/changes/:id/undo` | desfaz; `{ notice? }`: o que não pôde ser reposto, em palavras, mostrado no lugar de um “desfeito” simples |
@@ -197,6 +197,11 @@ Todas na tabela central com regra `base` (ADR 0010): a rota aceita qualquer pess
 - **Auditoria:** a que cada escrita já faz, mais a linha de `org_changes`. O registro de uma mudança não leva conteúdo.
 - **Limites:** os da ADR 0014 (5 níveis, 500 grupos, 2.000 pessoas) e 40 operações por chamada, como hoje.
 - **Desempenho:** alvo de resposta em até 300 ms e 1 MB com 300 bots e 20 itens cada. É alvo, não medida; o plano mede com 30, 300 e 1.200 nós, os tamanhos do experimento do canvas. Se passar, os itens de ramos recolhidos passam a vir por ramo, no mesmo formato.
+  - **Acionado em 2026-12-28.** Inteira, a leitura deu 1,76 MB com 300 bots (0,15 MB com 25; 1,59 MB com 270; 6,39 MB com 1.090). O alvo não mudou.
+  - **Como ficou:** `GET /api/studio?open=<nó>,<nó>` traz inteiros só os itens dos bots pedidos. O bot não pedido leva `has`, os nomes do que tem por família, para a árvore, a busca e a contagem seguirem completas. Sem `open`, vem tudo. Um bot que a pessoa não vê e um que não existe dão a mesma resposta.
+  - **Medida nova, com 20 bots abertos:** 0,12 MB com 25 bots; 0,36 MB com 270; 0,39 MB com 300; 1,17 MB com 1.090.
+  - **O trabalho também é por ramo (2026-12-28).** Do bot fechado a leitura pega só os nomes: as skills pelo manifesto, sem abrir nem conferir nenhum `SKILL.md`, e a memória pela lista da pasta. As liberações são lidas uma vez por leitura, com a regra de `granted`. Por bot fechado, 5 chamadas de disco (11 com a biblioteca de skills ligada) e nenhuma consulta; eram 41 e 10. `server/studio/view.work.test.ts` guarda o teto. Fora da conta ficam as skills que vêm da pasta do projeto e do motor, em que o nome só vale depois de ler o arquivo.
+  - **Skill alterada depois da revisão:** a conferência do hash impede que ela seja usada, e no mapa a deixa como desligada. Ela nunca tirou o nome da lista, nem quando o arquivo sumiu. O bot fechado diz o nome sem marca nenhuma; o estado aparece quando ele é aberto. O uso da skill num turno continua conferindo o hash.
 - **Falha no meio:** mover um bot grava o grupo dele fora do `identity.db`, como hoje; se essa gravação falhar, a mudança não é registrada como feita e a resposta é erro.
 
 ## Verificação e mudança

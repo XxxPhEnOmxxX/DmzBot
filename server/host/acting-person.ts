@@ -23,6 +23,7 @@ const WORK = /^[\w-]{1,128}$/;
 /** As long as the coordinator keeps finished work, and no more entries than a busy team hands on in that time. */
 const KEEP_MS = 30 * 24 * 60 * 60_000;
 const MAX_ENTRIES = 20_000;
+const REFUSED_LENGTH = 200, REFUSED_MOST = 20;
 
 type Card = { answered?: string; answeredText?: string; dismissed?: boolean; autoApplied?: boolean; answeredBy?: { kind: string; person?: string } };
 export type ActingLine = {
@@ -44,6 +45,11 @@ const fileSchema = z.object({
   /** Who asked for work that acts for nobody (a room goal's step handed it on). Security invariant: read only to decide who
    * may stop it and with whose permissions it runs, never to lend a person's apps, computer or connections. */
   askers: z.record(z.string().regex(WORK), z.object({ person: z.string().regex(PERSON), at: z.number().int().nonnegative(), messenger: z.literal(true).optional() })).optional(),
+  /** The automation whose turn handed the work on. Security invariant: only which one it is, never who may answer for it nor
+   * a run of it, so what it may do is read again from what the automation is now (host/turn-actor.ts). */
+  automations: z.record(z.string().regex(WORK), z.object({ item: z.string().min(1).max(512), at: z.number().int().nonnegative(), messenger: z.literal(true).optional() })).optional(),
+  /** What the work was refused for lack of authorisation, by permission or tool, until it ends (host/refused-work.ts). */
+  refused: z.record(z.string().regex(WORK), z.object({ what: z.array(z.string().max(REFUSED_LENGTH)).max(REFUSED_MOST), at: z.number().int().nonnegative() })).optional(),
 });
 
 /** Whom each piece of handed-on work acts for, recorded once as it is handed on. A missing or damaged file holds nobody:
@@ -53,6 +59,8 @@ export class HandedPeople {
   readonly #now: () => number;
   readonly #work = new Map<string, { person: string; at: number; lends?: true; run?: string; messenger?: true }>();
   readonly #askers = new Map<string, { person: string; at: number; messenger?: true }>();
+  readonly #automations = new Map<string, { item: string; at: number; messenger?: true }>();
+  readonly #refused = new Map<string, { what: string[]; at: number }>();
 
   constructor(file: string, now: () => number = Date.now) {
     this.#file = file;
@@ -62,6 +70,8 @@ export class HandedPeople {
       if (parsed.success) {
         for (const [id, entry] of Object.entries(parsed.data.work)) this.#work.set(id, entry);
         for (const [id, entry] of Object.entries(parsed.data.askers ?? {})) this.#askers.set(id, entry);
+        for (const [id, entry] of Object.entries(parsed.data.automations ?? {})) this.#automations.set(id, entry);
+        for (const [id, entry] of Object.entries(parsed.data.refused ?? {})) this.#refused.set(id, entry);
       }
     } catch {
       // none yet, or unreadable: nobody
@@ -87,14 +97,41 @@ export class HandedPeople {
     this.#save(now);
   }
 
+  /** The automation that handed the work on, with whether words nobody confirmed on the web were in that turn; once. */
+  recordAutomation(workId: string, item: string | undefined, messenger = false): void {
+    if (!item || item.length > 512 || !WORK.test(workId) || this.#automations.has(workId)) return;
+    const now = this.#now();
+    this.#automations.set(workId, { item, at: now, ...(messenger ? { messenger: true as const } : {}) });
+    this.#save(now);
+  }
+
+  refuse(workId: string, what: string): void {
+    const had = this.#refused.get(workId)?.what ?? [], said = what.slice(0, REFUSED_LENGTH);
+    if (!WORK.test(workId) || had.includes(said) || had.length >= REFUSED_MOST) return;
+    const now = this.#now();
+    this.#refused.set(workId, { what: [...had, said], at: now });
+    this.#save(now);
+  }
+
+  refusals(workId: string): readonly string[] {
+    return this.#refused.get(workId)?.what ?? [];
+  }
+
+  /** The work ended, and whoever handed it on was told. */
+  forgetRefusals(workId: string): void {
+    if (this.#refused.delete(workId)) this.#save(this.#now());
+  }
+
   #save(now: number): void {
-    for (const kept of [this.#work, this.#askers]) {
+    for (const kept of [this.#work, this.#askers, this.#automations, this.#refused]) {
       for (const [id, entry] of kept) if (now - entry.at > KEEP_MS) kept.delete(id);
       while (kept.size > MAX_ENTRIES) kept.delete(kept.keys().next().value!);
     }
     try {
       const askers = this.#askers.size ? { askers: Object.fromEntries(this.#askers) } : {};
-      writeFileAtomic(this.#file, `${JSON.stringify({ v: 1, work: Object.fromEntries(this.#work), ...askers })}\n`, { mode: 0o600 });
+      const automations = this.#automations.size ? { automations: Object.fromEntries(this.#automations) } : {};
+      const refused = this.#refused.size ? { refused: Object.fromEntries(this.#refused) } : {};
+      writeFileAtomic(this.#file, `${JSON.stringify({ v: 1, work: Object.fromEntries(this.#work), ...askers, ...automations, ...refused })}\n`, { mode: 0o600 });
     } catch (error) {
       console.warn(`handed-on work: could not save ${this.#file}: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -108,8 +145,12 @@ export class HandedPeople {
     return this.#askers.get(workId)?.person;
   }
 
+  automation(workId: string): string | undefined {
+    return this.#automations.get(workId)?.item;
+  }
+
   byMessenger(workId: string): boolean {
-    return (this.#work.get(workId) ?? this.#askers.get(workId))?.messenger === true;
+    return [this.#work, this.#askers, this.#automations].some((kept) => kept.get(workId)?.messenger === true);
   }
 }
 
@@ -140,6 +181,8 @@ export interface ActingPeopleDeps {
   handed: HandedPeople;
   /** The person who asked for this turn (turn-actor.ts), when it is not an automation's. */
   asker?(threadId: string, generation: string): string | null;
+  /** The automation this turn is of, for the work it hands on to go on being (turn-actor.ts). */
+  automation?(threadId: string, generation: string): string | undefined;
   /** Whether words from a messenger are in this turn (turn-actor.ts). */
   throughMessenger?(threadId: string, generation: string): boolean;
   /** Server mode: whose connections this routine run may use (host/own-routine.ts). */
@@ -221,7 +264,11 @@ export function createActingPeople(deps: ActingPeopleDeps) {
       const person = requester(turn.threadId, turn.generation) ?? (lends && lender && unnamedAlone(turn.threadId, turn.generation) ? lender : null);
       const own = person ? null : routine(turn.threadId, turn.generation);
       const far = deps.throughMessenger?.(turn.threadId, turn.generation) === true;
-      const record = (id: string) => deps.handed.record(id, person ?? own?.person ?? null, lends, own?.run, far);
+      const automation = deps.automation?.(turn.threadId, turn.generation);
+      const record = (id: string) => {
+        deps.handed.record(id, person ?? own?.person ?? null, lends, own?.run, far);
+        deps.handed.recordAutomation(id, automation, far);
+      };
       record(work.id);
       if (!person && !own) deps.handed.recordAsker(work.id, deps.asker?.(turn.threadId, turn.generation) ?? null, far);
       if (work.rootId === turn.generation) record(work.rootId);
@@ -233,6 +280,7 @@ export function createActingPeople(deps: ActingPeopleDeps) {
       if (handed?.run && origin.kind === "outside") return origin.routine && !origin.event ? { ...origin, run: handed.run } : origin;
       return withPerson(origin, handed?.run ? null : handed?.person, handed?.lends === true);
     },
+    automationOfWork: (workId: string): string | undefined => deps.handed.automation(workId),
     handedByMessenger: (workId: string): boolean => deps.handed.byMessenger(workId),
     /** What a room member doing handed-on work acts for: the room's words since it was handed on count against it. */
     handedRun(workId: string): HandedRun | undefined {

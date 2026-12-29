@@ -135,6 +135,19 @@ describe("the Studio's reading beside today's screens", () => {
     expect(JSON.stringify(view)).not.toMatch(/SECRET-PROMPT|Count it twice|--version/u);
   }, 60_000);
 
+  it.each(PROFILES)("gives %s of each bot the servers its own route says are released to it, no more and no less", async (profile) => {
+    const view = await studio(who[profile]), read = view.nodes.filter(({ kind, items }) => kind === "bot" && !items);
+    const seen = new Set<string>();
+    for (const { id } of read) {
+      const { mcp } = await ok(who[profile], "GET", `/api/bots/${parseNodeId(id)!.id}/resources`) as { mcp: { name: string; released: boolean }[] };
+      const released = mcp.filter((one) => one.released).map(({ name }) => name).sort();
+      expect(view.items.filter((item) => item.holder === id && item.family === "mcp").map(({ name }) => name).sort(), id).toEqual(released);
+      for (const name of released) seen.add(name);
+    }
+    // One to every bot, one to a group and a bot, one to nobody.
+    if (profile === "owner") expect([...seen].sort()).toEqual(["notes", "sheets"]);
+  }, 60_000);
+
   it.each(PROFILES)("names to %s no bot their list of bots leaves out", async (profile) => {
     const cookie = who[profile], text = JSON.stringify(await studio(cookie));
     const listed = new Set(((await ok(cookie, "GET", "/api/bots")).bots as { id: string }[]).map((bot) => bot.id));
@@ -163,6 +176,36 @@ describe("the Studio's reading beside today's screens", () => {
     expect(member.items.filter((item) => item.holder === `bot:${bots["Desk-Bot"]}`).map((item) => item.name)).toEqual(["Member-Routine"]);
     expect((await studio(who.botOwner)).nodes.map((node) => node.name)).toContain("Homemade-Bot");
   }, 60_000);
+});
+
+describe("reading it by branch", () => {
+  const asked = async (cookie: string, ...open: string[]): Promise<StudioView> => studioViewSchema.parse(await ok(cookie, "GET", `/api/studio?open=${open.join(",")}`));
+
+  it("says of a closed branch the names the whole reading says, and of an open one the same items", async () => {
+    for (const profile of PROFILES) {
+      const whole = await studio(who[profile]), open = `bot:${bots["Till-Bot"]}`, view = await asked(who[profile], open);
+      const closed = view.nodes.flatMap(({ id, has }) => Object.entries(has ?? {}).flatMap(([family, names]) => names.map((one) => {
+        const [name, key] = typeof one === "string" ? [one, one] : one;
+        return [`${id}/${family}/${key}`, name];
+      })));
+      if (profile === "owner") expect(closed.length).toBeGreaterThan(5);
+      const ids = (items: StudioView["items"]) => items.map(({ id, name }) => [id, name]);
+      expect([...closed, ...ids(view.items)].sort(), profile).toEqual(ids(whole.items).sort());
+      expect(view.items.every((item) => whole.items.some((one) => JSON.stringify(one) === JSON.stringify(item))), profile).toBe(true);
+      expect(view.nodes.map(({ has: _has, ...node }) => node), profile).toEqual(whole.nodes);
+    }
+  });
+
+  it("answers for a branch the person does not see as for one that does not exist", async () => {
+    const hidden = `bot:${bots["North-Secret-Bot"]}`, none = await asked(who.member, "bot:nobody");
+    expect((await studio(who.member)).nodes.map(({ id }) => id)).not.toContain(hidden);
+    expect(await asked(who.member, hidden)).toEqual(none);
+    // One they see without what it has stays so.
+    const kept = (await studio(who.orgOnly)).nodes.find(({ items }) => items === "withheld")!;
+    const view = await asked(who.orgOnly, kept.id);
+    expect(view.nodes.find(({ id }) => id === kept.id)).toEqual(kept);
+    expect(view.items.filter(({ holder }) => holder === kept.id)).toEqual([]);
+  });
 });
 
 describe("reading it again", () => {

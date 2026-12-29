@@ -229,3 +229,60 @@ it("tells whoever answers for an automation once for each demand it was woken fo
   expect(told.splice(0)).toHaveLength(1);
   expect(refuse("w8", ["d3"]), "a permission it lacks counts too").toBe(0);
 });
+
+describe("a refusal in work handed on, which no run is behind", () => {
+  const RUI = `p_${"r".repeat(22)}`;
+  const handedOn = (over: Partial<AgentDenialsDeps> = {}) => {
+    const noted: unknown[] = [], at = { work: "w1" as string | undefined };
+    const all = setup({ work: { of: () => at.work, note: (_turn, what) => { noted.push(what); } }, answersFor: () => RUI, unattended: () => ({}), ...over });
+    return { ...all, noted, at };
+  };
+  const refuse = ({ denials }: { denials: ReturnType<typeof createAgentDenials> }, generation: string, known = false) => {
+    denials.refused(turn(generation), known ? { subject: { kind: "webhook", id: "h1" }, responsible: ANA } : {}, "write", "save");
+    denials.flush(turn(generation));
+  };
+
+  it("tells whoever answers for the bot once per piece of work when its automation is no longer known, and is still the system's on the Audit page", () => {
+    const all = handedOn();
+    refuse(all, "g1");
+    refuse(all, "g2");
+    expect(all.told).toEqual([{ person: RUI, botId: "b1", count: 1 }]);
+    expect(all.audits.map((one) => one.actor)).toEqual(["system", "system"]);
+    all.at.work = "w2";
+    refuse(all, "g3");
+    expect(all.told).toHaveLength(2);
+  });
+
+  it("tells the automation's own responsible when it is known, once per piece of work too", () => {
+    const all = handedOn();
+    refuse(all, "g1", true);
+    refuse(all, "g2", true);
+    expect(all.told).toEqual([{ person: ANA, botId: "b1", count: 1, subject: { kind: "webhook", id: "h1" } }]);
+  });
+
+  it("does the same for a permission nobody is there to have", () => {
+    const all = handedOn();
+    for (const generation of ["g1", "g2"]) {
+      all.denials.deny({ botId: "b1", threadId: "t1", generation }, "connectors.manage", "actor-lacks", "POST mcp-servers");
+      all.denials.flush(turn(generation));
+    }
+    expect(all.told).toEqual([{ person: RUI, botId: "b1", count: 1 }]);
+    expect(all.noted, "for whoever handed it on").toEqual(["connectors.manage", "connectors.manage"]);
+  });
+
+  it("tells nobody where there is neither a run nor work, nor anyone who answers for the bot", () => {
+    const none = handedOn();
+    none.at.work = undefined;
+    refuse(none, "g1");
+    const nobody = handedOn({ answersFor: () => null });
+    refuse(nobody, "g1");
+    expect([none.told, nobody.told]).toEqual([[], []]);
+  });
+
+  it("tells them of a run whose automation is no longer known", () => {
+    const all = handedOn();
+    all.at.work = undefined;
+    for (const generation of ["g1", "g2"]) { all.denials.refused(turn(generation), { runId: "run1" }, "write", "save"); all.denials.flush(turn(generation)); }
+    expect(all.told).toEqual([{ person: RUI, botId: "b1", count: 1 }]);
+  });
+});

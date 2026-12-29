@@ -1,6 +1,8 @@
 // Proof of 2026-12-27-32, items 3 and 4: a real server killed outright, and a request that reaches it while it stops.
 // The job runtime keeps a person's turn as its own work, so the next start takes it up again and says so.
 import { randomUUID } from "node:crypto";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { hostTimeout } from "./testing/host-timeout.ts";
@@ -76,4 +78,37 @@ describe.skipIf(process.platform === "win32")("a server that stops under a runni
     expect(late.status).toBe(202);
     await expect.poll(() => after(idle, "One more thing."), { timeout: hostTimeout(20_000) }).toContain(RESUMED);
   }, hostTimeout(90_000));
+
+  // The databases a starting turn reads close with the last of the server, whichever of them a new kind of work needs.
+  it.each([["as it comes", false], ["with the single line on", true]])("accepts every message until it is gone, to a bot or in a room, %s", async (_name, singleLine) => {
+    await launch();
+    if (singleLine) {
+      await server!.stop();
+      const file = join(server!.dataDir, "config.json"), config = JSON.parse(readFileSync(file, "utf8"));
+      writeFileSync(file, JSON.stringify({ ...config, features: { ...config.features, singleLine } }));
+      await server!.start();
+      expect((await ok("GET", "/api/config")).features.singleLine, "the server took the setting").toBe(true);
+    }
+    await running();
+    const idle: { id: string; threadId: string; room?: true }[] = [];
+    for (let n = 0; n < 30; n += 1) {
+      const bot = await newBot(`Bia ${n}`);
+      if (n % 3 !== 1) { idle.push(bot); continue; }
+      const { group } = await ok("POST", "/api/groups", { name: `Room ${n}`, memberIds: [bot.id], setup: { bulletin: "", defaultResponder: { kind: "member", botId: bot.id } } });
+      idle.push({ id: group.id, threadId: group.threadId, room: true });
+    }
+    const { pid } = await ok("GET", "/api/health") as { pid: number };
+    process.kill(pid, "SIGTERM");
+    // One every 40 ms from the signal on: all of the while the engine takes to go.
+    const answers = await Promise.all(idle.map(async (bot, n) => {
+      await new Promise((resolve) => setTimeout(resolve, n * 40));
+      return (bot.room ? await server!.api("POST", `/api/groups/${bot.id}/messages`, { text: "One more thing.", threadId: bot.threadId }) : await send(bot, "One more thing.")).status;
+    }));
+    expect(answers).toEqual(idle.map(() => 202));
+    await expect.poll(() => gone(pid), { timeout: hostTimeout(20_000) }).toBe(true);
+    expect(readFileSync(server!.logPath, "utf8")).not.toMatch(/statement has been finalized|database is not open/);
+    await server!.stop();
+    await server!.start();
+    for (const bot of [idle[0]!, idle[1]!, idle.at(-2)!, idle.at(-1)!]) await expect.poll(() => after(bot, "One more thing."), { timeout: hostTimeout(20_000) }).toContain(RESUMED);
+  }, hostTimeout(120_000));
 });

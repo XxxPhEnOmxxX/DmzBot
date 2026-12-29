@@ -11,7 +11,7 @@ import type { Bot } from "@/state/store";
 import { sameFields, useStoreSelector } from "@/state/store-select";
 import { useYourBot } from "@/state/team-people";
 import { canUseOnAllBots, inFolder, onAllBots, skillRemoval, type ManagedSkill } from "../../bot-settings/use-managed-skills";
-import { LoadFailed } from "../../LoadFailed";
+import { LoadFailed, Loading } from "../../LoadFailed";
 import { SavedWorkflowsCard } from "../../skill-burger/SavedWorkflowsCard";
 import { NodeMenu } from "../NodeMenu";
 import { FieldNotice } from "../open/FieldNotice";
@@ -21,7 +21,7 @@ import { isOut } from "../open/item-words";
 import { useItemChanges } from "../open/use-item-changes";
 import type { NodeAction } from "../UnitMenu";
 import { AddSkillModal } from "./AddSkillModal";
-import { itemsOf, missingOf, useNodeBot, useTurnsEnded, type NodeBody } from "./body";
+import { itemsOf, missingOf, useNodeBot, useTurnsEnded, waitingOf, type NodeBody } from "./body";
 import { SkillCard } from "./SkillCard";
 import { useWideSkill } from "./use-wide-skill";
 
@@ -46,7 +46,7 @@ export function SkillsNode(props: NodeBody) {
   return bot ? <Skills {...props} own={bot} /> : <p className="p-3 text-[13px] text-ink-secondary">{t("studio.field.gone")}</p>;
 }
 
-function Skills({ bot: node, view, hold, reload, own: bot }: NodeBody & { own: Bot }) {
+function Skills({ bot: node, view, hold, stale, reload, own: bot }: NodeBody & { own: Bot }) {
   const { bots, config } = useStoreSelector((state) => ({ bots: state.bots, config: state.config }), sameFields);
   const ended = useTurnsEnded(Boolean(bot.busy), reload), { known, failed, again } = useBotSkills(bot.id, `${view.version}:${ended}`);
   const library = useCan("server.manage") !== false, everyBot = useCan("bots.manage") !== false, yours = useYourBot(bot), burgers = useFeature("skillBurger");
@@ -107,11 +107,13 @@ function Skills({ bot: node, view, hold, reload, own: bot }: NodeBody & { own: B
     const { onBlock } = changes(item);
     return item.can.some(({ op, allowed }) => op === "set_bot_skill" && allowed) && onBlock ? () => onBlock(false) : undefined;
   };
+  const waiting = waitingOf(view, node, "skills"), missing = missingOf(view, "skills") || (waiting && stale);
   return <>
-    {missingOf(view, "skills") && <LoadFailed text={t("studio.missing")} onRetry={reload} className="border-b border-hairline p-3" />}
+    {missing && <LoadFailed text={t("studio.missing")} onRetry={reload} className="border-b border-hairline p-3" />}
     {failed && <LoadFailed text={t("studio.missing")} onRetry={again} className="border-b border-hairline p-3" />}
     <ul className="divide-y divide-hairline">{items.map(rowOf)}</ul>
-    {!items.length && !missingOf(view, "skills") && <p className="p-3 text-[13px] text-ink-secondary">{t("studio.skills.none")}</p>}
+    {waiting && !missing && <Loading data-studio-waiting="" className="p-3" />}
+    {!items.length && !waiting && !missing && <p className="p-3 text-[13px] text-ink-secondary">{t("studio.skills.none")}</p>}
     {known && known.staged > 0 && <p className="border-t border-hairline px-3 py-2 text-[12px] leading-4 text-warning">{known.staged === 1 ? t("skills.stagedOne") : t("skills.stagedMany", { count: known.staged })}</p>}
     {bot.busy && <p className="border-t border-hairline px-3 py-2 text-[12px] leading-4 text-ink-secondary">{t("botAccess.nextTurn")}</p>}
     <div className="border-t border-hairline p-3"><button type="button" className="ui-button ui-button-sm" onClick={() => setAdding(true)}><Plus size={14} aria-hidden />{t("studio.skills.add")}</button></div>

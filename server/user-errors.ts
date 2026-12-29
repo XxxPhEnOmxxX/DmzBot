@@ -167,6 +167,8 @@ export const USER_ERROR = {
   "serverError.operators.notActive": "Only a person with an active account can be an operator.",
   "serverError.operators.notConnected": "Only a bot connected to this one can operate it. Connect the two first.",
   "serverError.operators.invalid": "The list of operators could not be read. Reload the page and try again.",
+  "serverError.operators.changedSince": "Someone else changed the operators just now, so nothing was saved. Check the list and try again.",
+  "serverError.botAccess.changedSince": "Someone else changed who uses this bot just now, so nothing was saved. Check the list and try again.",
   "serverError.lines.badAction": "That isn't something to do with a line of work. Reload the page and try again.",
   "serverError.lines.noWords": "Write what the bot should do.",
   "serverError.lines.noReply": "Write the message to send.",

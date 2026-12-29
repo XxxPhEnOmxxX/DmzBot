@@ -8,7 +8,7 @@ import type { VisibleSet } from "../bot-visibility.ts";
 import { botChangeRows } from "../admin-activity.ts";
 import { onConfigSaved } from "../config.ts";
 import { messengerFamily, type MessengerFamilyDeps } from "../messengers/operations.ts";
-import { memoryOverview } from "../memory-store.ts";
+import { memoryTopics } from "../memory-store.ts";
 import { personKey } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { applyPause, type BotHoldRouteDeps } from "../routes/bot-holds.ts";
@@ -53,7 +53,7 @@ export interface StudioHostDeps extends Pick<StudioDeps, "company" | "holds">, P
   identity: { org: Pick<Org, "read">; people: Pick<PeopleDirectory, "byKey" | "permissionsOf">; manages: Pick<ReturnType<typeof createManages>, "managesUnit">; studio: { layout: Layout; changes: Changes } };
   org: Pick<ReturnType<typeof createOrgSetupHost>, "view" | "studio">;
   visible(auth: RequestAuth): VisibleSet;
-  resources: ResourceReleaseDeps & { grants: Pick<ResourceGrants, "list" | "granted" | "gains" | "losses">; appReleased(botId: string, slug: string): boolean };
+  resources: ResourceReleaseDeps & { grants: Pick<ResourceGrants, "list" | "granted" | "atOnce" | "gains" | "losses">; appReleased(botId: string, slug: string, granted?: ResourceGrants["granted"]): boolean };
   computers: Pick<TeamComputers, "forBot">;
   links: Pick<ReturnType<typeof createAgentLinkViewHost>, "views" | "ends" | "personalOwner" | "active" | "seen">;
   channels: Pick<EventChannelHost, "channels" | "views">;
@@ -82,8 +82,8 @@ export function createStudioHost({ store, identity, visible, resources, computer
       servers: release.servers, grants: resources.grants, appReleased: resources.appReleased,
       lineOf: (botId) => unitLine(identity.org.read().units, store.bot(botId)?.unitId),
       units: () => [...identity.org.read().units].flatMap(([id, unit]) => (unit.archived ? [] : [{ id, name: unit.name }])),
-      skills: (bot, auth) => shownSkills({ cfg, listBotSkills, person }, bot, auth, bot.threadId),
-      memory: memoryOverview,
+      skills: (bot, auth, names) => shownSkills({ cfg, listBotSkills, person }, bot, auth, bot.threadId, names),
+      memory: memoryTopics,
       computer: (bot) => computers.forBot(bot),
     },
     automations: ({ auth }) => ({
@@ -185,6 +185,13 @@ export function createStudioHost({ store, identity, visible, resources, computer
       }),
     ],
     changes: identity.studio.changes, version: host.version, personId,
+    /** Security: what the request came with and the profile still gives: a permission given meanwhile waits for the next. */
+    asNow({ person: key, auth }) {
+      const permissions = identity.people.permissionsOf(key);
+      if (!permissions || auth.kind !== "session" || !auth.principal) return null;
+      const held = auth.principal.permissions, now: RequestAuth = { ...auth, principal: { ...auth.principal, permissions: new Set([...permissions].filter((one) => held.has(one))) } };
+      return { person: key, auth: now, visible: visible(now) };
+    },
   });
   return createStudioRoutes({ studio, operations, language, viewer: (auth) => ({ person: personKey(auth.session), auth, visible: visible(auth) }) });
 }
