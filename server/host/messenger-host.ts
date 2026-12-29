@@ -289,7 +289,8 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     dataDir: deps.dataDir, store: db, channels: messengers, inbox: deps.inbox, language: deps.personLanguage, botName: nameOf, idOf, recordAudit: identity.recordAudit,
     resumed(channel) { for (const id of channel === null ? messengers.channels().map((one) => one.id) : [channel]) outbox.changed(id); },
   });
-  const gate = createGate({ store: db, blocks, messengers, service, personOf, accountBefore: signedIn.before, startWaits: starting.limits.waits, groups: messengerGroups, uses });
+  const matters = createMatters(db);
+  const gate = createGate({ store: db, blocks, messengers, service, personOf, accountBefore: signedIn.before, startWaits: starting.limits.waits, groups: messengerGroups, uses, matter: (conversation, bot) => matters.openOf(conversation, bot).length > 0 });
   const outbox = createOutbox({
     store: db, gate, service, connectionOf: (channel) => supervisor.connectionOf(channel), signatureOf: (channel, bot) => signatureOf({ messengers, nameOf }, channel, bot),
     // Security: a contact has no way into the web, so they are never told where it is.
@@ -386,7 +387,6 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     const bot = owner === null || !isStopCommand(text) ? null : store.bot(owner), threadId = bot && deps.conversation(personKeyOf(personId), bot);
     return bot && threadId && deps.stoppable(bot.id, threadId) ? "work" : null;
   }
-  const matters = createMatters(db);
   const say = (person: string | null, key: ServerLineKey, vars?: Record<string, string>) => serverLine(deps.personLanguage(person ?? undefined), key, vars);
   const matter = createMessengerMatter({
     matters, of: contacts.of, linkFor: (channel, bot) => messengers.linkFor(channel, bot), takes: strangers.takes, say,
