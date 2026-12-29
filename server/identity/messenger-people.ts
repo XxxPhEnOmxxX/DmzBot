@@ -44,6 +44,8 @@ export interface MessengerPeopleDeps extends Seal {
   ask?(personId: string, news: { channel: string; how: "invite" | "again" }): void;
   /** Tells the person, on the web, that who manages the channel undid their link: `channels` are all those it was of. */
   untell?(personId: string, news: { channel: string; channels: string[] }): void;
+  /** No account of the person's is left on the channel: what was waiting for them there ends. */
+  unlinked?(personId: string, channelId: string): void;
   /** Gives the sender's conversation on the channel to the bot of the invitation. */
   give?(channelId: string, ref: string, bot: string): void;
   /** Who has to say again that an identity is theirs, since the channel became of another account (messengers/accounts.ts).
@@ -400,12 +402,16 @@ export function createMessengerPeople(context: IdentityContext, deps: MessengerP
     },
 
     unbind(by: string, id: string): void {
-      withTransaction(db, () => {
-        const personId = db.prepare("SELECT person_id FROM messenger_people WHERE id = ?").get(id)?.person_id as string | undefined;
+      const left = withTransaction(db, () => {
+        const row = db.prepare("SELECT person_id, space FROM messenger_people WHERE id = ?").get(id), personId = row?.person_id as string | undefined;
         if (personId === undefined || !active(by) || (by !== personId && !holds(authorityOf(db, by), "connectors.manage"))) return refuse("missing");
+        const space = String(row!.space), was = channelsIn(personId, space);
         undo(by, id);
+        const stays = db.prepare("SELECT 1 FROM messenger_people WHERE person_id = ? AND space = ?").get(personId, space);
+        return { personId, channels: stays ? [] : was };
       });
       studioChanged();
+      for (const channel of left.channels) deps.unlinked?.(left.personId, channel.id);
     },
 
     /** The person stops being linked on a channel of the organization, by who manages it, and so on every other channel
@@ -414,7 +420,8 @@ export function createMessengerPeople(context: IdentityContext, deps: MessengerP
     unlinkFrom(by: string, channelId: string, personId: string): void {
       const channel = messengers.channel(channelId);
       if (!channel || channel.owner !== null || !messengers.mayManage(by, channelId)) return refuse("missing");
-      const { space } = service(channel), channels = [...new Set([channel, ...channelsIn(personId, space)].map(({ name }) => name))];
+      const { space } = service(channel), was = [channel, ...channelsIn(personId, space).filter(({ id }) => id !== channelId)];
+      const channels = [...new Set(was.map(({ name }) => name))];
       withTransaction(db, () => {
         const rows = db.prepare("SELECT id, ref FROM messenger_people WHERE person_id = ? AND space = ?").all(personId, space);
         if (!deps.contactsAmong(channelId, rows.map(({ ref }) => String(ref))).size) refuse("missing");
@@ -422,6 +429,7 @@ export function createMessengerPeople(context: IdentityContext, deps: MessengerP
         for (const { id } of rows) undo(by, String(id), channel);
       });
       studioChanged();
+      for (const { id } of was) deps.unlinked?.(personId, id);
       if (by !== personId) deps.untell?.(personId, { channel: channel.name, channels });
     },
 

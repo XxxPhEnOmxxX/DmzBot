@@ -40,7 +40,7 @@ function fixture({ proven = true } = {}) {
   const bots: Record<string, { name: string; owner: string | null; own: boolean }> = { orders: { name: "Orders", owner: null, own: false }, "of-lia": { name: "Lia's", owner: lia, own: true } };
   const messengers = createMessengers(db, createOrg(db).read, clock.now);
   messengers.judgeWith({ bot: (id) => bots[id] ?? null, ownBotOf: (person) => person === lia ? "of-lia" : null, gaps: () => ({}) });
-  const reach = new Set([owner, admin, lia, bo]), told: unknown[] = [], gave: unknown[] = [];
+  const reach = new Set([owner, admin, lia, bo]), told: unknown[] = [], gave: unknown[] = [], left: [string, string][] = [];
   const space = (channel: MessengerRef) => channel.settings.space ?? "one";
   let address: string | null = "https://chat.test/";
   /** When each channel changed of account, and who said they are still they. */
@@ -50,6 +50,7 @@ function fixture({ proven = true } = {}) {
     service: (channel) => ({ space: space(channel), link: (code) => address && `${address}${channel.id}?start=${code}` }),
     uses: (person, bot) => reach.has(person) || bots[bot]?.owner === person,
     tell: (person, news) => { told.push([person, news]); }, ask: (person, news) => { told.push(["asked", person, news]); },
+    unlinked: (person, channel) => { left.push([person, channel]); },
     untell: (person, news) => { told.push(["undone", person, news]); },
     give: (channel, ref, bot) => { gave.push([channel, ref, bot]); },
     accounts: { waits: (channel, ref, since) => since <= (moved.get(channel) ?? 0) && !confirmed.has(`${channel} ${ref}`), confirm: (channel, ref) => { confirmed.add(`${channel} ${ref}`); } },
@@ -67,7 +68,7 @@ function fixture({ proven = true } = {}) {
     people.offerCode(at, sender, code);
     return people.confirmCode(who, id);
   };
-  return { wrote, wished, db, clock, mail, seal, owner, admin, lia, bo, bots, messengers, people, channel, refOf, audited, linked, reach, told, gave, moves: (id: string) => { clock.advance(1); moved.set(id, clock.now()); confirmed.clear(); clock.advance(1); }, noAddress: () => { address = null; } };
+  return { left, wrote, wished, db, clock, mail, seal, owner, admin, lia, bo, bots, messengers, people, channel, refOf, audited, linked, reach, told, gave, moves: (id: string) => { clock.advance(1); moved.set(id, clock.now()); confirmed.clear(); clock.advance(1); }, noAddress: () => { address = null; } };
 }
 const refusal = async (work: () => unknown): Promise<string> => {
   try { await work(); } catch (error) { if (error instanceof MessengerError) return error.code; throw error; }
@@ -604,6 +605,22 @@ describe("a link undone by who manages the channel", () => {
     }
     expect([f.people.speakingFor(at, f.lia).length, f.told]).toEqual([1, []]);
   });
+});
+
+it("says on which channels a person is no longer linked, and only once no account of theirs is left there", async () => {
+  const f = fixture(), at = f.channel("One").id, two = f.channel("Two").id, far = f.channel("Far", { space: "far" }).id;
+  await f.linked(at); await f.linked(at, f.lia, EVE); await f.linked(far);
+  f.wrote.add(`${at} ${f.refOf(LIA)}`);
+  const linkOf = (sender: Sender) => String(f.db.prepare("SELECT id FROM messenger_people WHERE space = 'one' AND ref = ?").get(f.refOf(sender))!.id);
+  f.people.unbind(f.lia, linkOf(EVE));
+  expect(f.left, "the other account still speaks for them").toEqual([]);
+  await f.linked(at, f.lia, EVE);
+  f.people.unlinkFrom(f.admin, at, f.lia);
+  expect(f.left.splice(0).sort()).toEqual([[f.lia, at], [f.lia, two]].sort());
+  expect(await refusal(() => f.people.unlinkFrom(f.admin, at, f.lia))).toBe("missing");
+  await f.linked(at);
+  f.people.unbind(f.lia, linkOf(LIA));
+  expect(f.left.sort()).toEqual([[f.lia, at], [f.lia, two]].sort());
 });
 
 it("says that the map changed once at each write, and never at a reading", async () => {
