@@ -1,13 +1,12 @@
 import { localizedTaskTitle } from "@/lib/task-title";
 import { ChevronRight } from "lucide-react";
-import { useEffect, useMemo, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { MascotState } from "@/lib/mascot";
 import type { Bot } from "@/state/store"; import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { awayFromMainThread } from "@/state/thread-navigation";
-import { BotSettingsDialog, preloadOverNetwork } from "./lazy-screens";
 import { BotAvatar } from "./Avatar";
 import { ELEVATED_FLOAT, ELEVATED_HOVER } from "./elevated";
 import { sidebarBotActivityTasks } from "./SidebarBotActivity";
@@ -44,9 +43,6 @@ export function ChatHeadPill({ bot, state, onToggle, switcher = false, memoryAle
   const limitMark = memoryAlert ? <MemoryLimitMark label={memoryAlert} /> : null;
   const tabs = useMemo(() => (switcher ? threadTabs(bot) : []), [switcher, bot.id, bot.threadId, bot.switchingTo, bot.mainThreadId, bot.tasks, bot.busy]);
   const dispatch = useStoreDispatch();
-  // Over a network the idle sweep starts 5 s after load, and a chip tap before it reaches the panel froze while the
-  // chunk came. The chip is the panel's main way in, so its chunk comes as soon as the chip shows.
-  useEffect(() => preloadOverNetwork(BotSettingsDialog), []);
   // Held here, not in the switcher: archiving the second-last thread folds the switcher away, and Undo must outlive it.
   const [toast, setToast] = useUndoToast();
   const archive = (threadId: string) => {

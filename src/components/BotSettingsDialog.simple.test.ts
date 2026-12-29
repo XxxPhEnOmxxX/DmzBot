@@ -1086,7 +1086,7 @@ describe("the Bot settings page", () => {
     expect(html.indexOf('data-panel-row="advanced"')).toBeGreaterThan(html.indexOf('data-panel-row="access"'));
     click(find(capture(() => AdvancedSettingsRow()), "data-panel-row", "advanced"));
     expect(fixture.setAdvanced).toHaveBeenCalledExactlyOnceWith(true);
-    expect(fixture.dispatch).toHaveBeenCalledExactlyOnceWith({ type: "toggleSettings", open: true, section: "permissions" });
+    expect(fixture.dispatch).toHaveBeenCalledExactlyOnceWith({ type: "configure", section: "permissions" });
   });
 
   it("edits the instructions in a pop-up that Done or closing saves", () => {
