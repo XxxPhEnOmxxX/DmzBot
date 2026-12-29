@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createMailQueue, type MailQueue } from "./mail.ts";
 import { createOnboarding } from "./onboarding.ts";
 import type { Person } from "./people.ts";
-import { activePerson, identityContext, manualClock, recordingMail, temporaryIdentity } from "./test-fixtures.ts";
+import { activePerson, arrivalsOf, identityContext, manualClock, recordingMail, temporaryIdentity } from "./test-fixtures.ts";
 
 let db: ReturnType<typeof temporaryIdentity>["db"];
 let close: () => void;
@@ -19,7 +19,7 @@ beforeEach(() => {
 });
 afterEach(() => close());
 
-const service = (mail: MailQueue) => createOnboarding(identityContext(db, mail, clock.now), {});
+const service = (mail: MailQueue) => createOnboarding(identityContext(db, mail, clock.now), {}, arrivalsOf(db));
 const invite = (mail: MailQueue) => service(mail).invite(admin.id, { email: "a@example.test", profileId: "member" }, client);
 const link = expect.stringContaining("/convite#");
 

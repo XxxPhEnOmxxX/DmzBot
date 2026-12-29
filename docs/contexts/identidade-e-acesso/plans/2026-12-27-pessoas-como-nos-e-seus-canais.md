@@ -83,6 +83,7 @@ Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `t
   - o estado `asked` da própria pessoa: um canal de `of().channels` que está em `arrivals.of(me)` e não está vinculado. `GET /api/me/messengers` ganha `asked: true` nesse canal, para o `LinkMine`;
   - `readPersonChannels(viewer, deps, present): StudioItem[]`, família `person-channel`, id `<nó da pessoa>/person-channel/<web ou id do canal>`, `state` pela tabela da spec, no item, `can` com `unlink_from_channel` conforme `mayManage`; no nó da pessoa, `invite_to_channel` para quem administra canais da organização. Nenhuma operação tem esses nomes.
 - **Teste vermelho:** cada linha da tabela “Quem vê o quê” da spec; responsável de setor que vê o canal não recebe quem está vinculado; vínculo sem contato naquele canal não sai a quem administra; canal pessoal alheio nunca, nem com todas as permissões; conta a reconfirmar sai `again` à própria pessoa e `linked` a quem administra; `waiting`, `asked`, convite em aberto, vencido ou recusado não deixam rastro na leitura de quem administra; canal pedido que não atende a pessoa não aparece a ela, e passa a `asked` quando atende; quando ela também administra o canal, um item só; nenhum telefone, nome de mensageiro ou `ref` no JSON; banco dos canais fechado põe `person-channel` em `unavailable` e o resto da leitura sai.
+- **Por ramo (emenda de 2026-12-29):** `foldBranches` e `?open=` passam a aceitar pessoa; o nó da própria pessoa vem sempre inteiro. **Teste vermelho:** para cada perfil, os nomes da pessoa fechada são os mesmos dela aberta; pedir uma pessoa que não se vê dá a mesma resposta que pedir uma inexistente.
 - **Confere:** a tela de hoje com o item novo, antes de ir à `main` (ver Entregas).
 
 ### T4 — Avisar o mapa e desfazer pela administração [msg] [perm] [loc]
@@ -121,7 +122,7 @@ Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `t
   - paridade: para os oito perfis do arquivo, mais um só com `people.manage`, todo nome e estado de pessoa e de canal já está numa resposta que a mesma pessoa recebe hoje. Não há exceção escrita no teste: convite em aberto, pedido da criação e setor pretendido são procurados pelo id e pelo nome na resposta de cada perfil e não aparecem (U2);
   - ponta a ponta, com dois canais simulados de espaços diferentes: criar, aceitar, setor, dois convites, dois sins; depois, web, canal 1 e canal 2 respondem na mesma linha;
   - identificador: no **mesmo espaço**, a conta de uma pessoa é recusada para outra; **entre espaços**, o teste fixa o comportamento vigente: aceita sem a T4b, recusada com ela;
-  - escala: o alvo da 85 (300 bots com 20 itens, 300 ms e 1 MB) com mais 2.000 pessoas em Outras pessoas. Fora do alvo, parar e avisar o Chefe.
+  - escala: o alvo da 85 (300 bots com 20 itens, 300 ms e 1 MB) com mais 2.000 pessoas em Outras pessoas, fechadas, e o teto de tamanho fixado no teste. Fora do alvo, parar e avisar o Chefe.
 
 ## Entrega B — tela
 
