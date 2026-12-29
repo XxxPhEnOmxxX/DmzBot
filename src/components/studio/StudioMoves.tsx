@@ -1,10 +1,12 @@
 import { useCallback, useMemo, type ReactNode } from "react";
 import { t } from "@/lib/i18n";
 import type { Drop } from "@/lib/studio/drag";
+import { namesIn } from "@/lib/studio/tree";
 import type { GroupRequest } from "@/lib/open-group";
 import { parseNodeId, type StudioView } from "../../../shared/studio";
 import { AssemblyNote } from "./AssemblyNote";
 import { MovePreview } from "./MovePreview";
+import { itemName } from "./open/item-words";
 import { UndoNotice } from "./UndoNotice";
 import { useStudioChanges } from "./use-studio-changes";
 
@@ -32,7 +34,10 @@ export function useStudioMoves({ view, hold, onGroup }: { view: StudioView; hold
     return node?.can.some(({ op, allowed }) => op === "activate_unit" && allowed) ? () => activate(id, node.name) : undefined;
   }, [view, activate]);
   return useMemo(() => {
-    const name = (id: string) => view.nodes.find((one) => one.id === id)?.name ?? "";
+    const name = (id: string) => {
+      const item = view.items.find((one) => one.id === id);
+      return view.nodes.find((one) => one.id === id)?.name ?? (item ? itemName(item) : namesIn(view).find((one) => one.id === id)?.name) ?? "";
+    };
     return {
       onDrop: drop, hold, activating,
       landing: asking && asking.activated === undefined ? { node: asking.node, unit: asking.unit } : null,
@@ -40,7 +45,7 @@ export function useStudioMoves({ view, hold, onGroup }: { view: StudioView; hold
         ? <MovePreview title={t("studio.assembly.ask", { name: name(asking.node) })} applyLabel={t("studio.assembly.activate")} name={name(asking.node)} to={null} preview={asking.preview} error={asking.error} sending={asking.sending} onApply={apply} onCancel={cancel}>
           {onGroup && <AssemblyNote told missing={asking.preview?.warnings?.map(({ code }) => code) ?? []} onGo={(block) => { cancel(); onGroup(parseNodeId(asking.node)!.id, block); }} />}
         </MovePreview>
-        : <MovePreview name={name(asking.node)} to={asking.unit === null ? null : name(asking.unit)} preview={asking.preview} error={asking.error} sending={asking.sending} onApply={apply} onCancel={cancel} />),
+        : <MovePreview title={asking.release && (asking.unit === null ? t("studio.release.askAll", { name: name(asking.node) }) : t("studio.release.ask", { name: name(asking.node), unit: name(asking.unit) }))} name={name(asking.node)} to={asking.unit === null ? null : name(asking.unit)} preview={asking.preview} error={asking.error} sending={asking.sending} onApply={apply} onCancel={cancel} />),
       over: !asking && notice && <UndoNotice key={notice.key} text={notice.text} node={notice.node} change={notice.change} failed={notice.failed} stays={notice.stays} sending={notice.sending} onUndo={undo} onDone={dismiss} />,
     };
   }, [view, hold, activating, onGroup, asking, notice, drop, apply, cancel, undo, dismiss]);
@@ -48,4 +53,4 @@ export function useStudioMoves({ view, hold, onGroup }: { view: StudioView; hold
 
 /** What letting go here would do, in words; nothing for an order, which the map shows. */
 export const dropText = (drop: Drop | null, name: (unit: string) => string): string | null =>
-  drop?.kind !== "move" ? null : drop.unit === null ? t("studio.drag.out") : t("studio.drag.to", { unit: name(drop.unit) });
+  drop?.kind !== "move" ? null : drop.release ? (drop.unit === null ? t("studio.release.toAll") : t("studio.release.to", { unit: name(drop.unit) })) : drop.unit === null ? t("studio.drag.out") : t("studio.drag.to", { unit: name(drop.unit) });

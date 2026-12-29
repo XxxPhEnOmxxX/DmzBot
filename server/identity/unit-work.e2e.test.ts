@@ -70,7 +70,10 @@ it("is nowhere while off, and on is set, told, read and undone by both paths", a
   expect(seen).toMatchObject({ warnings: [{ code: "no-resource", group: south }] });
   await ok(owner, "POST", "/api/studio/apply", { operations: enters, mark: seen.mark });
 
-  const { change } = await ok(gina, "POST", "/api/studio/apply", { operations: named });
+  // Choosing the resource bot changes where work goes: it is shown and asks the yes (2026-12-27-88).
+  expect(await server.answer("POST", "/api/studio/apply", gina, {}, { operations: named })).toMatchObject({ status: 409, body: { code: "confirm" } });
+  const { mark } = await ok(gina, "POST", "/api/studio/preview", { operations: named });
+  const { change } = await ok(gina, "POST", "/api/studio/apply", { operations: named, mark });
   expect((await group(gina, south)).warnings).toBeUndefined();
   expect(await promptOf(clerk!, "second words")).toContain(`The resource bot of your group is "Ada" (id ${ada})`);
   expect(await promptOf(ada!, "third words")).toContain("You are the resource bot of your group");
