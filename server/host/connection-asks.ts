@@ -31,6 +31,8 @@ const TURNS_KEPT = 200;
 
 export interface AskingTurn {
   botId: string;
+  /** The bot whose turn it is, when it asks for another. */
+  by?: string;
   threadId: string;
   generation?: string;
   /** Who asked for the turn. */
@@ -118,6 +120,8 @@ export class ConnectionAskRefusal extends StudioRefusal {
 }
 
 const asked = z.object({ item: z.string().trim().min(1).max(200), reason: z.string().trim().min(1).max(4_000) }).strict();
+/** As app_settings asks: what the person asked for themselves has nothing more to say. */
+const switched = asked.partial({ reason: true });
 const isResource = (item: string): item is ResourceKey => item.startsWith("mcp:") || item.startsWith("app:");
 const isItem = (item: string): item is Item => isConnectionId(item) || isResource(item);
 const resourceOf = (key: ResourceKey) => ({ family: key.startsWith("app:") ? "app" as const : "mcp" as const, name: key.slice(4) });
@@ -187,14 +191,14 @@ export function createConnectionAsks(deps: ConnectionAsksDeps) {
 
   const posted = new Map<string, Set<string>>();
   /** One card for each item in a turn, however often the bot asks. */
-  function postOnce({ botId, threadId, generation }: AskingTurn, bot: BotRecord, item: Item): void {
+  function postOnce({ botId, by, threadId, generation }: AskingTurn, bot: BotRecord, item: Item): void {
     if (generation !== undefined) {
       const key = `${threadId}\n${generation}`, items = posted.get(key) ?? new Set();
       if (items.has(item)) return;
       posted.set(key, items.add(item));
       if (posted.size > TURNS_KEPT) posted.delete(posted.keys().next().value!);
     }
-    const say: Say = (key, params) => serverLine(deps.threadLanguage(threadId), key, params), from = deps.from(botId, threadId);
+    const say: Say = (key, params) => serverLine(deps.threadLanguage(threadId), key, params), from = deps.from(by ?? botId, threadId);
     store.appendMessage(threadId, { role: "bot", kind: "text", ...(from ? { from } : {}), text: say("server.connection.asked", { who: bot.name, what: itemName(item, say) }), connectionAsk: { botId, item } });
   }
 
@@ -205,7 +209,7 @@ export function createConnectionAsks(deps: ConnectionAsksDeps) {
   return {
     /** `opens`: it was asked to be switched on in the bot too. */
     async ask(turn: AskingTurn, input: unknown, opens?: true): Promise<{ status: number; body: Record<string, unknown> }> {
-      const parsed = asked.safeParse(input), bot = store.bot(turn.botId);
+      const parsed = (opens ? switched : asked).safeParse(input), bot = store.bot(turn.botId);
       if (!parsed.success || !bot) return { status: 400, body: { error: "request_connection takes item and reason." } };
       const outside = deps.outside(turn.threadId), { item: named } = parsed.data;
       const own = (CAPABILITY_IDS as readonly string[]).includes(named) || isConnectionId(named), item = own ? named : await resources.find(named);
@@ -213,8 +217,8 @@ export function createConnectionAsks(deps: ConnectionAsksDeps) {
       const lacks = own ? deps.lacks(bot, item) : resources.lacks(bot, item as ResourceKey);
       if (lacks === null) return reply("You already have it. If a tool of it is not in your list, it comes with your next message.");
       if ((lacks === "limit" && !opens) || !isItem(item)) return reply(outside ? NOT_HERE : "Somebody switched this off for you, so it is not for you to ask. Say so in one line if it matters, and go on.");
-      const reason = oneLine(redactSecretsInText(parsed.data.reason), REASON_MAX);
-      const { state, quiet } = requests.ask(bot.id, item, { reason, threadId: turn.threadId, ...(outside ? { asked: ASKED_OUTSIDE } : turn.actor ? { asked: turn.actor } : {}),
+      const reason = parsed.data.reason === undefined ? undefined : oneLine(redactSecretsInText(parsed.data.reason), REASON_MAX);
+      const { state, quiet } = requests.ask(bot.id, item, { ...(reason ? { reason } : {}), threadId: turn.threadId, ...(outside ? { asked: ASKED_OUTSIDE } : turn.actor ? { asked: turn.actor } : {}),
         ...(deps.readOutside(turn.threadId) ? { readOutside: true } : {}), ...(opens ? { opens } : {}) });
       if (state === "full") return reply(outside ? NOT_HERE : `You have too many open requests, so this one was not kept. Say what is missing in one line. ${GO_ON}`);
       const viewer = outside || turn.unattended || !turn.actor ? null : deps.viewer(turn.actor), able = viewer !== null && mayConnectItem(deps, viewer, bot, item);

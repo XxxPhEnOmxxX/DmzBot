@@ -24,6 +24,7 @@ import { capabilitiesOff } from "../tool-groups.ts";
 import { audienceOf } from "../unit-audience.ts";
 import { unitName, unitPeople } from "../unit-access.ts";
 import { unitLine } from "../unit-grants.ts";
+import { createConnectFirst } from "./connect-first.ts";
 import { createConnectionAsks, mayConnectItem, type AskingTurn, type ConnectionAsksDeps } from "./connection-asks.ts";
 import { audienceLine, createConnectionNotice, type ConnectionNoticeDeps } from "./connection-notice.ts";
 import type { StudioHost } from "./studio-host.ts";
@@ -104,6 +105,7 @@ export function createConnectionAsksHost({ store, requests, studio, identity, re
   return {
     ask: asks.ask,
     may,
+    connectFirst: createConnectFirst({ bots: () => store.bots, sees: (person, botId) => Boolean(person && studio.viewerOf(person)?.visible.bot(botId)), ask: asks.ask }),
     /** The request was answered or went with its bot. */
     closed: notice.over,
     routes: createConnectionAskRoutes({ asks, viewer: studio.viewer, language: asking.language }),

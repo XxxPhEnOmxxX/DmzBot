@@ -42,7 +42,7 @@ const fileSchema = z.object({ version: z.literal(1), requests: z.array(requestSc
 type Stored = z.infer<typeof requestSchema>;
 type Refused = z.infer<typeof refusedSchema>;
 export type ConnectionRequest = Omit<Stored, "bot">;
-export type Asked = { reason: string; threadId: string } & Pick<Stored, "asked" | "readOutside" | "opens">;
+export type Asked = { threadId: string } & Pick<Stored, "reason" | "asked" | "readOutside" | "opens">;
 /** `quiet`: nobody is told, for they were already or it was refused not long ago. */
 export type AskOutcome = { state: "opened" | "updated" | "full"; quiet: boolean };
 
@@ -108,7 +108,7 @@ export function createConnectionRequests({ file, closed, now = Date.now }: Conne
     ask(bot: string, item: string, { reason, threadId, asked, readOutside, opens }: Asked): AskOutcome {
       const all = readable(), was = all.find((one) => one.bot === bot && one.item === item);
       if (!was && all.filter((one) => one.bot === bot).length >= MAX_OPEN_REQUESTS) return { state: "full", quiet: true };
-      const request: Stored = { bot, item, origin: "bot", reason, threadId, ...(asked ? { asked } : {}), ...(readOutside ? { readOutside } : {}), ...(opens ? { opens } : {}), at: now() };
+      const request: Stored = { bot, item, origin: "bot", ...(reason ? { reason } : {}), threadId, ...(asked ? { asked } : {}), ...(readOutside ? { readOutside } : {}), ...(opens ? { opens } : {}), at: now() };
       save(was ? all.map((one) => (one === was ? request : one)) : [...all, request]);
       return { state: was ? "updated" : "opened", quiet: Boolean(was) || quietly(bot, item) };
     },
