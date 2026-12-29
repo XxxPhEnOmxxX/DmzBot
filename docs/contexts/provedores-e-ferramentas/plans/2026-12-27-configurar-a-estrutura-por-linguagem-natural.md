@@ -6,6 +6,22 @@
 
 **Arquitetura:** uma ferramenta pequena, `studio`, chama uma rota interna que usa a leitura e o executor da 85 com `via: "bot"`. Uma tabela liga cada operação, por família, à sua ferramenta, e um teste a mantém completa. A seleção vai em campo próprio da mensagem. Marcas em memória levam o destaque a quem pediu; os pedidos pendentes têm uma fonte só e duas vistas. **Stack:** a do projeto, sem dependência nova.
 
+## Conferência de 2026-12-29
+
+Por leitura, contra a `main` em 52b30ca6fc. O desenho aprovado não muda.
+
+- **Arquivos:** todos os citados existem ou são novos desta mudança.
+- **88:** T1 a T4 na `main`. A T4 e, depois dela, a T10 já não esperam nada dela; a T13 ainda espera a T15.
+- **T1, parte pronta:** o executor já recusa duas famílias com a mesma operação (`server/studio/apply.ts`, da T2 da 88). Resta a tabela com a catraca e, se ainda servir a ela, o nome da família.
+- **Colisão de nomes:** a branch da 96 (P5 e P6) renomeia as operações de grupo de mensageiro (`change_messenger_group`, `activate_messenger_group`). Com ela na `main`, o teste à parte da T1 sai.
+- **Verificação:** o `tc` por passo não vale mais; o typecheck inteiro vai na [verificação de ponta](../../../changes/decisions/2026-12-29-delegacoes-e-ajustes-temporarios.md).
+- **Impacto visual,** proposto pela [classificação](../../../../.harness/design/classification.md); os outros passos são D0:
+  - **T4, D2:** cartão novo com as peças do `ApprovalCard`.
+  - **T6, D2:** a etiqueta da barra do Studio, agora também na mensagem.
+  - **T8, D3:** marca de mudança no nó e aviso com contagem e desfazer são peças novas.
+  - **T10, D3:** responder no mapa a um pedido do bot é interação nova.
+  - Em D3, o protótipo só da diferença vem antes do código, pelo [protocolo](../../../../.harness/design/protocol.md).
+
 ## Restrições globais
 
 - TDD: teste vermelho lido, implementação mínima, verde, commit. Motor falso em tudo, menos na T14.
