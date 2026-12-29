@@ -7,7 +7,7 @@ Mudança: 2026-12-27-99
 Responsável: exec-99; os arquivos de cada passo do plano, e os disputados só depois de avisar a dona pelo Chefe
 Base: 2026-12-29, dev/2026-12-27-99-regra-e-canal-de-evento, a partir de e9ea98a357, sem alteração local
 Autorização: plano aprovado pelo Chefe em 2026-12-28, por delegação do usuário; goal de 2026-12-29. U1 a U5 sem resposta: vale o padrão da spec
-Progresso: P1, P2, P4, P14 e P15 feitos
+Progresso: P1 a P4, P14 e P15 feitos
 Evidência: na tabela e em cada passo abaixo. Typecheck inteiro, suíte e telas: não rodados, ficam para a ponta no Actions
 Bloqueios: P6, P7, P9, P10, P12 e P13 esperam a 96; P10 também a 81 e a U3; P17, a T19 da 87; P18, a T11 da 88; a prova real do P20, o usuário
 Próxima ação: P5, no que não depende do P3; o P3, com a versão 10 do messengers.db, depois da 9 da 96
@@ -20,7 +20,8 @@ Próxima ação: P5, no que não depende do P3; o P3, com a versão 10 do messen
 | P15 | feito: testes vermelhos antes; 14 proteções retiradas uma a uma, todas pegas; a trava de paridade confere filtro, endereço, segredo e mandato contra as rotas de hoje, para oito perfis |
 | P2 | feito: testes vermelhos antes; `identity.db` 17; 19 proteções retiradas uma a uma, todas pegas (duas só depois de completar o teste) |
 | P4 | feito: testes vermelhos antes; 12 proteções retiradas uma a uma, todas pegas (três só depois de completar o teste) |
-| P3, P5 em diante | a fazer |
+| P3 | feito: testes vermelhos antes; 22 proteções retiradas uma a uma, todas pegas |
+| P5 em diante | a fazer |
 
 Versões de banco dadas pelo Chefe em 2026-12-29: `identity.db` 17 (P2) e `messengers.db` 10 (P3), que só entra depois da 9, da 96.
 
@@ -55,3 +56,9 @@ Impacto visual aceito pelo Chefe em 2026-12-29: P17 e P18, D3, com protótipo da
 - Conhecido (P4): assumir um gatilho deixa duas linhas na auditoria, a do canal e a comum das automações.
 - Condição do Chefe (29/12): quem só administra o canal desliga ou remove o gatilho e nada mais. O código já era assim; faltava o teste de editar e assumir. Há agora um caso por operação (criar, nome, freio, instrução, religar, assumir), nos três estados, e cada recusa foi retirada sozinha.
 - Condição do Chefe (29/12): a Auditoria grava quem trocou o responsável e, quando havia mandato, que ele caiu (`agents.mandate-changed`, `changed: "removed"`).
+- Ruling (P3): `messengers.db` vai da 8 à 10; a 9 é da 96. A migração não conta com a 9, e o passo dela encaixa na junção.
+- Ruling (P3): `begin` devolve também gatilho, lugar e `more` (“e mais N”), que saiu de `due`: o texto do trabalho só é montado no começo, e a conta tem de zerar na mesma transação em que é lida.
+- Ruling (P3): o lote é escolhido ao gravar, e não ao vencer; por isso o id não muda se o servidor cair. O que chega durante um trabalho vai todo para o seguinte, até 20.
+- Ruling (P3): `drop` virou dois: `cancel` solta o que não começou e guarda a marca, para a repetição não disparar de novo; `forget` apaga tudo do gatilho ou do lugar, marcas também (P10).
+- Ruling (P3): `toTell` dá os gatilhos cujo responsável deve saber do excesso, no máximo uma vez por dia. O plano tinha a coluna e nenhuma função. Quem manda o aviso é o P5.
+- Conhecido (P3): repetição de um acontecimento já descartado pelo freio conta de novo, porque dele nada se guarda.

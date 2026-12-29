@@ -44,6 +44,10 @@ function fill({ db, seal, refOf }: MessengerDb): void {
   db.prepare("INSERT INTO group_marks (conversation, bot, read_to, thread, opened_at) VALUES ('g1', 'bot-a', 1, 't1', 1)").run();
   db.prepare("INSERT INTO group_reads (conversation, reads, writes) VALUES ('g1', 'all', 1)").run();
   db.prepare("INSERT INTO group_notices (channel, at, owed) VALUES ('ch_1', 1, 0)").run();
+  db.prepare("INSERT INTO trigger_events (trigger, place, ref, sender, at, received_at, batch, sealed) VALUES ('tr1', 'g1', ?, ?, 1, 1, 'mt_1', ?)").run(refOf("trigger/tr1/g1", VALUES.message), refOf("trigger-sender/g1", VALUES.id), seal("trigger-event", "trigger/1", VALUES.text));
+  db.prepare("INSERT INTO trigger_overflow (trigger, place, count, untold) VALUES ('tr1', 'g1', 1, 1)").run();
+  db.prepare("INSERT INTO trigger_lines (line, saw, at) VALUES ('line-1', 'route', 1)").run();
+  db.prepare("INSERT INTO trigger_outages (channel, why, at) VALUES ('ch_1', 'down', 1)").run();
   db.prepare("INSERT INTO addresses (channel, sealed) VALUES ('ch_1', ?)").run(seal("address", "ch_1", VALUES.address));
 }
 /** The test values found in the bytes or the name of any file of the folder. */
@@ -114,9 +118,11 @@ describe("the database of the messengers", () => {
   });
 });
 
+const TRIGGERS = ["trigger_events", "trigger_overflow", "trigger_lines", "trigger_outages"], noTriggers = TRIGGERS.map((name) => `DROP TABLE ${name};`).join(" ");
+
 describe.each([1, 2, 3, 4, 5])("a database of the messengers of version %i", (from) => {
   const tables = (db: DatabaseSync) => db.prepare("SELECT type, name, sql FROM sqlite_master ORDER BY type, name").all().map((row) => ({ ...row }));
-  const LATER = ["contact_refs", "starts", "matters", "same_texts", "messages_left", "held_links", "stops", ...(from < 5 ? ["group_ids", "group_members", "group_marks", "group_reads", "group_notices"] : []), ...(from < 4 ? ["pauses"] : []), ...(from < 3 ? ["sessions", "accounts", "reconfirmed"] : []), ...(from < 2 ? ["addresses"] : [])];
+  const LATER = [...TRIGGERS, "contact_refs", "starts", "matters", "same_texts", "messages_left", "held_links", "stops", ...(from < 5 ? ["group_ids", "group_members", "group_marks", "group_reads", "group_notices"] : []), ...(from < 4 ? ["pauses"] : []), ...(from < 3 ? ["sessions", "accounts", "reconfirmed"] : []), ...(from < 2 ? ["addresses"] : [])];
   const all = (db: DatabaseSync) => Object.fromEntries(tables(db).filter(({ type, name }) => type === "table" && !String(name).startsWith("sqlite_") && !LATER.includes(String(name))).map(({ name }) => [name, db.prepare(`SELECT * FROM ${String(name)}`).all().map((row) => ({ ...row }))]));
   const REFUSALS = `DROP TABLE refusals;
     CREATE TABLE refusals (channel TEXT PRIMARY KEY, why TEXT NOT NULL CHECK (why IN ('banned', 'signed-out', 'credentials'${from < 2 ? "" : ", 'in-use'"})), at INTEGER NOT NULL) STRICT;`;
@@ -150,7 +156,7 @@ describe.each([1, 2, 3, 4, 5])("a database of the messengers of version %i", (fr
     expect(asked, "who asked for no more is still not written to there").toEqual({ scope: "channel/ch_1", ref: blocks![0]!.ref, at: 5 });
     expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
     expect(had.refusals).toEqual([{ channel: "ch_2", why: "banned", at: 7 }]);
-    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 8 });
+    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 10 });
     expect(db.prepare("SELECT channel, ref, conversation FROM group_ids").all(), "a group is found by the id it had").toEqual(db.prepare("SELECT channel, ref, id AS conversation FROM conversations WHERE kind = 'group'").all());
     expect(db.prepare("SELECT id, pending FROM conversations WHERE kind = 'group'").all()).toEqual([{ id: "g1", pending: 1 }]);
     db.exec("INSERT INTO refusals VALUES ('ch_3', 'in-use', 8), ('ch_4', 'unpaired', 9)");
@@ -172,7 +178,7 @@ it("a database of the messengers of version 6 gets the count of how often bots p
   const dir = folder(), one = openMessengers(dir);
   fill(one);
   const rows = (db: DatabaseSync) => db.prepare("SELECT id, ref, owner FROM conversations ORDER BY id").all(), had = rows(one.db);
-  one.db.exec("ALTER TABLE conversations DROP COLUMN passes; ALTER TABLE conversations DROP COLUMN passes_at; DROP TABLE contact_refs; PRAGMA user_version = 6");
+  one.db.exec(`ALTER TABLE conversations DROP COLUMN passes; ALTER TABLE conversations DROP COLUMN passes_at; DROP TABLE contact_refs; ${noTriggers} PRAGMA user_version = 6`);
   one.close();
   const { db } = open(dir), sql = (from: DatabaseSync) => from.prepare("SELECT name, sql FROM sqlite_master ORDER BY name").all();
   expect(rows(db)).toEqual(had);
@@ -184,7 +190,7 @@ it("a database of the messengers of version 7 gets the ids a contact was known b
   const dir = folder(), one = openMessengers(dir);
   fill(one);
   const rows = (db: DatabaseSync) => db.prepare("SELECT * FROM contacts ORDER BY id").all(), had = rows(one.db);
-  one.db.exec("DROP TABLE contact_refs; PRAGMA user_version = 7");
+  one.db.exec(`DROP TABLE contact_refs; ${noTriggers} PRAGMA user_version = 7`);
   one.close();
   const { db, refOf } = open(dir), sql = (from: DatabaseSync) => from.prepare("SELECT name, sql FROM sqlite_master ORDER BY name").all(), { id, channel } = had[0]!;
   expect(rows(db)).toEqual(had);
@@ -192,6 +198,17 @@ it("a database of the messengers of version 7 gets the ids a contact was known b
   db.prepare("INSERT INTO contact_refs (channel, ref, contact) VALUES (?, ?, ?)").run(channel!, refOf("one", "before"), id!);
   db.prepare("DELETE FROM contacts WHERE id = ?").run(id!);
   expect(db.prepare("SELECT count(*) AS n FROM contact_refs").get()!.n, "they go with the contact").toBe(0);
+});
+
+it("a database of the messengers of version 8 gets what wakes a bot from a channel, and keeps the rest", () => {
+  const dir = folder(), one = openMessengers(dir);
+  fill(one);
+  const rows = (db: DatabaseSync) => ["contacts", "conversations", "inbox", "outbox", "contact_refs"].map((table) => db.prepare(`SELECT * FROM ${table}`).all()), had = rows(one.db);
+  one.db.exec(`${noTriggers} PRAGMA user_version = 8`);
+  one.close();
+  const { db } = open(dir), sql = (from: DatabaseSync) => from.prepare("SELECT name, sql FROM sqlite_master ORDER BY name").all();
+  expect(rows(db)).toEqual(had);
+  expect(sql(db)).toEqual(sql(open(folder()).db));
 });
 
 describe("someone who never wrote", () => {
