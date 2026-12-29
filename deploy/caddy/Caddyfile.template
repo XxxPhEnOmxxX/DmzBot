@@ -68,6 +68,39 @@
 	}
 }
 
+# Security (2026-12-27-65): a rule that matches writes the address whole in its message, and what matched, and the log's
+# filter reaches fields, not messages. Where the address holds a secret, these are the same rules with `nolog` on every one:
+# they write no message and no audit record, and block as before, since `nolog` disrupts nothing. The line for a blocked
+# request is Caddy's module's own, with the rule's number, and its address goes through the filter. What these routes only
+# detect is recorded nowhere. It goes after the Include of the rules: it changes the ones already loaded.
+(waf_quiet) {
+	coraza_waf {
+		load_owasp_crs
+		directives `
+		Include @coraza.conf-recommended
+		Include @crs-setup.conf.example
+		Include @owasp_crs/*.conf
+		SecRuleUpdateActionById 1-999999999 "nolog"
+		SecRuleEngine {args[0]}
+		`
+	}
+}
+
+(waf_but_body_quiet) {
+	coraza_waf {
+		load_owasp_crs
+		directives `
+		Include @coraza.conf-recommended
+		Include @crs-setup.conf.example
+		SecAction "id:900220,phase:1,pass,t:none,nolog,setvar:'tx.allowed_request_content_type=|application/x-www-form-urlencoded| |multipart/form-data| |text/xml| |application/xml| |application/soap+xml| |application/json| |text/plain|'"
+		Include @owasp_crs/*.conf
+		SecRuleUpdateActionById 1-999999999 "nolog"
+		SecRuleEngine On
+		SecRequestBodyAccess Off
+		`
+	}
+}
+
 {$DOMAIN} {
 	header Strict-Transport-Security "max-age=31536000"
 	encode zstd gzip
@@ -105,14 +138,26 @@
 
 		# The WAF by route (Q54). Off on the event stream, which stays open; on the app's files, the same for everyone; and
 		# on the health probe. Detection only on the API a session reaches. Blocking on the rest: sign-in, the hooks, the
-		# public reads and the pages. A hook's body alone is only recorded: ordinary messages carry code, logs and addresses,
+		# public reads and the pages. A hook's body alone is not blocked: ordinary messages carry code, logs and addresses,
 		# which the rules take for attacks. Its address, headers, method and size still block.
 		@nowaf path /api/events /api/health /api/health/engines /assets/*
+		# An address with a secret: a public page's (ADR 0026), or a sign-in's `code`, `state` or `ticket` in the query. A
+		# hook's holds one too. There the rules write nothing (2026-12-27-65).
+		@secret expression `path('/p/*') || {http.request.uri.query}.matches('(^|&)(code|state|ticket)=')`
+		@detect_secret {
+			path /api/*
+			not path /api/identity/* /api/brand
+			expression `{http.request.uri.query}.matches('(^|&)(code|state|ticket)=')`
+		}
 		@detect {
 			path /api/*
 			not path /api/identity/* /api/brand
 		}
 		handle @nowaf {
+			import proxy
+		}
+		handle @detect_secret {
+			import waf_quiet DetectionOnly
 			import proxy
 		}
 		handle @detect {
@@ -121,9 +166,13 @@
 		}
 		# Hooks have their own secrets and sit outside any sign-in; the receiver routes on /hooks/<id>.
 		handle /hooks/* {
-			import waf_but_body
-			import waf DetectionOnly
+			import waf_but_body_quiet
+			import waf_quiet DetectionOnly
 			reverse_proxy unix//run/dmzbot/hooks.sock
+		}
+		handle @secret {
+			import waf_quiet On
+			import proxy
 		}
 		handle {
 			import waf On
