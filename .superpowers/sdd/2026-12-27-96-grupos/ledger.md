@@ -233,3 +233,18 @@ A conferir no P6, com teste: que pasta o turno confinado lê, porque arquivo de 
 - **Fica para o P7:** tratar as notícias `left`, `moved` e `group` (`who.groupIs` ainda não tem quem chame).
 - **Quem ligar `createStartOrigin` (97)** passa `inGroup: groupFence.holds`.
 - Mutantes: 35 nas quatro peças (cerca, turnos, chamadas guardadas, pedidos). Sobram vivos os redundantes: leitura das dicas (equivalente), memória só de turnos de grupo, a conferência da conversa do cartão (coberta por `lineOf`), a marca de bloco na resposta e, em `asks`, o lugar do pedido (coberto em `turns`).
+
+## P9 — levantamento antes do código (exec-d, 2026-12-29; por leitura, nada rodado)
+
+Só entra em grupo motor que confina (`guestTurns: "confined"`): Claude, Codex e os de API de chat.
+
+| Motor | Onde fica o histórico de uma sessão encerrada | `delete-leftovers.ts` apaga? | Exclusão |
+| --- | --- | --- | --- |
+| API de chat | nenhum arquivo do motor; o pedido é remontado do `messages.db` | não precisa | pelos registros do servidor |
+| Claude | `projects/<pasta>/<sessão>.jsonl` e a pasta dela; `file-history`, `session-env`, `todos`, `debug` | sim | pela forma das pastas; CLI real fica para o P14 |
+| Codex | rollout em `sessions/`; `state_*.sqlite` (`title`, `first_user_message`, `preview`); `logs_*.sqlite` por sessão | só o rollout | **não provada** |
+
+- Colunas do Codex conferidas nas migrações de `openai/codex` `rust-v0.169.0`; o `thread/delete` do app-server existe nessa versão.
+- Pela regra do plano, o Codex não entra em Acompanha nem em Atua. Se sai também do Chamado: pergunta 1 ao Chefe, recomendação “sai”.
+- **Provado com o codex real** (0.177.4, sem credencial, rede só de loopback, pasta descartável; roteiro em `orquestracao/prova-codex-exec-d.mjs`): depois do `delete-leftovers` real, o rollout some e ficam `state_5.sqlite` `threads.title`, `first_user_message` e `preview`, e `thread_history_1.sqlite` `thread_items.item_json` (mensagem e resposta). `logs_*.sqlite` sem a marca. `thread/delete` não testado.
+- Ruling (Chefe, por delegação, 2026-12-29, revisável): o Codex fica fora de grupos em todos os modos até haver exclusão provada. O `thread/delete` não entra no P9.
