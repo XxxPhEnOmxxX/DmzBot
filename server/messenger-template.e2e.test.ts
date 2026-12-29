@@ -82,7 +82,7 @@ describe("a bot that writes first where the service takes only approved template
     expect(out()).toEqual([]);
     expect(await server.answer("POST", `/api/threads/${bot.threadId}/respond`, owner, {}, { requestId: card!.card!.requestId, behavior: "answer", message: AGREED })).toMatchObject({ status: 200 });
     await vi.waitFor(() => { expect(out().map(({ text }) => text), server.output().slice(-1_500)).toEqual(["We come on Monday. Reply STOP to get no more."]); }, WAIT);
-    const audit = JSON.stringify(await ok("GET", "/api/audit?limit=50"));
+    const audit = JSON.stringify(await ok("GET", "/api/identity/audit?limit=100"));
     expect(audit).toContain("agreed");
     expect(audit).not.toContain(PHONE);
   }, 240_000);
