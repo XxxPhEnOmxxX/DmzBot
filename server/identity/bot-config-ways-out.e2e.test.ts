@@ -127,7 +127,7 @@ describe("a bot's setup, for who only chats with it", () => {
 
   it("is in no reading the server declares, asked with a real id of each thing in the address", async () => {
     const { id: me } = (await ok(ana, "GET", "/api/identity/me")).person as { id: string };
-    const real: Record<string, string> = { bots: bot, threads: thread, groups: room.id, units: unit, people: me, automations: routine, routines: routine, messages: message, tasks: thread, members: me, thread };
+    const real: Record<string, string | undefined> = { bots: bot, threads: thread, groups: room.id, units: unit, people: me, automations: routine, routines: routine, messages: message, tasks: thread, members: me, thread };
     const read: string[] = [];
     for (const { path, methods } of ROUTE_PERMISSIONS) {
       if (!path.includes(":id") || path.includes("*") || !(methods as readonly string[]).includes("GET") || /stream|live$|download/.test(path)) continue;
