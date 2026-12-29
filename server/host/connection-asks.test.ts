@@ -52,7 +52,7 @@ beforeEach(() => {
     asNow: (who) => viewer(nameOf(who.person)), nodeName: () => null, changes: createChanges(identity.db), version: () => 1, personId: (key) => people[nameOf(key)].id,
   });
   deps = {
-    store: { bot: (id) => (id === "till" ? bot : null), appendMessage: ((threadId: string, message: Partial<Message>) => { posted.push({ threadId, message }); return { id: "m" }; }) as never },
+    store: { bot: (id) => (id === "till" ? bot : null), appendMessage: ((threadId: string, message: Partial<Message>) => { posted.push({ threadId, message }); return { id: "m" }; }) as never, activePath: (threadId: string) => posted.filter((one) => one.threadId === threadId).map((one) => one.message) as never },
     requests, operations, viewer: (key) => viewer(nameOf(key)), profileOff: () => [], responds: () => false,
     lacks: (one, item) => (item === "memory" ? null : !(one.connections ?? []).includes(item as ConnectionId) ? "connection" : (one.toolsOff as string[] | undefined)?.includes(item) ? "limit" : null),
     resources: { find: async (text) => (text === "Ledger" ? "mcp:Ledger" : null), lacks: (_bot, key) => (grants.has(key) ? null : "connection"), details: async () => ["It reads and writes."] },
@@ -72,6 +72,18 @@ describe("the bot asks", () => {
     expect(told).toEqual([]);
     expect(bot.connections).toBeUndefined();
     expect(JSON.stringify(posted)).not.toContain("compare the prices");
+  });
+
+  it("asked again turn after turn while the request is open: one card in the conversation", async () => {
+    await ask("browser", "one", { generation: "g1" });
+    await ask("browser", "two", { generation: "g2" });
+    await ask("browser", "three", { generation: "g3" });
+    expect(posted).toHaveLength(1);
+    await ask("browser", "there", { generation: "g4", threadId: "t-2" });
+    expect(posted.map((one) => one.threadId)).toEqual(["t-1", "t-2"]);
+    requests.close("till", ["browser"]);
+    await ask("browser", "anew", { generation: "g5" });
+    expect(posted).toHaveLength(3);
   });
 
   it("who may not: the card, and who may is told once for the item", async () => {

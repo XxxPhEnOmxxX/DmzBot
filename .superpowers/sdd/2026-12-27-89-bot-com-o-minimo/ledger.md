@@ -234,3 +234,8 @@ Sem efeito: a resposta continua "tudo", numa linha só de `server/connections.ts
 - **A linha da caixa de entrada leva o texto do aviso, e a ficha ainda não mostra “O que falta”:** isso é da T15.
 - **Aberto:** `connect_bot` e `disconnect_bot` em `server/studio/bot-tools.ts` (2026-12-27-91) ainda não estão na main. Quando entrarem, saem de `PENDING` em `bot-tools.test.ts`.
 - **Limite:** se o arquivo de pedidos não puder ser lido, apagar uma conversa é recusado até alguém o reparar.
+
+## T10 — Depois da ponta (2026-12-29)
+
+- **Rota retida:** `connection-requests` é `own` em `held-actions.ts`: turno retido ou sem pessoa pede, porque pedir não conecta nada; conectar segue retido na rota dele. Aprovado pelo Chefe.
+- **Um cartão por conversa enquanto o pedido está aberto** (Chefe): o registro já era um por bot e item (spec, “O registro”), mas cada turno postava outro cartão. O cartão é lido como as coisas estão, então o que já está na conversa responde ao pedido.

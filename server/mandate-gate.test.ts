@@ -58,6 +58,13 @@ describe("the door of a turn nobody watches", () => {
     expect(gate({ answer: refused }).gate.route(turn, path, pass)).toBe("Not allowed.");
   });
 
+  // 2026-12-27-89: with nobody there the request is how the work says what it lacks; it connects nothing.
+  it("lets a turn with nobody there ask for a connection, whatever its mandate refuses", () => {
+    const f = gate({ answer: refused });
+    expect(f.gate.route(turn, "/api/internal/connection-requests", { item: "browser", reason: "r" })).toBeNull();
+    expect(f.gate.route(turn, "/api/internal/app-settings", { action: "set", id: "tools" })).toBe("Not allowed.");
+  });
+
   it("lets through what the mandate allows", () => {
     const f = gate();
     expect(f.gate.calls(turn, [send])).toEqual({ ok: true });

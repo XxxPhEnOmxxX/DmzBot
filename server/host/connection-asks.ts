@@ -71,7 +71,7 @@ const APPROVAL = {
 } as const satisfies Record<ApprovalMode, string>;
 
 export interface ConnectionAsksDeps {
-  store: { bot(id: string): BotRecord | null | undefined; appendMessage: Store["appendMessage"] };
+  store: { bot(id: string): BotRecord | null | undefined; appendMessage: Store["appendMessage"]; activePath: Store["activePath"] };
   requests: Pick<ConnectionRequests, "ask" | "refuse" | "close" | "openFor" | "refusedFor">;
   operations: Pick<StudioOperations, "preview" | "apply">;
   /** What a person sees and may do now, without a session of theirs; null for who may do nothing here. */
@@ -190,8 +190,10 @@ export function createConnectionAsks(deps: ConnectionAsksDeps) {
   }
 
   const posted = new Map<string, Set<string>>();
-  /** One card for each item in a turn, however often the bot asks. */
-  function postOnce({ botId, by, threadId, generation }: AskingTurn, bot: BotRecord, item: Item): void {
+  /** One card for each item in a turn, however often the bot asks; and while the request is open (`waiting`), one in
+   * the conversation: the card is read as things stand, so the one there still answers it. */
+  function postOnce({ botId, by, threadId, generation }: AskingTurn, bot: BotRecord, item: Item, waiting: boolean): void {
+    if (waiting && store.activePath(threadId).some((one) => one.connectionAsk?.botId === botId && one.connectionAsk.item === item)) return;
     if (generation !== undefined) {
       const key = `${threadId}\n${generation}`, items = posted.get(key) ?? new Set();
       if (items.has(item)) return;
@@ -222,7 +224,7 @@ export function createConnectionAsks(deps: ConnectionAsksDeps) {
         ...(deps.readOutside(turn.threadId) ? { readOutside: true } : {}), ...(opens ? { opens } : {}) });
       if (state === "full") return reply(outside ? NOT_HERE : `You have too many open requests, so this one was not kept. Say what is missing in one line. ${GO_ON}`);
       const viewer = outside || turn.unattended || !turn.actor ? null : deps.viewer(turn.actor), able = viewer !== null && mayConnectItem(deps, viewer, bot, item);
-      if (viewer) postOnce(turn, bot, item);
+      if (viewer) postOnce(turn, bot, item, state === "updated");
       if (!able && !quiet) deps.notify(bot.id, item);
       if (outside) return reply(NOT_HERE);
       if (!viewer) return reply("The request is kept, and whoever can connect it is told. Nobody is here to answer: do not wait. Do what you can without it, and end by saying what was missing.");
