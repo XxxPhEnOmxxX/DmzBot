@@ -27,6 +27,8 @@ export interface OutItem extends Omit<Leaving, "answering" | "written"> {
   from?: { thread: string; message: string };
   /** What a bot starts has its turn no sooner. */
   waitsUntil?: number;
+  /** The hour someone chose for it: its day of waiting counts from there. */
+  askedFor?: number;
 }
 
 /** `too-many`: six tries. `paced`: a day waiting for its turn. `in-doubt`: it may have arrived, and sending again could double it. `no-file`: it is gone. */
@@ -285,7 +287,7 @@ export function createOutbox(deps: OutboxDeps) {
       const text = item.text?.trim() ? tidy(item.text) : undefined, files = item.files?.map((file) => ({ ...file, name: tidy(file.name) }));
       if (text === undefined && !files?.length) throw new Error("There is nothing to send.");
       const id = randomUUID(), now = Date.now();
-      const held: Held = { ...(item.signed === undefined ? {} : { signed: item.signed }), ...(item.quotes === undefined ? {} : { quotes: item.quotes, quotedIn: String(place.ref) }), ...(text === undefined ? {} : { text }), ...(files?.length ? { files } : {}), ...(item.choices?.length ? { choices: item.choices.map(tidy) } : {}), ...(item.waitsUntil === undefined ? {} : { paced: now }) };
+      const held: Held = { ...(item.signed === undefined ? {} : { signed: item.signed }), ...(item.quotes === undefined ? {} : { quotes: item.quotes, quotedIn: String(place.ref) }), ...(text === undefined ? {} : { text }), ...(files?.length ? { files } : {}), ...(item.choices?.length ? { choices: item.choices.map(tidy) } : {}), ...(item.waitsUntil === undefined ? {} : { paced: Math.max(now, item.askedFor ?? 0) }) };
       db.prepare("INSERT INTO outbox (id, conversation, purpose, bot, person, thread, message, answering, created_at, due_at, sealed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
         .run(id, conversation, purpose, bot ?? null, person ?? null, from?.thread ?? null, from?.message ?? null, receivedAt(conversation, item), now, item.waitsUntil ?? now, sealed(id, held));
       clean();
