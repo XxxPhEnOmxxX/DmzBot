@@ -12,7 +12,7 @@ const BODY = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("transfer"), to: z.string().trim().min(1).max(200) }),
   z.strictObject({ action: z.literal("stop_messages") }),
   z.strictObject({ action: z.literal("speak"), text: z.string().trim().min(1).max(4_000) }),
-  z.strictObject({ action: z.literal("report"), text: z.string().max(4_000), quote: z.string().max(4_000).optional(), matter: z.string().max(200).optional() }),
+  z.strictObject({ action: z.literal("report"), text: z.string().max(4_000), quote: z.string().max(4_000).optional(), matter: z.string().max(200).optional(), done: z.boolean().optional(), owes: z.boolean().optional() }),
   z.strictObject({ action: z.literal("off_matter") }),
 ]);
 const NOT_SENT: Record<Extract<TriggerSaid, { ok: false }>["why"], string> = {
@@ -57,7 +57,7 @@ export function createInternalMessengerRoutes({ transfer, stop, say, matter }: I
     const parsed = BODY.safeParse(await readBody());
     // After the body, which may take a while to come.
     if (!active()) return json(res, 401, { error: "This turn is over." });
-    if (!parsed.success) return json(res, 400, { error: "messenger takes action: transfer, with to (the other bot's name), stop_messages, or speak, with text; or, where one is open, report (text, quote, matter) or off_matter. Nothing else." });
+    if (!parsed.success) return json(res, 400, { error: "messenger takes action: transfer, with to (the other bot's name), stop_messages, or speak, with text; or, where one is open, report (text, quote, matter, done, owes) or off_matter. Nothing else." });
     if (parsed.data.action === "speak") {
       const said = say?.({ botId, threadId, generation }, parsed.data.text) ?? { ok: false as const, why: "unknown" as const };
       return said.ok ? json(res, 200, { text: "Sent to the group. It goes out in about a minute." }) : json(res, 409, { error: NOT_SENT[said.why] });

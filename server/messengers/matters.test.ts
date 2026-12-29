@@ -106,3 +106,32 @@ it("keeps sealed what waits for them to choose, and gives it up once", () => {
   matters.unhold("v", "orders");
   expect(matters.held("v", "orders")).toBeNull();
 });
+
+it("closes at the word of who may, and what the bot concluded is still answered for a short while", () => {
+  const matters = createMatters(store), done = begun(matters, "o1", { title: "Done" }), asked = begun(matters, "o2", { title: "Asked" });
+  expect(matters.answers("v", "orders")).toBe(true);
+  matters.close(asked, "asked");
+  matters.close(done, "done");
+  expect(matters.openOf("v", "orders")).toEqual([]);
+  expect([matters.answers("v", "orders"), matters.answers("v", "sales")]).toEqual([true, false]);
+  store.db.prepare("UPDATE matters SET closed_at = closed_at - ? WHERE id = ?").run(11 * 60_000, done);
+  expect(matters.answers("v", "orders")).toBe(false);
+});
+
+it("stays open while the bot promised something there, until it writes it", () => {
+  const matters = createMatters(store), id = begun(matters, "o1", { ago: 30 * DAY });
+  store.db.prepare("UPDATE matters SET spoke_at = ? WHERE id = ?").run(Date.now(), id);
+  matters.promise(id, true);
+  store.db.prepare("UPDATE matters SET spoke_at = ? WHERE id = ?").run(Date.now() - 30 * DAY, id);
+  expect(matters.openOf("v", "orders")).toHaveLength(1);
+  matters.wrote(id, "Here it is.");
+  expect(store.db.prepare("SELECT owes FROM matters").get()!.owes).toBe(0);
+});
+
+it("finds the open ones of a title that this person had this bot open, and nobody else's", () => {
+  const matters = createMatters(store), mine = begun(matters, "o1", { title: "The part" });
+  begun(matters, "o2", { person: "p_bia" });
+  expect(matters.theirs("orders", "p_ana", " the  PART ")).toEqual([{ id: mine, conversation: "v" }]);
+  expect(matters.theirs("sales", "p_ana", "The part")).toEqual([]);
+  expect(matters.theirs("orders", "p_ana", "Another")).toEqual([]);
+});

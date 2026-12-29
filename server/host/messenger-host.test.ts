@@ -41,7 +41,7 @@ it("closes the connection of a channel that a deleted bot left with nobody", asy
   const host = createMessengerHost({
     dataDir, store: { bot: () => null, bots: [], onChange: () => () => {} }, authority: { register() {} }, personLanguage: () => undefined, inbox: () => ({ over() {}, tellOnce() {} }),
     identity: { org: { transaction: (work: () => unknown) => work() },
-      people: { byKey: () => null }, serverName: () => "s", messengerPeople: () => ({ personOf: () => null, offerCode: () => "none", acceptInvite: () => null }),
+      people: { byKey: () => null }, serverName: () => "s", messengerPeople: () => ({ openRenames: () => [], expireRenames: () => [], personOf: () => null, offerCode: () => "none", acceptInvite: () => null }),
       messengerTriggers: { judgeWith() {}, byId: () => null, forChannel: () => [], of: () => [] }, messengerGroups: { judgeWith() {}, standing: () => null, group: () => null }, messengers: { judgeWith() {}, channel: () => channel, channels: () => [channel], linksOf: () => [], linkFor: () => null, botOf: () => null, botGone: () => { channel.on = false; return [channel.id]; } },
     },
   } as unknown as MessengerHostDeps);
@@ -66,7 +66,7 @@ it("gives a line the time of its bot's link, or the server's own, also over a me
     if (!readable) writeFileSync(join(dataDir, "messengers.db"), "not a database");
     const host = createMessengerHost({
       dataDir, store: { bot: () => null, bots: [], onChange: () => () => {} }, authority: { register() {} }, personLanguage: () => undefined, inbox: () => ({}),
-      identity: { org: { transaction: (work: () => unknown) => work() }, people: { byKey: () => null }, serverName: () => "s", messengerPeople: () => ({}),
+      identity: { org: { transaction: (work: () => unknown) => work() }, people: { byKey: () => null }, serverName: () => "s", messengerPeople: () => ({ openRenames: () => [], expireRenames: () => [] }),
         messengerTriggers: { judgeWith() {}, byId: () => null, forChannel: () => [], of: () => [] }, messengerGroups: { judgeWith() {}, standing: () => null, group: () => null }, messengers: { judgeWith() {}, channels: () => [], linkFor: (channel: string, bot: string) => (channel === "ch" && bot in times ? { idleHours: times[bot] } : null) } },
     } as unknown as MessengerHostDeps);
     const at = (source: string, bot: string) => host.quiet.idleHours({ source, bot, origin: "contact", ref: "r" } as never);
@@ -89,7 +89,7 @@ it("holds back the answer to a blocked contact in a conversation they had by an 
   store.close();
   const host = createMessengerHost({
     dataDir, store: { bot: () => null, bots: [], onChange: () => () => {} }, authority: { register() {} }, personLanguage: () => undefined, inbox: () => ({ over() {}, tellOnce() {} }),
-    identity: { org: { transaction: (work: () => unknown) => work() }, people: { byKey: () => null }, serverName: () => "s", messengerPeople: () => ({}), messengerTriggers: { judgeWith() {}, byId: () => null, forChannel: () => [], of: () => [] }, messengerGroups: { judgeWith() {}, standing: () => null, group: () => null }, messengers: { judgeWith() {}, channel: () => channel, channels: () => [channel] } },
+    identity: { org: { transaction: (work: () => unknown) => work() }, people: { byKey: () => null }, serverName: () => "s", messengerPeople: () => ({ openRenames: () => [], expireRenames: () => [] }), messengerTriggers: { judgeWith() {}, byId: () => null, forChannel: () => [], of: () => [] }, messengerGroups: { judgeWith() {}, standing: () => null, group: () => null }, messengers: { judgeWith() {}, channel: () => channel, channels: () => [channel] } },
   } as unknown as MessengerHostDeps);
   expect(refs.map((one) => host.ways.barred({ origin: "contact", source: "ch", ref: one } as never))).toEqual(["blocked", "blocked", "blocked", null]);
   await host.stop();
@@ -108,16 +108,41 @@ it("holds a \"stop\" as far as the service its connection says it reaches, and n
   store.close();
   const host = createMessengerHost({
     dataDir, store: { bot: () => null, bots: [], onChange: () => () => {} }, authority: { register() {} }, personLanguage: () => undefined, inbox: () => ({ over() {}, tellOnce() {} }),
-    identity: { org: { transaction: (work: () => unknown) => work() }, people: { byKey: () => null }, serverName: () => "s", messengerPeople: () => ({}), messengerGroups: { judgeWith() {}, standing: () => null, group: () => null }, messengerTriggers: { judgeWith() {}, byId: () => null, forChannel: () => [], of: () => [] }, messengers: { judgeWith() {}, channel: () => channel, channels: () => [channel] } },
+    identity: { org: { transaction: (work: () => unknown) => work() }, people: { byKey: () => null }, serverName: () => "s", messengerPeople: () => ({ openRenames: () => [], expireRenames: () => [] }), messengerGroups: { judgeWith() {}, standing: () => null, group: () => null }, messengerTriggers: { judgeWith() {}, byId: () => null, forChannel: () => [], of: () => [] }, messengers: { judgeWith() {}, channel: () => channel, channels: () => [channel] } },
   } as unknown as MessengerHostDeps);
   try { expect(host.ways.barred({ origin: "contact", source: "ch", ref } as never)).toBe("asked"); }
   finally { simulated.can = declared; await host.stop(); }
 });
 
+it("finishes at the start a change of id a stop had cut short, and lets what was held go once answered", async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), "dmz-messenger-host-")), channel = { id: "ch", kind: "simulated", name: "Office", on: false, owner: null, settings: {} }, store = openMessengers(dataDir);
+  const conversation = createWho({ store, spaceOf: () => "one", personOf: () => null }).conversationOf("ch", { is: "message", id: "m", at: 5, conversation: { id: "7001", kind: "direct" }, from: { id: "7001" }, text: "x" } as Incoming);
+  store.db.prepare("INSERT INTO outbox (id, conversation, purpose, person, created_at, due_at, sealed) VALUES ('o', ?, 'reply', 'p', 1, 1, ?)").run(conversation, store.seal("outgoing", "o", "{}"));
+  const fromRef = store.refOf("one", "7001"), toRef = store.refOf("one", "7002"), had = store.refOf("conversation/ch", "7002");
+  store.close();
+  const askRename = vi.fn(() => true), declared = simulated.identitySpace;
+  simulated.identitySpace = () => "one";
+  let answered!: (channel: string, toRef: string) => void;
+  const people = { speaks: () => null, askRename, expireRenames: () => [], openRenames: () => [{ channel: "ch", fromRef, to: { id: "7002" }, person: "p" }] };
+  const host = createMessengerHost({
+    dataDir, store: { bot: () => null, bots: [], onChange: () => () => {} }, authority: { register() {} }, personLanguage: () => undefined, inbox: () => ({ over() {}, tellOnce() {} }), lines: { list: () => [] }, runs: {},
+    identity: { org: { transaction: (work: () => unknown) => work() }, people: { byKey: () => null }, serverName: () => "s", messengerPeople: (deps: { renamed: typeof answered }) => { answered = deps.renamed; return people; }, messengerTriggers: { judgeWith() {}, byId: () => null, forChannel: () => [], of: () => [] }, messengerGroups: { judgeWith() {}, standing: () => null, group: () => null, all: () => [] }, messengers: { judgeWith() {}, channel: () => channel, channels: () => [channel], onChange: () => () => {} } },
+  } as unknown as MessengerHostDeps);
+  const after = openMessengers(dataDir);
+  try {
+    host.start();
+    expect(after.db.prepare("SELECT ref FROM conversations").get()!.ref).toBe(had);
+    expect(after.db.prepare("SELECT out, why FROM held").all()).toEqual([{ out: "o", why: "confirm" }]);
+    expect(askRename).toHaveBeenCalledWith("ch", "7002");
+    answered("ch", toRef);
+    expect(after.db.prepare("SELECT count(*) AS n FROM held").get()!.n).toBe(0);
+  } finally { simulated.identitySpace = declared; after.close(); await host.stop(); }
+});
+
 it("says what each kind of messenger cannot show", async () => {
   const host = createMessengerHost({
     dataDir: mkdtempSync(join(tmpdir(), "dmz-messenger-host-")), store: { bot: () => null, bots: [], onChange: () => () => {} }, authority: { register() {} }, personLanguage: () => undefined, inbox: () => ({}),
-    identity: { org: { transaction: (work: () => unknown) => work() }, people: { byKey: () => null }, serverName: () => "s", messengerTriggers: { judgeWith() {}, byId: () => null, forChannel: () => [], of: () => [] }, messengerGroups: { judgeWith() {}, standing: () => null, group: () => null }, messengers: { judgeWith() {}, channels: () => [] }, messengerPeople: () => ({}) },
+    identity: { org: { transaction: (work: () => unknown) => work() }, people: { byKey: () => null }, serverName: () => "s", messengerTriggers: { judgeWith() {}, byId: () => null, forChannel: () => [], of: () => [] }, messengerGroups: { judgeWith() {}, standing: () => null, group: () => null }, messengers: { judgeWith() {}, channels: () => [] }, messengerPeople: () => ({ openRenames: () => [], expireRenames: () => [] }) },
   } as unknown as MessengerHostDeps);
   expect(host.ways.routes).toContainEqual({ channel: "simulated", supports: { table: false, card: false, attachment: true } });
   expect([host.ways.cameBy("messenger-forged"), host.ways.cameBy("of-the-web")]).toEqual([null, null]);
@@ -151,7 +176,7 @@ it("puts in the audit that the session of a banned account was deleted, and noth
   const host = createMessengerHost({
     dataDir, store: { bot: () => null, bots: [], onChange: () => () => {} }, authority: { register() {} }, personLanguage: () => undefined, inbox: () => ({ over() {}, tellOnce() {} }),
     identity: { org: { transaction: (work: () => unknown) => work() }, recordAudit,
-      people: { byKey: () => null }, serverName: () => "s", messengerPeople: () => ({}),
+      people: { byKey: () => null }, serverName: () => "s", messengerPeople: () => ({ openRenames: () => [], expireRenames: () => [] }),
       messengerTriggers: { judgeWith() {}, byId: () => null, forChannel: () => [], of: () => [] }, messengerGroups: { judgeWith() {}, standing: () => null, group: () => null }, messengers: { judgeWith() {}, channel: () => channel, channels: () => [channel], linksOf: () => [], linkFor: () => null, botOf: () => null },
     },
   } as unknown as MessengerHostDeps);

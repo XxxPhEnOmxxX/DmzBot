@@ -20,6 +20,8 @@ type Order = Extract<StartOrigin, { way: "order" }>;
 type Request = NonNullable<OptionCardData["startRequest"]>;
 export interface OrderTurn extends TurnRef { botId: string }
 export interface OrderAsk { to: string; text: string; matter: string; channel?: string; at?: string }
+/** Who had a matter opened says it is enough; `to`: of whom, when more than one has that title. */
+export interface OrderEnd { close: true; matter: string; to?: string }
 /** A channel where this person may have the bot write to people outside now. `finds`: it tells who has a phone. */
 export interface Way { channel: string; name: string; finds: boolean }
 export interface OrderedStart {
@@ -39,6 +41,9 @@ export interface MessengerOrderDeps {
   named(channel: string, bot: string, name: string): { conversation: string; name: string; since: number }[];
   /** A matter still open that this person had the bot open there. */
   openMatter(asked: { conversation: string; bot: string; person: string; matter: string }): string | null;
+  /** The open matters of this title that this person had this bot open, with whom each is. */
+  mine(bot: string, person: string, matter: string): { id: string; name: string }[];
+  end(id: string): void;
   /** What the conversation read of outside. */
   readOf(threadId: string): readonly OutsideSource[];
   reach(asked: { channel: string; bot: string; by: string; phone: string; name?: string }): Promise<Reached>;
@@ -91,10 +96,19 @@ export function createMessengerOrder(deps: MessengerOrderDeps) {
 
   return {
     /** What the model is told. */
-    ask(turn: OrderTurn, { to, text: given, matter: about, channel: wanted, at }: OrderAsk): Told {
+    ask(turn: OrderTurn, asking: OrderAsk | OrderEnd): Told {
       const no = (text: string): Told => ({ ok: false, text: `Not done: ${text}` });
       const { botId: bot, threadId } = turn, origin = deps.originOf(turn);
-      if (origin?.way !== "order") return no("only a person, asking you in this conversation, can have you write first to someone outside.");
+      if (origin?.way !== "order") return no("only a person, asking you in this conversation, can have you write first to someone outside, or close what they had you write about.");
+      // Security invariant: a matter is closed only by who had it opened.
+      if ("close" in asking) {
+        const all = deps.mine(bot, origin.person, asking.matter), to = asking.to?.trim().toLowerCase();
+        const found = to === undefined ? all : all.filter(({ name }) => name.toLowerCase() === to);
+        if (found.length !== 1) return no(found.length || all.length ? `say of whom (to): ${all.map(({ name }) => name).join(", ")}.` : "you have no matter of that title open for this person.");
+        deps.end(found[0]!.id);
+        return { ok: true, text: "Closed: what they write from now on is not answered as part of it." };
+      }
+      const { to, text: given, matter: about, channel: wanted, at } = asking;
       const { person } = origin, meant = readRecipient(to), text = redactSecretsInText(given.trim()), matter = about.replace(/\s+/g, " ").trim();
       if (!meant) return no("give one person: their phone with + and the country, or the name of someone who already talks with you. Never a list.");
       if (!text || text.length > TEXT_MAX) return no(`the message has to have from 1 to ${TEXT_MAX} characters.`);
