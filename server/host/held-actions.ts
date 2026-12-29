@@ -124,8 +124,9 @@ const RULES: ReadonlyArray<readonly [string, Rule]> = [
   ["demands", (body, turn, deps) => (deps.demandElsewhere?.(turn, body) && !deps.operatingBot?.(turn.threadId) ? { tool: "demands", args: { ...body, action: "elsewhere" } } : null)],
   // Every turn there read someone from outside, and nobody is in it to say yes. Passing on that same conversation goes: only
   // to a bot of that channel, and the rule between groups already cuts what goes with it. Asking for no more messages does
-  // not: it holds in every channel of the company on that service.
-  ["messenger", (body, turn, deps) => (body.action === "transfer" && deps.messengerTurn?.(turn) ? null : { tool: "messenger", args: { ...body, action: "elsewhere", asked: body.action } })],
+  // not: it holds in every channel of the company on that service. A report
+  // and "off_matter" act on that conversation too, and the route refuses them where no matter is open (messenger-matter.ts).
+  ["messenger", (body, turn, deps) => (["transfer", "report", "off_matter"].includes(body.action as string) && deps.messengerTurn?.(turn) ? null : { tool: "messenger", args: { ...body, action: "elsewhere", asked: body.action } })],
   ["skill-burgers/edit", as("workflow_edit", { action: "set_when" })],
   ["skill-burgers/undo", as("workflow_edit", { action: "undo" })],
   ["memory", as("memory_update")],

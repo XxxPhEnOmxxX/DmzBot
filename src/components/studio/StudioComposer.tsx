@@ -8,11 +8,11 @@ import { canChat } from "@/lib/can-chat";
 import { cn } from "@/lib/cn";
 import { useViewerEmail } from "@/lib/default-bot";
 import { useDraft } from "@/lib/drafts";
-import { activeLocale, t } from "@/lib/i18n";
+import { t } from "@/lib/i18n";
 import { sentToSummary } from "@/lib/map-composer";
 import { mentionChoicesForQuery, mentionQueryAt } from "@/lib/mentions";
 import { imeComposing, sendsMessage, useSendKey } from "@/lib/send-key";
-import { sendTarget, type SendTarget } from "@/lib/studio/send-target";
+import { focusOf, placeOf, sendTarget, type Place, type SendTarget } from "@/lib/studio/send-target";
 import { botsUnder, type StudioTree } from "@/lib/studio/tree";
 import { api } from "@/state/api";
 import type { Bot } from "@/state/store";
@@ -21,7 +21,6 @@ import type { BotShow } from "./BotNode";
 import { SendSummary } from "./SendSummary";
 import { useStudioSend } from "./use-studio-send";
 
-type Place = { id: string; name: string };
 type Team = { key: string; name: string; botIds: string[] };
 const NOBODY: readonly string[] = [];
 
@@ -48,7 +47,7 @@ export function useStudioTalk({ who, shown, chatOpen, tree, chosen, onTake, list
   const [open, setOpen] = useState(false), [targets, setTargets] = useState(NOBODY);
   const sent = useStudioSend(who), opener = useRef<HTMLButtonElement>(null), back = useRef(false);
   // A node can be selected in more than one place.
-  const places = useMemo(() => [...new Map(chosen.flatMap((key) => { const node = tree.nodes.get(key); return node ? [[node.id, { id: node.id, name: node.name }] as const] : []; })).values()], [tree, chosen]);
+  const places = useMemo(() => [...new Map(chosen.flatMap((key) => { const place = placeOf(tree, key); return place ? [[place.id, place] as const] : []; })).values()], [tree, chosen]);
   const teams = useMemo(() => [...botsUnder(tree)].flatMap(([key, held]): Team[] => {
     const unit = tree.nodes.get(key)!;
     return unit.kind === "unit" ? [{ key, name: unit.name, botIds: [...held].flatMap((one) => parseNodeId(one)?.id ?? []) }] : [];
@@ -80,7 +79,7 @@ export function useStudioTalk({ who, shown, chatOpen, tree, chosen, onTake, list
     {above}
     {sent.told && <div className="w-full max-w-[560px]"><SendSummary sends={sent.sends} bots={list} onAgain={sent.again} onOpen={onOpen} onClose={sent.close} /></div>}
     {open ? <StudioComposer draftId={`studio:${who}`} places={places} onTake={onTake} list={list} teams={teams} onTargets={setTargets} onClose={() => setOpen(false)} onLeave={close}
-      onSend={(botIds, text) => { sent.send(botIds, list, text); if (botIds.length === 1) onOpen(botIds[0]!); }} />
+      onSend={(botIds, text, focus) => { sent.send(botIds, list, text, focus); if (botIds.length === 1) onOpen(botIds[0]!); }} />
       : <button ref={opener} type="button" data-studio-talk onClick={() => setOpen(true)} className="popover-surface flex h-10 max-w-[min(320px,100%)] items-center gap-2 rounded-full border border-hairline bg-menu px-4 text-[13px] font-medium text-ink hover:bg-menu-hover">
         <MessageCircle size={16} aria-hidden className="shrink-0" />
         <span className="truncate">{label}</span>
@@ -94,8 +93,6 @@ function talkable(list: readonly Bot[]): (id: string) => boolean {
   const ids = new Set(list.filter((bot) => !bot.hidden && canChat(bot)).map((bot) => nodeId("bot", bot.id)));
   return (id) => ids.has(id);
 }
-
-const listed = (names: readonly string[]) => new Intl.ListFormat(activeLocale(), { type: "conjunction" }).format(names);
 
 /** Where the message goes, in words. */
 function whereTo({ botIds, why, lead }: SendTarget, list: readonly Bot[]): string {
@@ -118,7 +115,7 @@ function StudioComposer({ draftId, places, onTake, list, teams, onTargets, onClo
   onClose: () => void;
   /** Closes it by the keyboard, which goes back to the button. */
   onLeave: () => void;
-  onSend: (botIds: readonly string[], text: string) => void;
+  onSend: (botIds: readonly string[], text: string, focus?: string[]) => void;
 }) {
   const viewer = useViewerEmail(), sendKey = useSendKey();
   const [text, setText] = useDraft(draftId), [caret, setCaret] = useState(text.length);
@@ -166,12 +163,12 @@ function StudioComposer({ draftId, places, onTake, list, teams, onTargets, onClo
     setText("");
     onClose();
     const { lead, about, words } = target;
-    // Only the server knows a stop when it sees one. It has to arrive as it was written, and at every bot tagged: when
-    // the server cannot say, the message goes as if it were one.
-    const stop = lead || about.length
+    // Only the server knows a stop when it sees one. It has to arrive at every bot tagged, as it was written: when the
+    // server cannot say, the message goes as if it were one.
+    const stop = lead
       ? await api<{ stop?: unknown }>("/api/stop-line", { method: "POST", body: JSON.stringify({ text: words }) }).then((answer) => answer.stop === true, () => null)
       : false;
-    if (stop === false) return onSend(target.botIds, about.length ? `${t("studio.talk.aboutText", { names: listed(about) })}\n${message}` : message);
+    if (stop === false) return onSend(target.botIds, message, about.length ? focusOf(about) : undefined);
     const each = sendTarget(text, places, list, viewer, { teams, stop: true });
     onSend(each.botIds, stop && each.text ? each.text : message);
   };

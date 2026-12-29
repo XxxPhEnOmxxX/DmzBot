@@ -12,7 +12,7 @@ type Work = { url: string; disk: Times; sql: Times };
 
 const STEP = 10, READ = "/api/studio?open=";
 /** How much one more closed bot, with nothing of its own, may add to one reading. */
-const MOST = { disk: 15, sql: 7 };
+const MOST = { disk: 12, sql: 5 };
 
 const folder = mkdtempSync(join(tmpdir(), "dmz-studio-work-")), file = join(folder, "work.jsonl");
 let server: Awaited<ReturnType<typeof startIdentityServer>>, few: Work, many: Work;

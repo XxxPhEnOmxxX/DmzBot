@@ -61,19 +61,19 @@ function installCopy(botId: string, scope: string, store: string, name: string, 
 /** Brings one bot's copies in step with its person's record: adds what it lacks, rewrites what changed (keeping its
  * switch), takes away what was removed (giving an adopted copy back as its own), and adopts an identical own copy.
  * Returns the names it could not bring in step; the next listing tries them again. */
-export function syncBotCopies(bot: AllBotsBot | null | undefined): string[] {
+export function syncBotCopies(bot: AllBotsBot | null | undefined, reading?: Map<string, unknown>): string[] {
   const scope = allBotsScopeOfBot(bot);
-  return scope && bot ? syncInScope(bot.id, scope) : [];
+  return scope && bot ? syncInScope(bot.id, scope, undefined, reading) : [];
 }
 
 /** Set once by the server: whose bots are whose, and a bot's copies kept in step as its skills are listed. */
 export function wireAllBotsSkills(next: Parameters<typeof wireSkillsForAllBots>[0]): void {
   wireSkillsForAllBots(next);
-  setSharedSkills(next ? { list: (botId) => { syncBotCopies(next.bot(botId)); }, current: sharedMarkCurrent } : null);
+  setSharedSkills(next ? { list: (botId, reading) => { syncBotCopies(next.bot(botId), reading); }, current: sharedMarkCurrent } : null);
 }
 
-export function syncInScope(botId: string, scope: string, asked?: string): string[] {
-  if (!allBotsDeliversTo(botId, scope)) return [];
+export function syncInScope(botId: string, scope: string, asked?: string, reading?: Map<string, unknown>): string[] {
+  if (!allBotsDeliversTo(botId, scope, reading)) return [];
   const store = allBotsStore(scope);
   if (!store.id || syncing.has(botId)) return [];
   syncing.add(botId);
