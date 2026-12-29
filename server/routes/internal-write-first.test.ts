@@ -8,7 +8,7 @@ const TURN = { botId: "orders", threadId: "t", generation: "g" }, GOOD = { to: "
 
 async function post(body: unknown, { active = true, method = "POST", path = "/api/internal/write-first", told = { ok: true, text: "Asked." } as Told } = {}) {
   const asked: [OrderTurn, OrderAsk][] = [], answers: [number, unknown][] = [];
-  const route = createInternalWriteFirstRoutes((turn, ask) => { asked.push([turn, ask]); return told; })({ ...TURN, active: () => active, readBody: async () => body });
+  const route = createInternalWriteFirstRoutes(async (turn, ask) => { asked.push([turn, ask]); return told; })({ ...TURN, active: () => active, readBody: async () => body });
   const done = await route({ res: {}, path, method, json: (_res: unknown, status: number, answer: unknown) => { answers.push([status, answer]); } } as never);
   return { asked, answer: answers[0], done };
 }

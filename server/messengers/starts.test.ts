@@ -539,7 +539,8 @@ describe("where the service takes only approved templates from who never heard f
 
   it.each(["marketing", "MARKETING", "something-new"])("stops the link at the sixth of the same %s template, whatever its fields say", (category) => {
     const box = templates();
-    const asked = ["a", "b", "c", "d", "e", "f"].map((to) => said(box.ask(to, { ...from({ category }, `day ${to}`), text: `day ${to}` })));
+    // Days that share nothing with who gets them: the same words with each name left out would count as one anyway.
+    const asked = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"].map((day, at) => said(box.ask("abcdef"[at]!, { ...from({ category }, day), text: day })));
     expect(asked).toEqual([...Array(5).fill("yes"), "same-text"]);
     expect(box.told).toEqual(["l1"]);
   });
