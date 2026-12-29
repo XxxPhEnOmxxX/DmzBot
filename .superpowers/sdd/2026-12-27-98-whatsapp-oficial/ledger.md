@@ -4,25 +4,22 @@ Mudança: 2026-12-27-98
 Responsável: exec-98; `server/messengers/drivers/whatsapp-official*`, `server/messengers/testing/fake-whatsapp-official.ts` e, no núcleo de canais, só o que cada passo do plano nomeia
 Base: 2026-12-29, branch `dev/2026-12-27-98-contrato`, sobre a `origin/main` com o #1099
 Autorização: spec e plano aprovados pelo Chefe em 2026-12-28, por [delegação do usuário](../../../docs/changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md); goal de 2026-12-29. P1 a P14 só contra o serviço falso; nenhuma chamada à Meta
-Progresso: P1 feito
-Evidência: ver “P1”
-Bloqueios: P2 espera a 96 e o P6 da 97 na `main` (`supervisor.ts`, `messenger-host.ts`, `webhook-ingress.ts`, `server/index.ts`, Caddyfile); as migrações esperam `identity.db` 17 e `messengers.db` 10, da 99; P8 espera P7 e P12 da 97; P14 espera T19 e T20 da 87; P15 e P17 aguardam o usuário
-Próxima ação: P9, na parte que só depende do contrato do P1; P2 quando as duas mudanças entrarem
+Progresso: P1 a P7 e P9 a P12 na `main` (#1152 e #1191); P8 feito na branch `dev/2026-12-27-98-inicio`, à espera da ponta
+Evidência: ver a seção de cada passo
+Bloqueios: a parte de automação do P8 espera o P12 da 97; o nó de canal do P14 espera a T13 e a T19b da 87; P15 espera o usuário presente
+Próxima ação: U3 (espera de 7 dias), P17, P14 (componentes primeiro), P13, P15
 
 [Spec](../../../docs/contexts/integracoes-e-servicos/specs/2026-12-27-canal-do-whatsapp-api-oficial.md) · [plano](../../../docs/contexts/integracoes-e-servicos/plans/2026-12-27-canal-do-whatsapp-api-oficial.md) · [ADR 0035](../../../docs/architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md)
 
 | Passo | Estado |
 | --- | --- |
-| P1 | feito na branch `dev/2026-12-27-98-contrato` |
-| P2 | espera a 96 e o P6 da 97 |
-| P4, P5 e P6 | uma entrega só; esperam as versões 17 e 10 |
-| P9 | feito na branch `dev/2026-12-27-98-conexao`, sobre o P1 |
-| P10 | feito na branch `dev/2026-12-27-98-receber`, sobre o P9; a bateria comum fica para o P11 |
-| P11 | feito na branch `dev/2026-12-27-98-enviar`, sobre o P10 |
-| P12 | feito na branch `dev/2026-12-27-98-modelos`, sobre o P11; a bateria comum passa, menos os seis casos de grupo, que não se aplicam |
-| P3 e P7 | a fazer |
-| P8, P13, P14 | esperam outras mudanças |
-| P15, P16, P17 | aguardam o usuário |
+| P1 a P7 | na `main` |
+| P8 | feito na branch `dev/2026-12-27-98-inicio`; sem a automação |
+| P9 a P12 | na `main` |
+| P13 | a fazer |
+| P14 | a fazer; protótipo liberado pelo usuário (leitura do Chefe) |
+| P15 e P16 | com o usuário presente |
+| P17 | liberado pela U4; a fazer |
 
 ## Decisões do Chefe em 2026-12-29
 
