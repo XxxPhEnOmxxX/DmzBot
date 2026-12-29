@@ -136,7 +136,7 @@ Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `t
 ### T10 — Ligações como operações [agl] [srv] [host] [loc]
 
 - **Arquivos:** `server/studio/link-operations.ts` (novo) e teste; `server/agent-links/links.ts`, `server/host/{agent-link-view,agent-link-tool,studio-host}.ts`, `server/routes/agent-links.ts`, `server/studio/links.ts`.
-- **Produz:** `linkFamily(deps): OperationFamily` com `create_link`, `change_link`, `pause_link`, `resume_link`, `end_link`; `can` por linha na leitura. Só o que a web já deixa: setor com setor e quem pede a um bot compartilhado.
+- **Produz:** `linkFamily(deps): OperationFamily` com `create_agent_link`, `change_agent_link`, `pause_agent_link`, `resume_agent_link`, `end_agent_link`; `can` por linha na leitura. Só o que a web já deixa: setor com setor e quem pede a um bot compartilhado. (Emenda de 2026-12-29: os nomes ganham `agent_`, porque `change_link` já é a operação dos canais.)
 - **Teste vermelho:** as células da tabela que não dependem do usuário, nos dois sentidos, em servidor isolado; as que dependem recusam; as rotas de hoje respondem igual; criar pela conversa também deixa linha no histórico, com ids; ligação que a pessoa não vê responde como a que não existe; campo de liberar é recusado; ajuste mudado entre prévia e gravar recusa; desfazer a criação encerra, e desfazer o encerramento cria outra, sem nada liberado; automação recusada mesmo com “Dar acesso”.
 
 ### T11 — Puxar a linha [srv] [loc] [ds]

@@ -96,3 +96,8 @@ Aprovado pelo Chefe no que não aguarda o usuário. Nenhum código começado: es
   - O meio do cartão (metade da altura) entra; a borda ordena. O próprio setor e os de baixo recusam com motivo.
   - Um gesto curto dentro do setor onde a ferramenta já está não concede nada: ali, só soltando sobre o cartão do setor.
   - O bot esmaece como destino de ferramenta até `connect_bot`, da 89, estar na main (T17).
+- **T10 — ligações como operações (2026-12-29).** Impacto visual **D0**: nenhuma tela nova; as linhas do mapa passam a trazer as ações.
+  - `create_agent_link`, `change_agent_link`, `pause_agent_link`, `resume_agent_link` e `end_agent_link`. Os nomes ganham `agent_` porque `change_link` já é dos canais (o servidor recusa subir com dois); emenda na spec e no plano.
+  - A família roda as regras de `server/agent-links/` sobre uma cópia da loja para a prévia, e pede o sim só quando dá (criar, ampliar, retomar).
+  - O que as rotas e a conversa fazem entra no histórico. Aceite, aprovação e o que deixou de estar liberado ficam sem desfazer.
+  - Como a web: quem pede a um bot compartilhado precisa administrar o destino e ver o bot que pede.

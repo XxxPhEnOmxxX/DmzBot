@@ -574,3 +574,34 @@ describe("the tables of a deleted bot, room or subject", () => {
     expect(one.forgotten).toEqual([]);
   });
 });
+
+describe("a conversation that stays, whose words are being cut", () => {
+  const claude = (home: string, session: string) => put(join(home, ".claude", "projects", "work", `${session}.jsonl`), "words");
+  function cutting(over: Partial<DeleteLeftoversDeps> = {}) {
+    const made = fixture(over);
+    const { dataDir, home, bots, say, logSession } = made;
+    bots.push({ id: "scout", tasks: [{ threadId: "t1", resumeCursors: { claude: SESSION, other: SHARED } }, { threadId: "t2", resumeCursors: { claude: SHARED } }] });
+    say("t1", upload(1));
+    logSession("t1", LOGGED);
+    put(join(dataDir, "native", "t1.ndjson"), "words");
+    put(join(dataDir, "events", "t2.ndjson"), "words");
+    const files = { own: claude(home, SESSION), logged: claude(home, LOGGED), shared: claude(home, SHARED) };
+    const records = ["events/t1.ndjson", "native/t1.ndjson", "events/t2.ndjson"].map((name) => join(dataDir, name));
+    return { ...made, files, records };
+  }
+
+  it("loses the engine's sessions and the records, and keeps its rows, its uploads and what another resumes", () => {
+    const { leftovers, files, records, messages, stored } = cutting();
+    expect(leftovers.forgetSessions([{ botId: "scout", threadId: "t1" }])).toBe(true);
+    expect([existsSync(files.own), existsSync(files.logged), existsSync(files.shared)]).toEqual([false, false, true]);
+    expect(records.map((file) => existsSync(file))).toEqual([false, false, true]);
+    expect([messages.has("t1"), stored(upload(1))]).toEqual([true, true]);
+  });
+
+  it("keeps the records while an engine's files will not go, which are what names them", () => {
+    const { leftovers, records, warnings } = cutting({ engineFolders: () => { throw new Error("not reachable"); } });
+    expect(leftovers.forgetSessions([{ botId: "scout", threadId: "t1" }])).toBe(false);
+    expect(records.map((file) => existsSync(file))).toEqual([true, true, true]);
+    expect(warnings).not.toEqual([]);
+  });
+});
