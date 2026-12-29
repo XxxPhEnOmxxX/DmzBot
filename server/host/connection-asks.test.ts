@@ -1,3 +1,4 @@
+import type { ConnectionId } from "../../shared/connections.ts";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -53,7 +54,7 @@ beforeEach(() => {
   deps = {
     store: { bot: (id) => (id === "till" ? bot : null), appendMessage: ((threadId: string, message: Partial<Message>) => { posted.push({ threadId, message }); return { id: "m" }; }) as never },
     requests, operations, viewer: (key) => viewer(nameOf(key)), profileOff: () => [], responds: () => false,
-    lacks: (one, item) => (item === "memory" ? null : !(one.connections ?? []).includes(item as never) ? "connection" : (one.toolsOff as string[] | undefined)?.includes(item) ? "limit" : null),
+    lacks: (one, item) => (item === "memory" ? null : !(one.connections ?? []).includes(item as ConnectionId) ? "connection" : (one.toolsOff as string[] | undefined)?.includes(item) ? "limit" : null),
     resources: { find: async (text) => (text === "Ledger" ? "mcp:Ledger" : null), lacks: (_bot, key) => (grants.has(key) ? null : "connection"), details: async () => ["It reads and writes."] },
     from: () => undefined, outside: () => outside, messenger: () => messenger, readOutside: () => tainted, link: () => "https://office.test/",
     audience: () => audience, approval: () => "full", notify: (id, item) => { told.push(["tell", `${id}:${item}`]); },
