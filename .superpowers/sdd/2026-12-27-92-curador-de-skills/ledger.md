@@ -1,0 +1,55 @@
+# Ledger — curador de skills por uso (2026-12-27-92)
+
+[Spec](../../../docs/contexts/servidor-e-conversas/specs/2026-12-27-curador-de-skills.md) · [Plano](../../../docs/contexts/servidor-e-conversas/plans/2026-12-27-curador-de-skills.md) · [Grilling](grilling.md) · [Registro](../../../docs/changes/registro/2026-12-27-92.md)
+
+Mudança: 2026-12-27-92
+Responsável: exec-92; server/skill-curator/, server/host/turn-usage-booking.ts, server/drivers/skill-read-formats/ e o que o plano lista por passo
+Base: 2026-12-29, branch dev/2026-12-29-exec-92-inicio, a partir de d594e3b3b3
+Autorização: spec e plano aprovados pelo Chefe em 2026-12-29, por delegação do usuário; goal de 2026-12-29; captura com motor real contra API falsa autorizada pelo Chefe no mesmo dia, com condições
+Progresso: P1 pronto, com dois motores provados; próximo P3, depois P2
+Evidência: ver P1 abaixo; suíte, typecheck inteiro e e2e inteiro não rodaram aqui, ficam para a ponta
+Bloqueios: P7 espera o nó Skills da 2026-12-27-87 aberto pelo produto; nenhum outro
+Próxima ação: P3 (autoria da regra); o P5 só começa com P1 a P4 na main ou na mesma pilha
+
+GitHub: sem pull request ainda.
+
+## P1 — livro de uso e leitura, por motor (2026-12-29)
+
+**Entregue.** Linhas de turno com `turn: true`, gravadas só por `server/host/turn-usage-booking.ts` (as duas funções saíram de `server/index.ts`). Reconhecedor de leitura em `server/skill-curator/skill-reads.ts`. Lista de motores provados em `server/skill-curator/engines.ts`, com guarda: sem arquivo de formato com origem declarada, ou se o driver deixar de mostrar a leitura gravada, o teste reprova.
+
+### Motores
+
+| `driverKind` | Linha no livro | Leitura reconhecida | Origem do formato | Veredito |
+| --- | --- | --- | --- | --- |
+| `claudeAgent` | uma por turno | pasta por revisão, por nome e pelo atalho, outro arquivo da pasta, terminal, ferramenta `Skill`, subagente | captura real, claude 2.1.358, 2026-12-29 | **provado** |
+| `codex` | uma por turno | os mesmos caminhos pelo terminal, terminal aberto dentro da pasta, agente filho, `$nome` na mensagem | captura real, codex-cli 0.177.4, 2026-12-29 | **provado** |
+| `customAcp` | uma por turno, inclusive queda e falha (motor falso) | não provada | nenhuma: o formato depende do programa que a pessoa liga | fora |
+| `antigravityAgent`, `clineAgent`, `commandCodeAgent`, `copilotAgent`, `deepseekAgent`, `devinAgent`, `droidAgent`, `geminiAgent`, `grokAgent`, `hermesAgent`, `kimiAgent`, `kiroAgent`, `minimaxCodeAgent`, `mistralVibeAgent`, `ompAgent`, `opencodeGo`, `qoderAgent`, `qwenAgent`, `grokBuild`, `museCode`, `piAgent` | mesmo caminho do servidor | não provada | nenhuma captura de leitura; os motores não estão nesta máquina | fora |
+| `cerebras`, `greenference`, `grok`, `groq`, `meta`, `minimax`, `mistral`, `modelgo`, `openai-compat` | mesmo caminho do servidor | não provada | os fixtures destes drivers não têm leitura de skill | fora |
+
+**Como as capturas foram feitas.** O binário instalado, num espaço de rede só com loopback e sem rota, com HOME descartável, ambiente limpo e as pastas de credencial desta máquina cobertas. A API era falsa; o registro dela mostra toda chamada do motor, e nenhuma podia sair. O roteiro escolheu que arquivo abrir; o evento é do motor. Os arquivos não têm conversa, caminho pessoal nem segredo.
+
+### O que a captura mostrou
+
+- **Codex, `$nome` na mensagem:** o motor põe o corpo da skill no prompt sozinho e não informa ferramenta. O reconhecedor lê o texto; o P2 tem de passá-lo.
+- **Codex, agente filho:** a leitura chega em outro thread, e o driver a descartava. Agora ele a anota à parte, sem mostrar nada na conversa. O P2 recolhe com `takeChildToolCalls`.
+- **Claude, subagente:** a leitura fica nas `entries` da mensagem `subagent`, até 500; o P2 tem de incluí-las.
+
+### Diferenças do plano
+
+- `server/drivers/codex.ts` mudou (duas linhas), pelo agente filho. O plano não o listava.
+- Os formatos ficam em `server/drivers/skill-read-formats/`, um por motor, e quem os prova é `server/skill-curator/engines.test.ts`.
+- O livro é provado em partes: turnos que terminam em `usage-turn-rows.e2e`, cortados em `cut-turn-usage.e2e`, repassados em `usage-traces.e2e`, de canal em `event-channel-cycle.e2e`; os gastos laterais em `helper-model.e2e` (memória, revisão, resumo), `context-compaction.e2e`, `cache-keepwarm-stopped.e2e`. O título não tem e2e próprio: vale a guarda de que só um arquivo grava a marca.
+- O ledger foi aberto junto com o P1, e não antes do código.
+
+### Limites conhecidos
+
+- Leitura por curinga (`cat skills/*/SKILL.md`) ou por `cd` até a pasta-mãe não nomeia a skill e não conta. A spec pede o caminho no comando.
+- Um comando com mais de 6.000 caracteres antes do caminho é cortado e não conta.
+- Os testes usam o formato gravado: motor que mude de formato numa atualização só aparece com nova captura.
+
+### Verificação
+
+- **Vermelho lido antes:** reconhecedor e lista (módulos ausentes); agente filho do Codex (`expected [] to deeply equal ["invoice-check"]`). A marca de turno foi escrita junto com o código; a prova dela é a retirada.
+- **Retirada:** sem `turn: true`, três testes caem; com `piAgent` na lista sem captura, a guarda cai.
+- **Verde na VM:** `skill-reads`, `engines`, `turn-usage-booking`, `codex-turns`, `usage-turn-rows.e2e`, `usage-traces.e2e`, `cut-turn-usage.e2e`, `cache-keepwarm-stopped.e2e`, `group-thread-usage.e2e`; e só o caso tocado de `helper-model.e2e`, `context-compaction.e2e` e `event-channel-cycle.e2e`.

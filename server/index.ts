@@ -175,7 +175,7 @@ import { startUpkeep } from "./host/start-upkeep.ts";
 import { ComputerControl, type ControlSnapshot } from "./computer-control.ts"; import { createSharedVmControl } from "./host/shared-vm-control.ts";
 import { resetPathCache } from "./env-path.ts";
 import { registerEnginesBinDir } from "./engine-install.ts"; import { keepsLoadedEngine } from "./engine-entry.ts"; import { antigravityInUse, engineUpdatesFor } from "./engine-updates-host.ts"; import { cliUpdatesFor } from "./cli-updates.ts";
-import { appendUsage, flushUsageLedger, queuedTurnTrigger, usageTriggerFor, type UsageRow, type UsageTrigger, readUsage } from "./usage-ledger.ts"; import { bookingGroup, createUsageAttribution } from "./usage-attribution.ts"; import { createTurnMeasures } from "./turn-measure.ts";
+import { appendUsage, flushUsageLedger, queuedTurnTrigger, usageTriggerFor, type UsageRow, type UsageTrigger, readUsage } from "./usage-ledger.ts"; import { bookingGroup, createUsageAttribution } from "./usage-attribution.ts"; import { createTurnMeasures } from "./turn-measure.ts"; import { createTurnUsageBooking } from "./host/turn-usage-booking.ts";
 import { createTraceRecorder } from "./usage-trace/recorder.ts";
 import { GroupUsageReader } from "./group-thread-usage.ts";
 import { ledgerCost } from "./model-prices.ts";
@@ -460,7 +460,6 @@ import { OrgLibrary } from "./org-library.ts";
 import { keepTransient, lazyClaimFailedText, lazyClaimRetryText, reclaimAutoVm, settledWithin, startAutoVmClaim, withinBudget, type AutoVmClaimSlot, type AutoVmClaimTable } from "./auto-vm-claims.ts";
 import { CONTROL_ACT_WITHIN_MS, CONTROL_HANDED_BACK, CONTROL_NOT_READY, CONTROL_WAIT_MS, controlRefusal, type ControlState } from "./control-client.ts";
 import { computerFreeAfterText, computerParkedRefusal, computerParkedText, computerPersonAwayText, computerStoppedWaitingText, computerWaitingText, type ComputerHolder } from "./computer-wait.ts"; import { createComputerGateAnswers } from "./host/computer-gate-answers.ts";
-import { modelContextWindow } from "./model-context-window.ts";
 import { browserIsThePlace, chosenPin, cloudPlaceRefusal, computerSelectionPrompt, computerSkippedNote, computerToolsRefusal, handoffUsesOwnCloud, heldPin, isHandedWork, isOffPlace, openBrowserBeside, ownCloudStateWithin, parseSurface, pinSource, PlaceUnavailableError, placeUnavailable, resolveSurface, surfaceLabel, surfaceOfComputerKind, surfacePrompt, effectivePlace, type ComputerWant, type PlaceSource, type Surface } from "./surface.ts"; import { chatComputer, runCloudComputerOwner, runComputerPin, type RunCloudComputerDeps } from "./routine-computer.ts"; import type { RoutineComputer } from "../shared/routines.ts";
 import { cloudRefusal, type PlaceRow } from "../shared/place-view.ts";
 import { cloudFailureOf, cloudLimitText } from "./boat-limit.ts";
@@ -3877,79 +3876,16 @@ const routedRoomReplies = new Map<string, { botId: string; routedBy: RoutedBy }>
 const turnUsage = new Map<string, { input: number; output: number; cachedInput?: number }>();
 const turnContext = new Map<string, { tokens?: number; window?: number }>();
 
-/** The task tally and ledger row of one direct turn, written once: by its completion, or by the watchdog that cut it. */
-function bookDirectTurnUsage({ bot, threadId, turnId, tokens, context, cost, routineRun, internal }: {
-  bot: BotRecord; threadId: string; turnId?: string; tokens?: { input?: number; output?: number; cachedInput?: number };
-  context?: { tokens?: number; window?: number }; cost: number | null;
-  routineRun: ReturnType<typeof activeRoutineRunForThread>; internal: boolean;
-}) {
-  const routedModel = quickFallback.routedModel(threadId);
-  const contextModel = routedModel ?? store.taskByThread(bot.id, threadId)?.modelSelection?.model ?? bot.modelSelection.model;
-  store.addTaskUsage(bot.id, threadId, {
-    input: tokens?.input,
-    output: tokens?.output,
-    cachedInput: tokens?.cachedInput,
-    costUsd: cost,
-    context: { tokens: context?.tokens, window: context?.window ?? modelContextWindow(contextModel) },
-  });
-  const settledTask = store.taskByThread(bot.id, threadId);
-  const selection = settledTask?.modelSelection ?? bot.modelSelection;
-  // A provider that omitted a context measurement must not reuse a stale reading from another model or a pre-compaction session.
-  const measuredSelection = directTurnBots.get(threadId)?.modelSelection ?? selection;
-  store.patchTask(bot.id, threadId, { lastContextModel: Number.isFinite(context?.tokens) && (context?.tokens ?? 0) > 0
-    ? `${measuredSelection.instanceId}:${routedModel ?? measuredSelection.model}` : undefined });
-  const measured = turnMeasures.take(threadId, turnId);
-  bookTurnUsage({
-    botId: bot.id,
-    botName: bot.name,
-    threadId,
-    instanceId: selection.instanceId,
-    driverKind: registry.get(selection.instanceId)?.driverKind ?? "unknown",
-    model: routedModel ?? selection.model,
-    input: tokens?.input ?? 0,
-    output: tokens?.output ?? 0,
-    ...(typeof tokens?.cachedInput === "number" ? { cachedInput: tokens.cachedInput } : {}),
-    ...measured,
-    costUsd: cost,
-    trigger: routineRun
-      ? { kind: "routine", routineId: routineRun.routineId, label: routineRun.routineName, runId: routineRun.id }
-      : internal
-        ? { kind: "bot", ...(settledTask?.openedBy?.botId ? { botId: settledTask.openedBy.botId } : {}) }
-        : turnTriggers.get(threadId) ?? { kind: "owner" },
-  }, Boolean(tokens));
-  return selection;
-}
-
-/** The ledger row of one room member's turn, written once: by its completion, or by the watchdog or time limit that cut it. */
-function bookRoomTurnUsage({ groupId, speaker, threadId, turnId, tokens, cost }: {
-  groupId: string; speaker: { botId: string; name: string }; threadId: string; turnId?: string;
-  tokens?: { input?: number; output?: number; cachedInput?: number }; cost: number | null;
-}) {
-  const selection = roomLimits.selectionOf(threadId) ?? store.bot(speaker.botId)?.modelSelection;
-  const routineRun = activeRoutineRunForThread(threadId);
-  const measured = turnMeasures.take(threadId, turnId);
-  bookTurnUsage({
-    botId: speaker.botId, botName: speaker.name,
-    threadId,
-    instanceId: selection?.instanceId ?? "unknown",
-    driverKind: (selection && registry.get(selection.instanceId)?.driverKind) ?? "unknown",
-    model: selection?.model ?? "unknown",
-    input: tokens?.input ?? 0,
-    output: tokens?.output ?? 0,
-    ...(typeof tokens?.cachedInput === "number" ? { cachedInput: tokens.cachedInput } : {}),
-    ...measured,
-    costUsd: cost,
-    trigger: routineRun
-      ? { kind: "routine", routineId: routineRun.routineId, label: routineRun.routineName, runId: routineRun.id }
-      : turnTriggers.get(threadId) ?? { kind: "owner" },
-  }, Boolean(tokens));
-  void flushUsageLedger(DATA_DIR).then(() => {
+const { bookDirectTurnUsage, bookRoomTurnUsage } = createTurnUsageBooking({
+  store, book: (row, reported) => bookTurnUsage(row, reported), measures: turnMeasures, routedModel: (threadId) => quickFallback.routedModel(threadId),
+  turnBot: (threadId) => directTurnBots.get(threadId), driverKind: (instanceId) => registry.get(instanceId)?.driverKind, trigger: (threadId) => turnTriggers.get(threadId),
+  routineRun: activeRoutineRunForThread, roomSelection: (threadId) => roomLimits.selectionOf(threadId),
+  roomBooked: (groupId) => void flushUsageLedger(DATA_DIR).then(() => {
     groupUsageReader.refresh();
     const current = store.group(groupId);
     if (current) broadcast({ kind: "group", group: publicGroupState(current) });
-  }).catch(() => {});
-  return selection;
-}
+  }).catch(() => {}),
+});
 
 const TURN_STALL_MS = Math.max(60_000, stallLimitMs(process.env.DMZ_TURN_STALL_MS, 20 * 60_000));
 const TOOL_STALL_MS = Math.max(TURN_STALL_MS, stallLimitMs(process.env.DMZ_TOOL_STALL_MS, 2 * 60 * 60_000));
