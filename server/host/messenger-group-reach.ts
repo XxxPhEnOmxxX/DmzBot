@@ -26,6 +26,8 @@ export const GROUP_ROUTES: Readonly<Record<string, GroupRoute>> = {
   ...all("closed", "POST", "agent-links", "bursts", "channel-event", "coordinate-bots", "demands", "folders", "folders/move", "line-act", "main-thread", "messenger", "notifications/read", "people/message",
     "post-to-room", "post-to-thread", "retry-thread", "thread-title", "threads", "threads/:id/close", "what-changed"),
   // The server, the bot and whatever starts by itself.
+  // The structure is changed for a person at their own conversation, never because a group asked.
+  ...all("closed", "GET", "studio"), ...all("closed", "POST", "studio"),
   ...all("closed", "GET", "engine-limits", "mcp-servers", "models", "team-library", "team-setup-catalog", "trigger-events", "triggers"),
   ...all("closed", "POST", "app-settings", "bot-deletion-requests", "check-backs", "create-bot", "create-room", "event-channel", "manage-room", "mcp-servers", "memory/log", "model-requests", "profile-requests",
     "skill-burgers/edit", "skill-burgers/resume", "skill-burgers/run", "skill-burgers/undo", "skills/stage", "team-memory", "team-setup-requests", "trigger-requests", "waits", "waits/cancel"),

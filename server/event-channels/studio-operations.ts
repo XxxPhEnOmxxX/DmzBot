@@ -169,6 +169,7 @@ export function eventChannelFamily({ channels, views, changes, mandates, botName
   const one = (operations: readonly { op: string }[]) => operations[0] as EventOperation;
 
   return {
+    name: "event-channels",
     operations: Object.fromEntries(OPERATIONS.map((op) => [op, { paths: ["screen"], input: operationSchema, alone: true, touches: ({ channel, slot }) => [`${KEY}${String(channel)}${slot === undefined ? "#state" : `/${String(slot)}`}`] }])),
     valueOf(key) {
       const [, channel = "", slot] = /^event-channel:([\w-]+)(?:#state|\/(.*))$/s.exec(key) ?? [], found = channels.get(channel);
