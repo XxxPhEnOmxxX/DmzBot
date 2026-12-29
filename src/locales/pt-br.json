@@ -11993,6 +11993,7 @@
   "studio.search.label": "Buscar no mapa",
   "studio.search.none": "Nada no mapa tem esse nome",
   "studio.search.more": "Mais {count}. Continue digitando para achar.",
+  "studio.search.settingOf": "Configuração de {bot}",
   "studio.line.title": "Em andamento ({count})",
   "studio.line.open": "Abrir",
   "studio.line.openNamed": "Abrir: {goal}",

@@ -6,7 +6,14 @@ import { afterEach, beforeEach, expect, it, vi, type Mock } from "vitest";
 import { setLocale } from "@/lib/i18n";
 import { studioFixture } from "@/lib/studio/fixtures";
 import { buildTree } from "@/lib/studio/tree";
+import type { Asker } from "@/lib/studio/config/find-setting";
+import type { ConfigTarget } from "@/lib/studio/config/targets";
+import type { Bot } from "@/state/store";
 import { StudioSearch } from "./StudioSearch";
+
+const known = vi.hoisted(() => ({ asker: null as unknown, loads: [] as boolean[] }));
+vi.mock("./card/use-asker", () => ({ useAsker: () => known.asker }));
+vi.mock("../bot-settings/useBotApps", () => ({ useBotApps: (_bot: unknown, load: boolean) => { known.loads.push(load); return { apps: [] }; } }));
 
 const tree = buildTree(studioFixture(300));
 let container: HTMLDivElement, root: Root, found: Mock<(key: string) => void>;
@@ -81,4 +88,49 @@ it("keeps Escape while it has something to close, and Enter while a word is bein
 
 it("lets +, - and 0 be typed", () => {
   for (const key of ["+", "-", "0"]) expect(press(key).defaultPrevented).toBe(false);
+});
+
+const ASKER: Asker = { edits: true, setsUp: true, talks: true, advanced: true, shared: true, operators: true, can: () => true, apps: [{ slug: "gmail", label: "Gmail" }] };
+const BOT = { id: "led", name: "Ledger" } as Bot;
+function withBot(asker: Asker = ASKER) {
+  known.asker = asker; known.loads = [];
+  const went = vi.fn<(bot: string, target: ConfigTarget) => void>();
+  flushSync(() => root.render(createElement(StudioSearch, { tree, onFind: found, bot: BOT, onSetting: went })));
+  return went;
+}
+
+it("finds a setting of the bot in focus, says whose it is, and goes there", () => {
+  const went = withBot();
+  expect(known.loads.some(Boolean)).toBe(false);
+  type("voice");
+  expect(known.loads.at(-1)).toBe(true);
+  expect(options()[0]!.textContent).toBe("VoiceSetting of Ledger");
+  press("Enter");
+  expect(went).toHaveBeenCalledExactlyOnceWith("led", { open: "card", row: "voice" });
+  expect(found).not.toHaveBeenCalled();
+  expect(input().value).toBe("");
+  type("gmail");
+  flushSync(() => options()[0]!.click());
+  expect(went).toHaveBeenLastCalledWith("led", { open: "tools", row: "gmail" });
+});
+
+it("still finds the places, after the few settings that answer", () => {
+  withBot();
+  type("a");
+  const all = options().map((option) => option.textContent!), settings = all.filter((text) => text.endsWith("Setting of Ledger"));
+  expect(settings).toHaveLength(5);
+  expect(all.slice(0, 5)).toEqual(settings);
+  expect(all).toHaveLength(20);
+});
+
+it("finds no setting this person is not shown, nor any with no bot in focus", () => {
+  withBot({ ...ASKER, edits: false, setsUp: false, can: () => false });
+  type("instructions");
+  expect(options()).toHaveLength(0);
+  withBot();
+  type("");
+  type("instructions");
+  expect(options()).toHaveLength(1);
+  flushSync(() => root.render(createElement(StudioSearch, { tree, onFind: found })));
+  expect(options()).toHaveLength(0);
 });
