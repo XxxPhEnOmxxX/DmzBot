@@ -95,3 +95,16 @@ it("of an outside contact is no person's: of its line alone, like an entry chann
     expect(persons.audienceOf("talk"), kind).toBe("subject:talk");
   }
 });
+
+it("that a bot handed on from a line is of the line it was given, and still comes from the first one", () => {
+  const { bot, persons: plain } = world(), lines = new Map([["talk", "line-a"], ["work", "line-b"], ["again", "line-c"]]), roots = new Map([["work", "line-a"], ["again", "line-a"]]);
+  const persons = createConversationPerson({
+    starters: { get: (id) => (id === "work" ? ANA : undefined) }, roomOf: () => undefined, botOf: (id) => (bot.tasks!.some((task) => task.threadId === id) ? bot : null),
+    markers: new Set([CLOUD_NOBODY_KEY, CLOUD_OUTSIDE_KEY]), nobody: CLOUD_NOBODY_KEY, lineOf: (id) => lines.get(id) ?? id, rootOf: (id) => roots.get(id) ?? null,
+  });
+  bot.tasks!.push({ threadId: "talk", openedBy: { botId: "scout", name: "Scout", at: 1, kind: "channel" } } as TaskRecord, { threadId: "work", openedBy: { ...by("talk"), kind: "work" } } as TaskRecord,
+    { threadId: "again", openedBy: { ...by("work"), kind: "work" } } as TaskRecord, { threadId: "plain", openedBy: { ...by("talk"), kind: "work" } } as TaskRecord);
+  expect(["talk", "work", "again", "plain"].map(persons.audienceOf)).toEqual(["subject:line-a", "subject:line-b", "subject:line-c", "subject:line-a"]);
+  expect(["talk", "work", "again", "plain"].map(persons.sourceOf)).toEqual(Array(4).fill("subject:line-a"));
+  expect(plain.sourceOf("plain"), "without lines, as its audience").toBe(plain.audienceOf("plain"));
+});
