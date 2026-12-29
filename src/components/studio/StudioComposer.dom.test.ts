@@ -146,12 +146,13 @@ describe("who it goes to", () => {
     open("unit:pay");
     expect($("[data-studio-about]")!.textContent).toContain("Contas a pagar");
     await go("O que falta?");
-    expect(sends()).toMatchObject([{ botId: "mine", text: "About Contas a pagar:\nO que falta?" }]);
+    expect(sends()).toMatchObject([{ botId: "mine", text: "O que falta?", studioFocus: ["unit:pay"] }]);
     open("unit:pay"); click($("[data-studio-about] button"));
     expect($("[data-studio-about]")).toBeNull();
     expect(document.activeElement).toBe(field());
     await go("E agora?");
     expect(sends()[1]).toMatchObject({ botId: "mine", text: "E agora?" });
+    expect(sends()[1]!.studioFocus).toBeUndefined();
   });
 
   it("goes to every bot selected, and one taken off gets nothing", async () => {
@@ -165,6 +166,7 @@ describe("who it goes to", () => {
     expect(document.activeElement).toBe(field());
     await go("Qual o estado da versão?");
     expect(sends().map(({ botId, text }) => [botId, text])).toEqual([["led", "Qual o estado da versão?"], ["shop", "Qual o estado da versão?"]]);
+    expect(sends().filter(({ studioFocus }) => studioFocus)).toEqual([]);
     expect(lines().map(([id]) => id)).toEqual(["led", "shop"]);
   });
 
@@ -186,7 +188,7 @@ describe("who it goes to", () => {
     click(opener());
     expect(chips()).toEqual(["Contas a pagar", "Auditor"]);
     await go("O que falta?");
-    expect(sends()).toMatchObject([{ botId: "mine", text: "About Contas a pagar and Auditor:\nO que falta?" }]);
+    expect(sends()).toMatchObject([{ botId: "mine", text: "O que falta?", studioFocus: ["unit:pay", "bot:aud"] }]);
   });
 
   it("sends a stop as it was written, without the names, so that it still stops", async () => {

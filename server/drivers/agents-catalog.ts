@@ -19,7 +19,7 @@ import { CHAT_FOLDERS_TOOL_DEFINITION } from "./agents-chat-folders-tool.ts";
 import { REQUEST_CONNECTION_TOOL_DEFINITION } from "./agents-connection-tool.ts";
 import { SET_MAIN_THREAD_TOOL_DEFINITION } from "./agents-main-thread-tool.ts";
 import { WORKFLOW_TOOL_DEFINITIONS, WORKFLOW_TOOL_NAMES } from "./agents-workflow-tool.ts";
-import { WAIT_TOOL_DEFINITIONS, WAIT_TOOL_NAMES } from "./agents-wait-tools.ts"; import { MESSENGER_TOOL, MESSENGER_TOOL_DEFINITION } from "./agents-messenger-tool.ts"; import { WRITE_FIRST_TOOL, WRITE_FIRST_TOOL_DEFINITION } from "./agents-write-first-tool.ts"; import { IN_MESSENGER_GROUP, MESSENGER_GROUP_TOOL, MESSENGER_GROUP_TOOL_DEFINITION } from "./agents-messenger-group-tool.ts"; import { CHECK_BACK_TOOL_DEFINITIONS, CHECK_BACK_TOOL_NAMES } from "./agents-check-back-tool.ts"; import { EVENT_CHANNEL_TOOL_DEFINITION } from "./agents-event-channel-tool.ts"; import { CHANNEL_EVENT_TOOL, CHANNEL_EVENT_TOOL_DEFINITION } from "./agents-channel-event-tool.ts"; import { DEMANDS_TOOL, DEMANDS_TOOL_DEFINITION } from "./agents-demands-tool.ts"; import { LINES_TOOL_DEFINITIONS, LINES_TOOL_NAMES } from "./agents-lines-tool.ts";
+import { WAIT_TOOL_DEFINITIONS, WAIT_TOOL_NAMES } from "./agents-wait-tools.ts"; import { MATTER_MESSENGER_TOOL_DEFINITION, MESSENGER_TOOL, MESSENGER_TOOL_DEFINITION } from "./agents-messenger-tool.ts"; import { WRITE_FIRST_TOOL, WRITE_FIRST_TOOL_DEFINITION } from "./agents-write-first-tool.ts"; import { IN_MESSENGER_GROUP, MESSENGER_GROUP_TOOL, MESSENGER_GROUP_TOOL_DEFINITION } from "./agents-messenger-group-tool.ts"; import { CHECK_BACK_TOOL_DEFINITIONS, CHECK_BACK_TOOL_NAMES } from "./agents-check-back-tool.ts"; import { EVENT_CHANNEL_TOOL_DEFINITION } from "./agents-event-channel-tool.ts"; import { CHANNEL_EVENT_TOOL, CHANNEL_EVENT_TOOL_DEFINITION } from "./agents-channel-event-tool.ts"; import { DEMANDS_TOOL, DEMANDS_TOOL_DEFINITION } from "./agents-demands-tool.ts"; import { LINES_TOOL_DEFINITIONS, LINES_TOOL_NAMES } from "./agents-lines-tool.ts";
 import { IMAGE_TOOL_DEFINITIONS, IMAGE_TOOL_NAMES } from "./agents-image-tools.ts";
 import { VIDEO_TOOL_DEFINITIONS, VIDEO_TOOL_NAMES } from "./agents-video-tools.ts";
 import { SPEECH_TOOL_DEFINITIONS, SPEECH_TOOL_NAMES } from "./agents-speech-tools.ts";
@@ -933,6 +933,7 @@ function withoutAppEvents<T extends { name: string; description: string; inputSc
 }
 
 function catalogTools(profile: CatalogProfile) {
+  if (profile.messengerMatter === true) return [MATTER_MESSENGER_TOOL_DEFINITION];
   const BOT_SCOPED_TOOLS = TOOL_DEFINITIONS.filter((tool) =>
     (profile.botId === WATCHER_OPTIONS_CARD_BOT_ID || !WATCHER_TOOL_NAMES.has(tool.name)) &&
     (profile.memoryEnabled !== false || (tool.name !== "memory_update" && tool.name !== "memory_log")) &&

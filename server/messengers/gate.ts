@@ -10,8 +10,9 @@ import type { Standing } from "./group-intake.ts";
 import { ruleOf } from "./start-rule.ts";
 import type { StartLimits, StartWait } from "./starts.ts";
 
-/** Why something is said: an answer, a question of a bot's, a word of the server's own, or what a bot starts. */
-export type Purpose = "reply" | "question" | "notice" | "notify-user" | "to-contact" | "to-group";
+/** Why something is said: an answer, a question of a bot's, a word of the server's own, or what a bot starts.
+ * "reminder": the server says that something waits, where the service takes free words no more (outbox.ts). */
+export type Purpose = "reply" | "question" | "notice" | "notify-user" | "to-contact" | "to-group" | "reminder";
 /** Said to someone who wrote, and expected by them. To who asked for no more that is not enough (`answersAfter`). */
 export const answers = (purpose: Purpose): boolean => purpose === "reply" || purpose === "question" || purpose === "notice";
 
@@ -42,9 +43,11 @@ export interface GateDeps {
   groups?: { standing(conversation: string): Standing | null };
   /** Whether this person may use the bot now. */
   uses(person: string, bot: string): boolean;
+  /** Whether this bot has a matter open there, which is answered also where the link takes nobody unknown (matters.ts). */
+  matter?(conversation: string, bot: string): boolean;
 }
 
-const PERMISSION: Record<Exclude<Purpose, "to-group">, MessengerPermission> = {
+const PERMISSION: Record<Exclude<Purpose, "to-group" | "reminder">, MessengerPermission> = {
   reply: "reply-direct", question: "reply-direct", notice: "reply-direct", "notify-user": "start-user", "to-contact": "write-contact",
 };
 
@@ -53,7 +56,7 @@ const PERMISSION: Record<Exclude<Purpose, "to-group">, MessengerPermission> = {
 const answersAfter = (stopped: number, { purpose, bot, answering }: Leaving): boolean =>
   answers(purpose) && typeof answering === "number" && (answering > stopped || (answering === stopped && bot === undefined));
 
-export function createGate({ store: { db }, blocks, messengers, service, personOf, accountBefore, startWaits, groups, uses }: GateDeps) {
+export function createGate({ store: { db }, blocks, messengers, service, personOf, accountBefore, startWaits, groups, uses, matter }: GateDeps) {
   const no = (why: Kept): Leave => ({ ok: false, why });
   const placeOf = (conversation: string) => db.prepare("SELECT v.channel, v.kind, v.owner, v.contact, k.ref FROM conversations v LEFT JOIN contacts k ON k.id = v.contact WHERE v.id = ?").get(conversation);
 
@@ -99,13 +102,14 @@ export function createGate({ store: { db }, blocks, messengers, service, personO
       if (bot !== undefined) {
         link = messengers.linkFor(channel.id, bot, person);
         if (!link) return no("no-link");
-        const permission = direct && purpose !== "to-group" ? PERMISSION[purpose] : "groups";
+        // A reminder is a start: it takes what writing first to that kind of person takes, and no way of starting.
+        const permission = !direct || purpose === "to-group" ? "groups" : purpose === "reminder" ? (person === undefined ? "write-contact" : "start-user") : PERMISSION[purpose];
         if (!link.permissions.includes(permission) || permissionGaps(can)[permission]) return no("no-permission");
         // What started with nobody knows whom behind does not leave.
-        if (direct && !answers(purpose) && !(leaving.way && ruleOf(link).ways.includes(leaving.way))) return no("no-permission");
+        if (direct && !answers(purpose) && purpose !== "reminder" && !(leaving.way && ruleOf(link).ways.includes(leaving.way))) return no("no-permission");
         // It may have waited a night.
-        if (purpose === "notify-user" && person !== undefined && !uses(person, bot)) return no("no-permission");
-        if (direct && answers(purpose) && person === undefined && !link.strangers) return no("no-permission");
+        if ((purpose === "notify-user" || purpose === "reminder") && person !== undefined && !uses(person, bot)) return no("no-permission");
+        if (direct && answers(purpose) && person === undefined && !link.strangers && !matter?.(conversation, bot)) return no("no-permission");
       } else if (purpose !== "notice") return no("no-link");
       // The phone may have changed hands since this was written.
       if (person !== undefined && (ref === null || personOf(channel.id, space, ref) !== person)) return no("not-linked");

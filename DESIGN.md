@@ -378,7 +378,7 @@ and use it everywhere, rather than styling a one-off.
 | A dialog | `.ui-modal`; `useModalDialog` for the focus trap, Escape and returning focus |
 | A confirmation | Don't add one (see [section 2](#2-where-things-go)). Existing ones use `ConfirmDialog` |
 | Closing on Escape or outside click | `usePopoverDismiss` |
-| A switch | `Switch` from `src/components/SettingsPrimitives.tsx` |
+| A switch | `Switch` from `src/components/SettingsPrimitives.tsx`; off, it has an outline and a knob in ink, both at 3:1 on any surface |
 | Settings rows | `SettingsGroup`, `SettingRow`, `SettingsDisclosureRow` |
 | Bot panel rows | `src/components/bot-panel/rows.tsx` (`NavRow`, `SwitchRow`, `Segmented`, `ItemRow` and more) |
 | A keyboard shortcut hint | `ShortcutHint` |
@@ -628,3 +628,6 @@ The organisation as a tree on a canvas, and the app's first page (change 2026-12
 - **Balloons come from a fixed catalogue** of things that really happened: writing, a reply, done, needs you, passed
   on, failed. No model and no chance picks one. Three at most, the ones that need the person first, from the third level
   on.
+- **What wakes a bot stands on the line to it.** A trigger is a row of the link between a channel and a bot: what wakes
+  it in a sentence, its state in words and who answers for it. Turning one on asks what it may do alone; who may not
+  change it gets the sentence without the words or the names of the groups, and no control.
