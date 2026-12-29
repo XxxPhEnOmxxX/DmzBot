@@ -17,7 +17,7 @@ export interface StudioDeps extends Omit<StructureDeps, "bots"> {
   bots(): readonly BotRecord[];
   /** The apps the company connected, asked of the service that holds them. */
   apps(): Promise<readonly string[]>;
-  items: Omit<ItemsDeps, "bots" | "apps">;
+  items: Omit<ItemsDeps, "bots" | "apps" | "open">;
   automations(viewer: StudioViewer): AutomationsDeps;
   links(auth: RequestAuth): Promise<LinksDeps>;
   /** Absent where the server has none. */
@@ -51,7 +51,7 @@ export async function studioView(viewer: StudioViewer, deps: StudioDeps, open?: 
   // From here on nothing waits, so the parts are of one moment.
   const { root, nodes: tree, places } = readStructure(viewer, deps);
   const present = new Set(tree.map((node) => node.id));
-  const { items, withheld, unavailable } = readItems(viewer, { ...deps.items, bots: deps.bots, apps });
+  const { items, withheld, unavailable } = readItems(viewer, { ...deps.items, bots: deps.bots, apps, open });
   const automations = readAutomations(viewer, deps.automations(viewer), present);
   for (const node of automations.nodes) present.add(node.id);
   const missing = [...unavailable, ...automations.unavailable];
