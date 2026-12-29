@@ -437,3 +437,9 @@ Com a VM carregada (40–48), só para comparar depois: rota com 5 bots, mediana
 - **Visto no Chrome, na prévia:** lista, prévia de ligar, cartão com execuções, editor, prévia de aceitar, janela da ligação, limites e “Quem pode pedir”; Midnight e Daylight, 1440 e 390 px. As fotos acharam o título repetido na janela “Quem pode pedir”, corrigido com teste.
 - **Prévia:** `?fails=links` faz um nó falhar; antes era o próprio nó Ligações.
 - **Pendência da T15 (exec-88, pelo Chefe):** o aviso “Sem bot de recurso”, em `src/components/studio/AssemblyNote.tsx` (Entrega B da 88), ainda não leva a lugar nenhum. Quando o controle do bot de recurso entrar na tela, o aviso ganha o destino.
+
+## T17 e T18 (exec-81b)
+
+- **Impacto visual: D2** (aprovado pelo Chefe em 29/12). Quadro e lista compõem peças que já existem: cartão, `Segmented`, `ShowMoreRow`, `ConfirmDialog`.
+- **Emenda ao plano, T18, aprovada pelo Chefe por delegação (revisável):** `LineDetail` ganha `can: LineActionName[]`. Uma fonte só (`judge` em `server/work-lines/actions.ts`, a mesma da ação), sem gravar auditoria. Paridade por leitor, ação e estado em `server/work-lines/can.test.ts`.
+- **Provado retirando:** com a regra de acesso afrouxada cai o teste do que cada um pode; com o `can` inflado caem os 31 de paridade.
