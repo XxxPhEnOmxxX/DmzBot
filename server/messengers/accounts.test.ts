@@ -79,6 +79,27 @@ describe("the account a channel is of", () => {
     expect(rows(store)).toEqual(["accounts two", "reconfirmed two"]);
   });
 
+  it("tells a bot of the house by the account of any of the channels, by id or by another id of the same sender", () => {
+    const { accounts } = fixture();
+    accounts.take("one", OLD, null);
+    accounts.take("two", NEW, null);
+    expect(accounts.ours(["one", "two"], { id: NEW })).toBe(true);
+    expect(accounts.ours(["one", "two"], { id: "outside", aliases: ["other", OLD] })).toBe(true);
+    expect(accounts.ours(["one", "two"], { id: "outside", aliases: ["other"] })).toBe(false);
+    expect(accounts.ours(["one"], { id: NEW }), "only the channels asked about").toBe(false);
+    expect(accounts.ours([], { id: OLD })).toBe(false);
+  });
+
+  it("does not take a channel that never said its account for one that cannot be read", () => {
+    const { accounts, store } = fixture();
+    accounts.take("one", OLD, null);
+    expect(accounts.ours(["never", "one"], { id: "outside" })).toBe(false);
+    expect(accounts.ours(["never", "one"], { id: OLD })).toBe(true);
+    store.db.exec("ALTER TABLE accounts RENAME TO elsewhere");
+    expect(accounts.ours(["never", "one"], { id: "outside" })).toBeNull();
+    store.db.exec("ALTER TABLE elsewhere RENAME TO accounts");
+  });
+
   it("never lies in the clear", () => {
     const { accounts, dir, store } = fixture();
     accounts.take("one", OLD, null)!.write(Buffer.from("written in the notebook"));

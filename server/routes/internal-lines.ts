@@ -40,7 +40,7 @@ export interface InternalLinesDeps {
   sessionsOf(line: Line, who: Asker): LineSession[];
   stateOf(line: Line, thread: string): SessionState | null;
   shows(who: Asker, line: Line): boolean;
-  allows(who: Asker, line: string, action: LineAction): "own" | "item" | "operator" | null;
+  allows(who: Asker, line: string, action: LineAction): "own" | "item" | "operator" | "owner" | null;
   reachLine(who: Asker, line: string, action: LineAction): Reach;
   heldNow(line: Line): "paused" | "taken" | null;
   nameOf(line: Line): string | null;
