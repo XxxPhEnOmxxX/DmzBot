@@ -116,7 +116,8 @@ function Choices({ start, less, onChange }: { start: NewBotStart; less: NewBotLe
       {!apps.length && <p className="text-[13px] text-ink-secondary">{t("newBot.limits.noApps")}</p>}
       <ul>{apps.map(({ slug, label, domain, level: most }) => <li key={slug} data-limit-app={slug} className={`${row} flex-wrap gap-y-1 py-1`}>
         <ServiceIcon card={{ logo: null, domain, label }} className="size-6 shrink-0 rounded-md text-[11px]" />
-        <span className="min-w-0 flex-1 truncate">{label}</span>
+        {/* On a narrow screen the levels go under the name, which is read whole. */}
+        <span className="min-w-[9rem] flex-1 break-words">{label}</span>
         <AppLevel app={label} lessOnly={most === "read"} value={Object.hasOwn(less.apps, slug) ? less.apps[slug]! : most} onChange={(next) => onChange({ ...less, apps: { ...less.apps, [slug]: next } })} />
       </li>)}</ul>
     </Group>

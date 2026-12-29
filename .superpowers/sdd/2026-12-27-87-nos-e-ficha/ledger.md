@@ -419,3 +419,14 @@ Com a VM carregada (40–48), só para comparar depois: rota com 5 bots, mediana
 - **Falha minha nas T10 a T12:** a ficha não tinha “Conversas”, que a spec pede. O teste da matriz lia a spec só até a seção 17, e a linha está em “Só no painel simples”. Agora ele lê também essa tabela.
 - **Spec × matriz, linha a linha:** as 98 linhas das seções 1 a 17 são iguais. Das 6 de “Só no painel simples”, só “Conversas” faltava na ficha.
 - **`tasks` na lista de bots não prova quem lê conversa:** vem para todos. A linha é provada por `GET /api/threads/:id/messages`.
+
+## “Novo bot com limites…” (2026-12-29, exec-86b)
+
+- **Ruling: a entrada aparece a quem tem `bots.create` e não tem `bots.manage`.** Quem gerencia bots muda tudo depois, e o aviso da janela seria falso para essa pessoa. Custo se errado: uma condição em `NewBotItems.tsx` e outro aviso.
+- **Contrato:** `GET /api/new-bot` passa a dizer `personApps` (só nomes) e `engine`. Sem o primeiro, limitar um app tiraria o Gmail, como na 2026-12-29-02; sem o segundo, a janela ofereceria um nível que o motor não tem.
+- **Ruling: a lista enviada tem só o que a janela mostra.** App ou servidor do padrão que a pessoa não pode ver sai quando ela limita algum. Fica mais fechado, nunca mais aberto. Custo se errado: um administrador religa.
+- **Ruling: app pessoal e Email aparecem mesmo sem conta conectada.** A conta pode vir depois, e aí só um administrador mudaria o limite.
+- **Ruling: contas de um app não se escolhem aqui;** as que o padrão limita são mantidas. Depois de criado, o nó Ferramentas as restringe. Custo se errado: um campo a mais por app.
+- **Recusa:** a janela fica aberta com o motivo, relê o padrão e mantém as escolhas. Enquanto cria, não fecha. O limite de bots tem aviso próprio.
+- **Sem lugar para perguntar, nenhum bot:** nunca um aberto no lugar do pedido.
+- **Testes:** vermelho antes no servidor real (2), na tela (24) e no Chrome (nomes de app cortados a 390 px em português). 28 proteções retiradas uma a uma: 26 pegas de início; as outras duas se cobriam, e o teste passou a separá-las.
