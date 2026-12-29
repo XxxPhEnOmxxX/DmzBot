@@ -426,3 +426,4 @@ Com a VM carregada (40–48), só para comparar depois: rota com 5 bots, mediana
 - **Impacto visual: D2.** Os dois nós compõem peças que já existem: moldura do nó, linha (`NodeRow`), prévia, aviso, cartão de leitura e janela com passos. Nenhum componente novo.
 - **Visto no Chrome, na prévia:** lista, prévia de ligar, cartão com execuções, editor, prévia de aceitar, janela da ligação, limites e “Quem pode pedir”; Midnight e Daylight, 1440 e 390 px. As fotos acharam o título repetido na janela “Quem pode pedir”, corrigido com teste.
 - **Prévia:** `?fails=links` faz um nó falhar; antes era o próprio nó Ligações.
+- **Pendência da T15 (exec-88, pelo Chefe):** o aviso “Sem bot de recurso”, em `src/components/studio/AssemblyNote.tsx` (Entrega B da 88), ainda não leva a lugar nenhum. Quando o controle do bot de recurso entrar na tela, o aviso ganha o destino.
