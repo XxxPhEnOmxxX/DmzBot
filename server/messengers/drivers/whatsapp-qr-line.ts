@@ -2,7 +2,7 @@
 import type { Agent } from "node:https";
 import type { MessagePort } from "node:worker_threads";
 import {
-  cleanMessage, configureSuccessfulPairing, DEFAULT_CONNECTION_CONFIG, decodeMessageNode, decryptMessageAddon, getMessageSecret, getMessageSecretKeyId, DisconnectReason, getBinaryNodeChild, getBinaryNodeChildren, isJidBroadcast, isJidGroup, isJidNewsletter, isLidUser, jidDecode, makeWASocket, normalizeMessageContent, proto, unpadRandomMax16,
+  cleanMessage, configureSuccessfulPairing, DEFAULT_CONNECTION_CONFIG, decodeMessageNode, decryptMessageAddon, getMessageSecret, getMessageSecretKeyId, DisconnectReason, getBinaryNodeChild, getBinaryNodeChildren, isJidBroadcast, isJidGroup, isJidNewsletter, isLidUser, jidDecode, makeWASocket, normalizeMessageContent, proto, S_WHATSAPP_NET, unpadRandomMax16,
   type AuthenticationCreds, type BinaryNode, type SignalKeyStore, type SocketConfig, type WAMessageKey, type WASocket,
 } from "baileys";
 
@@ -64,10 +64,11 @@ export function startLine(port: MessagePort, fake?: Pick<SocketConfig, "waWebSoc
   /** Ends the thread as it stands, with nothing more said to WhatsApp. */
   const over = (why: LineOver): void => { say({ say: "over", why }); process.exit(); };
   const { ask, answered } = createAsker((message: LineAsks) => port.postMessage(message), over, fake?.answerMs);
-  let leave = (): void => over("closed"), phone: string | null = null, restartedAt = -Infinity, out: Out | null = null, files: Files | null = null, current: WASocket;
+  let leave = (): void => over("closed"), phone: string | null = null, leaving = false, restartedAt = -Infinity, out: Out | null = null, files: Files | null = null, current: WASocket;
   port.on("message", (message: LineAnswer | LineOrder) => {
     if (!("do" in message)) answered(message);
     else if (message.do === "code") ({ phone } = message);
+    else if (message.do === "leave") leaving = true;
     else if (message.do === "close") leave();
     else if (message.do === "fetch" || message.do === "more" || message.do === "drop" || message.do === "part") {
       if (files) files.do(message);
@@ -82,8 +83,12 @@ export function startLine(port: MessagePort, fake?: Pick<SocketConfig, "waWebSoc
     say({ say: "account", lid, phone: number });
   };
 
+  /** Said when WhatsApp has it no more, and not when it was only asked. */
+  const gone = (): void => { say({ say: "left" }); over("closed"); };
+
   async function run(): Promise<void> {
     const { creds, keys, save } = await openSession(ask);
+    if (leaving && !creds.me) return gone();
     /** Until then nothing is kept: a session half paired would open as one that WhatsApp ended. */
     let paired = creds.me !== undefined;
     if (paired) tellAccount(creds);
@@ -132,7 +137,7 @@ export function startLine(port: MessagePort, fake?: Pick<SocketConfig, "waWebSoc
       ...(fake?.qrMs ? { qrTimeout: fake.qrMs } : {}),
       markOnlineOnConnect: false, syncFullHistory: false, shouldSyncHistoryMessage: () => false,
       // Let go before they are opened.
-      shouldIgnoreJid: (jid) => Boolean(isJidGroup(jid) || isJidBroadcast(jid) || isJidNewsletter(jid)),
+      shouldIgnoreJid: (jid) => leaving || Boolean(isJidGroup(jid) || isJidBroadcast(jid) || isJidNewsletter(jid)),
     });
     current = socket;
     const held = files ??= createFiles({ socket: () => current, say, agent, waitMs: fake?.fileMs });
@@ -193,16 +198,26 @@ export function startLine(port: MessagePort, fake?: Pick<SocketConfig, "waWebSoc
         if (phone === null) showQr();
         else if (!asked) { asked = true; void askCode(phone); }
       }
+      if (connection === "open" && leaving) {
+        // The library's own way out does not wait to be answered.
+        void socket.query({ tag: "iq", attrs: { to: S_WHATSAPP_NET, type: "set", xmlns: "md" }, content: [{ tag: "remove-companion-device", attrs: { jid: creds.me!.id, reason: "user_initiated" } }] }).then(gone, () => {
+          // Closed meanwhile, how it closed tells whether it left.
+          if (socket.ws.isOpen) over("closed");
+        });
+        return;
+      }
       if (connection === "open") say({ say: "connection", is: "open" });
       if (connection !== "close") return;
       if (out === mine) out = null;
       const error = lastDisconnect?.error as { message?: string; output?: { statusCode?: unknown } } | undefined, status = error?.output?.statusCode;
+      if (leaving && status === DisconnectReason.loggedOut) return gone();
       if (error?.message === NO_MORE_QR) return say({ say: "connection", is: "unpaired" });
       if (status === DisconnectReason.restartRequired && Date.now() - restartedAt > RESTART_MS) {
         restartedAt = Date.now();
         void run().catch(crashed);
         return;
       }
+      if (leaving) return over("closed");
       say({ say: "connection", is: "closed", status: typeof status === "number" ? status : null });
     });
   }

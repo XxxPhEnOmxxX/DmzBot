@@ -1,10 +1,11 @@
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import type { TraceDetail, TraceList, TraceNode, TraceTool, TraceTurn } from "../shared/usage-trace.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 import { seedFixturePerson } from "./testing/server-fixture.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 // The owner's session: an answer outside 2xx throws, as the API client it stands for does.
 const request = async (path: string, options: RequestInit, auth: { cookie: string }, url: string): Promise<any> => {
@@ -24,7 +25,7 @@ it("traces a person's message to the Chief through the teammate it delegated to 
   const api = (path: string, body?: unknown, method = "POST") => request(path, body === undefined ? {} : { method, body: JSON.stringify(body) }, session.auth!, session.info.url) as Promise<any>;
   // A department is not the verbs' to set in server mode.
   const made = async (name: string, section: string) => {
-    const { bot } = await api("/api/bots", { name, section });
+    const { bot } = await api("/api/bots", withOnly({ name, section }, "teamwork"));
     return { ...bot, activeTaskId: bot.threadId };
   };
   try {
@@ -83,6 +84,9 @@ it("traces a person's message to the Chief through the teammate it delegated to 
     expect(root.durationMs).toBe(Math.max(...all.map((turn) => turn.endedAt!)) - first!.startedAt);
     const byResearcher = await api(`/api/usage/traces/${encodeURIComponent(`${research.threadId}~${research.turnId}`)}?at=${research.startedAt}`, undefined, "GET");
     expect(byResearcher.root.id).toBe(root.id);
+    // The asker's two turns and the one handed over count as turns, and nothing the server asked a model for besides.
+    const rows = readFileSync(join(session.info.dataDir, "usage", `${today.slice(0, 7)}.jsonl`), "utf8").trim().split("\n").map((line) => JSON.parse(line));
+    expect(rows.filter((row) => row.turn).map((row) => row.botId).sort()).toEqual([chief.id, chief.id, researcher.id].sort());
   } finally {
     await session.close();
   }
@@ -92,7 +96,7 @@ it("tells an admin how many turns of other people's and deleted conversations th
   const session = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, []);
   try {
     const ana = seedFixturePerson(session.info.dataDir, session.info.url, { profile: "member", name: "Ana Souza", email: "ana@acme.test" });
-    const { bot } = (await session.api("POST", "/api/bots", { name: "Ada", section: "Ops", visibility: "everyone" })).body as any;
+    const { bot } = (await session.api("POST", "/api/bots", withOnly({ name: "Ada", section: "Ops", visibility: "everyone" }, "teamwork"))).body as any;
     const list = async () => (await session.api("GET", "/api/usage/traces")).body as TraceList;
     const booked = async () => ((await session.api("GET", "/api/usage")).body as any).total.turns as number;
     const say = async (api: typeof session.api, text: string) => {

@@ -104,7 +104,8 @@ async function until<T>(probe: () => Promise<T> | T, what: string, timeoutMs = 3
     const shot = async (name: string) => { await new Promise((done) => setTimeout(done, 500)); await ui("screenshot", "--out", join(evidenceDir, `${name}.png`)); };
     const press = (selector: string) => evaluate(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return false; el.click(); return true; })()`);
     const openPage = async () => {
-      if (!await press('[data-sidebar-nav="published-apps"]')) throw new Error("the Tools section has no Published apps entry");
+      // Back from the phone's width, the sidebar takes a moment to be there again.
+      await until(() => press('[data-sidebar-nav="published-apps"]') as Promise<boolean>, "a click on the Tools section's Published apps entry");
       await until(() => evaluate(`Boolean(document.querySelector('[data-published-apps]:not([data-published-apps="loading"])'))`), "the Published apps page to load");
     };
     const cards = () => evaluate(`[...document.querySelectorAll('[data-published-app]')].map((card) => card.querySelector('h2').textContent)`) as Promise<string[]>;

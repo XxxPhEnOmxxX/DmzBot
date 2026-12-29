@@ -8,6 +8,7 @@ import { normalizeCronSchedule } from "../shared/routine-schedule.ts";
 import { normalizeConnectorScopes, type ConnectorScopes } from "../shared/connector-scopes.ts";
 import { parseToolScope, type ToolScope } from "../shared/tool-scope.ts";
 import { MAX_MCP_SERVERS_TOTAL } from "./mcp-registry.ts";
+import { CONNECTION_IDS, type ConnectionId } from "../shared/connections.ts";
 import { parseConnectorTools } from "./connector-tools.ts";
 
 const strings = (max: number, length: number) => z.array(z.string().max(length)).max(max);
@@ -109,6 +110,11 @@ export const botSkillTemplateSchema = z.object({
   enabled: z.boolean(),
 }).strict();
 
+/** A list of what to connect, each once. */
+export const connectionListSchema = z.array(z.enum(CONNECTION_IDS as [ConnectionId, ...ConnectionId[]])).refine((list) => new Set(list).size === list.length, "each once");
+/** What a personal bot is made with; changed only by PUT /api/bot-models/personal. */
+export const personalBotModelSchema = z.object({ connections: connectionListSchema }).strict();
+
 export const newBotDefaultsSchema = z.object({
   profile: z.preprocess(value => {
     if (value && typeof value === "object" && "avatarId" in value && value.avatarId === null) {
@@ -121,6 +127,8 @@ export const newBotDefaultsSchema = z.object({
     .refine(value => Object.keys(value).length <= 100, "At most 100 memory files").default({}),
   skills: z.array(botSkillTemplateSchema).max(100).default([]),
   routines: z.array(botRoutineTemplateSchema).max(100).default([]),
+  /** What a new bot is to have connected (bot-models.ts); absent from a save, the saved list stays. */
+  connections: connectionListSchema.optional(),
 }).strict().refine(value => Buffer.byteLength(JSON.stringify(value), "utf8") <= 900_000,
   "Bot defaults must fit within 900 KB");
 

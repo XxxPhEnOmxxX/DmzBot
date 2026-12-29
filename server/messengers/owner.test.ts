@@ -131,6 +131,30 @@ describe("what a bot finished after it passed the conversation on", () => {
     expect(delivered.at(-1)).toMatchObject({ bot: "shipping", messages: [{ passed: { what: "result", by: "orders", text: "", failed: true } }] });
   });
 
+  it("goes to them once when it failed, past a restart, and what is finished after it still goes", async () => {
+    const { move, restart, wake, finished, delivered } = await fixture();
+    move("orders", "shipping", { passed: undefined });
+    expect(finished("", true)).toBe(true);
+    await wake();
+    await restart();
+    expect(finished("", true)).toBe(false);
+    await wake();
+    expect(delivered).toHaveLength(2);
+    expect([finished("It weighs 40 kg."), finished("It weighs 40 kg.")], "two pieces of work may end alike").toEqual([true, true]);
+  });
+
+  it("goes to them when the server stopped halfway through keeping it", async () => {
+    const { move, restart, wake, finished, delivered, store } = await fixture();
+    move("orders", "shipping", { passed: undefined });
+    store().db.exec("CREATE TRIGGER stops BEFORE UPDATE OF sealed ON inbox BEGIN SELECT RAISE(ABORT, 'stopped'); END");
+    expect(() => finished("", true)).toThrow("stopped");
+    store().db.exec("DROP TRIGGER stops");
+    await restart();
+    expect(finished("", true)).toBe(true);
+    await wake();
+    expect(delivered.at(-1)).toMatchObject({ bot: "shipping", messages: [{ passed: { failed: true } }] });
+  });
+
   it.each(["asked", "admin"] as const)("goes to nobody once they are blocked (%s), and that is said", async (why) => {
     const { move, wake, finished, delivered, untold, store } = await fixture();
     move("orders", "shipping", { passed: undefined });

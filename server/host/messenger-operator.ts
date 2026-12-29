@@ -10,15 +10,20 @@ import type { Message } from "../store.ts";
 import { isReply } from "./line-reply.ts";
 import type { MessengerReplyDeps } from "./messenger-reply.ts";
 
-export type MessengerOperatorDeps = Pick<MessengerReplyDeps, "store" | "conversationOf" | "personId" | "contact" | "enqueue"> & { language: LineLanguage; leftAs(thread: string, message: string): LeftAs | null };
+export type MessengerOperatorDeps = Pick<MessengerReplyDeps, "store" | "conversationOf" | "personId" | "contact" | "enqueue"> & {
+  /** The group this conversation is with; null when it is not one's. */
+  groupOf(threadId: string): string | null;
+  language: LineLanguage; leftAs(thread: string, message: string): LeftAs | null };
 
 /** What left is remembered for this long (messengers/outbox.ts). */
 const REMEMBERED_MS = 30 * 86_400_000;
 
-export function createMessengerOperator({ store, conversationOf, personId, contact, enqueue, language, leftAs }: MessengerOperatorDeps) {
+export function createMessengerOperator({ store, conversationOf, personId, contact, groupOf, enqueue, language, leftAs }: MessengerOperatorDeps) {
   /** Where they wrote from last, of these lines. */
   function wayTo(threadId: string, lines: readonly Message[]): { conversation: string; person: string | null; key: string | null } | "web" | null {
-    const last = lines.findLast((line) => line.role === "user" && !line.relayed && !line.peerAsk), key = messengerKeyOf(last?.sendId);
+    const last = lines.findLast((line) => line.role === "user" && !line.relayed && !line.peerAsk), key = messengerKeyOf(last?.sendId), group = groupOf(threadId);
+    // Everyone there reads it, whoever called last, and nobody writes there from the web.
+    if (group !== null) return { conversation: group, person: null, key };
     if (last && key === null) return "web";
     const conversation = key === null ? null : conversationOf(key), person = last?.sender?.id === undefined ? null : personId(last.sender.id);
     return conversation === null || (person === null && (last?.sender || !contact(threadId))) ? null : { conversation, person, key };

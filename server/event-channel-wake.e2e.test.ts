@@ -13,6 +13,7 @@ import { removeTempDir } from "./testing/cleanup.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
 import { releaseMcpServersIn } from "./testing/mcp-release.ts";
 import { WORK_LINES_DB_FILE } from "./work-lines/db.ts";
+import { withEverything } from "./testing/bot-with-everything.ts";
 
 const flow = JSON.parse(readFileSync(new URL("./testing/fixtures/event-flows/format-1/work-orders.json", import.meta.url), "utf8")) as FlowDocument;
 const folder = mkdtempSync(join(tmpdir(), "dmz-channel-wake-e2e-")), gate = join(folder, "finish");
@@ -67,7 +68,8 @@ beforeAll(async () => {
   finish(true);
   server = await startIdentityServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate });
   owner = server.ownerCookie();
-  bot = (await ok("POST", "/api/bots", { name: "Support", visibility: "everyone" })).bot.id;
+  // It has it all: what a person turned off is then the one thing it lacks.
+  bot = (await ok("POST", "/api/bots", withEverything({ name: "Support", visibility: "everyone" }))).bot.id;
 }, 120_000);
 afterAll(async () => { finish(true); await server?.stop(); if (existsSync(folder)) await removeTempDir(folder); });
 
@@ -88,6 +90,21 @@ it("makes one turn of an event, in the conversation of its subject, and none of 
   expect(other.title, "two subjects read apart, even within one minute").not.toBe(first!.title);
   expect((await ok("GET", "/api/bots")).bots.find((each: any) => each.id === bot).tasks.filter((task: any) => task.title.endsWith(" · Results"))).toEqual([]);
   expect(server.output()).not.toContain("pineapple");
+}, 180_000);
+
+it("is linked to a bot and turned off and on by the Studio, and that is undone", async () => {
+  const one = await channel("Studio"), other = (await ok("POST", "/api/bots", { name: "Second", visibility: "everyone" })).bot.id as string;
+  const node = async () => { const { nodes, links } = await ok("GET", "/api/studio"); return { ...nodes.find((each: any) => each.id === `event-channel:${one.id}`), to: links.filter((link: any) => link.from === `event-channel:${one.id}`).map((link: any) => link.to) }; };
+  const revision = async () => (await ok("GET", `/api/event-channels/${one.id}`)).channel.revision as number;
+  const apply = async (operation: object) => { const { mark } = await ok("POST", "/api/studio/preview", { operations: [operation] }); return ok("POST", "/api/studio/apply", { operations: [operation], mark }); };
+  const { change } = await apply({ op: "link_event_channel", channel: one.id, revision: await revision(), slot: "south-team", to: { bot: other }, mode: "replace" });
+  expect((await node()).to.toSorted()).toEqual([`bot:${bot}`, `bot:${other}`].toSorted());
+  await ok("POST", `/api/studio/changes/${change}/undo`, {});
+  expect((await node()).to).toEqual([`bot:${bot}`, `bot:${bot}`]);
+  await apply({ op: "turn_event_channel", channel: one.id, revision: await revision(), to: "paused" });
+  expect((await node()).state).toBe("paused");
+  await apply({ op: "turn_event_channel", channel: one.id, revision: await revision(), to: "on", mandate: null });
+  expect((await node()).state).toBe("on");
 }, 180_000);
 
 it("still wakes a bot whose person turned off the capability that sets channels up", async () => {

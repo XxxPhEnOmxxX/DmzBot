@@ -9,6 +9,8 @@ import { botChangeRows } from "../admin-activity.ts";
 import { onConfigSaved } from "../config.ts";
 import { messengerFamily, type MessengerFamilyDeps } from "../messengers/operations.ts";
 import { messengerGroupFamily, type MessengerGroupFamilyDeps } from "../messengers/group-operations.ts";
+import { triggerFamily, type TriggerFamilyDeps } from "../messengers/trigger-operations.ts";
+import { eventChannelFamily, type EventChannelFamilyDeps } from "../event-channels/studio-operations.ts";
 import { memoryTopics } from "../memory-store.ts";
 import { personKey } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
@@ -56,17 +58,19 @@ const OF_CONFIG = ["mcpServers", "features", "computerName"] as const;
 
 export interface StudioHostDeps extends Pick<StudioDeps, "company" | "holds">, Pick<BotSkillsRouteDeps, "cfg" | "listBotSkills" | "readBotSkillFile"> {
   store: Pick<Store, "bot" | "bots" | "patchBot" | "profileOff">;
-  identity: { org: Pick<Org, "read">; people: Pick<PeopleDirectory, "byKey" | "permissionsOf" | "everyone">; manages: Pick<ReturnType<typeof createManages>, "managesUnit">; studio: { layout: Layout; changes: Changes } };
+  identity: { org: Pick<Org, "read">; people: Pick<PeopleDirectory, "byKey" | "permissionsOf" | "everyone" | "nameOf">; manages: Pick<ReturnType<typeof createManages>, "managesUnit">; studio: { layout: Layout; changes: Changes } };
   org: Pick<ReturnType<typeof createOrgSetupHost>, "view" | "studio">;
   visible(auth: RequestAuth): VisibleSet;
   resources: ResourceReleaseDeps & { grants: Pick<ResourceGrants, "list" | "granted" | "atOnce" | "gains" | "losses">; appReleased(botId: string, slug: string, granted?: ResourceGrants["granted"]): boolean };
   computers: Pick<TeamComputers, "forBot">;
   links: Pick<ReturnType<typeof createAgentLinkViewHost>, "views" | "ends" | "personalOwner" | "active" | "seen">;
-  channels: Pick<EventChannelHost, "channels" | "views">;
-  automations: Pick<AutomationsDeps, "routines" | "webhooks" | "appTriggers">;
+  channels: Pick<EventChannelHost, "channels" | "views" | "changes">;
+  /** The mandates of the automations: each is read while whoever gave it is still its author. */
+  mandates: EventChannelFamilyDeps["mandates"];
+  automations: AutomationsDeps;
   /** The channels people talk to bots through. Absent: the reading has none, and their operations do not exist. */
   messengers?: Pick<MessengerFamilyDeps, "messengers" | "held" | "disconnect" | "starting"> & Pick<ChannelsDeps, "stateOf" | "gaps" | "ownerOf" | "groups">
-    & Pick<PersonChannelsDeps, "accounts"> & { grouped: Pick<MessengerGroupFamilyDeps, "groups" | "connectionView" | "leave"> & { group: MessengerGroupFamilyDeps["names"]["group"] } };
+    & Pick<PersonChannelsDeps, "accounts"> & { grouped: Pick<MessengerGroupFamilyDeps, "groups" | "connectionView" | "leave"> & { group: MessengerGroupFamilyDeps["names"]["group"] }; triggers: Pick<TriggerFamilyDeps, "triggers" | "followed" | "mandates"> & NonNullable<ChannelsDeps["triggers"]> };
   /** What bots are missing: what is connected no longer is. */
   connectionRequests: Pick<ConnectionRequests, "close">;
   /** The pauses as their own route makes them. */
@@ -75,7 +79,7 @@ export interface StudioHostDeps extends Pick<StudioDeps, "company" | "holds">, P
   record(auth: RequestAuth, row: ReturnType<typeof botChangeRows>[number]): void;
 }
 
-export function createStudioHost({ store, identity, visible, resources, computers, links, channels, automations, cfg, listBotSkills, readBotSkillFile, company, org, holds, pauses, record, messengers, connectionRequests }: StudioHostDeps): RouteHandler {
+export function createStudioHost({ store, identity, visible, resources, computers, links, channels, mandates, automations, cfg, listBotSkills, readBotSkillFile, company, org, holds, pauses, record, messengers, connectionRequests }: StudioHostDeps): RouteHandler {
   const release = createResourceRelease(resources);
   onConfigSaved((before, after) => {
     if (OF_CONFIG.some((key) => JSON.stringify(before[key]) !== JSON.stringify(after[key]))) studioChanged();
@@ -96,11 +100,8 @@ export function createStudioHost({ store, identity, visible, resources, computer
       memory: memoryTopics,
       computer: (bot) => computers.forBot(bot),
     },
-    automations: ({ auth }) => ({
-      ...automations,
-      channels: () => channels.channels.list().filter((channel) => channels.views.sees(auth, channel)).map((channel) => channels.views.view(auth, channel)),
-      hasBot: (id) => Boolean(store.bot(id)),
-    }),
+    automations: () => automations,
+    eventChannels: () => ({ ...channels, mandateOf: mandates.get, nameOf: identity.people.nameOf, hasBot: (id) => Boolean(store.bot(id)) }),
     ...(messengers ? { channels: () => ({ ...messengers, personId }) } : {}),
     personChannels: () => (messengers ? { messengers: messengers.messengers, accounts: messengers.accounts, everyone: identity.people.everyone } : null),
     links: async (auth) => ({ links: (await links.views(auth))?.links ?? [], ends: links.ends, personalOwner: links.personalOwner }),
@@ -143,6 +144,7 @@ export function createStudioHost({ store, identity, visible, resources, computer
     if (!("patch" in held)) throw new StudioRefusal(403, "denied", "server.org.failed.denied");
     return held.patch;
   };
+  const botName = (id: string) => store.bot(id)?.name ?? null;
   const operations = createStudioOperations({
     families: [
       groupFamily({ operations: createOperations({ org: host, bots, language }), impact, changed, heldBots: holds.heldBots, stop: pauses.stop }),
@@ -150,7 +152,8 @@ export function createStudioHost({ store, identity, visible, resources, computer
       ...(messengers ? [messengerFamily({
         ...messengers, transaction: host.transaction, personId, language, changed,
         names: { bot: (id) => store.bot(id)?.name ?? null, unit: (id) => identity.org.read().units.get(id)?.name ?? null },
-      }), messengerGroupFamily({ ...messengers.grouped, transaction: host.transaction, personId, language, changed, names: { bot: (id) => store.bot(id)?.name ?? null, group: messengers.grouped.group } })] : []),
+      }), messengerGroupFamily({ ...messengers.grouped, transaction: host.transaction, personId, language, changed, names: { bot: (id) => store.bot(id)?.name ?? null, group: messengers.grouped.group } }), triggerFamily({ ...messengers.triggers, messengers: messengers.messengers, transaction: host.transaction, personId, language, changed, botName })] : []),
+      eventChannelFamily({ ...channels, mandates, botName, unitName: (id) => identity.org.read().units.get(id)?.name ?? null, language, changed }),
       connectionFamily({
         bots: () => store.bots, language, profileOff: store.profileOff ?? (() => []), responds: respondsForBot,
         save({ auth }, { id }, next, back) {

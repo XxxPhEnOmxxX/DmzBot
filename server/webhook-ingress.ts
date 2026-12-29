@@ -108,6 +108,10 @@ export type IngressDoor = (req: IncomingMessage, res: ServerResponse, url: URL) 
 
 /** The largest body any door of this receiver takes: an image sent to a bot's API. */
 export const MAX_DOOR_BODY_BYTES = Math.ceil(5 * 1024 * 1024 / 3) * 4 + 128 * 1024;
+/** The largest call a channel's service makes (messengers/calls.ts), and the time it has besides that of its size: less than
+ * the others, for nobody proved it while it comes, and few come at once. */
+export const MAX_CALL_BODY_BYTES = 3 * 1024 * 1024;
+const CALL_BODY_MS = 10_000;
 /** Requests whose body is still arriving, over the whole receiver: its port and its socket, every webhook and every door. */
 export const MAX_BODIES_ARRIVING = 64;
 
@@ -127,7 +131,9 @@ export function createWebhookIngressHandler(manager: WebhookManager, door?: Ingr
     const leave = () => { if (here) { here = false; arriving -= 1; } };
     req.once("end", leave);
     req.once("close", leave);
-    holdBodyDeadline(req, res, bodyDeadlineMs, /^\/hooks\/(?:wh|ch)_/.test(req.url ?? "") ? MAX_WEBHOOK_BODY_BYTES : MAX_DOOR_BODY_BYTES);
+    const [, kind] = /^\/hooks\/(wh|ch|mg)_/.exec(req.url ?? "") ?? [];
+    if (kind === "mg") holdBodyDeadline(req, res, bodyDeadlineMs ?? CALL_BODY_MS, MAX_CALL_BODY_BYTES);
+    else holdBodyDeadline(req, res, bodyDeadlineMs, kind ? MAX_WEBHOOK_BODY_BYTES : MAX_DOOR_BODY_BYTES);
     return true;
   };
   return async (req: IncomingMessage, res: ServerResponse) => {

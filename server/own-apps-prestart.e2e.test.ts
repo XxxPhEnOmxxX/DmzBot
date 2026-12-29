@@ -10,6 +10,7 @@ import { OWN_APPS_SERVER } from "../shared/own-apps.ts";
 import { startFakeComposioProject, type FakeComposioProject } from "./testing/fake-composio-project.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
 import { engineFate, engineLaunches, engineReady, engineUp as alive } from "./testing/prestarted-engine.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const MARKER = "ANA_GIT_MARKER_7391";
 const dir = mkdtempSync(join(tmpdir(), "dmz-own-apps-prestart-"));
@@ -69,7 +70,7 @@ beforeAll(async () => {
   });
   owner = server.ownerCookie();
   expect((await server.answer("PATCH", "/api/config", owner, {}, { composio: { apiKey: "ak_fake_project" } })).status).toBe(200);
-  const made = await server.answer("POST", "/api/bots", owner, {}, { name: "Shared", modelSelection: { instanceId: "claude", model: "claude-sonnet-5-5" } });
+  const made = await server.answer("POST", "/api/bots", owner, {}, withOnly({ name: "Shared", modelSelection: { instanceId: "claude", model: "claude-sonnet-5-5" } }, "email"));
   botId = (made.body.bot as { id: string }).id;
   expect((await server.answer("PUT", `/api/bots/${botId}/access`, owner, {}, { everyone: "chat", people: {} })).status).toBe(200);
 }, 200_000);

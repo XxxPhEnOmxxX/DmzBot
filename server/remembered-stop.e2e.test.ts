@@ -18,8 +18,8 @@ it("keeps a teammate the person stopped from getting the same request back, unti
       return answer.body as any;
     });
   try {
-    const post = (await cli("new-bot", "--name", "Post")).bot;
-    const research = (await cli("new-bot", "--name", "Research")).bot;
+    const post = (await cli("new-bot", "--connect", "teamwork", "--name", "Post")).bot;
+    const research = (await cli("new-bot", "--connect", "teamwork", "--name", "Research")).bot;
     const planPath = join(session.info.dataDir, "room-plan.json");
     const started = join(session.info.dataDir, "research-started");
     const again = (expectError: boolean) => ({ arguments: { bot_ids: [research.id], message: "R1-AGAIN: please still look up the mail host" }, expectError });

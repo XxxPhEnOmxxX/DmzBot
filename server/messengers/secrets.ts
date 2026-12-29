@@ -103,6 +103,8 @@ export function createVault({ db, transaction, seal, open, refOf }: MessengerDb,
         });
       },
     }),
+    /** Whether there is a credential or a session of the channel. */
+    holds: (channel: string): boolean => db.prepare("SELECT 1 FROM sessions WHERE channel = ?1 UNION ALL SELECT 1 FROM secrets WHERE channel = ?1 LIMIT 1").get(channel) !== undefined,
     /** Deletes the parts of sessions past their time, of every channel. */
     sweep,
     secretsOf: (channel: string): DriverContext["secrets"] => ({

@@ -71,10 +71,17 @@ describe("story (a): my agent asks a colleague's agent", () => {
       const res = await fetch(`${env.DMZ_HARNESS_URL}${path}`, { method: "POST", headers: { authorization: `Bearer ${env.DMZ_COMMS_TOKEN}`, "content-type": "application/json" }, body: JSON.stringify(body) });
       return { status: res.status, text: JSON.stringify(await res.json().catch(() => ({}))) };
     };
+    let handed = false;
+    /** A hand the server took comes back as one more turn of whoever asked. */
+    const handing = async (answer: Promise<{ status: number; text: string }>) => { const got = await answer; handed ||= got.status < 300; return got; };
     return {
       link: (args: Record<string, unknown>) => post("/api/internal/agent-links", args),
-      hand: (message: string) => post("/api/internal/coordinate-bots", { botIds: [brunos.id], message, consult: true }),
-      finish: () => writeFileSync(gate, ""),
+      hand: (message: string) => handing(post("/api/internal/coordinate-bots", { botIds: [brunos.id], message, consult: true })),
+      // The next message waits for that turn, or it would be queued behind it and reach no engine of its own.
+      finish: async () => {
+        writeFileSync(gate, "");
+        if (handed) await turnWith("own account, not verification");
+      },
     };
   }
 
@@ -117,7 +124,7 @@ describe("story (a): my agent asks a colleague's agent", () => {
     // "Link with Bruno's agent to set up meetings": his side is told in his own conversation.
     const inviting = await asks(ana, anaNew, "Link with Bruno to set up meetings");
     expect((await inviting.link({ action: "invite", with: brunoEmail })).status).toBe(200);
-    inviting.finish();
+    await inviting.finish();
 
     // "I accept, only the calendar, for a month": who authorised and when is him, on that day.
     const accepting = await asks(bruno, brunoNew, "Accept, only the calendar, for a month");
@@ -125,7 +132,7 @@ describe("story (a): my agent asks a colleague's agent", () => {
     const before = Date.now();
     const accepted = await accepting.link({ action: "accept", link: id, use: ["googlecalendar"], days: 30 });
     expect(accepted.status, accepted.text).toBe(200);
-    accepting.finish();
+    await accepting.finish();
     const [mine] = await links(bruno);
     expect(mine).toMatchObject({ id, reads: ["googlecalendar"] });
     expect(mine!.expiresAt).toBeGreaterThanOrEqual(before + 30 * 86_400_000);
@@ -139,7 +146,7 @@ describe("story (a): my agent asks a colleague's agent", () => {
     expect(await run(apps, "GOOGLECALENDAR_EVENTS_LIST")).toContain("CALENDAR_MARKER");
     expect(await run(apps, "GMAIL_FETCH_EMAILS")).toContain("only read what the link releases");
     expect(fake.toolCalls.map((done) => [done.user, ...done.slugs])).toEqual([[brunosUser, "GOOGLECALENDAR_EVENTS_LIST"]]);
-    asking.finish();
+    await asking.finish();
 
     // The answer comes back to the conversation Ana asked in.
     await turnWith("reply to:", (one) => JSON.stringify(one.prompt).includes("STORY-REQUEST"));

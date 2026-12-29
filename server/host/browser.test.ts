@@ -25,6 +25,7 @@ import { FileChoosers } from "../browser/cdp/files.ts";
 import { uploadableFiles } from "../browser-upload.ts";
 import { SIGN_IN_PROMPT, computerPrompt } from "../system-prompt.ts";
 import { createBrowserHost, type BrowserHostDeps } from "./browser.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 vi.mock("../browser-engine.ts", async (original) => {
   const actual = await original<typeof import("../browser-engine.ts")>();
@@ -60,7 +61,7 @@ function setup(engine: "chrome" | "agent-browser" | undefined, { holder, audienc
       { id: "mine", name: "Mine", browser: "chrome", partitionId: "p-mine" },
     ],
   } as unknown as AppConfig;
-  const bots = botIds.map((id) => ({ id, name: id, browser: true }));
+  const bots = botIds.map((id) => withOnly({ id, name: id, browser: true }, "browser"));
   const minted: unknown[] = [];
   const host = createBrowserHost({
     cfg,

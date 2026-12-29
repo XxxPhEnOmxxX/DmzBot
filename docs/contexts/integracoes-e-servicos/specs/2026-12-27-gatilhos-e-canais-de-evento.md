@@ -1,6 +1,6 @@
 # Spec — Canais C7: gatilhos e canais de evento na família “Canais” (2026-12-27-99)
 
-**Aprovada em 2026-12-28 pelo Chefe, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md).** U1 a U4 esperam o usuário; até lá vale a última coluna da tabela. [Plano](../plans/2026-12-27-gatilhos-e-canais-de-evento.md) aprovado; sem código.
+**Aprovada em 2026-12-28 pelo Chefe, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md).** U1 a U5 esperam o usuário; até lá vale a última coluna da tabela. [Plano](../plans/2026-12-27-gatilhos-e-canais-de-evento.md) aprovado; sem código.
 
 Mudança [2026-12-27-99](../../../changes/registro/2026-12-27-99.md). ADRs: [0020](../../../architecture/decisions/0020-canal-de-entrada.md) (canal de evento), [0021](../../../architecture/decisions/0021-mandato-das-automacoes.md) (mandato), [0022](../../../architecture/decisions/0022-conteudo-de-fora.md) (conteúdo de fora), [0027](../../../architecture/decisions/0027-quem-ve-cada-automacao.md) (quem vê a automação), [0034](../../../architecture/decisions/0034-linha-por-chave-e-operador-do-bot.md) (linha) e [0035](../../../architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md) (mensageiros). Base: as specs da [84](2026-12-27-nucleo-do-modulo-de-canais.md), da [96, grupos](2026-12-27-canais-em-grupo.md), da [97](2026-12-27-bot-que-escreve-primeiro.md) e da [88](../../interface-e-desktop/specs/2026-12-27-mudancas-com-consequencia-e-ligacoes.md). Decisões citadas pelo número são do [grilling dos canais](../../../../.superpowers/sdd/2026-12-27-84-canais/grilling.md) (Q, L, N e I).
 
@@ -20,6 +20,7 @@ O grilling não respondeu a estas quatro.
 | U2 | Uma palavra escrita no grupo por alguém **sem conta** pode disparar trabalho que age, como abrir um chamado? A Q38 diz que o gatilho segue o mandato. A L1 e a G4 da 96, já aprovada, dizem que membro sem vínculo só conversa e não faz o bot consultar sistema ligado. **Um “sim” aqui emenda a G4.** | **Não: só pessoa vinculada.** É o que a 96 aprovada diz, e quem precisa disparar pode vincular a conta. O custo é que fornecedor, morador ou cliente sem conta não inicia trabalho. | Só pessoa vinculada, com acesso ao bot, dispara por palavra. Não há outra opção na tela nem no servidor. |
 | U3 | O texto que disparou o gatilho fica copiado na conversa do trabalho e na de outro bot, se o trabalho for repassado. Essas cópias seguem o prazo de 30 dias e o botão “apagar grupo”, que você aprovou na 96? É exclusão de dados, e a aprovação falava do que o bot lê no grupo. | **Sim, os dois.** A apresentação do bot promete 30 dias ao grupo. Uma cópia que dura mais quebra a promessa. | Os gatilhos de palavra e de pessoa nova não podem ser ligados. O de canal que caiu não guarda nada de fora e não espera. |
 | U4 | Fazer a prova final nos dois grupos de teste da 96, com você presente? É serviço real. | **Sim, na mesma sessão da prova da 96**, para não marcar outra hora. | Só os serviços falsos, locais. |
+| U5 | Vencidos os 30 dias, as **anotações** que o bot fez a partir do texto do grupo também saem? A 96 aprovada diz que a anotação fica; esta spec dizia que sai. Elas são da linha, não da conversa: a linha do repasse segue viva enquanto chega trabalho novo, e apagar só as conversas vencidas não tira a anotação feita do texto antigo. É exclusão de dados. | **Sim, as das linhas do gatilho e dos repasses dele.** Uma anotação pode repetir o que alguém escreveu, e o grupo foi avisado dos 30 dias. O custo é o bot perder o que aprendeu ali. | As anotações ficam. Nada as remove pelo prazo. |
 
 ### Já respondidas
 
@@ -276,7 +277,7 @@ Só tabelas novas. As versões são as próximas livres no dia, conferidas no pl
 
 **Exportar um bot** não leva os gatilhos dele. Restaurar o servidor inteiro traz o gatilho como estava.
 
-**Prazo (U3).** A conversa do trabalho disparada por texto ou entrada de um grupo segue os 30 dias da 96 e sai com “apagar grupo”, junto com as anotações da linha e o que estava à espera. **O mesmo vale para toda conversa de repasse que nasceu dela, também repasse de repasse.** Se não dá para saber de onde um repasse veio, ele conta como vindo do gatilho.
+**Prazo (U3).** A conversa do trabalho disparada por texto ou entrada de um grupo segue os 30 dias da 96 e sai com “apagar grupo”, junto com o que estava à espera. As anotações da linha ficam até a resposta da U5. **O mesmo vale para toda conversa de repasse que nasceu dela, também repasse de repasse.** Se não dá para saber de onde um repasse veio, ele conta como vindo do gatilho. **Sem `features.singleLine` a origem do repasse não é gravada**, e o prazo não o alcançaria: com a chave desligada, o servidor recusa ligar os gatilhos de palavra e de pessoa nova e diz o motivo (decisão do Chefe em 2026-12-29, revisável).
 
 **Limite:** o que o bot gravou num sistema ligado, como o chamado aberto, não é do DmzBot e não é apagado. A tela de “apagar grupo” diz isso.
 
@@ -329,6 +330,7 @@ Só tabelas novas. As versões são as próximas livres no dia, conferidas no pl
 - **Depende de muita coisa em curso.** Palavra e pessoa nova esperam a 96 ligar Acompanha e Atua. A parte do canal de evento e o gatilho de queda podem ir antes.
 - **Entrada em grupo grande do Telegram** pode não chegar se o bot não for administrador. A tela avisa, e a prova real confirma.
 - **O WhatsApp pode informar a mesma pessoa por dois ids.** Se a conexão não os juntar, uma entrada conta duas vezes no mesmo trabalho. O custo é uma linha repetida. Se outro número da casa aparecer só pelo telefone, a entrada dele pode contar como a de uma pessoa; por palavra ele não dispara, porque não é vinculado. A prova do P13 mede os dois casos.
+- **Escrita sem espaço entre palavras.** A palavra só conta inteira, sem letra encostada. Em japonês ou chinês ela só é achada isolada ou junto de pontuação. Limite conhecido.
 - **Palavra comum demais** gera muito trabalho. A tela mostra quantas vezes o gatilho disparou nas últimas 24 horas.
 - **A regra 4 da seção 5 é estrita.** Basta uma consulta a sistema não marcado para o gatilho não falar mais no grupo. É de propósito: não há como saber o que ficou anotado. Quem quer que ele fale marca as conexões antes, como na 96.
 - **O repasse precisa dizer de onde veio.** O prazo só alcança os repasses se a linha própria deles, em obra na 81, guardar a linha de origem. Sem isso, o P10 não fecha.

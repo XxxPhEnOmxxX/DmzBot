@@ -82,6 +82,7 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 - **Arquivos:** novos `server/skill-curator/{decide,host}.ts` e testes; `server/index.ts` (partida e parada).
 - **Produz:** `decide(input): "keep" | "idle" | "archive"`, função pura; `workDaysAfter(rows, botId, since): { days: number; unproven: boolean }`; `citedSkills(texts: readonly string[]): ReadonlySet<string>`; `createSkillCurator(deps)`, com relógio injetado, `sweep()` e `stop()`.
 - **Teste vermelho:** 13 dias de trabalho em 40 corridos nada muda; 14 parada; 30 arquivada; o dia do próprio uso não conta; virada do dia em UTC; linha sem `turn` não conta; turno em motor sem prova depois do último uso segura; cada origem da P1 fica intocada; regra de pessoa, rotina ativa, proposta aberta, desligada e bot ocupado seguram; `/nome` no meio do texto segura e `/nome-longo` não; instruções do bot e do canal seguram (U1); criação de skills desligada para tudo; livro ilegível não muda nada; falha num bot não impede os outros; passada repetida não muda nada; bot ocupado é visto na hora seguinte; 300 bots leem o livro uma vez.
+- **Emenda do Chefe, 2026-12-29:** a passada fica atrás de `features.skillCurator`, desligada de fábrica (`server/config.ts`, `docs/feature-flags.md`). Teste dos dois lados e prova por retirada da conferência; o e2e do P8 liga a chave.
 - **Commit:** `feat(skills): curador diário arquiva o que o bot não usa (2026-12-27-92)`.
 
 ### P6 — Atividade (R13) — D1
@@ -97,6 +98,7 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 - **Produz:** `POST /api/bots/:id/skills/:nome/restore`; `curation` em `GET /api/bots/:id/skills`.
 - **Teste vermelho:** dono, quem gerencia, responsável pelo setor e dono do bot pessoal restauram; editor e estranho são recusados; não arquivada responde sem mudar nada; parada e arquivada mostram data e motivo; arquivadas no fim; “Restaurar” só na arquivada e só para quem pode; desligada continua desligada; ligar e desligar uma arquivada muda só `enabled`, não restaura e não zera o prazo; a linha distingue arquivada e ligada de arquivada e desligada, em palavra; erro aparece e a linha fica como estava; teclado e nome acessível.
 - **Conferência:** roteiro de captura a 1440 e 390 px, Midnight e Daylight, com lista vazia, só arquivadas (ligada e desligada) e nome longo.
+- **Último ato do passo (emendas de 2026-12-29):** `features.skillCurator` passa a nascer ligada, só depois de a rota e a tela estarem provadas, de a prévia sem efeito (`preview()`) ir ao usuário e de o Chefe dizer que sim.
 - **Commit:** `feat(studio): skills paradas e arquivadas, com restaurar (2026-12-27-92)`.
 
 ### P8 — Prova de ponta a ponta e documentos

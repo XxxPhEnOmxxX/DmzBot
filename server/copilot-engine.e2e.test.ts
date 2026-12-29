@@ -34,7 +34,7 @@ it("moves one bot and one conversation between Claude, GitHub Copilot and a cust
     expect(custom.models.options).toEqual(expect.arrayContaining([
       expect.objectContaining({ id: "agent-default", custom: true }), expect.objectContaining({ id: "fixture-deep", custom: true }),
     ]));
-    const bot = (await cli("new-bot", "--name", "Engine hopper")).bot;
+    const bot = (await cli("new-bot", "--connect", "automations", "--name", "Engine hopper")).bot;
     const thread: string = bot.activeTaskId ?? bot.threadId;
     const claude = bot.modelSelection;
     expect(claude.instanceId).toBe("claude");
@@ -98,7 +98,7 @@ async function createAndUpdateRoutineThroughCopilotTools() {
       `await import(${JSON.stringify(new URL("./testing/fake-acp-cli.ts", import.meta.url).href)});`,
     ].join("\n"), { mode: 0o700 });
     await api("PATCH", "/api/instances/githubCopilot", { cli: wrapper });
-    const bot = (await cli("new-bot", "--name", "Copilot routines")).bot;
+    const bot = (await cli("new-bot", "--connect", "automations", "--name", "Copilot routines")).bot;
     const threadId = bot.activeTaskId;
     await api("PATCH", `/api/bots/${bot.id}`, { modelSelection: { instanceId: "githubCopilot", model: "auto" } });
     const schedule = { type: "cron", expression: "0 9 1 * *", timeZone: "UTC" };
