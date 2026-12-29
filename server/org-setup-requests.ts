@@ -9,7 +9,7 @@ import { newId } from "./contracts.ts";
 import type { OrgHost } from "./host/org-host.ts";
 import { OrgError } from "./identity/org.ts";
 import { serverLine, type ServerLineKey } from "./server-lines.ts";
-import { LAYOUT_REFUSALS, type FamilyOutcome } from "./studio/apply.ts";
+import { LAYOUT_REFUSALS, OWN_UNDO_MS, type FamilyOutcome } from "./studio/apply.ts";
 import { arrangeSchema, type ArrangeFamily } from "./studio/arrange-operations.ts";
 import type { Changes, StoredOperation } from "./studio/changes.ts";
 import { GROUP_TOUCHES, groupOperationSchema, isAlone } from "./studio/group-operations.ts";
@@ -49,6 +49,7 @@ export interface OrgSetupRequestsDeps {
   studio(): { family: ArrangeFamily; viewer(person: string): StudioViewer | null; impact(viewer: StudioViewer, move: ImpactMove): Impact } | null;
   /** The language of the person the card is for. */
   language?(person: string): string | undefined;
+  now?(): number;
 }
 
 interface Submit {
@@ -65,7 +66,7 @@ interface Submit {
 type Answer = { status: number; body: Record<string, unknown> };
 type Undone = { claimed: false } | { claimed: true; state: "undone" | "already_undone" } | { claimed: true; state: "invalid"; error: string; status: number; stale?: true };
 
-export function createOrgSetupRequests({ org, bots, store, changes, personId, studio, language }: OrgSetupRequestsDeps) {
+export function createOrgSetupRequests({ org, bots, store, changes, personId, studio, language, now = Date.now }: OrgSetupRequestsDeps) {
   const sayTo = (person: string) => {
     const spoken = language?.(person);
     return (key: ServerLineKey, params?: Record<string, string>) => serverLine(spoken, key, params);
@@ -109,11 +110,13 @@ export function createOrgSetupRequests({ org, bots, store, changes, personId, st
     ? arrange(person, (family, viewer) => family.rehearse(viewer, operations, "bot")) : groups.rehearse(person, operations as OrgOperation[], "bot", { sees: seenBy(person), moving }));
   /** What the plan would do, with what its moves give and take as the screen tells it. Security (P4): what the person may
    * not read is said once, whatever it is and however much. */
-  function look(person: string, operations: readonly Operation[]): { preview: FamilyOutcome | Outcome; brings: string[] } {
+  function look(person: string, operations: readonly Operation[]): { preview: FamilyOutcome | Outcome; brings: string[]; gives: boolean } {
     const made = studio(), viewer = made?.viewer(person), moves: (Impact | null)[] = [];
     const preview = rehearse(person, operations, (move) => void moves.push(made && viewer ? made.impact(viewer, move) : null));
     const told = moves.flatMap((one) => [...one?.gains ?? [], ...one?.losses ?? []].map((line) => line.text));
-    return { preview, brings: [...told, ...(moves.some((one) => !one || one.hidden) ? [sayTo(person)("server.studio.impact.hidden")] : [])] };
+    // What can't be read here may be something it gives.
+    const gives = ("gives" in preview && preview.gives) || moves.some((one) => !one || one.hidden || one.gains.length > 0);
+    return { preview, gives, brings: [...told, ...(moves.some((one) => !one || one.hidden) ? [sayTo(person)("server.studio.impact.hidden")] : [])] };
   }
   const run = (person: string, operations: readonly Operation[], record: (outcome: FamilyOutcome | Outcome) => void): void => {
     if (operations.some(isArrange)) arrange(person, (family, viewer) => family.run(viewer, operations, { expect: () => {}, record }, "bot", personId(person)));
@@ -185,7 +188,8 @@ export function createOrgSetupRequests({ org, bots, store, changes, personId, st
       return { status: 200, body: { ok: true, outcome: result.state === "applied" ? "allowed-once" : "rejected", result, alreadySettled: false } };
     },
 
-    /** Takes back what applied at once, while what it touched is still as it left it. */
+    /** Takes back what applied at once, while what it touched is still as it left it. Security: once it is no longer just
+     * done, only what takes away what the change gave: a card shows no preview, so it gives nothing back later. */
     undo({ threadId, requestId, person }: { threadId: string; requestId: string; person: string | undefined }): Undone {
       const message = find(threadId, requestId), card = message?.card, request = card?.orgRequest;
       if (!message || !card?.autoApplied || !request?.undo || !request.change) return { claimed: false };
@@ -198,17 +202,19 @@ export function createOrgSetupRequests({ org, bots, store, changes, personId, st
         return { claimed: true, state };
       };
       // Undone from the screen meanwhile.
-      if ((changes.find(request.change)?.undoneAt ?? null) !== null) return settle("already_undone");
+      const made = changes.find(request.change);
+      if ((made?.undoneAt ?? null) !== null) return settle("already_undone");
       const moved = since(person, request.change);
       if (moved !== null) return no(moved, 409, true);
       try {
+        if ((!made || now() - made.at > OWN_UNDO_MS) && look(person, request.undo).gives) return no(sayTo(person)("server.org.undoLate"));
         run(person, request.undo, ({ notices = [] }) => {
           changes.undone(request.change!, personId(person));
           note = notices.join("\n");
         });
       } catch (error) {
         if (!(error instanceof OrgError || error instanceof OrgSetupError)) throw error;
-        return no(error.message);
+        return no(sayTo(person)(error instanceof OrgError ? ORG_REFUSAL_LINES[error.code] : error.line));
       }
       return settle("undone");
     },

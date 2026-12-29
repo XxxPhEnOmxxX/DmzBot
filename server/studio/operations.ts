@@ -105,6 +105,8 @@ export interface Outcome {
   /** Whether one of them needs a yes. */
   confirm: boolean;
   undoable: boolean;
+  /** Whether one of them gives someone access, or a bot more reach or resources. */
+  gives: boolean;
   /** Whether one of them takes access from someone without needing a yes here: the screen asks for it (Q12). */
   takes: boolean;
   /** What it leaves missing, said in `lines` too. */
@@ -178,7 +180,7 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
     /** `shown` is what only the card carries: a group's text is not for the decision log. */
     const lines: string[] = [], shown: string[] = [], undo: OrgOperation[] = [];
     const kept: KeptOperation[] = [], led: { unitId: string; former: string | null; next: string | null }[] = [];
-    let confirm = false, undoable = true, takes = false;
+    let confirm = false, undoable = true, takes = false, gives = false;
     const warnings: StudioWarning[] = [], notices: string[] = [];
     /** The groups to look at once the plan is through: the ones being put together, and the ones that had a way to a person. */
     const assembled = new Set<string>();
@@ -263,7 +265,7 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
           lines.push(to === null ? say("server.org.botOut", { bot: bot.name })
             : say(to === before.unitId ? "server.org.botUnder" : "server.org.botIn", { bot: bot.name, group: nameOf(to) }));
           // Giving a group the bot gives its people the bot's shared conversations (Q773).
-          confirm ||= to !== null && (to !== before.unitId || (subgroups && !before.subgroups));
+          gives ||= to !== null && (to !== before.unitId || (subgroups && !before.subgroups));
           takes ||= to !== before.unitId || !subgroups;
           kept.push({ op: "move_bot", bot: bot.id, group: to ?? NONE, subgroups, ...(leaves ? { led: before.unitId } : {}) });
           const back: MoveBack = { op: "move_bot", bot: bot.id, group: before.unitId ?? NONE, subgroups: before.subgroups, ...(leaves ? { led: true } : {}) };
@@ -281,7 +283,7 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
           // What the yes gives, as the installation's setting stands (unit-wall.ts).
           if (to) lines.push(say(COORDINATOR_REACH[org.view(person).reach], { bot: to.name }));
           // Coordinating widens whom the bot reaches.
-          confirm ||= to !== null;
+          gives ||= to !== null;
           kept.push({ op: "set_coordinator", group: unit.id, bot: to?.id ?? NONE });
           undo.unshift({ op: "set_coordinator", group: unit.id, bot: before ?? NONE });
           continue;
@@ -355,7 +357,7 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
           ].filter(Boolean);
           lines.push(say("server.org.changedGroup", { name: unit.name, changes: changes.join(", ") || say("server.org.unchanged") }));
           // Entering a released line gives the bots its resources, so it waits on the person as a single bot does.
-          confirm ||= gained.length > 0 || (unit.defaultLevel === "view" && after.defaultLevel === "chat");
+          gives ||= gained.length > 0 || (unit.defaultLevel === "view" && after.defaultLevel === "chat");
           takes ||= unit.defaultLevel === "chat" && after.defaultLevel === "view";
           // Only what changed: undoing it leaves alone what was changed since beside it.
           const changed = (from: Unit) => ({
@@ -377,7 +379,7 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
           const target = known(operation.person), before = roleIn(unit.id, target.id), role = operation.role ?? "member";
           org.setPerson(person, unit.id, target.id, role);
           lines.push(say(role === "member" ? "server.org.putMember" : "server.org.putResponsible", { name: target.name, email: target.email, group: unit.name }));
-          confirm ||= before !== role;
+          gives = true;
           if (before === role) continue;
           kept.push({ op: "add_person", group: unit.id, person: target.id, role });
           undo.unshift(before ? { op: "add_person", group: unit.id, person: target.id, role: before } : { op: "remove_person", group: unit.id, person: target.id });
@@ -399,8 +401,9 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
         warnings.push({ code: "no-resource", group: id });
         lines.push(say("server.org.noResource", { group: name }));
       }
+      confirm ||= gives;
       if (!keep) return;
-      const outcome = { lines, shown, undo, confirm, undoable, takes, kept, warnings, notices };
+      const outcome = { lines, shown, undo, confirm, undoable, takes, gives, kept, warnings, notices };
       expect?.(outcome);
       record?.(outcome);
       placeAll(person, places);
@@ -414,7 +417,7 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
     }
     // The rooms follow a coordinator only once it holds: a rehearsal, or a plan taken back, touches none.
     if (keep) for (const { unitId, former, next } of led) org.coordinatorTold(unitId, former, next);
-    return { lines, shown, undo, confirm, undoable, takes, kept, warnings, notices };
+    return { lines, shown, undo, confirm, undoable, takes, gives, kept, warnings, notices };
   }
 
   return {

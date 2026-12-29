@@ -51,4 +51,4 @@ Aprovado pelo Chefe no que não aguarda o usuário. Nenhum código começado: es
   - **Muda:** o cartão de um pedido que não mudou nada (já era assim) não oferece mais Desfazer.
   - **Limite:** ferramentas e apps de um bot, e a liberação de um recurso, são um fato inteiro. Bloquear duas ferramentas no mesmo bot e desfazer a primeira recusa, até a segunda ser desfeita. É o que já valia, e o plano dá uma chave por recurso.
   - **Limite:** ordem no mapa compara o vizinho anterior; pôr outro item entre os dois recusa o desfazer.
-  - **Cartão do bot:** o Desfazer do cartão segue direto, sem prazo e sem prévia, porque o cartão não tem onde mostrá-la. Levado ao Chefe.
+  - **Cartão do bot (2026-12-29):** decisão do Chefe, por delegação: o que só tira segue direto; o que devolve acesso, só em 60 s. Emenda na spec. A tela do cartão trocava a frase do servidor por uma genérica; no cartão dos grupos agora mostra a do servidor.
