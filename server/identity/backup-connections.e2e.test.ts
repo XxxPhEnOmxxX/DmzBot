@@ -1,8 +1,8 @@
 // Restoring a team backup on the real server in server mode (2026-12-27-89): each person gets back what they may connect,
 // the rest is written down as missing, and the summary before it writes nothing at all.
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, join, relative, sep } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
@@ -32,11 +32,22 @@ const missingOf = (bot: string) => {
   const path = join(dataDir(), "connection-requests.json");
   return existsSync(path) ? (JSON.parse(readFileSync(path, "utf8")).requests as Any[]).filter((one) => one.bot === bot).map(({ item, origin }) => [item, origin]) : [];
 };
-/** Every file of the server and what is in it, its databases and their logs included. */
+/** What comes and goes while the server only runs: the temporary file of a write under way, and the record of each engine
+ * process. Nothing a restore keeps is here. */
+const passing = (name: string): boolean => name.endsWith(".tmp") || name.split(sep)[0] === "engine-runs";
+/** Every file the server keeps and what is in it, byte for byte, its databases and their logs included. */
 function everything(folder = dataDir()): Record<string, string> {
-  return Object.fromEntries(readdirSync(folder, { recursive: true, withFileTypes: true }).filter((one) => one.isFile()).map((one) => {
-    const path = join(one.parentPath, one.name);
-    return [relative(folder, path), `${statSync(path).size} ${createHash("sha256").update(readFileSync(path)).digest("hex")}`];
+  return Object.fromEntries(readdirSync(folder, { recursive: true, withFileTypes: true }).filter((one) => one.isFile()).flatMap((one) => {
+    const path = join(one.parentPath, one.name), name = relative(folder, path);
+    if (passing(name)) return [];
+    try {
+      const bytes = readFileSync(path);
+      return [[name, `${bytes.length} ${createHash("sha256").update(bytes).digest("hex")}`]];
+    } catch (error) {
+      // Gone since the folder was listed: the next reading says so, as a difference.
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+      throw error;
+    }
   }));
 }
 const changed = (before: Record<string, string>, after: Record<string, string>) => [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((name) => before[name] !== after[name]);
@@ -98,7 +109,7 @@ describe("restoring a backup", () => {
 
 describe("the summary before it", () => {
   it("changes no file and no row of a database", async () => {
-    // What the restores above left to be saved is saved first.
+    // What the restores above left to be saved is saved first: the server does that on its own time.
     let before = everything();
     await expect.poll(async () => { const last = before; await later(); before = everything(); return changed(last, before); }, { timeout: 20_000 }).toEqual([]);
     expect((await look(root)).bots[0]).toMatchObject({ connected: LISTED, missing: [] });
