@@ -100,3 +100,11 @@ it("goes on when the channel was away for a while", async () => {
   await vi.advanceTimersByTimeAsync(4000);
   expect(typed()).toBe(1);
 });
+
+it("shows nothing of a turn that begins once the messengers are closed", async () => {
+  const typing = make();
+  typing.close();
+  typing.began(TURN);
+  await vi.advanceTimersByTimeAsync(8000);
+  expect([show.mock.calls.length, vi.getTimerCount()]).toEqual([0, 0]);
+});

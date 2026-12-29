@@ -18,7 +18,7 @@ function setup(over: Partial<StudioDeps> = {}, operations: Partial<StudioOperati
     company: () => "Office", org: { view: () => ({ units: [] }) as never }, person: () => ({ id: "lia", name: "Lia" }),
     bots: () => bots as never, holds: { heldBots: () => [], groupPause: () => ({ paused: false }) as never },
     apps: async () => [],
-    items: { servers: () => [], appReleased: () => false, grants: { list: () => [], granted: () => false }, lineOf: () => [], units: () => [], skills: () => ({ skills: [] }), memory: () => ({ topics: [] }), computer: () => undefined },
+    items: { servers: () => [], appReleased: () => false, grants: { list: () => [], atOnce: () => () => false }, lineOf: () => [], units: () => [], skills: () => ({ skills: [] }), memory: () => [], computer: () => undefined },
     automations: () => ({ routines: () => [], webhooks: () => [], appTriggers: () => [], channels: () => [], hasBot: () => true }),
     links: async () => ({ links: [], ends: () => null, personalOwner: () => null }),
     layout: { ordered: (places) => [...places] },

@@ -31,11 +31,12 @@ export const placesOf = ({ db, open }: Pick<MessengerDb, "db" | "open">): Typing
 
 export function createTyping(deps: TypingDeps) {
   const turns = new Map<string, { turnId: string; timer?: NodeJS.Timeout }>();
+  let closed = false;
 
   return {
     /** Never throws. */
     began({ botId: bot, threadId, turnId }: TurnBegan): void {
-      if (turns.get(threadId)?.turnId === turnId) return;
+      if (closed || turns.get(threadId)?.turnId === turnId) return;
       const one: { turnId: string; timer?: NodeJS.Timeout } = { turnId };
       turns.set(threadId, one);
       let to: ReturnType<TypingDeps["answered"]>, read = false, told = false;
@@ -68,6 +69,7 @@ export function createTyping(deps: TypingDeps) {
     },
 
     close(): void {
+      closed = true;
       for (const { timer } of turns.values()) clearTimeout(timer);
       turns.clear();
     },
