@@ -7,6 +7,7 @@ import { connect } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 type Room = { id: string; threadId: string };
 type Line = { id: string; role: string; kind?: string; automation?: { executionThreadId: string }; card?: { requestId?: string; answered?: string; answeredBy?: unknown } };
@@ -63,7 +64,7 @@ beforeAll(async () => {
   bia = server.cookieFor([]);
   manager = server.cookieFor(["bots.manage"]);
   writer = server.cookieFor(["routines.create"]);
-  const made = await server.answer("POST", "/api/bots", owner, {}, { name: "Vera", visibility: "everyone", modelSelection: { instanceId: "claude", model: "claude-sonnet-5-5" } });
+  const made = await server.answer("POST", "/api/bots", owner, {}, withOnly({ name: "Vera", visibility: "everyone", modelSelection: { instanceId: "claude", model: "claude-sonnet-5-5" } }, "teamwork", "setup", "files"));
   botId = (made.body.bot as { id: string }).id;
   expect((await server.answer("PATCH", `/api/bots/${botId}`, owner, {}, { approvalMode: "ask" })).status).toBe(200);
   expect((await server.answer("PUT", `/api/bots/${botId}/access`, owner, {}, { everyone: "chat", people: {} })).status).toBe(200);
@@ -103,7 +104,7 @@ describe("a card several people read", () => {
 
   it("in the copy a routine's run leaves in its author's chat, is the author's alone to answer", async () => {
     // Its own bot: the turns the tests above leave running hold the other one.
-    const made = await server.answer("POST", "/api/bots", owner, {}, { name: "Rita", visibility: "everyone", modelSelection: { instanceId: "claude", model: "claude-sonnet-5-5" } });
+    const made = await server.answer("POST", "/api/bots", owner, {}, withOnly({ name: "Rita", visibility: "everyone", modelSelection: { instanceId: "claude", model: "claude-sonnet-5-5" } }, "teamwork", "setup", "files"));
     const botId = (made.body.bot as { id: string }).id;
     expect((await server.answer("PATCH", `/api/bots/${botId}`, owner, {}, { approvalMode: "ask" })).status).toBe(200);
     expect((await server.answer("PUT", `/api/bots/${botId}/access`, owner, {}, { everyone: "chat", people: {} })).status).toBe(200);
@@ -137,7 +138,7 @@ describe("a card several people read", () => {
 
   /** A bot of its own: the turns the tests above leave running hold the shared one. */
   const freshBot = async (name: string, by = owner) => {
-    const made = await server.answer("POST", "/api/bots", by, {}, { name, visibility: "everyone", modelSelection: { instanceId: "claude", model: "claude-sonnet-5-5" } });
+    const made = await server.answer("POST", "/api/bots", by, {}, withOnly({ name, visibility: "everyone", modelSelection: { instanceId: "claude", model: "claude-sonnet-5-5" } }, "teamwork", "setup", "files"));
     expect(made.status, JSON.stringify(made.body)).toBe(201);
     const id = (made.body.bot as { id: string }).id;
     expect((await server.answer("PATCH", `/api/bots/${id}`, by, {}, { approvalMode: "ask" })).status).toBe(200);

@@ -23,7 +23,7 @@ beforeAll(async () => {
   server = await startIdentityServer({ FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_RELEASE: release });
   owner = server.ownerCookie();
   auditor = server.cookieFor(["audit.view"]);
-  bot = (await server.answer("POST", "/api/bots", owner, {}, withOnly({ name: "Nova", visibility: "everyone" }, "computer"))).body.bot as { id: string };
+  bot = (await server.answer("POST", "/api/bots", owner, {}, withOnly({ name: "Nova", visibility: "everyone" }, "computer", "data", "setup", "skill-authoring"))).body.bot as { id: string };
   expect((await server.answer("PUT", "/api/config", owner, {}, { features: { skillAuthoring: true } })).status).toBe(200);
 }, 180_000);
 afterAll(async () => { await server?.stop(); await removeTempDir(folder); });

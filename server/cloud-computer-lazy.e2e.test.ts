@@ -127,7 +127,7 @@ describe("a cloud computer starts only when the bot uses it", () => {
     await idle(botId);
   };
   const cloudBot = async (name: string, patch: Record<string, unknown> = {}) => {
-    const { bot } = await apiOk("POST", "/api/bots", withOnly({ name }, "computer"));
+    const { bot } = await apiOk("POST", "/api/bots", withOnly({ name }, "computer", "teamwork"));
     await apiOk("PATCH", `/api/bots/${bot.id}`, {
       modelSelection: { instanceId: "claude", model: "claude-sonnet-5" }, browser: false, computer: "cloud", ...patch,
     });
@@ -136,7 +136,7 @@ describe("a cloud computer starts only when the bot uses it", () => {
 
   async function boot() {
     home ||= mkdtempSync(join(tmpdir(), "dmz-cloud-lazy-"));
-    data = join(home, "data");
+    data = join(home, "data", "teamwork");
     dumpFile = join(home, "dump.json");
     finishFile = join(home, "finish");
     mkdirSync(data, { recursive: true });
@@ -620,7 +620,7 @@ describe("a cloud computer starts only when the bot uses it", () => {
   it("a cloud routine whose computer can't start records that cause on its run", async () => {
     refuse.creates = true;
     try {
-      const { bot } = await apiOk("POST", "/api/bots", withOnly({ name: "Runner" }, "computer"));
+      const { bot } = await apiOk("POST", "/api/bots", withOnly({ name: "Runner" }, "computer", "teamwork"));
       await apiOk("PATCH", `/api/bots/${bot.id}`, { modelSelection: { instanceId: "uses", model: "claude-sonnet-5" }, browser: false });
       const { routine } = await apiOk("POST", "/api/routines", {
         name: "Cloud check", botId: bot.id, prompt: "Screenshot the desktop.", runOn: "cloud", enabled: false,

@@ -11,6 +11,7 @@ import { removeTempDir } from "./testing/cleanup.ts";
 import { demandFiles } from "./testing/demand-files.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 import { startIdentityServer } from "./testing/identity-server.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const until = <T>(look: () => T | Promise<T>) => expect.poll(look, { timeout: 60_000 });
 
@@ -25,7 +26,7 @@ it("keeps what a cut turn asked and set for later when the turn that runs again 
     let owner = server.ownerCookie();
     const ana = server.cookieFor([]);
     const ok = async (who: string, method: string, path: string, body?: unknown) => { const answer = await server.answer(method, path, who, {}, body); expect(answer.status, `${method} ${path}: ${JSON.stringify(answer.body)}`).toBeLessThan(300); return answer.body as any; };
-    const { bot } = await ok(owner, "POST", "/api/bots", { name: "Kiwi", visibility: "everyone" });
+    const { bot } = await ok(owner, "POST", "/api/bots", withOnly({ name: "Kiwi", visibility: "everyone" }, "automations"));
     const open = async (title: string) => (await ok(ana, "POST", `/api/bots/${bot.id}/tasks`, { title })).task.threadId as string;
     const say = (threadId: string, text: string) => ok(ana, "POST", `/api/bots/${bot.id}/messages`, { text, threadId, sendId: randomUUID() });
     const [shirts, price] = [await open("Shirts"), await open("Price")];

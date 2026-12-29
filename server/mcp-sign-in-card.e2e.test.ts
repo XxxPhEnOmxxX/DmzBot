@@ -11,6 +11,7 @@ import { expect, it } from "vitest";
 import { startFakePostiz, type FakePostiz } from "./testing/fake-postiz.ts";
 import { releaseMcpServersIn } from "./testing/mcp-release.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 type Answer = { status: number; body: Record<string, any> };
 
@@ -51,7 +52,7 @@ async function onSignInCard(run: (f: {
   });
   const dump = () => { try { return JSON.parse(readFileSync(server.dumpPath, "utf8")); } catch { return null; } };
   try {
-    const iris = (await expected(owner, "POST", "/api/bots", { name: "Iris", visibility: "everyone", modelSelection: { instanceId: "claude", model: "claude-sonnet-5-5" } }, 201)).bot;
+    const iris = (await expected(owner, "POST", "/api/bots", withOnly({ name: "Iris", visibility: "everyone", modelSelection: { instanceId: "claude", model: "claude-sonnet-5-5" } }, "setup"), 201)).bot;
     expect((await call(owner, "PUT", `/api/bots/${iris.id}/access`, { everyone: "chat", people: {} })).status).toBe(200);
     // A room: the card is in a conversation more than one person reads, so a member who may not sign in can still tap it.
     const room = (await expected(owner, "POST", "/api/groups", { name: "Postiz", memberIds: [iris.id] }, 201)).group;

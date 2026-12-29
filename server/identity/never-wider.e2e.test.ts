@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 type Any = Record<string, any>;
 const MODEL = { modelSelection: { instanceId: "claude", model: "claude-sonnet-5-5" } };
@@ -22,7 +23,7 @@ const ok = async (who: string, method: string, path: string, body?: unknown): Pr
 const all = () => JSON.parse(readFileSync(join(dirname(server.dumpPath), "bots.json"), "utf8")) as Any[];
 const named = (name: string) => all().find((bot) => bot.name === name)!;
 const make = async (name: string, limits: Any = {}) => {
-  const { bot } = await ok(owner, "POST", "/api/bots", { name, useDefaults: false, ...MODEL });
+  const { bot } = await ok(owner, "POST", "/api/bots", withOnly({ name, useDefaults: false, ...MODEL }, "setup"));
   if (Object.keys(limits).length) await ok(owner, "PATCH", `/api/bots/${bot.id}`, limits);
   return bot as Any;
 };
@@ -95,7 +96,7 @@ it("a copy a bot makes is no more open than its source, nor than who made it", a
 it("an administrator's closed defaults hold for who cannot set them aside, and give nothing", async () => {
   const closed = { approvalMode: "ask", toolScope: { deny: ["native:Bash"] }, composio: false, mcpServers: [], browser: false, computer: "off", helperModel: false, voiceNotes: false };
   await ok(owner, "PATCH", "/api/config", { newBotDefaults: { profile: { ...closed, alwaysAllow: ["Read"], soul: "Do administrador." } } });
-  const { bot } = await ok(member, "POST", "/api/bots", { name: "De membro", settings: { browser: true } });
+  const { bot } = await ok(member, "POST", "/api/bots", withOnly({ name: "De membro", settings: { browser: true } }, "setup"));
   expect(all().find(({ id }) => id === bot.id)).toMatchObject(closed);
   expect(all().find(({ id }) => id === bot.id)).not.toHaveProperty("alwaysAllow");
   expect(all().find(({ id }) => id === bot.id)!.soul).toBe("");
@@ -108,14 +109,14 @@ it("an administrator's closed defaults hold for who cannot set them aside, and g
 it("who makes a bot may ask for less than the default, never for more", async () => {
   await ok(owner, "PATCH", "/api/config", { newBotDefaults: { profile: { approvalMode: "auto" } } });
   const less = { approvalMode: "ask", toolScope: { deny: ["native:Bash"] }, composio: false, connectorTools: {}, mcpServers: [], computer: "off", browserProfile: "guest" };
-  const { bot } = await ok(member, "POST", "/api/bots", { name: "Mais fechado", settings: less });
+  const { bot } = await ok(member, "POST", "/api/bots", withOnly({ name: "Mais fechado", settings: less }, "setup"));
   expect(all().find(({ id }) => id === bot.id)).toMatchObject(less);
-  expect((await ok(member, "POST", "/api/bots", { name: "Igual", settings: { approvalMode: "auto" } })).bot.approvalMode).toBe("auto");
+  expect((await ok(member, "POST", "/api/bots", withOnly({ name: "Igual", settings: { approvalMode: "auto" } }, "setup"))).bot.approvalMode).toBe("auto");
 
   await ok(owner, "PATCH", "/api/config", { newBotDefaults: { profile: { approvalMode: "ask", composio: false } } });
   const before = all().length;
   for (const more of [{ approvalMode: "auto" }, { approvalMode: "full" }, { composio: true }, { alwaysAllow: ["Read"] }, { cwd: root }, { computer: "cloud" }]) {
-    const { status, body } = await call(member, "POST", "/api/bots", { name: "Aberto", settings: more });
+    const { status, body } = await call(member, "POST", "/api/bots", withOnly({ name: "Aberto", settings: more }, "setup"));
     expect(status, JSON.stringify(more)).toBe(403);
     // Said in the person's own language, with the setting it was about.
     if (more.approvalMode === "auto" || more.composio) expect(body).toMatchObject({ errorKey: "serverError.bot.moreThanDefault", errorParams: { field: Object.keys(more)[0] } });

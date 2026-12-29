@@ -10,6 +10,7 @@ import { launchVerificationServer } from "../scripts/control-dmz.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 import { releaseMcpServers } from "./testing/mcp-release.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const FAKE_MCP = fileURLToPath(new URL("./testing/fake-mcp-server.ts", import.meta.url));
 
@@ -48,7 +49,7 @@ it("restart keeps the key and replaces the warm process, and so does turning the
     return { started, internal, done };
   };
   try {
-    bot = (await api("POST", "/api/bots", { name: "Iris" })).body.bot;
+    bot = (await api("POST", "/api/bots", withOnly({ name: "Iris" }, "setup", "credentials"))).body.bot;
     const setup = await turn();
     // An MCP server here is the company's, so its key is too: one typed into this private chat's card would be the person's own.
     const saved = await api("POST", "/api/vault/secrets", { name: "Mail key", value: "kept-key-value", bots: [bot.id] });

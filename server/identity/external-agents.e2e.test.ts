@@ -11,6 +11,7 @@ import { createPeopleDirectory } from "./people-directory.ts";
 import { personKeyOf } from "../person-key.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "dmz-external-agents-"));
 const dump = join(folder, "spawn.json");
@@ -32,7 +33,7 @@ beforeAll(async () => {
   server = await startIdentityServer({ FAKE_CLAUDE_DUMP: dump, FAKE_CLAUDE_MODE: "hang" });
   owner = server.ownerCookie();
   ana = server.cookieFor(["routines.create"]);
-  const bot = async (name: string) => ((await server.answer("POST", "/api/bots", owner, {}, { name, visibility: "everyone" })).body.bot as { id: string }).id;
+  const bot = async (name: string) => ((await server.answer("POST", "/api/bots", owner, {}, withOnly({ name, visibility: "everyone" }, "teamwork", "pages"))).body.bot as { id: string }).id;
   desk = await bot("Desk");
   peer = await bot("Peer");
   expect((await sharing("chat")).status).toBe(200);
@@ -121,7 +122,7 @@ describe("an agent from outside", () => {
   }, 90_000);
 
   it("gives no authority on a teammate its responsible can't reach", async () => {
-    const hidden = ((await server.answer("POST", "/api/bots", owner, {}, { name: "Vault keeper", visibility: "everyone" })).body.bot as { id: string }).id;
+    const hidden = ((await server.answer("POST", "/api/bots", owner, {}, withOnly({ name: "Vault keeper", visibility: "everyone" }, "teamwork", "pages"))).body.bot as { id: string }).id;
     // Bots of one audience hand work to each other; Ana chats with the agent's bot and only sees this one.
     expect((await server.answer("PUT", `/api/bots/${desk}/access`, owner, {}, { everyone: "view", people: { [anaKey]: "chat" } })).status).toBe(200);
     expect((await server.answer("PUT", `/api/bots/${hidden}/access`, owner, {}, { everyone: "view", people: {} })).status).toBe(200);
@@ -168,7 +169,7 @@ describe("an agent from outside", () => {
   }, 60_000);
 
   it("only leaves messages while nobody is responsible for it, as one of the operator's file does", async () => {
-    const legacy = (await server.answer("POST", "/api/bots", owner, {}, { name: "Legacy gateway", visibility: "everyone" })).body.bot as { id: string; threadId: string };
+    const legacy = (await server.answer("POST", "/api/bots", owner, {}, withOnly({ name: "Legacy gateway", visibility: "everyone" }, "teamwork", "pages"))).body.bot as { id: string; threadId: string };
     const key = "operator-file-key-0123456789abcdefgh";
     await server.restart((dataDir) => writeFileSync(join(dataDir, "external-runtimes.json"), JSON.stringify({ [legacy.id]: { token: key, threadId: legacy.threadId } }), { mode: 0o600 }));
     const file = { authorization: `Bearer ${key}` };
@@ -197,7 +198,7 @@ describe("an agent from outside", () => {
     expect((await server.answer("GET", "/api/agent-links", owner)).body.outside).toMatchObject([{ kind: "agent", name: "Legacy gateway", responsible: null }]);
   });
   it("asks another agent through a link only when its mandate names that agent", async () => {
-    const stock = ((await server.answer("POST", "/api/bots", owner, {}, { name: "Stock", visibility: { people: [] } })).body.bot as { id: string }).id;
+    const stock = ((await server.answer("POST", "/api/bots", owner, {}, withOnly({ name: "Stock", visibility: { people: [] } }, "teamwork", "pages"))).body.bot as { id: string }).id;
     const first = "clerk-agent-key-0123456789abcdefghij";
     const clerk = await server.answer("POST", "/api/external-agents", owner, {}, { botId: desk, name: "Clerk", key: first, responsible: biaKey });
     expect(clerk.status, JSON.stringify(clerk.body)).toBe(201);

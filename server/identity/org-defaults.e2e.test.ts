@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { removeTempDir } from "../testing/cleanup.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "dmz-org-defaults-"));
 const dump = join(folder, "spawn.json");
@@ -19,7 +20,7 @@ const me = async (cookie: string) => (await server.answer("GET", "/api/identity/
 const unit = async (name: string, parentId?: string) => ((await server.answer("POST", "/api/org/units", owner, {}, { name, ...(parentId ? { parentId } : {}) })).body as Any).unit.id as string;
 const read = (cookie: string, id: string) => server.answer("GET", `/api/org/units/${id}/defaults`, cookie);
 const write = (cookie: string, id: string, body: unknown) => server.answer("PUT", `/api/org/units/${id}/defaults`, cookie, {}, body);
-const create = (cookie: string, body: unknown) => server.answer("POST", "/api/bots", cookie, {}, body);
+const create = (cookie: string, body: object) => server.answer("POST", "/api/bots", cookie, {}, withOnly(body, "teamwork", "setup"));
 const bots = async () => ((await server.answer("GET", "/api/bots", owner)).body as Any).bots as Any[];
 
 const groupRows = async (botId: string) => (((await server.answer("GET", "/api/admin-activity?what=all&limit=100", owner)).body as Any).entries as Any[])

@@ -28,7 +28,7 @@ it("launches two threads of one bot with the same system prompt, each with its o
   // A path as the first message holds it: JSON in the prompt, inside the JSON of the message.
   const folder = (botId: string, threadId: string) => JSON.stringify(JSON.stringify(join(fixture.info.dataDir, "task-workspaces", botId, threadId))).slice(1, -1);
   try {
-    const { bot } = await api("POST", "/api/bots", withOnly({ name: "Garden helper" }, "files"));
+    const { bot } = await api("POST", "/api/bots", withOnly({ name: "Garden helper" }, "files", "teamwork"));
     const { task: second } = await api("POST", `/api/bots/${bot.id}/tasks`, { title: "Second", select: false });
     const first = await turn(bot.id, bot.threadId);
     const other = await turn(bot.id, second.threadId);
@@ -67,8 +67,8 @@ async function handOffFixture(test: (f: {
     return existsSync(usage) ? readdirSync(usage).filter((name) => name.endsWith(".jsonl")).flatMap((name) => lines(join(usage, name))).filter((row) => row.botId === botId) : [];
   };
   try {
-    const asker = (await api("POST", "/api/bots", withOnly({ name: "Asker" }, "files"))).bot;
-    const helper = (await api("POST", "/api/bots", withOnly({ name: "Helper" }, "files"))).bot;
+    const asker = (await api("POST", "/api/bots", withOnly({ name: "Asker" }, "files", "teamwork"))).bot;
+    const helper = (await api("POST", "/api/bots", withOnly({ name: "Helper" }, "files", "teamwork"))).bot;
     const helperTurn = async (start: () => Promise<unknown>) => {
       const before = rows(helper.id).length;
       await start();

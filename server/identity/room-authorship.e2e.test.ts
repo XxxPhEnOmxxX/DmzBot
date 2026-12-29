@@ -9,6 +9,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 
 import { removeTempDir } from "../testing/cleanup.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 type Launch = { url: string; token: string; threadId: string };
 type Room = { id: string; threadId: string };
@@ -27,7 +28,7 @@ beforeAll(async () => {
   bia = server.cookieFor([]);
   caio = server.cookieFor(["bots.manage"]);
   const make = async (name: string) => {
-    const bot = (await server.answer("POST", "/api/bots", owner, {}, { name, visibility: "everyone" })).body.bot as { id: string };
+    const bot = (await server.answer("POST", "/api/bots", owner, {}, withOnly({ name, visibility: "everyone" }, "teamwork", "credentials"))).body.bot as { id: string };
     expect((await server.answer("PUT", `/api/bots/${bot.id}/access`, owner, {}, { everyone: "chat", people: {} })).status).toBe(200);
     return bot;
   };

@@ -16,7 +16,7 @@ describe("harness HTTP API", () => {
   it("answers a sign-in finished while its turn still runs once that turn ends, and never after a Stop", async () => {
     let botId: string | undefined;
     try {
-      const bot = (await api("POST", "/api/bots", withOnly({}, "browser"))).body.bot;
+      const bot = (await api("POST", "/api/bots", withOnly({}, "browser", "credentials"))).body.bot;
       botId = bot.id;
       expect((await api("PATCH", `/api/bots/${bot.id}`, {
         computer: "browser",
@@ -79,7 +79,7 @@ describe("harness HTTP API", () => {
     let loginId: string | undefined;
     const answers: string[] = [];
     try {
-      const bot = (await api("POST", "/api/bots", withOnly({}, "browser"))).body.bot;
+      const bot = (await api("POST", "/api/bots", withOnly({}, "browser", "credentials"))).body.bot;
       botId = bot.id;
       expect((await api("PATCH", `/api/bots/${bot.id}`, {
         computer: "browser",
@@ -148,7 +148,7 @@ describe("harness HTTP API", () => {
   it("fill_login answers where it cannot reach with a status that sends the bot to request_sign_in", async () => {
     let botId: string | undefined;
     try {
-      const bot = (await api("POST", "/api/bots", withOnly({}, "browser"))).body.bot;
+      const bot = (await api("POST", "/api/bots", withOnly({}, "browser", "credentials"))).body.bot;
       botId = bot.id;
       const fill = async () => {
         await ownerAsks({ botId: bot.id }, bot.threadId);
@@ -182,7 +182,7 @@ describe("harness HTTP API", () => {
   it("refuses a sign-in request where nothing names a place to sign in", async () => {
     let botId: string | undefined;
     try {
-      const bot = (await api("POST", "/api/bots", withOnly({}, "browser"))).body.bot;
+      const bot = (await api("POST", "/api/bots", withOnly({}, "browser", "credentials"))).body.bot;
       botId = bot.id;
       const token = await mintTestCapability(BASE, bot.id, bot.threadId);
       const response = await serverFetch(`/api/internal/request-sign-in`, {
@@ -203,7 +203,7 @@ describe("harness HTTP API", () => {
     let botId: string | undefined;
     try {
       expect((await api("PUT", "/api/config", { box: { token: "" } })).status).toBe(200);
-      const bot = (await api("POST", "/api/bots", withOnly({}, "browser"))).body.bot;
+      const bot = (await api("POST", "/api/bots", withOnly({}, "browser", "credentials"))).body.bot;
       botId = bot.id;
       const token = await mintTestCapability(BASE, bot.id, bot.threadId);
       const request = (reason: string) => serverFetch(`/api/internal/request-credential`, {
@@ -251,7 +251,7 @@ describe("harness HTTP API", () => {
     let botId: string | undefined;
     try {
       expect((await api("PUT", "/api/config", { box: { token: "" } })).status).toBe(200);
-      const bot = (await api("POST", "/api/bots", withOnly({}, "browser"))).body.bot;
+      const bot = (await api("POST", "/api/bots", withOnly({}, "browser", "credentials"))).body.bot;
       botId = bot.id;
       const token = await mintTestCapability(BASE, bot.id, bot.threadId);
       // The held lock stalls the server's event loop for SQLite's 5 s busy timeout, as long as Node's 5 s keep-alive
@@ -311,7 +311,7 @@ describe("harness HTTP API", () => {
     let stream: SseRecorder | undefined;
     try {
       expect((await api("PUT", "/api/config", { box: { token: "" } })).status).toBe(200);
-      const bot = (await api("POST", "/api/bots", withOnly({}, "browser"))).body.bot;
+      const bot = (await api("POST", "/api/bots", withOnly({}, "browser", "credentials"))).body.bot;
       botId = bot.id;
       expect((await api("PATCH", `/api/bots/${bot.id}`, { computer: "cloud" })).status).toBe(200);
       const created = await api("POST", "/api/routines", {
@@ -356,7 +356,7 @@ describe("harness HTTP API", () => {
       title: "Researcher",
       description: "Maps the problem before acting.",
       modelSelection: { instanceId: "  ghost  ", model: "  ghost-1  ", effort: "high" },
-    }, "browser"));
+    }, "browser", "credentials"));
     expect(created.status).toBe(201);
     const bot = created.body.bot;
     try {
@@ -378,7 +378,7 @@ describe("harness HTTP API", () => {
     const claude = instances.find((instance: { instanceId: string }) => instance.instanceId === "claude");
     expect(claude.snapshot.state).toBe("available");
     const customModel = `${claude.models.default}-custom`;
-    const bot = (await api("POST", "/api/bots", withOnly({}, "browser"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "browser", "credentials"))).body.bot;
     try {
       const general = await api("PATCH", `/api/bots/${bot.id}`, {
         modelSelection: { instanceId: "claude", model: customModel },
@@ -400,7 +400,7 @@ describe("harness HTTP API", () => {
         name: "Should not exist",
         modelSelection: { instanceId: "claude", model: customModel },
         requireAvailableModel: true,
-      }, "browser"));
+      }, "browser", "credentials"));
       expect(strictCreate.status).toBe(400);
       const afterIds = (await api("GET", "/api/bots?messages=0")).body.bots.map(
         (candidate: { id: string }) => candidate.id,
@@ -413,14 +413,14 @@ describe("harness HTTP API", () => {
       expect((await api("POST", "/api/bots", withOnly({
         name: "Missing selection",
         requireAvailableModel: true,
-      }, "browser"))).status).toBe(400);
+      }, "browser", "credentials"))).status).toBe(400);
     } finally {
       await api("DELETE", `/api/bots/${bot.id}`);
     }
   });
 
   it("rejects incomplete model selections instead of persisting a broken bot", async () => {
-    const bot = (await api("POST", "/api/bots", withOnly({}, "browser"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "browser", "credentials"))).body.bot;
     try {
       const missingModel = await api("PATCH", `/api/bots/${bot.id}`, {
         modelSelection: { instanceId: "ghost" },
@@ -444,7 +444,7 @@ describe("harness HTTP API", () => {
   });
 
   it("switches a bot's selected task without stopping its running task", async () => {
-    const bot = (await api("POST", "/api/bots", withOnly({}, "browser"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "browser", "credentials"))).body.bot;
     let runningTask = bot.threadId;
     try {
       const instances = (await api("GET", "/api/instances")).body.instances;
@@ -486,7 +486,7 @@ describe("harness HTTP API", () => {
   });
 
   it.each(["tasks", "active-branch"])("rechecks bot state after a delayed body for %s", async (operation) => {
-    const bot = (await api("POST", "/api/bots", withOnly({}, "browser"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "browser", "credentials"))).body.bot;
     const claude = (await api("GET", "/api/instances")).body.instances.find(
       (instance: { instanceId: string }) => instance.instanceId === "claude",
     );
@@ -532,7 +532,7 @@ describe("harness HTTP API", () => {
   });
 
   it.each(["POST", "PATCH"])("rechecks channel state after a delayed body for %s tasks", async (method) => {
-    const bot = (await api("POST", "/api/bots", withOnly({}, "browser"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "browser", "credentials"))).body.bot;
     const claude = (await api("GET", "/api/instances")).body.instances.find(
       (instance: { instanceId: string }) => instance.instanceId === "claude",
     );

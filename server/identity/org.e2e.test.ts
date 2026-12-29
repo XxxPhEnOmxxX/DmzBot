@@ -175,7 +175,7 @@ describe("groups on the server", () => {
   }, 120_000);
 
   it("tells a bot whose list is empty that bots shared with different people are left out", async () => {
-    const bot = ((await server.answer("POST", "/api/bots", owner, {}, { name: "Só dela" })).body.bot as { id: string }).id;
+    const bot = ((await server.answer("POST", "/api/bots", owner, {}, withOnly({ name: "Só dela" }, "teamwork"))).body.bot as { id: string }).id;
     expect((await server.answer("PUT", `/api/bots/${bot}/access`, owner, {}, { everyone: "none", people: { [personKeyOf((await me(gina)).id)]: "chat", [personKeyOf((await me(caio)).id)]: "chat" } })).status).toBe(200);
     const turn = await say(owner, bot, "who is there");
     const listed = await call(turn, "GET", "agents");
@@ -185,7 +185,7 @@ describe("groups on the server", () => {
 
   it("lets a bot reach another group's bot as the installation and the coordinators say", async () => {
     const made = async (name: string, group: string) => {
-      const bot = ((await server.answer("POST", "/api/bots", owner, {}, { name })).body.bot as { id: string }).id;
+      const bot = ((await server.answer("POST", "/api/bots", owner, {}, withOnly({ name }, "teamwork"))).body.bot as { id: string }).id;
       expect((await server.answer("PUT", `/api/bots/${bot}/access`, owner, {}, { everyone: "chat", people: {} })).status).toBe(200);
       expect((await server.answer("PUT", `/api/bots/${bot}/unit`, owner, {}, { unitId: group })).status).toBe(200);
       return bot;
@@ -301,7 +301,7 @@ describe("groups on the server", () => {
     // The people of the bot's own group reach its prompt by the name they chose; one who chose none is left out.
     expect(inside.prompt).toContain("People in your group (East): Maya Chen (Lead).");
 
-    const loose = ((await server.answer("POST", "/api/bots", owner, {}, { name: "Loose", visibility: "everyone" })).body.bot as { id: string }).id;
+    const loose = ((await server.answer("POST", "/api/bots", owner, {}, withOnly({ name: "Loose", visibility: "everyone" }, "teamwork"))).body.bot as { id: string }).id;
     const outside = await listOf(loose);
     expect(outside.prompt).not.toContain("other group");
     expect(outside.prompt).not.toContain("People in your group");

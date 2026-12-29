@@ -23,7 +23,7 @@ describe("harness HTTP API", () => {
     const bot = (await api("POST", "/api/bots", withOnly({
       modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },
       requireAvailableModel: true,
-    }, "browser"))).body.bot;
+    }, "browser", "credentials"))).body.bot;
     const routine = (await api("POST", "/api/routines", {
       name: "Deletion safety routine",
       prompt: "Keep running until interrupted.",
@@ -63,7 +63,7 @@ describe("harness HTTP API", () => {
     { mode: "stop", sizes: [1024], message: expect.stringContaining("turn has already ended"), status: 401 },
     { mode: "disk", sizes: [1024], message: "", status: 500 },
   ])("returns the correct browser upload result for $mode", async ({ mode, sizes, message, status }) => {
-    const bot = (await api("POST", "/api/bots", withOnly({}, "browser"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "browser", "credentials"))).body.bot;
     const gate = join(home, "browser-upload-read-gate");
     // Server mode keeps a bot's uploads in its browser's profile (server/browser/engines.ts, uploadFolder).
     const folder = browserRoot(join(home, ".dmzbot"));
@@ -142,7 +142,7 @@ describe("harness HTTP API", () => {
   });
 
   it("tells a bot its current browser profile and who can change it when it asks select_computer", async () => {
-    const bot = (await api("POST", "/api/bots", withOnly({}, "browser"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "browser", "credentials"))).body.bot;
     try {
       expect((await api("PATCH", "/api/config", { features: { browser: true }, browserProfiles: [{ id: "work", name: "Work" }] })).status).toBe(200);
       expect((await api("PATCH", `/api/bots/${bot.id}`, {
@@ -169,7 +169,7 @@ describe("harness HTTP API", () => {
   }, 60_000);
 
   it.each(["direct", "room"] as const)("mounts the browser engine's MCP server and the sign-in policy in %s turns and preview", async (target) => {
-    const bot = (await api("POST", "/api/bots", withOnly({}, "browser"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "browser", "credentials"))).body.bot;
     let room: any;
     try {
       expect((await api("PATCH", "/api/config", {
@@ -245,7 +245,7 @@ describe("harness HTTP API", () => {
       return dump.mcpConfig.mcpServers.browser!;
     };
     const mounted = async (computer: "browser" | undefined) => {
-      const bot = (await api("POST", "/api/bots", withOnly({}, "browser"))).body.bot;
+      const bot = (await api("POST", "/api/bots", withOnly({}, "browser", "credentials"))).body.bot;
       bots.push(bot.id);
       expect((await api("PATCH", `/api/bots/${bot.id}`, {
         approvalMode: "auto",
@@ -287,7 +287,7 @@ describe("harness HTTP API", () => {
 
   it.each(["direct", "room"] as const)("resolves the same computer paragraph in the settings preview and %s turns", async (target) => {
     // The fleet mounts every capability for its dispatchable engines; capability-gated cells live in the unit grid.
-    const bot = (await api("POST", "/api/bots", withOnly({ name: "Cadence" }, "browser"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({ name: "Cadence" }, "browser", "credentials"))).body.bot;
     let boatBot: any;
     let room: any;
     const idle = (id: string) => expect.poll(async () =>
@@ -323,7 +323,7 @@ describe("harness HTTP API", () => {
       // Direct only: the room leg mounts through the identical attachBotBoat seam.
       if (target === "direct") {
         expect((await api("PUT", "/api/config", { box: { token: "box_route" } })).status).toBe(200);
-        boatBot = (await api("POST", "/api/bots", withOnly({ name: "Beacon" }, "browser"))).body.bot;
+        boatBot = (await api("POST", "/api/bots", withOnly({ name: "Beacon" }, "browser", "credentials"))).body.bot;
         expect((await api("PATCH", `/api/bots/${boatBot.id}`, {
           computer: "cloud", cloudBackend: "box",
           modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },
@@ -445,7 +445,7 @@ describe("harness HTTP API", () => {
   }, 30_000);
 
   it("does not remove a browser profile from a bot whose turn is active", async () => {
-    const bot = (await api("POST", "/api/bots", withOnly({}, "browser"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "browser", "credentials"))).body.bot;
     try {
       expect((await api("PATCH", "/api/config", {
         browserProfiles: [{ id: "active", name: "Active" }],
@@ -480,7 +480,7 @@ describe("harness HTTP API", () => {
   });
 
   it("rechecks profile use after awaited provider validation before deleting it", async () => {
-    const bot = (await api("POST", "/api/bots", withOnly({}, "browser"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "browser", "credentials"))).body.bot;
     try {
       expect((await api("PATCH", "/api/config", {
         browserProfiles: [{ id: "late-claim", name: "Late claim" }],
@@ -542,7 +542,7 @@ describe("harness HTTP API", () => {
   // A removal makes no agent-browser calls to assert (browser-calls.jsonl): agent-browser is off in server mode
   // (server/browser-engine.ts browserEngineStatus), where the browser is Chrome in the bot's box. What stays is the reference.
   it("clears bot references when a named browser profile is removed", async () => {
-    const bot = (await api("POST", "/api/bots", withOnly({}, "browser"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "browser", "credentials"))).body.bot;
     try {
       expect((await api("PATCH", "/api/config", {
         browserProfiles: [{ id: "client", name: "Client" }],
@@ -560,7 +560,7 @@ describe("harness HTTP API", () => {
 
   // Finding D1 (2026-12-14-26).
   it("gives a hold back by its lease after the conversation it was taken through is deleted", async () => {
-    const bot = (await api("POST", "/api/bots", withOnly({}, "browser"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "browser", "credentials"))).body.bot;
     const lease = "viewer-lease-0123456789";
     try {
       const task = (await api("POST", `/api/bots/${bot.id}/tasks`, { title: "Short-lived" })).body.task;

@@ -7,6 +7,7 @@ import { expect, it } from "vitest";
 import { launchVerificationServer } from "../scripts/control-dmz.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 import { seedFixturePerson } from "./testing/server-fixture.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 it("refuses a room's retry of another person's private thread with a 403 that names neither it nor its owner", async () => {
   const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, []);
@@ -32,8 +33,8 @@ it("refuses a room's retry of another person's private thread with a 403 that na
     const ana = seedFixturePerson(dataDir, url, { profile: "member", name: "Ana Souza", email: "ana@acme.test" });
     const rui = seedFixturePerson(dataDir, url, { profile: "member", name: "Rui Prado", email: "rui@acme.test" });
     reader = ana.api;
-    const chief = (await owner("POST", "/api/bots", { name: "Clive", section: "Ops", visibility: "everyone" }, undefined, 201)).bot;
-    const ada = (await owner("POST", "/api/bots", { name: "Ada", section: "Ops", visibility: "everyone" }, undefined, 201)).bot;
+    const chief = (await owner("POST", "/api/bots", withOnly({ name: "Clive", section: "Ops", visibility: "everyone" }, "teamwork"), undefined, 201)).bot;
+    const ada = (await owner("POST", "/api/bots", withOnly({ name: "Ada", section: "Ops", visibility: "everyone" }, "teamwork"), undefined, 201)).bot;
     // Clive coordinates the group both bots are in, which is what lets it retry a teammate's thread.
     const unit = (await owner("POST", "/api/org/units", { name: "Ops" })).unit.id as string;
     const me = (await owner("GET", "/api/identity/me")).person.id as string;

@@ -9,6 +9,7 @@ import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 type Dump = { pid: string; prompt: unknown; cwd: string; mcpConfig: { mcpServers: { agents?: { env: Record<string, string> } } } };
 type Turn = { threadId: string; ask: (message: string) => Promise<{ status: number; text: string }> };
@@ -82,12 +83,12 @@ describe("story (c): two agents that work alone ask each other", () => {
     const id = async (cookie: string) => ((await ok(cookie, "GET", "/api/identity/me")).person as { id: string }).id;
     const warehouse = ((await ok(owner, "POST", "/api/org/units", { name: "Warehouse" })).unit as { id: string }).id;
     await ok(owner, "PUT", `/api/org/units/${warehouse}/people/${await id(rita)}`, { role: "responsible" });
-    stock = ((await ok(owner, "POST", "/api/bots", { name: "Stock" })).bot as { id: string }).id;
+    stock = ((await ok(owner, "POST", "/api/bots", withOnly({ name: "Stock" }, "teamwork"))).bot as { id: string }).id;
     await ok(owner, "PUT", `/api/bots/${stock}/unit`, { unitId: warehouse });
     const buying = ((await ok(owner, "POST", "/api/org/units", { name: "Buying" })).unit as { id: string }).id;
     await ok(owner, "PUT", `/api/org/units/${buying}/people/${await id(paulo)}`, { role: "responsible" });
     // Seen by everyone, so that Stock's responsible may choose it as who asks.
-    purchases = ((await ok(owner, "POST", "/api/bots", { name: "Purchases", visibility: "everyone" })).bot as { id: string }).id;
+    purchases = ((await ok(owner, "POST", "/api/bots", withOnly({ name: "Purchases", visibility: "everyone" }, "teamwork"))).bot as { id: string }).id;
     await ok(owner, "PUT", `/api/bots/${purchases}/unit`, { unitId: buying });
     const made = await ok(paulo, "POST", "/api/webhooks", { name: "Orders", prompt: "Work on the order.", botId: purchases });
     hook = (made.webhook as { id: string }).id;

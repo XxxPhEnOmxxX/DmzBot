@@ -16,6 +16,7 @@ import { startIdentityServer, type IdentityServer } from "../testing/identity-se
 import { agentsToolList } from "../drivers/agents-mcp.ts";
 import { HANDOFF_FILES_PER_MESSAGE } from "../host/handoff-files.ts";
 import { linkRecord } from "./fixtures.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 type Task = { threadId: string; title: string; busy?: boolean; openedBy?: { kind?: string; linkId?: string } };
 type Bot = { id: string; threadId: string; name: string; defaultBot?: { person?: string }; tasks?: Task[] };
@@ -309,7 +310,7 @@ describe("one person's agent asking another's through a link", () => {
 
   // Q863 (L6g): who manages a shared bot points its files, talking with it, and takes them back on the web.
   it("releases a shared bot's file to who asks it, only from the manager's conversation with it, until it is taken off", async () => {
-    const made = (await ok(owner, "POST", "/api/bots", { name: "Terms" })) as { bot: { id: string } };
+    const made = (await ok(owner, "POST", "/api/bots", withOnly({ name: "Terms" }, "teamwork", "files"))) as { bot: { id: string } };
     const shared = made.bot.id;
     const chat = async (cookie: string, title: string) => ({ ...(await botsOf(cookie)).find((bot) => bot.id === shared)!, threadId: ((await ok(cookie, "POST", `/api/bots/${shared}/tasks`, { title })) as { task: { threadId: string } }).task.threadId });
     const elsewhere = (await chat(owner, "Another conversation")).threadId;
@@ -515,7 +516,7 @@ describe("one person's agent asking another's through a link", () => {
   it("lets the web set the two settings and pause or undo only a link that asks a shared bot", async () => {
     const post = (cookie: string, id: string, action: string) => server.answer("POST", `/api/agent-links/${id}/${action}`, cookie, {}, {});
     const put = (cookie: string, body: unknown) => server.answer("PUT", "/api/agent-links/settings", cookie, {}, body);
-    const made = (await ok(owner, "POST", "/api/bots", { name: "Billing" })) as { bot: { id: string } };
+    const made = (await ok(owner, "POST", "/api/bots", withOnly({ name: "Billing" }, "teamwork", "files"))) as { bot: { id: string } };
     setLink({ id: "people", state: "active", endedAt: null, endedBy: null });
     setLink({ id: "shared", to: { kind: "bot", id: made.bot.id } });
     // Between people's agents there is no button for anyone, whoever administers included (Q793).
@@ -545,7 +546,7 @@ describe("one person's agent asking another's through a link", () => {
     await ok(owner, "PUT", `/api/org/units/${finance}/people/${await id(gina)}`, { role: "responsible" });
     for (const member of [ana, bia]) await ok(owner, "PUT", `/api/org/units/${sales}/people/${await id(member)}`, { role: "member" });
     await ok(owner, "PUT", `/api/org/units/${desk}/people/${await id(bruno)}`, { role: "member" });
-    const billing = ((await ok(owner, "POST", "/api/bots", { name: "Invoices" })).bot as { id: string }).id;
+    const billing = ((await ok(owner, "POST", "/api/bots", withOnly({ name: "Invoices" }, "teamwork", "files"))).bot as { id: string }).id;
     await ok(owner, "PUT", `/api/bots/${billing}/unit`, { unitId: desk });
     const bias = await dmzBot(bia), ginas = await dmzBot(gina);
     const chat = async (cookie: string, bot: Bot, title: string) => ({ ...bot, threadId: ((await ok(cookie, "POST", `/api/bots/${bot.id}/tasks`, { title })) as { task: { threadId: string } }).task.threadId });
@@ -637,7 +638,7 @@ describe("one person's agent asking another's through a link", () => {
     await ok(owner, "PUT", `/api/org/units/${stocking}/people/${await id(rita)}`, { role: "responsible" });
     await ok(owner, "PUT", `/api/org/units/${buying}/people/${await id(ana)}`, { role: "member" });
     const made = async (name: string, unitId: string) => {
-      const bot = ((await ok(owner, "POST", "/api/bots", { name })).bot as { id: string }).id;
+      const bot = ((await ok(owner, "POST", "/api/bots", withOnly({ name }, "teamwork", "files"))).bot as { id: string }).id;
       await ok(owner, "PUT", `/api/bots/${bot}/unit`, { unitId });
       return bot;
     };
@@ -747,10 +748,10 @@ describe("one person's agent asking another's through a link", () => {
     const legal = await unit("Legal"), field = await unit("Field");
     await ok(owner, "PUT", `/api/org/units/${legal}/people/${await id(lia)}`, { role: "responsible" });
     await ok(owner, "PUT", `/api/org/units/${field}/people/${ids.bruno}`, { role: "member" });
-    const clerk = ((await ok(owner, "POST", "/api/bots", { name: "Clerk" })).bot as { id: string }).id;
+    const clerk = ((await ok(owner, "POST", "/api/bots", withOnly({ name: "Clerk" }, "teamwork", "files"))).bot as { id: string }).id;
     await ok(owner, "PUT", `/api/bots/${clerk}/unit`, { unitId: legal });
 
-    const desk = ((await ok(mia, "POST", "/api/bots", { name: "Front desk" })).bot as { id: string }).id;
+    const desk = ((await ok(mia, "POST", "/api/bots", withOnly({ name: "Front desk" }, "teamwork", "files"))).bot as { id: string }).id;
     type Named = { id: string; name: string };
     const askers = (cookie: string, botId: string) => server.answer("GET", `/api/agent-links/askers/${botId}`, cookie);
     // Condition: nothing in the list that the viewer does not already see.

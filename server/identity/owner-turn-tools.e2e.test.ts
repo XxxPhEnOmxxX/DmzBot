@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { redactSecretsInText } from "../../shared/redact.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 type Launch = { url: string; token: string; threadId?: string };
 type Answer = { status: number; body: Record<string, unknown> };
@@ -28,7 +29,7 @@ beforeAll(async () => {
   server = await startIdentityServer({ FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_RELEASE: release });
   owner = server.ownerCookie();
   ana = server.cookieFor([]);
-  bot = (await server.answer("POST", "/api/bots", owner, {}, { name: "Nova", visibility: "everyone" })).body.bot as { id: string };
+  bot = (await server.answer("POST", "/api/bots", owner, {}, withOnly({ name: "Nova", visibility: "everyone" }, "setup"))).body.bot as { id: string };
   expect((await server.answer("PUT", `/api/bots/${bot.id}/access`, owner, {}, { everyone: "chat", people: {} })).status).toBe(200);
 }, 120_000);
 afterAll(async () => { await server?.stop(); await removeTempDir(folder); });
@@ -116,7 +117,7 @@ describe("a person with server.manage, in their own conversation", () => {
   // Until its card asks a yes (T10 of 2026-12-27-89), what a bot turns on by asking takes back a limit and connects nothing.
   it("connects nothing to a bot, whatever it turns on", async () => {
     // The browser of a bot at work is not changed.
-    const { id: idle } = (await server.answer("POST", "/api/bots", owner, {}, { name: "Parada" })).body.bot as { id: string };
+    const { id: idle } = (await server.answer("POST", "/api/bots", owner, {}, withOnly({ name: "Parada" }, "setup"))).body.bot as { id: string };
     const connections = async () => ((await server.answer("GET", "/api/bots", owner)).body.bots as { id: string; connections?: string[] }[]).find((one) => one.id === idle)!.connections;
     for (const [id, value] of [["bots.tools", { turnOff: ["images"] }], ["bots.tools", { turnOn: ["images"] }], ["bots.settings", { browser: false }], ["bots.settings", { browser: true }]] as const) {
       const changed = await tool(launch, { action: "set", id, value: { botId: idle, ...value } });
@@ -199,7 +200,7 @@ describe("the offer to switch models after the AI keeps failing", () => {
   it("offers it to a person with server.manage, and not to another", async () => {
     const boss = failing.ownerCookie();
     const member = failing.cookieFor([]);
-    const made = (await failing.answer("POST", "/api/bots", boss, {}, { name: "Nova", visibility: "everyone" })).body.bot as { id: string };
+    const made = (await failing.answer("POST", "/api/bots", boss, {}, withOnly({ name: "Nova", visibility: "everyone" }, "setup"))).body.bot as { id: string };
     expect((await failing.answer("PUT", `/api/bots/${made.id}/access`, boss, {}, { everyone: "chat", people: {} })).status).toBe(200);
     for (const [cookie, said] of [[boss, "offer to switch you to another model"], [member, "say the owner of this place can switch you"]] as const) {
       const { threadId } = (await failing.answer("POST", `/api/bots/${made.id}/tasks`, cookie, {}, { title: "Alone" })).body.task as { threadId: string };

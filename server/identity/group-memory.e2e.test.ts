@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { removeTempDir } from "../testing/cleanup.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 type Json = Record<string, any>;
 const folder = mkdtempSync(join(tmpdir(), "dmz-group-memory-"));
@@ -62,7 +63,7 @@ beforeAll(async () => {
   const me = (await ok(gina, "GET", "/api/identity/me")).person as { id: string };
   for (const id of [south, desk, north]) await ok(owner, "PUT", `/api/org/units/${id}/people/${me.id}`, { role: "responsible" });
   for (const [key, unitId] of [["above", south], ["own", desk], ["beside", north], ["loose", null]] as const) {
-    bots[key] = (await ok(owner, "POST", "/api/bots", { name: `Bot ${key}`, modelSelection: { instanceId: "claude", model: "claude-sonnet-5-5" } })).bot as Json;
+    bots[key] = (await ok(owner, "POST", "/api/bots", withOnly({ name: `Bot ${key}`, modelSelection: { instanceId: "claude", model: "claude-sonnet-5-5" } }, "setup"))).bot as Json;
     if (unitId) await ok(owner, "PUT", `/api/bots/${bots[key].id}/unit`, { unitId });
     await ok(owner, "PUT", `/api/bots/${bots[key].id}/access`, { everyone: "chat", people: {} });
   }
