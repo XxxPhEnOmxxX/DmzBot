@@ -1,5 +1,6 @@
 // Which bot answers a direct conversation: the one that has it, the one named in the first message, or the channel's
 // default (ADR 0035). Security invariant: this is the only place that says who answers whom, and in doubt nobody does.
+import { plain } from "../../shared/trigger-words.ts";
 import type { MessengerLink, Messengers } from "../identity/messengers.ts";
 
 export interface AttendDeps {
@@ -14,8 +15,6 @@ export type Attend =
   | { bot: string; link: string; by: "owner" | "named" | "default"; as: "person" | "contact" }
   | { refuse: "strangers" | "no-permission" | "no-bot" };
 
-/** Without accents, since people write a name on a phone as it comes. */
-export const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
 export const isLetter = (character: string | undefined) => character !== undefined && /[\p{L}\p{N}]/u.test(character);
 
 function names(text: string, name: string): boolean {

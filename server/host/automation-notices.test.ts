@@ -38,6 +38,12 @@ describe("the notice of paused automations", () => {
     expect(delivered.filter((one) => one.to !== DIEGO).every((one) => one.from.botId === undefined)).toBe(true);
   });
 
+  it("tells nobody else of what is on a channel of someone's own, not even that there is one", () => {
+    const { report, delivered } = setup();
+    report({ type: "paused", items: [item("1", "My flat", { kind: "messenger-trigger", home: DIEGO })] });
+    expect(delivered.map(({ to, text }) => [to, text.includes("My flat")])).toEqual([[DIEGO, true]]);
+  });
+
   it("does not go to an author who is no longer active, and says when there is no author", () => {
     const { report, delivered, to } = setup();
     report({ type: "paused", items: [item("1", "Morning", { author: GONE })] });
