@@ -2,6 +2,7 @@
 // turn's, as the server knows them, and never what the call says.
 import { z } from "zod";
 
+import type { MatterAsk } from "../host/messenger-matter.ts";
 import type { Transferred, TransferAsk } from "../host/messenger-transfer.ts";
 import { PASS, type RouteHandler } from "./pass.ts";
 
@@ -9,6 +10,8 @@ const PATH = "/api/internal/messenger";
 const BODY = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("transfer"), to: z.string().trim().min(1).max(200) }),
   z.strictObject({ action: z.literal("stop_messages") }),
+  z.strictObject({ action: z.literal("report"), text: z.string().max(4_000), quote: z.string().max(4_000).optional(), matter: z.string().max(200).optional() }),
+  z.strictObject({ action: z.literal("off_matter") }),
 ]);
 const NOT_HERE = "Not done: the message you are answering did not come by a messenger.";
 const REFUSED = {
@@ -22,6 +25,8 @@ export interface InternalMessengerDeps {
   transfer(ask: TransferAsk): Transferred;
   /** False: this conversation is of no messenger. */
   stop(threadId: string, botId: string): boolean;
+  /** In a conversation held to a matter (host/messenger-matter.ts). */
+  matter(threadId: string, botId: string, ask: MatterAsk): { ok: boolean; text: string };
 }
 export interface MessengerTurn { botId: string; threadId: string; active(): boolean; readBody(): Promise<unknown> }
 
@@ -33,14 +38,18 @@ function told(done: Transferred): { status: number; body: Record<string, string>
   return { status: 409, body: { error: done.others.length ? `Not done: it can go only to one of these: ${done.others.join(", ")}.` : "Not done: there is no other bot on this channel that may answer them. Answer them yourself." } };
 }
 
-export function createInternalMessengerRoutes({ transfer, stop }: InternalMessengerDeps) {
+export function createInternalMessengerRoutes({ transfer, stop, matter }: InternalMessengerDeps) {
   return ({ botId, threadId, active, readBody }: MessengerTurn): RouteHandler => async ({ res, path, method, json }) => {
     if (path !== PATH) return PASS;
     if (method !== "POST") return json(res, 405, { error: "method not allowed" });
     const parsed = BODY.safeParse(await readBody());
     // After the body, which may take a while to come.
     if (!active()) return json(res, 401, { error: "This turn is over." });
-    if (!parsed.success) return json(res, 400, { error: "messenger takes action: transfer, with to (the other bot's name), or stop_messages. Nothing else." });
+    if (!parsed.success) return json(res, 400, { error: "messenger takes action: transfer, with to (the other bot's name), or stop_messages; or, where one is open, report (text, quote, matter) or off_matter. Nothing else." });
+    if (parsed.data.action === "report" || parsed.data.action === "off_matter") {
+      const done = matter(threadId, botId, parsed.data);
+      return json(res, done.ok ? 200 : 409, done.ok ? { text: done.text } : { error: done.text });
+    }
     if (parsed.data.action === "stop_messages") {
       return stop(threadId, botId) ? json(res, 200, { text: "Done: they were told, and how to have messages again. End your turn; what you write now does not reach them." }) : json(res, 409, { error: NOT_HERE });
     }

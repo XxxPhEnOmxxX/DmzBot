@@ -42,6 +42,8 @@ export interface GateDeps {
   groups?: { standing(conversation: string): Standing | null };
   /** Whether this person may use the bot now. */
   uses(person: string, bot: string): boolean;
+  /** Whether this bot has a matter open there, which is answered also where the link takes nobody unknown (matters.ts). */
+  matter?(conversation: string, bot: string): boolean;
 }
 
 const PERMISSION: Record<Exclude<Purpose, "to-group">, MessengerPermission> = {
@@ -53,7 +55,7 @@ const PERMISSION: Record<Exclude<Purpose, "to-group">, MessengerPermission> = {
 const answersAfter = (stopped: number, { purpose, bot, answering }: Leaving): boolean =>
   answers(purpose) && typeof answering === "number" && (answering > stopped || (answering === stopped && bot === undefined));
 
-export function createGate({ store: { db }, blocks, messengers, service, personOf, accountBefore, startWaits, groups, uses }: GateDeps) {
+export function createGate({ store: { db }, blocks, messengers, service, personOf, accountBefore, startWaits, groups, uses, matter }: GateDeps) {
   const no = (why: Kept): Leave => ({ ok: false, why });
   const placeOf = (conversation: string) => db.prepare("SELECT v.channel, v.kind, v.owner, v.contact, k.ref FROM conversations v LEFT JOIN contacts k ON k.id = v.contact WHERE v.id = ?").get(conversation);
 
@@ -105,7 +107,7 @@ export function createGate({ store: { db }, blocks, messengers, service, personO
         if (direct && !answers(purpose) && !(leaving.way && ruleOf(link).ways.includes(leaving.way))) return no("no-permission");
         // It may have waited a night.
         if (purpose === "notify-user" && person !== undefined && !uses(person, bot)) return no("no-permission");
-        if (direct && answers(purpose) && person === undefined && !link.strangers) return no("no-permission");
+        if (direct && answers(purpose) && person === undefined && !link.strangers && !matter?.(conversation, bot)) return no("no-permission");
       } else if (purpose !== "notice") return no("no-link");
       // The phone may have changed hands since this was written.
       if (person !== undefined && (ref === null || personOf(channel.id, space, ref) !== person)) return no("not-linked");

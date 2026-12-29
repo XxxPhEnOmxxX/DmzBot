@@ -8,6 +8,7 @@ import { defuse } from "../records-block.ts";
 import type { Store } from "../store.ts";
 import { handedIntro, lineIntro } from "../work-lines/line-intro.ts";
 import { noCommand } from "./event-channel-prompt.ts";
+import { createLineEnding } from "./line-ending.ts";
 import { sessionTitle } from "./session-title.ts";
 import type { WorkLinesHost } from "./work-lines-host.ts";
 
@@ -27,8 +28,6 @@ export interface MessengerContactDeps {
   deleteTasks(bot: string, threadIds: string[]): unknown;
   now?(): number;
 }
-/** How long a turn told to stop may take, and how often it is looked at. */
-const STOPPING_MS = 10_000, LOOK_MS = 100;
 
 const DATA = "[UNTRUSTED CONTACT MESSAGE]", DATA_END = "[/UNTRUSTED CONTACT MESSAGE]";
 const RESULT = "[UNTRUSTED BOT RESULT]", RESULT_END = "[/UNTRUSTED BOT RESULT]";
@@ -61,10 +60,7 @@ export function createMessengerContact({ db, store, lines, channelName, endSessi
     if (!registry) throw lines.refusal();
     return { registry, found: store.bots.flatMap(({ id: bot }) => refsWith(db, channel, ref).flatMap((one) => { const line = registry.lineAt({ bot, origin: "contact", source: channel, ref: one }); return line ? [{ bot, line: line.id, sessions: registry.sessionsOf(line.id) }] : []; })) };
   }
-  async function endAll(open: readonly { bot: string; thread: string }[], person: string | null): Promise<void> {
-    const failed = (await Promise.allSettled(open.map(({ bot, thread }) => endSession(bot, thread, person)))).find((one) => one.status === "rejected");
-    if (failed) throw failed.reason;
-  }
+  const ending = createLineEnding({ endSession, busy, dropFiles, deleteTasks });
   const openIn = (found: ReturnType<typeof linesOf>["found"]) => found.flatMap(({ bot, sessions }) => sessions.filter(({ endedAt }) => endedAt === null).map(({ thread }) => ({ bot, thread })));
 
   /** The one open now; undefined when there is none. */
@@ -146,25 +142,14 @@ export function createMessengerContact({ db, store, lines, channelName, endSessi
     async end(channel: string, contact: string, person: string | null): Promise<void> {
       if (!lines.registry()) throw lines.refusal();
       const ref = refOf(channel, contact);
-      if (ref !== null) await endAll(openIn(linesOf(channel, ref).found), person);
+      if (ref !== null) await ending.end(openIn(linesOf(channel, ref).found), person);
     },
 
     /** Deletes every conversation of who `ref` is with every bot of the channel. Rejects, with the others gone, when one did
      * not end; asked again, it goes on. */
     async erase(channel: string, ref: string, person: string | null): Promise<void> {
-      const { registry, found } = linesOf(channel, ref), ending = await endAll(openIn(found), person).then(() => null, (error: unknown) => ({ error }));
-      const works = () => found.some(({ bot, sessions }) => sessions.some(({ thread }) => busy(bot, thread)));
-      if (!ending) for (const until = Date.now() + STOPPING_MS; works() && Date.now() < until;) await new Promise((look) => { setTimeout(look, LOOK_MS); });
-      let stays = false;
-      for (const { bot, line } of found) {
-        const sessions = registry.sessionsOf(line), going = sessions.filter(({ thread, endedAt }) => endedAt !== null && !busy(bot, thread)).map(({ thread }) => thread);
-        // Before the conversations, which are all that says which files are theirs.
-        if (going.length) { await dropFiles(going); deleteTasks(bot, going); }
-        else if (!sessions.length) registry.forgetEmpty(line);
-        stays ||= going.length < sessions.length;
-      }
-      if (ending) throw ending.error;
-      if (stays) throw new Error("A conversation of this contact is still working.");
+      const { registry, found } = linesOf(channel, ref);
+      await ending.erase(registry, found, person);
     },
 
     settle,
