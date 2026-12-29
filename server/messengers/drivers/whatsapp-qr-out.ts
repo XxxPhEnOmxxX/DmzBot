@@ -1,6 +1,6 @@
 // What goes out by WhatsApp, in the thread: it hands the message to the library and says how WhatsApp answered it, which the
 // library's own way of sending does not wait for.
-import { generateWAMessageContent, proto, type WAMessageKey, type WASocket } from "baileys";
+import { generateWAMessageContent, isJidGroup, proto, type WAMessageKey, type WASocket } from "baileys";
 
 import type { LineFile, LineOrder, LineSays } from "./whatsapp-qr-link.ts";
 import type { Files } from "./whatsapp-qr-media.ts";
@@ -70,7 +70,8 @@ export function createOut({ socket, say, ask, files, ackMs = ACK_MS }: OutDeps) 
     // Its answer came late, and it is there.
     if (taken.delete(id)) return "sent";
     if (relaying.has(id)) return "unknown";
-    try { if (!(await inTime(socket.getUSyncDevices([to], true, false))).length) return "gone"; } catch { return "failed"; }
+    const group = isJidGroup(to);
+    try { if (!group && !(await inTime(socket.getUSyncDevices([to], true, false))).length) return "gone"; } catch { return "failed"; }
     // Null: no preview, for which the library would fetch the address.
     const words = () => generateWAMessageContent({ text, linkPreview: null }, { upload: async () => { throw new Error("There is no file in it."); } });
     let message: proto.IMessage;
@@ -78,7 +79,7 @@ export function createOut({ socket, say, ask, files, ackMs = ACK_MS }: OutDeps) 
     await ask({ ask: "keep", sent: id, value: proto.Message.encode(message).finish() });
     const answered = new Promise<string | null>((done) => { answers.set(id, done); });
     relaying.add(id);
-    const relayed = socket.relayMessage(to, message, { messageId: id }).finally(() => { relaying.delete(id); });
+    const relayed = socket.relayMessage(to, message, { messageId: id, ...(group ? { useCachedGroupMetadata: true } : {}) }).finally(() => { relaying.delete(id); });
     let error: string | null;
     try { error = await inTime(Promise.race([answered, relayed.then(() => answered)])); }
     catch {
@@ -106,7 +107,7 @@ export function createOut({ socket, say, ask, files, ackMs = ACK_MS }: OutDeps) 
     /** What the library gives again to a device that could not read a message. */
     async copyOf({ remoteJid, id }: WAMessageKey): Promise<proto.IMessage | undefined> {
       if (!remoteJid || !id) return undefined;
-      const { lidMapping } = socket.signalRepository, other = remoteJid.endsWith("@lid") ? await lidMapping.getPNForLID(remoteJid) : await lidMapping.getLIDForPN(remoteJid, { useUSync: false });
+      const { lidMapping } = socket.signalRepository, other = isJidGroup(remoteJid) ? null : remoteJid.endsWith("@lid") ? await lidMapping.getPNForLID(remoteJid) : await lidMapping.getLIDForPN(remoteJid, { useUSync: false });
       const answer = await ask({ ask: "copy", sent: id, who: [remoteJid, ...(other ? [other] : [])] });
       return "copy" in answer && answer.copy ? proto.Message.decode(answer.copy) : undefined;
     },
