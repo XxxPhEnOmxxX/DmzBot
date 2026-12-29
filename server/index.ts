@@ -2360,7 +2360,7 @@ function previewSystemPrompt(bot: BotRecord, seen = (parts: PromptPart[]) => par
   const previewPlan = resolveSurface({
     destination: teamComputer ? "cloud" : bot.computer,
     browserOn: browserAllowed(bot),
-    computerOn: computerOn(bot),
+    computerOn: computerOn(bot), browserConnected: hasBrowser(bot),
   });
   const privateWorkspace = instance && supportsWorkspaceFiles(instance.driverKind); const can = toolScopePrompt(toolScopeForTurn(bot.id), offOnEngine(capabilitiesOff(bot), instance?.driverKind)), memoryOpts = can.memory({ managedWrites: agentsMounted, fileTools: Boolean(privateWorkspace), enabled: bot.memoryEnabled !== false });
   const built = buildSystemPrompt(persona, bot.soul ?? "", can.parts(seen([
@@ -4811,7 +4811,7 @@ function turnSurfacePlan(bot: BotRecord, runOn?: RoutineRunOn, threadId?: string
   return resolveSurface({
     destination: threadId && (proactive.fence.confines(threadId) || botApiThread(threadId) || groupFence.holds(threadId)) ? "off" : forcedBoat ? "cloud" : bot.computer,
     pinnedSurface: pinned ?? (chosen ? chosenPin(task) : task?.surface), botOpened: Boolean(task?.openedBy),
-    browserOn: browserAllowed(bot), computerOn: computerOn(bot),
+    browserOn: browserAllowed(bot), computerOn: computerOn(bot), browserConnected: hasBrowser(bot),
   });
 }
 
@@ -8153,7 +8153,7 @@ async function runClaimedGroupMemberTurn(
       builtInBrowserEnabled(cfg) &&
       hasBrowser(readyBot) &&
       instance.adapter.capabilities.browserMcp === true,
-    computerOn: computerOn(readyBot),
+    computerOn: computerOn(readyBot), browserConnected: hasBrowser(readyBot),
   });
   if (!roomTeamComputer && roomPlan.computer === "cloud") {
     const unsupported = cloudPlaceRefusal(cloudEngine(instance, turnSelection.model), "room", readyBot.name)

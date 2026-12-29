@@ -76,17 +76,21 @@ export function resolveSurface(input: {
   browserOn: boolean;
   /** False when the bot has no computer (connections.ts). */
   computerOn?: boolean;
+  /** The bot has the browser connected, whether or not the app has it on. */
+  browserConnected?: boolean;
   botOpened?: boolean;
 }): SurfacePlan {
   const plan = placeOf(input);
   return input.botOpened ? { ...plan, botOpened: true } : plan;
 }
 
-function placeOf(input: { destination: Destination; pinnedSurface?: Surface | null; browserOn: boolean; computerOn?: boolean }): SurfacePlan {
-  const { browserOn, computerOn = true } = input;
+function placeOf(input: { destination: Destination; pinnedSurface?: Surface | null; browserOn: boolean; computerOn?: boolean; browserConnected?: boolean }): SurfacePlan {
+  const { browserOn, computerOn = true, browserConnected } = input;
   if (!computerOn && input.destination !== "off") {
     const pinnedSurface = heldPin(input.pinnedSurface, computerOn), place = effectivePlace(input.destination, browserOn, computerOn);
-    if (!pinnedSurface && place === "off") return { computer: "off", browser: false, pinned: null, note: NOWHERE_NOTE };
+    // A place no server has any more, with a browser connected and switched off in the app, is not "not connected".
+    const retired = input.destination === "local" || input.destination === "vm";
+    if (!pinnedSurface && place === "off") return { computer: "off", browser: false, pinned: null, note: retired && browserConnected ? OFF_NOTE : NOWHERE_NOTE };
     const plan = placeOf({ destination: place, pinnedSurface, browserOn });
     const asked = input.pinnedSurface ? input.pinnedSurface === "cloud" : input.destination === "cloud";
     return asked ? { ...plan, note: plan.browser ? NO_COMPUTER_NOTE : plan.note } : plan;

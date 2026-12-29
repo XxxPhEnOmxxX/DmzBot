@@ -239,3 +239,7 @@ Sem efeito: a resposta continua "tudo", numa linha só de `server/connections.ts
 
 - **Rota retida:** `connection-requests` é `own` em `held-actions.ts`: turno retido ou sem pessoa pede, porque pedir não conecta nada; conectar segue retido na rota dele. Aprovado pelo Chefe.
 - **Um cartão por conversa enquanto o pedido está aberto** (Chefe): o registro já era um por bot e item (spec, “O registro”), mas cada turno postava outro cartão. O cartão é lido como as coisas estão, então o que já está na conversa responde ao pedido.
+
+## T4, lote 4 — lugar aposentado (2026-12-29)
+
+- **Decisão do Chefe, por delegação (revisável):** bot salvo em `local`/`vm`, com o navegador conectado e desligado no App, ouve a mesma nota de Works on Off; a de "nada conectado" fica para o que não está conectado. Com Auto ou `cloud` no mesmo estado, a nota segue dizendo "não conectado": ficou fora da decisão.
