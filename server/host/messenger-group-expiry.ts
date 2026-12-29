@@ -8,7 +8,6 @@ import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { messengerKeyOf } from "../messenger-lines.ts";
-import "../server-line-packs.ts";
 import { serverLine } from "../server-lines.ts";
 import type { MessengerDb } from "../messengers/db.ts";
 import type { Message, Store } from "../store.ts";

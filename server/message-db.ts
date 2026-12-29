@@ -12,7 +12,7 @@ import { BOT_TEXT_MESSAGE_INDEXES_SQL } from "./message-db-bot-text-indexes.ts";
 import { GOAL_MESSAGE_INDEXES_SQL } from "./message-db-goals.ts";
 import { ensureMemoryIndex } from "./message-db-memory-index.ts"; import { createAttachmentNameIndex, STORED_UPLOAD_NAME } from "./message-db-attachment-names.ts";
 import { cjkSearchText, cjkTokenParts, describeMissingFts5, ensureSearchIndex, ftsPhrase, hasCjk, withoutSearchMarks } from "./cjk-search.ts";
-import { createForgetting, ensureForgetting } from "./message-db-forget.ts";
+import { createForgetting, deleteCopies, ensureForgetting } from "./message-db-forget.ts";
 import { attentionSelect } from "./message-db-attention.ts";
 import { ensureNotificationLog } from "./message-db-notification-schema.ts";
 import { ensureThreadPurges } from "./thread-purges.ts";
@@ -632,20 +632,9 @@ function newestAts(threadIds: readonly string[], where: string, at = "at", index
   return out;
 }
 
-/** What holds words of a conversation besides its rows: the notices about it, the answers kept for a send that comes again
- * and a send that was settled. The conversation stays. */
+/** The copies of these conversations' words go (message-db-forget.ts); the conversations stay. */
 export function forgetThreadCopies(threadIds: readonly string[]): void {
-  writeFollowups((connection) => {
-    const statements = [
-      preparedOn(connection, "DELETE FROM notification_log WHERE thread_id = ?"),
-      preparedOn(connection, "DELETE FROM chat_followups WHERE thread_id = ? AND status <> 'pending'"),
-    ];
-    const receipts = preparedOn(connection, "DELETE FROM command_receipts WHERE key >= ? || ':' AND key < ? || ';'");
-    for (const id of threadIds) {
-      for (const statement of statements) statement.run(id);
-      receipts.run(id, id);
-    }
-  }); forgetting.deleted(db());
+  writeFollowups((connection) => deleteCopies(connection, threadIds)); forgetting.deleted(db());
 }
 
 export function deleteThread(threadId: string): void {

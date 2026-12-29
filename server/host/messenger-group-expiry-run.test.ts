@@ -1,5 +1,4 @@
 // What a pass of the term touches and what it leaves (spec 2026-12-27-96, section 3; U1).
-import "../server-line-packs.ts";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
