@@ -29,6 +29,10 @@ const requestSchema = z.object({
   threadId: z.string().min(1).optional(),
   /** Who asked for the work: a person key, or ASKED_OUTSIDE. */
   asked: z.string().min(1).optional(),
+  /** Asked with content from outside in the conversation (ADR 0022). */
+  readOutside: z.literal(true).optional(),
+  /** It is to be switched on in the bot as well (`opens` of connect_bot). */
+  opens: z.literal(true).optional(),
   /** Its conversation was deleted, and the reason with it. */
   forgotten: z.literal(true).optional(),
   at: z.number(),
@@ -38,11 +42,18 @@ const fileSchema = z.object({ version: z.literal(1), requests: z.array(requestSc
 type Stored = z.infer<typeof requestSchema>;
 type Refused = z.infer<typeof refusedSchema>;
 export type ConnectionRequest = Omit<Stored, "bot">;
-export type Asked = { reason: string; threadId: string; asked?: string };
+export type Asked = { reason: string; threadId: string } & Pick<Stored, "asked" | "readOutside" | "opens">;
 /** `quiet`: nobody is told, for they were already or it was refused not long ago. */
 export type AskOutcome = { state: "opened" | "updated" | "full"; quiet: boolean };
 
-export function createConnectionRequests({ file, now = Date.now }: { file: string; now?(): number }) {
+export interface ConnectionRequestsDeps {
+  file: string;
+  /** What nobody waits for any more: connected, refused, or gone with its bot. */
+  closed?(bot: string, items: readonly string[]): void;
+  now?(): number;
+}
+
+export function createConnectionRequests({ file, closed, now = Date.now }: ConnectionRequestsDeps) {
   /** Null when the file cannot be read: it is left as it is, for whoever repairs it. */
   let requests: readonly Stored[] | null = [];
   let refused: readonly Refused[] = [];
@@ -64,11 +75,13 @@ export function createConnectionRequests({ file, now = Date.now }: { file: strin
   /** Security: connecting to a bot, or deleting it, is never held up by this list. */
   function drop(gone: (one: { bot: string; item: string }) => boolean): void {
     if (!requests || !(requests.some(gone) || refused.some(gone))) return;
+    const ended = requests.filter(gone);
     try {
       save(requests.filter((one) => !gone(one)), refused.filter((one) => !gone(one)));
     } catch (error) {
       console.error("the list of what bots are missing could not be saved:", error instanceof Error ? error.name : "error");
     }
+    for (const { bot, item } of ended) closed?.(bot, [item]);
   }
   /** Throws when the file cannot be read. */
   function readable(): readonly Stored[] {
@@ -92,10 +105,10 @@ export function createConnectionRequests({ file, now = Date.now }: { file: strin
       return past;
     },
     /** The bot asks for `item` in a conversation. Throws when it cannot be kept. */
-    ask(bot: string, item: string, { reason, threadId, asked }: Asked): AskOutcome {
+    ask(bot: string, item: string, { reason, threadId, asked, readOutside, opens }: Asked): AskOutcome {
       const all = readable(), was = all.find((one) => one.bot === bot && one.item === item);
       if (!was && all.filter((one) => one.bot === bot).length >= MAX_OPEN_REQUESTS) return { state: "full", quiet: true };
-      const request: Stored = { bot, item, origin: "bot", reason, threadId, ...(asked ? { asked } : {}), at: now() };
+      const request: Stored = { bot, item, origin: "bot", reason, threadId, ...(asked ? { asked } : {}), ...(readOutside ? { readOutside } : {}), ...(opens ? { opens } : {}), at: now() };
       save(was ? all.map((one) => (one === was ? request : one)) : [...all, request]);
       return { state: was ? "updated" : "opened", quiet: Boolean(was) || quietly(bot, item) };
     },
@@ -103,6 +116,7 @@ export function createConnectionRequests({ file, now = Date.now }: { file: strin
     refuse(bot: string, item: string): void {
       const other = (one: { bot: string; item: string }) => one.bot !== bot || one.item !== item;
       save(readable().filter(other), [...refused.filter(other), { bot, item, at: now() }]);
+      closed?.(bot, [item]);
     },
     refusedFor: (bot: string): Omit<Refused, "bot">[] => refused.filter((one) => one.bot === bot && quietly(bot, one.item)).map(({ item, at }) => ({ item, at })),
     /** These conversations are about to be deleted. Throws when their text cannot go, and then they must not go either. */

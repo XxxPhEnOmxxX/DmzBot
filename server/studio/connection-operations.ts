@@ -24,7 +24,7 @@ import type { StudioViewer } from "./structure.ts";
 import { factOf } from "./touched.ts";
 
 /** What a person reads for each. */
-const ITEM_NAME = {
+export const ITEM_NAME = {
   data: "server.studio.connection.item.data",
   pages: "server.studio.connection.item.pages",
   automations: "server.studio.connection.item.automations",

@@ -482,6 +482,8 @@ export interface WireMessage extends ServerTextLine, HelperIntroField, SetupCard
   /** A setting's own control, drawn in chat by a device that has it (app_settings show_card); `text` is the English for
    * every other client. */
   settingsCard?: import("./app-settings.ts").SettingsCardData;
+  /** What a bot asked to have connected; `text` says it for a client that draws no card. */
+  connectionAsk?: import("./connection-ask.ts").ConnectionAsk;
   /** A person's line Set me up turned into a setup request: the bot reads it as `/setup <text>`; the chat shows `text`. */
   setupRequest?: true;
   /** app rows (kind "app"): bot HTML or an MCP server's UI. `text` is always the readable fallback. */
