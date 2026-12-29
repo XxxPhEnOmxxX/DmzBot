@@ -6,12 +6,12 @@ Mudança: 2026-12-27-92
 Responsável: exec-92; server/skill-curator/, server/host/turn-usage-booking.ts, server/drivers/skill-read-formats/ e o que o plano lista por passo
 Base: 2026-12-29, branch dev/2026-12-29-exec-92-inicio, a partir de d594e3b3b3
 Autorização: spec e plano aprovados pelo Chefe em 2026-12-29, por delegação do usuário; goal de 2026-12-29; captura com motor real contra API falsa autorizada pelo Chefe no mesmo dia, com condições
-Progresso: P1 e P3 prontos; próximo P2
-Evidência: ver P1 e P3 abaixo; suíte, typecheck inteiro e e2e inteiro não rodaram aqui, ficam para a ponta
+Progresso: P1, P2 e P3 prontos; próximo P4
+Evidência: ver P1, P2 e P3 abaixo; suíte, typecheck inteiro e e2e inteiro não rodaram aqui, ficam para a ponta
 Bloqueios: P7 espera o nó Skills da 2026-12-27-87 aberto pelo produto; nenhum outro
-Próxima ação: P2 (contagem de uso); o P5 só começa com P1 a P4 na main ou na mesma pilha
+Próxima ação: P4 (arquivada e restauração); o P5 só começa com P1 a P4 na main ou na mesma pilha
 
-GitHub: sem pull request ainda.
+GitHub: ponta pedida para P1 e P3 sobre `8993bd3a9d`; sem pull request ainda.
 
 ## P1 — livro de uso e leitura, por motor (2026-12-29)
 
@@ -40,12 +40,14 @@ GitHub: sem pull request ainda.
 - `server/drivers/codex.ts` mudou (duas linhas), pelo agente filho. O plano não o listava.
 - Os formatos ficam em `server/drivers/skill-read-formats/`, um por motor, e quem os prova é `server/skill-curator/engines.test.ts`.
 - O livro é provado em partes: turnos que terminam em `usage-turn-rows.e2e`, cortados em `cut-turn-usage.e2e`, repassados em `usage-traces.e2e`, de canal em `event-channel-cycle.e2e`; os gastos laterais em `helper-model.e2e` (memória, revisão, resumo), `context-compaction.e2e`, `cache-keepwarm-stopped.e2e`. O título não tem e2e próprio: vale a guarda de que só um arquivo grava a marca.
+- **Pedido do Chefe, atendido no P2:** `codex-child-notes.test.ts` fixa que os eventos do turno do Codex são idênticos com a anotação, sem ela e com ela falhando; sem a proteção, o turno não termina.
 - O ledger foi aberto junto com o P1, e não antes do código.
 
 ### Limites conhecidos
 
 - Leitura por curinga (`cat skills/*/SKILL.md`) ou por `cd` até a pasta-mãe não nomeia a skill e não conta. A spec pede o caminho no comando.
 - Um comando com mais de 6.000 caracteres antes do caminho é cortado e não conta.
+- **A prova do Codex é por captura contra API falsa.** A prova com conta real é do usuário.
 - Os testes usam o formato gravado: motor que mude de formato numa atualização só aparece com nova captura.
 
 ### Verificação
@@ -61,3 +63,13 @@ GitHub: sem pull request ainda.
 - **Conservador de propósito:** desfazer a exclusão de uma skill a recria sem `rulesBy`; se o texto traz a marca antiga, ela conta como de pessoa.
 - **Fora das listas:** o campo não sai em `listSkills`, no prompt nem no fio.
 - **Verificação:** vermelho lido em oito dos nove casos novos (o nono, texto sem mudança, já valia). Sem a regra que mantém a pessoa, e sem a leitura da marca antiga, os testes caem. Verdes: `skill-rules-by`, `skill-patch`, `skill-batch`, `skill-batch-host`, `skill-switch-host`, `skills`, `skills-library-migration`, `skills-for-all-bots`, `skill-share`, `skill-review`, `learned-skill-prompts`.
+
+## P2 — uso das aprendidas (2026-12-29)
+
+**Entregue.** `server/skill-curator/state.ts` guarda, por bot, início da contagem e último uso, em `skill-state/<bot>/skill-curator.json` (0600). `server/skill-curator/turn-reads.ts` junta o que o turno abriu.
+
+- **Conta:** leitura no turno (ferramenta, terminal, atalho, subagente, agente filho), `$nome` na mensagem, `skill_read` que respondeu, `/nome`, criar, corrigir e desfazer.
+- **Não conta:** índice, `skills_list`, tela, `skill_read` sem resposta, skill desligada, importada, da biblioteca ou copiada para todos os bots.
+- **Escolha:** `$nome` e caminho no texto da pessoa contam em qualquer motor, e não só no Codex. Na dúvida conta, porque o erro só adia o arquivamento.
+- **Falha ao gravar a contagem** vai para o log e nunca derruba a gravação da skill nem o turno. Arquivo que não abre não é sobrescrito; o que abre e não faz sentido é guardado ao lado.
+- **Verificação:** os testes foram escritos antes do código, mas a primeira execução já foi com ele; a prova é a retirada. Sem cada gancho (criar e corrigir, remover, religar, subagente e agente filho, `$nome`, `skill_read`, `/nome`, arquivada que não recomeça), o teste correspondente cai. Verdes: `server/skill-curator`, `skills`, `skills-library`, `native-skills`, `skill-usage-host`, `skills-for-all-bots`.

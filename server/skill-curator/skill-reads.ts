@@ -93,7 +93,12 @@ export function takeChildToolCalls(threadId: string): ToolCall[] {
   return calls;
 }
 
+/** Never throws: the turn it is called from is the person's. */
 export function noteCodexChildItem(threadId: string, message: { method?: unknown; params?: { item?: Parameters<typeof codexChildCall>[0] } }): void {
-  const call = message.method === "item/started" ? codexChildCall(message.params?.item) : null;
-  if (call) noteChildToolCall(threadId, call);
+  try {
+    const call = message.method === "item/started" ? codexChildCall(message.params?.item) : null;
+    if (call) noteChildToolCall(threadId, call);
+  } catch (error) {
+    console.warn(`[skill curator] a child agent's call was not noted: ${(error as Error).message}`);
+  }
 }

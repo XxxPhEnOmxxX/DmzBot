@@ -35,6 +35,7 @@ import {
 import { enabledSkillFiles, listSkills, readSkillFile, resolveBotSkills, type SkillListing } from "../skills.ts";
 import { type SkillViewContext, type SkillNames } from "../skills-owner-view.ts";
 import { readOwnSkill } from "../own-skill-read.ts";
+import { noteLearnedSkillUse } from "../skill-curator/turn-reads.ts";
 import { skillsSystemPrompt } from "../skills-index.ts";
 import type { BotRecord, Message, Store } from "../store.ts";
 import { claudeUserSkillsEnabled, settingsTurnFields } from "../turn-settings.ts";
@@ -400,8 +401,11 @@ export function createSkillsLibraryHost(deps: SkillsLibraryHostDeps) {
     },
 
     /** What skill_read answers for a skill of the bot's in this conversation; null when it has none of that name on. */
-    readOwnSkill: (bot: BotRecord, threadId: string, name: string, file?: string) =>
-      readOwnSkill(liveBot(bot), name, file, skillsLibraryEnabled(cfg) ? liveAssigned(bot) : undefined, { threadId }),
+    readOwnSkill(bot: BotRecord, threadId: string, name: string, file?: string) {
+      const answer = readOwnSkill(liveBot(bot), name, file, skillsLibraryEnabled(cfg) ? liveAssigned(bot) : undefined, { threadId });
+      if (answer?.ok) noteLearnedSkillUse(bot.id, [name]);
+      return answer;
+    },
 
     /** The imported skills a turn links into its task folder: the same ones its index lists, so an engine that loads
      * skill folders by itself sees no more than the prompt does. */
@@ -429,6 +433,7 @@ export function createSkillsLibraryHost(deps: SkillsLibraryHostDeps) {
       if (!mentioned.length) return text;
       const assigned = skillsLibraryEnabled(cfg) ? liveAssigned(bot) : undefined;
       const files = enabledSkillFiles(liveBot(bot), mentioned, assigned, { threadId });
+      noteLearnedSkillUse(bot.id, files.keys());
       const add = (skills: readonly ImportedSkillView[]) => {
         for (const skill of skills) if (mentioned.includes(skill.name) && !files.has(skill.name)) files.set(skill.name, skill.file);
       };

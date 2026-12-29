@@ -1,0 +1,100 @@
+// When each learned skill of a bot was last used, and which ones are archived. Only names and dates, kept outside the folder
+// the bot works in: a bot changes its own count only by using a skill.
+import { mkdirSync, readFileSync, renameSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { z } from "zod";
+
+import { isSkillName } from "../../shared/skill-md.ts";
+import { writeFileAtomic } from "../atomic.ts";
+import { DATA_DIR } from "../config.ts";
+
+export interface SkillCuration {
+  /** The count of unused working days begins after this or the last use, whichever came later. */
+  countedSince: number;
+  lastUsedAt?: number;
+  archived?: { at: number; workDays: number };
+}
+type State = Record<string, SkillCuration>;
+
+const time = z.number().int().nonnegative();
+const stateSchema = z.object({
+  version: z.literal(1),
+  skills: z.record(z.string().refine(isSkillName), z.object({
+    countedSince: time,
+    lastUsedAt: time.optional(),
+    archived: z.object({ at: time, workDays: time }).optional(),
+  })),
+});
+
+const curationPath = (botId: string): string => join(DATA_DIR, "skill-state", botId, "skill-curator.json");
+
+/** Null when the file is there and cannot be opened: nothing may be written over it. A file that opens and makes no sense
+ * is set aside, and every skill is back in use with its count begun again. */
+function load(botId: string): State | null {
+  const path = curationPath(botId);
+  let text: string;
+  try {
+    text = readFileSync(path, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return {};
+    console.warn(`[skill curator] the state of bot ${botId} could not be read: ${(error as Error).message}`);
+    return null;
+  }
+  try {
+    return stateSchema.parse(JSON.parse(text)).skills;
+  } catch {
+    const aside = `${path}.unreadable-${Date.now()}`;
+    try {
+      renameSync(path, aside);
+      console.warn(`[skill curator] the state of bot ${botId} was not valid; kept as ${aside}, and its counts begin again`);
+      return {};
+    } catch (error) {
+      console.warn(`[skill curator] the invalid state of bot ${botId} could not be set aside: ${(error as Error).message}`);
+      return null;
+    }
+  }
+}
+
+/** `change` says whether it changed anything. A count that cannot be kept never fails the skill's own change or the turn. */
+function update(botId: string, change: (state: State) => boolean): void {
+  try {
+    const state = load(botId);
+    if (!state || !change(state)) return;
+    const path = curationPath(botId);
+    mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+    writeFileAtomic(path, `${JSON.stringify({ version: 1, skills: state }, null, 2)}\n`, { mode: 0o600 });
+  } catch (error) {
+    console.warn(`[skill curator] the state of bot ${botId} could not be kept: ${(error as Error).message}`);
+  }
+}
+
+export function readCuration(botId: string): Record<string, SkillCuration> {
+  return load(botId) ?? {};
+}
+
+export function noteSkillUse(botId: string, names: Iterable<string>, at: number = Date.now()): void {
+  const used = [...new Set(names)].filter(isSkillName);
+  if (!used.length) return;
+  update(botId, (state) => {
+    for (const name of used) {
+      const entry = Object.hasOwn(state, name) ? state[name]! : { countedSince: at };
+      state[name] = { ...entry, lastUsedAt: Math.max(at, entry.lastUsedAt ?? 0) };
+    }
+    return true;
+  });
+}
+
+/** The skill is gone: one made later under its name begins from nothing. */
+export function forgetSkill(botId: string, name: string): void {
+  update(botId, (state) => Object.hasOwn(state, name) && delete state[name]);
+}
+
+/** Someone switched the skill back on. An archived one stays as it is: only restoring brings it back. */
+export function restartCount(botId: string, name: string, at: number = Date.now()): void {
+  if (!isSkillName(name)) return;
+  update(botId, (state) => {
+    if (Object.hasOwn(state, name) && state[name]!.archived) return false;
+    state[name] = { countedSince: at };
+    return true;
+  });
+}

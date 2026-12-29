@@ -22,6 +22,7 @@ import { z } from "zod";
 
 import { writeFileAtomic } from "./atomic.ts";
 import { holdsRulesByPerson, type RulesBy } from "./skill-patch.ts";
+import { forgetSkill, noteSkillUse, restartCount } from "./skill-curator/state.ts";
 import { studioChanged } from "./studio/live.ts";
 import { DATA_DIR } from "./config.ts";
 import { redactSecretsInText } from "./redact.ts";
@@ -338,7 +339,7 @@ export function writeManifest(botId: string, manifest: SkillManifest): void {
   writeFileAtomic(manifestPath(botId), `${JSON.stringify(manifest, null, 2)}\n`, { mode: 0o600 }); studioChanged();
 }
 
-const NATIVE_SKILL_DIRS = [".claude/skills", ".agents/skills", ".grok/skills"];
+export const NATIVE_SKILL_DIRS = [".claude/skills", ".agents/skills", ".grok/skills"];
 
 /** Compares link text, never real paths: an unsafe skills/ root is not followed, and a user-replaced link stays. */
 function removeNativeLinksForUnsafeSkillsRoot(
@@ -593,8 +594,9 @@ export function setSkillEnabled(botId: string, name: string, enabled: boolean): 
   if (enabled && !skillContentMatches(botId, name, entry)) {
     return { error: "stored skill files changed after review — remove and import or learn it again" };
   }
+  const back = enabled && !entry.enabled;
   entry.enabled = enabled;
-  writeManifest(botId, manifest);
+  writeManifest(botId, manifest); if (back) restartCount(botId, name);
   syncSkillLinks(botId);
   return skillListing(botId, name, entry);
 }
@@ -663,7 +665,7 @@ export function removeSkill(botId: string, name: string): { removed: true } | { 
   const target = entry.storageRevision ? null : join(root, name);
   const targetState = target ? directoryEntryState(target) : "missing";
   delete manifest[name];
-  writeManifest(botId, manifest);
+  writeManifest(botId, manifest); forgetSkill(botId, name);
   // While the target still exists, so ownership can be proven without deleting a user-replaced path.
   syncSkillLinks(botId);
   if (entry.storageRevision) {
@@ -1216,7 +1218,7 @@ export function applyStagedSkillWrite(
         baseAppliedStageId: staged.baseAppliedStageId!, rulesBy: staged.rulesBy,
       });
   if ("error" in installed) return installed;
-  options.onApplied?.(installed);
+  noteSkillUse(botId, [installed.name]); options.onApplied?.(installed);
   delete store.writes[id];
   writeStaged(botId, store);
   return installed;
@@ -1327,7 +1329,7 @@ export function removeManifestEntry(botId: string, name: string, expectSha256: s
     return { error: `skill "${name}" changed since it was read — leaving it in place` };
   }
   delete manifest[name];
-  writeManifest(botId, manifest);
+  writeManifest(botId, manifest); forgetSkill(botId, name);
   syncSkillLinks(botId);
   return { removed: true };
 }
