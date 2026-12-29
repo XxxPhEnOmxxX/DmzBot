@@ -174,6 +174,41 @@ describe("whose it is", () => {
   });
 });
 
+describe("whoever manages the channel without editing the bot", () => {
+  /** On, off by a person, or paused for who answers for it; `second` manages its channel and does not edit its bot. */
+  const seenBySecond = (state: "on" | "off" | "paused") => {
+    const made = fixture(), { triggers, admin, second, main, linkOf, edits } = made, { id } = triggers.add(admin, linkOf(main), word("g"));
+    if (state !== "off") triggers.turn(admin, id, 1, true);
+    if (state === "paused") triggers.pause(id, "author-inactive");
+    edits.delete(`${second} quotes`);
+    return { ...made, id, revision: triggers.byId(id)!.revision };
+  };
+
+  it.each(["on", "off", "paused"] as const)("does not make, change, turn on or take one that is %s, and nothing is written", (state) => {
+    const { triggers, second, main, linkOf, id, revision, db } = seenBySecond(state), before = rows(db);
+    const tried: Record<string, () => unknown> = {
+      add: () => triggers.add(second, linkOf(main), DOWN),
+      name: () => triggers.change(second, id, revision, { name: "x" }),
+      brake: () => triggers.change(second, id, revision, { perPerson: 5 }),
+      instructions: () => triggers.change(second, id, revision, { instructions: "x" }),
+      on: () => triggers.turn(second, id, revision, true),
+      take: () => triggers.take(second, id, revision),
+    };
+    for (const [what, work] of Object.entries(tried)) expect(refusal(work), what).toEqual([403, "denied"]);
+    expect(rows(db)).toBe(before);
+  });
+
+  it.each(["on", "paused"] as const)("turns off one that is %s, which stays with who had it and does not come back alone, and removes it", (state) => {
+    const { triggers, admin, second, id, revision, audited } = seenBySecond(state);
+    expect(triggers.turn(second, id, revision, false)).toMatchObject({ enabled: false, pausedReason: null, responsible: admin });
+    triggers.resume(id);
+    expect(triggers.standingOf(id)).toEqual({ is: "off" });
+    triggers.remove(second, id, triggers.byId(id)!.revision);
+    expect(triggers.byId(id)).toBeNull();
+    expect(audited().slice(-2).map(({ actor, event }) => [actor, event])).toEqual([[second, "agents.messenger-trigger-changed"], [second, "agents.messenger-trigger-removed"]]);
+  });
+});
+
 describe("a change", () => {
   it("keeps the rules of a new one, and never its kind", () => {
     const { triggers, admin, main, linkOf } = fixture(), { id } = triggers.add(admin, linkOf(main), word("g")), before = triggers.byId(id);

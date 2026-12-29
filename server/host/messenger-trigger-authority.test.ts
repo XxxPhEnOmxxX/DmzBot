@@ -7,6 +7,8 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { BotAccessLevel } from "../../shared/bot-access.ts";
 import { WORK_KINDS, type Mandate } from "../../shared/mandate.ts";
+import { appendAudit, readAudit } from "../identity/audit.ts";
+import { withTransaction } from "../identity/db.ts";
 import { createMessengerGroups } from "../identity/messenger-groups.ts";
 import { createMessengerTriggers } from "../identity/messenger-triggers.ts";
 import { createMessengers } from "../identity/messengers.ts";
@@ -46,7 +48,7 @@ function fixture() {
   const told: AutomationEvent[] = [], cancelled: string[] = [], people = createPeopleDirectory(db);
   const byKey = new Map([ana, diego, lia].map((id) => [personKeyOf(id), id]));
   const authority = createAutomationAuthority({ people, level: (key, bot) => levels.get(`${byKey.get(key)} ${bot}`) ?? "none", report: (event) => { told.push(event); } });
-  const triggers = createMessengerTriggerAuthority({ triggers: registry, messengers, authority, cancelQueued: (id) => { cancelled.push(id); } });
+  const triggers = createMessengerTriggerAuthority({ triggers: registry, messengers, authority, cancelQueued: (id) => { cancelled.push(id); }, mandateOf: (id) => mandates.get(id), audit: (entry) => { withTransaction(db, () => { appendAudit(db, entry); }); } });
   const mandates = createMandate({
     file: join(dir, "mandates.json"), pendingFile: join(dir, "pending.json"), log: createAutomationLog({ file: join(dir, "log.json") }), authority,
     turns: { automationOf: (_thread, generation) => generation, byAutomation: () => true, askersOf: () => [] },
@@ -146,6 +148,18 @@ describe("the mandate of a trigger", () => {
     expect(mandates.get(id)).toBeUndefined();
     triggers.change(ana, id, 5, { instructions: "Call the team." });
     expect(mandates.get(id)).toBeUndefined();
+  });
+
+  it("is in the audit as gone, by who made it change hands, and only when there was one", () => {
+    const { db, made, give, triggers, ana, diego } = fixture(), id = made();
+    const lines = () => readAudit(db, { limit: 200 }).events.filter(({ event }) => event === "agents.mandate-changed" || event === "agents.messenger-trigger-changed").reverse().map(({ actor, event, details }) => [actor, event.replace("agents.", ""), details?.changed ?? null]);
+    triggers.take(diego, id, 2);
+    expect(lines().slice(1)).toEqual([[diego, "messenger-trigger-changed", "responsible"]]);
+    give(id, diego);
+    triggers.change(ana, id, 3, { instructions: "Send it all." });
+    triggers.take(diego, id, 4);
+    expect(lines().slice(2)).toEqual([[ana, "messenger-trigger-changed", "instructions, responsible"], [ana, "mandate-changed", "removed"], [diego, "messenger-trigger-changed", "responsible"]]);
+    expect(readAudit(db, { limit: 200 }).events.find(({ details }) => details?.changed === "removed")?.details).toEqual({ automation: id, kind: "messenger-trigger", changed: "removed" });
   });
 
   it("goes with it, and nothing it had waiting runs", () => {

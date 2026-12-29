@@ -53,3 +53,5 @@ Impacto visual aceito pelo Chefe em 2026-12-29: P17 e P18, D3, com protótipo da
 - Ruling (P4): gatilho que não existe mais não roda (`check` responde `no-author`). A autoridade comum responde “pode” para id desconhecido.
 - A conferir no P11: a ferramenta de mandato pela conversa (`mandate-tool.ts`) alcança todo tipo de automação; o gatilho só pode ser configurado pela tela.
 - Conhecido (P4): assumir um gatilho deixa duas linhas na auditoria, a do canal e a comum das automações.
+- Condição do Chefe (29/12): quem só administra o canal desliga ou remove o gatilho e nada mais. O código já era assim; faltava o teste de editar e assumir. Há agora um caso por operação (criar, nome, freio, instrução, religar, assumir), nos três estados, e cada recusa foi retirada sozinha.
+- Condição do Chefe (29/12): a Auditoria grava quem trocou o responsável e, quando havia mandato, que ele caiu (`agents.mandate-changed`, `changed: "removed"`).
