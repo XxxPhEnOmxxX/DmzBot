@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import type { MeResponse } from "../../shared/identity/types";
+import { forgetRefusals } from "@/lib/admin-scope";
 import { followAccountLanguage } from "@/lib/language-preference";
 import { noteRefusedRequest } from "@/lib/session-ended";
 import { identityGet } from "./identity-api";
@@ -31,6 +32,7 @@ function ask(): Promise<IdentityState> {
       failures = 0;
       stopRetrying();
       if (result.data.language !== undefined) followAccountLanguage(result.data.language);
+      forgetRefusals();
       publish({ status: "server", me: result.data });
       return known;
     }

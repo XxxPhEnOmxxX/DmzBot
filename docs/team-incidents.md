@@ -44,7 +44,8 @@ instead of the report being refused.
 Before the lead bot hears of a failure that another start may get past,
 DmzBot runs the teammate's thread once more by itself. It never does so when
 the failed run had already acted outward (sent, posted, paid, committed or
-pushed): the lead bot hears at once and is told why. The same holds for the
+pushed), or had sent work to another bot with reply `none`, which never comes
+back (2026-12-29-15): the lead bot hears at once and is told why. The same holds for the
 start DmzBot makes by itself after a teammate's run was stopped to free
 memory: then the person is told instead.
 

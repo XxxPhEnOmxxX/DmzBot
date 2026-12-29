@@ -58,7 +58,7 @@ it("shows nothing with fewer than two apps to offer, or when they can't be read"
   cards = [app("slack", "Slack")];
   await render();
   expect(host.querySelector("[data-also-useful]")).toBeNull();
-  api.mockRejectedValue(Object.assign(new Error("forbidden: this session lacks the admin scope"), { status: 403 }));
+  api.mockRejectedValue(Object.assign(new Error("forbidden: your profile does not include connectors.manage"), { status: 403, body: { code: "permission" } }));
   await act(async () => root.render(createElement(ConnectorAlsoUseful, { botId: "atlas", slug: "notion" })));
   await settle();
   expect(host.querySelector("[data-also-useful]")).toBeNull();

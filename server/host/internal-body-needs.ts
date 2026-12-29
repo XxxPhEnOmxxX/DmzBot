@@ -20,6 +20,8 @@ export interface BodyTurn {
   threadId: string;
   generation?: string;
   actor?: string;
+  /** The server's own call for a step of a saved flow. */
+  flowStep?: true;
 }
 export interface BodyNeedsDeps {
   triggerKind(id: string): "schedule" | "app" | "webhook";
