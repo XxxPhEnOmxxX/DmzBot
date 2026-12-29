@@ -141,6 +141,8 @@ export function createSupervisor(deps: SupervisorDeps) {
     if (stopping) return false;
     const leaving = line.leaving = new AbortController(), { signal } = leaving, late = setTimeout(() => leaving.abort(), LEAVE_MS);
     const secrets = vault.secretsOf(line.id), session = vault.sessionOf(line.id), address = vault.addressOf(line.id).read();
+    // What this server left at the service is told from another system's by the address it is called at.
+    const call = driver.can.needsPublicAddress ? deps.callAt(line.id) : null;
     let over = false;
     // Security: once given up, it must not write over what the channel holds by then.
     const open = <A extends unknown[], T>(use: (...args: A) => T) => (...args: A): T => {
@@ -150,7 +152,7 @@ export function createSupervisor(deps: SupervisorDeps) {
     try {
       return await Promise.race([
         driver.signOut({
-          reason, signal, channel: { id: line.id, kind: channel.kind, settings: channel.settings, ...(address === null ? {} : { address }) },
+          reason, signal, ...(call ? { call } : {}), channel: { id: line.id, kind: channel.kind, settings: channel.settings, ...(address === null ? {} : { address }) },
           secrets: { read: open(secrets.read), write: open(secrets.write), clear: open(secrets.clear) },
           session: { read: open(session.read), names: open(session.names), commit: open(session.commit) },
         }),

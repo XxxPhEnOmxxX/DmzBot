@@ -7,7 +7,7 @@ import { createAccounts } from "./accounts.ts";
 import { openMessengers } from "./db.ts";
 import type { ConnectionState, DriverContext, Incoming, MessengerAbilities, MessengerConnection, MessengerDriver, SetupField } from "./driver.ts";
 import { createSimulated } from "./drivers/simulated.ts";
-import { FieldError } from "./secrets.ts";
+import { createVault, FieldError } from "./secrets.ts";
 import { ConnectError, createSupervisor, type Supervisor } from "./supervisor.ts";
 import { PROFILES } from "./testing/profiles.ts";
 
@@ -942,4 +942,19 @@ describe("a channel its service calls", () => {
     expect(supervisor.stateOf("one")).toEqual({ is: "on" });
     expect(f.contexts[0]!.call).toBeUndefined();
   });
+});
+
+it("asks to leave with the address the service calls, where it calls", async () => {
+  const asked: unknown[] = [];
+  for (const [can, url] of [[PROFILES.templates, "https://here.invalid/hooks/mg_one"], [undefined, undefined]] as const) {
+    const f = fixture({ ...(can ? { can } : {}), signOut: async ({ call }) => { asked.push(call?.url); return true; } }), supervisor = f.make();
+    f.io.call = { url: "https://here.invalid/hooks/mg_", token: "t", ours: () => "this" };
+    createVault(f.store).secretsOf("one").write("key", Buffer.from("k"));
+    supervisor.start();
+    await pass();
+    f.channels.get("one")!.on = false;
+    await supervisor.disconnect("one");
+    expect(asked.at(-1)).toBe(url);
+  }
+  expect(asked).toHaveLength(2);
 });
