@@ -195,15 +195,24 @@ const MESSAGE = 'textarea[aria-label="Message to bots"]';
     const inView = `(() => { const r = document.querySelector("${card}").getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight && document.documentElement.scrollWidth <= innerWidth; })()`;
     const shown = async (name: string) => {
       await until(`document.querySelector("${card}")?.getAttribute("aria-busy") === "false"`, 20_000);
+      await until(`document.querySelector("${card}").getAnimations().every(({ playState }) => playState === "finished")`, 5000);
+      expect(await evaluate(says(card, "itself goes with it")), "nothing of a move").toBe(false);
       for (const words of ["Activate Contracts?", "Scout", "Choose coordinator"]) expect(await evaluate(says(card, words)), words).toBe(true);
       expect(await evaluate(inView), `${name}: the question is whole on the screen`).toBe(true);
       expect(await evaluate(`document.querySelector("${card}").contains(document.activeElement)`)).toBe(true);
       await shot(name);
     };
-    const skin = (value: "dark" | "light") => send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value }] });
+    /** The browser of a test counts as a prior install, which wears Midnight whatever the system prefers: the choice is kept, as Settings keeps it. */
+    const skin = (value: "dark" | "light") => evaluate(`localStorage.setItem("dmz-skin", "${value === "dark" ? "midnight" : "daylight"}")`);
+    const wears = (value: "dark" | "light") => until(`document.documentElement.dataset.skin === "${value === "dark" ? "midnight" : "daylight"}"`, 10_000);
+    /** The session keeps the last choice between list and map, so each step makes its own. */
+    const showing = (what: string) => until(`${what} || (document.querySelector("[data-studio-swap]")?.click(), false)`, 60_000);
     for (const [width, height, value] of [[1440, 900, "dark"], [1024, 768, "light"]] as const) {
       await skin(value);
       await open(width, height);
+      await until(`!window.leavingStudio && ${has("[data-studio-swap]")}`, 60_000);
+      await wears(value);
+      await showing(STUDIO_SHOWN);
       await wholeMap();
       await until(says(group, "Being put together"), 10_000);
       await until(studioMenu(`unit:${fresh}`), 10_000);
@@ -216,6 +225,9 @@ const MESSAGE = 'textarea[aria-label="Message to bots"]';
       expect(await waits(), "given up, nothing changed").toBe(true);
     }
     await open(390, 844);
+    await until(has("[data-studio-swap]"), 60_000);
+    await wears("light");
+    await showing(has("[data-studio-list]"));
     await until(says("[data-studio-list]", "Being put together"), 60_000);
     await shot("9-phone-being-put-together");
     await click('[data-studio-list] button[aria-label="Activate the group Contracts"]');
@@ -223,6 +235,7 @@ const MESSAGE = 'textarea[aria-label="Message to bots"]';
     await click(`${card} .ui-button-primary`);
     await expect.poll(waits, { timeout: 10_000 }).toBe(false);
     await until(says("[data-studio-notice]", "Contracts is active."), 10_000);
+    await until(`!${says("[data-studio-list]", "Being put together")} && !document.querySelector('[data-studio-list] button[aria-label="Activate the group Contracts"]')`, 10_000);
     await shot("9-phone-activated");
     await until(press("Undo"), 10_000);
     await expect.poll(waits, { timeout: 10_000 }).toBe(true);
@@ -235,6 +248,10 @@ const MESSAGE = 'textarea[aria-label="Message to bots"]';
     await until(`document.activeElement?.getAttribute("aria-label") === "Coordinator"`, 20_000);
     expect(await evaluate(says('[data-settings-block="group-assembly"]', "No coordinator"))).toBe(true);
     await shot("10-phone-group-page");
+    await evaluate(`document.querySelector('[data-settings-block="group-assembly"]').scrollIntoView({ block: "center" })`);
+    await rest(400);
+    expect(await evaluate("document.documentElement.scrollWidth <= innerWidth")).toBe(true);
+    await shot("11-phone-group-assembly");
   } catch (error) {
     if (page) {
       const file = join(process.env.DMZ_STUDIO_SHOTS ?? "/tmp", "studio-failure.png");

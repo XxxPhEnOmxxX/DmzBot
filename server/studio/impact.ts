@@ -54,8 +54,8 @@ export interface Impact {
   losses: ImpactLine[];
   /** Something changes that the mover may not read about. */
   hidden: boolean;
-  /** That what is the bot's own goes with it. */
-  stays: string;
+  /** Of a move alone: that what is the bot's own goes with it. */
+  stays?: string;
 }
 
 type Say = (key: ServerLineKey, params?: Record<string, string | number>) => string;
@@ -204,6 +204,6 @@ export function createImpact<Bot extends ImpactBot>(deps: ImpactDeps<Bot>) {
     const sorted = [...lines.values()].sort((a, b) => FAMILIES.indexOf(a.effect.family) - FAMILIES.indexOf(b.effect.family));
     const side = (gain: boolean) => sorted.filter(({ effect }) => effect.gain === gain)
       .map(({ effect: { family, meaning, text }, bots }): ImpactLine => ({ family, meaning, text: text(namesOf(bots, say)) }));
-    return { gains: side(true), losses: side(false), hidden, stays: say("server.studio.impact.stays") };
+    return { gains: side(true), losses: side(false), hidden, ...("activate" in move ? {} : { stays: say("server.studio.impact.stays") }) };
   };
 }

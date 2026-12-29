@@ -69,11 +69,11 @@ export interface GroupFamilyDeps {
 export function groupFamily({ operations, impact, changed, heldBots, stop }: GroupFamilyDeps): OperationFamily {
   const names = Object.keys(OPERATION_PATHS) as OrgOperation["op"][];
   const outcomeOf = (done: Outcome, moves: readonly Impact[]): FamilyOutcome => {
-    const gains = moves.flatMap((one) => one.gains), losses = moves.flatMap((one) => one.losses), hidden = moves.some((one) => one.hidden);
+    const gains = moves.flatMap((one) => one.gains), losses = moves.flatMap((one) => one.losses), hidden = moves.some((one) => one.hidden), stays = moves.find((one) => one.stays)?.stays;
     return {
       ...(done.warnings.length ? { warnings: done.warnings } : {}), lines: done.lines, shown: done.shown, undo: done.undo, undoable: done.undoable, kept: done.kept, notices: done.notices, gains, losses, hidden,
       confirm: done.confirm || done.takes || gains.length > 0 || losses.length > 0 || hidden,
-      ...(moves.length ? { stays: moves[0]!.stays } : {}),
+      ...(stays ? { stays } : {}),
     };
   };
   const sees = (viewer: StudioViewer) => (botId: string) => viewer.visible.bot(botId);

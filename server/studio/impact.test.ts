@@ -137,6 +137,12 @@ describe("what comes down from the groups", () => {
 });
 
 describe("a group being put together", () => {
+  it("says nothing of what goes with a bot, for none of them moves", () => {
+    units.set("tax", { ...units.get("tax")!, assembling: true });
+    for (const on of [true, false]) expect(impact({ activate: "tax", on })).not.toHaveProperty("stays");
+    expect(impact(toTax).stays).toBeTruthy();
+  });
+
   const assemble = (...ids: string[]) => { for (const id of ids) units.set(id, { ...units.get(id)!, assembling: true }); };
   const told = (seen: ReturnType<typeof impact>) => [of(seen.gains, "assembling"), of(seen.losses, "assembling")];
 
