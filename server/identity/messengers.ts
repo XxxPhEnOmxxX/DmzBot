@@ -7,7 +7,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import { idleHoursSchema, type IdleHours } from "../../shared/idle-hours.ts";
 import { mandateSchema, type Mandate } from "../../shared/mandate.ts";
-import { MESSENGER_PERMISSIONS, NO_STARTS, ORDER_ONLY, START_WAYS, startRuleSchema, type LinkTarget, type MessengerPermission, type PermissionGaps, type PersonalPolicy, type Place, type StartRule } from "../../shared/messengers.ts";
+import { MESSENGER_PERMISSIONS, NO_STARTS, ORDER_ONLY, START_WAYS, startRuleSchema, type ChosenTemplate, type LinkTarget, type MessengerPermission, type PermissionGaps, type PersonalPolicy, type Place, type StartRule } from "../../shared/messengers.ts";
 import { ruleOf, starts } from "../messengers/start-rule.ts";
 import { personKeyOf } from "../person-key.ts";
 import { appendAudit, type AuditEntry } from "./audit.ts";
@@ -95,6 +95,7 @@ const REFUSALS = {
   connection: [400, "the bot has no such connection, or it was named twice"],
   unreadable: [409, "what this connection reads could not be told"],
   batch: [400, "a batch cannot be of that size"],
+  template: [400, "this template cannot be turned on"],
   trigger: [400, "this is no trigger, or its kind cannot change"],
   group: [400, "there is no such group on this channel"],
   follows: [409, "only the bot that follows a group is woken by what happens in it"],
@@ -257,6 +258,8 @@ export function createMessengers(db: DatabaseSync, readOrg: () => OrgSnapshot, n
     if (at.revision !== revision) refuse("stale");
     return change(at);
   });
+  const templatesOf = (id: string): ChosenTemplate[] => db.prepare("SELECT name, language, text_mark, category, reminder FROM messenger_templates WHERE channel = ? ORDER BY name, language").all(id)
+    .map((row) => ({ name: String(row.name), language: String(row.language), mark: String(row.text_mark), category: String(row.category), reminder: row.reminder === 1 }));
   const linkIn = (at: MessengerChannel, id: string): MessengerLink => linksOf(at.id).find((link) => link.id === id) ?? refuse("missing");
 
   return {
@@ -266,6 +269,7 @@ export function createMessengers(db: DatabaseSync, readOrg: () => OrgSnapshot, n
     channel,
     channels,
     linksOf,
+    templatesOf,
     mayManage,
     /** Whether they administer the channels of the organization. */
     administers: (personId: string): boolean => active(personId) && may(personId, "connectors.manage"),
@@ -410,6 +414,20 @@ export function createMessengers(db: DatabaseSync, readOrg: () => OrgSnapshot, n
         db.prepare("DELETE FROM messenger_links WHERE id = ?").run(linkId);
         bump(id);
         record(by, "agents.messenger-unlinked", at, named(link.to));
+      });
+    },
+
+    /** Which approved messages the bots of a channel may use, all of them at once. Whether each may be turned on is for who
+     * calls, who has the service's list. */
+    setTemplates(by: string, id: string, revision: number, chosen: readonly ChosenTemplate[]): void {
+      changing(by, id, revision, (at) => {
+        const next = [...chosen].sort((a, b) => (a.name === b.name ? a.language.localeCompare(b.language) : a.name.localeCompare(b.name)));
+        if (same(next, templatesOf(id))) return;
+        db.prepare("DELETE FROM messenger_templates WHERE channel = ?").run(id);
+        const keep = db.prepare("INSERT INTO messenger_templates (channel, name, language, text_mark, category, reminder, \"by\", at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+        for (const one of next) keep.run(id, one.name, one.language, one.mark, one.category, one.reminder ? 1 : 0, by, now());
+        bump(id);
+        record(by, "agents.messenger-templates-set", at, { count: next.length });
       });
     },
 
