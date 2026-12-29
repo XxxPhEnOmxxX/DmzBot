@@ -6,7 +6,6 @@ import type { StartOrigin } from "../messengers/start-rule.ts";
 import { serverLine } from "../server-lines.ts";
 import { createMessengerOrder, type MessengerOrderDeps } from "./messenger-order.ts";
 import type { Reached } from "./messenger-recipient.ts";
-import "../server-line-packs.ts";
 
 const PHONE = "+5527999990000", T = "thread-ana", TURN = { botId: "orders", threadId: T, generation: "g1" }, HOUR = 3_600_000;
 const say = (key: Parameters<typeof serverLine>[1], vars?: Record<string, string>) => serverLine("en", key, vars);

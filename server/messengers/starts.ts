@@ -122,7 +122,7 @@ export interface StartRequest extends Pick<OutItem, "conversation" | "files" | "
   relation?: string;
   /** The person said yes to one more, to someone who did not answer. */
   again?: true;
-  /** The end of the quiet hours of the user it is for: what waits for it goes as one message. */
+  /** To a user, the end of their quiet hours: what waits for it goes as one message. To a contact, the hour whoever ordered it chose. */
   notBefore?: number;
 }
 /** `never-wrote`: only who wrote once may be written to. */
@@ -164,8 +164,9 @@ export function createStarts({ store, limits, gate, service, enqueue, join, onOu
       if (!permits(rule, origin, (one) => keeps(one, bot))) return no("no-permission");
       if (fresh && (origin.way === "own" || service(channel).can.starts === "never")) return no("never-wrote");
 
-      const may = limits.mayStart({ contact, outside: purpose !== "notify-user", link: link.id, matter, way: origin.way, again: again === true, perDay: rule.perDay }, now);
-      if (!may.go && (may.at === undefined || may.at > now + DAY)) return no(may.why, may.at);
+      const askedFor = purpose === "to-contact" && notBefore !== undefined && notBefore > now ? notBefore : undefined, when = askedFor ?? now;
+      const may = limits.mayStart({ contact, outside: purpose !== "notify-user", link: link.id, matter, way: origin.way, again: again === true, perDay: rule.perDay }, when);
+      if (!may.go && (may.at === undefined || may.at > when + DAY)) return no(may.why, may.at);
 
       const counts = fresh && purpose === "to-contact", mark = counts ? store.refOf("same-text", sameTextOf(text, openSender(store, "contact", contact, place.sealed as Uint8Array)?.name)) : null;
       if (mark !== null) {
@@ -186,7 +187,7 @@ export function createStarts({ store, limits, gate, service, enqueue, join, onOu
         const waiting = notBefore === undefined || files?.length ? undefined : db.prepare(`SELECT o.id FROM outbox o JOIN starts s ON s.out = o.id
           WHERE o.conversation = ? AND o.bot = ? AND o.person IS ? AND o.purpose = 'notify-user' AND o.state = 'waiting' AND o.due_at > ? AND s.way = ? ORDER BY o.number DESC LIMIT 1`).get(conversation, bot, person ?? null, now, origin.way);
         const waitsUntil = Math.max(may.go ? 0 : may.at!, notBefore ?? 0);
-        const out = waiting && join(String(waiting.id), text) ? String(waiting.id) : enqueue({ conversation, purpose, bot, text, ...(person === undefined ? {} : { person }), ...(files ? { files } : {}), ...(from ? { from } : {}), ...(waitsUntil > now ? { waitsUntil } : {}) });
+        const out = waiting && join(String(waiting.id), text) ? String(waiting.id) : enqueue({ conversation, purpose, bot, text, ...(person === undefined ? {} : { person }), ...(files ? { files } : {}), ...(from ? { from } : {}), ...(waitsUntil > now ? { waitsUntil } : {}), ...(askedFor === undefined ? {} : { askedFor }) });
         db.prepare("INSERT INTO starts (id, channel, link, contact, matter, way, by, out, fresh, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
           .run(id, channel, link.id, contact, matter, origin.way, origin.way === "own" ? origin.demand : origin.way === "automation" ? origin.automation : origin.person, out, fresh ? 1 : 0, now);
         if (mark !== null) db.prepare("INSERT INTO same_texts (link, ref, start, at) VALUES (?, ?, ?, ?)").run(link.id, mark, id, now);

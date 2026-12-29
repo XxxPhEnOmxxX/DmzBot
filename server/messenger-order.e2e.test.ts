@@ -10,7 +10,6 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { MESSENGERS_DB_FILE } from "./messengers/db.ts";
 import { serverLine } from "./server-lines.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
-import "./server-line-packs.ts";
 
 const WAIT = { timeout: 90_000, interval: 150 }, PHONE = "+5527999990000";
 const DEALT = serverLine("en", "server.messengers.orderDealt");
