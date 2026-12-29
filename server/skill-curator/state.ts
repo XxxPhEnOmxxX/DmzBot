@@ -120,14 +120,22 @@ export function noteIdle(botId: string, idle: Readonly<Record<string, number>>):
   });
 }
 
-/** Whether it was archived and now is not. */
-export function unarchive(botId: string, name: string, at: number = Date.now()): boolean {
+export interface SkillCurationShown { state: "idle" | "archived"; since: number; workDays: number }
+
+/** What a list of skills tells of one; nothing when there is nothing to say. */
+export function curationShown(entry: SkillCuration | undefined): SkillCurationShown | undefined {
+  if (entry?.archived) return { state: "archived", since: entry.archived.at, workDays: entry.archived.workDays };
+  return entry?.idleDays ? { state: "idle", since: Math.max(entry.countedSince, entry.lastUsedAt ?? 0), workDays: entry.idleDays } : undefined;
+}
+
+/** Whether it was archived and now is not. `byPerson`: their request is what the activity tells, so the bot writes no line. */
+export function unarchive(botId: string, name: string, at: number = Date.now(), byPerson = false): boolean {
   const kept = update(botId, (state) => {
     if (!Object.hasOwn(state, name) || !state[name]!.archived) return false;
     state[name] = { countedSince: at };
     return true;
   });
-  if (kept) curated?.({ botId, name, to: "in-use" });
+  if (kept && !byPerson) curated?.({ botId, name, to: "in-use" });
   return kept;
 }
 
