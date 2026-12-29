@@ -45,13 +45,13 @@ Vereditos: **pronta**; **ressalva** (executável, com o que está dito); **falta
 | Mudança | Situação | Veredito |
 | --- | --- | --- |
 | [92](../registro/2026-12-27-92.md) curador de skills | grilling respondido em 29/12; spec e plano por escrever | **falta contexto:** spec e plano (exec-doc escreve, o Chefe revisa) |
-| [2026-12-29-10](../registro/2026-12-29-10.md) limite sempre gravado | rumo decidido (opção A) | **falta contexto:** levantamento, grilling, spec e plano |
+| [2026-12-29-10](../registro/2026-12-29-10.md) limite sempre gravado | grilling respondido em 29/12; spec e plano aprovados; ADR 0040 proposta até a execução | **fora do goal** a partir daqui |
 | [65](../registro/2026-12-27-65.md) segredo no log do WAF | opção A decidida em 29/12 | **ressalva:** a prova pede Docker, que a VM não tem. O CI já constrói e roda imagens; se serve para esta prova não foi conferido |
 | [71](../registro/2026-12-27-71.md) histórico inteiro | o usuário mandou esperar conversa longa que pese | **fora do goal** |
 
 ### Correções de 29/12
 
-Têm registro aqui a 08 e as de 10 a 14; os outros estão nas branches das executoras ou por escrever.
+Têm registro aqui a 01, a 06, a 08, as de 10 a 14 e a 16; os outros estão nas branches das executoras ou por escrever.
 
 | Id | Assunto | Situação |
 | --- | --- | --- |
@@ -72,6 +72,8 @@ Abertas depois do levantamento, no mesmo dia:
 | [12](../registro/2026-12-29-12.md) | aquecimento do cache com recorte antigo | exec-82d; medir antes, com motor real |
 | [13](../registro/2026-12-29-13.md) | aviso, ao salvar um fluxo, do passo que o bot não pode executar | sem executora; espera a 04 e dois pontos a fechar |
 | [14](../registro/2026-12-29-14.md) | nível de aprovação no comando de frota | **pronta**, sem executora |
+| 15 | trabalho repassado sem pedir resposta é repassado de novo depois de uma falha | em andamento, exec-81b; registro só na branch dela |
+| [16](../registro/2026-12-29-16.md) | conferência geral das automações grava dentro de um GET | **pronta**, sem executora |
 
 ## Ledgers
 
