@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Model Context Protocol (MCP) server for DmzBot over JSON-RPC 2.0 stdio,
 // for external agents (Hermes, Claude Desktop, Cursor, etc.).
+import { CONNECTION_IDS } from "../shared/connections.ts";
 import { isRecord, projectMessage, sendReceipt } from "./mcp-message-projection.ts";
 import { settledEnd } from "./mcp-wait.ts";
 import { readStdioLines } from "../server/stdio-lines.ts";
@@ -114,6 +115,7 @@ export const TOOLS: McpToolDefinition[] = [
         instance_id: { type: "string", description: "Optional provider instance ID; model is required with it." },
         model: { type: "string", description: "Optional exact model ID; instance_id is required with it." },
         effort: { type: "string", enum: ["none", "low", "medium", "high", "xhigh", "max", "ultra"] },
+        connections: { type: "array", items: { type: "string", enum: [...CONNECTION_IDS] }, uniqueItems: true, description: "What to connect to the bot. The answer lists what was not connected." },
       },
       required: ["name"],
       additionalProperties: false,
@@ -723,12 +725,13 @@ export async function handleToolCall(
           ...(title !== undefined ? { title } : {}),
           ...(description !== undefined ? { description } : {}),
           ...(selection ? { modelSelection: selection, requireAvailableModel: true } : {}),
+          ...(args.connections ? { connections: args.connections } : {}),
         }),
       });
       if (!isRecord(created?.bot) || typeof created.bot.id !== "string") {
         throw new Error("DmzBot did not return the created bot");
       }
-      return { success: true, bot: projectBot(created.bot) };
+      return { success: true, bot: projectBot(created.bot), ...(Array.isArray(created.missing) ? { missing: created.missing } : {}) };
     }
 
     case "update_bot_profile": {

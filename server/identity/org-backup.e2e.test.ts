@@ -45,6 +45,8 @@ describe("the groups in a team backup", () => {
     expect(back.status).toBe(201);
     expect((back.body as Any).warnings.join(" ")).toContain("responsible for 1 restored group(s)");
     const copy = (await units()).find((unit) => unit.name === "South 2")!;
+    // Active where it was exported, and still a group made here: it waits to be activated.
+    expect([(await units()).find((unit) => unit.id === south)!.assembling, copy.assembling]).toEqual([undefined, true]);
     expect(copy.people).toEqual([expect.objectContaining({ id: me, role: "responsible" })]);
     expect((back.body as Any).bots.map((bot: Any) => bot.unitId)).toContain(copy.id);
   }, 180_000);

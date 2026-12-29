@@ -20,7 +20,7 @@ it("ends a wait follow-up's paused cache window and keeps the person's next turn
     return result as T;
   };
   try {
-    const { bot } = await control("new-bot", "--name", "Cache window fixture") as { bot: { id: string; activeTaskId: string } };
+    const { bot } = await control("new-bot", "--connect", "automations", "--name", "Cache window fixture") as { bot: { id: string; activeTaskId: string } };
     await api("PATCH", `/api/bots/${bot.id}`, { cacheKeepWarm: true });
     const threadId = bot.activeTaskId;
     const planPath = join(dataDir, "room-plan.json");
@@ -71,7 +71,7 @@ it("ends a check-back's cache window without a routine run and re-arms for the n
     return result as T;
   };
   try {
-    const { bot } = await control("new-bot", "--name", "Check-back cache fixture") as { bot: { id: string; activeTaskId: string } };
+    const { bot } = await control("new-bot", "--connect", "automations", "--name", "Check-back cache fixture") as { bot: { id: string; activeTaskId: string } };
     await api("PATCH", `/api/bots/${bot.id}`, { cacheKeepWarm: true });
     const threadId = bot.activeTaskId;
     const planPath = join(dataDir, "room-plan.json");

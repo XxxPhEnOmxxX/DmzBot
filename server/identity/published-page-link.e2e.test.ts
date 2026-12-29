@@ -7,6 +7,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { launchVerificationServer } from "../../scripts/control-dmz.ts";
 import { fixtureFetch } from "../testing/fixture-fetch.ts";
 import { seedFixturePerson, type FixturePerson } from "../testing/server-fixture.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 let fixture: Awaited<ReturnType<typeof launchVerificationServer>>;
 let member: FixturePerson;
@@ -19,7 +20,7 @@ afterAll(async () => { await fixture?.close(); });
 
 it("serves the stable link to its owner, refuses a person without publish.create and a stranger, and 404s it once unpublished", async () => {
   const api = fixture.api!;
-  const bot = (await api("POST", "/api/bots", { name: "Link publisher" })).body.bot;
+  const bot = (await api("POST", "/api/bots", withOnly({ name: "Link publisher" }, "pages"))).body.bot;
   const threadId = bot.threadId ?? bot.activeTaskId;
   const site = join(fixture.info.dataDir, "workspaces", bot.id, "link-site");
   mkdirSync(site, { recursive: true });
@@ -48,7 +49,7 @@ it("serves the stable link to its owner, refuses a person without publish.create
 it("keeps an owner-only page from another person who also holds publish.create and reads neither its bot nor its conversation", async () => {
   const api = fixture.api!;
   const other = seedFixturePerson(fixture.info.dataDir, fixture.info.url, { permissions: ["publish.create"], email: "other@example.test" });
-  const bot = (await api("POST", "/api/bots", { name: "Private publisher" })).body.bot;
+  const bot = (await api("POST", "/api/bots", withOnly({ name: "Private publisher" }, "pages"))).body.bot;
   const threadId = bot.threadId ?? bot.activeTaskId;
   const site = join(fixture.info.dataDir, "workspaces", bot.id, "private-site");
   mkdirSync(site, { recursive: true });
@@ -70,7 +71,7 @@ it("keeps an owner-only page from another person who also holds publish.create a
 
 it("gives a routine's page to the routine's author", async () => {
   const api = fixture.api!;
-  const bot = (await api("POST", "/api/bots", { name: "Routine publisher" })).body.bot;
+  const bot = (await api("POST", "/api/bots", withOnly({ name: "Routine publisher" }, "pages"))).body.bot;
   const site = join(fixture.info.dataDir, "workspaces", bot.id, "routine-site");
   mkdirSync(site, { recursive: true });
   writeFileSync(join(site, "index.html"), "<!doctype html><h1>Daily</h1>");

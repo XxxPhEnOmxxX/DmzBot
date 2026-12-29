@@ -16,6 +16,7 @@ import { launchVerificationServer, runControlDmz, type VerificationServer } from
 import { openPublicSite, type PublicSite } from "../../server/testing/public-site.ts";
 import { ensureUiBrowser, UI_TOOLS_DIR } from "./control-dmz-ui.ts";
 import { fixtureFetch, proxyHeaders } from "../../server/testing/fixture-fetch.ts";
+import { withOnly } from "../../server/testing/bot-with-everything.ts";
 
 const forced = process.env.DMZ_UI_E2E === "1";
 const enabled = forced || Boolean(resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env }));
@@ -118,7 +119,7 @@ describe("input to a page on the default browser engine", () => {
     url = fixture.info.url;
     // A server-mode bot's browser never reaches this machine: the page answers at a public address, through the upstream proxy.
     expect((await api("PATCH", "/api/config", { features: { browser: true }, browserEngine: { egress: { proxy: site.proxy } } })).status).toBe(200);
-    bot = (await api("POST", "/api/bots", { name: "Visitor" })).body.bot;
+    bot = (await api("POST", "/api/bots", withOnly({ name: "Visitor" }, "browser"))).body.bot;
     expect((await api("PATCH", `/api/bots/${bot.id}`, { computer: "browser", browserProfile: "guest" })).status).toBe(200);
   }, 600_000);
 

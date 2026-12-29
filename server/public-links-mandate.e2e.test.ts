@@ -6,6 +6,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { launchVerificationServer } from "../scripts/control-dmz.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 let fixture: Awaited<ReturnType<typeof launchVerificationServer>>;
 
@@ -17,7 +18,7 @@ afterAll(async () => { await fixture?.close(); });
 it("publishes the folder its mandate names, updates the same address, and refuses any other", async () => {
   const api = fixture.api!, data = fixture.info.dataDir;
   expect((await api("PUT", "/api/server/public-links/settings", { enabled: true })).status).toBe(200);
-  const bot = (await api("POST", "/api/bots", { name: "Panel" })).body.bot;
+  const bot = (await api("POST", "/api/bots", withOnly({ name: "Panel" }, "pages"))).body.bot;
   const folder = (name: string, html: string) => {
     const site = join(data, "workspaces", bot.id, name);
     mkdirSync(site, { recursive: true });
@@ -69,7 +70,7 @@ it("publishes the folder its mandate names, updates the same address, and refuse
 
 it("only asks, for a bot in full access too: the link waits for the person", async () => {
   const api = fixture.api!, data = fixture.info.dataDir;
-  const bot = (await api("POST", "/api/bots", { name: "Full access" })).body.bot;
+  const bot = (await api("POST", "/api/bots", withOnly({ name: "Full access" }, "pages"))).body.bot;
   expect((await api("PATCH", `/api/bots/${bot.id}`, { approvalMode: "full", applyToAllThreads: true })).status).toBe(200);
   const site = join(data, "workspaces", bot.id, "offer");
   mkdirSync(site, { recursive: true });

@@ -84,6 +84,24 @@ export function createArrivals(db: DatabaseSync, { org, messengers, now = Date.n
       };
     },
 
+    /** Keeps how a part that waited ended, and audits it with that. False when it no longer waited. */
+    settle(personId: string, part: { unit: ArrivalState } | { channel: string; state: ArrivalState }): boolean {
+      return withTransaction(db, () => {
+        const kept = db.prepare(`SELECT unit_id, role, "by" FROM person_arrivals WHERE person_id = ?`).get(personId);
+        if (!kept) return false;
+        const state = "unit" in part ? part.unit : part.state;
+        const { changes } = "unit" in part
+          ? db.prepare("UPDATE person_arrivals SET unit_state = ? WHERE person_id = ? AND unit_state = 'waits'").run(state, personId)
+          : db.prepare("UPDATE person_arrival_channels SET state = ? WHERE person_id = ? AND channel = ? AND state = 'waits'").run(state, personId, part.channel);
+        if (!Number(changes)) return false;
+        appendAudit(db, {
+          actor: String(kept.by), event: state === "done" ? "invite.arrival-done" : "invite.arrival-refused", target: personId,
+          details: { ...("unit" in part ? { unit: String(kept.unit_id), role: String(kept.role) } : { channel: part.channel }), ...(state === "done" ? {} : { reason: state }) },
+        }, now());
+        return true;
+      });
+    },
+
     /** Who has come in and still has a part of it to be done. */
     waiting(): string[] {
       return db.prepare(`SELECT a.person_id AS id FROM person_arrivals a JOIN people p ON p.id = a.person_id

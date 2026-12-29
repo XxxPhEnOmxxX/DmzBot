@@ -11,13 +11,16 @@ export interface StudioNode {
   kind: string;
   name: string;
   state?: string;
-  /** What it is missing, as codes: "no-resource", for who manages the group. */
+  /** What it is missing, as codes (`StudioWarning`), for who manages the group. */
   warnings?: string[];
   /** The reader sees the bot and not what it has. */
   items?: "withheld";
   /** What a bot has, when its items did not come because its branch was not asked for: by family, each one's name, with
    * the end of its id where that is another (`studioItemId`). */
   has?: Record<string, (string | [name: string, key: string])[]>;
+  /** The same of a person (2026-12-27-90): only how many of each family, and nothing where there is none. Names would make
+   * the reading grow with the people times their channels. */
+  counts?: Record<string, number>;
   can: StudioAction[];
 }
 
@@ -61,8 +64,9 @@ export interface StudioView {
   unavailable: string[];
 }
 
-/** "no-resource": the bots of the group have no way to a person. */
-export interface StudioWarning { code: "no-resource"; group: string }
+/** What a group lacks: "no-bots", "no-coordinator", and "no-resource" when its bots have no way to a person. Open: a client
+ * passes over one it does not know. */
+export interface StudioWarning { code: string; group: string }
 
 /** One line of what a move gives or takes. */
 export interface StudioImpactLine { family: string; meaning: StudioMeaning; text: string }
@@ -88,7 +92,8 @@ export interface StudioPreview {
 }
 
 /** `change` is what `/api/studio/changes/:id/undo` takes; null when it was already so. */
-/** `notice`: what it opened besides, to be shown with the change. */
+/** `notice`: what it opened besides, to be shown with the change, or what is left for the person to do, found only once it was
+ * done. */
 export interface StudioApplied { change: string | null; undoable: boolean; notice?: string }
 
 /** The company's node: there is one, so it has no id. */
@@ -109,7 +114,7 @@ export const studioViewSchema: z.ZodType<StudioView> = z.object({
   version: z.string(),
   root: id,
   nodes: z.array(z.object({ id, kind: id, name: z.string(), state: z.string().optional(), warnings: z.array(z.string()).optional(), items: z.literal("withheld").optional(),
-    has: z.record(z.string(), z.array(z.union([z.string(), z.tuple([z.string(), z.string()])]))).optional(), can })),
+    has: z.record(z.string(), z.array(z.union([z.string(), z.tuple([z.string(), z.string()])]))).optional(), counts: z.record(z.string(), z.number().int().positive()).optional(), can })),
   places: z.array(z.object({ node: id, parent: id, role: z.string().optional(), side: z.enum(["left", "right"]).optional(), order: z.number().int().optional() })),
   items: z.array(z.object({
     id, holder: id, family: id, name: z.string(), state: z.string().optional(),

@@ -57,6 +57,7 @@ export interface ReviewSkill {
   description: string;
   editable: boolean;
   enabled: boolean;
+  archived?: true;
   sha256: string;
   body?: string | null;
 }
@@ -249,6 +250,7 @@ export function skillReviewPrompt(input: {
       const tags = [
         skill.editable ? learnedTag(skill) : "imported, read-only",
         skill.enabled ? "" : "disabled",
+        skill.archived ? "archived for lack of use: patch it to use it again, never create another like it" : "",
         loaded.has(skill.name) ? "named in this conversation" : "",
       ].filter(Boolean).join("; ");
       return `- ${skill.name} (${tags}): ${oneLine(skill.description, 200)}`;
@@ -496,7 +498,7 @@ export function unreadTargets(text: string, skills: readonly ReviewSkill[], seen
 }
 
 export function runReviewTool(call: ReviewToolCall, skills: readonly ReviewSkill[], shown: Set<string>, seen: Map<string, number>): string {
-  const line = (skill: ReviewSkill) => `- ${skill.name} (${skill.editable ? "learned" : "imported, read-only"}${skill.enabled ? "" : "; disabled"}): ${oneLine(skill.description, 200)}`;
+  const line = (skill: ReviewSkill) => `- ${skill.name} (${skill.editable ? "learned" : "imported, read-only"}${skill.enabled ? "" : "; disabled"}${skill.archived ? "; archived for lack of use" : ""}): ${oneLine(skill.description, 200)}`;
   if (call.tool === "denied") return `Background review denied ${call.name}: not available here. Allowed: list_skills, read_skill and search_skills to read; answer with changes (create, update, patch or note) to change skills. Do not retry ${call.name}.`;
   if (call.tool === "list_skills") return skills.length ? skills.map(line).join("\n") : "(no skills yet)";
   if (call.tool === "read_skill") {

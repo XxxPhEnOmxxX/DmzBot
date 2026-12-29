@@ -109,7 +109,7 @@ const VERBS: Record<string, { options: ParseArgsOptionsConfig; positionals: numb
   wait: { options: { ...TARGET, ...WAITING, for: { type: "string" }, since: { type: "string" } }, positionals: 1 },
   interrupt: { options: { ...TARGET, tree: { type: "boolean" }, "dry-run": { type: "boolean" } }, positionals: 1 },
   "new-bot": {
-    options: { name: { type: "string" }, title: { type: "string" }, team: { type: "string" },
+    options: { name: { type: "string" }, title: { type: "string" }, team: { type: "string" }, connect: { type: "string" },
       model: { type: "string" }, instance: { type: "string" }, effort: { type: "string" } },
     positionals: 1,
   },
@@ -130,7 +130,7 @@ const VERBS: Record<string, { options: ParseArgsOptionsConfig; positionals: numb
   },
   "team apply": {
     options: { "dry-run": { type: "boolean" }, check: { type: "boolean" }, prune: { type: "boolean" },
-      "rotate-secrets": { type: "boolean" }, "wait-idle": { type: "string" }, as: { type: "string" } },
+      "rotate-secrets": { type: "boolean" }, activate: { type: "boolean" }, "wait-idle": { type: "string" }, as: { type: "string" } },
     positionals: 1,
   },
   "team export": { options: { team: { type: "string", multiple: true }, out: { type: "string" }, as: { type: "string" } }, positionals: 0 },

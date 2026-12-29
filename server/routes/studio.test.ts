@@ -16,7 +16,7 @@ function setup(over: Partial<StudioDeps> = {}, operations: Partial<StudioOperati
   const bots: (VisibilityBot & { name: string })[] = [{ id: "a", name: "Till", threadId: "t-a", visibility: "everyone" }];
   const deps: StudioDeps = {
     company: () => "Office", org: { view: () => ({ units: [] }) as never }, person: () => ({ id: "lia", name: "Lia" }),
-    bots: () => bots as never, people: { everyone: () => [] }, holds: { heldBots: () => [], groupPause: () => ({ paused: false }) as never },
+    bots: () => bots as never, people: { everyone: () => [] }, holds: { heldBots: () => [], assemblingOf: () => null, groupPause: () => ({ paused: false }) as never },
     apps: async () => [],
     items: { profileOff: () => [], servers: () => [], appReleased: () => false, grants: { list: () => [], atOnce: () => () => false }, lineOf: () => [], units: () => [], skills: () => ({ skills: [] }), memory: () => [], computer: () => undefined },
     automations: () => ({ routines: () => [], webhooks: () => [], appTriggers: () => [], channels: () => [], hasBot: () => true }),

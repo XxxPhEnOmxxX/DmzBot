@@ -326,4 +326,4 @@ Achado da conferência pedida pelo Chefe, em servidor de teste com motor falso, 
 
 - `messengers.e2e.test.ts`: um terceiro fornecedor escreve ao número, Cotações atende e passa a conversa pela rota da ferramenta, e Entregas responde assinando o próprio nome. Entregas recebe a mensagem que motivou a passagem e o estado final da sessão, e não o que se disse antes.
 - Limite: o estado é escrito por uma chamada à parte, depois de cada resposta. Se a conversa passar antes de ele ficar pronto, o outro bot recebe só a mensagem que motivou a passagem. O próprio teste caiu nisso enquanto esperava o estado de outra conversa.
-- Do P16 falta a prova de áudio com um driver real.
+- Do P16 falta a prova de áudio com um driver real: [roteiro](prova-de-audio.md). O resto da mudança está no [relatório](report.md).

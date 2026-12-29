@@ -6,6 +6,7 @@ import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { waitForExit } from "./testing/cleanup.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 it("bounds a real roster, retrieves its tail, isolates owners and expires stopped capabilities", async () => {
   const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "hang" }, undefined, undefined, undefined, undefined, []);
@@ -52,12 +53,12 @@ it("bounds a real roster, retrieves its tail, isolates owners and expires stoppe
   };
   try {
     expect((await cli("doctor")).ok).toBe(true);
-    const record = (await cli("new-bot", "--name", "Roster reader")).bot;
+    const record = (await cli("new-bot", "--connect", "teamwork", "--name", "Roster reader")).bot;
     const bot = { ...record, threadId: record.activeTaskId };
     // A large real roster, not a fake HTTP response; no turns run on these profiles, so no model capacity is used.
     for (let i = 0; i < 70; i++) {
-      expect((await api("/api/bots", { name: `Roster-${String(i).padStart(2, "0")} ${"n".repeat(80)}`,
-        title: "t".repeat(190), description: "d".repeat(150), computer: "off" })).status).toBe(201);
+      expect((await api("/api/bots", withOnly({ name: `Roster-${String(i).padStart(2, "0")} ${"n".repeat(80)}`,
+        title: "t".repeat(190), description: "d".repeat(150), computer: "off" }, "teamwork"))).status).toBe(201);
     }
     const first = await held(bot);
     const result = await first.tool("list_bots");
@@ -88,7 +89,7 @@ it("bounds a real roster, retrieves its tail, isolates owners and expires stoppe
     const second = await held(bot, sibling.threadId);
     expect((await second.tool("tool_result_read", { id })).isError).toBe(true);
     expect((await api(`/api/internal/tool-result?id=${id}&fromThreadId=${bot.threadId}`, undefined, second.token)).status).toBe(403);
-    const other = (await cli("new-bot", "--name", "Other owner")).bot;
+    const other = (await cli("new-bot", "--connect", "teamwork", "--name", "Other owner")).bot;
     const third = await held(other);
     expect((await third.tool("tool_result_read", { id })).isError).toBe(true);
     expect((await api("/api/internal/tool-result", { text: "x".repeat(128 * 1024 + 1) }, first.token)).status).toBe(400);

@@ -23,8 +23,8 @@ it("replays received teammate requests as historical input after an instance swi
       return answer.body;
     };
     const api = (path: string, body?: unknown, method = "POST") => ownerRequest(path, body === undefined ? {} : { method, body: JSON.stringify(body) }) as Promise<any>;
-    const sender = (await cli("new-bot", "--name", "Sender")).bot;
-    const receiver = (await cli("new-bot", "--name", "Receiver")).bot;
+    const sender = (await cli("new-bot", "--connect", "teamwork", "--name", "Sender")).bot;
+    const receiver = (await cli("new-bot", "--connect", "teamwork", "--name", "Receiver")).bot;
     const codex = (await cli("models")).instances.find((item: any) => item.instanceId === "codex");
     const model = codex.models.options[0].id;
     for (const bot of [sender, receiver]) await api(`/api/bots/${bot.id}`,

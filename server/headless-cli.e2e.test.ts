@@ -5,8 +5,11 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { launchVerificationServer, type VerificationServer } from "../scripts/control-dmz.ts";
+import { openIdentityDb } from "./identity/db.ts";
+import { createProfile } from "./identity/profiles.ts";
+import { activePerson } from "./identity/test-fixtures.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
-import { serverModeEnvironment } from "./testing/fixture-fetch.ts";
+import { activateGroup, fixtureApi, serverModeEnvironment } from "./testing/fixture-fetch.ts";
 
 // Modo servidor (2026-12-17-42): os verbos comuns usam o token de script do dono; team apply e team export rodam como no
 // contêiner, em nome do dono (--as), pela credencial de operador, e nunca com o token.
@@ -35,7 +38,7 @@ function cli(args: string[], env: NodeJS.ProcessEnv = {}): Promise<Ran> {
 }
 /** `team apply` / `team export` as inside the container: server mode and its data folder in the environment, no token, the owner by --as. */
 const OWNER = "owner@acme.test";
-const team = (args: string[]) => cli(["team", ...args, "--as", OWNER], {
+const team = (args: string[], as = OWNER) => cli(["team", ...args, "--as", as], {
   DMZBOT_TOKEN: "", DMZBOT_URL: "", DMZ_PORT: new URL(session.info.url).port, DMZ_DATA_DIR: session.info.dataDir, ...serverModeEnvironment(process.env),
 });
 const json = (ran: Ran) => JSON.parse(ran.stdout);
@@ -89,6 +92,7 @@ bots:
     description: Hands the site to every visitor, then writes the launch report.
     cwd: ${join(dir, "work", "room")}
     browser: false
+    connections: [teamwork]
     tools: { deny: [] }
     soul: Hand the site to every visitor, then write report.md and link it.
     skills:
@@ -120,6 +124,14 @@ rooms:
     expect(json(again)).toMatchObject({ created: 0, changed: 0, deleted: 0, writes: 0, plan: [] });
     expect((await team(["apply", teamFile, "--check"])).code).toBe(0);
 
+    // The group is born being put together: its bots take work once who manages it activates it.
+    const early = await cli(["run", "Room Lead", "Too early.", "--timeout", "20s", "--json"]);
+    expect(early.code, early.stdout).not.toBe(0);
+    expect(`${early.stdout}${early.stderr}`).toContain("The Launch Room group is still being put together");
+    const api = fixtureApi(session.info.url, session.auth!);
+    const { units } = (await api("GET", "/api/org")).body as { units: Array<{ id: string; name: string }> };
+    await activateGroup(api, units.find((unit) => unit.name === "Launch Room")!.id);
+
     const bots = await botsNow();
     const byName = (name: string) => bots.find((bot) => bot.name === name);
     [lead, priya, marcus] = ["Room Lead", "Priya", "Marcus"].map(byName);
@@ -130,7 +142,7 @@ rooms:
     expect(new Set(room.memberIds)).toEqual(new Set([lead.id, priya.id, marcus.id]));
 
     // A script token may not move a bot into a group, so nothing is made.
-    const grouped = await cli(["new-bot", "Nadia", "--team", "Launch Room"]);
+    const grouped = await cli(["new-bot", "--connect", "teamwork", "Nadia", "--team", "Launch Room"]);
     expect(grouped.code, grouped.stderr).toBe(2);
     expect(grouped.stderr).toContain("Groups page");
     expect((await botsNow()).map((bot) => bot.name)).not.toContain("Nadia");
@@ -257,4 +269,47 @@ rooms:
     }, { timeout: 20_000, interval: 500 }).toEqual({ state: "failed", nodes: [["Room Lead", "cancelled"], ["Priya", "cancelled"]] });
     await expect.poll(async () => (await botsNow()).find((bot) => bot.id === priya.id)?.busy, { timeout: 20_000, interval: 500 }).toBe(false);
   }, 120_000);
+
+  it("activates with --activate the groups this run makes, in the person's name, and no other", async () => {
+    const at = (name: string) => { const path = join(dir, `${name}.yaml`); writeFileSync(path, `version: 1\nteams:\n  - name: ${name}\nbots:\n  - { name: ${name} bot, team: ${name}, model: claude/${model}, computer: "off" }\n`); return path; };
+    const works = async (name: string) => (await cli(["run", `${name} bot`, "Say hello.", "--timeout", "60s", "--json"])).code;
+    const api = fixtureApi(session.info.url, session.auth!);
+    const waits = async (name: string) => ((await api("GET", "/api/org")).body.units as Array<{ name: string; assembling?: true }>).find((unit) => unit.name === name)?.assembling === true;
+
+    const made = await team(["apply", at("Night"), "--activate"]);
+    expect(made.code, made.stderr).toBe(0);
+    expect(made.stdout).toContain('group "Night": create · activate (Night bot starts to take work)');
+    expect(made.stdout).toContain('Activated: group "Night".');
+    expect([await waits("Night"), await works("Night")]).toEqual([false, 0]);
+
+    // Made without it, a group waits for a person, whatever a later run asks.
+    expect((await team(["apply", at("Dawn")])).code).toBe(0);
+    const later = await team(["apply", at("Dawn"), "--activate"]);
+    expect(later.stdout).toContain('group "Dawn": still being put together, and left so');
+    expect(await waits("Dawn")).toBe(true);
+    expect(await works("Dawn")).not.toBe(0);
+
+    // Who may make no group activates none, and the rest of the file applies as it did.
+    const db = openIdentityDb(session.info.dataDir);
+    let owner = "";
+    try {
+      owner = String(db.prepare("SELECT id FROM people WHERE email = ?").get(OWNER)!.id);
+      const lean = createProfile(db, owner, { name: "Bots only", requiresCode: false, permissions: ["bots.manage", "bots.create", "bots.trust"] });
+      activePerson(db, "lean@acme.test", lean.id);
+    } finally { db.close(); }
+    const refused = await team(["apply", at("Noon"), "--activate"], "lean@acme.test");
+    expect(refused.code, refused.stderr).toBe(5);
+    expect(refused.stdout).toContain('Not activated: group "Noon" (it was not made: that takes org.manage)');
+    expect(refused.stdout).toContain("Applied: 1 created");
+    const again = await team(["apply", at("Noon"), "--json"], "lean@acme.test");
+    expect(json(again), "the bot is there, so a second run has nothing to make").toMatchObject({ created: 0 });
+    expect(await waits("Noon")).toBe(false);
+
+    const after = openIdentityDb(session.info.dataDir);
+    try {
+      const told = after.prepare("SELECT actor FROM audit WHERE event = 'org.unit-activated' AND details LIKE '%Night%'").all();
+      expect(told).toEqual([{ actor: owner }]);
+      expect(after.prepare("SELECT count(*) AS n FROM audit WHERE event = 'org.unit-activated' AND details LIKE '%Dawn%'").get()).toEqual({ n: 0 });
+    } finally { after.close(); }
+  }, 180_000);
 });

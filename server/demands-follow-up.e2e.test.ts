@@ -18,6 +18,7 @@ import { removeTempDir } from "./testing/cleanup.ts";
 import { demandFiles } from "./testing/demand-files.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 import { startIdentityServer } from "./testing/identity-server.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const features = { singleLine: true };
 const until = <T>(look: () => T | Promise<T>) => expect.poll(look, { timeout: 60_000 });
@@ -31,7 +32,7 @@ it.each([["", false], [", and with what that bot read from outside: what the fir
     const owner = server.ownerCookie(), gina = server.cookieFor(["bots.create"]);
     const ok = async (who: string, method: string, path: string, body?: unknown) => { const answer = await server.answer(method, path, who, {}, body); expect(answer.status, `${method} ${path}: ${JSON.stringify(answer.body)}`).toBeLessThan(300); return answer.body as any; };
     const said = async (who: string, thread: string) => JSON.stringify(await ok(who, "GET", `/api/threads/${thread}/messages?limit=50`));
-    const [kiwi, helper] = [(await ok(owner, "POST", "/api/bots", { name: "Kiwi", visibility: "everyone" })).bot, (await ok(owner, "POST", "/api/bots", { name: "Helper", visibility: "everyone" })).bot];
+    const [kiwi, helper] = [(await ok(owner, "POST", "/api/bots", withOnly({ name: "Kiwi", visibility: "everyone" }, "data"))).bot, (await ok(owner, "POST", "/api/bots", withOnly({ name: "Helper", visibility: "everyone" }, "data"))).bot];
     await ok(owner, "PATCH", `/api/bots/${kiwi.id}`, { approvalMode: "full" });
     const unit = (await ok(owner, "POST", "/api/org/units", { name: "Sales" })).unit.id as string;
     const ginaId = server.database((db) => String(db.prepare("SELECT id FROM people WHERE email = 'person1@example.test'").get()!.id));
@@ -139,7 +140,7 @@ it("asks a person once: what they left unanswered does not go up to them again b
   try {
     const owner = server.ownerCookie(), gina = server.cookieFor(["bots.create"]), rui = server.cookieFor([]);
     const ok = async (who: string, method: string, path: string, body?: unknown) => { const answer = await server.answer(method, path, who, {}, body); expect(answer.status, `${method} ${path}: ${JSON.stringify(answer.body)}`).toBeLessThan(300); return answer.body as any; };
-    const [kiwi, helper] = [(await ok(owner, "POST", "/api/bots", { name: "Kiwi", visibility: "everyone" })).bot, (await ok(owner, "POST", "/api/bots", { name: "Helper", visibility: "everyone" })).bot];
+    const [kiwi, helper] = [(await ok(owner, "POST", "/api/bots", withOnly({ name: "Kiwi", visibility: "everyone" }, "data"))).bot, (await ok(owner, "POST", "/api/bots", withOnly({ name: "Helper", visibility: "everyone" }, "data"))).bot];
     const unit = (await ok(owner, "POST", "/api/org/units", { name: "Sales" })).unit.id as string;
     const ginaId = server.database((db) => String(db.prepare("SELECT id FROM people WHERE email = 'person1@example.test'").get()!.id));
     await ok(owner, "PUT", `/api/org/units/${unit}/people/${ginaId}`, { role: "responsible" });

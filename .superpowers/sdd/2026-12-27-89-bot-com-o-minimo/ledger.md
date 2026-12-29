@@ -185,3 +185,29 @@ Sem efeito: a resposta continua "tudo", numa linha só de `server/connections.ts
 - **Exceção, decisão do Chefe por delegação (revisável; vai ao usuário no relatório):** quem gerencia, ao conectar o que a gerência fechou, reabre esse limite. A tabela dizia “sim; recua o piso”, o piso só recua quando o limite é aberto, e a frase acima não abria exceção; a spec foi emendada. Condições: só o limite que está no piso e só o do item; dito pelo nome antes e depois do sim; na Auditoria junto da conexão; só para quem a tabela marca.
 - **Defeito meu, pego por essas condições:** com o item fechado pelo perfil da gerência e desligado também pelo dono, conectar tirava os dois. Agora tira só o que está no piso.
 - **O próprio desfazer, logo depois,** devolve o que a pessoa desconectou mesmo que ela não pudesse conectar, como já é com apps. Depois de um minuto, vale a tabela.
+
+## T8 — Criar com conexões e registro do que falta (2026-12-29)
+
+- **Feito:** `POST /api/bots` aceita `connections`; `connectAllowed` é a regra única para uma lista; o que a pessoa não pode conectar volta em `missing`, com o motivo e a quem pedir, e fica em `connection-requests.json`. Limites, piso, conexões e pedido entram antes de o bot aparecer.
+- **O pedido some** quando o item é conectado e quando o bot sai, inclusive o bot que não chegou a ficar pronto. Pedido que não pode ser gravado impede a criação; pedido que não pode ser apagado não impede conectar nem apagar um bot.
+- **Ruling: `team apply` não conecta em bot que já existe.** A tabela da spec dá ao token de script só a criação, e conectar pede o sim de uma pessoa. O comando diz o que difere. Custo se errado: quem mantém a equipe por arquivo conecta pela web.
+- **Falta, para a T9 ou depois:** a varredura das escritas do campo, que a spec pede como invariante, quando a restauração também escrever.
+- **Fica para a T10:** motivo, conversa de origem e quem pediu, que a spec põe no registro. A T8 guarda item, origem e data; os outros campos nascem junto de quem os escreve e do que os apaga com a conversa.
+
+## T4 — Lotes do ajudante (2026-12-29)
+
+- **Feito:** 194 arquivos de teste do ensaio, em três lotes (equipe 66; rotinas, navegador, computador e páginas 70; o resto 58), dizem o que o bot tem. Só `server/connections.test.ts` e o vermelho antigo de `team-backup-workflow` ficaram de fora do censo de 196. Quem tem tudo diz por quê, ao lado.
+- **Leitura dos verdes que afirmam ausência:** 48 asserções de ferramenta ausente e as recusas dos mesmos arquivos. Uma dezena de arquivos passaria a valer pelo motivo errado (por exemplo, `post_to_room` recusado só por o bot não ter a equipe) e ganhou a conexão. Um conferidor comparou as ferramentas que cada arquivo chama com as conexões que ele declara.
+- **Ruling: `new-bot --connect`.** A linha de comando e o `create_bot` do servidor MCP aceitam a lista, porque depois da virada um bot criado por eles nasceria vazio. Custo se errado: retirar uma opção.
+- **Ordem:** a T11 entra antes da T14. O DmzBot só nasce com tudo pelo modelo dela; sem isso, a virada o deixaria vazio.
+
+## T11 — Modelos de bot e bot pessoal (exec-82d)
+
+- **Feito:** `shared/bot-models.ts` (o que cada bot pronto precisa: conexões, apps e servidores), `server/bot-models.ts` (os dois modelos da organização e o começo do bot pessoal), `GET /api/bot-models` e `PUT /api/bot-models/:id`, `model` no `POST /api/bots`, e a web dizendo de que modelo o bot nasce.
+- **Quando vale o modelo “Bot novo”:** sem `model` e sem `connections` no pedido, e sem `useDefaults: false`. Lista própria vence a do modelo. A web manda sempre o modelo; bot de pacote não manda nenhum e fica com o mínimo até a T12.
+- **Apps e servidores** do modelo saem em `missing` como `app:<nome>` e `mcp:<nome>`, com quem procurar: `connectors.manage`, ou `connections.own` para o que cada pessoa conecta. Nada é concedido.
+- **Bot novo e Bot pessoal só têm lista de conexões.** Os apps que o administrador escolhe para bot novo já estão no padrão (`connectorTools`, `mcpServers`).
+- **Salvar o resto do “Bot novo” sem a lista mantém a lista**, e salvar a lista mantém a IA padrão, que o salvamento sem IA apagaria.
+- **O pedido em falta guarda o id do modelo** (`model`), para a T10 e a T15 dizerem “pedido pelo modelo X”.
+- **Listas dos bots prontos:** escolhidas lendo as instruções de cada um; a medida com modelo real é a T16.
+- **Para a T10:** a exec-91 pôs `connect_bot` e `disconnect_bot` em `server/studio/bot-tools.ts` como pendentes; ao abrir o caminho do bot, tirar as duas de `PENDING` em `bot-tools.test.ts`.

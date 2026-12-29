@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef } from "react";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronRight, Users } from "lucide-react";
 import { BotAvatar, InitialsAvatar } from "@/components/Avatar";
 import { botShowsUnread } from "@/lib/bot-unread";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { profileInitials } from "@/lib/profile-name";
-import { mascotOf } from "@/lib/studio/bot-state";
+import { heldOf, mascotOf } from "@/lib/studio/bot-state";
 import { openedForList, structureOf } from "@/lib/studio/detail";
 import type { OpenedChoice } from "@/lib/studio/opened";
 import { branchTo } from "@/lib/studio/search";
@@ -15,6 +15,7 @@ import type { StudioView } from "../../../shared/studio";
 import type { BotShow } from "./BotNode";
 import { BotStateMark } from "./BotStateMark";
 import { BranchNote } from "./BranchNote";
+import { howManyPeople, personNote } from "./person-words";
 import { NODE_NOTE } from "./StudioNodeFrame";
 import type { StudioTarget } from "./use-tree-keys";
 
@@ -27,7 +28,7 @@ function Unread() {
 
 /** The organisation as a list by team: the same tree, choices and words as the map, for a narrow screen, for reading in
  * order and for a screen reader. What a bot has stays on the map. */
-export function StudioList({ view, tree: whole, bots, person, choice, onChoice, chosen, goTo, onChoose }: {
+export function StudioList({ view, tree: whole, bots, person, choice, onChoice, chosen, goTo, activating, onChoose }: {
   view: StudioView;
   /** The whole tree. */
   tree: StudioTree;
@@ -39,13 +40,16 @@ export function StudioList({ view, tree: whole, bots, person, choice, onChoice, 
   chosen: readonly string[];
   /** The place to show and give the focus to, once for each new object. */
   goTo?: StudioTarget;
+  /** What activates a unit being put together; nothing for one that may not be. */
+  activating?: (id: string) => (() => void) | undefined;
   /** A press on a bot. */
   onChoose: (node: TreeNode) => void;
 }) {
   const advanced = useAdvancedMode(), list = useRef<HTMLUListElement>(null);
   const tree = useMemo(() => structureOf(whole, advanced), [whole, advanced]);
   const opened = useMemo(() => openedForList(whole, { advanced, choice, person }), [whole, advanced, choice, person]);
-  const paused = useMemo(() => new Set(view.nodes.filter(({ state }) => state === "paused").map(({ id }) => id)), [view]);
+  const states = useMemo(() => new Map(view.nodes.map(({ id, state }) => [id, state])), [view]);
+  const held = useMemo(() => new Map(view.nodes.flatMap(({ id, state }) => { const why = heldOf(state); return why ? [[id, why] as const] : []; })), [view]);
   /** The bots in each branch, once each. */
   const inside = useMemo(() => {
     const found = new Map<string, Set<string>>();
@@ -72,7 +76,7 @@ export function StudioList({ view, tree: whole, bots, person, choice, onChoice, 
 
   const unread = (id: string) => { const bot = bots.get(id)?.bot; return bot !== undefined && botShowsUnread(bot); };
   const botRow = (node: TreeNode) => {
-    const { key, id, name } = node, { bot, state, line, target }: BotShow = bots.get(id) ?? { state: paused.has(id) ? "paused" : "ready" };
+    const { key, id, name } = node, { bot, state, line, target }: BotShow = bots.get(id) ?? { state: held.get(id) ?? "ready" };
     return <button type="button" data-studio-row data-key={key} aria-current={chosen.includes(key) || undefined} onClick={() => onChoose(node)}
       className={cn(ROW, "hover:bg-ink/[0.06]", chosen.includes(key) && "bg-ink/[0.08]", target && "ring-2 ring-inset ring-accent")}>
       <BotAvatar {...(bot ? mascotOf(bot, state) : { bot: { id, name, color: "silver" } })} label="" size={36} surface="list" rest />
@@ -85,18 +89,21 @@ export function StudioList({ view, tree: whole, bots, person, choice, onChoice, 
   };
   const branchRow = ({ key, id, kind, name, role, children }: TreeNode) => {
     const open = opened.has(key), within = [...inside.get(key) ?? []], Arrow = open ? ChevronDown : ChevronRight;
-    const part = paused.has(id) ? t("org.personOff") : role === "responsible" ? t("org.role.responsible") : role === "member" ? t("org.role.member") : null;
+    const part = kind === "people" ? howManyPeople(children.length) : personNote(states.get(id), role);
     const face = <>
       <Arrow size={16} aria-hidden className={cn("shrink-0 text-ink-secondary", !open && "rtl:-scale-x-100", !children.length && "invisible")} />
       {kind === "person" && <InitialsAvatar initials={profileInitials({ name })} size={28} fontSize={12} className="bg-control text-[12px]" />}
+      {kind === "people" && <Users size={20} aria-hidden className="mx-1 shrink-0 text-ink-secondary" />}
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-2"><span title={name} className={cn(NAME, kind === "unit" && "font-semibold")}><bdi>{name}</bdi></span>{!open && within.some(unread) && <Unread />}</span>
-        {kind === "person" ? part && <span className={cn("block truncate text-ink-secondary", NODE_NOTE)}>{part}</span>
-          : <BranchNote bots={within.length} needing={within.filter((bot) => bots.get(bot)?.state === "needs-you").length} paused={paused.has(id)} />}
+        {kind === "person" || kind === "people" ? part && <span className={cn("block truncate text-ink-secondary", NODE_NOTE)}>{part}</span>
+          : <BranchNote bots={within.length} needing={within.filter((bot) => bots.get(bot)?.state === "needs-you").length} held={held.get(id)} />}
       </span>
     </>;
-    return children.length ? <button type="button" data-studio-row data-key={key} aria-expanded={open} onClick={() => onChoice(new Map(choice).set(key, !open))} className={cn(ROW, "hover:bg-ink/[0.06]")}>{face}</button>
+    const activate = kind === "unit" ? activating?.(id) : undefined;
+    const row = children.length ? <button type="button" data-studio-row data-key={key} aria-expanded={open} onClick={() => onChoice(new Map(choice).set(key, !open))} className={cn(ROW, "hover:bg-ink/[0.06]")}>{face}</button>
       : <div data-studio-row data-key={key} tabIndex={-1} className={ROW}>{face}</div>;
+    return activate ? <div className="flex items-center gap-2 pe-2">{row}<button type="button" onClick={activate} aria-label={t("studio.assembly.activateNamed", { name })} className="ui-button ui-button-sm shrink-0 touch:min-h-10">{t("studio.assembly.activate")}</button></div> : row;
   };
   const rows = (keys: readonly string[]) => keys.map((key) => {
     const node = tree.nodes.get(key)!, { kind, name, children } = node;

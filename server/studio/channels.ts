@@ -31,7 +31,7 @@ export interface Channels {
 
 /** What may be done with a group, where it stands. */
 const GROUP_OPERATIONS: Record<MessengerGroupView["state"], readonly string[]> = {
-  pending: ["activate_group", "refuse_group"], active: ["change_group", "stop_group", "take_out_group", "refuse_group"], stopped: ["activate_group", "take_out_group", "refuse_group"], refused: ["activate_group"], out: [],
+  pending: ["activate_messenger_group", "refuse_messenger_group"], active: ["change_messenger_group", "stop_messenger_group", "take_out_messenger_group", "refuse_messenger_group"], stopped: ["activate_messenger_group", "take_out_messenger_group", "refuse_messenger_group"], refused: ["activate_messenger_group"], out: [],
 };
 
 export function readChannels({ person, auth }: StudioViewer, { messengers, stateOf, gaps, groups, ownerOf, personId }: ChannelsDeps, present: ReadonlySet<string>): Channels {
@@ -69,8 +69,8 @@ export function readChannels({ person, auth }: StudioViewer, { messengers, state
     }
 
     for (const group of groups?.(channel.id) ?? []) {
-      const at = nodeId("channel-group", group.id), change = () => (group.state === "active" ? can("change_group") : []);
-      out.nodes.push({ id: at, kind: "channel-group", name: group.name ?? "", state: group.state, can: can(...GROUP_OPERATIONS[group.state], ...(group.state === "active" && group.initiativePaused ? ["resume_initiative"] : [])) });
+      const at = nodeId("channel-group", group.id), change = () => (group.state === "active" ? can("change_messenger_group") : []);
+      out.nodes.push({ id: at, kind: "channel-group", name: group.name ?? "", state: group.state, can: can(...GROUP_OPERATIONS[group.state], ...(group.state === "active" && group.initiativePaused ? ["resume_messenger_initiative"] : [])) });
       out.places.push({ node: at, parent: node });
       if (group.mode !== null) out.items.push({ id: `${at}/group-mode`, holder: at, family: "group-mode", name: group.mode, state: group.state === "active" ? "on" : "off", meaning: "assigned", origin: { kind: "own" }, can: change() });
       for (const bot of group.bots) {
