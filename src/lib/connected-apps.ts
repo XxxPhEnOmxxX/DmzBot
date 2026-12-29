@@ -12,6 +12,9 @@ let cachedConnectorStatusAuthoritative = true;
 let connectorStatusRequest: Promise<ConnectorInventory> | null = null;
 const CONNECTOR_STATUS_CACHE_MS = 30_000;
 let ownAppsHere = false;
+let refusedHere = false;
+let personApps: readonly string[] = [];
+const withPersons = () => (personApps.length ? { personApps } : {});
 
 /** On a Team Cloud, whether an app connected from here can be the signed-in person's own instead of the team's. */
 export function ownAppsPossible(): boolean {
@@ -22,6 +25,8 @@ export interface ConnectorInventory {
   services: Record<string, ConnectorStatus>;
   /** false when the server could not read the credential store: nothing may be cleared on the strength of it. */
   authoritative: boolean;
+  /** The apps each person connects for themselves, whoever connected them; absent when there are none. */
+  personApps?: readonly string[];
   /** This session may not see the connected apps: its role, not the credential store. */
   refused?: true;
 }
@@ -38,14 +43,17 @@ export function preloadConnectedApps(force = false, background = false): Promise
     return Promise.resolve({
       services: cachedConnectorStatus,
       authoritative: cachedConnectorStatusAuthoritative,
+      ...withPersons(),
     });
   }
   if (connectorStatusRequest) return connectorStatusRequest;
-  type ConnectedAnswer = { services?: Record<string, ConnectorStatus>; credentialStore?: string; inventoryComplete?: boolean; ownApps?: boolean };
+  type ConnectedAnswer = { services?: Record<string, ConnectorStatus>; credentialStore?: string; inventoryComplete?: boolean; ownApps?: boolean; personApps?: string[] };
   connectorStatusRequest = unlessRefused<ConnectedAnswer | null>("/api/connectors/connected", () => api("/api/connectors/connected", force || background ? { ...(force ? { headers: { "cache-control": "no-cache" } } : {}), ...(background ? { background: true } : {}) } : undefined), null)
     .then((response): ConnectorInventory => {
+      refusedHere = !response;
       if (!response) return REFUSED_INVENTORY;
       ownAppsHere = response.ownApps === true;
+      personApps = response.personApps ?? [];
       const services: Record<string, ConnectorStatus> = response.services ?? {};
       if (response.credentialStore === "unavailable" || response.inventoryComplete === false) {
         return unavailableInventory(services);
@@ -54,7 +62,7 @@ export function preloadConnectedApps(force = false, background = false): Promise
       cachedConnectorStatusAt = Date.now();
       cachedConnectorStatusAuthoritative = true;
       writeCachedInventory(services, Date.now());
-      return { services, authoritative: true };
+      return { services, authoritative: true, ...withPersons() };
     })
     .catch(() => unavailableInventory())
     .finally(() => {
@@ -77,6 +85,8 @@ export function connectorStatusMemory(): { services: Record<string, ConnectorSta
 
 /** The Apps panel's own reads land here, so the next preload within 30 s reuses them. */
 export function rememberConnectorStatus(services: Record<string, ConnectorStatus>, authoritative: boolean): void {
+  // Refused, the panel shows nothing: kept, it would read as nothing connected.
+  if (refusedHere) return;
   cachedConnectorStatus = services;
   cachedConnectorStatusAt = Date.now();
   cachedConnectorStatusAuthoritative = authoritative;

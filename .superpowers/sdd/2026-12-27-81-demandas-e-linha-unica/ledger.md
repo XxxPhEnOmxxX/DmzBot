@@ -4,23 +4,12 @@
 
 ## Passos
 
-| Passo | Estado | Branch |
-| --- | --- | --- |
-| P1 Registro e invariantes | feito | `dev/2026-12-27-81-registro` |
-| P2 Regras de estado, vínculo e tempo | feito | a mesma |
-| P4 Preferências da pessoa e silêncio | feito | a mesma |
-| P3, P5, P7 | na `main` (#869, #883, #874) | a mesma |
-| P6 | na `main` (#913) | a mesma |
-| Correção do sim gasto nas automações | na `main` (#922) | a mesma |
-| Demanda duplicada após reinício (`continues()`, achado da 82a) | com a exec-81b, no P9 | outra branch |
-| P10 e P11 | na `main` (#935, #953) | |
-| Contagens do P10 | na `main` (#978) | |
-| P12 | feito (exec-81a, 2026-12-28) | `dev/2026-12-28-81-compromissos` |
-| P13 | com a exec-81b | |
-| P14 | na `main` (#1035) | |
-| P15 | na `main` (#1077) | |
-| P9 | feito (exec-81b, 2026-12-28) | `dev/2026-12-27-81-rotinas-e-canais` |
-| P8 | na `main` (#961) | a mesma do P9 |
+| Passo | Estado |
+| --- | --- |
+| P1 a P15 | na `main` |
+| Troca de motor do líder e trabalho repassado por um canal | na `main` (#1108) |
+| Fecho e retirada do motivo `accept` | 2026-12-29, `dev/2026-12-29-81-fecho` |
+| Ligar `features.singleLine` | do usuário; ver o [relatório](report.md) |
 
 ### P9, liberado em 2026-12-28
 
@@ -348,3 +337,7 @@ Aprovada pelo Chefe, com três condições (memória isolada, visibilidade, cont
 - **Contraprova:** sem as linhas novas, os casos de item, contato e despertar do e2e falham.
 - **Com a 2026-12-28-08:** trabalho repassado que teve algo recusado volta como falha. A demanda do bot que ajuda fica aberta, com motivo `failure`, e a sessão dela não encerra. Sem recusa, encerra. Os dois casos estão no e2e, a partir de um contato.
 - **Regressão achada pelo CI completo (2026-12-29), antes de entrar na `main`:** `source` respondia por toda conversa, e `deletedOwners.audiences` troca só o `of` das apagadas. A pessoa deixava de ler o que era dela numa conversa apagada (atividade, auditoria, computador), também com a chave desligada. Agora `handedFrom` só responde pelo que foi repassado. Os focados não pegaram porque nenhum juntava as duas peças; o caso novo está em `cloud-team-host.test.ts`.
+
+### Fecho, 2026-12-29
+
+- **O motivo `accept` saiu do contrato** (sim do Chefe). O P3 deixou a decisão para o P6, e nenhum passo o usou. Busca por `accept` em `shared`, `server`, `src`, `scripts`, `apps` e `packages`: só a definição e a frase dele em `wake-prompt.ts`; nenhuma gravação, tela, texto traduzido ou teste. Não há instalação em produção, então não há registro antigo a converter.

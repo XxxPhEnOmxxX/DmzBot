@@ -10,7 +10,7 @@ vi.hoisted(() => {
 });
 afterAll(() => vi.unstubAllGlobals());
 
-const { botAppsFrom } = await import("./useBotApps");
+const { botAppsFrom, everyAppSlug } = await import("./useBotApps");
 const email = (state: "connected" | "signed-out" | "unavailable") =>
   ({ state, accounts: state === "connected" ? [{ address: "ana@example.test" }] : [] }) as unknown as EmailStatus;
 
@@ -30,6 +30,10 @@ describe("the connected apps as one bot sees them", () => {
     expect(botAppsFrom({}, inventory({ gmail: true }, false), cards)).toEqual({ phase: "unknown", apps: [], connectedSlugs: [] });
   });
 
+  it("does not tell who is refused the company's apps that there are none", () => {
+    expect(botAppsFrom({}, { ...inventory({}), refused: true }, cards).phase).toBe("unknown");
+  });
+
   it("lists only connected apps, in name order, with the catalog's name and mark", () => {
     const { phase, apps, connectedSlugs } = botAppsFrom({}, inventory({ slack: true, notion: false, gmail: true }), cards);
     expect(phase).toBe("ready");
@@ -39,6 +43,13 @@ describe("the connected apps as one bot sees them", () => {
       ["slack", "Slack", "Slack things", "write"],
     ]);
     expect(apps[0]!.card).toEqual({ logo: "https://logo.test/gmail.png", domain: "gmail.com", label: "Gmail" });
+  });
+
+  it("keeps the apps each person connects for themselves apart: none is listed, and every list of all the apps has them", () => {
+    const apps = botAppsFrom({}, { ...inventory({ slack: true, gmail: true }), personApps: ["gmail", "outlook"] }, cards);
+    expect(apps.connectedSlugs).toEqual(["gmail", "slack"]);
+    expect(everyAppSlug(apps)).toEqual(["gmail", "outlook", "slack"]);
+    expect(everyAppSlug(botAppsFrom({}, inventory({ slack: true }), cards))).toEqual(["slack"]);
   });
 
   it("names an app by its slug until the catalog knows it", () => {
