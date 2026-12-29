@@ -38,7 +38,7 @@ const dropped = (reads: Rule["reads"]) => rule(reads, undefined);
 
 type Treatments = typeof BACKUP_TREATMENT;
 /** Every field that says what a bot may do. */
-export type Limit = { [Field in keyof Treatments]: Treatments[Field] extends "limit" | "effect" | "closed" ? Field : never }[keyof Treatments];
+export type Limit = { [Field in keyof Treatments]: Treatments[Field] extends "limit" | "effect" | "asked" | "closed" ? Field : never }[keyof Treatments];
 
 /** Every limit of a bot. A new one does not compile until it says here what a damaged one becomes. */
 export const CLOSED_WHEN_DAMAGED = {

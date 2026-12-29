@@ -8,12 +8,12 @@ import { Select } from "@/components/Select";
 import { SettingsGroup, SettingsRows } from "@/components/SettingsPrimitives";
 import { SettingsDialog } from "@/components/settings/SettingsDialog";
 import { TextField } from "@/components/TextField";
-import { useCopyFeedback } from "@/lib/copy-text";
 import { activeLocale, t } from "@/lib/i18n";
 import { profileInitials } from "@/lib/profile-name";
 import { localizedRelativeTime } from "@/lib/relative-time";
 import type { MfaException, PersonInfo, ProfileInfo } from "../../shared/identity/types";
 import { identityDelete, identityGet, identityPatch, identityPost, type Result } from "./identity-api";
+import { LinkLine } from "./LinkLine";
 import { Panel } from "./Panel";
 import { codeLocked } from "./profile-draft";
 import { profileLabel } from "./profile-label";
@@ -37,17 +37,6 @@ function PersonStatus({ person }: { person: PersonInfo }) {
     <span data-person-state={person.state} className={person.state === "active" && person.locked ? "text-warning" : undefined}>
       {quiet ? localizedRelativeTime(person.lastSignInAt!, activeLocale()) : stateLabel(person)}
     </span>
-  );
-}
-
-function LinkLine({ link, label }: { link: string; label: string }) {
-  const { copy, state } = useCopyFeedback(link);
-  return (
-    <div role="status" data-mailed-link="" className="flex flex-col gap-2 rounded-lg bg-inset p-3">
-      <p className="text-[12px] text-ink-secondary">{label}</p>
-      <code className="break-all text-[12px] text-ink" dir="ltr">{link}</code>
-      <div><button type="button" className={smallButton} onClick={copy}>{state === "copied" ? t("identity.field.copied") : t("common.copy")}</button></div>
-    </div>
   );
 }
 
