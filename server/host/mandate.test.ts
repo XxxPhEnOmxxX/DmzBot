@@ -582,6 +582,21 @@ describe("what an automation may do alone, before anything is asked", () => {
     expect([log.events().length, refused, waiting]).toEqual([told, [], []]);
   });
 
+  it("says whether the turn's automation was given access, and records nothing", () => {
+    const { mandates, log, refused, waiting, permissions } = setup();
+    const gives = () => mandates.givesAccess(turn(), "create_bot");
+    expect(gives()).toBe(false);
+    mandates.give("r1", mandate({ classes: ["write"], outside: "wait" }), marcos);
+    expect(gives()).toBe(false);
+    mandates.give("r1", mandate({ classes: ["write", "grant-access"], outside: "wait" }), marcos);
+    const told = log.events().length;
+    expect(gives()).toBe(true);
+    expect(mandates.givesAccess(turn("chat"), "create_bot"), "a turn with a person behind it has no mandate to give by").toBe(false);
+    permissions.set(MARCOS, new Set(["routines.create"]));
+    expect(gives()).toBe(false);
+    expect([log.events().length, refused, waiting]).toEqual([told, [], []]);
+  });
+
   it("is nothing when it cannot be told", () => {
     const { mandates } = setup({ authority: { item: () => { throw new Error("unreadable"); }, subjectOf: () => undefined, blocked: () => undefined } });
     expect(mandates.mayAlone("r1", "bot", "write", "line_act")).toBe(false);

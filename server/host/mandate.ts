@@ -464,6 +464,16 @@ export function createMandate(deps: MandateDeps) {
   return {
     unattended,
     ask,
+    /** Whether this turn's automation was given access beforehand; false when a person asked for the turn, and when it
+     * cannot be told. Records nothing and asks nobody: what it does not give is left out, not waited for (2026-12-27-89). */
+    givesAccess(turn: TurnRef, tool: string): boolean {
+      try {
+        const { item, subject } = behind(turn) ?? {};
+        return Boolean(item && subject && !outside(item, subject, { ...turn, cls: "grant-access", tool }));
+      } catch {
+        return false;
+      }
+    },
     /** Whether commands, files and the browser are free to this turn's automation; null when a person asked for it.
      * Records nothing: a turn's level is chosen with it, before anything is asked. */
     nativeFree(turn: TurnRef): boolean | null {
