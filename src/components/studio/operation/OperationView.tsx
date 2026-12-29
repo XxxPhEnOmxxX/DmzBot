@@ -2,10 +2,10 @@
 // Mounted only with `features.singleLine` on.
 import { useCallback, useEffect, useState } from "react";
 
-import type { LinesPage, LineView } from "../../../../shared/work-lines";
+import type { LineCounts, LinesPage, LineView } from "../../../../shared/work-lines";
 import { ShowMoreRow } from "@/components/bot-panel/rows";
 import { t } from "@/lib/i18n";
-import { readLines } from "@/lib/studio/lines-view";
+import { readCounts, readLines } from "@/lib/studio/lines-view";
 import { ApiError } from "@/state/api";
 
 const REFRESH_MS = 10_000;
@@ -27,7 +27,12 @@ export function OperationView({ bots, onOpen }: { bots: readonly OperatedBot[]; 
 
 function BotLines({ bot, onTold, onOpen }: { bot: OperatedBot; onTold: (botId: string, none: boolean) => void; onOpen: (botId: string, lineId: string) => void }) {
   const [pages, setPages] = useState(1), [page, setPage] = useState<LinesPage | null>(null), [failed, setFailed] = useState<string | null>(null);
-  const [turn, setTurn] = useState(0);
+  const [turn, setTurn] = useState(0), [counts, setCounts] = useState<LineCounts | null>(null);
+  useEffect(() => {
+    const left = new AbortController();
+    void readCounts(bot.id, left.signal).then((next) => { if (!left.signal.aborted) setCounts(next); });
+    return () => left.abort();
+  }, [bot.id]);
   useEffect(() => {
     const timer = setInterval(() => setTurn((count) => count + 1), REFRESH_MS);
     return () => clearInterval(timer);
@@ -49,6 +54,7 @@ function BotLines({ bot, onTold, onOpen }: { bot: OperatedBot; onTold: (botId: s
   if (!failed && !page?.lines.length) return null;
   return <section aria-label={bot.name} className="flex flex-col gap-1.5">
     <h2 className="text-[13px] font-medium text-ink-secondary">{bot.name}</h2>
+    {counts?.total && <p data-line-counts className="text-[12px] text-ink-secondary">{t("studio.operation.counts", { open: counts.total.open, done: counts.total.done, failed: counts.total.failed })}</p>}
     {failed && <p role="alert" className="text-[13px] text-danger">{failed}</p>}
     <ul className="flex flex-col gap-1.5">{page?.lines.map((line) => <Row key={line.id} line={line} onOpen={() => onOpen(bot.id, line.id)} />)}</ul>
     {page && page.lines.length < page.total && <ShowMoreRow data-panel-page={bot.id} onClick={() => setPages((count) => count + 1)} />}

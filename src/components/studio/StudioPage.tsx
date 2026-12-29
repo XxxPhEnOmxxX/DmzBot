@@ -30,7 +30,7 @@ import type { BotShow } from "./BotNode";
 import { BotWatch } from "./BotWatch";
 import { useStudioTalk } from "./StudioComposer";
 import { StudioList } from "./StudioList";
-import { StudioTopBar } from "./StudioTopBar";
+import { StudioTopBar } from "./StudioTopBar"; import { useWorkViews, WorkViews } from "./StudioViews";
 import { useStudioMoves } from "./StudioMoves";
 import { StudioTreeView } from "./StudioTreeView";
 import { useNodeActions } from "./UnitMenu";
@@ -115,7 +115,7 @@ function StudioMap({ view, scope, choice, choose, shown, chatOpen, onRetry, hold
   const [listed, setListed] = useListShown();
   const [look, setLook] = useState(OPENS_WITH);
   const tree = useMemo(() => buildTree(view), [view]), work = useMemo(() => handedNow(activity), [activity]);
-  const { focus, selected, chosen, point, select, toggle, preview, selection } = useStudioFocus(tree);
+  const { focus, selected, chosen, point, select, toggle, preview, selection } = useStudioFocus(tree), works = useWorkViews({ shown, tree, look, bots, selected });
   useEffect(() => {
     const places = chatOpen ? tree.places.get(nodeId("bot", selectedId)) : undefined;
     if (places?.length && !places.some((key) => key === selected)) select(places[0]!);
@@ -225,14 +225,14 @@ function StudioMap({ view, scope, choice, choose, shown, chatOpen, onRetry, hold
       const handed = handedTo(activity, bot.id, bots);
       return <BotWatch key={bot.id} bot={bot} held={held} handed={handed.length ? handed : NOBODY} open={chatOpen && selectedId === bot.id} happenings={happenings} onState={onState} />;
     })}
-    <div className="shrink-0 border-b border-hairline max-md:ps-12"><StudioTopBar listed={listed} onListed={show} tree={tree} look={look} onLook={setLook} advanced={advanced} focus={focus} bots={shows} links={view.links} work={work} choice={choice} onChoice={choose} onSelect={select} onGo={setGoTo} settingsOf={settingsOf} onSetting={(botId, target) => { if (listed) show(false); goToConfig(config, nodeId("bot", botId), target); }}>{extras.controls}</StudioTopBar></div>
+    <div className="shrink-0 border-b border-hairline max-md:ps-12"><StudioTopBar listed={listed} onListed={show} tree={tree} look={look} onLook={setLook} advanced={advanced} focus={focus} bots={shows} links={view.links} work={work} choice={choice} onChoice={choose} onSelect={select} onGo={setGoTo} workLooks={works.looks} settingsOf={settingsOf} onSetting={(botId, target) => { if (listed) show(false); goToConfig(config, nodeId("bot", botId), target); }}>{extras.controls}</StudioTopBar></div>
     <div className="relative flex min-h-0 flex-1">
       {/* A desktop dragged from its panel may be let go on the company: CanvasComputers looks for these two marks. */}
       <div data-team-canvas className="relative min-w-0 flex-1">
-      {listed ? <><StudioList view={view} tree={tree} bots={talk.bots} person={person} choice={choice} onChoice={choose} chosen={chosen} goTo={goTo} activating={moves.activating} onChoose={(node) => { select(node.key); open(node); }} />{moves.over}</>
+      <WorkViews works={works} chatOpen={chatOpen}>{listed ? <><StudioList view={view} tree={tree} bots={talk.bots} person={person} choice={choice} onChoice={choose} chosen={chosen} goTo={goTo} activating={moves.activating} onChoose={(node) => { select(node.key); open(node); }} />{moves.over}</>
       : <div {...picking} className="size-full"><StudioTreeView view={view} camera={camera} look={look} bots={extras.dressed} screens={extras.screens} actionsOf={actionsOf} happenings={happenings} work={work} focus={focus} chosen={chosen} onPoint={point} person={person} choice={choice} onChoice={choose}
         onChoose={(node) => { select(node.key); open(node); }} onSelect={({ key }, adds) => (adds ? toggle : select)(key)} onOpen={(node) => { select(node.key); open(node); }} onConfigure={({ id }) => openBotSettings(dispatch, "overview", { botId: parseNodeId(id)!.id })} config={config} renderOpen={renderOpen} onRetry={onRetry} goTo={goTo} moves={moves} onBackgroundClick={() => { if (!talk.open) select(null); }} /></div>}
-      {talk.element}
+      </WorkViews>{talk.element}
       </div>
       {extras.panel}
     </div>

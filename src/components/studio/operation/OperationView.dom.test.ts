@@ -50,7 +50,7 @@ it("asks for a line's detail at no time, and hands it over only on a click", asy
   for (const type of ["mouseover", "mouseenter", "focus"]) rows()[0]!.dispatchEvent(new MouseEvent(type, { bubbles: true }));
   rows()[0]!.focus();
   await settle();
-  expect(paths().every((path) => path.includes("/lines?page="))).toBe(true);
+  expect(paths().filter((path) => !/\/lines(\?page=|\/counts\?)/.test(path))).toEqual([]);
   expect(opened).toEqual([]);
   flushSync(() => rows()[0]!.click());
   expect(opened).toEqual([["a", "1"]]);
@@ -69,4 +69,14 @@ it("says there is nothing when no bot gives a line", async () => {
   lines = { a: [] };
   await draw(["a"]);
   expect(container.textContent).toContain("No line of work to show");
+});
+
+it("shows a bot's counts only when the server answers them", async () => {
+  await draw(["a"]);
+  expect(container.querySelector("[data-line-counts]")).toBeNull();
+  api.mockImplementation(async (path: string) => (path.includes("/counts") ? { counts: { total: { open: 2, done: 3, failed: 1 } } } : { lines: lines.a, total: lines.a!.length }));
+  flushSync(() => root.unmount());
+  root = createRoot(container);
+  await draw(["a"]);
+  expect(container.querySelector("[data-line-counts]")!.textContent).toContain("2 open, 3 done, 1 failed");
 });

@@ -8,7 +8,10 @@ import { FAMILY, isStructure, type StudioTree, type TreeNode } from "./tree";
 
 /** 1: the company and its units. 2: bots by name. 3: bots in full. 4: what each bot has. */
 export type Detail = 1 | 2 | 3 | 4;
-export type StudioLook = "structure" | "resources" | "links" | "activity";
+export type StudioLook = "structure" | "resources" | "links" | "activity" | "demands" | "operation";
+/** The looks that take the map's place: boards and lists of work, with `features.singleLine` on. */
+export type WorkLook = Extract<StudioLook, "demands" | "operation">;
+export const isWorkLook = (look: StudioLook): look is WorkLook => look === "demands" || look === "operation";
 
 /** Where each level gives way to the next. */
 const EDGES = [0.5, 0.78, 1.16] as const;
