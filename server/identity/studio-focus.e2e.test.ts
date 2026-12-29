@@ -45,6 +45,7 @@ it("reaches the bot with name and id, and is kept and sent out without its ids",
   const exported = await ok(owner, "GET", `/api/threads/${threadId}/export?format=json`), state = await ok(owner, "GET", "/api/bots");
   expect(exported.messages.find((one: { id: string }) => one.id === sent.message.id).studioNodes).toEqual(told);
   expect(JSON.stringify([reacted, exported, state])).not.toContain("studioFocus");
+  expect(state.bots.find((one: { id: string }) => one.id === main).messages.find((one: { id: string }) => one.id === sent.message.id).studioNodes).toEqual(told);
 
   // The record on disk: the ids, and no name.
   const home = dirname(server.dumpPath), files = readdirSync(home, { recursive: true, encoding: "utf8" }).filter((file) => /messages.*\.(?:db|sqlite)(?:-wal)?$/.test(file)), raw = files.map((file) => readFileSync(join(home, file), "latin1")).join("");
