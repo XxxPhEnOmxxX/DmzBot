@@ -2,6 +2,7 @@
 import { serverLine } from "../../server-lines.ts";
 import { unfit } from "../abilities.ts";
 import { MediaTooLargeError, type MediaSink, type MessengerAbilities, type MessengerConnection, type OutMedia, type Outgoing, type Sent } from "../driver.ts";
+import { pause } from "./network.ts";
 import { TelegramCallError, type Answer, type TelegramApi } from "./telegram-api.ts";
 import { toTelegram } from "./telegram-text.ts";
 import type { Bot, Tap } from "./telegram-updates.ts";
@@ -19,13 +20,6 @@ const MUSIC = /^audio\/(?:mpeg|mp3|mp4|m4a|x-m4a)\b/i;
 
 /** Telegram answers 404, not 401, to a token whose form it does not know. */
 export const unknownToken = (answer: Answer<unknown>): boolean => !answer.ok && (answer.code === 401 || answer.code === 404);
-
-/** Resolves after `ms`, or as soon as `stop` is aborted. */
-export const pause = (ms: number, stop: AbortSignal) => new Promise<void>((resolve) => {
-  if (stop.aborted || ms <= 0) return resolve();
-  const done = () => { clearTimeout(timer); stop.removeEventListener("abort", done); resolve(); }, timer = setTimeout(done, ms);
-  stop.addEventListener("abort", done);
-});
 
 /** `groupMs`: the time in which a group takes `GROUP_MOST` messages. */
 export interface SendTimes { conversationMs: number; channelMs: number; laterMs: number; groupMs?: number }

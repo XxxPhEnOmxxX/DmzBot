@@ -13,6 +13,8 @@ export interface FakeCall { method: "GET" | "POST"; path: string; query: Record<
 /** An error as the service words it. */
 export interface FakeError { status?: number; code: number }
 export type FakeStatus = "CONNECTED" | "DISCONNECTED" | "PENDING" | "FLAGGED" | "RESTRICTED" | "RATE_LIMITED" | "BANNED";
+/** A message the service took to send. `text`: what the person reads. */
+export interface FakeSent { id: string; to: string; text: string; body: Record<string, any>; opaque?: string }
 interface FakeNumber { account: string; display: string; status: FakeStatus; pin: string; address: string | null }
 /** What takes the calls of the service: the door of this server, in a test. */
 export type FakeDoor = (url: string, call: CallRequest) => Promise<{ status: number; text: string }>;
@@ -35,7 +37,10 @@ export function createFakeWhatsAppOfficial({ token, appSecret, page = 25 }: { to
   const calls: FakeCall[] = [], problems: string[] = [], failures: FakeFailure[] = [], fetched: string[] = [];
   const accounts = new Map<string, { address: string | null; subscribed: boolean }>(), numbers = new Map<string, FakeNumber>(), tries = new Map<string, number>();
   const answers = new Map<string, FakeError[]>(), files = new Map<string, { bytes: number; given: number; address: string; expires: number }>();
-  let addresses = 0;
+  /** What reached the service to be sent, and what of it waits for an answer. */
+  const taken: FakeSent[] = [], uploads = new Map<string, { type: string; name: string; bytes: number }>(), wroteAt = new Map<string, number>(), templates: Record<string, unknown>[] = [], signals: Record<string, unknown>[] = [];
+  const planned: ("later" | "refused" | "unknown" | { code: number; status?: number } | "lost-after" | "lost-before")[] = [];
+  let addresses = 0, held: Promise<void> | null = null, count = 0;
   let appAddress: string | null = null, valid = token, door: FakeDoor | null = null;
 
   const refuse = ({ status = 400, code }: FakeError) => json(status, { error: { message: `(#${code}) something with ${valid} in it`, type: "OAuthException", code, fbtrace_id: "Az8or2yhqkZfEZ" } });
@@ -46,9 +51,55 @@ export function createFakeWhatsAppOfficial({ token, appSecret, page = 25 }: { to
     return got.status === 200 && got.text === "1158201444";
   }
 
+  const readable = (body: Record<string, any>): string => {
+    if (body.type === "template") {
+      const { name, language, components = [] } = body.template, found = templates.find((one) => one.name === name && one.language === language.code) as any, given = components[0]?.parameters ?? [];
+      const text = found?.components.find((one: any) => one.type === "BODY").text as string;
+      return text.replace(/\{\{(\w+)\}\}/g, (_all, field: string) => (given.find((one: any) => one.parameter_name === field) ?? given[Number(field) - 1])?.text ?? "?");
+    }
+    return body.text?.body ?? body.interactive?.body.text ?? body[body.type]?.caption ?? "";
+  };
+  /** What the service has against a message, by its own limits. */
+  function against(body: Record<string, any>): number | null {
+    const { interactive, type } = body, buttons = interactive?.action.buttons, rows = interactive?.action.sections?.[0].rows, long = (text: unknown, max: number) => typeof text !== "string" || !text.trim() || text.length > max;
+    if (buttons && (buttons.length > 3 || long(interactive.body.text, 1024) || new Set(buttons.map((one: any) => one.reply.title)).size !== buttons.length || buttons.some((one: any) => long(one.reply.title, 20)))) return 131009;
+    if (rows && (rows.length > 10 || long(interactive.body.text, 4096) || long(interactive.action.button, 20) || rows.some((one: any) => long(one.title, 24) || (one.description !== undefined && long(one.description, 72))))) return 131009;
+    if (["image", "document", "audio"].includes(type) && (!uploads.has(body[type].id) || (body[type].caption !== undefined && (type === "audio" || long(body[type].caption, 1024))))) return 131009;
+    if (type === "template") {
+      const found = templates.find((one) => one.name === body.template.name && one.language === body.template.language.code) as any;
+      if (!found) return 132001;
+      if (found.status !== "APPROVED") return 132015;
+      const wants = new Set(found.components.find((one: any) => one.type === "BODY").text.match(/\{\{\w+\}\}/g) ?? []).size;
+      return (body.template.components?.[0]?.parameters.length ?? 0) === wants ? null : 132000;
+    }
+    return (wroteAt.get(body.recipient) ?? 0) + 24 * 60 * 60_000 > Date.now() ? null : 131047;
+  }
+  async function message(body: Record<string, any>): Promise<Response> {
+    if (body.messaging_product !== "whatsapp") return refuse({ code: 100 });
+    if (body.status === "read") { signals.push(body); return json(200, { success: true }); }
+    if (body.to !== undefined || !body.recipient) { problems.push("a message goes to a phone"); return refuse({ code: 100 }); }
+    const plan = planned.shift(), code = plan === "later" ? 130429 : plan === "refused" ? 131026 : typeof plan === "object" ? plan.code : against(body);
+    if (code !== null && plan !== "unknown" && plan !== "lost-after" && plan !== "lost-before") return refuse({ code, ...(typeof plan === "object" && plan.status ? { status: plan.status } : {}) });
+    if (plan === "unknown" || plan === "lost-before") throw new TypeError("fetch failed", { cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET", syscall: "read" }) });
+    const one: FakeSent = { id: `wamid.out${count += 1}`, to: body.recipient, text: readable(body), body, ...(body.biz_opaque_callback_data ? { opaque: body.biz_opaque_callback_data } : {}) };
+    taken.push(one);
+    if (plan === "lost-after") throw new TypeError("fetch failed", { cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET", syscall: "read" }) });
+    await held;
+    return json(200, { messaging_product: "whatsapp", contacts: [{ input: body.recipient, user_id: body.recipient }], messages: [{ id: one.id }] });
+  }
+  /** A file of ours, which comes as a form. */
+  async function upload(init: Parameters<SafeFetch>[1], headers: Headers): Promise<Response> {
+    const parts: Uint8Array[] = [];
+    for await (const part of init!.stream!.read()) parts.push(part);
+    const all = Buffer.concat(parts), form = await new Response(all, { headers: { "content-type": headers.get("content-type")! } }).formData(), file = form.get("file") as File;
+    if (all.length !== init!.stream!.bytes) problems.push("a form is not as long as it was said to be");
+    if (form.get("messaging_product") !== "whatsapp" || form.get("type") !== file.type) return refuse({ code: 100 });
+    const id = String(9000 + uploads.size);
+    uploads.set(id, { type: file.type, name: file.name, bytes: file.size });
+    return json(200, { id });
+  }
+
   async function answer({ method, path, query, body }: FakeCall): Promise<Response> {
-    const planned = answers.get(`${method} ${path}`)?.shift();
-    if (planned) return refuse(planned);
     const [id = "", edge] = path.split("/"), number = numbers.get(id), account = accounts.get(id);
     const file = files.get(id);
     if (file && !edge && method === "GET") {
@@ -79,6 +130,11 @@ export function createFakeWhatsAppOfficial({ token, appSecret, page = 25 }: { to
       if (body.pin !== number.pin) return refuse({ code: 133005 });
       number.status = "CONNECTED";
       return json(200, { success: true });
+    }
+    if (number && edge === "messages" && method === "POST") return message(body ?? {});
+    if (account && edge === "message_templates" && method === "GET") {
+      const from = Number(query.after ?? 0), next = from + page;
+      return json(200, { data: templates.slice(from, next), paging: { cursors: { after: String(next) }, ...(next < templates.length ? { next: `${HOST}/somewhere?access_token=${valid}` } : {}) } });
     }
     if (account && edge === "phone_numbers" && method === "GET") {
       const all = [...numbers].filter(([, one]) => one.account === id).map(([one]) => one), from = Number(query.after ?? 0), next = from + page;
@@ -141,7 +197,12 @@ export function createFakeWhatsAppOfficial({ token, appSecret, page = 25 }: { to
     if (failure === "not-json") return new Response("<html>It works</html>", { status: 200 });
     if (failure === "redirect") throw broken(url, headers, "ERR_TOO_MANY_REDIRECTS", "fetch");
     if (headers.get("authorization") !== `Bearer ${valid}`) return refuse({ status: 401, code: 190 });
-    return answer(call);
+    const planned = answers.get(`${method} ${call.path}`)?.shift();
+    if (planned) return refuse(planned);
+    if (init.stream && /^\d+\/media$/.test(call.path) && numbers.has(call.path.split("/")[0]!)) return upload(init, headers);
+    if (!signal) return answer(call);
+    // An answer that is held ends with the request that waits for it.
+    return Promise.race([answer(call), new Promise<never>((_, reject) => { signal.addEventListener("abort", () => reject(signal.reason as Error), { once: true }); })]);
   };
 
   return {
@@ -173,6 +234,27 @@ export function createFakeWhatsAppOfficial({ token, appSecret, page = 25 }: { to
     fetched: fetched as readonly string[],
     /** The next requests fail so, one each. */
     fail(...next: FakeFailure[]): void { failures.push(...next); },
+    /** The messages it took to send, in order. */
+    taken: taken as readonly FakeSent[],
+    uploads: uploads as ReadonlyMap<string, { type: string; name: string; bytes: number }>,
+    /** What was shown to someone: that their message was read, and that an answer is being written. */
+    signals: signals as readonly Record<string, unknown>[],
+    /** How the next messages are answered. `lost-before`: cut, and nothing goes; `lost-after`: it goes, and nobody hears. */
+    answerNext(...next: typeof planned): void { planned.push(...next); },
+    /** Takes messages from now on and answers none until released. */
+    hold(): () => void {
+      let release!: () => void;
+      held = new Promise<void>((resolve) => { release = () => { held = null; resolve(); }; });
+      return release;
+    },
+    /** Someone wrote then, so the service lets them be answered for a day. */
+    wrote(user: string, at = Date.now()): void { wroteAt.set(user, Math.max(at, wroteAt.get(user) ?? 0)); },
+    template(one: Record<string, unknown>): void {
+      const at = templates.findIndex(({ name, language }) => name === one.name && language === one.language);
+      if (at < 0) templates.push(one); else templates[at] = one;
+    },
+    /** What the service says of the number, inside a call. */
+    valueOf: (more: object, number: string) => ({ object: "whatsapp_business_account", entry: [{ changes: [{ field: "messages", value: { messaging_product: "whatsapp", metadata: { phone_number_id: number }, ...more } }] }] }),
     /** A call that brings `value`, signed with the key of the app. */
     call(value: unknown): CallRequest {
       const body = Buffer.from(JSON.stringify(value));

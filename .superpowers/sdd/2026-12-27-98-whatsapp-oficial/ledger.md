@@ -18,7 +18,8 @@ Próxima ação: P9, na parte que só depende do contrato do P1; P2 quando as du
 | P4, P5 e P6 | uma entrega só; esperam as versões 17 e 10 |
 | P9 | feito na branch `dev/2026-12-27-98-conexao`, sobre o P1 |
 | P10 | feito na branch `dev/2026-12-27-98-receber`, sobre o P9; a bateria comum fica para o P11 |
-| P3, P7, P11 e P12 | a fazer |
+| P11 | feito na branch `dev/2026-12-27-98-enviar`, sobre o P10; faltam na bateria comum só os três casos de modelo, que são do P12 |
+| P3, P7 e P12 | a fazer |
 | P8, P13, P14 | esperam outras mudanças |
 | P15, P16, P17 | aguardam o usuário |
 
@@ -67,3 +68,21 @@ Próxima ação: P9, na parte que só depende do contrato do P1; P2 quando as du
 - As situações de envio já são lidas (`settled`), mas só o P11 as usa.
 - **A bateria comum não rodou nesta conexão.** O plano pede aqui a parte da entrada, mas ela é uma só e exige enviar. Roda inteira no P11.
 - Ainda não provado com o serviço real: o endereço de download (N7) e o formato do identificador da pessoa. Um identificador fora de letras, algarismos, ponto, `_` e `-` é recusado, e a mensagem não entra.
+
+## P11 — enviar
+
+- A conexão manda texto, arquivos, botões e listas, no ritmo que a Meta aceita, e diz o que houve com cada mensagem, na resposta ou no aviso que chega depois. Só contra o serviço falso.
+- Vermelho lido antes do código: o arquivo de teste do envio falhou porque o módulo não existia. A bateria comum e os casos da montagem foram escritos com o código já feito; o que os prova é a retirada das proteções.
+- 21 trechos retirados ou trocados, um a um; os testes pegaram os 21. Um deles precisou ser refeito, porque a primeira troca mudava também o retorno.
+- Ruling: saiu antes do P7, de que o plano o fazia depender. `openChoices` e `notDelivered` já estão no contrato desde o P1. Sem `openChoices`, o botão da lista sai com “…”. **Custo se errado:** uma lista sem rótulo, até o P7; a conexão não é oferecida a ninguém.
+- Ruling: a bateria comum roda com a conexão declarada sem modelos, porque os três casos de modelo são do P12, que tira essa troca. Os seis casos de grupo são pulados, porque a conexão não participa de grupos.
+- Ruling: a capacidade ganha `soundAlone`. O áudio da Meta não tem legenda; sem isso, a assinatura do bot se perderia junto com o som. A spec não a listava.
+- Ruling: ritmo por pessoa de uma mensagem a cada 6 segundos, com até 45 seguidas por conta disso. A 46ª espera a vez e não gasta tentativa. A conta fica na memória: depois de reiniciar, o `131056` da Meta é que segura.
+- Ruling: `131056` espera 6, 12, 24 segundos e assim por diante, até 5 minutos. Volta ao começo quando uma mensagem sai.
+- Ruling: falha tardia sem código, ou com código que não é recusa, vira `held-back`. Não foi entregue, e nenhum outro motivo a descreve melhor. **Custo se errado:** o motivo mostrado é impreciso.
+- Ruling: arquivo que não subiu é `later`, também quando a resposta se perde: ele só chega a alguém dentro de uma mensagem.
+- Ruling: WebP estático vai como imagem, como a documentação lida em 2026-12-29 permite. **Não conferido:** o animado seria recusado, e aí a mensagem falha como `unsupported`.
+- Ruling: arquivo de tipo que a Meta não lista, como GIF e SVG, vai como documento com o próprio tipo. **A conferir no P15:** se ela o recusar, sai `unsupported`.
+- A seção da lista leva o mesmo rótulo do botão, porque a documentação a pede sempre.
+- `formOf` e `pause` saíram dos arquivos do Telegram para `drivers/network.ts`, sem mudar o que fazem. Os testes do Telegram passam.
+- O plano não previa `whatsapp-official-contract.test.ts`; a bateria comum ficou num arquivo só dela, como na conexão por QR Code.

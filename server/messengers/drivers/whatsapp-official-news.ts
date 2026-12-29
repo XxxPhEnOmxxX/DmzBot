@@ -14,7 +14,7 @@ export interface News {
 /** The service offers what it could not deliver for seven days: what is older is someone else repeating an old call. */
 const OLDEST_MS = 8 * 24 * 60 * 60_000;
 /** Security: whoever is written to, and the file asked for, by what the service said: neither may be more than an id. */
-const USER = /^[A-Za-z0-9][\w.-]{0,199}$/;
+export const USER = /^[A-Za-z0-9][\w.-]{0,199}$/;
 export const FILE = /^\d{1,40}$/;
 const FILES: Readonly<Record<string, MediaKind>> = { image: "image", document: "document", video: "document", audio: "audio" };
 const NOT_READ: Readonly<Record<string, "sticker" | "location" | "contact">> = { sticker: "sticker", location: "location", contacts: "contact" };

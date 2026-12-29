@@ -40,7 +40,7 @@ afterEach(async () => {
 /** A channel with its own storage, which outlives each connection. */
 function channel(id = "ch_1", { number = NUMBER, account = ACCOUNT, typed = { token: TOKEN, appSecret: KEY } }: { number?: string; account?: string; typed?: Record<string, string> } = {}) {
   const secrets = new Map(Object.entries(typed).map(([name, value]) => [name, Buffer.from(value)]));
-  const kept = { address: null as string | null, states: [] as ConnectionState[], accounts: [] as string[], received: [] as Incoming[] };
+  const kept = { address: null as string | null, states: [] as ConnectionState[], accounts: [] as string[], received: [] as Incoming[], lost: [] as string[][] };
   let receive: DriverContext["receive"] = async () => {};
   let mine = true;
   const ref = () => ({ id, kind: "whatsapp-official", settings: { phoneNumberId: number, accountId: account }, ...(kept.address === null ? {} : { address: kept.address }) });
@@ -49,7 +49,7 @@ function channel(id = "ch_1", { number = NUMBER, account = ACCOUNT, typed = { to
   const leaving = () => ({ channel: ref(), secrets: { read, write: () => {}, clear: () => {} }, call: callAt(`${HERE}${id}`), signal: new AbortController().signal });
   const connect = async (stop = new AbortController(), url = `${HERE}${id}`) => {
     const context: DriverContext = {
-      channel: ref(), signal: stop.signal, address: (value) => { kept.address = value; }, state: (next) => { kept.states.push(next); }, pairing: () => {}, mayResend: () => true,
+      channel: ref(), signal: stop.signal, address: (value) => { kept.address = value; }, state: (next) => { kept.states.push(next); }, pairing: () => {}, mayResend: () => true, notDelivered: (id, why) => { kept.lost.push([id, why]); },
       account(one) { if (!mine) throw new Error("another account"); kept.accounts.push(one); return { read: () => null, write: () => {} }; },
       secrets: { read, write: (name, value) => { secrets.set(name, Buffer.from(value)); }, clear: () => secrets.clear() },
       session: memorySession(), cursor: { read: () => null, write: () => {} }, receive: async (message) => { await receive(message); kept.received.push(message); },
@@ -76,7 +76,7 @@ describe("what it is", () => {
     });
     expect(driver.can).toEqual({
       starts: "template", replyWindowMs: 24 * HOUR, groups: "none", groupReads: "all", choices: 10, choiceChars: 72, text: { max: 4096, style: "messenger" },
-      media: { in: { image: 100e6, document: 100e6, audio: 100e6, voice: 100e6 }, out: { image: 5e6, document: 100e6, audio: 16e6, voice: 16e6 } },
+      media: { in: { image: 100e6, document: 100e6, audio: 100e6, voice: 100e6 }, out: { image: 5e6, document: 100e6, audio: 16e6, voice: 16e6 } }, soundAlone: true,
       signals: { read: true, typing: true }, extras: ["reactions"], needsPublicAddress: true, sameIdOnRetry: false, opensBy: "text-link", service: "whatsapp",
     });
   });
@@ -131,7 +131,7 @@ describe("opening", () => {
     await one.connect();
     expect(fake.numberOf(NUMBER).address).toBe(ADDRESS);
     expect(fake.accountOf(ACCOUNT).subscribed).toBe(true);
-    expect(one.kept).toEqual({ address: "551155550100", states: [{ is: "connecting" }, { is: "on" }], accounts: [NUMBER], received: [] });
+    expect(one.kept).toEqual({ address: "551155550100", states: [{ is: "connecting" }, { is: "on" }], accounts: [NUMBER], received: [], lost: [] });
   });
 
   it("changes nothing when it is opened again", async () => {
@@ -559,5 +559,55 @@ describe("a file", () => {
     fake.revoke();
     await expect(taking(connection, "77")).rejects.toThrow();
     expect(one.kept.states.at(-1)).toEqual({ is: "refused", why: "credentials" });
+  });
+});
+
+describe("what is sent", () => {
+  const user = "BR.111", hi = (id: string) => ({ conversation: user, id, reply: true, text: "hi" });
+  const became = (id: string, more: object) => fake.call(fake.valueOf({ statuses: [{ id: "wamid.1", timestamp: String(Math.floor(Date.now() / 1000)), biz_opaque_callback_data: id, ...more }] }, NUMBER)).body;
+  const failed = (id: string, code: number) => became(id, { status: "failed", errors: [{ code }] });
+
+  it("is known by a call when its answer was lost, though what came with the call could not be stored", async () => {
+    const one = channel(), connection = await one.connect();
+    fake.wrote(user);
+    fake.answerNext("lost-after");
+    const going = connection.send(hi("m1"));
+    await vi.waitFor(() => expect(fake.taken).toHaveLength(1));
+    one.whenReceived(async () => { throw new Error("the disk is full"); });
+    const body = JSON.parse(became("m1", { status: "sent" }).toString()) as { entry: { changes: { value: object }[] }[] };
+    Object.assign(body.entry[0]!.changes[0]!.value, { messages: [{ id: "w1", from_user_id: user, timestamp: "1", type: "text", text: { body: "x" } }, { id: "w2", from_user_id: user, timestamp: String(Math.floor(Date.now() / 1000)), type: "text", text: { body: "x" } }] });
+    await expect(connection.called!(Buffer.from(JSON.stringify(body)))).rejects.toThrow();
+    expect(await going).toEqual({ is: "sent", id: "wamid.1" });
+  });
+
+  it("and not delivered is said by its own id, and what that says of the account shows", async () => {
+    const one = channel(), connection = await one.connect();
+    await connection.called!(failed("m1", 131049));
+    expect(one.kept.lost).toEqual([["m1", "held-back"]]);
+    expect(one.kept.states.at(-1)).toEqual({ is: "on" });
+    await connection.called!(failed("m2", 131042));
+    expect(one.kept.lost.at(-1)).toEqual(["m2", "payment"]);
+    expect(one.kept.states.at(-1)).toEqual({ is: "on", limited: { until: null, why: "payment" } });
+    await connection.called!(failed("m3", 190));
+    expect(one.kept.states.at(-1)).toEqual({ is: "refused", why: "credentials" });
+    expect(await connection.send(hi("m4"))).toMatchObject({ is: "later" });
+  });
+
+  it("is waited for when the channel closes, so nobody is written to twice", async () => {
+    const connection = await channel().connect(), release = fake.hold();
+    fake.wrote(user);
+    const going = connection.send(hi("m1"));
+    await vi.waitFor(() => expect(fake.taken).toHaveLength(1));
+    const closing = connection.close();
+    release();
+    expect(await going).toMatchObject({ is: "sent" });
+    await closing;
+  });
+
+  it("shows that it is being written to who wrote last", async () => {
+    const connection = await channel().connect();
+    await connection.called!(fake.call(fake.valueOf({ messages: [{ id: "w1", from_user_id: user, timestamp: String(Math.floor(Date.now() / 1000)), type: "text", text: { body: "x" } }] }, NUMBER)).body);
+    await connection.show(user, "typing");
+    expect(fake.signals).toMatchObject([{ message_id: "w1", typing_indicator: { type: "text" } }]);
   });
 });

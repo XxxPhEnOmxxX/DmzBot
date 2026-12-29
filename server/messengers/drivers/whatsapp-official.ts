@@ -3,29 +3,18 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
 import type { SafeFetch } from "../../safe-fetch.ts";
-import type { ConnectionState, DriverContext, MediaSink, MessengerAbilities, MessengerConnection, MessengerDriver, RefusedBecause } from "../driver.ts";
-import { createWhatsAppOfficialApi, WhatsAppCallError, type Answer, type WhatsAppOfficialApi } from "./whatsapp-official-api.ts";
+import type { ConnectionState, DriverContext, MediaSink, MessengerConnection, MessengerDriver, RefusedBecause } from "../driver.ts";
+import { askLess, badToken, createWhatsAppOfficialApi, punished, unknownThing, unregistered, WhatsAppCallError, type Answer, type WhatsAppOfficialApi } from "./whatsapp-official-api.ts";
 import { FILE, newsOf } from "./whatsapp-official-news.ts";
+import { createSending, SEND_TIMES, WHATSAPP_OFFICIAL } from "./whatsapp-official-send.ts";
 
-const MB = 1_000_000, HOUR = 60 * 60_000;
-export const WHATSAPP_OFFICIAL: MessengerAbilities = {
-  starts: "template", replyWindowMs: 24 * HOUR, groups: "none", groupReads: "all", choices: 10, choiceChars: 72, text: { max: 4096, style: "messenger" },
-  media: { in: { image: 100 * MB, document: 100 * MB, audio: 100 * MB, voice: 100 * MB }, out: { image: 5 * MB, document: 100 * MB, audio: 16 * MB, voice: 16 * MB } },
-  signals: { read: true, typing: true }, extras: ["reactions"], needsPublicAddress: true, sameIdOnRetry: false, opensBy: "text-link", service: "whatsapp",
-};
+const HOUR = 60 * 60_000;
+/** `checkMs`: how often the number is read again. `goodbyeMs`: how long a message on its way is waited for once this
+ * closes: cut, nobody would know whether it arrived. */
+const TIMES = { checkMs: HOUR, goodbyeMs: 3_000, ...SEND_TIMES };
 
 const ID = /^\d{1,30}$/, KEY = /^[\x21-\x7e]{1,1000}$/, PIN = /^\d{6}$/, PHONE = /^\d{7,15}$/;
 const SIGNATURE = /^sha256=[0-9a-f]{64}$/, CHALLENGE = /^[A-Za-z0-9_-]{1,128}$/;
-
-type Failed = Extract<Answer<unknown>, { ok: false }>;
-const oneOf = (...codes: number[]) => ({ code }: Failed) => typeof code === "number" && codes.includes(code);
-const badToken = (answer: Failed) => oneOf(0, 3, 10, 190, 131005)(answer) || (typeof answer.code === "number" && answer.code >= 200 && answer.code < 300);
-/** The service takes nothing from the account, or lets it only answer. */
-const punished = oneOf(368, 131031);
-const unregistered = oneOf(131045, 133010);
-/** There is no such thing, or not for this token. */
-const unknownThing = oneOf(33, 100);
-const askLess = oneOf(2, 4, 80007, 130429, 131016, 131056, 131057, 133004);
 
 /** As typed, without what a paste brings along. */
 const typed = (value: Buffer | null | undefined): string => value?.toString("utf8").trim() ?? "";
@@ -68,7 +57,8 @@ const point = (api: WhatsAppOfficialApi, id: string, url: string, token?: string
 /** What the core needs so a channel that is gone lets go of the number. */
 export type Leaving = Pick<DriverContext, "channel" | "secrets" | "call" | "signal">;
 
-export function createWhatsAppOfficial({ fetch }: { fetch: SafeFetch }): MessengerDriver & { signOut(context: Leaving): Promise<boolean> } {
+export function createWhatsAppOfficial({ fetch, ...given }: { fetch: SafeFetch; times?: Partial<typeof TIMES> }): MessengerDriver & { signOut(context: Leaving): Promise<boolean> } {
+  const times = { ...TIMES, ...given.times };
   async function open(context: DriverContext): Promise<MessengerConnection> {
     const { signal, secrets, call } = context, { phoneNumberId = "", accountId = "" } = context.channel.settings;
     signal.throwIfAborted();
@@ -78,9 +68,16 @@ export function createWhatsAppOfficial({ fetch }: { fetch: SafeFetch }): Messeng
     const token = typed(secrets.read("token"));
     if (![phoneNumberId, accountId].every((id) => ID.test(id)) || ![token, typed(secrets.read("appSecret"))].every((key) => KEY.test(key))) refuse("credentials");
 
-    const stop = new AbortController(), api = createWhatsAppOfficialApi({ token, fetch, signal: stop.signal });
+    const stop = new AbortController(), cut = new AbortController();
+    const [api, sends] = [stop, cut].map(({ signal: until }) => createWhatsAppOfficialApi({ token, fetch, signal: until })) as [WhatsAppOfficialApi, WhatsAppOfficialApi];
     let timer: NodeJS.Timeout | undefined;
-    const finish = () => { signal.removeEventListener("abort", finish); clearTimeout(timer); stop.abort(); };
+    const finish = () => {
+      if (stop.signal.aborted) return;
+      signal.removeEventListener("abort", finish);
+      clearTimeout(timer);
+      stop.abort();
+      setTimeout(() => { cut.abort(); }, times.goodbyeMs).unref();
+    };
     signal.addEventListener("abort", finish);
 
     const took = <T>(method: string, answer: Answer<T>): T => {
@@ -148,21 +145,26 @@ export function createWhatsAppOfficial({ fetch }: { fetch: SafeFetch }): Messeng
     }
     let checking: Promise<void> = Promise.resolve();
     const later = () => {
-      timer = setTimeout(() => { checking = check().catch(() => say({ is: "down" })).then(() => { if (!stop.signal.aborted) later(); }); }, HOUR);
+      timer = setTimeout(() => { checking = check().catch(() => say({ is: "down" })).then(() => { if (!stop.signal.aborted) later(); }); }, times.checkMs);
       timer.unref();
     };
     later();
+
+    const sending = createSending({ api, sends, phoneNumberId, stop: stop.signal, times, account: say, notDelivered: (id, why) => context.notDelivered?.(id, why) });
 
     /** Stores what a call brought, one by one. What fails leaves the rest for when the service calls again: what is
      * already stored is known by its id. */
     async function bring(body: Buffer): Promise<void> {
       let said: unknown;
       try { said = JSON.parse(body.toString("utf8")); } catch { return console.warn(`channels: a call of the service could not be read (${context.channel.id})`); }
-      const { incoming, unread } = newsOf(said, phoneNumberId, Date.now());
+      const { incoming, settled, unread } = newsOf(said, phoneNumberId, Date.now());
       if (unread.length) console.warn(`channels: the service brought what could not be taken in (${context.channel.id}): ${[...new Set(unread)].join(", ")}`);
+      // First, for a message may be waiting for it. Said again when the call is repeated, it changes nothing.
+      for (const one of settled) sending.settled(one);
       for (const message of incoming) {
         stop.signal.throwIfAborted();
         await context.receive(message);
+        if (message.is === "message") sending.heard(message.conversation.id, message.id);
       }
     }
     let bringing: Promise<void> = Promise.resolve();
@@ -184,16 +186,15 @@ export function createWhatsAppOfficial({ fetch }: { fetch: SafeFetch }): Messeng
     }
 
     return {
-      // Until the step that sends (P11 of 2026-12-27-98), nothing leaves; the registry does not have this connection.
-      send: async () => ({ is: "refused", why: "unsupported" }),
-      show: async () => {},
+      send: sending.send,
+      show: sending.show,
       media,
       called(body) {
         const one = bringing.then(() => { stop.signal.throwIfAborted(); return bring(body); });
         bringing = one.catch(() => {});
         return one;
       },
-      async close() { finish(); await Promise.all([checking, bringing]); },
+      async close() { finish(); await Promise.all([checking, bringing, sending.ended()]); },
     };
   }
 

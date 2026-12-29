@@ -1,13 +1,13 @@
 // The calls to the official API of WhatsApp. Security invariant: the token goes in a header, to one host and never after a
 // redirect; what the network or the service says does not leave here as it came, but as a method and a code.
-import type { SafeFetch } from "../../safe-fetch.ts";
-import type { MediaSink } from "../driver.ts";
-import { lost, pour, textOf, type Lost } from "./network.ts";
+import type { SafeFetch, SafeFetchInit } from "../../safe-fetch.ts";
+import type { MediaSink, OutMedia } from "../driver.ts";
+import { formOf, lost, pour, textOf, type Lost } from "./network.ts";
 
 const BASE = "https://graph.facebook.com/v27.0";
 /** Where the service keeps the files people send. */
 const FILES = "https://lookaside.fbsbx.com";
-const CALL_MS = 30_000, FILE_MS = 2 * 60_000;
+const CALL_MS = 30_000, FILE_MS = 2 * 60_000, IDLE_MS = 30_000;
 /** Ids and names of the API alone: nothing that leads elsewhere. */
 const PATH = /^[\w-]+(?:\/[\w-]+)*$/;
 /** Far more than any account has. */
@@ -18,6 +18,17 @@ export type Answer<T> =
   /** `code`: the service's own. */
   | { ok: false; code: number; status: number }
   | { ok: false; code: Lost };
+
+/** What the service's codes say, whatever was asked. */
+export type Failed = Extract<Answer<unknown>, { ok: false }>;
+export const oneOf = (...codes: number[]) => ({ code }: Pick<Failed, "code">) => typeof code === "number" && codes.includes(code);
+export const badToken = (answer: Pick<Failed, "code">) => oneOf(0, 3, 10, 190, 131005)(answer) || (typeof answer.code === "number" && answer.code >= 200 && answer.code < 300);
+/** The service takes nothing from the account, or lets it only answer. */
+export const punished = oneOf(368, 131031);
+export const unregistered = oneOf(131045, 133010);
+/** There is no such thing, or not for this token. */
+export const unknownThing = oneOf(33, 100);
+export const askLess = oneOf(2, 4, 80007, 130429, 131016, 131056, 131057, 133004);
 
 export class WhatsAppCallError extends Error {
   override name = "WhatsAppCallError";
@@ -38,6 +49,8 @@ export interface WhatsAppOfficialApi {
   call<T>(method: "GET" | "POST", path: string, what?: object, options?: { timeoutMs?: number }): Promise<Answer<T>>;
   /** The whole of a list that comes in pages. */
   list<T>(path: string, query: Readonly<Record<string, string>>): Promise<Answer<T[]>>;
+  /** Gives the service a file, which it then knows by an id. Never rejects over what happened to the call. */
+  upload(path: string, file: OutMedia): Promise<Answer<{ id?: unknown }>>;
   /** Rejects with a `WhatsAppCallError`, or with the error of `to`. */
   download(address: unknown, to: MediaSink): Promise<void>;
 }
@@ -55,22 +68,25 @@ const isOfFiles = (address: unknown): address is string => typeof address === "s
 /** `signal` aborted: what is under way ends, and nothing more leaves. */
 export function createWhatsAppOfficialApi({ token, fetch, signal }: { token: string; fetch: SafeFetch; signal: AbortSignal }): WhatsAppOfficialApi {
   const within = (ms: number) => AbortSignal.any([signal, AbortSignal.timeout(ms)]), authorization = `Bearer ${token}`;
-  const call: WhatsAppOfficialApi["call"] = async (method, path, what, { timeoutMs = CALL_MS } = {}) => {
+  async function ask<T>(method: "GET" | "POST", path: string, query: string, ms: number, type?: string, sent: Pick<SafeFetchInit, "body" | "stream"> = {}): Promise<Answer<T>> {
     if (!PATH.test(path)) throw new WhatsAppCallError(method, "bad-path");
     if (signal.aborted) return { ok: false, code: "not-sent" };
-    const query = method === "GET" && what ? `?${new URLSearchParams(what as Record<string, string>)}` : "", body = method === "POST" && what ? JSON.stringify(what) : undefined;
     try {
-      const response = await fetch(`${BASE}/${path}${query}`, {
-        method, signal: within(timeoutMs), maxRedirects: 0,
-        headers: { authorization, ...(body === undefined ? {} : { "content-type": "application/json" }) }, ...(body === undefined ? {} : { body }),
-      });
+      const response = await fetch(`${BASE}/${path}${query}`, { method, signal: within(ms), maxRedirects: 0, headers: { authorization, ...(type ? { "content-type": type } : {}) }, ...sent });
       return answerOf(response.status, await textOf(response));
     } catch (error) {
       return { ok: false, code: lost(error) };
     }
-  };
+  }
+  const call: WhatsAppOfficialApi["call"] = (method, path, what, { timeoutMs = CALL_MS } = {}) =>
+    method === "GET" ? ask(method, path, what ? `?${new URLSearchParams(what as Record<string, string>)}` : "", timeoutMs)
+      : what ? ask(method, path, "", timeoutMs, "application/json", { body: JSON.stringify(what) }) : ask(method, path, "", timeoutMs);
   return {
     call,
+    upload(path, file) {
+      const form = formOf({ messaging_product: "whatsapp", type: file.mime }, { ...file, field: "file" });
+      return ask("POST", path, "", FILE_MS, form.type, { stream: { bytes: form.bytes, read: form.read, idleMs: IDLE_MS, totalMs: FILE_MS } });
+    },
     async list<T>(path: string, query: Readonly<Record<string, string>>): Promise<Answer<T[]>> {
       const all: T[] = [];
       for (let page = 0, after: string | undefined; page < PAGES; page += 1) {
