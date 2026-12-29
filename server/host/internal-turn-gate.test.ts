@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { AGENTS_TOOL_ALIASES } from "../../shared/agents-tool-names.ts";
 import { CAPABILITIES, CAPABILITY_IDS, type CapabilityId } from "../../shared/capabilities.ts";
+import type { ConnectionId } from "../../shared/connections.ts";
 import { PERMISSIONS, type Permission } from "../../shared/identity/permissions.ts";
 import { INTERNAL_ROUTES, internalUseOf } from "../identity/internal-route-permissions.ts";
 import { readBy } from "../connections.ts";
@@ -188,7 +189,7 @@ describe("a turn asked for through a messenger", () => {
 });
 
 describe("what was turned off or left out for the bot", () => {
-  const all = { [ANA]: PERMISSIONS };
+  const all: Record<string, readonly Permission[]> = { [ANA]: PERMISSIONS };
   /** A server where Ana may do everything, and her bot has these limits. */
   const limited = (limits: { off?: readonly CapabilityId[]; scope?: unknown } | null) => createInternalTurnGate({
     people: { permissionsOf: (key) => (all[key] ? new Set(all[key]) : null) },
@@ -257,7 +258,8 @@ describe("what was turned off or left out for the bot", () => {
 
   it("holds for what nobody connected to the bot as for what was turned off", async () => {
     const { withConnections } = readBy((bot, id) => bot.connections?.includes(id) === true);
-    const bare = limited({ off: capabilitiesOff(withConnections({ connections: [] })) }), joined = limited({ off: capabilitiesOff(withConnections({ connections: ["teamwork"] })) });
+    const having = (...connections: ConnectionId[]) => limited({ off: capabilitiesOff(withConnections<{ connections: ConnectionId[]; toolsOff?: readonly string[] }>({ connections })) });
+    const bare = having(), joined = having("teamwork");
     expect(await say(bare, "GET agents")).toMatchObject({ code: "bot_limit" });
     expect(await say(joined, "GET agents")).toBeNull();
     expect(await say(joined, "POST pages/publish"), "each connection is its own").toMatchObject({ code: "bot_limit" });
