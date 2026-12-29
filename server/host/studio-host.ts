@@ -8,6 +8,7 @@ import type { VisibleSet } from "../bot-visibility.ts";
 import { botChangeRows } from "../admin-activity.ts";
 import { onConfigSaved } from "../config.ts";
 import { messengerFamily, type MessengerFamilyDeps } from "../messengers/operations.ts";
+import { messengerGroupFamily, type MessengerGroupFamilyDeps } from "../messengers/group-operations.ts";
 import { memoryTopics } from "../memory-store.ts";
 import { personKey } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
@@ -64,8 +65,8 @@ export interface StudioHostDeps extends Pick<StudioDeps, "company" | "holds">, P
   channels: Pick<EventChannelHost, "channels" | "views">;
   automations: Pick<AutomationsDeps, "routines" | "webhooks" | "appTriggers">;
   /** The channels people talk to bots through. Absent: the reading has none, and their operations do not exist. */
-  messengers?: Pick<MessengerFamilyDeps, "messengers" | "held" | "disconnect" | "starting"> & Pick<ChannelsDeps, "stateOf" | "gaps" | "ownerOf">
-    & Pick<PersonChannelsDeps, "accounts">;
+  messengers?: Pick<MessengerFamilyDeps, "messengers" | "held" | "disconnect" | "starting"> & Pick<ChannelsDeps, "stateOf" | "gaps" | "ownerOf" | "groups">
+    & Pick<PersonChannelsDeps, "accounts"> & { grouped: Pick<MessengerGroupFamilyDeps, "groups" | "connectionView" | "leave"> & { group: MessengerGroupFamilyDeps["names"]["group"] } };
   /** What bots are missing: what is connected no longer is. */
   connectionRequests: Pick<ConnectionRequests, "close">;
   /** The pauses as their own route makes them. */
@@ -114,6 +115,7 @@ export function createStudioHost({ store, identity, visible, resources, computer
     computer: (bot) => computers.forBot(bot),
     hasContext: (unitId) => (unitId === null ? Boolean(readGeneralContext()?.text.trim()) : hasContext(unitId)),
     pausedByName: (unitId) => holds.groupPause(unitId).paused,
+    pausedItself: (botId) => { const { all, bots: paused } = pauses.holds.state(); return all === true || paused.includes(botId); },
     manages: (viewer, unitId) => (unitId === null ? mayManageUnit(viewer.auth) : identity.manages.managesUnit(viewer.person, unitId)),
     activeLinks: links.active,
     seenLink: (viewer, id) => links.seen(viewer.auth, id),
@@ -143,12 +145,12 @@ export function createStudioHost({ store, identity, visible, resources, computer
   };
   const operations = createStudioOperations({
     families: [
-      groupFamily({ operations: createOperations({ org: host, bots, language }), impact, changed }),
+      groupFamily({ operations: createOperations({ org: host, bots, language }), impact, changed, heldBots: holds.heldBots, stop: pauses.stop }),
       arranging,
       ...(messengers ? [messengerFamily({
         ...messengers, transaction: host.transaction, personId, language, changed,
         names: { bot: (id) => store.bot(id)?.name ?? null, unit: (id) => identity.org.read().units.get(id)?.name ?? null },
-      })] : []),
+      }), messengerGroupFamily({ ...messengers.grouped, transaction: host.transaction, personId, language, changed, names: { bot: (id) => store.bot(id)?.name ?? null, group: messengers.grouped.group } })] : []),
       connectionFamily({
         bots: () => store.bots, language, profileOff: store.profileOff ?? (() => []), responds: respondsForBot,
         save({ auth }, { id }, next, back) {

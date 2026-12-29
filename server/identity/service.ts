@@ -37,6 +37,7 @@ import { createOnboarding } from "./onboarding.ts";
 import { authorityOf, holds } from "./delegation.ts";
 import { createPeopleDirectory } from "./people-directory.ts";
 import { createMessengerPeople, type MessengerPeopleDeps } from "./messenger-people.ts";
+import { createMessengerGroups } from "./messenger-groups.ts";
 import { createMessengers } from "./messengers.ts";
 import { getPerson } from "./people.ts";
 import { publicIdentityPost } from "./route-permissions.ts";
@@ -172,6 +173,8 @@ export function createServerIdentity(options: ServerIdentityOptions) {
     resourceGrants: createResourceGrants(db),
     /** The channels of the messengers, and which bots serve each (ADR 0035). */
     messengers,
+    /** The groups they were let into, and how they take part in each (2026-12-27-96). */
+    messengerGroups: createMessengerGroups(db, messengers),
     /** What was asked for each person as they were invited (2026-12-27-90). */
     arrivals,
     /** Who hears that an invited person came in, once they were answered (host/arrival-host.ts). */

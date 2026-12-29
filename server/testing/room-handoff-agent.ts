@@ -272,6 +272,8 @@ export async function runRoomHandoffAgent(argv: string[], planPath: string, prom
       if (plan.fail && !resumed) throw new Error("Scripted addressed agent failure");
       // `failWith`: the turn fails with this engine error, e.g. a signed-out reason.
       if (typeof plan.failWith === "string") throw new Error(plan.failWith);
+      // `failExactly`: the same in the server's own words, which it knows only without the "Error: " an error says first.
+      if (typeof plan.failExactly === "string") throw Object.assign(new Error(plan.failExactly), { name: "" });
       if (plan.failResumed && resumed) throw new Error("Scripted failure of a resumed turn");
       if (approval && approval.behavior !== "allow") return plan.replyIfDenied ?? `${plan.reply} (approval ${approval.behavior})`;
       const echoed = plan.echoSteered && steered().length ? ` + steered: ${steered().join(" | ")}` : "";

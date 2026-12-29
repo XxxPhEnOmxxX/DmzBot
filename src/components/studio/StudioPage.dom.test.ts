@@ -443,3 +443,59 @@ describe("the list", () => {
     expect(field.value).toBe("Feche maio");
   });
 });
+
+describe("a group being put together", () => {
+  const assembled: StudioView = { ...view, version: "a", nodes: view.nodes.map((one) => one.id === "unit:pay" ? { ...one, state: "assembling", warnings: ["no-coordinator", "no-resource"], can: [{ op: "activate_unit", allowed: true }] } : one.id === "bot:led" ? { ...one, state: "assembling" } : one) };
+  const preview = { mark: "m1", confirm: true, lines: ["Activate the group.", "It has no coordinator."], shown: [], gains: [{ family: "assembling", meaning: "granted", text: "Conciliador starts to take work." }], losses: [], hidden: false, undoable: true, warnings: [{ code: "no-coordinator", group: "pay" }, { code: "from-the-future", group: "pay" }] };
+  const button = (name: string) => [...document.querySelectorAll<HTMLElement>("button, [role=menuitem]")].find((one) => (one.getAttribute("aria-label") ?? one.textContent) === name);
+  const press = async (name: string) => { flushSync(() => button(name)!.click()); await settle(); };
+  const dialog = () => container.querySelector<HTMLElement>("[role=dialog]");
+  let calls: [string, unknown][];
+  beforeEach(() => {
+    calls = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = String(input);
+      if (init?.method === "POST") calls.push([path, JSON.parse(String(init.body))]);
+      return new Response(JSON.stringify(path.endsWith("/preview") ? preview : path.endsWith("/apply") ? { change: "c1", undoable: true } : {}), { status: 200, headers: { "content-type": "application/json" } });
+    }));
+  });
+  const ask = async () => {
+    await open({ view: assembled });
+    item("unit:pay")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));
+    await settle();
+    await press("Activate group");
+  };
+
+  it("says so in words on the group and on its bot", async () => {
+    await open({ view: assembled });
+    for (const id of ["unit:pay", "bot:led"]) expect(item(id)!.textContent).toContain("Being put together");
+  });
+
+  it("is activated from its menu once who starts to work was shown, and can be put back", async () => {
+    await ask();
+    const activation = [{ op: "activate_unit", group: "pay" }];
+    expect(calls).toEqual([["/api/studio/preview", { operations: activation }]]);
+    for (const text of ["Activate Contas a pagar?", "Conciliador starts to take work.", "It has no coordinator."]) expect(dialog()!.textContent).toContain(text);
+    flushSync(() => [...dialog()!.querySelectorAll("button")].find(({ textContent }) => textContent === "Activate group")!.click());
+    await settle();
+    expect(calls[1]).toEqual(["/api/studio/apply", { operations: activation, mark: "m1" }]);
+    expect(container.querySelector("[data-studio-notice]")!.textContent).toContain("Contas a pagar is active.");
+    await press("Undo");
+    expect(calls[2]![0]).toBe("/api/studio/changes/c1/undo");
+  });
+
+  it("leads from what is missing to where it is chosen", async () => {
+    await ask();
+    await press("Choose coordinator");
+    expect(dialog()).toBeNull();
+    expect(dispatch).toHaveBeenLastCalledWith({ type: "toggleAppSettings", open: true, section: "groups" });
+    expect(calls).toHaveLength(1);
+  });
+
+  it("offers no activation to who may not", async () => {
+    await open({ view: { ...assembled, nodes: assembled.nodes.map((one) => ({ ...one, can: [] })) } });
+    item("unit:pay")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));
+    await settle();
+    expect(button("Activate group")).toBeUndefined();
+  });
+});

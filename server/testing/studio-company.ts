@@ -85,7 +85,7 @@ export function studioCompany(bots: number, { whole = false, people = 0 }: { who
       messengers: { channels: () => lines as never, mayManage: () => true }, everyone: () => staff,
       accounts: { of: () => ({ linked: [], codes: [], channels: [] }), linkedOn: () => staff.map((one) => one.id) },
     }) } : {}),
-    holds: { heldBots: () => [], groupPause: () => ({ paused: false, above: null }) },
+    holds: { heldBots: () => [], assemblingOf: () => null, groupPause: () => ({ paused: false, above: null }) },
     apps: release.companyApps,
     items: {
       profileOff: () => [], servers: release.servers, grants, lineOf, appReleased: (id, slug, granted) => granted(id, appResource(slug)),

@@ -189,6 +189,14 @@ describe("one identity", () => {
     expect([people.personOf("one", refOf(LIA)), people.personOf("far", refOf(LIA, "far"))]).toEqual([lia, bo]);
   });
 
+  it("is found by its person on each channel it speaks for them on, and no longer once it does not", async () => {
+    const f = fixture(), at = f.channel().id, elsewhere = f.channel("Other", { space: "two" }).id;
+    await f.linked(at);
+    expect([f.people.speakingFor(at, f.lia), f.people.speakingFor(elsewhere, f.lia), f.people.speakingFor(at, f.bo), f.people.speakingFor("gone", f.lia)]).toEqual([[f.refOf(LIA)], [], [], []]);
+    f.db.prepare("UPDATE people SET state = 'disabled' WHERE id = ?").run(f.lia);
+    expect(f.people.speakingFor(at, f.lia)).toEqual([]);
+  });
+
   it("is nobody's while its person is disabled", async () => {
     const { people, channel, linked, db, lia, refOf } = fixture();
     await linked(channel().id);

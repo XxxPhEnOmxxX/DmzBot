@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { StudioView } from "../../../../shared/studio";
-import { useBotState } from "@/lib/studio/bot-state";
+import { heldOf, useBotState } from "@/lib/studio/bot-state";
 import type { Bot } from "@/state/store";
 import { useStoreSelector } from "@/state/store-select";
 import { useBotOverview } from "../../bot-settings/useBotOverview";
@@ -28,7 +28,7 @@ export function BotCard({ node, view, config, hold }: { node: string; view: Stud
 function Blocks({ bot, view, hold }: { bot: Bot; view: StudioView; hold: () => () => void }) {
   const { node, who } = useCard(), { overview } = useBotOverview(bot, { overview: who.setsUp, prompt: false });
   const [instructions, setInstructions] = useState(false), description = useCardDraft("description");
-  const paused = view.nodes.find((one) => one.id === node)?.state === "paused", { state } = useBotState(bot, paused);
+  const { state } = useBotState(bot, heldOf(view.nodes.find((one) => one.id === node)?.state));
   return <div data-bot-card={bot.id}>
     <CardTop state={state} />
     <TryAsking bot={bot} />

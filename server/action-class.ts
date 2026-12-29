@@ -74,6 +74,8 @@ const AGENTS: Record<string, Rule> = {
   demands: by({ ...actions(null, "list", "read", "open", "update", "close", "same", "assign", "take", "link", "undo"), elsewhere: "write" }),
   // The route decides what of it goes: "elsewhere" is all but passing on the conversation the turn answers (host/held-actions.ts).
   messenger: by({ ...actions(null, "transfer", "stop_messages"), elsewhere: "write" }),
+  // Each call waits by itself for the yes of who asked (host/messenger-group-call.ts).
+  group_connections: by(actions(null, "list", "call")),
   trigger: by(actions("write", "create", "update", "pause", "resume", "run_now", "take", "allow", "deny")),
   event_flow: by({ ...actions(null, "guide", "list", "read", "test", "sample"), ...actions("write", "change", "turn_on", "pause"), delete: "delete" }),
   workflow_edit: by(actions("write", "add_case", "remove_case", "set_when", "undo")),
@@ -125,12 +127,12 @@ export function declaredActions(server: string, tool: string): string[] | null |
 
 const field = (args: unknown, name: string): unknown => (args && typeof args === "object" ? (args as Record<string, unknown>)[name] : undefined);
 
-/** `group_setup` (Q771): putting a person in or out, or raising what a group gives, is access. */
+/** `group_setup` (Q771): putting a person in or out, or raising what a group gives, is access; so is putting its bots to work. */
 function groupsClass(operations: unknown[]): ActionClass {
   const found = operations.map((one): ActionClass => {
     const op = field(one, "op");
     if (op === "archive_group") return "delete";
-    return op === "add_person" || op === "remove_person" || field(one, "level") === "chat" ? "grant-access" : "write";
+    return op === "add_person" || op === "remove_person" || op === "activate_unit" || field(one, "level") === "chat" ? "grant-access" : "write";
   });
   return STRENGTH.find((one) => found.includes(one)) ?? "write";
 }

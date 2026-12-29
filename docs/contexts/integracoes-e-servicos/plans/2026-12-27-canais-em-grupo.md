@@ -158,7 +158,7 @@ A primeira coisa provada é a promessa que não pode falhar. Usa só o que o con
 
 - **Espera:** P8, P10 e P11 da 84 na `main`.
 - **Arquivos:** novos `server/host/messenger-group.ts`, `server/messengers/group-calls.ts` e testes; `server/messengers/{intake,attend,gate,outbox,notices}.ts`, `server/host/{messenger-host,messenger-reply}.ts`, `server/index.ts`, `src/locales/*`.
-- **Consome:** `lineFor({ bot, origin: "group", source: channel, ref })`, `subjectAudience`, `lineIntro`, o cercado de dado de fora do P8 da 84.
+- **Consome:** `lineFor({ bot, origin: "group", source: "messenger:" + channel, ref })` (a origem `group` também é de demanda e de canal de evento), `subjectAudience`, `lineIntro`, o cercado de dado de fora do P8 da 84.
 - **Produz:** `groupThread(conversation, bot): string`, que abre a sessão do dia; `callsOf(messages): Call[]`, com um grupo por alcance, na ordem; a `ref` da linha sai do id da conversa no módulo, e não do id do serviço, para a troca de id não mudar a linha.
 - **Até o P6, todo turno de grupo vale como de membro de fora:** sem conexão, sem comando e sem ação. Os dois passos saem na mesma entrega.
 - **Na saída:** resposta em grupo exige grupo ativo e o bot liberado nele, no lugar de `pending`; não leva `person`, porque a conferência de vínculo é da conversa direta; cita a mensagem; acima de três partes vira arquivo; `choices` nunca vai a grupo; link do DmzBot nunca vai.
@@ -173,6 +173,7 @@ A primeira coisa provada é a promessa que não pode falhar. Usa só o que o con
 - **Produz:**
   - `reachOf(turn): { person: string; bot: string; group: string } | { outsider: true } | { nobody: true } | null`; `null` recusa;
   - `mayInGroup(turn, call): { ok: true; result: "full" | "done-only" } | { ok: false }`, usado por toda porta: a marca da conexão, a classe da ferramenta e a lista de leituras gravada;
+  - todo turno de grupo confinado, sem comando, arquivo, busca nem navegador, também o da pessoa vinculada (emenda da spec de 2026-12-28, seção 5);
   - lista fechada das ferramentas próprias permitidas em grupo; ferramenta nova nasce recusada, e um teste-catraca falha até alguém decidir;
   - `askAside(turn, call)`: pergunta na conversa direta de quem pediu, ou na web; apagar e dar acesso, sempre na web.
 - **Teste vermelho:** cada linha da tabela “quem chama” da spec × cada classe de ação × cada caminho; as três marcas, com valor plantado na resposta: em “só agir” ele não está no pedido ao modelo, no grupo nem no erro; leitura que surgiu depois da marca é recusada; conexão pessoal homônima, recusada; membro de fora não consulta nem com mandato que permita ler; ferramenta montada pelo turno da pessoa e chamada no turno de um membro de fora, recusada; toda ação da pessoa pede o sim, também em acesso total e com permissão lembrada; o cartão mostra destino e valores da chamada; sim de outro membro, no grupo ou fora, não vale; vencida e recusada dizem só “não foi feito”; permissão, vínculo ou acesso retirado no meio para a chamada seguinte; vinculado sem acesso e não vinculado recebem o mesmo texto; memória, arquivo e conta plantados de quem pediu não aparecem; automação pedida no grupo é recusada, com a oferta de continuar no privado.

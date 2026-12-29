@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { instanceConfigs, NATIVE_DIR } from "../config.ts";
 import { TurnAuthenticationRefusedError, type RuntimeEvent } from "../contracts.ts";
+import { groupTurn } from "../host/messenger-group-turn.ts";
 import { claudeSubagentFrame, createClaudeSubagents, handleClaudeUserFrame } from "./claude-subagents.ts";
 import { claudeLimitMessage } from "./claude-limits.ts";
 import { flushNativeLog } from "./native.ts";
@@ -55,6 +56,24 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     expect(account.denied).toEqual(expect.arrayContaining(["Write", "Read"]));
     const tricky = await launched("scope-tricky", { allow: ["native:default", "native:Bash,Edit", "native:Bash Edit", "native:Read"] });
     expect(tricky.tools).toBe("Read,ToolSearch");
+  });
+
+  it("has nothing of its own in a messenger's group, whatever the account lists", async () => {
+    for (const [thread, config] of [["group-plain", {}], ["group-listed", { tools: ["Bash", "Read", "WebFetch"] }]] as const) {
+      const { toolScope, ...rest } = groupTurn(undefined, "claudeAgent");
+      const settings: Record<string, unknown> = { mcpFromUserConfig: true };
+      const seen = await launched(thread, toolScope, { ...settings, ...rest, integrations: { agents: { command: "node", args: ["agents"], env: {} }, custom: { crm: { command: "node", args: ["crm"], env: {} } } } }, config);
+      // What loads the server's own tools on demand is no tool of this machine's.
+      expect(seen.tools!.split(",").filter((name) => name && !seen.denied.includes(name) && name !== "ToolSearch"), thread).toEqual([]);
+      expect(seen.argv).toContain("--restricted");
+      expect(Object.keys(seen.mcpConfig.mcpServers), "what calls the server is there, and nothing else").toEqual(["agents"]);
+      expect(seen.argv, "nor the person's own of this machine").toContain("--strict-mcp-config");
+    }
+  });
+
+  it("does not run in a messenger's group where bots inherit the setup of this machine", async () => {
+    await fx.create(undefined, { DMZ_CLAUDE_INHERIT_USER_CONFIG: "1", FAKE_CLAUDE_VERSION: "2.1.284" });
+    await expect(fx.instance.adapter.sendTurn({ threadId: "group-inherits", text: "hi", ...groupTurn(undefined, "claudeAgent") })).rejects.toThrow(/restricted MCP configuration/);
   });
 
   it("leaves a bot without a selection launching as before", async () => {

@@ -54,13 +54,13 @@ describe("what it is", () => {
   it("declares what Telegram gives a bot", () => {
     expect(undeclared(driver.can)).toBeNull();
     expect(driver).toMatchObject({ kind: "telegram", setup: [{ name: "token", secret: true }] });
-    expect(driver.can).toMatchObject({ starts: "never", replyWindowMs: null, groups: "none", groupReads: "by-role", choices: 10, text: { max: 4096, style: "markdown" }, signals: { read: false, typing: true }, extras: ["edits"], needsPublicAddress: false, sameIdOnRetry: false, opensBy: "start-link" });
+    expect(driver.can).toMatchObject({ starts: "never", replyWindowMs: null, groups: "existing", groupReads: "by-role", choices: 10, text: { max: 4096, style: "markdown" }, signals: { read: false, typing: true }, extras: ["edits"], needsPublicAddress: false, sameIdOnRetry: false, opensBy: "start-link" });
     expect(driver.identitySpace(channel("a").ref())).toBe(driver.identitySpace(channel("b").ref()));
   });
 
-  it("takes part in no group, so nobody can give that permission, unless whoever makes it says so", () => {
-    expect(permissionGaps(driver.can)).toEqual({ groups: "no-groups", "manage-group": "no-groups" });
-    expect(permissionGaps(createTelegram({ fetch: fake.fetch, groups: true }).can)).toEqual({});
+  it("takes part in groups that exist, so that permission can be given, unless whoever makes it says not", () => {
+    expect(permissionGaps(driver.can)).toEqual({});
+    expect(permissionGaps(createTelegram({ fetch: fake.fetch, groups: false }).can)).toEqual({ groups: "no-groups", "manage-group": "no-groups" });
   });
 
   it("has a start link once it knows the bot's name, and only for what a link can carry", async () => {
@@ -462,7 +462,7 @@ describe("in groups", () => {
     await vi.waitFor(() => expect(one.got.at(-1)).toMatchObject({ is: "left", from: { id: "123456789" } }));
     expect(await connection.leave!(there), "again").toBe(true);
     expect(await connection.send({ conversation: there, id: "m1", reply: true, text: "oi" })).toEqual({ is: "refused", why: "blocked-by-them" });
-    expect((await channel("ch_2").connect(undefined, createTelegram({ fetch: createFakeTelegram({ token: TOKEN }).fetch }))).leave, "as it ships, it is in none").toBeUndefined();
+    expect((await channel("ch_2").connect(undefined, createTelegram({ fetch: createFakeTelegram({ token: TOKEN }).fetch, groups: false }))).leave, "in none, it has none to leave").toBeUndefined();
   });
 });
 

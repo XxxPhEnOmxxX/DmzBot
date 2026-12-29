@@ -25,10 +25,10 @@ const show = (id: string, state: BotState, more: Partial<Bot> = {}, line?: strin
 const shows = new Map([show("led", "working", { unread: true }, "Conferi os boletos."), show("rev", "needs-you"), show("help", "ready")]);
 
 let root: Root, host: HTMLElement, chosen: string[], choice: OpenedChoice;
-function Held({ goTo, of = view, bots = shows }: { goTo?: { key: string }; of?: StudioView; bots?: Map<string, BotShow> }) {
+function Held({ goTo, of = view, bots = shows, activating }: { goTo?: { key: string }; of?: StudioView; bots?: Map<string, BotShow>; activating?: (id: string) => (() => void) | undefined }) {
   const [opened, setOpened] = useState<OpenedChoice>(new Map());
   choice = opened;
-  return h(StudioList, { view: of, tree: buildTree(of), bots, choice: opened, onChoice: setOpened, chosen: [], goTo, onChoose: ({ id }) => chosen.push(id) });
+  return h(StudioList, { view: of, tree: buildTree(of), bots, choice: opened, onChoice: setOpened, chosen: [], goTo, activating, onChoose: ({ id }) => chosen.push(id) });
 }
 const draw = (props: Parameters<typeof Held>[0] = {}) => act(() => root.render(h(Held, props)));
 const row = (id: string) => [...host.querySelectorAll<HTMLElement>("[data-studio-row]")].find(({ dataset }) => dataset.key!.endsWith(id));
@@ -109,4 +109,15 @@ it("has the other people closed, counted as people, and says in words how each a
   expect(row("person:new")!.textContent).toContain("Invited");
   expect(row("person:off")!.textContent).toContain("Turned off");
   expect(row("bot:rev/person:lia")!.textContent).toContain("Gets what the bot can't resolve");
+});
+
+it("says that a team is being put together, and activates it from its own button", () => {
+  const activated: string[] = [], of = { ...view, nodes: view.nodes.map((one) => (one.id === "unit:pay" ? { ...one, state: "assembling" } : one)) };
+  draw({ of, activating: (id) => (id === "unit:pay" ? () => activated.push(id) : undefined) });
+  expect(row("unit:pay")!.textContent).toContain("Being put together");
+  const buttons = [...host.querySelectorAll<HTMLButtonElement>("button:not([data-studio-row])")];
+  expect(buttons.map((one) => one.getAttribute("aria-label"))).toEqual(["Activate the group Contas a pagar"]);
+  act(() => buttons[0]!.click());
+  expect(activated).toEqual(["unit:pay"]);
+  expect(row("unit:pay")!.getAttribute("aria-expanded")).toBe("true");
 });

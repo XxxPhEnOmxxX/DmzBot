@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it } from "vitest";
 import type { StudioItem, StudioNode, StudioView } from "../../../shared/studio";
+import { CONNECTION_IDS } from "../../../shared/connections";
 import { setLocale } from "@/lib/i18n";
 import { inWords } from "./in-words";
 import { branchTo, findNodes } from "./search";
@@ -26,6 +27,13 @@ it("says how a bot takes part in a group of a messenger, and leaves a way it doe
   const mode = (name: string): StudioItem => ({ id: `channel-group:${name}/group-mode`, holder: `channel-group:${name}`, family: "group-mode", name, meaning: "assigned", origin: { kind: "own" }, can: [] });
   expect(inWords({ ...view, items: ["called", "follows", "acts", "later"].map(mode) }).items.map(({ name }) => name))
     .toEqual(["Lê só quando é chamado", "Lê tudo e fala quando é chamado", "Lê tudo e também fala primeiro", "later"]);
+});
+
+it("calls everything that may be connected to a bot by the name its settings have, and not by its id", () => {
+  const items = CONNECTION_IDS.map((id): StudioItem => ({ id: `bot:web/capability/${id}`, holder: "bot:web", family: "capability", name: id, meaning: "assigned", origin: { kind: "own" }, can: [] }));
+  const said = inWords({ ...view, items }).items.map(({ name }) => name);
+  expect(said).toEqual(expect.arrayContaining(["Dados e extração", "Navegador", "Computador"]));
+  expect(said.filter((name, at) => name === CONNECTION_IDS[at])).toEqual([]);
 });
 
 it("is the same reading when there is nothing to say", () => {

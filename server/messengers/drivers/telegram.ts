@@ -2,8 +2,9 @@
 // needs no public address. It changes nothing of the bot: its name, commands, privacy and webhook are its owner's.
 import type { SafeFetch } from "../../safe-fetch.ts";
 import type { ConnectionState, DriverContext, MessengerConnection, MessengerDriver, RefusedBecause } from "../driver.ts";
+import { pause } from "./network.ts";
 import { createTelegramApi, type Answer, type TelegramApi } from "./telegram-api.ts";
-import { createSending, pause, SEND_TIMES, TELEGRAM, unknownToken } from "./telegram-send.ts";
+import { createSending, SEND_TIMES, TELEGRAM, unknownToken } from "./telegram-send.ts";
 import { movedNews, readUpdate, UPDATE_TYPES, type Bot, type Tap } from "./telegram-updates.ts";
 
 /** `readS`: how long Telegram holds a read with nothing new, in its own seconds. `busyMs`: how long another reader of the
@@ -72,9 +73,8 @@ async function read({ api, bot, context, stop, now, times, tapped }: Reading): P
   return null;
 }
 
-/** `groups`: takes part in those that exist. Only the tests say so, until what a group's turn may reach is decided in the
- * core (2026-12-27-96, P6): declared before that, whoever manages channels could give the permission. */
-export function createTelegram({ fetch, now = Date.now, times: given, groups = false }: { fetch: SafeFetch; now?: () => number; times?: Partial<Times>; groups?: boolean }): MessengerDriver {
+/** `groups`: takes part in those that exist. */
+export function createTelegram({ fetch, now = Date.now, times: given, groups = true }: { fetch: SafeFetch; now?: () => number; times?: Partial<Times>; groups?: boolean }): MessengerDriver {
   const times = { ...TIMES, ...given };
   /** The bots being read, by id: Telegram gives each message to one reader alone. */
   const reading = new Set<number>();
