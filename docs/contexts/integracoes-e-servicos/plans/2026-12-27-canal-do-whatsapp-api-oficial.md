@@ -15,7 +15,9 @@ Por leitura, contra a `main` em 52b30ca6fc. O desenho aprovado não muda.
 - **P3:** a conexão do WhatsApp por QR Code está na `main`, com receber e enviar.
 - **P1 e P2** podem começar. `needsPublicAddress`, `replyWindowMs`, `find` e `firstDoor` existem como o plano supõe.
 - **Ledger:** não há; nasce antes do P1.
-- **Impacto visual:** falta propor o nível D0 a D4 do P14 antes do código.
+- **Impacto visual,** proposto pela [classificação](../../../../.harness/design/classification.md); os outros passos são D0:
+  - **P14, D3:** os passos da conexão reusam o modal da 87, que seria D2, mas a família “Modelos” no nó, com estado e uso de cada um, é peça nova. O protótipo cobre só ela.
+  - **P17, D3:** cadastrar um contato e iniciar por telefone é interação nova. Só existe com o sim à U4.
 
 ## Restrições globais
 

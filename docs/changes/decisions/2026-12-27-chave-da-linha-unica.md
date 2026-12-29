@@ -15,3 +15,14 @@ Vale a opção A:
 - O teste da linha única pelo usuário acontece nesse último passo.
 
 Emenda o ponto I11 do [grilling dos canais](../../../.superpowers/sdd/2026-12-27-84-canais/grilling.md), que entregava a linha única junto com a 86.
+## Emenda de 2026-12-29: quem liga, e quando
+
+Decisão do Chefe, por [delegação do usuário](2026-12-27-delegacao-de-specs-e-planos.md) e revisável por ele. Completa a opção A, sem mudá-la.
+
+`features.singleLine` só é ligada por decisão do usuário, depois de:
+
+1. todo o roadmap de 27/12 na `main`;
+2. gate completo com build, verde e lido;
+3. o teste dele, com a chave ligada só no ambiente funcional.
+
+Nenhum goal liga a chave. O passo está no [plano da 81](../../contexts/servidor-e-conversas/plans/2026-12-27-demandas-e-despertar.md#passo-final-do-roadmap--ligar-featuressingleline).
