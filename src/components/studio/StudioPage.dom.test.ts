@@ -17,6 +17,7 @@ vi.mock("@/lib/studio/use-studio", () => ({ useStudio: (open?: ReadonlySet<strin
 vi.mock("@/lib/studio/use-map-activity", () => ({ useMapActivity: (shown: boolean) => { live.activity(shown); return EMPTY_TEAM_MAP_SNAPSHOT; } }));
 let state: AppState, dispatch: Mock<(action: Action) => void>;
 vi.mock("@/state/store", async (original) => ({ ...await original<typeof import("@/state/store")>(), useStore: () => ({ state, dispatch }) }));
+vi.mock("./open/NodeInside", () => ({ NodeInside: ({ place, chatOpen, stale }: { place: { bot: string; what: string }; chatOpen: boolean; stale: boolean }) => h("div", { "data-inside": `${place.what} ${place.bot}`, "data-chat": chatOpen, "data-stale": stale }, h("div", { "data-card-row": "voice" }, h("button", { type: "button" }, "Edit voice"))) }));
 const { StudioPage } = await import("./StudioPage");
 
 const node = (id: string, name: string, more: Partial<StudioNode> = {}): StudioNode => ({ id, kind: id.split(":")[0]!, name, can: [], ...more });
@@ -136,7 +137,7 @@ describe("a bot", () => {
     expect(item("bot:led")!.textContent).not.toContain("boletos");
     const press = (id: string, name: string) => flushSync(() => [...item(id)!.querySelectorAll("button")].find((found) => found.textContent?.includes(name))!.click());
     press("bot:led", "Conciliador");
-    expect(dispatch.mock.calls.map(([action]) => action.type)).toEqual(["toggleSettings"]);
+    expect(dispatch.mock.calls.map(([action]) => action)).toEqual([{ type: "configure", section: "identity", botId: "led" }]);
     dispatch.mockClear();
     press("bot:far", "De outra equipe");
     expect(dispatch).not.toHaveBeenCalled();
@@ -441,6 +442,131 @@ describe("the list", () => {
     draw(); await settle();
     expect(find<HTMLTextAreaElement>("[data-studio-composer] textarea")).toBe(field);
     expect(field.value).toBe("Feche maio");
+  });
+});
+
+describe("the configuration", () => {
+  const inside = () => [...container.querySelectorAll<HTMLElement>("[data-inside]")].map(({ dataset }) => dataset.inside);
+  const ask = async (more: Partial<NonNullable<AppState["configAsk"]>> = {}) => {
+    const configAsk = { botId: "led", section: "voice", ...more } as NonNullable<AppState["configAsk"]>;
+    state = { ...state, configAsk }; draw(); await settle();
+    const taken = dispatch.mock.calls.some(([action]) => action.type === "configured" && action.ask === configAsk);
+    if (taken) { state = { ...state, configAsk: null }; draw(); await settle(); }
+    return taken;
+  };
+
+  it("opens where the link names, on the map, and asks for the items of that bot", async () => {
+    await open();
+    expect(await ask()).toBe(true);
+    expect(inside()).toEqual(["card bot:led"]);
+    expect(document.activeElement!.textContent).toBe("Edit voice");
+    expect(live.open.at(-1)).toContain("bot:led");
+    expect(await ask({ section: "routines" })).toBe(true);
+    expect(inside()).toEqual(["routines bot:led"]);
+  });
+
+  it("opens the way to a bot whose unit is closed, from its conversation too", async () => {
+    localStorage.setItem(`dmz-studio-opened:${JSON.stringify(["e1", "ana"])}`, JSON.stringify({ open: [], closed: ["company/unit:pay"] }));
+    draw({ chatOpen: true });
+    await open();
+    expect(item("bot:led")).toBeUndefined();
+    await ask({ section: "overview" });
+    expect(inside()).toEqual(["card bot:led"]);
+  });
+
+  it("leaves the list for the map", async () => {
+    sessionStorage.setItem("dmz-studio-shows", "list");
+    await open();
+    expect(container.querySelector("[data-studio-list]")).not.toBeNull();
+    await ask();
+    expect(inside()).toEqual(["card bot:led"]);
+  });
+
+  it("waits for the organisation to load", async () => {
+    await open({ view: null, status: "loading" });
+    expect(await ask()).toBe(false);
+    await open();
+    expect(inside()).toEqual(["card bot:led"]);
+  });
+
+  it("goes to the bot when asked before the map was ever seen, though the whole of it is far", async () => {
+    room = { width: 500, height: 300 };
+    await open({ view: null, status: "loading" });
+    expect(await ask({ section: "overview" })).toBe(false);
+    await open();
+    await new Promise((resolve) => setTimeout(resolve, 600)); flushSync(() => {});
+    expect(inside()).toEqual(["card bot:led"]);
+  });
+
+  it("opens nothing for a bot this person does not see, and says why", async () => {
+    await open();
+    expect(await ask({ botId: "gone" })).toBe(true);
+    expect(inside()).toEqual([]);
+    expect(dispatch).toHaveBeenCalledWith({ type: "error", message: "You can't see this bot, or it no longer exists." });
+  });
+
+  it("reads the organisation again for a bot it does not have yet, before saying so", async () => {
+    state = { ...state, bots: [...state.bots, bot("new", "Novo")] };
+    await open();
+    expect(await ask({ botId: "new" })).toBe(false);
+    expect(live.reload).toHaveBeenCalledOnce();
+    const withNew = { ...view, version: "2", nodes: [...view.nodes, node("bot:new", "Novo")], places: [...view.places, { node: "bot:new", parent: "company" }] };
+    await open({ view: withNew });
+    expect(inside()).toEqual(["card bot:new"]);
+    expect(dispatch.mock.calls.filter(([action]) => action.type === "error")).toEqual([]);
+  });
+
+  it("does not wait for ever for a bot the next reading does not have either", async () => {
+    state = { ...state, bots: [...state.bots, bot("new", "Novo")] };
+    await open();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    state = { ...state, configAsk: { botId: "new", section: "voice" } }; draw();
+    await vi.advanceTimersByTimeAsync(4_900);
+    expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: "error" }));
+    await vi.advanceTimersByTimeAsync(200);
+    expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: "error" }));
+    expect(dispatch).toHaveBeenLastCalledWith({ type: "configured", ask: state.configAsk });
+  });
+
+  it("opens the card where what the bot has is not shown to this person", async () => {
+    await open({ view: { ...view, nodes: view.nodes.map((one) => (one.id === "bot:led" ? { ...one, items: "withheld" as const } : one)) } });
+    await ask({ section: "routines" });
+    expect(inside()).toEqual(["card bot:led"]);
+  });
+
+  it("opens with F2 on the bot, and Escape closes it", async () => {
+    await open();
+    flushSync(() => item("bot:led")!.focus());
+    flushSync(() => item("bot:led")!.dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true, cancelable: true })));
+    expect(dispatch).toHaveBeenLastCalledWith({ type: "configure", section: "overview", botId: "led" });
+    await ask({ section: "overview" });
+    expect(inside()).toHaveLength(1);
+    flushSync(() => document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+    await settle();
+    expect(inside()).toEqual([]);
+  });
+
+  it("stays open with an Escape that is the conversation's", async () => {
+    await open();
+    await ask();
+    const chat = document.body.appendChild(document.createElement("div"));
+    chat.dataset.studioChat = "beside";
+    flushSync(() => chat.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+    await settle();
+    expect(inside()).toHaveLength(1);
+    chat.remove();
+  });
+
+  it("tells the node whether its conversation is open, and whether the reading is old", async () => {
+    await open({ status: "stale" });
+    await ask();
+    const node = () => container.querySelector<HTMLElement>("[data-inside]")!.dataset;
+    expect(node()).toMatchObject({ chat: "false", stale: "true" });
+    await open();
+    draw({ chatOpen: true }); await settle();
+    expect(node()).toMatchObject({ chat: "true", stale: "false" });
+    state = { ...state, selectedId: "rel" }; draw(); await settle();
+    expect(node()).toMatchObject({ chat: "false" });
   });
 });
 

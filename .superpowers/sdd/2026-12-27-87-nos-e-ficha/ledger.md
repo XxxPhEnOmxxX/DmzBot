@@ -443,3 +443,33 @@ Com a VM carregada (40–48), só para comparar depois: rota com 5 bots, mediana
 - **Impacto visual: D2** (aprovado pelo Chefe em 29/12). Quadro e lista compõem peças que já existem: cartão, `Segmented`, `ShowMoreRow`, `ConfirmDialog`.
 - **Emenda ao plano, T18, aprovada pelo Chefe por delegação (revisável):** `LineDetail` ganha `can: LineActionName[]`. Uma fonte só (`judge` em `server/work-lines/actions.ts`, a mesma da ação), sem gravar auditoria. Paridade por leitor, ação e estado em `server/work-lines/can.test.ts`.
 - **Provado retirando:** com a regra de acesso afrouxada cai o teste do que cada um pode; com o `can` inflado caem os 31 de paridade.
+## T13, parte 1 — chegada do link e busca (2026-12-29, exec-86a)
+
+- **Duas partes:** esta não troca porta nenhuma; a janela de hoje continua sendo a única (P4). A troca vem depois da correção da exec-86b no nó Ferramentas.
+- **Chegada:** `goToConfig` abre o nó ou a ficha e guarda o pedido em `asks`; `open/use-landing.ts` leva à linha, com o foco no controle, e abre a janela dela quando o destino pede. Espera a linha que carrega depois, e desiste quando a pessoa age.
+- **Ruling: linha que a pessoa não vê deixa o foco no nó, sem aviso.** É o que o plano pede: não dizer que a linha existe.
+- **Busca:** com um bot em foco, até cinco configurações dele vêm antes dos lugares, com “Configuração de {bot}”. Os apps só são pedidos quando há texto.
+- **Ruling: configurações antes dos lugares, no máximo cinco.** O plano só pede que “voz” leve ao campo. Se errado, custa trocar a ordem.
+- **Busca × ficha, por perfil:** teste nos dois sentidos, para os nove perfis. Achou que a busca oferecia ao DmzBot pessoal linhas que a ficha dele não tem, e “Operadores” onde o bot não os aceita. Corrigido. Ficam fora da conferência oito linhas que dependem de haver outra coisa (`DEPENDS`, no teste).
+- **Provado retirando:** 18 barreiras. Cinco passaram de início e ganharam teste. O teste da busca foi escrito junto com o código, sem vermelho antes; a retirada compensa.
+- **Visto no Chrome, na prévia (1440 e 390 px, Midnight e Daylight):** três defeitos que os testes não viam, corrigidos: linhas do mapa por cima da lista da busca (também na página de hoje), ficha encostada na borda ao vir de longe, última linha cortada ao crescer. A lista por cima do mapa não tem teste automático.
+- **Falta (parte 2):** subir `config` para `StudioPage`, trocar as portas com um caso por chamador, F2, “Configurar”, nome no chat, “Voltar à conversa”, link para bot que a pessoa não vê, textos do servidor, e os aceites no navegador.
+- **Para a T15 (exec-88, pelo Chefe, 2026-12-29; T8 dela ainda fora da main):** no Studio, tirar o coordenador e mudar o bot de recurso ou os tipos de trabalho do grupo pedem prévia. `set_group_work` sem a marca responde 409 com a prévia. O controle do setor tem de mostrar a prévia e mandar a marca.
+
+## T13, parte 2 — troca de tela (2026-12-29, exec-86a)
+
+- **A porta:** `openBotSettings` continua sendo a única e passa a deixar um pedido na loja (`configAsk`, ação `configure`). A moldura traz o mapa para a vista (`mapOver`) e `use-config-ask.ts` leva ao campo. `one-door.test.ts` recusa quem abrir a janela de antes por fora dela.
+- **A janela de antes não é mais desenhada** por `App.tsx`; os arquivos ficam até a T16. `toggleSettings` e `settingsOpen` também: reverter este passo devolve a janela.
+- **Configurar outro bot não troca mais a conversa.** Antes, “Editar perfil” e “Todas as configurações de voz” abriam primeiro o chat do bot.
+- **Onde os dois não cabem,** o mapa vem por cima da conversa, que fica montada, escondida e fora do alcance do teclado, com “Voltar à conversa”. Abrir qualquer conversa também a traz de volta.
+- **Bot que ainda não veio na leitura:** lê de novo e espera até 5 s. Bot que a pessoa não vê: não abre nada e diz.
+- **Achado: o “⋯” da conversa não existia no modo Simples largo;** ficava só no painel que saiu. A spec (“Só no painel simples”) diz que buscar, começar de novo, copiar, baixar e atividade continuam no “⋯” do chat. Agora ele aparece nos dois modos.
+- **Ruling: textos do servidor.** “Nas configurações do bot” continua certo. Mudam só os que citavam um lugar que não existe mais: Acesso (agora Ferramentas, Capacidades ou Sempre permitidas) e “Apps que ele pode usar” (Ferramentas). O passeio do modo Simples também.
+- **Fica para a T16:** `aria-expanded` do nome do bot no chat, que lê `settingsOpen` e agora é sempre falso.
+- **Roteiros de navegador que abriam a janela de antes, adaptados:** `bot-tools-ui`, `team-canvas-ui`, `usage-details-ui`, `trust-controls-ui`, `thinking-timer-ui`. Novo: `studio-config-ui`.
+
+### Achados do roteiro novo (2026-12-29)
+
+- **Configurar antes de o mapa carregar** mostrava o mapa inteiro: a chegada pendente do “ver tudo” cancelava a viagem até a ficha. Quem abre algo agora desiste da chegada anterior (`giveUp`, em `use-tree-keys`). Teste vermelho antes.
+- **Conversa usada ao lado do mapa** continuava marcada como coberta depois de configurar: ao estreitar a janela, o mapa a tapava. Ponteiro ou tecla na conversa a devolve; foco movido por programa não conta. Teste vermelho antes.
+- **Ordem do Chefe (2026-12-29):** o typecheck inteiro não roda mais na VM; roda na ponta do Actions.

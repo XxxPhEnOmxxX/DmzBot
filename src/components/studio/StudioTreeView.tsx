@@ -105,10 +105,11 @@ function Ground({ camera, ...lines }: Omit<Parameters<typeof StudioLines>[0], "s
 
 const NO_WORK: readonly Handed[] = [], NO_WORK_DRAWN: ReturnType<typeof drawnWork> = { lines: [], over: new Set() }, NO_WAY: ReadonlySet<string> = new Set();
 const NO_BOTS: ReadonlySet<string> = new Set(), NOTHING: readonly string[] = [];
+const never = () => () => {};
 const NO_ACTIONS = (): readonly NodeAction[] => [];
 
 /** The organisation as a tree on the map, with the detail the zoom allows. */
-export function StudioTreeView({ view, camera, look, bots, happenings, work = NO_WORK, focus = null, chosen = NOTHING, onPoint, person, choice, onChoice, onChoose, onSelect = onChoose, onOpen, onRetry, goTo, onBackgroundClick, moves, screens, actionsOf = NO_ACTIONS, config, renderOpen }: {
+export function StudioTreeView({ view, camera, look, bots, happenings, work = NO_WORK, focus = null, chosen = NOTHING, onPoint, person, choice, onChoice, onChoose, onSelect = onChoose, onOpen, onConfigure, onRetry, goTo, onBackgroundClick, moves, screens, actionsOf = NO_ACTIONS, config, renderOpen }: {
   view: StudioView;
   camera: Camera;
   look: StudioLook;
@@ -134,6 +135,8 @@ export function StudioTreeView({ view, camera, look, bots, happenings, work = NO
   onSelect?: (node: TreeNode, adds?: boolean) => void;
   /** Enter on a bot: its chat. */
   onOpen: (node: TreeNode) => void;
+  /** F2 on a bot: its card. */
+  onConfigure?: (node: TreeNode) => void;
   onRetry: () => void;
   /** Where to take the map, once for each new object. */
   goTo?: StudioTarget;
@@ -196,7 +199,7 @@ export function StudioTreeView({ view, camera, look, bots, happenings, work = NO
     return going.length || working.length ? new Set([...going, ...[...links, ...working].flatMap(({ from, to }) => [from, to])].flatMap((key) => wayTo(whole, key))) : null;
   }, [whole, view, looked, links, working, look, bots]);
   const pointAt = (target: EventTarget) => onPoint?.((target as Element).closest("[data-studio-open]") ? null : (target as Element).closest<HTMLElement>("[data-studio-node]")?.dataset.key ?? null);
-  const keyboard = useTreeKeys({ camera, whole, tree, opened, layout, showing: { detail, look, advanced, screens }, person, choice, goTo, arrange, onChoice, onToggle: toggle, onSelect, onOpen, onRetry });
+  const keyboard = useTreeKeys({ camera, whole, tree, opened, layout, showing: { detail, look, advanced, screens }, person, choice, goTo, arrange, onChoice, onToggle: toggle, onSelect, onOpen, onConfigure, onRetry });
 
   const { drag, ghost, props: dragging } = useNodeDrag({ camera, view, tree: whole, layout, moves });
   const movable = useMemo<ReadonlySet<string>>(() => new Set(moves ? [...layout.boxes.keys()].filter((key) => movingOf(view, whole, key)) : []), [moves === undefined, layout, view, whole]);
@@ -214,6 +217,20 @@ export function StudioTreeView({ view, camera, look, bots, happenings, work = NO
   };
   const shownLit = spread === undefined ? lit : spread;
 
+  const openTo = (key: string) => {
+    const now = latest.current, closed = branchTo(now.whole, key).filter((one) => !now.opened.has(one));
+    if (closed.length) now.onChoice(new Map([...now.choice, ...closed.map((one) => [one, true] as const)]));
+  };
+  const asks = config?.asks, asked = useSyncExternalStore(asks?.subscribe ?? never, () => asks?.now() ?? null);
+  // A link to what is open already: the map may be anywhere.
+  useLayoutEffect(() => {
+    const now = latest.current, key = asked && [...now.at].find(([, { bot }]) => bot === asked.bot)?.[0];
+    if (!key) return;
+    keyboard.giveUp();
+    opening.approach(key, now.layout);
+    openTo(key);
+  }, [asked, opening]);
+
   const pressed = useRef<string | null>(null), own = useRef<HTMLDivElement>(null);
   const drawn = useRef(layout);
   // Before the frame is painted: what the person looks at, or the branch just opened, stays where it was.
@@ -222,9 +239,11 @@ export function StudioTreeView({ view, camera, look, bots, happenings, work = NO
     drawn.current = layout;
     pressed.current = null;
     if (came !== null) {
-      const closed = branchTo(whole, came).filter((one) => !opened.has(one)), active = document.activeElement;
-      if (closed.length) onChoice(new Map([...choice, ...closed.map((one) => [one, true] as const)]));
-      if (!active || active === document.body || own.current!.contains(active) || active.closest("[role=menu]")) keyboard.take(came);
+      keyboard.giveUp();
+      const active = document.activeElement, open = active?.closest("[data-studio-open]");
+      openTo(came);
+      // Whoever followed a link is in it already.
+      if (open?.closest<HTMLElement>("[data-key]")?.dataset.key !== came && (!active || active === document.body || own.current!.contains(active) || active.closest("[role=menu]"))) keyboard.take(came);
     }
     if (keyboard.land()) { opening.stop(); return; }
     if (before === layout || !camera.size()) return;

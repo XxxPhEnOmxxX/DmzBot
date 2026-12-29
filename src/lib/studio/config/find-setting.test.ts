@@ -5,7 +5,7 @@ import { setLocale } from "@/lib/i18n";
 import { findSettings, type Asker } from "./find-setting";
 import { configTarget } from "./targets";
 
-const OWNER: Asker = { edits: true, setsUp: true, talks: true, advanced: true, can: () => true, apps: [] };
+const OWNER: Asker = { edits: true, setsUp: true, talks: true, advanced: true, shared: true, operators: true, can: () => true, apps: [] };
 const found = (text: string, over: Partial<Asker> = {}) => findSettings(text, { ...OWNER, ...over }).map(({ id }) => id);
 
 afterEach(() => { setLocale("en"); });

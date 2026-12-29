@@ -83,7 +83,7 @@ export function faceOf(box: Box, side: Side | undefined, scale: number): Box {
 export const cornerOf = ({ x, y, width }: Box, side: Side | undefined) => ({ x: side === "left" ? x + width : x, y });
 
 /** What the small map and the message bar take at the foot of the map. */
-const FOOT = 126, EDGES = 48;
+const FOOT = 126, EDGES = 48, MARGIN = 12;
 /** The view moved by no more than it takes for the box to be in it, over the foot of the map where there is room for that. */
 export function broughtClear(view: View, box: Box, size: Size): View {
   const room = size.height - FOOT;
@@ -94,5 +94,8 @@ export function broughtClear(view: View, box: Box, size: Size): View {
 export function viewToOpen(view: View, box: Box, side: Side | undefined, size: Size): View {
   const scale = Math.max(1, view.scale), corner = cornerOf(box, side);
   const close = scale === view.scale ? view : { x: view.x + corner.x * (view.scale - scale), y: view.y + corner.y * (view.scale - scale), scale };
-  return broughtClear(close, faceOf(box, side, scale), size);
+  const face = faceOf(box, side, scale), next = broughtClear(close, face, size), around = MARGIN / scale;
+  // Asked again halfway there, one that only touches the edge would be left on it.
+  return next === view || face.width * scale + EDGES > size.width ? next
+    : broughtClear(close, { x: face.x - around, y: face.y - around, width: face.width + around * 2, height: face.height + around * 2 }, size);
 }

@@ -118,7 +118,7 @@ describe("/setup connects an app through a Connect card, against the real server
     await api("PATCH", `/api/bots/${bot.id}`, { composio: false });
     const { seen, messages: chat } = await setupTurn(bot);
     expect(seen.mcpConfig.mcpServers.composio).toBeUndefined();
-    expect(seen.systemPrompt).toContain("ask the user to turn on Connected apps in your settings under Access");
+    expect(seen.systemPrompt).toContain("ask the user to turn on Connected apps in your settings under Tools");
     expect(seen.systemPrompt).not.toContain("COMPOSIO_MANAGE_CONNECTIONS");
     expect(chat.some(message => message.kind === "connector")).toBe(false);
   }, 90_000);

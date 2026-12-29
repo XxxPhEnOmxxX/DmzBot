@@ -1,5 +1,5 @@
 // Dev-only: made-up insides for the nodes that open in place, on /studio-preview.html.
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { StudioItem, StudioView } from "../shared/studio";
 import { CODES, type OpenPlace } from "./lib/studio/config/open-tree";
 import { BotCard } from "./components/studio/card/BotCard";
@@ -178,6 +178,12 @@ window.fetch = async (input, init) => {
   }
   return Response.json({ rows: [], revision: "r" });
 };
+
+/** The made-up bots, for what asks about the one in focus from outside its node. */
+export const previewBot = (node: string | null | undefined) => state.bots.find(({ id }) => `bot:${id}` === node);
+export function PreviewStore({ children }: { children: ReactNode }) {
+  return <StoreContext.Provider value={whole}><StoreSourceContext.Provider value={source}>{children}</StoreSourceContext.Provider></StoreContext.Provider>;
+}
 
 export const previewOpen = (view: StudioView, config: StudioConfig) => {
   units = view.nodes.filter(({ kind }) => kind === "unit").map(({ id, name }) => ({ id: id.slice(5), parentId: view.places.find(({ node }) => node === id)?.parent?.split("unit:")[1] ?? null, name, manages: as === "manager" }));

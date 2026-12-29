@@ -3,6 +3,7 @@ import { SlidersHorizontal } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { setAdvancedMode } from "@/lib/interface-mode";
 import { SIMPLE_ONLY } from "@/lib/simple-only";
+import { openBotSettings } from "./panel-link";
 import { NavRow } from "./rows";
 import { useStoreDispatch } from "@/state/store-select";
 
@@ -12,7 +13,7 @@ export function AdvancedSettingsRow() {
   if (SIMPLE_ONLY) return null;
   const open = () => {
     setAdvancedMode(true);
-    dispatch({ type: "toggleSettings", open: true, section: "permissions" });
+    openBotSettings(dispatch, "permissions");
   };
   return <NavRow data-panel-row="advanced" icon={SlidersHorizontal} title={t("botPanel.advanced.title")} tooltip={t("botPanel.advanced.hint")} onClick={open} />;
 }

@@ -7,7 +7,9 @@ import { inProgress } from "@/lib/studio/bot-state";
 import { collapseAll, expandAll, structureOf, treeAt, type StudioLook } from "@/lib/studio/detail";
 import type { Handed } from "@/lib/studio/lines";
 import type { OpenedChoice } from "@/lib/studio/opened";
+import type { ConfigTarget } from "@/lib/studio/config/targets";
 import type { StudioTree } from "@/lib/studio/tree";
+import type { Bot } from "@/state/store";
 import type { LocaleKey } from "@/locales";
 import type { BotShow } from "./BotNode";
 import { FocusPath } from "./FocusPath";
@@ -26,7 +28,7 @@ function Tool({ icon: Icon, label, onClick }: { icon: LucideIcon; label: string;
 }
 
 /** Over the map: how to look at it, the search, what is open, and the way to the place looked at. */
-export function StudioTopBar({ listed = false, onListed, tree, look, onLook, advanced, focus, bots, links, work, choice, onChoice, onSelect, onGo, children }: {
+export function StudioTopBar({ listed = false, onListed, tree, look, onLook, advanced, focus, bots, links, work, choice, onChoice, onSelect, onGo, settingsOf, onSetting, children }: {
   /** The list is what shows below, not the map. */
   listed?: boolean;
   /** Left out, there is no list to go to. */
@@ -45,6 +47,9 @@ export function StudioTopBar({ listed = false, onListed, tree, look, onLook, adv
   onChoice: (choice: OpenedChoice) => void;
   onSelect: (key: string) => void;
   onGo: (target: StudioTarget) => void;
+  /** The bot in focus, whose settings the search finds too. */
+  settingsOf?: Bot;
+  onSetting?: (bot: string, target: ConfigTarget) => void;
   /** What the current look has of its own. */
   children?: ReactNode;
 }) {
@@ -61,7 +66,7 @@ export function StudioTopBar({ listed = false, onListed, tree, look, onLook, adv
         {LOOKS.filter((one) => advanced || !one.advanced).map((one) => <button key={one.look} type="button" data-studio-look={one.look} aria-pressed={one.look === look} onClick={() => onLook(one.look)}
           className={cn("whitespace-nowrap rounded-full px-3 py-1 text-[13px] leading-[18px] touch:py-[11px]", one.look === look ? "bg-ink/[0.14] text-ink" : "text-ink-secondary hover:text-ink")}>{t(one.label)}</button>)}
       </div>}
-      <StudioSearch tree={reachable} listed={listed} onFind={go} />
+      <StudioSearch tree={reachable} listed={listed} onFind={go} bot={settingsOf} onSetting={onSetting} />
       <div className="flex items-center gap-1 max-md:order-first">
         {!listed && <Tool icon={Maximize2} label={t("studio.seeAll")} onClick={() => onGo({ all: true })} />}
         <Tool icon={ChevronsUpDown} label={t("studio.expandAll")} onClick={() => onChoice(expandAll(tree))} />
