@@ -346,7 +346,7 @@ export function createIntake(deps: IntakeDeps) {
 
   const groups = deps.groups && "deliver" in deps.groups ? deps.groups : null;
   const rounds = groups && createGroupRounds({
-    store, blocks, who, hooks: groups, spaceOf: (channel) => deps.service(channel).space, waiting: (group) => entriesOf(group, waiting(group).filter(({ later }) => !later)), forget, stopped: () => stop.signal.aborted, ...(deps.unwanted ? { unwanted: deps.unwanted } : {}),
+    store, blocks, who, hooks: groups, spaceOf: (channel) => deps.service(channel).space, waiting: (group) => entriesOf(group, waiting(group)), forget, stopped: () => stop.signal.aborted, ...(deps.unwanted ? { unwanted: deps.unwanted } : {}),
   });
   const moves = groups && createGroupMoves({ store, decided: groups.decided });
   const isGroup = (conversation: string) => db.prepare("SELECT kind FROM conversations WHERE id = ?").get(conversation)?.kind === "group";
@@ -363,7 +363,7 @@ export function createIntake(deps: IntakeDeps) {
           if (!rounds?.waits(conversation)) break;
           const wait = await rounds.round(conversation);
           failures = 0;
-          if (wait !== null) await sleep(wait);
+          if (wait !== null) await nap(conversation, wait);
           continue;
         }
         const found = next(conversation);
@@ -430,6 +430,7 @@ export function createIntake(deps: IntakeDeps) {
     if (group === null) return;
     if (message.is === "left") { groups.left(group); empty(group); return; }
     who.groupIs(group, message);
+    groups.readable?.(group);
     groups.changed();
   }
 
@@ -464,7 +465,12 @@ export function createIntake(deps: IntakeDeps) {
     if (kept !== null && rounds) wake(kept);
   }
 
+  /** What waits for a batch of a group is cut short by what is written there next. */
+  const napping = new Map<string, () => void>();
+  const nap = (conversation: string, ms: number) => Promise.race([sleep(ms), new Promise<void>((resolve) => { napping.set(conversation, resolve); })]).finally(() => { napping.delete(conversation); });
+
   const wake = (conversation: string) => {
+    napping.get(conversation)?.();
     if (stop.signal.aborted || running.has(conversation)) return;
     running.add(conversation);
     void Promise.resolve().then(() => run(conversation));
