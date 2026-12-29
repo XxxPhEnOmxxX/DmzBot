@@ -5,7 +5,7 @@ export interface GroupFacts {
   /** A bot of the group itself, not of one below it. */
   bots: boolean;
   coordinator: boolean;
-  /** A way to a person (unit-work.ts); undefined while the server has none to give. */
+  /** A way to a person (server/identity/unit-work.ts); undefined while the server has none to give. */
   resource: boolean | undefined;
 }
 

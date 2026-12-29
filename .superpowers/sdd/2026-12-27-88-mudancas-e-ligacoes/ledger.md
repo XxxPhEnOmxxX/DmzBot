@@ -78,3 +78,10 @@ Aprovado pelo Chefe no que não aguarda o usuário. Nenhum código começado: es
   - Fora da montagem só se diz `no-resource`, a regra da 81, para não cobrar coordenador de grupo que já funciona sem um.
   - “Sem bots” e “sem coordenador” não aparecem juntos: o segundo pede que haja bots, como na tabela da spec.
   - **Achado:** o aviso `no-resource` do mapa contava bot que a pessoa não vê, porque `visible.groupOf` não filtra. Corrigido, com teste.
+
+- **T7 — tela da montagem (2026-12-29).** Impacto visual **D2**: compõe o cartão da prévia, o aviso com Desfazer, o menu do nó e as linhas de Ajustes, todos vigentes (DESIGN.md, seção 18, que ganhou uma regra).
+  - “Em montagem” sai em palavra no mapa, na lista, na página do grupo e no bot, com marca própria. O servidor só manda esse estado a quem gerencia o grupo.
+  - Ativar parte do menu do nó, de um botão na lista (no celular não há menu) e da página do grupo. Os três usam a mesma prévia e o mesmo Desfazer.
+  - “Sem bots” e “sem coordenador” levam ao bloco certo da página do grupo. **“Sem bot de recurso” só avisa:** o controle dele é da [87](../../../docs/changes/registro/2026-12-27-87.md) e ainda não existe na tela; quando chegar, basta dar o destino em `AssemblyNote.tsx`.
+  - A regra do que falta mudou de `server/studio/missing.ts` para `shared/group-missing.ts`, porque a página do grupo também a usa.
+  - **Não provado aqui:** o trecho novo de `scripts/testing/studio-ui.e2e.test.ts` (três larguras, dois temas, RTL, teclado) não foi rodado na VM, pela regra da ponta. O leitor de tela foi conferido só por papéis e nomes nos testes de DOM.

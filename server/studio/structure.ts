@@ -2,6 +2,7 @@
 // them. Security invariant: it starts from what the person's other screens already give them (org-host.ts `view`,
 // VisibleSet) and adds nothing, so what is hidden there leaves no node, no place and no count here.
 import { defaultBotPerson, type DefaultBotFields } from "../../shared/default-bot.ts";
+import { missingOf } from "../../shared/group-missing.ts";
 import type { Permission } from "../../shared/identity/permissions.ts";
 import { nodeId, STUDIO_ROOT, type StudioAction, type StudioNode, type StudioPlace, type StudioView } from "../../shared/studio.ts";
 import type { VisibleSet } from "../bot-visibility.ts";
@@ -10,7 +11,6 @@ import type { OrgHost } from "../host/org-host.ts";
 import { personKeyOf } from "../person-key.ts";
 import { may, type RequestAuth } from "../request-auth.ts";
 import { mayMoveBot } from "../routes/bot-unit.ts";
-import { missingOf } from "./missing.ts";
 
 /** Who reads: `person` is their key, and `visible` what they see of bots and conversations. */
 export interface StudioViewer { person: string; auth: RequestAuth; visible: VisibleSet }

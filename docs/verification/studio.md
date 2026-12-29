@@ -14,7 +14,9 @@ DMZ_UI_E2E=1 pnpm exec vitest run scripts/testing/team-canvas-ui.e2e.test.ts scr
 `studio-ui` runs the real app over the fake engine with the browser's own mouse and keys: the app opens on the map with
 no conversation; one click on a bot opens its chat beside the map; one message goes to three selected bots and the
 summary fills in as each answers; dragging a bot to another unit writes nothing until **Apply**, and **Undo** puts it
-back; at 390px the list by team comes first, the map is one tap away, and the chat goes back to where it was opened.
+back; at 390px the list by team comes first, the map is one tap away, and the chat goes back to where it was opened. A group being put
+together says so at 1440, 1024 and 390px, in both skins and right to left: it is activated after who starts to work was
+shown, **Undo** puts it back, and what it lacks leads to where it is chosen.
 `DMZ_STUDIO_SHOTS=<folder>` keeps a screenshot of each step.
 
 `src/components/studio/parity.dom.test.ts` has a case for each thing the old team map did. `src/lib/studio/scale.test.ts`

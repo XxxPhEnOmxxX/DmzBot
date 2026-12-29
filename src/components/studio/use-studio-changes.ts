@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { StudioPreview } from "../../../shared/studio";
+import { parseNodeId, type StudioPreview } from "../../../shared/studio";
 import { t } from "@/lib/i18n";
 import { applyChange, operationOf, previewChange, undoChange, type ItemOperation, type StudioOperation } from "@/lib/studio/change-api";
 import type { Drop } from "@/lib/studio/drag";
@@ -18,6 +18,8 @@ export interface Asking {
   unit: string | null;
   /** Of an item: whether the bot gets it back, and not that it goes without it. */
   gives?: boolean;
+  /** Of a unit being put together: what to say once it is activated. */
+  activated?: string;
   /** Null while it is being asked for. */
   preview: StudioPreview | null;
   /** Why it has to be looked at again, or why it did not work. */
@@ -55,7 +57,7 @@ export function useStudioChanges({ hold }: { hold: () => () => void }) {
     try { await work(); } finally { busy.current = false; }
   }, []);
 
-  const ask = useCallback((operation: StudioOperation, about: Pick<Asking, "node" | "unit" | "gives">) => {
+  const ask = useCallback((operation: StudioOperation, about: Pick<Asking, "node" | "unit" | "gives" | "activated">) => {
     const mine = question.current = { operation, release: latest.current.hold() };
     setAsking({ ...about, preview: null, sending: false });
     void previewChange(operation).then((answer) => {
@@ -90,6 +92,14 @@ export function useStudioChanges({ hold }: { hold: () => () => void }) {
     ask(operation, about);
   }, [ask, close]);
 
+  /** Puts a unit to work: shown first, with who starts and what it still lacks. */
+  const activate = useCallback((node: string, name: string) => {
+    if (busy.current) return;
+    close();
+    setNotice(null);
+    ask({ op: "activate_unit", group: parseNodeId(node)!.id }, { node, unit: null, activated: t("studio.assembly.activated", { name }) });
+  }, [ask, close]);
+
   /** The switch of an item. Leaving it out holds at once, unless the server asks for a yes; taking it back is shown first.
    * `text` says that it was left out. */
   const change = useCallback((operation: ItemOperation, { node, text }: { node: string; text: string }) => {
@@ -118,7 +128,7 @@ export function useStudioChanges({ hold }: { hold: () => () => void }) {
       if (question.current !== mine) return;
       if (!answer.ok) { setAsking({ ...shown, preview: answer.preview ?? preview, error: answer.message, sending: false }); return; }
       close();
-      say(preview.lines.join(" "), { node: shown.node, ...(answer.data.undoable && answer.data.change !== null && { change: answer.data.change }) });
+      say(shown.activated ?? preview.lines.join(" "), { node: shown.node, ...(answer.data.undoable && answer.data.change !== null && { change: answer.data.change }) });
     });
   }, [close, once, say]);
 
@@ -139,5 +149,5 @@ export function useStudioChanges({ hold }: { hold: () => () => void }) {
   }, [once, say]);
   const dismiss = useCallback(() => setNotice(null), []);
 
-  return useMemo(() => ({ asking, notice, drop, move, change, apply, cancel, undo, dismiss }), [asking, notice, drop, move, change, apply, cancel, undo, dismiss]);
+  return useMemo(() => ({ asking, notice, drop, move, activate, change, apply, cancel, undo, dismiss }), [asking, notice, drop, move, activate, change, apply, cancel, undo, dismiss]);
 }

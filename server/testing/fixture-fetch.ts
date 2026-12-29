@@ -97,6 +97,9 @@ function plainApi(url: string, person: FixtureCaller): FixtureApi {
   });
 }
 
+/** The header of a request whose group is to stay as it is born. */
+export const STAYS_ASSEMBLING = "x-test-assembling";
+
 /** Whether this request made a group by the groups' own route. */
 export const madeGroup = (method: string, path: string, answer: { status: number }): boolean =>
   method === "POST" && path === "/api/org/units" && answer.status >= 200 && answer.status < 300;
@@ -108,7 +111,7 @@ export const madeGroup = (method: string, path: string, answer: { status: number
 export async function fixtureFetch(url: string, init: RequestInit, caller: FixtureCaller): Promise<Response> {
   const answer = await plainFetch(url, init, caller);
   const { origin, pathname } = new URL(url);
-  if (caller && madeGroup(init.method ?? "GET", pathname, answer)) {
+  if (caller && !new Headers(init.headers).has(STAYS_ASSEMBLING) && madeGroup(init.method ?? "GET", pathname, answer)) {
     await activateGroup(plainApi(origin, caller), ((await answer.clone().json()) as { unit: { id: string } }).unit.id);
   }
   return answer;

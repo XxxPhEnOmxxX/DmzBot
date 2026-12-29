@@ -7,12 +7,12 @@ import type { OrgOperation, OrgReach, OrgRole, UnitDefaults } from "../../shared
 import type { OrgHost } from "../host/org-host.ts";
 import { OrgError, type OrgRefusal, type Unit } from "../identity/org.ts";
 import type { GroupWork } from "../identity/unit-work.ts";
+import { missingOf, type MissingCode } from "../../shared/group-missing.ts";
 import type { StudioWarning } from "../../shared/studio.ts";
 import { serverLine, type ServerLineKey } from "../server-lines.ts";
 import { UNIT_REACHES } from "../unit-wall.ts";
 import type { ImpactMove } from "./impact.ts";
 import { factOf } from "./touched.ts";
-import { missingOf, type MissingCode } from "./missing.ts";
 
 /** `parent` for the top of the tree: a blank string means "not given" to strict engines. */
 const TOP = "top";
