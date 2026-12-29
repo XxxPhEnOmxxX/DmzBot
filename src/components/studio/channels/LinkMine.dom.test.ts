@@ -130,6 +130,7 @@ describe("asking for a code", () => {
   it("shows the code, the link and until when it serves", async () => {
     answers = [{ status: 201, body: { id: "c9", code: "482913", link: "https://t.example/x?start=482913", until: Date.now() + 600_000 } }];
     await draw();
+    mine = { ...mine, codes: [code("c9")] };
     await press("Link my account");
     expect(writes()).toEqual([{ method: "POST", path: "/api/me/messengers/codes", body: { channel: "tg" } }]);
     expect(text()).toContain("482913");
@@ -139,7 +140,9 @@ describe("asking for a code", () => {
   it("takes the code off the screen once somebody sent it, which is then to be confirmed", async () => {
     answers = [{ status: 201, body: { id: "c9", code: "482913", link: null, until: Date.now() + 600_000 } }];
     await draw();
+    mine = { ...mine, codes: [code("c9")] };
     await press("Link my account");
+    expect(text()).toContain("482913");
     mine = { ...mine, codes: [code("c9", { from: { name: "Ana", phoneEnd: null } })] };
     await act(async () => { window.dispatchEvent(new Event("focus")); });
     await settle();

@@ -19,6 +19,8 @@ interface Issued { id: string; code: string; link: string | null; until: number 
 
 const BASE = "/api/me/messengers";
 const NOTE = "text-[13px] leading-[18px] text-ink-secondary";
+/** 44 px to touch (the Chefe, on the pairing captures). */
+const BUTTON = "ui-button ui-button-sm touch:min-h-11";
 
 /** A person's own accounts on the channels: asking for a code, and the yes or no to who sent one. `channel`: of that one alone. */
 export function LinkMine({ channel }: { channel?: string }) {
@@ -93,14 +95,14 @@ export function LinkMine({ channel }: { channel?: string }) {
       <p className={NOTE}>{codeUntil(one.until)}</p>
       {proving === one.id && <TextField label={t("studio.linkMine.emailCode")} variant="code" autoComplete="one-time-code" value={emailCode} onChange={setEmailCode} />}
       <div className="flex flex-wrap justify-end gap-2">
-        <button type="button" className="ui-button ui-button-sm" disabled={busy} onClick={() => void giveUp(one.id)}>{t(one.from ? "studio.linkMine.refuse" : "studio.linkMine.giveUp")}</button>
-        {one.from && <button type="button" className="ui-button ui-button-sm ui-button-primary" disabled={busy || (proving === one.id && !emailCode.trim())} onClick={() => void confirm(one.id)}>{t("studio.linkMine.confirm")}</button>}
+        <button type="button" className={BUTTON} disabled={busy} onClick={() => void giveUp(one.id)}>{t(one.from ? "studio.linkMine.refuse" : "studio.linkMine.giveUp")}</button>
+        {one.from && <button type="button" className={`${BUTTON} ui-button-primary`} disabled={busy || (proving === one.id && !emailCode.trim())} onClick={() => void confirm(one.id)}>{t("studio.linkMine.confirm")}</button>}
       </div>
     </li>)}</ul>}
     {offered.length > 0 && <ul className="divide-y divide-hairline">{offered.map((one) => <li key={one.id} className="flex flex-wrap items-center gap-2 py-2">
       <span className="min-w-0 flex-1 truncate text-[13px]"><bdi>{one.name}</bdi></span>
       {one.linked && <span className={NOTE}>{t(one.again ? "studio.linkMine.again" : "studio.linkMine.linked")}</span>}
-      {(!one.linked || one.again) && <button type="button" className="ui-button ui-button-sm" disabled={busy} onClick={() => void link(one.id)}>{t("studio.linkMine.link")}</button>}
+      {(!one.linked || one.again) && <button type="button" className={BUTTON} disabled={busy} onClick={() => void link(one.id)}>{t("studio.linkMine.link")}</button>}
     </li>)}</ul>}
     {codes.length === 0 && offered.length === 0 && <p className={NOTE}>{t("studio.linkMine.none")}</p>}
     {dialog}
