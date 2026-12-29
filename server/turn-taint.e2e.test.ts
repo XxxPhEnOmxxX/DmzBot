@@ -11,6 +11,7 @@ import { saveWorkflowSkill } from "./skill-burger/store.ts";
 import { COMPANY_APPS } from "./testing/company-apps.ts";
 import { startFakeConnectedApps } from "./testing/fake-connected-apps.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const READ_DATA = { server: "data", tool: "data_sql", arguments: { sql: "SELECT 1 AS one" } };
 
@@ -22,7 +23,7 @@ async function setup(singleLine = false) {
     return answer.body;
   };
   const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
-  const bot = async (name: string) => (await cli("new-bot", "--name", name)).bot;
+  const bot = async (name: string) => (await cli("new-bot", "--connect", "data", "--name", name)).bot;
   const clive = await bot("Clive"), reviewer = await bot("Reviewer");
   const planPath = join(session.info.dataDir, "room-plan.json");
   /** Which conversations read outside content, and from what kind of source. */
@@ -126,7 +127,7 @@ it("marks the conversation a connected app answered, and hands the engine app an
   const gate = join(scratch, "finish");
   const session = await launchVerificationServer({ ...process.env, ...apps.env, ...COMPANY_APPS, FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate });
   try {
-    const bot = (await session.api!("POST", "/api/bots", { name: "Paul" })).body.bot;
+    const bot = (await session.api!("POST", "/api/bots", withOnly({ name: "Paul" }, "data"))).body.bot;
     await session.api!("PATCH", `/api/bots/${bot.id}`, { composio: true, connectorTools: { gmail: { tools: "*" } }, connectorScopes: { apps: { gmail: "read" } } });
     await session.api!("POST", `/api/bots/${bot.id}/messages`, { threadId: bot.threadId, text: "Find Ada's mail", sendId: "taint-e2e-apps-000001" });
     type Bridge = { command: string; args: string[]; env: Record<string, string> };
@@ -232,7 +233,7 @@ it("marks the conversation whose Skill Burger read an app, and the one whose Ski
   // A real Chrome tries an address that resolves nowhere, so nothing leaves this computer; where tests run as root it needs its sandbox off, as the other browser tests do.
   const session = await launchVerificationServer({ ...process.env, ...apps.env, ...COMPANY_APPS, DMZ_BROWSER_SANDBOX: "0" }, undefined, undefined, undefined, { scripted: true });
   try {
-    const bot = (await session.api!("POST", "/api/bots", { name: "Paul" })).body.bot;
+    const bot = (await session.api!("POST", "/api/bots", withOnly({ name: "Paul" }, "data"))).body.bot;
     await session.api!("PATCH", `/api/bots/${bot.id}`, { composio: true, connectorTools: { gmail: { tools: "*" } }, connectorScopes: { apps: { gmail: "read" } } });
     const ran = async (name: string, step: Record<string, unknown>, expectError = false) => {
       const saved = saveWorkflowSkill({ workflow: workflowSchema.parse({ version: 1, summary: name, args: {}, steps: [{ id: "s1", label: name, ...step }] }), botIds: [bot.id], origin: bot.id, name, root: join(session.info.dataDir, "skills-library") });

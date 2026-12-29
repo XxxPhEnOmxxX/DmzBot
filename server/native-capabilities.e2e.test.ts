@@ -26,7 +26,7 @@ async function api(path: string, body?: unknown, method = "POST"): Promise<any> 
 }
 const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
 async function newBot(name: string, toolsOff: string[]) {
-  const bot = (await cli("new-bot", "--name", name)).bot;
+  const bot = (await cli("new-bot", "--connect", "files", "--name", name)).bot;
   await api(`/api/bots/${bot.id}`, { computer: "off", toolsOff }, "PATCH");
   await api(`/api/bots/${bot.id}/skills-library`, { skills: ["monthly-report"] }, "PUT");
   // A topic note of the person talking, which its prompt names by path.

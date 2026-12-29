@@ -65,7 +65,7 @@ async function withImageFixture(test: (f: ImageFixture) => Promise<void>) {
         method: "POST", body: new Uint8Array(bytes), headers: { "content-type": "image/png" },
       }, session.auth!)).json()).path,
       configure: async (patch) => { await api("/api/config", patch, "PUT"); },
-      newBot: async (name) => botSchema.parse(await cli("new-bot", "--name", name)).bot,
+      newBot: async (name) => botSchema.parse(await cli("new-bot", "--connect", "images", "--name", name)).bot,
       ask: async (bot, text) => {
         await cli("send", "--bot", bot.id, "--task", bot.activeTaskId, "--text", text);
         return waitSchema.parse(await cli("wait", "--bot", bot.id, "--task", bot.activeTaskId, "--timeout", "30")).status;

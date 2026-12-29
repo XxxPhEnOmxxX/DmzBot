@@ -57,7 +57,7 @@ it("refuses what a routine has no mandate for, without a card, and lets it throu
     expect((await api("GET", "/api/bots")).bots.find((one: any) => one.id === bot.id).description).toBe("Files the sheets.");
 
     // What the mandate would allow and the door still does not: a bot's removal always waits for a person.
-    const spare = (await runControlDmz(["new-bot", "--name", "Spare"], { env: session.auth!.env }) as any).bot;
+    const spare = (await runControlDmz(["new-bot", "--connect", "setup", "--name", "Spare"], { env: session.auth!.env }) as any).bot;
     await api("PUT", `/api/automations/${routine.id}/mandate`, { classes: ["write", "delete"], native: "refused", outside: "refuse" });
     await run([{ tool: "propose_bot_deletion", arguments: { bot_id: spare.id, reason: "Unused." }, expectError: true }], 4);
     expect((await events()).filter((event) => event.type === "gate-refused")).toEqual([expect.objectContaining({ tool: "propose_bot_deletion", cls: "delete", reason: "needs-person", needsAttention: true })]);

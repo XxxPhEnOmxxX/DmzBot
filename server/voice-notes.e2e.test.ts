@@ -34,7 +34,7 @@ async function withVoiceFixture(test: (f: any) => Promise<void>, options?: { fai
   const seen: Array<{ input: string; voice: string }> = [];
   // A private chat cannot post into a room in server mode: the person asks for the post in another room.
   const askInDesk = async (bot: any, text: string) => {
-    const clerk = (await cli("new-bot", "--name", "Clerk")).bot;
+    const clerk = (await cli("new-bot", "--connect", "voice", "--name", "Clerk")).bot;
     const desk = (await cli("new-channel", "--name", "Desk", "--members", `${bot.id},${clerk.id}`)).channel;
     expect((await session.api!("POST", `/api/groups/${desk.id}/messages`, { text: `@${bot.name} ${text}` })).status).toBeLessThan(300);
     expect((await cli("wait", "--channel", desk.id, "--timeout", "40")).status).toBe("settled");
@@ -102,7 +102,7 @@ async function withVoiceFixture(test: (f: any) => Promise<void>, options?: { fai
 it("advertises send_voice_note to a ready bot and attaches the clip to the settling reply", async () => withVoiceFixture(async (f) => {
   const baseUrl = await f.serveTts();
   await f.api("/api/config", { tts: { provider: "chatterbox", baseUrl, voice: "voice-a" } }, "PUT");
-  const bot = (await f.cli("new-bot", "--name", "Voice note bot")).bot;
+  const bot = (await f.cli("new-bot", "--connect", "voice", "--name", "Voice note bot")).bot;
   const note = "Quick voice note: the export finished and every check passed.";
   f.savePlan({
     [bot.id]: {
@@ -143,7 +143,7 @@ it("advertises send_voice_note to a ready bot and attaches the clip to the settl
 }), 60_000);
 
 async function sendWavNote(f: any): Promise<Buffer> {
-  const bot = (await f.cli("new-bot", "--name", "WAV voice bot")).bot;
+  const bot = (await f.cli("new-bot", "--connect", "voice", "--name", "WAV voice bot")).bot;
   f.savePlan({ [bot.id]: { steps: [{ tool: "send_voice_note", arguments: { text: "A WAV note." } }], reply: "Sent." } });
   await f.cli("send", "--bot", bot.id, "--task", bot.activeTaskId, "--text", "Send a voice note.");
   const waited = await f.cli("wait", "--bot", bot.id, "--task", bot.activeTaskId, "--timeout", "30");
@@ -184,7 +184,7 @@ it.runIf(process.platform === "darwin")("delivers a voice note spoken by the bui
 it("keeps a voice-only reply's words on the attachment as its transcript when the turn writes no reply", async () => withVoiceFixture(async (f) => {
   const baseUrl = await f.serveTts();
   await f.api("/api/config", { tts: { provider: "chatterbox", baseUrl, voice: "voice-a" } }, "PUT");
-  const bot = (await f.cli("new-bot", "--name", "Voice only bot")).bot;
+  const bot = (await f.cli("new-bot", "--connect", "voice", "--name", "Voice only bot")).bot;
   const note = "Voice only: nothing else to read here.";
   f.savePlan({ [bot.id]: { steps: [{ tool: "send_voice_note", arguments: { text: note } }], reply: "" } });
   await f.cli("send", "--bot", bot.id, "--task", bot.activeTaskId, "--text", "Answer with the voice note alone.");
@@ -201,7 +201,7 @@ it("keeps a voice-only reply's words on the attachment as its transcript when th
 it("hides the tool and refuses the call when no voice is configured", async () => withVoiceFixture(async (f) => {
   const baseUrl = await f.serveTts();
   await f.api("/api/config", { tts: { provider: "chatterbox", baseUrl, voice: "" } }, "PUT");
-  const bot = (await f.cli("new-bot", "--name", "Silent bot")).bot;
+  const bot = (await f.cli("new-bot", "--connect", "voice", "--name", "Silent bot")).bot;
   f.savePlan({
     [bot.id]: {
       steps: [{ tool: "send_voice_note", arguments: { text: "Should not synthesize." }, expectError: true }],
@@ -226,7 +226,7 @@ it("hides the tool and refuses the call when no voice is configured", async () =
 it("hides the tool and refuses the call when voice notes are turned off for the bot", async () => withVoiceFixture(async (f) => {
   const baseUrl = await f.serveTts();
   await f.api("/api/config", { tts: { provider: "chatterbox", baseUrl, voice: "voice-a" } }, "PUT");
-  const bot = (await f.cli("new-bot", "--name", "Muted note bot")).bot;
+  const bot = (await f.cli("new-bot", "--connect", "voice", "--name", "Muted note bot")).bot;
   const patched = await f.api("/api/bots/" + bot.id, { voiceNotes: false }, "PATCH");
   expect(patched.bot.voiceNotes).toBe(false);
   f.savePlan({
@@ -252,7 +252,7 @@ it("hides the tool and refuses the call when voice notes are turned off for the 
 it("attaches a parked voice note to a room post and delivers it exactly once", async () => withVoiceFixture(async (f) => {
   const baseUrl = await f.serveTts();
   await f.api("/api/config", { tts: { provider: "chatterbox", baseUrl, voice: "voice-a" } }, "PUT");
-  const bot = (await f.cli("new-bot", "--name", "Room note bot")).bot;
+  const bot = (await f.cli("new-bot", "--connect", "voice", "--name", "Room note bot")).bot;
   const room = (await f.cli("new-channel", "--name", "Announcements", "--members", bot.id)).channel;
   const note = "Team update: the deploy is green and every check passed.";
   f.savePlan({
@@ -286,7 +286,7 @@ it("attaches a parked voice note to a room post and delivers it exactly once", a
 it("refuses a room post that asks to attach a voice note this turn never recorded", async () => withVoiceFixture(async (f) => {
   const baseUrl = await f.serveTts();
   await f.api("/api/config", { tts: { provider: "chatterbox", baseUrl, voice: "voice-a" } }, "PUT");
-  const bot = (await f.cli("new-bot", "--name", "Empty note bot")).bot;
+  const bot = (await f.cli("new-bot", "--connect", "voice", "--name", "Empty note bot")).bot;
   const room = (await f.cli("new-channel", "--name", "Empty notes", "--members", bot.id)).channel;
   f.savePlan({
     [bot.id]: {
@@ -309,7 +309,7 @@ it("refuses a room post that asks to attach a voice note this turn never recorde
 it("keeps the parked note when the room-post append fails, so a retry can attach it", async () => withVoiceFixture(async (f) => {
   const baseUrl = await f.serveTts();
   await f.api("/api/config", { tts: { provider: "chatterbox", baseUrl, voice: "voice-a" } }, "PUT");
-  const bot = (await f.cli("new-bot", "--name", "Retried note bot")).bot;
+  const bot = (await f.cli("new-bot", "--connect", "voice", "--name", "Retried note bot")).bot;
   const room = (await f.cli("new-channel", "--name", "Deploy notes", "--members", bot.id)).channel;
   const note = "Team update: one retry later, the deploy is green.";
   f.savePlan({
@@ -351,9 +351,9 @@ it("keeps the parked note when the room-post append fails, so a retry can attach
 it("keeps a failed turn's voice note above its failure row, and a stopped turn's above its stop line", async () => withVoiceFixture(async (f) => {
   const baseUrl = await f.serveTts();
   await f.api("/api/config", { tts: { provider: "chatterbox", baseUrl, voice: "voice-a" } }, "PUT");
-  const replying = (await f.cli("new-bot", "--name", "Failing reply bot")).bot;
-  const quiet = (await f.cli("new-bot", "--name", "Failing quiet bot")).bot;
-  const stopped = (await f.cli("new-bot", "--name", "Stopped note bot")).bot;
+  const replying = (await f.cli("new-bot", "--connect", "voice", "--name", "Failing reply bot")).bot;
+  const quiet = (await f.cli("new-bot", "--connect", "voice", "--name", "Failing quiet bot")).bot;
+  const stopped = (await f.cli("new-bot", "--connect", "voice", "--name", "Stopped note bot")).bot;
   const gate = join(f.dataDir, "stopped-note-gate");
   const replyNote = "Status: the first half of the export is done.";
   const quietNote = "Status: nothing is exported yet.";
@@ -403,7 +403,7 @@ it("leaves no file and no later-turn attachment when the turn dies mid-synthesis
   const hold = join(f.dataDir, "tts-hold");
   const baseUrl = await f.serveTts({ holdUntil: hold });
   await f.api("/api/config", { tts: { provider: "chatterbox", baseUrl, voice: "voice-a" } }, "PUT");
-  const bot = (await f.cli("new-bot", "--name", "Racing note bot")).bot;
+  const bot = (await f.cli("new-bot", "--connect", "voice", "--name", "Racing note bot")).bot;
   f.savePlan({
     [bot.id]: {
       steps: [{ tool: "send_voice_note", arguments: { text: "This note races its own turn." }, expectError: true }],
@@ -442,12 +442,12 @@ it("speaks every reply when the Voice setting is on: failed turns too with how t
   const baseUrl = await f.serveTts();
   await f.api("/api/config", { tts: { provider: "chatterbox", baseUrl, voice: "voice-a", everyReply: true } }, "PUT");
   expect((await f.api("/api/config", undefined, "GET")).tts.everyReply).toBe(true);
-  const muted = (await f.cli("new-bot", "--name", "Switched off bot")).bot;
+  const muted = (await f.cli("new-bot", "--connect", "voice", "--name", "Switched off bot")).bot;
   expect((await f.api("/api/bots/" + muted.id, { voiceNoteEveryReply: false }, "PATCH")).bot.voiceNoteEveryReply).toBe(false);
-  const plain = (await f.cli("new-bot", "--name", "Following bot")).bot;
-  const own = (await f.cli("new-bot", "--name", "Own note bot")).bot;
-  const failing = (await f.cli("new-bot", "--name", "Failing bot")).bot;
-  const stopped = (await f.cli("new-bot", "--name", "Stopped bot")).bot;
+  const plain = (await f.cli("new-bot", "--connect", "voice", "--name", "Following bot")).bot;
+  const own = (await f.cli("new-bot", "--connect", "voice", "--name", "Own note bot")).bot;
+  const failing = (await f.cli("new-bot", "--connect", "voice", "--name", "Failing bot")).bot;
+  const stopped = (await f.cli("new-bot", "--connect", "voice", "--name", "Stopped bot")).bot;
   const gate = join(f.dataDir, "every-reply-gate");
   f.savePlan({
     [muted.id]: { steps: [], reply: "Muted reply." },
@@ -486,10 +486,10 @@ it("speaks every reply when the Voice setting is on: failed turns too with how t
 it("with the Voice setting off, speaks only for a bot switched on, and says once, quietly, why a bot without a voice cannot", async () => withVoiceFixture(async (f) => {
   const baseUrl = await f.serveTts();
   await f.api("/api/config", { tts: { provider: "chatterbox", baseUrl, voice: "" } }, "PUT");
-  const following = (await f.cli("new-bot", "--name", "Following quiet bot")).bot;
-  const voiced = (await f.cli("new-bot", "--name", "Switched on bot")).bot;
+  const following = (await f.cli("new-bot", "--connect", "voice", "--name", "Following quiet bot")).bot;
+  const voiced = (await f.cli("new-bot", "--connect", "voice", "--name", "Switched on bot")).bot;
   await f.api("/api/bots/" + voiced.id, { voiceNoteEveryReply: true, voice: "voice-b" }, "PATCH");
-  const voiceless = (await f.cli("new-bot", "--name", "Voiceless bot")).bot;
+  const voiceless = (await f.cli("new-bot", "--connect", "voice", "--name", "Voiceless bot")).bot;
   await f.api("/api/bots/" + voiceless.id, { voiceNoteEveryReply: true }, "PATCH");
   f.savePlan({
     [following.id]: { steps: [], reply: "Not spoken." },

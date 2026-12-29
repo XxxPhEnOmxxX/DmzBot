@@ -47,7 +47,7 @@ it("lists a bot none of the groups its person turned off, from its next conversa
     expect(groups).toEqual(expect.arrayContaining(["pages", "images"]));
     expect(groups).not.toContain("meetings");
     expect(groups).not.toContain("email");
-    const quiet = (await cli("new-bot", "--name", "Quiet")).bot, busy = (await cli("new-bot", "--name", "Busy")).bot;
+    const quiet = (await cli("new-bot", "--connect", "data", "--name", "Quiet")).bot, busy = (await cli("new-bot", "--connect", "data", "--name", "Busy")).bot;
     for (const bot of [quiet, busy]) await api(`/api/bots/${bot.id}`, { computer: "off" }, "PATCH");
 
     const before = await turn(quiet);

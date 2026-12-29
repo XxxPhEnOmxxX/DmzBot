@@ -9,6 +9,7 @@ import { serverVersion } from "./environment.ts";
 import { waitForExit } from "./testing/cleanup.ts";
 import { readRegistry, writeRegistry } from "./testing/registry.ts";
 import { SERVER_READY_MS } from "./testing/server-ready.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 let fixture: VerificationServer;
 let child: ChildProcess | undefined;
@@ -45,7 +46,7 @@ beforeAll(async () => {
   fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true });
   ({ url, dataDir } = fixture.info);
   planPath = join(dataDir, "room-plan.json");
-  const created = (await api("POST", "/api/bots", { name: "Helper" }, 201)).bot;
+  const created = (await api("POST", "/api/bots", withOnly({ name: "Helper" }, "setup"), 201)).bot;
   bot = { id: created.id, threadId: created.threadId };
   plans[bot.id] = { script: [] };
   writeFileSync(planPath, JSON.stringify(plans));
