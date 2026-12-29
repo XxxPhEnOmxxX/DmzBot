@@ -56,7 +56,7 @@ intake.resume();
 const over = (why: string, code: number) => { process.stderr.write(`${why}\n`); process.exit(code); };
 await createWhatsAppQr({ thread: { file: new URL("./whatsapp-qr-test.worker.ts", import.meta.url), data: { url, root: { ...root, publicKey: Buffer.from(root.publicKey, "base64") } } } }).open({
   channel: { id: "c1", kind: "whatsapp-qr", settings: {} }, session, secrets: vault.secretsOf("c1"), cursor: vault.cursorOf("c1"),
-  address: () => {}, account: () => ({ read: () => null, write: () => {} }), mayResend: () => false, pairing: () => {}, signal: new AbortController().signal,
+  address: () => {}, account: () => ({ read: () => null, write: () => {} }), mayResend: () => false, pairing: () => {}, notDelivered: () => {}, signal: new AbortController().signal,
   state({ is }) { if (is === "down" || is === "refused") over(`the connection is ${is}`, 4); },
   async receive(message) {
     const had = linesOf(received);
