@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createConnectorListingRoutes, type ConnectorListingDeps } from "./connectors-listing.ts";
 import { PASS, type RouteContext } from "./table.ts";
 
-function setup(overrides: Partial<ConnectorListingDeps["composio"]> = {}) {
+function setup(overrides: Partial<ConnectorListingDeps["composio"]> = {}, more: Partial<ConnectorListingDeps> = {}) {
   const composio = {
     listToolkits: vi.fn(async () => ({ cards: [{ slug: "gmail", label: "Gmail", blurb: "", logo: null, domain: null }], source: "api" as const, pagination: { items: 1, stalled: false, complete: true }, fresh: false })),
     configured: () => true,
@@ -14,7 +14,7 @@ function setup(overrides: Partial<ConnectorListingDeps["composio"]> = {}) {
     sharedConnectedInventory: vi.fn(async () => ({ complete: true, services: { gmail: { connected: true, pending: false, status: "ACTIVE", accounts: [] } } })),
     ...overrides,
   };
-  const route = createConnectorListingRoutes({ cfg: () => ({}), composio });
+  const route = createConnectorListingRoutes({ cfg: () => ({}), composio, ...more });
   const call = async (method: string, path: string, headers: Record<string, string> = {}) => {
     const json = vi.fn();
     const out = await route({ req: { headers } as IncomingMessage, res: {} as ServerResponse, path, method, json } as unknown as RouteContext);
@@ -42,6 +42,11 @@ describe("the Apps page's listing routes", () => {
     expect(composio.sharedConnectedInventory).toHaveBeenLastCalledWith({}, { fresh: false });
     await call("GET", "/api/connectors/connected", { "cache-control": "no-cache" });
     expect(composio.sharedConnectedInventory).toHaveBeenLastCalledWith({}, { fresh: true });
+  });
+
+  it("names the apps each person connects for themselves, connected by who asks or not", async () => {
+    const { call } = setup({}, { personApps: () => ["gmail", "outlook"], own: async () => ({ services: {}, ownApps: true }) });
+    expect((await call("GET", "/api/connectors/connected")).answer![2]).toMatchObject({ services: {}, personApps: ["gmail", "outlook"] });
   });
 
   it.each([["unconfigured", "ok"], ["unreadable", "unavailable"]] as const)("reads nothing when connected apps are %s", async (availability, credentialStore) => {

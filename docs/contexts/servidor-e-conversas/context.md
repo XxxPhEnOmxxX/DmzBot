@@ -123,7 +123,7 @@ Origens remotas: o build não tem destino para o check-in diário (`ANALYTICS_TA
 
 Riscos abertos:
 
-- o shell de um bot não tem a confiança de loopback nem `service` (a 2026-12-13-05, Tarefa 4; `resolveLoopbackTrust` já saiu do código); a rota interna de um turno passa só pelo bearer do turno e pelas permissões do autor dele. O auth do turno é próprio (`{ kind: "turn" }`, 2026-12-14-26, passo 4a.1, fechando [#turno-com-trust-service](../../changes/decisions.md#turno-com-trust-service)): não é pessoa nem serviço local, não tem poder de dono nem de administrador, e o portão o recusa fora de `/api/internal/`;
+- o shell de um bot não tem a confiança de loopback nem `service` (a 2026-12-13-05, Tarefa 4; `resolveLoopbackTrust` já saiu do código); a rota interna de um turno passa só pelo bearer do turno e pelas permissões do autor dele. Esse bearer é legível dentro da caixa, então a rota recusa também o que foi desligado ou deixado de fora no bot (2026-12-29-04), e toda rota interna nova declara as ferramentas que atende. O auth do turno é próprio (`{ kind: "turn" }`, 2026-12-14-26, passo 4a.1, fechando [#turno-com-trust-service](../../changes/decisions.md#turno-com-trust-service)): não é pessoa nem serviço local, não tem poder de dono nem de administrador, e o portão o recusa fora de `/api/internal/`;
 - `thread-starters.json` é regravado inteiro a cada conversa nova: um custo de desempenho, não de privacidade; a exclusão de conversas grava uma vez por lote (2026-12-14-12);
 - os dados de uma sala ou de um bot apagado ficam no disco, sem acesso por nenhuma rota (2026-12-22-08).
 
@@ -188,7 +188,7 @@ Mudança 2026-12-13-04, dados por pessoa no modo servidor: [ADR 0011](../../arch
 
 Mudança 2026-12-14-26, retirar o modo local (remoção, em andamento): [ADR 0016](../../architecture/decisions/0016-somente-modo-servidor.md), [spec](specs/2026-12-14-retirar-modo-local.md), [plano](plans/2026-12-14-retirar-modo-local.md) e [grilling](../../../.superpowers/sdd/2026-12-14-26-retirar-modo-local/grilling.md). Já saíram o ramo local de `server/index.ts` (loopback, `service`, atalho do CLI do dono), a frota, o bot-link, o backup do workspace e o desktop; faltam os escopos `admin` e `client` (passo 4b.4) e as telas (passo 7). Os departamentos não saem aqui: são da 2026-12-13-11.
 
-Mudança 2026-12-27-81, demanda com ciclo de vida e despertar pelo servidor (em andamento): [ADR 0036](../../architecture/decisions/0036-demanda-retomada-pelo-servidor.md), [spec](specs/2026-12-27-demandas-e-despertar.md), [plano](plans/2026-12-27-demandas-e-despertar.md) e [relatório](../../../.superpowers/sdd/2026-12-27-81-demandas-e-linha-unica/report.md).
+Mudança 2026-12-27-81, demanda com ciclo de vida e despertar pelo servidor (entregue, com a chave desligada): [ADR 0036](../../architecture/decisions/0036-demanda-retomada-pelo-servidor.md), [spec](specs/2026-12-27-demandas-e-despertar.md), [plano](plans/2026-12-27-demandas-e-despertar.md) e [relatório](../../../.superpowers/sdd/2026-12-27-81-demandas-e-linha-unica/report.md).
 
 Mudança 2026-12-27-82, linha por chave, frente única e operador (em andamento): [ADR 0034](../../architecture/decisions/0034-linha-por-chave-e-operador-do-bot.md), [spec](specs/2026-12-27-chave-de-isolamento-e-operador.md), [plano](plans/2026-12-27-chave-de-isolamento-e-operador.md) e [relatório](../../../.superpowers/sdd/2026-12-27-82-chave-de-isolamento/report.md).
 

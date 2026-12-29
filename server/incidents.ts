@@ -38,6 +38,7 @@ export const RETRY_BLOCKED = {
   running: "that thread is still running — wait for it to settle before retrying",
   settling: "that thread's last run has ended but is still shutting down — try again in a minute",
   queued: "that thread is waiting for a free slot and starts on its own — do not retry it",
+  waiting: "that thread waits for work it handed on, which starts it again when it ends — do not retry it",
 } as const;
 
 /** How a retry's own message opens: a lead's retry_thread names the lead, DmzBot's one automatic retry names itself.
