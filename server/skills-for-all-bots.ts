@@ -15,6 +15,7 @@ import { DATA_DIR } from "./config.ts";
 import { isPersonKey } from "../shared/bot-access.ts";
 import { botOwner, type OwnedBot } from "../shared/bot-owner.ts";
 import { readLibrarySkillFile, readSkillLibraryIndex, type SkillLibraryEntry } from "./skill-library.ts";
+import { once } from "./reading-memo.ts";
 import type { SharedSkillMark } from "./skills.ts";
 
 export const SKILLS_FOR_ALL_BOTS_DIR = "skills-for-all-bots";
@@ -67,11 +68,12 @@ export function allBotsScopeOfBot(bot: AllBotsBot | null | undefined): string | 
   return owner && isPersonKey(owner) ? allBotsScopeOfPerson(owner) : null;
 }
 
-/** Whether this scope's skills still reach this bot, read as the bot is now: it may have changed hands since it was listed. */
-export function allBotsDeliversTo(botId: string, scope: string): boolean {
+/** Whether this scope's skills still reach this bot, read as the bot is now: it may have changed hands since it was listed.
+ * `reading`: what one answer about many bots already asked, so the person is looked up once in it and never after it. */
+export function allBotsDeliversTo(botId: string, scope: string, reading?: Map<string, unknown>): boolean {
   if (allBotsScopeOfBot(wiring?.bot(botId)) !== scope) return false;
   const owner = owners.get(scope);
-  return owner === undefined || wiring?.active?.(owner) !== false;
+  return owner === undefined || once(reading, `active\0${owner}`, () => wiring?.active?.(owner)) !== false;
 }
 
 export function allBotsRoot(scope: string, dataDir: string = DATA_DIR): string {
