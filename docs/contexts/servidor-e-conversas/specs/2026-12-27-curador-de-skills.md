@@ -1,6 +1,6 @@
 # Spec — Curador de skills por uso (2026-12-27-92)
 
-**Situação:** aguarda a aprovação do Chefe, por delegação do usuário. Grilling: [duas rodadas, respondidas em 2026-12-29](../../../../.superpowers/sdd/2026-12-27-92-curador-de-skills/grilling.md) (P1 a P5 e P8 a P15). Registro: [2026-12-27-92](../../../changes/registro/2026-12-27-92.md). Plano: [2026-12-27-curador-de-skills](../plans/2026-12-27-curador-de-skills.md).
+**Aprovada pelo Chefe em 2026-12-29,** por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md), com D1 a D7 e três emendas (origem do formato gravado, chave numa arquivada e dependência da 87). U1 a U3 seguem com o usuário. Grilling: [duas rodadas, respondidas em 2026-12-29](../../../../.superpowers/sdd/2026-12-27-92-curador-de-skills/grilling.md) (P1 a P5 e P8 a P15). Registro: [2026-12-27-92](../../../changes/registro/2026-12-27-92.md). Plano: [2026-12-27-curador-de-skills](../plans/2026-12-27-curador-de-skills.md).
 
 Fatos do código lidos na `main` em 52b30ca6fc, sem execução.
 
@@ -38,6 +38,8 @@ O usuário pôs uma condição: nada arquiva antes de provado que todo turno, de
 Por isso a prova cobre, para cada motor: (a) todo turno que termina, falha ou é cortado deixa uma linha, e só uma; (b) gasto lateral (resumo, título, memória, aquecimento de cache, compactação, modelo auxiliar) não passa por turno; (c) ler uma skill aprendida por qualquer caminho que o motor use é reconhecido.
 
 **Motor provado.** O servidor guarda no código a lista dos motores que passaram nas três. Um turno em motor fora da lista **suspende o curador para aquele bot**: nenhuma skill dele é parada ou arquivada enquanto houver turno assim depois do último uso dela. Motor novo nasce fora da lista.
+
+**Origem do formato.** O evento de leitura gravado só vale como prova se o arquivo dele disser de onde veio: captura real, com o motor e a versão, ou o fixture que o driver já tem, com o commit que o trouxe. Formato escrito à mão a partir da documentação não põe o motor na lista.
 
 **Marca de turno.** As linhas do livro ganham `turn: true`, gravado só pelos dois lugares que registram turno (`bookDirectTurnUsage` e `bookRoomTurnUsage`, `server/index.ts`). Hoje um turno e uma compactação podem ter o mesmo `trigger`. Linha antiga, sem a marca, não conta como dia.
 
@@ -89,6 +91,8 @@ Arquivada é um estado próprio, que nunca toca em `enabled`. Uma skill arquivad
 
 **A pessoa restaura pela tela** com a permissão que já pede ligar e desligar: o dono, quem gerencia o bot, o responsável pelo setor e o dono do bot pessoal.
 
+**A chave de ligar não restaura.** Quando uma pessoa liga ou desliga pela tela uma skill arquivada, muda só `enabled`, e ela continua arquivada. “Restaurar” é o único gesto da pessoa que restaura. A tela mostra os dois estados: arquivada e ligada, ou arquivada e desligada.
+
 Restaurar zera o prazo e devolve a skill ao que era. Se alguém a desligou, ela volta desligada: o bot não a lê, e a resposta é a de skill desligada.
 
 Criar uma skill com o nome de uma arquivada é recusado, e a recusa diz ao bot que ela existe e como lê-la.
@@ -117,7 +121,7 @@ Arquivo novo `<dados>/skill-state/<bot>/skill-curator.json` (0600), fora da past
 ## Interfaces e UX
 
 - **Rota:** `POST /api/bots/:id/skills/:nome/restore`, com a mesma permissão do `PATCH` da skill. Skill que não está arquivada responde sem mudar nada. `GET /api/bots/:id/skills` ganha `curation`: `{ state: "idle" | "archived"; since; workDays }`, ausente quando não há o que dizer.
-- **Studio, nó Skills** (`src/components/studio/nodes/SkillsNode.tsx`): **D2**. Usa a nota de linha e o menu que já existem. Parada: “Sem uso há 14 dias de trabalho”. Arquivada: “Arquivada em 12 de janeiro, sem uso em 30 dias de trabalho”, com “Restaurar” no menu e as arquivadas no fim da lista. A chave de ligar segue mostrando só o que a pessoa escolheu.
+- **Studio, nó Skills** (`src/components/studio/nodes/SkillsNode.tsx`): **D2**. Usa a nota de linha e o menu que já existem. Parada: “Sem uso há 14 dias de trabalho”. Arquivada: “Arquivada em 12 de janeiro, sem uso em 30 dias de trabalho”, com “Restaurar” no menu e as arquivadas no fim da lista. A chave de ligar segue mostrando só o que a pessoa escolheu. Na arquivada, a nota diz o que falta para o bot usá-la: “Arquivada… Restaure para o bot voltar a usar” quando ligada, e “Arquivada… e desligada. Restaurar não a liga” quando desligada.
 - **Atividade:** **D1**, textos novos numa linha que já existe.
 - Textos em todos os idiomas de `src/locales`. Teclado, leitor de tela, 1440 e 390 px, nas duas aparências.
 - **Nenhuma ferramenta nova** no catálogo do bot.
@@ -136,6 +140,7 @@ Arquivo novo `<dados>/skill-state/<bot>/skill-curator.json` (0600), fora da past
 | --- | --- | --- | --- |
 | R1 | Livro de uso provado por motor | A1 | Para cada motor da lista, turno que termina, falha, é parado e é cortado deixa exatamente uma linha `turn: true`; os gastos laterais, nenhuma |
 | R2 | Leitura reconhecida por motor | A2 | Para cada motor da lista, evento no formato real dele ao ler a skill por cada caminho vira uso; motor fora da lista suspende o curador do bot |
+| R2b | Origem do formato | A2b | Motor na lista cujo formato gravado não diz a captura (motor e versão) ou o commit do fixture reprova a guarda |
 | R3 | Só dias de trabalho | A3 | Com 40 dias corridos e 13 de trabalho, nada muda; no 14º, parada; no 30º, arquivada; dois turnos no mesmo dia contam um |
 | R4 | Início da contagem | A4 | Skill antiga com o livro cheio de dias passados começa do zero |
 | R5 | Só as aprendidas | A5 | Uma skill de cada outra origem, com 60 dias sem uso, segue intocada |
@@ -145,17 +150,20 @@ Arquivo novo `<dados>/skill-state/<bot>/skill-curator.json` (0600), fora da past
 | R9 | O bot restaura | A9 | `skill_read`, `/nome`, leitura do arquivo e correção restauram, sem cartão; listar não |
 | R10 | A pessoa restaura | A10 | Dono, gerente e responsável pelo setor conseguem; editor e estranho são recusados pela rota |
 | R11 | Desligada continua desligada | A11 | Arquivada e depois desligada: restaurar a devolve desligada |
+| R11b | A chave não restaura | A11b | Ligar e desligar uma arquivada muda só `enabled`; ela segue arquivada e a tela mostra os dois estados |
 | R12 | Prompt | A12 | Sem arquivada, prompt e catálogo idênticos byte a byte; com arquivadas, uma linha só, também sem nenhuma outra skill |
 | R13 | Aparência | A13 | Data e motivo na lista; na Atividade, o bot como autor; bot pessoal em nenhuma Atividade |
 | R14 | Falhas seguras | A14 | Livro ilegível: nada muda. Arquivo do curador ilegível: tudo volta ao índice |
 
-## Decisões para o Chefe
+## Decisões do Chefe
 
-| Nº | Decisão proposta | Motivo |
+Aceitas em 2026-12-29.
+
+| Nº | Decisão | Motivo |
 | --- | --- | --- |
 | D1 | A prova da P9 cobre também o reconhecimento de leitura, por motor | é a falha que arquivaria skill em uso; a linha faltante só atrasa |
 | D2 | Motor sem prova suspende o curador do bot | cumpre a P9 sem segurar os motores já provados |
-| D3 | Prova por motor com evento no formato real gravado, sem provedor real no teste | regra do projeto; a conferência com motor real fica para o ambiente funcional |
+| D3 | Prova por motor com evento no formato real gravado e de origem declarada, sem provedor real no teste. Formato escrito da documentação não conta | regra do projeto; a conferência com motor real fica para o ambiente funcional |
 | D4 | “Parada” é só um aviso na lista | o usuário não pediu efeito, e tirar algo antes dos 30 dias contraria o prazo |
 | D5 | 30 dias desde o último uso, não 14 + 30 | leitura direta da P2 |
 | D6 | Marca antiga sem autoria conta como de pessoa | na dúvida, protege |

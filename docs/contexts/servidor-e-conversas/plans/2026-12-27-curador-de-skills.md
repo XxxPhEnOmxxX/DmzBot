@@ -1,6 +1,6 @@
 # Plano — Curador de skills por uso (2026-12-27-92)
 
-**Situação:** aguarda a aprovação do Chefe, por delegação do usuário. Spec: [2026-12-27-curador-de-skills](../specs/2026-12-27-curador-de-skills.md). Grilling: [respondido](../../../../.superpowers/sdd/2026-12-27-92-curador-de-skills/grilling.md).
+**Aprovado pelo Chefe em 2026-12-29,** por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md), com três emendas: origem do formato, chave numa arquivada e dependência da 87. Spec: [2026-12-27-curador-de-skills](../specs/2026-12-27-curador-de-skills.md). Grilling: [respondido](../../../../.superpowers/sdd/2026-12-27-92-curador-de-skills/grilling.md).
 
 **Objetivo:** skills aprendidas e sem uso saem do prompt sozinhas, sem que nenhuma em uso saia e sem que nenhuma se perca.
 
@@ -14,7 +14,8 @@
 - **Nada arquiva antes do P1 verde.** O P5 não começa sem ele, e motor sem prova fica fora da lista.
 - Sem skill arquivada, prompt e catálogo ficam idênticos byte a byte.
 - Valores: parada com 14 dias de trabalho, arquivada com 30; primeira passada uma hora após a partida.
-- Antes do código, abrir o ledger de oito campos. Depende da [87](../../../changes/registro/2026-12-27-87.md) na `main`, que deixa o nó Skills como única tela.
+- Antes do código, abrir o ledger de oito campos.
+- **Só o P7 depende da [87](../../../changes/registro/2026-12-27-87.md):** ele espera o nó Skills na `main` como única tela de skills do bot. P1 a P6 e o P8 não esperam nada dela, e a execução começa já.
 - Verificação pela regra de 29/12: na VM, testes focados, catracas e guardas da área, preflight e `check-context`; typecheck inteiro, build e e2e na ponta do Actions, que só o Chefe dispara.
 
 ## Pontos de atenção da revisão
@@ -41,8 +42,8 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 | P4 | Estado arquivada: índice, atalhos, listagem e restauração | P2 | IDX | D0 |
 | P5 | Passada diária | P1 a P4 | IDX | D0 |
 | P6 | Atividade | P5 | LOC | D1 |
-| P7 | Rota e nó Skills do Studio | P4 | RP LOC | D2 |
-| P8 | Prova de ponta a ponta e documentos | todos | — | D0 |
+| P7 | Rota e nó Skills do Studio | P4; nó Skills da 87 na `main` | RP LOC | D2 |
+| P8 | Prova de ponta a ponta e documentos | P1 a P6 | — | D0 |
 
 **Em paralelo:** P3 ao lado de P1 e P2; P7 ao lado de P5 e P6. O caminho mais longo é P1 → P2 → P4 → P5 → P6 → P8.
 
@@ -50,8 +51,9 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 
 - **Arquivos:** `server/usage-ledger.ts` (campo `turn?: true`), `server/index.ts` (`bookDirectTurnUsage`, `bookRoomTurnUsage`), novos `server/skill-curator/engines.ts` e `server/skill-curator/skill-reads.ts` com testes; novo `server/usage-turn-rows.e2e.test.ts`; formatos gravados junto dos testes de cada driver em `server/drivers/`.
 - **Produz:** `turn: true` só nas linhas de turno; `skillsReadByTools(tools, skills: ReadonlyMap<string, readonly string[]>): string[]`, em que cada nome traz as pastas por que é alcançado; `PROVEN_ENGINES: ReadonlySet<string>`, por `driverKind`.
-- **Teste vermelho:** conversa, sala, rotina, repasse e canal: turno que termina, falha, é parado, estoura o tempo e não informa tokens deixa uma linha `turn: true`, e só uma; resumo, título, memória, aquecimento, compactação e modelo auxiliar deixam a linha deles sem a marca; para cada motor da lista, o evento gravado de leitura por `.revisions/<hash>/`, por `skills/<nome>/`, pelo atalho e por terminal é reconhecido; entrada cortada antes do caminho não é, e tira o motor da lista; um motor só entra na lista com teste nomeado, conferido por guarda.
-- **Entrega do passo:** tabela no ledger, uma linha por `driverKind`: linha no livro, leitura reconhecida, formato gravado de onde, veredito. Motor sem formato real disponível fica **fora**, com o motivo. Se nenhum motor passar, parar e avisar o Chefe.
+- **Teste vermelho:** conversa, sala, rotina, repasse e canal: turno que termina, falha, é parado, estoura o tempo e não informa tokens deixa uma linha `turn: true`, e só uma; resumo, título, memória, aquecimento, compactação e modelo auxiliar deixam a linha deles sem a marca; para cada motor da lista, o evento gravado de leitura por `.revisions/<hash>/`, por `skills/<nome>/`, pelo atalho e por terminal é reconhecido; entrada cortada antes do caminho não é, e tira o motor da lista; um motor só entra na lista com teste nomeado e formato de origem declarada, conferidos por guarda.
+- **Critério do formato:** o arquivo gravado traz, no começo, a origem: captura real, com motor e versão, ou o fixture existente do driver, com o commit que o trouxe. Formato escrito à mão a partir da documentação **não** põe o motor na lista. A captura não leva conversa, caminho pessoal nem segredo.
+- **Entrega do passo:** tabela no ledger, uma linha por `driverKind`: linha no livro, leitura reconhecida, origem do formato (versão do motor ou commit), veredito. Motor sem formato real disponível fica **fora**, com o motivo. Se nenhum motor passar, parar e avisar o Chefe.
 - **Commit:** `feat(uso): linhas de turno marcadas e leitura de skill provada por motor (2026-12-27-92)`.
 
 ### P2 — Contar o uso das aprendidas (R3, R4)
@@ -93,14 +95,15 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 
 - **Arquivos:** `server/routes/bot-skills.ts`, `server/identity/route-permissions.ts`, `src/testing/bot-config-matrix.ts`, `src/components/studio/nodes/SkillsNode.tsx`, `src/components/bot-settings/use-managed-skills.ts`, `src/locales/*` e testes.
 - **Produz:** `POST /api/bots/:id/skills/:nome/restore`; `curation` em `GET /api/bots/:id/skills`.
-- **Teste vermelho:** dono, quem gerencia, responsável pelo setor e dono do bot pessoal restauram; editor e estranho são recusados; não arquivada responde sem mudar nada; parada e arquivada mostram data e motivo; arquivadas no fim; “Restaurar” só na arquivada e só para quem pode; desligada continua desligada; erro aparece e a linha fica como estava; teclado e nome acessível.
-- **Conferência:** roteiro de captura a 1440 e 390 px, Midnight e Daylight, com lista vazia, só arquivadas e nome longo.
+- **Teste vermelho:** dono, quem gerencia, responsável pelo setor e dono do bot pessoal restauram; editor e estranho são recusados; não arquivada responde sem mudar nada; parada e arquivada mostram data e motivo; arquivadas no fim; “Restaurar” só na arquivada e só para quem pode; desligada continua desligada; ligar e desligar uma arquivada muda só `enabled`, não restaura e não zera o prazo; a linha distingue arquivada e ligada de arquivada e desligada, em palavra; erro aparece e a linha fica como estava; teclado e nome acessível.
+- **Conferência:** roteiro de captura a 1440 e 390 px, Midnight e Daylight, com lista vazia, só arquivadas (ligada e desligada) e nome longo.
 - **Commit:** `feat(studio): skills paradas e arquivadas, com restaurar (2026-12-27-92)`.
 
 ### P8 — Prova de ponta a ponta e documentos
 
 - **Arquivos:** novo `server/skill-curator.e2e.test.ts`; charter de Servidor e conversas e o de Provedores e ferramentas; registro, ledger e relatório.
 - **Prova:** com motor falso e relógio controlado, um bot aprende duas skills e usa uma por 30 dias de trabalho; a outra é arquivada e some do prompt; o bot a lista, lê e a tem de volta; o servidor reinicia no meio e nada se perde; um segundo bot parado não perde nenhuma.
+- **Fechamento:** se o P7 ainda esperar a 87, os documentos dizem que falta a tela, e a mudança só passa a “entregue” com ele na `main`.
 - **Commit:** `test(skills): curador provado de ponta a ponta (2026-12-27-92)`.
 
 ## Efeitos e segurança
@@ -118,12 +121,12 @@ Testes focados de cada passo e, na entrega, as catracas da área (tamanho de arq
 
 | Requisito | Aceitação | Passo |
 | --- | --- | --- |
-| R1 | A1 | P1 |
+| R1, R2b | A1, A2b | P1 |
 | R2 | A2 | P1, P5 |
 | R3, R4 | A3, A4 | P2, P5 |
 | R5, R7 | A5, A7 | P5 |
 | R6 | A6 | P3, P5 |
 | R8, R9, R11, R12 | A8, A9, A11, A12 | P4 |
-| R10 | A10 | P7 |
+| R10, R11b | A10, A11b | P7 |
 | R13 | A13 | P6, P7 |
 | R14 | A14 | P2, P5 |
