@@ -119,6 +119,7 @@ export interface OptionCardData extends Pick<WireOptionCard, "fixedOptions" | "c
   teamSetupRequest?: import("../../shared/team-setup").TeamSetupRequest;
   questionRequest?: QuestionRequestCardData;
   orgRequest?: import("../../shared/org").OrgRequestCard;
+  studioRequest?: import("../../shared/org").StudioRequestCard;
   publicLinkRequest?: { action: "switch_on" | "set_validity" };
 }
 

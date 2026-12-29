@@ -9,7 +9,7 @@ import { newId } from "./contracts.ts";
 import type { OrgHost } from "./host/org-host.ts";
 import { OrgError } from "./identity/org.ts";
 import { serverLine, type ServerLineKey } from "./server-lines.ts";
-import { LAYOUT_REFUSALS, OWN_UNDO_MS, type FamilyOutcome } from "./studio/apply.ts";
+import { asksYes, LAYOUT_REFUSALS, OWN_UNDO_MS, type FamilyOutcome } from "./studio/apply.ts";
 import { arrangeSchema, type ArrangeFamily } from "./studio/arrange-operations.ts";
 import type { Changes, StoredOperation } from "./studio/changes.ts";
 import { GROUP_TOUCHES, isAlone, plannedGroupSchema } from "./studio/group-operations.ts";
@@ -61,6 +61,8 @@ interface Submit {
   owner: string | null;
   plan: unknown;
   from?: Message["from"];
+  /** The conversation holds content from outside: everything waits for the yes. */
+  readOutside?: boolean;
 }
 
 type Answer = { status: number; body: Record<string, unknown> };
@@ -156,7 +158,7 @@ export function createOrgSetupRequests({ org, bots, store, changes, personId, st
       const request: OrgRequestCard = { requestId: newId(), botId: args.botId, threadId: args.threadId, person: args.person, reason, operations: kept };
       const say = sayTo(args.person);
       const detail = [say("server.org.why", { reason }), ...preview.lines, ...brings].join("\n");
-      if (preview.confirm) {
+      if (asksYes(preview, { via: "bot", readOutside: args.readOutside })) {
         const messageId = append(args, request, { title: say("server.org.changeTitle"), subtitle: [detail, ...preview.shown].join("\n"), options: ["Confirm", "Cancel"], fixedOptions: true });
         return { requestId: request.requestId, messageId, title: say("server.org.changeTitle"), summary: say("server.org.changeTitle"), detail, applied: false, state: "pending" as const };
       }
