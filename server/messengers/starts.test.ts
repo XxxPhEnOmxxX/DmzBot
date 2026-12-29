@@ -214,6 +214,17 @@ describe("to someone who does not answer", () => {
     expect([box.ask("rui", { matter }), box.ask("rui", { matter })].map(said)).toEqual(["yes", "insisting"]);
   });
 
+  it("counts one the service took and did not deliver, from when it left, and puts that on record", async () => {
+    const box = fixture(), matter = box.matter("m1", "rui"), first = box.ask("rui", { matter });
+    await box.settle();
+    const left = () => box.store.db.prepare("SELECT settled_at FROM outbox").get()!.settled_at, at = left();
+    await box.settle(60_000);
+    box.outbox.notDelivered("c", `${first.ok && first.id}-0`, "held-back");
+    expect(box.audit.slice(1)).toMatchObject([{ event: "settled", state: "sent" }, { event: "settled", state: "failed", why: "held-back" }]);
+    expect(left()).toBe(at);
+    expect([box.ask("rui", { matter }), box.ask("rui", { matter })].map(said)).toEqual(["yes", "insisting"]);
+  });
+
   it("counts one that arrived in part", async () => {
     const box = fixture(), matter = box.matter("m1", "rui");
     box.answers.push({ is: "sent", id: "first" }, { is: "refused", why: "gone" });

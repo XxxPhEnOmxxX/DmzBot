@@ -101,3 +101,39 @@ Próxima ação: P9, na parte que só depende do contrato do P1; P2 quando as du
 - Ruling: antes de recusar um modelo, a conexão relê a lista uma vez. Uma recusa da Meta por modelo também descarta a lista guardada. Se a lista não vier, a mensagem espera (`later`): nada saiu.
 - O plano não previa `whatsapp-official-templates.ts`; o que lê um modelo ficou separado do que envia.
 - A bateria comum e as mutações não provam o formato real da resposta da Meta; isso é do P15.
+
+## P2 — porta de entrada
+
+- O serviço de um canal chama `/hooks/mg_<canal>`, no receptor público que já existe. A prova é conferida sobre os bytes, e o 200 só sai depois de tudo gravado. Um canal que precisa de endereço público não abre sem ele, avisa aos 10 minutos e volta sozinho.
+- Vermelho lido antes do código. Vinte e cinco trocas: duas mostraram uma proteção repetida, que saiu, e uma pediu um teste a mais; refeitas, todas são pegas.
+- Processo morto de verdade com o corpo aqui, no meio da gravação e antes da resposta: nada se perde e nada chega duas vezes ao bot.
+- Ruling: quem não prova recebe sempre os mesmos bytes, e a conexão é fechada, para o resto de um corpo recusado não ser esperado. Exceções, iguais para canal que existe ou não: 411 sem tamanho, 413 acima de 3 MB, 503 com 8 corpos chegando.
+- Ruling: chave guardada vazia conta como nenhuma. Com chave vazia, qualquer um assinaria.
+- Ruling: o endereço público é lido ao abrir a conexão, não vigiado depois. Ele vem da instalação e só muda com o servidor reiniciado. **Custo se errado:** um endereço que mudasse com o servidor no ar só seria notado na próxima abertura.
+- Ruling: um endereço `mg_` deste canal é nosso também sob outro domínio, sem conferir o código, porque a Meta não o devolve e o id do canal é único. **Custo se errado:** uma cópia do servidor com os mesmos dados toma o número da original.
+- Ruling: com o módulo de canais fechado por banco ilegível, a porta responde 404, e não 503. A Meta repete do mesmo jeito.
+- Caddy: a máscara do log cobre `mg_`, conferido com o Caddy da VM. **Não conferido aqui:** o filtro (coraza) deixar passar 3 MB, porque o Caddy da VM não o tem. Pela configuração, a regra que bloqueia não lê o corpo e a que lê só registra. Fica para o P15.
+- A prova dos três canais (`messengers.e2e`) passou a informar um endereço público, porque um deles o declara necessário.
+
+## P3 — alcance de “parar”
+
+- “Parar” passa a valer em todos os tipos de canal que declaram o mesmo serviço. As duas conexões do WhatsApp declaram o mesmo, então quem para numa não recebe pela outra, se o telefone aparece nas duas. Canal pessoal continua à parte.
+- Ruling: “voltar” dito num modo libera ali e pelo telefone, mas não a marca feita no outro modo pelo identificador de lá. O plano dizia “voltar também”; a regra de segurança da 97 não deixa o telefone, que pode ser hoje de outra pessoa, desfazer o pedido de quem parou. **Custo se errado:** a pessoa precisa dizer “voltar” também onde parou.
+- Marcas de “parar” já gravadas sob o tipo `whatsapp-qr` deixam de valer. Aceito porque essa conexão ainda não é oferecida e não há instalação em produção.
+
+## P7 — falha depois do aceite
+
+- A mensagem que o serviço aceitou e depois não entregou passa de enviada para falha, com o motivo, uma vez, e não é enviada de novo. Quem ouve o resultado é avisado. Conta com problema de pagamento gera um aviso próprio a quem administra o canal.
+- Vermelho lido antes do código. Seis trechos retirados, um a um; os testes pegaram os seis.
+- `notDelivered` é obrigatório no contrato, e `openChoices` vai com as escolhas, no idioma da conversa: as duas condições do Chefe.
+- Ruling: a falha tardia só vale para linha de que ao menos uma parte foi aceita (`sent_ref`). Sem isso, a tentativa sem resposta segue o caminho dela e é repetida. **Custo se errado:** uma falha avisada antes da resposta do envio se perde, e a mensagem termina como dúvida.
+- Ruling: o que falhou depois do aceite continua contando nos limites de início, pela hora em que saiu e não pela do aviso. A pessoa pode ter visto parte dele.
+- Ruling: se uma parte falha enquanto outras ainda saem, a mensagem inteira vira falha e as que faltam não saem.
+- O aviso de pagamento usa o mesmo título do aviso de conta limitada, com texto próprio.
+
+## P7 — onde o motivo aparece
+
+- **Lacuna da `main`, não só desta mudança:** em 2026-12-29 nenhuma tela mostra por que uma mensagem não saiu. O dado existe (`LineNotOut`, em `shared/work-lines.ts`), mas nada em `src/` o usa, para nenhum motivo.
+- Além disso, `outOf` só devolve o resultado do que uma pessoa escreveu, não o da resposta do bot.
+- Ruling: os textos de `template`, `held-back` e `payment` saem do P7 e vão para o P14, com a tela que os mostra, para não haver chave sem uso. O P14 ganhou o critério “a pessoa vê por que a mensagem não saiu, nos dois idiomas”, e cobre todos os motivos. **Decisão do Chefe em 2026-12-29.** O P17 não serve, porque só existe com o sim à U4. **Custo se errado:** até o P14, a falha tardia só se vê no dado e na auditoria dos inícios.
+- O aviso de problema de pagamento da conta fica no P7, com texto nos dois idiomas.
