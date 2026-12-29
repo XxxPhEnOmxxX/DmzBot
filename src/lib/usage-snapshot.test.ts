@@ -310,6 +310,7 @@ describe("what counts as a key, a computer source and an app", () => {
       expect(sent).not.toHaveProperty("routines_enabled");
       expect(sent).not.toHaveProperty("webhooks");
     }
+    expect(buildUsageSnapshot(minimal({}, { apps: { services: {}, authoritative: true, refused: true } })), "refused is not none").not.toHaveProperty("apps_connected");
     expect(buildUsageSnapshot(minimal({}, { apps: { services, authoritative: true } }))).toMatchObject({ apps: ["gmail"], apps_connected: 1 });
   });
 

@@ -129,6 +129,13 @@ describe("the choices", () => {
     expect(convert({ text: "Which?", choices: ["A", "B"] }, can(), to())).toEqual([{ text: "Which?", choices: ["A", "B"] }]);
     expect(convert({ text: "Which?", choices: ["A", "B", "C", "D"] }, can({ choices: 3 }), to())).toEqual([{ text: "Which?\n\n1. A\n2. B\n3. C\n4. D" }]);
   });
+
+  it("are numbered when one of them is longer than a button takes", () => {
+    const of = (length: number) => convert({ text: "Which?", choices: ["A", "b".repeat(length)] }, can({ choiceChars: 72 }), to());
+    expect(of(72)).toEqual([{ text: "Which?", choices: ["A", "b".repeat(72)] }]);
+    expect(of(73)).toEqual([{ text: `Which?\n\n1. A\n2. ${"b".repeat(73)}` }]);
+    expect(convert({ text: "Which?", choices: ["b".repeat(73)] }, can(), to())).toEqual([{ text: "Which?", choices: ["b".repeat(73)] }]);
+  });
 });
 
 it("takes little time over a text made to be slow", () => {
