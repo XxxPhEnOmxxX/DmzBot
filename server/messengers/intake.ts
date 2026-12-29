@@ -3,6 +3,7 @@
 // Security invariants: who writes and who answers are asked again at each delivery; a code or an invitation never
 // reaches a bot; the log never has content, an id or a name.
 import type { OutsideSource } from "../turn-taint.ts";
+import type { Capabilities } from "./abilities.ts";
 import type { Attend } from "./attend.ts";
 import { type Blocks, wishOf } from "./blocks.ts";
 import type { MessengerDb } from "./db.ts";
@@ -62,7 +63,7 @@ export type IntakeNotice = "stopped" | "returned" | "chosen" | "offered" | "invi
 export interface IntakeDeps {
   store: Pick<MessengerDb, "db" | "transaction" | "seal" | "open" | "refOf">;
   blocks: Pick<Blocks, "standing" | "about" | "block" | "unblock" | "seen">;
-  service(channel: string): { space: string };
+  service(channel: string): { space: string; can?: Pick<Capabilities, "groups"> };
   personOf(channel: string, space: string, ref: string): string | null;
   attends(conversation: { channel: string; owner: string | null; id?: string }, person: string | null, text: string): Attend;
   /** An invitation or a code in the message (invites.ts). */
@@ -479,6 +480,8 @@ export function createIntake(deps: IntakeDeps) {
   return {
     /** Resolves once it is stored, and rejects when it was not. */
     async receive(channel: string, message: Incoming, { missed = false }: { missed?: boolean } = {}): Promise<void> {
+      // Security: a connection that takes part in no group leaves nothing of one, not even that it is there.
+      if (message.conversation.kind === "group" && deps.service(channel).can?.groups === "none") return;
       if (message.conversation.kind === "group") return message.is === "left" || message.is === "moved" || message.is === "group" ? heardOf(channel, message) : receiveInGroup(channel, message, missed);
       if (!isWritten(message) || (message.is === "message" && message.ownNumber)) return;
       const conversation = transaction(() => {
