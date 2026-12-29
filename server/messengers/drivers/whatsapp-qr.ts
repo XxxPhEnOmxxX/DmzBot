@@ -28,7 +28,11 @@ function deferred<T>() {
 }
 
 /** Only the tests pass another thread, another time for a message to open, or a faster hand at typing. */
-export function createWhatsAppQr({ thread, unopenedMs, speed }: Pick<LinkOptions, "thread"> & { unopenedMs?: number; speed?: number } = {}): MessengerDriver {
+/** Security: a group may stop being let in with nothing said to the connection, as when who answers for it may no longer.
+ * Its keys leave the disk within this. */
+const SETTLE_MS = 60_000;
+
+export function createWhatsAppQr({ thread, unopenedMs, speed, settleMs = SETTLE_MS }: Pick<LinkOptions, "thread"> & { unopenedMs?: number; speed?: number; settleMs?: number } = {}): MessengerDriver {
   /** The accounts open in this server, each by one channel. */
   const accounts = new Set<string>();
 
@@ -44,6 +48,7 @@ export function createWhatsAppQr({ thread, unopenedMs, speed }: Pick<LinkOptions
       // Left as it is, the next write or the next opening sees to it.
       try { keys.settle(); } catch { console.warn(`channels: the keys of a group could not be settled (${context.channel.id})`); }
     }
+    const settling = setInterval(settle, settleMs).unref();
     /** What was said of groups, in order: a message waits for it. */
     let told: Promise<void> = Promise.resolve();
     const journal = createJournal({
@@ -101,6 +106,7 @@ export function createWhatsAppQr({ thread, unopenedMs, speed }: Pick<LinkOptions
     function finish(last: ConnectionState | null): Promise<void> {
       return ending ??= (async () => {
         signal.removeEventListener("abort", abort);
+        clearInterval(settling);
         unopened.close();
         // Security: at once, so that what the thread has asked for and is not done never is.
         await (last ? link.kill() : link.close());
