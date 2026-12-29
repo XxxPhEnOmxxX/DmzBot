@@ -4,11 +4,11 @@ import { CAPABILITIES, CAPABILITY_IDS, type CapabilityId } from "../../shared/ca
 import { isToolGroup } from "../../shared/tool-groups.ts";
 
 /** What no capability leaves out: reading a cut result or a skill, handing over a file, the bot's computer, which has a
- * switch of its own, answering the entry channel that woke it, which the channel's own flow decides, the messenger conversation it answers, the connections of the messenger group it answers, and its own lines
+ * switch of its own, answering the entry channel that woke it, which the channel's own flow decides, the messenger conversation it answers, writing first where who manages the channel lets it, the connections of the messenger group it answers, and its own lines
  * of work, which who asks decides. */
 export const ALWAYS_ON_TOOLS: ReadonlySet<string> = new Set([
   "tool_result_read", "skill_read", "attach_file", "select_computer", "vm_exec", "reset_cloud_computer", "channel_event",
-  "lines", "line_act", "demands", "messenger", "group_connections",
+  "lines", "line_act", "demands", "messenger", "write_first", "group_connections",
 ]);
 
 /** Every tool the agents server can list. */
