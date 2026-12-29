@@ -618,7 +618,7 @@ describe("harness HTTP API", () => {
       expect((await api("PATCH", `/api/bots/${off.id}`, { composio: false })).status).toBe(200);
       const switchedOff = await setupTurn(off.id);
       expect(switchedOff.mcpConfig.mcpServers.composio).toBeUndefined();
-      expect(switchedOff.systemPrompt).toContain("ask the user to turn on Connected apps in your settings under Access");
+      expect(switchedOff.systemPrompt).toContain("ask the user to turn on Connected apps in your settings under Tools");
       expect(switchedOff.systemPrompt).not.toContain("COMPOSIO_MANAGE_CONNECTIONS");
     } finally {
       for (const bot of [on, off]) {

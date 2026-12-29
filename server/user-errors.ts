@@ -355,7 +355,7 @@ export const USER_ERROR = {
   "serverError.bot.viewOnly": "You can view {bot}, not chat with it.",
   "serverError.bot.usedByOthers": "Other people use this bot. Ask someone who manages bots to delete it.",
   "serverError.card.othersTurn": "This card belongs to another person's turn, which acts without asking first. Whoever sent that request, or someone allowed to let bots act on their own who may answer here, can answer it.",
-  "serverError.bot.alwaysAllowFull": "This bot already always-allows {max} tools. Remove one under Access in its settings, then try again.",
+  "serverError.bot.alwaysAllowFull": "This bot already always-allows {max} tools. Remove one under Always allowed in its settings, then try again.",
   "serverError.share.notTeammate": "{name} isn't on this team.",
   "serverError.share.cantUse": "{name} can't chat with {bot}, so you can't share this with them.",
   "serverError.share.busy": "{bot} is still working here. Share it once it's done.",

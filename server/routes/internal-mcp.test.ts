@@ -280,8 +280,8 @@ describe("internal mcp_server route, Full access", () => {
     const { post, lines } = fixture({ usedBy: { notes: ["Clive", "Mo"] } });
     const { status, body } = await post({ action: "add", name: "notes", command: "notes-mcp" });
     expect(status).toBe(201);
-    expect(body.text).toContain("It is on for your other bots too: Clive and Mo. Tell the person that, and that they can switch it off for one bot in that bot's settings, under Apps it can use.");
-    expect(lines).toEqual(["Added MCP server notes · Turned on · Test: 1 tool · Also on for Clive, Mo: switch it off for one in its settings, under Apps it can use"]);
+    expect(body.text).toContain("It is on for your other bots too: Clive and Mo. Tell the person that, and that they can switch it off for one bot in that bot's settings, under Tools.");
+    expect(lines).toEqual(["Added MCP server notes · Turned on · Test: 1 tool · Also on for Clive, Mo: switch it off for one in its settings, under Tools"]);
   });
 
   it("add of a server no other bot gets says nothing about other bots", async () => {
@@ -298,7 +298,7 @@ describe("internal mcp_server route, Full access", () => {
     const { status, body } = await post({ action: "enable", name: "linear" });
     expect(status).toBe(200);
     expect(body.text).toContain("It is on for your other bots too: Clive.");
-    expect(lines).toEqual(["Turned on MCP server linear · Test: 1 tool · Also on for Clive: switch it off for one in its settings, under Apps it can use"]);
+    expect(lines).toEqual(["Turned on MCP server linear · Test: 1 tool · Also on for Clive: switch it off for one in its settings, under Tools"]);
   });
 
   it("enable of a server that was already on for everyone, joining only this bot's list, says nothing about other bots", async () => {
