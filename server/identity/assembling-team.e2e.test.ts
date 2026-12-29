@@ -1,7 +1,7 @@
 // A group still being put together on the real server (2026-12-27-88, P7 and P8): every way to put its bots to work is
 // refused until who manages it activates it, and that it was never activated is told to who manages it alone.
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -162,16 +162,24 @@ describe("a group being put together", () => {
 });
 
 describe("activating it", () => {
-  it("is refused to a bot in a run with nobody there, and told once to who answers for it", async () => {
-    const routine = (await ok(gina, "POST", "/api/routines", { name: "NIGHT", prompt: "NIGHTWORD", botId: outside.id, enabled: true, schedule: { type: "interval", everyMinutes: 60, anchorAt: Date.now() + 3_600_000 } })).routine as Json;
+  it.each([
+    ["with no mandate", null, 409],
+    ["even with one to give access", { classes: ["write", "grant-access"], native: "refused", outside: "refuse" }, 403],
+  ] as const)("is refused to a bot in a run with nobody there, %s, and told once to who answers for it", async (how, mandate, status) => {
+    const name = mandate ? "DAWN" : "NIGHT";
+    const routine = (await ok(gina, "POST", "/api/routines", { name, prompt: `${name}WORD`, botId: outside.id, enabled: true, schedule: { type: "interval", everyMinutes: 60, anchorAt: Date.now() + 3_600_000 } })).routine as Json;
+    if (mandate) await ok(gina, "PUT", `/api/automations/${routine.id}/mandate`, mandate);
     await ok(gina, "POST", `/api/routines/${routine.id}/run`);
-    const turn = await launched("NIGHTWORD");
+    const turn = await launched(`${name}WORD`);
     const ask = () => asBot(turn, "team-setup-requests", { fromBotId: outside.id, fromThreadId: turn.threadId, plan: { reason: "Ready", org: [{ op: "activate_unit", group: south }] } });
     const first = await ask();
-    expect(first.status, JSON.stringify(first.body)).toBe(403);
-    expect((await ask()).status).toBe(403);
-    await call(owner, "POST", `/api/bots/${outside.id}/interrupt`, { threadId: turn.threadId });
-    await vi.waitFor(async () => expect(JSON.stringify((await call(gina, "GET", "/api/inbox")).body).match(/NIGHT: 2 action\(s\) refused/g)).toHaveLength(1), { timeout: 30_000, interval: 250 });
+    expect(first.status, `${how}: ${JSON.stringify(first.body)}`).toBe(status);
+    expect((await ask()).status).toBe(status);
+    await call(gina, "POST", `/api/bots/${outside.id}/interrupt`, { threadId: turn.threadId });
+    await vi.waitFor(async () => expect(JSON.stringify((await call(gina, "GET", "/api/inbox")).body)).toContain(name), { timeout: 30_000, interval: 250 });
+    await new Promise((done) => setTimeout(done, 1_000));
+    const told = ((await call(gina, "GET", "/api/inbox")).body as Json).items as Json[];
+    expect(told.filter((one) => JSON.stringify(one).includes(name)), JSON.stringify(told)).toHaveLength(1);
     expect(await state(gina, `unit:${south}`)).toBe("assembling");
   }, 90_000);
 
@@ -186,8 +194,9 @@ describe("activating it", () => {
     const proposed = await asBot(turn, "team-setup-requests", { fromBotId: outside.id, fromThreadId: turn.threadId, plan: { reason: "Ready", org: [{ op: "activate_unit", group: "Balcão" }] } });
     expect([proposed.status, proposed.body.applied]).toEqual([201, false]);
     expect(await state(gina, `unit:${desk}`)).toBe("assembling");
+    const answered = await ok(gina, "POST", `/api/threads/${turn.threadId}/respond`, { requestId: proposed.body.requestId, behavior: "allow" });
+    expect(answered.result, JSON.stringify(answered)).toEqual({ state: "applied" });
     await interrupt(gina, outside);
-    await ok(gina, "POST", `/api/threads/${turn.threadId}/respond`, { requestId: proposed.body.requestId, behavior: "allow" });
     expect(await state(gina, `unit:${desk}`)).toBeUndefined();
     // The group above it is still being put together, and holds it.
     expect(await held()).toContain(branch.id);

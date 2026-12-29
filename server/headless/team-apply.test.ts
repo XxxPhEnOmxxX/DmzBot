@@ -135,7 +135,7 @@ describe("team apply", () => {
     const { client, writes, state } = workspace({ structure: true });
     const plan = await reconcile(client, file(), options({ apply: false }));
     expect(plan.lines).toEqual([
-      'group "Launch Room": create',
+      'group "Launch Room": create, to be activated in Groups',
       'bot "Room Lead": create (coordinator of Launch Room · claude/claude-sonnet-5 · Full access · computer off)',
       'bot "Priya": create (team Launch Room · Full access · computer browser)',
       'room "Rehearsal": create (2 members)',
@@ -328,7 +328,7 @@ describe("team apply with groups", () => {
   it("makes each team a group, puts its bots in it and writes the brief there, with no department", async () => {
     const { client, writes, state } = workspace({ structure: true });
     const plan = await reconcile(client, sales(), options({ apply: false }));
-    expect(plan.lines).toEqual(['group "Sales": create · brief set (1 line)', 'bot "Ana": create (team Sales)']);
+    expect(plan.lines).toEqual(['group "Sales": create, to be activated in Groups · brief set (1 line)', 'bot "Ana": create (team Sales)']);
     expect(writes).toEqual([]);
 
     const applied = await reconcile(client, sales(), options());

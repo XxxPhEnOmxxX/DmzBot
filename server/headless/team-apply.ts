@@ -189,7 +189,8 @@ export async function reconcile(client: HeadlessClient, file: TeamFile, options:
       continue;
     }
     const found = groupNamed(groups, name);
-    const parts: string[] = found ? [] : ["create"];
+    // A new group takes no work until who manages it activates it (2026-12-27-88).
+    const parts: string[] = found ? [] : ["create, to be activated in Groups"];
     let id = found?.id;
     if (!id && options.apply) id = (await write("/api/org/units", { method: "POST", body: JSON.stringify({ name }) })).unit.id as string;
     // A bot enters no group nobody is in: whoever applies answers for it.

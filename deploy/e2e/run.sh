@@ -681,6 +681,24 @@ expect 200 "the owner's session after the server restarted"
 step "the host's backup, encrypted to the age key, and the restore that ends every session"
 sudo systemctl is-enabled --quiet dmzbot-backup.timer || fail "the daily backup's timer is not enabled"
 echo before-backup | sudo tee "$DIR/data/e2e-backup" >/dev/null
+# A restore gives each group back as it was: one that works, and one still being put together.
+activate_group() { # id
+  local operations
+  operations=$(G=$1 jq -nc '[{op: "activate_unit", group: env.G}]')
+  api POST /api/studio/preview "$(O=$operations jq -nc '{operations: (env.O | fromjson)}')"
+  expect 200 "what activating a group would do"
+  api POST /api/studio/apply "$(O=$operations M=$(jq -r .mark <<<"$API_BODY") jq -nc '{operations: (env.O | fromjson), mark: env.M}')"
+  expect 200 "activating a group"
+}
+groups_now() { api GET /api/org; expect 200 "the groups"; jq -c '[.units[] | select(.name | startswith("E2E ")) | [.name, .assembling == true]] | sort' <<<"$API_BODY"; }
+for name in "E2E working" "E2E waiting"; do
+  api POST /api/org/units "$(N=$name jq -nc '{name: env.N}')"
+  expect 201 "making the group $name"
+  group_id=$(jq -r .unit.id <<<"$API_BODY")
+  if [ "$name" = "E2E working" ]; then activate_group "$group_id"; fi
+done
+groups_before=$(groups_now)
+[ "$groups_before" = '[["E2E waiting",true],["E2E working",false]]' ] || fail "the groups before the backup: $groups_before"
 sudo "$DIR/backup.sh" --dir "$DIR" | tee "$OUT/backup.txt"
 archive=$(sudo sh -c 'ls /var/backups/dmzbot/daily/dmzbot-*.tar.age | tail -n 1')
 [ -n "$archive" ] || fail "the backup made no archive: $(cat "$OUT/backup.txt")"
@@ -688,6 +706,7 @@ archive=$(sudo sh -c 'ls /var/backups/dmzbot/daily/dmzbot-*.tar.age | tail -n 1'
 if sudo grep -aq before-backup "$archive"; then fail "the backup holds data in the clear"; fi
 [ "$(sudo stat -c %a "$archive")" = 600 ] || fail "the backup is readable by others"
 echo after-backup | sudo tee "$DIR/data/e2e-backup" >/dev/null
+activate_group "$group_id"
 api GET /api/auth/session
 expect 200 "the owner's session before the restore"
 sudo "$DIR/restore.sh" "$archive" --identity-file - <"$AGE_KEY" | tee "$OUT/restore.txt"
@@ -700,6 +719,8 @@ api GET /api/auth/session
 expect 401 "the session the backup held, after the restore"
 JAR=$WORK/owner-after-restore.jar
 sign_in
+groups_after=$(groups_now)
+[ "$groups_after" = "$groups_before" ] || fail "the restore changed which groups work: $groups_after, not $groups_before"
 audit_result=$(compose_exec dmzbot identity audit verify)
 grep -q "whole" <<<"$audit_result" || fail "the audit chain is not whole after the restore"
 sudo rm -f "$archive"
