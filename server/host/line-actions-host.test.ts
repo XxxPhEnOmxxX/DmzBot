@@ -11,7 +11,7 @@ it("guides the session that works, and not the short one beside it, which answer
   const session = (thread: string, openedAt: number) => ({ thread, line: line.id, from: null, openedAt, endedAt: null, outcome: null, to: null });
   const act = createLineActionsHost({
     lines: { registry: () => ({ line: () => line, recordLine: () => {} }) }, places: { sessionsOf: () => [session("own", 1), session("beside", 2)] },
-    access: { allows: () => "operator", reachLine: () => ({ ok: true }) }, answers: (thread: string) => thread === "beside",
+    access: { allows: () => "operator", reachLine: () => ({ ok: true }), opens: () => true }, answers: (thread: string) => thread === "beside",
     held: { holds: { held: () => "taken", takenBy: () => null } }, personName: () => "Ana", wrote: () => {},
     store: { bot: () => ({ id: "kiwi", name: "Kiwi", tasks: [{ threadId: "own", updatedAt: 1 }, { threadId: "beside", updatedAt: 2 }] }), appendMessage: (thread: string) => { guided.push(thread); } },
   } as unknown as LineActionsHostDeps);
@@ -24,7 +24,7 @@ it("sends outside what whoever took the line writes on the web, and nobody else'
   let held: "taken" | null = "taken";
   const act = createLineActionsHost({
     lines: { registry: () => ({ line: () => line, recordLine: () => {} }) }, places: { sessionsOf: () => [{ thread: "own", line: line.id, from: null, openedAt: 1, endedAt: null, outcome: null, to: null }] },
-    access: { allows: () => "operator", reachLine: () => ({ ok: true }) }, answers: () => false, personName: () => "Ana", wrote: () => {}, drain: () => {}, inherit: () => {},
+    access: { allows: () => "operator", reachLine: () => ({ ok: true }), opens: () => true }, answers: () => false, personName: () => "Ana", wrote: () => {}, drain: () => {}, inherit: () => {},
     held: { holds: { held: () => held, takenBy: () => (held ? { person: "p-1", at: 1 } : null) } }, outside: (...what: unknown[]) => { sent.push(what); },
     store: { bot: () => ({ id: "kiwi", name: "Kiwi", tasks: [{ threadId: "own", updatedAt: 1 }] }), appendMessage: (_thread: string, row: object) => ({ id: "m-1", ...row }) },
   } as unknown as LineActionsHostDeps);
@@ -44,7 +44,7 @@ it("keeps what was done to a line and by whom, once, and lets the act stand when
   const { id } = registry.startSession({ bot: "kiwi", origin: "item", source: "c-1", ref: null }, "own");
   const person = registry.startSession({ bot: "kiwi", origin: "person", source: "", ref: "p-2" }, "chat").id, busy = new Set<string>();
   const act = createLineActionsHost({
-    lines, places: { sessionsOf: (line: Line) => registry.sessionsOf(line.id) }, access: { allows: () => "operator", reachLine: () => ({ ok: true }) }, answers: () => false,
+    lines, places: { sessionsOf: (line: Line) => registry.sessionsOf(line.id) }, access: { allows: () => "operator", reachLine: () => ({ ok: true }), opens: () => true }, answers: () => false,
     held: { holds, released: () => {} }, personName: () => "Ana", wrote: () => {}, drain: () => {}, threadBusy: (_bot: string, thread: string) => busy.has(thread), stopThread: async () => {}, takeOver: async () => {}, handedOn: () => [], endSession: () => {},
     store: { bot: () => ({ id: "kiwi", name: "Kiwi", tasks: [] }), groupByThread: () => null, appendMessage: () => {} },
   } as unknown as LineActionsHostDeps);
