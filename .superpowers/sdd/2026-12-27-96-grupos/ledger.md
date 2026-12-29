@@ -274,6 +274,27 @@ Cerca de 40 mutantes em ids, entrada, saída, host, turnos, operador, leitura pe
 - Devido: baixar para Chamado com a apresentação na fila não a cancela; exclusão depois de lida não chega ao modelo nem sai da linha (o prazo é o que apaga); a tela ainda não diz por que não começou quando o serviço não mostra tudo (87, `readsAll` já vai no leitor).
 - Mutantes: 18 nas barreiras; os cinco que sobreviveram ganharam teste e foram revistos mortos.
 
+## P13: grupos no WhatsApp por QR Code (2026-12-29, exec-84a)
+
+Toca `server/messengers/drivers/whatsapp-qr*.ts`, o falso, e, por decisão do Chefe e combinado com as frentes da Acompanha e da 98, `driver.ts`, `supervisor.ts`, `intake.ts` e `messenger-host.ts`.
+
+- Ruling (Chefe, por delegação, revisável): `context.keeps?(conversa)`, fechado por padrão. O diário só grava o que o núcleo diz que pode guardar (grupo ativo, qualquer modo); o resto vai direto. Custo: mensagem de grupo não autorizado se perde numa queda.
+- Ruling: a lista de participantes fica em memória por 5 minutos; quem já recebeu a chave da conta (`sender-key-memory`) também só em memória. Custo: reabrir o canal manda a chave de novo.
+- Ruling: o telefone de quem escreve no grupo é tirado do nó antes de a biblioteca ler, para ela não gravar o par telefone e identificador. A conexão o entrega em `from.phone`, e o núcleo o descarta.
+- Ruling: a parte que só entrega a chave de remetente não vai ao diário, e a chave é gravada na mesma transação que a abre. Achado da prova de queda: antes, morto entre uma e outra, o texto não abria mais.
+- Ruling: mensagem de grupo repetida vira `MISSING_KEYS_ERROR_TEXT`, como a biblioteca faz na conversa direta e não faz no grupo (7.3.1). Achado da prova de queda.
+- Limite: a biblioteca 7.3.1 não emite `groups.delete`; o formato do aviso bruto não foi conferido num serviço real, e não foi inventado.
+- Limite: apagar por administrador mensagem de outra pessoa não é reconhecido.
+- Ruling (Chefe, 2026-12-29, por delegação, revisável): `sender-key/<grupo>::…` e `message-secret/<grupo>_…` de grupo não autorizado ficam só em memória (`whatsapp-qr-group-keys.ts`). Teto: 64 grupos; por grupo, 256 `sender-key` e 64 `message-secret`; passado o teto sai o escrito há mais tempo; a memória vai embora com a conexão. Autorizado o grupo, o que está em memória é gravado no ato (`regroup`, chamado pela família de grupos); deixando de estar, sai do disco.
+- Primeiras mensagens: autorizado sem reinício no meio, abrem. Se o servidor reiniciou antes da autorização, a chave se foi: a mensagem não abre e a conexão pede o reenvio (provado até o pedido; o falso não reenvia a chave, e o WhatsApp real não foi provado).
+- Mudança de estado que não vem das operações de grupo (quem liberou perde o acesso, por exemplo) só é aplicada na próxima escrita, no próximo aviso do grupo ou ao reabrir o canal.
+- Limite aceito pelo Chefe (a levar ao usuário): A conta guarda, selada, a sessão de cifra com aparelhos de pessoas que só apareceram em grupos não autorizados; não diz de que grupo vieram; some quando o canal é removido (desligar o canal não apaga).
+- Outro desenho, não feito: marcar em memória a sessão par a par nascida de grupo não autorizado e só gravá-la quando houver conversa direta. É frágil: a sessão é uma só por aparelho e a Baileys não diz para que a abriu; num reinício ela se perde, o aparelho da pessoa segue usando a antiga, e a primeira direta dela só chega se o reenvio funcionar.
+- P9: as chaves não têm texto e o prazo não as apaga. P10: apagar o grupo tem de remover `sender-key` e `message-secret` do grupo ativo (listar por `names` e remover); a prova abre o cofre e lê os nomes, porque nos bytes eles não aparecem.
+- G13 (procurar grupos): a conexão expõe `groups`; a operação é da frente da Acompanha.
+- Retirada (cada teste falha sem a proteção): `keeps` no diário e no supervisor, conta própria por LID e por telefone, telefone escondido da biblioteca, quem tem a chave só em memória, lista em memória, `keeps` por id antigo e novo, menção.
+- Verificação na junção com a `main` 79524e989e: `server/messengers`, `server/host/messenger*`, catracas, preflight e `server-lines` (2532 verdes, 93 pulados), `pnpm lint`, `pnpm typecheck` e `check-context.sh`. O typecheck achou erros de tipo no falso e no teste do diário, corrigidos; um teste caía por acaso, ao procurar "Bia" em chaves aleatórias, e passou a usar um nome que o base64 não forma.
+
 ## Procurar grupos (2026-12-29)
 
 - Feito: `listed` e `meet` em `messenger-group-host.ts`; leitura `GET /api/messengers/:id/groups`; operação `add_messenger_group`.
