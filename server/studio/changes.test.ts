@@ -64,7 +64,7 @@ const tree = () => {
 };
 function make(more: OperationFamily[] = []) {
   const impact = createImpact({
-    units: () => structure.read().units, bots: now, coordinatorOf: (unit) => structure.read().coordinators.get(unit), grants,
+    units: () => structure.read().units, bots: now, coordinatorOf: (unit) => structure.read().coordinators.get(unit), peopleOf: () => structure.read().people, grants,
     skills: () => [], computer: () => undefined, hasContext: () => false, pausedByName: () => false, pausedItself: () => false, manages: () => true, activeLinks: () => [], seenLink: () => null,
   });
   const operations = createOperations({ org, bots: {
@@ -130,6 +130,21 @@ describe("a preview", () => {
     expect(seen.losses.map((line) => line.text).join()).toContain("planilha");
     expect(stored()).toEqual(before);
     expect(told).toBe(0);
+  });
+
+  it("says what a coordinator and a person of the group gain and lose, each step on what the one before left", async () => {
+    const pay = group("Contas");
+    bots[0]!.unitId = pay; bots[1]!.unitId = pay;
+    const service = make();
+    await yes(service, boss, [{ op: "set_coordinator", group: pay, bot: "till" }]);
+    const other = await service.preview(boss, [{ op: "set_coordinator", group: pay, bot: "desk" }]);
+    expect([other.gains, other.losses].map((side) => side.map((line) => `${line.meaning}: ${line.text}`))).toEqual([["assigned: Mesa starts to coordinate \"Contas\"."], ["assigned: Caixa stops coordinating \"Contas\"."]]);
+    org.setPerson(boss.person, pay, bossId, "responsible");
+    const out = await service.preview(boss, [{ op: "remove_person", group: pay, person: ginaId }]);
+    expect(out.losses.map((line) => line.meaning)).toEqual(["granted", "granted"]);
+    expect(out.confirm).toBe(true);
+    const twice = await service.preview(boss, [{ op: "set_coordinator", group: pay, bot: "none" }, { op: "set_coordinator", group: pay, bot: "desk" }]);
+    expect(twice.gains.map((line) => line.text)).toEqual(["Mesa starts to coordinate \"Contas\"."]);
   });
 
   it("names a coordinator without touching the rooms they would lead", async () => {

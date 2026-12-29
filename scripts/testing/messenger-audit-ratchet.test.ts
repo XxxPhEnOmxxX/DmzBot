@@ -34,6 +34,7 @@ const ALLOWED: Record<string, string> = {
   "connections: marked.length": "how many",
   "connections: tools.length": "how many",
   'changed: "initiative"': "a word of ours",
+  'changed: "presentation"': "a word of ours",
   'reason: "responsible"': "a word of ours",
   "how": "a word of ours: how the person was linked",
   'how: "again"': "a word of ours: the person said again that an account is theirs",

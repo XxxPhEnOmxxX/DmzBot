@@ -12,6 +12,11 @@ describe("what is sent", () => {
     expect(operationOf("bot:a", { kind: "arrange", parent: "unit:x", after: "bot:b" })).toEqual({ op: "arrange", node: "bot:a", parent: "unit:x", after: "bot:b" });
     expect(operationOf("bot:a", { kind: "move", unit: "unit:x", allowed: true })).toEqual({ op: "move_bot", bot: "a", group: "x" });
     expect(operationOf("bot:a", { kind: "move", unit: null, allowed: true })).toEqual({ op: "move_bot", bot: "a", group: "none" });
+    expect(operationOf("unit:x", { kind: "move", unit: "unit:y", allowed: true })).toEqual({ op: "change_group", group: "x", parent: "y" });
+    expect(operationOf("unit:x", { kind: "move", unit: null, allowed: true })).toEqual({ op: "change_group", group: "x", parent: "top" });
+    const release = { family: "app", name: "gmail" } as const, item = "bot:a/app/gmail";
+    expect(operationOf(item, { kind: "move", unit: "unit:x", allowed: true, release })).toEqual({ op: "release_resource", family: "app", name: "gmail", node: "unit:x" });
+    expect(operationOf(item, { kind: "move", unit: null, allowed: true, release })).toEqual({ op: "release_resource", family: "app", name: "gmail", node: "company" });
   });
   it("is the operation of an item's switch, and none for an item that has no switch", () => {
     const item = (family: string, op: string, more = {}) => ({ id: "i", holder: "bot:a", family, name: "estoque", meaning: "granted" as const, origin: { kind: "inherited" as const }, can: [{ op, allowed: true }], ...more });
