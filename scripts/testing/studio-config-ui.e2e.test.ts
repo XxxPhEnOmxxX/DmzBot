@@ -74,6 +74,7 @@ const skill = (name: string) => `---\nname: ${name}\ndescription: Does ${name}.\
     const row = (name: string) => `[data-studio-item$="/${name}"]`;
     const press = (selector: string, label: string) => `(() => { const one = [...document.querySelectorAll(${JSON.stringify(`${selector} button`)})].find((button) => (button.getAttribute("aria-label") ?? button.textContent).trim().startsWith(${JSON.stringify(label)})); one?.click(); return Boolean(one); })()`;
     const read = (selector: string) => evaluate(`document.querySelector(${JSON.stringify(selector)})?.innerText ?? ""`) as Promise<string>;
+    const parts = (name: string) => evaluate(`(() => { const row = document.querySelector(${JSON.stringify(row(name))}); return { toggle: row.querySelector("[role=switch]")?.getAttribute("aria-checked") ?? null, menu: Boolean(row.querySelector("[aria-haspopup=menu]")) }; })()`);
     const map = async () => {
       await until(STUDIO_SHOWN, 300_000);
       await evaluate(studioPress("Expand all"));
@@ -144,8 +145,8 @@ const skill = (name: string) => `---\nname: ${name}\ndescription: Does ${name}.\
     await ok("PATCH", "/api/config", { features: { skillsLibrary: true } });
     await ok("POST", "/api/skills-library", { text: skill("closing") });
     await ok("PATCH", "/api/skills-library/closing", { enabled: true });
-    await ok("PATCH", "/api/skills-library/closing", { groups: [unit] });    await until(["closing", "deploy", "review", "invoices"].map((name) => has(row(name))).join(" && "), 30_000);
-    const parts = (name: string) => evaluate(`(() => { const row = document.querySelector(${JSON.stringify(row(name))}); return { toggle: row.querySelector("[role=switch]")?.getAttribute("aria-checked") ?? null, menu: Boolean(row.querySelector("[aria-haspopup=menu]")) }; })()`);
+    await ok("PATCH", "/api/skills-library/closing", { groups: [unit] });
+    await until(["closing", "deploy", "review", "invoices"].map((name) => has(row(name))).join(" && "), 30_000);
     expect({ sector: await parts("closing"), project: await parts("deploy"), engine: await parts("review"), imported: await parts("invoices") }).toMatchInlineSnapshot();
     expect(await read(row("closing"))).toContain("Payables");
 
