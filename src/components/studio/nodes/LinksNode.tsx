@@ -34,7 +34,7 @@ export function LinksNode(props: NodeBody) {
 function Links({ hold, own: bot }: NodeBody & { own: Bot }) {
   const { links, outside = [], status, reload, refresh } = useBotLinks(bot), { manages } = useCardWho(bot), converse = useOpenLinkConversation();
   const [asked, setAsked] = useState<{ id: string; action: Gives } | null>(null), [said, setSaid] = useState<Said | null>(null), [busy, setBusy] = useState<string | null>(null);
-  const [open, setOpen] = useState<string | null>(null), [adding, setAdding] = useState(false);
+  const [open, setOpen] = useState<string | null>(null), [adding, setAdding] = useState(false), [tries, setTries] = useState(0);
   const running = useRef(false), keys = useRef(0), asking = asked !== null;
   useEffect(() => (asking ? hold() : undefined), [asking, hold]);
 
@@ -88,7 +88,7 @@ function Links({ hold, own: bot }: NodeBody & { own: Bot }) {
       <button type="button" className="ui-button ui-button-sm" onClick={() => setAdding(true)}><Plus size={14} aria-hidden />{t("studio.links.add")}</button>
     </div>}
     {shown && <LinkModal key={shown.id} link={shown} act={(action, change) => act(shown.id, action, change)} onConversation={at && (() => { setOpen(null); converse(at); })} onClose={() => setOpen(null)} />}
-    {adding && <NodeModal onClose={() => setAdding(false)} steps={[{ title: t("agentLinks.askers"), body: <div className="-mx-4"><BotAskers botId={bot.id} titled={false} onAdded={async () => { await refresh(); setAdding(false); }}
-      waiting={<Loading className="px-4 py-3" />} missing={<p role="alert" className="px-4 py-3 text-[13px] text-danger">{t("studio.links.askersFailed")}</p>} /></div> }]} />}
+    {adding && <NodeModal onClose={() => setAdding(false)} steps={[{ title: t("agentLinks.askers"), body: <div className="-mx-4"><BotAskers key={tries} botId={bot.id} titled={false} onAdded={async () => { await refresh(); setAdding(false); }}
+      waiting={<Loading className="px-4 py-3" />} missing={<LoadFailed text={t("studio.links.askersFailed")} onRetry={() => setTries((now) => now + 1)} className="px-4 py-3" />} /></div> }]} />}
   </>;
 }

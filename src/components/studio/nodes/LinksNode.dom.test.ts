@@ -231,11 +231,15 @@ describe("who may ask this bot", () => {
     expect(modal()!.querySelector("[data-link-askers]")).not.toBeNull();
   });
 
-  it("says when who may be chosen could not be read", async () => {
+  it("says when who may be chosen could not be read, and asks again", async () => {
     down.add("/api/agent-links/askers/led");
     await draw();
     await press(named("Add", host));
     expect(modal()!.querySelector("[role=alert]")).not.toBeNull();
+    down.clear();
+    await press(named("Try again", modal()!));
+    expect(modal()!.querySelector("[role=alert]")).toBeNull();
+    expect(modal()!.querySelector("[data-link-askers]")).not.toBeNull();
   });
 
   it("is not offered to who does not manage it, nor on a person's own agent", async () => {
