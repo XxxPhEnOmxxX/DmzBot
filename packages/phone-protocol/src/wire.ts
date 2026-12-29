@@ -489,7 +489,7 @@ export interface WireMessage extends ServerTextLine, HelperIntroField, SetupCard
   /** user rows sent by an app's ui/message: the app row that sent them. Every client draws "Sent from <title>". */
   fromApp?: AppFromRef;
   /** user rows sent with parts of a bot's page the person pointed at in the preview: what each chip said. */
-  pointed?: AppPointedRef[];
+  pointed?: AppPointedRef[]; /** What was selected on the Studio's map with this line, as its reader sees it today. */ studioNodes?: { id: string; kind: string; name: string }[];
   connector?: ConnectorCardData;
   secret?: SecretRequestCardData;
   /** signin rows: the bot asked the person to sign in to a site themselves. */
