@@ -9934,8 +9934,6 @@
   "server.messengers.trigger.alone": "Alone, the bot may: {what}.",
   "server.messengers.trigger.waits": "Anything else waits for who answers for it.",
   "server.messengers.trigger.mayNotGive": "Only who answers for the trigger, with the permission to let bots act alone, can say what it may do alone.",
-  "server.messengers.trigger.muteCommands": "The bot will do this work but will not speak in the group: it may run commands, open files and use the browser on its own, and what they show it cannot be checked.",
-  "server.messengers.trigger.muteEngine": "The bot will do this work but will not speak in the group: its AI reaches files, web or subagents on its own, so what the work sees cannot be checked.",
   "server.messengers.trigger.field.name": "name",
   "server.messengers.trigger.field.words": "words",
   "server.messengers.trigger.field.groups": "groups",

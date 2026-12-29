@@ -72,8 +72,7 @@ export function createTriggerHost({ store, triggers, messengers, authority, audi
     out, over, start: work.start, stop: work.stop,
     /** For the automations' queue, which asks here before it asks the entry channels: null, or false, for a run of theirs. */
     runs: { threadOf: work.threadOf, prompt, runChanged: work.runChanged, whereTo: work.whereTo, authorOf: work.authorOf },
-    // Asked of no conversation: the work of a trigger begins in one that has only what the bot has.
-    family: { triggers, followed: held.followed, mandates, ownTools: (bot: string): boolean => speech.ownTools?.({ botId: bot, threadId: "", generation: "" }) ?? true },
+    family: { triggers, followed: held.followed, mandates },
     /** Security: the words, what it is told to do and the names of its groups go to who manages the channel alone. */
     viewsOf(link: string, reader: { id: string; manages: boolean }): MessengerTriggerView[] {
       return triggers.of(link).map((one) => {

@@ -9425,8 +9425,6 @@
   "server.messengers.trigger.alone": "Sozinho, o bot pode: {what}.",
   "server.messengers.trigger.waits": "O resto espera por quem responde por ele.",
   "server.messengers.trigger.mayNotGive": "Só quem responde pelo gatilho, com a permissão de deixar bots agirem sozinhos, diz o que ele pode fazer sozinho.",
-  "server.messengers.trigger.muteCommands": "O bot vai fazer este trabalho, mas não vai falar no grupo: ele pode rodar comandos, abrir arquivos e usar o navegador sozinho, e o que isso mostra não dá para conferir.",
-  "server.messengers.trigger.muteEngine": "O bot vai fazer este trabalho, mas não vai falar no grupo: a IA dele alcança arquivos, web ou subagentes por conta própria, então não dá para conferir o que o trabalho vê.",
   "server.messengers.trigger.field.name": "nome",
   "server.messengers.trigger.field.words": "palavras",
   "server.messengers.trigger.field.groups": "grupos",

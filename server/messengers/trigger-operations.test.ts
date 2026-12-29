@@ -40,7 +40,7 @@ function fixture() {
   messengers.change(ana, channel, messengers.channel(channel)!.revision, { on: true });
   groups.judgeWith({ channelOf: (id) => (id === "cv_g" ? channel : null), wholeReads: () => true, confines: () => true, connects: () => false, lapsed: () => undefined });
 
-  const mandates = new Map<string, { mandate: Mandate; by: string }>(), cancelled: string[] = [], failing = { give: false }, engine = { own: false as boolean | "unread" }, between = { looks: () => undefined as unknown }, changed = vi.fn<() => void>();
+  const mandates = new Map<string, { mandate: Mandate; by: string }>(), cancelled: string[] = [], failing = { give: false }, between = { looks: () => undefined as unknown }, changed = vi.fn<() => void>();
   const automations = createAutomationAuthority({ people, level: (key) => (editors.has(ids.get(key)!) ? "edit" : "none"), report: () => undefined });
   automations.onRemoved((id) => { mandates.delete(id); });
   /** As the server reads it: of whoever answers for it now, and of nobody before them. */
@@ -55,7 +55,6 @@ function fixture() {
     families: [triggerFamily({
       triggers, messengers, followed: authority.followed, changed, transaction: (work) => withTransaction(db, work), personId: (key) => ids.get(key)!, language: () => "en",
       botName: (id) => (id === "quotes" ? "Quotes" : null),
-      ownTools: (bot) => { if (engine.own === "unread") throw new Error("disk"); return bot === "quotes" && engine.own; },
       mandates: { get: mandateOf, check, give(id, mandate, by) { if (failing.give) throw new Error("disk"); check(id, mandate, by); mandates.set(id, { mandate, by: by.person }); } },
     })],
     asNow: (who) => { between.looks(); return who; }, nodeName: () => null, changes, version: () => 1, personId: (key) => ids.get(key)!,
@@ -69,50 +68,12 @@ function fixture() {
   const stored = () => ["messenger_triggers", "messenger_trigger_groups", "org_changes", "audit"].map((table) => JSON.stringify(db.prepare(`SELECT * FROM ${table}`).all()));
   /** A group its bot follows. */
   const group = () => { groups.activate(ana, "cv_g", groups.group("cv_g")!.revision, { mode: "follows", bots: ["quotes"], tools: [] }); return "cv_g"; };
-  return { db, ana, bruno, lia, ANA: viewer(ana), BRUNO: viewer(bruno), LIA: viewer(lia), messengers, triggers, channel, link, mandates, cancelled, failing, between, changed, service, start, yes, only, add, seen, stored, editors, group, engine };
+  return { db, ana, bruno, lia, ANA: viewer(ana), BRUNO: viewer(bruno), LIA: viewer(lia), messengers, triggers, channel, link, mandates, cancelled, failing, between, changed, service, start, yes, only, add, seen, stored, editors, group };
 }
 const refused = async (work: Promise<unknown>) => {
   try { await work; } catch (error) { if (error instanceof StudioRefusal) return { status: error.status, code: error.code }; throw error; }
   throw new Error("it was not refused");
 };
-
-describe("what the screen says of speaking in a group", () => {
-  const MUTE = "will not speak in the group";
-
-  it("says as it is made and as it goes on that a bot with tools of its own works and stays silent, and why", async () => {
-    const { service, link, group, engine, add, seen, ANA } = fixture(), word = { ...WORD, groups: [group()] };
-    engine.own = true;
-    expect((await service.preview(ANA, [{ op: "add_trigger", link, trigger: word }])).shown).toEqual([expect.stringContaining(MUTE)]);
-    await add(ANA, word);
-    const { shown } = await service.preview(ANA, [{ op: "turn_trigger", ...seen(), on: true }]);
-    expect(shown.find((line) => line.includes(MUTE))).toContain("files, web or subagents");
-  });
-
-  it("says so of a mandate that lets it run commands alone, whatever its engine", async () => {
-    const { service, group, add, seen, ANA } = fixture();
-    await add(ANA, { ...WORD, groups: [group()] });
-    const { shown } = await service.preview(ANA, [{ op: "turn_trigger", ...seen(), on: true, mandate: { ...WRITES, native: "free" } }]);
-    expect(shown.find((line) => line.includes(MUTE))).toContain("run commands");
-  });
-
-  it("says nothing of one that can speak, of one with no group, or as it goes off", async () => {
-    const { service, group, engine, add, seen, yes, ANA } = fixture();
-    await add(ANA, { ...WORD, groups: [group()] });
-    expect((await service.preview(ANA, [{ op: "turn_trigger", ...seen(), on: true }])).shown.join(" ")).not.toContain(MUTE);
-    await yes(ANA, { op: "turn_trigger", ...seen(), on: true });
-    engine.own = true;
-    expect((await service.preview(ANA, [{ op: "turn_trigger", ...seen(), on: false }])).shown).toEqual([]);
-    const fallen = fixture();
-    fallen.engine.own = true;
-    expect((await fallen.service.preview(fallen.ANA, [{ op: "add_trigger", link: fallen.link, trigger: DOWN }])).shown).toEqual([]);
-  });
-
-  it("says it of a bot it cannot read", async () => {
-    const { service, link, group, engine, ANA } = fixture(), word = { ...WORD, groups: [group()] };
-    engine.own = "unread";
-    expect((await service.preview(ANA, [{ op: "add_trigger", link, trigger: word }])).shown).toEqual([expect.stringContaining(MUTE)]);
-  });
-});
 
 describe("resuming a paused one of somebody else", () => {
   it("says before the yes that whoever resumes it answers for it from then on, and it then is theirs", async () => {
