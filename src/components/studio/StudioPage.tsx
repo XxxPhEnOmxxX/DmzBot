@@ -20,6 +20,7 @@ import { useServerGrants } from "@/lib/use-permission";
 import { api } from "@/state/api";
 import type { Bot } from "@/state/store";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
+import { personId, useTeamPeople } from "@/state/team-people";
 import { nodeId, parseNodeId, type StudioView } from "../../../shared/studio";
 import { LoadFailed, Loading } from "../LoadFailed";
 import { useOpenTreeBot } from "../SidebarGroups";
@@ -31,7 +32,7 @@ import { StudioList } from "./StudioList";
 import { StudioTopBar } from "./StudioTopBar";
 import { useStudioMoves } from "./StudioMoves";
 import { StudioTreeView } from "./StudioTreeView";
-import { useNodeActions } from "./UnitMenu";
+import { useNodeActions, type PeopleActions } from "./UnitMenu";
 import { useEscapeLayers } from "./use-escape-layers";
 import { usePickMany } from "./use-pick-many";
 import { useStudioFocus } from "./use-studio-focus";
@@ -168,7 +169,18 @@ function StudioMap({ view, scope, choice, choose, shown, chatOpen, onRetry, hold
   useEscapeLayers(shown ? { bar: talk.close, preview, selection: chatOpen ? undefined : selection } : {});
 
   const extras = useActivityExtras({ shown, look: listed ? OPENS_WITH : look, near: useSyncExternalStore(detail.subscribe, () => detail.get() === 4), bots: talk.bots, list: bots, activity });
-  const { actionsOf, dialogs } = useNodeActions(extras.dressed, extras.manageLinks, moves.activating);
+  const team = useTeamPeople()?.people;
+  const people = useMemo((): PeopleActions => {
+    const from = new Set(view.nodes.filter(({ can }) => can.some(({ op, allowed }) => op === "new_person" && allowed)).map(({ id }) => id));
+    return {
+      invites: (id) => from.has(id),
+      personOf: (email) => {
+        const one = team?.find((each) => each.email.toLowerCase() === email.toLowerCase()), key = one && tree.places.get(nodeId("person", personId(one)))?.[0];
+        return key === undefined ? undefined : () => { select(key); setGoTo({ key }); };
+      },
+    };
+  }, [view, tree, team, select]);
+  const { actionsOf, dialogs } = useNodeActions(extras.dressed, extras.manageLinks, moves.activating, people);
 
   const page = useRef<HTMLDivElement>(null), wasOpen = useRef(chatOpen);
   const itemOf = (botId: string) => {
