@@ -13,12 +13,12 @@ export interface SendLine {
 }
 
 /** One bot's copy of the message. `failed`: the server did not take it, and it may go again. */
-export interface Send { botId: string; threadId: string; sendId: string; text: string; state: "sending" | "taken" | "failed" }
+export interface Send { botId: string; threadId: string; sendId: string; text: string; studioFocus?: string[]; state: "sending" | "taken" | "failed" }
 
-export function sendsOf(botIds: readonly string[], bots: readonly Pick<Bot, "id" | "threadId">[], text: string, newId: () => string): Send[] {
+export function sendsOf(botIds: readonly string[], bots: readonly Pick<Bot, "id" | "threadId">[], text: string, newId: () => string, studioFocus?: string[]): Send[] {
   return botIds.flatMap((botId) => {
     const bot = bots.find(({ id }) => id === botId);
-    return bot ? [{ botId, threadId: bot.threadId, sendId: newId(), text, state: "sending" as const }] : [];
+    return bot ? [{ botId, threadId: bot.threadId, sendId: newId(), text, ...(studioFocus && { studioFocus }), state: "sending" as const }] : [];
   });
 }
 
