@@ -299,6 +299,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     },
     voiceOf: voiceNoteOf, language: languageOf,
     reminderOf: async (channel) => (await templates.usableOn(channel)).find((one) => one.reminder) ?? null,
+    mayUse: async (channel, { name, language }) => (await templates.usableOn(channel)).some((one) => one.name === name && one.language === language),
   });
   const keeps = (key: string, bot: string) => deps.level(key, bot) === "edit" || identity.botOperators.isOperator(bot, personOperator(key));
   const starts = createStarts({
