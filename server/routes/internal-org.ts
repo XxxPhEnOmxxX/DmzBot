@@ -19,6 +19,8 @@ export interface OrgTurn {
   /** The catalog of a lead, or of a group's coordinator, carries the groups itself (internal-team.ts). */
   chief: boolean;
   from?: { botId: string; name: string; color: string };
+  /** The conversation holds content from outside (ADR 0022). */
+  readOutside?: boolean;
 }
 
 export interface InternalOrgDeps {
@@ -98,7 +100,7 @@ export function createInternalOrgRoutes({ org, requests, turn, closed, deny, cha
       return void json(res, 403, { error: NO_PERSON });
     }
     try {
-      const proposed = requests.submit({ botId: now.botId, threadId: now.thread, person: now.actor, owner: now.owner, plan: body!.plan, ...(now.from ? { from: now.from } : {}) });
+      const proposed = requests.submit({ botId: now.botId, threadId: now.thread, person: now.actor, owner: now.owner, plan: body!.plan, readOutside: now.readOutside, ...(now.from ? { from: now.from } : {}) });
       decided(now, proposed);
       if (proposed.applied) changed();
       return void json(res, 201, proposed);
