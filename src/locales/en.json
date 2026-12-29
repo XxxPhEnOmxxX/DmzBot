@@ -9009,6 +9009,7 @@
   "audit.event.agents.messenger-policy": "{actor} changed whether people may have channels of their own",
   "audit.event.agents.messenger-account-changed": "{actor} connected another account to the channel {channel}",
   "audit.event.agents.messenger-banned": "The service refused the account of the channel {channel}, and its saved session was deleted",
+  "audit.event.agents.messenger-signed-out": "The backup of the server was put back, and the saved session of the channel {channel} was deleted: it has to be connected again",
   "audit.event.agents.messenger-person-linked": "{actor} linked a messenger account to {target}",
   "audit.event.agents.messenger-person-unlinked": "{actor} unlinked a messenger account from {target}",
   "audit.event.agents.messenger-invited": "{actor} invited {target} to talk through the channel {channel}",

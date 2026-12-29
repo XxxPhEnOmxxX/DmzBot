@@ -11351,6 +11351,7 @@
   "audit.event.agents.messenger-policy": "{actor} mudou se as pessoas podem ter canais próprios",
   "audit.event.agents.messenger-account-changed": "{actor} conectou outra conta ao canal {channel}",
   "audit.event.agents.messenger-banned": "O serviço recusou a conta do canal {channel}, e a sessão guardada foi apagada",
+  "audit.event.agents.messenger-signed-out": "O backup do servidor foi restaurado, e a sessão guardada do canal {channel} foi apagada: é preciso conectá-lo de novo",
   "audit.event.agents.messenger-person-linked": "{actor} vinculou um mensageiro a {target}",
   "audit.event.agents.messenger-person-unlinked": "{actor} desfez o vínculo de um mensageiro com {target}",
   "audit.event.agents.messenger-invited": "{actor} convidou {target} para conversar pelo canal {channel}",
