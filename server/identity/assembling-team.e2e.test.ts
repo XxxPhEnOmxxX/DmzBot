@@ -208,7 +208,8 @@ describe("activating it", () => {
     const change = await activate(gina, south);
     expect(await held()).toEqual([]);
     expect((await send(plain, till, "FREEWORD")).status).toBeLessThan(300);
-    await launched("FREEWORD");
+    // Not from `launched`, which keeps the latest start alone: what the group held back, the event above, starts now too.
+    await vi.waitFor(() => expect(prompted()).toContain("FREEWORD"), { timeout: 30_000, interval: 100 });
 
     await ok(gina, "POST", `/api/studio/changes/${change}/undo`);
     expect(await held()).toEqual([till.id, branch.id, mate.id].sort());
