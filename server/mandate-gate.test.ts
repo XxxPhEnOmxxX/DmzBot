@@ -101,6 +101,16 @@ describe("the door of a turn nobody watches", () => {
     expect(gate({ attended: true }).gate.unattended("b", "t")).toBe(false);
   });
 
+  it("says whose the automation is and whether it gives access, and nothing when a person asked", () => {
+    const givesAccess = vi.fn(() => true), ask = vi.fn();
+    const made = (unattended: () => object | null) => createMandateGate({ mandates: { unattended: unattended as never, ask, turnedDown: () => null, givesAccess }, generationOf: () => "g", roomOf: () => "room", triggerKind: () => "webhook" });
+    expect(made(() => ({ responsible: "p_ada" })).automation("b", "t", "create_bot")).toEqual({ responsible: "p_ada", givesAccess: true });
+    expect(givesAccess).toHaveBeenCalledWith({ botId: "b", threadId: "t", generation: "g" }, "create_bot");
+    expect(made(() => null).automation("b", "t", "create_bot")).toBeNull();
+    expect(made(() => { throw new Error("boom"); }).automation("b", "t", "create_bot"), "what cannot be told gives nothing").toEqual({ responsible: null, givesAccess: false });
+    expect(ask).not.toHaveBeenCalled();
+  });
+
   it("refuses when the answer waits, and when it cannot be told", () => {
     expect(gate({ answer: { kind: "wait", pendingId: "p" } }).gate.calls(turn, [send])).toMatchObject({ ok: false });
     const broken = gate({ broken: true });
