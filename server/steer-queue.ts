@@ -44,6 +44,8 @@ interface QueueEntry {
     fromApp?: Message["fromApp"];
     /** What the person pointed at or commented on, as the transcript row shows it. */
     pointedRefs?: Message["pointed"];
+    /** What was selected on the Studio's map, by id: read again when the message runs. */
+    studioFocus?: string[];
     reaction?: string;
     relay?: Message["relay"];
     /** Whoever operates the bot wrote it (work-lines/actions.ts). */
@@ -70,8 +72,16 @@ export interface HeldSteerQueue {
 type PlacedPayload = FollowupPayload & { first?: boolean; aheadOfOthers?: string };
 
 /** What a queued direct message pointed at or commented on, for its line when a restart cut its dispatch short. */
-export function queuedPointed(payload: FollowupPayload): { pointed?: Message["pointed"] } {
-  return payload.pointedRefs?.length ? { pointed: payload.pointedRefs } : {};
+export function queuedPointed(payload: FollowupPayload): Pick<Message, "pointed" | "studioFocus"> {
+  return { ...(payload.pointedRefs?.length ? { pointed: payload.pointedRefs } : {}), ...(payload.studioFocus?.length ? { studioFocus: payload.studioFocus } : {}) };
+}
+
+/** What the bot reads of a selection on the map, for its sender, now. */
+export type FocusLead = (person: string | undefined, ids: readonly string[]) => string;
+
+/** What a waiting message says to the bot as it runs. */
+export function queuedPrompt(item: Pick<QueueEntry["items"][number], "prompt" | "sender" | "studioFocus">, lead: FocusLead | undefined): string {
+  return (item.studioFocus?.length ? lead?.(item.sender?.id, item.studioFocus) ?? "" : "") + item.prompt;
 }
 
 /** `first`: ahead of everything queued but the person's own messages sent before it; with `aheadOfOthers` (the person
@@ -140,7 +150,7 @@ export function queueSteeredMessage(
   botId: string,
   threadId: string,
   text: string,
-  options: { operator?: Message["operator"]; urgent?: boolean; dueAt?: number; prompt?: string; replyToId?: string; sendId?: string; blockedBy?: "images"; dataContext?: Message["dataContext"]; reason?: SteerQueueReason; unattended?: boolean; peerAsk?: Message["peerAsk"]; origin?: WorkOrigin; sender?: ResolvedSender; trigger?: UsageTrigger; callId?: string; via?: "call"; reaction?: string; fromApp?: Message["fromApp"]; pointedRefs?: Message["pointed"]; relay?: Message["relay"]; rowId?: string; first?: boolean; queuedAt?: number; mentions?: string[]; aheadOfOthers?: string } = {},
+  options: { operator?: Message["operator"]; urgent?: boolean; dueAt?: number; prompt?: string; replyToId?: string; sendId?: string; blockedBy?: "images"; dataContext?: Message["dataContext"]; reason?: SteerQueueReason; unattended?: boolean; peerAsk?: Message["peerAsk"]; origin?: WorkOrigin; sender?: ResolvedSender; trigger?: UsageTrigger; callId?: string; via?: "call"; reaction?: string; fromApp?: Message["fromApp"]; pointedRefs?: Message["pointed"]; studioFocus?: string[]; relay?: Message["relay"]; rowId?: string; first?: boolean; queuedAt?: number; mentions?: string[]; aheadOfOthers?: string } = {},
 ): QueuedSteer {
   const id = newId();
   const entry = queues.get(threadId) ?? { botId, items: [] };
@@ -167,6 +177,7 @@ export function queueSteeredMessage(
     ...spokenLineFields(options.via, options.callId),
     ...(options.fromApp ? { fromApp: options.fromApp } : {}),
     ...(options.pointedRefs?.length ? { pointedRefs: options.pointedRefs } : {}),
+    ...(options.studioFocus?.length ? { studioFocus: options.studioFocus } : {}),
     ...(options.reaction ? { reaction: options.reaction } : {}),
     ...(options.relay ? { relay: options.relay } : {}),
     ...(options.operator ? { operator: options.operator } : {}),
@@ -233,7 +244,7 @@ function rowOf(store: Pick<SteerStore, "appendMessage" | "messagesFor">, threadI
     sender: item.sender,
     ...spokenLineFields(item.via, item.callId),
     ...(item.fromApp ? { fromApp: item.fromApp } : {}),
-    ...(item.pointedRefs?.length ? { pointed: item.pointedRefs } : {}),
+    ...queuedPointed(item),
     ...(item.relay ? { relay: item.relay } : {}),
     ...(item.operator ? { operator: item.operator, relayed: true } : {}),
     ...(item.reaction ? { reaction: item.reaction } : {}),
@@ -298,6 +309,7 @@ export function drainSteeredMessages(
     head: Omit<SteerQueueHead, "messageId">,
   ) => void | Promise<void>,
   isBlocked?: (botId: string, threadId: string, head: SteerQueueHead) => boolean,
+  lead?: FocusLead,
 ): void {
   for (const [threadId, entry] of inWaitingOrder()) {
     // A drain nested in this one took it.
@@ -328,7 +340,7 @@ export function drainSteeredMessages(
     const last = appended.at(-1);
     if (!last) continue;
     // A blank line keeps each message its own Markdown block; otherwise a trailing attachment tag merges into the next and stops being an image.
-    const prompt = group.map((item) => item.prompt).join("\n\n");
+    const prompt = group.map((item) => queuedPrompt(item, lead)).join("\n\n");
     const mentions = group.flatMap((item) => item.mentions ?? []);
     let running: void | Promise<void>;
     try {

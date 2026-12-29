@@ -9876,6 +9876,7 @@
   "server.messengers.group.takenOut": "The bot leaves the group {group}. The conversation is kept.",
   "server.messengers.group.intro": "Hi, I am {bot}, an automatic assistant. From now on I read the messages of this group, and keep what I read for up to {days} days. To call me, mention me or answer a message of mine.",
   "server.messengers.group.introActs": "Hi, I am {bot}, an automatic assistant. From now on I read the messages of this group, keep what I read for up to {days} days, and may write here on my own. To call me, mention me or answer a message of mine. To have me stay quiet, ask me here.",
+  "server.messengers.group.added": "{group}: added to the list, waiting to be let in. Nothing there is read until then.",
   "server.messengers.group.resent": "{group}: the bot will say there again that it reads the messages.",
   "server.messengers.group.unintroducedNotice": "The presentation of the bot could not be sent to {group}, so it does not read what is said there yet. Send it again from the channel, or leave it answering only who calls.",
   "server.messengers.group.initiative": "In the group {group}, the bot may write first again.",
