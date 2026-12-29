@@ -86,6 +86,13 @@ it("archives what the bot did not use in 30 working days, and gives it back when
     // The clock is read every 20 ms.
     await new Promise((resolve) => setTimeout(resolve, 60));
     prompt = await turn(works, reads("send-invoice"));
+    if (day === 14) {
+      // Off, as it ships: the hour goes by and nothing is written. On, this pass would note 14 idle days.
+      hourOver();
+      await new Promise((resolve) => setTimeout(resolve, 1_500));
+      expect(idleDays(works, "weekly-recap")).toBeUndefined();
+      await ok("PUT", "/api/config", { features: { skillCurator: true } });
+    }
     if (day === 15) await server.restart();
     if (day === 29) {
       // Its pass must be over before the clock moves: one that ran on day 30 would be that day's.

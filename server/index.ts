@@ -158,7 +158,7 @@ import {
   skillReviewSteps,
   autoRecallEnabled,
   captureQuietMs,
-  roomMemoryCaptureEnabled,
+  roomMemoryCaptureEnabled, skillCuratorEnabled,
   tidyHour,
 
   builtInBrowserEnabled,
@@ -4242,7 +4242,7 @@ const lineReview = createLineReview({
   mayPropose: skillProposalPersistence, propose: appendSkillRequestCard, applyOwn: applyOwnStagedSkill,
 }), skillReview = skillReviewHost.review, skillUsage = startSkillUsageHost({ bus, store, cfg: () => cfg, ignore: shouldIgnoreProviderEvent });
 const skillCurator = createSkillCurator({
-  dataDir: DATA_DIR, bots: () => store.bots.map((bot) => bot.id), busy: botHasActiveTurn, enabled: () => skillAuthoringEnabled(cfg),
+  dataDir: DATA_DIR, bots: () => store.bots.map((bot) => bot.id), busy: botHasActiveTurn, enabled: () => skillCuratorEnabled(cfg),
   citations: (botId) => skillCitations(store.bot(botId) ?? { id: botId }, {
     routines: routines?.listRoutines() ?? [], webhooks: webhooks.list(), triggers: appTriggers.manager.list(), channels: eventChannels.channels.list(), groups: store.groups,
   }),

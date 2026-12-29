@@ -16,7 +16,8 @@ export interface SkillCuratorDeps {
   dataDir: string;
   bots(): readonly string[];
   busy(botId: string): boolean;
-  /** Whether bots can make and list skills here: one that could not list an archived skill could not find it again. */
+  /** `features.skillCurator`, which also needs bots to make and list skills here: one that could not list an archived skill
+   * could not find it again. */
   enabled(): boolean;
   /** The texts that make the bot use a skill with nobody watching (skillCitations). */
   citations(botId: string): readonly string[];

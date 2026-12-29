@@ -99,10 +99,14 @@ describe("the curator's daily pass", () => {
     expect([w.stateOf(bot), w.stateOf(bot, "recap")]).toEqual(["in use", "in use"]);
   });
 
-  it("does nothing while making skills is switched off", async () => {
+  it("does nothing while it is switched off", async () => {
     const bot = newBot(), w = world([bot]); skillFrom(bot); w.state.on = false;
+    const before = readCuration(bot);
     await w.work(bot, range(40)); await w.sweepOn(41);
-    expect([w.stateOf(bot), w.state.reads]).toEqual(["in use", 0]);
+    expect([readCuration(bot), w.state.reads]).toEqual([before, 0]);
+    // Switched on the same day, it does not wait for the next.
+    w.state.on = true; await w.curator.sweep();
+    expect(w.stateOf(bot)).toBe("archived 40");
   });
 
   it("changes nothing when the ledger cannot be read, and tries again the next hour", async () => {

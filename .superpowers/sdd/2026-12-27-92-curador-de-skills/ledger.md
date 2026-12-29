@@ -97,7 +97,7 @@ Vermelho lido antes do código (módulo ausente e guarda vazia). Por retirada: s
 
 ## P5 — passada diária (2026-12-29)
 
-**Entregue.** `decide.ts` (regra pura) e `host.ts` (passada, relógio, proteções), ligados em `server/index.ts`. A partir daqui o servidor arquiva: primeira passada uma hora depois da partida, depois uma por dia UTC, e a cada hora para quem estava ocupado ou falhou.
+**Entregue.** `decide.ts` (regra pura) e `host.ts` (passada, relógio, proteções), ligados em `server/index.ts`. Com `features.skillCurator` ligada (ver a emenda no fim), o servidor arquiva: primeira passada uma hora depois da partida, depois uma por dia UTC, e a cada hora para quem estava ocupado ou falhou.
 
 - **Protegem:** regra de pessoa, proposta em espera, citação, skill desligada, bot ocupado, motor sem prova depois do último uso, criação de skills desligada, livro ilegível.
 - **Citação:** `/nome` ou `$nome` nas instruções e na descrição do bot, em rotina ativa dele (também em grupo ou com vários bots) e em canal de entrada que não esteja pausado (U1).
@@ -141,3 +141,13 @@ Vermelho lido antes do código: caíram os três testes de linha nova. Os testes
 - **O gancho de relógio** vale só para processos de teste que o carregam por `--import`; o servidor não mudou. O relógio parte de 40 dias atrás e termina hoje, para as sessões do teste não vencerem.
 - **Erro de tipo do P2** achado pela ponta (`turn-reads.ts`, nome opcional da ferramenta de um subagente): corrigido com filtro, em commit próprio.
 - **Contextos:** Provedores e ferramentas ganha o curador; Servidor e conversas, a marca `turn` do livro de uso.
+
+## Emenda — a chave da passada (2026-12-29)
+
+Decisão do Chefe, revisável, com as quatro diferenças do plano aceitas. `features.skillCurator` nasce desligada; ligá-la por padrão é o último ato do P7. Não há na `main` rota de restaurar pela pessoa: ela é do P7.
+
+- **Desligada:** a passada não lê o livro nem grava. O uso do P2 segue contado, senão o prazo recomeçaria ao ligar.
+- **Consequência ao ligar:** skill já parada há 30 dias de trabalho é arquivada na primeira passada.
+- **Fora da resposta de `GET /api/config`** e sem controle nas Configurações: liga-se por `config.json` ou `PATCH`, até o P7.
+
+**Verificação.** Vermelho lido antes: sem a conferência em `server/index.ts`, o e2e acha 14 dias anotados com a chave desligada. O mesmo e2e a liga no 14º dia e segue até arquivar no 30º.
