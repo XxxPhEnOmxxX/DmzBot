@@ -326,7 +326,7 @@ describe("what turning on a trigger of a group says first (spec 2026-12-27-99, s
   const shownFor = async (mandate: Mandate, { mode = "follows" as "follows" | "acts", marked = false } = {}) => {
     const made = fixture(), { service, add, seen, ANA, ana } = made;
     const group = made.group();
-    if (mode === "acts") made.groups.activate(ana, group, made.groups.group(group)!.revision, { mode, bots: ["quotes"], tools: [] });
+    if (mode === "acts") made.groups.change(ana, group, made.groups.group(group)!.revision, { mode });
     made.marked.on = marked;
     await add(ANA, { ...WORD, groups: [group] });
     return (await service.preview(ANA, [{ op: "turn_trigger", ...seen(), on: true, mandate }])).shown.join("\n");
