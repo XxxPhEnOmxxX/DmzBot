@@ -82,6 +82,8 @@ export interface IntakeDeps {
   groups?: GroupHooks | Pick<GroupHooks, "standing">;
   /** The service says an identity is now another (rename.ts). When it throws, the service says it again. */
   renamed?(channel: string, from: string, to: Sender): void;
+  /** They wrote there, and what they ask of the server is kept: what waited for that may go (outbox.ts). */
+  wrote?(conversation: string): void;
   /** What this bot finished was told to nobody, since they asked for no more or an admin blocked them. */
   untold?(bot: string, channel: string): void;
   /** These messages will not be delivered: what was fetched for them can go. Said before they are forgotten. */
@@ -278,6 +280,7 @@ export function createIntake(deps: IntakeDeps) {
         notice(conversation, found.is);
       });
     }
+    if (entries.some(({ first }) => first.news.is === "message" && !first.passed)) deps.wrote?.(conversation);
     const rows = entries.flatMap((entry) => entry.rows);
     const taken = entries.flatMap(({ first, gone }) => (gone && first.news.is === "message" ? first.ref : []));
     if (taken.length) deps.unwanted?.(conversation, taken);

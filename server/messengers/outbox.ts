@@ -8,9 +8,10 @@ import { redactSecretsInText } from "../redact.ts";
 import { serverLine, type ServerLineKey } from "../server-lines.ts";
 import { convert, type ConvertLine, type OutFile, type Piece } from "./convert.ts";
 import type { MessengerDb } from "./db.ts";
-import type { MessengerAbilities, MessengerConnection, OutMedia, RefusedSend, Sent } from "./driver.ts";
+import type { MessengerAbilities, MessengerConnection, OutMedia, Outgoing, RefusedSend, Sent } from "./driver.ts";
 import { answers, type Gate, type Kept, type Leaving, type Purpose } from "./gate.ts";
-import type { StartWait } from "./starts.ts";
+import { openUntil } from "./reply-window.ts";
+import { inHours, type StartWait } from "./starts.ts";
 import { numberingOf } from "./group-moves.ts";
 import { createHeld, type HeldWhy } from "./held.ts";
 
@@ -37,7 +38,7 @@ export type Undelivered = Kept | StartWait | RefusedSend | "too-many" | "paced" 
 export interface Outcome { id: string; conversation: string; purpose: Purpose; thread?: string; message?: string; state: "sent" | "failed"; why?: Undelivered }
 
 export interface OutboxDeps {
-  store: Pick<MessengerDb, "db" | "seal" | "open" | "refOf">;
+  store: Pick<MessengerDb, "db" | "transaction" | "seal" | "open" | "refOf">;
   gate: Gate;
   service(channel: string): { can: MessengerAbilities };
   /** Null while the channel is not on. */
@@ -50,6 +51,9 @@ export interface OutboxDeps {
   /** A recording as a voice note; null when it cannot be one, and it goes as it is. */
   voiceOf?(file: OutFile, maxBytes: number, signal: AbortSignal): Promise<{ bytes: Buffer; mime: string } | null>;
   language(person?: string): string | undefined;
+  /** The approved message turned on to say that something waits, on a channel whose service takes free words only for a
+   * while (templates.ts). Without it what comes late fails. */
+  reminderOf?(channel: string): Promise<{ name: string; language: string; text: string } | null>;
   log?(line: string): void;
 }
 
@@ -59,6 +63,8 @@ const VOICE_MAX_BYTES = 4 * 1024 * 1024;
 const TRIES = 6, FIRST_WAIT_MS = 2_000, WAIT_GROWS = 3, LONGEST_WAIT_MS = 5 * 60_000;
 /** The longest a message waits its turn. */
 const PACED_MS = DAY;
+/** How long what came past the window waits for them to write (U3). */
+const WINDOW_HELD_MS = DAY;
 
 const WORDS = {
   tableInFile: "server.messengers.tableInFile", tableOnWeb: "server.messengers.tableOnWeb", tableName: "server.messengers.tableName",
@@ -70,7 +76,7 @@ const WORDS = {
  * `quotedIn`: the reference of the conversation what it quotes was in; in one of another id that number is another message.
  * `voices`: the voice notes made of its recordings, in base64 by the `ref` of each; there once that was tried.
  * `paced`: since when it waits its turn; not there when what it waits for is something else. */
-interface Held { signed?: string; quotes?: string; quotedIn?: string; text?: string; files?: readonly OutFile[]; choices?: readonly string[]; pieces?: Piece[]; next?: number; doubted?: true; paced?: number; voices?: Record<string, string> }
+interface Held { signed?: string; quotes?: string; quotedIn?: string; text?: string; files?: readonly OutFile[]; choices?: readonly string[]; pieces?: Piece[]; next?: number; doubted?: true; paced?: number; voices?: Record<string, string>; template?: Outgoing["template"] }
 interface Row { id: string; conversation: string; purpose: Purpose; bot?: string; person?: string; thread?: string; message?: string; state: "waiting" | "sending"; attempts: number; written: number; due: number; answering: number | null; way?: StartWay; held: Held | null }
 
 export function createOutbox(deps: OutboxDeps) {
@@ -196,6 +202,32 @@ export function createOutbox(deps: OutboxDeps) {
     return { kind: file.kind, name: file.name, mime: file.mime, bytes: content.length, read: async function* () { yield content; } };
   }
 
+  /** Whether the service takes free words from the server there no more. */
+  function shut(conversation: string, can: MessengerAbilities): boolean {
+    const place = db.prepare("SELECT kind, last_at FROM conversations WHERE id = ?").get(conversation);
+    const until = place?.kind === "direct" ? openUntil(can, place.last_at as number | null) : null;
+    return until !== null && until <= Date.now();
+  }
+
+  /** It waits for them to write again, and they are told once for each time the window closed that something waits. With no
+   * message for that, or no leave to send it, it fails now. */
+  async function holdForThem(row: Row, channel: string): Promise<void> {
+    const { conversation, bot, person } = row, reminder = await deps.reminderOf?.(channel);
+    const asks = { conversation, purpose: "reminder" as const, ...(bot === undefined ? {} : { bot }), ...(person === undefined ? {} : { person }) };
+    if (!reminder || !gate.mayLeave(asks).ok) return settle(row, "failed", "window");
+    const now = Date.now();
+    store.transaction(() => {
+      kept.hold(row.id, "window", now + WINDOW_HELD_MS);
+      const told = db.prepare("SELECT 1 FROM reminders r JOIN conversations v ON v.id = r.conversation WHERE r.conversation = ? AND r.at >= ifnull(v.last_at, 0)").get(conversation);
+      if (told) return;
+      db.prepare("INSERT INTO reminders (conversation, at) VALUES (?, ?) ON CONFLICT (conversation) DO UPDATE SET at = excluded.at").run(conversation, now);
+      const { name, language, text } = reminder;
+      // Someone outside is not woken for it.
+      put({ ...asks, text, ...(person === undefined ? { waitsUntil: inHours(now) } : {}) }, { name, language, values: {} });
+    });
+    expire();
+  }
+
   /** Moves the first of the conversation one step. False: there is none, or it waits for its channel. */
   async function step(conversation: string): Promise<boolean> {
     const { row, until } = pick(conversation);
@@ -218,6 +250,7 @@ export function createOutbox(deps: OutboxDeps) {
     if (wait > 0) { await sleep(until - Date.now(), conversation); return true; }
     const connection = deps.connectionOf(leave.channel);
     if (!connection) return false;
+    if (!held.template && shut(conversation, can)) { await holdForThem(row, leave.channel); return true; }
     if (leave.media && can.media.out.voice > 0 && !held.voices && held.files?.some(({ kind }) => kind === "audio")) {
       const made = await withVoices(held, can.media.out.voice);
       if (stop.signal.aborted) return false;
@@ -231,7 +264,7 @@ export function createOutbox(deps: OutboxDeps) {
     // Anyone in a group could tap a choice.
     const pieces = held.pieces ?? convert(held, place?.kind === "group" ? { ...can, choices: 0 } : can, {
       link: person === undefined ? null : deps.webOf({ conversation, purpose: row.purpose, person, ...(bot === undefined ? {} : { bot }), ...(row.thread && row.message ? { from: { thread: row.thread, message: row.message } } : {}) }),
-      media: leave.media, signature: held.signed !== undefined ? held.signed : bot === undefined || row.purpose === "notice" ? null : deps.signatureOf(leave.channel, bot),
+      media: leave.media, signature: held.signed !== undefined ? held.signed : bot === undefined || row.purpose === "notice" || row.purpose === "reminder" ? null : deps.signatureOf(leave.channel, bot),
       say: (line, params) => serverLine(words, WORDS[line], params),
     });
     const next = held.next ?? 0, piece = pieces[next]!, media = piece.file && mediaOf(piece.file, bot, held.voices);
@@ -246,11 +279,19 @@ export function createOutbox(deps: OutboxDeps) {
     try {
       sent = await connection.send({
         conversation: (JSON.parse(opened.toString("utf8")) as { id: string }).id, id: `${row.id}-${next}`, reply: answers(row.purpose), ...(held.quotes !== undefined && held.quotedIn === place?.ref && next === 0 ? { replyTo: held.quotes } : {}),
-        ...(piece.text === undefined ? {} : { text: piece.text }), ...(media ? { media } : {}), ...(piece.choices ? { choices: piece.choices, openChoices: serverLine(words, "server.messengers.openChoices") } : {}),
+        ...(piece.text === undefined ? {} : { text: piece.text }), ...(media ? { media } : {}), ...(piece.choices ? { choices: piece.choices, openChoices: serverLine(words, "server.messengers.openChoices") } : {}), ...(held.template ? { template: held.template } : {}),
       });
     } catch (error) {
       log(`messengers: a connection failed while sending (${error instanceof Error ? error.name : "unknown"})`);
       sent = { is: "unknown" };
+    }
+    // The service counts it closed, whatever was expected here.
+    if (sent.is === "refused" && sent.why === "window" && !held.template && can.replyWindowMs !== null && place!.kind === "direct"
+      && db.prepare("SELECT state FROM outbox WHERE id = ?").get(row.id)?.state === "sending") {
+      row.attempts -= 1;
+      db.prepare("UPDATE outbox SET state = 'waiting', attempts = ?, sealed = ? WHERE id = ?").run(row.attempts, sealed(row.id, held), row.id);
+      await holdForThem(row, leave.channel);
+      return true;
     }
     answered(row, going, sent, can.sameIdOnRetry, String(place!.ref));
     return true;
@@ -298,23 +339,25 @@ export function createOutbox(deps: OutboxDeps) {
     running.set(conversation, Promise.resolve().then(() => run(conversation)));
   }
 
+  function put(item: OutItem, template?: Outgoing["template"]): string {
+    const { conversation, purpose, bot, person, from } = item, tidy = (text: string) => redactSecretsInText(text, bot);
+    const place = db.prepare("SELECT kind, ref FROM conversations WHERE id = ?").get(conversation);
+    if (!place) throw new Error("There is no such conversation.");
+    if (place.kind === "group" ? purpose === "notify-user" || purpose === "to-contact" : purpose === "to-group") throw new Error(`A message of this kind (${purpose}) does not go to this kind of conversation.`);
+    const text = item.text?.trim() ? tidy(item.text) : undefined, files = item.files?.map((file) => ({ ...file, name: tidy(file.name) }));
+    if (text === undefined && !files?.length) throw new Error("There is nothing to send.");
+    const id = randomUUID(), now = Date.now();
+    const held: Held = { ...(template ? { template } : {}), ...(item.signed === undefined ? {} : { signed: item.signed }), ...(item.quotes === undefined ? {} : { quotes: item.quotes, quotedIn: String(place.ref) }), ...(text === undefined ? {} : { text }), ...(files?.length ? { files } : {}), ...(item.choices?.length ? { choices: item.choices.map(tidy) } : {}), ...(item.waitsUntil === undefined ? {} : { paced: Math.max(now, item.askedFor ?? 0) }) };
+    db.prepare("INSERT INTO outbox (id, conversation, purpose, bot, person, thread, message, answering, created_at, due_at, sealed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(id, conversation, purpose, bot ?? null, person ?? null, from?.thread ?? null, from?.message ?? null, receivedAt(conversation, item), now, item.waitsUntil ?? now, sealed(id, held));
+    clean();
+    wake(conversation);
+    return id;
+  }
+
   return {
     /** Kept until it leaves or cannot. Says its id, which `onOutcome` gives back. */
-    enqueue(item: OutItem): string {
-      const { conversation, purpose, bot, person, from } = item, tidy = (text: string) => redactSecretsInText(text, bot);
-      const place = db.prepare("SELECT kind, ref FROM conversations WHERE id = ?").get(conversation);
-      if (!place) throw new Error("There is no such conversation.");
-      if (place.kind === "group" ? purpose === "notify-user" || purpose === "to-contact" : purpose === "to-group") throw new Error(`A message of this kind (${purpose}) does not go to this kind of conversation.`);
-      const text = item.text?.trim() ? tidy(item.text) : undefined, files = item.files?.map((file) => ({ ...file, name: tidy(file.name) }));
-      if (text === undefined && !files?.length) throw new Error("There is nothing to send.");
-      const id = randomUUID(), now = Date.now();
-      const held: Held = { ...(item.signed === undefined ? {} : { signed: item.signed }), ...(item.quotes === undefined ? {} : { quotes: item.quotes, quotedIn: String(place.ref) }), ...(text === undefined ? {} : { text }), ...(files?.length ? { files } : {}), ...(item.choices?.length ? { choices: item.choices.map(tidy) } : {}), ...(item.waitsUntil === undefined ? {} : { paced: Math.max(now, item.askedFor ?? 0) }) };
-      db.prepare("INSERT INTO outbox (id, conversation, purpose, bot, person, thread, message, answering, created_at, due_at, sealed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-        .run(id, conversation, purpose, bot ?? null, person ?? null, from?.thread ?? null, from?.message ?? null, receivedAt(conversation, item), now, item.waitsUntil ?? now, sealed(id, held));
-      clean();
-      wake(conversation);
-      return id;
-    },
+    enqueue: (item: OutItem): string => put(item),
 
     /** Puts more words in a message that waits and none of which began to leave. False when it is not one. */
     join(id: string, text: string): boolean {
@@ -334,6 +377,11 @@ export function createOutbox(deps: OutboxDeps) {
     },
 
     release(conversation: string, why: HeldWhy): void {
+      // What was still to tell them that something waits has nothing left to say.
+      if (why === "window") {
+        db.prepare("DELETE FROM outbox WHERE conversation = ? AND purpose = 'reminder' AND state = 'waiting' AND attempts = 0").run(conversation);
+        db.prepare("DELETE FROM reminders WHERE conversation = ?").run(conversation);
+      }
       for (const id of kept.of(conversation, why)) kept.forget(id);
       wake(conversation);
     },

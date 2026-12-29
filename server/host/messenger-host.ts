@@ -288,6 +288,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     resumed(channel) { for (const id of channel === null ? messengers.channels().map((one) => one.id) : [channel]) outbox.changed(id); },
   });
   const gate = createGate({ store: db, blocks, messengers, service, personOf, accountBefore: signedIn.before, startWaits: starting.limits.waits, groups: messengerGroups, uses });
+  const templates = createTemplateCatalog({ connectionOf: (channel) => supervisor.connectionOf(channel), chosenOf: messengers.templatesOf });
   const outbox = createOutbox({
     store: db, gate, service, connectionOf: (channel) => supervisor.connectionOf(channel), signatureOf: (channel, bot) => signatureOf({ messengers, nameOf }, channel, bot),
     // Security: a contact has no way into the web, so they are never told where it is.
@@ -297,6 +298,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       return found && (() => found.stream());
     },
     voiceOf: voiceNoteOf, language: languageOf,
+    reminderOf: async (channel) => (await templates.usableOn(channel)).find((one) => one.reminder) ?? null,
   });
   const keeps = (key: string, bot: string) => deps.level(key, bot) === "edit" || identity.botOperators.isOperator(bot, personOperator(key));
   const starts = createStarts({
@@ -388,7 +390,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   const deliver = async (item: Received) => { const left = await asks.take(item); if (left) await person.deliver(left); };
   const invites = createInvites({ store: db, people: accounts });
   const intake = createIntake({
-    store: db, blocks, service, personOf, brought: invites.brought, waitsForYes: accounts.waitsForYes, askAgain: accounts.askAgain, renamed: (channel, from, to) => { rename.renamed(channel, from, to); }, deliver, notice: notices.say, unwanted: media.drop, meant,
+    store: db, blocks, service, personOf, brought: invites.brought, waitsForYes: accounts.waitsForYes, askAgain: accounts.askAgain, renamed: (channel, from, to) => { rename.renamed(channel, from, to); }, deliver, wrote: (conversation) => { outbox.release(conversation, "window"); }, notice: notices.say, unwanted: media.drop, meant,
     untold: (bot, channel) => identity.recordAudit({ actor: "system", event: "agents.messenger-result-untold", details: { ...channelNamed(messengers.channel(channel) ?? { id: channel, name: "" }), bot: nameOf(bot) ?? bot, botId: bot } }),
     ended: (channel, contact) => contacts.end(channel, contact, null), groups: groups.hooks,
     attends(conversation, personId, text) {
@@ -447,7 +449,6 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     store: db, blocks, unwanted: media.drop, end: (channel, contact, by) => contacts.end(channel, contact, personKeyOf(by)), erase: (channel, ref, by) => contacts.erase(channel, ref, personKeyOf(by)),
     record: (actor, event, id) => identity.recordAudit({ actor, event, details: channelNamed(messengers.channel(id) ?? { id, name: "" }) }),
   });
-  const templates = createTemplateCatalog({ connectionOf: (channel) => supervisor.connectionOf(channel), chosenOf: messengers.templatesOf });
   const mine = createMyMessengersRoutes({ ...accounts, blocks, sensitive });
   const viewsOf = groupViews({ groups: messengerGroups, found: groups.found, person: (id) => people.byKey(personKeyOf(id))?.name ?? null });
   const shared = createMessengerRoutes({

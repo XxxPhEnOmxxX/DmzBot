@@ -478,3 +478,16 @@ describe("an identity the service says is now another", () => {
     await expect(box.receive(change)).rejects.toThrow("not now");
   });
 });
+
+describe("that they wrote", () => {
+  it("is told of the conversation before anything is delivered, and after what they ask of the server is kept", async () => {
+    const seen: string[] = [], box = fixture({ wrote: (conversation) => { seen.push(`wrote ${box.store.db.prepare("SELECT count(*) AS n FROM stops").get()!.n} ${conversation.length > 0}`); }, deliver: async () => { seen.push("delivered"); } });
+    await box.receive(message("hello"));
+    await box.settle();
+    expect(seen).toEqual(["wrote 0 true", "delivered"]);
+    seen.length = 0;
+    await box.receive(message("stop"));
+    await box.settle();
+    expect(seen).toEqual(["wrote 1 true"]);
+  });
+});
