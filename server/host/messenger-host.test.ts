@@ -41,7 +41,7 @@ it("closes the connection of a channel that a deleted bot left with nobody", asy
   const host = createMessengerHost({
     dataDir, store: { bot: () => null, bots: [], onChange: () => () => {} }, authority: { register() {} }, personLanguage: () => undefined, inbox: () => ({ over() {}, tellOnce() {} }),
     identity: { org: { transaction: (work: () => unknown) => work() },
-      people: { byKey: () => null }, serverName: () => "s", messengerPeople: () => ({ personOf: () => null, offerCode: () => "none", acceptInvite: () => null }),
+      people: { byKey: () => null }, serverName: () => "s", messengerPeople: () => ({ openRenames: () => [], expireRenames: () => [], personOf: () => null, offerCode: () => "none", acceptInvite: () => null }),
       messengerTriggers: { judgeWith() {}, byId: () => null, forChannel: () => [], of: () => [] }, messengerGroups: { judgeWith() {}, standing: () => null, group: () => null }, messengers: { judgeWith() {}, channel: () => channel, channels: () => [channel], linksOf: () => [], linkFor: () => null, botOf: () => null, botGone: () => { channel.on = false; return [channel.id]; } },
     },
   } as unknown as MessengerHostDeps);
