@@ -113,6 +113,9 @@ export function createOrgHost(deps: OrgHostDeps) {
     people: () => people.everyone(),
     managesAny: (key: string): boolean => hasStructure(key) || living().some((unit) => manages.managesUnit(key, unit.id)),
     hasStructure,
+    /** Who may choose the group's coordinator. */
+    leads: (key: string, unitId: string): boolean => hasStructure(key) || manages.managesUnit(key, unitId),
+    isBotOf: (unitId: string, botId: string): boolean => deps.botUnit(botId) === unitId,
     units: living,
     /** Null when no active person has this id or address. */
     personId(reference: string): string | null {

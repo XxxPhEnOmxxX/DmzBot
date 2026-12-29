@@ -23,14 +23,13 @@ type Grouped = { id: string; name: string; unitId?: string; unitSubgroups?: bool
 
 export interface BotUnitDeps {
   bot(id: string): Grouped | null | undefined;
-  patch(id: string, patch: { unitId: string | undefined; unitSubgroups: true | undefined }): unknown;
+  /** Puts the bot there, for this person: the structure learns of it and keeps the change (studio/structure-writes.ts). */
+  move(person: string, bot: { id: string; name: string }, to: { unitId: string | null; subgroups: boolean }): void;
   /** Whether the group exists and is not archived. */
   living(unitId: string): boolean;
   managesUnit(person: string, unitId: string): boolean;
   /** Whether the group has someone who answers for its bots (Q769). */
   answered(unitId: string): boolean;
-  /** The structure learns that the bot changed group (identity/org.ts). */
-  moved(person: string, bot: { id: string; name: string }, to: string | null, from: string | null): void;
   /** The resources, by name, that entering `to` would bring to a bot that is in `from`. */
   gains(botId: string, from: string | null, to: string): string[];
   /** The same for every bot of `unitId` and of the groups below, were the group inside `parentId`: by name for the bots
@@ -90,8 +89,7 @@ export function createBotUnitRoutes(deps: BotUnitDeps): RouteHandler {
     if (unitId === from && subgroups === (bot.unitSubgroups === true)) return json(res, 200, answer);
     if (unitId !== null && unitId !== from && !deps.answered(unitId)) return json(res, 409, { error: "a group with bots and no members needs a responsible" });
     const before = { unitId: from, subgroups: bot.unitSubgroups === true };
-    deps.patch(id, { unitId: unitId ?? undefined, unitSubgroups: subgroups || undefined });
-    if (from !== unitId) deps.moved(person, { id, name: bot.name }, unitId, from);
+    deps.move(person, { id, name: bot.name }, answer);
     deps.record(auth, { category: "visibility", action: "unit.update", target: { kind: "bot", id, name: bot.name }, before, after: answer });
     deps.changed();
     return json(res, 200, answer);

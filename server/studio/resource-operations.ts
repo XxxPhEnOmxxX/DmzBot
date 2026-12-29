@@ -63,6 +63,7 @@ interface Planned { outcome: FamilyOutcome; write(by: string, back?: boolean): v
 const missing = () => new StudioRefusal(404, "missing", "server.studio.refused.missing");
 const denied = () => new StudioRefusal(403, "denied", "server.org.failed.denied");
 const stale = () => new StudioRefusal(409, "stale", "server.studio.refused.since");
+const gone = () => new StudioRefusal(409, "gone", "server.studio.refused.gone");
 
 export function resourceFamily(deps: ResourceFamilyDeps): OperationFamily {
   const { release, pauses } = deps;
@@ -211,7 +212,8 @@ export function resourceFamily(deps: ResourceFamilyDeps): OperationFamily {
       console.error("the company's connected apps could not be read:", error);
       throw new StudioRefusal(502, "unreachable", "server.studio.refused.unreachable");
     });
-    if (!key) throw missing();
+    // They may: what was released is no longer here.
+    if (!key) throw "to" in asked ? gone() : missing();
     found.set(asked, key);
     return key;
   }

@@ -291,6 +291,12 @@ describe("a bot's group", () => {
   });
 });
 
+it("a plan carries neither the reach between groups nor what only the server writes", () => {
+  const boss = person("admin@x.test", "admin"), before = host.units().length;
+  for (const one of [{ op: "set_reach", reach: "open" }, { op: "create_group", name: "Norte", as: "x" }, { op: "move_bot", bot: "till", group: "none", led: true }]) expect(() => submit(boss, [one as never]), one.op).toThrow();
+  expect([host.units().length, host.reach()]).toEqual([before, "coordinators"]);
+});
+
 describe("Undo on the card, once some time has passed", () => {
   const LATE = OWN_UNDO_MS + 60_000;
   const undo = (who: { key: string }) => requests.undo({ threadId: "t1", requestId: card().requestId!, person: who.key });

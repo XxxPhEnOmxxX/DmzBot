@@ -335,3 +335,10 @@ it("goes alone in its call, and not by the bot's path", async () => {
     expect(await refused(service.preview(keeper(), one, "bot"))).toMatchObject({ status: 403, code: "wrong-path" });
   }
 });
+
+it("undoing the release of an app that is no longer connected says it is gone to who releases it", async () => {
+  const service = make(), { change } = await yes(service, keeper(), release("bot:till", "gmail", "app"));
+  apps = async () => [];
+  expect(await refused(service.previewUndo(keeper(), change!))).toMatchObject({ status: 409, code: "gone" });
+  expect(await refused(service.apply(keeper(), release("bot:till", "gmail", "app")))).toMatchObject({ status: 404, code: "missing" });
+});
