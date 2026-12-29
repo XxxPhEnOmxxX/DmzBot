@@ -9,7 +9,9 @@ import { setLocale } from "@/lib/i18n";
 import { setTeamPeople } from "@/state/team-people";
 import { initialState, StoreContext, type AppState, type Bot } from "@/state/store";
 import { createStudioConfig, OpenNodeContext, type StudioConfig } from "../open/studio-config";
+import { settingsFor } from "@/lib/studio/config/find-setting";
 import { BotCard } from "./BotCard";
+import { useAsker } from "./use-asker";
 
 const may = vi.hoisted(() => ({ holds: new Set<string>(), advanced: true }));
 vi.mock("@/lib/use-permission", async (original) => ({ ...await original<object>(), useCan: (...all: string[]) => all.every((one) => may.holds.has(one)), useServerGrants: (one: string) => may.holds.has(one) }));
@@ -811,5 +813,24 @@ describe("what it did", () => {
     await as("manager", {}, [...NEEDS, "usage.manage"]);
     await press(row("usage").querySelector("button"));
     expect(dispatched).toContainEqual({ type: "toggleAppSettings", open: true, section: "usage" });
+  });
+});
+
+/** Drawn for what the bot is right now, and not something to look for by name. */
+const OF_THE_MOMENT = ["waiting", "missing", "setup", "package", "wont", "research"];
+/** Settings that are there only when something else is. */
+const DEPENDS = ["cloud", "live", "cache", "effort", "webhooks", "network", "vault", "logins"];
+describe("the search finds what the card draws, for each person", () => {
+  it.each(PROFILES.flatMap((who) => [true, false].map((advanced) => [who, advanced] as const)))("%s, advanced %s", async (who, advanced) => {
+    may.advanced = advanced;
+    await as(who);
+    const drawn = rows();
+    let found: string[] = [];
+    function Ask() { found = settingsFor(useAsker(state.bots[0]!, [])).flatMap(({ target }) => (target.open === "card" ? [target.row!] : [])); return null; }
+    const aside = createRoot(document.createElement("div"));
+    flushSync(() => aside.render(h(StoreContext.Provider, { value: { state, dispatch: () => {} } as never }, h(Ask))));
+    aside.unmount();
+    expect(found.filter((row) => !drawn.includes(row) && !DEPENDS.includes(row))).toEqual([]);
+    expect(drawn.filter((row) => !found.includes(row) && !OF_THE_MOMENT.includes(row))).toEqual([]);
   });
 });
