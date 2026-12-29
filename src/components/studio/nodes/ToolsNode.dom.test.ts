@@ -8,11 +8,12 @@ import type { StudioAction, StudioItem, StudioNode, StudioView } from "../../../
 
 const fixture = vi.hoisted(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  return { bot: {} as Record<string, unknown>, manages: true, dispatch: (_action: unknown) => {} };
+  return { bot: {} as Record<string, unknown>, manages: true, mine: false, dispatch: (_action: unknown) => {} };
 });
 vi.mock("@/state/store-select", async (original) => ({ ...await original<typeof import("@/state/store-select")>(), useStoreDispatch: () => fixture.dispatch,
   useStoreSelector: (pick: (state: unknown) => unknown) => pick({ bots: [fixture.bot], routines: [], config: { composio: { configured: true } }, instances: [{ instanceId: "claude", capabilities: { composioMcp: true } }] }) }));
 vi.mock("@/lib/use-permission", async (original) => ({ ...await original<typeof import("@/lib/use-permission")>(), useCan: () => fixture.manages }));
+vi.mock("@/state/team-people", async (original) => ({ ...await original<typeof import("@/state/team-people")>(), useYourBot: () => fixture.mine }));
 
 import { forgetConnectedApps } from "@/lib/connected-apps";
 import { ToolsNode } from "./ToolsNode";
@@ -41,7 +42,7 @@ const wrote = () => calls.filter(({ method }) => method !== "GET");
 beforeEach(() => {
   setLocale("en");
   resetGrants(); forgetConnectedApps();
-  fixture.manages = true;
+  fixture.manages = true; fixture.mine = false;
   fixture.dispatch = vi.fn();
   fixture.bot = { id: "led", name: "Cotações", threadId: "t1", modelSelection: { instanceId: "claude", model: "m" }, tasks: [], messages: [] };
   items = [item("mcp", "estoque"), item("app", "slack")];
@@ -52,6 +53,7 @@ beforeEach(() => {
     const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
     const method = init?.method ?? "GET", body = init?.body ? JSON.parse(String(init.body)) : undefined;
     calls.push({ method, path, ...(body ? { body } : {}) });
+    if (!fixture.manages && /^\/api\/(connectors|mcp\/servers)/.test(path)) return reply({ error: "forbidden: your profile does not include connectors.manage" }, 403);
     if (path === "/api/connectors/connected") return reply({ configured: true, services });
     if (path === "/api/connectors/tools") return reply({ configured: true, services: { slack: [{ name: "SLACK_SEND_MESSAGE" }, { name: "SLACK_LIST_CHANNELS", description: "Every channel" }] } });
     if (path === "/api/mcp/servers") return reply({ servers });
@@ -276,6 +278,131 @@ describe("one app", () => {
     expect(button("Read", modal)).toBeUndefined();
     expect(modal.textContent).toContain("You don't manage this organization's apps");
   });
+});
+
+describe("who edits the bot and does not manage connections", () => {
+  const WHY = "Only who manages connections can do this", LESS = "You can switch off or limit things here. For more access, ask who manages connections.";
+  const inUse = (slug: string, more: object = {}) => ({ slug, released: true, on: true, level: "write", everyAccount: true, accounts: [{ id: "ca_1", name: "Vendas" }, { id: "ca_2", name: "Compras" }], ...more });
+  const openSlack = async () => { await draw(); await press(button("Slack", row("app/slack"))); return document.querySelector<HTMLElement>("[data-studio-modal]")!; };
+  const boxes = (where: ParentNode) => [...where.querySelectorAll<HTMLInputElement>("input[type=checkbox]")];
+  const sent = () => wrote().map(({ body }) => body);
+  beforeEach(() => { fixture.manages = false; released = { mcp: [], apps: [inUse("slack"), inUse("gmail"), { slug: "notion", released: false, on: true, level: "write", accounts: [] }] }; });
+
+  it("switches every app off only after being told who can switch them on, with no undo that would be refused", async () => {
+    await draw();
+    expect(host.textContent).toContain(LESS);
+    await press(button("Allow this bot to use connected apps"));
+    const asked = host.querySelector("[data-studio-inline-preview]")!;
+    expect(asked.textContent).toContain("Only who manages connections can switch them on again.");
+    expect(sent()).toEqual([]);
+    await press(button("Apply", asked));
+    expect(sent()).toEqual([{ composio: false }]);
+    await draw();
+    expect(button("Undo")).toBeUndefined();
+    expect(button("Allow this bot to use connected apps")).toBeUndefined();
+    expect(host.querySelector("[data-tools-apps]")!.textContent).toContain(`Off`);
+    expect(host.querySelector("[data-tools-apps]")!.textContent).toContain(WHY);
+  });
+
+  it("is not offered every server", async () => {
+    fixture.bot = { ...fixture.bot, mcpServers: ["estoque"] };
+    await draw();
+    expect(host.textContent).toContain("Uses only the MCP servers picked for it");
+    expect(button("Use all")).toBeUndefined();
+  });
+
+  it("switches the email off, and reads why it stays off", async () => {
+    email = { state: "connected" };
+    await draw();
+    expect(toggle("app/email")).not.toBeNull();
+    fixture.bot = { ...fixture.bot, connectorScopes: { apps: { slack: "write" } } };
+    await draw();
+    expect(toggle("app/email")).toBeNull();
+    expect(row("app/email").textContent).toContain(WHY);
+  });
+
+  it("is not asked for the accounts of an app that is on in none", async () => {
+    fixture.manages = true;
+    fixture.bot = { ...fixture.bot, connectorScopes: { apps: { slack: "read" }, accounts: { slack: [] } } };
+    await draw();
+    fixture.manages = false;
+    await draw();
+    expect(row("app/slack").textContent).toContain("nobody picked the accounts");
+    expect(button("Use these accounts")).toBeUndefined();
+  });
+
+  it("takes an app to only reading, keeping every other one, and not back", async () => {
+    const modal = await openSlack();
+    expect(modal.textContent).toContain(LESS);
+    expect(button("Read & write", modal)!.disabled).toBe(false);
+    await press(button("Read", modal));
+    expect(sent()).toEqual([{ connectorScopes: { apps: { gmail: "write", notion: "write", email: "write", slack: "read" } } }]);
+    await draw();
+    expect(button("Undo", modal)).toBeUndefined();
+    expect(button("Read & write", modal)!.disabled).toBe(true);
+    await press(button("Read & write", modal));
+    expect(sent()).toHaveLength(1);
+  });
+
+  it("takes accounts away, never the last, and gives none back", async () => {
+    fixture.bot = { ...fixture.bot, connectorScopes: { apps: { slack: "write" } } };
+    const modal = await openSlack();
+    expect(modal.querySelector("fieldset")!.textContent).toContain("Vendas");
+    await press(boxes(modal)[0]);
+    expect(sent()).toEqual([{ connectorScopes: { apps: { slack: "write" }, accounts: { slack: ["ca_2"] } } }]);
+    await draw();
+    expect(boxes(modal).map(({ checked, disabled }) => [checked, disabled])).toEqual([[false, true], [true, true]]);
+  });
+
+  it("takes tools away of those picked, never the last, and asks for no list it is refused", async () => {
+    fixture.bot = { ...fixture.bot, connectorTools: { gmail: { tools: "*" }, slack: { tools: ["SLACK_SEND_MESSAGE", "SLACK_LIST_CHANNELS"] } } };
+    const modal = await openSlack(), tools = modal.querySelector("[data-tools-kept]")!;
+    expect(tools.textContent).toContain("SLACK_LIST_CHANNELS");
+    await press(boxes(tools)[0]);
+    expect(sent()).toEqual([{ connectorTools: { gmail: { tools: "*" }, slack: { tools: ["SLACK_LIST_CHANNELS"] } } }]);
+    await draw();
+    expect(boxes(modal.querySelector("[data-tools-kept]")!).map(({ checked, disabled }) => [checked, disabled])).toEqual([[true, true]]);
+    expect(button("All tools", modal)).toBeUndefined();
+    expect(calls.some(({ path }) => path === "/api/connectors/tools")).toBe(false);
+  });
+
+  it("limits the email only once the other apps are known, which would be lost", async () => {
+    email = { state: "connected" }; released = { mcp: [], apps: [] };
+    await draw();
+    await press(button("Email", row("app/email")));
+    expect(button("Read", document.querySelector("[data-studio-modal]")!)).toBeUndefined();
+  });
+
+  it("opens again what is of the person's own DmzBot", async () => {
+    fixture.mine = true;
+    fixture.bot = { ...fixture.bot, defaultBot: { person: "p_ana" }, composio: false, mcpServers: ["estoque"], connectorScopes: { apps: { slack: "read" } } };
+    await draw();
+    expect(host.textContent).not.toContain(LESS);
+    expect(button("Use all")).toBeDefined();
+    await press(button("Allow this bot to use connected apps"));
+    expect(sent()).toEqual([{ composio: true }]);
+    expect(button("Undo")).toBeDefined();
+    const modal = await openSlack();
+    await press(button("Read & write", modal));
+    expect(sent().at(-1)).toEqual({ connectorScopes: { apps: { slack: "write" } } });
+    expect(button("Undo", modal)).toBeDefined();
+    expect(calls.some(({ path }) => path === "/api/connectors/tools")).toBe(false);
+  });
+
+  it("does not open another person's bot for being somebody's", async () => {
+    fixture.mine = true;
+    fixture.bot = { ...fixture.bot, composio: false };
+    await draw();
+    expect(button("Allow this bot to use connected apps")).toBeUndefined();
+  });
+});
+
+it("gives who only sees the bot nothing to press, whatever else they manage", async () => {
+  fixture.bot = { ...fixture.bot, yourAccess: "view", mcpServers: ["estoque"] };
+  await draw();
+  expect(button("Allow this bot to use connected apps")).toBeUndefined();
+  expect(host.querySelector("[data-tools-apps]")!.textContent).toContain("You don't manage this bot");
+  expect([button("Use all"), button("Slack", row("app/slack"))]).toEqual([undefined, undefined]);
 });
 
 it("asks again when a turn of the bot ends, as an app may have lost its connection in it", async () => {
