@@ -52,3 +52,5 @@ Aprovado pelo Chefe no que não aguarda o usuário. Nenhum código começado: es
   - **Limite:** ferramentas e apps de um bot, e a liberação de um recurso, são um fato inteiro. Bloquear duas ferramentas no mesmo bot e desfazer a primeira recusa, até a segunda ser desfeita. É o que já valia, e o plano dá uma chave por recurso.
   - **Limite:** ordem no mapa compara o vizinho anterior; pôr outro item entre os dois recusa o desfazer.
   - **Cartão do bot (2026-12-29):** decisão do Chefe, por delegação: o que só tira segue direto; o que devolve acesso, só em 60 s. Emenda na spec. A tela do cartão trocava a frase do servidor por uma genérica; no cartão dos grupos agora mostra a do servidor.
+  - **A junção da T3 falhou (2026-12-29):** `POST /api/studio/changes/:id/preview` não tinha linha em `route-permissions.ts`. O lote de ponta levava os `*.guard.test.ts` e não as catracas de `scripts/testing`; agora leva as duas.
+  - **Recusa única:** quem não pode desfazer a mudança de outra pessoa recebe o mesmo que num id inexistente, viva, velha, desfeita ou sem desfazer. A permissão é conferida antes do estado; a política de canais comparava o estado antes e foi invertida.

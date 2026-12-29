@@ -283,6 +283,11 @@ describe("a link", () => {
     expect(await refused(service.preview(boss, [{ op: "change_link", channel: id, revision: 1, link, permissions: ["media"] }]))).toMatchObject({ status: 400, code: "permission" });
   });
 
+  it("tells who does not set the policy nothing of what it is", async () => {
+    const { service, member } = fixture();
+    for (const was of ["allow", "forbid"]) expect(await refused(service.preview(member, [{ op: "set_channel_policy", policy: "allow", was }])), was).toMatchObject({ status: 403, code: "denied" });
+  });
+
   it("opens the channel to strangers by somebody else's undo only after they are shown the mandate", async () => {
     const { service, boss, secondBoss, admin, shared, messengers } = fixture(), { id } = shared(), link = messengers.linksOf(id)[0]!.id;
     messengers.changeLink(admin, id, 1, link, { strangers: true, mandate: MANDATE });

@@ -224,7 +224,7 @@ describe("resources, tools left out and pauses from the screen", () => {
       if (answer.status >= 300) await ok(author, "POST", `/api/studio/changes/${change}/undo`);
       expect(await off(family, name), `${name} is back`).toBe(false);
     }
-    expect(others).toEqual([["email", 403, true], ["email", 403, true], ["planilha", 403, true], ["planilha", 403, true], ["ligada", 409, true], ["ligada", 409, true]]);
+    expect(others).toEqual([["email", 404, true], ["email", 404, true], ["planilha", 404, true], ["planilha", 404, true], ["ligada", 409, true], ["ligada", 409, true]]);
   }, 120_000);
 
   it("pauses a group, which shows on the bots below", async () => {

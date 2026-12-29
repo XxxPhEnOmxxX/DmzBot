@@ -84,7 +84,7 @@ describe("undoing what somebody took away", () => {
   it("is refused to another editor, and not to who gives apps", async () => {
     const service = make(), { change } = await service.apply(viewer(), app(true)), left = structuredClone(till());
     someoneElse();
-    expect(await refused(service.undo(viewer(), change!))).toEqual({ status: 403, code: "denied" });
+    expect(await refused(service.undo(viewer(), change!))).toEqual({ status: 404, code: "missing" });
     expect(till()).toEqual(left);
     const giver = viewer("connectors.manage");
     await service.undo(giver, change!, (await service.previewUndo(giver, change!)).mark);

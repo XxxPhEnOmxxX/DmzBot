@@ -226,8 +226,9 @@ export function messengerFamily({ messengers, held, disconnect, starting, transa
 
       set_channel_policy({ policy: next, was }) {
         const before: PersonalPolicy = messengers.policy();
-        if (!same(before, was)) throw new MessengerError("stale");
+        // Whether they may comes first; what this wrote goes back with the transaction.
         const closed = messengers.setPolicy(by, next);
+        if (!same(before, was)) throw new MessengerError("stale");
         if (same(before, next)) return { lines: [], confirm: false, kept: [], undo: [] };
         const line = typeof next === "string" ? say(next === "allow" ? "server.messengers.change.policyAllow" : "server.messengers.change.policyForbid") : say("server.messengers.change.policyOnly", { kinds: next.only.join(", ") });
         return {

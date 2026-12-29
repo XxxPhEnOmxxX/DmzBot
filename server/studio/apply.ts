@@ -153,12 +153,13 @@ export function createStudioOperations({ families, changes, version, personId, n
     return who;
   };
 
+  const missing = () => new StudioRefusal(404, "missing", "server.studio.refused.missing");
   const undone = () => new StudioRefusal(409, "undone", "server.studio.refused.undone");
   const notUndoable = () => new StudioRefusal(409, "not-undoable", "server.studio.refused.notUndoable");
   /** The change, while it may still be taken back: what it touched is as it left it. */
   function undoableNow(viewer: StudioViewer, id: string) {
     const change = changes.find(id);
-    if (!change) throw new StudioRefusal(404, "missing", "server.studio.refused.missing");
+    if (!change) throw missing();
     if (change.undoneAt !== null) throw undone();
     const family = change.undo && familyOf(change.undo[0]!.op);
     if (!change.undo || !family || !change.touched.length) throw notUndoable();
@@ -177,6 +178,31 @@ export function createStudioOperations({ families, changes, version, personId, n
       if (needed && !own && !may(who.auth, needed)) throw new StudioRefusal(403, "denied", "server.org.failed.denied");
     }
     return own;
+  }
+  const mine = (viewer: StudioViewer, { by }: Change) => by === personId(viewer.person);
+  /** Security: who may not undo somebody else's change is answered as if there were none, so nothing says that it exists. */
+  const veiled = (viewer: StudioViewer, change: Change, error: unknown): unknown => {
+    const refusal = refusalOf(error);
+    return !mine(viewer, change) && refusal instanceof StudioRefusal && (refusal.status === 403 || refusal.status === 404) ? missing() : refusal;
+  };
+  /** The change with what undoing it would do. Whether they may comes before how it stands, which is told only to who may. */
+  async function looked(viewer: StudioViewer, id: string) {
+    const change = changes.find(id);
+    if (!change) throw missing();
+    const family = change.undo && familyOf(change.undo[0]!.op);
+    if (mine(viewer, change)) undoableNow(viewer, id);
+    if (!change.undo || !family) throw missing();
+    let outcome: FamilyOutcome | undefined, failed: unknown;
+    try {
+      fresh(viewer, change, family);
+      outcome = await family.rehearse(viewer, change.undo, "screen");
+    } catch (error) {
+      failed = veiled(viewer, change, error);
+      if (failed instanceof StudioRefusal && failed.status === 404) throw failed;
+    }
+    undoableNow(viewer, id);
+    if (!outcome) throw failed;
+    return { change, undo: change.undo, family, outcome };
   }
   /** Throws unless this is what was said yes to, or needs no yes. */
   function agreed(operations: readonly Operation[], outcome: FamilyOutcome, mark: string | undefined): void {
@@ -220,31 +246,33 @@ export function createStudioOperations({ families, changes, version, personId, n
 
     /** What undoing it would do, now and for this person. */
     previewUndo: (viewer: StudioViewer, id: string): Promise<StudioPreview> => told(async () => {
-      const { change, undo, family } = undoableNow(viewer, id);
-      fresh(viewer, change, family);
-      return previewOf(undo, await family.rehearse(viewer, undo, "screen"));
+      const { undo, outcome } = await looked(viewer, id);
+      return previewOf(undo, outcome);
     }),
 
     /** While what it touched is as the change left it, for whoever may do what undoes it. `mark` is the yes to what
      * `previewUndo` showed; without one, only what asks no yes, and the author's own right after it. `notice` is what it could
      * not put back, to be shown in place of a plain "undone". */
     undo: (viewer: StudioViewer, id: string, mark?: string): Promise<{ notice?: string }> => told(async () => {
-      const { change, undo, family } = undoableNow(viewer, id);
-      // What it waits for is waited for here; what it finds is asked again below, where it is written.
-      await family.rehearse(viewer, undo, "screen");
+      // What it waits for is waited for here; what it finds is asked again below, where it is written. The run takes the very
+      // operations that were looked at: a family finds by them what it waited for.
+      const { change, undo, family } = await looked(viewer, id);
       const who = present(viewer), by = personId(who.person);
-      // The run takes the very operations that were looked at: a family finds by them what it waited for.
+      let notice = "", back: boolean;
+      try {
+        back = fresh(who, change, family);
+      } catch (error) {
+        throw veiled(who, change, error);
+      }
       undoableNow(who, id);
-      const back = fresh(who, change, family);
-      let notice = "";
-      await family.run(who, undo, {
+      await Promise.resolve(family.run(who, undo, {
         back,
         expect(outcome) { if (!back || mark !== undefined) agreed(undo, outcome, mark); },
         record({ notices = [] }) {
           if (!changes.undone(id, by)) throw undone();
           notice = notices.join("\n");
         },
-      }, "screen", by);
+      }, "screen", by)).catch((error: unknown) => { throw veiled(who, change, error); });
       return notice ? { notice } : {};
     }),
   };

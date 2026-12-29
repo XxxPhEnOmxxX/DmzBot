@@ -320,7 +320,7 @@ describe("undoing", () => {
 
   it("is refused to who may not do it, and stays there for who may", async () => {
     const service = make(), { change } = await service.apply(boss, [{ op: "create_group", name: "Sul" }]);
-    expect(await refused(service.undo(gina, change!))).toMatchObject({ status: 403, code: "denied" });
+    expect(await refused(service.undo(gina, change!))).toEqual(await refused(service.undo(gina, "nope")));
     expect(org.units()).toHaveLength(1);
     await service.undo(boss, change!);
     expect(org.units()).toEqual([]);
@@ -438,6 +438,33 @@ describe("undoing one change among others", () => {
     movers.clear();
     for (const work of [service.undo(boss, change!), service.previewUndo(boss, change!)]) expect(await refused(work)).toMatchObject({ status: 403, code: "denied" });
     expect(bots[0]!.unitId).toBe(pay);
+  });
+
+  it("answers who may not undo it as if there were no such change, however it stands", async () => {
+    const pay = group("Contas"), tax = group("Fiscal"), service = make();
+    const asks = (id: string) => Promise.all([refused(service.undo(gina, id)), refused(service.undo(gina, id, "m")), refused(service.previewUndo(gina, id))]);
+    const none = await asks("nope"), { change } = await yes(service, boss, [{ op: "move_bot", bot: "till", group: pay }]);
+    expect(none[0]).toMatchObject({ status: 404, code: "missing" });
+    expect(await asks(change!)).toEqual(none);
+    bots[0]!.unitId = tax;
+    expect(await asks(change!)).toEqual(none);
+    bots[0]!.unitId = pay;
+    await service.undo(boss, change!);
+    expect(await asks(change!)).toEqual(none);
+    const { change: gone } = await yes(service, boss, [{ op: "archive_group", group: group("Sul") }]);
+    expect(await asks(gone!)).toEqual(none);
+    hiddenBots.add("till");
+    expect(await asks(change!)).toEqual(none);
+  });
+
+  it("tells somebody else who may undo it what changed since, and that it was undone", async () => {
+    const pay = group("Contas"), service = make(), second = { ...boss, person: gina.person }, { change } = await yes(service, boss, [{ op: "move_bot", bot: "till", group: pay }]);
+    movers.add(second.person);
+    bots[0]!.unitId = undefined;
+    expect(await refused(service.previewUndo(second, change!))).toMatchObject({ status: 409, code: "stale" });
+    bots[0]!.unitId = pay;
+    await service.undo(boss, change!);
+    expect(await refused(service.undo(second, change!))).toMatchObject({ status: 409, code: "undone" });
   });
 
   it("previewing one writes nothing", async () => {
