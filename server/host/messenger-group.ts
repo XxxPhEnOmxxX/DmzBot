@@ -14,7 +14,7 @@ import type { WorkLinesHost } from "./work-lines-host.ts";
 export interface MessengerGroupDeps {
   db: MessengerDb["db"];
   refOf: MessengerDb["refOf"];
-  store: Pick<Store, "bot" | "tasks" | "taskByThread" | "createTask" | "setTaskClosedBy" | "messagesFor">;
+  store: Pick<Store, "bot" | "bots" | "tasks" | "taskByThread" | "createTask" | "setTaskClosedBy" | "messagesFor">;
   lines: Pick<WorkLinesHost, "registry" | "refusal">;
   channelName(channel: string): string | null;
   busy(bot: string, threadId: string): boolean;
@@ -61,6 +61,16 @@ export function createMessengerGroup({ db, refOf, store, lines, channelName, bus
     registry.sessionsOf(line).findLast(({ thread, endedAt }) => { const task = store.taskByThread(bot, thread); return endedAt === null && task !== undefined && !task.closedBy; });
 
   return {
+    /** Its lines with each bot that ever talked there, with their sessions. Throws when that cannot be read. */
+    linesOf(conversation: string): { bot: string; line: string; sessions: ReturnType<Registry["sessionsOf"]> }[] {
+      const registry = lines.registry(), channel = channelOf(conversation);
+      if (!registry) throw lines.refusal();
+      return channel === null ? [] : store.bots.flatMap(({ id: bot }) => {
+        const line = registry.lineAt(keyOf(channel, conversation, bot));
+        return line ? [{ bot, line: line.id, sessions: registry.sessionsOf(line.id) }] : [];
+      });
+    },
+
     /** Where this group talks with the bot now, if anywhere. Throws when that cannot be read. */
     openThread(conversation: string, bot: string): string | null {
       const registry = lines.registry(), channel = channelOf(conversation);
