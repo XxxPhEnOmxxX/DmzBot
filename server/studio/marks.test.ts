@@ -11,7 +11,7 @@ function setup(tell = vi.fn<(person: string, id: string) => void>()) {
 }
 const mine = { person: "p_ana", nodes: ["bot:a"], undo: { change: "c1" } };
 const applyOf = (done: object) => ({ apply: vi.fn(async () => done) });
-const changes = { find: () => ({ operations: [{ op: "pause", node: "bot:a", paused: true }, { op: "pause", node: "bot:a", paused: true }] }) };
+const changes = { find: () => ({ operations: [{ op: "pause", node: "bot:a", paused: true }, { op: "pause", node: "bot:a", paused: true }] }) } as never;
 const viewer = { person: "p_ana" } as never;
 
 it("keeps a mark for who asked alone, and tells them its id and nothing else", () => {
