@@ -4,6 +4,7 @@ import { BotAvatar } from "@/components/Avatar";
 import type { BotApartFromTurns } from "@/state/apart-from-turns";
 import { MiniMonth } from "./MiniMonth";
 import { t } from "@/lib/i18n";
+import { useActiveLocale } from "@/lib/use-active-locale";
 
 export const BOT_CALENDAR_DRAG_TYPE = "application/x-dmzbot-bot";
 
@@ -16,6 +17,7 @@ export interface CalendarSidebarProps {
 }
 
 export const CalendarSidebar = memo(function CalendarSidebar({ bots, anchor, onSelectDate }: CalendarSidebarProps) {
+  useActiveLocale();
   const [query, setQuery] = useState("");
   const filteredBots = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase();

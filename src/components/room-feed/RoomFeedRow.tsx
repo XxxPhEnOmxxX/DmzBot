@@ -17,6 +17,7 @@ import { ThreadRenameField } from "./ThreadRenameField";
 import { PersonFace } from "../TeamOwner";
 import { ThreadRefText } from "../ThreadRefs";
 import { localizedTaskTitle } from "@/lib/task-title";
+import { useActiveLocale } from "@/lib/use-active-locale";
 
 export interface FeedRowData {
   threadId: string;
@@ -111,6 +112,7 @@ export const RoomFeedRow = memo(function RoomFeedRow({ row, groupId, bots, you, 
   onOpen: (threadId: string) => void;
   actions?: FeedRowActions;
 }) {
+  useActiveLocale();
   const speaker = who(row.speaker, bots, you, yourPicture);
   const [menu, setMenu] = useState<ThreadMenuAt | null>(null);
   const [renaming, setRenaming] = useState(false);
