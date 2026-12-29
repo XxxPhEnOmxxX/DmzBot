@@ -462,3 +462,9 @@ Com a VM carregada (40–48), só para comparar depois: rota com 5 bots, mediana
 - **Ruling: textos do servidor.** “Nas configurações do bot” continua certo. Mudam só os que citavam um lugar que não existe mais: Acesso (agora Ferramentas, Capacidades ou Sempre permitidas) e “Apps que ele pode usar” (Ferramentas). O passeio do modo Simples também.
 - **Fica para a T16:** `aria-expanded` do nome do bot no chat, que lê `settingsOpen` e agora é sempre falso.
 - **Roteiros de navegador que abriam a janela de antes, adaptados:** `bot-tools-ui`, `team-canvas-ui`, `usage-details-ui`, `trust-controls-ui`, `thinking-timer-ui`. Novo: `studio-config-ui`.
+
+### Achados do roteiro novo (2026-12-29)
+
+- **Configurar antes de o mapa carregar** mostrava o mapa inteiro: a chegada pendente do “ver tudo” cancelava a viagem até a ficha. Quem abre algo agora desiste da chegada anterior (`giveUp`, em `use-tree-keys`). Teste vermelho antes.
+- **Conversa usada ao lado do mapa** continuava marcada como coberta depois de configurar: ao estreitar a janela, o mapa a tapava. Ponteiro ou tecla na conversa a devolve; foco movido por programa não conta. Teste vermelho antes.
+- **Ordem do Chefe (2026-12-29):** o typecheck inteiro não roda mais na VM; roda na ponta do Actions.
