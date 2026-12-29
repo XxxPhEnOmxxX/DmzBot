@@ -30,7 +30,7 @@ function server(over: Partial<LinkToolDeps> = {}) {
     store,
     facts: factsOf(at),
     now: () => 1_000,
-    newId: () => `l${++made}`,
+    newId: () => { let id = `l${++made}`; while (store.get(id)) id = `l${++made}`; return id; },
     requester: () => turn.person,
     personBehind: () => turn.behind,
     privateTo: () => (turn.private ? turn.person ?? "ana" : "someone-else"),
@@ -54,6 +54,12 @@ function server(over: Partial<LinkToolDeps> = {}) {
     return (args: Record<string, unknown>) => tool.run({ botId, threadId: `${person ?? "nobody"}-chat`, generation: "g" }, args);
   };
   return { as, tool, store, lines, told, at, deps };
+}
+
+/** A shared bot asks a person's own agent and waits: the pair on which apps, memory and files may still be released. */
+function billingAsks<T extends ReturnType<typeof server>>(at: T, to = "bruno"): T {
+  at.store.insert(linkRecord({ id: "l1", from: { kind: "bot", id: "billing" }, to: { kind: "person", id: to }, requestedBy: "adm", grantedBy: null, grantedAt: null, state: "pending" }));
+  return at;
 }
 
 describe("the agent's link tool", () => {
@@ -81,7 +87,7 @@ describe("the agent's link tool", () => {
     at.told.length = 0;
     expect(at.as("bruno")({ action: "accept", link: "l1" })).toMatchObject({ ok: true });
     expect(at.store.get("l1")).toMatchObject({ state: "active", grantedBy: "bruno" });
-    expect(at.lines.at(-1)).toEqual(["bruno-chat", "accept", { from: "Ana Souza", to: "Bruno Lima", can: ["ask"] }]);
+    expect(at.lines.at(-1)).toEqual(["bruno-chat", "accept", { from: "Ana Souza", to: "Bruno Lima", can: ["notify"] }]);
     expect(at.told).toEqual([["ana", "accepted", expect.objectContaining({ name: "Bruno Lima" })]]);
   });
 
@@ -115,7 +121,7 @@ describe("the agent's link tool", () => {
 
   const invited = () => {
     const at = server();
-    at.as("ana")({ action: "invite", with: "bruno@acme.test", can: ["ask", "work"] });
+    at.as("ana")({ action: "invite", with: "bruno@acme.test", can: ["ask", "notify"] });
     return at;
   };
   const withAccepted = () => {
@@ -146,7 +152,7 @@ describe("the agent's link tool", () => {
       expect(fresh.as("bruno", tainted)({ action: "accept", link: "l1" }).text).toMatch(/new conversation/);
       expect(fresh.as("ana", tainted)({ action: "invite", with: "adm@acme.test" })).toMatchObject({ ok: false });
       const at = withAccepted();
-      expect(at.as("bruno", tainted)({ action: "limit", link: "l1", can: ["ask", "work"] })).toMatchObject({ ok: false });
+      expect(at.as("bruno", tainted)({ action: "limit", link: "l1", can: ["ask", "notify"] })).toMatchObject({ ok: false });
       at.as("bruno")({ action: "pause", link: "l1" });
       expect(at.as("bruno", tainted)({ action: "resume", link: "l1" })).toMatchObject({ ok: false });
       expect(at.store.get("l1")).toMatchObject({ can: ["ask"], toPausedBy: "bruno" });
@@ -237,9 +243,7 @@ describe("the agent's link tool", () => {
 
   describe("releasing an app for reading", () => {
     const invited = (over: Partial<LinkToolDeps> = {}) => {
-      const at = server(over);
-      at.as("ana")({ action: "invite", with: "bruno@acme.test" });
-      return at;
+      return billingAsks(server(over));
     };
 
     it("happens at the yes, and the conversation says in words what the other side can now read", () => {
@@ -247,7 +251,7 @@ describe("the agent's link tool", () => {
       const answer = at.as("bruno")({ action: "accept", link: "l1", use: ["googlecalendar"] });
       expect(answer).toMatchObject({ ok: true, text: expect.stringContaining("reads: googlecalendar") });
       expect(at.store.get("l1")).toMatchObject({ state: "active", mode: "granted", released: { sources: ["app:googlecalendar"] } });
-      expect(at.lines.at(-1)).toEqual(["bruno-chat", "reads", { from: "Ana Souza", apps: ["googlecalendar"] }]);
+      expect(at.lines.at(-1)).toEqual(["bruno-chat", "reads", { from: "Billing", apps: ["googlecalendar"] }]);
     });
 
     it("is refused for an app the person has not connected, and nothing is accepted", () => {
@@ -260,7 +264,7 @@ describe("the agent's link tool", () => {
     it("is not the asking side's to do, nor a bot link's", () => {
       const at = invited();
       at.as("bruno")({ action: "accept", link: "l1" });
-      expect(at.as("ana")({ action: "limit", link: "l1", use: ["googlecalendar"] })).toMatchObject({ ok: false });
+      expect(at.as("adm")({ action: "limit", link: "l1", use: ["googlecalendar"] })).toMatchObject({ ok: false });
       at.as("ana")({ action: "invite", with: "billing" });
       expect(at.as("adm")({ action: "accept", link: "l2", use: ["googlecalendar"] })).toMatchObject({ ok: false, text: expect.stringMatching(/own agent/) });
       expect(at.store.get("l1")).toMatchObject({ released: {} });
@@ -271,7 +275,7 @@ describe("the agent's link tool", () => {
       at.as("bruno")({ action: "accept", link: "l1" });
       expect(at.as("bruno", { outside: true })({ action: "limit", link: "l1", use: ["googlecalendar"] })).toMatchObject({ ok: false });
       expect(at.as("bruno")({ action: "limit", link: "l1", use: ["googlecalendar", "gmail"] })).toMatchObject({ ok: true });
-      expect(at.lines.at(-1)).toEqual(["bruno-chat", "reads", { from: "Ana Souza", apps: ["googlecalendar", "gmail"] }]);
+      expect(at.lines.at(-1)).toEqual(["bruno-chat", "reads", { from: "Billing", apps: ["googlecalendar", "gmail"] }]);
       expect(at.as("bruno", { outside: true })({ action: "limit", link: "l1", use: [] })).toMatchObject({ ok: true });
       expect(at.store.get("l1")).toMatchObject({ mode: "granted", released: {} });
     });
@@ -281,7 +285,7 @@ describe("the agent's link tool", () => {
       const answer = at.as("bruno")({ action: "accept", link: "l1", use: ["memory", "gmail"] });
       expect(answer).toMatchObject({ ok: true, text: expect.stringContaining("reads: gmail, memory") });
       expect(at.store.get("l1")).toMatchObject({ mode: "granted", released: { sources: ["app:gmail", "memory"] } });
-      expect(at.lines.at(-1)).toEqual(["bruno-chat", "reads", { from: "Ana Souza", apps: ["gmail"], memory: true }]);
+      expect(at.lines.at(-1)).toEqual(["bruno-chat", "reads", { from: "Billing", apps: ["gmail"], memory: true }]);
       expect(at.as("bruno", { outside: true })({ action: "limit", link: "l1", use: [] })).toMatchObject({ ok: true });
       expect(at.store.get("l1")).toMatchObject({ released: {} });
     });
@@ -299,9 +303,7 @@ describe("the agent's link tool", () => {
 // Writing on a link (L6b, Q896): a Gmail draft or a sent message, only to the addresses the owner lists.
 describe("releasing writes", () => {
   const invited = () => {
-    const at = server();
-    at.as("ana")({ action: "invite", with: "bruno@acme.test" });
-    return at;
+    return billingAsks(server());
   };
   const accept = (at: ReturnType<typeof server>, over: Record<string, unknown>) => at.as("bruno")({ action: "accept", link: "l1", ...over });
 
@@ -310,8 +312,8 @@ describe("releasing writes", () => {
     const answer = accept(at, { use: ["gmail", "write", "send-pay", "Carla <Carla@Example.com>", "carla@example.com."] });
     expect(answer).toMatchObject({ ok: true, text: expect.stringContaining("writes: write, send-pay | to: carla@example.com") });
     expect(at.store.get("l1")).toMatchObject({ mode: "granted", released: { sources: ["app:gmail"], classes: ["write", "send-pay"], recipients: ["carla@example.com"] } });
-    expect(at.lines).toContainEqual(["bruno-chat", "reads", { from: "Ana Souza", apps: ["gmail"], writes: { classes: ["write", "send-pay"], recipients: ["carla@example.com"] } }]);
-    expect(at.as("ana")({ action: "list" }).text, "the asking side is not shown the owner's addresses").not.toContain("carla");
+    expect(at.lines).toContainEqual(["bruno-chat", "reads", { from: "Billing", apps: ["gmail"], writes: { classes: ["write", "send-pay"], recipients: ["carla@example.com"] } }]);
+    expect(at.as("adm")({ action: "list" }).text, "the asking side is not shown the owner's addresses").not.toContain("carla");
   });
 
   it.each([
@@ -330,7 +332,7 @@ describe("releasing writes", () => {
   it("is only the owner's, on their own agent", () => {
     const at = invited();
     expect(accept(at, { use: ["gmail"] })).toMatchObject({ ok: true });
-    expect(at.as("ana")({ action: "limit", link: "l1", use: ["ana@acme.test"] })).toMatchObject({ ok: false, text: expect.stringMatching(/own agent/) });
+    expect(at.as("adm")({ action: "limit", link: "l1", use: ["ana@acme.test"] })).toMatchObject({ ok: false, text: expect.stringMatching(/own agent/) });
   });
 
   it("adds an address only from a conversation that read nothing outside, and removes one from any", () => {
@@ -346,9 +348,7 @@ describe("releasing writes", () => {
 
 describe("releasing events on the calendar", () => {
   const at = () => {
-    const made = server();
-    made.as("ana")({ action: "invite", with: "bruno@acme.test" });
-    return made;
+    return billingAsks(server());
   };
   const accept = (made: ReturnType<typeof server>, use: string[]) => made.as("bruno")({ action: "accept", link: "l1", use });
 
@@ -356,7 +356,7 @@ describe("releasing events on the calendar", () => {
     const made = at();
     expect(accept(made, ["googlecalendar", "write"])).toMatchObject({ ok: true, text: expect.stringContaining("writes: write") });
     expect(made.store.get("l1")!.released).toEqual({ sources: ["app:googlecalendar"], classes: ["write"] });
-    expect(made.lines).toContainEqual(["bruno-chat", "reads", { from: "Ana Souza", apps: ["googlecalendar"], writes: { classes: ["write"], recipients: [] } }]);
+    expect(made.lines).toContainEqual(["bruno-chat", "reads", { from: "Billing", apps: ["googlecalendar"], writes: { classes: ["write"], recipients: [] } }]);
     expect(made.as("bruno")({ action: "limit", link: "l1", use: ["googlecalendar", "write", "send-pay", "carla@example.com"] })).toMatchObject({ ok: true });
     expect(made.store.get("l1")!.released).toEqual({ sources: ["app:googlecalendar"], classes: ["write", "send-pay"], recipients: ["carla@example.com"] });
   });
@@ -375,9 +375,7 @@ describe("releasing events on the calendar", () => {
 
 describe("releasing deletion", () => {
   const at = () => {
-    const made = server();
-    made.as("ana")({ action: "invite", with: "bruno@acme.test" });
-    return made;
+    return billingAsks(server());
   };
   const accept = (made: ReturnType<typeof server>, use: string[]) => made.as("bruno")({ action: "accept", link: "l1", use });
 
@@ -510,7 +508,7 @@ describe("releasing files of the person's own (2026-12-13-14, L6d)", () => {
   const POINTED = { name: "prices.txt", path: "/own/prices.txt" };
   const pointing = () => server({ pointFile: (_turn, path) => (path === "prices.txt" ? POINTED : null) });
   async function asked(s: ReturnType<typeof server>) {
-    await s.as("bruno")({ action: "invite", with: "Ana Souza", can: ["ask"] });
+    billingAsks(s, "ana");
     return (args: Record<string, unknown>) => s.as("ana")({ link: "l1", ...args });
   }
 
@@ -527,7 +525,7 @@ describe("releasing files of the person's own (2026-12-13-14, L6d)", () => {
     const s = pointing(), ana = await asked(s);
     expect((await ana({ action: "accept", use: ["file:prices.txt"] })).ok).toBe(true);
     expect((await s.as("ana")({ action: "list" })).text).toContain("files: prices.txt");
-    expect((await s.as("bruno")({ action: "list" })).text).not.toContain("prices");
+    expect((await s.as("adm")({ action: "list" })).text).not.toContain("prices");
     expect(s.lines.find(([, key]) => key === "reads")![2]).toMatchObject({ files: ["prices.txt"] });
     s.at.personalBots.clear();
     expect((await ana({ action: "limit", use: ["file:prices.txt"] })).ok).toBe(false);
@@ -582,5 +580,24 @@ describe("a deleted bot's links", () => {
     expect(at.store.get("over")).toMatchObject({ endedBy: "ana", endedAt: 5 });
     expect([...at.told].sort()).toEqual([["ana", "ended", { name: "Billing" }], ["bruno", "ended", { name: "Billing" }]]);
     expect(at.tool.botGone("billing", "Billing")).toBe(false);
+  });
+});
+
+describe("between two people's own agents (U5)", () => {
+  it("is born telling only, takes asking, and explains why work and releasing are not there", () => {
+    const at = server();
+    at.as("ana")({ action: "invite", with: "bruno@acme.test" });
+    expect(at.store.get("l1")).toMatchObject({ can: ["notify"] });
+    expect(at.as("ana")({ action: "invite", with: "adm@acme.test", can: ["work"] })).toMatchObject({ ok: false, text: expect.stringMatching(/reply none/) });
+    expect(at.as("bruno")({ action: "accept", link: "l1", use: ["memory"] })).toMatchObject({ ok: false, text: expect.stringMatching(/reply none/) });
+    expect(at.as("bruno")({ action: "accept", link: "l1", can: ["notify", "ask"] })).toMatchObject({ ok: true });
+    expect(at.as("bruno")({ action: "limit", link: "l1", can: ["work"] })).toMatchObject({ ok: false, text: expect.stringMatching(/reply none/) });
+    expect(at.store.get("l1")).toMatchObject({ can: ["notify", "ask"], released: {} });
+  });
+
+  it("is still asked and answered by a shared bot as before", () => {
+    const at = server();
+    at.as("ana")({ action: "invite", with: "billing" });
+    expect(at.store.get("l1")).toMatchObject({ can: ["ask"] });
   });
 });

@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { copyPointed } from "../agent-links/files.ts";
 import { ATTACHMENTS_DIR } from "../attachments.ts";
 import { createLinkTurns, type LinkTurns, type LinkTurnsDeps } from "../agent-links/turn.ts";
-import { linkStatus } from "../agent-links/policy.ts";
+import { betweenPersonal, linkStatus } from "../agent-links/policy.ts";
 import { appendDecision } from "../decision-log.ts";
 import { layerId, memberAudience } from "../audience.ts";
 import type { MandateHost } from "./mandate.ts";
@@ -87,6 +87,7 @@ export function createLinkTurnsHost(deps: LinkTurnsHostDeps): LinkTurnsHost {
     linkOf: (id) => deps.links.list().find((link) => link.id === id) ?? null,
     standing: (link) => linkStatus(link, facts, deps.links.policy(), Date.now()).status === "active",
     defaultRounds: () => deps.links.rounds(),
+    personalPair: (link) => betweenPersonal(facts, link.from, link.to),
     keyOfPerson: facts.keyOfPerson,
     nameOfPerson: (id) => deps.people.byId(id)?.name ?? null,
     personalOwner: facts.personalOwner,

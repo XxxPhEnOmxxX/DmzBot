@@ -7,11 +7,11 @@ import type { AuditEventName } from "../../shared/identity/audit-events.ts";
 import type { AgentLinkStore } from "../identity/agent-links.ts";
 import type { OperationPath } from "../studio/operations.ts";
 import { linkChange } from "./history.ts";
-import { controls, grants, isGoverned, linkStatus, lostGrant, onlyNarrows, ownerOf, sameDirection, type LinkFacts } from "./policy.ts";
+import { allowedBetween, controls, grants, isGoverned, linkStatus, lostGrant, onlyNarrows, ownerOf, sameDirection, type LinkFacts } from "./policy.ts";
 
 export type LinkRefusal =
   | "no-person" | "invalid" | "group-asks-only" | "unknown" | "not-yours" | "not-held" | "inactive" | "policy"
-  | "exists" | "not-pending" | "not-paused" | "ended";
+  | "exists" | "not-pending" | "not-paused" | "ended" | "personal-only";
 export type LinkResult = { ok: true; link: AgentLink } | { ok: false; reason: LinkRefusal };
 
 const no = (reason: LinkRefusal) => ({ ok: false as const, reason });
@@ -26,6 +26,10 @@ export function agentLinks(deps: { store: AgentLinkStore; facts: LinkFacts; now?
 
   const needsAdmin = (link: Pick<AgentLink, "from" | "to">) => store.policy() === "admin" && isGoverned(facts, link.from, link.to);
   const forbidden = (link: Pick<AgentLink, "from" | "to">) => store.policy() === "nobody" && isGoverned(facts, link.from, link.to);
+  const beyond = (link: Pick<AgentLink, "from" | "to">, terms: LinkTerms): boolean => {
+    const may = allowedBetween(facts, link.from, link.to);
+    return !terms.can.every((ability) => may.can.includes(ability)) || (!may.releases && Object.keys(terms.released).length > 0);
+  };
   const stateOf = (link: AgentLink): AgentLink["state"] => (link.grantedBy !== null && !(needsAdmin(link) && link.adminBy === null) ? "active" : "pending");
 
   const termsFrom = (input: LinkTermsInput, now: number): LinkTerms | null => {
@@ -82,6 +86,7 @@ export function agentLinks(deps: { store: AgentLinkStore; facts: LinkFacts; now?
         const owners = [ownerOf(facts, ends.from), ownerOf(facts, ends.to)];
         if (owners.some((owner) => owner !== null && !facts.personActive(owner))) return no("inactive");
         if (forbidden(ends)) return no("policy");
+        if (beyond(ends, terms)) return no("personal-only");
         if (granting && !facts.holds(actor, terms.released)) return no("not-held");
         for (const old of store.list(ends.from)) {
           if (old.state === "ended" || !sameDirection(old, ends.from, ends.to)) continue;
@@ -111,6 +116,7 @@ export function agentLinks(deps: { store: AgentLinkStore; facts: LinkFacts; now?
       if (forbidden(link)) return no("policy");
       const terms = termsFrom({ ...termsOf(link), ...(takeover ? { mode: "requester" as const, released: {} } : {}), ...over }, now);
       if (!terms) return no("invalid");
+      if (beyond(link, terms)) return no("personal-only");
       if (!facts.holds(person, terms.released)) return no("not-held");
       const next: AgentLink = { ...link, ...terms, grantedBy: person, grantedAt: now, ...(takeover ? { adminBy: null, adminAt: null } : {}) };
       return write({ ...next, state: stateOf(next) }, person, "agents.link-accepted", now);
@@ -140,6 +146,7 @@ export function agentLinks(deps: { store: AgentLinkStore; facts: LinkFacts; now?
         }
         if (!granting) return no("not-yours");
         if (forbidden(link)) return no("policy");
+        if (beyond(link, terms)) return no("personal-only");
         if (!facts.holds(person, terms.released)) return no("not-held");
         if (link.grantedBy !== null) next = { ...next, grantedBy: person, grantedAt: now, adminBy: null, adminAt: null };
         next.state = stateOf(next);

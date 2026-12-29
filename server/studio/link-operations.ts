@@ -61,6 +61,7 @@ const denied = () => new StudioRefusal(403, "denied", "server.org.failed.denied"
 const invalid = () => new StudioRefusal(400, "invalid", "server.studio.refused.invalid");
 const refusal = (reason: LinkRefusal): StudioRefusal => {
   if (reason === "exists") return new StudioRefusal(409, "exists", "server.studio.link.exists");
+  if (reason === "personal-only") return new StudioRefusal(403, "personal", "server.studio.link.personalOnly");
   if (reason === "policy") return new StudioRefusal(403, "policy", "server.studio.link.policy");
   if (reason === "unknown" || reason === "ended") return missing();
   return reason === "invalid" ? invalid() : denied();

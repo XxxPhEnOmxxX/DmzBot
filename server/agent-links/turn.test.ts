@@ -215,8 +215,15 @@ describe("what reached who asked", () => {
 
 describe("the apps a link's conversation may read", () => {
   const released = (over: Partial<AgentLink> = {}) => link({ mode: "granted", released: { sources: ["app:googlecalendar"] }, ...over });
-  const releasing = (current: () => AgentLink, standing = () => true) => {
-    const at = world({ linkOf: () => current(), standing });
+  // U5: nothing is released between two people's own agents, whatever a link recorded before says.
+  it("releases nothing between two people's own agents", () => {
+    const at = releasing(() => released(), () => true, () => true);
+    expect(at.turns.releases("t1")).toBeNull();
+    expect(at.turns.releasedFiles("t1")).toEqual([]);
+    expect(() => at.turns.open(released({ can: ["work"] }), { ...ask, rootId: "g9", mode: "work" })).toThrow("server.links.notAllowed");
+  });
+  const releasing = (current: () => AgentLink, standing = () => true, personalPair?: LinkTurnsDeps["personalPair"]) => {
+    const at = world({ linkOf: () => current(), standing, ...(personalPair ? { personalPair } : {}) });
     at.turns.open(current(), ask);
     return at;
   };

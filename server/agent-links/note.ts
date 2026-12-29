@@ -9,7 +9,7 @@ import type { Delivery } from "../host/person-inbox.ts";
 import { peerName, type RosterMember } from "../peer-roster.ts";
 import { redactSecretsInText } from "../redact.ts";
 import { serverLine } from "../server-lines.ts";
-import { ownerOf, type LinkFacts } from "./policy.ts";
+import { betweenPersonal, ownerOf, type LinkFacts } from "./policy.ts";
 
 export const NOTE_MAX = 2_000;
 export const NOTE_CARD = "link-note-";
@@ -40,8 +40,7 @@ export function createLinkNotes(deps: LinkNotesDeps) {
   const { facts } = deps;
   /** Whose agent is asked, when both ends are one person's (a group's people are their own agents). */
   function between(link: AgentLink): string | null {
-    const asking = ownerOf(facts, link.from) !== null || (link.from.kind === "group" && link.from.scope === "people");
-    return asking ? ownerOf(facts, link.to) : null;
+    return betweenPersonal(facts, link.from, link.to) ? ownerOf(facts, link.to) : null;
   }
   return {
     takes: (link: AgentLink, mode: "consult" | "work" | "notify"): boolean => mode === "notify" && between(link) !== null,

@@ -55,7 +55,7 @@ export const endName = (end: LinkViewEnd): string =>
 export function standingWords({ standing }: LinkView): string {
   if (standing.status === "pending") return t(standing.reason === "awaiting-admin" ? "agentLinks.standing.awaitingAdmin" : "agentLinks.standing.awaitingGrant");
   if (standing.status === "paused") {
-    const reasons = { paused: "agentLinks.standing.paused", policy: "agentLinks.standing.pausedPolicy", "no-coordinator": "agentLinks.standing.pausedCoordinator", "no-group": "agentLinks.standing.pausedGroup", grantor: "agentLinks.standing.pausedGrantor" } as const;
+    const reasons = { paused: "agentLinks.standing.paused", policy: "agentLinks.standing.pausedPolicy", "no-coordinator": "agentLinks.standing.pausedCoordinator", "no-group": "agentLinks.standing.pausedGroup", grantor: "agentLinks.standing.pausedGrantor", personal: "agentLinks.standing.pausedPersonal" } as const;
     return t(reasons[standing.reason]);
   }
   return t(standing.status === "expired" ? "agentLinks.standing.expired" : "agentLinks.standing.active");

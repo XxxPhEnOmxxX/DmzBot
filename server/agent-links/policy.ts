@@ -1,6 +1,6 @@
 // The rules of the links between agents (ADR 0023, items 2 and 3): who speaks for an end, who grants, and how a link
 // stands now. Pure: what it needs to know about people, bots and groups is handed in.
-import type { AgentLink, LinkAbility, LinkEnd, LinkPolicy, LinkStanding, Released } from "../../shared/agent-link.ts";
+import { LINK_ABILITIES, type AgentLink, type LinkAbility, type LinkEnd, type LinkPolicy, type LinkStanding, type Released } from "../../shared/agent-link.ts";
 
 export interface LinkFacts {
   personActive(personId: string): boolean;
@@ -44,6 +44,15 @@ export const grants = (facts: LinkFacts, person: string, to: LinkEnd): boolean =
 export const ownerOf = (facts: LinkFacts, end: LinkEnd): string | null =>
   end.kind === "person" ? end.id : end.kind === "bot" ? facts.personalOwner(end.id) : null;
 
+/** Both ends are one person's own agent; the people of a group ask with their own. */
+export const betweenPersonal = (facts: LinkFacts, from: LinkEnd, to: LinkEnd): boolean =>
+  ownerOf(facts, to) !== null && (ownerOf(facts, from) !== null || (from.kind === "group" && from.scope === "people"));
+
+/** What a link between these ends may let, whatever is recorded in it (2026-12-27-88, U5): between two people's own
+ * agents only telling and asking, and nothing of either is released. Asked by who records a link and by who uses it. */
+export const allowedBetween = (facts: LinkFacts, from: LinkEnd, to: LinkEnd): { can: readonly LinkAbility[]; releases: boolean } =>
+  (betweenPersonal(facts, from, to) ? { can: ["notify", "ask"], releases: false } : { can: LINK_ABILITIES, releases: true });
+
 export function isGoverned(facts: LinkFacts, from: LinkEnd, to: LinkEnd): boolean {
   if (from.kind === "group" && to.kind === "group") return true;
   const asking = ownerOf(facts, from);
@@ -71,6 +80,8 @@ export function linkStatus(link: AgentLink, facts: LinkFacts, policy: LinkPolicy
   if ([link.from, link.to].some((end) => end.kind === "group" && !facts.groupLives(end.id))) return { status: "paused", reason: "no-group" };
   const idle = [link.from, link.to].some((end) => end.kind === "group" && end.scope === "bots-coordinator" && !facts.groupHasCoordinator(end.id));
   if (idle) return { status: "paused", reason: "no-coordinator" };
+  const { can } = allowedBetween(facts, link.from, link.to);
+  if (!link.can.some((ability) => can.includes(ability))) return { status: "paused", reason: "personal" };
   if (lostGrant(link, facts)) return { status: "paused", reason: "grantor" };
   return { status: "active" };
 }
@@ -106,5 +117,6 @@ export function coveringLink(
   if (turn.servingLink) return null;
   return links.find((link) => sameDirection(link, request.from, request.to)
     && link.can.includes(request.ability)
+    && allowedBetween(facts, link.from, link.to).can.includes(request.ability)
     && linkStatus(link, facts, policy, now).status === "active") ?? null;
 }
