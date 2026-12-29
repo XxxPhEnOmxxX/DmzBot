@@ -13,7 +13,7 @@ const closes: (() => void)[] = [];
 afterEach(() => { for (const close of closes.splice(0)) close(); });
 
 const DOWN = { kind: "down", name: "Fell", instructions: "Tell the team." } as const;
-const word = (...groups: string[]) => ({ kind: "word", name: "Leaks", groups, words: ["leak", "water"], instructions: "Open a ticket." }) as const;
+const word = (...groups: string[]) => ({ kind: "word", name: "Leaks", groups, words: ["leak", "water"] as string[], instructions: "Open a ticket." }) as const;
 const newcomer = (...groups: string[]) => ({ kind: "newcomer", name: "Hello", groups, instructions: "Note who came." }) as const;
 
 /** Two channels of the company and one of Lia's own, each with groups; `quotes` follows `g`. */

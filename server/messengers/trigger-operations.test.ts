@@ -13,14 +13,13 @@ import { createPeopleDirectory } from "../identity/people-directory.ts";
 import { activePerson, temporaryIdentity } from "../identity/test-fixtures.ts";
 import { personKeyOf } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
-import "../server-line-packs.ts";
 import { createStudioOperations, StudioRefusal } from "../studio/apply.ts";
 import { createChanges } from "../studio/changes.ts";
 import type { StudioViewer } from "../studio/structure.ts";
 import { triggerFamily } from "./trigger-operations.ts";
 
 const closes: (() => unknown)[] = [];
-afterEach(async () => { vi.useRealTimers(); for (const close of closes.splice(0).toReversed()) await close(); });
+afterEach(async () => { vi.useRealTimers(); vi.restoreAllMocks(); for (const close of closes.splice(0).toReversed()) await close(); });
 
 const WRITES: Mandate = { classes: ["write"], native: "refused", outside: "refuse" };
 const WORD = { kind: "word", name: "PLANTED name", words: ["PLANTED word"], instructions: "PLANTED instruction" } as const;
@@ -51,7 +50,8 @@ function fixture() {
   });
   const check = (id: string, _mandate: Mandate, by: { person: string }) => { if (automations.item(id)?.createdBy !== by.person) throw Object.assign(new Error("not yours"), { status: 403 }); };
   const changes = createChanges(db);
-  const service = createStudioOperations({
+  /** As the server makes it when it starts. */
+  const start = () => createStudioOperations({
     families: [triggerFamily({
       triggers, messengers, followed: authority.followed, changed, transaction: (work) => withTransaction(db, work), personId: (key) => ids.get(key)!, language: () => "en",
       botName: (id) => (id === "quotes" ? "Quotes" : null),
@@ -59,6 +59,7 @@ function fixture() {
     })],
     asNow: (who) => { between.looks(); return who; }, nodeName: () => null, changes, version: () => 1, personId: (key) => ids.get(key)!,
   });
+  const service = start();
   const viewer = (id: string): StudioViewer => ({ person: personKeyOf(id), auth: { kind: "session", session: { id: "s", userId: id } } as unknown as RequestAuth, visible: { bot: () => true } as unknown as StudioViewer["visible"] });
   const yes = async (who: StudioViewer, operation: object) => service.apply(who, [operation], (await service.preview(who, [operation])).mark);
   const only = () => triggers.forChannel(channel)[0]!;
@@ -67,7 +68,7 @@ function fixture() {
   const stored = () => ["messenger_triggers", "messenger_trigger_groups", "org_changes", "audit"].map((table) => JSON.stringify(db.prepare(`SELECT * FROM ${table}`).all()));
   /** A group its bot follows. */
   const group = () => { groups.activate(ana, "cv_g", groups.group("cv_g")!.revision, { mode: "follows", bots: ["quotes"], tools: [] }); return "cv_g"; };
-  return { db, ana, bruno, lia, ANA: viewer(ana), BRUNO: viewer(bruno), LIA: viewer(lia), messengers, triggers, channel, link, mandates, cancelled, failing, between, changed, service, yes, only, add, seen, stored, editors, group };
+  return { db, ana, bruno, lia, ANA: viewer(ana), BRUNO: viewer(bruno), LIA: viewer(lia), messengers, triggers, channel, link, mandates, cancelled, failing, between, changed, service, start, yes, only, add, seen, stored, editors, group };
 }
 const refused = async (work: Promise<unknown>) => {
   try { await work; } catch (error) { if (error instanceof StudioRefusal) return { status: error.status, code: error.code }; throw error; }
@@ -268,6 +269,19 @@ describe("undoing", () => {
     vi.setSystemTime(Date.now() + 24 * 60 * 60_000 + 1);
     expect(await refused(service.previewUndo(ANA, change!))).toEqual({ status: 409, code: "gone" });
     expect(await refused(service.previewUndo(LIA, change!)), "and that is not said to who may not").toEqual({ status: 404, code: "missing" });
+  });
+
+  it("says it is gone after a restart, of a removal and of a change, and never logs the text", async () => {
+    const logged = (["log", "warn", "error", "info", "debug"] as const).map((name) => vi.spyOn(console, name).mockImplementation(() => undefined));
+    const { start, add, seen, ANA, yes, only, triggers, channel } = fixture();
+    await add();
+    const changed = await yes(ANA, { op: "change_trigger", ...seen(), patch: { instructions: "PLANTED more" } });
+    expect(await refused(start().undo(ANA, changed.change!))).toEqual({ status: 409, code: "gone" });
+    expect(only().instructions, "as it was").toBe("PLANTED more");
+    const removed = await yes(ANA, { op: "remove_trigger", ...seen() });
+    expect(await refused(start().undo(ANA, removed.change!))).toEqual({ status: 409, code: "gone" });
+    expect(triggers.forChannel(channel)).toEqual([]);
+    expect(JSON.stringify(logged.map(({ mock }) => mock.calls))).not.toContain("PLANTED");
   });
 
   it("is not for who does not see the channel", async () => {

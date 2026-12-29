@@ -42,6 +42,10 @@ const OPERATIONS = operationSchema.options.map((option) => option.shape.op.value
 
 const FIELDS = ["name", "words", "groups", "instructions", "perPerson", "perGroup"] as const;
 type Field = (typeof FIELDS)[number];
+const FIELD_LINES: Record<Field, ServerLineKey> = {
+  name: "server.messengers.trigger.field.name", words: "server.messengers.trigger.field.words", groups: "server.messengers.trigger.field.groups",
+  instructions: "server.messengers.trigger.field.instructions", perPerson: "server.messengers.trigger.field.perPerson", perGroup: "server.messengers.trigger.field.perGroup",
+};
 /** A name says nothing of what it does. */
 const matters = (fields: readonly Field[]) => fields.some((field) => field !== "name");
 const same = (one: unknown, other: unknown) => JSON.stringify(one) === JSON.stringify(other);
@@ -129,7 +133,7 @@ export function triggerFamily({ triggers, messengers, followed, mandates, transa
       if (!before || after.revision === before.revision) return { lines: [], confirm: false, kept: [], undo: [], before, after };
       const fields = FIELDS.filter((field) => !same(before[field], after[field])), key = randomUUID(), taken = after.responsible !== before.responsible;
       return {
-        lines: [say("server.messengers.trigger.changed", { ...where(after), what: fields.map((field) => say(`server.messengers.trigger.field.${field}`)).join(", ") }), ...(taken ? [say("server.messengers.trigger.yours", where(after))] : [])],
+        lines: [say("server.messengers.trigger.changed", { ...where(after), what: fields.map((field) => say(FIELD_LINES[field])).join(", ") }), ...(taken ? [say("server.messengers.trigger.yours", where(after))] : [])],
         confirm: before.enabled && matters(fields), before, after,
         kept: [{ op: "change_trigger", trigger, changed: fields }], undo: [{ op: "revert_trigger", trigger, revision: after.revision, kept: key }],
         text: { key, value: Object.fromEntries(fields.map((field) => [field, before[field]])) as TriggerPatch },
