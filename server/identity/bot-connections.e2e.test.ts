@@ -148,7 +148,7 @@ describe("making a bot with a list", () => {
   }, 60_000);
 
   it("takes the request back when something after it fails, with the bot", async () => {
-    const maker = server.cookieFor(["bots.create", "bots.manage"]), skill = { name: "one", source: "Company", enabled: true, text: "---\nname: other\ndescription: Another.\n---\nText\n" };
+    const maker = server.cookieFor(["bots.create", "bots.manage"]), skill = { name: "one", description: "One.", source: "Company", enabled: true, text: "---\nname: other\ndescription: Another.\n---\nText\n" };
     await ok(root, "PATCH", "/api/config", { newBotDefaults: { profile: {}, skills: [skill] } });
     try {
       const [bots, requests] = [await count(), requested()];
