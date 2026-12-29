@@ -9,6 +9,7 @@ export type StudioScreen = "channels";
 export type BotTool = { tool: string; only?: "narrows" } | { none: "web-only"; where: StudioScreen };
 
 const GROUPS: BotTool = { tool: "group_setup" }, STUDIO: BotTool = { tool: "studio" }, SERVERS: BotTool = { tool: "mcp_server" };
+const LINKS: BotTool = { tool: "agent_link" };
 const CHANNELS: BotTool = { none: "web-only", where: "channels" };
 
 export const BOT_TOOLS: Readonly<Record<`${FamilyName}/${string}`, BotTool>> = {
@@ -35,6 +36,12 @@ export const BOT_TOOLS: Readonly<Record<`${FamilyName}/${string}`, BotTool>> = {
   // By the conversation when 2026-12-27-89 opens them to a bot; until then botToolFor says nothing of them.
   "connections/connect_bot": { tool: "app_settings" },
   "connections/disconnect_bot": { tool: "app_settings" },
+  // By the conversation a bot does these with `agent_link`, not through these operations: they stay listed as not reached.
+  "agent-links/create_agent_link": LINKS,
+  "agent-links/change_agent_link": LINKS,
+  "agent-links/pause_agent_link": LINKS,
+  "agent-links/resume_agent_link": LINKS,
+  "agent-links/end_agent_link": LINKS,
   "channels/add_channel": CHANNELS,
   "channels/change_channel": CHANNELS,
   "channels/remove_channel": CHANNELS,

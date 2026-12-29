@@ -495,6 +495,13 @@ export function createIntake(deps: IntakeDeps) {
       if (conversation !== null) wake(conversation);
     },
 
+    /** Whether the group was let in, so that a connection may keep what is written there before it is received. */
+    keeps(channel: string, conversation: string): boolean {
+      const ref = refOf(`conversation/${channel}`, conversation);
+      const id = groupBy(deps.store, channel, ref)?.id ?? db.prepare("SELECT id FROM conversations WHERE channel = ? AND ref = ?").get(channel, ref)?.id;
+      return id !== undefined && standingOf(String(id))?.is === "active";
+    },
+
     /** What waited when the server stopped. Call it once the deliveries can be taken. */
     resume(): void {
       clean();

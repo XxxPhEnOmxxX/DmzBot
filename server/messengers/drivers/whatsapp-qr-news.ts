@@ -62,9 +62,11 @@ const textOf = (inside: Fields): string | undefined => words(inside.conversation
 export interface FileRef {
   type: "image" | "video" | "audio" | "document";
   id: string; chat: string; fromMe: boolean;
+  /** Who wrote it, in a group. */
+  participant?: string;
   mediaKey: string; directPath?: string; url?: string; fileSha256?: string; fileEncSha256?: string; fileLength?: number;
 }
-function mediaOf(inside: Fields, key: Pick<FileRef, "id" | "chat" | "fromMe">): IncomingMedia[] {
+function mediaOf(inside: Fields, key: Pick<FileRef, "id" | "chat" | "fromMe" | "participant">): IncomingMedia[] {
   const found = FILES.find(([name]) => inside[name]);
   if (!found) return [];
   const [field, kind] = found, file = fields(inside[field]), mediaKey = words(file.mediaKey), directPath = words(file.directPath), url = words(file.url);
@@ -106,21 +108,30 @@ export function conversationOf(account: string, ...given: unknown[]): string | n
 }
 
 const NOTHING: Read = { is: "nothing" };
+export const isGroupAddress = (value: unknown): value is string => typeof value === "string" && /^\d[\d-]{0,40}@g\.us$/.test(value);
+
+/** The conversation of a message and who wrote it, null when it is of neither a person nor a group. */
+function placeOf(account: string, key: Fields, at: number, name: string | undefined, fromMe: boolean): Pick<Incoming, "conversation" | "from"> | null {
+  const chat = key.remoteJid, group = isGroupAddress(chat);
+  const addresses = (group ? [key.participant, key.participantAlt] : [chat, key.remoteJidAlt]).map(addressOf);
+  const lid = addresses.find((one) => one?.by === "lid")?.user, phone = addresses.find((one) => one?.by === "phone")?.user;
+  if (!addresses[0]) return null;
+  const known = phone === undefined ? undefined : passingId(account, phone, at);
+  const from: Sender = fromMe ? { id: account } : { ...(lid ? { id: lid, ...(known && !group ? { aliases: [known] } : {}) } : { id: known!, passing: true }), ...(phone ? { phone: `+${phone}` } : {}), ...(name ? { name } : {}) };
+  return { conversation: group ? { id: `${account}/${chat}`, kind: "group" } : { id: onDay(directOf(account, lid, phone), at), kind: "direct" }, from };
+}
 
 /** `account` is the channel's own account, by the id it is known by. */
 export function readNews(entry: unknown, account: string): Read {
   const { key: keyed, at: sentAt, name: shown, message, unopened } = fields(entry), key = fields(keyed), id = words(key.id), chat = words(key.remoteJid);
   if (!id || !chat) return { is: "unreadable", type: "entry" };
-  const addresses = [addressOf(chat), addressOf(key.remoteJidAlt)], lid = addresses.find((one) => one?.by === "lid")?.user, phone = addresses.find((one) => one?.by === "phone")?.user;
-  if (!addresses[0]) return NOTHING;
-
   const at = timeOf(sentAt) ?? Date.now(), name = words(shown), fromMe = key.fromMe === true;
-  const conversation: Incoming["conversation"] = { id: onDay(directOf(account, lid, phone), at), kind: "direct" };
-  const known = phone === undefined ? undefined : passingId(account, phone, at);
-  const from: Sender = fromMe ? { id: account } : { ...(lid ? { id: lid, ...(known ? { aliases: [known] } : {}) } : { id: known!, passing: true }), ...(phone ? { phone: `+${phone}` } : {}), ...(name ? { name } : {}) };
-  const envelope = { at, conversation, from };
+  const place = placeOf(account, key, at, name, fromMe);
+  if (!place) return NOTHING;
+  const envelope = { at, ...place };
   if (unopened === true) return { is: "news", message: { is: "message", id, ...envelope, unsupported: "other", forwarded: false, mentioned: false, ownNumber: fromMe } };
 
+  const writer = isGroupAddress(chat) ? words(key.participant) : undefined;
   const { inside, passedOn, once, association } = contentOf(message), protocol = fields(inside.protocolMessage), target = fields(protocol.key), of = words(target.id);
   if (inside.protocolMessage) {
     // The key is as its writer sees it: someone else's message is not theirs to change.
@@ -134,14 +145,14 @@ export function readNews(entry: unknown, account: string): Read {
 
   const said = Object.keys(inside).filter((one) => inside[one] && !SILENT.has(one));
   if (!said.length) return NOTHING;
-  const text = once ? undefined : textOf(inside), media = once ? [] : mediaOf(inside, { id, chat, fromMe }), context = contextOf(inside), album = association.associationType === IN_ALBUM ? words(fields(association.parentMessageKey).id) : undefined;
+  const text = once ? undefined : textOf(inside), media = once ? [] : mediaOf(inside, { id, chat, fromMe, ...(writer ? { participant: writer } : {}) }), context = contextOf(inside), album = association.associationType === IN_ALBUM ? words(fields(association.parentMessageKey).id) : undefined;
   const unread = NOT_READ.find(([names]) => said.some((one) => names.test(one)))?.[1], lost = !media.length && FILES.some(([one]) => inside[one]);
   return {
     is: "news",
     message: {
       is: "message", id, ...envelope, ...(text === undefined ? {} : { text }), ...(media.length ? { media } : {}), ...(album ? { album } : {}), ...answered(context, chat),
       ...(unread || lost || (text === undefined && !media.length) ? { unsupported: unread ?? "other" } : {}),
-      forwarded: passedOn || isPassedOn(context), mentioned: false, ownNumber: fromMe,
+      forwarded: passedOn || isPassedOn(context), mentioned: fields(entry).mentioned === true, ownNumber: fromMe,
     },
   };
 }

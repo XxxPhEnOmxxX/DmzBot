@@ -83,8 +83,9 @@ export async function openHeadlessChrome(profile: string): Promise<HeadlessPage>
     async until(condition, timeoutMs = 60_000) {
       const end = Date.now() + timeoutMs;
       const late = () => new Error(`${condition} never held`);
+      // Awaited in the page: a condition that answers later, as OPEN_BOT_LIST does, is a promise, which is always true.
       // Each look is bounded too: a page that stops answering still ends the wait on time.
-      while (!(await within(evaluate(`Boolean(${condition})`).catch(() => false), Math.max(1_000, end - Date.now()), late))) {
+      while (!(await within(evaluate(`(async () => Boolean(await (${condition})))()`).catch(() => false), Math.max(1_000, end - Date.now()), late))) {
         if (Date.now() > end) throw new Error(`${condition} never held (${await within(evaluate("document.querySelector('main')?.textContent?.slice(0, 120) ?? ''"), 1_000, late).catch(() => "")})`);
         await delay(250);
       }

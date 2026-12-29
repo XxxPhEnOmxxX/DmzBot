@@ -124,7 +124,7 @@ const DAY = 86_400_000;
 
 export function createLinkTool(deps: LinkToolDeps) {
   const clock = () => deps.now?.() ?? Date.now();
-  const ops = agentLinks({ store: deps.store, facts: deps.facts, now: deps.now, newId: deps.newId });
+  const ops = agentLinks({ store: deps.store, facts: deps.facts, now: deps.now, newId: deps.newId, via: "bot" });
   const personName = (id: string) => peerName(deps.people().find((person) => person.id === id)?.name ?? "Someone");
   const endName = (end: LinkEnd) => (end.kind === "person" ? personName(end.id)
     : peerName((end.kind === "group" ? deps.groups().find((one) => one.id === end.id) : deps.bot(end.id))?.name ?? end.id));
