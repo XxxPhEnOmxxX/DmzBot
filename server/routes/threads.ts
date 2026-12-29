@@ -123,7 +123,9 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
       return json(res, 200, {
         ...(cursor === undefined ? {} : { cursor }),
         bots: shownBots.map((bot) => {
-          const shown = shownBot(bot, visible, limit, open.has(bot.id) ? undefined : tail);
+          const cut = shownBot(bot, visible, limit, open.has(bot.id) ? undefined : tail);
+          // Only a person's own bot takes a selection of the map (studio-focus-host.ts).
+          const shown = bot.defaultBot ? { ...cut, messages: labels(auth, cut.threadId, cut.messages) } : cut;
           if (!pageThreads || !shown.tasks) return shown;
           const paged = pageBotTasks(shown.tasks, { keep: [shown.threadId, shown.mainThreadId], guards: deps.threadGuards?.(bot.id) });
           return { ...shown, tasks: paged.tasks, threadCounts: paged.threadCounts };
