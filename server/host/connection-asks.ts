@@ -82,7 +82,8 @@ export interface ConnectionAsksDeps {
   resources: {
     /** The one of the company's by its exact name. */
     find(name: string): Promise<ResourceKey | null>;
-    has(bot: BotRecord, resource: ResourceKey): boolean;
+    /** As `lacks`: not released to the bot, or left out by the bot itself. */
+    lacks(bot: BotRecord, resource: ResourceKey): "connection" | "limit" | null;
     /** What a reader who may release it is told of it: how far it goes, and by which accounts. */
     details(resource: ResourceKey, bot: BotRecord, say: Say): Promise<string[]>;
   };
@@ -93,8 +94,8 @@ export interface ConnectionAsksDeps {
   /** What the bot says there goes to a messenger. */
   messenger(threadId: string): boolean;
   readOutside(threadId: string): boolean;
-  /** Where the conversation opens on the web; null when this server has no address. */
-  link(botId: string, threadId: string): string | null;
+  /** Where this server opens on the web; null when this server has no address. */
+  link(): string | null;
   /** Who talks to the bot, in words. */
   audience(bot: BotRecord, say: Say): string;
   approval(bot: BotRecord): ApprovalMode;
@@ -146,7 +147,7 @@ export function createConnectionAsks(deps: ConnectionAsksDeps) {
     : { op: "release_resource", ...resourceOf(item), node: nodeId("bot", bot.id) }];
 
   function stateOf(bot: BotRecord, item: Item, open: ConnectionRequest | undefined): ConnectionAskView["state"] {
-    const lacks = isConnectionId(item) ? deps.lacks(bot, item) : resources.has(bot, item) ? null : "connection";
+    const lacks = isConnectionId(item) ? deps.lacks(bot, item) : resources.lacks(bot, item);
     if (lacks === null || (lacks === "limit" && !open?.opens)) return "connected";
     return open ? "open" : requests.refusedFor(bot.id).some((one) => one.item === item) ? "refused" : "closed";
   }
@@ -209,7 +210,7 @@ export function createConnectionAsks(deps: ConnectionAsksDeps) {
       const outside = deps.outside(turn.threadId), { item: named } = parsed.data;
       const own = (CAPABILITY_IDS as readonly string[]).includes(named) || isConnectionId(named), item = own ? named : await resources.find(named);
       if (item === null) return outside ? reply(NOT_HERE) : { status: 400, body: { error: `Nothing here is called ${JSON.stringify(named)}. item is one of ${CONNECTION_IDS.join(", ")}, or the exact name of one of the company's servers or apps.` } };
-      const lacks = own ? deps.lacks(bot, item) : resources.has(bot, item as ResourceKey) ? null : "connection";
+      const lacks = own ? deps.lacks(bot, item) : resources.lacks(bot, item as ResourceKey);
       if (lacks === null) return reply("You already have it. If a tool of it is not in your list, it comes with your next message.");
       if ((lacks === "limit" && !opens) || !isItem(item)) return reply(outside ? NOT_HERE : "Somebody switched this off for you, so it is not for you to ask. Say so in one line if it matters, and go on.");
       const reason = oneLine(redactSecretsInText(parsed.data.reason), REASON_MAX);
@@ -221,7 +222,7 @@ export function createConnectionAsks(deps: ConnectionAsksDeps) {
       if (!able && !quiet) deps.notify(bot.id, item);
       if (outside) return reply(NOT_HERE);
       if (!viewer) return reply("The request is kept, and whoever can connect it is told. Nobody is here to answer: do not wait. Do what you can without it, and end by saying what was missing.");
-      const link = deps.messenger(turn.threadId) ? deps.link(turn.botId, turn.threadId) : null;
+      const link = deps.messenger(turn.threadId) ? deps.link() : null;
       const where = deps.messenger(turn.threadId) ? `The person answers it on the web${link ? `, at ${link}` : ""}: give them that in one line; a yes said in this chat connects nothing.`
         : "A card is in the conversation; a yes said in words connects nothing.";
       return reply(`${able ? `Asked. ${where}` : `Asked. The person here can't connect it: whoever can is told. ${where}`} ${GO_ON} Once connected, it is yours from your next message.`);

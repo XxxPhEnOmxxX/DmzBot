@@ -140,6 +140,7 @@ const TEAM_ACTION_KEYS: Record<string, string> = {
   publish_page: "activity.tool.team.publishPage",
   raise_escalation: "activity.tool.team.raiseEscalation",
   request_credential: "activity.tool.team.requestCredential",
+  request_connection: "activity.tool.team.requestConnection",
   request_sign_in: "activity.tool.team.requestSignIn",
   retry_thread: "activity.tool.team.retryThread",
   select_computer: "activity.tool.team.selectComputer",

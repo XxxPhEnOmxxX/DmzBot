@@ -35,6 +35,13 @@ describe("what a bot has", () => {
     expect(capabilitiesOff(later.withConnections(withOnly(bot, "pages")))).toEqual(off.filter((id) => id !== "pages"));
   });
 
+  it("then names what nobody connected apart from what someone turned off, which is not for the bot to ask", () => {
+    expect(later.withConnections({ ...bot, connections: ["pages", "images"], toolsOff: ["voice", "images"], browser: false }).notConnected)
+      .toEqual(CONNECTION_IDS.filter((id) => !["pages", "images", "voice", "browser"].includes(id)));
+    expect(later.withConnections(withOnly(bot, ...CONNECTION_IDS.filter((id) => id !== "computer"))).notConnected).toEqual(["computer"]);
+    expect(withConnections(bot).notConnected).toBeUndefined();
+  });
+
   it("then still goes without what someone turned off, item by item", () => {
     // Every connection there is, so that each limit is seen to win on its own.
     for (const id of CONNECTION_IDS) if (id !== "browser" && id !== "computer") expect(capabilitiesOff(later.withConnections(withEverything({ ...bot, toolsOff: [id] })))).toEqual([id]);

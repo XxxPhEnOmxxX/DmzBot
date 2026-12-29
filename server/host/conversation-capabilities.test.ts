@@ -232,6 +232,13 @@ describe("the capabilities a conversation goes by", () => {
     await host.flush();
     expect(saved().threads.a.bot.off).toEqual(["pages"]);
   });
+
+  it("carries what nobody connected, less what the profile leaves out besides", () => {
+    const capabilities = createConversationCapabilities({ file: join(dir, "c.json"), originOf: () => undefined,
+      effective: (bot) => (bot.capabilityProfile ? { ...bot, toolsOff: ["voice"] } : bot), connected: (bot) => ({ ...bot, toolsOff: ["voice", "images"], notConnected: ["voice", "images", "browser"] }) });
+    expect(capabilities.forTurn({ id: "a", capabilityProfile: "p" }, "t")).toMatchObject({ toolsOff: ["images", "voice"], notConnected: ["images", "browser"] });
+    expect(capabilities.forTurn({ id: "a" }, "t2")).toMatchObject({ notConnected: ["voice", "images", "browser"] });
+  });
 });
 
 describe("where a fork's list comes from", () => {
