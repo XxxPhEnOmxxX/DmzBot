@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 
 import { parseMcpResponse } from "../connector-tools-list.ts";
 import { harnessMcpTokenEnv } from "../harness-mcp-token.ts";
+import { internalRuleOf, internalUseOf } from "../identity/internal-route-permissions.ts";
 import { deskReach } from "./desk-caller.ts";
 import type { TurnDesk } from "./desk.ts";
 import type { BurgerTurn, StepEvent } from "./runs.ts";
@@ -16,6 +17,9 @@ export interface BurgerHostDeps {
   cwd(botId: string, threadId: string): string;
   /** A bearer of `kind` for the same turn. */
   mint(turn: CallingTurn, kind: "connectors" | "computer"): string;
+  /** A bearer of the server's own for what a step looks up itself (`flow` in identity/internal-route-permissions.ts). A run
+   * with no agents bearer, as a routine's script is, gets none and looks up nothing. */
+  mintLookup?(turn: CallingTurn): string;
   /** The bot's browser for this turn, as the turn's browser tools would get it; null while it has none. */
   browser(turn: CallingTurn): Promise<{ env?: Record<string, string | undefined> } | null>;
   /** The chat's event bus, with the engine of the turn that is running in the thread. */
@@ -55,7 +59,12 @@ export function burgerTurn(host: BurgerHostDeps, turn: CallingTurn, authorizatio
     async internal(kind, path, body, signal) {
       if (kind === "agents") {
         const bearer = authorization?.replace(/^Bearer\s+/i, "") ?? "";
-        return bearer ? post(path, bearer, body, signal) : { ok: false, body: { error: "this run has no capability" } };
+        if (!bearer) return { ok: false, body: { error: "this run has no capability" } };
+        const { pathname } = new URL(path, "http://127.0.0.1");
+        const line = body === undefined ? internalRuleOf("GET", pathname) : null, use = line && internalUseOf("GET", line);
+        // What the step looks up for itself: under a bearer of the server's own, since the bot need not be able to ask it.
+        if (use && "tools" in use && use.flow && host.mintLookup) return post(path, host.mintLookup(turn), body, signal);
+        return post(path, bearer, body, signal);
       }
       if (kind === "browser") {
         const browser = await host.browser(turn).catch(() => null);
