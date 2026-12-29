@@ -580,6 +580,8 @@ CREATE TABLE IF NOT EXISTS messenger_renames (
   from_ref TEXT NOT NULL CHECK (length(from_ref) = 43),
   to_ref TEXT NOT NULL CHECK (length(to_ref) = 43),
   person_id TEXT NOT NULL REFERENCES people (id) ON DELETE CASCADE,
+  channel TEXT NOT NULL,
+  sealed BLOB NOT NULL,
   at INTEGER NOT NULL,
   PRIMARY KEY (space, to_ref)
 );

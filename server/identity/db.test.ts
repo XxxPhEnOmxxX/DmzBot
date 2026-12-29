@@ -41,7 +41,7 @@ describe("identity.db", () => {
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
       .all()
       .map((row) => row.name);
-    expect(tables).toEqual(["agent_links", "audit", "bot_operators", "challenges", "devices", "links", "messenger_channels", "messenger_codes", "messenger_group_bots", "messenger_group_tools", "messenger_groups", "messenger_links", "messenger_people", "messenger_trigger_groups", "messenger_triggers", "operator_credentials", "org_changes", "org_coordinators", "org_layout", "org_unit_people", "org_unit_work", "org_units", "org_version", "passwords", "people", "person_arrival_channels", "person_arrivals", "person_email_proofs", "profile_permissions", "profiles", "resource_grants", "script_tokens", "sessions", "settings", "throttles"]);
+    expect(tables).toEqual(["agent_links", "audit", "bot_operators", "challenges", "devices", "links", "messenger_channels", "messenger_codes", "messenger_group_bots", "messenger_group_tools", "messenger_groups", "messenger_links", "messenger_people", "messenger_renames", "messenger_templates", "messenger_trigger_groups", "messenger_triggers", "operator_credentials", "org_changes", "org_coordinators", "org_layout", "org_unit_people", "org_unit_work", "org_units", "org_version", "passwords", "people", "person_arrival_channels", "person_arrivals", "person_email_proofs", "profile_permissions", "profiles", "resource_grants", "script_tokens", "sessions", "settings", "throttles"]);
     expect(statSync(join(dir, "identity.db")).isFile()).toBe(true);
   });
 
@@ -57,9 +57,9 @@ describe("identity.db", () => {
 
   it("refuses a file written by a newer version, and says why", () => {
     const newer = new DatabaseSync(join(dir, "identity.db"));
-    newer.exec("PRAGMA user_version = 18");
+    newer.exec("PRAGMA user_version = 19");
     newer.close();
-    expect(() => openIdentityDb(dir)).toThrow(/identity\.db was written by a newer version of DmzBot \(schema 18, this build knows 17\)/);
+    expect(() => openIdentityDb(dir)).toThrow(/identity\.db was written by a newer version of DmzBot \(schema 19, this build knows 18\)/);
   });
 
   it("refuses a file that is not a database, and says which", () => {
