@@ -1,6 +1,6 @@
 // Dev-only: the triggers of a channel's link with made-up data at /studio-triggers-preview.html. Nothing of the app
 // imports it, and no server is asked for anything.
-// ?reader=admin|stopper|viewer &skin=midnight|daylight &lang=pt-br
+// ?scene=event for an entry channel's node. ?reader=admin|stopper|viewer &skin=midnight|daylight &lang=pt-br
 import { createRoot } from "react-dom/client";
 
 import type { MessengerTriggerView, MessengerView } from "../shared/messengers";
@@ -43,11 +43,31 @@ const view: StudioView = {
 const state = { bots: [{ id: "zelador", name: "Zelador" }] } as unknown as ReturnType<StoreSource["getState"]>;
 const source = { getState: () => state, subscribe: () => () => {} } as unknown as StoreSource;
 
+// An entry channel: two slots filled, one by a rule.
+const entry = params.get("scene") === "event";
+const own = (holder: string, family: string, name: string, more = {}) => ({ id: `${holder}/${family}/${name}`, holder, family, name, meaning: "assigned" as const, origin: { kind: "own" as const }, can: [], ...more });
+const eventView: StudioView = {
+  version: "1", root: "company", unavailable: [], places: [],
+  nodes: [{ id: "event-channel:e1", kind: "event-channel", name: "Pedidos da loja", state: "on", can: [can("link_event_channel"), can("turn_event_channel")] },
+    ...[["estoque", "Assistente de estoque"], ["vendedor", "Vendedor"]].map(([id, name]) => ({ id: `bot:${id}`, kind: "bot", name: name!, can: [] }))],
+  links: [["novo", "vendedor"], ["pago", "estoque"]].map(([slot, bot]) => ({ id: `event-channel-link:e1/${slot}/bot:${bot}`, from: "event-channel:e1", to: `bot:${bot}`, kind: "event-channel", state: "active", can: [can("unlink_event_channel")] })),
+  items: [own("event-channel:e1", "event-address", "webhook"), ...(manages ? [own("event-channel:e1", "event-secret", "address", { state: "kept" }), own("event-channel:e1", "event-mandate", "Rui Prado", { state: "operate" })] : []),
+    own("event-channel-link:e1/novo/bot:vendedor", "event-filter", "novo", { filter: "all" }),
+    own("event-channel-link:e1/pago/bot:estoque", "event-filter", "pago", { filter: [[{ field: "situacao", is: "equals", value: "pago" }]] })],
+};
+const detail = {
+  channel: { id: "e1", name: "Pedidos da loja", revision: 1, state: "on", canChange: manages, collecting: false, source: { mode: "webhook" }, slots: [{ slot: "novo", bots: ["vendedor"] }, { slot: "pago", bots: ["estoque"] }] },
+  flow: { name: "Pedidos da loja", nodes: [{ id: "a", type: "wake", name: "Pedido novo", to: "novo" }, { id: "b", type: "wake", name: "Pedido pago", to: "pago" }] },
+};
+const catalog = { lists: { operators: [{ name: "equals", label: "eventChannels.state.on" }], nodes: [{ name: "wake", label: "eventChannels.state.on", form: [{ name: "to", control: "slot" }] }] } };
+
 const answer = (body: unknown) => new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
 window.fetch = async (input) => {
   const path = String(input);
   if (path === "/api/messengers") return answer({ channels: [channel], policy: "allow" });
   if (path === "/api/messengers/kinds") return answer({ kinds: [{ kind: "telegram", can: { tellsNewcomers: true } }] });
+  if (path === "/api/event-channels/e1") return answer(detail);
+  if (path === "/api/event-channels/catalog") return answer(catalog);
   return answer({});
 };
 
@@ -59,7 +79,7 @@ if (host) {
     setLocale(lang as "pt-br");
     createRoot(host).render(<main className="flex min-h-dvh justify-center bg-app p-4 text-ink max-sm:p-0">
       <section className="w-[320px] self-start overflow-hidden rounded-xl border border-hairline bg-menu shadow-lg max-sm:w-full max-sm:rounded-none max-sm:border-0">
-        <StoreSourceContext.Provider value={source}><ChannelNode node="channel:c1" view={view} hold={() => () => {}} reload={() => {}} /></StoreSourceContext.Provider>
+        <StoreSourceContext.Provider value={source}><ChannelNode node={entry ? "event-channel:e1" : "channel:c1"} view={entry ? eventView : view} hold={() => () => {}} reload={() => {}} /></StoreSourceContext.Provider>
       </section>
     </main>);
   });
