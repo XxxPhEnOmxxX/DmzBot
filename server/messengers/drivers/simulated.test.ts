@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ConnectionState, DriverContext, Incoming, MessengerConnection, Outgoing, PairingStep } from "../driver.ts";
 import { memorySession, messengerContract, type ContractRig } from "../testing/contract.ts";
 import { PROFILES } from "../testing/profiles.ts";
-import { createSimulated, type SimulatedDriver, type SimulatedService } from "./simulated.ts";
+import { createSimulated, signedCall, type SimulatedDriver, type SimulatedService } from "./simulated.ts";
 
 const channel = { id: "ch_1", kind: "simulated", settings: {} };
 
@@ -44,6 +44,20 @@ const rig = (options: Parameters<typeof createSimulated>[0], learns = false) => 
     knows: (phone, sender) => { service.knows(phone, { id: sender, conversation: `with-${sender}` }); },
     askAgain: async (text) => service.askAgain(text) !== null,
     ...(driver.can.groups === "none" ? {} : { groups: groupsOf(service) }),
+    ...(driver.can.needsPublicAddress ? {
+      secrets: { key: "the-key" },
+      calls: {
+        hello: (token, text) => ({ method: "GET", header: () => undefined, query: new URLSearchParams({ token, text }), body: Buffer.alloc(0) }),
+        news: ({ id, conversation, sender, text }) => signedCall("the-key", [service.news({ is: "message", id, conversation: { id: conversation, kind: "direct" }, from: { id: sender }, text })]),
+      },
+    } : {}),
+    ...(driver.can.starts === "template" ? {
+      templates: {
+        approve: (template) => { service.approve(template); },
+        wroteLongAgo: (conversation, sender) => { service.write({ is: "message", at: Date.now() - driver.can.replyWindowMs! - 1, conversation: { id: conversation, kind: "direct" }, from: { id: sender }, text: "long ago" }); },
+      },
+    } : {}),
+    failLater: (text, why) => { service.failLater(text, why); },
   } satisfies ContractRig;
 };
 for (const [name, can] of Object.entries(PROFILES)) messengerContract(`simulated, ${name}`, rig({ can }));
@@ -55,12 +69,12 @@ describe("the simulated channel", () => {
   const open: MessengerConnection[] = [];
   afterEach(async () => { vi.useRealTimers(); await Promise.all(open.splice(0).map((one) => one.close())); });
 
-  const connect = async (driver: SimulatedDriver, { id = channel.id, stop = new AbortController(), receive }: { id?: string; stop?: AbortController; receive?: DriverContext["receive"] } = {}) => {
+  const connect = async (driver: SimulatedDriver, { id = channel.id, stop = new AbortController(), receive, call }: { id?: string; stop?: AbortController; receive?: DriverContext["receive"]; call?: DriverContext["call"] } = {}) => {
     let point: string | null = null;
     const got: Incoming[] = [], states: ConnectionState[] = [], steps: PairingStep[] = [];
     const opening = driver.open({
       channel: { ...channel, id }, secrets: { read: () => null, write: () => {}, clear: () => {} }, session: memorySession(), cursor: { read: () => point, write: (value) => { point = value; } },
-      receive: receive ?? (async (message) => { got.push(message); }), state: (next) => { states.push(next); }, account: () => ({ read: () => null, write: () => {} }), address: () => {}, pairing: (step) => { steps.push(step); }, mayResend: () => true, signal: stop.signal,
+      receive: receive ?? (async (message) => { got.push(message); }), state: (next) => { states.push(next); }, account: () => ({ read: () => null, write: () => {} }), address: () => {}, pairing: (step) => { steps.push(step); }, ...(call ? { call } : {}), mayResend: () => true, signal: stop.signal,
     });
     void opening.then((one) => open.push(one), () => {});
     return { opening, got, states, steps, at: () => point };
@@ -170,6 +184,27 @@ describe("the simulated channel", () => {
     expect(two.states).toEqual([{ is: "connecting" }, { is: "refused", why: "signed-out" }]);
     service.accept();
     await (await connect(driver)).opening;
+  });
+
+  it("takes the address it is given, and leaves one that is another system's or another channel's", async () => {
+    const mine = { url: "https://here.invalid/hooks/mg_ch_1", token: "t", ours: (url: string) => (url.startsWith("https://here.invalid/") ? (url.endsWith("mg_ch_1") ? "this" as const : "other" as const) : null) };
+    const driver = createSimulated({ can: PROFILES.templates }), service = driver.service(channel.id);
+    await (await connect(driver, { call: mine })).opening;
+    expect(service.calledAt()).toBe(mine.url);
+    for (const theirs of ["https://there.invalid/hook", "https://here.invalid/hooks/mg_ch_2"]) {
+      service.callAt(theirs);
+      const one = await connect(driver, { call: mine });
+      await expect(one.opening).rejects.toThrow();
+      expect(one.states.at(-1)).toEqual({ is: "refused", why: "in-use" });
+      expect(service.calledAt()).toBe(theirs);
+    }
+  });
+
+  it("says that the same person goes on under another id", async () => {
+    const driver = createSimulated(), { got } = await connect(driver);
+    driver.service(channel.id).write({ is: "renamed", conversation: { id: "c1", kind: "direct" }, from: { id: "old" }, to: { id: "new", phone: "+5511" } });
+    await vi.waitFor(() => expect(got).toHaveLength(1));
+    expect(got[0]).toMatchObject({ is: "renamed", from: { id: "old" }, to: { id: "new", phone: "+5511" } });
   });
 
   it("asks to be paired, waits for it, and takes the step back when it is done or stopped", async () => {

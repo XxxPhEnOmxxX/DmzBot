@@ -28,6 +28,12 @@ describe("the registry of connections", () => {
     expect(createRegistry([simulated, createTelegram({ fetch: safeFetch })]).kinds).toEqual(["simulated", "telegram"]);
   });
 
+  it("refuses one the service calls that cannot tell its calls from anyone else's", () => {
+    const can = { ...PROFILES.free, needsPublicAddress: true }, calls = { mayRead: () => false, proves: () => null };
+    expect(() => createRegistry([driver({ can })])).toThrow("The connection some-service is called by its service, and does not say how a call is proven.");
+    expect(createRegistry([driver({ can, calls })]).kinds).toEqual(["some-service"]);
+  });
+
   it("refuses one that leaves an ability undeclared, and names it", () => {
     const { sameIdOnRetry: _left, ...can } = PROFILES.free;
     expect(() => createRegistry([driver({ can: can as unknown as MessengerDriver["can"] })])).toThrow("The connection some-service does not declare sameIdOnRetry.");

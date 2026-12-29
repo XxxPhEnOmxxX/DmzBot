@@ -48,6 +48,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/identity/manager-floor.e2e.test.ts",
   "server/identity/connections-only-close.e2e.test.ts",
   "server/identity/new-bot-closed.e2e.test.ts",
+  "server/identity/refusal-read-by-web.e2e.test.ts",
   "server/identity/bot-app-choices.e2e.test.ts",
   "server/identity/template-limits.e2e.test.ts",
   "server/app-settings/places.test.ts",
@@ -59,6 +60,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/app-settings/server-secret.e2e.test.ts",
   "server/automation-mandate.e2e.test.ts",
   "server/public-links.e2e.test.ts",
+  "server/bot-box/turn-bearer.linux.test.ts",
   "server/bot-box/test-box-hook.test.ts",
   "server/browser/chrome/host-setup.test.ts",
   "server/built-in-instances.test.ts",
@@ -160,6 +162,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/identity/limit-resume.e2e.test.ts", "server/identity/activity-decisions.e2e.test.ts",
   "server/identity/limit-resume.e2e.test.ts", "server/identity/personal-mcp.e2e.test.ts", "server/identity/personal-always-allow.e2e.test.ts", "server/identity/activity-decisions.e2e.test.ts",
   "server/identity/visibility-filters.e2e.test.ts",
+  "server/identity/internal-routes-bot-limits.e2e.test.ts",
   "server/identity/internal-routes.e2e.test.ts",
   "server/identity/learned-facts.e2e.test.ts",
   "server/identity/lists-parity.e2e.test.ts",
@@ -451,7 +454,7 @@ export const JOB_TESTS = {
   "behavior-evals": ["evals/"],
   // The suites that need a real bubblewrap box, which the vitest shards have no bwrap for and skip.
   "bot-box": [
-    "server/bot-box/server-mode-box.linux.test.ts", "server/bot-box/command-line-paths.linux.test.ts", "server/bot-box/hardlink.linux.test.ts",
+    "server/bot-box/server-mode-box.linux.test.ts", "server/bot-box/command-line-paths.linux.test.ts", "server/bot-box/hardlink.linux.test.ts", "server/bot-box/turn-bearer.linux.test.ts",
     "server/bot-box/retained-upload.linux.test.ts", "server/bot-box/self-check.linux.test.ts", "server/bot-box/sign-in-masks.linux.test.ts",
     "server/bot-box/tool-caches.linux.test.ts", "server/browser/chrome/launch.linux.test.ts", "server/bot-box/credential-ratchet.linux.test.ts",
     "server/bot-box/fixed-blocks.linux.test.ts", "server/bot-box/proxy-tools.linux.test.ts", "server/bot-box/node-proxy.linux.test.ts", "server/drivers/claude-keepwarm-box.linux.test.ts", "server/box-attachments.linux.test.ts",

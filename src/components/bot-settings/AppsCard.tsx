@@ -7,7 +7,7 @@ import { WithheldHint } from "../release/WithheldHint";
 import { Switch } from "../SettingsPrimitives";
 import { ProposalStatus } from "./ProposalStatus";
 import { useCan } from "@/lib/use-permission";
-import { useBotApps } from "./useBotApps";
+import { everyAppSlug, useBotApps } from "./useBotApps";
 import { connectAppFromBot } from "../AppGrantPrompt";
 import type { useBotSettingsDerived } from "./useBotSettingsDerived";
 import { useStoreDispatch } from "@/state/store-select";
@@ -70,7 +70,7 @@ export function AppsCard({ bot, derived }: { bot: Bot; derived: ReturnType<typeo
     {connectedAppsEnabled && inventoryReady && (
       <>
         {!draft && <ConnectorScopesControl name={bot.name} connectedSlugs={connectedSlugs} hidden={withheldApps.map((app) => app.slug)} labels={appLabels} accounts={appAccounts} eachPersons={apps.apps.flatMap((app) => (app.eachPersons ? [app.slug] : []))} scopes={bot.connectorScopes} onChange={(connectorScopes) => patch({ connectorScopes })} />}
-        <ConnectorToolsGrants bot={bot} patch={patch} slugs={connectedSlugs} shown={releasedSlugs} />
+        <ConnectorToolsGrants bot={bot} patch={patch} slugs={connectedSlugs} every={everyAppSlug(apps)} shown={releasedSlugs} />
         {withheldApps.length > 0 && (
           <ul data-withheld-apps className="mt-3 divide-y divide-hairline/40 rounded-lg border border-hairline/40">
             {withheldApps.map((app) => (
