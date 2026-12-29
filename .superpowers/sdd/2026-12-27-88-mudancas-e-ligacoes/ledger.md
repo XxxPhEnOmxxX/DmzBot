@@ -85,3 +85,14 @@ Aprovado pelo Chefe no que não aguarda o usuário. Nenhum código começado: es
   - “Sem bots” e “sem coordenador” levam ao bloco certo da página do grupo. **“Sem bot de recurso” só avisa:** o controle dele é da [87](../../../docs/changes/registro/2026-12-27-87.md) e ainda não existe na tela; quando chegar, basta dar o destino em `AssemblyNote.tsx`.
   - A regra do que falta mudou de `server/studio/missing.ts` para `shared/group-missing.ts`, porque a página do grupo também a usa.
   - **Tela olhada na VM, a pedido do Chefe:** `studio-ui.e2e` com navegador obrigatório, em 1440 px (Midnight), 1024 e 390 px (Daylight), com RTL nos dois maiores. A rodada mostrou e corrigiu: o cartão de ativar repetia a frase de mover bot (“o que foi dado ao próprio bot vai com ele”); e o roteiro abria a lista em vez do mapa, não vestia o tema claro e fotografava no meio da animação. O leitor de tela foi conferido só por papéis e nomes, nos testes de DOM.
+  - **Sobra para a rodada de polimento:** no celular, o aviso de Desfazer cobre por alguns segundos o nome do primeiro grupo da lista. A posição é anterior a esta mudança; o Chefe pediu para não mexer agora.
+
+- **T8 — prévia nos três significados (2026-12-29).** Impacto visual **D2**: o cartão da prévia ganha um subtítulo por significado; nenhum componente novo.
+  - Concedido vem do grupo; encaminhado chega com o trabalho (ligação e tipo de trabalho); atribuído é só daquele bot (coordenação, bot de recurso e ferramenta liberada direto a ele).
+  - Trocar coordenador, bot de recurso ou tipos e pôr ou tirar pessoa mostram ganhos e perdas. **Por isso, no Studio, tirar o coordenador e mudar o trabalho do grupo passam a pedir confirmação.** As rotas antigas seguem sem sim novo.
+  - Tipo de trabalho só conta quando o grupo escolhe por tipo, como em `server/demands/assign.ts`.
+  - Com a prévia aberta, um quadro `studio` a refaz e a tela avisa que algo mudou; o sim leva a marca do que está na tela.
+- **T9 — arrastar setor e conceder ferramenta (2026-12-29).** Impacto visual **D2**: mesmos fantasma, marca de destino, menu e cartão.
+  - O meio do cartão (metade da altura) entra; a borda ordena. O próprio setor e os de baixo recusam com motivo.
+  - Um gesto curto dentro do setor onde a ferramenta já está não concede nada: ali, só soltando sobre o cartão do setor.
+  - O bot esmaece como destino de ferramenta até `connect_bot`, da 89, estar na main (T17).

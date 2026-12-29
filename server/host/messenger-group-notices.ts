@@ -7,9 +7,9 @@ import type { PersonInbox } from "./person-inbox.ts";
 
 /** "out": it was taken out, or the group is no more. "joined": the service made it one with another group. "silenced": someone there asked it to be quiet. "endless": it stopped
  * answering a conversation without end. "lapsed": who answered for the group may no longer. */
-export type GroupNotice = "out" | "joined" | "silenced" | "endless" | "lapsed";
+export type GroupNotice = "out" | "joined" | "silenced" | "endless" | "lapsed" | "unintroduced";
 const NOTICES = {
-  out: "server.messengers.group.outNotice", joined: "server.messengers.group.joinedNotice", silenced: "server.messengers.group.silencedNotice", endless: "server.messengers.group.endlessNotice", lapsed: "server.messengers.group.lapsedNotice",
+  out: "server.messengers.group.outNotice", joined: "server.messengers.group.joinedNotice", silenced: "server.messengers.group.silencedNotice", endless: "server.messengers.group.endlessNotice", lapsed: "server.messengers.group.lapsedNotice", unintroduced: "server.messengers.group.unintroducedNotice",
 } as const satisfies Record<GroupNotice, ServerLineKey>;
 const HOUR_MS = 60 * 60_000, DAY_MS = 24 * HOUR_MS;
 

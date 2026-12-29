@@ -16,6 +16,8 @@ import { numberingOf } from "./group-moves.ts";
 export interface OutItem extends Omit<Leaving, "answering" | "written"> {
   /** The key of the message it answers; null: of none. A notice that does not say is about the last one received. */
   answering?: string | null;
+  /** What a message of the server itself is, so that how it ended is known for what it was. */
+  about?: "presentation";
   text?: string;
   files?: readonly OutFile[];
   choices?: readonly string[];
@@ -289,7 +291,7 @@ export function createOutbox(deps: OutboxDeps) {
       const id = randomUUID(), now = Date.now();
       const held: Held = { ...(item.signed === undefined ? {} : { signed: item.signed }), ...(item.quotes === undefined ? {} : { quotes: item.quotes, quotedIn: String(place.ref) }), ...(text === undefined ? {} : { text }), ...(files?.length ? { files } : {}), ...(item.choices?.length ? { choices: item.choices.map(tidy) } : {}), ...(item.waitsUntil === undefined ? {} : { paced: Math.max(now, item.askedFor ?? 0) }) };
       db.prepare("INSERT INTO outbox (id, conversation, purpose, bot, person, thread, message, answering, created_at, due_at, sealed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-        .run(id, conversation, purpose, bot ?? null, person ?? null, from?.thread ?? null, from?.message ?? null, receivedAt(conversation, item), now, item.waitsUntil ?? now, sealed(id, held));
+        .run(id, conversation, purpose, bot ?? null, person ?? null, from?.thread ?? null, from?.message ?? item.about ?? null, receivedAt(conversation, item), now, item.waitsUntil ?? now, sealed(id, held));
       clean();
       wake(conversation);
       return id;
