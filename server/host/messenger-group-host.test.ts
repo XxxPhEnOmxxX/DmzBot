@@ -256,3 +256,35 @@ describe("a bot in a group", () => {
     await vi.waitFor(() => { expect(inbox).toHaveLength(3); });
   });
 });
+
+describe("what was said there with nobody calling", () => {
+  const read = (messages: CalledInGroup[]) => host.hooks.read({ channel: "office", conversation: "sales", bot: "orders", messages });
+
+  it("goes to the line as nobody's, and nothing of it is answered", async () => {
+    await read([say("k1", "cement is late"), say("k2", "still late", { member: 2, name: "Bia" })]);
+    const [{ threadId, text, sendId, sender, personPresent, followUp }] = sent as [DirectSendInput];
+    expect([sendId, sender, personPresent, followUp]).toEqual(["messenger-k1", undefined, false, "queue"]);
+    expect(kept).toEqual([["k1", { conversation: "sales", reach: { nobody: true }, silent: true }]]);
+    expect(outside).toEqual([threadId]);
+    expect(text).toContain("nobody called you");
+    expect(text).toContain("Message 2 of 2");
+    expect(text).toContain("cement is late");
+    expect(text).not.toContain("called you, and what they wrote");
+  });
+
+  it("is sent once, also when it comes again, and raises when it could not be", async () => {
+    failing.push(new Error("full"));
+    await expect(read([say("k1", "one")])).rejects.toThrow("full");
+    await read([say("k1", "one")]); await read([say("k1", "one")]);
+    expect(sent).toHaveLength(1);
+  });
+
+  it("goes before whoever calls, told apart from the call, and a file nobody asked about only by what it is", async () => {
+    await host.hooks.deliver({ channel: "office", conversation: "sales", bot: "orders", reach: { outsider: true }, messages: [say("k2", "@bot and?")], before: [say("k1", "", { media: [{ ref: "", kind: "document", name: "plan.pdf" }] })] });
+    const [{ text }] = sent as [DirectSendInput];
+    expect(text.indexOf("plan.pdf")).toBeGreaterThan(-1);
+    expect(text.indexOf("plan.pdf")).toBeLessThan(text.indexOf("@bot and?"));
+    expect(text).toContain("asking nothing of you");
+    expect(text).toContain("Message 2 of 2");
+  });
+});

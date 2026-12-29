@@ -383,7 +383,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   });
   const reply = createMessengerReply({
     // What came of a call in a group is told there by a turn that no message began.
-    store, conversationOf: (key) => trace.conversationOf(key) ?? callers.of(key)?.conversation ?? null, quotesOf: (key) => callers.of(key)?.quotes, personId: idOf, contact: contacts.has, alreadyOut: trace.alreadyOut, saidSince: trace.saidSince, enqueue: outbox.enqueue, say: notices.work, ownerOf: (conversation) => (trace.isGroup(conversation) ? undefined : owners.ownerOf(conversation)),
+    store, conversationOf: (key) => { const caller = callers.of(key); return caller?.silent ? null : trace.conversationOf(key) ?? caller?.conversation ?? null; }, quotesOf: (key) => callers.of(key)?.quotes, personId: idOf, contact: contacts.has, alreadyOut: trace.alreadyOut, saidSince: trace.saidSince, enqueue: outbox.enqueue, say: notices.work, ownerOf: (conversation) => (trace.isGroup(conversation) ? undefined : owners.ownerOf(conversation)),
     undone: deps.undone, finished(conversation, key, bot, text, failed) { if (owners.finished(conversation, key, bot, text, failed)) intake.wake(conversation); },
     file: fileAt,
   });

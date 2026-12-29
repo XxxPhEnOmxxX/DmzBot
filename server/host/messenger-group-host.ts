@@ -7,7 +7,8 @@ import { messengerSendId } from "../messenger-lines.ts";
 import type { MessengerDb } from "../messengers/db.ts";
 import type { FoundGroup } from "../messengers/group-view.ts";
 import type { GroupCallers } from "../messengers/group-callers.ts";
-import type { CalledInGroup, GroupHooks, ReceivedInGroup } from "../messengers/group-rounds.ts";
+import type { IncomingMedia } from "../messengers/driver.ts";
+import type { CalledInGroup, GroupHooks, ReadInGroup, ReceivedInGroup } from "../messengers/group-rounds.ts";
 import type { Taken, TakenFile, WithFiles } from "../messengers/media.ts";
 import { serverLine, type LineLanguage } from "../server-lines.ts";
 import { createMessengerGroup, type MessengerGroupDeps, type SaidInGroup } from "./messenger-group.ts";
@@ -86,17 +87,44 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
     return { at, member, name, linked, text: [said, ...words(files.slice(0, own), !linked || forwarded)].filter(Boolean).join("\n\n"), ...(before ? { quoted: { name: quoted.name, text: before } } : {}) };
   }
 
-  async function deliver({ channel: from, conversation, bot, reach, messages }: ReceivedInGroup): Promise<void> {
+  /** A file nobody asked the bot about is only said to have come (`keptOf`): there is nothing of it to take. */
+  const unopened = ({ kind, name }: IncomingMedia) => `[${kind === "image" ? "an image" : kind === "document" ? "a document" : "a recording"} was sent${name === undefined ? "" : `: ${name}`}; not opened]`;
+  const noted = (message: CalledInGroup): CalledInGroup => {
+    const closed = message.media?.filter(({ ref }) => !ref) ?? [];
+    return closed.length ? { ...message, text: [message.text, ...closed.map(unopened)].filter(Boolean).join("\n"), media: message.media!.filter(({ ref }) => ref) } : message;
+  };
+
+  async function read({ channel: from, conversation, bot, messages: unread }: ReadInGroup): Promise<void> {
+    const messages = unread.map(noted), first = messages[0];
+    if (!first) return;
+    const threadId = talk.groupThread(conversation, bot), sendId = messengerSendId(first.key);
+    if (talks.messagesFor(threadId).some((line) => line.sendId === sendId)) return;
+    const some = messages.some(({ media }) => media?.length);
+    const taken: Taken = some ? await deps.files({ channel: from, conversation, bot, messages: messages.map(({ key, media = [] }) => ({ key, media: [...media] })) }) : new Map<string, readonly TakenFile[]>();
+    // Files take a while to come: the bot may be out of the group by now.
+    const standing = some ? groups.standing(conversation) : null;
+    if (some && !(standing?.is === "active" && standing.bots.includes(bot))) throw new Error("This group is no longer this bot's to read.");
+    const images = imageRoom(), text = talk.framed(threadId, from, [], messages.map((message) => saidOf(threadId, message, taken, images)));
+    deps.readOutside(threadId);
+    deps.callers.keep(first.key, { conversation, reach: { nobody: true }, silent: true });
+    const asker = groups.responsibleOf(conversation), email = asker === null ? null : deps.emailOf(asker), label = channel(from)?.name;
+    // Security: "queue", as in `deliver`.
+    await deps.send({ botId: bot, threadId, text, sendId, trigger: { kind: "routine", ...(label === undefined ? {} : { label }), ...(email === null ? {} : { email }) }, personPresent: false, followUp: "queue" });
+  }
+
+  async function deliver({ channel: from, conversation, bot, reach, messages, before: earlier = [] }: ReceivedInGroup): Promise<void> {
+    const before = earlier.map(noted);
     const first = messages[0];
     if (!first) return;
     const threadId = talk.groupThread(conversation, bot), sendId = messengerSendId(first.key), item = { conversation, bot, messages };
     if (talks.messagesFor(threadId).some((line) => line.sendId === sendId)) return;
-    const withFiles = messages.map(({ key, media = [], quoted }) => ({ key, media: [...media, ...quoted?.media ?? []] })), some = withFiles.some(({ media }) => media.length);
+    const withFiles = [...before, ...messages].map(({ key, media = [], quoted }) => ({ key, media: [...media, ...quoted?.media ?? []] })), some = withFiles.some(({ media }) => media.length);
     const taken: Taken = some ? await deps.files({ channel: from, conversation, bot, messages: withFiles }) : new Map<string, readonly TakenFile[]>();
     // Files take a while to come. Security: the bot may be out of the group by now, or whoever asked without the bot.
     const standing = some ? groups.standing(conversation) : null;
     if (some && !(standing?.is === "active" && standing.bots.includes(bot) && ("outsider" in reach || deps.uses(from, reach.person, bot)))) throw new Error("This message is no longer this bot's to answer.");
-    const images = imageRoom(), text = talk.framed(threadId, from, messages.map((message) => saidOf(threadId, message, taken, images)));
+    const images = imageRoom(), said = (list: readonly CalledInGroup[]) => list.map((message) => saidOf(threadId, message, taken, images));
+    const earlierSaid = said(before), text = talk.framed(threadId, from, said(messages), earlierSaid);
     deps.readOutside(threadId);
     deps.callers.keep(first.key, { conversation, reach, quotes: messages.at(-1)!.id });
     const asker = "person" in reach ? reach.person : groups.responsibleOf(conversation), email = asker === null ? null : deps.emailOf(asker), label = channel(from)?.name;
@@ -137,7 +165,7 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
 
   const hooks: GroupHooks = {
     decided: (group) => (groups.group(group)?.revision ?? 0) > 0, left: (group) => { outOf(group, "out"); }, joined: (group) => { outOf(group, "joined"); }, back: groups.back, changed: () => { deps.changed(); },
-    standing: groups.standing, nameOf: deps.nameOf, uses: deps.uses, deliver, pending: notices.pending, endless: (group) => { notices.tell(group, "endless"); },
+    standing: groups.standing, nameOf: deps.nameOf, uses: deps.uses, deliver, read, pending: notices.pending, endless: (group) => { notices.tell(group, "endless"); },
     taken(conversation, bot) {
       const threadId = talk.openThread(conversation, bot);
       return threadId !== null && deps.taken(threadId);

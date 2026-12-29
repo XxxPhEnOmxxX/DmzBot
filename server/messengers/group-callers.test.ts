@@ -27,6 +27,13 @@ it("keeps whose each turn was and what it answers, also after the server stopped
   expect(readFileSync(join(dir, MESSENGERS_DB_FILE)).includes("msg-4471"), "the service's id is sealed").toBe(false);
 });
 
+it("knows the turns whose end nobody is told", () => {
+  callers().keep(K[0], { conversation: "sales", reach: { nobody: true }, silent: true });
+  callers().keep(K[1], { conversation: "sales", reach: { nobody: true } });
+  store.close(); store = openMessengers(dir);
+  expect([callers().of(K[0]), callers().of(K[1])]).toEqual([{ conversation: "sales", reach: { nobody: true }, silent: true }, { conversation: "sales", reach: { nobody: true } }]);
+});
+
 it("says the same of a turn that comes again as the first time", () => {
   callers().keep(K[0], { conversation: "sales", reach: { outsider: true } });
   callers().keep(K[0], { conversation: "sales", reach: { person: "ana" } });
