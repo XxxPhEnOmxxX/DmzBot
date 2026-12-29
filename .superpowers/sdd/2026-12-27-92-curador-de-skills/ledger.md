@@ -6,12 +6,12 @@ Mudança: 2026-12-27-92
 Responsável: exec-92; server/skill-curator/, server/host/turn-usage-booking.ts, server/drivers/skill-read-formats/ e o que o plano lista por passo
 Base: 2026-12-29, branch dev/2026-12-29-exec-92-inicio, a partir de d594e3b3b3
 Autorização: spec e plano aprovados pelo Chefe em 2026-12-29, por delegação do usuário; goal de 2026-12-29; captura com motor real contra API falsa autorizada pelo Chefe no mesmo dia, com condições
-Progresso: P1, P2 e P3 prontos; próximo P4
-Evidência: ver P1, P2 e P3 abaixo; suíte, typecheck inteiro e e2e inteiro não rodaram aqui, ficam para a ponta
+Progresso: P1 a P4 prontos; próximo P5
+Evidência: ver P1 a P4 abaixo; suíte, typecheck inteiro e e2e inteiro não rodaram aqui, ficam para a ponta
 Bloqueios: P7 espera o nó Skills da 2026-12-27-87 aberto pelo produto; nenhum outro
-Próxima ação: P4 (arquivada e restauração); o P5 só começa com P1 a P4 na main ou na mesma pilha
+Próxima ação: P5 (passada diária), na mesma pilha
 
-GitHub: ponta pedida para P1 e P3 sobre `8993bd3a9d`; sem pull request ainda.
+GitHub: ponta pedida para P1, P2 e P3 sobre `bcd0c23773`; sem pull request ainda.
 
 ## P1 — livro de uso e leitura, por motor (2026-12-29)
 
@@ -73,3 +73,24 @@ GitHub: ponta pedida para P1 e P3 sobre `8993bd3a9d`; sem pull request ainda.
 - **Escolha:** `$nome` e caminho no texto da pessoa contam em qualquer motor, e não só no Codex. Na dúvida conta, porque o erro só adia o arquivamento.
 - **Falha ao gravar a contagem** vai para o log e nunca derruba a gravação da skill nem o turno. Arquivo que não abre não é sobrescrito; o que abre e não faz sentido é guardado ao lado.
 - **Verificação:** os testes foram escritos antes do código, mas a primeira execução já foi com ele; a prova é a retirada. Sem cada gancho (criar e corrigir, remover, religar, subagente e agente filho, `$nome`, `skill_read`, `/nome`, arquivada que não recomeça), o teste correspondente cai. Verdes: `server/skill-curator`, `skills`, `skills-library`, `native-skills`, `skill-usage-host`, `skills-for-all-bots`.
+
+## P4 — arquivada e restauração (2026-12-29)
+
+**Entregue.** `server/skill-curator/archive.ts` arquiva e restaura. Nada ainda chama `archiveSkill`: isso é do P5. Arquivar só escreve em `skill-curator.json`; arquivos da skill e `enabled` ficam iguais.
+
+- **Sai de uso:** índice do prompt, atalhos da pasta do bot e da tarefa, arquivos que o turno recebe, resumo do bot.
+- **Volta:** `skill_read`, `/nome`, `$nome`, abrir o arquivo (no fim do turno), corrigir. A pessoa, por `restoreSkill` (rota no P7).
+- **Linha do prompt:** uma só, no fim do índice, na conversa direta que tem `skills_list`. Sala nunca a recebe. Sem arquivada, o texto é idêntico.
+- **`skills_list`:** marca a arquivada e a data; o caminho só para o bot que abre arquivos e se ela está ligada. A busca também a acha.
+- **Guarda:** `in-use.guard.test.ts` conta, por arquivo, cada leitura direta de `enabled`, com o motivo.
+
+### Escolhas a conferir
+
+- A linha conta toda arquivada que o turno pode ver, inclusive a desligada, para bater com `skills_list`.
+- Levar a skill para todos os bots da pessoa a tira do arquivo, porque deixa de ser só daquele bot.
+- Pedir para ligar uma que já está ligada, mas arquivada, responde que ela está arquivada e como trazê-la.
+- Skill arquivada que migra para a biblioteca do time chega lá em uso: o curador não arquiva nada da biblioteca.
+
+### Verificação
+
+Vermelho lido antes do código (módulo ausente e guarda vazia). Por retirada: sem o filtro dos atalhos, o do índice, a restauração ao pedir ou a da leitura, os testes caem.

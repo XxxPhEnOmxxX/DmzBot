@@ -22,7 +22,7 @@ import { z } from "zod";
 
 import { writeFileAtomic } from "./atomic.ts";
 import { holdsRulesByPerson, type RulesBy } from "./skill-patch.ts";
-import { forgetSkill, noteSkillUse, restartCount } from "./skill-curator/state.ts";
+import { archivedSkills, forgetSkill, noteSkillUse, restartCount, skillInUse, type ArchivedSkill } from "./skill-curator/state.ts";
 import { studioChanged } from "./studio/live.ts";
 import { DATA_DIR } from "./config.ts";
 import { redactSecretsInText } from "./redact.ts";
@@ -397,10 +397,10 @@ export function syncSkillLinks(
     removeNativeLinksForUnsafeSkillsRoot(botId, root, linkRoot, threadId, previouslyManaged, options.beforeRemove);
     return;
   }
-  const manifest = readManifest(botId);
+  const manifest = readManifest(botId), archived = archivedSkills(botId);
   const view: SkillViewContext = threadId === undefined ? {} : { threadId };
   const enabled = Object.entries(manifest).filter(
-    ([name, entry]) => entry.enabled && skillVisible(botId, entry, view) && skillContentMatches(botId, name, entry),
+    ([name, entry]) => skillInUse({ ...entry, archived: archived[name] }) && skillVisible(botId, entry, view) && skillContentMatches(botId, name, entry),
   );
   const desired = new Map(enabled.map(([name, entry]) => [name, skillTarget(root, name, entry)]));
   const managed = new Set<string>();
@@ -454,9 +454,10 @@ export function syncSkillLinks(
   }
 }
 
-/** Where syncSkillLinks links each of this bot's enabled skills. */
+/** Where syncSkillLinks links each of this bot's skills in use. */
 export function ownSkillLinks(botId: string): Map<string, string> {
-  return new Map(Object.entries(readManifest(botId)).flatMap(([name, entry]) => entry.enabled ? [[name, skillTarget(workspaceDir(botId), name, entry)] as const] : []));
+  const archived = archivedSkills(botId);
+  return new Map(Object.entries(readManifest(botId)).flatMap(([name, entry]) => skillInUse({ ...entry, archived: archived[name] }) ? [[name, skillTarget(workspaceDir(botId), name, entry)] as const] : []));
 }
 
 export interface SkillListing {
@@ -474,7 +475,7 @@ export interface SkillListing {
   files?: string[];
   github?: GitHubSkillOrigin;
   /** On all of the person's bots: this is the bot's copy, its switch the bot's own. */
-  allBots?: true;
+  allBots?: true; /** Out of use until it is asked for again (skill-curator/archive.ts). */ archived?: ArchivedSkill;
 }
 
 export function skillContentMatches(botId: string, name: string, entry: SkillManifestEntry): boolean {
@@ -493,13 +494,13 @@ export function skillContentMatches(botId: string, name: string, entry: SkillMan
   }
 }
 
-function skillListing(botId: string, name: string, entry: SkillManifestEntry, names?: SkillNames): SkillListing {
+function skillListing(botId: string, name: string, entry: SkillManifestEntry, names?: SkillNames, archived = archivedSkills(botId)[name]): SkillListing {
   const { appliedStageId, storageRevision: _storageRevision, package: _package, allBots: mark, owner: _owner, rulesBy: _rulesBy, ...visible } = entry;
   const intact = !names && skillContentMatches(botId, name, entry);
   return {
     name,
     ...visible,
-    ...(mark && sharedSkills?.current(botId, mark) ? { allBots: true as const } : {}),
+    ...(mark && sharedSkills?.current(botId, mark) ? { allBots: true as const } : {}), ...(archived ? { archived } : {}),
     enabled: entry.enabled && intact,
     editable: entry.source.startsWith(LEARN_SOURCE_PREFIX) && Boolean(appliedStageId),
     warnings: intact || names
@@ -512,16 +513,16 @@ let sharedSkills: { list(botId: string): void; current(botId: string, mark: Shar
 /** skills-for-all-bots.ts brings a bot's copies of the person's all-bots skills up to date as its skills are listed. */
 export function setSharedSkills(hooks: typeof sharedSkills): void { sharedSkills = hooks; }
 export function setSharedSkillMark(botId: string, name: string, mark: SharedSkillMark | undefined): void {
-  const manifest = readManifest(botId), entry = manifest[name]; if (!entry) return; if (mark) entry.allBots = mark; else delete entry.allBots; writeManifest(botId, manifest);
+  const manifest = readManifest(botId), entry = manifest[name]; if (!entry) return; if (mark) entry.allBots = mark; else delete entry.allBots; writeManifest(botId, manifest); if (mark) forgetSkill(botId, name);
 }
 
 /** Without `view` every skill is listed (managing the bot's own files); with it, only those the view may see. */
 export function listSkills(botId: string, view?: SkillViewContext): SkillListing[] {
   sharedSkills?.list(botId);
-  const manifest = readManifest(botId);
+  const manifest = readManifest(botId), archived = archivedSkills(botId);
   return Object.entries(manifest)
     .filter(([, entry]) => !view || skillVisible(botId, entry, view))
-    .map(([name, entry]) => skillListing(botId, name, entry, view?.names))
+    .map(([name, entry]) => skillListing(botId, name, entry, view?.names, archived[name]))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -1058,7 +1059,7 @@ export function stageSkillWrite(
   const manifest = readManifest(botId);
   const existing = manifest[parsed.name];
   if (input.action === "create" && existing) {
-    return { error: `a skill named "${parsed.name}" already exists: change it with action "patch" (or "update") and skill_name "${parsed.name}", or choose a different name for a separate skill` };
+    return { error: `a skill named "${parsed.name}" already exists${archivedSkills(botId)[parsed.name] ? ", archived for lack of use: load it with skill_read (name) to use it again" : ""}: change it with action "patch" (or "update") and skill_name "${parsed.name}", or choose a different name for a separate skill` };
   }
   if (input.action === "update" && !existing) {
     return { error: `no imported skill named "${parsed.name}" — create it instead` };
@@ -1291,7 +1292,7 @@ export function enabledSkillFile(bot: LibraryBot, name: string, assignedLibrary?
 /** SKILL.md of each named skill that is on for the bot. */
 export function enabledSkillFiles(bot: LibraryBot, names: readonly string[], assignedLibrary?: readonly string[], view: SkillViewContext = {}): Map<string, string> {
   if (!names.length) return new Map();
-  const on = new Set(resolveBotSkills(bot, assignedLibrary, view).filter((skill) => skill.enabled).map((skill) => skill.name)), manifest = readManifest(bot.id);
+  const on = new Set(resolveBotSkills(bot, assignedLibrary, view).filter(skillInUse).map((skill) => skill.name)), manifest = readManifest(bot.id);
   return new Map(names.filter((name) => on.has(name)).map((name) => [name, manifest[name] ? join(skillTarget(workspaceDir(bot.id), name, manifest[name]), "SKILL.md") : librarySkillFilePath(name)] as const));
 }
 

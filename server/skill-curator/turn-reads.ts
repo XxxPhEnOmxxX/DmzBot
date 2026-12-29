@@ -6,15 +6,15 @@ import { NATIVE_SKILL_DIRS, readManifest, skillTarget, type SkillManifestEntry }
 import type { Message, Store } from "../store.ts";
 import { TASK_WORKSPACES_DIR, workspaceDir } from "../workspace.ts";
 import { skillsReadByText, skillsReadByTools, type SkillFolders, type ToolCall } from "./skill-reads.ts";
-import { noteSkillUse } from "./state.ts";
+import { archivedSkills, noteSkillUse } from "./state.ts";
 
 const learned = (entry: SkillManifestEntry): boolean =>
-  entry.enabled && !entry.allBots && Boolean(entry.appliedStageId) && entry.source.startsWith(LEARN_SOURCE_PREFIX);
+  !entry.allBots && Boolean(entry.appliedStageId) && entry.source.startsWith(LEARN_SOURCE_PREFIX);
 
-/** Each learned skill the bot has on, with every folder that reaches it from a turn of this conversation. */
+/** Each learned skill the bot has on, or archived, with every folder that reaches it from a turn of this conversation. */
 function learnedFolders(botId: string, threadId: string): SkillFolders {
-  const root = workspaceDir(botId), task = join(TASK_WORKSPACES_DIR, botId, threadId);
-  return new Map(Object.entries(readManifest(botId)).filter(([, entry]) => learned(entry)).map(([name, entry]) => [name, [
+  const root = workspaceDir(botId), task = join(TASK_WORKSPACES_DIR, botId, threadId), archived = archivedSkills(botId);
+  return new Map(Object.entries(readManifest(botId)).filter(([name, entry]) => learned(entry) && (entry.enabled || Object.hasOwn(archived, name))).map(([name, entry]) => [name, [
     skillTarget(root, name, entry), join(root, "skills", name), `skills/${name}`,
     ...NATIVE_SKILL_DIRS.flatMap((dir) => [join(root, dir, name), join(task, dir, name), `${dir}/${name}`]),
   ]]));

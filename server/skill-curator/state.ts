@@ -72,12 +72,43 @@ export function readCuration(botId: string): Record<string, SkillCuration> {
   return load(botId) ?? {};
 }
 
+export type ArchivedSkill = NonNullable<SkillCuration["archived"]>;
+
+export function archivedSkills(botId: string): Record<string, ArchivedSkill> {
+  return Object.fromEntries(Object.entries(readCuration(botId)).flatMap(([name, entry]) => entry.archived ? [[name, entry.archived]] : []));
+}
+
+/** Whether a turn gets the skill: switched on, and not archived. */
+export function skillInUse(skill: { enabled: boolean; archived?: unknown }): boolean {
+  return skill.enabled && !skill.archived;
+}
+
+export function markArchived(botId: string, name: string, archived: ArchivedSkill): void {
+  if (!isSkillName(name)) return;
+  update(botId, (state) => {
+    state[name] = { ...(Object.hasOwn(state, name) ? state[name]! : { countedSince: archived.at }), archived };
+    return true;
+  });
+}
+
+/** Whether it was archived. */
+export function unarchive(botId: string, name: string, at: number = Date.now()): boolean {
+  let was = false;
+  update(botId, (state) => {
+    was = Object.hasOwn(state, name) && state[name]!.archived !== undefined;
+    if (was) state[name] = { countedSince: at };
+    return was;
+  });
+  return was;
+}
+
+/** Using an archived skill brings it back, with its count begun again. */
 export function noteSkillUse(botId: string, names: Iterable<string>, at: number = Date.now()): void {
   const used = [...new Set(names)].filter(isSkillName);
   if (!used.length) return;
   update(botId, (state) => {
     for (const name of used) {
-      const entry = Object.hasOwn(state, name) ? state[name]! : { countedSince: at };
+      const entry = Object.hasOwn(state, name) && !state[name]!.archived ? state[name]! : { countedSince: at, lastUsedAt: undefined };
       state[name] = { ...entry, lastUsedAt: Math.max(at, entry.lastUsedAt ?? 0) };
     }
     return true;
