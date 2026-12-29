@@ -28,7 +28,8 @@ describe("the tool that writes first to someone outside", () => {
     expect(written({ DMZ_WRITE_FIRST: "1" })).toEqual(WRITE_FIRST_TOOL_DEFINITION.inputSchema);
     const templated = written({ DMZ_WRITE_FIRST: "templates" });
     expect(Object.keys(templated.properties)).toEqual([...Object.keys(WRITE_FIRST_TOOL_DEFINITION.inputSchema.properties), "template"]);
-    expect(templated.required).toEqual(["to", "matter"]);
+    // Closing a matter takes its title alone, as where there are no templates.
+    expect(templated.required).toEqual(["matter"]);
     expect(tools({ DMZ_WRITE_FIRST: "templates" }).filter(({ name }) => name !== WRITE_FIRST_TOOL)).toEqual(tools());
     const bytes = (one: object) => Buffer.byteLength(JSON.stringify(one));
     expect(bytes(tools({ DMZ_WRITE_FIRST: "templates" }).find(({ name }) => name === WRITE_FIRST_TOOL)!) - bytes(WRITE_FIRST_TOOL_DEFINITION)).toBeLessThanOrEqual(400);
@@ -47,6 +48,8 @@ describe("the tool that writes first to someone outside", () => {
     await call({ to: "Rui", matter: "Part", template: { name: "visit", fields: { when: "Monday" } } });
     expect(sent.at(-1)).toEqual(["/api/internal/write-first", "POST", { to: "Rui", matter: "Part", template: { name: "visit", fields: { when: "Monday" } } }]);
     sent.length = 1;
+    await call({ close: true, matter: "Part" });
+    expect(sent.at(-1)).toEqual(["/api/internal/write-first", "POST", { matter: "Part", close: true }]);
     expect(await call({}, { ok: false, body: { error: "No." } })).toEqual({ text: "No.", isError: true });
   });
 });

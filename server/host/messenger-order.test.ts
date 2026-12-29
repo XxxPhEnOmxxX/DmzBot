@@ -17,7 +17,7 @@ const AGREED = say("server.messengers.orderAgreed"), DO_NOT = say("server.messen
 
 let lines: Message[], origin: StartOrigin | null, links: ReturnType<MessengerOrderDeps["ways"]>, read: { kind: "connector"; name?: string }[];
 let templates: MessageTemplate[];
-let started: Parameters<MessengerOrderDeps["start"]>[0][], reached: Reached, reachedFor: object[], told: object[], person: string, named: ReturnType<MessengerOrderDeps["named"]>, open: string | null, result: ReturnType<MessengerOrderDeps["start"]>;
+let started: Parameters<MessengerOrderDeps["start"]>[0][], reached: Reached, reachedFor: object[], told: object[], person: string, named: ReturnType<MessengerOrderDeps["named"]>, open: string | null, mine: { id: string; name: string }[], ended: string[], result: ReturnType<MessengerOrderDeps["start"]>;
 
 beforeEach(() => {
   vi.useFakeTimers({ now: 1_800_000_000_000 });
@@ -25,7 +25,7 @@ beforeEach(() => {
   origin = { way: "order", person: "p_ana" };
   links = [{ channel: "c", name: "Front desk", finds: true }];
   templates = [VISIT];
-  read = []; started = []; reachedFor = []; told = []; person = "p_ana"; named = []; open = null;
+  mine = []; ended = []; read = []; started = []; reachedFor = []; told = []; person = "p_ana"; named = []; open = null;
   reached = { is: "contact", conversation: "talk", contact: "k", fresh: true };
   result = { ok: true, id: "out" };
   return () => { vi.useRealTimers(); };
@@ -37,7 +37,7 @@ const order = () => createMessengerOrder({
     appendMessage: (_thread, message) => { const line = { id: `m${lines.length + 1}`, at: Date.now(), ...message } as unknown as Message; lines.push(line); return line; },
     patchMessage: (_thread, id, patch) => { lines = lines.map((one) => (one.id === id ? { ...one, ...patch } as Message : one)); return lines.find((one) => one.id === id)!; },
   },
-  originOf: () => origin, ways: () => links, templatesOn: async () => templates, named: () => named, openMatter: () => open, readOf: () => read,
+  originOf: () => origin, ways: () => links, templatesOn: async () => templates, named: () => named, openMatter: () => open, readOf: () => read, mine: (bot, by, matter) => (bot === "orders" && by === "p_ana" && matter === "The part" ? mine : []), end: (id) => { ended.push(id); },
   async reach(asked) { reachedFor.push(asked); return reached; },
   start: (asked) => { started.push(asked); return result; },
   toUser: (asked) => { told.push(asked); return true; },
@@ -285,5 +285,38 @@ describe("on a channel that takes only approved templates from who never wrote",
     await ask({ ...visit, to: "Rui Lima" });
     expect(card().options).toEqual([AGREED, DO_NOT]);
     expect(started).toEqual([]);
+  });
+});
+
+describe("who had it written says it is enough", () => {
+  const end = (over: object = {}) => order().ask(TURN, { close: true, matter: "The part", ...over });
+  it("closes the one they opened with this bot by that title", async () => {
+    mine = [{ id: "a", name: "Rui" }];
+    expect(await end()).toMatchObject({ ok: true });
+    expect(ended).toEqual(["a"]);
+    expect(started).toEqual([]);
+  });
+
+  it("asks of whom when more than one has that title, and closes that one", async () => {
+    mine = [{ id: "a", name: "Rui" }, { id: "b", name: "Bia" }];
+    expect(await end()).toMatchObject({ ok: false, text: expect.stringMatching(/Rui.*Bia/) });
+    expect(await end({ to: "Somebody" })).toMatchObject({ ok: false });
+    expect(ended).toEqual([]);
+    expect(await end({ to: "bia" })).toMatchObject({ ok: true });
+    expect(ended).toEqual(["b"]);
+  });
+
+  it.each([[null], [{ way: "own", demand: "d" }], [{ way: "automation", person: "p_ana", automation: "r" }]] as (StartOrigin | null)[][])("closes nothing in a turn that no person ordered: %j", async (from) => {
+    mine = [{ id: "a", name: "Rui" }];
+    origin = from!;
+    expect(await end()).toMatchObject({ ok: false });
+    expect(ended).toEqual([]);
+  });
+
+  it("closes nothing of another person's", async () => {
+    mine = [{ id: "a", name: "Rui" }];
+    origin = { way: "order", person: "p_bia" };
+    expect(await end()).toMatchObject({ ok: false });
+    expect(ended).toEqual([]);
   });
 });
