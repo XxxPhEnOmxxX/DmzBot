@@ -3,7 +3,7 @@
 // of the company, which who manages it reads in its contacts already; someone's own channel is told to nobody else; and no
 // phone, name or id of a messenger comes in here.
 import type { PersonState } from "../../shared/identity/types.ts";
-import { nodeId, studioItemId, type StudioAction, type StudioItem } from "../../shared/studio.ts";
+import { nodeId, STUDIO_ROOT, studioItemId, type StudioAction, type StudioItem } from "../../shared/studio.ts";
 import type { MessengerPeople, MyMessengers } from "../identity/messenger-people.ts";
 import type { Messengers } from "../identity/messengers.ts";
 import { may } from "../request-auth.ts";
@@ -21,7 +21,7 @@ export interface PersonChannelsDeps extends PeopleDeps {
 
 export interface PersonChannels {
   items: StudioItem[];
-  /** What may be done with channels on the nodes of the people. */
+  /** What may be done with the channels of the people, on the node that says it. */
   actions: Map<string, StudioAction[]>;
 }
 
@@ -65,6 +65,7 @@ export function readPersonChannels({ person, auth }: Pick<StudioViewer, "person"
       if (node !== undefined) add(node, id, name, "linked", [action("unlink_from_channel", true, "connectors.manage")]);
     }
   }
-  if (managed.length) for (const { node, state } of people) if (state === "active") out.actions.set(node, [action("invite_to_channel", true, "connectors.manage")]);
+  // Once, on the company: it is the same for every person, and on each it would weigh on the reading.
+  out.actions.set(STUDIO_ROOT, [action("invite_to_channel", may(auth, "connectors.manage"), "connectors.manage")]);
   return out;
 }

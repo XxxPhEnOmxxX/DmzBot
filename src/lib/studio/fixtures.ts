@@ -44,3 +44,15 @@ export function studioFixture(size: FixtureSize): StudioView {
   const links = bots.filter((_, at) => at % 6 === 0).map((from, at): StudioLink => ({ id: `link:l${at}`, from: from.id, to: bots[(at * 6 + 7) % bots.length]!.id, kind: "agent", state: states[at % states.length]!, can: [] }));
   return { version: `fixture-${size}`, root: STUDIO_ROOT, nodes, places, items, links, unavailable: [] };
 }
+
+/** `view` with the people no unit shows, one a bot turns to, and the channels of one of them in every state. */
+export function withPeople(view: StudioView): StudioView {
+  const others = nodeId("people", "others"), at = (id: string) => nodeId("person", id), lia = at("o0");
+  const people: StudioNode[] = [["Lia Moura"], ["Caio Lima", "inactive"], ["bia.nunes@aurora.example", "invited"], ["Davi Rocha"]].map(([name, state], index) => ({ id: at(`o${index}`), kind: "person", name: name!, ...(state && { state }), can: [] }));
+  const channels = [["Web", "active"], ["Atendimento", "linked"], ["Compras", "asked"], ["Suporte interno", "waiting"], ["Oficina", "again"], ["Avisos", "open"]] as const;
+  return { ...view,
+    nodes: [...view.nodes, { id: others, kind: "people", name: "Outras pessoas", can: [] }, ...people.map((one) => (one.name === "Davi Rocha" ? { ...one, counts: { "person-channel": 3 } } : one))],
+    places: [...view.places, { node: others, parent: STUDIO_ROOT }, ...people.map(({ id }) => ({ node: id, parent: others })), { node: at("p1"), parent: nodeId("bot", "b0"), role: "resource" }],
+    items: [...view.items, ...channels.map(([name, state]): StudioItem => ({ id: `${lia}/person-channel/${name === "Web" ? "web" : name}`, holder: lia, family: "person-channel", name, state, meaning: "assigned", origin: { kind: "own" }, can: [] }))],
+  };
+}
