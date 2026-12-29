@@ -31,7 +31,9 @@ Ordem confirmada pelo usuário em 2026-12-27, no [grilling dos canais](.superpow
 - **Fase 3.** Servidor: 94 (Telegram), depois 95 (WhatsApp por QR Code). Tela: 87 (nós que abrem no lugar) e 89 (bot com o mínimo).
 - **Fase 4.** Servidor: 96 (grupos) e 97 (bot que escreve primeiro). Tela: 88 (mudanças com consequência) e 90 (pessoas).
 - **Fase 5.** Servidor: 98 (WhatsApp oficial) e 99 (gatilhos). Tela: 91 (linguagem natural).
-- **Fase 6.** Servidor: 92 (curador de skills) e a segunda leva de canais, ainda sem mudança aberta.
+- **Fase 6.** Servidor: 92 (curador de skills) e a segunda leva de canais (2026-12-29-11, ainda sem grilling).
+
+**Fora do escopo desde o grilling da 85:** Kinema e a base documental consultável.
 
 Terceira trilha, desde a fase 1: as correções 57 a 77 e a 93. A 78, a 79 e a 80 vieram antes desta ordem, e a 83 foi descartada, absorvida pelo Studio. As mudanças de 28 e 29/12 saíram da execução e não têm fase no roadmap.
 
