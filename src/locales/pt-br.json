@@ -11784,6 +11784,7 @@
   "serverError.bot.requestsUnreadable": "A lista do que falta aos bots não pode ser lida, então nada foi criado. Quem cuida deste servidor precisa repará-la.",
   "serverError.bot.noModel": "Não há aqui um modelo de bot com esse nome para usar",
   "serverError.bot.badConnections": "connections precisa ser uma lista do que se pode conectar a um bot, sem repetir",
+  "serverError.bot.previewNotBackup": "Só um backup tem um resumo para ler antes de restaurar.",
   "serverError.bot.pickAccounts": "Nada mudou: escolha quais contas de {app} este bot usa antes de ligar.",
   "serverError.computer.boatUpdating": "A configuração da conta do Boat está sendo atualizada. Espere terminar.",
   "serverError.computer.vpsUpdating": "A configuração da conexão com a VPS está sendo atualizada. Espere terminar.",

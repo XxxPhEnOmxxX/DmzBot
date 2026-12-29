@@ -41,6 +41,7 @@ export const AREA_CHECKS = {
  * path; with them in "web-tests", a renderer change runs every test that can see it. */
 export const RENDERER_TESTS_ELSEWHERE = [
   "server/identity/team-backup-config.e2e.test.ts",
+  "server/identity/backup-connections.e2e.test.ts",
   "server/identity/assembling-team.e2e.test.ts",
   "server/identity/stored-limits.e2e.test.ts",
   "server/identity/create-closed.e2e.test.ts",
@@ -230,6 +231,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/identity/studio-live.e2e.test.ts",
   "server/identity/studio-operations.e2e.test.ts",
   "server/identity/studio-parity.e2e.test.ts",
+  "server/identity/studio-read-work.e2e.test.ts",
   "server/identity/studio-tool-origins.e2e.test.ts",
   "server/identity/studio-tool.e2e.test.ts",
   "server/identity/unit-work.e2e.test.ts",
