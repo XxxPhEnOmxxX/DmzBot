@@ -1,10 +1,8 @@
 // The calls to Telegram's Bot API. Security invariant: the token is in the address of every call, so nothing the network
 // says leaves here as it came; what is answered or thrown has a method and a code, never an address or Telegram's words.
-import { randomUUID } from "node:crypto";
-
 import type { SafeFetch } from "../../safe-fetch.ts";
 import type { MediaSink, OutMedia } from "../driver.ts";
-import { lost, textOf, type Lost } from "./network.ts";
+import { formOf, lost, pour, textOf, type Lost } from "./network.ts";
 
 const HOST = "https://api.telegram.org";
 const TOKEN = /^\d{1,20}:[\w-]{1,200}$/;
@@ -49,20 +47,6 @@ function answerOf<T>(status: number, text: string): Answer<T> {
   return { ok: false, code, ...(typeof wait === "number" && wait > 0 ? { retryAfterMs: Math.ceil(wait * 1000) } : {}), ...(Number.isSafeInteger(movedTo) ? { movedTo: movedTo as number } : {}), ...(wrong ? { wrong } : {}) };
 }
 
-/** A form with the fields and then the file, which is read only as it goes. */
-function formOf(body: object, { field, ...file }: OutMedia & { field: string }) {
-  const boundary = `dmz-${randomUUID()}`, mime = /^[\w.+-]+\/[\w.+-]+/.exec(file.mime)?.[0] ?? "application/octet-stream";
-  const name = file.name.replace(/["\r\n]/g, (one) => `%${one.charCodeAt(0).toString(16).padStart(2, "0").toUpperCase()}`);
-  const fields = Object.entries(body).filter(([, value]) => value !== undefined)
-    .map(([key, value]) => `--${boundary}\r\ncontent-disposition: form-data; name="${key}"\r\n\r\n${typeof value === "string" ? value : JSON.stringify(value)}\r\n`);
-  const head = Buffer.from(`${fields.join("")}--${boundary}\r\ncontent-disposition: form-data; name="${field}"; filename="${name}"\r\ncontent-type: ${mime}\r\n\r\n`);
-  const tail = Buffer.from(`\r\n--${boundary}--\r\n`);
-  return {
-    type: `multipart/form-data; boundary=${boundary}`, bytes: head.length + file.bytes + tail.length,
-    async *read(): AsyncIterable<Uint8Array> { yield head; yield* file.read(); yield tail; },
-  };
-}
-
 /** The address of a file, or null for a path that would lead elsewhere. */
 function fileAddress(token: string, path: string): string | null {
   const parts = path.split("/");
@@ -94,16 +78,14 @@ export function createTelegramApi({ token, fetch, signal }: { token(): string; f
       if (signal.aborted) throw failed("not-sent");
       if (!TOKEN.test(secret)) throw failed(401);
       if (!address) throw failed("bad-path");
-      let refused: { error: unknown } | undefined;
+      let refused: { error: unknown } | null;
       try {
         const response = await fetch(address, { signal: within(FILE_MS), maxRedirects: 0 });
         if (response.status !== 200) {
           await response.body?.cancel();
           throw failed(response.status);
         }
-        for await (const part of response.body ?? []) {
-          try { await to.write(part); } catch (error) { refused = { error }; break; }
-        }
+        refused = await pour(response, to);
       } catch (error) {
         throw error instanceof TelegramCallError ? error : failed(lost(error));
       }

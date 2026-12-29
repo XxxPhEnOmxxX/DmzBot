@@ -18,8 +18,12 @@ import { createStudioRoutes } from "../routes/studio.ts";
 import type { Store } from "../store.ts";
 import { createStudioOperations, StudioRefusal } from "../studio/apply.ts";
 import type { BotRecord } from "../store.ts";
+import { respondsForBot } from "../bot-responsibility.ts";
 import { heldToFloor } from "./bot-floor.ts";
 import type { ChannelsDeps } from "../studio/channels.ts";
+import type { ConnectionRequests } from "../connection-requests.ts";
+import { connectionsOf } from "../../shared/connections.ts";
+import { connectionFamily } from "../studio/connection-operations.ts";
 import type { PersonChannelsDeps } from "../studio/person-channels.ts";
 import { choiceFamily, skillStamp } from "../studio/choice-operations.ts";
 import { skillKind } from "../studio/items.ts";
@@ -62,13 +66,15 @@ export interface StudioHostDeps extends Pick<StudioDeps, "company" | "holds">, P
   /** The channels people talk to bots through. Absent: the reading has none, and their operations do not exist. */
   messengers?: Pick<MessengerFamilyDeps, "messengers" | "held" | "disconnect" | "starting"> & Pick<ChannelsDeps, "stateOf" | "gaps" | "ownerOf">
     & Pick<PersonChannelsDeps, "accounts">;
+  /** What bots are missing: what is connected no longer is. */
+  connectionRequests: Pick<ConnectionRequests, "close">;
   /** The pauses as their own route makes them. */
   pauses: Pick<BotHoldRouteDeps, "holds" | "groups" | "stop" | "audit">;
   /** A row of the admin activity log. */
   record(auth: RequestAuth, row: ReturnType<typeof botChangeRows>[number]): void;
 }
 
-export function createStudioHost({ store, identity, visible, resources, computers, links, channels, automations, cfg, listBotSkills, readBotSkillFile, company, org, holds, pauses, record, messengers }: StudioHostDeps): RouteHandler {
+export function createStudioHost({ store, identity, visible, resources, computers, links, channels, automations, cfg, listBotSkills, readBotSkillFile, company, org, holds, pauses, record, messengers, connectionRequests }: StudioHostDeps): RouteHandler {
   const release = createResourceRelease(resources);
   onConfigSaved((before, after) => {
     if (OF_CONFIG.some((key) => JSON.stringify(before[key]) !== JSON.stringify(after[key]))) studioChanged();
@@ -82,7 +88,7 @@ export function createStudioHost({ store, identity, visible, resources, computer
     bots: () => store.bots,
     apps: release.companyApps,
     items: {
-      servers: release.servers, grants: resources.grants, appReleased: resources.appReleased,
+      profileOff: store.profileOff ?? (() => []), servers: release.servers, grants: resources.grants, appReleased: resources.appReleased,
       lineOf: (botId) => unitLine(identity.org.read().units, store.bot(botId)?.unitId),
       units: () => [...identity.org.read().units].flatMap(([id, unit]) => (unit.archived ? [] : [{ id, name: unit.name }])),
       skills: (bot, auth, names) => shownSkills({ cfg, listBotSkills, person }, bot, auth, bot.threadId, names),
@@ -144,6 +150,18 @@ export function createStudioHost({ store, identity, visible, resources, computer
         ...messengers, transaction: host.transaction, personId, language, changed,
         names: { bot: (id) => store.bot(id)?.name ?? null, unit: (id) => identity.org.read().units.get(id)?.name ?? null },
       })] : []),
+      connectionFamily({
+        bots: () => store.bots, language, profileOff: store.profileOff ?? (() => []), responds: respondsForBot,
+        save({ auth }, { id }, next, back) {
+          const before = structuredClone(store.bot(id)) as unknown as Record<string, unknown>, patch = withFloor(auth, id, next, back), saved = store.patchBot(id, patch);
+          if (saved) connectionRequests.close(id, connectionsOf(saved));
+          if (saved && !saved.defaultBot?.person) for (const row of botChangeRows(saved, before, saved as unknown as Record<string, unknown>, Object.keys(patch))) record(auth, row);
+          studioChanged();
+        },
+        denied({ auth }, bot, items) {
+          if (!bot.defaultBot?.person) record(auth, { category: "bot", action: "bot.connect-denied", target: { kind: "bot", id: bot.id, name: bot.name }, changed: [...items] });
+        },
+      }),
       choiceFamily({
         bots: () => store.bots, language,
         apps: {

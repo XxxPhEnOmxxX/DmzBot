@@ -423,6 +423,7 @@ bots:                                       # at least one
     computer: auto | off | browser | local | vm | cloud
     cwd: /work/room                         # a full path that exists on the server
     browser: true | false | { enabled: true, profile: guest }
+    connections: [images, web, browser]       # what a new bot is made with; on a bot that is there, a person connects it in the web app
     tools: { allow: [SELECTOR], deny: [SELECTOR] }   # docs/tool-selection.md; {} means every tool
     skills:
       - { file: skills/launch-report/SKILL.md, enabled: true }
