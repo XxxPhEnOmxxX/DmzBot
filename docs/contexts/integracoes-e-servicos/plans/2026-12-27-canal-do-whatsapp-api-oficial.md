@@ -6,6 +6,17 @@
 
 **Arquitetura:** primeiro o núcleo aprende, sem citar serviço, a ser chamado de fora, a respeitar uma janela, a usar modelos e a renomear uma identidade, tudo provado no canal simulado. Depois vem a conexão, em `server/messengers/drivers/`, provada contra um serviço falso. **Stack:** a do projeto. Nenhum pacote novo.
 
+## Conferência de 2026-12-29
+
+Por leitura, contra a `main` em 52b30ca6fc. O desenho aprovado não muda.
+
+- **Bancos:** `identity.db` está em 16 e `messengers.db` em 8, com a 9 da 96. Os números 14 e 6 deste plano venceram.
+- **Arquivos que ainda não existem e não são daqui:** `server/host/messenger-order.ts` (P7 da 97) e `src/components/studio/channels/` (T19 da 87). O P8 e o P14 já mandam conferir antes.
+- **P3:** a conexão do WhatsApp por QR Code está na `main`, com receber e enviar.
+- **P1 e P2** podem começar. `needsPublicAddress`, `replyWindowMs`, `find` e `firstDoor` existem como o plano supõe.
+- **Ledger:** não há; nasce antes do P1.
+- **Impacto visual:** falta propor o nível D0 a D4 do P14 antes do código.
+
 ## Restrições globais
 
 - TDD: teste vermelho lido, implementação mínima, verde, commit. Motor falso, relógio falso e serviço falso. Nenhum teste chama a Meta; token, chave e PIN de teste são inventados e montados em execução.
