@@ -13,7 +13,7 @@ const writesIn = (code: string): string[] => [...code.replace(/^\s*(?:\/\/|\*|\/
 
 it("nothing outside the executor writes the structure", () => {
   const files = readdirSync(join(ROOT, "server"), { recursive: true, withFileTypes: true })
-    .filter((one) => one.isFile() && /\.ts$/.test(one.name) && !/\.test\.ts$/.test(one.name)).map((one) => relative(ROOT, join(one.parentPath, one.name)));
+    .filter((one) => one.isFile() && one.name.endsWith(".ts") && !one.name.endsWith(".test.ts")).map((one) => relative(ROOT, join(one.parentPath, one.name)));
   expect(files.length).toBeGreaterThan(500);
   for (const file of MAY) expect(files).toContain(file);
   expect(files.filter((file) => !MAY.has(file) && !file.startsWith("server/testing/")).flatMap((file) => writesIn(readFileSync(join(ROOT, file), "utf8")).map((write) => `${file}: ${write}`))).toEqual([]);
