@@ -6,10 +6,10 @@ Mudança: 2026-12-27-92
 Responsável: exec-92; server/skill-curator/, server/host/turn-usage-booking.ts, server/drivers/skill-read-formats/ e o que o plano lista por passo
 Base: 2026-12-29, branch dev/2026-12-29-exec-92-inicio, a partir de d594e3b3b3
 Autorização: spec e plano aprovados pelo Chefe em 2026-12-29, por delegação do usuário; goal de 2026-12-29; captura com motor real contra API falsa autorizada pelo Chefe no mesmo dia, com condições
-Progresso: P1 a P4 prontos; próximo P5
-Evidência: ver P1 a P4 abaixo; suíte, typecheck inteiro e e2e inteiro não rodaram aqui, ficam para a ponta
+Progresso: P1 a P5 prontos; próximo P6
+Evidência: ver P1 a P5 abaixo; suíte, typecheck inteiro e e2e inteiro não rodaram aqui, ficam para a ponta
 Bloqueios: P7 espera o nó Skills da 2026-12-27-87 aberto pelo produto; nenhum outro
-Próxima ação: P5 (passada diária), na mesma pilha
+Próxima ação: P6 (Atividade), na mesma pilha
 
 GitHub: ponta pedida para P1, P2 e P3 sobre `bcd0c23773`; sem pull request ainda.
 
@@ -94,3 +94,25 @@ GitHub: ponta pedida para P1, P2 e P3 sobre `bcd0c23773`; sem pull request ainda
 ### Verificação
 
 Vermelho lido antes do código (módulo ausente e guarda vazia). Por retirada: sem o filtro dos atalhos, o do índice, a restauração ao pedir ou a da leitura, os testes caem.
+
+## P5 — passada diária (2026-12-29)
+
+**Entregue.** `decide.ts` (regra pura) e `host.ts` (passada, relógio, proteções), ligados em `server/index.ts`. A partir daqui o servidor arquiva: primeira passada uma hora depois da partida, depois uma por dia UTC, e a cada hora para quem estava ocupado ou falhou.
+
+- **Protegem:** regra de pessoa, proposta em espera, citação, skill desligada, bot ocupado, motor sem prova depois do último uso, criação de skills desligada, livro ilegível.
+- **Citação:** `/nome` ou `$nome` nas instruções e na descrição do bot, em rotina ativa dele (também em grupo ou com vários bots) e em canal de entrada que não esteja pausado (U1).
+
+### Diferenças do plano
+
+- **Webhook e gatilho de aplicativo ativos também protegem.** É o mesmo caso da rotina: trabalho sem ninguém olhando.
+- **Um canal protege a skill de mesmo nome em qualquer bot**, porque o bot que atende muda por evento. O erro possível é só manter uma skill a mais.
+- **`idleDays` no estado do curador.** O plano não dizia de onde a tela tira “parada há N dias”; a passada grava o número, e o P7 só o lê.
+- **Skill vinda do servidor MCP de uma pessoa** fica de fora pela marca `owner`, porque a origem dela também começa com `learn:`.
+
+### Limite conhecido
+
+O livro é lido uma vez, no começo da passada. Um turno em motor sem prova que comece e termine entre essa leitura e a vez do bot não é visto naquele dia. O dano é uma skill arquivada que volta quando pedida.
+
+### Verificação
+
+Vermelho lido antes do código (módulos ausentes). Retiradas uma a uma, caem os testes de: citada, proposta, pessoa, dono, ocupado, motor sem prova e livro ilegível.

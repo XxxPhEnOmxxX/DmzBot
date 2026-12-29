@@ -12,6 +12,8 @@ export interface SkillCuration {
   /** The count of unused working days begins after this or the last use, whichever came later. */
   countedSince: number;
   lastUsedAt?: number;
+  /** Working days without use at the last pass, once they are enough to say so. Only told, never acted on. */
+  idleDays?: number;
   archived?: { at: number; workDays: number };
 }
 type State = Record<string, SkillCuration>;
@@ -22,6 +24,7 @@ const stateSchema = z.object({
   skills: z.record(z.string().refine(isSkillName), z.object({
     countedSince: time,
     lastUsedAt: time.optional(),
+    idleDays: time.optional(),
     archived: z.object({ at: time, workDays: time }).optional(),
   })),
 });
@@ -86,8 +89,23 @@ export function skillInUse(skill: { enabled: boolean; archived?: unknown }): boo
 export function markArchived(botId: string, name: string, archived: ArchivedSkill): void {
   if (!isSkillName(name)) return;
   update(botId, (state) => {
-    state[name] = { ...(Object.hasOwn(state, name) ? state[name]! : { countedSince: archived.at }), archived };
+    const { idleDays: _idleDays, ...entry } = Object.hasOwn(state, name) ? state[name]! : { countedSince: archived.at };
+    state[name] = { ...entry, archived };
     return true;
+  });
+}
+
+/** The skills the last pass found idle, with their days; every other one is no longer. */
+export function noteIdle(botId: string, idle: Readonly<Record<string, number>>): void {
+  update(botId, (state) => {
+    let changed = false;
+    for (const [name, entry] of Object.entries(state)) {
+      const days = Object.hasOwn(idle, name) && !entry.archived ? idle[name] : undefined;
+      if (entry.idleDays === days) continue;
+      if (days === undefined) delete entry.idleDays; else entry.idleDays = days;
+      changed = true;
+    }
+    return changed;
   });
 }
 
@@ -108,8 +126,8 @@ export function noteSkillUse(botId: string, names: Iterable<string>, at: number 
   if (!used.length) return;
   update(botId, (state) => {
     for (const name of used) {
-      const entry = Object.hasOwn(state, name) && !state[name]!.archived ? state[name]! : { countedSince: at, lastUsedAt: undefined };
-      state[name] = { ...entry, lastUsedAt: Math.max(at, entry.lastUsedAt ?? 0) };
+      const { countedSince, lastUsedAt = 0 } = Object.hasOwn(state, name) && !state[name]!.archived ? state[name]! : { countedSince: at };
+      state[name] = { countedSince, lastUsedAt: Math.max(at, lastUsedAt) };
     }
     return true;
   });

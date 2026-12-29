@@ -347,7 +347,7 @@ import { applyStagedSkillWrite, applySkillWriteWithReceipt, getStagedSkillWrite,
 import { setSkillOwnerView } from "./skills-owner-view.ts";
 import { fetchSkillFromSource, skillImportToken } from "./skill-fetch.ts"; import { readScriptSkill } from "./skill-burger/script/skill.ts";
 import { ensureTaskWorkspaceWithSkills } from "./skill-task-links.ts"; import { noteTurnTypingSession, sendingSession } from "./sending-sessions.ts";
-import { importedSkillRequest, parseSkillManageReferences, previousSkillVersion, skillCardCopy, skillRequestData, skillStagesForMessage } from "./skill-request-card.ts"; import { rulesByOf, skillWriteRequest } from "./skill-patch.ts"; import { skillInUse } from "./skill-curator/state.ts"; import { personRuleSkillTexts } from "./skills-index.ts";
+import { importedSkillRequest, parseSkillManageReferences, previousSkillVersion, skillCardCopy, skillRequestData, skillStagesForMessage } from "./skill-request-card.ts"; import { rulesByOf, skillWriteRequest } from "./skill-patch.ts"; import { createSkillCurator, skillCitations } from "./skill-curator/host.ts"; import { skillInUse } from "./skill-curator/state.ts"; import { personRuleSkillTexts } from "./skills-index.ts";
 import { skillReferencesSha256 } from "./skill-storage.ts";
 import { createSkillsLibraryHost } from "./host/skills-library.ts"; import { startSkillUsageHost } from "./host/skill-usage-host.ts";
 import { skillExport } from "./skill-export.ts";
@@ -4241,6 +4241,13 @@ const lineReview = createLineReview({
   owned: connectorThread, appliesDirectly, holds: (botId, threadId) => riskGate.holds(botId, threadId), isUnattended, isInternalTurn,
   mayPropose: skillProposalPersistence, propose: appendSkillRequestCard, applyOwn: applyOwnStagedSkill,
 }), skillReview = skillReviewHost.review, skillUsage = startSkillUsageHost({ bus, store, cfg: () => cfg, ignore: shouldIgnoreProviderEvent });
+const skillCurator = createSkillCurator({
+  dataDir: DATA_DIR, bots: () => store.bots.map((bot) => bot.id), busy: botHasActiveTurn, enabled: () => skillAuthoringEnabled(cfg),
+  citations: (botId) => skillCitations(store.bot(botId) ?? { id: botId }, {
+    routines: routines?.listRoutines() ?? [], webhooks: webhooks.list(), triggers: appTriggers.manager.list(), channels: eventChannels.channels.list(), groups: store.groups,
+  }),
+});
+skillCurator.start();
 
 bus.subscribe((event: RuntimeEvent) => {
   if (shouldIgnoreProviderEvent(event)) return;
@@ -12560,7 +12567,7 @@ const gracefulShutdown = createGracefulShutdown({
       calendarCalls?.stop(); botWaits.stop(); checkBacks.stop(); demandsHost.stop(); lineIdle.stop();
       memoryUpkeep.stop();
       cacheKeepWarm.dispose(); warmSummaries.dispose();
-      skillReview.stop();
+      skillReview.stop(); skillCurator.stop();
       webhookIngress?.server.close(); webhookIngress?.socketServer?.close(); eventChannels.close();
       tunnelListener?.close();
     },
