@@ -82,12 +82,12 @@ export function createBotDeleteRefusal(deps: BotDeleteRefusalDeps) {
   }
 
   return function deleteRefusal(auth: RequestAuth, botId: string): { error: string } | null {
-    const lacking = memberDeleteRefusal(auth, botId);
-    if (!lacking) return null;
-    if (auth.kind !== "session" || may(auth, "bots.manage")) return { error: lacking };
+    if (!memberDeleteRefusal(auth, botId)) return null;
+    const lacking = userError("serverError.auth.lacksScope", { scope: "admin" });
+    if (auth.kind !== "session" || may(auth, "bots.manage")) return lacking;
     const bot = deps.store().bot(botId);
     const me = personKey(auth.session);
-    if (!bot || botOwner(bot) !== me) return { error: lacking };
+    if (!bot || botOwner(bot) !== me) return lacking;
     return usedByOthers(botId, me) ? userError("serverError.bot.usedByOthers") : null;
   };
 }

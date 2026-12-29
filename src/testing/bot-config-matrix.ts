@@ -113,7 +113,7 @@ export const CONFIG_MATRIX: readonly ConfigRow[] = [
   { id: "memory.learn-rooms", section: "Memória", title: "Aprender com salas (vale para o servidor todo)", sees: EVERYONE, changes: EVERYONE, needs: "server.manage", read: get("/api/config"), write: [call("PATCH", "/api/config", { features: { roomMemoryCapture: false } })], place: { node: "memory" } },
   { id: "memory.model", section: "Memória", title: "Modelo da memória", mode: "advanced", sees: SETS_UP, changes: MANAGES, read: get("/api/bots/{bot}/memory/upkeep"), write: [patch({ memoryModel: null })], place: { node: "memory" } },
   { id: "memory.lending", section: "Memória", title: "Rever memória emprestada", sees: [], changes: [], unproved: "só existe onde um serviço de fora hospeda o servidor; aqui a rota não está montada e a faixa não aparece", place: { node: "memory" } },
-  { id: "memory.location", section: "Memória", title: "Caminho; abrir no Obsidian ou na pasta", sees: SETS_UP, changes: [], read: get("/api/bots/{bot}/memory"), place: { node: "memory" } },
+  { id: "memory.location", section: "Memória", title: "Caminho, com copiar", sees: SETS_UP, changes: [], read: get("/api/bots/{bot}/memory"), place: { node: "memory" } },
   // 6. Biblioteca (`library`)
   { id: "library.items", section: "Biblioteca", title: "Páginas, apps e arquivos, 20 por grupo e “mostrar tudo”", sees: EVERYONE, changes: [], read: get("/api/bots/{bot}/library"), place: { block: "done", modal: "library" } },
   { id: "library.message", section: "Biblioteca", title: "Ir à mensagem; não compartilhados", sees: EVERYONE, changes: [], read: get("/api/bots/{bot}/library"), place: { block: "done", modal: "library" } },
