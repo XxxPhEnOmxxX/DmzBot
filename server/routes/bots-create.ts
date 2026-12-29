@@ -16,11 +16,13 @@ import { MAX_MCP_SERVERS_TOTAL, mcpServerNameError } from "../mcp-registry.ts";
 import { journalMemoryWrite } from "../memory-journal.ts";
 import { mergeBotCreationDefaults } from "../bot-creation-defaults.ts";
 import { resolveBotCreationDefaults } from "../new-bot-defaults.ts";
+import { botModel, modelResources } from "../bot-models.ts";
+import { NEW_BOT_MODEL } from "../../shared/bot-models.ts";
 import { floorOf } from "../manager-limits.ts";
 import { isConnectionId, type ConnectionId } from "../../shared/connections.ts";
 import { respondsForBot } from "../bot-responsibility.ts";
 import type { ConnectionRequests } from "../connection-requests.ts";
-import { connectAllowed, type MissingConnection } from "../host/may-connect.ts";
+import { connectAllowed } from "../host/may-connect.ts";
 import { ASKED_CLOSED, neverWiderThan, onlyNarrows } from "../never-wider.ts";
 import { newBotAnswer, newBotStart, type NewBotCompany } from "../new-bot-start.ts";
 import { PRESET_UNAVAILABLE_MESSAGE, applyPresetToBot, presetOffered, type OrgInstallStatus, type PresetStore } from "../presets.ts";
@@ -62,6 +64,8 @@ export interface BotCreateRouteDeps {
   units?: NewBotUnit;
   /** Where what a new bot was to have, and whoever made it may not connect, is kept as missing. */
   connectionRequests: Pick<ConnectionRequests, "open">;
+  /** Whether the person's own connected apps serve this bot. */
+  ownAppsServe(person: string, botId: string): boolean;
   /** What the company connected, for telling what a new bot would reach. */
   company(): NewBotCompany;
 }
@@ -162,11 +166,9 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
         const trusted = trustRefusal(auth, _off === "off" ? { ...body, settings: others } : body);
         if (trusted) return json(res, 403, { ...permissionRefusal("bots.trust"), error: `forbidden: "${trusted}" takes the bots.trust permission` });
       }
-      const { connections: listed = [], ...unlisted } = body as Record<string, unknown>;
-      if (!Array.isArray(listed) || !listed.every(isConnectionId) || new Set(listed).size !== listed.length) return json(res, 400, userError("serverError.bot.badConnections"));
-      const wanted: ConnectionId[] = listed;
+      const { connections: own, model: named, ...unlisted } = body as Record<string, unknown>;
       body = unlisted;
-      let missing: MissingConnection[] = [];
+      let missing: NonNullable<BotCreateResponse["missing"]> = [];
       const heldToDefaults = !may(auth, "bots.manage");
       if (heldToDefaults) {
         if (!may(auth, "bots.create")) return json(res, 403, userError("serverError.auth.lacksScope", { scope: "admin" }));
@@ -176,6 +178,13 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
         // nothing, and hold it to what they take away (`limits`).
         body = { ...body, useDefaults: false };
       }
+      // With neither a model nor a list, New bot's, unless the request asks for none of the defaults.
+      const modelId = named ?? (own === undefined && unlisted.useDefaults !== false ? NEW_BOT_MODEL : undefined);
+      const model = typeof modelId === "string" ? botModel(cfg, modelId) : undefined;
+      if (modelId !== undefined && (!model || model.kind === "personal")) return json(res, 400, userError("serverError.bot.noModel"));
+      const listed = own ?? model?.connections ?? [];
+      if (!Array.isArray(listed) || !listed.every(isConnectionId) || new Set(listed).size !== listed.length) return json(res, 400, userError("serverError.bot.badConnections"));
+      const wanted: ConnectionId[] = listed;
       const kept = keptBotIds(body, store);
       if ("error" in kept) return json(res, kept.error.includes("already") ? 409 : 400, { error: kept.error });
       const { id: _id, threadId: _threadId, ...rest } = body;
@@ -279,13 +288,20 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
           ...neverWiderThan(store.bot(made.id) ?? made, limits, store.profileOff),
           ...(heldToDefaults ? { managerLimits: floorOf({ ...limits, ...(group?.capabilityProfile ? { capabilityProfile: group.capabilityProfile } : {}) }) } : {}),
         });
-        if (!wanted.length) return;
+        const resources = model ? modelResources(model) : [];
+        if (!wanted.length && !resources.length) return;
         // Security: with its limits and its floor already on it, and before anyone sees it.
         const who = { person: creator ?? null, holds: (permission: Permission) => may(auth, permission), edits: creator !== undefined, responds: respondsForBot(creator, made.id) };
         const allowed = connectAllowed(who, store.bot(made.id) ?? made, wanted, store.profileOff ?? (() => []));
-        missing = allowed.missing;
+        // Security: a model gives none of the company's apps and servers; what the bot does not already have is missing.
+        const { grants, personApps } = deps.company().resources;
+        missing = [...allowed.missing, ...resources.flatMap((item) => {
+          const personal = item.startsWith("app:") && personApps().includes(item.slice("app:".length));
+          if (personal ? creator !== undefined && deps.ownAppsServe(creator, made.id) : grants.granted(made.id, item)) return [];
+          return [{ item, because: "resource", who: personal ? "connections.own" : "connectors.manage" }];
+        })];
         if (allowed.connected.length) store.patchBot(made.id, { connections: allowed.connected });
-        if (missing.length) deps.connectionRequests.open(made.id, missing.map(({ item }) => item), "model");
+        if (missing.length) deps.connectionRequests.open(made.id, missing.map(({ item }) => item), "model", model?.id);
       } });
       const createdRoutines: Array<{ id: string; name: string; enabled: boolean }> = [];
       try {
