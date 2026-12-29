@@ -12,6 +12,7 @@ import { verificationServerArgs, verificationServerEnvironment } from "../../scr
 import { openIdentityDb } from "../identity/db.ts";
 import type { Permission } from "../../shared/identity/permissions.ts";
 import { removeTempDir, waitForExit } from "./cleanup.ts";
+import { madeGroup } from "./fixture-fetch.ts";
 import { freePortBlock } from "./ports.ts";
 import { seedIdentity } from "./server-fixture.ts";
 
@@ -76,7 +77,8 @@ const isFree = (port: number): Promise<boolean> => new Promise((resolve) => {
   probe.listen(port, "127.0.0.1", () => probe.close(() => resolve(true)));
 });
 
-export async function startIdentityServer(extraEnv: Record<string, string> = {}, config: Record<string, unknown> = {}): Promise<IdentityServer> {
+/** A group is born being put together, and holds its bots. A test's group is one that works already, unless `assembling`. */
+export async function startIdentityServer(extraEnv: Record<string, string> = {}, config: Record<string, unknown> = {}, { assembling = false }: { assembling?: boolean } = {}): Promise<IdentityServer> {
   const dataDir = mkdtempSync(join(tmpdir(), "dmz-identity-ratchet-"));
   mkdirSync(join(dataDir, "tmp"), { recursive: true });
   writeFileSync(join(dataDir, "config.json"), JSON.stringify({
@@ -104,7 +106,7 @@ export async function startIdentityServer(extraEnv: Record<string, string> = {},
   };
   let child = launch();
 
-  const answer = (method: string, path: string, cookie?: string, extra: Record<string, string> = {}, sent: unknown = {}) => new Promise<{ status: number; body: Record<string, unknown>; cookies: string[] }>((resolve, reject) => {
+  const ask = (method: string, path: string, cookie?: string, extra: Record<string, string> = {}, sent: unknown = {}) => new Promise<{ status: number; body: Record<string, unknown>; cookies: string[] }>((resolve, reject) => {
     const req = request({
       host: "127.0.0.1", port, method, path, timeout: 15_000,
       headers: {
@@ -136,6 +138,21 @@ export async function startIdentityServer(extraEnv: Record<string, string> = {},
     req.on("error", (error) => reject(new Error(`${method} ${path}: ${error.message}`)));
     req.end(method === "GET" ? undefined : JSON.stringify(sent));
   });
+  const database = <T>(use: (db: DatabaseSync) => T): T => {
+    const db = openIdentityDb(dataDir);
+    try { return use(db); } finally { db.close(); }
+  };
+  const answer: typeof ask = async (method, path, ...rest) => {
+    const given = await ask(method, path, ...rest);
+    if (!assembling && madeGroup(method, path, given)) {
+      const { id } = given.body.unit as { id: string };
+      database((db) => {
+        db.prepare("UPDATE org_units SET assembling = 0 WHERE id = ?").run(id);
+        db.prepare("UPDATE org_version SET version = version + 1 WHERE id = 1").run();
+      });
+    }
+    return given;
+  };
 
   const streams: EventStreamReader[] = [];
   const profiles = new Map<string, string>();
@@ -230,10 +247,7 @@ export async function startIdentityServer(extraEnv: Record<string, string> = {},
       return seeded!.cookie;
     },
     ownerCookie: () => seedIdentity({ dataDir, people: [{ profile: "owner", email: "owner@example.test" }] })[0]!.cookie,
-    database(use) {
-      const db = openIdentityDb(dataDir);
-      try { return use(db); } finally { db.close(); }
-    },
+    database,
     dumpPath: join(dataDir, "fake-claude-dump.json"),
     port: () => port,
     output: () => output,

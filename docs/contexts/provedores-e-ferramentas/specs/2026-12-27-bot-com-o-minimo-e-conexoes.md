@@ -100,7 +100,7 @@ O alcance real de uma capacidade é **conexão ∩ limites ∩ o que a instalaç
 - **Um regime só.** O bot tem o mínimo e o que está na lista. Campo ausente é o mesmo que lista vazia. Não há bot “anterior”, nem leitor que trate dois casos.
 - **Bots que já existem ficam com o mínimo** quando a regra passar a valer, inclusive os do ambiente de testes. Não há instalação em produção, e não se converte nada: quem os usa conecta o que precisa.
 - **Computador:** `computer` na lista diz que há um. Qual é continua no campo de hoje.
-- **`toolScope`, `toolsOff`, perfil, `browser: false`, `xResearch: false` e os demais limites** vencem a conexão. Conectar não os tira, e a resposta diz qual deles ainda fecha.
+- **`toolScope`, `toolsOff`, perfil, `browser: false`, `xResearch: false` e os demais limites** vencem a conexão. Conectar não os tira, e a resposta diz qual deles ainda fecha. **Uma exceção** (2026-12-29, Chefe, por delegação; revisável): quem recua o piso, na [tabela](#quem-pode-conectar-o-quê), ao conectar um item reabre o limite que está no piso para aquele item, e nenhum outro. A prévia diz qual antes do sim, a resposta repete, e a Auditoria o grava junto da conexão.
 
 **Uma função só** (`server/connections.ts`) devolve o bot efetivo: soma a `toolsOff` o que não está conectado e fecha navegador e computador. Todo leitor desses campos passa por ela. Hoje `bot.browser !== false` se repete em vários pontos de `server/index.ts`. Uma catraca recusa leitura direta nova.
 

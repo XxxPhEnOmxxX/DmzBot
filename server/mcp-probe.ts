@@ -106,7 +106,7 @@ function redactConfiguredValues(value: string, secrets: Record<string, string>):
   return redacted + value.slice(cursor);
 }
 
-function hintsOf(annotations: unknown): Pick<McpProbeTool, "readOnlyHint" | "destructiveHint"> {
+export function hintsOf(annotations: unknown): Pick<McpProbeTool, "readOnlyHint" | "destructiveHint"> {
   const said = annotations && typeof annotations === "object" ? annotations as Record<string, unknown> : {};
   return {
     ...(said.readOnlyHint === true ? { readOnlyHint: true } : {}),

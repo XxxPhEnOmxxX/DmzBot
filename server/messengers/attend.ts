@@ -15,8 +15,8 @@ export type Attend =
   | { refuse: "strangers" | "no-permission" | "no-bot" };
 
 /** Without accents, since people write a name on a phone as it comes. */
-const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
-const isLetter = (character: string | undefined) => character !== undefined && /[\p{L}\p{N}]/u.test(character);
+export const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
+export const isLetter = (character: string | undefined) => character !== undefined && /[\p{L}\p{N}]/u.test(character);
 
 function names(text: string, name: string): boolean {
   if (name.length < 2) return false;

@@ -53,11 +53,15 @@ export function codexDisabledNativeSkillArgs(botId: string | undefined, env: Rec
 /** Codex's own `image_gen` tool (feature `image_generation`, stable and on by default in codex-cli 0.146.0 and 0.167.0). */
 export const CODEX_IMAGE_TOOL_OFF = ["-c", "features.image_generation=false"] as const;
 
+/** Codex's own helpers. A bot's switch for them says nothing on Codex (capabilities.ts), so only a turn that must have none asks. */
+const HELPERS_OFF = ["-c", "features.multi_agent=false"] as const;
+
 /** Guest or link confinement, what the bot goes without, the engine's own picture tool and per-bot native skill disables for one Codex turn. */
 export function codexTurnConfigArgs(turn: Pick<SendTurnInput, "guestConfined" | "linkLimited" | "builtInsOff" | "botId" | "noEngineImages">, env: Record<string, string | undefined>): string[] {
   return [
     ...(withoutShell(turn) ? SHELL_OFF : []),
     ...(shellOff(turn) || turn.builtInsOff?.includes("web") ? WEB_OFF : []),
+    ...(turn.builtInsOff?.includes("subagents") ? HELPERS_OFF : []),
     ...(turn.noEngineImages ? CODEX_IMAGE_TOOL_OFF : []),
     ...codexDisabledNativeSkillArgs(turn.botId, env),
   ];

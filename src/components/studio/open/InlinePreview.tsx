@@ -4,7 +4,7 @@ import { PreviewBody } from "../PreviewBody";
 import type { Asking } from "../use-studio-changes";
 
 /** What a change would do, inside the node, right under what was changed, and the yes to it. */
-export function InlinePreview({ title, preview, error, sending, onApply, onCancel }: Pick<Asking, "preview" | "error" | "sending"> & { title: string; onApply: () => void; onCancel: () => void }) {
+export function InlinePreview({ title, applyLabel = t("studio.move.apply"), preview, error, sending, onApply, onCancel }: Pick<Asking, "preview" | "error" | "sending"> & { title: string; applyLabel?: string; onApply: () => void; onCancel: () => void }) {
   const own = useRef<HTMLDivElement>(null), name = useId();
   useEffect(() => {
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null, card = own.current!;
@@ -29,7 +29,7 @@ export function InlinePreview({ title, preview, error, sending, onApply, onCance
     <PreviewBody preview={preview} error={error} />
     <div className="mt-3 flex justify-end gap-2">
       <button type="button" onClick={onCancel} disabled={sending} className="ui-button ui-button-sm">{t("common.cancel")}</button>
-      <button type="button" onClick={onApply} disabled={sending || !preview} className="ui-button ui-button-sm ui-button-primary">{t("studio.move.apply")}</button>
+      <button type="button" onClick={onApply} disabled={sending || !preview} className="ui-button ui-button-sm ui-button-primary">{applyLabel}</button>
     </div>
   </div>;
 }
