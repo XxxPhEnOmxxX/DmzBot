@@ -228,7 +228,7 @@ describe("what it is asked for", () => {
 
   it("names the tool that does what this one does not, and the screen for a channel", async () => {
     expect(await refused(make().submit(turn(), ask({ op: "create_group", name: "Sul" })))).toMatchObject({ status: 400, code: "other-tool", text: expect.stringContaining("group_setup") });
-    for (const op of ["link_bot", "activate_group"]) expect(await refused(make().submit(turn(), ask({ op })))).toMatchObject({ status: 403, code: "web-only", text: expect.stringContaining("channels") });
+    for (const op of ["link_bot", "activate_messenger_group"]) expect(await refused(make().submit(turn(), ask({ op })))).toMatchObject({ status: 403, code: "web-only", text: expect.stringContaining("channels") });
     expect(await refused(make().submit(turn(), ask({ op: "paint" })))).toMatchObject({ status: 400, code: "invalid" });
     untouched();
   });

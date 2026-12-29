@@ -1,5 +1,9 @@
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+
 import { expect, it, vi } from "vitest";
 
+import { agentsMcp } from "./agents-mcp.ts";
 import { callStudio, STUDIO_OPERATIONS_SCHEMA, STUDIO_TOOL } from "./agents-studio-tool.ts";
 
 const calling = (answer: { ok: boolean; status: number; body: object }) => {
@@ -38,4 +42,30 @@ it("says a refusal as an error, with whom the name may be", async () => {
   const which = await answered({ error: "Say which.", code: "which", candidates: [{ id: "bot:a", name: "Ana" }] }, 409).call({ reason: "Asked", operations: [{ op: "pause", node: "Ana", paused: true }] });
   expect(which).toMatchObject({ isError: true, text: expect.stringMatching(/Say which\.[\s\S]*bot:a/) });
   expect(await answered({ error: "Nobody." }, 403).call({ look: "x" })).toEqual({ isError: true, text: "Nobody." });
+});
+
+const ENV = { DMZ_BOT_ID: "b", DMZ_THREAD_ID: "t", DMZ_COMMS_TOKEN: "x", DMZ_HARNESS_URL: "http://127.0.0.1:1", DMZ_AGENTS_TOOL_BRIDGE: "0" };
+const asking = { reason: "Asked", operations: [{ op: "pause", node: "bot:a", paused: true, bot: "", server: null, app: "" }] };
+
+it("sends each call with the engine's own number for it, or the request's, and no blank field", async () => {
+  const sent: any[] = [];
+  const harness = createServer(async (req, res) => {
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    if (req.url === "/api/internal/studio") sent.push(JSON.parse(body));
+    res.writeHead(201, { "content-type": "application/json" }).end(JSON.stringify({ applied: true, requestId: "r", undoable: true, detail: "Paused." }));
+  });
+  await new Promise<void>((ready) => harness.listen(0, "127.0.0.1", ready));
+  try {
+    const answer = agentsMcp({ ...ENV, DMZ_STUDIO: "1", DMZ_HARNESS_URL: `http://127.0.0.1:${(harness.address() as AddressInfo).port}` });
+    const call = (id: unknown, _meta?: object) => answer({ jsonrpc: "2.0", id, method: "tools/call", params: { name: "studio", arguments: asking, ...(_meta ? { _meta } : {}) } } as never);
+    expect(JSON.stringify(await call(4))).toContain("Paused.");
+    await call(5, { "claudecode/toolUseId": "toolu_9" });
+    expect(sent.map((one) => one.callId)).toEqual(["4", "toolu_9"]);
+    expect(sent[0].operations).toEqual([{ op: "pause", node: "bot:a", paused: true }]);
+  } finally { harness.closeAllConnections(); harness.close(); }
+});
+
+it("is no tool of a bot that was not given it", async () => {
+  expect(await agentsMcp(ENV)({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "studio", arguments: {} } } as never)).toMatchObject({ error: { code: -32602 } });
 });

@@ -79,3 +79,12 @@ Spec e plano aprovados pelo Chefe, com a U1 pendente do usuário. A T3 precisa c
 - **T5, leitura imediata:** a fila resolve no instante de rodar, sem espera, para nada entrar no meio. Por isso a leitura não traz os apps, que vêm de fora: item de app na seleção é ignorado. Servidor, skill e os demais itens entram.
 - **T5, aviso ao vivo:** o quadro da mensagem sai sem ids e sem etiquetas; elas vêm na resposta do envio, na página da conversa, na reação e na exportação. A T6 precisa manter as do envio e pedir as da leitura inicial (`/api/bots`), que vem sem elas.
 - **T5, vazamento achado na própria revisão:** a exportação em JSON e a resposta da reação devolviam os ids crus.
+- **T3 fechada sobre a 2026-12-29-04 (2026-12-29).** `GET` e `POST studio` entraram em `ROUTE_USES` como `tools("studio")`: com a ferramenta desligada ou fora da seleção do bot, a rota recusa com `bot_limit`.
+- **T3, quem recebe (P3):** uma chave própria, `DMZ_STUDIO`, e só em modo servidor, para o bot principal de cada pessoa. Quem já tinha `group_setup` é sempre um bot principal, então a regra cobre os dois. A lista não é barreira: quem pode o quê se confere em cada chamada.
+- **T3, custo medido:** 302 bytes a mais na lista. Os goldens ganharam dois perfis novos; nenhum dos existentes mudou.
+- **T3, `callId`:** o número que o Claude Code manda em `_meta`, ou o `id` do pedido.
+- **T3, classe da ação:** consultar é leitura; mandar operação é escrita. Sem isso, a consulta contaria como mudança.
+- **T5 num ramo próprio** (`dev/2026-12-29-exec-91-t5`), para a ponta levar só a entrega A.
+- **Main com a 89 junta (2026-12-29):** a família `connections` ganhou nome e linha na tabela. Pela spec da 89, `connect_bot` e `disconnect_bot` vêm pela conversa em `app_settings`, mas hoje só aceitam a tela: ficam em `PENDING`, e a ferramenta `studio` não as anuncia. Quem abrir o caminho do bot tira as duas da lista.
+- **T3, provas de retirada do catálogo e da rota (7):** seis derrubaram o seu teste. A sétima, “só em modo servidor”, passou porque o caso usava um bot sem poder nenhum; o teste passou a usar o bot principal com todos, e agora cai.
+- **Main com a 88, a 96 e a 97 junta (2026-12-29):** `activate_unit` entrou na tabela como `group_setup`; as operações de grupo de mensageiro levam os nomes novos da 96 e seguem só na tela. Em conversa de grupo de mensageiro a rota `studio` fica fechada pela cerca da 97, sem linha própria. A marca de `activity.tool.team.studio` saiu de `source-hashes.json`: chave nova não leva marca.

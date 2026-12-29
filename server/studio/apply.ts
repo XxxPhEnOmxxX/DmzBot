@@ -42,7 +42,7 @@ export interface FamilyOutcome extends Omit<StudioPreview, "mark"> {
   undo: StoredOperation[];
   /** What changed, as `org_changes` keeps it; empty when it was already so. */
   kept: StoredOperation[];
-  /** What an undo could not put back, in the person's language. */
+  /** What is told once it is done, in the person's language: what an undo could not put back, or a limit that was opened. */
   notices?: string[];
 }
 
@@ -58,7 +58,9 @@ export interface RunHooks {
 }
 
 /** A new family joins here, and says in bot-tools.ts by which tool a bot does each of its operations. */
-export type FamilyName = "groups" | "arrange" | "resources" | "choices" | "channels" | "messenger-groups";
+export type FamilyName = "groups" | "arrange" | "resources" | "choices" | "connections" | "channels" | "messenger-groups";
+/** `notice`: what is left for the person to do, in their language, found only once it was done. */
+type RunEnd = void | { notice: string };
 
 export interface OperationFamily {
   name: FamilyName;
@@ -69,7 +71,7 @@ export interface OperationFamily {
   /** What the run would do, with nothing kept and nobody told. */
   rehearse(viewer: StudioViewer, operations: readonly Operation[], via: OperationPath): FamilyOutcome | Promise<FamilyOutcome>;
   /** Of operations that were rehearsed, it waits for nothing before it writes. `by` is the id of the person. */
-  run(viewer: StudioViewer, operations: readonly Operation[], hooks: RunHooks, via: OperationPath, by: string): void | Promise<void>;
+  run(viewer: StudioViewer, operations: readonly Operation[], hooks: RunHooks, via: OperationPath, by: string): RunEnd | Promise<RunEnd>;
 }
 
 /** How the operation comes. `readOutside`: the bot's conversation holds content from outside (ADR 0022). */
@@ -151,8 +153,8 @@ export function createStudioOperations({ families, changes, version, personId, n
     return { family, operations: found.map((one) => one.operation) };
   }
 
-  function previewOf(operations: readonly Operation[], { lines, shown, confirm, gains, losses, hidden, stays, warnings, undoable, undo }: FamilyOutcome, by: AskedBy = { via: "screen" }): StudioPreview {
-    const seen = { confirm: asksYes({ confirm }, by), lines, shown, gains, losses, hidden, ...(stays ? { stays } : {}), ...(warnings ? { warnings } : {}), undoable: undoable && undo.length > 0 };
+  function previewOf(operations: readonly Operation[], { lines, phrases, shown, confirm, gains, losses, hidden, stays, warnings, undoable, undo }: FamilyOutcome, by: AskedBy = { via: "screen" }): StudioPreview {
+    const seen = { confirm: asksYes({ confirm }, by), lines, ...(phrases ? { phrases } : {}), shown, gains, losses, hidden, ...(stays ? { stays } : {}), ...(warnings ? { warnings } : {}), undoable: undoable && undo.length > 0 };
     // Its lines name the groups; the id of one made in this call is another each time it runs.
     return { mark: createHash("sha256").update(JSON.stringify([operations, { ...seen, warnings: warnings?.map(({ code }) => code) }])).digest("hex"), ...seen };
   }
@@ -257,16 +259,16 @@ export function createStudioOperations({ families, changes, version, personId, n
       if (owner) boundBy(owner, family, operations, via);
       const who = present(viewer), by = personId(who.person);
       let applied: StudioApplied = { change: null, undoable: false };
-      await family.run(who, operations, {
+      const end = await family.run(who, operations, {
         expect,
-        record({ kept, undo, undoable }) {
+        record({ kept, undo, undoable, notices = [] }) {
           if (!kept.length) return;
           const back = undoable && undo.length > 0;
           applied = { change: changes.recordChange({ by, via, ...(botId ? { botId } : {}), operations: kept, undo: back ? undo : null, orgVersion: version(),
-            touched: touchedBy(kept, (op) => family.operations[op]?.touches, (key) => family.valueOf(key, who)) }), undoable: back };
+            touched: touchedBy(kept, (op) => family.operations[op]?.touches, (key) => family.valueOf(key, who)) }), undoable: back, ...(notices.length ? { notice: notices.join("\n") } : {}) };
         },
       }, via, by);
-      return applied;
+      return end ? { ...applied, notice: end.notice } : applied;
     }),
 
     /** What undoing it would do, now and for this person. */

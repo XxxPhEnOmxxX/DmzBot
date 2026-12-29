@@ -44,9 +44,15 @@ instead of the report being refused.
 Before the lead bot hears of a failure that another start may get past,
 DmzBot runs the teammate's thread once more by itself. It never does so when
 the failed run had already acted outward (sent, posted, paid, committed or
-pushed): the lead bot hears at once and is told why. The same holds for the
-start DmzBot makes by itself after a teammate's run was stopped to free
-memory: then the person is told instead.
+pushed), or had sent work to another bot with reply `none`, which never comes
+back (2026-12-29-15): the lead bot hears at once and is told why. The same holds for the
+start DmzBot makes by itself after any run was stopped to free memory, with a
+lead bot or without one (2026-12-29-18): then the person is told instead.
+
+A run that failed after handing work on that comes back to it is neither run
+again nor reported: that work starts the thread again when it ends, and a second
+start would hand it on twice and answer twice (2026-12-29-07). When the thread
+started that way fails too, all of the above applies to it.
 
 Limits, so a crash loop is one incident and not a storm: a thread may be
 retried twice; the third report tells the lead bot to stop and explain; after
@@ -62,7 +68,7 @@ the person stopped is not an incident.
 A confined conversation's problem (work from outside) reaches a person, never a lead bot's turn.
 `retry_thread` is for lead bots only, for a teammate the lead bot manages, never a
 room thread (coordinate in the room instead), never a thread that is still
-running, and never one that has finished a run since it was last reported
+running or waits for work it handed on, and never one that has finished a run since it was last reported
 (a late report, or a second retry, would redo finished work). The retried thread keeps its own approval level; the lead bot is
 not woken for its result — it stays in that thread, findable with
 `list_threads` or `session_search`.

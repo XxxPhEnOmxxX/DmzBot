@@ -4,7 +4,8 @@
 import { randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { LineDetail, LineView } from "../shared/work-lines.ts";
@@ -12,6 +13,8 @@ import { createOrg } from "./identity/org.ts";
 import { createMessengers } from "./identity/messengers.ts";
 import { readSeal } from "./messengers/seal.ts";
 import { sealSender } from "./messengers/sender.ts";
+import { WORK_LINES_DB_FILE } from "./work-lines/db.ts";
+import { STATE_MARKER } from "./work-lines/session-state.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
 
 type Dump = { prompt: unknown; systemPrompt?: string; mcpConfig: { mcpServers: { agents: { env: Record<string, string> } } } };
@@ -57,7 +60,7 @@ describe("a conversation passed to another bot", () => {
     writeFileSync(at("calls.json"), JSON.stringify({ "hold-": [{ name: "Bash", input: { command: "sleep" }, hold: true }] }));
     server = await startIdentityServer({
       NODE_OPTIONS: `--import=${new URL("./testing/simulated-messenger-hooks.mjs", import.meta.url).href}`, DMZ_TEST_SIMULATED_MESSENGER: folder,
-      FAKE_CLAUDE_MARKERS_LATEST: "1", FAKE_CLAUDE_MARKER_REPLIES: at("replies.json"), FAKE_CLAUDE_TOOL_CALLS_FILE: at("calls.json"), FAKE_CLAUDE_RELEASE: at("release"),
+      FAKE_CLAUDE_MARKERS_LATEST: "1", FAKE_CLAUDE_MARKER_REPLIES: at("replies.json"), FAKE_CLAUDE_TOOL_CALLS_FILE: at("calls.json"), FAKE_CLAUDE_RELEASE: at("release"), FAKE_CLAUDE_TEXT_ROUTES: at("texts.json"),
     }, { features: { singleLine: true, skillAuthoring: true } });
     owner = server.ownerCookie();
     server.cookieFor(["connectors.manage", "bots.trust", "bots.manage"]);
@@ -151,6 +154,24 @@ describe("a conversation passed to another bot", () => {
     expect(out(who).filter((text) => text.includes("could not be weighed"))).toHaveLength(1);
   }, 240_000);
 
+  it("hears once that it failed, when the server dies after it was told and before the work was marked as over", async () => {
+    // The two are kept in different databases: what the second did not get to keep is told again as the server starts.
+    const who = "fay-sales", failures = () => out(who).filter((text) => text.includes("could not be weighed"));
+    expect(failures()).toHaveLength(1);
+    let undone = 0;
+    await server.restart((dataDir) => {
+      const db = new DatabaseSync(join(dataDir, "runtime.db"));
+      try { undone = Number(db.prepare("UPDATE assignments SET json = json_remove(json, '$.reportedAt') WHERE parent_id IS NULL AND status = 'cancelled' AND assignee_bot_id = ?").run(bots.sales).changes); }
+      finally { db.close(); }
+    }, "SIGKILL");
+    expect(undone).toBe(1);
+    const had = out("eve").length;
+    writes("eve", "plum price?");
+    await vi.waitFor(() => { expect(out("eve").length, server.output().slice(-2_000)).toBe(had + 1); }, WAIT);
+    await new Promise((resolve) => setTimeout(resolve, 3_000));
+    expect(failures()).toHaveLength(1);
+  }, 240_000);
+
   it("is no longer written to once the bot was asked for no more, but for how to come back", async () => {
     hold();
     writes("rui", "hold-stop leave me alone");
@@ -231,4 +252,50 @@ describe("a conversation passed to another bot", () => {
     expect((await tool({ action: "stop_messages" })).status).toBe(409);
     letGo();
   }, 120_000);
+
+  it("tells the other how the session handed over ended, once, when it had one open with them already", async () => {
+    // Passing it on ends the session of who passes it. The stock bot's stays open when it is closed to outsiders for a while,
+    // and the conversation goes to the one of the channel meanwhile.
+    const takesOutsiders = async (strangers: boolean) => {
+      const { revision, links } = await ok(owner, "GET", `/api/messengers/${channels.office}`) as { revision: number; links: { id: string; to: { bot?: string } }[] };
+      const operations = [{ op: "change_link", channel: channels.office, revision, link: links.find(({ to }) => to.bot === bots.stock)!.id, strangers }];
+      const { mark } = await ok(owner, "POST", "/api/studio/preview", { operations });
+      await ok(owner, "POST", "/api/studio/apply", { operations, mark });
+    };
+    writes("ivo", "plum price? IVO-FIRST");
+    await vi.waitFor(() => { expect(out("ivo"), server.output().slice(-2_000)).toEqual([plums("sales")]); }, WAIT);
+    hold();
+    writes("ivo", "hold-ivo is it in stock?");
+    await turnOf("hold-ivo");
+    expect((await tool({ action: "transfer", to: "stock" })).status).toBe(200);
+    letGo();
+    await vi.waitFor(() => { expect(out("ivo").at(-1), server.output().slice(-2_000)).toBe(HELLO); }, WAIT);
+    const board = () => new DatabaseSync(join(dirname(server.dumpPath), WORK_LINES_DB_FILE), { readOnly: true });
+    const lineOf = (thread: string) => { const db = board(); try { return String(db.prepare("SELECT line FROM sessions WHERE thread = ?").get(thread)!.line); } finally { db.close(); } };
+    const newest = (bot: string) => { const db = board(); try { return String(db.prepare("SELECT s.thread FROM sessions s JOIN lines l ON l.id = s.line WHERE l.bot = ? AND l.origin = 'contact' ORDER BY s.opened_at DESC, s.rowid DESC LIMIT 1").get(bot)!.thread); } finally { db.close(); } };
+    const open = newest(bots.stock);
+    await takesOutsiders(false);
+    writeFileSync(at("texts.json"), JSON.stringify({ [STATE_MARKER]: JSON.stringify({ goal: "Sell the papaya crate", done: [], pending: ["ring the depot"] }) }));
+    try {
+      writes("ivo", "plum price with sales IVO-SECOND");
+      await vi.waitFor(() => { expect(out("ivo").at(-1), server.output().slice(-2_000)).toBe(plums("sales")); }, WAIT);
+      const left = newest(bots.sales);
+      await takesOutsiders(true);
+      // It is written by a call of its own after the turn, and only then is there an end to tell.
+      await vi.waitFor(() => { const db = board(); try { expect(db.prepare("SELECT stale FROM states WHERE thread = ?").get(left)).toMatchObject({ stale: 0 }); } finally { db.close(); } }, WAIT);
+      await ok(op, "POST", `/api/bots/${bots.sales}/lines/${lineOf(left)}/transfer`, { to: bots.stock });
+      writes("ivo", "plum price back with stock");
+      await vi.waitFor(() => { expect(told(), server.output().slice(-2_000)).toContain("plum price back with stock"); expect(out("ivo").at(-1)).toBe(plums("stock")); }, WAIT);
+      expect(newest(bots.stock), "in the session it had open").toBe(open);
+      const first = told();
+      expect(first).toContain("Another bot handed this over to you. Its session:");
+      expect(first).toContain("ring the depot");
+      expect(first).not.toContain("IVO-SECOND");
+      const had = out("ivo").length;
+      writes("ivo", "plum price one last time");
+      await vi.waitFor(() => { expect(out("ivo").length).toBe(had + 1); }, WAIT);
+      expect(JSON.stringify(dump().prompt)).toContain("one last time");
+      expect(JSON.stringify(dump().prompt), "once").not.toContain("handed this over to you");
+    } finally { rmSync(at("texts.json"), { force: true }); }
+  }, 300_000);
 });

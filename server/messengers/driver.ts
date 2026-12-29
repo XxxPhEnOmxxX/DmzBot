@@ -16,6 +16,8 @@ export interface MessengerAbilities {
   groupReads: "all" | "mentioned" | "by-role";
   /** Buttons in one question; 0 when the answer is always text. */
   choices: number;
+  /** The longest a choice may be, in UTF-16 units; left out where any fits. */
+  choiceChars?: number;
   /** `max` in UTF-16 units. */
   text: { max: number; style: "markdown" | "messenger" | "plain" };
   media: { in: MediaLimits; out: MediaLimits };
@@ -29,6 +31,9 @@ export interface MessengerAbilities {
   sameIdOnRetry: boolean;
   /** How an invitation reaches the conversation: a link that carries its token, or one with the text ready to send. */
   opensBy: "start-link" | "text-link";
+  /** What the people on the other side call the service, where more than one kind of connection reaches it; its kind when
+   * left out. */
+  service?: string;
 }
 
 export interface SetupField { name: string; secret: boolean; optional?: true }
@@ -36,6 +41,14 @@ export interface SetupField { name: string; secret: boolean; optional?: true }
 /** A channel, to its connection. `settings` holds the setup fields that are not secret, and `address` what a connection of
  * it last said by `DriverContext.address`. */
 export interface MessengerRef { id: string; kind: string; settings: Readonly<Record<string, string>>; address?: string }
+
+/** A call the service made to this server, by the address of a channel. */
+export interface CallRequest { method: "GET" | "POST"; header(name: string): string | undefined; query: URLSearchParams; body: Buffer }
+/** `secret`: what was typed to connect the channel; of a channel that is not there, or has none, a key nobody knows. `token`:
+ * the one that came with the address. */
+export interface CallKeys { secret(name: string): Buffer; token: string }
+/** `echo`: it checks the address, and hears `text` back. `proven`: the service made it. Null: anyone may have. */
+export type CallProof = { is: "echo"; text: string } | { is: "proven" } | null;
 
 export interface MessengerDriver {
   kind: string;
@@ -47,8 +60,17 @@ export interface MessengerDriver {
   /** The HTTPS address that opens a conversation with the channel, with `text` ready to send or, by a start link, as its
    * token; null while the connection does not know its own address. */
   link(channel: MessengerRef, text: string): string | null;
+  /** Security: how a call is told from anyone else's, before there is a connection and with nothing of it read or kept.
+   * There exactly when the service calls. Pure, and it compares in a time that says nothing of what it compares.
+   * `mayRead` has the headers only, and says whether the body is worth reading. */
+  calls?: { mayRead(request: Omit<CallRequest, "body">): boolean; proves(request: CallRequest, keys: CallKeys): CallProof };
   /** Resolves once it is on. Rejects when it could not be; a service that refused says so by `state` first. */
   open(context: DriverContext): Promise<MessengerConnection>;
+  /** Takes back what the service keeps of this server, such as its place among the devices of the account. Asked with no
+   * connection open, when the channel is turned off (`disabled`: it may be turned on again, and what is kept of it stays) and
+   * when it is gone (`removed`: its credential and session are deleted right after). Each does what fits the reason. False
+   * when something that had to go may still be there; true also when it was gone already. Given up by `signal`. */
+  signOut?(context: Pick<DriverContext, "channel" | "session" | "secrets" | "call" | "signal"> & { reason: "removed" | "disabled" }): Promise<boolean>;
 }
 
 /** `in-use`: the credential is good, but another system reads the messages of the account. `unpaired`: nobody took the
@@ -56,8 +78,8 @@ export interface MessengerDriver {
 export type RefusedBecause = "banned" | "signed-out" | "credentials" | "in-use" | "unpaired";
 /** After `down` or `refused` a connection does nothing more: the core closes it, and opens another when it is time.
  * `limited`: the service lets the account answer, but not start; `until` null when it does not say when that ends. It lasts
- * until the connection says `on` again without it. */
-export type ConnectionState = { is: "off" | "connecting" | "pairing" | "down" } | { is: "on"; limited?: { until: number | null } } | { is: "refused"; why: RefusedBecause };
+ * until the connection says `on` again without it. `why`: what ends it, where that is for someone to do. */
+export type ConnectionState = { is: "off" | "connecting" | "pairing" | "down" } | { is: "on"; limited?: { until: number | null; why?: "payment" } } | { is: "refused"; why: RefusedBecause };
 /** What the person does to pair the account, good until `until`; null when there is nothing left to do. */
 export type PairingStep = { show: "qr" | "code"; value: string; until: number } | null;
 
@@ -96,11 +118,20 @@ export interface DriverContext {
   /** Asked before a connection that keeps what it sent gives it again to who could not read it, by its `Outgoing.id`.
    * Never throws: false when it is not to go, or that cannot be told. */
   mayResend(id: string): boolean;
+  /** Where the service calls this channel. `ours` tells an address of this server, of this channel or of another, from
+   * another system's. */
+  call?: { url: string; token: string; ours(url: string): "this" | "other" | null };
+  /** The service took a message, by its `Outgoing.id`, and says later that it did not deliver it. */
+  notDelivered?(id: string, why: RefusedSend): void;
   /** Security: a step opens the account to whoever reads it, so it never goes to a log. */
   pairing(step: PairingStep): void;
   /** Aborted, it is as if `close` had been called; an `open` still under way rejects. */
   signal: AbortSignal;
 }
+
+/** A message the service approved beforehand, which goes when free words may not. `fields` are named in `text` as
+ * `{{name}}`. `usable`: true, or what is against it: the state the service holds it in, or a part that is not sent here. */
+export interface MessageTemplate { name: string; language: string; category: string; text: string; fields: readonly string[]; usable: true | "state" | "unsupported"; state: string }
 
 export interface MessengerConnection {
   /** Never rejects over what the service answered. A connection that is closed or fell sends nothing and says `later`. */
@@ -118,6 +149,10 @@ export interface MessengerConnection {
   leave?(conversation: string): Promise<boolean>;
   /** The groups the account is in, where the service lists them. Rejects when it could not ask. */
   groups?(): Promise<readonly { id: string; name?: string }[]>;
+  /** What a proven call brought. Resolves once all of it is stored; when it rejects, the service makes the call again. */
+  called?(body: Buffer): Promise<void>;
+  /** All the service has, usable or not. There exactly where a bot starts from one. Rejects when it could not ask. */
+  templates?(): Promise<readonly MessageTemplate[]>;
   /** Waits for what is being stored; a send with no answer yet ends as `unknown`. May be called again. */
   close(): Promise<void>;
 }
@@ -131,8 +166,9 @@ export type Sent =
   | { is: "refused"; why: RefusedSend }
   /** It may have left. */
   | { is: "unknown" };
-/** `blocked-by-them`: they, on the service. */
-export type RefusedSend = "blocked-by-them" | "window" | "gone" | "too-large" | "unsupported";
+/** `blocked-by-them`: they, on the service. `template`: the service does not take the template as it is. `held-back`: it
+ * chose not to deliver. `payment`: it delivers nothing more until it is paid. */
+export type RefusedSend = "blocked-by-them" | "window" | "gone" | "too-large" | "unsupported" | "template" | "held-back" | "payment";
 
 export interface Sender {
   /** The service's own hidden id, the only thing that identifies someone. */
@@ -200,6 +236,8 @@ export type Incoming = Envelope & (
   | { is: "moved"; to: string }
   /** What the bot may do in the group now: read all that is written or only what calls it, and write. */
   | { is: "group"; reads: "all" | "mentioned"; writes: boolean }
+  /** The service gave `from` another id: whoever wrote under it writes as `to` from now on. It may be told more than once. */
+  | { is: "renamed"; to: Sender }
 );
 
 export interface OutMedia {
@@ -221,6 +259,10 @@ export interface Outgoing {
   text?: string;
   media?: OutMedia;
   choices?: string[];
+  /** What opens the choices where the service shows them apart from the message, in the words of who reads it. */
+  openChoices?: string;
+  /** In place of `text`. `values` has each of its fields. */
+  template?: { name: string; language: string; values: Readonly<Record<string, string>> };
 }
 
 export interface MediaSink { write(part: Uint8Array): Promise<void> }

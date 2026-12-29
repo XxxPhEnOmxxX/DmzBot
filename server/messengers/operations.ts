@@ -12,6 +12,7 @@ import type { FamilyOutcome, OperationFamily } from "../studio/apply.ts";
 import type { StoredOperation } from "../studio/changes.ts";
 import type { StudioViewer } from "../studio/structure.ts";
 import type { MessengerDb } from "./db.ts";
+import { mandateWords } from "./mandate-words.ts";
 import { ruleOf, starts, widens } from "./start-rule.ts";
 
 const id = z.string().min(1).max(128);
@@ -47,17 +48,14 @@ const MAY: Record<MessengerPermission, ServerLineKey> = {
   groups: "server.messengers.may.groups", media: "server.messengers.may.media", "manage-group": "server.messengers.may.manage-group",
 };
 const STARTS_BY: Record<Exclude<StartWay, "order">, ServerLineKey> = { automation: "server.messengers.start.automation", own: "server.messengers.start.own" };
-const MANDATE_CLASSES: readonly [Mandate["classes"][number], ServerLineKey][] = [
-  ["send-pay", "server.messengers.mandate.pay"], ["write", "server.messengers.mandate.write"],
-  ["delete", "server.messengers.mandate.delete"], ["grant-access", "server.messengers.mandate.grant-access"],
-];
 
 export interface MessengerFamilyDeps {
   messengers: Messengers;
   /** How many conversations of the channel each bot has. */
   held(channel: string): ReadonlyMap<string, number>;
-  /** Closes the connection of a channel turned off or gone; the credential of one gone goes too. */
-  disconnect(channel: string): Promise<void>;
+  /** Closes the connection of a channel turned off or gone; the credential of one gone goes too. `stays`: its device may still
+   * be in the account. */
+  disconnect(channel: string): Promise<{ stays: boolean }>;
   /** What holds what bots start, and what lets it go on, which writes down who did. */
   starting: { held(link: string): "same-text" | null; heldAfterRestore(): boolean; letLink(by: string, link: MessengerLink): void; letAll(by: string): void };
   /** On the database of the messengers' registry. */
@@ -83,6 +81,8 @@ type Done = Pick<FamilyOutcome, "lines" | "confirm"> & {
   undo: StoredOperation[];
   /** The channels whose connection has to close. */
   closed?: string[];
+  /** What is left to the person when the service may still have one of them. */
+  stays?: string;
   /** Outside that database, once all else is kept. */
   afterwards?(): void;
 };
@@ -101,13 +101,8 @@ export function messengerFamily({ messengers, held, disconnect, starting, transa
     const placeNamed = (at: Place): string => (at.at === "company" ? say("server.messengers.change.company") : at.at === "bot" ? botNamed({ bot: at.id }) : names.unit(at.id) ?? "");
     const mayWords = (permissions: readonly MessengerPermission[]) => permissions.map((one) => say(MAY[one])).join(", ");
 
-    const mandateWords = (mandate: Mandate): string => {
-      const may = [...MANDATE_CLASSES.filter(([cls]) => mandate.classes.includes(cls)).map(([, key]) => say(key)), ...(mandate.native === "free" ? [say("server.messengers.mandate.native")] : []),
-        ...(mandate.publicPages?.length ? [say("server.messengers.mandate.pages")] : []), ...(mandate.mayAsk?.length ? [say("server.messengers.mandate.ask", { count: mandate.mayAsk.length })] : [])];
-      // Nobody answers a contact's turn, so what the mandate leaves out is refused whatever it says of waiting (host/mandate.ts).
-      const rest = say("server.messengers.mandate.refused");
-      return `${say("server.messengers.mandate.may", { what: may.join(", ") || say("server.messengers.mandate.nothing") })} ${rest}`;
-    };
+    // Nobody answers a contact's turn, so what the mandate leaves out is refused whatever it says of waiting (host/mandate.ts).
+    const mandateLine = (mandate: Mandate): string => `${say("server.messengers.mandate.may", { what: mandateWords(mandate, say) })} ${say("server.messengers.mandate.refused")}`;
 
     const startWords = ({ ways, orders, perDay }: StartRule, where: { bot: string; channel: string }): string => {
       const how = ways.map((way) => say(way !== "order" ? STARTS_BY[way] : orders === "users" ? "server.messengers.start.users" : "server.messengers.start.keepers"));
@@ -142,7 +137,7 @@ export function messengerFamily({ messengers, held, disconnect, starting, transa
           ...(starts(after.permissions) && !same(rule, ruled) ? [startWords(rule, where)] : []),
           ...(after.idleHours === (before?.idleHours ?? null) ? [] : [after.idleHours === "never" ? say("server.messengers.change.idleNever", where) : say("server.messengers.change.idle", { ...where, hours: after.idleHours ?? DEFAULT_IDLE_HOURS })]),
         ],
-        shown: [...(governs && after.mandate ? [mandateWords(after.mandate)] : []), ...(riskier ? [say("server.messengers.start.risk")] : [])],
+        shown: [...(governs && after.mandate ? [mandateLine(after.mandate)] : []), ...(riskier ? [say("server.messengers.start.risk")] : [])],
         confirm: more.length > 0 || governs || riskier,
       };
     }
@@ -180,7 +175,7 @@ export function messengerFamily({ messengers, held, disconnect, starting, transa
       remove_channel({ channel, revision }) {
         const before = channelAt(channel);
         messengers.remove(by, channel, revision);
-        return { lines: [say("server.messengers.change.removed", { channel: before.name })], confirm: true, kept: [{ op: "remove_channel", channel, name: before.name }], undo: [], closed: [channel] };
+        return { lines: [say("server.messengers.change.removed", { channel: before.name })], confirm: true, kept: [{ op: "remove_channel", channel, name: before.name }], undo: [], closed: [channel], stays: say("server.messengers.change.deviceStays", { channel: before.name }) };
       },
 
       link_bot({ channel, revision, to, permissions, strangers, mandate, start, idleHours, default: first }) {
@@ -278,7 +273,7 @@ export function messengerFamily({ messengers, held, disconnect, starting, transa
     },
 
     async run(viewer, asked, { expect, record }, _via, by) {
-      const { closed = [], afterwards } = transaction(() => {
+      const { closed = [], stays, afterwards } = transaction(() => {
         const done = perform(viewer, by, one(asked));
         const outcome = outcomeOf(done);
         expect(outcome);
@@ -287,7 +282,8 @@ export function messengerFamily({ messengers, held, disconnect, starting, transa
       });
       afterwards?.();
       changed();
-      await Promise.all(closed.map((channel) => disconnect(channel)));
+      const ends = await Promise.all(closed.map((channel) => disconnect(channel)));
+      return stays && ends.some((end) => end.stays) ? { notice: stays } : undefined;
     },
   };
 }

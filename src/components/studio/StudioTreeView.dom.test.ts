@@ -432,6 +432,45 @@ describe("a node", () => {
     }
   });
 
+  describe("of people", () => {
+    const lia = "person:lia", others = "company/people:others", channels = `${others}/${lia}/family:${lia}:person-channel`;
+    const states = ["active", "linked", "asked", "waiting", "again", "open", "brand-new"];
+    const people: StudioView = { ...base, unavailable: [],
+      nodes: [...base.nodes, node("people:others", "Other people"), node(lia, "Lia Moura"), node("person:new", "new@acme.test", { state: "invited" }), node("person:off", "Caio", { state: "inactive" })],
+      places: [...base.places, { node: "people:others", parent: "company" }, ...[lia, "person:new", "person:off"].map((one) => ({ node: one, parent: "people:others" })), { node: "person:rui", parent: "bot:led", role: "resource" }],
+      items: [...base.items, ...states.map((state) => item(lia, "person-channel", state, { state }))],
+    };
+    const named = (key: string) => document.getElementById(one(key)!.getAttribute("aria-labelledby")!)!.textContent;
+
+    it("keeps the others closed, and says how many they are", () => {
+      draw({ view: people });
+      expect(text(others)).toContain("3 people");
+      expect(one(`${others}/${lia}`)).toBeNull();
+      setAdvancedMode(false);
+      draw();
+      expect(text(others)).toContain("Other people");
+      press("Open Other people, 3 inside");
+      expect(one(`${others}/${lia}`)).not.toBeNull();
+    });
+
+    it("says how an account is, and what a bot turns to someone for, in the node's name", () => {
+      choice = new Map([[others, true], [LED, true]]);
+      draw({ view: people });
+      expect(named(`${others}/person:new`)).toContain("Invited");
+      expect(named(`${others}/person:off`)).toContain("Turned off");
+      expect(named(`${LED}/person:rui`)).toContain("Gets what the bot can't resolve");
+    });
+
+    it("says how each channel is by a word, and nothing of where it came from", () => {
+      choice = new Map([[others, true], [`${others}/${lia}`, true], [channels, true]]);
+      draw({ view: people });
+      zoom(at[4]);
+      expect(text(channels)).toContain("Channels");
+      const said = Object.fromEntries(states.map((state) => [state, text(`${channels}/${lia}%2Fperson-channel%2F${state}`)]));
+      expect(said).toEqual({ active: "activeActive", linked: "linkedLinked", asked: "askedAsked for, not linked yet", waiting: "waitingWaiting for a yes on the web", again: "againTo be confirmed again", open: "openNot linked", "brand-new": "brand-new" });
+    });
+  });
+
   it("tells a person's part and a bot's state by words", () => {
     expect(text("company/unit:pay/person:rui")).toContain("Responsible");
     expect(text("company/unit:eng/bot:rev")).toContain("Paused");

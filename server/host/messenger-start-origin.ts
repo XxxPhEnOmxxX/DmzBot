@@ -17,7 +17,7 @@ export interface StartOriginDeps {
   inGroup(threadId: string): boolean;
 }
 
-const AUTOMATIONS: ReadonlySet<WorkSubject["kind"]> = new Set(["routine", "webhook", "app", "channel"]);
+const AUTOMATIONS: ReadonlySet<WorkSubject["kind"]> = new Set(["routine", "webhook", "app", "channel", "messenger-trigger"]);
 
 export function createStartOrigin({ turns, kindOf, demandOf, linked, inGroup }: StartOriginDeps) {
   return function originOf(turn: TurnRef): StartOrigin | null {
@@ -42,4 +42,10 @@ export function createStartOrigin({ turns, kindOf, demandOf, linked, inGroup }: 
     if (turns.byAutomation(threadId, generation)) return automation === undefined || person === null ? null : { way: "automation", person, automation };
     return person === null ? null : { way: "order", person };
   };
+}
+
+/** The same, of the turn that ends in a person's own conversation: what the server woke it for, or null. */
+export function wokenOrigin(turns: Pick<ReturnType<typeof createTurnActors>, "latestTurn">, demandsOf: (threadId: string) => readonly string[], threadId: string): Extract<StartOrigin, { way: "own" }> | null {
+  const turn = turns.latestTurn(threadId), demand = turn?.woken ? demandsOf(threadId)[0] : undefined;
+  return demand === undefined ? null : { way: "own", demand, ...(turn!.person === null ? {} : { person: turn!.person }), ...(turn!.automation === undefined ? {} : { automation: turn!.automation }) };
 }

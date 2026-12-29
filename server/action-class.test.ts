@@ -155,7 +155,7 @@ describe("every tool DmzBot serves has a class of its own", () => {
   const full: CatalogProfile = {
     botId: "b", skillAuthoring: true, memoryEnabled: true, computerSelection: true, channelEvents: true, lines: true, imageGeneration: true,
     videoGeneration: true, appHosting: true, meetings: true, skillBurger: true, voiceNotes: true, speech: true, xResearch: true,
-    research: true, chief: true, dmzbot: true, localVm: true,
+    research: true, chief: true, dmzbot: true, localVm: true, studio: true,
   } as CatalogProfile;
   const agents = [...availableTools(full), ...availableTools({ ...full, botId: WATCHER_OPTIONS_CARD_BOT_ID })];
   const served: Array<[string, string, { inputSchema: unknown } | undefined]> = [
@@ -212,4 +212,10 @@ it("classes the group defaults and the bot made in a group (2026-12-13-11 F6a3b)
   expect(of({ op: "get_group_defaults", group: "Sul" })).toBeNull();
   expect(of({ op: "set_group_defaults", group: "Sul", defaults: {} })).toBe("write");
   expect(of({ op: "create_bot", group: "Sul", name: "A", title: "B", instructions: "C" })).toBe("write");
+});
+
+it("reads a look at the structure as a read, and a change to it as a write", () => {
+  const of = (args: object) => classOf({ tool: "studio", server: "agents", args: args as Record<string, unknown>, threadId: "t" });
+  expect([of({}), of({ look: "till" }), of({ look: "", operations: [] })]).toEqual([null, null, null]);
+  expect(of({ reason: "r", operations: [{ op: "pause", node: "bot:a", paused: true }] })).toBe("write");
 });

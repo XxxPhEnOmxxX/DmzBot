@@ -118,6 +118,8 @@ describe("a bot's questions by a messenger", () => {
     expect((await server.answer("POST", `/api/bots/${bot.id}/interrupt`, ana, {}, { threadId: bot.threadId })).status).toBeLessThan(300);
     await vi.waitFor(async () => { expect(((await server.answer("GET", "/api/bots", ana)).body.bots as Array<{ id: string; busy?: boolean }>).find(({ id }) => id === bot.id)!.busy).toBeFalsy(); }, WAIT);
     expect((await card(late.id))!.answered).toBeUndefined();
+    // Told a little after the bot is no longer busy: counted before that, it would look like something new.
+    await comes("I stopped");
     const had = out().length;
     await server.restart();
     rmSync(server.dumpPath, { force: true });

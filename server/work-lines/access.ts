@@ -2,7 +2,7 @@
 // as an operator of its bot, asked at each use, with the use on record before it happens; what cannot be told is no; and
 // what an operator is given is read by them alone, so a turn others read the answer of never reaches across.
 import { botOperator, personOperator, type OperatorKey } from "../../shared/bot-operators.ts";
-import type { Line } from "./lines.ts";
+import type { Line, LineSession } from "./lines.ts";
 
 /** `person`: a person's key. `thread`: the conversation of the turn that asks; absent on the web. */
 export interface Asker { person?: string; bot?: string; thread?: string }
@@ -20,15 +20,19 @@ export interface LineAccessDeps {
   /** What a person may do with a line on the web without being an operator: "act" on their own or their room's, "read" an
    * item of who chats with the bot. */
   uses(person: string, line: Line): "act" | "read" | "none";
+  /** Whether this is what a person's own bot talks in a group or with someone from outside, which they read and no more. */
+  owns?(person: string, line: Line): boolean;
   isOperator(botId: string, who: OperatorKey): boolean;
   /** Whether nobody else reads this conversation: the person's own, or the one of the bot's link. */
   privateTo(threadId: string, who: OperatorKey): boolean;
+  /** Where the work of each session of a line entered, when it was handed on from another: LineSession's `rootLine`. */
+  roots?(line: string): readonly (string | null)[];
   /** Throws when it cannot be written. */
   record(who: OperatorKey, line: Line, action: LineAction): void;
   log?(line: string): void;
 }
 
-export function createLineAccess({ line, ofThread, uses, isOperator, privateTo, record, log = console.error }: LineAccessDeps) {
+export function createLineAccess({ line, ofThread, uses, owns, isOperator, privateTo, roots, record, log = console.error }: LineAccessDeps) {
   const keyOf = ({ person, bot }: Asker): OperatorKey | null => (bot !== undefined ? botOperator(bot) : person !== undefined ? personOperator(person) : null);
 
   /** Whether they operate the bot from where they ask. Says nothing of one line, and records nothing. */
@@ -46,16 +50,36 @@ export function createLineAccess({ line, ofThread, uses, isOperator, privateTo, 
     return use === "act" && !ON_THE_WEB.has(action) ? "own" : use === "read" && action === "read" ? "item" : null;
   }
 
+  /** Security invariant: on the web alone, so no turn of theirs brings what someone from outside wrote into another line. */
+  const own = (who: Asker, one: Line): boolean => who.person !== undefined && who.bot === undefined && who.thread === undefined && owns?.(who.person, one) === true;
+
+  const reads = (who: Asker, one: Line): boolean => within(who, one, "read") !== null || operates(who, one.bot) || own(who, one);
+
+  /** Security invariant: work handed on from another line is read by who reads that one too, and by nobody on the web once
+   * it is gone. The turns of its own line always do. */
+  function opens(who: Asker, one: Line, { rootLine }: Pick<LineSession, "rootLine">): boolean {
+    if (rootLine === null || rootLine === one.id || (who.thread !== undefined && within(who, one, "read") === "own")) return true;
+    const from = line(rootLine);
+    return from !== null && reads(who, from);
+  }
+  /** It has nothing but what they may not read. */
+  function closed(who: Asker, one: Line): boolean {
+    const from = roots?.(one.id) ?? [];
+    return from.length > 0 && !from.some((rootLine) => opens(who, one, { rootLine }));
+  }
+
   /** As what they may do this, with nothing recorded: for what is refused or changes nothing. */
-  function allows(who: Asker, id: string, action: LineAction): "own" | "item" | "operator" | null {
+  function allows(who: Asker, id: string, action: LineAction): "own" | "item" | "operator" | "owner" | null {
     const one = line(id), plain = one && within(who, one, action);
+    if (one && closed(who, one)) return null;
     if (!one || plain === "own") return plain;
+    if (action === "read" && own(who, one)) return "owner";
     return operates(who, one.bot) && !(ON_THE_WEB.has(action) && who.thread !== undefined) ? "operator" : plain;
   }
 
   function reachLine(who: Asker, id: string, action: LineAction): Reach {
     const as = allows(who, id, action);
-    if (as !== "operator") return { ok: as !== null };
+    if (as !== "operator" && as !== "owner") return { ok: as !== null };
     try {
       record(keyOf(who)!, line(id)!, action);
       return { ok: true };
@@ -69,8 +93,9 @@ export function createLineAccess({ line, ofThread, uses, isOperator, privateTo, 
     reachLine,
     allows,
     operates,
+    opens,
     /** Whether a list may tell them this line is there, and where it stands. */
-    shows: (who: Asker, one: Line): boolean => within(who, one, "read") !== null || operates(who, one.bot),
+    shows: (who: Asker, one: Line): boolean => reads(who, one) && !closed(who, one),
   };
 }
 

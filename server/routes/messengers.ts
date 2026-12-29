@@ -8,6 +8,7 @@
 //   POST   /api/messengers/<id>/disconnect                { revision } → the channel
 //   GET    /api/messengers/<id>/pairing                   { state, step }
 //   GET    /api/messengers/<id>/contacts                  ?after=<next> → { contacts, next }, the last to write first
+//   GET    /api/messengers/<id>/starts                    ?after=<next> → { starts, next }, the newest first, to who manages it
 //   POST   /api/messengers/<id>/contacts/<c>/block|unblock
 //   POST   /api/messengers/<id>/contacts/<c>/bind         { person }
 //   DELETE /api/messengers/<id>/contacts/<c>
@@ -17,13 +18,14 @@
 // is answered like one that is not there; no answer has a credential, and only the contacts have a name or a phone's end.
 import { z } from "zod";
 
-import { presetOf, type LinkTarget, type MessengerView } from "../../shared/messengers.ts";
+import { presetOf, type GroupBot, type LinkTarget, type MessengerGroupView, type MessengerStartView, type MessengerTriggerView, type MessengerView } from "../../shared/messengers.ts";
 import type { MessengerPeople } from "../identity/messenger-people.ts";
 import { MessengerError, type MessengerChannel, type Messengers } from "../identity/messengers.ts";
 import { permissionGaps } from "../messengers/abilities.ts";
 import type { MessengerDb } from "../messengers/db.ts";
 import type { MessengerDriver } from "../messengers/driver.ts";
 import { ruleOf, starts } from "../messengers/start-rule.ts";
+import { listStarts } from "../messengers/start-list.ts";
 import type { StartLimits } from "../messengers/starts.ts";
 import type { Blocks } from "../messengers/blocks.ts";
 import type { SimulatedDriver } from "../messengers/drivers/simulated.ts";
@@ -45,6 +47,9 @@ export interface MessengerRouteDeps {
   registry: ReturnType<typeof createRegistry>;
   store: Pick<MessengerDb, "db" | "open" | "refOf">;
   blocks: Pick<Blocks, "standing">;
+  groups: { botsFor(channel: string): GroupBot[]; views(channel: string): MessengerGroupView[] };
+  /** What wakes the bot of a link, as this reader may see it. */
+  triggers(link: string, reader: { id: string; manages: boolean }): MessengerTriggerView[];
   starting: { limits: Pick<StartLimits, "today" | "held">; heldAfterRestore(): boolean };
   /** On the database of the messengers' registry. */
   transaction<T>(work: () => T): T;
@@ -53,7 +58,7 @@ export interface MessengerRouteDeps {
   block: Block;
   unblock: Block;
   forgetContact(by: string, contact: string): Promise<void> | void;
-  names: { bot(id: string): string | null; person(id: string): string | null };
+  names: { bot(id: string): string | null; person(id: string): string | null; /** By the key of the person. */ byKey(key: string): string | null };
   seesBot(auth: RequestAuth, botId: string): boolean;
   language(person: string): string | undefined;
   /** The Studio's reading changed. */
@@ -61,7 +66,7 @@ export interface MessengerRouteDeps {
 }
 
 const ONE = /^\/api\/messengers\/([\w-]{1,128})$/;
-const READS = /^\/api\/messengers\/([\w-]{1,128})\/(pairing|contacts)$/;
+const READS = /^\/api\/messengers\/([\w-]{1,128})\/(pairing|contacts|starts)$/;
 const ACTS = /^\/api\/messengers\/([\w-]{1,128})\/(connect|disconnect|invites|simulate)$/;
 const CONTACT = /^\/api\/messengers\/([\w-]{1,128})\/contacts\/([\w-]{1,128})$/;
 const CONTACT_ACTS = /^\/api\/messengers\/([\w-]{1,128})\/contacts\/([\w-]{1,128})\/(block|unblock|bind)$/;
@@ -110,12 +115,18 @@ export function createMessengerRoutes(deps: MessengerRouteDeps): RouteHandler {
     const all = messengers.linksOf(channel.id), links = all.filter(({ to }) => !("bot" in to) || deps.seesBot(auth, to.bot));
     const state = connections.stateOf(channel.id), driver = registry.driverOf(channel.kind), manages = messengers.mayManage(me, channel.id);
     const target = (to: LinkTarget) => ("bot" in to ? { bot: to.bot, name: names.bot(to.bot) ?? "" } : { own: true as const });
+    const seen = (bot: string) => deps.seesBot(auth, bot);
+    const groups = () => ({
+      groupBots: deps.groups.botsFor(channel.id).filter(({ bot }) => seen(bot)),
+      groups: deps.groups.views(channel.id).map((group) => ({ ...group, bots: group.bots.filter(seen), tools: group.tools.filter(({ bot }) => seen(bot)), ...(group.bots.every(seen) ? {} : { hidden: true as const }) })),
+    });
     return {
-      id: channel.id, kind: channel.kind, name: channel.name, place: channel.place, own: channel.owner !== null, on: channel.on, state: state.is, ...(state.is === "refused" ? { why: state.why } : {}),
+      ...(manages ? groups() : {}), id: channel.id, kind: channel.kind, name: channel.name, place: channel.place, own: channel.owner !== null, on: channel.on, state: state.is, ...(state.is === "refused" ? { why: state.why } : {}),
       revision: channel.revision, manages, ...(manages ? { settings: channel.settings } : {}), gaps: driver ? permissionGaps(driver.can) : {}, hidden: links.length < all.length,
       links: links.map((link) => ({
         id: link.id, to: target(link.to), permissions: link.permissions, preset: presetOf(link.permissions), strangers: link.strangers, mandate: link.mandate,
         mandateBy: link.mandateBy === null ? null : names.person(link.mandateBy), start: starts(link.permissions) ? ruleOf(link) : null, startedToday: deps.starting.limits.today(link.id), startsHeld: deps.starting.limits.held(link.id), default: link.default, idleHours: link.idleHours, serves: !("bot" in link.to) || messengers.linkFor(channel.id, link.to.bot) !== null,
+        triggers: deps.triggers(link.id, { id: me, manages }),
       })),
     };
   }
@@ -183,6 +194,14 @@ export function createMessengerRoutes(deps: MessengerRouteDeps): RouteHandler {
     if (part === undefined) return view();
     if (part === "contacts") return ok(contactsOf(channel, manages, url.searchParams.get("after")));
     if (!manages) throw new MessengerError("denied");
+    if (part === "starts") {
+      const botOfLink = (link: string) => { const to = messengers.linksOf(id).find((one) => one.id === link)?.to; return to && "bot" in to ? to.bot : null; };
+      const listed = listStarts(store.db, id, url.searchParams.get("after"), { now: Date.now(), botOfLink });
+      if (!listed) throw invalid();
+      return ok({ ...listed, starts: listed.starts.map((one): MessengerStartView => ({
+        ...one, bot: one.bot !== null && deps.seesBot(auth, one.bot) ? { id: one.bot, name: names.bot(one.bot) ?? "" } : null, by: one.by === null ? null : names.byKey(one.by),
+      })) });
+    }
     if (part === "pairing") return ok({ state: connections.stateOf(id).is, step: connections.pairingOf(id, me) });
 
     if (contact !== undefined) {

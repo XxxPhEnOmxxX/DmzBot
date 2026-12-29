@@ -9,10 +9,11 @@ import { appendAdminAction } from "../admin-activity.ts";
 import { audienceMember, audienceRoom, audienceSubject, baseBotId, layerAudience } from "../audience.ts";
 import { beginMemoryTurn, onBotMemoryChange, type MemoryJournalEntry } from "../memory-journal.ts";
 import { hashMemoryText } from "../memory-store.ts";
+import { onSkillCurated } from "../skill-curator/state.ts";
 import { memoryFilesOnDisk, readMemoryText, workspaceDir } from "../workspace.ts";
 
-export type BotTool = "memory_update" | "memory_log" | "memory_file" | "memory_upkeep" | "skill_manage" | "skill_review" | "workflow_edit";
-export type BotAction = "memory.update" | "skill.update" | "workflow.update";
+export type BotTool = "memory_update" | "memory_log" | "memory_file" | "memory_upkeep" | "skill_manage" | "skill_review" | "skill_curator" | "workflow_edit";
+export type BotAction = "memory.update" | "skill.update" | "skill.archive" | "skill.restore" | "workflow.update";
 export type MemoryLayer = "shared" | "room" | "person" | "key";
 
 export interface BotChange {
@@ -56,6 +57,7 @@ export function bindBotAuthored(next: BotAuthoredDeps | null): void {
   opened.clear();
   steps.clear();
   onBotMemoryChange(next ? enteredInJournal : null);
+  onSkillCurated(next ? ({ botId, name, to }) => recordBotChange({ botId, tool: "skill_curator", action: to === "archived" ? "skill.archive" : "skill.restore", skill: name }) : null);
 }
 
 const batchKey = (): string => {

@@ -62,3 +62,26 @@ Aprovado pelo Chefe no que não aguarda o usuário. Nenhum código começado: es
   - `born` (bots criados no mesmo ato) e `as` (nome do grupo novo dentro da lista) só o servidor escreve.
   - Backup de 400 grupos e 400 bots: 12 a 13 s. O anterior, 6,6 s sem gravar os bots, que sozinhos levam 4,6 s. A leitura da estrutura em transação agora vale até a próxima escrita.
   - O papel anterior de uma pessoa vinha da visão de quem pede, e quem não via a lista gravava o desfazer errado; agora vem da estrutura.
+- **T5 — marca, efeito e ativação (2026-12-29).** Vermelho lido antes do código nas unidades; a prova no servidor real veio depois dele. A marca nasce no `INSERT` do grupo e segura a árvore em `held`.
+  - **Quem inicia trabalho e onde pergunta** (`server/index.ts`): mensagem na web, mensageiro, API do bot, turno que o servidor começa sozinho e reenvio passam por `startTurn`, que usa `text`; repasse, por `handoff`; rotina, webhook e gatilho de app, por `pausedText`/`held` da fila; canal de entrada, por `botState`/`botPaused`; sala, por `held` antes de escolher quem fala; demanda, por `held` do relógio e da distribuição; motor aberto antes da hora, memória e retomada depois de limite, por `held`/`text`. Nenhum lê a marca direto.
+  - **Provado no servidor real:** web, sala, rotina, webhook, API do bot, repasse, canal e demanda (`server/identity/assembling-team.e2e.test.ts`). Mensageiro e turno que parte sozinho ficam pela porta única de `startTurn`, sem e2e próprio.
+  - **Quem lê “em montagem”:** a mensagem na web, a resposta da sala e a pergunta de lado sabem quem pergunta; os outros caminhos recebem o texto da pausa.
+  - **Ativação é um movimento da prévia** (`impact.ts`): a tela e o cartão do bot dizem o mesmo. Bot que uma pausa ou outro grupo em montagem ainda segura não é listado.
+  - **Turno sem pessoa:** sem mandato, a porta do mandato recusa (409); com “Dar acesso”, a dos grupos recusa (403). Um aviso por execução nos dois casos.
+  - **Telas avisadas:** mudar a estrutura não dizia às telas quem ficou parado; agora diz quando muda.
+  - **Linha de comando:** `team apply` cria grupos em montagem e diz que faltam ser ativados.
+  - **Testes:** as montagens dos testes de servidor ativam o grupo que um teste cria pela rota, salvo com `assembling: true`. `deploy/e2e/run.sh` confere a restauração real e só roda no gate; não foi rodado.
+  - **Verificação da T5:** 68 arquivos de servidor que criam grupo, 24 falhas lidas (clientes de teste sem ativação e três expectativas); corrigidas, os 11 arquivos que falhavam e o de `team apply` passam (12 arquivos, 150). Catracas, guardas, Studio e grupos: 60 arquivos, 484. Lint do que mudou e `check-context` limpos. Typecheck da versão final e telas ficam com a ponta.
+  - **Linha de comando (decisão do Chefe por delegação, 2026-12-29, revisável pelo usuário):** `team apply --activate`, com as condições dele: só os grupos criados na execução, pela operação do Studio, em nome do `--as`; o que a prévia trouxer além do início de trabalho vai à web. `team apply` não tem `--yes` nem pergunta nada hoje, então `--activate` é o próprio sim. Antes de aplicar, o plano nomeia os bots pelo arquivo; a prévia do servidor só existe depois que o grupo existe, e é lida e conferida logo antes de ativar. Grupo pedido e não ativado sai com código 5, com o arquivo aplicado.
+
+- **T6 — o que falta (2026-12-29).** `server/studio/missing.ts` é a regra única, usada pelo mapa, pela prévia de ativar e pela resposta a um bot que cria um grupo.
+  - Fora da montagem só se diz `no-resource`, a regra da 81, para não cobrar coordenador de grupo que já funciona sem um.
+  - “Sem bots” e “sem coordenador” não aparecem juntos: o segundo pede que haja bots, como na tabela da spec.
+  - **Achado:** o aviso `no-resource` do mapa contava bot que a pessoa não vê, porque `visible.groupOf` não filtra. Corrigido, com teste.
+
+- **T7 — tela da montagem (2026-12-29).** Impacto visual **D2**: compõe o cartão da prévia, o aviso com Desfazer, o menu do nó e as linhas de Ajustes, todos vigentes (DESIGN.md, seção 18, que ganhou uma regra).
+  - “Em montagem” sai em palavra no mapa, na lista, na página do grupo e no bot, com marca própria. O servidor só manda esse estado a quem gerencia o grupo.
+  - Ativar parte do menu do nó, de um botão na lista (no celular não há menu) e da página do grupo. Os três usam a mesma prévia e o mesmo Desfazer.
+  - “Sem bots” e “sem coordenador” levam ao bloco certo da página do grupo. **“Sem bot de recurso” só avisa:** o controle dele é da [87](../../../docs/changes/registro/2026-12-27-87.md) e ainda não existe na tela; quando chegar, basta dar o destino em `AssemblyNote.tsx`.
+  - A regra do que falta mudou de `server/studio/missing.ts` para `shared/group-missing.ts`, porque a página do grupo também a usa.
+  - **Tela olhada na VM, a pedido do Chefe:** `studio-ui.e2e` com navegador obrigatório, em 1440 px (Midnight), 1024 e 390 px (Daylight), com RTL nos dois maiores. A rodada mostrou e corrigiu: o cartão de ativar repetia a frase de mover bot (“o que foi dado ao próprio bot vai com ele”); e o roteiro abria a lista em vez do mapa, não vestia o tema claro e fotografava no meio da animação. O leitor de tela foi conferido só por papéis e nomes, nos testes de DOM.

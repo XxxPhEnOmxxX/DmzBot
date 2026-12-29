@@ -20,7 +20,7 @@ it("stays shut over a messengers.db it cannot read, says why, leaves it as it is
   const error = vi.spyOn(console, "error").mockImplementation(() => {});
   const host = createMessengerHost({
     dataDir, store: { bot: () => null, bots: [] },
-    identity: { people: { byKey: () => null }, messengers: { judgeWith() {}, botGone: (id: string) => { gone.push(id); return []; } }, serverName: () => "s" },
+    identity: { people: { byKey: () => null }, messengerTriggers: { judgeWith() {}, byId: () => null, forChannel: () => [], of: () => [] }, messengerGroups: { judgeWith() {}, standing: () => null, group: () => null }, messengers: { judgeWith() {}, botGone: (id: string) => { gone.push(id); return []; } }, serverName: () => "s" },
   } as unknown as MessengerHostDeps);
   expect(String(error.mock.calls[0]![0])).toMatch(/^messengers: not started\. .+/);
   host.start();
@@ -42,7 +42,7 @@ it("closes the connection of a channel that a deleted bot left with nobody", asy
     dataDir, store: { bot: () => null, bots: [], onChange: () => () => {} }, authority: { register() {} }, personLanguage: () => undefined, inbox: () => ({ over() {}, tellOnce() {} }),
     identity: { org: { transaction: (work: () => unknown) => work() },
       people: { byKey: () => null }, serverName: () => "s", messengerPeople: () => ({ personOf: () => null, offerCode: () => "none", acceptInvite: () => null }),
-      messengers: { judgeWith() {}, channel: () => channel, channels: () => [channel], linksOf: () => [], linkFor: () => null, botOf: () => null, botGone: () => { channel.on = false; return [channel.id]; } },
+      messengerTriggers: { judgeWith() {}, byId: () => null, forChannel: () => [], of: () => [] }, messengerGroups: { judgeWith() {}, standing: () => null, group: () => null }, messengers: { judgeWith() {}, channel: () => channel, channels: () => [channel], linksOf: () => [], linkFor: () => null, botOf: () => null, botGone: () => { channel.on = false; return [channel.id]; } },
     },
   } as unknown as MessengerHostDeps);
   const db = new DatabaseSync(join(dataDir, "messengers.db"), { readOnly: true }), stored = () => Number(db.prepare("SELECT count(*) AS n FROM inbox").get()!.n);
@@ -67,7 +67,7 @@ it("gives a line the time of its bot's link, or the server's own, also over a me
     const host = createMessengerHost({
       dataDir, store: { bot: () => null, bots: [], onChange: () => () => {} }, authority: { register() {} }, personLanguage: () => undefined, inbox: () => ({}),
       identity: { org: { transaction: (work: () => unknown) => work() }, people: { byKey: () => null }, serverName: () => "s", messengerPeople: () => ({}),
-        messengers: { judgeWith() {}, channels: () => [], linkFor: (channel: string, bot: string) => (channel === "ch" && bot in times ? { idleHours: times[bot] } : null) } },
+        messengerTriggers: { judgeWith() {}, byId: () => null, forChannel: () => [], of: () => [] }, messengerGroups: { judgeWith() {}, standing: () => null, group: () => null }, messengers: { judgeWith() {}, channels: () => [], linkFor: (channel: string, bot: string) => (channel === "ch" && bot in times ? { idleHours: times[bot] } : null) } },
     } as unknown as MessengerHostDeps);
     const at = (source: string, bot: string) => host.quiet.idleHours({ source, bot, origin: "contact", ref: "r" } as never);
     expect([at("ch", "hours"), at("ch", "always"), at("ch", "plain"), at("ch", "unlinked"), at("gone", "hours")]).toEqual([24, "never", 168, 168, 168]);
@@ -89,7 +89,7 @@ it("holds back the answer to a blocked contact in a conversation they had by an 
   store.close();
   const host = createMessengerHost({
     dataDir, store: { bot: () => null, bots: [], onChange: () => () => {} }, authority: { register() {} }, personLanguage: () => undefined, inbox: () => ({ over() {}, tellOnce() {} }),
-    identity: { org: { transaction: (work: () => unknown) => work() }, people: { byKey: () => null }, serverName: () => "s", messengerPeople: () => ({}), messengers: { judgeWith() {}, channel: () => channel, channels: () => [channel] } },
+    identity: { org: { transaction: (work: () => unknown) => work() }, people: { byKey: () => null }, serverName: () => "s", messengerPeople: () => ({}), messengerTriggers: { judgeWith() {}, byId: () => null, forChannel: () => [], of: () => [] }, messengerGroups: { judgeWith() {}, standing: () => null, group: () => null }, messengers: { judgeWith() {}, channel: () => channel, channels: () => [channel] } },
   } as unknown as MessengerHostDeps);
   expect(refs.map((one) => host.ways.barred({ origin: "contact", source: "ch", ref: one } as never))).toEqual(["blocked", "blocked", "blocked", null]);
   await host.stop();
@@ -102,7 +102,7 @@ it("holds back the answer to a blocked contact in a conversation they had by an 
 it("says what each kind of messenger cannot show", async () => {
   const host = createMessengerHost({
     dataDir: mkdtempSync(join(tmpdir(), "dmz-messenger-host-")), store: { bot: () => null, bots: [], onChange: () => () => {} }, authority: { register() {} }, personLanguage: () => undefined, inbox: () => ({}),
-    identity: { org: { transaction: (work: () => unknown) => work() }, people: { byKey: () => null }, serverName: () => "s", messengers: { judgeWith() {}, channels: () => [] }, messengerPeople: () => ({}) },
+    identity: { org: { transaction: (work: () => unknown) => work() }, people: { byKey: () => null }, serverName: () => "s", messengerTriggers: { judgeWith() {}, byId: () => null, forChannel: () => [], of: () => [] }, messengerGroups: { judgeWith() {}, standing: () => null, group: () => null }, messengers: { judgeWith() {}, channels: () => [] }, messengerPeople: () => ({}) },
   } as unknown as MessengerHostDeps);
   expect(host.ways.routes).toContainEqual({ channel: "simulated", supports: { table: false, card: false, attachment: true } });
   expect([host.ways.cameBy("messenger-forged"), host.ways.cameBy("of-the-web")]).toEqual([null, null]);
@@ -118,7 +118,7 @@ it("makes a link with the address the channel's connection told of", async () =>
   const host = createMessengerHost({
     dataDir, store: { bot: () => null, bots: [], onChange: () => () => {} }, authority: { register() {} }, personLanguage: () => undefined, inbox: () => ({ over() {}, tellOnce() {} }),
     identity: { org: { transaction: (work: () => unknown) => work() },
-      people: { byKey: () => null }, serverName: () => "s", messengers: { judgeWith() {}, channel: () => channel, channels: () => [channel] },
+      people: { byKey: () => null }, serverName: () => "s", messengerTriggers: { judgeWith() {}, byId: () => null, forChannel: () => [], of: () => [] }, messengerGroups: { judgeWith() {}, standing: () => null, group: () => null }, messengers: { judgeWith() {}, channel: () => channel, channels: () => [channel] },
       messengerPeople: (deps: { service(of: typeof channel): { link(code: string): string | null } }) => { linkOf = (code) => deps.service(channel).link(code); return {}; },
     },
   } as unknown as MessengerHostDeps);
@@ -137,7 +137,7 @@ it("puts in the audit that the session of a banned account was deleted, and noth
     dataDir, store: { bot: () => null, bots: [], onChange: () => () => {} }, authority: { register() {} }, personLanguage: () => undefined, inbox: () => ({ over() {}, tellOnce() {} }),
     identity: { org: { transaction: (work: () => unknown) => work() }, recordAudit,
       people: { byKey: () => null }, serverName: () => "s", messengerPeople: () => ({}),
-      messengers: { judgeWith() {}, channel: () => channel, channels: () => [channel], linksOf: () => [], linkFor: () => null, botOf: () => null },
+      messengerTriggers: { judgeWith() {}, byId: () => null, forChannel: () => [], of: () => [] }, messengerGroups: { judgeWith() {}, standing: () => null, group: () => null }, messengers: { judgeWith() {}, channel: () => channel, channels: () => [channel], linksOf: () => [], linkFor: () => null, botOf: () => null },
     },
   } as unknown as MessengerHostDeps);
   const db = new DatabaseSync(join(dataDir, "messengers.db"), { readOnly: true }), kept = () => Number(db.prepare("SELECT count(*) AS n FROM sessions").get()!.n);

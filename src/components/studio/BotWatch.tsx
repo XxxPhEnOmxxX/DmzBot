@@ -1,13 +1,13 @@
 import { memo, useEffect, useMemo } from "react";
 import type { Bot } from "@/state/store";
-import { useBotState, type BotState } from "@/lib/studio/bot-state";
+import { useBotState, type BotState, type Held } from "@/lib/studio/bot-state";
 import { newestReply, type BotReading, type Happenings } from "@/lib/studio/happenings";
 
 /** Follows one bot without drawing anything, in view or not: a bot that called while it was off the screen has its
  * balloon when it comes in. */
-export const BotWatch = memo(function BotWatch({ bot, paused, handed, open, happenings, onState }: {
+export const BotWatch = memo(function BotWatch({ bot, held, handed, open, happenings, onState }: {
   bot: Bot;
-  paused: boolean;
+  held?: Held;
   /** Whom its work is with (`handedTo`), or nothing while the map does not know. */
   handed?: BotReading["handed"];
   /** Its conversation is on the screen. */
@@ -15,7 +15,7 @@ export const BotWatch = memo(function BotWatch({ bot, paused, handed, open, happ
   happenings: Happenings;
   onState?: (botId: string, state: BotState) => void;
 }) {
-  const { id, messages, activeLeafId, settingsOnly } = bot, { state, stopped } = useBotState(bot, paused);
+  const { id, messages, activeLeafId, settingsOnly } = bot, { state, stopped } = useBotState(bot, held);
   const newest = useMemo(() => newestReply({ messages, activeLeafId, settingsOnly }), [messages, activeLeafId, settingsOnly]);
   const reply = stopped ? null : newest;
 

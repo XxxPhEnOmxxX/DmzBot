@@ -32,12 +32,24 @@ export function withWritePurpose<T>(purpose: WritePurpose, work: () => T): T {
   try { return work(); } finally { if (before === undefined) delete request.purpose; else request.purpose = before; }
 }
 
+/** The server's own upkeep that a request may set off, each with why it is no part of that request. A closed set: what a
+ * request asks for never goes here, and what it may write is named above. */
+const UPKEEP = {
+  "automation-check": "what every automation may still do, from the people and the bots as they are now, and from nothing the request carries",
+} as const;
+
+/** Runs the server's own upkeep outside the request that set it off, so a GET is not what writes it. Security invariant: it
+ * runs with what people really hold, so it is never given anything the request or its turn asked for. */
+export function asUpkeep<T>(_upkeep: keyof typeof UPKEEP, work: () => T): T {
+  return requests.exit(work);
+}
+
 const logged = new Set<string>();
 
 /** The areas of the API: the word after `/api/`. Every route's is here (request-context.test.ts). */
 const AREAS = new Set(`
   admin-activity admin-activity.csv agent-addresses agent-links agent-network announcements app-triggers
-  attachment-storage attachments auth automations boat bot-defaults bot-presets bots box brand browser-engine
+  attachment-storage attachments auth automations boat bot-defaults bot-models bot-presets bots box brand browser-engine
   browser-sites bursts caches calendar-calls capability-profiles check-backs cli-candidates cli-test cloud
   computers config connectors decider decisions decisions.csv demands desktop-viewer diagnostics email event-channels
   events external-agents files general-context groups health helpers identity images inbox instances internal keys limit-resets live

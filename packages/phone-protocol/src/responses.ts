@@ -1,3 +1,4 @@
+import type { ConnectionId } from "./connections.ts";
 import type { EnvironmentDescriptor } from "./environment.ts";
 import type { CompanionEndpoint, PairingE2EDescriptor } from "./pairing-link.ts";
 import type { BotQueuedMessages, ComputerHelpRef, GroupTask, WireBot, WireGroup, WireMessage, WireTask } from "./wire.ts";
@@ -207,6 +208,8 @@ export interface BotCreateResponse<Message = WireMessage> {
   warnings?: string[];
   /** Routines it arrived with, still paused: the person chooses each one's mandate to turn it on (ADR 0021). */
   routinesToTurnOn?: Array<{ id: string; name: string }>;
+  /** What it was to be made with and whoever made it may not connect: each with why, and whom to ask. */
+  missing?: Array<{ item: ConnectionId | `app:${string}` | `mcp:${string}`; because: string; who: string }>;
   /** Made asleep: the plan's awake limit is reached. */
   paused?: true;
 }

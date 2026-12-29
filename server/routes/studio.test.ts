@@ -16,10 +16,10 @@ function setup(over: Partial<StudioDeps> = {}, operations: Partial<StudioOperati
   const bots: (VisibilityBot & { name: string })[] = [{ id: "a", name: "Till", threadId: "t-a", visibility: "everyone" }];
   const deps: StudioDeps = {
     company: () => "Office", org: { view: () => ({ units: [] }) as never }, person: () => ({ id: "lia", name: "Lia" }),
-    bots: () => bots as never, people: { everyone: () => [] }, holds: { heldBots: () => [], groupPause: () => ({ paused: false }) as never },
+    bots: () => bots as never, people: { everyone: () => [] }, holds: { heldBots: () => [], assemblingOf: () => null, groupPause: () => ({ paused: false }) as never },
     apps: async () => [],
-    items: { servers: () => [], appReleased: () => false, grants: { list: () => [], atOnce: () => () => false }, lineOf: () => [], units: () => [], skills: () => ({ skills: [] }), memory: () => [], computer: () => undefined },
-    automations: () => ({ routines: () => [], webhooks: () => [], appTriggers: () => [], channels: () => [], hasBot: () => true }),
+    items: { profileOff: () => [], servers: () => [], appReleased: () => false, grants: { list: () => [], atOnce: () => () => false }, lineOf: () => [], units: () => [], skills: () => ({ skills: [] }), memory: () => [], computer: () => undefined },
+    automations: () => ({ routines: () => [], webhooks: () => [], appTriggers: () => [] }),
     links: async () => ({ links: [], ends: () => null, personalOwner: () => null }),
     layout: { ordered: (places) => [...places] },
     ...over,
@@ -93,7 +93,8 @@ describe("GET /api/studio", () => {
     const fails = () => { throw new Error("disk"); };
     const { get } = setup({
       apps: async () => fails(), links: async () => fails(),
-      automations: () => ({ routines: fails, webhooks: () => [], appTriggers: () => [], channels: fails, hasBot: () => true }),
+      automations: () => ({ routines: fails, webhooks: () => [], appTriggers: () => [] }),
+      eventChannels: () => ({ channels: { list: fails, secret: fails } }) as never,
     });
     const { status, body } = await get();
     expect(status).toBe(200);

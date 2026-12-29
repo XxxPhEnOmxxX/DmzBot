@@ -14,13 +14,14 @@ import type { Message, Store } from "../store.ts";
 import { loadedThreadNotes, readThreadNotes } from "../thread-notes.ts";
 import { taskIn } from "../thread-lookup.ts";
 import type { UsageRow } from "../usage-ledger.ts";
-import { createLineAccess } from "../work-lines/access.ts";
+import { type Asker, createLineAccess } from "../work-lines/access.ts";
 import type { Line, LineSession } from "../work-lines/lines.ts";
 import { createLineOperation } from "../work-lines/operation.ts";
 import type { SessionState } from "../work-lines/session-state.ts";
 import { mayManageBot } from "./bot-manages.ts";
 import { createLineActionsHost, openSessionsOf, type LineActionsHostDeps } from "./line-actions-host.ts";
 import { createLineReply, type LineReplyDeps } from "./line-reply.ts";
+import { isGroupLine } from "./messenger-group.ts";
 import type { LinePlaces } from "./line-places.ts";
 import type { messagePages } from "./message-pages.ts";
 import type { WorkLinesHost } from "./work-lines-host.ts";
@@ -63,9 +64,14 @@ export function createLineAccessHost({ on, lines, places, store, operators, peop
       const person = people.byKey(key);
       if (person?.state !== "active") return "none";
       const visible = visibleFor({ key, email: person.email });
-      if (!visible.seesAudience(line.bot, lineAudience(line))) return "none";
+      if (!visible.seesAudience(line.bot, lineAudience(line), false)) return "none";
       const level = visible.level(line.bot);
       return (line.origin === "person" || line.origin === "room") && (level === "chat" || level === "edit") ? "act" : "read";
+    },
+    // Of who writes there none has an account here: a line of another person is of another origin (ADR 0034, as amended).
+    owns(key, line) {
+      const bot = store.bot(line.bot);
+      return (line.origin === "contact" || isGroupLine(line)) && bot != null && defaultBotPerson(bot) === key && people.byKey(key)?.state === "active";
     },
     isOperator: operators.isOperator,
     privateTo(threadId, who) {
@@ -73,6 +79,7 @@ export function createLineAccessHost({ on, lines, places, store, operators, peop
       const opened = taskIn(store.botByThread(threadId)?.tasks, threadId)?.openedBy;
       return opened?.kind === "link" && opened.botId === who.slice("bot:".length);
     },
+    roots: (id) => lines.registry()?.sessionsOf(id).map(({ rootLine }) => rootLine) ?? [],
     record: (who, line, action) => { operators.recordUse(line.bot, who, line, action); },
   });
   const act = createLineActionsHost({ ...actions, lines, places, access, personName });
@@ -87,7 +94,10 @@ export function createLineAccessHost({ on, lines, places, store, operators, peop
     },
   });
   const nameOf = (line: Line): string | null => (line.ref === null ? null : line.origin === "person" ? personName(line.ref) : line.origin === "room" ? store.group(line.ref)?.name : null) ?? null;
-  const notes = (line: Line, thread: string): string => loadedThreadNotes(readThreadNotes(layerId(line.bot, lineAudience(line)), thread)).text;
+  /** `who` left out: for the server itself. */
+  const sessionsOf = (line: Line, who?: Asker): LineSession[] => places.sessionsOf(line).filter((session) => who === undefined || access.opens(who, line, session));
+  // One text for the whole line, so it is for who may read all that went into it.
+  const notes = (line: Line, thread: string, who: Asker): string => !places.sessionsOf(line).every((session) => access.opens(who, line, session)) ? "" : loadedThreadNotes(readThreadNotes(layerId(line.bot, lineAudience(line)), thread)).text;
   function page(thread: string, before: string | undefined, limit: number): { messages: Message[]; hasMore?: boolean } | null {
     const found: { messages: unknown[]; hasMore?: boolean } | null = before === undefined ? pages.messagePage(thread, limit) : pages.messagePageBefore(thread, before, limit);
     return found && { messages: found.messages as Message[], ...(found.hasMore === undefined ? {} : { hasMore: found.hasMore }) };
@@ -105,7 +115,7 @@ export function createLineAccessHost({ on, lines, places, store, operators, peop
   const person = (auth: RequestAuth): string | null => { const key = auth.kind === "session" ? personKey(auth.session) : null; return key !== null && people.byKey(key)?.state === "active" ? key : null; };
   const listed = (id: string): boolean => { const bot = store.bot(id); return Boolean(bot && !bot.hidden); };
   const routes: RouteHandler = createWorkLinesRoutes({
-    on, stateOf, nameOf, notes, page, operation,
+    on, stateOf, nameOf, notes: (line, thread, person) => notes(line, thread, { person }), page, operation,
     operates, manages, person,
     nameOfActor(who) {
       const key = who.slice(who.indexOf(":") + 1);
@@ -114,10 +124,10 @@ export function createLineAccessHost({ on, lines, places, store, operators, peop
     ...(transfer ? { transfer } : {}), ...(reply ? { reply } : {}), ...(messengers ? { outOf: messengers.outOf } : {}), mayTransfer: (person, line) => access.allows({ person }, line.id, "take") === "operator",
     act, holdOf: ({ id }) => ({ paused: actions.held.holds.paused(id), takenBy: actions.held.holds.takenBy(id) }), personName: (key) => personName(key) ?? "",
     registry: lines.registry, bot: listed, sees,
-    linesOf: places.linesOf, sessionsOf: places.sessionsOf, handedOn: (person, _line, sessions) => handedOn(person, sessions),
+    linesOf: places.linesOf, sessionsOf: (line, person) => sessionsOf(line, { person }), handedOn: (person, _line, sessions) => handedOn(person, sessions),
     shows: (person, line) => access.shows({ person }, line), reachLine: access.reachLine,
   });
   /** Whom the counts of a bot's work are for: its operators, and who manages it. */
   const seesCounts = (auth: RequestAuth, botId: string): boolean => { const key = person(auth); return key !== null && listed(botId) && (operates(key, botId) || manages(auth, botId)); };
-  return { access, act, routes, nameOf, notes, page, counted: { sees: seesCounts, usage } };
+  return { access, act, routes, sessionsOf, nameOf, notes, page, counted: { sees: seesCounts, usage } };
 }

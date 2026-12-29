@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
 import type { HeadlessClient } from "./client.ts";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -10,7 +10,7 @@ import { approvalModeFor } from "../../shared/approval-mode.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import type { VerbContext } from "./context.ts";
 import { Output } from "./output.ts";
-import { botPatch, botSkillDirs, newBotSettings, reconcile, skillFilePath, teamExportVerb, type ApplyOptions } from "./team-apply.ts";
+import { activateMade, botPatch, botSkillDirs, newBotSettings, reconcile, skillFilePath, teamExportVerb, type ApplyOptions } from "./team-apply.ts";
 import { loadTeamFile, type DesiredBot, type TeamFile } from "./team-file.ts";
 
 type Rec = Record<string, any>;
@@ -70,7 +70,10 @@ function workspace(seed: { bots?: Rec[]; groups?: Rec[]; sections?: string[]; co
         ...(body.section ? { section: body.section } : {}), ...body.settings, modelSelection: body.modelSelection ?? { instanceId: "claude", model: "claude-sonnet-5" } };
       state.bots.push(bot);
       if (body.unitId) state.botUnit[bot.id] = body.unitId;
-      return { bot };
+      // As the server: what whoever applies it may not connect is told, and not connected.
+      const listed: string[] = body.connections ?? [], connections = listed.filter((one) => one !== "computer");
+      if (connections.length) Object.assign(bot, { connections });
+      return { bot, ...(listed.includes("computer") ? { missing: [{ item: "computer", because: "computer", who: "bots.trust" }] } : {}) };
     }
     const bot = state.bots.find((candidate) => candidate.id === m[2]);
     if (m[1] === "bots" && m.length === 3 && method === "PATCH") {
@@ -135,7 +138,7 @@ describe("team apply", () => {
     const { client, writes, state } = workspace({ structure: true });
     const plan = await reconcile(client, file(), options({ apply: false }));
     expect(plan.lines).toEqual([
-      'group "Launch Room": create',
+      'group "Launch Room": create, to be activated in Groups',
       'bot "Room Lead": create (coordinator of Launch Room · claude/claude-sonnet-5 · Full access · computer off)',
       'bot "Priya": create (team Launch Room · Full access · computer browser)',
       'room "Rehearsal": create (2 members)',
@@ -161,6 +164,53 @@ describe("team apply", () => {
     const second = await reconcile(client, file(), options());
     expect(second).toMatchObject({ lines: [], created: 0, changed: 0, deleted: 0, writes: 0 });
     expect(writes).toEqual([]);
+  });
+
+  describe("with --activate", () => {
+    const activating = (seen: Rec = {}) => {
+      const own = workspace({ structure: true });
+      const asked: Array<[string, Rec]> = [];
+      const client: HeadlessClient = { ...own.client, json: (async (path: string, init?: RequestInit) => {
+        if (!path.startsWith("/api/studio/")) return own.client.json(path, init);
+        asked.push([path, JSON.parse(String(init!.body))]);
+        return path.endsWith("/preview") ? { mark: "m1", lines: ["Activate"], shown: [], gains: [{ family: "assembling", meaning: "granted", text: "Room Lead" }], losses: [], hidden: false, ...seen } : { change: "c1", undoable: true };
+      }) as HeadlessClient["json"] };
+      return { ...own, client, asked };
+    };
+    const OPERATIONS = [{ op: "activate_unit", group: "unit-1" }];
+
+    it("says in the plan who starts to work, and activates by the mark of the preview it read", async () => {
+      const { client, asked } = activating();
+      expect((await reconcile(client, file(), options({ apply: false, activate: true }))).lines[0]).toBe('group "Launch Room": create · activate (Room Lead, Priya start to take work)');
+      const applied = await reconcile(client, file(), options({ activate: true }));
+      expect(asked).toEqual([]);
+      expect(await activateMade(client, applied.made, "me", () => {})).toEqual({ activated: ["Launch Room"], waiting: [] });
+      expect(asked).toEqual([["/api/studio/preview", { operations: OPERATIONS }], ["/api/studio/apply", { operations: OPERATIONS, mark: "m1" }]]);
+    });
+
+    it.each([
+      ["something hidden", { hidden: true }],
+      ["something lost", { losses: [{ family: "conversation", meaning: "granted", text: "x" }] }],
+      ["a wider reach", { gains: [{ family: "conversation", meaning: "granted", text: "x" }] }],
+    ])("leaves to a person what the preview says beyond that: %s", async (_what, seen) => {
+      const { client, asked } = activating(seen);
+      expect(await activateMade(client, [{ id: "unit-1", name: "Launch Room" }], "me", () => {})).toMatchObject({ activated: [], waiting: [{ group: "Launch Room", reason: expect.stringContaining("web app") }] });
+      expect(asked.map(([path]) => path)).toEqual(["/api/studio/preview"]);
+    });
+
+    it("activates nothing without the person it acts for", async () => {
+      const { client, asked } = activating();
+      expect(await activateMade(client, [{ id: "unit-1", name: "Launch Room" }], undefined, () => {})).toMatchObject({ activated: [], waiting: [{ reason: expect.stringContaining("--as") }] });
+      expect(asked).toEqual([]);
+    });
+
+    it("leaves a group that was already waiting, and says so", async () => {
+      const { client, state } = activating();
+      await reconcile(client, file(), options());
+      state.units[0]!.assembling = true;
+      const again = await reconcile(client, file(), options({ activate: true }));
+      expect([again.made, again.lines]).toEqual([[], [expect.stringContaining("still being put together, and left so")]]);
+    });
   });
 
   it("changes only what differs, with the words for it", async () => {
@@ -328,7 +378,7 @@ describe("team apply with groups", () => {
   it("makes each team a group, puts its bots in it and writes the brief there, with no department", async () => {
     const { client, writes, state } = workspace({ structure: true });
     const plan = await reconcile(client, sales(), options({ apply: false }));
-    expect(plan.lines).toEqual(['group "Sales": create · brief set (1 line)', 'bot "Ana": create (team Sales)']);
+    expect(plan.lines).toEqual(['group "Sales": create, to be activated in Groups · brief set (1 line)', 'bot "Ana": create (team Sales)']);
     expect(writes).toEqual([]);
 
     const applied = await reconcile(client, sales(), options());
@@ -444,6 +494,41 @@ describe("newBotSettings", () => {
     await reconcile(client, file({ teams: [], rooms: [], bots: [{ ...priya, team: undefined, approval: "edits" }] }), options());
     expect(writes).toEqual(["POST /api/bots"]);
     expect(state.bots[0]).toMatchObject({ approvalMode: "edits", computer: "browser" });
+  });
+});
+
+describe("what is connected to a bot of the file", () => {
+  const wanting = (...connections: DesiredBot["connections"] & {}) => file({ teams: [], rooms: [], bots: [{ ...priya, team: undefined, connections }] });
+
+  it("goes with the bot that is made, and what was not connected is said", async () => {
+    const { client, writes, state } = workspace(), applied = await reconcile(client, wanting("images", "computer"), options());
+    expect(writes).toEqual(["POST /api/bots"]);
+    expect(state.bots[0]!.connections).toEqual(["images"]);
+    expect(applied.lines).toContainEqual('bot "Priya": not connected: computer (it takes bots.trust)');
+  });
+
+  it("is not changed on a bot that is there: a person connects it, and the file says which differ", async () => {
+    const { client, writes, state } = workspace();
+    await reconcile(client, wanting("images"), options());
+    writes.length = 0;
+    const again = await reconcile(client, wanting("images"), options());
+    expect([again.lines, again.unchanged]).toEqual([[], 1]);
+    const other = await reconcile(client, wanting("pages"), options());
+    expect(other.lines).toEqual(['bot "Priya": connections left as they are: connect pages and disconnect images in the web app']);
+    expect([writes, state.bots[0]!.connections, other.changed]).toEqual([[], ["images"], 0]);
+  });
+
+  it("is written by an export and read back, and an unknown one is refused", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "dmz-team-export-"));
+    try {
+      const { client } = workspace({ bots: [{ id: "a", name: "Ana", connections: ["images", "browser"] }, { id: "b", name: "Bia" }] }), out = join(dir, "team.json");
+      const io = { out: () => undefined, err: () => undefined, readStdin: async () => "" };
+      await teamExportVerb({ verb: "team export", flags: { out }, positionals: [], env: {}, io, output: new Output(io, {}), client: async () => client,
+        signal: new AbortController().signal, defaultWaitMs: 1_000, botShell: false, interactive: false, confirm: async () => false } as VerbContext);
+      expect(loadTeamFile(out).bots.map(({ name, connections }) => [name, connections])).toEqual([["Ana", ["images", "browser"]], ["Bia", undefined]]);
+      writeFileSync(out, readFileSync(out, "utf8").replace('"browser"', '"laser"'));
+      expect(() => loadTeamFile(out)).toThrow(/connections/);
+    } finally { await removeTempDir(dir); }
   });
 });
 

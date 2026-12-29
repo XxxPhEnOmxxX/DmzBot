@@ -16,6 +16,7 @@ import { readRegistry, writeRegistry } from "./testing/registry.ts";
 import { ownTurnText } from "./testing/room-handoff-agent.ts";
 import { escapeAttribute } from "../src/lib/composer-attachments.ts";
 import { SERVER_READY_MS } from "./testing/server-ready.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
 const HEIC = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from("ftypheic"), Buffer.from([0, 0, 0, 0]), Buffer.from("mif1heic"), Buffer.alloc(64)]);
@@ -62,7 +63,7 @@ beforeAll(async () => {
   fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true });
   ({ url, dataDir } = fixture.info);
   planPath = join(dataDir, "room-plan.json");
-  const created = (await api("POST", "/api/bots", { name: "Painter" })).body.bot;
+  const created = (await api("POST", "/api/bots", withOnly({ name: "Painter" }, "setup"))).body.bot;
   bot = { id: created.id, threadId: created.threadId };
   plans[bot.id] = { script: [] };
   writeFileSync(planPath, JSON.stringify(plans));

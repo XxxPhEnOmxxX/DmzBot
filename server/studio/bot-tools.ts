@@ -15,6 +15,7 @@ export const BOT_TOOLS: Readonly<Record<`${FamilyName}/${string}`, BotTool>> = {
   "groups/create_group": GROUPS,
   "groups/change_group": GROUPS,
   "groups/archive_group": GROUPS,
+  "groups/activate_unit": GROUPS,
   "groups/add_person": GROUPS,
   "groups/remove_person": GROUPS,
   "groups/move_bot": GROUPS,
@@ -31,6 +32,9 @@ export const BOT_TOOLS: Readonly<Record<`${FamilyName}/${string}`, BotTool>> = {
   "resources/withdraw_resource": SERVERS,
   "choices/set_bot_app": STUDIO,
   "choices/set_bot_skill": STUDIO,
+  // By the conversation when 2026-12-27-89 opens them to a bot; until then botToolFor says nothing of them.
+  "connections/connect_bot": { tool: "app_settings" },
+  "connections/disconnect_bot": { tool: "app_settings" },
   "channels/add_channel": CHANNELS,
   "channels/change_channel": CHANNELS,
   "channels/remove_channel": CHANNELS,
@@ -40,12 +44,12 @@ export const BOT_TOOLS: Readonly<Record<`${FamilyName}/${string}`, BotTool>> = {
   "channels/set_channel_policy": CHANNELS,
   "channels/resume_link_starts": CHANNELS,
   "channels/release_starts": CHANNELS,
-  "messenger-groups/activate_group": CHANNELS,
-  "messenger-groups/change_group": CHANNELS,
-  "messenger-groups/stop_group": CHANNELS,
-  "messenger-groups/refuse_group": CHANNELS,
-  "messenger-groups/take_out_group": CHANNELS,
-  "messenger-groups/resume_initiative": CHANNELS,
+  "messenger-groups/activate_messenger_group": CHANNELS,
+  "messenger-groups/change_messenger_group": CHANNELS,
+  "messenger-groups/stop_messenger_group": CHANNELS,
+  "messenger-groups/refuse_messenger_group": CHANNELS,
+  "messenger-groups/take_out_messenger_group": CHANNELS,
+  "messenger-groups/resume_messenger_initiative": CHANNELS,
 };
 
 export function botToolOf(family: FamilyName, op: string): BotTool | null {

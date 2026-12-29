@@ -10,9 +10,10 @@ import type { OnePasswordLogins } from "../onepassword.ts";
 import type { Surface } from "../../shared/wire.ts";
 import type { BotRecord } from "../store.ts";
 import { createFillLoginTurn, type FillLoginTurnDeps } from "./fill-login-turn.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 const turn = { botId: "b1", threadId: "t1", generation: "g1" };
-const bot = { id: "b1", name: "Statements", browser: true, browserProfile: "bank" } as unknown as BotRecord;
+const bot = withOnly({ id: "b1", name: "Statements", browser: true, browserProfile: "bank" }, "browser") as unknown as BotRecord;
 const BANK = { site: "bank.test", hosts: ["bank.test"], exactHost: false, username: "person@example.test" };
 
 function harness(over: Partial<FillLoginTurnDeps> & { at?: Surface | null } = {}) {

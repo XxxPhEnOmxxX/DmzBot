@@ -1,34 +1,44 @@
 // What a turn may call on the internal routes in server mode, with the real table and the real crossing of permissions.
 import { describe, expect, it } from "vitest";
 
+import { AGENTS_TOOL_ALIASES } from "../../shared/agents-tool-names.ts";
+import { CAPABILITIES, CAPABILITY_IDS, type CapabilityId } from "../../shared/capabilities.ts";
+import type { ConnectionId } from "../../shared/connections.ts";
 import { PERMISSIONS, type Permission } from "../../shared/identity/permissions.ts";
-import { INTERNAL_ROUTES } from "../identity/internal-route-permissions.ts";
+import { INTERNAL_ROUTES, internalUseOf } from "../identity/internal-route-permissions.ts";
+import { readBy } from "../connections.ts";
+import { capabilitiesOff } from "../tool-groups.ts";
+import type { BotLimits } from "./bot-limits.ts";
 import { createInternalTurnGate } from "./internal-turn-gate.ts";
 import { enterRequest, narrowedHere, narrowRequest } from "../request-context.ts";
 import { createLateToolResults } from "./late-tool-results.ts";
+import { NOT_IN_GROUP } from "./messenger-group-reach.ts";
 import { turnRecordOf } from "./session-bearer.ts";
 
 const ANA = "p_aaaaaaaaaaaaaaaaaaaaaa", DIEGO = "p_dddddddddddddddddddddd", GONE = "p_gggggggggggggggggggggg";
 
 const BODY_DEPS = { triggerKind: () => "webhook" as const, settingNeeds: () => [], mcpServers: () => undefined, conversationOwner: () => null, ownBot: () => null, teamSkill: () => false };
 
+/** A bot with nothing turned off. */
+const NO_LIMITS = () => ({ off: [], scope: undefined });
+
 /** A server whose people hold these permissions, with one bot of Diego's and one nobody owns. */
 function gate(held: Record<string, readonly Permission[]>) {
   return createInternalTurnGate({
     people: { permissionsOf: (key) => (held[key] ? new Set(held[key]) : null) },
     bot: (id) => (id === "diegos" ? { reportsTo: DIEGO } : id === "anas" ? { createdBy: ANA } : id === "nobodys" ? {} : undefined),
-    body: BODY_DEPS,
+    body: BODY_DEPS, limits: NO_LIMITS,
   });
 }
 const unread = async (): Promise<unknown> => { throw new Error("the body was read"); };
-const ask = (turns: ReturnType<typeof gate>, route: string, capability: { botId: string; threadId?: string; actor?: string }, body?: unknown) => {
+const ask = (turns: ReturnType<typeof gate>, route: string, capability: { botId: string; flowStep?: true; threadId?: string; actor?: string }, body?: unknown) => {
   const [method, path] = route.split(" ");
   return turns.refusal({ threadId: "t", ...capability }, method!, `/api/internal/${path}`, body === undefined ? unread : async () => body);
 };
 
 describe("a leader's conversation about what its group was asked", () => {
   const turns = createInternalTurnGate({
-    people: { permissionsOf: () => new Set(PERMISSIONS) }, bot: () => ({ createdBy: ANA }), body: BODY_DEPS, givesOut: (threadId) => threadId === "lead",
+    people: { permissionsOf: () => new Set(PERMISSIONS) }, bot: () => ({ createdBy: ANA }), body: BODY_DEPS, limits: NO_LIMITS, givesOut: (threadId) => threadId === "lead",
   });
   const inLead = (route: string, body?: unknown) => ask(turns, route, { botId: "anas", threadId: "lead", actor: ANA }, body);
 
@@ -46,6 +56,51 @@ describe("a leader's conversation about what its group was asked", () => {
     for (const action of ["list", "read", "assign", "take"]) expect([action, await inLead("POST demands", { action })]).toEqual([action, null]);
     for (const action of ["open", "update", "close", "same", "link", "undo", undefined]) expect([action, await inLead("POST demands", { action })]).toMatchObject([action, { code: "gives_out" }]);
     expect(await ask(turns, "POST demands", { botId: "anas", threadId: "other", actor: ANA }), "its other conversations are as they were").toBeNull();
+  });
+});
+
+describe("a turn in a messenger's group", () => {
+  const refusals: string[] = [];
+  const turns = createInternalTurnGate({
+    people: { permissionsOf: () => new Set(PERMISSIONS) }, bot: () => ({ createdBy: ANA }), limits: NO_LIMITS, body: { ...BODY_DEPS, contact: (threadId) => threadId === "group" || threadId === "unread" }, onRefused: (_turn, permission) => { refusals.push(permission); },
+    inGroup: (threadId) => { if (threadId === "unread") throw new Error("unread"); return threadId === "group"; },
+  });
+  const every = INTERNAL_ROUTES.filter(({ turn }) => turn !== "off").flatMap(({ methods, path }) => methods.map((method) => `${method} ${path.replace("/api/internal/", "").replace(/:\w+/g, "x")}`));
+  const openTo = async (threadId: string, actor?: string) => {
+    const open: string[] = [];
+    for (const route of every) {
+      const answer = await ask(turns, route, { botId: "anas", threadId, ...(actor ? { actor } : {}) }, {});
+      if (JSON.stringify(answer) !== JSON.stringify({ error: NOT_IN_GROUP, code: "not_in_group" })) open.push(route);
+    }
+    return open.sort();
+  };
+  const CARRIED = ["GET skill-read", "GET skills", "GET tool-result", "POST group-connections", "POST hook", "POST mcp-http/x", "POST memory", "POST tool-result", "POST tool-timing"];
+
+  it("reaches what carries it, the bot's skills and the notes of its line, by any method, whoever asked and whatever they may elsewhere", async () => {
+    expect(await openTo("group", ANA)).toEqual(CARRIED);
+    expect(await openTo("group")).toEqual(CARRIED);
+    expect(refusals, "nobody is told a permission is missing").toEqual([]);
+  });
+
+  it("is what a conversation is when that cannot be read", async () => {
+    expect(await openTo("unread", ANA)).toEqual(CARRIED);
+  });
+
+  it("is refused before its body is read, and no other conversation is", async () => {
+    expect(await ask(turns, "POST vm-exec", { botId: "anas", threadId: "group", actor: ANA })).toEqual({ error: NOT_IN_GROUP, code: "not_in_group" });
+    expect((await openTo("other", ANA)).length).toBe(every.length);
+  });
+
+  it("uses the connections marked for it only where the bot's own selection has the tool for them", async () => {
+    const use = (limits: BotLimits | null) => ask(createInternalTurnGate({
+      people: { permissionsOf: () => new Set(PERMISSIONS) }, bot: () => ({ createdBy: ANA }), body: BODY_DEPS, inGroup: () => true, limits: () => limits,
+    }), "POST group-connections", { botId: "anas", threadId: "group", actor: ANA }, { action: "list" });
+    expect(await use({ off: [], scope: undefined }), "a bot with every tool").toBeNull();
+    expect(await use({ off: [], scope: { allow: ["mcp:agents:group_connections"] } })).toBeNull();
+    const without = { code: "bot_limit", errorParams: { tool: "group_connections" } };
+    expect(await use({ off: [], scope: { allow: ["mcp:agents:list_bots"] } }), "left out of what it has").toMatchObject(without);
+    expect(await use({ off: [], scope: { deny: ["mcp:agents:group_connections"] } }), "taken from it").toMatchObject(without);
+    expect(await use(null), "a selection that cannot be read").toMatchObject(without);
   });
 });
 
@@ -145,7 +200,7 @@ describe("the bearer of the engine's hooks",  () => {
 describe("what a refused call leaves behind", () => {
   it("reports the permission, why and the route, and nothing for a call that passes", async () => {
     const refused: unknown[] = [];
-    const turns = createInternalTurnGate({
+    const turns = createInternalTurnGate({ limits: NO_LIMITS,
       people: { permissionsOf: (key) => (key === ANA ? new Set(["rooms.create"]) : key === DIEGO ? new Set(PERMISSIONS) : null) },
       bot: () => ({ reportsTo: DIEGO }), body: BODY_DEPS,
       onRefused: (capability, permission, reason, route) => { refused.push({ actor: capability.actor, permission, reason, route }); },
@@ -162,7 +217,7 @@ describe("what a refused call leaves behind", () => {
 
 describe("a turn asked for through a messenger", () => {
   it("is told to send the person to the web for what they hold only there, and plainly refused the rest", async () => {
-    const turns = createInternalTurnGate({
+    const turns = createInternalTurnGate({ limits: NO_LIMITS,
       people: { permissionsOf: (key) => new Set<Permission>(key === ANA && !narrowedHere(ANA) ? ["bots.manage"] : key === DIEGO ? PERMISSIONS : []) },
       bot: () => ({ reportsTo: DIEGO }), body: { ...BODY_DEPS, contact: (threadId) => threadId === "talk" }, web: () => "https://dmz.example.test",
     });
@@ -177,5 +232,99 @@ describe("a turn asked for through a messenger", () => {
         expect(await ask(turns, route, { botId: "b", actor })).toMatchObject({ errorKey: "serverError.agents.permission" });
       }
     });
+  });
+});
+
+describe("what was turned off or left out for the bot", () => {
+  const all: Record<string, readonly Permission[]> = { [ANA]: PERMISSIONS };
+  /** A server where Ana may do everything, and her bot has these limits. */
+  const limited = (limits: { off?: readonly CapabilityId[]; scope?: unknown } | null) => createInternalTurnGate({
+    people: { permissionsOf: (key) => (all[key] ? new Set(all[key]) : null) },
+    bot: () => ({ createdBy: ANA }), body: BODY_DEPS, limits: () => limits && { off: limits.off ?? [], scope: limits.scope },
+  });
+  const say = (turns: ReturnType<typeof limited>, route: string, body: unknown = {}) => ask(turns, route, { botId: "anas", actor: ANA }, body);
+  /** Each declared route as a call, with a value for each part of its path. */
+  const calls = INTERNAL_ROUTES.flatMap((line) => line.turn === "off" ? [] : line.methods.map((method) => ({ line, route: `${method} ${line.path.replace("/api/internal/", "").replace(/:\w+/g, "x")}`, use: internalUseOf(method, line)! })));
+
+  it("is refused by every route its tools call, each by its own capability, and by no other", async () => {
+    for (const { route, use } of calls) {
+      for (const id of CAPABILITY_IDS) {
+        const answer = await say(limited({ off: [id] }), route);
+        const needs = "tools" in use ? use.tools.every((name) => CAPABILITIES[id].tools.some((tool) => (AGENTS_TOOL_ALIASES[name]?.tools ?? [name]).includes(tool)))
+          : "server" in use && (CAPABILITIES[id].servers as readonly string[] | undefined)?.includes(use.server) === true;
+        // A body names one of the tools of these: which, the next test says.
+        if ("tools" in use && use.named) continue;
+        expect([route, id, (answer as { code?: string } | null)?.code === "bot_limit"]).toEqual([route, id, needs]);
+      }
+    }
+  });
+
+  it("says so in the words and the key the app shows, with nothing of the call", async () => {
+    expect(await say(limited({ off: ["setup"] }), "POST mcp-servers", { action: "add", name: "x", env: { KEY: "value" } })).toEqual({
+      error: "This bot does not have mcp_server: it is off, or was left out, in this bot's settings",
+      errorKey: "serverError.agents.botLimit", errorParams: { tool: "mcp_server" }, code: "bot_limit",
+    });
+  });
+
+  it("goes by what the body asks for where one route serves several tools", async () => {
+    const noPages = limited({ off: ["pages"] }), noCards = limited({ off: ["cards"] });
+    for (const tool of ["show_html", "update_html"]) expect([tool, await say(noPages, "POST options-card", { tool }), await say(noCards, "POST options-card", { tool })]).toMatchObject([tool, { code: "bot_limit" }, null]);
+    for (const tool of ["show_widget", "update_widget", "show_draft", undefined]) expect([tool, await say(noPages, "POST options-card", { tool }), await say(noCards, "POST options-card", { tool })]).toMatchObject([tool, null, { code: "bot_limit" }]);
+    expect(await say(limited({ off: ["pages", "cards"] }), "POST options-card", { tool: "mcp_app" }), "what a connected server showed, reported by its own gate").toBeNull();
+    const noCreate = limited({ scope: { deny: ["mcp:agents:create_trigger"] } });
+    expect(await say(noCreate, "POST trigger-requests", { action: "create" })).toMatchObject({ code: "bot_limit" });
+    expect((await say(noCreate, "POST trigger-requests", { action: "pause" }) as { code?: string } | null)?.code).not.toBe("bot_limit");
+  });
+
+  it("holds the bot's tool selection too, for its own tools and for the servers the route stands for", async () => {
+    const only = limited({ scope: { allow: ["mcp:agents:list_bots", "mcp:browser:*", "mcp:data:data_sql"] } });
+    expect(await say(only, "GET agents")).toBeNull();
+    expect(await say(only, "POST coordinate-bots")).toMatchObject({ code: "bot_limit" });
+    expect(await say(only, "POST x/post")).toMatchObject({ code: "bot_limit" });
+    const run = (name: string) => ({ method: "tools/call", params: { name, arguments: {} } });
+    expect(await say(only, "POST browser/mcp", run("browser_click"))).toBeNull();
+    expect(await say(only, "POST data/mcp", run("data_sql"))).toBeNull();
+    expect(await say(only, "POST data/mcp", run("data_load"))).toMatchObject({ code: "bot_limit", errorParams: { tool: "data_load" } });
+    expect(await say(only, "POST data/mcp", { method: "tools/list" }), "listing is not a call").toBeNull();
+    expect(await say(only, "POST data/mcp", { method: "tools/call" }), "a call that names nothing").toMatchObject({ code: "bot_limit" });
+    expect(await say(only, "POST email/mcp", { method: "tools/list" }), "a server with nothing selected").toMatchObject({ code: "bot_limit" });
+    expect(await say(limited({ scope: { allow: "all" } }), "GET agents"), "a selection that cannot be read").toMatchObject({ code: "bot_limit" });
+  });
+
+  it("holds the selection for asking for an app, by whichever server of apps the bot has", async () => {
+    for (const route of ["POST connectors/request", "POST connectors/find"]) {
+      expect([route, await say(limited({ scope: { deny: ["mcp:composio:COMPOSIO_MANAGE_CONNECTIONS", "mcp:own_apps:*"] } }), route)]).toMatchObject([route, { code: "bot_limit", errorParams: { tool: "COMPOSIO_MANAGE_CONNECTIONS" } }]);
+      for (const server of ["composio", "own_apps"]) expect([route, server, await say(limited({ scope: { allow: [`mcp:${server}:*`] } }), route)]).toEqual([route, server, null]);
+    }
+  });
+
+  it("lets a step of a saved flow look up only what its line says", async () => {
+    const none = limited({ off: [...CAPABILITY_IDS], scope: { allow: [] } });
+    for (const { route, use } of calls) {
+      if ("none" in use) continue;
+      const answer = await ask(none, route, { botId: "anas", actor: ANA, flowStep: true }, {});
+      expect([route, answer === null]).toEqual([route, route === "GET agents" || route === "GET assignment-status"]);
+    }
+  });
+
+  it("is refused where the bot's limits cannot be read, and leaves the engine's own calls alone", async () => {
+    expect(await say(limited(null), "GET agents")).toMatchObject({ code: "bot_limit" });
+    for (const route of ["POST hook", "POST tool-result", "POST tool-timing"]) expect([route, await say(limited({ off: [...CAPABILITY_IDS] }), route)]).toEqual([route, null]);
+  });
+
+  it("holds for what nobody connected to the bot as for what was turned off", async () => {
+    const { withConnections } = readBy((bot, id) => bot.connections?.includes(id) === true);
+    const having = (...connections: ConnectionId[]) => limited({ off: capabilitiesOff(withConnections<{ connections: ConnectionId[]; toolsOff?: readonly string[] }>({ connections })) });
+    const bare = having(), joined = having("teamwork");
+    expect(await say(bare, "GET agents")).toMatchObject({ code: "bot_limit" });
+    expect(await say(joined, "GET agents")).toBeNull();
+    expect(await say(joined, "POST pages/publish"), "each connection is its own").toMatchObject({ code: "bot_limit" });
+  });
+
+  it("holds for the structure's tool: looking and changing alike", async () => {
+    for (const bot of [limited({ off: ["setup"] }), limited({ scope: { deny: ["mcp:agents:studio"] } })]) for (const route of ["GET studio", "POST studio"]) {
+      expect([route, await say(bot, route)]).toMatchObject([route, { code: "bot_limit", errorParams: { tool: "studio" } }]);
+    }
+    for (const route of ["GET studio", "POST studio"]) expect([route, await say(limited({}), route)]).toEqual([route, null]);
   });
 });

@@ -43,6 +43,8 @@ const ALLOWED: Record<string, number> = {
   "server/headless/team-file.ts": 9,
   "server/host/brief-cards.ts": 1,
   "server/host/delegated-level.ts": 2,
+  // The id of the prompt part (index.ts) a group's turn is given: it goes when that part is renamed.
+  "server/host/messenger-group-fence.ts": 1,
   "server/host/org-setup-host.ts": 1,
   "server/host/team-notices.ts": 5,
   "server/identity/internal-route-permissions.ts": 1,

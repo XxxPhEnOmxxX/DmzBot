@@ -1,5 +1,6 @@
 // Codex turns on the fake CLI, part 1; the fixture is server/testing/codex-driver-turns.ts.
 import { createHash } from "node:crypto";
+import { groupTurn } from "../host/messenger-group-turn.ts";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { once } from "node:events";
 import { spawn } from "node:child_process";
@@ -550,6 +551,22 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
     const owner = JSON.parse(readFileSync(dump, "utf8")) as { argv: string[]; calls: Array<{ method: string; params: any }> };
     expect(owner.argv).not.toContain("features.shell_tool=false");
     expect(owner.calls.find((call) => call.method === "turn/start")?.params).not.toHaveProperty("environments");
+  });
+
+  it("has nothing of its own in a messenger's group", async () => {
+    mkdirSync(join(fx.scratch, ".codex"), { recursive: true });
+    writeFileSync(join(fx.scratch, ".codex/config.toml"), '[mcp_servers.ambient]\nurl="https://example.test/ambient"\n');
+    await fx.create({ environment: { HOME: fx.scratch, CODEX_HOME: join(fx.scratch, ".codex"), FAKE_CODEX_MCP_OVERRIDES: "1" } });
+    const dump = join(fx.scratch, "dump.json");
+    process.env.FAKE_CODEX_DUMP = dump;
+    await fx.instance.adapter.sendTurn({ threadId: "t-group", text: "hi", system: "You are Testy.", model: "gpt-5.6-sol", ...groupTurn(undefined, "codex"),
+      integrations: { agents: { command: "node", args: ["agents.js"], env: {} }, custom: { crm: { command: "node", args: ["crm.js"], env: {} } } } });
+    await fx.recorder.until((e) => e.type === "turn.completed");
+    const seen = JSON.parse(readFileSync(dump, "utf8")) as { argv: string[]; calls: Array<{ method: string; params: any }> };
+    for (const off of ["features.shell_tool=false", "features.unified_exec=false", "features.view_image=false", 'web_search="disabled"', "features.image_generation=false", "features.multi_agent=false"]) expect(seen.argv, off).toContain(off);
+    expect(seen.argv, "nor the person's own of this machine").toContain("mcp_servers.ambient.enabled=false");
+    expect(Object.keys(seen.calls.find((call) => call.method === "thread/start")!.params.config.mcp_servers), "what calls the server is there, and nothing else").toEqual(["agents"]);
+    expect(seen.calls.find((call) => call.method === "turn/start")?.params.environments).toEqual([]);
   });
 
   // A second barrier beside the missing environment: whatever the conversation's mode, a confined turn only reads.

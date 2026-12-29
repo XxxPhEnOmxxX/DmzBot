@@ -89,7 +89,7 @@ it("follows a turn from the live frames to the balloon", () => {
   });
   const bot = (over: Partial<Bot> = {}): Bot => ({ id: "payables", name: "Conciliador", threadId: "t1", tasks: [{ threadId: "t1", title: "Maio", createdAt: 1 }], messages: [], unread: false, ...over } as Bot);
   const onState = (_id: string, state: string) => { told.push(state); };
-  const watch = (subject: Bot) => draw(createElement(BotWatch, { bot: subject, paused: false, happenings, onState }));
+  const watch = (subject: Bot) => draw(createElement(BotWatch, { bot: subject, happenings, onState }));
   const shown = () => happenings.get().map(({ kind, text }) => text ?? kind);
 
   watch(bot());

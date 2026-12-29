@@ -6,6 +6,7 @@ import type { BotDefaultsProfile } from "../../shared/new-bot-defaults";
 import { imageAttachmentFromFile } from "./composer-attachments";
 import type { BotVisibility } from "../../shared/wire";
 import { botAvatarUrlFromStoredPath } from "../../shared/bot-avatar";
+import { NEW_BOT_MODEL } from "../../shared/bot-models";
 import { t } from "@/lib/i18n";
 import { serverDenies } from "./use-permission";
 
@@ -88,7 +89,7 @@ export async function createConfiguredBot(
     method: "POST", body: JSON.stringify({ name, title, description, ...chosenAi,
       useDefaults: false, ...(visibility !== undefined ? { visibility } : {}), ...(reportsTo ? { reportsTo } : {}), ...(unitId ? { unitId } : {}),
       ...(Object.keys(settings).length ? { settings } : {}),
-      ...(preset ? { preset: preset.id } : {}) }),
+      ...(preset ? { preset: preset.id } : { model: draft.role ?? NEW_BOT_MODEL }) }),
   });
   let bot = response.bot;
   const routines: Array<{ id: string; name: string; enabled: boolean }> = [];

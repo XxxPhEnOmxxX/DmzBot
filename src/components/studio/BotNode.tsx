@@ -2,7 +2,7 @@ import { BotAvatar } from "@/components/Avatar";
 import { cn } from "@/lib/cn";
 import type { Gesture } from "@/lib/ipe-motion/types";
 import { CARD_HEIGHT } from "@/lib/studio/detail";
-import { mascotOf, stateWord, type BotState } from "@/lib/studio/bot-state";
+import { mascotOf, stateWord, type BotState, type Held } from "@/lib/studio/bot-state";
 import type { Happening } from "@/lib/studio/happenings";
 import type { Bot } from "@/state/store";
 import { Balloon } from "./Balloon";
@@ -27,9 +27,9 @@ export interface BotShow {
   browsing?: { site: string; onOpen: (opener: HTMLElement, keyboard: boolean) => void };
 }
 
-export function BotNode({ show, paused, balloon, gesture, onChoose, ...placed }: PlacedNode & { show?: BotShow; paused: boolean; balloon?: Happening; gesture?: Gesture; onChoose: () => void }) {
+export function BotNode({ show, held, balloon, gesture, onChoose, ...placed }: PlacedNode & { show?: BotShow; held?: Held; balloon?: Happening; gesture?: Gesture; onChoose: () => void }) {
   const { name, id } = placed.node, color = show?.bot?.color ?? "silver";
-  const { bot, state, line, target, sent, computer, browsing }: BotShow = show ?? { state: paused ? "paused" : "ready" };
+  const { bot, state, line, target, sent, computer, browsing }: BotShow = show ?? { state: held ?? "ready" };
   const small = placed.detail < 3;
   const screen = placed.screen ? computer : undefined;
   return <StudioNodeFrame {...placed} name={name} beside={<>{screen && <BotScreen show={screen} />}{!small && browsing && <BrowsingLine name={name} {...browsing} />}</>} toggles={placed.node.children.length > 0 && (!small || placed.open)} raised={balloon !== undefined}>

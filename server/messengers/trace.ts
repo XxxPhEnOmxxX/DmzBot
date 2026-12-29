@@ -35,6 +35,10 @@ export function createTrace({ db }: Pick<MessengerDb, "db">) {
       WHERE v.kind = 'direct' AND v.owner IS NOT NULL GROUP BY v.id
       HAVING max(i.received_at) >= (SELECT max(at) FROM (SELECT max(received_at) AS at FROM inbox UNION ALL SELECT max(created_at) FROM outbox)) - ${DAY} ORDER BY max(i.received_at) DESC`)
       .all() as { conversation: string; channel: string; contact: string; bot: string }[],
+    /** The groups someone called a bot in during that day, the last first. */
+    latelyInGroups: (): string[] => db.prepare(`SELECT v.id FROM conversations v JOIN inbox i ON i.conversation = v.id WHERE v.kind = 'group' GROUP BY v.id
+      HAVING max(i.received_at) >= (SELECT max(at) FROM (SELECT max(received_at) AS at FROM inbox UNION ALL SELECT max(created_at) FROM outbox)) - ${DAY} ORDER BY max(i.received_at) DESC`).all().map(({ id }) => String(id)),
+    isGroup: (conversation: string): boolean => db.prepare("SELECT 1 FROM conversations WHERE id = ? AND kind = 'group'").get(conversation) !== undefined,
     /** When it left whole, the first time; null while it has not. */
     sentAt: (thread: string, message: string): number | null =>
       (db.prepare("SELECT min(settled_at) AS at FROM outbox WHERE thread = ? AND message = ? AND state = 'sent'").get(thread, message)?.at as number | null | undefined) ?? null,

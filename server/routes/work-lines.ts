@@ -47,7 +47,8 @@ export interface WorkLinesRouteDeps {
   /** The key of the person behind a session. */
   person(auth: RequestAuth): string | null;
   linesOf(botId: string): Line[];
-  sessionsOf(line: Line): LineSession[];
+  /** The ones this person may read. */
+  sessionsOf(line: Line, person: string): LineSession[];
   /** As of now: work that waits for its turn says so. */
   stateOf(line: Line, thread: string): SessionState | null;
   shows(person: string, line: Line): boolean;
@@ -63,7 +64,7 @@ export interface WorkLinesRouteDeps {
   handedOn(person: string, line: Line, sessions: readonly LineSession[]): LineView["handedOn"];
   personName(key: string): string;
   nameOf(line: Line): string | null;
-  notes(line: Line, thread: string): string;
+  notes(line: Line, thread: string, person: string): string;
   operation: Pick<LineOperation, "countsOf" | "eventsOf">;
   /** Whether this person operates the bot, on the web. */
   operates(person: string, botId: string): boolean;
@@ -95,7 +96,7 @@ export function createWorkLinesRoutes(deps: WorkLinesRouteDeps): RouteHandler {
       const events = page.map(({ by, ...event }) => ({ ...event, name: known.get(event.line) ?? null, by: by && { kind: by.startsWith("bot:") ? "bot" as const : "person" as const, name: operator ? deps.nameOfActor(by) : null } }));
       return json(res, 200, { counts: deps.operation.countsOf(botId, since), events, earlier: all.length > limit ? page.at(-1)!.id : null } satisfies LineOperationView);
     }
-    const view = (line: Line, sessions = deps.sessionsOf(line)) => {
+    const view = (line: Line, sessions = deps.sessionsOf(line, person)) => {
       const { paused, takenBy } = deps.holdOf(line);
       return lineView(line, sessions, (thread) => deps.stateOf(line, thread), deps.nameOf(line), person, { paused, taken: takenBy && { by: deps.personName(takenBy.person), mine: takenBy.person === person, at: takenBy.at } }, deps.handedOn(person, line, sessions));
     };
@@ -139,13 +140,13 @@ export function createWorkLinesRoutes(deps: WorkLinesRouteDeps): RouteHandler {
       const [status, key] = REFUSED[done.why];
       return json(res, status, userError(key));
     }
-    const sessions = deps.sessionsOf(line), latest = [...sessions].reverse();
+    const sessions = deps.sessionsOf(line, person), latest = [...sessions].reverse();
     const asked = url.searchParams.get("session"), session = asked === null ? latest[0]?.thread ?? null : latest.find(({ thread }) => thread === asked)?.thread;
     if (session === undefined || !deps.reachLine({ person }, line.id, "read").ok) return missing();
     const page = session === null ? { messages: [] } : deps.page(session, url.searchParams.get("before") ?? undefined, limit);
     if (!page) return missing();
     return json(res, 200, {
-      line: view(line, sessions), notes: session === null ? "" : deps.notes(line, session), session,
+      line: view(line, sessions), notes: session === null ? "" : deps.notes(line, session, person), session,
       sessions: latest.slice(0, SESSIONS).map(({ thread, openedAt, endedAt, outcome }) => ({ thread, openedAt, endedAt, outcome, state: deps.stateOf(line, thread) })),
       messages: page.messages.map((message) => told(session ?? "", message)), earlier: page.hasMore ? page.messages[0]?.id ?? null : null,
     } satisfies LineDetail);

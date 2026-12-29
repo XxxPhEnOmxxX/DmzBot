@@ -9,7 +9,7 @@ import { createTurnActors, type TurnRecords } from "./turn-actor.ts";
 const ANA = personKeyOf("ana"), DIEGO = personKeyOf("diego");
 type Line = ReturnType<TurnRecords["lines"]>[number];
 const said = (id: string, person: string, more: Partial<Line> = {}): Line => ({ id, role: "user", sender: { id: person }, ...more });
-const KINDS: Record<string, WorkSubject["kind"]> = { r1: "routine", orphan: "routine", w1: "webhook", a1: "app", c1: "channel", waits: "routine", link: "messenger", agent: "external-agent" };
+const KINDS: Record<string, WorkSubject["kind"]> = { r1: "routine", orphan: "routine", w1: "webhook", a1: "app", c1: "channel", t1: "messenger-trigger", waits: "routine", link: "messenger", agent: "external-agent" };
 
 function world({ demands = {}, linked = [], groups = [] }: { demands?: Record<string, string>; linked?: string[]; groups?: string[] } = {}) {
   const turns = createTurnActors({
@@ -42,7 +42,7 @@ describe("where a turn comes from", () => {
 
   it("is its automation, in the name of who answers for it", () => {
     const { ran, of } = world();
-    for (const item of ["r1", "w1", "a1", "c1"]) {
+    for (const item of ["r1", "w1", "a1", "c1", "t1"]) {
       ran(item, item);
       expect(of(item)).toEqual({ way: "automation", person: ANA, automation: item });
     }

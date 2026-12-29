@@ -13,7 +13,7 @@ import { ALWAYS_ON_TOOLS, serverTurnedOff } from "./agents-tool-groups.ts";
 const FULLEST = {
   DMZ_BOT_ID: "bot-full", DMZ_SKILL_AUTHORING_ENABLED: "1", DMZ_SHARED_COMPUTERS_ENABLED: "1", DMZ_VOICE_NOTES: "1", DMZ_SPEECH: "1", DMZ_TEAM_TOOLS: "1",
   DMZ_COMPUTER_SELECTION: "1", DMZ_X_RESEARCH: "1", DMZ_RESEARCH: "1", DMZ_TEAM_PEOPLE: "1", DMZ_IMAGE_GENERATION: "1", DMZ_VIDEO_GENERATION: "1", DMZ_APP_HOSTING: "1",
-  DMZ_MEETINGS: "1", DMZ_DMZBOT_TOOLS: "1", DMZ_CHANNEL_EVENTS: "1", DMZ_LINES: "1", DMZ_MESSENGER: "1",
+  DMZ_MEETINGS: "1", DMZ_DMZBOT_TOOLS: "1", DMZ_CHANNEL_EVENTS: "1", DMZ_LINES: "1", DMZ_MESSENGER: "1", DMZ_ORG: "1", DMZ_STUDIO: "1",
 };
 const listed = (env: Record<string, string>) => availableTools(catalogProfileFromEnv(env));
 const names = (env: Record<string, string>) => listed(env).map((tool) => tool.name);
@@ -21,6 +21,7 @@ const names = (env: Record<string, string>) => listed(env).map((tool) => tool.na
 const EVERY_TOOL = new Set([
   ...names(FULLEST),
   ...names({ ...FULLEST, DMZ_BOT_ID: WATCHER_OPTIONS_CARD_BOT_ID }),
+  ...names({ ...FULLEST, DMZ_MESSENGER_GROUP: "1" }),
 ]);
 const buckets: Array<[string, ReadonlySet<string>]> = [
   ...CAPABILITY_IDS.map((id): [string, ReadonlySet<string>] => [id, new Set(CAPABILITIES[id].tools)]),
@@ -47,7 +48,7 @@ describe("tool groups on the agents server", () => {
   });
 
   it("with every capability off keeps only what is always on", () => {
-    expect(names({ ...FULLEST, DMZ_TOOLS_OFF: CAPABILITY_IDS.join(",") }).sort()).toEqual([...ALWAYS_ON_TOOLS].sort());
+    expect(names({ ...FULLEST, DMZ_TOOLS_OFF: CAPABILITY_IDS.join(",") }).sort()).toEqual([...ALWAYS_ON_TOOLS].filter((name) => name !== "group_connections").sort());
     expect([...ALWAYS_ON_TOOLS]).toEqual(expect.arrayContaining(["tool_result_read", "skill_read", "attach_file"]));
   });
 

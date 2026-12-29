@@ -4,13 +4,14 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { api, BASE, drainSharedServer, events, fakeClaudeDump, fakeDockerLog, fakeSshLog, fakeSshUnavailable, fakeVpsFixture, home, managedVpsNameForFixture, mintTestCapability, ownerAsks, readJsonFileWhenReady, serverFetch, storedMessageCount, useIndexServer } from "./testing/index-fixture.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 describe("harness HTTP API", () => {
   useIndexServer();
   afterEach(drainSharedServer);
 
   it("removes the exact managed VPS computer with its bot", async () => {
-    const bot = (await api("POST", "/api/bots")).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "automations"))).body.bot;
     const containerId = "a".repeat(64);
     const containerName = managedVpsNameForFixture(bot.id);
     try {
@@ -40,7 +41,7 @@ describe("harness HTTP API", () => {
   });
 
   it.skipIf(process.platform === "win32")("saves a first VPS alias offline and reports its computer left behind on SSH failure", async () => {
-    const bot = (await api("POST", "/api/bots")).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "automations"))).body.bot;
     const containerName = managedVpsNameForFixture(bot.id);
     try {
       writeFileSync(fakeSshUnavailable, "");
@@ -116,7 +117,7 @@ describe("harness HTTP API", () => {
   });
 
   it("keeps an active turn alive when only the room timeout changes", async () => {
-    const created = await api("POST", "/api/bots", {});
+    const created = await api("POST", "/api/bots", withOnly({}, "automations"));
     const botId = created.body.bot.id;
     const room = (await api("POST", "/api/groups", {
       name: "Room timeout capture",
@@ -165,8 +166,8 @@ describe("harness HTTP API", () => {
   });
 
   it("tracks and interrupts the whole queued channel turn", async () => {
-    const first = (await api("POST", "/api/bots", {})).body.bot;
-    const second = (await api("POST", "/api/bots", {})).body.bot;
+    const first = (await api("POST", "/api/bots", withOnly({}, "automations"))).body.bot;
+    const second = (await api("POST", "/api/bots", withOnly({}, "automations"))).body.bot;
     const room = (await api("POST", "/api/groups", {
       name: "Queued channel turn",
       memberIds: [first.id, second.id],
@@ -224,8 +225,8 @@ describe("harness HTTP API", () => {
   });
 
   it("keeps a room credential card owned by the member that raised it", async () => {
-    const first = (await api("POST", "/api/bots", {})).body.bot;
-    const second = (await api("POST", "/api/bots", {})).body.bot;
+    const first = (await api("POST", "/api/bots", withOnly({}, "automations"))).body.bot;
+    const second = (await api("POST", "/api/bots", withOnly({}, "automations"))).body.bot;
     const room = (await api("POST", "/api/groups", {
       name: "Credential continuation",
       memberIds: [first.id, second.id],
@@ -327,7 +328,7 @@ describe("harness HTTP API", () => {
   });
 
   it("records where the person stopped reading a thread", async () => {
-    const bot = (await api("POST", "/api/bots", {})).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "automations"))).body.bot;
     try {
       const task = async () => (await api("GET", "/api/bots")).body.bots
         .find((candidate: { id: string }) => candidate.id === bot.id)
@@ -345,7 +346,7 @@ describe("harness HTTP API", () => {
   });
 
   it("applies a bot's own chat-created trigger and a teammate's at once, each with its card", async () => {
-    const bot = (await api("POST", "/api/bots", {})).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "automations"))).body.bot;
     let routineId = "";
     let orphanRoutineId = "";
     let legacyRoutineId = "";
@@ -478,7 +479,7 @@ describe("harness HTTP API", () => {
       expect(badTarget.status).toBe(404);
       expect(z.object({ error: z.string() }).parse(await badTarget.json()).error).toMatch(/list_bots/);
 
-      const teammate = (await api("POST", "/api/bots", {})).body.bot;
+      const teammate = (await api("POST", "/api/bots", withOnly({}, "automations"))).body.bot;
       const crossProposed = await serverFetch(`/api/internal/trigger-requests`, {
         method: "POST",
         headers: internalHeaders,
@@ -755,11 +756,11 @@ describe("harness HTTP API", () => {
   });
 
   it("acts on a teammate's trigger at once", async () => {
-    const chief = (await api("POST", "/api/bots", { name: "Acting chief" })).body.bot;
+    const chief = (await api("POST", "/api/bots", withOnly({ name: "Acting chief" }, "automations"))).body.bot;
     let teammateId = "";
     try {
       expect((await api("PATCH", `/api/bots/${chief.id}`, { approvalMode: "ask" })).status).toBe(200);
-      const teammate = (await api("POST", "/api/bots", { name: "Ops helper" })).body.bot;
+      const teammate = (await api("POST", "/api/bots", withOnly({ name: "Ops helper" }, "automations"))).body.bot;
       teammateId = teammate.id;
       const teammateRoutine = (await api("POST", "/api/routines", {
         name: "Teammate digest",

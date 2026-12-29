@@ -16,11 +16,11 @@ export interface Guidance { line: Line; thread: string; text: string; who: Asker
 export interface LineActionsDeps {
   line(id: string): Line | null;
   /** As `reachLine`, with nothing recorded. */
-  allows(who: Asker, line: string, action: LineAction): "own" | "operator" | "item" | null;
+  allows(who: Asker, line: string, action: LineAction): "own" | "operator" | "owner" | "item" | null;
   reachLine(who: Asker, line: string, action: LineAction): Reach;
   holds: Pick<LineHolds, "paused" | "pause" | "resume" | "take" | "giveBack" | "takenBy">;
-  /** Its conversations that did not end, the one to speak in last. */
-  openSessions(line: Line): string[];
+  /** Its conversations that did not end and that they may read, the one to speak in last. */
+  openSessions(line: Line, who: Asker): string[];
   working(botId: string, threadId: string): boolean;
   /** The conversation waits for work it handed to a teammate or a room. */
   handedOn(threadId: string): boolean;
@@ -52,7 +52,7 @@ export function createLineActions(deps: LineActionsDeps) {
   return async function act(who: Asker, id: string, action: LineAct, text = "", session?: string): Promise<ActResult> {
     const line = deps.line(id), may = line && deps.allows(who, id, action);
     if (!line || may === null) return MISSING;
-    const { bot } = line, room = line.origin === "room", inside = may === "own" && who.thread !== undefined, open = deps.openSessions(line).filter((thread) => thread !== who.thread), said = text.trim();
+    const { bot } = line, room = line.origin === "room", inside = may === "own" && who.thread !== undefined, open = deps.openSessions(line, who).filter((thread) => thread !== who.thread), said = text.trim();
     const reached = (): boolean => deps.reachLine(who, id, action).ok;
     const done = (thread: string | null = null): ActResult => { deps.acted?.(line, action, who, thread); return DONE; };
 
