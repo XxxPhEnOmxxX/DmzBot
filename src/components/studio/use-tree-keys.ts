@@ -188,6 +188,8 @@ export function useTreeKeys({ camera, whole, tree, opened, layout, showing, pers
 
   return {
     stop, land, take,
+    /** Somewhere else was asked for since. */
+    giveUp: () => { landing.current = null; },
     /** The place in focus, or null while the focus is elsewhere. */
     focused: focused ? stop : null,
     props: { ref: element, role: "tree", "aria-multiselectable": true, "aria-label": t("studio.tree"), onKeyDown, onFocus, onBlur, onPointerDownCapture: () => { landing.current = null; } },

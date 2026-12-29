@@ -224,6 +224,7 @@ export function StudioTreeView({ view, camera, look, bots, happenings, work = NO
   useLayoutEffect(() => {
     const now = latest.current, key = asked && [...now.at].find(([, { bot }]) => bot === asked.bot)?.[0];
     if (!key) return;
+    keyboard.giveUp();
     opening.approach(key, now.layout);
     openTo(key);
   }, [asked, opening]);
@@ -236,6 +237,7 @@ export function StudioTreeView({ view, camera, look, bots, happenings, work = NO
     drawn.current = layout;
     pressed.current = null;
     if (came !== null) {
+      keyboard.giveUp();
       const active = document.activeElement, open = active?.closest("[data-studio-open]");
       openTo(came);
       // Whoever followed a link is in it already.

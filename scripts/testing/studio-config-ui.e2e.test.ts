@@ -52,8 +52,7 @@ const skill = (name: string) => `---\nname: ${name}\ndescription: Does ${name}.\
     await server.restart((dataDir) => releaseMcpServers(dataDir, ["notes", "board"]));
     for (const name of ["notes", "board"]) await ok("PATCH", `/api/mcp/servers/${name}`, { enabled: true });
     const { people } = await ok("GET", "/api/team/people"), them = people.find(({ email }: { email: string }) => email === "person1@example.test").key;
-    const { access } = await ok("GET", `/api/bots/${bot}/access`);
-    await ok("PUT", `/api/bots/${bot}/access`, { everyone: "none", people: { [them]: "edit" }, seen: access });
+    await ok("PUT", `/api/bots/${bot}/access`, { everyone: "none", people: { [them]: "edit" } });
     for (const who of [owner, helper]) for (const one of (await ok("GET", "/api/bots?messages=0", {}, who)).bots) if (one.defaultBot) await ok("PATCH", `/api/bots/${one.id}`, { welcomed: true }, who);
     const saved = async () => (await ok("GET", "/api/bots?messages=0")).bots.find(({ id }: { id: string }) => id === bot);
     const skills = async () => Object.fromEntries((await ok("GET", `/api/bots/${bot}/skills`)).skills.map((one: { name: string }) => [one.name, one])) as Record<string, { origin?: string; enabled: boolean; source?: string }>;

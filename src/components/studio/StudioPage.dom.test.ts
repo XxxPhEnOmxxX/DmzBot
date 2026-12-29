@@ -489,6 +489,15 @@ describe("the configuration", () => {
     expect(inside()).toEqual(["card bot:led"]);
   });
 
+  it("goes to the bot when asked before the map was ever seen, though the whole of it is far", async () => {
+    room = { width: 500, height: 300 };
+    await open({ view: null, status: "loading" });
+    expect(await ask({ section: "overview" })).toBe(false);
+    await open();
+    await new Promise((resolve) => setTimeout(resolve, 600)); flushSync(() => {});
+    expect(inside()).toEqual(["card bot:led"]);
+  });
+
   it("opens nothing for a bot this person does not see, and says why", async () => {
     await open();
     expect(await ask({ botId: "gone" })).toBe(true);
