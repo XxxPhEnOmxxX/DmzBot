@@ -9799,6 +9799,7 @@
   "server.messengers.orderSend": "Send",
   "server.messengers.orderDoNot": "Do not send",
   "server.messengers.orderGoing": "Your message is on its way.",
+  "server.messengers.orderWaits": "Your message goes at {time}.",
   "server.messengers.orderSent": "Your message left.",
   "server.messengers.orderLost": "Your message was not delivered.",
   "server.messengers.orderToUser": "This person uses the bot, so they were told in their own conversation with it.",

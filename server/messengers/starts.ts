@@ -152,8 +152,8 @@ export function createStarts({ store, limits, gate, service, enqueue, join, onOu
   });
 
   return {
-    /** Has a bot write first. `at`: when it could be asked for again. */
-    start({ conversation, purpose, bot, person, origin, matter: about, text, files, from, again, relation, notBefore }: StartRequest): { ok: true; id: string } | { ok: false; why: NotStarted; at?: number } {
+    /** Has a bot write first. `until`: when what waits is due to leave; `at`: when it could be asked for again. */
+    start({ conversation, purpose, bot, person, origin, matter: about, text, files, from, again, relation, notBefore }: StartRequest): { ok: true; id: string; until?: number } | { ok: false; why: NotStarted; at?: number } {
       const now = Date.now(), matter = about ?? null, no = (why: NotStarted, at?: number) => ({ ok: false as const, why, ...(at === undefined ? {} : { at }) });
       const place = db.prepare("SELECT k.id, k.sealed, k.last_at FROM conversations v JOIN contacts k ON k.id = v.contact WHERE v.id = ?").get(conversation);
       if (!place || origin === null) return no("no-permission");
@@ -191,7 +191,7 @@ export function createStarts({ store, limits, gate, service, enqueue, join, onOu
         db.prepare("INSERT INTO starts (id, channel, link, contact, matter, way, by, out, fresh, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
           .run(id, channel, link.id, contact, matter, origin.way, origin.way === "own" ? origin.demand : origin.way === "automation" ? origin.automation : origin.person, out, fresh ? 1 : 0, now);
         if (mark !== null) db.prepare("INSERT INTO same_texts (link, ref, start, at) VALUES (?, ?, ?, ?)").run(link.id, mark, id, now);
-        return { ok: true as const, id: out };
+        return { ok: true as const, id: out, ...(waitsUntil > now ? { until: waitsUntil } : {}) };
       });
     },
   };

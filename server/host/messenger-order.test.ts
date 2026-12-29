@@ -158,6 +158,13 @@ describe("the yes", () => {
     expect(told).toEqual([{ person: "u-rui", bot: "orders", text: "Did the part arrive?", origin: { way: "order", person: "p_ana" } }]);
   });
 
+  it("says when it goes, when it has to wait", async () => {
+    result = { ok: true, id: "out", until: Date.UTC(2027, 0, 20, 12) };
+    ask();
+    await answer(GAVE);
+    expect(notices()).toEqual([expect.stringMatching(/Jan 20, 2027/)]);
+  });
+
   it("waits for the hour it was asked for", async () => {
     const at = Date.now() + 20 * HOUR;
     ask({ at: new Date(at).toISOString() });

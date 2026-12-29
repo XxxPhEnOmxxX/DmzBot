@@ -98,7 +98,7 @@ describe("a start", () => {
   it("asked for days ahead, leaves at its hour, and has a day from then when the service makes it wait", async () => {
     const box = fixture(), at = TEN + 3 * DAY;
     box.known("rui");
-    expect(said(box.ask("rui", { text: "On Friday.", notBefore: at }))).toBe("yes");
+    expect(box.ask("rui", { text: "On Friday.", notBefore: at })).toEqual({ ok: true, id: expect.any(String), until: at });
     await box.settle(3 * DAY - MINUTE);
     expect(box.texts()).toEqual([]);
     box.answers.push({ is: "later", afterMs: HOUR, paced: true });

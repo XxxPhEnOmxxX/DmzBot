@@ -44,7 +44,7 @@ export interface MessengerOrderDeps {
   /** What the conversation read of outside. */
   readOf(threadId: string): readonly OutsideSource[];
   reach(asked: { channel: string; bot: string; by: string; phone: string; name?: string }): Promise<Reached>;
-  start(asked: OrderedStart): { ok: true; id: string } | { ok: false; why: NotStarted; at?: number };
+  start(asked: OrderedStart): { ok: true; id: string; until?: number } | { ok: false; why: NotStarted; at?: number };
   /** Tells a user of the bot, in their own conversation with it. False: there is none. */
   toUser(asked: { person: string; bot: string; text: string; origin: Order }): boolean;
   /** The key of who answers. */
@@ -74,8 +74,8 @@ export function createMessengerOrder(deps: MessengerOrderDeps) {
   const isOpen = ({ card }: Message, asked: Request) => !card!.answered && !card!.dismissed && !card!.expired && Date.now() <= asked.until;
   const say = (person: string, key: ServerLineKey, vars?: Record<string, string>) => serverLine(deps.language(person), key, vars);
   const day = (person: string, at: number, withHour = false) => new Intl.DateTimeFormat(deps.language(person) ?? "en", { dateStyle: "medium", ...(withHour ? { timeStyle: "short" } : {}) }).format(at);
-  function notice(threadId: string, person: string, key: ServerLineKey, ok: boolean): void {
-    store.appendMessage(threadId, { role: "bot", kind: "activity", tool: { name: `notice: ${say(person, key)}`, ok } });
+  function notice(threadId: string, person: string, key: ServerLineKey, ok: boolean, vars?: Record<string, string>): void {
+    store.appendMessage(threadId, { role: "bot", kind: "activity", tool: { name: `notice: ${say(person, key, vars)}`, ok } });
   }
   const failed = (threadId: string, person: string, why: Why) => { notice(threadId, person, WHY[why] ?? "server.messengers.orderNotAllowed", false); };
 
@@ -122,7 +122,7 @@ export function createMessengerOrder(deps: MessengerOrderDeps) {
       const open = known && deps.readOf(threadId).length === 0 ? deps.openMatter({ conversation: known.conversation, bot, person, matter }) : null;
       if (known && open !== null) {
         const done = deps.start({ conversation: known.conversation, bot, origin, text, matter, thread: threadId, open, ...(notBefore === undefined ? {} : { notBefore }) });
-        if (done.ok) return { ok: true, text: "It is on its way, as part of the matter they opened. They are told here if it does not arrive." };
+        if (done.ok) return { ok: true, text: `It ${done.until === undefined ? "is on its way" : `goes at ${new Date(done.until).toISOString()}`}, as part of the matter they opened. They are told here what came of it.` };
         // One more to who did not answer is theirs to say.
         if (done.why !== "insisting") return no(say(person, WHY[done.why] ?? "server.messengers.orderNotAllowed"));
       }
@@ -172,7 +172,8 @@ export function createMessengerOrder(deps: MessengerOrderDeps) {
         }
         const relation = asked.phone === undefined ? undefined : RELATIONS[picked]?.[0];
         const started = deps.start({ conversation, bot, origin, text, matter, thread: threadId, again: true, ...(relation ? { relation } : {}), ...(asked.notBefore === undefined ? {} : { notBefore: asked.notBefore }) });
-        if (started.ok) notice(threadId, person, "server.messengers.orderGoing", true);
+        if (started.ok && started.until !== undefined) notice(threadId, person, "server.messengers.orderWaits", true, { time: day(person, started.until, true) });
+        else if (started.ok) notice(threadId, person, "server.messengers.orderGoing", true);
         else failed(threadId, person, started.why);
       } catch (error) {
         console.error(`messengers: an order was not carried out (${error instanceof Error ? error.name : "unknown"})`);

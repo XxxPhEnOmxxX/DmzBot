@@ -9296,6 +9296,7 @@
   "server.messengers.orderSend": "Enviar",
   "server.messengers.orderDoNot": "Não enviar",
   "server.messengers.orderGoing": "A sua mensagem está a caminho.",
+  "server.messengers.orderWaits": "A sua mensagem sai em {time}.",
   "server.messengers.orderSent": "A sua mensagem saiu.",
   "server.messengers.orderLost": "A sua mensagem não foi entregue.",
   "server.messengers.orderToUser": "Esta pessoa usa o bot, então recebeu o aviso na conversa dela com ele.",
