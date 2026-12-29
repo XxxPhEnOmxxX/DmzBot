@@ -11645,6 +11645,7 @@
   "serverError.bot.connectionsClosed": "Nada mudou: ligar ou ampliar “{field}” exige permissão para gerenciar conexões. Você pode limitar mais. Para abrir, fale com quem gerencia as conexões.",
   "serverError.bot.connectionsByOperation": "Nada mudou: o que está conectado a um bot muda ao conectar ou desconectar, não nos ajustes dele.",
   "serverError.bot.requestsUnreadable": "A lista do que falta aos bots não pode ser lida, então nada foi criado. Quem cuida deste servidor precisa repará-la.",
+  "serverError.bot.noModel": "Não há aqui um modelo de bot com esse nome para usar",
   "serverError.bot.badConnections": "connections precisa ser uma lista do que se pode conectar a um bot, sem repetir",
   "serverError.bot.pickAccounts": "Nada mudou: escolha quais contas de {app} este bot usa antes de ligar.",
   "serverError.computer.boatUpdating": "A configuração da conta do Boat está sendo atualizada. Espere terminar.",
