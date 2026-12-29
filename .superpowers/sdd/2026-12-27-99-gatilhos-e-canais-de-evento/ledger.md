@@ -116,3 +116,5 @@ Impacto visual aceito pelo Chefe em 2026-12-29: P17 e P18, D3, com protótipo da
 - P19, Ruling: “abrir” seleciona o nó do canal no Studio (`src/lib/studio/asked.ts` + efeito na `StudioPage`, fora dos arquivos disputados com a 87); a ficha do canal mostra a ligação. Custo se errado: a pessoa dá mais um clique até a ligação.
 - P19, Ruling: ligar e desligar passam pela prévia e confirmação do Studio (`turn_trigger`), e “Pausar todas” alcança só quem a pessoa pode desligar. Gatilho não tem “executar agora” nem “editar” nesta tela: nem a operação existe, nem o plano pede.
 - P19, Ruling: falha de leitura dos canais só vira aviso quando o servidor responde com erro (404 é servidor sem canais; sem rede, a página já avisa pelas rotinas).
+
+- P19, achado das capturas (29/12, aprovado pelo Chefe): o painel do gatilho pausado por falta de permissão mostra o motivo, com as frases que as outras automações já usam (não citam grupo nem pessoa). Não repete quando o acompanhamento responde.

@@ -6,7 +6,7 @@ import { automationStatus, automationSubtitle, capital, lastReceived, lastWhen, 
 import { cn } from "@/lib/cn";
 import { copyText } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
-import { useFollowUp } from "@/lib/automation-activity";
+import { codeText, useFollowUp } from "@/lib/automation-activity";
 import { isRoutineProblemRun } from "@/lib/routines";
 import { mayFlip } from "@/lib/channel-triggers";
 import { askStudioNode } from "@/lib/studio/asked";
@@ -96,6 +96,8 @@ export function AutomationPanel({ automation, sentence, onClose, onEdit, onDelet
           <button type="button" onClick={() => { askStudioNode(nodeId("channel", trigger.channelId)); dispatch({ type: "showStudio" }); }} className="ui-button ui-button-sm">{t("automations.channel.openStudio")}</button>
           {trigger.view.state === "paused" && trigger.view.can.change && <button type="button" disabled={Boolean(actions.busy)} onClick={() => void actions.take(automation)} className="ui-button ui-button-sm">{t("automations.take.button")}</button>}
         </div>}
+        {/* The follow-up says it too, but who manages the channel may not be let to follow the trigger. */}
+        {trigger && !follow.followUp && automation.pausedReason && AUTHORITY_PAUSES.has(automation.pausedReason) && <p className="rounded-xl border border-warning/40 bg-warning/10 p-3 text-[13px] text-ink">{codeText("automations.pausedReason", automation.pausedReason)}</p>}
         <FollowUp key={automation.id} automation={automation} followUp={follow.followUp} reload={follow.reload} />
         {automation.useLentComputer && <p className="flex items-center gap-1.5 text-[12px] text-ink-secondary" data-automation-lent=""><Laptop size={12} aria-hidden="true" />{t("routines.lentComputer.card")}</p>}
 
