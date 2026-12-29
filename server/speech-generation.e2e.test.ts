@@ -36,7 +36,7 @@ async function speakInATurn(tts: Record<string, unknown>, text: string) {
   const planPath = join(session.info.dataDir, "room-plan.json");
   try {
     await api("/api/config", { tts }, "PUT");
-    const bot = botSchema.parse(await cli("new-bot", "--name", "Voiceover bot")).bot;
+    const bot = botSchema.parse(await cli("new-bot", "--connect", "voice", "--name", "Voiceover bot")).bot;
     writeFileSync(planPath, JSON.stringify({ [bot.id]: { steps: [{ tool: "generate_speech", arguments: { text, save_as: "audio/b1.mp3" } }], reply: "Voiceover ready." } }));
     await cli("send", "--bot", bot.id, "--task", bot.activeTaskId, "--text", "Voice the first beat.");
     await cli("wait", "--bot", bot.id, "--task", bot.activeTaskId, "--timeout", "30");

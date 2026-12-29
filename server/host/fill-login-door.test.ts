@@ -8,9 +8,10 @@ import { FakeLoginPage, LOGIN_FORM } from "../testing/fake-login-page.ts";
 import { TEAM_READER } from "../vault-store.ts";
 import { createFillLoginTurn } from "./fill-login-turn.ts";
 import { createHeldActions, freeSavedLogin } from "./held-actions.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 const turn = { botId: "b1", threadId: "t1", generation: "g1" };
-const bot = { id: "b1", name: "Statements", browser: true, browserProfile: "bank" } as unknown as BotRecord;
+const bot = withOnly({ id: "b1", name: "Statements", browser: true, browserProfile: "bank" }, "browser") as unknown as BotRecord;
 const PASSWORD = "fake-S3cret!pass";
 const PATH = "/api/internal/fill-login";
 const DASHBOARD = { url: "https://bank.test/home", html: "<title>Home</title><h1>Welcome</h1>" };

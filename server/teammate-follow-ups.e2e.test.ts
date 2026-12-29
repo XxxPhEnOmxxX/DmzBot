@@ -16,6 +16,7 @@ import { hostTimeout } from "./testing/host-timeout.ts";
 import { ownTurnText } from "./testing/room-handoff-agent.ts";
 import { spareServers } from "./testing/spare-server.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const SETTLED = "Your downstream room requests have settled.";
 const REPORT_FROM_MIRA = "[From @Mira (bot) · report on assignment";
@@ -69,7 +70,7 @@ async function scenario(test: (f: any) => Promise<void>, plain: boolean | "coord
     };
     // A department is not the verbs' to set in server mode.
     const bot = async (name: string, section: string) => {
-      const made = (await api("POST", "/api/bots", { name, section })).body.bot;
+      const made = (await api("POST", "/api/bots", withOnly({ name, section }, "teamwork"))).body.bot;
       return { ...made, activeTaskId: made.threadId };
     };
     const dmzbot = async () => {

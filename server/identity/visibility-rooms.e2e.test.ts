@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 type Bot = { id: string; threadId: string };
 type Group = { id: string; threadId: string };
@@ -13,7 +14,7 @@ let anaKey: string, biaKey: string;
 let shared: Bot, onlyThem: Bot, other: Bot;
 
 const makeBot = async (name: string, access: unknown) => {
-  const made = await server.answer("POST", "/api/bots", owner, {}, { name, visibility: "everyone", modelSelection: { instanceId: "claude", model: "claude-sonnet-5-5" } });
+  const made = await server.answer("POST", "/api/bots", owner, {}, withOnly({ name, visibility: "everyone", modelSelection: { instanceId: "claude", model: "claude-sonnet-5-5" } }, "teamwork"));
   expect(made.status, JSON.stringify(made.body)).toBe(201);
   const bot = made.body.bot as Bot;
   expect((await server.answer("PUT", `/api/bots/${bot.id}/access`, owner, {}, access)).status).toBe(200);

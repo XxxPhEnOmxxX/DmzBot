@@ -64,7 +64,7 @@ it("makes DmzBot a new install's first bot, never deleted, hidden by its switch,
     expect(await hiddenAfter({ name: "Nova Two", sidebarHidden: true })).toBe(true);
     expect((await api("PATCH", `/api/bots/${maus.id}`, { name: maus.name, sidebarHidden: false })).status).toBe(200);
 
-    const { bot: clive } = await control(["new-bot", "--name", "Clive"]);
+    const { bot: clive } = await control(["new-bot", "--connect", "teamwork", "--name", "Clive"]);
     expect((await api("PATCH", `/api/bots/${clive.id}`, { sidebarHidden: true })).status).toBe(400);
 
     await control(["send", "--bot", maus.id, "--text", "Stay active."]);
@@ -116,7 +116,7 @@ it("lets DmzBot read the unread notifications and mark finished work read, and g
     expect(text(marked)).toContain("no-such-notification: not an unread notification");
     expect((await callTool(agents, "mark_notifications_read", { ids: "all" })).result?.isError).toBe(true);
 
-    const { bot: clive } = await control(["new-bot", "--name", "Clive"]);
+    const { bot: clive } = await control(["new-bot", "--connect", "teamwork", "--name", "Clive"]);
     const other = await launch(clive.id);
     expect(other.env.DMZ_DMZBOT_TOOLS).toBe("0");
     expect((await callTool(other, "list_unread_notifications", {})).result?.isError ?? true).toBe(true);

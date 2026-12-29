@@ -6,6 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { expect, it } from "vitest";
 import { hostTimeout } from "./testing/host-timeout.ts";
 import { launchRestartableServer, type RestartableServer } from "./testing/restartable-server.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const ASK = { tool: "request_credential", arguments: { label: "Mailbox password", reason: "To read the mail.", delivery: "ref" } };
 
@@ -25,8 +26,8 @@ async function fixture(server: RestartableServer) {
     expect(answer.status, `${method} ${path}: ${JSON.stringify(answer.body)}`).toBeLessThan(300);
     return answer.body as any;
   };
-  const bot = (await api("/api/bots", { name: "Postie" })).bot;
-  const chief = (await api("/api/bots", { name: "Clive" })).bot;
+  const bot = (await api("/api/bots", withOnly({ name: "Postie" }, "credentials"))).bot;
+  const chief = (await api("/api/bots", withOnly({ name: "Clive" }, "credentials"))).bot;
   const owner = async (botId = bot.id) => (await api("/api/bots?messages=0")).bots.find((one: any) => one.id === botId);
   const task = async (threadId: string) => (await owner()).tasks.find((row: any) => row.threadId === threadId);
   const messages = async (threadId: string) => (await api(`/api/threads/${threadId}/messages`)).messages as any[];

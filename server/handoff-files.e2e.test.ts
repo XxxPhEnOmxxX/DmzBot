@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { handleToolCall } from "../scripts/mcp-server.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const told = (turn: any): string => {
   const content = turn.prompt?.message?.content;
@@ -16,7 +17,7 @@ async function fixture(test: (f: any) => Promise<void>) {
   const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true });
   // A department is an admin's to set, so the owner's session creates these bots, not the token the verbs carry.
   const sectionBot = async (name: string, section: string): Promise<any> => {
-    const made = await session.api!("POST", "/api/bots", { name, section });
+    const made = await session.api!("POST", "/api/bots", withOnly({ name, section }, "teamwork"));
     if (made.status >= 300) throw new Error(`new bot: ${made.status} ${JSON.stringify(made.body)}`);
     return { bot: { ...made.body.bot, activeTaskId: made.body.bot.threadId } };
   };
@@ -117,7 +118,7 @@ it("passes a room handoff image as native input only to an image-capable agent",
   const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true }, ["customAcp"]);
   // A department is an admin's to set, so the owner's session creates these bots, not the token the verbs carry.
   const sectionBot = async (name: string, section: string): Promise<any> => {
-    const made = await session.api!("POST", "/api/bots", { name, section });
+    const made = await session.api!("POST", "/api/bots", withOnly({ name, section }, "teamwork"));
     if (made.status >= 300) throw new Error(`new bot: ${made.status} ${JSON.stringify(made.body)}`);
     return { bot: { ...made.body.bot, activeTaskId: made.body.bot.threadId } };
   };

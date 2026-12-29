@@ -7,7 +7,7 @@ import { runHeadless } from "./main.ts";
 // `new-bot --team` names a group: the bot is made and then put in it. A token cannot move a bot, so it is refused
 // before anything is made.
 type Sent = { path: string; method: string; body?: unknown };
-function run(argv: string[], routes: { org?: Error; gains?: Error; move?: Error; create?: Error } = {}) {
+function run(argv: string[], routes: { org?: Error; gains?: Error; move?: Error; create?: Error; missing?: object[] } = {}) {
   const sent: Sent[] = [];
   const out: string[] = [];
   const err: string[] = [];
@@ -15,7 +15,7 @@ function run(argv: string[], routes: { org?: Error; gains?: Error; move?: Error;
   const callTool = vi.fn(async (name: string, args: unknown) => {
     sent.push({ path: `tool ${name}`, method: "TOOL", body: args });
     if (routes.create) throw routes.create;
-    return { bot: { id: "new", name: "Mira" }, channel: { id: "room", name: "Mira" } };
+    return { bot: { id: "new", name: "Mira" }, ...(routes.missing ? { missing: routes.missing } : {}), channel: { id: "room", name: "Mira" } };
   });
   const request = vi.fn(async (path: string, init: RequestInit = {}) => {
     sent.push({ path, method: init.method ?? "GET", ...(init.body ? { body: JSON.parse(String(init.body)) } : {}) });
@@ -89,5 +89,17 @@ describe("options that named a department", () => {
     const { code, callTool } = await run(argv);
     expect(code).toBe(2);
     expect(callTool).not.toHaveBeenCalled();
+  });
+});
+
+describe("new-bot --connect", () => {
+  it("sends what to connect, and says what was not", async () => {
+    const { code, out, sent } = await run(["new-bot", "Mira", "--connect", "images, computer"], { missing: [{ item: "computer", because: "computer", who: "bots.trust" }] });
+    expect([code, sent]).toEqual([0, [{ path: "tool create_bot", method: "TOOL", body: { name: "Mira", connections: ["images", "computer"] } }]]);
+    expect(out).toContain("Not connected: computer (it takes bots.trust)");
+  });
+  it("refuses an empty list before anything is made", async () => {
+    const { code, sent } = await run(["new-bot", "Mira", "--connect", " , "]);
+    expect([code, sent]).toEqual([2, []]);
   });
 });

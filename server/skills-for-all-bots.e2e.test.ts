@@ -32,7 +32,7 @@ it("puts a skill on every bot of the person's with one tool call, and takes it o
   try {
     // The script token cannot set a department (an admin's to set); the owner's session does, after the bot is made.
     const inSection = async (name: string, section: string) => {
-      const made = (await cli("new-bot", "--name", name)).bot;
+      const made = (await cli("new-bot", "--connect", "skill-authoring", "--name", name)).bot;
       await api("PATCH", `/api/bots/${made.id}`, { section });
       return made;
     };
@@ -45,7 +45,7 @@ it("puts a skill on every bot of the person's with one tool call, and takes it o
       { tool: "skill_manage", arguments: { action: "create", all_bots: true, skill_md: skillMd, source: "conversation" }, expectError: false },
     ]);
     expect(created).toContain("is on all your bots");
-    const later = (await cli("new-bot", "--name", "Lark")).bot;
+    const later = (await cli("new-bot", "--connect", "skill-authoring", "--name", "Lark")).bot;
     for (const bot of [chief, writer, later]) expect(await shared(bot)).toEqual([expect.objectContaining({ enabled: true, allBots: true })]);
     const receipt = ((await api("GET", `/api/threads/${chief.activeTaskId}/messages?limit=50`)).messages as any[]).find((message) => message.card?.skillRequest);
     expect(receipt.card).toMatchObject({ autoApplied: true, skillRequest: { allBots: true, action: "create", name: "client-onboarding" } });

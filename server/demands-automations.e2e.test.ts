@@ -11,6 +11,7 @@ import { ROUTINE_SUPERSEDED } from "./routine-execution.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 import { launchRestartableServer } from "./testing/restartable-server.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const flow = JSON.parse(readFileSync(new URL("./testing/fixtures/event-flows/format-1/work-orders.json", import.meta.url), "utf8")) as FlowDocument;
 
@@ -31,7 +32,7 @@ it("are owed past the run that began them, and closed by what ends them", async 
   const runs = async () => (await api("/api/routines")).runs as any[];
   const until = <T>(look: () => T | Promise<T>) => expect.poll(look, { timeout: 40_000 });
   try {
-    const kiwi = (await api("/api/bots", { name: "Kiwi" })).bot;
+    const kiwi = (await api("/api/bots", withOnly({ name: "Kiwi" }, "credentials"))).bot;
     const asks = [{ tool: "request_credential", arguments: { label: "Mailbox password", reason: "To read the mail.", delivery: "ref" } }];
     writeFileSync(server.planPath, JSON.stringify({ [kiwi.id]: { script: [
       // Each is said once.

@@ -437,7 +437,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
     view: host.view,
     /** What the Studio's operations (studio-host.ts) take from here. */
     studio: {
-      host, bots: orgBots, language: deps.language, changed: told,
+      host, bots: orgBots, language: deps.language, changed: told, write,
       /** Once, by the Studio's host: from then on a bot arranges, and finds the bots its person sees. */
       forBots: (next: ForBots) => { studio = next; },
       /** Every bot, where the plan being run would leave it. */

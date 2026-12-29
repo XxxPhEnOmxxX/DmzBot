@@ -16,6 +16,7 @@ import { ownTurnText } from "./testing/room-handoff-agent.ts";
 import { isTitleCall } from "./testing/title-call.ts";
 import { COMPANY_APPS } from "./testing/company-apps.ts";
 import { coordinate } from "./testing/coordinate.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const RERUN_NOTE = "DmzBot restarted while your previous turn here was running";
@@ -150,7 +151,7 @@ async function scenario(test: (f: any) => Promise<void>, options: { env?: Record
     const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
     // A section is the administrator's to set, which the fixture's script token is not: the owner's session makes the bot.
     const bot = async (name: string, section: string) => {
-      const made = await api("POST", "/api/bots", { name, section });
+      const made = await api("POST", "/api/bots", withOnly({ name, section }, "credentials"));
       expect(made.status, JSON.stringify(made.body)).toBeLessThan(300);
       return { ...made.body.bot, activeTaskId: made.body.bot.threadId };
     };
@@ -668,7 +669,7 @@ type StallFixture = {
 
 /** Puts Clive under a coordinator, who hears of the stall. Before the turn: its report reads the bot as that turn began. */
 const overseeClive = async (f: StallFixture): Promise<{ id: string }> => {
-  const { bot } = (await f.api("POST", "/api/bots", { name: "Ops lead" })).body as { bot: { id: string } };
+  const { bot } = (await f.api("POST", "/api/bots", withOnly({ name: "Ops lead" }, "credentials"))).body as { bot: { id: string } };
   await coordinate(async (method, path, body) => (await f.api(method, path, body)).body, bot.id, [f.clive.id]);
   return bot;
 };

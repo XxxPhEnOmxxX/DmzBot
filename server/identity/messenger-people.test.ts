@@ -180,6 +180,15 @@ describe("one identity", () => {
     expect(people.of(lia).linked).toMatchObject([{ channels: ["One", "Two"] }]);
   });
 
+  // How it stands until the user answers U3 of 2026-12-27-90: with a yes, the second one is refused.
+  it("may be of two people in two spaces, even of one kind of channel", async () => {
+    const { people, channel, linked, lia, bo, refOf } = fixture(), near = channel("One"), far = channel("Far", { space: "far" });
+    expect(near.kind).toBe(far.kind);
+    await linked(near.id);
+    await linked(far.id, bo);
+    expect([people.personOf("one", refOf(LIA)), people.personOf("far", refOf(LIA, "far"))]).toEqual([lia, bo]);
+  });
+
   it("is found by its person on each channel it speaks for them on, and no longer once it does not", async () => {
     const f = fixture(), at = f.channel().id, elsewhere = f.channel("Other", { space: "two" }).id;
     await f.linked(at);
