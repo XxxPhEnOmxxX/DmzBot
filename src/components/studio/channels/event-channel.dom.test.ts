@@ -15,7 +15,7 @@ vi.mock("@/state/store-select", async (original) => ({ ...await original<typeof 
 vi.mock("@/components/mandate/MandateDialog", () => ({ askMandate: async (id: string) => { fixture.asked.push(id); return true; } }));
 
 import { ChannelNode } from "./ChannelNode";
-import { EventChannelSlot, eventLinkTargets } from "./EventChannelSlot";
+import { EventChannelPull, EventChannelSlot, eventLinkTargets } from "./EventChannelSlot";
 
 const RULES = [[{ field: "status", is: "equals", value: "paid" }]];
 let host: HTMLDivElement, root: Root, changes: boolean, lines: { slot: string; bot: string; filter?: StudioItem["filter"] }[], state: string, opened: string[];
@@ -234,5 +234,31 @@ describe("a line pulled from an event channel", () => {
     expect(eventLinkTargets(view(), "event-channel:e1")).toEqual([{ node: "bot:ana", allowed: true }, { node: "bot:rui", allowed: true }]);
     changes = false;
     expect(eventLinkTargets(view(), "event-channel:e1").every((one) => one.allowed)).toBe(false);
+  });
+});
+
+describe("the one piece the map mounts", () => {
+  const mount = async () => {
+    const chosen: unknown[] = [];
+    await act(async () => root.render(h(EventChannelPull, { id: "e1", view: view(), to: "bot:ana", onChoose: (one: unknown) => chosen.push(one), onClose: () => {} })));
+    await settle();
+    return chosen;
+  };
+
+  it("reads the revision and the slots itself", async () => {
+    lines = []; single = true;
+    expect(await mount()).toEqual([{ op: "link_event_channel", channel: "e1", revision: 9, slot: "new", to: { bot: "ana" }, mode: "replace" }]);
+  });
+
+  it("reads nothing and chooses nothing for who may not link", async () => {
+    changes = false;
+    expect(await mount()).toEqual([]);
+    expect(paths()).toEqual([]);
+  });
+
+  it("says so when the channel cannot be read, and chooses nothing", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 500 })));
+    expect(await mount()).toEqual([]);
+    expect(document.querySelector("[role=dialog]")?.textContent).toContain(t("studio.channels.event.changing", { channel: "Orders" }));
   });
 });

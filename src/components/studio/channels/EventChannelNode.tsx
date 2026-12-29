@@ -2,15 +2,14 @@
 // slot a new line fills. Security: its detail is asked only for who may change it, its address only by a click, and both
 // leave with this component.
 import { useEffect, useState, type ReactNode } from "react";
-import { slotNames, stepName, rulesText } from "@/lib/flow-words";
-import { stepEntry } from "@/lib/flow-links";
+import { rulesText } from "@/lib/flow-words";
 import { t } from "@/lib/i18n";
 import type { EventChannelOperation } from "@/lib/studio/change-api";
 import { useStoreSelector } from "@/state/store-select";
 import { api } from "@/state/api";
 import { en, type LocaleKey } from "@/locales";
 import { standingOfEvent } from "../../../../shared/channel-standing";
-import type { ChannelCatalog, FlowDocument } from "../../../../shared/event-channel";
+import type { ChannelCatalog } from "../../../../shared/event-channel";
 import type { ChannelDetail } from "../../../../shared/event-channel-view";
 import type { StudioFilter, StudioItem, StudioLink, StudioView } from "../../../../shared/studio";
 import { askMandate } from "../../mandate/MandateDialog";
@@ -19,7 +18,7 @@ import { ChannelConfirm } from "../../event-channels/ChannelConfirm";
 import { useChannelChange } from "../../event-channels/use-channel-change";
 import { LoadFailed } from "../../LoadFailed";
 import { NodeRow } from "../open/NodeRow";
-import { EventChannelSlot } from "./EventChannelSlot";
+import { EventChannelSlot, slotsOf, slotWho } from "./EventChannelSlot";
 import { useChannelChanges } from "./use-channel-changes";
 
 export interface EventChannelNodeProps {
@@ -33,21 +32,6 @@ export interface EventChannelNodeProps {
 
 const SMALL = "ui-button ui-button-sm touch:min-h-10", GROUP = "px-3 pt-2 text-[12px] font-semibold leading-4 text-ink-secondary", LINE = "px-3 py-2 text-[13px] text-ink-secondary";
 const known = (key: string): key is LocaleKey => Object.hasOwn(en, key);
-
-/** The slots a flow names, each by the first step that does. */
-function slotsOf(catalog: ChannelCatalog, flow: FlowDocument, who: Record<string, string>): { id: string; name: string }[] {
-  const found = new Map<string, string>();
-  for (const node of flow.nodes) {
-    for (const field of stepEntry(catalog, node)?.form ?? []) {
-      const value = field.name.split(".").reduce<unknown>((at, key) => (at as Record<string, unknown> | undefined)?.[key], node);
-      const each = field.control === "slot" ? [{ slot: value, value: undefined }] : field.control === "destinations" && Array.isArray(value) ? value as { slot?: unknown; value?: unknown }[] : [];
-      for (const { slot, value: of } of each) {
-        if (typeof slot === "string" && !found.has(slot)) found.set(slot, `${stepName(catalog, flow, node, who)}${of === undefined ? "" : `: ${String(of)}`}`);
-      }
-    }
-  }
-  return [...found].map(([id, name]) => ({ id, name }));
-}
 
 function filterText(catalog: ChannelCatalog | null, filter: StudioFilter): string {
   if (filter === "all") return t("studio.channels.event.all");
@@ -83,8 +67,7 @@ export function EventChannelNode({ id, view, hold, reload, onOpenEvent }: EventC
   if (!node) return <p className="p-3 text-[13px] text-ink-secondary">{t("studio.channels.gone")}</p>;
   const revision = detail?.channel.revision, flow = detail?.flow;
   const nameOf = (target: string) => view.nodes.find((one) => one.id === target)?.name ?? target;
-  const who = detail ? slotNames(Object.fromEntries(detail.channel.slots.map((one) => [one.slot, one.unit ? { unit: one.unit } : { bots: one.bots ?? [] }])), (bot) => bots.find((one) => one.id === bot)?.name ?? bot, (unit) => nameOf(`unit:${unit}`)) : {};
-  const slots = flow && catalog ? slotsOf(catalog, flow, who) : [];
+  const slots = flow && catalog && detail ? slotsOf(catalog, flow, slotWho(view, detail, bots)) : [];
   const slotOf = (link: StudioLink) => link.id.slice(`event-channel-link:${id}/`.length, -(link.to.length + 1));
   const end = (target: string) => (target.startsWith("unit:") ? { unit: target.slice(5) } : { bot: target.slice(4) });
   const send = (at: string, operation: EventChannelOperation) => change(at, operation);
