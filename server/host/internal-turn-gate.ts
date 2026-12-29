@@ -35,6 +35,8 @@ export interface InternalTurnGateDeps {
   givesOut?(threadId: string): boolean;
   /** Whether this conversation is of a messenger's group, where only what is on a closed list is reached (messenger-group-reach.ts). */
   inGroup?(threadId: string): boolean;
+  /** Keeps what a trigger's line is about to see (messenger-trigger-speech.ts); false: it could not, and the call does not go. */
+  lineReach?(turn: BodyTurn & { generation?: string }, method: string, path: string, readBody: () => Promise<unknown>): Promise<boolean>;
   /** Each call refused for want of a permission (agent-denials.ts). */
   onRefused?(capability: BodyTurn, permission: Permission, reason: TurnRefusal["reason"], route: string): void;
 }
@@ -44,7 +46,7 @@ export function agentPermissionRefusal(permission: Permission) {
   return { ...userError("serverError.agents.permission", { permission }), code: "agent_permission" as const, permission };
 }
 
-export function createInternalTurnGate({ people, bot, body, limits, readsRoom, web, givesOut, inGroup, onRefused }: InternalTurnGateDeps) {
+export function createInternalTurnGate({ people, bot, body, limits, readsRoom, web, givesOut, inGroup, lineReach, onRefused }: InternalTurnGateDeps) {
   const turns = createTurnAuthority({
     permissionsOf: (key) => people.permissionsOf(key),
     ownerOf: (id) => { const found = bot(id); return found ? botOwner(found) : null; },
@@ -56,46 +58,52 @@ export function createInternalTurnGate({ people, bot, body, limits, readsRoom, w
   const ofGroup = (threadId: string): boolean => { try { return inGroup?.(threadId) === true; } catch { return true; } };
   const onlyOnWeb = (actor: string | undefined, permission: Permission): boolean =>
     actor !== undefined && narrowedHere(actor) && withWholeAuthority(() => people.permissionsOf(actor))?.has(permission) === true;
+  async function judge(capability: BodyTurn, method: string, path: string, readBody: () => Promise<unknown>) {
+    const line = internalRuleOf(method, path);
+    const undeclared = { error: `no route: ${method} ${path}`, code: "route_undeclared" as const };
+    // The gate (route-gate.ts) has already refused these; said again, so no caller of this passes one by.
+    if (!line || line.turn === "off") return undeclared;
+    // Security: anyone in the group writes to the model. The answer names no permission, so it says nothing of who asked.
+    if (routeInGroup(method, path) !== "open" && ofGroup(capability.threadId)) return { error: NOT_IN_GROUP, code: "not_in_group" as const };
+    // Security: its group knows only the kind and the state of that, so its words reach no room, bot or memory by a tool.
+    if (method !== "GET" && !CARRIES.test(path) && givesOut?.(capability.threadId) && !(path === "/api/internal/demands" && GIVES.has((await readBody() as { action?: unknown } | null)?.action))) {
+      return { error: "Not done: this conversation only says who in your group does it. Call demands with action assign, its id and to.", code: "gives_out" as const };
+    }
+    const use = internalUseOf(method, line);
+    if (!use) return undeclared;
+    const missing = capability.flowStep && "tools" in use && use.flow ? null : await missingTool(use, "none" in use ? null : limits(capability), readBody);
+    if (missing !== null) return botLimitRefusal(missing);
+    const refused = ({ permission, reason }: TurnRefusal) => {
+      onRefused?.(capability, permission, reason, `${method} ${line.path}`);
+      return reason === "actor-lacks" && !body.contact?.(capability.threadId) && onlyOnWeb(capability.actor, permission)
+        ? { ...agentPermissionRefusal(permission), ...userError("serverError.agents.permissionOnWeb", { permission, link: web?.() ?? "" }) } : agentPermissionRefusal(permission);
+    };
+    const least = turns.mayTurn(capability, line.turn);
+    if (!least.ok) return refused(least);
+    if (!line.body) return null;
+    const needs = needsOf(line.path, await readBody(), capability);
+    if (!needs) return undeclared;
+    for (const need of needs) {
+      let answer;
+      if (typeof need === "string") answer = turns.mayTurn(capability, need);
+      else if ("edits" in need) answer = turns.mayEdit(capability, need.edits);
+      else if ("manages" in need) answer = turns.mayManage(capability, need.manages);
+      else {
+        answer = turns.mayTurn(capability, "bots.manage");
+        if (!answer.ok && capability.actor && readsRoom?.(capability.actor, need.room) && turns.mayJoinIn(capability)) continue;
+      }
+      if (!answer.ok) return refused(answer);
+    }
+    return null;
+  }
+
   return {
     /** Null to let the call through; else the body of its 403. The line's own permission is asked for first, and the body is
      * read only where the line leaves the rest to it. */
     async refusal(capability: BodyTurn, method: string, path: string, readBody: () => Promise<unknown>) {
-      const line = internalRuleOf(method, path);
-      const undeclared = { error: `no route: ${method} ${path}`, code: "route_undeclared" as const };
-      // The gate (route-gate.ts) has already refused these; said again, so no caller of this passes one by.
-      if (!line || line.turn === "off") return undeclared;
-      // Security: anyone in the group writes to the model. The answer names no permission, so it says nothing of who asked.
-      if (routeInGroup(method, path) !== "open" && ofGroup(capability.threadId)) return { error: NOT_IN_GROUP, code: "not_in_group" as const };
-      // Security: its group knows only the kind and the state of that, so its words reach no room, bot or memory by a tool.
-      if (method !== "GET" && !CARRIES.test(path) && givesOut?.(capability.threadId) && !(path === "/api/internal/demands" && GIVES.has((await readBody() as { action?: unknown } | null)?.action))) {
-        return { error: "Not done: this conversation only says who in your group does it. Call demands with action assign, its id and to.", code: "gives_out" as const };
-      }
-      const use = internalUseOf(method, line);
-      if (!use) return undeclared;
-      const missing = capability.flowStep && "tools" in use && use.flow ? null : await missingTool(use, "none" in use ? null : limits(capability), readBody);
-      if (missing !== null) return botLimitRefusal(missing);
-      const refused = ({ permission, reason }: TurnRefusal) => {
-        onRefused?.(capability, permission, reason, `${method} ${line.path}`);
-        return reason === "actor-lacks" && !body.contact?.(capability.threadId) && onlyOnWeb(capability.actor, permission)
-          ? { ...agentPermissionRefusal(permission), ...userError("serverError.agents.permissionOnWeb", { permission, link: web?.() ?? "" }) } : agentPermissionRefusal(permission);
-      };
-      const least = turns.mayTurn(capability, line.turn);
-      if (!least.ok) return refused(least);
-      if (!line.body) return null;
-      const needs = needsOf(line.path, await readBody(), capability);
-      if (!needs) return undeclared;
-      for (const need of needs) {
-        let answer;
-        if (typeof need === "string") answer = turns.mayTurn(capability, need);
-        else if ("edits" in need) answer = turns.mayEdit(capability, need.edits);
-        else if ("manages" in need) answer = turns.mayManage(capability, need.manages);
-        else {
-          answer = turns.mayTurn(capability, "bots.manage");
-          if (!answer.ok && capability.actor && readsRoom?.(capability.actor, need.room) && turns.mayJoinIn(capability)) continue;
-        }
-        if (!answer.ok) return refused(answer);
-      }
-      return null;
+      const refusal = await judge(capability, method, path, readBody);
+      if (refusal !== null || !lineReach || await lineReach(capability, method, path, readBody)) return refusal;
+      return { error: "Not done: DmzBot could not keep what this work saw, so the call was not made. Try again.", code: "line_unmarked" as const };
     },
     /** Whether the turn holds a permission, for a route that leaves out what it may not read. */
     holds: (capability: BodyTurn) => (permission: Permission): boolean => turns.mayTurn(capability, permission).ok,
