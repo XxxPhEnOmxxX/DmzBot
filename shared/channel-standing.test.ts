@@ -21,6 +21,7 @@ describe("how a channel is doing, in the words both kinds share", () => {
   it("tells an event channel somebody paused from one that stopped for a reason", () => {
     const reasons: Record<ChannelPause, true> = { "no-author": true, "author-inactive": true, "author-lacks-permission": true, "author-lacks-access": true, "key-lost": true, "poll-failing": true, "not-ready": true };
     for (const why of [...Object.keys(reasons), "a-later-reason"]) expect(standingOfEvent("paused", why), why).toEqual({ standing: "needs-someone", why });
+    expect(standingOfEvent("on", "key-lost"), "a reason left from before does not stop one that is on").toEqual({ standing: "on", why: "key-lost" });
   });
 
   it("never takes a state it does not know for a healthy one", () => {

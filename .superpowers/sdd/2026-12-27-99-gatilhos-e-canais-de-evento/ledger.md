@@ -71,4 +71,5 @@ Impacto visual aceito pelo Chefe em 2026-12-29: P17 e P18, D3, com protótipo da
 - Ruling (P5): o aviso de falha sai no máximo uma vez por dia por gatilho, com a conta; o de excesso também, e essa marca fica no banco.
 - Falta ao ligar o P5 em `index.ts`: `joinConversation`, `batchPrompt`, `onRunChanged` e `lineHeld` perguntam primeiro aos gatilhos; `channelAuthor` também; o fornecedor existe antes de `messengerHost`, então vai por variável preenchida depois; e a prova de ponta a ponta com motor falso (404 a quem só conversa, memória do dono, texto recebido).
 - Ruling (P8): o aviso de sempre sai primeiro e não depende do gatilho; nem o gatilho dele. Queda e disparo são gravados juntos.
+- P14: 10 proteções retiradas depois da entrega; uma pedia teste novo (canal ligado com motivo antigo), já escrito.
 - Ruling (P8): trocar o motivo no meio da queda (de “fora” para “banido”) não dispara de novo.
