@@ -121,3 +121,6 @@ Impacto visual aceito pelo Chefe em 2026-12-29: P17 e P18, D3, com protótipo da
 - P9, alternativa confinada (não implementada): o trabalho de gatilho com grupo rodaria como o turno de grupo da 96, sem nada do motor (`groupTurn` e `confinesGroups`, de `messenger-group-turn.ts`) e só com as rotas e marcas de `GROUP_ROUTES`/`mayInGroup`.
   O que muda: a preparação do turno de gatilho em `server/index.ts`; ele perde arquivos, comandos, navegador, busca e repasse, e só existiria em motor que confina; canal que caiu segue como hoje.
   O que se reaproveita: a cerca, a seleção de ferramentas e a chamada feita pelo servidor da 96; a marca da linha continua para o que sobrar.
+
+- P9, entregue o motor: marca da linha, porta, ação `speak`, ligação. `speak()` do grupo não é passado até o P11 da 96 (responde que não). Fica para a entrega seguinte: `silent` na visão, o aviso na confirmação de ligar quando o bot vai marcar a linha, e o teste da frase de troca de responsável.
+- P9, Ruling: `tools/list` e `initialize` de app conectado não marcam (não trazem conteúdo); chamada de app conectado marca sempre, porque nenhuma marca lista as leituras dele por aquela rota.

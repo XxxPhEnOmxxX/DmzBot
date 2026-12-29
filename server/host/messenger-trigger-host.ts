@@ -58,6 +58,8 @@ export function createTriggerHost({ store, triggers, messengers, authority, audi
 
   return {
     say, lineReach: reach.before,
+    /** Whether this conversation works for a trigger. */
+    worksThere: (threadId: string): boolean => work.lineOf(threadId) !== null,
     /** For the way in, as it keeps what was said in a group. */
     heard: { heard, entered, emptied },
     out, over, start: work.start, stop: work.stop,
