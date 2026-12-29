@@ -88,7 +88,7 @@ function memoryAnswer(rest: string, path: string, init?: RequestInit): Response 
     return Response.json({ ...doc(at), overview: overview() });
   }
   const read = doc(at);
-  if (meanwhile && at in memory && !memory[at]!.endsWith("(bot)")) memory[at] += "\nNota nova. (bot)";
+  if (meanwhile && at in memory) memory[at] += "\nNota nova. (bot)";
   return Response.json(read);
 }
 const step = (id: string, done = false) => ({ id, label: id, done, section: "identity" });

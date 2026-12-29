@@ -105,22 +105,27 @@ export function MemoryUpkeep({ bot, setsUp, field, hold, stamp, onChanged }: { b
     ...(status.lastCapture && noticed ? [t(noticed === 1 ? "memory.upkeep.lastNoticed.one" : "memory.upkeep.lastNoticed.many", { count: noticed, time: ago(status.lastCapture.at) })] : []),
   ].join(" ");
   const noModel = status !== null && !status.modelSteps;
-  return <>
+  const rows = <>
     {setsUp && <MemorySwitch part="upkeep" label={t("memory.upkeep.title")} help={t("studio.memory.upkeep")} on={on} busy={saving("upkeep")} below={below("upkeep")}
       onChange={(memoryUpkeep) => void save({ memoryUpkeep }, { at: "upkeep", said: t("common.saved"), absent: { memoryUpkeep: true } })}>
       {on && <>
-        {heavy && <p data-memory-part="heavy" className="mt-1 flex items-start gap-1.5 text-[12px] leading-4 text-warning"><Gauge size={12} aria-hidden className="mt-0.5 shrink-0" />{t("botPanel.heavy")}</p>}
         {noModel && <p className="mt-1 text-[12px] leading-4 text-ink-secondary">{t("memory.upkeep.noModelSteps")}</p>}
-        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-          <button type="button" className="ui-button ui-button-sm" disabled={tidying} onClick={() => void tidy()}>{t(tidying ? "memory.upkeep.tidying" : "memory.upkeep.tidyNow")}</button>
-          {last && <span className="min-w-0 flex-1 text-[12px] leading-4 text-ink-secondary">{last}</span>}
-        </div>
+        {last && <p className="mt-1 text-[12px] leading-4 text-ink-secondary">{last}</p>}
+        <button type="button" className="ui-button ui-button-sm mt-2" disabled={tidying} onClick={() => void tidy()}>{t(tidying ? "memory.upkeep.tidying" : "memory.upkeep.tidyNow")}</button>
         {said && <FieldNotice text={said.text} failed={said.failed} onDone={done} />}
       </>}
     </MemorySwitch>}
-    {runs && advanced && (status?.memoryModel || upkeep.readError !== null) && <div data-memory-part="model" className="px-3"><MemoryModelSetting bot={bot} upkeep={upkeep} /></div>}
+    {runs && advanced && (status?.memoryModel || upkeep.readError !== null) && <div data-memory-part="model" className="-mx-1"><MemoryModelSetting bot={bot} upkeep={upkeep} /></div>}
     {on && advanced && <MemorySwitch part="about-me" label={t("memory.learnAboutMe.title")} help={t("memory.learnAboutMe.subtitle")} on={bot.memoryLearnAboutMe !== false} why={setsUp ? undefined : "manages-bot"} busy={saving("about-me")} below={below("about-me")}
       onChange={(memoryLearnAboutMe) => void save({ memoryLearnAboutMe }, { at: "about-me", said: t("common.saved"), absent: { memoryLearnAboutMe: true } })} />}
     {on && <RoomsSwitch field={field} hold={hold} note={noModel ? t("memory.learnFromRooms.noModelSteps") : undefined} />}
   </>;
+  // Folded for who has files under it.
+  return setsUp ? <>
+    {heavy && <p data-memory-part="heavy" className="flex items-start gap-1.5 px-3 pb-2 text-[12px] leading-4 text-warning"><Gauge size={12} aria-hidden className="mt-0.5 shrink-0" />{t("botPanel.heavy")}</p>}
+    <details data-memory-part="care" className="border-t border-hairline">
+      <summary className="cursor-pointer px-3 py-2 text-[13px] leading-[18px] touch:py-3">{t("studio.memory.care")}</summary>
+      {rows}
+    </details>
+  </> : rows;
 }

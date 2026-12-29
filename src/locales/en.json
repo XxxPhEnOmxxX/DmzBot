@@ -12064,6 +12064,7 @@
   "studio.memory.empty": "Nothing written here.",
   "studio.memory.on": "What it keeps from one conversation to the next",
   "studio.memory.off": "It keeps nothing new and does not read its notes. The files stay.",
+  "studio.memory.care": "Upkeep and what it learns from",
   "studio.memory.upkeep": "Notices facts in the chats, files them and tidies up every night",
   "studio.memory.everyBot": "For every bot, not only this one",
   "studio.memory.roomsAsk": "Learn from group chats on every bot?",

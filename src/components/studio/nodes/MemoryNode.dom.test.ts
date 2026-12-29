@@ -387,6 +387,16 @@ describe("switches", () => {
     expect(wrote().at(-1)).toEqual(["PATCH", "/api/bots/led", { memoryEnabled: true }]);
   });
 
+  it("folds the upkeep away from the files, with the warning of a heavy bot left in sight", async () => {
+    heavy = true;
+    await as("owner");
+    const care = part("care") as HTMLDetailsElement;
+    expect([care.tagName, care.open, care.contains(toggle("upkeep")), care.contains(part("heavy")), care.contains(part("files"))]).toEqual(["DETAILS", false, true, false, false]);
+    await as("viewer");
+    expect(part("care")).toBeNull();
+    expect(part("rooms")).not.toBeNull();
+  });
+
   it("with memory off keeps the files and leaves out what needs it", async () => {
     await as("owner");
     await draw({ memoryEnabled: false } as Partial<Bot>);

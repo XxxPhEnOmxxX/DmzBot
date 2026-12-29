@@ -396,6 +396,7 @@ Com a VM carregada (40–48), só para comparar depois: rota com 5 bots, mediana
 - **Ruling: as notas da conversa abrem no mesmo cartão e janela.** O campo de hoje grava sozinho e, se o bot escreveu antes, troca o texto da pessoa pelo dele; aqui ela escolhe. Custo se errado: um clique a mais.
 - **Ruling: sem “abrir no Obsidian” e “abrir na pasta”.** A rota responde 403 a todos neste servidor. O nó mostra o caminho, com copiar. Custo se errado: duas ações de menu.
 - **Ruling: tópico novo que já existe abre o que existe,** sem modelo por cima.
-- **Peças separadas da tela de hoje, sem mudar comportamento:** `MemoryGauge`, `LendingReviewNotice`, `topicTemplate` (em `lib/memory.ts`).
+- **Ruling: a manutenção fica no topo, recolhida, e a capacidade em uma linha.** No Chrome, abertas, elas escondiam os arquivos. O aviso de bot pesado fica à vista. Custo se errado: um clique para chegar à manutenção.
+- **Peças separadas da tela de hoje, sem mudar comportamento:** `LendingReviewNotice`, `topicTemplate` (em `lib/memory.ts`).
 - **Testes:** vermelho antes em 39 dos 40 primeiros. 23 proteções retiradas uma a uma: 17 pegas de início; cinco ganharam teste e a sexta era código sem efeito, retirado.
 - **Defeito achado assim:** fechar a janela durante o “Salvar” e reabri-la fazia a resposta fechar a nova e acusar conflito com o próprio texto. Corrigido, com teste.

@@ -1,15 +1,15 @@
 import { useCallback, useState, useSyncExternalStore, type ReactNode } from "react";
 import { MoreHorizontal, Trash2 } from "lucide-react";
+import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
 import { useCopyFeedback } from "@/lib/copy-text";
-import { deleteMemoryDoc, formatBytes, markMemoryReviewed, topicFileName, type LendingReview } from "@/lib/memory";
+import { capacityStatus, deleteMemoryDoc, formatBytes, markMemoryReviewed, topicFileName, type LendingReview, type MemoryCapacity } from "@/lib/memory";
 import { localizedRelativeTime } from "@/lib/relative-time";
 import { ApiError } from "@/state/api";
 import type { Bot } from "@/state/store";
 import { CopyFeedbackIcon } from "../../CopyFeedbackIcon";
 import { LoadFailed, Loading } from "../../LoadFailed";
 import { LendingReviewNotice } from "../../bot-settings/LendingReviewNotice";
-import { MemoryGauge } from "../../bot-settings/MemoryGauge";
 import { useCardWho } from "../card/card-hold";
 import { NodeMenu } from "../NodeMenu";
 import { FieldNotice } from "../open/FieldNotice";
@@ -75,7 +75,7 @@ function Memory({ bot: node, view, hold, reload, chatOpen = false, own: bot }: N
     <MemorySwitch part="on" label={t("memory.title")} help={t(on ? "studio.memory.on" : "studio.memory.off")} on={on} why={who.setsUp ? undefined : "manages-bot"} held={bot.busy ? t("memory.busyHelp") : undefined} busy={saving("on")} below={below("on")}
       onChange={(memoryEnabled) => void save({ memoryEnabled }, { at: "on", said: t("common.saved"), absent: { memoryEnabled: true } })} />
     {overview?.lendingReview && <Lending bot={bot} review={overview.lendingReview} onChanged={changed} />}
-    {overview && <div data-memory-part="capacity" className="px-1 [&>.bg-card]:bg-transparent [&>div]:rounded-lg [&>div]:p-2"><MemoryGauge index={overview.index} /></div>}
+    {overview && <Capacity index={overview.index} />}
     {on && <MemoryUpkeep bot={bot} setsUp={who.setsUp} field={field} hold={hold} stamp={stamp} onChanged={changed} />}
     {written && <ul data-memory-part="thread" className="border-t border-hairline">{rowOf(thread)}</ul>}
     {notes.failed && <LoadFailed onRetry={notes.again} className="border-t border-hairline p-3" />}
@@ -97,6 +97,15 @@ function Memory({ bot: node, view, hold, reload, chatOpen = false, own: bot }: N
     {editing && <MemoryEditor key={editing.path} bot={bot} node={node} file={editing} stamp={stamp} onClose={() => setEditing(null)} onSaved={() => { setSaid({ at: editing.path, text: t("common.saved") }); changed(); }} />}
     {changes && <MemoryChanges bot={bot} onChanged={changed} onClose={() => setChanges(false)} />}
   </>;
+}
+
+/** How much of MEMORY.md each turn loads: a line, and what to do about it once some of it is left out. */
+function Capacity({ index }: { index: MemoryCapacity }) {
+  const { level, warning } = capacityStatus(index), used = { lines: index.lines, maxLines: index.maxLines, bytes: formatBytes(index.bytes), maxBytes: formatBytes(index.maxBytes) };
+  return <div data-memory-part="capacity" title={t("memory.capacity.sentence", { ...used, maxLoaded: index.maxLines })} className={cn("px-3 pb-2 text-[12px] leading-4", level === "over" ? "text-danger" : level === "near" ? "text-warning" : "text-ink-secondary")}>
+    MEMORY.md: {t("memory.capacity.summary", used)}
+    {warning && <p className="mt-0.5">{warning}</p>}
+  </div>;
 }
 
 function NewTopic({ onNew }: { onNew: (file: string) => void }) {
