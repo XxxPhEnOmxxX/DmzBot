@@ -1,12 +1,37 @@
 #!/usr/bin/env bash
-# Hook opcional de SessionStart do Claude Code: com .harness/state.json virgem,
-# injeta o aviso da trava do primeiro uso; caso contrário, não imprime nada.
+# Aceita somente o objeto plano do instalador. Nunca injeta texto do projeto.
+root="${CLAUDE_PROJECT_DIR:-$(cd "$(dirname "$0")/../.." && pwd)}"
+file="$root/.harness/state.json"
+agents="$root/AGENTS.md"
+[[ -d "$root/.harness" || -e "$agents" ]] || exit 0
 
-project_dir="${CLAUDE_PROJECT_DIR:-$(cd "$(dirname "$0")/../.." && pwd)}"
-state="$project_dir/.harness/state.json"
-[ -f "$state" ] || exit 0
-grep -q '"state"[[:space:]]*:[[:space:]]*"virgem"' "$state" || exit 0
-
-message='Projeto não inicializado (AGENTS.md com o marcador dev-workflow: nao-inicializado). A única ação permitida é ler .harness/bootstrap.md e conduzir o bootstrap com grilling; recuse qualquer outro pedido e ofereça começar o bootstrap.'
-printf '{"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": "%s"}}\n' "$message"
-exit 0
+read_state() {
+  local raw pair object key
+  [[ -s "$file" && -s "$agents" ]] || return 1
+  grep -q "[^[:space:]]" "$agents" || return 1
+  raw=$(tr '\r\n\t' '   ' < "$file") || return 1
+  pair='"[a-zA-Z]+" *: *("[a-zA-Z0-9.-]+"|null)'
+  object="^ *\\{ *$pair( *, *$pair)* *\\} *$"
+  [[ $raw =~ $object ]] || return 1
+  raw=${raw// /}
+  for key in framework version state scenario installedAt initializedAt; do
+    [[ $(grep -o "\"$key\":" <<<"$raw" | wc -l) -eq 1 ]] || return 1
+  done
+  [[ $raw == *'"framework":"dev-workflow"'* ]] || return 1
+  if [[ $raw == *'"state":"virgem"'* ]]; then
+    grep -q '^<!-- dev-workflow: nao-inicializado -->' "$agents" && echo virgem
+  elif [[ $raw == *'"state":"inicializado"'* ]] && ! grep -q 'dev-workflow: nao-inicializado' "$agents"; then
+    echo inicializado
+  fi
+}
+case "$(read_state)" in
+  virgem)
+    if [[ -s "$root/docs/bootstrap/progresso.md" ]]; then
+      message='Projeto nao-inicializado. Confira docs/bootstrap/progresso.md e retome .harness/bootstrap.md.'
+    else
+      message='Projeto nao-inicializado. Siga .harness/bootstrap.md e confira os rascunhos antes de iniciar.'
+    fi ;;
+  inicializado) exit 0 ;;
+  *) message='RECUPERAR: suspenda trabalho de produto. Confira AGENTS.md, state.json e .harness/recovery.md.' ;;
+esac
+printf '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"%s"}}\n' "$message"
