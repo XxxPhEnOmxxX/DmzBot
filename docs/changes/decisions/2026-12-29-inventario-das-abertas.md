@@ -45,7 +45,7 @@ Vereditos: **pronta**; **ressalva** (executável, com o que está dito); **falta
 | Mudança | Situação | Veredito |
 | --- | --- | --- |
 | [92](../registro/2026-12-27-92.md) curador de skills | grilling respondido em 29/12; spec e plano por escrever | **falta contexto:** spec e plano (exec-doc escreve, o Chefe revisa) |
-| [2026-12-29-10](../registro/2026-12-29-10.md) limite sempre gravado | grilling respondido em 29/12; spec, plano e ADR 0040 propostos | **fora da execução do goal:** vai só até spec e plano aprovados |
+| [2026-12-29-10](../registro/2026-12-29-10.md) limite sempre gravado | grilling respondido em 29/12; spec e plano aprovados; ADR 0040 proposta até a execução | **fora do goal** a partir daqui |
 | [65](../registro/2026-12-27-65.md) segredo no log do WAF | opção A decidida em 29/12 | **ressalva:** a prova pede Docker, que a VM não tem. O CI já constrói e roda imagens; se serve para esta prova não foi conferido |
 | [71](../registro/2026-12-27-71.md) histórico inteiro | o usuário mandou esperar conversa longa que pese | **fora do goal** |
 

@@ -1,6 +1,6 @@
 # Plano — Todo limite do bot fica gravado, e o que faltar vale como fechado (2026-12-29-10)
 
-**Proposto, à espera do Chefe.** Spec: [2026-12-29-limites-sempre-gravados](../specs/2026-12-29-limites-sempre-gravados.md). Grilling: [respondido](../../../../.superpowers/sdd/2026-12-29-10-limites-gravados/grilling.md). ADR: [0040](../../../architecture/decisions/0040-limite-do-bot-sempre-gravado.md).
+**Aprovado pelo Chefe em 2026-12-29,** por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md). Spec: [2026-12-29-limites-sempre-gravados](../specs/2026-12-29-limites-sempre-gravados.md). Grilling: [respondido](../../../../.superpowers/sdd/2026-12-29-10-limites-gravados/grilling.md). ADR: [0040](../../../architecture/decisions/0040-limite-do-bot-sempre-gravado.md).
 
 > **Não é executado no goal de 2026-12-29.** O goal leva esta mudança só até a spec e o plano. O código começa quando o Chefe ou o usuário abrir a execução.
 
@@ -25,7 +25,7 @@ Antes da virada, nada do que o usuário vê muda, fora a importação (P9).
 - Código e comentários em inglês; documentos em PT-BR; textos em todos os idiomas de `src/locales`.
 - Nenhum gravador escreve `"all"` antes de P1 a P5 na `main`: um leitor antigo o leria errado.
 - Nenhum driver muda (D6).
-- Antes do código, abrir o ledger de oito campos.
+- Antes do código, pôr em dia o [ledger](../../../../.superpowers/sdd/2026-12-29-10-limites-gravados/ledger.md), que já existe.
 - **Antes de começar:** a 2026-12-29-04 e a 2026-12-29-14 na `main`; refazer as linhas do inventário da spec sobre a `main` do dia. Combinar com a [89](../../../changes/registro/2026-12-27-89.md), que mexe em `server/connections.ts` e na criação de bots: o melhor é depois da virada dela (T14).
 - Verificação pela regra de 29/12: na VM, testes focados, catracas e guardas da área, preflight e `check-context`; typecheck inteiro, build e e2e na ponta do Actions, que só o Chefe dispara.
 
@@ -107,6 +107,7 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **ST** `server/store.ts`
 
 - **Arquivos:** `server/store.ts` (`createBot`, `applyTeamSetup`, `patchBot`), `server/routes/{bots-create,bot-patch}.ts`, `server/default-bot.ts`, `server/bot-copy.ts`, `server/profile-revision.ts`, `server/studio/resource-operations.ts`, a tela que hoje manda `null`, e testes.
 - **Produz:** `openLimits()`, que cada caminho de criação escolhe por escrito; `createBot` exige os limites no tipo e **não** os completa, senão o esquecimento voltaria a abrir; `null` aceito na entrada e gravado como aberto.
+- **Antes do passo:** o Chefe faz a cópia do servidor do ambiente de testes. A executora só leva o passo à `main` com o aviso dele de que a cópia existe.
 - **Teste vermelho:** cada caminho da R9 grava os 20 campos, com o alcance de antes e acesso total onde havia; `applyTeamSetup` sem padrão grava `full` e mantém o `"all"`; o padrão com `null` grava o aberto; cada gesto de limpar grava o aberto; `outbound` volta a `level`; desfazer repõe.
 - **Commit:** `feat(limites): bot novo e limite retirado ficam escritos (2026-12-29-10)`.
 
@@ -119,9 +120,9 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **ST** `server/store.ts`
 
 ### P9 — Backup, modelo, pacote e importação (R7, R7b, R8) — D2
 
-- **Arquivos:** `shared/{bot-limits,team-backup,package-format}.ts`, `server/{team-backup-fields,team-backup,package-import,package-export}.ts`, `server/routes/{teams,share}.ts`, `src/lib/template-share.ts`, `src/components/{ImportDialog,TemplateCard,TeamLibraryPanel,Sidebar}.tsx`, `src/locales/*` e testes. Conferir e regravar os modelos que acompanham o produto.
+- **Arquivos:** `shared/{bot-limits,team-backup,package-format}.ts`, `server/{team-backup-fields,team-backup,package-import,package-export}.ts`, `server/routes/{teams,share}.ts`, `src/lib/template-share.ts`, `src/components/{ImportDialog,TemplateCard,TeamLibraryPanel,Sidebar}.tsx`, `src/locales/*` e testes. Regravar no formato novo todos os modelos que acompanham o produto.
 - **Produz:** `closed: { bot: string; fields: WrittenLimit[] }[]` na prévia, na importação e em `POST /api/teams/import`.
-- **Teste vermelho:** ida e volta de um bot aberto não fecha nada do que viaja; arquivo sem cada campo o fecha e o lista; `full` volta `ask`, `allow` volta `level`; pacote novo com valor aberto não abre o bot da pessoa na atualização; valor desconhecido recusa o arquivo; prévia e resultado listam o mesmo; sem nada fechado, a tela é a de hoje; teclado e leitor de tela alcançam a lista.
+- **Teste vermelho:** todo modelo que acompanha o produto, importado, chega sem nenhum limite fechado por falta, e o teste acha sozinho os modelos novos; ida e volta de um bot aberto não fecha nada do que viaja; arquivo sem cada campo o fecha e o lista; `full` volta `ask`, `allow` volta `level`; pacote novo com valor aberto não abre o bot da pessoa na atualização; valor desconhecido recusa o arquivo; prévia e resultado listam o mesmo; sem nada fechado, a tela é a de hoje; teclado e leitor de tela alcançam a lista.
 - **Conferência:** roteiro de captura a 1440 e 390 px, Midnight e Daylight: nenhum fechado, um bot, muitos bots com muitos campos.
 - **Commit:** `feat(modelos): o arquivo diz todos os limites, e a importação mostra o que fecha (2026-12-29-10)`.
 
@@ -144,7 +145,7 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **ST** `server/store.ts`
 - **Dados:** até 20 campos e `limitsWritten` em cada bot, gravados na primeira carga. Sem versão de banco. Backup e modelo ganham valores novos no formato que têm; servidor antigo os recusa.
 - **Dependências, serviços, provedores reais e plugins:** nenhum.
 - **Git:** commits locais por passo; push e PR conforme o `AGENTS.md`.
-- **Desfazer:** até o P6, reverter o código basta. Do P7 em diante, a versão antiga lê `"all"` como danificado e fecha o bot: desfazer pede também a cópia do servidor feita antes. No ambiente de testes, fazer essa cópia antes do P7.
+- **Desfazer:** até o P6, reverter o código basta. Do P7 em diante, a versão antiga lê `"all"` como danificado e fecha o bot: desfazer pede também a cópia do servidor do ambiente de testes, que o Chefe faz antes do P7.
 
 ## Verificação e entrega
 
@@ -160,7 +161,7 @@ Testes focados de cada passo e, na entrega, as catracas da área (tamanho, conex
 | R3, R3b | A3, A3b | P10 |
 | R4, R5 | A4, A5 | P8 |
 | R6 | A6 | P7 |
-| R7, R7b, R8 | A7, A7b, A8 | P9 |
+| R7, R7b, R7c, R8 | A7, A7b, A7c, A8 | P9 |
 | R9 | A9 | P6, P7 |
 | R10 | A10 | P6, P10 |
 | R11 | A11 | P5 |

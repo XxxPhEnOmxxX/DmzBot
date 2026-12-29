@@ -8,7 +8,7 @@
 | Mudanças | 2026-12-29-10 |
 | Emenda | [ADR 0037](0037-bot-so-tem-o-que-alguem-conectou.md): o contexto e a frase do item 2 que dizem que limite ausente é liberado |
 
-Rascunho, à espera da aprovação da [spec](../../contexts/servidor-e-conversas/specs/2026-12-29-limites-sempre-gravados.md). Nasce do [grilling](../../../.superpowers/sdd/2026-12-29-10-limites-gravados/grilling.md), respondido pelo usuário em 2026-12-29 (L1 a L11). **Citação** (relatada pelo Chefe): “Todas recomendações”. Passa a `accepted` com a execução.
+Proposta com a [spec](../../contexts/servidor-e-conversas/specs/2026-12-29-limites-sempre-gravados.md), aprovada pelo Chefe em 2026-12-29 por delegação do usuário. Nasce do [grilling](../../../.superpowers/sdd/2026-12-29-10-limites-gravados/grilling.md), respondido pelo usuário em 2026-12-29 (L1 a L11). **Citação** (relatada pelo Chefe): “Todas recomendações”. Passa a `accepted` com a execução.
 
 ## Contexto e problema
 

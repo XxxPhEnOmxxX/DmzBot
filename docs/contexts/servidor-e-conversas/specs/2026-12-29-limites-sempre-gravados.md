@@ -1,6 +1,6 @@
 # Spec — Todo limite do bot fica gravado, e o que faltar vale como fechado (2026-12-29-10)
 
-**Proposta, à espera do Chefe,** por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md). Grilling: [rodada 1, respondida em 2026-12-29](../../../../.superpowers/sdd/2026-12-29-10-limites-gravados/grilling.md) (L1 a L11). Registro: [2026-12-29-10](../../../changes/registro/2026-12-29-10.md). Plano: [2026-12-29-limites-sempre-gravados](../plans/2026-12-29-limites-sempre-gravados.md). ADR: [0040](../../../architecture/decisions/0040-limite-do-bot-sempre-gravado.md), proposta.
+**Aprovada pelo Chefe em 2026-12-29,** por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md), com D1 a D7. U1 e U2 seguem com o usuário. Grilling: [rodada 1, respondida em 2026-12-29](../../../../.superpowers/sdd/2026-12-29-10-limites-gravados/grilling.md) (L1 a L11). Registro: [2026-12-29-10](../../../changes/registro/2026-12-29-10.md). Plano: [2026-12-29-limites-sempre-gravados](../plans/2026-12-29-limites-sempre-gravados.md). ADR: [0040](../../../architecture/decisions/0040-limite-do-bot-sempre-gravado.md), proposta.
 
 Fatos do código lidos em 887fc4cabb e conferidos com a `main` em ed138fea48, sem execução. **O goal de 2026-12-29 vai só até a spec e o plano:** nada daqui é executado nele.
 
@@ -106,6 +106,7 @@ Tirar uma restrição grava o valor aberto. As rotas passam a responder e aceita
 - **Acesso total no arquivo volta como `ask`,** escrito (L7). Hoje volta sem valor, que é acesso total.
 - **`allow` em `outbound` volta como `level`:** um arquivo não dá a um bot o direito de enviar sem perguntar. É o efeito de hoje.
 - Apps, servidores MCP, navegador e computador continuam voltando fechados.
+- **Modelos que acompanham o produto** são regravados no formato novo, com todos os limites escritos. Nenhum deles chega com limite fechado por falta.
 - **Quem importa vê o que fechou,** por bot: na resposta da API e na tela de importar modelo, antes de confirmar e depois.
 - **Atualização de pacote** continua só tirando. Valor aberto num pacote novo não é restrição e não abre nada no bot da pessoa.
 - Arquivo com um valor que esta versão não conhece é recusado, como hoje.
@@ -150,12 +151,15 @@ Tirar uma restrição grava o valor aberto. As rotas passam a responder e aceita
 | R6 | Limpar grava aberto | A6 | Cada gesto que hoje apaga o campo deixa o valor aberto no disco; desfazer repõe o anterior |
 | R7 | Arquivo antigo fecha | A7 | Backup, modelo e pacote sem cada campo voltam com ele fechado; arquivo novo de um bot aberto volta igual no que viaja |
 | R7b | Arquivo não dá acesso total nem envio livre | A7b | `full` volta `ask`; `allow` volta `level` |
+| R7c | Modelos do produto completos | A7c | Um teste percorre todos os modelos que acompanham o produto e importa cada um: nenhum traz limite faltando, e nenhum bot chega com limite fechado por falta |
 | R8 | Quem importa vê | A8 | Prévia, aviso e resposta da API listam os mesmos bots e campos; sem nada fechado, não aparecem |
 | R9 | Bot novo como hoje | A9 | Tela, conversa, DmzBot pessoal, primeiro bot, cópia e bot criado por bot: mesmo alcance de antes, com os 20 campos gravados e acesso total onde havia |
 | R10 | O que ficou fora não muda | A10 | Conversa sem nível herda; piso sem campo não restringe; os que dão algo seguem ausentes, sem aviso |
 | R11 | Quem não edita não é enganado | A11 | Pessoa sem direito de ver a configuração não vê o bot como fechado nem como aberto |
 
-## Decisões para o Chefe
+## Decisões do Chefe
+
+Aceitas em 2026-12-29.
 
 | Nº | Decisão | Motivo |
 | --- | --- | --- |
@@ -173,7 +177,7 @@ Pontos que as onze respostas não cobrem. O padrão vale até a resposta e não 
 
 | Nº | Pergunta | Recomendação | Padrão até a resposta |
 | --- | --- | --- | --- |
-| U1 | A L6 pede que a tela de restauração mostre o que fechou, mas a web não tem tela para restaurar backup: hoje é só pela API. Criar essa tela? | Não nesta mudança: é funcionalidade nova, com trilha própria. A tela de importar modelo, que existe, mostra | A resposta da API lista; a tela de modelo mostra |
+| U1 | A L6 pede que a tela de restauração mostre o que fechou, mas a web não tem tela para restaurar backup: hoje é só pela API. Criar essa tela? Efeito da L6 a saber: o bot sem restrição que vem de arquivo antigo, inclusive modelo da comunidade, volta com capacidades, memória e rede desligadas | Não nesta mudança: é funcionalidade nova, com trilha própria. A tela de importar modelo, que existe, mostra | A resposta da API lista; a tela de modelo mostra |
 | U2 | O DmzBot pessoal que fechar por falta aparece na Atividade, que é de quem administra. A pessoa dona também deve ser avisada? | Sim, com uma linha na ficha do bot dela, porque só ela pode notar que ele parou | Só a Atividade e o log, como no danificado hoje |
 
 ## Inventário dos leitores
