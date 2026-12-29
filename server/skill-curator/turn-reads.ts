@@ -42,7 +42,7 @@ export function noteTurnSkillUses(store: Pick<Store, "activePath" | "botByThread
     if (!skills.size) continue;
     const calls = messages.flatMap((message): ToolCall[] => {
       if (message.turnId !== turnId || botOf(message) !== botId) return [];
-      if (message.kind === "subagent") return (message.subagent?.entries ?? []).flatMap((entry) => entry.kind === "tool" ? [{ name: entry.name, input: entry.input }] : []);
+      if (message.kind === "subagent") return (message.subagent?.entries ?? []).flatMap((entry) => entry.kind === "tool" && entry.name ? [{ name: entry.name, input: entry.input }] : []);
       return message.kind === "activity" && message.tool?.name && !message.tool.setup ? [{ name: message.tool.name, input: message.tool.input }] : [];
     });
     noteSkillUse(botId, [...skillsReadByTools([...calls, ...childCalls], skills), ...skillsReadByText(askedOf(messages, botOf, botId, turnId), skills)]);
