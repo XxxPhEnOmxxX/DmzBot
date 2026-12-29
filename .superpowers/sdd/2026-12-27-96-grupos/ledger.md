@@ -248,3 +248,22 @@ Só entra em grupo motor que confina (`guestTurns: "confined"`): Claude, Codex e
 - Pela regra do plano, o Codex não entra em Acompanha nem em Atua. Se sai também do Chamado: pergunta 1 ao Chefe, recomendação “sai”.
 - **Provado com o codex real** (0.177.4, sem credencial, rede só de loopback, pasta descartável; roteiro em `orquestracao/prova-codex-exec-d.mjs`): depois do `delete-leftovers` real, o rollout some e ficam `state_5.sqlite` `threads.title`, `first_user_message` e `preview`, e `thread_history_1.sqlite` `thread_items.item_json` (mensagem e resposta). `logs_*.sqlite` sem a marca. `thread/delete` não testado.
 - Ruling (Chefe, por delegação, 2026-12-29, revisável): o Codex fica fora de grupos em todos os modos até haver exclusão provada. O `thread/delete` não entra no P9.
+
+## P9 — o prazo (exec-d, 29/12)
+
+- Feito: `server/host/messenger-group-expiry.ts` (`cutsOf` puro; `expire()` na partida e de hora em hora; ligado no
+  `index.ts`, sem linha no `messenger-host.ts` além do `queues` que expõe o banco do módulo); `forgetSessions` em
+  `delete-leftovers.ts`; `forgetThreadCopies` em `message-db.ts`; `cutMessage` e `forgetResumeCursors` no `Store`;
+  Codex fora dos grupos (`confinesGroups`).
+- Ruling: de quem é cada mensagem vem dos cabeçalhos que o servidor escreve fora dos blocos (`linked` / `from
+  outside`), sem tabela nova; texto de membro não abre nem fecha bloco (`defuse`). Custo se errado: texto fora do prazo.
+- Ruling: o que foi citado sai em todo turno, também no de pessoa vinculada (spec: "inclusive o que foi citado").
+- Ruling: de toda sessão de grupo com 30 dias saem inteiros o histórico do motor e os registros técnicos (frase da
+  spec); na conversa o corte é por mensagem. A sessão aberta é encerrada um dia antes; a com turno em andamento espera
+  a passada seguinte.
+- Ruling: a resposta a alguém de fora sai junto com a pergunta, ainda que escrita minutos depois.
+- Ruling: o `inbox` de grupo parado há 30 dias é esvaziado, de qualquer remetente (nada ali é "dirigido ao bot" ainda
+  entregue); o `outbox` já esvazia ao assentar.
+- Pergunta ao Chefe: os nomes de membros (`group_members`, selados) não são citados pela spec nem pelo plano como
+  apagados no prazo. Padrão: ficam (saem com "apagar grupo", P10).
+- Para o P8 (exec-84b): o lote só cai no prazo se usar o mesmo `framed`.

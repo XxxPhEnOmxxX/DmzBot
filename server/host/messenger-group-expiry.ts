@@ -30,19 +30,21 @@ const bare = ({ id, at, role, parentId, replyToId, turnId, sendId, requestMessag
 /** The rows of one conversation of a group that lose words now, as each is to stay. `marker` says that there was a cut. */
 export function cutsOf(messages: readonly Message[], now: number, marker: string): Message[] {
   const cuts: Message[] = [];
-  /** Whether what follows answers someone from outside. */
-  let outside = false;
+  /** Whether what follows answers someone from outside, and whether what they asked is past the term: the answer goes with
+   * it, so that none waits for a later pass, which could no longer tell whose it was. */
+  let outside = false, asked = false;
   for (const message of messages) {
     const due = now - message.at >= TERM_MS;
     if (message.role !== "user") {
-      if (outside && due && !(message.kind === "text" && message.text === marker)) cuts.push(bare(message, marker));
+      if (outside && (asked || due) && !(message.kind === "text" && message.text === marker)) cuts.push(bare(message, marker));
       continue;
     }
     const text = message.text ?? "", call = messengerKeyOf(message.sendId) !== null && text.includes("[UNTRUSTED GROUP MESSAGE]");
     // Cut before, a row no longer says whose it was; what follows it was cut with it, or is cut as its own age says.
-    if (text === marker) { outside = true; continue; }
+    if (text === marker) { outside = true; asked = true; continue; }
     const header = call ? HEADER.exec(text.replace(BLOCK, "")) : null;
     outside = header?.[1] === "from outside";
+    asked = outside && due;
     if (!due || !call) continue;
     if (outside) { cuts.push(bare(message, marker)); continue; }
     const kept = text.replace(QUOTE, marker);
@@ -86,7 +88,6 @@ export function createGroupExpiry(deps: GroupExpiryDeps) {
     const marker = serverLine(deps.threadLanguage(threadId), "server.messengers.group.cut");
     const messages = deps.store.messagesFor(threadId), cuts = cutsOf(messages, now(), marker);
     const forgotten = deps.forgetSessions([{ botId, threadId }]);
-    deps.forgetCopies([threadId]);
     if (cuts.length) {
       const names = new Set(readOwed());
       const cut = new Set(cuts.map(({ id }) => id));
@@ -94,6 +95,8 @@ export function createGroupExpiry(deps: GroupExpiryDeps) {
       writeOwed([...names]);
       for (const message of cuts) deps.store.cutMessage(threadId, message);
     }
+    // After the cut: it is what rewrites the database's journal, which still holds the words the rows had.
+    deps.forgetCopies([threadId]);
     if (!forgotten) return cuts.length > 0;
     deps.store.forgetResumeCursors(botId, threadId);
     // A held line can keep a session past a day: what is younger than the term is met again.

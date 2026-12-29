@@ -43,6 +43,11 @@ describe("what a group's conversation loses at the term", () => {
     expect(cut([call("linked", NOW - 40 * DAY, "linked", "meu"), reply("answer", NOW - 40 * DAY, "seu"), server, reply("told", NOW - 40 * DAY, "feito")]).size).toBe(0);
   });
 
+  it("takes the answer with its question, though the answer was written minutes later", () => {
+    const rows = [call("old", NOW - 30 * DAY, "from outside", "segredo"), reply("answered", NOW - 30 * DAY + 60_000, "segredo")];
+    expect([...cut(rows).keys()]).toEqual(["old", "answered"]);
+  });
+
   it("is the same when it comes again", () => {
     const rows = [call("old", NOW - 30 * DAY, "from outside", "segredo"), reply("answered", NOW - 30 * DAY, "segredo"), call("linked", NOW - 30 * DAY, "linked", "meu", "segredo")];
     const after = rows.map((row) => ({ ...row, ...(cut(rows).get(row.id) ?? {}) }) as Message);

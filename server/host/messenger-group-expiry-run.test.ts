@@ -21,7 +21,7 @@ const session = (bot: string, origin: string, source: string, thread: string, me
   lines.openSession(lines.lineFor({ bot, origin: origin as never, source, ref: channels.refOf("t", thread) }).id, thread);
   said[thread] = messages;
 };
-const expiry = () => {
+const expiry = (change?: (deps: GroupExpiryDeps) => void) => {
   const deps: GroupExpiryDeps = {
     dataDir: dir, lines: { registry: () => lines }, now: () => clock, busy: (_bot, thread) => running.has(thread), queues: channels, threadLanguage: () => "en",
     store: {
@@ -32,6 +32,7 @@ const expiry = () => {
     forgetSessions: (going) => { forgotten.push(...going.map(({ threadId }) => threadId)); return engines; },
     forgetCopies: (threads) => { copies.push(...threads); }, removeUploads: async (names) => { uploads.push([...names]); },
   };
+  change?.(deps);
   return createGroupExpiry(deps);
 };
 const textsOf = (thread: string) => said[thread]!.map(({ text }) => text).join("\n");
@@ -105,15 +106,15 @@ describe("a pass of the term", () => {
     expect(existsSync(join(dir, "group-expiry.json"))).toBe(false);
   });
 
-  it("writes down the uploads before it cuts", () => {
+  it("writes down the uploads before it cuts, and rewrites the journal after", async () => {
     clock += 40 * DAY;
-    const pass = expiry();
-    let written = "";
-    said["group-old"] = [call("from outside", "segredo", " attachments/a1-foto.png")];
-    const done = pass.expire();
-    written = readFileSync(join(dir, "group-expiry.json"), "utf8");
-    expect(written).toContain("a1-foto.png");
-    return done.uploads;
+    const order: string[] = [];
+    const done = expiry((deps) => {
+      deps.store.cutMessage = () => { order.push(readFileSync(join(dir, "group-expiry.json"), "utf8").includes("a1-foto.png") ? "cut, owed" : "cut"); };
+      deps.forgetCopies = () => { order.push("journal"); };
+    }).expire();
+    await done.uploads;
+    expect(order).toEqual(["cut, owed", "journal", "journal"]);
   });
 
   it("empties what waited from a group for the whole term, and nothing of a direct conversation", () => {
