@@ -1095,3 +1095,35 @@ describe("POST /respond, /edit and /active-branch with a body that is no object"
     }
   });
 });
+
+describe("what the person selected on the map", () => {
+  const studioFocus = {
+    accept: vi.fn((_person: string | null, _bot: unknown, value: any) => (value === undefined ? null : value.nodes === "bad" ? { ok: false, status: 400, error: "bad" } : { ok: true, ids: value.nodes.filter((id: string) => id !== "bot:unseen"), block: value.nodes.includes("bot:till") ? "BLOCK\n\n" : "" })),
+    lead: vi.fn((_person: string | undefined, ids: string[]) => `AGAIN ${ids.join()}\n\n`),
+    label: (_person: string | null, message: Message) => { const { studioFocus: ids, ...rest } = message as Message & { studioFocus?: string[] }; return ids ? { ...rest, studioNodes: ids.map((id) => ({ id })) } : rest; },
+  };
+
+  it("goes beside the words, by id, and never into them", async () => {
+    const { post, state, threadId } = await fixture({ studioFocus });
+    const answer = await post({ text: "pause it", threadId, studioFocus: { nodes: ["bot:till", "bot:unseen"] } });
+    expect(answer.status, JSON.stringify(answer.body)).toBe(202);
+    expect(state.accepted[0]).toMatchObject({ text: "pause it", app: { studio: { ids: ["bot:till"], block: "BLOCK\n\n" } } });
+    expect(state.accepted[0]!.app).not.toHaveProperty("context");
+  });
+
+  it("refuses what is malformed, and sends without a block when nothing of it is seen", async () => {
+    const { post, state, threadId } = await fixture({ studioFocus });
+    expect((await post({ text: "x", threadId, studioFocus: { nodes: "bad" } })).status).toBe(400);
+    expect(state.accepted).toEqual([]);
+    const unseen = await post({ text: "pause it", threadId, studioFocus: { nodes: ["bot:unseen"] } }), none = await post({ text: "pause it", threadId });
+    expect([unseen.status, Object.keys(unseen.body)]).toEqual([none.status, Object.keys(none.body)]);
+    expect(state.accepted.map(({ app }) => app)).toEqual([undefined, undefined]);
+  });
+
+  it("is kept by an edit and by the same words again, read as they are sent", async () => {
+    const { post, state, store, threadId } = await fixture({ studioFocus });
+    const line = store.appendMessage(threadId, { role: "user", kind: "text", text: "pause it", studioFocus: ["bot:till"] });
+    expect((await post({ text: "pause them", threadId }, `/${line.id}/edit`)).status).toBe(202);
+    expect(state.started[0]).toMatchObject({ text: "pause them", opts: { app: { studio: { ids: ["bot:till"], block: "AGAIN bot:till\n\n" } } } });
+  });
+});
