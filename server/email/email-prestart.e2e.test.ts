@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
 import { engineFate, engineLaunches, engineReady, engineUp } from "../testing/prestarted-engine.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "dmz-mail-prestart-"));
 const launchesFile = join(dir, "launches.jsonl"), readyFile = join(dir, "ready");
@@ -44,7 +45,7 @@ beforeAll(async () => {
   const owner = server.ownerCookie();
   ana = server.cookieFor(["connections.own"]);
   bia = server.cookieFor(["connections.own"]);
-  const made = await server.answer("POST", "/api/bots", owner, {}, { name: "Shared", modelSelection: { instanceId: "claude", model: "claude-sonnet-5-5" } });
+  const made = await server.answer("POST", "/api/bots", owner, {}, withOnly({ name: "Shared", modelSelection: { instanceId: "claude", model: "claude-sonnet-5-5" } }, "email"));
   botId = (made.body.bot as { id: string }).id;
   expect((await server.answer("PUT", `/api/bots/${botId}/access`, owner, {}, { everyone: "chat", people: {} })).status).toBe(200);
   expect((await server.answer("POST", "/api/email/accounts", ana, {}, { address: "ana@shop.example", password: MARKER, imapHost: "8.8.8.8", smtpHost: "8.8.4.4", smtpPort: 465 })).body).toMatchObject({ ok: true });

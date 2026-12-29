@@ -27,3 +27,14 @@ it.each([[25, 0.2 * MB], [270, MB], [300, MB], [1_090, 2 * MB]])("reads %i bots 
   }
   expect(bytes).toBeLessThanOrEqual(most);
 }, 120_000);
+
+it("reads 300 bots and 2,000 people in no group, each on three channels and all of them closed, in at most a megabyte", async () => {
+  const { read } = studioCompany(300, { people: 2_000 }), view = await read(new Set()), size = (one: unknown) => Buffer.byteLength(JSON.stringify(one));
+  const people = view.nodes.filter((node) => node.kind === "person");
+  expect([view.unavailable, people.length, view.items.filter((item) => item.holder.startsWith("person:")).map((item) => item.name)]).toEqual([[], 2_001, ["web", "Atendimento", "Compras", "Suporte interno"]]);
+  expect(people.filter((node) => node.counts?.["person-channel"] === 4)).toHaveLength(2_000);
+  expect(view.places.every((place) => place.order !== undefined)).toBe(true);
+  const bytes = size(view);
+  if (process.env.STUDIO_TIMES) console.info(`studio 2,000 people: ${bytes} bytes; ${size(people)} of their nodes, ${size(view.places.filter((place) => place.node.startsWith("person:")))} of their places; all open ${size(await read())}`);
+  expect(bytes).toBeLessThanOrEqual(MB);
+}, 120_000);

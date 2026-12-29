@@ -1,6 +1,6 @@
 // Server mode: each person has a DmzBot of their own, made on their first authenticated request and never shared (spec
 // 2026-12-13-04, "DmzBot próprio"). The place has no DmzBot of its own there.
-import { ensureDefaultBot, type DefaultBotStore } from "../default-bot.ts";
+import { ensureDefaultBot, type DefaultBotStore, type PersonalStart } from "../default-bot.ts";
 import { flushLaterSaves } from "../save-batch.ts";
 import { personKey } from "../person-key.ts";
 import { withWritePurpose } from "../request-context.ts";
@@ -17,6 +17,8 @@ export interface OwnDmzBotDeps {
   claim(bot: BotRecord): unknown;
   /** What the administrator's defaults for new bots take away from it. */
   limits?(bot: BotRecord): Partial<BotRecord>;
+  /** What it has connected, once those limits are on it. */
+  starts?: PersonalStart;
 }
 
 export function createOwnDmzBot(deps: OwnDmzBotDeps) {
@@ -31,7 +33,7 @@ export function createOwnDmzBot(deps: OwnDmzBotDeps) {
     const existing = deps.store().bots.find((bot) => bot.defaultBot && defaultBotPerson(bot) === person);
     if (existing) { known.set(person, existing.id); return existing; }
     // The one write a GET may make for this: the first request makes the person's DmzBot.
-    const made = withWritePurpose("own-dmzbot", () => { const bot = ensureDefaultBot(deps.store(), { dataDir: deps.dataDir, person, opened: (one) => void deps.claim(one), limits: deps.limits }); flushLaterSaves(); return bot; });
+    const made = withWritePurpose("own-dmzbot", () => { const bot = ensureDefaultBot(deps.store(), { dataDir: deps.dataDir, person, opened: (one) => void deps.claim(one), limits: deps.limits, starts: deps.starts }); flushLaterSaves(); return bot; });
     if (made) known.set(person, made.id);
     return made;
   }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { MAX_SCALE, MIN_SCALE } from "./camera";
-import { BASE_TEXT, carried, collapseAll, createDetail, detailAt, enlargement, expandAll, kindsFor, openedAt, sizeAt, smallestScale, treeAt, type Detail, type StudioLook } from "./detail";
+import { BASE_TEXT, carried, collapseAll, createDetail, detailAt, enlargement, expandAll, kindsFor, openedAt, openedForList, sizeAt, smallestScale, structureOf, treeAt, writtenSize, type Detail, type StudioLook } from "./detail";
 import { studioFixture } from "./fixtures";
 import { layoutTree } from "./layout";
 import type { OpenedChoice } from "./opened";
@@ -85,6 +85,28 @@ describe("what each level shows", () => {
       for (const node of one.nodes.values()) if (node.parent) expect(one.nodes.get(node.parent)!.children).toContain(node.key);
       for (const [id, keys] of one.places) for (const key of keys) expect(one.nodes.get(key)!.id).toBe(id);
     }
+  });
+});
+
+describe("the other people", () => {
+  const places = [{ node: "people:others", parent: "company" }, { node: "person:lia", parent: "people:others" }, { node: "bot:a", parent: "company" }];
+  const nodes = [["company", "company"], ["people:others", "people"], ["person:lia", "person"], ["bot:a", "bot"]].map(([id, kind]) => ({ id: id!, kind: kind!, name: id!, can: [] }));
+  const some = buildTree({ version: "1", root: "company", nodes, places, items: [], links: [], unavailable: [] });
+
+  it("are there in both modes, closed until asked for", () => {
+    for (const advanced of [false, true]) {
+      expect(treeAt(some, { detail: 3, look: "structure", advanced }).nodes.has("company/people:others/person:lia")).toBe(true);
+      expect(structureOf(some, advanced).nodes.has("company/people:others")).toBe(true);
+      expect([...openedAt(some, { detail: 4, look: "structure", advanced, choice: none })]).toEqual(["company"]);
+      expect([...openedForList(some, { advanced, choice: none })]).toEqual(["company"]);
+      expect(openedAt(some, { detail: 3, look: "structure", advanced, choice: new Map([["company/people:others", true]]) }).has("company/people:others")).toBe(true);
+    }
+  });
+
+  it("gives the words of who a bot turns to the room they need", () => {
+    const [plain, resource] = [undefined, "resource"].map((role) => writtenSize({ kind: "person", role }, 3));
+    expect(resource!.width).toBeGreaterThan(plain!.width);
+    expect(resource!.height).toBe(plain!.height);
   });
 });
 

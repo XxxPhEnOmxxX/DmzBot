@@ -11,6 +11,7 @@ import { DEFAULT_IDLE_HOURS, type IdleHours } from "../../shared/idle-hours.ts";
 import { deleteAttachments, openStoredFile } from "../attachments.ts";
 import type { DirectSendInput, DirectSendReceipt } from "../direct-send.ts";
 import { cameByMessenger, messengerKeyOf } from "../messenger-lines.ts";
+import type { MessengerPeople } from "../identity/messenger-people.ts";
 import { channelNamed } from "../identity/messengers.ts";
 import type { IdentityServices, ServerIdentity } from "../identity/service.ts";
 import { permissionGaps } from "../messengers/abilities.ts";
@@ -135,8 +136,9 @@ export interface MessengerHostDeps {
 
 export interface MessengerHost {
   routes: RouteHandler;
-  /** For the Studio's reading and its operations; not there while the module is shut. */
-  studio?: NonNullable<StudioHostDeps["messengers"]>;
+  /** For the Studio's reading and its operations, and for what an invitation asked for (arrival-host.ts); not there while
+   * the module is shut. */
+  studio?: NonNullable<StudioHostDeps["messengers"]> & { accounts: Pick<MessengerPeople, "of" | "invite"> };
   /** Once deliveries can be taken. */
   start(): void;
   /** Nothing is taken in or sent from here on, and it resolves once its connections are closed. A turn that starts still
@@ -370,7 +372,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   const reply = createMessengerReply({
     // What came of a call in a group is told there by a turn that no message began.
     store, conversationOf: (key) => trace.conversationOf(key) ?? callers.of(key)?.conversation ?? null, quotesOf: (key) => callers.of(key)?.quotes, personId: idOf, contact: contacts.has, alreadyOut: trace.alreadyOut, saidSince: trace.saidSince, enqueue: outbox.enqueue, say: notices.work, ownerOf: (conversation) => (trace.isGroup(conversation) ? undefined : owners.ownerOf(conversation)),
-    undone: deps.undone, finished(conversation, key, bot, text, failed) { owners.finished(conversation, key, bot, text, failed); intake.wake(conversation); },
+    undone: deps.undone, finished(conversation, key, bot, text, failed) { if (owners.finished(conversation, key, bot, text, failed)) intake.wake(conversation); },
     file: fileAt,
   });
   const typing = createTyping({

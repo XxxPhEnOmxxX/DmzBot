@@ -42,7 +42,7 @@ describe("server mode", () => {
       expect((await cli("wait", "--bot", bot.id, "--task", bot.activeTaskId, "--timeout", "30")).status).toBe("settled");
       return evidence(bot.id).at(-1).evidence.filter((entry: any) => entry.step).map((entry: any) => entry.response.result.content[0].text as string);
     };
-    const analyst = (await cli("new-bot", "--name", "Analyst")).bot;
+    const analyst = (await cli("new-bot", "--connect", "pages", "--name", "Analyst")).bot;
     const dash = join(fixture.info.dataDir, "workspaces", analyst.id, "dash");
     mkdirSync(dash, { recursive: true });
     writeFileSync(join(dash, "index.html"), "<!doctype html><h1>Sales</h1><script src=\"app.js\"></script>");
@@ -75,7 +75,7 @@ describe("server mode", () => {
     expect((await frame(`${base}..%2Fapp.js`)).status).toBe(400);
     expect((await frame(`${base.replace(/\/api\/page-files\/[^/]+\//, `/api/page-files/${"A".repeat(43)}/`)}data.parquet`)).status).toBe(404);
 
-    const other = (await cli("new-bot", "--name", "Other")).bot;
+    const other = (await cli("new-bot", "--connect", "pages", "--name", "Other")).bot;
     writeFileSync(planPath, JSON.stringify({ [other.id]: { steps: [{ tool: "show_html", arguments: { path: dash, title: "Not mine" }, expectError: true }], reply: "No." } }));
     await cli("send", "--bot", other.id, "--task", other.activeTaskId, "--text", "Show me their dashboard.");
     expect((await cli("wait", "--bot", other.id, "--task", other.activeTaskId, "--timeout", "30")).status).toBe("settled");
@@ -103,7 +103,7 @@ describe("server mode", () => {
       expect((await cli("wait", "--bot", bot.id, "--task", bot.activeTaskId, "--timeout", "30")).status).toBe("settled");
       return reply(bot.id);
     };
-    const bot = (await cli("new-bot", "--name", "Film")).bot;
+    const bot = (await cli("new-bot", "--connect", "pages", "--name", "Film")).bot;
     const folder = join(fixture.info.dataDir, "workspaces", bot.id, "film");
     const movie = randomBytes(3 * 1024 * 1024);
     mkdirSync(folder, { recursive: true });

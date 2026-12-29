@@ -68,6 +68,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/cancelled-turn.e2e.test.ts",
   "server/data-quota.e2e.test.ts",
   "server/server-backup-alert.e2e.test.ts",
+  "server/skill-curator.e2e.test.ts",
   "server/data/per-layer.e2e.test.ts",
   "server/data/sql-file-access.e2e.test.ts",
   "server/drafts.test.ts",
@@ -218,6 +219,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/identity/bot-authored-activity.e2e.test.ts",
   "server/identity/bot-config-parity.e2e.test.ts",
   "server/identity/bot-connections.e2e.test.ts",
+  "server/identity/bot-models.e2e.test.ts",
   "server/identity/bot-copy.e2e.test.ts",
   "server/identity/unreleased-by-patch.e2e.test.ts",
   "server/identity/bot-config-seen.e2e.test.ts",
@@ -263,6 +265,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/demands-one-clock.e2e.test.ts",
   "server/demands-group.e2e.test.ts",
   "server/demands-lead-engine.e2e.test.ts",
+  "server/person-arrival.e2e.test.ts",
   "server/work-lines-handed-on.e2e.test.ts",
   "server/work-lines.e2e.test.ts",
 ];

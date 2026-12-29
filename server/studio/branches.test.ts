@@ -17,6 +17,13 @@ describe("the items of the closed branches", () => {
     for (const id of ["company", "bot:a", "bot:c", "bot:d"]) expect(told.find((one) => one.id === id), id).not.toHaveProperty("has");
   });
 
+  it("are only counted on a person, whose channels would grow with everyone's", () => {
+    const people = [node("person:lia"), node("person:rui"), node("person:ana")], theirs = [item("person:lia", "person-channel", "web"), item("person:lia", "person-channel", "Desk", "c1"), item("person:rui", "person-channel", "web")];
+    const { nodes: told, items: kept } = foldBranches(people, theirs, new Set(["person:rui"]));
+    expect(told).toEqual([{ ...people[0], counts: { "person-channel": 2 } }, people[1], people[2]]);
+    expect(kept).toEqual([theirs[2]]);
+  });
+
   it("are told the same whatever order they were read in", () => {
     expect(foldBranches(nodes, items.toReversed(), new Set()).nodes).toEqual(foldBranches(nodes, items, new Set()).nodes);
   });

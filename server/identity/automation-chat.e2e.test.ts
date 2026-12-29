@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "dmz-automation-chat-"));
 const dump = join(folder, "spawn.json");
@@ -86,7 +87,7 @@ beforeAll(async () => {
   owner = server.ownerCookie();
   bia = server.cookieFor(["routines.create", "bots.manage", "webhooks.create"]);
   carla = server.cookieFor(["routines.create"]);
-  bot = ((await server.answer("POST", "/api/bots", owner, {}, { name: "Shared", modelSelection: MODEL })).body.bot as { id: string }).id;
+  bot = ((await server.answer("POST", "/api/bots", owner, {}, withOnly({ name: "Shared", modelSelection: MODEL }, "browser"))).body.bot as { id: string }).id;
   expect((await server.answer("PUT", `/api/bots/${bot}/access`, owner, {}, { everyone: "chat", people: {} })).status).toBe(200);
   owners = await ownThings(owner, "owner");
   bias = await ownThings(bia, "bia");

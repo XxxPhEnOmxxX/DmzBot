@@ -7,6 +7,7 @@ import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 import { seedFixturePerson } from "./testing/server-fixture.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 type Entry = { step?: { tool: string }; response: any };
 
@@ -42,7 +43,7 @@ it("gives the address to the owning bot and its Chief, never to a teammate, anot
   const ask = (triggerId: string, forBotId?: string) => ({ tool: "list_triggers", arguments: { trigger_id: triggerId, include_address: true, ...(forBotId ? { for_bot_id: forBotId } : {}) } });
   // The created row carries `threadId`; the verbs call the same one `activeTaskId`.
   const made = async (body: { name: string; section: string }) => {
-    const { bot } = await api("POST", "/api/bots", body, 201);
+    const { bot } = await api("POST", "/api/bots", withOnly(body, "automations"), 201);
     return { ...bot, activeTaskId: bot.threadId as string };
   };
   try {

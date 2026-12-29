@@ -17,7 +17,7 @@ import { configBackupRefusal, configSaveRefusal, readConfigFile, writeConfigBack
 import { defaultBotThreads, MAX_CONCURRENT_BOT_THREADS } from "./bot-thread-limits.ts";
 import { anthropicKeyEnv } from "./anthropic-key-env.ts";
 import { withoutComputerEngine } from "./computer-engine-removal.ts";
-import { newBotDefaultsSchema, type NewBotDefaults } from "./new-bot-defaults.ts";
+import { newBotDefaultsSchema, personalBotModelSchema, type NewBotDefaults } from "./new-bot-defaults.ts";
 import { replaySettings } from "./replay-settings.ts";
 import { EFFORT_LEVELS, type EffortLevel } from "../shared/wire.ts";
 import { isModelVariant, type InstanceConfigMap, type McpServerSpec, type ModelSelection } from "./contracts.ts";
@@ -211,6 +211,8 @@ const featureConfigSchema = z.object({
   parallelRoomJobs: z.boolean().optional(),
   /** One line per key, its board and its demands (2026-12-27-82, 2026-12-27-81). Off unless true. */
   singleLine: z.boolean().optional(),
+  /** Learned skills a bot stopped using are archived (2026-12-27-92). Off unless true; needs skillAuthoring. */
+  skillCurator: z.boolean().optional(),
   acpPlanLines: z.boolean().optional(), // An ACP agent's plan as activity lines. Off unless true.
 }).extend({ agentsToolBridge: z.boolean().optional(), continueAfterLimit: z.boolean().optional(), savedSteps: z.boolean().optional(), usbPhoneTakeover: z.boolean().optional(), cloudComputerAutoReplace: z.boolean().optional(), skillBurger: z.boolean().optional(), threadTabs: z.boolean().optional(), suggestedReplies: z.boolean().optional(), promotions: z.boolean().optional(), allPlaces: z.boolean().optional(), placesWorkTogether: z.boolean().optional(), moveBetweenPlaces: z.boolean().optional() }); // allPlaces: the desktop app lists every place that is the person's own in one list, off unless true; continueAfterLimit: a conversation whose turn, or whose teammate's hand-off, stopped on a usage limit continues by itself once that limit resets, off unless true; suggestedReplies: a faded next-line suggestion in an empty composer after a bot replies, written by the bot's own engine's smallest model, on unless false; skillBurger: Skill Burgers in chat, the side menu and the bot panel, and the tools that run them, on unless false; threadTabs: a bot's threads as tabs above its chat, off unless true; cloudComputerAutoReplace: set a dead or silent cloud computer aside (kept seven days with its files) and give its bot a new one by itself, on unless false (DMZ_CLOUD_COMPUTER_AUTO_REPLACE wins); agentsToolBridge: the find_tool / use_tool bridge, off unless true; savedSteps: repeat a computer task from its saved steps, on unless false; usbPhoneTakeover: watch and take over the bots' USB phone, off unless true;
 const onboardingConfigSchema = z.object({
@@ -280,6 +282,7 @@ const appConfigSchema = z.object({
   automaticRecovery: automaticRecoverySchema.optional(),
   cacheKeepWarm: cacheKeepWarmSchema.optional(),
   newBotDefaults: newBotDefaultsSchema.optional(),
+  personalBotModel: personalBotModelSchema.optional(),
   newBots: newBotsConfigSchema.optional(),
   /** CLI launch preferences; never enables remote access implicitly. */
   mistral: z.object({ key: secretText }).optional(), minimax: z.object({ key: secretText }).optional(),
@@ -384,11 +387,11 @@ const storedAppConfigSchema = appConfigSchema.extend(helperStoredShape).extend({
       .optional(),
   }).optional(),
 }).transform(readDefaultAvatar);
-const appConfigPatchSchema = appConfigSchema.omit({ instances: true, mcpServers: true, customDomain: true, smtp: true, agentNetwork: true, internalAddresses: true, publicLinks: true })
+const appConfigPatchSchema = appConfigSchema.omit({ personalBotModel: true, instances: true, mcpServers: true, customDomain: true, smtp: true, agentNetwork: true, internalAddresses: true, publicLinks: true })
   .extend({ threads: threadsPatchSchema.optional(), newBots: newBotsPatchSchema.optional(), imageGen: imageGenPatchSchema.optional(), videoGen: videoGenPatchSchema, browserEngine: browserEnginePatchSchema.optional(), decider: deciderPatchSchema.optional(), ...configSwitchesPatchShape }); export const CONFIG_PATCH_FIELDS = appConfigPatchSchema.shape;
 const jsonObjectSchema = z.record(z.string(), z.json());
 
-export interface AppConfig extends HelperConfig, Pick<z.output<typeof appConfigSchema>, "rooms" | "mcp" | "threadTitles" | "memory" | "features" | "onboarding" | "teammateSkills" | "maxTurnToolCalls"> {
+export interface AppConfig extends HelperConfig, Pick<z.output<typeof appConfigSchema>, "personalBotModel" | "rooms" | "mcp" | "threadTitles" | "memory" | "features" | "onboarding" | "teammateSkills" | "maxTurnToolCalls"> {
   customDomain?: string;
   signIn?: { admins?: string[]; members?: string[] }; smtp?: SmtpSettingsInput;
   /** Preferred selection for newly created bots; existing bots keep theirs. */
@@ -558,6 +561,10 @@ export function threadEventLogRetentionDays(cfg: AppConfig): number | null {
 
 export function skillAuthoringEnabled(cfg: AppConfig): boolean {
   return cfg.features?.skillAuthoring !== false;
+}
+
+export function skillCuratorEnabled(cfg: AppConfig): boolean {
+  return skillAuthoringEnabled(cfg) && cfg.features?.skillCurator === true;
 }
 
 export const DEFAULT_SKILL_REVIEW_STEPS = 10;
@@ -882,6 +889,7 @@ export function saveConfig(
     }
   }
   if (checkedPatch.newBotDefaults !== undefined) writeNewBotDefaults(disk, checkedPatch.newBotDefaults);
+  if (checkedPatch.personalBotModel !== undefined) disk.personalBotModel = checkedPatch.personalBotModel;
   if (checkedPatch.agentNetwork !== undefined) disk.agentNetwork = checkedPatch.agentNetwork; if (checkedPatch.internalAddresses !== undefined) disk.internalAddresses = checkedPatch.internalAddresses; // whole, so a dropped one goes
   if (checkedPatch.publicLinks !== undefined) disk.publicLinks = checkedPatch.publicLinks;
   if (checkedPatch.mcpServers !== undefined) {

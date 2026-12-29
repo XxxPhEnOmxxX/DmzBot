@@ -10,6 +10,7 @@ import { openIdentityDb } from "./identity/db.ts";
 import { findPerson } from "./identity/people.ts";
 import { personKeyOf } from "./person-key.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const ASK = { tool: "request_credential", arguments: { label: "Mailbox password", reason: "To read the mail.", delivery: "ref" } };
 
@@ -30,8 +31,8 @@ async function fixture(server: RestartableServer) {
     expect(response.status, `${method} ${path}: ${JSON.stringify(parsed)}`).toBeLessThan(300);
     return parsed;
   };
-  const bot = (await api("/api/bots", { name: "Postie" })).bot;
-  const chief = (await api("/api/bots", { name: "Clive" })).bot;
+  const bot = (await api("/api/bots", withOnly({ name: "Postie" }, "credentials"))).bot;
+  const chief = (await api("/api/bots", withOnly({ name: "Clive" }, "credentials"))).bot;
   const task = async (threadId: string, botId = bot.id) => (await api("/api/bots?messages=0")).bots.find((one: any) => one.id === botId).tasks.find((row: any) => row.threadId === threadId);
   const owner = async (botId = bot.id) => (await api("/api/bots?messages=0")).bots.find((one: any) => one.id === botId);
   const notes = async () => (await api("/api/notifications")).notifications as any[];

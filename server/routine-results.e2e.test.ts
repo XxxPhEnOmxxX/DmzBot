@@ -30,7 +30,7 @@ it("reports every run into the bot's main thread while fresh executions, approva
   const messages = async (id: string) => (await api("GET", `/api/threads/${id}/messages?limit=100`)).messages as any[];
   try {
     expect((await control(["doctor"]) as any).ok).toBe(true);
-    const { bot } = await control(["new-bot", "--name", "Results fixture"]) as any;
+    const { bot } = await control(["new-bot", "--connect", "automations", "--name", "Results fixture"]) as any;
     // On Ask, so a run's permission request waits on its card.
     await api("PATCH", `/api/bots/${bot.id}`, { approvalMode: "ask" });
     const originalThread = (await api("GET", "/api/bots")).bots.find((candidate: any) => candidate.id === bot.id).threadId;
@@ -172,7 +172,7 @@ it("reports a routine made in a chat into the bot's main thread, which writing i
   const cli = (...args: string[]) => runControlDmz([...args], { env: fixture.auth!.env }) as Promise<any>;
   const messages = async (id: string) => (await api("GET", `/api/threads/${id}/messages?limit=100`)).messages as any[];
   try {
-    const { bot } = await cli("new-bot", "--name", "Chat routine fixture");
+    const { bot } = await cli("new-bot", "--connect", "automations", "--name", "Chat routine fixture");
     const first = bot.activeTaskId as string;
     const { task } = await api("POST", `/api/bots/${bot.id}/tasks`, { title: "Planning" }, 201);
     const chat = task.threadId as string;
@@ -271,7 +271,7 @@ async function resultsFixture() {
 it("reports into the bot's main thread, its first conversation, whichever one the person wrote in last or left selected", async () => {
   const f = await resultsFixture();
   try {
-    const { bot } = await f.control("new-bot", "--name", "Hidden threads");
+    const { bot } = await f.control("new-bot", "--connect", "automations", "--name", "Hidden threads");
     const oldest = bot.activeTaskId as string;
     const { task } = await f.api("POST", `/api/bots/${bot.id}/tasks`, { title: "Later chat" }, 201);
     const live = task.threadId as string;
@@ -295,7 +295,7 @@ it("reports into the bot's main thread, its first conversation, whichever one th
 it("after the upgrade, still reports into and opens the bot's first conversation, whichever one the person last wrote in before it", async () => {
   const f = await resultsFixture();
   try {
-    const { bot } = await f.control("new-bot", "--name", "Upgraded");
+    const { bot } = await f.control("new-bot", "--connect", "automations", "--name", "Upgraded");
     const oldest = bot.activeTaskId as string;
     const { task } = await f.api("POST", `/api/bots/${bot.id}/tasks`, { title: "Their chat" }, 201);
     const theirs = task.threadId as string;
@@ -324,11 +324,11 @@ it("after the upgrade, still reports into and opens the bot's first conversation
 it("clears the oldest thread v0.1.98 to v0.1.107 saved as a routine's destination, once, also one archived since", async () => {
   const f = await resultsFixture();
   try {
-    const { bot } = await f.control("new-bot", "--name", "Frozen destination");
+    const { bot } = await f.control("new-bot", "--connect", "automations", "--name", "Frozen destination");
     const oldest = bot.activeTaskId as string;
     const { task } = await f.api("POST", `/api/bots/${bot.id}/tasks`, { title: "Later chat" }, 201);
     const routine = await f.routine(bot.id);
-    const { bot: tidied } = await f.control("new-bot", "--name", "Archived destination");
+    const { bot: tidied } = await f.control("new-bot", "--connect", "automations", "--name", "Archived destination");
     const archived = tidied.activeTaskId as string;
     const { task: kept } = await f.api("POST", `/api/bots/${tidied.id}/tasks`, { title: "Kept chat" }, 201);
     const tidiedRoutine = await f.routine(tidied.id);

@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const FAKE_CLAUDE = join(ROOT, "server/testing/fake-claude-cli.ts");
@@ -82,7 +83,7 @@ describe("a slow cloud computer start", () => {
     return body.result as { isError?: boolean; content: Array<{ type: string; text?: string }> };
   };
   const cloudBot = async (name: string) => {
-    const { bot } = await api("POST", "/api/bots", { name });
+    const { bot } = await api("POST", "/api/bots", withOnly({ name }, "computer"));
     await api("PATCH", `/api/bots/${bot.id}`, { modelSelection: { instanceId: "claude", model: "claude-sonnet-5" }, browser: false, computer: "cloud" });
     return bot as { id: string; threadId: string };
   };
