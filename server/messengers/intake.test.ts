@@ -283,7 +283,8 @@ describe("who answers", () => {
     await box.settle();
     await box.receive(message("two"));
     await box.settle();
-    expect(box.attends.mock.calls).toEqual([[{ channel: "c", owner: null }, "p_lia", "one"], [{ channel: "c", owner: "orders" }, "p_lia", "two"]]);
+    const id = String(box.store.db.prepare("SELECT id FROM conversations").get()!.id);
+    expect(box.attends.mock.calls).toEqual([[{ channel: "c", owner: null, id }, "p_lia", "one"], [{ channel: "c", owner: "orders", id }, "p_lia", "two"]]);
     expect({ ...box.store.db.prepare("SELECT owner, owner_since AS since FROM conversations").get() }).toEqual({ owner: "orders", since: Date.now() });
   });
 
