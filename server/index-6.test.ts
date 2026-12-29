@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { withoutCursor } from "./testing/bots-state.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
 import { createTeamManifest } from "./team-manifest.ts";
@@ -290,8 +291,7 @@ describe("harness HTTP API", () => {
       expect(invalid.status).toBe(400);
       expect((await api("POST", "/api/teams/import?mode=erase", exported.body)).status).toBe(400);
 
-      // Without the live stream's cursor, which any frame the server sends of its own accord moves.
-      const everything = async () => { const { cursor: _cursor, ...state } = (await api("GET", "/api/bots")).body; return state; };
+      const everything = async () => withoutCursor((await api("GET", "/api/bots")).body);
       const beforeReplace = await everything();
       const replaced = await api("POST", "/api/teams/import?mode=replace", exported.body);
       expect(replaced.status).toBe(400);
