@@ -6,6 +6,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { EVERYTHING } from "./testing/bot-with-everything.ts";
 
 let session: Awaited<ReturnType<typeof launchVerificationServer>>;
 beforeAll(async () => { session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true }); }, 120_000);
@@ -18,7 +19,8 @@ async function api(method: string, path: string, body?: unknown): Promise<any> {
   return answer;
 }
 const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
-const newBot = async (name: string) => { const { bot } = await cli("new-bot", "--name", name); await api("PATCH", `/api/bots/${bot.id}`, { computer: "off" }); return bot; };
+/** It has it all: the profile alone says what is off. */
+const newBot = async (name: string) => { const { bot } = await cli("new-bot", "--connect", EVERYTHING.join(","), "--name", name); await api("PATCH", `/api/bots/${bot.id}`, { computer: "off" }); return bot; };
 const newTask = async (botId: string) => (await api("POST", `/api/bots/${botId}/tasks`, { title: "Another" })).task.threadId as string;
 
 /** One turn: the tools listed to it and the engine it ran on. */

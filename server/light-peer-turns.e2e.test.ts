@@ -15,8 +15,8 @@ async function setUp(session: Awaited<ReturnType<typeof launchVerificationServer
     return answer.body;
   };
   const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
-  const writer = (await cli("new-bot", "--name", "Redatora")).bot;
-  const counter = (await cli("new-bot", "--name", "Contador")).bot;
+  const writer = (await cli("new-bot", "--connect", "teamwork", "--name", "Redatora")).bot;
+  const counter = (await cli("new-bot", "--connect", "teamwork", "--name", "Contador")).bot;
   const own = counter.modelSelection.model as string;
   const claude = (await api("/api/instances")).instances.find((one: any) => one.instanceId === "claude");
   const light = (claude.models.options as Array<{ id: string }>).map((option) => option.id).find((id) => id !== own)!;

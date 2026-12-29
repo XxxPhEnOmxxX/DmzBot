@@ -20,7 +20,7 @@ it("shows a work conversation's interval monitor and stop rule in main chat, the
   };
   const cli = (...args: string[]) => runControlDmz(args, { env: fixture.auth!.env }) as Promise<any>;
   try {
-    const { bot } = await cli("new-bot", "--name", "Payment fixture");
+    const { bot } = await cli("new-bot", "--connect", "automations", "--name", "Payment fixture");
     const main = bot.activeTaskId as string;
     const { task: work } = await api("POST", `/api/bots/${bot.id}/tasks`, { title: "Payment work" });
     const instructions = "Check the fixture payment. After successful delivery, pause this automation.";

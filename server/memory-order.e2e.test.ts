@@ -5,6 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const GB = 1024 ** 3, MB = 1024 ** 2;
 
@@ -12,7 +13,7 @@ async function fixture(test: (f: any) => Promise<void>) {
   const session = await launchVerificationServer({ ...process.env, DMZ_TEST_MEMORY_GATE: "1" }, undefined, undefined, undefined, { scripted: true });
   // A department is an admin's to set, so the owner's session creates these bots, not the token the verbs carry.
   const sectionBot = async (name: string, section: string): Promise<any> => {
-    const made = await session.api!("POST", "/api/bots", { name, section });
+    const made = await session.api!("POST", "/api/bots", withOnly({ name, section }, "teamwork"));
     if (made.status >= 300) throw new Error(`new bot: ${made.status} ${JSON.stringify(made.body)}`);
     return { bot: { ...made.body.bot, activeTaskId: made.body.bot.threadId } };
   };
