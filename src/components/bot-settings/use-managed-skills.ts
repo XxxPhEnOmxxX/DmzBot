@@ -1,4 +1,5 @@
 // A bot's skills as its settings read and change them, and bringing one in.
+import type { SkillCurationShown } from "../../../shared/skill-curation";
 import { t } from "@/lib/i18n";
 import { skillImportLines } from "@/lib/skill-import";
 import type { SkillImportSummary } from "../../../shared/skill-import";
@@ -20,6 +21,8 @@ export interface ManagedSkill {
   via?: "assigned" | "everyBot" | "group";
   /** On all of the person's bots, a bot made later too; the switch is this bot's own. */
   allBots?: boolean;
+  /** One the bot learned and stopped using: idle, or archived. */
+  curation?: SkillCurationShown;
   canUseOnAllBots?: boolean;
   /** An imported skill that is on but not in this bot's list: the bot finds it when a task needs it. */
   listed?: boolean;

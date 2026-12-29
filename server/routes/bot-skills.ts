@@ -17,6 +17,8 @@ import { githubAudience } from "./github-sign-in.ts";
 import { withAllBotsOffer } from "./skills-for-all-bots.ts";
 import { refusalBody, userError } from "../user-errors.ts";
 import { renameSkillUsage, skillUsageFor } from "../skill-usage.ts";
+import { restoreSkill } from "../skill-curator/archive.ts";
+import { curationShown, readCuration } from "../skill-curator/state.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export interface BotSkillsRouteDeps {
@@ -100,8 +102,12 @@ export function createBotSkillsRoutes(deps: BotSkillsRouteDeps): RouteHandler {
       const asked = url.searchParams.get("threadId");
       const threadId = asked && store.taskByThread(bot.id, asked) ? asked : bot.threadId;
       const { skills, library } = shownSkills(deps, bot, auth, threadId);
+      const curation = readCuration(bot.id);
       return json(res, 200, {
-        skills,
+        skills: skills.map((skill) => {
+          const told = curationShown(Object.hasOwn(curation, skill.name) ? curation[skill.name] : undefined);
+          return told ? { ...skill, curation: told } : skill;
+        }),
         ...(library ? { library, assignedSkills: store.bot(m[1])!.assignedSkills } : {}),
         staged: listStagedSkillWrites(m[1]).map(stagedSkillListing),
       });
@@ -178,6 +184,15 @@ export function createBotSkillsRoutes(deps: BotSkillsRouteDeps): RouteHandler {
       }
       if (origin === "native") return json(res, 404, { error: `"${name}" comes from this bot's engine and can't be removed here.` });
       return json(res, 404, { error: removed.error });
+    }
+
+    const restored = method === "POST" ? path.match(/^\/api\/bots\/([\w-]+)\/skills\/([a-z0-9-]+)\/restore$/) : null;
+    if (restored) {
+      const bot = store.bot(restored[1]!), name = restored[2]!;
+      const seen = () => bot && listBotSkills(bot, bot.threadId, personOf(auth)).find((skill) => skill.name === name);
+      if (!seen()) return json(res, 404, refusalBody(userError("serverError.skill.missing")));
+      restoreSkill(bot!.id, name, true);
+      return json(res, 200, { skill: seen() });
     }
 
     m = path.match(/^\/api\/skills-library$/);
