@@ -121,9 +121,17 @@ describe("a link asked for on the map", () => {
     const theirs = to((await targets(gil, `unit:${pay}`)).body, `unit:${tax}`);
     expect(theirs).toEqual({ node: `unit:${tax}`, allowed: false, reason: expect.any(String) });
     expect(theirs.reason).not.toMatch(/Contas|Fiscal|Caixa|Balc/);
+    expect(to((await targets(lia, `bot:${stock}`)).body, `bot:${desk}`), "one that is there already").toEqual({ node: `bot:${desk}`, allowed: false, reason: expect.any(String) });
+    await ok(lia, "POST", `/api/agent-links/${(await listed(lia))[0]!.id}/end`);
     const shared = (await targets(lia, `bot:${stock}`)).body;
     expect(to(shared, `bot:${desk}`)).toMatchObject({ allowed: true, operation: { op: "create_agent_link", from: { kind: "bot", id: stock }, to: { kind: "bot", id: desk } } });
     expect(to(shared, `bot:${till}`), "a bot the reader does not see is not listed").toBeUndefined();
     expect((await targets(lia, `bot:${till}`)).status).toBe(404);
+    // Security: a person's own agent is never offered; the person stands for it.
+    const own = (await studio(owner)).nodes.filter((node) => node.kind === "bot").map((node) => node.id);
+    const bots = (await ok(owner, "GET", "/api/bots")).bots as { id: string; defaultBot?: { person?: string } }[];
+    const personal = bots.filter((bot) => bot.defaultBot?.person && own.includes(`bot:${bot.id}`)).map((bot) => `bot:${bot.id}`);
+    expect(personal, "the reading has one").not.toEqual([]);
+    expect((await targets(owner, `bot:${stock}`)).body.targets.filter((one: { node: string }) => personal.includes(one.node))).toEqual([]);
   }, 60_000);
 });
