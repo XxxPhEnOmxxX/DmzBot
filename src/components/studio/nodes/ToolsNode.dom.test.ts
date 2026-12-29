@@ -8,10 +8,10 @@ import type { StudioAction, StudioItem, StudioNode, StudioView } from "../../../
 
 const fixture = vi.hoisted(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  return { bot: {} as Record<string, unknown>, manages: true, mine: false, dispatch: (_action: unknown) => {} };
+  return { bot: {} as Record<string, unknown>, manages: true, mine: false, configured: true, dispatch: (_action: unknown) => {} };
 });
 vi.mock("@/state/store-select", async (original) => ({ ...await original<typeof import("@/state/store-select")>(), useStoreDispatch: () => fixture.dispatch,
-  useStoreSelector: (pick: (state: unknown) => unknown) => pick({ bots: [fixture.bot], routines: [], config: { composio: { configured: true } }, instances: [{ instanceId: "claude", capabilities: { composioMcp: true } }] }) }));
+  useStoreSelector: (pick: (state: unknown) => unknown) => pick({ bots: [fixture.bot], routines: [], config: { composio: { configured: fixture.configured } }, instances: [{ instanceId: "claude", capabilities: { composioMcp: true } }] }) }));
 vi.mock("@/lib/use-permission", async (original) => ({ ...await original<typeof import("@/lib/use-permission")>(), useCan: () => fixture.manages }));
 vi.mock("@/state/team-people", async (original) => ({ ...await original<typeof import("@/state/team-people")>(), useYourBot: () => fixture.mine }));
 
@@ -42,7 +42,7 @@ const wrote = () => calls.filter(({ method }) => method !== "GET");
 beforeEach(() => {
   setLocale("en");
   resetGrants(); forgetConnectedApps();
-  fixture.manages = true; fixture.mine = false;
+  fixture.manages = true; fixture.mine = false; fixture.configured = true;
   fixture.dispatch = vi.fn();
   fixture.bot = { id: "led", name: "Cotações", threadId: "t1", modelSelection: { instanceId: "claude", model: "m" }, tasks: [], messages: [] };
   items = [item("mcp", "estoque"), item("app", "slack")];
@@ -281,6 +281,16 @@ describe("one app", () => {
 });
 
 describe("who edits the bot and does not manage connections", () => {
+  it("is not told to connect apps, which they cannot", async () => {
+    const said = () => host.textContent!.includes("Connect apps in App Settings first");
+    fixture.configured = false;
+    await draw();
+    expect(said()).toBe(false);
+    fixture.manages = true;
+    await draw();
+    expect(said()).toBe(true);
+  });
+
   const WHY = "Only who manages connections can do this", LESS = "You can switch off or limit things here. For more access, ask who manages connections.";
   const inUse = (slug: string, more: object = {}) => ({ slug, released: true, on: true, level: "write", everyAccount: true, accounts: [{ id: "ca_1", name: "Vendas" }, { id: "ca_2", name: "Compras" }], ...more });
   const openSlack = async () => { await draw(); await press(button("Slack", row("app/slack"))); return document.querySelector<HTMLElement>("[data-studio-modal]")!; };

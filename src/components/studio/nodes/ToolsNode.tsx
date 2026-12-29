@@ -92,7 +92,7 @@ function Tools({ bot: node, view, hold, stale, reload, own: bot }: NodeBody & { 
   const off: StudioPreview = { mark: "", confirm: true, lines: [t("studio.tools.appsOffLater")], shown: [], gains: [], losses: [], hidden: false, undoable: false };
   const switchApps = () => void field.save({ composio: !connectedAppsEnabled }, { at: "apps", absent: { composio: true }, said: t(connectedAppsEnabled ? "studio.tools.appsOff" : "studio.tools.appsOn"), final: !opens }).then(() => setAsked(null));
   const why = !edits ? "manages-bot" : !connectedAppsEnabled && !opens ? "connectors.manage" : null;
-  const cannot = !connectedAppsConfigured ? t("botAccess.apps.connectFirst") : !canUseConnectedApps ? t("botAccess.apps.modelUnsupportedShort") : null;
+  const cannot = !connectedAppsConfigured && adds ? t("botAccess.apps.connectFirst") : !canUseConnectedApps ? t("botAccess.apps.modelUnsupportedShort") : null;
   const app = opened === null ? null : appOf(opened);
 
   return <>
