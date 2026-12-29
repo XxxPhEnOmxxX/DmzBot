@@ -7,7 +7,7 @@ Mudança: 2026-12-27-99
 Responsável: exec-99; os arquivos de cada passo do plano, e os disputados só depois de avisar a dona pelo Chefe
 Base: 2026-12-29, dev/2026-12-27-99-regra-e-canal-de-evento, a partir de e9ea98a357, sem alteração local
 Autorização: plano aprovado pelo Chefe em 2026-12-28, por delegação do usuário; goal de 2026-12-29. U1 a U4 sem resposta: vale o padrão da spec
-Progresso: P1 feito
+Progresso: P1 e P14 feitos
 Evidência: na tabela e em cada passo abaixo. Typecheck inteiro, suíte e telas: não rodados, ficam para a ponta no Actions
 Bloqueios: P6, P7, P9, P10, P12 e P13 esperam a 96; P10 também a 81 e a U3; P17, a T19 da 87; P18, a T11 da 88; a prova real do P20, o usuário
 Próxima ação: P14 e P15, que não usam banco; depois P2, com a versão 17 do identity.db
@@ -16,6 +16,7 @@ Próxima ação: P14 e P15, que não usam banco; depois P2, com a versão 17 do 
 | Passo | Estado |
 | --- | --- |
 | P1 | feito: testes vermelhos antes; 17 proteções retiradas uma a uma, todas pegas (duas só depois de o teste melhorar) |
+| P14 | feito: teste vermelho antes; o estado sem tradução pede alguém |
 | P2 em diante | a fazer |
 
 Versões de banco dadas pelo Chefe em 2026-12-29: `identity.db` 17 (P2) e `messengers.db` 10 (P3), que só entra depois da 9, da 96.
