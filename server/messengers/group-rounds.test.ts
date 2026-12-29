@@ -256,10 +256,11 @@ describe("what a bot that follows a group reads", () => {
   });
 
   it("waits while the bot works there, comes again when it could not be handed over, and is read once", async () => {
-    follows(2); busy.add("orders"); unreadable = 1;
+    follows(2); busy.add("orders");
     await chat("eve", "one"); await chat("eve", "two");
     await new Promise((done) => setTimeout(done, 40));
     expect(read).toEqual([]);
+    unreadable = 1;
     busy.clear();
     await vi.waitFor(() => expect(left()).toBe(0), { timeout: 3_000 });
     expect(read.map(({ messages }) => texts(messages))).toEqual([["one", "two"]]);
@@ -271,6 +272,8 @@ describe("what a bot that follows a group reads", () => {
     await chat("eve", "one"); await chat("eve", "two");
     await vi.waitFor(() => expect(unreadable).toBeLessThan(1_000));
     intake.close(); unreadable = 0;
+    // Also when the batch of the group is another by then.
+    follows(50);
     open(); intake.resume(); await settled();
     expect(read.map(({ messages }) => texts(messages))).toEqual([["one", "two"]]);
   });
@@ -284,6 +287,14 @@ describe("what a bot that follows a group reads", () => {
     store.db.prepare("INSERT INTO blocks (channel, ref, why, by, at) VALUES ('c', ?, 'admin', NULL, 1)").run(store.refOf("one", "zed"));
     busy.clear(); await settled();
     expect(read.map(({ messages }) => texts(messages))).toEqual([["two, corrected"]]);
+  });
+
+  it("takes what was changed after it was read, as a change", async () => {
+    follows(1);
+    const first = await chat("eve", "at three"); await settled();
+    await intake.receive("c", { is: "edit", id: "e1", at: 3_000, conversation: GROUP, from: { id: "eve" }, of: first, text: "at four", forwarded: false, ownNumber: false } as Incoming);
+    await settled();
+    expect(read.map(({ messages }) => texts(messages))).toEqual([["at three"], ["at four"]]);
   });
 
   it("is let go when the bot goes down to answering only who calls", async () => {

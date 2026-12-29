@@ -281,6 +281,12 @@ describe("what was said there with nobody calling", () => {
     expect(sent).toHaveLength(1);
   });
 
+  it("is not handed over when the bot is out of the group by the time its recording came", async () => {
+    whileFetching = () => { standing = { is: "stopped" }; };
+    await expect(read([say("k1", "", { media: [{ ref: "v1", kind: "voice" }] })])).rejects.toThrow("no longer");
+    expect(sent).toEqual([]);
+  });
+
   it("goes before whoever calls, told apart from the call, and a file nobody asked about only by what it is", async () => {
     await host.hooks.deliver({ channel: "office", conversation: "sales", bot: "orders", reach: { outsider: true }, messages: [say("k2", "@bot and?")], before: [say("k1", "", { media: [{ ref: "", kind: "document", name: "plan.pdf" }] })] });
     const [{ text }] = sent as [DirectSendInput];

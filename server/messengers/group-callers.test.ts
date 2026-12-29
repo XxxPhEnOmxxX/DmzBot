@@ -34,6 +34,12 @@ it("knows the turns whose end nobody is told", () => {
   expect([callers().of(K[0]), callers().of(K[1])]).toEqual([{ conversation: "sales", reach: { nobody: true }, silent: true }, { conversation: "sales", reach: { nobody: true } }]);
 });
 
+it("has no conversation to answer in for a turn whose end nobody is told, though its message came by one", () => {
+  callers().keep(K[0], { conversation: "sales", reach: { nobody: true }, silent: true });
+  callers().keep(K[1], { conversation: "sales", reach: { nobody: true } });
+  expect([callers().answeredIn(K[0], "sales"), callers().answeredIn(K[1], null), callers().answeredIn(K[2], "direct"), callers().answeredIn(K[2], null)]).toEqual([null, "sales", "direct", null]);
+});
+
 it("says the same of a turn that comes again as the first time", () => {
   callers().keep(K[0], { conversation: "sales", reach: { outsider: true } });
   callers().keep(K[0], { conversation: "sales", reach: { person: "ana" } });

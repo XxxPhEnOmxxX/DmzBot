@@ -12,7 +12,7 @@ const KEPT_MS = 7 * 24 * 60 * 60_000;
 
 export function createGroupCallers({ db, seal, open }: Pick<MessengerDb, "db" | "seal" | "open">, now: () => number = Date.now) {
   const placeOf = (key: string) => `group-call/${key}`;
-  return {
+  const callers = {
     /** The first word counts: a turn that comes again is the same person's. */
     keep(key: string, { conversation, reach, quotes, silent }: GroupCaller): void {
       // Kept as an empty quote, which no service gives a message.
@@ -31,6 +31,12 @@ export function createGroupCallers({ db, seal, open }: Pick<MessengerDb, "db" | 
         ...(quotes?.length ? { quotes: quotes.toString("utf8") } : quotes ? { silent: true as const } : {}),
       };
     },
+    /** Where what the bot says at the end of the turn of this key goes; `traced`: where the message of the key came in. */
+    answeredIn(key: string, traced: string | null): string | null {
+      const caller = callers.of(key);
+      return caller?.silent ? null : traced ?? caller?.conversation ?? null;
+    },
   };
+  return callers;
 }
 export type GroupCallers = ReturnType<typeof createGroupCallers>;

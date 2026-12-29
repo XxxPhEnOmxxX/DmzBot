@@ -204,6 +204,8 @@ describe("since when it reads", () => {
     expect(groups.group("g")).toMatchObject({ readsSince: 10, revision: 1 });
     groups.stop(admin, "g", 1); groups.presented("g", 30);
     expect(groups.group("g")).toMatchObject({ state: "stopped", readsSince: 10 });
+    groups.activate(admin, "g", 2, { ...CALLED, mode: "follows" }); groups.stop(admin, "g", 3); groups.presented("g", 40);
+    expect(groups.group("g")).toMatchObject({ state: "stopped", readsSince: null });
   });
 
   it("is presented again by who may decide on an active group that reads all", () => {
