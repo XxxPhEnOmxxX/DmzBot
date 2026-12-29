@@ -7,7 +7,9 @@ import type { BackupStructure } from "./team-backup-structure.ts";
 import { MAX_TEAM_BACKUP_BYTES, parseTeamBackup, TEAM_BACKUP_GROUPS_LEFT_OUT, TEAM_BACKUP_GROUPS_NOT_RESTORED, TEAM_BACKUP_WAYS_IN, type BackupTask, type BackupUnit, type TeamBackup } from "../shared/team-backup.ts";
 import type { BotVisibility } from "../shared/wire.ts";
 import type { LimitsBeside } from "./team-backup-beside.ts";
-import { limitsOf, restoredLevel, restoredLimits, threadLevelOf } from "./team-backup-fields.ts";
+import { limitsOf, restoredLevel, threadLevelOf } from "./team-backup-fields.ts";
+import { type Reconnected, restoredStart, type Restoring } from "./team-backup-connections.ts";
+import { connectionsOf } from "../shared/connections.ts";
 import type { BotRecord, GroupRecord, Message, Store, TaskRecord } from "./store.ts";
 import type { Routine, RoutineManager } from "./routines.ts";
 import { savedAuthor, type Editor } from "./host/automation-authority.ts";
@@ -160,6 +162,8 @@ export function createTeamBackup(store: Store, routines: Routine[], name: string
       ...(bot.connectorTools ? { connectorTools: structuredClone(bot.connectorTools) } : {}),
       // What it goes without travels; the profile that says so is this installation's.
       ...limitsOf(effective(bot)),
+      ...((listed) => (listed.length ? { connections: listed } : {}))(connectionsOf(bot)),
+      ...(bot.browser === false ? { browser: false as const } : {}), ...(bot.computer === "off" ? { computer: "off" as const } : {}),
       // Security: which limits its manager put is for who manages it; without them a restored bot would lose that hold.
       ...(bot.managerLimits && access.floors?.(bot.id) ? { managerLimits: floorWithoutProfile(bot.managerLimits, effective) } : {}),
       ...(({ capHidden: _hidden, ...kept }) => kept)(beside.get(bot.id) ?? {}),
@@ -191,10 +195,21 @@ export function createTeamBackup(store: Store, routines: Routine[], name: string
   return document;
 }
 
+/** What restoring `input` would give each bot back, and what it would be missing. Security: it writes nothing, and restoring
+ * asks it all again. */
+export function previewTeamBackup(store: Pick<Store, "bots">, input: unknown, restoring: Restoring, { createdBy }: { createdBy?: string } = {}): { name: string; bots: Reconnected[] } {
+  const backup = parseTeamBackup(input), taken = new Set(store.bots.map((bot) => bot.name.trim().toLowerCase()));
+  return { name: backup.name, bots: backup.bots.map((source) => {
+    const { connected, missing } = restoredStart(source, createdBy ? { createdBy } : {}, restoring);
+    return { name: takeImportName(source.name, taken), connected, missing };
+  }) };
+}
+
 /** Always additive: rollback owns only the fresh records and cannot touch an existing bot or chat. */
-export function importTeamBackup(store: Store, routines: RoutineManager, input: unknown, selection: ModelSelection, options: { beside?: LimitsBeside; visibility?: BotVisibility; createdBy?: string; author?: Editor; awaiting?(routines: readonly Routine[]): void; structure?: BackupStructure | null } = {}) {
+export function importTeamBackup(store: Store, routines: RoutineManager, input: unknown, selection: ModelSelection, options: { restoring?: Restoring; beside?: LimitsBeside; visibility?: BotVisibility; createdBy?: string; author?: Editor; awaiting?(routines: readonly Routine[]): void; structure?: BackupStructure | null } = {}) {
   const backup = parseTeamBackup(input);
   const bots: BotRecord[] = [], made: string[] = [];
+  const reconnected: (Reconnected & { bot: string })[] = [];
   const groups: GroupRecord[] = [];
   const createdRoutines: Routine[] = [];
   const existingBotIds = new Set(store.bots.map((bot) => bot.id));
@@ -236,7 +251,10 @@ export function importTeamBackup(store: Store, routines: RoutineManager, input: 
       }, { seedMessages: false, settle: ({ id }) => {
         made.push(id);
         options.beside?.write(id, source);
-        store.patchBot(id, { ...restoredLimits(source), ...(source.managerLimits ? { managerLimits: source.managerLimits } : {}), hidden: source.hidden, playbooks: source.playbooks });
+        const start = restoredStart(source, store.bot(id)!, options.restoring);
+        store.patchBot(id, { ...start.patch, hidden: source.hidden, playbooks: source.playbooks });
+        if (start.missing.length) options.restoring!.open(id, start.missing.map(({ item }) => item));
+        if (options.restoring) reconnected.push({ bot: id, name: store.bot(id)!.name, connected: start.connected, missing: start.missing });
       } });
       bots.push(bot);
       botIds.set(source.key, bot.id);
@@ -325,7 +343,7 @@ export function importTeamBackup(store: Store, routines: RoutineManager, input: 
         if (answersFor) warnings.push(`You are now responsible for ${answersFor} restored group(s) that have bots. You can change that in the groups.`);
       }
     }
-    return { name: backup.name, bots: bots.map((bot) => store.bot(bot.id)!), groups, routines: createdRoutines, warnings };
+    return { name: backup.name, bots: bots.map((bot) => store.bot(bot.id)!), groups, routines: createdRoutines, warnings, reconnected };
   } catch (error) {
     for (const routine of createdRoutines) routines.remove(routine.id);
     // createBot/createGroup can throw after persisting, so every fresh ID is swept.

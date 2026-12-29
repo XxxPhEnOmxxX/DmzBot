@@ -124,7 +124,7 @@ Quem restaura a própria equipe não deve perder função, e o arquivo não deve
 
 - O servidor conecta, da lista de cada bot, só o que quem restaura pode conectar a ele, pela [tabela](#quem-pode-conectar-o-quê). O resto vira pedido aberto em “O que falta”, com o motivo “estava no backup”.
 - **Nunca mais do que havia no arquivo, nem acima do piso e do padrão do administrador.** Os limites entram primeiro, no mesmo gravar, e vencem.
-- O resumo antes de confirmar mostra, por bot, o que volta conectado e o que vai faltar. Confirmar é o sim. Se a permissão mudar no meio, vale a da hora de gravar.
+- O resumo antes de confirmar mostra, por bot, o que volta conectado e o que vai faltar. Confirmar é o sim. Se a permissão mudar no meio, vale a da hora de gravar. **Emenda de 2026-12-29** (Chefe, por delegação; revisável): a web não tem tela de restaurar, então o resumo é uma resposta da API (`POST /api/teams/import?preview=1`), que não grava nada. A tela fica com a U1 da [2026-12-29-10](../../../changes/registro/2026-12-29-10.md).
 - Servidores MCP e apps continuam sem viajar. Um computador específico também não: `computer` volta como automático, se quem restaura pode, e só se a origem não o tinha desligado.
 - Bot sem a lista no arquivo volta com o mínimo. Id desconhecido recusa o arquivo, como já se faz com limite.
 - `browser: false` deixa de ser escrito em todo bot restaurado: sem conexão, já não há navegador. Se era limite da origem, volta como limite.

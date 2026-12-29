@@ -194,6 +194,17 @@ Sem efeito: a resposta continua "tudo", numa linha só de `server/connections.ts
 - **Falta, para a T9 ou depois:** a varredura das escritas do campo, que a spec pede como invariante, quando a restauração também escrever.
 - **Fica para a T10:** motivo, conversa de origem e quem pediu, que a spec põe no registro. A T8 guarda item, origem e data; os outros campos nascem junto de quem os escreve e do que os apaga com a conversa.
 
+## T9 — Restaurar um backup (2026-12-29)
+
+- **Feito:** o arquivo leva as conexões de cada bot, e `browser: false` e `computer: "off"` só onde eram limite. Ao restaurar, entram primeiro os limites e o piso; depois, das conexões do arquivo, só as que quem restaura pode dar. O resto fica em “O que falta”, com a origem `backup`.
+- **Três decisões do Chefe, por delegação (revisáveis),** com o texto na emenda da T9 no plano: o resumo é da API, sem tela; até a T14, o que não volta conectado volta também fechado; quem restaura sem `bots.manage` fica preso ao padrão do administrador.
+- **O resumo e a restauração usam a mesma conta** (`server/team-backup-connections.ts`). O resumo não grava nada: provado comparando todos os arquivos do servidor, bancos incluídos, antes e depois.
+- **Ruling: computador desligado na origem volta desligado e sem a conexão,** e não vira pedido. É a leitura da spec (“só se a origem não o tinha desligado”). Custo se errado: quem o religar também precisa conectá-lo.
+- **Ruling: lista de pedidos ilegível recusa a restauração inteira,** como na criação. Nenhum bot fica pela metade. Custo se errado: a pessoa espera o reparo do arquivo.
+- **Pacote de terceiro não mudou:** um teste prende o que ele recebe até a T12.
+- **Varredura de quem grava o campo,** pendente da T8: `scripts/testing/connection-write-ratchet.test.ts`. Ela reconhece as formas de escrita que o código usa hoje; uma escrita por variável com outro nome passaria.
+- **Para a T14:** bot restaurado antes da virada fica com navegador e computador fechados no registro. Conectar depois não os abre sozinho.
+
 ## T4 — Lotes do ajudante (2026-12-29)
 
 - **Feito:** 194 arquivos de teste do ensaio, em três lotes (equipe 66; rotinas, navegador, computador e páginas 70; o resto 58), dizem o que o bot tem. Só `server/connections.test.ts` e o vermelho antigo de `team-backup-workflow` ficaram de fora do censo de 196. Quem tem tudo diz por quê, ao lado.
