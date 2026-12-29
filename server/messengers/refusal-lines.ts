@@ -36,6 +36,10 @@ const LINES: Record<MessengerRefusal | "stopping", ServerLineKey> = {
   connection: "server.messengers.refused.connection",
   unreadable: "server.messengers.refused.unreadable",
   batch: "server.messengers.refused.batch",
+  trigger: "server.messengers.refused.trigger",
+  group: "server.messengers.refused.group",
+  follows: "server.messengers.refused.follows",
+  expiry: "server.messengers.refused.expiry",
   stopping: "server.messengers.refused.stopping",
 };
 

@@ -134,6 +134,12 @@ export function createMessengerTriggers(db: DatabaseSync, messengers: Messengers
     judgeWith(next: TriggerFacts): void { facts = next; },
 
     byId,
+    /** Throws what `add` would of whoever may not make one there. */
+    mayWire(by: string, channel: string, link: string): void {
+      managed(by, channel);
+      const at = messengers.linksOf(channel).find((one) => one.id === link);
+      if (at && "bot" in at.to) wired(by, channel, at.to.bot); else refuse("missing");
+    },
     of: (link: string): MessengerTrigger[] => list("t.link_id = ?", link),
     forChannel: (channel: string): MessengerTrigger[] => list("l.channel = ?", channel),
     forGroup: (group: string): MessengerTrigger[] => list("t.id IN (SELECT o.trigger_id FROM messenger_trigger_groups o JOIN messenger_groups g ON g.id = o.group_id WHERE g.conversation = ?)", group),

@@ -1,5 +1,5 @@
 // What wakes a bot from a channel (identity/messenger-triggers.ts) as an automation of whoever answers for it (ADR 0021).
-// Security invariant: every change a person makes goes through here, since one that changes hands loses its mandate and
+// Security invariant: every change a person makes goes through here, or tells `followed` in the same transaction, since one that changes hands loses its mandate and
 // its waiting runs with it, and the former responsible does not find the mandate there on taking it back.
 import type { Mandate } from "../../shared/mandate.ts";
 import type { Permission } from "../../shared/identity/permissions.ts";
@@ -36,30 +36,37 @@ export function createMessengerTriggerAuthority({ triggers, messengers, authorit
     cancelQueued,
   });
 
-  /** Runs a change of `by`, and tells the automations when it left it with somebody else. */
-  function changing(by: string, id: string, change: () => MessengerTrigger): MessengerTrigger {
-    const before = triggers.byId(id), mandate = mandateOf(id), after = change();
-    if (before && before.responsible !== after.responsible) {
+  /** What follows a change `by` made: the automations are told when it left it with somebody else, and what waited goes when
+   * it is not to run. Null for one that was not there before, or is not after. `had`: it had a mandate, which is asked
+   * before the change, since nobody reads the former's once it changed hands. */
+  function followed(by: string, before: MessengerTrigger | null, after: MessengerTrigger | null, had: boolean): void {
+    if (!before) return;
+    const { id } = before;
+    if (!after) {
+      authority.removed(id);
+      cancelQueued(id);
+    } else if (before.responsible !== after.responsible) {
       authority.claim(KIND, { ...itemOf(after), createdBy: personKeyOf(before.responsible) }, { createdBy: personKeyOf(after.responsible) });
       cancelQueued(id);
-      if (mandate) audit({ actor: by, event: "agents.mandate-changed", details: { automation: id, kind: KIND, changed: "removed" } });
-    }
+      if (had) audit({ actor: by, event: "agents.mandate-changed", details: { automation: id, kind: KIND, changed: "removed" } });
+    } else if (!after.enabled) cancelQueued(id);
+  }
+  function changing(by: string, id: string, change: () => MessengerTrigger): MessengerTrigger {
+    const before = triggers.byId(id), had = mandateOf(id) !== undefined, after = change();
+    followed(by, before, after, had);
     return after;
   }
 
   return {
+    followed,
     add: (by: string, link: string, input: TriggerInput): MessengerTrigger => triggers.add(by, link, input),
     change: (by: string, id: string, revision: number, patch: TriggerPatch): MessengerTrigger => changing(by, id, () => triggers.change(by, id, revision, patch)),
     take: (by: string, id: string, revision: number): MessengerTrigger => changing(by, id, () => triggers.take(by, id, revision)),
-    turn(by: string, id: string, revision: number, on: boolean): MessengerTrigger {
-      const after = changing(by, id, () => triggers.turn(by, id, revision, on));
-      if (!on) cancelQueued(id);
-      return after;
-    },
+    turn: (by: string, id: string, revision: number, on: boolean): MessengerTrigger => changing(by, id, () => triggers.turn(by, id, revision, on)),
     remove(by: string, id: string, revision: number): void {
+      const before = triggers.byId(id);
       triggers.remove(by, id, revision);
-      authority.removed(id);
-      cancelQueued(id);
+      followed(by, before, null, false);
     },
     /** Why it may not run now, asked right before it does. One that is gone, by itself or with its link, answers for
      * nobody. */

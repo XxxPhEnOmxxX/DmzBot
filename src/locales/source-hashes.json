@@ -12157,7 +12157,28 @@
       "approval.applied.commitmentBy": "db85f16b931128fa873ac7a94923b1860a1479c7b92234d8d36cea30cf4bc2fe",
       "server.messengerTriggers.title": "03f40e803c07116f5c2707ac0e572cdd739f5f25ff37615b93ada275095f303f",
       "server.messengerTriggers.failed": "384a6be3fb234a5229c700b875870a523ac6a7a04258efff2246b0d816524d08",
-      "server.messengerTriggers.dropped": "f3d508eae50cafe95bf6109a1d7e1719a41f9c2c42a660a3d0aa69b21b4dfc22"
+      "server.messengerTriggers.dropped": "f3d508eae50cafe95bf6109a1d7e1719a41f9c2c42a660a3d0aa69b21b4dfc22",
+      "server.messengers.refused.trigger": "7077f1dcc0113391bb6091b120d3cd47e9ae8f2002ed5d0e6e495851b7d757b9",
+      "server.messengers.refused.group": "7ce025242d240501840511c96aa5f0808c84d4baf5197612ad017b80dc9d8567",
+      "server.messengers.refused.follows": "e9bfe118fdd8b05485a04623c71d7346af22ab698b252d9bc3aa4e1917494e95",
+      "server.messengers.refused.expiry": "acc3376e7d6309b94187d3504dda00ef7ac32dc2e574a6272819a837bf25ec99",
+      "server.messengers.mandate.tools": "2028d6868df86579336fdd5461341d72e908deb9a1545b6c15b495629b094ebd",
+      "server.messengers.trigger.added": "714897d1e2a0afc2fbacbd52118c2926c7d3fc59e99f2ecef90cd4628f6e10ab",
+      "server.messengers.trigger.changed": "0567d899b4b1123bc013b1ba2c2dab520176560a3c367120dff1152d9cf870ea",
+      "server.messengers.trigger.yours": "d6f8c712107b1fface0808641aa6fdd2fbf633cdf870cb1d7323a9c80b9dae8c",
+      "server.messengers.trigger.on": "cfd342e4e9a3d3023e2533dfe1546d63dfe394be74ddbcb5f0ca148001ffb2a7",
+      "server.messengers.trigger.off": "38edc6c56cf8cb920cf0a30468e5278e88dc1ce766ba0cc24724459c76cee924",
+      "server.messengers.trigger.mandate": "e55c45c80fbb590c46d79c952952e747b4b03532c4db8309462ba660c55a7c4b",
+      "server.messengers.trigger.removed": "d67ad354702e4b98086ae938dce9d422ba823fce8618db3fa2dd0ec788076c85",
+      "server.messengers.trigger.alone": "e4c7d0d69d62739f8426946effe7b1dacb63a2964b3b8904d47e45478ad9cb3c",
+      "server.messengers.trigger.waits": "874d41d52689745d28769210d72db933bf870f42b6fb9b93743fddb2eaa978a9",
+      "server.messengers.trigger.mayNotGive": "f7d80f358ddff84e6ab8ef18cbab395c22bd912e34523e45d16ae284d68567b4",
+      "server.messengers.trigger.field.name": "82a3537ff0dbce7eec35d69edc3a189ee6f17d82f353a553f9aa96cb0be3ce89",
+      "server.messengers.trigger.field.words": "dba36bffa5cab0f922d087a3aeb179f9d4e745df40b323e1b1471402848c8a3e",
+      "server.messengers.trigger.field.groups": "4ed379d418bb86290a01117e9ceb0debffc4d1b7087db6c04882fbc4e50132f4",
+      "server.messengers.trigger.field.instructions": "238fa28a94976c7da14563bc873c2729bd5cd325389085bb4c6dd0de28923590",
+      "server.messengers.trigger.field.perPerson": "0a0061f2a207ac2d2c12166d93753262860da0ae8385dcf807a6fbbb588278af",
+      "server.messengers.trigger.field.perGroup": "7ced810b76a5a527d2f672b75bb42c9d0fbafe7290ab88c1f96e7f0b1b1a69de"
     }
   }
 }

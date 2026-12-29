@@ -23,7 +23,8 @@ Próxima ação: P5, no que não depende do P3; o P3, com a versão 10 do messen
 | P3 | feito: testes vermelhos antes; 22 proteções retiradas uma a uma, todas pegas |
 | P5 | em curso: peças novas prontas e provadas com fila e conversas simuladas (25 proteções retiradas, todas pegas); falta ligar em `messenger-host.ts` e `index.ts`, e a prova com o servidor inteiro |
 | P8 | peça nova pronta e provada (7 proteções retiradas, todas pegas); falta a linha em `messenger-host.ts` e o caso com o supervisor de verdade |
-| P6, P7, P9 em diante | a fazer |
+| P11 | em curso: operações prontas e provadas; falta a leitura (`MessengerLinkView.triggers`, item no Studio) e a ligação, em arquivos que a 96 e a 97 mudam |
+| P6, P7, P9, P10, P12 em diante | a fazer |
 
 Versões de banco dadas pelo Chefe em 2026-12-29: `identity.db` 17 (P2) e `messengers.db` 10 (P3), que só entra depois da 9, da 96.
 
@@ -73,3 +74,9 @@ Impacto visual aceito pelo Chefe em 2026-12-29: P17 e P18, D3, com protótipo da
 - Ruling (P8): o aviso de sempre sai primeiro e não depende do gatilho; nem o gatilho dele. Queda e disparo são gravados juntos.
 - P14: 10 proteções retiradas depois da entrega; uma pedia teste novo (canal ligado com motivo antigo), já escrito.
 - Ruling (P8): trocar o motivo no meio da queda (de “fora” para “banido”) não dispara de novo.
+- Ruling (P11): desfazer uma mudança ou remoção precisa do texto, que o histórico não pode guardar. Ele espera só na memória do servidor, por um dia e até 500 textos; depois, ou num reinício, a resposta é “não existe mais”. Se errado: um desfazer tardio não funciona, e a pessoa refaz.
+- Ruling (P11): `revert_trigger` e `restore_trigger` são as operações do desfazer; levam só a chave desse texto.
+- Ruling (P11): a prévia mexe só no cadastro, dentro da transação desfeita. Mandato e fila mudam na gravação, depois do sim conferido; se dar o mandato falha, tudo volta e o gatilho fica desligado.
+- Ruling (P11): quem não responde por um gatilho o assume para dizer o que ele faz sozinho; ligar o de outra pessoa com mandato é recusado.
+- Correção do P2: as recusas `trigger`, `group`, `follows` e `expiry` não tinham texto em `refusal-lines.ts`; o typecheck, que não rodo aqui, pararia nisso.
+- Mudança de comportamento fora do gatilho: a prévia de um mandato de canal passa a contar as regras próprias de ferramenta (`overrides`), que antes não dizia. O texto é o mesmo módulo (`mandate-words.ts`).
