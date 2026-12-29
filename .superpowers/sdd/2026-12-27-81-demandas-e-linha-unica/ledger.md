@@ -17,8 +17,8 @@
 | Contagens do P10 | na `main` (#978) | |
 | P12 | feito (exec-81a, 2026-12-28) | `dev/2026-12-28-81-compromissos` |
 | P13 | com a exec-81b | |
-| P14 | feito (exec-81a, 2026-12-28) | `dev/2026-12-28-81-um-relogio-so` |
-| P15 | liberado; espera os passos de que depende | |
+| P14 | na `main` (#1035) | |
+| P15 | feito (exec-81a, 2026-12-28) | `dev/2026-12-28-81-provas-de-ponta-a-ponta` |
 | P9 | feito (exec-81b, 2026-12-28) | `dev/2026-12-27-81-rotinas-e-canais` |
 | P8 | na `main` (#961) | a mesma do P9 |
 
@@ -300,6 +300,14 @@ Pedida pelo Chefe (2026-12-27), em entrega própria antes do P6; contrato combin
 - **Não passam pela demanda:** a espera pedida por trabalho que outro bot entregou e a continuação de uma espera antiga.
 - **Lembrete de 24 horas:** divergência entre a spec e o código, decidida pelo Chefe em 2026-12-28 e escrita na seção 4 da spec. `reminds` em `lifecycle.ts`.
 - **O arquivo antigo só se esvazia:** o que estava nele dispara uma vez, provado no e2e.
+
+### P15: provas, medidas e documentos (2026-12-28)
+
+- **Dois e2e novos**, `demands.e2e` e `demands-escalation.e2e`. A leitura do banco e o adiantar das datas foram para `server/testing/demand-files.ts`, que o `demands-follow-up.e2e` também usa.
+- **Os testes esperam o fim do turno, e não a chamada da ferramenta.** Reiniciar no meio do primeiro turno da rotina faz o servidor refazê-la, e a refeita fechou a demanda sem perguntar de novo. É a regra antiga do reinício; está nos limites do relatório.
+- **Medidas no relatório.** A abertura custa mais com 10.000 abertas (3,8 ms contra 1,3 ms de mediana); não otimizei, porque são milissegundos num turno de segundos.
+- **Achado do P14, corrigido na entrega da nota inteira:** ao fim de uma espera, o `follow_up` ia para a demanda sem retirar segredos. Entrou na `main` com o #1035 e só era alcançável com a chave ligada.
+- **ADR 0021:** a nota de emenda do item 7.2 já estava lá desde a decisão da U1; não mudei.
 
 ## Demanda sem pessoa: só com mandato (2026-12-28)
 
