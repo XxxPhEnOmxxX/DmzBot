@@ -306,7 +306,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     resumed(channel) { for (const id of channel === null ? messengers.channels().map((one) => one.id) : [channel]) outbox.changed(id); },
   });
   const matters = createMatters(db);
-  const gate = createGate({ store: db, blocks, messengers, service, personOf, accountBefore: signedIn.before, startWaits: starting.limits.waits, groups: messengerGroups, uses, matter: (conversation, bot) => matters.openOf(conversation, bot).length > 0 });
+  const gate = createGate({ store: db, blocks, messengers, service, personOf, accountBefore: signedIn.before, startWaits: starting.limits.waits, groups: messengerGroups, uses, matter: matters.answers });
   const templates = createTemplateCatalog({ connectionOf: (channel) => supervisor.connectionOf(channel), chosenOf: messengers.templatesOf });
   const outbox = createOutbox({
     store: db, gate, service, connectionOf: (channel) => supervisor.connectionOf(channel), signatureOf: (channel, bot) => signatureOf({ messengers, nameOf }, channel, bot),
@@ -416,6 +416,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     matters, of: contacts.of, linkFor: (channel, bot) => messengers.linkFor(channel, bot), takes: strangers.takes, say,
     ask: ({ conversation, bot, answering, choices }) => { outbox.enqueue({ conversation, purpose: "question", bot, answering, choices, text: say(null, "server.messengers.matterWhich") }); },
     conversationOf: (threadId) => reply.answered(threadId)?.conversation ?? null, lines: (threadId) => store.activePath(threadId),
+    words: (threadId) => contacts.unframed(store.activePath(threadId).findLast(({ role }) => role === "user")?.text ?? ""),
     mark: (threadId, name) => { store.appendMessage(threadId, { role: "bot", kind: "activity", tool: { name, ok: true } }); },
     repliesSince: (conversation, bot, since) => Number(db.db.prepare("SELECT count(*) AS n FROM outbox WHERE conversation = ? AND bot = ? AND purpose = 'reply' AND created_at > ?").get(conversation, bot, since)!.n),
     contactName(conversation) {

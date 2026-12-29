@@ -12,14 +12,14 @@ const say = (key: Parameters<typeof serverLine>[1], vars?: Record<string, string
 const GAVE = say("server.messengers.orderGaveContact"), DEALT = say("server.messengers.orderDealt"), STRANGER = say("server.messengers.orderStranger");
 
 let lines: Message[], origin: StartOrigin | null, links: ReturnType<MessengerOrderDeps["ways"]>, read: { kind: "connector"; name?: string }[];
-let started: Parameters<MessengerOrderDeps["start"]>[0][], reached: Reached, reachedFor: object[], told: object[], person: string, named: ReturnType<MessengerOrderDeps["named"]>, open: string | null, result: ReturnType<MessengerOrderDeps["start"]>;
+let started: Parameters<MessengerOrderDeps["start"]>[0][], reached: Reached, reachedFor: object[], told: object[], person: string, named: ReturnType<MessengerOrderDeps["named"]>, open: string | null, mine: { id: string; name: string }[], ended: string[], result: ReturnType<MessengerOrderDeps["start"]>;
 
 beforeEach(() => {
   vi.useFakeTimers({ now: 1_800_000_000_000 });
   lines = [{ id: "m1", role: "user", kind: "text", text: `Ask Rui, ${PHONE}, whether the part arrived`, sender: { id: "p_ana" } } as Message];
   origin = { way: "order", person: "p_ana" };
   links = [{ channel: "c", name: "Front desk", finds: true }];
-  read = []; started = []; reachedFor = []; told = []; person = "p_ana"; named = []; open = null;
+  mine = []; ended = []; read = []; started = []; reachedFor = []; told = []; person = "p_ana"; named = []; open = null;
   reached = { is: "contact", conversation: "talk", contact: "k", fresh: true };
   result = { ok: true, id: "out" };
   return () => { vi.useRealTimers(); };
@@ -31,7 +31,7 @@ const order = () => createMessengerOrder({
     appendMessage: (_thread, message) => { const line = { id: `m${lines.length + 1}`, at: Date.now(), ...message } as unknown as Message; lines.push(line); return line; },
     patchMessage: (_thread, id, patch) => { lines = lines.map((one) => (one.id === id ? { ...one, ...patch } as Message : one)); return lines.find((one) => one.id === id)!; },
   },
-  originOf: () => origin, ways: () => links, named: () => named, openMatter: () => open, readOf: () => read,
+  originOf: () => origin, ways: () => links, named: () => named, openMatter: () => open, readOf: () => read, mine: (bot, by, matter) => (bot === "orders" && by === "p_ana" && matter === "The part" ? mine : []), end: (id) => { ended.push(id); },
   async reach(asked) { reachedFor.push(asked); return reached; },
   start: (asked) => { started.push(asked); return result; },
   toUser: (asked) => { told.push(asked); return true; },
@@ -206,4 +206,37 @@ describe("someone the bot already talks with", () => {
 
 it("leaves the cards of others alone", async () => {
   expect(await order().answer({ threadId: T, requestId: "another", behavior: "allow", auth: {} as RequestAuth })).toBeNull();
+});
+
+describe("who had it written says it is enough", () => {
+  const end = (over: object = {}) => order().ask(TURN, { close: true, matter: "The part", ...over });
+  it("closes the one they opened with this bot by that title", () => {
+    mine = [{ id: "a", name: "Rui" }];
+    expect(end()).toMatchObject({ ok: true });
+    expect(ended).toEqual(["a"]);
+    expect(started).toEqual([]);
+  });
+
+  it("asks of whom when more than one has that title, and closes that one", () => {
+    mine = [{ id: "a", name: "Rui" }, { id: "b", name: "Bia" }];
+    expect(end()).toMatchObject({ ok: false, text: expect.stringMatching(/Rui.*Bia/) });
+    expect(end({ to: "Somebody" })).toMatchObject({ ok: false });
+    expect(ended).toEqual([]);
+    expect(end({ to: "bia" })).toMatchObject({ ok: true });
+    expect(ended).toEqual(["b"]);
+  });
+
+  it.each([[null], [{ way: "own", demand: "d" }], [{ way: "automation", person: "p_ana", automation: "r" }]] as (StartOrigin | null)[][])("closes nothing in a turn that no person ordered: %j", (from) => {
+    mine = [{ id: "a", name: "Rui" }];
+    origin = from!;
+    expect(end()).toMatchObject({ ok: false });
+    expect(ended).toEqual([]);
+  });
+
+  it("closes nothing of another person's", () => {
+    mine = [{ id: "a", name: "Rui" }];
+    origin = { way: "order", person: "p_bia" };
+    expect(end()).toMatchObject({ ok: false });
+    expect(ended).toEqual([]);
+  });
 });
