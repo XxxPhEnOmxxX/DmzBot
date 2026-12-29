@@ -1,6 +1,6 @@
 // Connecting and disconnecting on the real server in server mode (2026-12-27-89): one line for each cell of who may connect
 // what, both ways, and the only way into a bot's `connections`.
-import { readFileSync, readdirSync, existsSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -111,4 +111,68 @@ describe("what who manages the bot closes", () => {
       expect(rows.filter((row) => row.action === "bot.connect-denied").map((row) => row.changed)).toEqual([["images"]]);
     });
   }, 60_000);
+});
+
+describe("making a bot with a list", () => {
+  const make = (cookie: string, body: object) => send(cookie, "POST", "/api/bots", { name: "Nova", ...body });
+  const count = async () => ((await ok(root, "GET", "/api/bots")).bots as unknown[]).length;
+  const requested = () => { const file = join(dirname(server.dumpPath), "connection-requests.json"); return existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")).requests as { bot: string; item: string }[]) : []; };
+  const askedFor = (bot: string) => requested().filter((one) => one.bot === bot).map((one) => one.item);
+
+  it("connects what whoever makes it may, tells the rest and why, and keeps it as missing", async () => {
+    const { status, body } = await make(who.owner, { connections: ["computer", "images", "browser"] });
+    expect([status, body.missing]).toEqual([201, [{ item: "computer", because: "computer", who: "bots.trust" }]]);
+    expect((await saved(body.bot.id)).connections).toEqual(["images", "browser"]);
+    expect(askedFor(body.bot.id)).toEqual(["computer"]);
+    const trusted = await make(root, { connections: ["computer"] });
+    expect([trusted.status, "missing" in trusted.body, (await saved(trusted.body.bot.id)).connections]).toEqual([201, false, ["computer"]]);
+    expect(askedFor(trusted.body.bot.id)).toEqual([]);
+    expect((await saved((await make(who.owner, {})).body.bot.id)).connections).toBeUndefined();
+  }, 60_000);
+
+  it("closes the request once it is connected, and takes it along when the bot goes", async () => {
+    const [one, two] = [(await make(who.owner, { connections: ["computer"] })).body.bot.id, (await make(who.owner, { connections: ["computer"] })).body.bot.id];
+    expect((await agree(who.managerTrusts, connect(one, "computer"))).status).toBe(200);
+    expect(askedFor(one)).toEqual([]);
+    await ok(root, "DELETE", `/api/bots/${two}`);
+    expect(askedFor(two)).toEqual([]);
+  }, 60_000);
+
+  it("holds it to the administrator's default from the first save", async () => {
+    await ok(root, "PATCH", "/api/config", { newBotDefaults: { profile: { browser: false } } });
+    try {
+      const { body } = await make(who.owner, { connections: ["browser", "pages"] });
+      expect(body.missing).toEqual([{ item: "browser", because: "manager-limit", who: "manages-bot" }]);
+      expect(await saved(body.bot.id)).toMatchObject({ connections: ["pages"], browser: false, managerLimits: { browser: false } });
+    } finally { await ok(root, "PATCH", "/api/config", { newBotDefaults: { profile: {} } }); }
+  }, 60_000);
+
+  it("takes the request back when something after it fails, with the bot", async () => {
+    const maker = server.cookieFor(["bots.create", "bots.manage"]), skill = { name: "one", description: "One.", source: "Company", enabled: true, text: "---\nname: one\ndescription: One.\n---\nText\n" };
+    await ok(root, "PATCH", "/api/config", { newBotDefaults: { profile: {}, skills: [skill, skill] } });
+    try {
+      const [bots, requests] = [await count(), requested()];
+      expect((await make(maker, { useDefaults: true, connections: ["computer"] })).status).toBe(422);
+      expect([await count(), requested()]).toEqual([bots, requests]);
+    } finally { await ok(root, "PATCH", "/api/config", { newBotDefaults: { profile: {} } }); }
+    expect((await make(maker, { connections: ["computer"] })).body.missing).toHaveLength(1);
+  }, 60_000);
+
+  it.each<[string, object]>([
+    ["an unknown item", { connections: ["laser"] }], ["one every bot has", { connections: ["memory"] }], ["one twice", { connections: ["images", "images"] }],
+    ["something that is no list", { connections: "images" }], ["a list among its settings", { settings: { connections: ["images"] } }],
+  ])("refuses %s, and makes nothing", async (_name, body) => {
+    const before = await count();
+    for (const cookie of [who.owner, root]) expect((await make(cookie, body)).status).toBeGreaterThanOrEqual(400);
+    expect(await count()).toBe(before);
+  }, 60_000);
+
+  it("leaves neither bot nor request when the requests cannot be kept, and makes one that misses nothing", async () => {
+    await server.restart((dataDir) => writeFileSync(join(dataDir, "connection-requests.json"), "{"));
+    const before = await count();
+    expect((await make(who.owner, { connections: ["images", "computer"] })).status).toBe(503);
+    expect(await count()).toBe(before);
+    expect((await make(who.owner, { connections: ["images"] })).status).toBe(201);
+    expect(readFileSync(join(dirname(server.dumpPath), "connection-requests.json"), "utf8")).toBe("{");
+  }, 120_000);
 });

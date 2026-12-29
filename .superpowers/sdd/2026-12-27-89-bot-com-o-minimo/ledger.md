@@ -185,3 +185,11 @@ Sem efeito: a resposta continua "tudo", numa linha só de `server/connections.ts
 - **Exceção, decisão do Chefe por delegação (revisável; vai ao usuário no relatório):** quem gerencia, ao conectar o que a gerência fechou, reabre esse limite. A tabela dizia “sim; recua o piso”, o piso só recua quando o limite é aberto, e a frase acima não abria exceção; a spec foi emendada. Condições: só o limite que está no piso e só o do item; dito pelo nome antes e depois do sim; na Auditoria junto da conexão; só para quem a tabela marca.
 - **Defeito meu, pego por essas condições:** com o item fechado pelo perfil da gerência e desligado também pelo dono, conectar tirava os dois. Agora tira só o que está no piso.
 - **O próprio desfazer, logo depois,** devolve o que a pessoa desconectou mesmo que ela não pudesse conectar, como já é com apps. Depois de um minuto, vale a tabela.
+
+## T8 — Criar com conexões e registro do que falta (2026-12-29)
+
+- **Feito:** `POST /api/bots` aceita `connections`; `connectAllowed` é a regra única para uma lista; o que a pessoa não pode conectar volta em `missing`, com o motivo e a quem pedir, e fica em `connection-requests.json`. Limites, piso, conexões e pedido entram antes de o bot aparecer.
+- **O pedido some** quando o item é conectado e quando o bot sai, inclusive o bot que não chegou a ficar pronto. Pedido que não pode ser gravado impede a criação; pedido que não pode ser apagado não impede conectar nem apagar um bot.
+- **Ruling: `team apply` não conecta em bot que já existe.** A tabela da spec dá ao token de script só a criação, e conectar pede o sim de uma pessoa. O comando diz o que difere. Custo se errado: quem mantém a equipe por arquivo conecta pela web.
+- **Falta, para a T9 ou depois:** a varredura das escritas do campo, que a spec pede como invariante, quando a restauração também escrever.
+- **Fica para a T10:** motivo, conversa de origem e quem pediu, que a spec põe no registro. A T8 guarda item, origem e data; os outros campos nascem junto de quem os escreve e do que os apaga com a conversa.
