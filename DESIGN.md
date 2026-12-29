@@ -629,6 +629,9 @@ The organisation as a tree on a canvas, and the app's first page (change 2026-12
 - **A group being put together says so in words,** on the map, in the list and on its page, only to who manages it. Its
   activation is a question like a move's: who starts to work, what is still missing with a way to each, Activate and
   Cancel, then Undo. What is missing warns and never blocks.
+- **What a bot changed is outlined, with the words** "Changed now", or "Changed now, inside" on what stands for a
+  closed branch; in the list, on the row. One notice says it, with Undo and See on the map; the camera moves only on
+  that button, and the outline leaves with the notice.
 - **Balloons come from a fixed catalogue** of things that really happened: writing, a reply, done, needs you, passed
   on, failed. No model and no chance picks one. Three at most, the ones that need the person first, from the third level
   on.

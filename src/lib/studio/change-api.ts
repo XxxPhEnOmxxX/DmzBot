@@ -80,5 +80,7 @@ async function send<T>(path: string, body: object): Promise<ChangeAnswer<T>> {
 
 export const previewChange = (operation: StudioOperation) => send<StudioPreview>("/api/studio/preview", { operations: [operation] });
 export const applyChange = (operation: StudioOperation, mark?: string) => send<StudioApplied>("/api/studio/apply", { operations: [operation], ...(mark !== undefined && { mark }) });
+/** By the receipt in the conversation, which is then shown as undone. */
+export const undoReceipt = (threadId: string, requestId: string) => send<object>(`/api/threads/${encodeURIComponent(threadId)}/undo`, { requestId });
 /** `notice` is what it could not put back, in the person's language. */
 export const undoChange = (change: string) => send<{ notice?: string }>(`/api/studio/changes/${encodeURIComponent(change)}/undo`, {});

@@ -8,6 +8,7 @@ import { useAdvancedMode } from "@/lib/interface-mode";
 import { profileInitials } from "@/lib/profile-name";
 import { heldOf, mascotOf } from "@/lib/studio/bot-state";
 import { openedForList, structureOf } from "@/lib/studio/detail";
+import { markedPlaces } from "@/lib/studio/marks";
 import type { OpenedChoice } from "@/lib/studio/opened";
 import { branchTo } from "@/lib/studio/search";
 import type { StudioTree, TreeNode } from "@/lib/studio/tree";
@@ -15,6 +16,7 @@ import type { StudioView } from "../../../shared/studio";
 import type { BotShow } from "./BotNode";
 import { BotStateMark } from "./BotStateMark";
 import { BranchNote } from "./BranchNote";
+import { changedWord } from "./ChangeMark";
 import { NodeMenu } from "./NodeMenu";
 import { linkChoices } from "./use-link-drag";
 import type { StudioMoves } from "./StudioMoves";
@@ -31,7 +33,7 @@ function Unread() {
 
 /** The organisation as a list by team: the same tree, choices and words as the map, for a narrow screen, for reading in
  * order and for a screen reader. What a bot has stays on the map. */
-export function StudioList({ view, tree: whole, bots, person, choice, onChoice, chosen, goTo, activating, moves, onChoose }: {
+export function StudioList({ view, tree: whole, bots, person, choice, onChoice, chosen, goTo, activating, moves, onChoose, marked }: {
   view: StudioView;
   /** The whole tree. */
   tree: StudioTree;
@@ -49,6 +51,8 @@ export function StudioList({ view, tree: whole, bots, person, choice, onChoice, 
   moves?: StudioMoves;
   /** A press on a bot. */
   onChoose: (node: TreeNode) => void;
+  /** The ids of the nodes a bot just changed for this person. */
+  marked?: ReadonlySet<string>;
 }) {
   const advanced = useAdvancedMode(), list = useRef<HTMLUListElement>(null);
   const tree = useMemo(() => structureOf(whole, advanced), [whole, advanced]);
@@ -61,6 +65,14 @@ export function StudioList({ view, tree: whole, bots, person, choice, onChoice, 
     for (const { key, id, kind } of tree.nodes.values()) if (kind === "bot") for (const above of branchTo(tree, key)) found.set(above, (found.get(above) ?? new Set()).add(id));
     return found;
   }, [tree]);
+
+  const places = useMemo(() => markedPlaces(tree, (key) => key !== tree.root && branchTo(tree, key).every((above) => above === tree.root || opened.has(above) || tree.nodes.get(above)!.kind === "bot"), marked ?? []), [tree, opened, marked]);
+  const mark = (key: string) => {
+    const place = places.get(key);
+    return place && <span className={cn("block font-semibold text-accent-text", NODE_NOTE)}>{changedWord(place)}</span>;
+  };
+  const changed = (key: string) => { const place = places.get(key); return place && (place.own ? "own" : "inside"); };
+  const ringed = (key: string) => places.has(key) && "ring-2 ring-inset ring-accent";
 
   const wanted = useRef<string | null>(null);
   useEffect(() => {
@@ -89,13 +101,14 @@ export function StudioList({ view, tree: whole, bots, person, choice, onChoice, 
   const unread = (id: string) => { const bot = bots.get(id)?.bot; return bot !== undefined && botShowsUnread(bot); };
   const botRow = (node: TreeNode) => {
     const { key, id, name } = node, { bot, state, line, target }: BotShow = bots.get(id) ?? { state: held.get(id) ?? "ready" };
-    return <button type="button" data-studio-row data-key={key} aria-current={chosen.includes(key) || undefined} onClick={() => onChoose(node)}
-      className={cn(ROW, "hover:bg-ink/[0.06]", chosen.includes(key) && "bg-ink/[0.08]", target && "ring-2 ring-inset ring-accent")}>
+    return <button type="button" data-studio-row data-key={key} data-studio-changed={changed(key)} aria-current={chosen.includes(key) || undefined} onClick={() => onChoose(node)}
+      className={cn(ROW, "hover:bg-ink/[0.06]", chosen.includes(key) && "bg-ink/[0.08]", target && "ring-2 ring-inset ring-accent", ringed(key))}>
       <BotAvatar {...(bot ? mascotOf(bot, state) : { bot: { id, name, color: "silver" } })} label="" size={36} surface="list" rest />
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-2"><span title={name} className={cn(NAME, "font-medium")}><bdi>{name}</bdi></span>{unread(id) && <Unread />}</span>
         <BotStateMark state={state} word className={cn("flex", NODE_NOTE)} />
         {line && <span className={cn("block truncate text-ink-secondary", NODE_NOTE)}><bdi>{line}</bdi></span>}
+        {mark(key)}
       </span>
     </button>;
   };
@@ -110,11 +123,12 @@ export function StudioList({ view, tree: whole, bots, person, choice, onChoice, 
         <span className="flex items-center gap-2"><span title={name} className={cn(NAME, kind === "unit" && "font-semibold")}><bdi>{name}</bdi></span>{!open && within.some(unread) && <Unread />}</span>
         {kind === "person" || kind === "people" ? part && <span className={cn("block truncate text-ink-secondary", NODE_NOTE)}>{part}</span>
           : <BranchNote bots={within.length} needing={within.filter((bot) => bots.get(bot)?.state === "needs-you").length} held={held.get(id)} />}
+        {mark(key)}
       </span>
     </>;
     const activate = kind === "unit" ? activating?.(id) : undefined;
-    const row = children.length ? <button type="button" data-studio-row data-key={key} aria-expanded={open} onClick={() => onChoice(new Map(choice).set(key, !open))} className={cn(ROW, "hover:bg-ink/[0.06]")}>{face}</button>
-      : <div data-studio-row data-key={key} tabIndex={-1} className={ROW}>{face}</div>;
+    const row = children.length ? <button type="button" data-studio-row data-key={key} data-studio-changed={changed(key)} aria-expanded={open} onClick={() => onChoice(new Map(choice).set(key, !open))} className={cn(ROW, "hover:bg-ink/[0.06]", ringed(key))}>{face}</button>
+      : <div data-studio-row data-key={key} data-studio-changed={changed(key)} tabIndex={-1} className={cn(ROW, ringed(key))}>{face}</div>;
     const more = actions(tree.nodes.get(key)!);
     return activate || more ? <div className="flex items-center gap-2 pe-2">{row}{activate && <button type="button" onClick={activate} aria-label={t("studio.assembly.activateNamed", { name })} className="ui-button ui-button-sm shrink-0 touch:min-h-10">{t("studio.assembly.activate")}</button>}{more}</div> : row;
   };

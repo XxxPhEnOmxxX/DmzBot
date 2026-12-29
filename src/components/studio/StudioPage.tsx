@@ -32,6 +32,8 @@ import { StudioList } from "./StudioList";
 import { StudioTopBar } from "./StudioTopBar";
 import { useStudioMoves } from "./StudioMoves";
 import { StudioTreeView } from "./StudioTreeView";
+import { UndoNotice } from "./UndoNotice";
+import { useChangeMarks } from "./use-change-marks";
 import { useNodeActions, type PeopleActions } from "./UnitMenu";
 import { useEscapeLayers } from "./use-escape-layers";
 import { usePickMany } from "./use-pick-many";
@@ -150,6 +152,16 @@ function StudioMap({ view, scope, choice, choose, shown, chatOpen, onRetry, hold
 
   const dispatch = useStoreDispatch(), onGroup = useCallback((unit: string, block: GroupRequest["block"]) => dispatch(openGroup(unit, block)), [dispatch]);
   const moves = useStudioMoves({ view, hold, onGroup });
+  const changes = useChangeMarks(view), { newest, dismiss } = changes;
+  // A new mark starts the ten seconds again.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const onSeen = useCallback(() => dismiss(), [dismiss, newest]);
+  const see = (id: string) => {
+    const key = id === view.root ? tree.root : tree.places.get(id)?.[0];
+    if (key === undefined) return;
+    select(key);
+    setGoTo({ key });
+  };
   const [happenings] = useState(createHappenings);
   useEffect(() => { happenings.connected(connected); }, [happenings, connected]);
   const [states, setStates] = useState<ReadonlyMap<string, BotState>>(new Map());
@@ -227,9 +239,11 @@ function StudioMap({ view, scope, choice, choose, shown, chatOpen, onRetry, hold
     <div className="relative flex min-h-0 flex-1">
       {/* A desktop dragged from its panel may be let go on the company: CanvasComputers looks for these two marks. */}
       <div data-team-canvas className="relative min-w-0 flex-1">
-      {listed ? <><StudioList view={view} tree={tree} bots={talk.bots} person={person} choice={choice} onChoice={choose} chosen={chosen} goTo={goTo} activating={moves.activating} moves={moves} onChoose={(node) => { select(node.key); open(node); }} />{moves.over}</>
-      : <div {...picking} className="size-full"><StudioTreeView view={view} camera={camera} look={look} bots={extras.dressed} screens={extras.screens} actionsOf={actionsOf} happenings={happenings} work={work} focus={focus} chosen={chosen} onPoint={point} person={person} choice={choice} onChoice={choose}
+      {listed ? <><StudioList view={view} tree={tree} bots={talk.bots} person={person} choice={choice} onChoice={choose} chosen={chosen} goTo={goTo} activating={moves.activating} marked={changes.nodes} moves={moves} onChoose={(node) => { select(node.key); open(node); }} />{moves.over}</>
+      : <div {...picking} className="size-full"><StudioTreeView view={view} camera={camera} look={look} bots={extras.dressed} screens={extras.screens} actionsOf={actionsOf} happenings={happenings} work={work} marked={changes.nodes} focus={focus} chosen={chosen} onPoint={point} person={person} choice={choice} onChoice={choose}
         onChoose={(node) => { select(node.key); open(node); }} onSelect={({ key }, adds) => (adds ? toggle : select)(key)} onOpen={(node) => { select(node.key); open(node); }} onRetry={onRetry} goTo={goTo} moves={moves} onBackgroundClick={() => { if (!talk.open) select(null); }} /></div>}
+      {!moves.speaking && changes.notice && <UndoNotice text={changes.notice.text} node={changes.notice.canSee ?? undefined} change={changes.notice.canUndo ? "" : undefined} stays={changes.notice.stays} sending={changes.notice.sending}
+        onUndo={changes.undo} onDone={onSeen} onSee={changes.notice.canSee === null ? undefined : () => see(changes.notice!.canSee!)} />}
       {talk.element}
       </div>
       {extras.panel}

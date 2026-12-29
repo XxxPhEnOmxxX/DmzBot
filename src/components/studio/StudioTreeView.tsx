@@ -23,6 +23,7 @@ import { familyOf } from "@/lib/studio/config/open-tree";
 import { aroundScreen, MAX_DRAWN } from "@/lib/studio/visible";
 import { BotNode, type BotShow } from "./BotNode";
 import { nodeName } from "./families";
+import { ChangeMarks } from "./ChangeMark";
 import { CompanyNode } from "./CompanyNode";
 import { FamilyNode, ItemNode, WithheldNode } from "./ItemNode";
 import { DropMarks, Landing } from "./MoveMarks";
@@ -113,7 +114,7 @@ const LINK_ENDS: ReadonlySet<string> = new Set(["unit", "bot", "person"]);
 const NO_ACTIONS = (): readonly NodeAction[] => [];
 
 /** The organisation as a tree on the map, with the detail the zoom allows. */
-export function StudioTreeView({ view, camera, look, bots, happenings, work = NO_WORK, focus = null, chosen = NOTHING, onPoint, person, choice, onChoice, onChoose, onSelect = onChoose, onOpen, onRetry, goTo, onBackgroundClick, moves, screens, actionsOf = NO_ACTIONS, config, renderOpen }: {
+export function StudioTreeView({ view, camera, look, bots, happenings, work = NO_WORK, focus = null, chosen = NOTHING, onPoint, person, choice, onChoice, onChoose, onSelect = onChoose, onOpen, onRetry, goTo, onBackgroundClick, moves, screens, actionsOf = NO_ACTIONS, config, renderOpen, marked }: {
   view: StudioView;
   camera: Camera;
   look: StudioLook;
@@ -152,6 +153,8 @@ export function StudioTreeView({ view, camera, look, bots, happenings, work = NO
   /** What is open on the bots, and how to draw the inside of it. Left out, a family opens as a branch. */
   config?: StudioConfig;
   renderOpen?: RenderOpen;
+  /** The ids of the nodes a bot just changed for this person. */
+  marked?: ReadonlySet<string>;
 }) {
   const advanced = useAdvancedMode();
   const store = useMemo(() => createDetail(camera), [camera]);
@@ -264,6 +267,8 @@ export function StudioTreeView({ view, camera, look, bots, happenings, work = NO
             balloon={balloons.get(key)} gesture={turn?.id === key ? turn.gesture : undefined} onToggle={toggle} onChoose={choose} onRetry={retry} />;
         })}
       </Life>
+      {/* While something is carried the outline waits. */}
+      {!drag && marked && marked.size > 0 && <ChangeMarks tree={whole} layout={layout} detail={detail} nodes={marked} />}
       {drag?.drop && <DropMarks tree={whole} layout={layout} detail={detail} moving={drag.moving} drop={drag.drop} />}
       {!pull && !drag && focus !== null && layout.boxes.has(focus) && linkable(focus) && <LinkHandle box={layout.boxes.get(focus)!} detail={detail} onPointerDown={(event) => start(event, focus)} />}
       <LinkGhost tree={whole} layout={layout} detail={detail} pull={pull} linking={moves?.linking ?? null} />
