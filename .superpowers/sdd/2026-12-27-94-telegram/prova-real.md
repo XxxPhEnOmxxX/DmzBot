@@ -12,7 +12,7 @@ Um ensaio com um bot de verdade, criado só para teste. Tudo já foi provado con
 Faltam três coisas. Sem qualquer uma delas, a prova não começa.
 
 1. **A tela de conectar (T20 da 87).** É nela que o usuário digita o token. Ainda não está pronta.
-2. **Ligar o Telegram no código.** Hoje ele fica fora da lista de canais, e um teste falha se entrar. Quem executa o P9 muda `server/messengers/registry.ts` e `registry.test.ts` numa entrega só dela, e o Chefe atualiza o servidor da prova. Na `main`, essa linha mostra o Telegram a quem administra canais em toda instalação atualizada. **Proposta, a confirmar com o Chefe:** usar a linha só na versão da prova, e levá-la à `main` depois dela.
+2. **Ligar o Telegram no código.** Hoje ele fica fora da lista de canais, e um teste falha se entrar. Quem executa o P9 muda `server/messengers/registry.ts` e `registry.test.ts` numa entrega só dela, e o Chefe atualiza o servidor da prova. Na `main`, essa linha mostra o Telegram a quem administra canais em toda instalação atualizada. Por isso a linha vale só na versão da prova, e vai à `main` depois dela, no [P9b do plano](../../../docs/contexts/integracoes-e-servicos/plans/2026-12-27-canal-do-telegram.md#p9b--telegram-no-registro-de-canais) (decisão do Chefe, 2026-12-29).
 3. **A hora combinada com o usuário,** presente do começo ao fim.
 
 **O usuário traz:** um celular com Telegram e um bot criado no @BotFather só para a prova. O link do bot não é passado a mais ninguém.
@@ -65,4 +65,6 @@ Alguém de fora escrevendo ao bot: atender desconhecido, bloquear e apagar um co
 
 ## Depois
 
-Cada diferença vira primeiro um teste que falha contra o Telegram falso corrigido, e só então uma correção na conexão. O relatório e o fechamento da mudança (P10) vêm a seguir.
+Na mesma hora se faz a [prova de áudio da 84](../2026-12-27-84-canais/prova-de-audio.md), que acrescenta aos passos 7 a 9 a transcrição, o arquivo de áudio e o áudio de volta.
+
+Cada diferença vira primeiro um teste que falha contra o Telegram falso corrigido, e só então uma correção na conexão. Depois vêm a linha na `main` (P9b), quando o disco do servidor que receber canais estiver conferido, e o relatório com o fechamento (P10).

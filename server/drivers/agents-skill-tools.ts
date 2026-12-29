@@ -24,11 +24,12 @@ function skillSearchResult(query: string, rows: unknown[], offered: OfferedSkill
     name: String(row.name),
     description: typeof row.description === "string" ? row.description.replace(/\s+/g, " ").slice(0, 300) : "",
     file: typeof row.file === "string" ? row.file : "",
+    archived: Boolean(row.archived),
   }));
   const hits = rankSkills(enabled, query).slice(0, SKILL_SEARCH_HITS);
   const offers = offeredSection(rankSkills(offered, query).slice(0, SKILL_SEARCH_HITS));
   if (!hits.length) return { text: `No enabled skill matches ${JSON.stringify(query)}.${offers || " Try other words, or call skills_list without query for every name."}` };
-  const lines = hits.map((hit) => `- ${hit.name}: ${hit.description}${hit.file ? ` Read ${JSON.stringify(hit.file)}.` : ""}`);
+  const lines = hits.map((hit) => `- ${hit.name}${hit.archived ? " (archived: load it with skill_read to use it again)" : ""}: ${hit.description}${hit.file ? ` Read ${JSON.stringify(hit.file)}.` : ""}`);
   return {
     text: `Skills that fit ${JSON.stringify(query)}, best first:\n${lines.join("\n")}\n\nBefore starting a task one of them covers, read its ` +
       "SKILL.md and follow it; one shown without a path is already in your prompt's skills index. Follow a learned skill's format " +
@@ -44,8 +45,9 @@ function skillsListing(skills: unknown[], staged: unknown[]): string {
       const revision = typeof row.revision === "string" ? `, shared with your team, revision ${row.revision}` : "";
       const unlisted = row.enabled && row.listed === false ? ", not in your prompt: search to read it" : "";
       const kind = row.allBots === true ? "on all your bots: update/delete changes all" : row.editable === true ? "learned: yours to patch" : "imported: read-only";
-      return `- ${row.name} (${row.enabled ? "enabled" : "disabled"}, ${kind}${revision}${unlisted})`;
-    }).join("\n")
+      const archived = jsonRecord(row.archived) ? `${row.enabled ? "" : "disabled, "}archived ${new Date(Number(row.archived.at)).toISOString().slice(0, 10)} for lack of use` : "";
+      return `- ${row.name} (${archived || (row.enabled ? "enabled" : "disabled")}, ${kind}${revision}${unlisted})${archived && typeof row.file === "string" ? ` ${JSON.stringify(row.file)}` : ""}`;
+    }).join("\n") + (skills.some((skill) => jsonRecord(skill) && skill.archived) ? "\nAn archived skill comes back when you load it with skill_read, open its file or patch it." : "")
     : "(none)";
   // A pending proposal is unreviewed too.
   const pending = staged.length ? staged.map((entry) => `- ${(entry as Json).action} ${(entry as Json).name}`).join("\n") : "(none)";

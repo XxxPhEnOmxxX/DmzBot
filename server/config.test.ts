@@ -31,6 +31,7 @@ import { cacheUntilConfigChanges,
   saveConfig,
   singleLineEnabled,
   skillAuthoringEnabled,
+  skillCuratorEnabled,
   builtInBrowserEnabled,
   browserProfilePartitionId,
   browserProfilePartitionTarget,
@@ -64,6 +65,12 @@ describe("configuration boundaries", () => {
     expect(singleLineEnabled(parseStoredConfig({ features: { singleLine: true } }))).toBe(true);
     expect(parseConfigPatch({ features: { singleLine: true } }).features).toEqual({ singleLine: true });
     expect(() => parseConfigPatch({ features: { singleLine: "on" } })).toThrow();
+  });
+  it("keeps the skill curator off until features.skillCurator is turned on, and while bots make no skills", () => {
+    for (const cfg of [{}, { features: {} }, { features: { skillCurator: false } }, { features: { skillCurator: true, skillAuthoring: false } }] as JsonValue[]) expect(skillCuratorEnabled(parseStoredConfig(cfg))).toBe(false);
+    expect(skillCuratorEnabled(parseStoredConfig({ features: { skillCurator: true } }))).toBe(true);
+    expect(parseConfigPatch({ features: { skillCurator: true } }).features).toEqual({ skillCurator: true });
+    expect(() => parseConfigPatch({ features: { skillCurator: "on" } })).toThrow();
   });
   it("loads and takes a retired features.teamBoard without keeping it: the Team Board has no switch", () => {
     expect(parseStoredConfig({ features: { teamBoard: true, threadTabs: true } }).features).toEqual({ threadTabs: true });

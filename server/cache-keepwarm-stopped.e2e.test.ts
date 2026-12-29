@@ -1,4 +1,4 @@
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
@@ -54,6 +54,10 @@ it("preserves a stopped cache window's diagnostics in the task projection after 
       .runs.find((run) => run.eventSource === "wait" && run.threadId === threadId);
     await expect.poll(async () => (await followUp())?.status, { timeout: 30_000 }).toBe("completed");
     expect(await status()).toEqual(stopped);
+    // The two turns, asked for and woken, are the bot's; the cache read between them is not one.
+    const rows = readFileSync(join(dataDir, "usage", `${new Date().toISOString().slice(0, 7)}.jsonl`), "utf8").trim().split("\n").map((line) => JSON.parse(line)).filter((row) => row.botId === bot.id);
+    expect(rows.filter((row) => row.turn).map((row) => row.trigger.kind)).toEqual(["user", "routine"]);
+    expect(rows.filter((row) => !row.turn).map((row) => row.trigger)).toContainEqual({ kind: "bot", botId: bot.id });
   } finally {
     await fixture.close();
   }
