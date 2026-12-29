@@ -104,8 +104,9 @@ export function createStartLimits({ store: { db }, restored }: StartLimitDeps) {
 }
 export type StartLimits = ReturnType<typeof createStartLimits>;
 
-/** How who ordered it says they know them. */
-export type Relation = "gave" | "dealt";
+/** How who ordered it says they know them; `agreed`: they declare the person agreed to get messages, as a service with
+ * templates asks. */
+export type Relation = "gave" | "dealt" | "agreed";
 
 /** What the audit keeps of a start: who, by which bot and where, and never whom it was to nor what it said. */
 export type StartRecord =
