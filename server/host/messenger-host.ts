@@ -4,6 +4,7 @@
 import { once } from "../reading-memo.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { OutsideSource } from "../turn-taint.ts";
+import { mcpCallClass } from "../mcp-door.ts";
 import { basename } from "node:path";
 
 import { atLeast, type BotAccessLevel } from "../../shared/bot-access.ts";
@@ -65,6 +66,8 @@ import type { LineFrontDeps } from "./line-front.ts";
 import type { MandateDeps } from "./mandate.ts";
 import { createMessengerAsks, waitsNow, type MessengerAsksDeps } from "./messenger-asks.ts";
 import { keepIncoming, voiceNoteOf } from "./messenger-files.ts";
+import { createLineEnding } from "./line-ending.ts";
+import { createGroupForget } from "./messenger-group-forget.ts";
 import { createMessengerGroupHost, type MessengerGroupHostDeps } from "./messenger-group-host.ts";
 import { createGroupTurns, type GroupTurns, type GroupTurnsDeps } from "./messenger-group-turns.ts";
 import { createMessengerContact, isContactThread, type MessengerContactDeps } from "./messenger-contact.ts";
@@ -143,6 +146,8 @@ export interface MessengerHostDeps {
   /** What a bot's engine and connections are, for the groups. */
   confines: MessengerGroupHostDeps["confines"];
   connects: MessengerGroupHostDeps["connects"];
+  /** Whether the engine of this bot reaches anything in this conversation without asking the server. */
+  ownTools?(botId: string, threadId: string): boolean;
   /** What each connection of a bot reads and does, for who marks it in a group. */
   connectionView: MessengerGroupFamilyDeps["connectionView"];
   /** For a call to a connection marked for a group. */
@@ -196,6 +201,8 @@ export interface MessengerHost {
   /** The messenger tool, for one turn, and which conversations list it. */
   tool(turn: MessengerTurn): RouteHandler;
   listsTool(threadId: string): boolean;
+  /** Keeps what the line of a trigger's work is about to see; absent where nothing of a messenger runs. */
+  lineReach?: TriggerHost["lineReach"];
   /** The write_first tool, for one turn, and whether the bot may list it in this conversation. */
   writeFirst(turn: WriteFirstTurn): RouteHandler;
   listsWriteFirst(bot: BotRecord, threadId: string): boolean;
@@ -433,6 +440,11 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     work: { runs: deps.runs, lines: deps.lines, store, kept: deps.kept }, notice: outage, personName: (id) => people.byKey(personKeyOf(id))?.name ?? null, groupName: groups.nameOf,
     people: { spaceOf: (channel) => service(channel).space, personOf, uses: usesInGroup, ours: signedIn.ours },
     news: { deliver: (to, item) => deps.inbox().deliver(to, item), language: deps.personLanguage, isActive: (key) => people.byKey(key)?.state === "active", botName: nameOf },
+    // With no `speak` it says no: the group's own way out comes with the spec 2026-12-27-96, P11.
+    speech: {
+      marks: (group) => messengerGroups.group(group)?.tools ?? [], connects: deps.connects, ownTools: deps.ownTools && (({ botId, threadId }) => deps.ownTools!(botId, threadId)),
+      classOf: (connection, tool, call) => mcpCallClass(connection, tool, { readOnlyHint: call.readOnlyHint === true }, deps.calls.savedClass(connection, tool)),
+    },
   });
   const intake = createIntake({
     store: db, blocks, service, personOf, brought: invites.brought, waitsForYes: accounts.waitsForYes, askAgain: accounts.askAgain, deliver, notice: notices.say, unwanted: media.drop, meant,
@@ -533,7 +545,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       return answered === PASS ? shared(context) : answered;
     },
     studio: {
-      triggers: { ...triggers.family, viewsOf: triggers.viewsOf }, groups: viewsOf, grouped: { groups: messengerGroups, connectionView: deps.connectionView, leave: groups.leave, present: groups.present, regrouped: supervisor.regroup, list: groups.listed, keep: groups.meet, group: groups.nameOf },
+      triggers: { ...triggers.family, viewsOf: triggers.viewsOf }, groups: viewsOf, grouped: { groups: messengerGroups, connectionView: deps.connectionView, leave: groups.leave, forget: createGroupForget({ store: db, groups: messengerGroups, leave: groups.leave, out: groups.gone, empty: intake.empty, erase: async (group, by) => { const found = groups.linesOf(group); await createLineEnding(deps).erase(deps.lines.registry()!, found, personKeyOf(by)); } }), present: groups.present, regrouped: supervisor.regroup, list: groups.listed, keep: groups.meet, group: groups.nameOf },
       accounts,
       messengers, held: heldBy(db), disconnect: supervisor.disconnect, starting: { ...starting, held: starting.limits.held }, stateOf: (channel) => supervisor.stateOf(channel).is,
       gaps(kind) { const driver = driverOf(kind); return driver ? permissionGaps(driver.can) : {}; },
@@ -592,12 +604,12 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     },
     operatorWrote: operator.wrote,
     sessionEnded: contacts.settle,
-    tool: createInternalMessengerRoutes({ transfer: transfers.transfer, stop: stopMessages, matter: matter.act }),
+    tool: createInternalMessengerRoutes({ transfer: transfers.transfer, stop: stopMessages, matter: matter.act, say: triggers.say }),
     writeFirst: createInternalWriteFirstRoutes(ordered.ask),
     // Whoever is outside orders nothing, and a group has nobody to say yes.
     listsWriteFirst: (bot, threadId) => groups.of(threadId) === null && !contacts.has(threadId) && ordered.lists(bot.id, bot.defaultBot?.person ?? null),
     answersThere: (threadId) => transfers.asked(threadId) !== null,
-    listsTool: (threadId) => groups.of(threadId) === null && (contacts.has(threadId) || (store.botByThread(threadId) !== undefined && store.messagesFor(threadId).some(cameByMessenger))),
+    listsTool: (threadId) => groups.of(threadId) === null && (triggers.worksThere(threadId) || contacts.has(threadId) || (store.botByThread(threadId) !== undefined && store.messagesFor(threadId).some(cameByMessenger))),
     transfer(person, bot, threads, to, summary) {
       let done: Transferred = { ok: false, why: "not-here" };
       for (const thread of threads) {
@@ -606,7 +618,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       }
       return done;
     },
-    triggerRuns: triggers.runs,
+    triggerRuns: triggers.runs, lineReach: triggers.lineReach,
     groupTurn: groupTurns,
     groupTool: createInternalGroupConnectionRoutes(groupTurns),
     passAnswered: (args) => groupTurns.answer(args) ?? transfers.answered(args) ?? ordered.answer(args),
