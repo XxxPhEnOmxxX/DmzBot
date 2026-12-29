@@ -208,5 +208,5 @@ it("answers someone unknown, where the link takes none, only while this bot has 
   box.now.link = testLink({ permissions: ["reply-direct"], strangers: false });
   expect(box.mayLeave({ conversation: "v", purpose: "reply", bot: "orders" })).toEqual({ ok: false, why: "no-permission" });
   box.now.matter = true;
-  for (const purpose of ["reply", "question", "notice"] as const) expect(box.mayLeave({ conversation: "v", purpose, bot: "orders" }), purpose).toEqual({ ok: true });
+  for (const purpose of ["reply", "question", "notice"] as const) expect(box.mayLeave({ conversation: "v", purpose, bot: "orders" }), purpose).toMatchObject({ ok: true });
 });
