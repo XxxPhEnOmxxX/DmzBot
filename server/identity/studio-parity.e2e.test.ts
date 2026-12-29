@@ -1,12 +1,15 @@
 // GET /api/studio on the real server in server mode (2026-12-27-85): for each kind of person, every id and name in it is
 // already in an answer the same person gets from the routes of today's screens, and a bot they don't see is in no text.
 import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { FlowDocument } from "../../shared/event-channel.ts";
 import type { Permission } from "../../shared/identity/permissions.ts";
 import { nameFromEmail } from "../../shared/bot-owner.ts";
 import { parseNodeId, studioViewSchema, type StudioView } from "../../shared/studio.ts";
+import { CHANNELS_DB_FILE } from "../event-channels/db.ts";
 import { personKeyOf } from "../person-key.ts";
 import { startFakeConnectedApps } from "../testing/fake-connected-apps.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
@@ -20,6 +23,8 @@ let server: IdentityServer, apps: Awaited<ReturnType<typeof startFakeConnectedAp
 let who: Record<Profile, string>, invited: string;
 const bots: Record<string, string> = {};
 let south: string, desk: string, line: string;
+/** Of the address of one of the channels, the only one that has it. */
+let secret: string;
 const INVITED = "waiting@example.test", TEAM = "Setor-Pretendido";
 const OPEN_INVITE = "open-invitation-row";
 
@@ -80,7 +85,12 @@ beforeAll(async () => {
   const channel = (name: string, to: object, more: object = {}) => ok(owner, "POST", "/api/event-channels", { edits: [
     { channel: { name, ...more } }, ...flow.nodes.map(({ needs: _needs, ...add }) => ({ add })), ...flow.links.map((link) => ({ link })), ...["north-team", "south-team"].map((slot) => ({ slot, to })),
   ] });
-  await channel("Orders", { bots: [bots["Till-Bot"]] });
+  const { channel: orders } = await channel("Orders", { bots: [bots["Till-Bot"]] });
+  ({ secret } = await ok(owner, "POST", `/api/event-channels/${orders.id}/secret`, { revision: orders.revision, confirmed: true }));
+  expect(secret).toMatch(/^.{20,}$/u);
+  // Paused by the server, which is the only kind of pause that says why.
+  const events = new DatabaseSync(join(dirname(server.dumpPath), CHANNELS_DB_FILE));
+  try { events.prepare("UPDATE channels SET state = 'paused', paused_reason = 'key-lost' WHERE id = ?").run(orders.id); } finally { events.close(); }
   await channel("Group-Orders", { unit: south }, { unit: south });
   await channel("North-Secret-Channel", { bots: [bots["North-Secret-Bot"]] });
 
@@ -149,7 +159,8 @@ async function told(cookie: string): Promise<Told> {
   return { all, ofBot };
 }
 const invitedNode = () => `person:${personKeyOf(invited)}`;
-const SETTINGS = new Set(["mcp", "app", "skill", "memory"]);
+const SETTINGS = new Set(["mcp", "app", "skill", "memory"]), OF_EVENTS = new Set(["event-filter", "event-address", "event-secret", "event-mandate"]);
+const EVENT_LINE = "event-channel-link:";
 
 describe("the Studio's reading beside today's screens", () => {
   it.each(PROFILES)("tells %s nothing their own screens don't", async (profile) => {
@@ -170,16 +181,43 @@ describe("the Studio's reading beside today's screens", () => {
       expect(ids.has(item.holder) || view.links.some((link) => link.id === item.holder), item.holder).toBe(true);
       // Codes the screen puts in words: the web, which everyone has, and what a link of a channel may do.
       if (item.id === `${item.holder}/person-channel/web` || item.family === "channel-permission") continue;
+      // Of a channel of events, told against its own routes below.
+      if (OF_EVENTS.has(item.family)) continue;
       const settings = SETTINGS.has(item.family) ? known.ofBot.get(item.holder) : undefined;
       if (!(settings ?? known.all).has(item.name)) missing.push(`${item.holder} ${item.family}: ${item.name}`);
       if (item.origin.from !== undefined) expect(ids).toContain(item.origin.from);
     }
     for (const link of view.links) {
-      check("link", parseNodeId(link.id)!.id);
+      // One of events is made of the channel, the slot and who is in it, each told on its own.
+      if (link.id.startsWith(EVENT_LINE)) for (const part of [parseNodeId(link.from)!.id, link.id.split("/")[1]!, parseNodeId(link.to)!.id]) check("event line", part);
+      else check("link", parseNodeId(link.id)!.id);
       for (const id of [link.from, link.to]) expect(ids).toContain(id);
     }
     expect(missing).toEqual([]);
     expect(JSON.stringify(view)).not.toMatch(/SECRET-PROMPT|Count it twice|--version/u);
+  }, 60_000);
+
+  it.each(PROFILES)("tells %s of a channel of events only what its own routes answer them", async (profile) => {
+    const cookie = who[profile], view = await studio(cookie), get = (path: string) => server.answer("GET", path, cookie) as Promise<{ status: number; body: any }>;
+    for (const { id: node } of view.nodes.filter(({ kind }) => kind === "event-channel")) {
+      const { id } = parseNodeId(node)!, lines = new Set(view.links.filter(({ from }) => from === node).map((link) => link.id));
+      const of = (family: string) => view.items.filter((item) => item.family === family && (item.holder === node || lines.has(item.holder)));
+      const [detail, address, mandate] = [await get(`/api/event-channels/${id}`), await get(`/api/event-channels/${id}/address`), await get(`/api/automations/${id}/mandate`)];
+      expect(detail.status).toBe(200);
+      const said = view.nodes.find((one) => one.id === node)!;
+      expect([said.name, said.state, said.why ?? null]).toEqual([detail.body.channel.name, detail.body.channel.state, detail.body.channel.pausedReason]);
+      expect(of("event-address").map(({ name }) => name)).toEqual([detail.body.channel.source.mode]);
+      const rules = new Set<string>(detail.body.flow.nodes.flatMap((one: { cases?: { when: object[] }[]; by?: string; to?: { value?: string }[] }) => [
+        ...(one.cases ?? []).flatMap(({ when }) => when), ...(one.by ? one.to!.map(({ value }) => ({ field: one.by, is: "equals", value })) : []),
+      ]).map((rule: object) => JSON.stringify(rule)));
+      expect(of("event-filter").length).toBeGreaterThan(0);
+      for (const { filter } of of("event-filter")) for (const rule of (filter as object[][]).flat()) expect(rules).toContain(JSON.stringify(rule));
+      const may = detail.body.channel.canChange === true;
+      expect(of("event-secret").map(({ state }) => state)).toEqual(may ? [address.status === 200 ? "kept" : "missing"] : []);
+      expect(of("event-mandate").map(({ name, state }) => [name, state])).toEqual(may ? [[mandate.body.responsible.name, "none"]] : []);
+      if (may) expect(mandate).toMatchObject({ status: 200, body: { mandate: null } });
+    }
+    expect(JSON.stringify(view)).not.toContain(secret);
   }, 60_000);
 
   it.each(PROFILES)("gives %s of each bot the servers and the apps its own route says are released to it, no more and no less", async (profile) => {
@@ -254,7 +292,10 @@ describe("the Studio's reading beside today's screens", () => {
   it("is not empty where the screens are not: the comparison above has something to compare", async () => {
     const all = await studio(who.owner), families = new Set(all.items.map((item) => item.family));
     for (const family of ["mcp", "skill", "memory", "coordination", "event-channel"]) expect(families).toContain(family);
-    expect(all.links.filter(({ id }) => !id.startsWith("channel-link:"))).toHaveLength(1);
+    expect(all.links.filter(({ id }) => !id.startsWith("channel-link:") && !id.startsWith(EVENT_LINE))).toHaveLength(1);
+    expect(all.links.filter(({ id }) => id.startsWith(EVENT_LINE))).toHaveLength(6);
+    expect(all.items.filter(({ family }) => family === "event-secret").map(({ state }) => state).toSorted()).toEqual(["kept", "missing", "missing"]);
+    expect(all.nodes.flatMap(({ why }) => why ?? [])).toEqual(["key-lost"]);
     expect(all.nodes.filter((node) => node.kind === "event-channel")).toHaveLength(3);
     const of = (view: StudioView, bot: string, name: string) => view.items.find((item) => item.holder === `bot:${bots[bot]}` && item.name === name);
     expect(of(all, "Till-Bot", "sheets")!.origin).toEqual({ kind: "blocked", from: `unit:${south}` });

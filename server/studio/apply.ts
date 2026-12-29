@@ -144,8 +144,8 @@ export function createStudioOperations({ families, changes, version, personId, n
     return { family, operations: found.map((one) => one.operation) };
   }
 
-  function previewOf(operations: readonly Operation[], { lines, shown, confirm, gains, losses, hidden, stays, warnings, undoable, undo }: FamilyOutcome): StudioPreview {
-    const seen = { confirm, lines, shown, gains, losses, hidden, ...(stays ? { stays } : {}), ...(warnings ? { warnings } : {}), undoable: undoable && undo.length > 0 };
+  function previewOf(operations: readonly Operation[], { lines, phrases, shown, confirm, gains, losses, hidden, stays, warnings, undoable, undo }: FamilyOutcome): StudioPreview {
+    const seen = { confirm, lines, ...(phrases ? { phrases } : {}), shown, gains, losses, hidden, ...(stays ? { stays } : {}), ...(warnings ? { warnings } : {}), undoable: undoable && undo.length > 0 };
     // Its lines name the groups; the id of one made in this call is another each time it runs.
     return { mark: createHash("sha256").update(JSON.stringify([operations, { ...seen, warnings: warnings?.map(({ code }) => code) }])).digest("hex"), ...seen };
   }
