@@ -1,0 +1,158 @@
+// What is connected to a bot, as a family of the Studio's operations (2026-12-27-89): the only way an id gets in or out of
+// `connections` once the bot exists. Security invariant: each item is asked of who asks, in the preview and again as it is
+// written, and one refused refuses the call. Connecting gives, so it asks a yes; disconnecting only takes. A limit of the
+// bot stays where it is and wins, but for one that who manages the bot put there and connects past.
+import { isDeepStrictEqual } from "node:util";
+
+import { z } from "zod";
+
+import { CAPABILITIES } from "../../shared/capabilities.ts";
+import { CONNECTION_IDS, connectionsOf, type ConnectionId } from "../../shared/connections.ts";
+import type { StudioImpactLine } from "../../shared/studio.ts";
+import type { ToolGroup } from "../../shared/tool-groups.ts";
+import { allowsTool, canUseMcpServer } from "../../shared/tool-scope.ts";
+import { closedByManager, mayConnect, setsItsFloor, type Connecting } from "../host/may-connect.ts";
+import type { ProfileOff } from "../never-wider.ts";
+import { botOwner } from "../../shared/bot-owner.ts";
+import { may } from "../request-auth.ts";
+import { serverLine, type ServerLineKey } from "../server-lines.ts";
+import type { BotRecord } from "../store.ts";
+import { StudioRefusal, type FamilyOutcome, type OperationFamily } from "./apply.ts";
+import type { StoredOperation } from "./changes.ts";
+import type { StudioViewer } from "./structure.ts";
+import { factOf } from "./touched.ts";
+
+/** What the two operations write. */
+export type ConnectionPatch = Partial<Pick<BotRecord, "connections" | "toolsOff" | "toolsOn" | "browser">>;
+
+export interface ConnectionFamilyDeps {
+  bots(): readonly BotRecord[];
+  profileOff: ProfileOff;
+  /** Whether they answer for the bot through its group. */
+  responds(person: string, botId: string): boolean;
+  /** `back`: its author puts back a change just made. */
+  save(viewer: StudioViewer, bot: BotRecord, patch: ConnectionPatch, back?: boolean): void;
+  /** Someone asked for what they may not do. */
+  denied(viewer: StudioViewer, bot: BotRecord, items: readonly ConnectionId[]): void;
+  language?(person: string): string | undefined;
+}
+
+const items = z.array(z.enum(CONNECTION_IDS as [ConnectionId, ...ConnectionId[]])).min(1).refine((list) => new Set(list).size === list.length);
+const shape = { bot: z.string().min(1).max(300), items };
+const connectSchema = z.object({ op: z.literal("connect_bot"), ...shape }).strict();
+const disconnectSchema = z.object({ op: z.literal("disconnect_bot"), ...shape }).strict();
+
+/** The four fields a change may move, plain, so that what was kept compares equal; null for one that is not there. */
+type Kept = { [Field in keyof Required<ConnectionPatch>]: NonNullable<ConnectionPatch[Field]> | null };
+/** What undoes, written by this file alone: the schemas above refuse the fields it has more. */
+type PutBack = { op: "connect_bot" | "disconnect_bot"; bot: string; items: ConnectionId[]; to: Kept; now: Kept };
+type Asked = z.infer<typeof connectSchema> | z.infer<typeof disconnectSchema> | PutBack;
+interface Planned { bot: BotRecord; outcome: FamilyOutcome; patch: ConnectionPatch | null }
+
+const missing = () => new StudioRefusal(404, "missing", "server.studio.refused.missing");
+const kept = ({ connections, toolsOff, toolsOn, browser }: BotRecord): Kept =>
+  structuredClone({ connections: connections ?? null, toolsOff: toolsOff ?? null, toolsOn: toolsOn ?? null, browser: browser ?? null });
+
+/** Which limit of the bot closes `item` though it is connected, by its line; null when none does. */
+function stillOff(bot: BotRecord, item: ConnectionId, profileOff: ProfileOff): ServerLineKey | null {
+  if (item === "computer") return null;
+  if (item === "browser" ? bot.browser === false : (bot.toolsOff as readonly string[] | undefined)?.includes(item)) return "server.studio.connection.off.switch";
+  if (item === "browser") return canUseMcpServer(bot.toolScope, "browser") ? null : "server.studio.connection.off.selection";
+  if (item === "research" && bot.xResearch === false) return "server.studio.connection.off.permission";
+  if (profileOff(bot).includes(item) && !bot.toolsOn?.includes(item)) return "server.studio.connection.off.profile";
+  const { tools, servers = [], natives = [] } = CAPABILITIES[item];
+  const some = tools.some((name) => allowsTool(bot.toolScope, { kind: "mcp", server: "agents", name })) || servers.some((server) => canUseMcpServer(bot.toolScope, server))
+    || natives.some((name) => allowsTool(bot.toolScope, { kind: "native", name }));
+  return some ? null : "server.studio.connection.off.selection";
+}
+
+export function connectionFamily({ bots, profileOff, responds, save, denied, language }: ConnectionFamilyDeps): OperationFamily {
+  const sayTo = (viewer: StudioViewer) => (key: ServerLineKey, params?: Record<string, string>) => serverLine(language?.(viewer.person), key, params);
+  const named = (viewer: StudioViewer, item: ConnectionId) => sayTo(viewer)(`server.studio.connection.item.${item}`);
+  const seen = (viewer: StudioViewer, id: string): BotRecord => {
+    const bot = bots().find((one) => one.id === id);
+    if (!bot || !viewer.visible.bot(id)) throw missing();
+    return bot;
+  };
+  const standing = ({ person, auth, visible }: StudioViewer, bot: BotRecord): Connecting =>
+    ({ person, holds: (permission) => may(auth, permission), edits: visible.level(bot.id) === "edit", responds: responds(person, bot.id) });
+
+  /** Throws for the first item they may not. */
+  function allowed(viewer: StudioViewer, bot: BotRecord, op: Asked["op"], asked: readonly ConnectionId[]): void {
+    const who = standing(viewer, bot);
+    for (const item of asked) {
+      const answer = mayConnect(who, bot, item, profileOff);
+      if (answer.ok || (op === "disconnect_bot" && who.edits)) continue;
+      denied(viewer, bot, [item]);
+      const line: ServerLineKey = op === "disconnect_bot" ? "server.studio.connection.refused.disconnect"
+        : answer.because === "manager-limit" ? "server.studio.connection.refused.managerLimit"
+          : answer.because === "computer" ? "server.studio.connection.refused.computer" : "server.studio.connection.refused.connect";
+      throw new StudioRefusal(403, "denied", line, undefined, { what: named(viewer, item), who: bot.name });
+    }
+  }
+
+  const told = (viewer: StudioViewer, connects: boolean, bot: BotRecord, changed: readonly ConnectionId[]): Pick<FamilyOutcome, "gains" | "losses"> => {
+    const lines = changed.map((item): StudioImpactLine =>
+      ({ family: "capability", meaning: "assigned", text: sayTo(viewer)(connects ? "server.studio.impact.gain" : "server.studio.impact.loss", { who: bot.name, what: named(viewer, item) }) }));
+    return connects ? { gains: lines, losses: [] } : { gains: [], losses: lines };
+  };
+  const outcomeOf = (viewer: StudioViewer, connects: boolean, bot: BotRecord, changed: readonly ConnectionId[], after: BotRecord): FamilyOutcome => {
+    const say = sayTo(viewer), params = { who: bot.name, what: changed.map((item) => named(viewer, item)).join(", ") };
+    const off = connects ? changed.flatMap((item) => { const line = stillOff(after, item, profileOff); return line ? [say(line, { who: bot.name, what: named(viewer, item) })] : []; }) : [];
+    return { lines: [say(connects ? "server.studio.connection.connected" : "server.studio.connection.disconnected", params), ...off], shown: [], ...told(viewer, connects, bot, changed), hidden: false, confirm: connects, undoable: true, undo: [], kept: [] };
+  };
+
+  function choosing(viewer: StudioViewer, asked: Exclude<Asked, PutBack>): Planned {
+    const bot = seen(viewer, asked.bot), connects = asked.op === "connect_bot", has = connectionsOf(bot), who = standing(viewer, bot);
+    allowed(viewer, bot, asked.op, asked.items);
+    const moved = asked.items.filter((item) => has.includes(item) !== connects || (connects && setsItsFloor(who, bot) && closedByManager(bot, item, profileOff)));
+    if (!moved.length) return { bot, patch: null, outcome: { ...outcomeOf(viewer, connects, bot, asked.items, bot), gains: [], losses: [], confirm: false } };
+    const groups = moved.filter((item): item is ConnectionId & ToolGroup => item !== "browser" && item !== "computer");
+    const patch: ConnectionPatch = { connections: CONNECTION_IDS.filter((id) => (moved.includes(id) ? connects : has.includes(id))) };
+    if (connects && setsItsFloor(who, bot)) {
+      // What they closed on it before goes with this yes: the floor moves back as the limit does (manager-limits.ts).
+      const closed = moved.filter((item) => closedByManager(bot, item, profileOff));
+      if (closed.some((item) => (bot.toolsOff as readonly string[] | undefined)?.includes(item))) patch.toolsOff = bot.toolsOff!.filter((one) => !(closed as readonly string[]).includes(one));
+      const byProfile = groups.filter((item) => closed.includes(item) && profileOff(bot).includes(item) && !bot.toolsOn?.includes(item));
+      if (byProfile.length) patch.toolsOn = [...(bot.toolsOn ?? []), ...byProfile];
+      if (closed.includes("browser") && bot.browser === false) patch.browser = undefined;
+    } else if (!connects && setsItsFloor(who, bot) && botOwner(bot) !== viewer.person) {
+      // Without the limit, its owner would connect it again right away.
+      if (groups.length) patch.toolsOff = [...new Set([...(bot.toolsOff ?? []), ...groups])];
+      if (moved.includes("browser")) patch.browser = false;
+    }
+    const after = { ...bot, ...patch } as BotRecord, back = connects ? "disconnect_bot" as const : "connect_bot" as const;
+    const undo: PutBack = { op: back, bot: bot.id, items: moved, to: kept(bot), now: kept(after) };
+    return { bot, patch, outcome: { ...outcomeOf(viewer, connects, bot, moved, after), undo: [undo as unknown as StoredOperation], kept: [{ op: asked.op, bot: bot.id, items: moved }] } };
+  }
+
+  /** `strict`: the ask of who connects, which its author's own undo, right after, does without. */
+  function puttingBack(viewer: StudioViewer, asked: PutBack, strict: boolean): Planned {
+    const bot = seen(viewer, asked.bot), connects = asked.op === "connect_bot";
+    allowed(viewer, bot, strict ? asked.op : "disconnect_bot", asked.items);
+    if (!isDeepStrictEqual(kept(bot), asked.now)) throw new StudioRefusal(409, "stale", "server.studio.refused.since");
+    const { connections, toolsOff, toolsOn, browser } = asked.to;
+    const patch: ConnectionPatch = { connections: connections ?? undefined, toolsOff: toolsOff ?? undefined, toolsOn: toolsOn ?? undefined, browser: browser ?? undefined };
+    return { bot, patch, outcome: outcomeOf(viewer, connects, bot, asked.items, { ...bot, ...patch } as BotRecord) };
+  }
+  const plan = (viewer: StudioViewer, one: unknown, strict: boolean): Planned => {
+    const asked = one as Asked;
+    return "to" in asked ? puttingBack(viewer, asked, strict) : choosing(viewer, asked);
+  };
+
+  const rules = { paths: ["screen"], alone: true, touches: ({ bot }: StoredOperation) => [`bot:${bot}.connections`] } as const;
+  return {
+    operations: { connect_bot: { ...rules, input: connectSchema }, disconnect_bot: { ...rules, input: disconnectSchema } },
+    valueOf(key) {
+      const at = factOf(key), bot = at?.fact === "connections" && bots().find((one) => one.id === at.id);
+      return bot ? kept(bot) : null;
+    },
+    rehearse: (viewer, [one]) => plan(viewer, one, false).outcome,
+    run(viewer, [one], { expect, record, back }) {
+      const { bot, outcome, patch } = plan(viewer, one, !back);
+      expect(outcome);
+      if (patch) save(viewer, bot, patch, back);
+      record(outcome);
+    },
+  };
+}
