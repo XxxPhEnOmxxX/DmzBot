@@ -32,6 +32,18 @@ export function withWritePurpose<T>(purpose: WritePurpose, work: () => T): T {
   try { return work(); } finally { if (before === undefined) delete request.purpose; else request.purpose = before; }
 }
 
+/** The server's own upkeep that a request may set off, each with why it is no part of that request. A closed set: what a
+ * request asks for never goes here, and what it may write is named above. */
+const UPKEEP = {
+  "automation-check": "what every automation may still do, from the people and the bots as they are now, and from nothing the request carries",
+} as const;
+
+/** Runs the server's own upkeep outside the request that set it off, so a GET is not what writes it. Security invariant: it
+ * runs with what people really hold, so it is never given anything the request or its turn asked for. */
+export function asUpkeep<T>(_upkeep: keyof typeof UPKEEP, work: () => T): T {
+  return requests.exit(work);
+}
+
 const logged = new Set<string>();
 
 /** The areas of the API: the word after `/api/`. Every route's is here (request-context.test.ts). */

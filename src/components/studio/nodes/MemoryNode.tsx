@@ -18,7 +18,7 @@ import { useBotField } from "../open/use-bot-field";
 import { useNodeBot, useTurnsEnded, type NodeBody } from "./body";
 import { MemoryChanges } from "./MemoryChanges";
 import { MemoryCard, MemoryEditor } from "./MemoryEditor";
-import { draftedTopics, indexFile, keptField, logFile, threadFile, topicFile, typedField, useMemoryFiles, useThreadNotes, type MemoryFile } from "./memory-files";
+import { draftedThreads, draftedTopics, indexFile, keptField, logFile, threadFile, topicFile, typedField, useMemoryFiles, useThreadNotes, type MemoryFile } from "./memory-files";
 import { MemorySwitch, MemoryUpkeep } from "./MemoryUpkeep";
 
 /** What a bot remembers: whether it does, how that is kept in order, and every file of it. */
@@ -69,7 +69,8 @@ function Memory({ bot: node, view, hold, reload, chatOpen = false, own: bot }: N
     </li>;
   };
 
-  const thread = threadFile(bot.threadId), written = notes.value && (notes.value.scoped || notes.value.text.trim() || fields.includes(typedField(thread)) || fields.includes(keptField(thread)));
+  const written = notes.value && (notes.value.scoped || notes.value.text.trim()), unsaved = who.talks ? draftedThreads(fields) : [];
+  const threads = [...new Set([...(written ? [bot.threadId] : []), ...unsaved])].map((id) => threadFile(id, id === bot.threadId ? undefined : bot.tasks?.find(({ threadId }) => threadId === id)?.title ?? t("studio.memory.otherThread")));
   const topics = overview?.topics.map((info) => topicFile(info.name, info)) ?? [], loose = draftedTopics(fields).filter((name) => !topics.some((topic) => topic.name === name)).map((name) => topicFile(name));
   return <>
     <MemorySwitch part="on" label={t("memory.title")} help={t(on ? "studio.memory.on" : "studio.memory.off")} on={on} why={who.setsUp ? undefined : "manages-bot"} held={bot.busy ? t("memory.busyHelp") : undefined} busy={saving("on")} below={below("on")}
@@ -77,7 +78,7 @@ function Memory({ bot: node, view, hold, reload, chatOpen = false, own: bot }: N
     {overview?.lendingReview && <Lending bot={bot} review={overview.lendingReview} onChanged={changed} />}
     {overview && <Capacity index={overview.index} />}
     {on && <MemoryUpkeep bot={bot} setsUp={who.setsUp} field={field} hold={hold} stamp={stamp} onChanged={changed} />}
-    {written && <ul data-memory-part="thread" className="border-t border-hairline">{rowOf(thread)}</ul>}
+    {threads.length > 0 && <ul data-memory-part="thread" className="divide-y divide-hairline border-t border-hairline">{threads.map(rowOf)}</ul>}
     {notes.failed && <LoadFailed onRetry={notes.again} className="border-t border-hairline p-3" />}
     {who.setsUp && failed && <LoadFailed onRetry={again} className="border-t border-hairline p-3" />}
     {who.setsUp && !overview && !failed && <Loading className="border-t border-hairline p-3" />}

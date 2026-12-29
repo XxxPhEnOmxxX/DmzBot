@@ -18,8 +18,8 @@ export const PROFILES = {
   },
   /** Writes freely for a day after each message, and only from a template outside it. */
   templates: {
-    starts: "template", replyWindowMs: 24 * 60 * 60_000, groups: "created", groupReads: "all", choices: 3, text: { max: 4_096, style: "messenger" },
-    media: { in: { image: 5 * MB, document: 100 * MB, audio: 16 * MB, voice: 16 * MB }, out: { image: 5 * MB, document: 100 * MB, audio: 16 * MB, voice: 16 * MB } },
-    signals: { read: true, typing: true }, extras: ["reactions", "contacts"], needsPublicAddress: true, sameIdOnRetry: false, opensBy: "text-link",
+    starts: "template", replyWindowMs: 24 * 60 * 60_000, groups: "none", groupReads: "all", choices: 10, choiceChars: 72, text: { max: 4_096, style: "messenger" },
+    media: { in: { image: 100 * MB, document: 100 * MB, audio: 100 * MB, voice: 100 * MB }, out: { image: 5 * MB, document: 100 * MB, audio: 16 * MB, voice: 16 * MB } },
+    signals: { read: true, typing: true }, extras: ["reactions"], needsPublicAddress: true, sameIdOnRetry: false, opensBy: "text-link", service: "some-service",
   },
 } as const satisfies Record<string, MessengerAbilities>;

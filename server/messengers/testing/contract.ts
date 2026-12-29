@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { undeclared } from "../abilities.ts";
-import { mediaSink, MediaTooLargeError, type ConnectionState, type DriverContext, type Incoming, type MediaKind, type MessengerConnection, type MessengerDriver, type MessengerRef, type OutMedia, type Outgoing, type SessionEntry } from "../driver.ts";
+import { mediaSink, MediaTooLargeError, type CallKeys, type CallRequest, type ConnectionState, type DriverContext, type Incoming, type MediaKind, type MessageTemplate, type MessengerConnection, type MessengerDriver, type MessengerRef, type OutMedia, type Outgoing, type RefusedSend, type SessionEntry } from "../driver.ts";
 import { createRegistry } from "../registry.ts";
 
 /** A connection, and its service as a test drives it from the other side. */
@@ -28,10 +28,25 @@ export interface ContractRig {
   /** The device of who got `text` could not read it, and asks the connection for it. Whether it came again. Left out where
    * a connection keeps nothing of what it sent. */
   askAgain?(text: string): Promise<boolean>;
+  /** The service's side of its calls to this server. Left out only where it makes none. */
+  calls?: {
+    /** It checks the address it was given, with the token that came along, and waits to hear `text`. */
+    hello(token: string, text: string): CallRequest;
+    /** It brings what someone wrote. */
+    news(message: { id: string; conversation: string; sender: string; text: string }): CallRequest;
+  };
+  /** Left out only where nothing is written from a template. */
+  templates?: {
+    approve(template: MessageTemplate): void;
+    /** Someone wrote, longer ago than the service lets them be answered. */
+    wroteLongAgo(conversation: string, sender: string): void;
+  };
+  /** The service takes `text` back after it had taken it: it was not delivered. Left out where it never says so later. */
+  failLater?(text: string, why: RefusedSend): void;
   /** A file waits at the service. Says the reference a message would bring it by. Left out by a connection that does not
    * bring files yet: what the battery asks of them is then skipped, and said to be. */
   offer?(kind: MediaKind, bytes: number): string;
-  /** How many bytes of that file the service has handed over. */
+  /** How many bytes of that file were taken from the service; none until that is known. */
   handedOver?(ref: string): number;
   /** The texts that reached the service, in order. */
   arrived(): string[];
@@ -83,12 +98,12 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
   describe(`the contract of a connection: ${name}`, () => {
     let rig: ContractRig, opened: { connection: MessengerConnection; stop: AbortController }[], ids: number;
     /** The channel's own storage, which outlives each connection. */
-    let point: string | null, address: string | null, secrets: Map<string, Buffer>, session: DriverContext["session"], stored: Incoming[], states: ConnectionState[], accounts: string[];
+    let point: string | null, address: string | null, secrets: Map<string, Buffer>, session: DriverContext["session"], stored: Incoming[], states: ConnectionState[], accounts: string[], lost: [string, RefusedSend][];
     let store: (message: Incoming) => Promise<void>, mayResend: (id: string) => boolean;
 
     beforeEach(async () => {
       rig = await make();
-      [opened, ids, point, address, stored, states, accounts] = [[], 0, null, null, [], [], []];
+      [opened, ids, point, address, stored, states, accounts, lost] = [[], 0, null, null, [], [], [], []];
       session = memorySession();
       secrets = new Map(Object.entries(rig.secrets ?? {}).map(([key, value]) => [key, Buffer.from(value)]));
       store = async (message) => { stored.push(message); };
@@ -104,7 +119,7 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
       secrets: { read: (key) => secrets.get(key) ?? null, write: (key, value) => { secrets.set(key, Buffer.from(value)); }, clear: () => secrets.clear() },
       session,
       cursor: { read: () => point, write: (value) => { point = value; } },
-      receive: (message) => store(message), state: (next) => { states.push(next); }, pairing: () => {}, mayResend: (id) => mayResend(id), signal: stop.signal,
+      receive: (message) => store(message), state: (next) => { states.push(next); }, pairing: () => {}, mayResend: (id) => mayResend(id), notDelivered: (id, why) => { lost.push([id, why]); }, signal: stop.signal,
     });
     const open = async () => {
       const stop = new AbortController(), connection = await rig.driver.open(context(stop));
@@ -276,7 +291,7 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
       const later = await connection.send(answer());
       expect(later.is === "later" && later.afterMs > 0, JSON.stringify(later)).toBe(true);
       rig.answerNext("refused");
-      expect(await connection.send(answer())).toEqual({ is: "refused", why: expect.stringMatching(/^(?:blocked-by-them|window|gone|too-large|unsupported)$/) });
+      expect(await connection.send(answer())).toEqual({ is: "refused", why: expect.stringMatching(/^(?:blocked-by-them|window|gone|too-large|unsupported|template|held-back|payment)$/) });
       rig.answerNext("unknown");
       expect(await connection.send(answer())).toEqual({ is: "unknown" });
       expect(await connection.send(answer())).toMatchObject({ is: "sent" });
@@ -312,6 +327,7 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
       const large = offer("document", 5_000_000);
       await expect(connection.media(large, mediaSink(200_000, take))).rejects.toBeInstanceOf(MediaTooLargeError);
       expect(Buffer.concat(got).length).toBeLessThanOrEqual(200_000);
+      await waitFor(() => expect(rig.handedOver!(large)).toBeGreaterThan(0));
       expect(rig.handedOver!(large)).toBeLessThan(2_500_000);
     });
 
@@ -394,6 +410,108 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
         await connection.close();
         expect(await connection.leave!(id("g2"))).toBe(false);
       });
+    });
+
+    describe("called by its service", () => {
+      const keys = (more: Partial<CallKeys> = {}): CallKeys => ({ secret: (name) => secrets.get(name) ?? Buffer.from("no such key"), token: "the-token", ...more });
+      const asks = (what: string, test: (calls: NonNullable<ContractRig["calls"]>, driver: NonNullable<MessengerDriver["calls"]>) => Promise<void> | void) => it(what, async (context) => {
+        if (!rig.driver.can.needsPublicAddress) return context.skip();
+        await test(rig.calls!, rig.driver.calls!);
+      });
+      const news = (id: string, text = id) => ({ id, conversation: where(), sender: whose(), text });
+      const headersOf = ({ method, header, query }: CallRequest) => ({ method, header, query });
+
+      it("says how a call is proven exactly where it is called", () => {
+        expect([rig.driver.calls !== undefined, rig.calls !== undefined]).toEqual([rig.driver.can.needsPublicAddress, rig.driver.can.needsPublicAddress]);
+      });
+
+      asks("knows a call of the service by its bytes, and none that was changed or made with another key", (calls, driver) => {
+        const call = calls.news(news("m1"));
+        expect(driver.mayRead(headersOf(call))).toBe(true);
+        expect(driver.proves(call, keys())).toEqual({ is: "proven" });
+        expect(driver.proves({ ...call, body: Buffer.concat([call.body, Buffer.from(" ")]) }, keys())).toBeNull();
+        expect(driver.proves(call, keys({ secret: () => Buffer.from("another key") }))).toBeNull();
+        expect(driver.proves({ ...call, header: () => undefined }, keys())).toBeNull();
+      });
+
+      asks("does not have a body read that carries no proof at all", (calls, driver) => {
+        const call = headersOf(calls.news(news("m1")));
+        for (const said of [undefined, "", "nothing like it"]) expect(driver.mayRead({ ...call, header: () => said }), `${said}`).toBe(false);
+      });
+
+      asks("answers the check of its address only with the right token, and that proves nothing else", (calls, driver) => {
+        expect(driver.proves(calls.hello("the-token", "1158201444"), keys())).toEqual({ is: "echo", text: "1158201444" });
+        for (const token of ["another", "", "the-token-and-more"]) expect(driver.proves(calls.hello(token, "1158201444"), keys()), token).toBeNull();
+      });
+
+      asks("resolves a call once all it brought is stored, and rejects when it was not", async (calls) => {
+        const { promise, open: resolve } = gate(), keep = store, done = vi.fn(), connection = await open(), { body } = calls.news(news("m1"));
+        store = async (message) => { await promise; await keep(message); };
+        const called = connection.called!(body).then(done);
+        await new Promise((passed) => setTimeout(passed, 20));
+        expect(done).not.toHaveBeenCalled();
+        resolve();
+        await called;
+        expect(texts()).toEqual(["m1"]);
+        expect(stored[0]).toMatchObject({ is: "message", id: "m1", conversation: { id: where(), kind: "direct" }, from: { id: whose() } });
+        store = async () => { throw new Error("the disk is full"); };
+        await expect(connection.called!(calls.news(news("m2")).body)).rejects.toThrow();
+        store = keep;
+        await connection.called!(calls.news(news("m2")).body);
+        expect(stored.map(({ id }) => id)).toEqual(["m1", "m2"]);
+      });
+
+      asks("takes no call once it is closed, so the service makes it again", async (calls) => {
+        const connection = await open();
+        await connection.close();
+        await expect(connection.called!(calls.news(news("m1")).body)).rejects.toThrow();
+        expect(stored).toEqual([]);
+      });
+    });
+
+    describe("with templates", () => {
+      const visit: MessageTemplate = { name: "visit", language: "en", category: "utility", text: "Hello, {{who}}. We come on {{day}}.", fields: ["who", "day"], usable: true, state: "APPROVED" };
+      const asks = (what: string, test: (templates: NonNullable<ContractRig["templates"]>, connection: MessengerConnection) => Promise<void>) => it(what, async (context) => {
+        if (rig.driver.can.starts !== "template") return context.skip();
+        rig.templates!.approve(visit);
+        rig.templates!.wroteLongAgo(where("c2"), whose("c2"));
+        const connection = await open();
+        await waitFor(() => expect(stored).toHaveLength(1));
+        await test(rig.templates!, connection);
+      });
+      const written = (values: Record<string, string> = { who: "Lia", day: "Monday" }, name = visit.name): Outgoing => ({ conversation: where("c2"), id: `m${++ids}`, reply: false, template: { name, language: visit.language, values } });
+
+      it("lists them exactly where a bot may start from one", async () => {
+        const connection = await open();
+        expect([connection.templates !== undefined, rig.templates !== undefined]).toEqual([rig.driver.can.starts === "template", rig.driver.can.starts === "template"]);
+      });
+
+      asks("lists what the service approved, whole, and rejects when it could not ask", async (_templates, connection) => {
+        expect(await connection.templates!()).toEqual([visit]);
+        await connection.close();
+        await expect(connection.templates!()).rejects.toThrow();
+      });
+
+      asks("takes a template where free words no longer go", async (_templates, connection) => {
+        expect(await connection.send({ conversation: where("c2"), id: "free", reply: true, text: "hi" })).toEqual({ is: "refused", why: "window" });
+        expect(await connection.send(written())).toMatchObject({ is: "sent" });
+        expect(rig.arrived()).toEqual(["Hello, Lia. We come on Monday."]);
+      });
+
+      asks("sends none that the service does not have, holds back, or that lacks a field", async (templates, connection) => {
+        templates.approve({ ...visit, name: "paused", usable: "state", state: "PAUSED" });
+        for (const one of [written(undefined, "unknown"), written(undefined, "paused"), written({ who: "Lia" })]) expect(await connection.send(one)).toEqual({ is: "refused", why: "template" });
+        expect(rig.arrived()).toEqual([]);
+      });
+    });
+
+    it("says by its own id of a message that the service took it back later", async (test) => {
+      if (!rig.failLater) return test.skip();
+      const connection = await ready(), message = answer({ text: "lost" });
+      expect(await connection.send(message)).toMatchObject({ is: "sent" });
+      expect(lost).toEqual([]);
+      rig.failLater("lost", "held-back");
+      await waitFor(() => expect(lost).toEqual([[message.id, "held-back"]]));
     });
 
     it("shows a signal, or lets it go, without a word", async () => {
