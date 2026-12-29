@@ -6,10 +6,10 @@ Mudança: 2026-12-27-92
 Responsável: exec-92; server/skill-curator/, server/host/turn-usage-booking.ts, server/drivers/skill-read-formats/ e o que o plano lista por passo
 Base: 2026-12-29, branch dev/2026-12-29-exec-92-inicio, a partir de d594e3b3b3
 Autorização: spec e plano aprovados pelo Chefe em 2026-12-29, por delegação do usuário; goal de 2026-12-29; captura com motor real contra API falsa autorizada pelo Chefe no mesmo dia, com condições
-Progresso: P1 a P5 prontos; próximo P6
-Evidência: ver P1 a P5 abaixo; suíte, typecheck inteiro e e2e inteiro não rodaram aqui, ficam para a ponta
+Progresso: P1 a P6 prontos; próximo P8
+Evidência: ver P1 a P6 abaixo; suíte, typecheck inteiro e e2e inteiro não rodaram aqui, ficam para a ponta
 Bloqueios: P7 espera o nó Skills da 2026-12-27-87 aberto pelo produto; nenhum outro
-Próxima ação: P6 (Atividade), na mesma pilha
+Próxima ação: P8 (ponta a ponta e documentos), na mesma pilha
 
 GitHub: ponta pedida para P1, P2 e P3 sobre `bcd0c23773`; sem pull request ainda.
 
@@ -116,3 +116,20 @@ O livro é lido uma vez, no começo da passada. Um turno em motor sem prova que 
 ### Verificação
 
 Vermelho lido antes do código (módulos ausentes). Retiradas uma a uma, caem os testes de: citada, proposta, pessoa, dono, ocupado, motor sem prova e livro ilegível.
+
+## P6 — Atividade (2026-12-29)
+
+**Entregue.** Arquivar e trazer de volta entram na Atividade com o bot como autor e a ferramenta “Arrumação de habilidades”. Várias skills de um bot na mesma passada são uma linha com a contagem.
+
+- **Um só ponto de aviso:** `onSkillCurated`, em `state.ts`, dado depois de o estado ser gravado. Cobre o pedido pelo nome, a leitura da pasta e a correção, sem depender de quem chamou.
+- **Fora:** bot pessoal, pelo caminho da 82. Falha ao gravar a linha não desfaz a mudança; mudança que não foi gravada não gera linha.
+
+### Diferenças do plano
+
+- **`server/admin-activity.ts` e `src/lib/activity.ts` não mudaram:** a ação e a ferramenta já são lidas por chave; bastaram os textos.
+- **A linha não diz em nome de quem a skill voltou.** A leitura só é conhecida no fim do turno, e a passada não tem conversa.
+- **Correção confirmada por pessoa numa skill arquivada** também gera a linha de volta em nome do bot, porque a volta é efeito da regra. A restauração pedida por pessoa é do P7 e entra em nome dela.
+
+### Verificação
+
+Vermelho lido antes do código: caíram os três testes de linha nova. Os testes de bot pessoal e de falha ao gravar já passavam sem o código (não havia linha nenhuma) e valem como guarda. Textos: `--check` válido nos dois idiomas; gravadas só as três chaves desta mudança em `source-hashes.json`.

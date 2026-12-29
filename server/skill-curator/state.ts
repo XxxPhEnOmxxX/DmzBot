@@ -58,17 +58,27 @@ function load(botId: string): State | null {
   }
 }
 
-/** `change` says whether it changed anything. A count that cannot be kept never fails the skill's own change or the turn. */
-function update(botId: string, change: (state: State) => boolean): void {
+/** `change` says whether it changed anything, and this whether the change was kept. A count that cannot be kept never fails
+ * the skill's own change or the turn. */
+function update(botId: string, change: (state: State) => boolean): boolean {
   try {
     const state = load(botId);
-    if (!state || !change(state)) return;
+    if (!state || !change(state)) return false;
     const path = curationPath(botId);
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
     writeFileAtomic(path, `${JSON.stringify({ version: 1, skills: state }, null, 2)}\n`, { mode: 0o600 });
+    return true;
   } catch (error) {
     console.warn(`[skill curator] the state of bot ${botId} could not be kept: ${(error as Error).message}`);
+    return false;
   }
+}
+
+export interface SkillCurated { botId: string; name: string; to: "archived" | "in-use" }
+let curated: ((change: SkillCurated) => void) | null = null;
+/** Told of each skill archived or brought back, once that is kept. */
+export function onSkillCurated(listener: typeof curated): void {
+  curated = listener;
 }
 
 export function readCuration(botId: string): Record<string, SkillCuration> {
@@ -88,11 +98,12 @@ export function skillInUse(skill: { enabled: boolean; archived?: unknown }): boo
 
 export function markArchived(botId: string, name: string, archived: ArchivedSkill): void {
   if (!isSkillName(name)) return;
-  update(botId, (state) => {
+  const kept = update(botId, (state) => {
     const { idleDays: _idleDays, ...entry } = Object.hasOwn(state, name) ? state[name]! : { countedSince: archived.at };
     state[name] = { ...entry, archived };
     return true;
   });
+  if (kept) curated?.({ botId, name, to: "archived" });
 }
 
 /** The skills the last pass found idle, with their days; every other one is no longer. */
@@ -109,28 +120,31 @@ export function noteIdle(botId: string, idle: Readonly<Record<string, number>>):
   });
 }
 
-/** Whether it was archived. */
+/** Whether it was archived and now is not. */
 export function unarchive(botId: string, name: string, at: number = Date.now()): boolean {
-  let was = false;
-  update(botId, (state) => {
-    was = Object.hasOwn(state, name) && state[name]!.archived !== undefined;
-    if (was) state[name] = { countedSince: at };
-    return was;
+  const kept = update(botId, (state) => {
+    if (!Object.hasOwn(state, name) || !state[name]!.archived) return false;
+    state[name] = { countedSince: at };
+    return true;
   });
-  return was;
+  if (kept) curated?.({ botId, name, to: "in-use" });
+  return kept;
 }
 
 /** Using an archived skill brings it back, with its count begun again. */
 export function noteSkillUse(botId: string, names: Iterable<string>, at: number = Date.now()): void {
   const used = [...new Set(names)].filter(isSkillName);
   if (!used.length) return;
-  update(botId, (state) => {
+  const back: string[] = [];
+  const kept = update(botId, (state) => {
     for (const name of used) {
+      if (Object.hasOwn(state, name) && state[name]!.archived) back.push(name);
       const { countedSince, lastUsedAt = 0 } = Object.hasOwn(state, name) && !state[name]!.archived ? state[name]! : { countedSince: at };
       state[name] = { countedSince, lastUsedAt: Math.max(at, lastUsedAt) };
     }
     return true;
   });
+  if (kept) for (const name of back) curated?.({ botId, name, to: "in-use" });
 }
 
 /** The skill is gone: one made later under its name begins from nothing. */
