@@ -87,7 +87,6 @@ export function useTileActions(actions: AppTileActions): AppTileActions {
 
 /** One app in the Apps panel. Props only and no hooks: it is rendered again only when something it shows changed. */
 export function AppTileView({ card, serviceStatus, pendingUrl, aliasDraft, busy, configured, inventoryPhase, mode, usedBy, limited, canChangeBots, releaseLine, whom, actions }: AppTileProps) {
-  useActiveLocale();
   const { failed, pending, accounts, included, connected } = tileStanding(card, serviceStatus);
   const activeAccounts = accounts.filter((account) => /^active$/i.test(account.status));
   const foldSignedOut = activeAccounts.length > 0 && accounts.some(needsReconnect);
@@ -352,4 +351,7 @@ export function AppTileView({ card, serviceStatus, pendingUrl, aliasDraft, busy,
   );
 }
 
-export const AppTile = memo(AppTileView);
+export const AppTile = memo(function AppTile(props: AppTileProps) {
+  useActiveLocale();
+  return <AppTileView {...props} />;
+});
