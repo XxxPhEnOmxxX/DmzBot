@@ -1,9 +1,13 @@
 // The links between agents as lines of the Studio's reading (2026-12-27-85). What of them the reader may see is
 // agent-links/view.ts's to say; a line goes out only between two nodes the reader has.
-import type { LinkView } from "../../shared/agent-link-view.ts";
+import type { LinkView, LinkWebAction } from "../../shared/agent-link-view.ts";
 import type { AgentLink, LinkEnd } from "../../shared/agent-link.ts";
 import { nodeId, type StudioLink } from "../../shared/studio.ts";
 import { personKeyOf } from "../person-key.ts";
+import { action } from "./structure.ts";
+
+/** The Studio's operation for each thing the web offers on a link (link-operations.ts). A yes to a request has none. */
+const OPERATIONS: Partial<Record<LinkWebAction, string>> = { limit: "change_agent_link", pause: "pause_agent_link", resume: "resume_agent_link", end: "end_agent_link" };
 
 export interface LinksDeps {
   /** The links as this reader is shown them. */
@@ -24,6 +28,7 @@ export function readLinks({ links, ends, personalOwner }: LinksDeps, nodes: Read
     const link = ends(view.id);
     if (!link) return [];
     const from = nodeOf(link.from), to = nodeOf(link.to);
-    return nodes.has(from) && nodes.has(to) ? [{ id: nodeId("link", view.id), from, to, kind: "agent", state: view.standing.status, can: [] }] : [];
+    return nodes.has(from) && nodes.has(to) ? [{ id: nodeId("link", view.id), from, to, kind: "agent", state: view.standing.status,
+      can: (view.actions ?? []).flatMap((one) => (OPERATIONS[one] ? [action(OPERATIONS[one], true, "")] : [])) }] : [];
   });
 }

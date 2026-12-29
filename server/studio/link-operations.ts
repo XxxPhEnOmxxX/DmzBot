@@ -127,7 +127,8 @@ export function linkFamily({ store, facts, proposal, offered, names, told, langu
     const gives = asked.op === "create_agent_link" || asked.op === "resume_agent_link" || wider;
     const takes = asked.op === "pause_agent_link" || asked.op === "end_agent_link" || (asked.op === "change_agent_link" && !wider);
     const lines = [
-      say(`server.studio.link.${asked.op === "create_agent_link" ? "created" : asked.op === "change_agent_link" ? "changed" : asked.op === "pause_agent_link" ? "paused" : asked.op === "resume_agent_link" ? "resumed" : "ended"}`, params),
+      say(asked.op === "create_agent_link" ? "server.studio.link.created" : asked.op === "change_agent_link" ? "server.studio.link.changed"
+        : asked.op === "pause_agent_link" ? "server.studio.link.paused" : asked.op === "resume_agent_link" ? "server.studio.link.resumed" : "server.studio.link.ended", params),
       ...(asked.op === "create_agent_link" || asked.op === "change_agent_link" ? [
         ...(after.maxRounds === null ? [] : [say("server.studio.link.rounds", { rounds: String(after.maxRounds) })]),
         ...(after.expiresAt === null ? [] : [say("server.studio.link.until", { date: new Date(after.expiresAt).toISOString().slice(0, 10) })]),

@@ -42,6 +42,7 @@ export const AREA_CHECKS = {
 export const RENDERER_TESTS_ELSEWHERE = [
   "server/identity/team-backup-config.e2e.test.ts",
   "server/identity/assembling-team.e2e.test.ts",
+  "server/identity/studio-links.e2e.test.ts",
   "server/identity/stored-limits.e2e.test.ts",
   "server/identity/create-closed.e2e.test.ts",
   "server/identity/never-wider.e2e.test.ts",

@@ -6,7 +6,7 @@ import { studioViewSchema, type StudioView } from "../../shared/studio.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
 
 let server: IdentityServer;
-let owner: string, rui: string, lia: string, gil: string, pay: string, tax: string, till: string, desk: string;
+let owner: string, rui: string, lia: string, gil: string, pay: string, tax: string, till: string, desk: string, stock: string;
 
 const call = async (cookie: string, method: string, path: string, body?: unknown) => {
   const { status, body: answer } = await server.answer(method, path, cookie, {}, body);
@@ -44,6 +44,9 @@ beforeAll(async () => {
     await ok(owner, "PUT", `/api/bots/${bot}/unit`, { unitId: group });
     await ok(owner, "PUT", `/api/org/units/${group}/coordinator`, { botId: bot });
   }
+  // Who asks in the last case: a shared bot its manager sees, as the web asks of the one who sets it asking.
+  stock = (await ok(owner, "POST", "/api/bots", { name: "Estoque" })).bot.id;
+  await ok(owner, "PUT", `/api/bots/${stock}/unit`, { unitId: tax });
 }, 120_000);
 afterAll(async () => { await server?.stop(); });
 
@@ -97,15 +100,15 @@ describe("a link asked for on the map", () => {
   }, 90_000);
 
   it("to a shared bot is for who manages it, and what a route does is kept in the history too", async () => {
-    const asks = { op: "create_agent_link", from: { kind: "bot", id: till }, to: { kind: "bot", id: desk } };
+    const asks = { op: "create_agent_link", from: { kind: "bot", id: stock }, to: { kind: "bot", id: desk } };
     expect((await preview(rui, asks)).status).toBe(403);
     await apply(lia, asks);
-    expect((await lines(lia))[0]).toMatchObject({ state: "active", from: `bot:${till}`, to: `bot:${desk}` });
+    expect((await lines(lia))[0]).toMatchObject({ state: "active", from: `bot:${stock}`, to: `bot:${desk}` });
     const before = history().length;
     const id = (await listed(lia))[0]!.id;
     await ok(lia, "POST", `/api/agent-links/${id}/pause`);
     await ok(lia, "POST", `/api/agent-links/${id}/end`);
-    await ok(lia, "POST", "/api/agent-links", { toBot: desk, from: { kind: "bot", id: till } });
+    await ok(lia, "POST", "/api/agent-links", { toBot: desk, from: { kind: "bot", id: stock } });
     expect(history().slice(before).map(({ via, ops }) => [via, ops[0]!.op])).toEqual([["screen", "pause_agent_link"], ["screen", "end_agent_link"], ["screen", "create_agent_link"]]);
   }, 60_000);
 });
