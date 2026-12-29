@@ -30,6 +30,7 @@ const viewer = (...permissions: string[]): StudioViewer => ({
 });
 const keeper = () => viewer("connectors.manage");
 const other: OperationFamily = {
+  name: "groups",
   operations: { move_bot: { paths: ["screen"], input: { safeParse: (value) => ({ success: true, data: value as { op: string } }) }, touches: () => [] } }, valueOf: () => null,
   rehearse: () => { throw new Error("not reached"); }, run: () => { throw new Error("not reached"); },
 };

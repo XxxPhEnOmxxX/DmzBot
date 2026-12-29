@@ -57,7 +57,11 @@ export interface RunHooks {
   back?: boolean;
 }
 
+/** A new family joins here, and says in bot-tools.ts by which tool a bot does each of its operations. */
+export type FamilyName = "groups" | "arrange" | "resources" | "choices" | "channels" | "messenger-groups";
+
 export interface OperationFamily {
+  name: FamilyName;
   /** By name. One call carries operations of one family. */
   operations: Readonly<Record<string, OperationRules>>;
   /** What a fact its operations touch is now, by id and never a text; within a run, as the run leaves it. */

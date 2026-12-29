@@ -225,6 +225,7 @@ export function resourceFamily(deps: ResourceFamilyDeps): OperationFamily {
 
   const targetsTouched = ({ family, name }: StoredOperation) => [`resource:${family}:${name}`];
   return {
+    name: "resources",
     operations: {
       release_resource: { paths: ["screen"], input: releaseSchema, alone: true, touches: targetsTouched },
       withdraw_resource: { paths: ["screen"], input: withdrawSchema, alone: true, touches: targetsTouched },

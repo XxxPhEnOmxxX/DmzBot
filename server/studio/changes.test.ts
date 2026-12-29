@@ -220,7 +220,7 @@ describe("what a call may carry", () => {
     const ran: string[] = [];
     const outcome = { lines: ["connected"], shown: [], undo: [], confirm: false, undoable: false, kept: [{ op: "add_channel" }], gains: [], losses: [], hidden: false };
     const input = { safeParse: (value: unknown) => ({ success: true as const, data: value as { op: string } }) };
-    const channels = (paths: readonly ("screen" | "bot")[]): OperationFamily => ({ operations: { add_channel: { paths, input, alone: true, touches: () => [] } }, valueOf: () => null, rehearse: () => outcome, run: async (_who, _operations, { expect: check, record }) => { check(outcome); record(outcome); ran.push("ran"); } });
+    const channels = (paths: readonly ("screen" | "bot")[]): OperationFamily => ({ name: "channels", operations: { add_channel: { paths, input, alone: true, touches: () => [] } }, valueOf: () => null, rehearse: () => outcome, run: async (_who, _operations, { expect: check, record }) => { check(outcome); record(outcome); ran.push("ran"); } });
     expect(await make([channels(["screen"])]).apply(boss, [{ op: "add_channel" }])).toMatchObject({ change: expect.any(String), undoable: false });
     expect(await refused(make([channels(["bot"])]).apply(boss, [{ op: "add_channel" }]))).toMatchObject({ status: 403, code: "wrong-path" });
     expect(ran).toEqual(["ran"]);
@@ -602,12 +602,12 @@ describe("what changes between looking and writing", () => {
 it("a yes holds for a group made in the call, whose id is another each time it is looked at", async () => {
   let made = 0;
   const outcome = () => ({ lines: ["made Sul"], shown: [], undo: [], confirm: true, undoable: false, kept: [{ op: "make" }], gains: [], losses: [], hidden: false, warnings: [{ code: "no-resource" as const, group: `new-${made += 1}` }] });
-  const family: OperationFamily = { operations: { make: { paths: ["screen"], input: { safeParse: (value) => ({ success: true, data: value as { op: string } }) }, touches: () => [] } }, valueOf: () => null, rehearse: outcome, run: (_who, _operations, hooks) => { const done = outcome(); hooks.expect(done); hooks.record(done); } };
+  const family: OperationFamily = { name: "arrange", operations: { make: { paths: ["screen"], input: { safeParse: (value) => ({ success: true, data: value as { op: string } }) }, touches: () => [] } }, valueOf: () => null, rehearse: outcome, run: (_who, _operations, hooks) => { const done = outcome(); hooks.expect(done); hooks.record(done); } };
   expect(await yes(make([family]), boss, [{ op: "make" }])).toMatchObject({ change: expect.any(String) });
 });
 
 it("two families may not answer for the same operation", () => {
-  const twice: OperationFamily = { operations: { change_group: { paths: ["screen"], input: { safeParse: () => ({ success: false }) }, touches: () => [] } }, valueOf: () => null, rehearse: () => { throw new Error("not reached"); }, run: () => { throw new Error("not reached"); } };
+  const twice: OperationFamily = { name: "messenger-groups", operations: { change_group: { paths: ["screen"], input: { safeParse: () => ({ success: false }) }, touches: () => [] } }, valueOf: () => null, rehearse: () => { throw new Error("not reached"); }, run: () => { throw new Error("not reached"); } };
   expect(() => make([twice])).toThrow(/change_group/);
 });
 
