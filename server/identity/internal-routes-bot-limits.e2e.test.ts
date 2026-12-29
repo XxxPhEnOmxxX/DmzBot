@@ -9,20 +9,32 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { AGENTS_TOOL_ALIASES } from "../../shared/agents-tool-names.ts";
 import { TOOL_GROUPS } from "../../shared/tool-groups.ts";
+import { withConnections } from "../connections.ts";
 import { ALWAYS_ON_TOOLS } from "../drivers/agents-tool-groups.ts";
+import { withEverything, withOnly } from "../testing/bot-with-everything.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
 import { INTERNAL_ROUTES, internalUseOf } from "./internal-route-permissions.ts";
 
 type Turn = { url: string; token: string };
+type Bot = { id: string; threadId: string };
 let server: IdentityServer, owner: string, folder: string, release: string;
+let bots: Record<"whole" | "noSetup" | "selected" | "bare", Bot>;
 
 beforeAll(async () => {
   folder = mkdtempSync(join(tmpdir(), "dmz-bot-limits-"));
   release = join(folder, "release");
   server = await startIdentityServer({ FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_RELEASE: release });
   owner = server.ownerCookie();
-}, 120_000);
+  bots = { whole: await newBot(), noSetup: await newBot(), selected: await newBot(), bare: await newBot() };
+  // No route connects anything yet, so what each has is put on disk: everything, since every route is tried, but for one.
+  await server.restart((dataDir) => {
+    const file = join(dataDir, "bots.json");
+    const saved = JSON.parse(readFileSync(file, "utf8")) as Array<{ id: string }>;
+    for (const bot of saved) Object.assign(bot, bot.id === bots.bare.id ? withOnly({}, "teamwork") : withEverything({}));
+    writeFileSync(file, JSON.stringify(saved));
+  });
+}, 180_000);
 afterAll(async () => { await server?.stop(); await removeTempDir(folder); });
 
 /** The routes behind tools a capability can take away, each as a call. */
@@ -32,9 +44,8 @@ const ROUTES = INTERNAL_ROUTES.flatMap((line) => line.methods.flatMap((method) =
   return cut ? [{ method, path: line.path.replace(/:\w+/g, "x") }] : [];
 }));
 
-async function botWith(limits: Record<string, unknown>): Promise<{ id: string; threadId: string }> {
+async function newBot(): Promise<Bot> {
   const { id } = (await server.answer("POST", "/api/bots", owner, {}, { name: `Nova ${randomUUID().slice(0, 6)}` })).body.bot as { id: string };
-  if (Object.keys(limits).length) await change(id, limits);
   const opened = await server.answer("POST", `/api/bots/${id}/tasks`, owner, {}, { title: "Alone" });
   return { id, threadId: (opened.body.task as { threadId: string }).threadId };
 }
@@ -43,7 +54,7 @@ async function change(id: string, limits: Record<string, unknown>): Promise<void
   expect(changed.status, JSON.stringify(changed.body)).toBe(200);
 }
 /** The bearer of a turn the engine holds open until `during` is done. */
-async function inTurn(bot: { id: string; threadId: string }, during: (turn: Turn) => Promise<void>): Promise<void> {
+async function inTurn(bot: Bot, during: (turn: Turn) => Promise<void>): Promise<void> {
   const text = `count ${randomUUID()}`;
   expect((await server.answer("POST", `/api/bots/${bot.id}/messages`, owner, {}, { text, threadId: bot.threadId, sendId: randomUUID() })).status).toBeLessThan(300);
   let turn: Turn | undefined;
@@ -78,7 +89,8 @@ const REFUSED = { status: 403, code: "bot_limit", errorKey: "serverError.agents.
 describe("the internal routes, for a bot with everything turned off", () => {
   it("refuse each call behind a tool it does not have, and serve the same call once it is on again", async () => {
     expect(ROUTES.length).toBeGreaterThan(60);
-    const bot = await botWith({ toolsOff: [...TOOL_GROUPS], memoryEnabled: false });
+    const bot = bots.whole;
+    await change(bot.id, { toolsOff: [...TOOL_GROUPS], memoryEnabled: false });
     await inTurn(bot, async (turn) => {
       for (const { method, path } of ROUTES) expect([method, path, await call(turn, method, path)]).toEqual([method, path, REFUSED]);
       expect((await call(turn, "POST", "/api/internal/attach-file")).code, "what is always on").not.toBe("bot_limit");
@@ -89,9 +101,17 @@ describe("the internal routes, for a bot with everything turned off", () => {
     });
   }, 180_000);
 
+  it("refuse what nobody connected to the bot, once connections take effect", async () => {
+    const inEffect = withConnections<{ connections: []; toolsOff?: readonly string[] }>({ connections: [] }).toolsOff !== undefined;
+    await inTurn(bots.bare, async (turn) => {
+      expect((await call(turn, "GET", "/api/internal/agents")).status).toBe(200);
+      expect((await call(turn, "POST", "/api/internal/mcp-servers", { action: "list" })).code).toBe(inEffect ? "bot_limit" : undefined);
+    });
+  }, 120_000);
+
   it("refuse only what was turned off, and nothing gets saved", async () => {
-    const bot = await botWith({ toolsOff: ["setup"] });
-    await inTurn(bot, async (turn) => {
+    await change(bots.noSetup.id, { toolsOff: ["setup"] });
+    await inTurn(bots.noSetup, async (turn) => {
       expect(await call(turn, "POST", "/api/internal/mcp-servers", { action: "add", name: "docs", url: "https://docs.example/mcp" })).toEqual(REFUSED);
       expect((await call(turn, "GET", "/api/internal/agents")).status).toBe(200);
     });
@@ -101,8 +121,8 @@ describe("the internal routes, for a bot with everything turned off", () => {
 
 describe("the internal routes, for a bot with a selection of tools", () => {
   it("serve the tools it selects and refuse the others", async () => {
-    const bot = await botWith({ toolScope: { allow: ["native:*", "mcp:agents:list_bots"] } });
-    await inTurn(bot, async (turn) => {
+    await change(bots.selected.id, { toolScope: { allow: ["native:*", "mcp:agents:list_bots"] } });
+    await inTurn(bots.selected, async (turn) => {
       expect((await call(turn, "GET", "/api/internal/agents")).status).toBe(200);
       expect(await call(turn, "POST", "/api/internal/mcp-servers", { action: "list" })).toEqual(REFUSED);
       expect(await call(turn, "POST", "/api/internal/memory", { action: "append", text: "The lamps are green." })).toEqual(REFUSED);

@@ -11,6 +11,7 @@
 // What the bot itself may be without is said apart, in ROUTE_USES: the tools a route serves, or the server it stands for.
 // Its other settings are not here: each route's fences read them, before and after this.
 import type { Permission } from "../../shared/identity/permissions.ts";
+import { OWN_APPS_SERVER } from "../../shared/own-apps.ts";
 import { createRouteTable, type Method } from "./route-match.ts";
 
 export type TurnRule = Permission | readonly Permission[] | "chat" | "off";
@@ -99,13 +100,17 @@ export const internalLineCovers = (entry: InternalRoute, path: string): boolean 
  * program in the bot's box can call a route with the turn's own bearer. `tools` are names on the agents server, a member's
  * where the route is one action's (shared/agents-tool-names.ts); which capability each is in is said in
  * shared/capabilities.ts alone. The call is refused when the bot has none of them. `named`: the body says which one; null,
- * none. `server`: the route is that whole MCP server. `none`: no limit of the bot's is about it, and why. */
+ * none. `server`: the route is that whole MCP server. `asks`: it is that one
+ * tool of any of these servers. `none`: no limit of the bot's is about it, and why. */
 export type RouteUse =
   | { tools: readonly string[]; named?: (body: Record<string, unknown>) => string | null }
   | { server: string }
+  | { asks: string; of: readonly string[] }
   | { none: string };
 
 const tools = (...names: readonly string[]): RouteUse => ({ tools: names });
+/** The bot's own switch for connected apps and the apps it may use are the route's to read. */
+const ASKS_FOR_APP: RouteUse = { asks: "COMPOSIO_MANAGE_CONNECTIONS", of: ["composio", OWN_APPS_SERVER] };
 const CARD_TOOLS = ["create_options_card", "show_widget", "show_draft", "show_html"] as const;
 
 /** One line for each method of each route above, or scripts/testing/internal-route-ratchet.test.ts fails and lists it. */
@@ -184,8 +189,8 @@ export const ROUTE_USES: Readonly<Record<string, RouteUse>> = {
   "POST line-act": tools("line_act"),
   "POST demands": tools("demands"),
   "POST connectors/mcp": { none: "the route reads the bot's apps and its tool selection itself, by service and tool (connector-gate.ts)" },
-  "POST connectors/request": { none: "the route reads the bot's own switch for connected apps" },
-  "POST connectors/find": { none: "the route reads the bot's own switch for connected apps" },
+  "POST connectors/request": ASKS_FOR_APP,
+  "POST connectors/find": ASKS_FOR_APP,
   "POST email/mcp": { server: "email" },
   "POST data/mcp": { server: "data" },
   "POST browser/mcp": { server: "browser" },

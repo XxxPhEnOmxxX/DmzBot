@@ -243,6 +243,13 @@ describe("what was turned off or left out for the bot", () => {
     expect(await say(limited({ scope: { allow: "all" } }), "GET agents"), "a selection that cannot be read").toMatchObject({ code: "bot_limit" });
   });
 
+  it("holds the selection for asking for an app, by whichever server of apps the bot has", async () => {
+    for (const route of ["POST connectors/request", "POST connectors/find"]) {
+      expect([route, await say(limited({ scope: { deny: ["mcp:composio:COMPOSIO_MANAGE_CONNECTIONS", "mcp:own_apps:*"] } }), route)]).toMatchObject([route, { code: "bot_limit", errorParams: { tool: "COMPOSIO_MANAGE_CONNECTIONS" } }]);
+      for (const server of ["composio", "own_apps"]) expect([route, server, await say(limited({ scope: { allow: [`mcp:${server}:*`] } }), route)]).toEqual([route, server, null]);
+    }
+  });
+
   it("is refused where the bot's limits cannot be read, and leaves the engine's own calls alone", async () => {
     expect(await say(limited(null), "GET agents")).toMatchObject({ code: "bot_limit" });
     for (const route of ["POST hook", "POST tool-result", "POST tool-timing"]) expect([route, await say(limited({ off: [...CAPABILITY_IDS] }), route)]).toEqual([route, null]);

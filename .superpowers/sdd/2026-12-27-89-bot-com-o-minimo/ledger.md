@@ -170,3 +170,9 @@ Sem efeito: a resposta continua "tudo", numa linha só de `server/connections.ts
 - **Erro meu, pego ao reler:** `hasComputer` olhava também o Off, e a rotina "na nuvem" de um bot em Off, que hoje roda, passaria a ser recusada. O Off ficou como regra de lugar, em `surface.ts`.
 - **Correção do plano:** o computador da equipe não pede conexão. O preparo dizia o contrário, e a spec vence.
 - **Falta da T4:** o ensaio nos arquivos do censo.
+
+## Correção que entrou no caminho — 2026-12-29-04 (2026-12-29)
+
+- **Decisão do Chefe, por delegação:** as rotas internas passam a recusar o que o bot não tem, antes da T14 e na frente dos lotes da T4. Registro: [2026-12-29-04](../../../docs/changes/registro/2026-12-29-04.md).
+- **O que muda para esta:** ligar o efeito das conexões fecha também as rotas, sem código novo. O teste do servidor passa com o efeito desligado e com ele ligado (a linha de `server/connections.ts` trocada numa árvore à parte, sem commit).
+- **Falta da T4:** os três lotes do ajudante nos testes e a nova rodada de ensaio.

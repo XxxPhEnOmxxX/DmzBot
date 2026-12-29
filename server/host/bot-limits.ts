@@ -27,8 +27,9 @@ export const botLimitRefusal = (tool: string) => ({ ...userError("serverError.ag
  * answer hangs on it. `limits` null: they cannot be read, and the call is refused. */
 export async function missingTool(use: RouteUse, limits: BotLimits | null, readBody: () => Promise<unknown>): Promise<string | null> {
   if ("none" in use) return null;
-  if (!limits) return "server" in use ? use.server : use.tools[0]!;
+  if (!limits) return "server" in use ? use.server : "asks" in use ? use.asks : use.tools[0]!;
   const { off, scope } = limits;
+  if ("asks" in use) return use.of.some((server) => allowsTool(scope, { kind: "mcp", server, name: use.asks })) ? null : use.asks;
   if ("server" in use) {
     const { server } = use;
     if (((server === "data" || server === "email") && serverTurnedOff(off, server)) || !canUseMcpServer(scope, server)) return server;
