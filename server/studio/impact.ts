@@ -295,6 +295,6 @@ export function createImpact<Bot extends ImpactBot>(deps: ImpactDeps<Bot>) {
     const sorted = [...lines.values()].sort((a, b) => FAMILIES.indexOf(a.effect.family) - FAMILIES.indexOf(b.effect.family));
     const side = (gain: boolean) => sorted.filter(({ effect }) => effect.gain === gain)
       .map(({ effect: { family, meaning, text }, bots }): ImpactLine => ({ family, meaning, text: text(namesOf(bots, say)) }));
-    return { gains: side(true), losses: side(false), hidden, ...("to" in move || "parent" in move ? { stays: say("server.studio.impact.stays") } : {}) };
+    return { gains: side(true), losses: side(false), hidden, ...("to" in move ? { stays: say("server.studio.impact.stays") } : "parent" in move ? { stays: say("server.studio.impact.staysEach") } : {}) };
   };
 }

@@ -407,6 +407,7 @@ it("says that what is the bot's own goes with it, in the reader's language", () 
   language = "pt-BR";
   const seen = impact(toTax);
   expect(seen.stays).toBe("O que foi dado ao próprio bot vai com ele.");
+  expect(impact({ group: "tax", parent: "lab" }).stays, "a group brings more than one").toBe("O que foi dado a cada bot vai com ele.");
   expect(of(seen.gains, "people")[0]).toBe("Quem é de \"Fiscal\" passa a conversar com Conciliador.");
 });
 

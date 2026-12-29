@@ -278,21 +278,31 @@ const MESSAGE = 'textarea[aria-label="Message to bots"]';
 
       await until(studioLook("resources"), 10_000);
       await wholeMap();
+      // What a bot has is past the edge at this size: the wheel slides the map to it, as a person does.
+      const slideTo = (selector: string) => expect.poll(async () => {
+        const at = await evaluate(`(() => {
+          const canvas = document.querySelector("[data-studio-canvas]").getBoundingClientRect(), node = document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect();
+          return { x: canvas.left + canvas.width / 2, y: canvas.top + canvas.height / 2, past: node ? node.right - (canvas.right - 24) : 1 };
+        })()`) as Point & { past: number };
+        if (at.past <= 0) return true;
+        await send("Input.dispatchMouseEvent", { type: "mouseWheel", x: at.x, y: at.y, deltaX: 80, deltaY: 0 });
+        return false;
+      }, { timeout: 15_000, interval: 150, message: `${selector} on the screen` }).toBe(true);
+      await slideTo(tools);
       await click(`${tools} button`);
-      await until(has(tool), 10_000);
-      await evaluate(studioPress("See everything"));
-      await drag(tool, unitOf(engineering), async () => {
-        expect(await evaluate(says("[data-studio-ghost]", "Give to Engineering"))).toBe(true);
-        expect(await evaluate(`document.querySelector(${JSON.stringify(nodeOf(review))}).hasAttribute("data-dim")`), "no bot takes a tool").toBe(true);
+      await slideTo(tool);
+      await drag(tool, unitOf(fresh), async () => {
+        expect(await evaluate(says("[data-studio-ghost]", "Give to Contracts"))).toBe(true);
+        expect(await evaluate(`document.querySelector(${JSON.stringify(nodeOf(scout))}).hasAttribute("data-dim")`), "no bot takes a tool").toBe(true);
         await shot(`13-tool-over-${width}-${value}`);
       });
-      await asks("Give agenda to Engineering?", `13-tool-given-${width}-${value}`, "Review", "Release");
+      await asks("Give agenda to Contracts?", `13-tool-given-${width}-${value}`, "Scout");
       await evaluate("document.documentElement.dir = 'rtl'");
-      await asks("Give agenda to Engineering?", `13-tool-given-${width}-${value}-rtl`);
+      await asks("Give agenda to Contracts?", `13-tool-given-${width}-${value}-rtl`);
       await evaluate("document.documentElement.dir = 'ltr'");
       expect(await releaseOf(), "only asked").toEqual([]);
       await until(press("Apply"), 10_000);
-      await expect.poll(releaseOf, { timeout: 10_000 }).toEqual([engineering]);
+      await expect.poll(releaseOf, { timeout: 10_000 }).toEqual([fresh]);
       await until(press("Undo"), 10_000);
       await expect.poll(releaseOf, { timeout: 10_000 }).toEqual([]);
       await until(studioLook("structure"), 10_000);

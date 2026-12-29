@@ -9961,6 +9961,7 @@
   "server.studio.impact.more": "{names} and {count} more",
   "server.studio.impact.hidden": "Something else changes, something you can't see.",
   "server.studio.impact.stays": "What was given to the bot itself goes with it.",
+  "server.studio.impact.staysEach": "What was given to each bot itself goes with it.",
   "server.studio.arranged": "Arranges \"{name}\" inside \"{parent}\".",
   "server.studio.resource.releaseBot": "Releases {what} to {who}.",
   "server.studio.resource.releaseGroup": "Releases {what} to the bots of \"{group}\" and of the groups below it, those to come included.",

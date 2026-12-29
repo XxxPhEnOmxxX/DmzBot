@@ -9458,6 +9458,7 @@
   "server.studio.impact.more": "{names} e mais {count}",
   "server.studio.impact.hidden": "Muda também algo que você não pode ver.",
   "server.studio.impact.stays": "O que foi dado ao próprio bot vai com ele.",
+  "server.studio.impact.staysEach": "O que foi dado a cada bot vai com ele.",
   "server.studio.arranged": "Arruma \"{name}\" dentro de \"{parent}\".",
   "server.studio.resource.releaseBot": "Libera {what} para {who}.",
   "server.studio.resource.releaseGroup": "Libera {what} para os bots de \"{group}\" e dos grupos abaixo dele, inclusive os que vierem depois.",
