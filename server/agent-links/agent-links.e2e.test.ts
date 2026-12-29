@@ -64,13 +64,17 @@ describe("one person's agent asking another's through a link", () => {
 
   const anaAsks = (text: string) => asks(ana, anas, text);
   /** A person asks in their own DmzBot chat; the engine holds the turn, and its bearer is used. */
-  async function asks(cookie: string, bot: Bot, text: string) {
-    // Whatever the last test set going ends first: holding the gate again would keep it, and queue this message behind it.
-    writeFileSync(gate, "");
+  /** Nobody is in a turn. */
+  async function quiet() {
     await vi.waitFor(async () => {
       const busy = [...await botsOf(ana), ...await botsOf(bruno)].flatMap((bot) => (bot.tasks ?? []).filter((task) => task.busy));
       expect(busy).toEqual([]);
     }, { timeout: 40_000, interval: 200 });
+  }
+  async function asks(cookie: string, bot: Bot, text: string) {
+    // Whatever the last test set going ends first: holding the gate again would keep it, and queue this message behind it.
+    writeFileSync(gate, "");
+    await quiet();
     rmSync(gate, { force: true });
     for (const name of readdirSync(dir)) if (name.startsWith("spawn.json.")) rmSync(join(dir, name), { force: true });
     expect((await server.answer("POST", `/api/bots/${bot.id}/messages`, cookie, {}, { threadId: bot.threadId, text, sendId: `send-${text.replaceAll(/\W/g, "-")}-0001` })).status).toBeLessThan(300);
@@ -249,6 +253,8 @@ describe("one person's agent asking another's through a link", () => {
       return attendant.systemPrompt ?? "";
     };
     const before = await promptOf("Ask the hours", "LINK-REQUEST-PLAIN");
+    // The turn that came back ends first: cut by the restart, it would be taken up again and hold the next message.
+    await quiet();
     await server.restart((dataDir) => {
       const layer = layerId(brunos.id, memberAudience(server.database((db) => createPeopleDirectory(db).everyone().find((person) => person.id === ids.bruno)!.key)));
       writeFileSync(join(dataDir, "workspaces", layer, "memory", "new-topic-name.md"), "# Topic\n\n- NOTE-FACT\n");
