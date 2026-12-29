@@ -42,7 +42,7 @@ const DELETED = inFile("webhooks.json", (saved, id) => { saved.webhooks = saved.
 const LESS = inFile("mandates.json", (saved, id) => { saved.mandates[id].mandate.classes = []; });
 
 /** Has an automation hand work on, the first bot end its turn, and the server restart while the second is at it. */
-async function handedOn(hook: boolean, meanwhile?: (dataDir: string, id: string) => void) {
+async function handedOn(hook: boolean, meanwhile?: (dataDir: string, id: string) => void, before = 201, kill = false) {
   rmSync(at("release"), { force: true });
   const kind = `${++works}x`;
   const make = async (called: string) => (await server.answer("POST", "/api/bots", ana, {}, { name: called })).body.bot as { id: string; threadId: string };
@@ -52,18 +52,18 @@ async function handedOn(hook: boolean, meanwhile?: (dataDir: string, id: string)
   });
   expect(made.status, JSON.stringify(made.body)).toBeLessThan(300);
   const { id } = (made.body.webhook ?? made.body.routine) as { id: string };
-  expect((await server.answer("PUT", `/api/automations/${id}/mandate`, ana, {}, { classes: ["write"], native: "refused", outside: "refuse" })).status).toBe(200);
+  expect((await server.answer("PUT", `/api/automations/${id}/mandate`, ana, {}, { classes: before === 201 ? ["write"] : [], native: "refused", outside: "refuse" })).status).toBe(200);
   expect((await server.answer("POST", hook ? `/api/webhooks/${id}/test` : `/api/routines/${id}/run`, ana, {}, {})).status).toBeLessThan(300);
 
   const first = await turnWith(`hold-parent-${kind}`), sent = await asTurn(first, "coordinate-bots", { botIds: [peer.id], message: `hold-child-${kind}` });
   const { requestId, threadId } = sent.body.receipts[0];
-  expect((await add(await turnWith(`hold-child-${kind}`), `before-${kind}`)).status).toBe(201);
+  expect((await add(await turnWith(`hold-child-${kind}`), `before-${kind}`)).status).toBe(before);
   // With its turn cut too, the first bot could come back first, and its turn would say whose work it is.
   writeFileSync(at("release"), "");
   await vi.waitFor(async () => { expect((await asTurn(first, "mcp-servers", { action: "list" })).status).toBe(401); }, WAIT);
   rmSync(at("release"), { force: true });
   rmSync(server.dumpPath, { force: true });
-  await server.restart((dataDir) => meanwhile?.(dataDir, id));
+  await server.restart((dataDir) => meanwhile?.(dataDir, id), kill ? "SIGKILL" : "SIGTERM");
   const row = () => readHandoffs(dirname(server.dumpPath)).find((one) => one.id === requestId);
   return { kind, threadId, status: () => row()?.status, result: () => row()?.result };
 }
@@ -83,6 +83,17 @@ it.each([
   expect(told, JSON.stringify(told)).toHaveLength(meanwhile ? 1 : 0);
   const lines = JSON.stringify((await server.answer("GET", `/api/threads/${threadId}/messages?limit=100`, ana)).body.messages);
   expect(lines.includes("chat.notice.agentPermission"), lines).toBe(meanwhile === DELETED);
+}, 400_000);
+
+it.each([["restart", false], ["crash", true]])("handed on by a webhook and refused something before a %s, comes back as failed though it asks for nothing after it, and is told and audited once", async (_how, kill) => {
+  const refusals = () => server.database((db) => Number(db.prepare("SELECT count(*) AS n FROM audit WHERE event = 'agents.mandate-refused'").get()!.n)), had = refusals();
+  const { kind, status, result } = await handedOn(true, undefined, 409, kill);
+  await turnWith(`hold-child-${kind}`);
+  writeFileSync(at("release"), "");
+  await vi.waitFor(() => { expect(status()).toBe("failed"); }, WAIT);
+  expect(result()).toMatch(/^Not all of it was done: \S+ was refused, because this work is not authorised for it\./);
+  const told = ((await server.answer("GET", "/api/inbox", ana)).body.rows as { text: string }[]).filter(({ text }) => text.startsWith(`Orders ${kind}: `));
+  expect([told.length, refusals() - had]).toEqual([1, 1]);
 }, 400_000);
 
 // The last: its author makes no webhook after it.

@@ -2,55 +2,31 @@
 // resource bot, whose person's words bring the first bot back; and a question asked again leaves by the messenger, but
 // never to who asked there to be left alone.
 import { randomUUID } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { expect, it } from "vitest";
 
-import type { Demand, NewDemand } from "../shared/demands.ts";
-import { openDemands } from "./demands/store.ts";
 import { createMessengers } from "./identity/messengers.ts";
 import { createOrg } from "./identity/org.ts";
 import { reachOf } from "./messengers/blocks.ts";
 import { openMessengers } from "./messengers/db.ts";
 import { readSeal } from "./messengers/seal.ts";
 import { sealSender } from "./messengers/sender.ts";
-import { openRuntimeStore } from "./runtime/store.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
+import { demandFiles } from "./testing/demand-files.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
-import { type IdentityServer, startIdentityServer } from "./testing/identity-server.ts";
+import { startIdentityServer } from "./testing/identity-server.ts";
 
-const DAY = 24 * 60 * 60_000, features = { singleLine: true };
+const features = { singleLine: true };
 const until = <T>(look: () => T | Promise<T>) => expect.poll(look, { timeout: 60_000 });
-
-/** Reads what the server wrote, and writes into its folder what only days would bring. */
-function inside({ dumpPath }: IdentityServer) {
-  const data = join(dumpPath, "..");
-  const demands = () => {
-    const db = new DatabaseSync(join(data, "runtime.db"), { readOnly: true });
-    try { return (db.prepare("SELECT json, (SELECT thread_id FROM demand_runs WHERE demand_id = demands.id ORDER BY at DESC LIMIT 1) AS thread FROM demands ORDER BY created_at, rowid").all() as { json: string; thread: string }[]).map(({ json, thread }) => ({ ...JSON.parse(json) as Demand, thread })); } finally { db.close(); }
-  };
-  /** While the server is off: a demand like that one, whose person was asked `asked` times, the last one ten days ago. */
-  const owe = ({ thread, ...like }: Demand & { thread: string }, asked: number, more: Partial<NewDemand> = {}): string => {
-    const runtime = openRuntimeStore(join(data, "runtime.db")), at = Date.now() - 10 * DAY;
-    try {
-      const store = openDemands(runtime), { id: _id, version: _version, createdAt: _created, updatedAt: _updated, closedAt: _closed, ...base } = like;
-      const made = store.insert({ ...base, title: "Order shirts", status: "waiting", owes: "person", reason: "question", asked, askedAt: at, nextCheckAt: at, evidence: "", ...more }, { kind: "opened", at, by: { kind: "server" } });
-      store.addRun(made.id, `opened-${made.id}`, thread);
-      return made.id;
-    } finally { runtime.close(); }
-  };
-  /** So that the hour this runs at changes nothing. */
-  const noQuiet = (...people: string[]) => { for (const person of people) { mkdirSync(join(data, "people", person), { recursive: true }); writeFileSync(join(data, "people", person, "preferences.json"), "{\"quiet\":\"off\"}\n"); } };
-  return { demands, owe, noQuiet };
-}
 
 it.each([["", false], [", and with what that bot read from outside: what the first one does next waits for a yes", true]] as const)("goes up to the resource bot when nobody answers, and comes back with the words of its person%s", async (_name, outside) => {
   const folder = mkdtempSync(join(tmpdir(), "dmz-demands-up-")), replies = join(folder, "replies.json"), calls = join(folder, "calls.json");
   writeFileSync(replies, JSON.stringify({ "HELLO": "Hi.", "could not go on": "WHAT-SHOULD-KIWI-DO", "brought back": "GOING-ON", "the menu": "Soup.", "the old price": "Told." }));
   const server = await startIdentityServer({ FAKE_CLAUDE_MARKER_REPLIES: replies, FAKE_CLAUDE_MARKERS_LATEST: "1", FAKE_CLAUDE_TOOL_CALLS_FILE: calls }, { features });
-  const files = inside(server);
+  const files = demandFiles(server);
   try {
     const owner = server.ownerCookie(), gina = server.cookieFor(["bots.create"]);
     const ok = async (who: string, method: string, path: string, body?: unknown) => { const answer = await server.answer(method, path, who, {}, body); expect(answer.status, `${method} ${path}: ${JSON.stringify(answer.body)}`).toBeLessThan(300); return answer.body as any; };
@@ -116,7 +92,7 @@ it("asks again by the messenger the person wrote by, but not one who asked there
     NODE_OPTIONS: `--import=${new URL("./testing/simulated-messenger-hooks.mjs", import.meta.url).href}`, DMZ_TEST_SIMULATED_MESSENGER: folder,
     FAKE_CLAUDE_MARKERS_LATEST: "1", FAKE_CLAUDE_MARKER_REPLIES: at("replies.json"),
   }, { features });
-  const files = inside(server), PHONES = ["ana-phone", "rui-phone"];
+  const files = demandFiles(server), PHONES = ["ana-phone", "rui-phone"];
   try {
     server.ownerCookie();
     const people = PHONES.map(() => server.cookieFor(["bots.create", "connectors.manage", "bots.manage", "bots.trust"]));
@@ -159,7 +135,7 @@ it("asks a person once: what they left unanswered does not go up to them again b
   const folder = mkdtempSync(join(tmpdir(), "dmz-demands-once-")), replies = join(folder, "replies.json");
   writeFileSync(replies, JSON.stringify({ "HELLO": "Hi.", "could not go on": "WHAT-SHOULD-KIWI-DO" }));
   const server = await startIdentityServer({ FAKE_CLAUDE_MARKER_REPLIES: replies, FAKE_CLAUDE_MARKERS_LATEST: "1" }, { features });
-  const files = inside(server);
+  const files = demandFiles(server);
   try {
     const owner = server.ownerCookie(), gina = server.cookieFor(["bots.create"]), rui = server.cookieFor([]);
     const ok = async (who: string, method: string, path: string, body?: unknown) => { const answer = await server.answer(method, path, who, {}, body); expect(answer.status, `${method} ${path}: ${JSON.stringify(answer.body)}`).toBeLessThan(300); return answer.body as any; };

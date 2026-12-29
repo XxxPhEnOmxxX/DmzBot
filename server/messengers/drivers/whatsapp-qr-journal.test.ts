@@ -4,11 +4,11 @@ import type { DriverContext, SessionEntry } from "../driver.ts";
 import { createJournal } from "./whatsapp-qr-journal.ts";
 
 function fixture() {
-  const kept = new Map<string, SessionEntry>(), box = { now: 1_000_000, fails: 0, waits: [] as number[], held: null as Promise<void> | null };
+  const kept = new Map<string, SessionEntry>(), box = { now: 1_000_000, fails: 0, waits: [] as number[], held: null as Promise<void> | null, shut: false };
   const session: DriverContext["session"] = {
     read: (names) => new Map(names.flatMap((name) => kept.has(name) ? [[name, kept.get(name)!.value]] : [])),
     names: (kind) => [...kept.keys()].filter((name) => name.startsWith(`${kind}/`)).reverse(),
-    commit({ write = [], remove = [] }) { for (const name of remove) kept.delete(name); for (const one of write) kept.set(one.name, one); },
+    commit({ write = [], remove = [] }) { if (box.shut) throw new Error("This connection is closed."); for (const name of remove) kept.delete(name); for (const one of write) kept.set(one.name, one); },
   };
   const given: string[] = [], stuck = vi.fn();
   const open = () => createJournal({
@@ -93,6 +93,34 @@ describe("the journal of the WhatsApp connection", () => {
     free();
     await closing;
     expect(f.given).toEqual(["held 1"]);
-    expect(f.kept.size, "both are left, and the core knows the first by its id").toBe(2);
+    f.again();
+    await f.journal().empty();
+    expect(f.given, "what the core has is not given again").toEqual(["held 1", "2"]);
+  });
+
+  it("closed too late to write, leaves what the core has, and does not say it is stuck", async () => {
+    const f = fixture();
+    let free!: () => void;
+    f.box.held = new Promise((done) => { free = done; });
+    f.keep("ana", "held 1");
+    await f.rest();
+    const closing = f.journal().close();
+    f.box.shut = true;
+    free();
+    await closing;
+    expect([f.kept.size, f.stuck.mock.calls.length, f.given]).toEqual([1, 0, ["held 1"]]);
+  });
+
+  it("closes at once when what was being handed over fails, and leaves it", async () => {
+    let refuse!: (error: Error) => void;
+    const kept = new Map<string, Buffer>(), session = { read: () => new Map(), names: () => [], commit: ({ remove = [] }: { remove?: readonly string[] }) => { for (const name of remove) kept.delete(name); } };
+    const journal = createJournal({ session, stuck: () => {}, deliver: () => new Promise((_done, fail) => { refuse = fail; }) }), { write, kept: go } = journal.entry({ conversation: "ana", value: Buffer.from("1") });
+    kept.set(write.name, write.value);
+    go();
+    await new Promise((done) => { setTimeout(done, 5); });
+    const closing = journal.close(), from = Date.now();
+    refuse(new Error("the core could not"));
+    await closing;
+    expect([Date.now() - from < 500, kept.size]).toEqual([true, 1]);
   });
 });

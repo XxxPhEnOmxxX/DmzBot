@@ -18,7 +18,7 @@ function setup(over: Partial<StudioDeps> = {}, operations: Partial<StudioOperati
     company: () => "Office", org: { view: () => ({ units: [] }) as never }, person: () => ({ id: "lia", name: "Lia" }),
     bots: () => bots as never, holds: { heldBots: () => [], groupPause: () => ({ paused: false }) as never },
     apps: async () => [],
-    items: { servers: () => [], appReleased: () => false, grants: { list: () => [], granted: () => false }, lineOf: () => [], units: () => [], skills: () => ({ skills: [] }), memory: () => ({ topics: [] }), computer: () => undefined },
+    items: { servers: () => [], appReleased: () => false, grants: { list: () => [], atOnce: () => () => false }, lineOf: () => [], units: () => [], skills: () => ({ skills: [] }), memory: () => [], computer: () => undefined },
     automations: () => ({ routines: () => [], webhooks: () => [], appTriggers: () => [], channels: () => [], hasBot: () => true }),
     links: async () => ({ links: [], ends: () => null, personalOwner: () => null }),
     layout: { ordered: (places) => [...places] },
@@ -113,19 +113,19 @@ describe("GET /api/studio", () => {
 });
 
 describe("the operations", () => {
-  const PATHS = ["/api/studio/preview", "/api/studio/apply", "/api/studio/changes/c1/undo"];
+  const PATHS = ["/api/studio/preview", "/api/studio/apply", "/api/studio/changes/c1/undo", "/api/studio/changes/c1/preview"];
   const recording = () => {
     const calls: unknown[][] = [];
     const ran = (name: string, answer: unknown) => async ({ person }: { person: string }, ...rest: unknown[]) => { calls.push([name, person, ...rest]); return answer as never; };
-    return { calls, operations: { preview: ran("preview", { mark: "m" }), apply: ran("apply", { change: "c1", undoable: true }), undo: ran("undo", { notice: "n" }) } };
+    return { calls, operations: { preview: ran("preview", { mark: "m" }), apply: ran("apply", { change: "c1", undoable: true }), undo: ran("undo", { notice: "n" }), previewUndo: ran("previewUndo", { mark: "u" }) } };
   };
 
   it("hand each call to its operation, for who is signed in", async () => {
     const { calls, operations } = recording(), { get } = setup({}, operations), asked = [{ op: "create_group", name: "Sul" }];
     const answers = [];
-    for (const [path, body] of [[PATHS[0]!, { operations: asked }], [PATHS[1]!, { operations: asked, mark: "m" }], [PATHS[2]!, {}]] as const) answers.push(await get(session(), {}, path, "POST", body));
-    expect(answers.map(({ status, body }) => [status, body])).toEqual([[200, { mark: "m" }], [200, { change: "c1", undoable: true }], [200, { notice: "n" }]]);
-    expect(calls).toEqual([["preview", "p_lia", asked], ["apply", "p_lia", asked, "m"], ["undo", "p_lia", "c1"]]);
+    for (const [path, body] of [[PATHS[0]!, { operations: asked }], [PATHS[1]!, { operations: asked, mark: "m" }], [PATHS[2]!, {}], [PATHS[2]!, { mark: "u" }], [PATHS[3]!, {}]] as const) answers.push(await get(session(), {}, path, "POST", body));
+    expect(answers.map(({ status, body }) => [status, body])).toEqual([[200, { mark: "m" }], [200, { change: "c1", undoable: true }], [200, { notice: "n" }], [200, { notice: "n" }], [200, { mark: "u" }]]);
+    expect(calls).toEqual([["preview", "p_lia", asked], ["apply", "p_lia", asked, "m"], ["undo", "p_lia", "c1", undefined], ["undo", "p_lia", "c1", "u"], ["previewUndo", "p_lia", "c1"]]);
   });
 
   it("are refused to a script token, and answer no other method", async () => {

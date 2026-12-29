@@ -56,8 +56,8 @@ export interface IdentityServer {
   port(): number;
   output(): string;
   /** Stops the server, runs `change` on its data folder, and starts it again on the same folder and port: what a
-   * restart after damage leaves. Open streams end; sessions stay. */
-  restart(change?: (dataDir: string) => void): Promise<void>;
+   * restart after damage leaves. Open streams end; sessions stay. SIGKILL: it goes with no stop of its own. */
+  restart(change?: (dataDir: string) => void, signal?: "SIGTERM" | "SIGKILL"): Promise<void>;
   stop(): Promise<void>;
 }
 
@@ -237,9 +237,9 @@ export async function startIdentityServer(extraEnv: Record<string, string> = {},
     dumpPath: join(dataDir, "fake-claude-dump.json"),
     port: () => port,
     output: () => output,
-    async restart(change) {
+    async restart(change, signal = "SIGTERM") {
       for (const open of streams.splice(0)) open.close();
-      await waitForExit(child, { signal: "SIGTERM" });
+      await waitForExit(child, { signal });
       change?.(dataDir);
       // Asked here, so a taken port fails by name at once, not after a whole start-up.
       if (!await isFree(port)) throw new Error(`port ${port} was taken by another process before the restart`);

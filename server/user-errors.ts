@@ -24,6 +24,8 @@ export const USER_ERROR = {
   "serverError.identity.lastManager": "someone besides the owner must keep managing people and profiles",
   "serverError.identity.grant": "that profile has permissions you do not have",
   "serverError.identity.above": "that person has permissions you do not have",
+  "serverError.identity.arrivalDenied": "you cannot give that group, role or channel",
+  "serverError.identity.arrivalMissing": "that group or channel is not there",
   "serverError.identity.self": "you cannot change your own profile, verification exception or state",
   "serverError.identity.permission": "forbidden: your profile does not include {permission}",
   "serverError.identity.inUse": "{count} people still have this profile; move them to another first",
