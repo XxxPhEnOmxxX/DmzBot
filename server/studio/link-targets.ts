@@ -2,7 +2,7 @@
 // preview of the link to it, so what lights up is what the apply takes. Security invariant: only nodes of the person's
 // own reading go out, and a refusal's words name nobody.
 import type { StudioNode } from "../../shared/studio.ts";
-import type { StudioLinkTarget } from "../../shared/studio-link-targets.ts";
+import type { StudioLinkEnd, StudioLinkTarget } from "../../shared/studio-link-targets.ts";
 import { serverLine } from "../server-lines.ts";
 import { StudioRefusal, type StudioOperations } from "./apply.ts";
 import type { StudioViewer } from "./structure.ts";
@@ -23,8 +23,8 @@ export function createLinkTargets({ nodes, personalOwner, personId, preview, lan
   return async (viewer: StudioViewer, from: string): Promise<StudioLinkTarget[] | null> => {
     const read = await nodes(viewer), source = read.find((node) => node.id === from);
     if (!source || (source.kind !== "unit" && source.kind !== "bot" && source.kind !== "person")) return null;
-    const asks = source.kind === "unit" ? { kind: "group" as const, id: idOf(from) }
-      : { kind: source.kind, id: source.kind === "person" ? personId(idOf(from)) : idOf(from) };
+    const asks: StudioLinkEnd = source.kind === "unit" ? { kind: "group", id: idOf(from) }
+      : source.kind === "person" ? { kind: "person", id: personId(idOf(from)) } : { kind: "bot", id: idOf(from) };
     const found: StudioLinkTarget[] = [];
     for (const node of read) {
       if (node.id === from) continue;
