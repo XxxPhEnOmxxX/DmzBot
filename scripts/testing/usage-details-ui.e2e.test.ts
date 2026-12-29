@@ -102,59 +102,35 @@ if (!enabled) console.log("skipping usage details UI: set DMZ_UI_E2E=1 to instal
       await openMore();
       await activate('[role="menu"][aria-label="More"] button[data-menu-key="usage"]');
     };
-    // The bot list stands open beside the rail, so it is what makes room for a panel.
+    // What it spent is a row of its card, on the map: where both do not fit the map comes over the conversation, which
+    // waits as it was, and the bot list stays as wide.
     await evaluate(OPEN_BOT_LIST);
-    await expect.poll(() => evaluate("document.querySelector('[data-sidebar]').getBoundingClientRect().width")).toBe(280);
+    const sidebar = () => evaluate("document.querySelector('[data-sidebar]').getBoundingClientRect().width");
+    const usageRow = `document.querySelector('[data-studio-what=card] [data-card-row=usage]')`;
+    await expect.poll(sidebar).toBe(280);
     await openUsage();
-    await expect.poll(() => evaluate("document.querySelector('[data-sidebar]').getBoundingClientRect().width")).toBe(80);
+    await expect.poll(() => evaluate(`${usageRow}?.innerText ?? ""`), { timeout: 30_000 }).toContain("$0.01");
+    await expect.poll(() => evaluate(`(() => { const row = ${usageRow}.getBoundingClientRect(), at = document.elementFromPoint(row.left + row.width / 2, row.top + 8); return ${usageRow}.contains(at); })()`), { timeout: 10_000 }).toBe(true);
+    expect(await sidebar()).toBe(280);
     expect(await evaluate("localStorage.getItem('dmzbot.sidebarDensity')")).toBe(density);
-    await expect.poll(() => evaluate("Boolean(document.querySelector('[role=dialog]'))"), { timeout: 10_000 }).toBe(true);
-    await ui("screenshot", "--out", `${handle.logPath}.settings-1100.png`);
-    await ui("press", "--keys", "Escape");
-    await expect.poll(() => evaluate("document.querySelector('[data-sidebar]').getBoundingClientRect().width")).toBe(280);
+    expect(await evaluate("Boolean(document.querySelector('[role=dialog]'))")).toBe(false);
+    await ui("screenshot", "--out", `${handle.logPath}.usage-1100.png`);
+    await activate("[data-studio-back-to-chat]");
+    await expect.poll(() => evaluate("document.querySelector('[data-studio-chat]').inert")).toBe(false);
+    expect(await evaluate("document.querySelector('.mention-editor').innerText")).toContain("A draft that stays editable at every width");
+    // Beside each other, there is nothing to go back to.
+    await agentBrowser(browser.binary, sessionEnv(browser), ["set", "viewport", "1600", "900"]);
+    await expect.poll(() => evaluate("innerWidth")).toBe(1600);
+    await openUsage();
+    await expect.poll(() => evaluate("!document.querySelector('[data-studio-map]').hidden && document.querySelector('[data-studio-chat]').dataset.studioChat === 'beside'")).toBe(true);
+    expect(await evaluate("Boolean(document.querySelector('[data-studio-back-to-chat]'))")).toBe(false);
     await openMore();
     await activate('[role="menu"][aria-label="More"] button[data-menu-key="inspector"]');
     await expect.poll(() => evaluate("Boolean(document.querySelector('[aria-label=Inspector]'))"), { timeout: 10_000 }).toBe(true);
-    await openUsage();
-    await expect.poll(() => evaluate("document.querySelector('[role=dialog]') && getComputedStyle(document.querySelector('[role=dialog]')).position")).toBe("absolute");
-    expect(await evaluate("document.querySelector('main').getBoundingClientRect().width")).toBeGreaterThan(400);
-    await ui("screenshot", "--out", `${handle.logPath}.two-panels-1100.png`);
-    await agentBrowser(browser.binary, sessionEnv(browser), ["set", "viewport", "1600", "900"]);
-    await expect.poll(() => evaluate("getComputedStyle(document.querySelector('[role=dialog]')).position")).toBe("static");
-    await ui("press", "--keys", "Escape");
-    expect(await evaluate("Boolean(document.querySelector('[aria-label=Inspector]'))")).toBe(true);
+    expect(await evaluate("document.documentElement.scrollWidth <= innerWidth")).toBe(true);
     await openMore();
     await activate('[role="menu"][aria-label="More"] button[data-menu-key="inspector"]');
     await expect.poll(() => evaluate("Boolean(document.querySelector('[aria-label=Inspector]'))")).toBe(false);
-    await evaluate(`(() => { localStorage.setItem("dmz-advanced-mode", "0"); window.dispatchEvent(new StorageEvent("storage", { key: "dmz-advanced-mode", storageArea: localStorage })); return true; })()`);
-    // From here up the rail, the open list, a chat of 320 and Simple's bot panel fit side by side (SIDEBAR_AND_BOT_PANEL_FIT).
-    await agentBrowser(browser.binary, sessionEnv(browser), ["set", "viewport", "1026", "900"]);
-    await expect.poll(() => evaluate("innerWidth")).toBe(1026);
-    await activate('[data-chathead-pill][aria-expanded="false"]');
-    const besidePanel = () => evaluate(`(() => {
-      const panel = document.querySelector('[role=dialog][aria-labelledby=bot-settings-title]');
-      const width = selector => document.querySelector(selector)?.getBoundingClientRect().width ?? 0;
-      return { sidebar: width('[data-sidebar]'), panel: panel?.getBoundingClientRect().width ?? 0, chat: width('main'),
-        position: panel ? getComputedStyle(panel).position : null,
-        scroll: document.documentElement.scrollWidth, moving: (panel?.getAnimations() ?? []).length > 0 };
-    })()`);
-    // The panel slides in: measure once it has landed.
-    await expect.poll(async () => { const at = await besidePanel(); return Math.round(at.panel) === 370 && !at.moving; }, { timeout: 10_000 }).toBe(true);
-    const openWide = await besidePanel();
-    expect(openWide.position).toBe("static");
-    expect(openWide.sidebar).toBe(280);
-    expect(openWide.chat).toBeGreaterThanOrEqual(320);
-    expect(openWide.scroll).toBeLessThanOrEqual(1026);
-    await ui("screenshot", "--out", `${handle.logPath}.bot-panel-1026.png`);
-    await agentBrowser(browser.binary, sessionEnv(browser), ["set", "viewport", "1025", "900"]);
-    await expect.poll(async () => (await besidePanel()).position).toBe("absolute");
-    const openNarrow = await besidePanel();
-    expect(openNarrow.sidebar).toBe(280);
-    expect(openNarrow.scroll).toBeLessThanOrEqual(1025);
-    await agentBrowser(browser.binary, sessionEnv(browser), ["set", "viewport", "1026", "900"]);
-    await expect.poll(async () => (await besidePanel()).position).toBe("static");
-    expect((await besidePanel()).sidebar).toBe(280);
-    geometry.push({ botPanel1026: openWide, botPanel1025: openNarrow });
     const consoleResult = await ui("console");
     expect((consoleResult.messages ?? []).filter((row: { type?: string }) => row.type === "error")).toEqual([]);
     const evidence = handle.logPath + ".usage-details.json";
