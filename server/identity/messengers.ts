@@ -87,6 +87,7 @@ const REFUSALS = {
   mandate: [400, "taking strangers needs a valid mandate"],
   off: [409, "the channel is not on"],
   state: [409, "the group is not where this can be done"],
+  leave: [409, "the bot could not be taken out of the group, so nothing was deleted"],
   whole: [409, "no bot can read a whole group yet"],
   "one-bot": [400, "a group that is read has one bot"],
   groups: [400, "this bot may not take part in groups on this channel"],
