@@ -23,6 +23,8 @@ export interface KeepWarmTarget {
   threadId: string;
   botId: string;
   instanceId: string;
+  /** What the bot had for the turn the window stands on, as the host writes it: a ping repeats that turn's tools. */
+  cut?: string;
 }
 
 export type KeepWarmPingResult = CacheWarmPingResult;
