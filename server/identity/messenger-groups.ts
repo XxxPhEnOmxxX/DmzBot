@@ -212,6 +212,20 @@ export function createMessengerGroups(db: DatabaseSync, messengers: Messengers, 
       });
     },
 
+    /** The group was told that the bot reads it, so it is read from `at`. */
+    presented(id: string, at: number): void {
+      db.prepare("UPDATE messenger_groups SET reads_since = ? WHERE conversation = ? AND state = 'active' AND mode != 'called' AND reads_since IS NULL").run(at, id);
+    },
+
+    /** Whether whoever asks may have it told again, over what they saw. */
+    presentable(by: string, id: string, revision: number): MessengerGroup {
+      return deciding(by, id, revision, ["active"], (was, at) => {
+        if (was.mode === "called") refuse("state");
+        record(by, "agents.messenger-group-changed", at, { group: id, changed: "presentation" });
+        return was;
+      });
+    },
+
     /** It speaks first again, after someone there asked for silence. */
     resumeInitiative(by: string, id: string, revision: number): MessengerGroup {
       return deciding(by, id, revision, ["active"], (was, at) => {

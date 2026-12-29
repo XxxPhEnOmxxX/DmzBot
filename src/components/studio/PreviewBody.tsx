@@ -1,14 +1,19 @@
 import { CircleAlert, Minus, Plus, type LucideIcon } from "lucide-react";
-import type { StudioImpactLine, StudioPreview } from "../../../shared/studio";
+import type { StudioImpactLine, StudioMeaning, StudioPreview } from "../../../shared/studio";
 import { t } from "@/lib/i18n";
+
+const MEANINGS = ["granted", "routed", "assigned"] as const satisfies readonly StudioMeaning[];
 
 function Lines({ icon: Icon, tone, title, lines }: { icon: LucideIcon; tone: string; title: string; lines: readonly StudioImpactLine[] }) {
   if (!lines.length) return null;
   return <section className="mt-3">
     <h3 className="text-[13px] font-medium leading-[18px] text-ink">{title}</h3>
-    <ul className="mt-1 space-y-1">
-      {lines.map(({ text }, at) => <li key={at} className="flex gap-2 text-[13px] leading-[18px] text-ink-secondary"><Icon size={14} aria-hidden className={`mt-0.5 shrink-0 ${tone}`} /><span className="min-w-0 break-words">{text}</span></li>)}
-    </ul>
+    {MEANINGS.map((meaning) => ({ meaning, of: lines.filter((line) => line.meaning === meaning) })).filter(({ of }) => of.length).map(({ meaning, of }) => <div key={meaning} data-meaning={meaning}>
+      <h4 className="mt-2 text-[12px] leading-4 text-ink-secondary">{t(`studio.meaning.${meaning}`)}</h4>
+      <ul className="mt-1 space-y-1">
+        {of.map(({ text }, at) => <li key={at} className="flex gap-2 text-[13px] leading-[18px] text-ink-secondary"><Icon size={14} aria-hidden className={`mt-0.5 shrink-0 ${tone}`} /><span className="min-w-0 break-words">{text}</span></li>)}
+      </ul>
+    </div>)}
   </section>;
 }
 
