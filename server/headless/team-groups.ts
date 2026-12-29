@@ -8,6 +8,8 @@ export interface Group {
   parentId: string | null;
   name: string;
   coordinatorId?: string;
+  /** Still being put together: its bots take no work. */
+  assembling?: true;
   people: unknown[];
 }
 

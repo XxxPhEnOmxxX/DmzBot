@@ -15,6 +15,7 @@ export const BOT_TOOLS: Readonly<Record<`${FamilyName}/${string}`, BotTool>> = {
   "groups/create_group": GROUPS,
   "groups/change_group": GROUPS,
   "groups/archive_group": GROUPS,
+  "groups/activate_unit": GROUPS,
   "groups/add_person": GROUPS,
   "groups/remove_person": GROUPS,
   "groups/move_bot": GROUPS,

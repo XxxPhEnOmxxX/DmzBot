@@ -2,6 +2,7 @@
 // them. Security invariant: it starts from what the person's other screens already give them (org-host.ts `view`,
 // VisibleSet) and adds nothing, so what is hidden there leaves no node, no place and no count here.
 import { defaultBotPerson, type DefaultBotFields } from "../../shared/default-bot.ts";
+import { missingOf } from "../../shared/group-missing.ts";
 import type { Permission } from "../../shared/identity/permissions.ts";
 import { nodeId, STUDIO_ROOT, type StudioAction, type StudioNode, type StudioPlace, type StudioView } from "../../shared/studio.ts";
 import type { VisibleSet } from "../bot-visibility.ts";
@@ -22,7 +23,7 @@ export interface StructureDeps {
   org: Pick<OrgHost, "view">;
   person(key: string): { id: string; name: string } | null;
   bots(): readonly StructureBot[];
-  holds: Pick<BotHolds, "heldBots" | "groupPause">;
+  holds: Pick<BotHolds, "heldBots" | "groupPause" | "assemblingOf">;
 }
 
 /** `reason`: the permission the person lacks, or a code for what else is missing. */
@@ -58,12 +59,16 @@ export function readStructure(viewer: StudioViewer, deps: StructureDeps): Pick<S
 
   for (const unit of units) {
     const id = nodeId("unit", unit.id);
+    const missing = unit.manages ? missingOf({
+      bots: deps.bots().some((bot) => !bot.hidden && !bot.defaultBot && visible.bot(bot.id) && visible.groupOf(bot.id) === unit.id),
+      coordinator: unit.coordinatorId !== undefined, resource: unit.work?.resource,
+    }, unit.assembling === true) : [];
     nodes.push({
-      id, kind: "unit", name: unit.name, ...(unit.manages && deps.holds.groupPause(unit.id).paused ? { state: "paused" } : {}),
-      ...(unit.work && !unit.work.resource && deps.bots().some((bot) => !bot.hidden && !bot.defaultBot && visible.groupOf(bot.id) === unit.id) ? { warnings: ["no-resource"] } : {}),
+      id, kind: "unit", name: unit.name, ...(unit.assembling ? { state: "assembling" } : unit.manages && deps.holds.groupPause(unit.id).paused ? { state: "paused" } : {}),
+      ...(missing.length ? { warnings: missing } : {}),
       can: [
         ...needs("org.manage", ["create_group", "change_group", "archive_group"]),
-        ...["add_person", "remove_person", "set_coordinator", "set_group_context", "set_group_defaults", ...(unit.work ? ["set_group_work"] : []), "pause"].map((op) => action(op, unit.manages, "manages-group")),
+        ...["add_person", "remove_person", "set_coordinator", "set_group_context", "set_group_defaults", ...(unit.assembling ? ["activate_unit"] : []), ...(unit.work ? ["set_group_work"] : []), "pause"].map((op) => action(op, unit.manages, "manages-group")),
         // For the screen to open the form of a new person: no operation has this name.
         ...needs("people.manage", ["new_person"]),
         action("release_resource", releases, "connectors.manage"),
@@ -81,6 +86,8 @@ export function readStructure(viewer: StudioViewer, deps: StructureDeps): Pick<S
   }
 
   const held = new Set(deps.holds.heldBots());
+  /** Security: that its group was never activated is for who manages that group; to anyone else the bot is paused. */
+  const stateOf = (botId: string) => (byId.get(deps.holds.assemblingOf(botId) ?? "")?.assembling ? "assembling" : "paused");
   for (const bot of deps.bots()) {
     if (bot.hidden || !visible.bot(bot.id)) continue;
     const id = nodeId("bot", bot.id), owner = nodeId("person", defaultBotPerson(bot)), personal = Boolean(bot.defaultBot);
@@ -89,7 +96,7 @@ export function readStructure(viewer: StudioViewer, deps: StructureDeps): Pick<S
     // Where it goes is judged when it is dropped: here, whether it may leave where it is.
     const moves = mayMoveBot({ everyBot, managesBot: manages, managesUnit: (one) => byId.get(one)?.manages === true }, unitId ?? null, unitId ?? null);
     nodes.push({
-      id, kind: "bot", name: bot.name, ...(held.has(bot.id) ? { state: "paused" } : {}),
+      id, kind: "bot", name: bot.name, ...(held.has(bot.id) ? { state: stateOf(bot.id) } : {}),
       can: [
         personal ? action("move_bot", false, "personal") : action("move_bot", moves, unitId === undefined ? "bots.manage" : "manages-bot"),
         action("set_bot_servers", visible.level(bot.id) === "edit", "manages-bot"),

@@ -20,6 +20,7 @@ export const plannedGroupSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("create_group"), name: fields.name, parent: fields.parent.optional(), label: fields.label.optional(), level: fields.level.optional() }).strict(),
   z.object({ op: z.literal("change_group"), group, name: fields.name.optional(), parent: fields.parent.optional(), label: fields.label.optional(), level: fields.level.optional() }).strict(),
   z.object({ op: z.literal("archive_group"), group }).strict(),
+  z.object({ op: z.literal("activate_unit"), group }).strict(),
   z.object({ op: z.literal("add_person"), group, person: z.string().trim().min(1).max(254), role: z.enum(["member", "responsible"]).optional() }).strict(),
   z.object({ op: z.literal("remove_person"), group, person: z.string().trim().min(1).max(254) }).strict(),
   z.object({ op: z.literal("set_group_context"), group, text: z.string().refine((value) => Buffer.byteLength(value, "utf8") <= UNIT_CONTEXT_MAX_BYTES, `at most ${UNIT_CONTEXT_MAX_BYTES} bytes`) }).strict(),
@@ -43,6 +44,7 @@ export const GROUP_TOUCHES: Readonly<Record<OrgOperation["op"], Touches>> = {
   create_group: ({ id }) => ["name", "parent", "label", "level", "people"].map((fact) => `unit:${id}.${fact}`),
   change_group: ({ op: _op, group: unit, ...changed }) => Object.keys(changed).map((fact) => `unit:${unit}.${fact}`),
   archive_group: ({ group: unit }) => [`unit:${unit}.name`],
+  activate_unit: ({ group: unit }) => [`unit:${unit}.assembling`],
   add_person: ({ group: unit, person }) => [`unit:${unit}.person:${person}`],
   remove_person: ({ group: unit, person }) => [`unit:${unit}.person:${person}`],
   move_bot: ({ bot, led }) => [`bot:${bot}.group`, ...(led ? [`unit:${led}.coordinator`] : [])],
@@ -59,16 +61,19 @@ export interface GroupFamilyDeps {
   impact(viewer: StudioViewer, move: ImpactMove): Impact;
   /** The structure changed: who listens reads again. */
   changed(): void;
+  /** The bots that take no new work, and what stops the work these are doing. */
+  heldBots(): readonly string[];
+  stop(botIds: readonly string[]): Promise<unknown>;
 }
 
-export function groupFamily({ operations, impact, changed }: GroupFamilyDeps): OperationFamily {
+export function groupFamily({ operations, impact, changed, heldBots, stop }: GroupFamilyDeps): OperationFamily {
   const names = Object.keys(OPERATION_PATHS) as OrgOperation["op"][];
   const outcomeOf = (done: Outcome, moves: readonly Impact[]): FamilyOutcome => {
-    const gains = moves.flatMap((one) => one.gains), losses = moves.flatMap((one) => one.losses), hidden = moves.some((one) => one.hidden);
+    const gains = moves.flatMap((one) => one.gains), losses = moves.flatMap((one) => one.losses), hidden = moves.some((one) => one.hidden), stays = moves.find((one) => one.stays)?.stays;
     return {
       ...(done.warnings.length ? { warnings: done.warnings } : {}), lines: done.lines, shown: done.shown, undo: done.undo, undoable: done.undoable, kept: done.kept, notices: done.notices, gains, losses, hidden,
       confirm: done.confirm || done.takes || gains.length > 0 || losses.length > 0 || hidden,
-      ...(moves.length ? { stays: moves[0]!.stays } : {}),
+      ...(stays ? { stays } : {}),
     };
   };
   const sees = (viewer: StudioViewer) => (botId: string) => viewer.visible.bot(botId);
@@ -81,13 +86,16 @@ export function groupFamily({ operations, impact, changed }: GroupFamilyDeps): O
       const done = operations.rehearse(viewer.person, asked as OrgOperation[], via, { sees: sees(viewer), moving: (move) => void moves.push(impact(viewer, move)) });
       return outcomeOf(done, moves);
     },
-    run(viewer, asked, { expect, record }, via) {
-      const moves: Impact[] = [];
+    async run(viewer, asked, { expect, record }, via) {
+      const moves: Impact[] = [], held = new Set(heldBots());
       operations.run(viewer.person, asked as OrgOperation[], via, {
         sees: sees(viewer), moving: (move) => void moves.push(impact(viewer, move)),
         expect: (done) => expect(outcomeOf(done, moves)), record: (done) => record(outcomeOf(done, moves)),
       });
       changed();
+      // As a pause does: a group put back stops what its bots are doing now.
+      const stopped = asked.some((one) => one.op === "activate_unit") ? heldBots().filter((id) => !held.has(id)) : [];
+      if (stopped.length) await stop(stopped);
     },
   };
 }
