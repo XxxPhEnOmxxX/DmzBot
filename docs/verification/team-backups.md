@@ -15,7 +15,10 @@ routine definitions, each bot's memory (`MEMORY.md`, `memory/<topic>.md` and
 the `memory/log/` daily logs, with secrets removed on the way out), and
 conversation text from every task and branch. Action cards become inert
 text. It does not include files, screenshots, custom avatars, account
-connections, model settings or permissions. Imported memory is written with
+connections, model settings or permissions. What was connected to each bot is
+in it, and comes back only as far as whoever restores it may connect it; the
+rest is written down as missing. `POST /api/teams/import?preview=1` answers with
+both lists and saves nothing. Imported memory is written with
 the same private modes as memory the bot wrote itself (0700 folders, 0600
 files). This is not a whole-computer backup. Store the file privately: chat text can
 contain sensitive information. The size limit is 50 MB; export fails clearly
