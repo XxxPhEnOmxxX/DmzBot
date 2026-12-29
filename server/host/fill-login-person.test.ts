@@ -14,9 +14,10 @@ import { FakeLoginPage, LOGIN_FORM } from "../testing/fake-login-page.ts";
 import { VaultStore } from "../vault-store.ts";
 import { createFillLoginTurn } from "./fill-login-turn.ts";
 import { createVaultReaders } from "./vault-readers.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 const ANA = `p_${"a".repeat(22)}`, BIA = `p_${"b".repeat(22)}`;
-const bot = { id: "b1", name: "Shared", browser: true, browserProfile: "" } as unknown as BotRecord;
+const bot = withOnly({ id: "b1", name: "Shared", browser: true, browserProfile: "" }, "browser") as unknown as BotRecord;
 const onePassword = { items: () => [], hasAutofillLogins: () => false, fresh: async () => {}, markUsed: () => {} } as unknown as OnePasswordLogins;
 // Each conversation: whose it is, and who asked for the turn running in it.
 const THREADS: Record<string, { audience: Audience; actor: string | null }> = {

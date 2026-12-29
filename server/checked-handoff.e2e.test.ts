@@ -25,8 +25,8 @@ async function fixture(test: (f: any) => Promise<void>) {
   const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
   const api = (path: string, options: RequestInit = {}) => asOwner(session, path, options);
   try {
-    const worker = (await cli("new-bot", "--name", "Nib")).bot;
-    const checker = (await cli("new-bot", "--name", "Vera")).bot;
+    const worker = (await cli("new-bot", "--connect", "teamwork", "--name", "Nib")).bot;
+    const checker = (await cli("new-bot", "--connect", "teamwork", "--name", "Vera")).bot;
     const dataDir = session.info.dataDir as string;
     const planPath = join(dataDir, "room-plan.json");
     const turns = (botId: string) => (existsSync(`${planPath}.evidence.jsonl`)

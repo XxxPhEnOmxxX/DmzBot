@@ -421,7 +421,7 @@ A documentação não garante que todo 403 seja banimento, então o texto diz �
 - **Voltar ao mesmo número** não é troca: nada se reconfirma.
 - **Depois de um banimento,** a sessão antiga já foi apagada, então conectar de novo mostra um código novo, para este número ou para outro.
 
-**Remover o canal.** A conexão se retira (U5b) da lista de aparelhos do celular antes de a sessão ser apagada. Sem rede, apaga assim mesmo e a tela pede para retirar à mão.
+**Remover o canal.** A conexão se retira (U5b) da lista de aparelhos do celular antes de a sessão ser apagada, também de um canal que estava desligado ou caído: a linha abre só para isso, sem receber nada. A saída conta quando o WhatsApp a confirma ou encerra a sessão. Sem rede ou sem resposta em 10 segundos, apaga assim mesmo e a tela pede para retirar à mão. Desligar o canal não retira o aparelho. No contrato, é `signOut`, opcional: o núcleo o chama com a conexão fechada, ao desligar (`disabled`) e ao remover (`removed`, antes de apagar credencial e sessão), e cada conexão decide o que retirar em cada caso.
 
 ## Interfaces e UX
 
@@ -441,7 +441,7 @@ A frase sobre a API oficial só aparece depois da 98.
 ## Segurança e operação
 
 - **Sessão.** Quem a tem lê e escreve como o número. Fica selada no banco de canais, chave por chave, com nome embaralhado. Não existe rota que a leia, nem opção de exportar.
-- **Backup.** O `backup.sh` copia o banco de canais e a chave do selo num arquivo cifrado. Logo, quem tem a chave do backup tem a sessão. Restaurar traz uma sessão atrasada, que não abre mensagens novas e pode disputar com a original: daí U5a.
+- **Backup.** O `backup.sh` copia o banco de canais e a chave do selo num arquivo cifrado. Logo, quem tem a chave do backup tem a sessão. Restaurar traz uma sessão atrasada, que não abre mensagens novas e pode disputar com a original: daí U5a: o `restore.sh` encerra, com o servidor parado, a sessão de todo canal pareado por código (`dmzbot messengers sign-out --all`), e ele volta pedindo novo pareamento. O comando não precisa da chave do selo, que poderia ser reposta depois. O aparelho antigo continua na lista do celular até alguém o tirar, e o `restore.sh` avisa. Canal por credencial digitada segue como estava.
 - **Log.** A biblioteca recebe um registrador próprio, que deixa passar só o nível e o código, nunca o objeto. Ela já vazou chaves pelo log mais de uma vez. O QR Code e o código não vão a log em nenhum nível.
 - **Rede.** Só `web.whatsapp.com` e `*.whatsapp.net`, por HTTPS e WebSocket cifrado. O `safeFetch` do servidor não cobre WebSocket; a conexão passa à biblioteca um agente próprio, para o WebSocket e para os arquivos. Ele faz como o `safeFetch`: recusa nome fora da lista, resolve o nome **no momento de cada conexão**, confere todos os endereços que vieram com a mesma regra (`isFixedBlock`), recusa se algum for interno ou reservado, e conecta exatamente ao endereço conferido, sem resolver de novo. Vale também a cada redirecionamento e a cada religação. O endereço da mídia vem de quem envia, e a trava vale para ele também.
 - **Servidor falso.** A biblioteca confere a identidade do WhatsApp desde a 7.0.2. A opção que troca essa raiz de confiança só existe na fábrica dos testes.

@@ -28,7 +28,7 @@ it("offers configured Cline to the DmzBot team setup and runs a Cline specialist
     const catalog = JSON.parse(call.response.result.content[0].text);
     expect(catalog.instances).toContainEqual(expect.objectContaining({ instanceId: "cline", driverKind: "clineAgent", state: "available",
       models: expect.objectContaining({ default: "cline-default" }) }));
-    const specialist = (await cli("new-bot", "--name", "Cline specialist")).bot;
+    const specialist = (await cli("new-bot", "--connect", "setup", "--name", "Cline specialist")).bot;
     await api("PATCH", `/api/bots/${specialist.id}`, { modelSelection: { instanceId: "cline", model: "cline-default" } });
     await cli("send", "--bot", specialist.id, "--task", specialist.activeTaskId, "--text", "Hello from the Cline specialist");
     expect((await cli("wait", "--bot", specialist.id, "--task", specialist.activeTaskId, "--timeout", "25")).status).toBe("settled");

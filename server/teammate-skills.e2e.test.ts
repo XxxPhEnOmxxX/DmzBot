@@ -7,6 +7,7 @@ import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { waitForExit } from "./testing/cleanup.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 it("turns named skills on and off across a Chief's teammates with one call, and one Undo puts them all back", async () => {
   const fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true }, []);
@@ -37,7 +38,7 @@ it("turns named skills on and off across a Chief's teammates with one call, and 
   const skillMd = (name: string) => `---\nname: ${name}\ndescription: Does ${name} the way this person likes.\n---\n\n# ${name}\n\nFollow the person's steps.\n`;
   // A department is not the verbs' to set in server mode.
   const made = async (name: string) => {
-    const { bot } = await api("POST", "/api/bots", { name, section: "Operations" });
+    const { bot } = await api("POST", "/api/bots", withOnly({ name, section: "Operations" }, "skill-authoring"));
     return { ...bot, activeTaskId: bot.threadId };
   };
   try {
