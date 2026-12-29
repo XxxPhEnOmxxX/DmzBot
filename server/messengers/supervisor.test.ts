@@ -79,6 +79,16 @@ describe("the connections of the channels", () => {
     expect(supervisor.connectionOf("two")).toBeNull();
   });
 
+  it("take the bot out of a group, and say it was not when the channel is not on or its service cannot", async () => {
+    const asked: string[] = [], f = fixture({ open: async ({ channel: { id } }, usual) => ({ ...await usual(), leave: id === "one" ? async (group: string) => { asked.push(group); return group === "g1"; } : undefined }) });
+    const supervisor = f.make();
+    expect(await supervisor.leave("one", "g1")).toBe(false);
+    supervisor.start();
+    await pass();
+    expect([await supervisor.leave("one", "g1"), await supervisor.leave("one", "g2"), await supervisor.leave("two", "g1"), await supervisor.leave("nobody", "g1")]).toEqual([true, false, false, false]);
+    expect(asked).toEqual(["g1", "g2"]);
+  });
+
   it("are one for each channel, even when two people ask at once, or while it opens", async () => {
     const held = gate(), f = fixture({ open: async (_context, usual) => { await held.promise; return usual(); } }), supervisor = f.make();
     supervisor.start();

@@ -8,7 +8,7 @@ import { PassThrough } from "node:stream";
 import type { AudioFile, Unheard } from "./audio.ts";
 import type { MessengerDb } from "./db.ts";
 import { mediaSink, MediaTooLargeError, type IncomingMedia, type MediaKind, type MediaLimits, type MessengerConnection } from "./driver.ts";
-import type { Received } from "./intake.ts";
+import type { Who } from "./who.ts";
 
 export type NotTaken = "not-allowed" | "unsupported" | "too-large" | "no-room" | "failed";
 /** Either `path`, where it is kept, or `not`, why it is not. */
@@ -23,13 +23,15 @@ export interface TakenFile {
   words?: string;
   unheard?: Unheard | "over-limit";
 }
+/** The messages whose files are taken; with no `who`, they are of a group. */
+export interface WithFiles { channel: string; conversation: string; bot: string; who?: Who; messages: readonly { key: string; media?: readonly IncomingMedia[] }[] }
 /** By the `key` of the message. */
 export type Taken = ReadonlyMap<string, readonly TakenFile[]>;
 
 export interface MediaDeps {
   store: Pick<MessengerDb, "db" | "seal" | "open">;
   /** Whether files may come by this link. */
-  allowed(item: Received): boolean;
+  allowed(item: WithFiles): boolean;
   limits(channel: string): MediaLimits;
   /** Null while the channel is not on. */
   media(channel: string): MessengerConnection["media"] | null;
@@ -84,7 +86,7 @@ export function createMedia(deps: MediaDeps) {
   }
 
   /** Throws for the message to come again. */
-  async function one(item: Received, key: string, media: IncomingMedia, at: number): Promise<TakenFile> {
+  async function one(item: WithFiles, key: string, media: IncomingMedia, at: number): Promise<TakenFile> {
     const { kind } = media, file = { kind, name: nameOf(media) }, max = deps.limits(item.channel)[kind];
     if (max <= 0) return { ...file, not: "unsupported" };
     const mime = media.mime ?? (kind === "voice" ? "audio/ogg" : "application/octet-stream");
@@ -109,7 +111,7 @@ export function createMedia(deps: MediaDeps) {
   }
 
   return {
-    async take(item: Received): Promise<Taken> {
+    async take(item: WithFiles): Promise<Taken> {
       const all = new Map<string, readonly TakenFile[]>();
       let refused = false;
       for (const { key, media } of item.messages) {
