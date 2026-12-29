@@ -632,6 +632,8 @@ export interface OptionCardData extends WaitCardField, ComputerAskField, AccessR
   teamMemoryRequest?: { section: string; entryId: string; kind: string; revision?: string; forget?: true };
   /** heldAction: a lasting call refused until the yes (server/host/held-actions.ts). outsideSources: kinds read (server/turn-taint.ts). groupRequest: asked for in a messenger's group, for who asked alone to answer; `web`: only there. */
   heldAction?: { tool: string; result?: "allowed" | "denied" | "expired"; resumed?: true }; outsideSources?: string[]; groupRequest?: { tool: string; web?: true; result?: "allowed" | "denied" | "expired" };
+  /** What a person has a bot write first to someone outside, waiting for their yes (server/host/messenger-order.ts). `phone`: of someone not known yet; `conversation`: of who the bot talks with, `since` when. */
+  startRequest?: { person: string; bot: string; channel: string; channelName: string; phone?: string; conversation?: string; name?: string; since?: number; text: string; matter: string; notBefore?: number; until: number };
   title: string;
   subtitle: string;
   /** Fixed `chat.notice.*` words for `subtitle`; the English fallback stays stored in `subtitle`. */
