@@ -25,7 +25,7 @@ function fixture(over: Partial<LineReachDeps> & Partial<TriggerSpeechDeps> = {})
   const open = () => {
     store?.close();
     store = openMessengers(dir);
-    const deps: LineReachDeps & TriggerSpeechDeps = {
+    const deps: LineReachDeps & Omit<TriggerSpeechDeps, "reach"> = {
       store, lineOf: () => ({ line, group }), marks: () => [MARK], connects: () => true, classOf: () => null, ownTools: () => false, commands: () => false,
       mandated: () => true, speak: (to, bot, text) => { said.push([to, bot, text]); return { ok: true, id: "1" }; }, ...over,
     };

@@ -234,6 +234,40 @@ A conferir no P6, com teste: que pasta o turno confinado lê, porque arquivo de 
 - **Quem ligar `createStartOrigin` (97)** passa `inGroup: groupFence.holds`.
 - Mutantes: 35 nas quatro peças (cerca, turnos, chamadas guardadas, pedidos). Sobram vivos os redundantes: leitura das dicas (equivalente), memória só de turnos de grupo, a conferência da conversa do cartão (coberta por `lineOf`), a marca de bloco na resposta e, em `asks`, o lugar do pedido (coberto em `turns`).
 
+## P9 — levantamento antes do código (exec-d, 2026-12-29; por leitura, nada rodado)
+
+Só entra em grupo motor que confina (`guestTurns: "confined"`): Claude, Codex e os de API de chat.
+
+| Motor | Onde fica o histórico de uma sessão encerrada | `delete-leftovers.ts` apaga? | Exclusão |
+| --- | --- | --- | --- |
+| API de chat | nenhum arquivo do motor; o pedido é remontado do `messages.db` | não precisa | pelos registros do servidor |
+| Claude | `projects/<pasta>/<sessão>.jsonl` e a pasta dela; `file-history`, `session-env`, `todos`, `debug` | sim | pela forma das pastas; CLI real fica para o P14 |
+| Codex | rollout em `sessions/`; `state_*.sqlite` (`title`, `first_user_message`, `preview`); `logs_*.sqlite` por sessão | só o rollout | **não provada** |
+
+- Colunas do Codex conferidas nas migrações de `openai/codex` `rust-v0.169.0`; o `thread/delete` do app-server existe nessa versão.
+- Pela regra do plano, o Codex não entra em Acompanha nem em Atua. Se sai também do Chamado: pergunta 1 ao Chefe, recomendação “sai”.
+- **Provado com o codex real** (0.177.4, sem credencial, rede só de loopback, pasta descartável; roteiro em `orquestracao/prova-codex-exec-d.mjs`): depois do `delete-leftovers` real, o rollout some e ficam `state_5.sqlite` `threads.title`, `first_user_message` e `preview`, e `thread_history_1.sqlite` `thread_items.item_json` (mensagem e resposta). `logs_*.sqlite` sem a marca. `thread/delete` não testado.
+- Ruling (Chefe, por delegação, 2026-12-29, revisável): o Codex fica fora de grupos em todos os modos até haver exclusão provada. O `thread/delete` não entra no P9.
+
+## P9 — o prazo (exec-d, 29/12)
+
+- Feito: `server/host/messenger-group-expiry.ts` (`cutsOf` puro; `expire()` na partida e de hora em hora; ligado no
+  `index.ts`, sem linha no `messenger-host.ts` além do `queues` que expõe o banco do módulo); `forgetSessions` em
+  `delete-leftovers.ts`; `forgetThreadCopies` em `message-db.ts`; `cutMessage` e `forgetResumeCursors` no `Store`;
+  Codex fora dos grupos (`confinesGroups`).
+- Ruling: de quem é cada mensagem vem dos cabeçalhos que o servidor escreve fora dos blocos (`linked` / `from
+  outside`), sem tabela nova; texto de membro não abre nem fecha bloco (`defuse`). Custo se errado: texto fora do prazo.
+- Ruling: o que foi citado sai em todo turno, também no de pessoa vinculada (spec: "inclusive o que foi citado").
+- Ruling: de toda sessão de grupo com 30 dias saem inteiros o histórico do motor e os registros técnicos (frase da
+  spec); na conversa o corte é por mensagem. A sessão aberta é encerrada um dia antes; a com turno em andamento espera
+  a passada seguinte.
+- Ruling: a resposta a alguém de fora sai junto com a pergunta, ainda que escrita minutos depois.
+- Ruling: o `inbox` de grupo parado há 30 dias é esvaziado, de qualquer remetente (nada ali é "dirigido ao bot" ainda
+  entregue); o `outbox` já esvazia ao assentar.
+- Pergunta ao Chefe: os nomes de membros (`group_members`, selados) não são citados pela spec nem pelo plano como
+  apagados no prazo. Padrão: ficam (saem com "apagar grupo", P10).
+- Para o P8 (exec-84b): o lote só cai no prazo se usar o mesmo `framed`.
+
 ## P7 — sair, voltar, trocar de id; operador e dono (2026-12-29)
 
 Branch `dev/2026-12-29-96-saida-e-volta`. Sem tabela nem versão nova de banco.
@@ -263,6 +297,13 @@ Branch `dev/2026-12-29-96-saida-e-volta`. Sem tabela nem versão nova de banco.
 ### Mutantes
 
 Cerca de 40 mutantes em ids, entrada, saída, host, turnos, operador, leitura pelo dono, “digitando” e nas três ligações em `messenger-host.ts`. Os que sobreviveram ganharam teste (grupo que volta a um id antigo, conversa e citação na troca de id, fila do grupo que se junta, ordem do aviso, bot que não se alcança, pedido de outro grupo).
+- Achado no e2e: o registro da execução (`runtime.db`, `assignments`) cita o pedido. O prazo o apaga pela mesma função
+  da conversa excluída (`coordinator.forgetThreads`, `bursts.forgetThreads`), antes de cortar.
+- Ruling: o cabeçalho que diz quem falou só vale colado à abertura do bloco, e o último: a introdução da linha (anotações
+  do bot) vem antes e pode imitar um cabeçalho (vermelho lido).
+- O e2e prova o corte em todos os bytes dos dados com o motor falso, que não grava arquivo de sessão: o arquivo do motor
+  é provado em `delete-leftovers.test.ts`; CLI real no P14.
+
 
 ## P8 — Acompanha (2026-12-29)
 

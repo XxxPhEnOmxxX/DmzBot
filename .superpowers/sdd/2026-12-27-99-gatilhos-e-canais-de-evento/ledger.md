@@ -124,3 +124,4 @@ Impacto visual aceito pelo Chefe em 2026-12-29: P17 e P18, D3, com protótipo da
 
 - P9, entregue o motor: marca da linha, porta, ação `speak`, ligação. `speak()` do grupo não é passado até o P11 da 96 (responde que não). Fica para a entrega seguinte: `silent` na visão, o aviso na confirmação de ligar quando o bot vai marcar a linha, e o teste da frase de troca de responsável.
 - P9, Ruling: `tools/list` e `initialize` de app conectado não marcam (não trazem conteúdo); chamada de app conectado marca sempre, porque nenhuma marca lista as leituras dele por aquela rota.
+- P19, achado das capturas (29/12, aprovado pelo Chefe): o painel do gatilho pausado por falta de permissão mostra o motivo, com as frases que as outras automações já usam (não citam grupo nem pessoa). Não repete quando o acompanhamento responde.
