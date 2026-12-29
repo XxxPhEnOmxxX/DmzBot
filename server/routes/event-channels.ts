@@ -4,13 +4,12 @@
 import { z } from "zod";
 
 import type { ChannelContent } from "../../shared/event-channel-edits.ts";
-import type { ChannelAddress, ChannelDetail, ChannelDraftCheck, ChannelDraftQuery, ChannelDraftTest, ChannelIgnoredPage, ChannelLack, ChannelList, ChannelQueried } from "../../shared/event-channel-view.ts";
-import type { CardNames } from "../event-channels/card.ts";
+import type { ChannelAddress, ChannelDetail, ChannelDraftCheck, ChannelDraftQuery, ChannelDraftTest, ChannelIgnoredPage, ChannelList, ChannelQueried } from "../../shared/event-channel-view.ts";
 import { channelCatalog } from "../event-channels/catalog.ts";
-import { ChannelAnswer, conflict, createChannelChanges } from "../event-channels/channel-changes.ts";
+import { ChannelAnswer, type ChannelChanges, conflict } from "../event-channels/channel-changes.ts";
 import type { Channel } from "../event-channels/channels.ts";
 import { checkDraft, draftOf, testDraft } from "../event-channels/draft.ts";
-import { callSecretOf, pollCallOf, type PollMcpTool } from "../event-channels/poll-call.ts";
+import { callSecretOf, pollCallOf } from "../event-channels/poll-call.ts";
 import { DEFAULT_SECRET_HEADER } from "../event-channels/registry/auth.ts";
 import { needsCard } from "../event-channels/requests.ts";
 import type { EventChannels } from "../event-channels/store.ts";
@@ -24,17 +23,13 @@ import { PASS, type RouteContext, type RouteHandler } from "./pass.ts";
 
 export interface EventChannelRouteDeps {
   channels: EventChannels;
-  ready(channel: Pick<Channel, "id" | "flow" | "slots" | "unit">, author: string, to: "on" | "watching"): ChannelLack[];
-  /** The bots of a group that would get nothing while another does. */
-  leftOut(channel: Pick<Channel, "id" | "flow" | "slots" | "unit">, author: string): ChannelLack[];
   ingress(): { available: boolean; baseUrl: string };
-  names: CardNames;
+  changes: ChannelChanges;
   views: ChannelViews;
   /** Asks the channel's system once what this content says, and keeps nothing. */
   query(channel: Channel, content: ChannelContent): Promise<ChannelQueried>;
-  wake: Pick<EventChannelWake, "applied" | "turnedOn">;
-  /** A person turned it on with this tool of an MCP server, or gave it another while on. */
-  toolTaken(id: string, tool: PollMcpTool): void;
+  /** After what a person changed here by another way. */
+  applied: EventChannelWake["applied"];
   /** Deletes the channel, or its history with the conversations of its subjects. */
   remove(id: string, what: "channel" | "history"): Promise<void>;
 }
@@ -74,8 +69,8 @@ function read<T>(shape: z.ZodType<T>, sent: unknown): T {
   throw new ChannelAnswer(400, { error: "This request is not in the shape this server takes." });
 }
 
-export function createEventChannelRoutes({ channels, query, ready, leftOut, ingress, names, views, wake, toolTaken, remove }: EventChannelRouteDeps): RouteHandler {
-  const { card, approved, turn, holds, save } = createChannelChanges({ channels, ready, leftOut, names, wake, toolTaken });
+export function createEventChannelRoutes({ channels, query, ingress, changes, views, applied, remove }: EventChannelRouteDeps): RouteHandler {
+  const { card, approved, turn, holds, save } = changes;
 
   function address(channel: Channel): ChannelAddress {
     const secret = channels.secret(channel.id, "secret");
@@ -217,7 +212,7 @@ export function createEventChannelRoutes({ channels, query, ready, leftOut, ingr
       const { name, value } = about(shapes.callSecret, await sentBy(channel)), named = callSecretOf(channel.flow);
       if (named?.name !== name) throw new ChannelAnswer(400, { error: "This channel's call names no such secret." });
       channels.setCallSecret(id, name, named.origin, value);
-      void wake.applied({ cancelled: [] });
+      void applied({ cancelled: [] });
       return now();
     }
     if (method === "POST" && part === "secret") {

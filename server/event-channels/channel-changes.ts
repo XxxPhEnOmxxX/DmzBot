@@ -50,10 +50,18 @@ export function createChannelChanges({ channels, ready, leftOut, names, wake, to
     if (lacks.length) throw conflict({ lacks: withSteps(after.flow, lacks) });
   }
 
+  /** What there is to say yes to before it goes on or watches; it throws what the channel lacks for that. */
+  function turning(channel: Channel, to: "on" | "watching", person: string): { asks: RequestedChange; without: ChannelLack[] } {
+    const lacks = ready(channel, person, to);
+    if (lacks.length) throw conflict({ lacks: withSteps(channel.flow, lacks) });
+    return { asks: { turnOn: to === "on" ? "on" : "watch" }, without: to === "on" ? leftOut(channel, person) : [] };
+  }
+
   return {
     card,
     approved,
     holds,
+    turning,
 
     turn(channel: Channel, to: ChannelTarget, person: string, yes: boolean | undefined): void {
       if (channel.state === to) return;
@@ -62,9 +70,7 @@ export function createChannelChanges({ channels, ready, leftOut, names, wake, to
         void wake.applied(channels.setState(channel.id, "paused"));
         return;
       }
-      const lacks = ready(channel, person, to);
-      if (lacks.length) throw conflict({ lacks: withSteps(channel.flow, lacks) });
-      const shown = approved(channel, { turnOn: to === "on" ? "on" : "watch" }, yes, to === "on" ? leftOut(channel, person) : []);
+      const { asks, without } = turning(channel, to, person), shown = approved(channel, asks, yes, without);
       void wake.applied(channels.setState(channel.id, to, undefined, to === "on" ? person : undefined));
       if (shown && to === "on") channels.confirm(channel.id, channel.revision, person);
       if (to === "on") wake.turnedOn(channel.id);

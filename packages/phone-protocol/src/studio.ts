@@ -1,6 +1,8 @@
 /** The structure of the organisation as one person may see it: what `GET /api/studio` answers (2026-12-27-85). */
 import { z } from "zod";
 
+import type { ChannelPhrase } from "./channel-request.ts";
+
 /** What the reader may do on a node, an item or a link; `reason` is a code, set when they may not. A help for the
  * screen: the operation asks again. */
 export interface StudioAction { op: string; allowed: boolean; reason?: string }
@@ -85,6 +87,8 @@ export interface StudioPreview {
   /** Whether it waits for a yes. */
   confirm: boolean;
   lines: string[];
+  /** What an entry channel's own card says of it, as keys for the screen to translate; part of what the yes is to. */
+  phrases?: ChannelPhrase[];
   /** The texts a change of a group's context or defaults replaces and puts. */
   shown: string[];
   gains: StudioImpactLine[];

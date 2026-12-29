@@ -12178,7 +12178,22 @@
       "server.messengers.trigger.field.groups": "4ed379d418bb86290a01117e9ceb0debffc4d1b7087db6c04882fbc4e50132f4",
       "server.messengers.trigger.field.instructions": "238fa28a94976c7da14563bc873c2729bd5cd325389085bb4c6dd0de28923590",
       "server.messengers.trigger.field.perPerson": "0a0061f2a207ac2d2c12166d93753262860da0ae8385dcf807a6fbbb588278af",
-      "server.messengers.trigger.field.perGroup": "7ced810b76a5a527d2f672b75bb42c9d0fbafe7290ab88c1f96e7f0b1b1a69de"
+      "server.messengers.trigger.field.perGroup": "7ced810b76a5a527d2f672b75bb42c9d0fbafe7290ab88c1f96e7f0b1b1a69de",
+      "server.eventChannels.change.linked": "7b1bc5f2f4e4f153260f9e68ca071b629e0419477dc9fa0e68715fd79e59a605",
+      "server.eventChannels.change.replaced": "5443d825e2046ec96ce4cff70a3e0a602ac9326955852e71185996c36225aaa1",
+      "server.eventChannels.change.unlinked": "a564f469234d808004ba1dd172f892401e0dbdb93485ff9b1e2bd35dd6e201e6",
+      "server.eventChannels.change.pauses": "c349b0bbca1a2e85acea0969140f295a18f831f7283d59cf7c1dac0add698679",
+      "server.eventChannels.change.slotBack": "133ca1e067fb3860f64780a5e00d15dde51d231aaa14c5ea9ba750d5a0431f4b",
+      "server.eventChannels.change.staysPaused": "62c7631dbd642e1dec34b6809850aea94bfa77372e35f34024461fe3b32b1dc4",
+      "server.eventChannels.change.on": "7f8e63664ff18bdc6c1c1de1c4521646da88b700cd0b047d5acd9927fc6cf94d",
+      "server.eventChannels.change.watching": "b6879a007e14dc29f9dc75f72265cab910cb45c0f4454d8dfc6ed90ee6ab9e81",
+      "server.eventChannels.change.paused": "e6d2baa18906e01d325c227bb76bae8a5836ea48bb421b196b297102783b5d83",
+      "server.eventChannels.refused.stale": "089df94868debb9bc288b0fa39046dcf883e9ec021b022f9d541a1176035b86f",
+      "server.eventChannels.refused.lacks": "8258580806cc25b6f5472acc0be832728542f455d3b39d3550b57dcbd4c5a2b8",
+      "server.eventChannels.refused.share": "59cd6b5b74420509b18946de8c52e5ab1a4a72df79667633f86f113701ac5218",
+      "server.eventChannels.refused.draft": "37c5d875c619bc6db34de5e2088c79136a6347373f9d6b68a59efe7e203d211c",
+      "server.eventChannels.refused.mandate": "078bd93afc19397a8fcd2ec7bdc08f876c8c198746ec37bed9b46c8bad47d333",
+      "server.eventChannels.refused.mayNotGive": "75884c27bf3454cd2779c7d182a04ed44ee4abd035602eb9423aa3e4a4a4ce81"
     }
   }
 }

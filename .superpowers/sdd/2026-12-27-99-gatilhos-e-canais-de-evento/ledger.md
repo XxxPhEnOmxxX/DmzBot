@@ -24,7 +24,7 @@ Próxima ação: P5, no que não depende do P3; o P3, com a versão 10 do messen
 | P5 | em curso: peças novas prontas e provadas com fila e conversas simuladas (25 proteções retiradas, todas pegas); falta ligar em `messenger-host.ts` e `index.ts`, e a prova com o servidor inteiro |
 | P8 | peça nova pronta e provada (7 proteções retiradas, todas pegas); falta a linha em `messenger-host.ts` e o caso com o supervisor de verdade |
 | P11 | em curso: operações prontas e provadas; falta a leitura (`MessengerLinkView.triggers`, item no Studio) e a ligação, em arquivos que a 96 e a 97 mudam |
-| P16 | em curso: a sequência da rota (falta, sim, gravar) saiu para `server/event-channels/channel-changes.ts`, sem mudar a rota; falta a família de operações, que espera a resposta sobre as frases da prévia |
+| P16 | operações prontas e provadas (18 proteções retiradas); falta a linha em `studio-host.ts` e as ações na leitura do Studio |
 | P6, P7, P9, P10, P12, P13, P17 a P20 | a fazer |
 
 Versões de banco dadas pelo Chefe em 2026-12-29: `identity.db` 17 (P2) e `messengers.db` 10 (P3), que só entra depois da 9, da 96.
@@ -85,3 +85,8 @@ Impacto visual aceito pelo Chefe em 2026-12-29: P17 e P18, D3, com protótipo da
 - Decisão do Chefe (P16): campo opcional `phrases` em `StudioPreview` e `FamilyOutcome`, dentro da marca do sim, com teste de que a marca muda com as frases. Editar `server/studio/apply.ts` só depois da Entrega B da 88 na `main`. Se o cartão da tela mostrar as frases, partir da Entrega C da 88 em `PreviewBody.tsx` e `use-studio-changes.ts`.
 - Decisão do Chefe (P11): aceito o texto do desfazer só na memória por um dia, fora de log e de histórico; “não existe mais” testado depois do prazo e depois de reinício.
 - Conferido na VM: `tsc -p tsconfig.server.json` limpo. Achou 16 erros de tipo, todos no teste do P2; o preflight e o teste de textos acharam dois meus (chave de texto montada em pedaços, pacote de idiomas carregado sem precisar).
+- Ruling (P16): os canais de evento ficam num arquivo próprio; o histórico é gravado logo depois da mudança, não junto. Se essa gravação falhar, a mudança vale e não tem linha para desfazer.
+- Ruling (P16): desfazer uma ligação compara só a vaga, não a revisão do canal; outra parte que mudou não o impede. `fill_event_channel` é a operação do desfazer.
+- Ruling (P16): tirar o último destino de um canal em uso pausa e depois grava; desfazer devolve a vaga e avisa que o canal continua pausado.
+- Ruling (P16): ligar sem mandato dito por quem liga é recusado com o código `mandate`. Quando quem liga não é o responsável, o mandato é gravado logo depois, porque só o responsável o dá; se falhar, o canal volta a ficar pausado.
+- Regra do Chefe (29/12): marcas novas em `source-hashes.json` são recusadas na junção; as minhas saem.
