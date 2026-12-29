@@ -5,10 +5,10 @@ Mudança: 2026-12-27-90
 Responsável: exec-85b; server/identity/arrivals.ts, server/studio/people.ts e person-channels.ts, server/host/arrival-host.ts, src/components/studio/people/
 Base: 2026-12-29, branch dev/2026-12-29-90-escala, a partir da ponta da T3 (6cef7787d0)
 Autorização: spec e plano aprovados pelo Chefe em 2026-12-28 por delegação do usuário; ordem, níveis D e emenda da leitura por ramo aprovados pelo Chefe em 2026-12-29; U1, U2 e U3 esperam o usuário, com o padrão de cada uma valendo
-Progresso: T5 na main (#1088); T1, T2 e T3 com o Chefe, à espera da ponta no Actions; T7 em parte: teto de tamanho e perfil só de pessoas
-Evidência: T7: 300 bots e 2.000 pessoas em 902.946 bytes com um canal por pessoa e 1.013.243 com dois; paridade por nove perfis num servidor real, 50 de 50; o tempo não foi medido
-Bloqueios: T4 espera a 96 na main; T6 espera a T4 da 88; T10 espera a T20 da 87; T4b só com sim à U3; dois canais por pessoa passam de 1 MB, à espera do Chefe
-Próxima ação: com a resposta do Chefe sobre o tamanho e a ordem: ajustar ou manter, e seguir para a T8
+Progresso: T5 na main (#1088); T1, T2 e T3 com o Chefe, à espera da ponta no Actions; T7 em parte: teto de tamanho, contagem no lugar dos nomes e perfil só de pessoas
+Evidência: servidor real, 302 bots e 2.000 pessoas com três canais: 735.943 bytes; mediana de 1,9 s, fora do alvo de 300 ms (era de 21 s antes da correção do diretório de pessoas); testes focados com a paridade: 5.830 passaram, 4 pulados
+Bloqueios: T4 espera a 96 na main; T6 espera a T4 da 88; T10 espera a T20 da 87; T4b só com sim à U3; tempo da leitura fora do alvo, avisado ao Chefe
+Próxima ação: T8, na branch dev/2026-12-29-90-palavras-da-arvore; o tempo da leitura, conforme a resposta do Chefe
 ```
 
 [Spec](../../../docs/contexts/identidade-e-acesso/specs/2026-12-27-pessoas-como-nos-e-seus-canais.md), [plano](../../../docs/contexts/identidade-e-acesso/plans/2026-12-27-pessoas-como-nos-e-seus-canais.md) e [ADR 0014](../../../docs/architecture/decisions/0014-modelo-da-organizacao.md).
@@ -33,3 +33,4 @@ GitHub: branch local; push, pull request e merge são do Chefe.
   - o item da web tem o nome `web`, um código que a tela traduz (T8); até lá aparece assim, no modo Avançado;
   - com o banco dos canais fechado, a tela de hoje não marca a falta em cada pessoa, porque não sabe de quem faltaria. A T8 decide onde dizer isso.
 - **2026-12-29, T7 em parte.** O teste de escala fixa 1 MB para 300 bots e 2.000 pessoas com um canal vinculado cada. Com dois canais a leitura passa do limite em 13 mil bytes. O caso ponta a ponta da chegada espera a T6.
+- **2026-12-29, T7, tamanho e tempo.** A pessoa fechada leva `counts`, e `invite_to_channel` foi para o nó da empresa. O servidor real mostrou o que o teste em memória não via: cada pergunta sobre uma pessoa lia todas e refazia a chave de cada uma, e o mapa levava 21 s com 2.000 pessoas. O diretório de pessoas agora lê só a linha pedida; guarda apenas o par de id e chave, que não muda. Os vínculos entre agentes usam a mesma consulta.

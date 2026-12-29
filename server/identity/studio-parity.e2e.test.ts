@@ -271,9 +271,15 @@ describe("reading it by branch", () => {
       })));
       if (profile === "owner") expect(closed.length).toBeGreaterThan(5);
       const ids = (items: StudioView["items"]) => items.map(({ id, name }) => [id, name]);
-      expect([...closed, ...ids(view.items)].sort(), profile).toEqual(ids(whole.items).sort());
+      // Of a person, only how many there are.
+      const me = `person:${personKeyOf(await idOf(who[profile]))}`, counted = ({ holder }: { holder: string }) => holder.startsWith("person:") && holder !== me;
+      expect([...closed, ...ids(view.items)].sort(), profile).toEqual(ids(whole.items.filter((item) => !counted(item))).sort());
+      for (const { id, counts } of view.nodes.filter((node) => node.kind === "person")) {
+        const theirs = whole.items.filter((item) => item.holder === id && counted(item)).length;
+        expect(counts, `${profile} ${id}`).toEqual(theirs ? { "person-channel": theirs } : undefined);
+      }
       expect(view.items.every((item) => whole.items.some((one) => JSON.stringify(one) === JSON.stringify(item))), profile).toBe(true);
-      expect(view.nodes.map(({ has: _has, ...node }) => node), profile).toEqual(whole.nodes);
+      expect(view.nodes.map(({ has: _has, counts: _counts, ...node }) => node), profile).toEqual(whole.nodes);
     }
   });
 

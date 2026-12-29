@@ -21,6 +21,7 @@ import type { BotRecord } from "../store.ts";
 import { configureUnitAccess } from "../unit-access.ts";
 import { unitLine } from "../unit-grants.ts";
 import { workspaceDir } from "../workspace.ts";
+import { createLayout } from "../studio/layout.ts";
 import { studioView, type StudioDeps } from "../studio/view.ts";
 
 const LIA = personKeyOf("lia");
@@ -36,7 +37,7 @@ export function closeCompanies(): void {
 
 /** A company of `bots` bots, ten to a group, read by who manages all of it, which is the longest reading there is. `whole`:
  * with the library of skills on, and to each bot a routine, a webhook and a link, besides the 20 items. `people`: how many are in no
- * group, each with the web and linked on one of the channels of the company. */
+ * group, each with the web and linked on the three channels of the company. */
 export function studioCompany(bots: number, { whole = false, people = 0 }: { whole?: boolean; people?: number } = {}) {
   const units = new Map(Array.from({ length: Math.ceil(bots / 10) }, (_, at) => [`g${at}`, { parentId: at % 5 ? `g${at - (at % 5)}` : null, name: `Setor de atendimento ${at}`, archived: false, defaultLevel: "chat" as const }]));
   const list = Array.from({ length: bots }, (_, at) => {
@@ -82,7 +83,7 @@ export function studioCompany(bots: number, { whole = false, people = 0 }: { who
     person: () => ({ id: "lia", name: "Lia" }), bots: () => list, people: { everyone: () => staff },
     ...(people ? { personChannels: () => ({
       messengers: { channels: () => lines as never, mayManage: () => true }, everyone: () => staff,
-      accounts: { of: () => ({ linked: [], codes: [], channels: [] }), linkedOn: (id: string) => staff.filter((_, at) => lines[at % lines.length]!.id === id).map((one) => one.id) },
+      accounts: { of: () => ({ linked: [], codes: [], channels: [] }), linkedOn: () => staff.map((one) => one.id) },
     }) } : {}),
     holds: { heldBots: () => [], groupPause: () => ({ paused: false, above: null }) },
     apps: release.companyApps,
@@ -97,7 +98,7 @@ export function studioCompany(bots: number, { whole = false, people = 0 }: { who
     },
     automations: () => ({ routines: () => (whole ? list.map(automation("r")) : []), webhooks: () => (whole ? list.map(automation("w")) : []), appTriggers: () => [], channels: () => [], hasBot: (id: string) => byId.has(id) }) as never,
     links: async () => ({ links: whole ? list.map(({ id }) => ({ id: `l-${id}`, standing: { status: "active" } })) : [], ends: (id: string) => ({ from: { kind: "bot", id: id.slice(2) }, to: { kind: "bot", id: list[0]!.id } }), personalOwner: () => null }) as never,
-    layout: { ordered: (places) => [...places] },
+    layout: createLayout(db),
   };
   return { ids: list.map(({ id }) => id), read: (open?: ReadonlySet<string>) => studioView({ person: LIA, auth, visible }, deps, open) };
 }

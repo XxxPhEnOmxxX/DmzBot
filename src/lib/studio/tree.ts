@@ -23,6 +23,8 @@ export interface TreeNode {
   role?: string;
   /** A family that could not be read, which is not the same as an empty one. */
   missing?: true;
+  /** How many a family has, while only that came and not what they are. */
+  count?: number;
 }
 
 export interface StudioTree {
@@ -52,7 +54,7 @@ const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "bas
 const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const byName = (a: { id: string; name: string }, b: { id: string; name: string }) => collator.compare(a.name, b.name) || byText(a.id, b.id);
 
-interface Entry { id: string; kind: string; name: string; role?: string; side?: Side; order?: number; missing?: true }
+interface Entry { id: string; kind: string; name: string; role?: string; side?: Side; order?: number; missing?: true; count?: number }
 
 /** What is right under each node. Every node ends up under the company, whatever is missing or goes round in the places. */
 function branches(view: StudioView): Map<string, Entry[]> {
@@ -130,8 +132,16 @@ function held(view: StudioView, nodes: ReadonlyMap<string, StudioNode>): Map<str
     const group = familyId(holder, family);
     found.set(group, [...(found.get(group) ?? []), { id, kind: ITEM, name }]);
   }
+  const counted = new Map<string, number>();
+  for (const { id: holder, counts } of view.nodes) for (const [family, count] of Object.entries(counts ?? {})) {
+    families.set(holder, (families.get(holder) ?? new Set()).add(family));
+    counted.set(familyId(holder, family), count);
+  }
   for (const entries of found.values()) entries.sort(byName);
-  for (const [holder, names] of families) found.set(holder, [...names].sort(byText).map((name) => ({ id: familyId(holder, name), kind: FAMILY, name, ...(missing.has(name) && { missing: true as const }) })));
+  for (const [holder, names] of families) found.set(holder, [...names].sort(byText).map((name) => {
+    const id = familyId(holder, name), count = counted.get(id);
+    return { id, kind: FAMILY, name, ...(missing.has(name) && { missing: true as const }), ...(count !== undefined && { count }) };
+  }));
   for (const { id, items } of view.nodes) if (items === "withheld") found.set(id, [{ id: `${WITHHELD}:${id}`, kind: WITHHELD, name: "" }]);
   return found;
 }
@@ -143,7 +153,7 @@ export function buildTree(view: StudioView): StudioTree {
 
   /** Gives how many things of the structure the branch has, itself included. */
   const add = (entry: Entry, key: string, parent: TreeNode | null, above: ReadonlySet<string>): number => {
-    const node: TreeNode = { key, id: entry.id, kind: entry.kind, name: entry.name, parent: parent?.key ?? null, children: [], level: (parent?.level ?? 0) + 1, ...(entry.role !== undefined && { role: entry.role }), ...(entry.missing && { missing: true }) };
+    const node: TreeNode = { key, id: entry.id, kind: entry.kind, name: entry.name, parent: parent?.key ?? null, children: [], level: (parent?.level ?? 0) + 1, ...(entry.role !== undefined && { role: entry.role }), ...(entry.missing && { missing: true }), ...(entry.count !== undefined && { count: entry.count }) };
     nodes.set(key, node);
     places.set(entry.id, [...(places.get(entry.id) ?? []), key]);
     if (entry.side) saved.set(key, entry.side);
