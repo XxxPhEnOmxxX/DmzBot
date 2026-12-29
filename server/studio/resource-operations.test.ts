@@ -94,6 +94,12 @@ describe("releasing and withdrawing a resource", () => {
     expect(targets(mcpResource("notas"))).toEqual(after);
   });
 
+  it("is the bot's own when released to it alone, and granted when it comes from a group or the company", async () => {
+    const service = make(), meanings = async (operations: object[]) => (await service.preview(keeper(), operations)).gains.map((line) => line.meaning);
+    expect(await meanings(release("bot:till"))).toEqual(["assigned"]);
+    expect([await meanings(release("unit:ops")), await meanings(release("company"))]).toEqual([["granted"], ["granted"]]);
+  });
+
   it("waits for the yes, says which bots gain, and is undone", async () => {
     const service = make();
     const seen = await service.preview(keeper(), release("unit:ops"));

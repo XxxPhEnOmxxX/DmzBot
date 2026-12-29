@@ -17,6 +17,7 @@ import type { Bot } from "@/state/store";
 import { managedConnectorUnavailableReason } from "../../shared/connector-availability";
 import { BotAvatar } from "./Avatar";
 import { ServiceIcon, type ToolkitCard } from "./ServiceIcon";
+import { useActiveLocale } from "@/lib/use-active-locale";
 
 export const USED_BY_AVATAR_SIZE = 16;
 
@@ -86,6 +87,7 @@ export function useTileActions(actions: AppTileActions): AppTileActions {
 
 /** One app in the Apps panel. Props only and no hooks: it is rendered again only when something it shows changed. */
 export function AppTileView({ card, serviceStatus, pendingUrl, aliasDraft, busy, configured, inventoryPhase, mode, usedBy, limited, canChangeBots, releaseLine, whom, actions }: AppTileProps) {
+  useActiveLocale();
   const { failed, pending, accounts, included, connected } = tileStanding(card, serviceStatus);
   const activeAccounts = accounts.filter((account) => /^active$/i.test(account.status));
   const foldSignedOut = activeAccounts.length > 0 && accounts.some(needsReconnect);

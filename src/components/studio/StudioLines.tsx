@@ -11,6 +11,7 @@ import type { StudioTree } from "@/lib/studio/tree";
 import type { LocaleKey } from "@/locales";
 import type { StudioLink } from "../../../shared/studio";
 import { nodeName } from "./families";
+import { useActiveLocale } from "@/lib/use-active-locale";
 
 /** A word and a stroke for each state, so that none is told by its colour alone. The dashes are in pixels of the screen, at the furthest of each level. */
 const STATES: Readonly<Record<string, { word: LocaleKey; dash?: string; tone: string }>> = {
@@ -72,6 +73,7 @@ export const StudioLines = memo(function StudioLines({ tree, shown, layout, seen
   lit: ReadonlySet<string> | null;
   way: ReadonlySet<string>;
 }) {
+  useActiveLocale();
   const { boxes, edges } = layout, larger = enlargement(detail);
   const branches = { lit: [] as string[], plain: [] as string[], faded: [] as string[] };
   for (const { from, to } of edges) {

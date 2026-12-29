@@ -15,9 +15,11 @@ export interface NodeDrag {
 
 /** What stays lit while this is dragged: where it is, and where it may go. Null leaves everything as it is. */
 export function litFor(tree: StudioTree, moving: Moving): ReadonlySet<string> | null {
-  const node = tree.nodes.get(moving.key)!;
-  if (node.kind !== "bot") return null;
-  const good = new Set([node.parent!, ...destinationsOf(tree, moving).filter(({ drop }) => drop.allowed).map(({ key }) => key)]), lit = new Set<string>();
+  const node = tree.nodes.get(moving.key)!, where = destinationsOf(tree, moving), open = where.filter(({ drop }) => drop.allowed).map(({ key }) => key);
+  if (!where.length) return null;
+  // A tool goes to a unit or to the company, and to none of their bots.
+  if (moving.tool) return new Set(open);
+  const good = new Set([node.parent!, ...open]), lit = new Set<string>();
   // A node comes after its parent in the tree.
   for (const { key, kind, parent } of tree.nodes.values()) if (kind === "unit" || key === tree.root ? good.has(key) : lit.has(parent!)) lit.add(key);
   return lit;

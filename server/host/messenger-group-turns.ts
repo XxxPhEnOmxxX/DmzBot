@@ -24,7 +24,7 @@ import type { MessengerGroupHost } from "./messenger-group-host.ts";
 import type { GroupReach } from "./messenger-group-reach.ts";
 
 export interface GroupTurnsDeps extends Pick<MessengerGroupHost, "of" | "groupOf" | "nameOf">, Pick<GroupCallsDeps, "bot" | "connects">, Pick<GroupAsksDeps, "store" | "personOf"> {
-  callers: GroupCallers;
+  callers: Pick<GroupCallers, "of" | "keep">;
   groups: Pick<MessengerGroups, "standing" | "group">;
   channelName(channel: string): string | null;
   /** Whether this person is linked on the channel, and may use the bot by it, now. */
