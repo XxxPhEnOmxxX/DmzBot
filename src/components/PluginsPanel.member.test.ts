@@ -3,7 +3,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-const refused = Object.assign(new Error("forbidden: this session lacks the admin scope"), { status: 403 });
+const refused = Object.assign(new Error("forbidden: your profile does not include connectors.manage"), { status: 403, body: { code: "permission", permission: "connectors.manage" } });
 vi.mock("@/state/store", () => ({
   api: vi.fn(() => Promise.reject(refused)),
   useStore: () => ({ state: { pluginsSurface: "apps", bots: [], instances: [] }, dispatch: vi.fn() }),
@@ -28,5 +28,5 @@ it("tells a session without the admin scope why, and stops loading, instead of b
   expect(text).toContain("Only an admin of this installation can connect apps here.");
   expect(text).not.toContain("credential store");
   expect(text).not.toContain("Loading catalog");
-  expect(text).not.toContain("lacks the admin scope");
+  expect(text).not.toContain("your profile does not include");
 });

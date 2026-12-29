@@ -25,7 +25,7 @@ export interface UsageInput {
   routines: ReadonlyArray<Pick<Routine, "enabled" | "runOn" | "target" | "schedule">> | null;
   /** null while webhooks are not loaded. */
   webhooks: number | null;
-  apps: { services: Record<string, ConnectorStatus>; authoritative: boolean } | null;
+  apps: { services: Record<string, ConnectorStatus>; authoritative: boolean; refused?: true } | null;
   computers: { cloudComputers: unknown; teamComputers: unknown } | null;
   platform: "desktop" | "browser";
 }
@@ -79,7 +79,7 @@ function routineCounts(routines: UsageInput["routines"]): Record<string, number>
 }
 
 function appFacts(apps: UsageInput["apps"]): Record<string, PropValue> {
-  if (apps?.authoritative !== true) return {};
+  if (apps?.authoritative !== true || apps.refused) return {};
   const active = Object.entries(apps.services).filter(([, status]) => hasActiveConnection(status));
   return { apps: [...new Set(active.map(([slug]) => allow(slug, APP)))].sort(), apps_connected: active.length };
 }
