@@ -26,9 +26,12 @@ export interface ConfinesDeps {
   engineOf(bot: string): { driverKind: string; adapter: { capabilities: { guestTurns?: string } } } | undefined;
   env?: NodeJS.ProcessEnv;
 }
-/** Whether this bot's engine runs a turn with nothing of its own. A Claude that loads this machine's own setup refuses the
- * selection of `groupTurn`, so it is told as one decides on the group and not at the first call. */
+/** Whether this bot's engine runs a turn with nothing of its own, and can have what it kept of it deleted. A Claude that
+ * loads this machine's own setup refuses the selection of `groupTurn`, so it is told as one decides on the group and not
+ * at the first call.
+ * Security: Codex keeps a session's words in databases of its own that nothing here deletes (2026-12-29-22), so no group
+ * is its. */
 export const confinesGroups = ({ engineOf, env = process.env }: ConfinesDeps) => (bot: string): boolean => {
   const engine = engineOf(bot);
-  return engine?.adapter.capabilities.guestTurns === "confined" && !(engine.driverKind === "claudeAgent" && env.DMZ_CLAUDE_INHERIT_USER_CONFIG === "1");
+  return engine?.adapter.capabilities.guestTurns === "confined" && engine.driverKind !== "codex" && !(engine.driverKind === "claudeAgent" && env.DMZ_CLAUDE_INHERIT_USER_CONFIG === "1");
 };
