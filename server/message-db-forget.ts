@@ -119,3 +119,10 @@ export function createForgetting(current: () => DatabaseSync | null, { log = con
     deleted(db: DatabaseSync): void { emptyJournal(db); deletion = true; wrote(); },
   };
 }
+
+/** What holds words of a conversation besides its rows: the notices about it, the answers kept for a send that comes again
+ * (their keys start with "<threadId>:", and ";" is the character after ":") and a send that was settled. */
+export function deleteCopies(connection: DatabaseSync, threadIds: readonly string[]): void {
+  const statements = ["DELETE FROM notification_log WHERE thread_id = ?1", "DELETE FROM chat_followups WHERE thread_id = ?1 AND status <> 'pending'", "DELETE FROM command_receipts WHERE key >= ?1 || ':' AND key < ?1 || ';'"].map((sql) => connection.prepare(sql));
+  for (const id of threadIds) for (const statement of statements) statement.run(id);
+}

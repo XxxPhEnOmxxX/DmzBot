@@ -5,6 +5,9 @@ import type { AgentLink, LinkEnd, LinkPolicy } from "../../shared/agent-link.ts"
 import { appendAudit, type AuditEntry } from "./audit.ts";
 import { withTransaction } from "./db.ts";
 import { studioChanged } from "../studio/live.ts";
+import { createChanges } from "../studio/changes.ts";
+import type { OperationPath } from "../studio/operations.ts";
+import type { LinkChange } from "../agent-links/history.ts";
 
 const POLICY_KEY = "agent_links_policy";
 const ROUNDS_KEY = "agent_links_rounds";
@@ -112,6 +115,11 @@ export function agentLinkStore(db: DatabaseSync) {
     setPauseTold(linkId: string, grantor: string | null): void {
       if (grantor === null) db.prepare("DELETE FROM settings WHERE key = ?").run(PAUSE_TOLD + linkId);
       else db.prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(PAUSE_TOLD + linkId, grantor);
+    },
+    /** What a route or the conversation changed, in the history of the structure (2026-12-27-88); the Studio keeps its own. */
+    keepChange(by: string, via: OperationPath, { operations, undo, touched }: LinkChange): void {
+      const orgVersion = Number(db.prepare("SELECT version FROM org_version WHERE id = 1").get()!.version);
+      createChanges(db).recordChange({ by, via, operations, undo, orgVersion, touched });
     },
     transaction: <T>(run: () => T): T => withTransaction(db, run),
     audit: (entry: AuditEntry, now: number): void => appendAudit(db, entry, now),
