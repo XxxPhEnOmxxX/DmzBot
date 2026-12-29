@@ -11,6 +11,9 @@ export interface ConnectorListingDeps {
   composio: Pick<typeof Composio, "listToolkits" | "configured" | "connectionMode" | "connectorSetup" | "connectorAvailability" | "sharedConnectedInventory">;
   /** On a Team Cloud, the asking person's own apps in place of the team's for the apps that are each person's. */
   own?(auth: RequestAuth, services: Record<string, ConnectorServiceState>): Promise<{ services: Record<string, unknown>; ownApps?: true }>;
+  /** The apps each person connects for themselves, connected or not: a first list of a bot's apps names them too, or the
+   * bot would lose them. */
+  personApps?(): readonly string[];
 }
 
 export function createConnectorListingRoutes(deps: ConnectorListingDeps): RouteHandler {
@@ -46,6 +49,7 @@ export function createConnectorListingRoutes(deps: ConnectorListingDeps): RouteH
         credentialStore: "ok",
         inventoryComplete: inventory.complete,
         ...(deps.own ? await deps.own(auth, inventory.services) : { services: inventory.services }),
+        ...(deps.personApps ? { personApps: deps.personApps() } : {}),
       });
     }
     return PASS;

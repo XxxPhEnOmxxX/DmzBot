@@ -24,7 +24,7 @@ const item = (family: "mcp" | "app", name: string, more: Partial<StudioItem> = {
 const account = (id: string, alias: string) => ({ id, alias, status: "ACTIVE" });
 const OFF = { origin: { kind: "blocked" as const, from: "unit:buy" } };
 
-let host: HTMLDivElement, root: Root, items: StudioItem[], unavailable: string[], has: StudioNode["has"], stale: boolean, services: Record<string, unknown>, servers: unknown[], released: { mcp: unknown[]; apps: unknown[] }, email: unknown;
+let host: HTMLDivElement, root: Root, items: StudioItem[], unavailable: string[], has: StudioNode["has"], stale: boolean, services: Record<string, unknown>, servers: unknown[], released: { mcp: unknown[]; apps: unknown[]; personApps?: string[] }, personApps: string[], email: unknown;
 let calls: { method: string; path: string; body?: any }[], reload: ReturnType<typeof vi.fn<() => void>>, refuse: string | null;
 
 const settle = () => act(async () => { for (let turn = 0; turn < 60; turn += 1) await Promise.resolve(); await new Promise((go) => setTimeout(go, 0)); });
@@ -47,14 +47,14 @@ beforeEach(() => {
   fixture.bot = { id: "led", name: "Cotações", threadId: "t1", modelSelection: { instanceId: "claude", model: "m" }, tasks: [], messages: [] };
   items = [item("mcp", "estoque"), item("app", "slack")];
   unavailable = []; has = undefined; stale = false; services = { slack: { connected: true, accounts: [account("ca_1", "Vendas"), account("ca_2", "Compras")] } };
-  servers = [{ name: "estoque", enabled: true }]; released = { mcp: [], apps: [] }; email = {}; calls = []; refuse = null;
+  servers = [{ name: "estoque", enabled: true }]; released = { mcp: [], apps: [] }; email = {}; personApps = []; calls = []; refuse = null;
   reload = vi.fn<() => void>();
   vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => {
     const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
     const method = init?.method ?? "GET", body = init?.body ? JSON.parse(String(init.body)) : undefined;
     calls.push({ method, path, ...(body ? { body } : {}) });
     if (!fixture.manages && /^\/api\/(connectors|mcp\/servers)/.test(path)) return reply({ error: "forbidden: your profile does not include connectors.manage" }, 403);
-    if (path === "/api/connectors/connected") return reply({ configured: true, services });
+    if (path === "/api/connectors/connected") return reply({ configured: true, services, personApps });
     if (path === "/api/connectors/tools") return reply({ configured: true, services: { slack: [{ name: "SLACK_SEND_MESSAGE" }, { name: "SLACK_LIST_CHANNELS", description: "Every channel" }] } });
     if (path === "/api/mcp/servers") return reply({ servers });
     if (path === "/api/email") return reply(email);
@@ -277,6 +277,27 @@ describe("one app", () => {
     const modal = document.querySelector("[data-studio-modal]")!;
     expect(button("Read", modal)).toBeUndefined();
     expect(modal.textContent).toContain("You don't manage this organization's apps");
+  });
+});
+
+describe("a first limit, with apps each person connects for themselves", () => {
+  const PERSONS = { gmail: "write", outlook: "write" };
+  const openSlack = async () => { await draw(); await press(button("Slack", row("app/slack"))); return document.querySelector<HTMLElement>("[data-studio-modal]")!; };
+
+  it("takes none of them from the bot, in the levels or in the tools, for who manages connections", async () => {
+    personApps = ["gmail", "outlook"];
+    const modal = await openSlack();
+    await press(button("Read", modal));
+    expect(wrote().at(-1)!.body.connectorScopes.apps).toEqual({ slack: "read", ...PERSONS });
+    await press(button(t("botAccess.grants.allTools"), modal));
+    expect(Object.keys(wrote().at(-1)!.body.connectorTools).toSorted()).toEqual(["gmail", "outlook", "slack"]);
+  });
+
+  it("nor for who only gives less", async () => {
+    fixture.manages = false;
+    released = { mcp: [], apps: [{ slug: "slack", released: true, on: true, level: "write", accounts: [] }], personApps: ["gmail", "outlook"] };
+    await press(button("Read", await openSlack()));
+    expect(wrote().at(-1)!.body.connectorScopes.apps).toEqual({ slack: "read", email: "write", ...PERSONS });
   });
 });
 
