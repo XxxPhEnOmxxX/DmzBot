@@ -1,15 +1,19 @@
 // The connection to WhatsApp by a paired phone, as the core sees it. The library runs in a thread of its own
 // (whatsapp-qr-line.ts); here are the account, the state and what goes on from the journal.
-import type { ConnectionState, DriverContext, MediaLimits, MessengerConnection, MessengerDriver, RefusedBecause } from "../driver.ts";
+import type { ConnectionState, DriverContext, Incoming, MediaLimits, MessengerAbilities, MessengerConnection, MessengerDriver, RefusedBecause } from "../driver.ts";
 import { createJournal } from "./whatsapp-qr-journal.ts";
 import { openLink, type LineSays, type Link, type LinkOptions } from "./whatsapp-qr-link.ts";
 import { readNews } from "./whatsapp-qr-news.ts";
+import { createSending, type Sending } from "./whatsapp-qr-send.ts";
 import { createUnopened } from "./whatsapp-qr-unopened.ts";
 
 const KIND = "whatsapp-qr";
 const FILE = 16e6, DOCUMENT = 100e6;
 const MEDIA: MediaLimits = { image: FILE, audio: FILE, voice: FILE, document: DOCUMENT };
-const LATER_MS = 60_000;
+const can: MessengerAbilities = {
+  starts: "free", replyWindowMs: null, groups: "existing", groupReads: "all", choices: 0, text: { max: 65_536, style: "messenger" },
+  media: { in: MEDIA, out: MEDIA }, signals: { read: true, typing: true }, extras: ["edits"], needsPublicAddress: false, sameIdOnRetry: true, opensBy: "text-link",
+};
 
 /** The closings nothing but a person mends. After any other the session is as good as it was. */
 const REFUSED: Readonly<Record<number, RefusedBecause>> = { 401: "signed-out", 403: "banned", 411: "signed-out", 440: "in-use" };
@@ -21,8 +25,8 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-/** Only the tests pass another thread, or another time for a message to open. */
-export function createWhatsAppQr({ thread, unopenedMs }: Pick<LinkOptions, "thread"> & { unopenedMs?: number } = {}): MessengerDriver {
+/** Only the tests pass another thread, another time for a message to open, or a faster hand at typing. */
+export function createWhatsAppQr({ thread, unopenedMs, speed }: Pick<LinkOptions, "thread"> & { unopenedMs?: number; speed?: number } = {}): MessengerDriver {
   /** The accounts open in this server, each by one channel. */
   const accounts = new Set<string>();
 
@@ -31,14 +35,17 @@ export function createWhatsAppQr({ thread, unopenedMs }: Pick<LinkOptions, "thre
     signal.throwIfAborted();
     context.state({ is: "connecting" });
     const opened = deferred<void>(), known = deferred<string>();
-    let account: string | null = null, stuck = false, ending: Promise<void> | undefined;
+    let account: string | null = null, stuck = false, on = false, ending: Promise<void> | undefined, sending: Sending | null = null;
 
     const journal = createJournal({
       session, stuck: () => { stuck = true; void finish({ is: "down" }); },
       async deliver(value) {
         const news = readNews(JSON.parse(value.toString()), await known.promise);
         if (news.is === "unreadable") console.warn(`channels: a message of WhatsApp could not be read (${context.channel.id}): ${news.type}`);
-        if (news.is === "news") await context.receive(news.message);
+        if (news.is !== "news") return;
+        const { message } = news;
+        await context.receive(message);
+        if (message.is === "message" && !message.ownNumber && !message.id.startsWith("unopened/")) heard(message, value);
       },
     });
 
@@ -54,6 +61,13 @@ export function createWhatsAppQr({ thread, unopenedMs }: Pick<LinkOptions, "thre
       } catch { groups.delete(id); }
     }
 
+    function heard({ id, conversation }: Incoming, value: Buffer): void {
+      // Not noted, it is only not told as read.
+      try { sending?.heard(conversation.id, id, (JSON.parse(value.toString()) as { key: { remoteJid: string } }).key.remoteJid); }
+      catch { console.warn(`channels: who wrote could not be noted (${context.channel.id})`); }
+    }
+    const now = (): ConnectionState => { const limited = sending?.limit(); return { is: "on", ...(limited ? { limited } : {}) }; };
+
     /** Ends the thread, and says `last` once nothing of this opening is under way. */
     function finish(last: ConnectionState | null): Promise<void> {
       return ending ??= (async () => {
@@ -61,6 +75,7 @@ export function createWhatsAppQr({ thread, unopenedMs }: Pick<LinkOptions, "thre
         unopened.close();
         // Security: at once, so that what the thread has asked for and is not done never is.
         await (last ? link.kill() : link.close());
+        sending?.close();
         const over = last?.is === "refused" && (last.why === "signed-out" || last.why === "banned");
         // The session goes with it, and nobody would send again what was opened.
         if (over && account !== null) await journal.empty();
@@ -80,8 +95,13 @@ export function createWhatsAppQr({ thread, unopenedMs }: Pick<LinkOptions, "thre
     function owned(lid: string, phone: string): void {
       if (account === lid) return;
       if (accounts.has(lid)) { void finish({ is: "refused", why: "in-use" }); return; }
-      try { context.account(lid); } catch { void finish({ is: "refused", why: "signed-out" }); return; }
+      let notebook: ReturnType<DriverContext["account"]>;
+      try { notebook = context.account(lid); } catch { void finish({ is: "refused", why: "signed-out" }); return; }
       accounts.add(account = lid);
+      sending = createSending({
+        session, account: lid, notebook, settings: context.channel.settings, can, mayResend: context.mayResend,
+        order: (one) => link.order(one), limited: () => { if (on && !ending) context.state(now()); },
+      }, speed);
       context.address(phone);
       context.secrets.clear();
       context.pairing(null);
@@ -90,7 +110,8 @@ export function createWhatsAppQr({ thread, unopenedMs }: Pick<LinkOptions, "thre
     function said(what: Exclude<LineSays, { say: "over" }>): void {
       if (what.say === "log") {
         if (what.level === "error" && what.code) console.warn(`channels: the WhatsApp library failed (${context.channel.id}): ${what.code}`);
-      } else if (what.say === "account") owned(what.lid, what.phone);
+      } else if (what.say === "sent" || what.say === "limits") sending?.said(what);
+      else if (what.say === "account") owned(what.lid, what.phone);
       else if (what.say === "group") void inGroup(what.id);
       else if (what.say === "unopened") {
         // Not kept, it is only that nobody is told.
@@ -103,7 +124,8 @@ export function createWhatsAppQr({ thread, unopenedMs }: Pick<LinkOptions, "thre
           context.pairing({ show: what.show, value: what.value, until: what.until });
         }
       } else if (what.is === "open") {
-        context.state({ is: "on" });
+        on = true;
+        context.state(now());
         opened.resolve();
       } else if (what.is === "unpaired") {
         context.secrets.clear();
@@ -117,15 +139,17 @@ export function createWhatsAppQr({ thread, unopenedMs }: Pick<LinkOptions, "thre
     const phone = context.secrets.read("phone")?.toString("utf8").replace(/\D/g, "") ?? "";
     void journal.empty();
     unopened.resume();
-    const link: Link = openLink({ session, journal: unopened, said, ...(/^\d{7,15}$/.test(phone) ? { phone } : {}), ...(thread ? { thread } : {}) });
+    const link: Link = openLink({
+      session, journal: unopened, said, sending: { keep: (...given) => sending!.keep(...given), copy: (...given) => sending?.copy(...given) ?? null },
+      ...(/^\d{7,15}$/.test(phone) ? { phone } : {}), ...(thread ? { thread } : {}) });
     signal.addEventListener("abort", abort);
     void link.ended.then(() => finish({ is: "down" }));
     await opened.promise;
 
     return {
-      // Sending and files are P6 and P7 of 2026-12-27-95; until P9 no server has this connection.
-      async send() { return { is: "later", afterMs: LATER_MS }; },
-      async show() {},
+      send: sending!.send,
+      show: sending!.show,
+      // Files are P7 of 2026-12-27-95; until P9 no server has this connection.
       async media() { throw new Error("This connection does not bring files yet."); },
       close: () => finish(null),
     };
@@ -133,10 +157,7 @@ export function createWhatsAppQr({ thread, unopenedMs }: Pick<LinkOptions, "thre
 
   return {
     kind: KIND,
-    can: {
-      starts: "free", replyWindowMs: null, groups: "existing", groupReads: "all", choices: 0, text: { max: 65_536, style: "messenger" },
-      media: { in: MEDIA, out: MEDIA }, signals: { read: true, typing: true }, extras: ["edits"], needsPublicAddress: false, sameIdOnRetry: true, opensBy: "text-link",
-    },
+    can,
     setup: [{ name: "phone", secret: true, optional: true }, ...["waitSeconds", "perHour", "newPerDay", "warmDays"].map((name) => ({ name, secret: false, optional: true as const }))],
     // Security: whether one id is the same person to two numbers is not documented, so no link counts on it.
     identitySpace: ({ id }) => `${KIND}/${id}`,
