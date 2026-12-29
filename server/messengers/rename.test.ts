@@ -13,7 +13,6 @@ import { createRename } from "./rename.ts";
 import { testLink } from "./testing/link.ts";
 import { PROFILES } from "./testing/profiles.ts";
 import { createWho } from "./who.ts";
-import "../server-line-packs.ts";
 
 const HOUR = 3_600_000, DAY = 24 * HOUR;
 const ends: (() => void)[] = [];

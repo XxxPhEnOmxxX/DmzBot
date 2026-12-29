@@ -32,6 +32,7 @@ const ALLOWED: Record<string, string> = {
   "bots: bots.length": "how many",
   "connections: marked.length": "how many",
   "connections: tools.length": "how many",
+  "count: next.length": "how many",
   'changed: "initiative"': "a word of ours",
   'reason: "responsible"': "a word of ours",
   "how": "a word of ours: how the person was linked",

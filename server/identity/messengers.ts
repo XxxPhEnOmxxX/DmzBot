@@ -426,7 +426,7 @@ export function createMessengers(db: DatabaseSync, readOrg: () => OrgSnapshot, n
         const keep = db.prepare("INSERT INTO messenger_templates (channel, name, language, text_mark, category, reminder, \"by\", at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
         for (const one of next) keep.run(id, one.name, one.language, one.mark, one.category, one.reminder ? 1 : 0, by, now());
         bump(id);
-        record(by, "agents.messenger-templates-set", at, { templates: next.map(({ name }) => name.replace(PHONE, "…")).join(", "), count: next.length });
+        record(by, "agents.messenger-templates-set", at, { count: next.length });
       });
     },
 

@@ -13,7 +13,6 @@ import { createOutbox, type Outcome, type OutItem } from "./outbox.ts";
 import { testLink } from "./testing/link.ts";
 import { PROFILES } from "./testing/profiles.ts";
 import { createWho } from "./who.ts";
-import "../server-line-packs.ts";
 
 const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
 /** Noon, where the server is. */
