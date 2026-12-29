@@ -21,10 +21,18 @@ export function slimMessage(message: Message): Message | Record<string, unknown>
   return { ...rest, hasImage: true };
 }
 
+// Security: what was selected on the map is told to each reader as they see it (studio-focus-host.ts), never by its ids.
+function unfocused(message: Message): Message {
+  if (!message.studioFocus) return message;
+  const { studioFocus: _ids, ...rest } = message;
+  return rest;
+}
+
 /** A message as a conversation page and a live `message` or `message.patch` frame carry it: slimmed, and a plain tool
  * step's long output cut to a preview marked `clipped`. Input stays whole (labels parse it), and so do rows whose tool output is the reply itself (a teammate's
  * result, a relayed message, a handoff). */
-export function pageMessage(message: Message): Message | Record<string, unknown> {
+export function pageMessage(full: Message): Message | Record<string, unknown> {
+  const message = unfocused(full);
   const slim = slimMessage(message);
   const tool = message.tool;
   if (!tool || message.kind !== "activity" || message.relay || message.roomRequest || message.comm || message.threadRef) return slim;
@@ -37,7 +45,7 @@ export function pageMessage(message: Message): Message | Record<string, unknown>
 export function messagePages(store: Pick<Store, "messagesFor" | "messagesTail" | "messagesBefore" | "activeLeaf">) {
   function messagePage(threadId: string, limit: number | undefined) {
     if (limit === undefined) {
-      return { messages: store.messagesFor(threadId), activeLeafId: store.activeLeaf(threadId) };
+      return { messages: store.messagesFor(threadId).map(unfocused), activeLeafId: store.activeLeaf(threadId) };
     }
     const tail = store.messagesTail(threadId, limit);
     return { ...tail, messages: tail.messages.map(pageMessage) };
