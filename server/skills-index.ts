@@ -3,6 +3,8 @@
 import { join } from "node:path";
 
 import { libraryDescriptionsAt, librarySkillFilePath, type LibraryBot } from "./skill-library.ts";
+import { archivedNotice } from "./skill-curator/archive.ts";
+import { skillInUse } from "./skill-curator/state.ts";
 import { holdsPersonRules } from "./skill-patch.ts";
 import { INDEX_MAX_BYTES, INDEX_MAX_SKILLS, listSkills, readManifest, readSkillFile, resolveBotSkills, skillTarget, syncSkillLinks, type SkillListing } from "./skills.ts";
 import { type SkillViewContext } from "./skills-owner-view.ts";
@@ -28,14 +30,15 @@ export function isLearnedSkill(skill: Pick<SkillListing, "editable" | "allBots">
 
 const section = (intro: string, rule: string, lines: readonly string[]) => (lines.length ? `${intro}${lines.join("\n")}\n${rule}` : "");
 
-/** `opensFiles` false: no path, since the bot could not open it. */
-export function skillsSystemPrompt(bot: LibraryBot, assignedLibrary?: readonly string[], startedAt?: number, view: SkillViewContext = {}, opensFiles = true): string {
+/** `opensFiles` false: no path, since the bot could not open it. `lists`: the turn has skills_list, so archived skills get their line. */
+export function skillsSystemPrompt(bot: LibraryBot, assignedLibrary?: readonly string[], startedAt?: number, view: SkillViewContext = {}, opensFiles = true, lists = false): string {
   const botId = bot.id;
   syncSkillLinks(botId);
-  const enabled = resolveBotSkills(bot, assignedLibrary, view).filter((skill) => skill.enabled);
+  const all = resolveBotSkills(bot, assignedLibrary, view), enabled = all.filter(skillInUse);
+  const archived = lists ? archivedNotice(all.filter((skill) => skill.archived).length) : "";
   if (!enabled.length) {
     loggedIndexOmissions.delete(botId);
-    return "";
+    return archived;
   }
   const ordered = [...enabled.filter(isLearnedSkill), ...enabled.filter((skill) => !isLearnedSkill(skill))];
   const root = workspaceDir(botId);
@@ -72,10 +75,10 @@ export function skillsSystemPrompt(bot: LibraryBot, assignedLibrary?: readonly s
   } else {
     loggedIndexOmissions.delete(botId);
   }
-  return block(learned, imported, omitted.length);
+  return block(learned, imported, omitted.length) + archived;
 }
 
-/** The whole SKILL.md of each learned skill the bot has on that holds the person's own rules. */
+/** The whole SKILL.md of each learned skill the bot has on, archived too, that holds the person's own rules. */
 export function personRuleSkillTexts(botId: string): string[] {
   return listSkills(botId).filter((skill) => skill.enabled && isLearnedSkill(skill))
     .flatMap((skill) => readSkillFile(botId, skill.name) ?? []).filter((text) => holdsPersonRules(text));

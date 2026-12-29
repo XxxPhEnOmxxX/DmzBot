@@ -11,6 +11,19 @@ export function holdsPersonRules(skillMd: string | null | undefined): boolean {
   return typeof skillMd === "string" && readSkillFrontmatter(skillMd)?.fields.source === PERSON_RULE_SOURCE;
 }
 
+/** Who wrote a skill's rules, kept in its state: `bot` when the bot corrected its own skill, which marks the text too. */
+export type RulesBy = "person" | "bot";
+
+/** Whether a person wrote the skill's rules. A text marked before authorship was kept counts as a person's. */
+export function holdsRulesByPerson(entry: { rulesBy?: RulesBy }, skillMd: string | null | undefined): boolean {
+  return entry.rulesBy === undefined ? holdsPersonRules(skillMd) : entry.rulesBy === "person";
+}
+
+/** Who wrote the rules of a request skillWriteRequest prepared; undefined when it does not say. */
+export function rulesByOf(body: Record<string, unknown>): RulesBy | undefined {
+  return body.person_rules === true ? "person" : body.rules_by === "bot" ? "bot" : undefined;
+}
+
 /** `skillMd` with `source: person-rule` as its frontmatter's source line, replacing any other source line. */
 export function markPersonRules(skillMd: string): string {
   if (holdsPersonRules(skillMd)) return skillMd;
@@ -64,7 +77,7 @@ export function skillWriteRequest<T extends Record<string, unknown>>(
     const patched = patchSkillText(current, typeof body.old_string === "string" ? body.old_string : "", typeof body.new_string === "string" ? body.new_string : "");
     if ("error" in patched) return { patchError: patched.error };
     const source = typeof body.source === "string" && body.source.trim() ? body.source : "conversation";
-    request = { ...body, action: "update", skill_md: patched.skillMd, source };
+    request = { ...body, action: "update", skill_md: patched.skillMd, source, rules_by: "bot" };
   }
   if ((request.action !== "create" && request.action !== "update") || typeof request.skill_md !== "string") return request;
   const keeps = request.action === "update" && name !== "" && holdsPersonRules(read(name));
