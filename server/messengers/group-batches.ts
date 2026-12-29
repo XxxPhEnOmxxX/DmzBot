@@ -1,6 +1,6 @@
 // When what was said in a group, with nobody calling the bot, is read (spec 2026-12-27-96, section 7): so many
 // messages, or so long since the first one not read, whichever comes first.
-import type { GroupBatch } from "../../shared/messengers.ts";
+import type { GroupBatch } from "../identity/messenger-groups.ts";
 
 const MINUTE = 60_000;
 

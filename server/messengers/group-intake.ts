@@ -1,6 +1,7 @@
 // What is kept of a message of a group (spec 2026-12-27-96, section 3), decided before anything of it is written.
 // Security invariant: it is nothing until someone who may let the bot in, and nothing when that cannot be told.
-import type { GroupBatch, GroupMode } from "../../shared/messengers.ts";
+import type { GroupMode } from "../../shared/messengers.ts";
+import type { GroupBatch } from "../identity/messenger-groups.ts";
 import type { Incoming, Sender } from "./driver.ts";
 
 export type Standing =
