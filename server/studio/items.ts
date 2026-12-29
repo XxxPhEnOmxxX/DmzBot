@@ -16,6 +16,9 @@ import type { LibraryGrant } from "../skill-library.ts";
 import type { SkillNames } from "../skills-owner-view.ts";
 import type { BotRecord } from "../store.ts";
 import type { TeamComputerRecord } from "../team-computers.ts";
+import type { ProfileOff } from "../never-wider.ts";
+import { connectionsOf } from "../../shared/connections.ts";
+import { stillOff } from "./connection-operations.ts";
 import { action, type StudioViewer } from "./structure.ts";
 
 export interface ItemsDeps {
@@ -25,6 +28,7 @@ export interface ItemsDeps {
   apps: readonly string[] | null;
   appReleased(botId: string, slug: string, granted: ResourceGrants["granted"]): boolean;
   grants: Pick<ResourceGrants, "list" | "atOnce">;
+  profileOff: ProfileOff;
   /** The bot's group and those above it. */
   lineOf(botId: string): readonly string[];
   /** The groups that are not archived. */
@@ -154,6 +158,11 @@ export function readItems(viewer: StudioViewer, deps: ItemsDeps): { items: Studi
       ] })];
     }))];
   });
+
+  // By id: the screen has its words. Who is told the bot's items edits the bot or manages it, and either may disconnect.
+  ofBots("capability", (bot, holder) => connectionsOf(bot).map((id) => item(holder, "capability", id, OWN, {
+    ...(stillOff(bot, id, deps.profileOff) ? { state: "off" } : {}), can: [action("disconnect_bot", true, "manages-bot")],
+  })));
 
   const names: SkillNames = {};
   ofBots("skill", (bot, holder) => {

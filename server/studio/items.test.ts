@@ -53,6 +53,7 @@ function readAs(key: string, world: World, permissions: Permission[] = [], over:
     bots: () => bots, servers: release.servers, apps: ["gmail", "slack"], grants, lineOf,
     appReleased: (botId, slug) => grants.granted(botId, appResource(slug)),
     skills: (one, who) => shownSkills({ cfg: { features: { skillsLibrary: true } } as AppConfig, listBotSkills: (each) => listSkills(each.id) }, one, who, one.threadId),
+    profileOff: () => [],
     memory: () => [{ path: "memory/clients.md", name: "clients.md", bytes: 1, modifiedAt: 1 }],
     computer: () => world.computer,
     units: () => [...UNITS].map(([id, unit]) => ({ id, name: unit.name })),
@@ -222,5 +223,20 @@ describe("turning on what a bot goes without", () => {
   it("is of who manages the bot, whoever the owner is, when they closed it", () => {
     for (const more of [{}, { defaultBot: { person: LIA } }]) expect(each({ ...out, ...more, managerLimits: out }, ["connectors.manage"])).toEqual(both({ allowed: false, reason: "manages-bot" }));
     expect(each({ ...out, managerLimits: out }, ["connectors.manage", "bots.manage"])).toEqual(both({ allowed: true }));
+  });
+});
+
+describe("what is connected to a bot", () => {
+  const world = { bots: [bot("a", { connections: ["images", "browser", "computer"], toolsOff: ["images"] }), bot("b")] };
+  const capabilities = (read: Read) => read.items.filter((one) => one.family === "capability").map(({ holder, name, state, can, meaning }) => [holder, name, state, meaning, can.map(({ op, allowed }) => `${op} ${allowed}`)]);
+
+  it("is on the map, said to be off when a limit still closes it, and nothing is there for what is not connected", () => {
+    const can = ["disconnect_bot true"];
+    expect(capabilities(readAs(LIA, world))).toEqual([["bot:a", "images", "off", "assigned", can], ["bot:a", "browser", undefined, "assigned", can], ["bot:a", "computer", undefined, "assigned", can]]);
+  });
+
+  it("is only for who is told the bot's items", () => {
+    expect(capabilities(readAs(RUI, world))).toEqual([]);
+    expect(capabilities(readAs(RUI, world, ["bots.manage"]))).toHaveLength(3);
   });
 });
