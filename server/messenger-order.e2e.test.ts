@@ -98,6 +98,36 @@ describe("a bot that writes first to someone outside, by a person's order", () =
     expect(JSON.stringify(audit)).not.toMatch(/99999|Rui|part/);
   }, 180_000);
 
+  it("attends who got it, about that matter alone, while the link takes nobody else it does not know", async () => {
+    await turn("remember this");
+    const noted = await fetch(`http://127.0.0.1:${server.port()}/api/internal/memory`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ action: "append", text: "PLANTED-MEMORY" }) });
+    expect(noted.status, await noted.text()).toBe(200);
+    await end();
+    const had = out().length, writes = (from: string, text: string) => appendFileSync(at("in.jsonl"), `${JSON.stringify({ channel, news: { is: "message", id: randomUUID(), at: Date.now(), conversation: { id: from, kind: "direct" }, from: { id: from, name: `Name of ${from}` }, text } })}\n`);
+    rmSync(at("release"), { force: true }); rmSync(server.dumpPath, { force: true });
+    writes("rui", "hold- it arrived, thanks");
+    await vi.waitFor(() => { expect(readFileSync(server.dumpPath, "utf8"), server.output().slice(-2_000)).toContain("it arrived, thanks"); }, WAIT);
+    const dump = JSON.parse(readFileSync(server.dumpPath, "utf8")) as { prompt: unknown; systemPrompt?: string; mcpConfig: { mcpServers: Record<string, { env?: Record<string, string> }> } };
+    const told = `${dump.systemPrompt}${JSON.stringify(dump.prompt)}`;
+    expect(told).toContain("The part");
+    expect(told).toContain("Did the part arrive?");
+    expect(told).not.toContain("PLANTED-MEMORY");
+    expect(Object.keys(dump.mcpConfig.mcpServers).filter((name) => name !== "agents" && name !== "hooks")).toEqual([]);
+    expect([env().DMZ_MESSENGER_MATTER, env().DMZ_WRITE_FIRST]).toEqual(["1", undefined]);
+    token = env().DMZ_COMMS_TOKEN!;
+    for (const [method, path] of [["POST", "memory"], ["GET", "skills"], ["POST", "write-first"]] as const) {
+      const refused = await fetch(`http://127.0.0.1:${server.port()}/api/internal/${path}`, { method, headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, ...(method === "POST" ? { body: "{}" } : {}) });
+      expect([path, refused.status]).toEqual([path, 403]);
+    }
+    writeFileSync(at("release"), "");
+    await vi.waitFor(() => { expect(out().slice(had), server.output().slice(-2_000)).toEqual([expect.objectContaining({ conversation: "rui" })]); }, WAIT);
+
+    rmSync(server.dumpPath, { force: true });
+    writes("bia", "hold- hello, who is this?");
+    await vi.waitFor(() => { expect(out().slice(had + 1).map(({ conversation }) => conversation)).toEqual(["bia"]); }, WAIT);
+    expect(existsSync(server.dumpPath)).toBe(false);
+  }, 180_000);
+
   it("keeps the question through a restart, and starts nothing once the permission is gone", async () => {
     await turn(`again, ${PHONE}`);
     expect(await tool({ text: "Any news?", matter: "News" })).toMatchObject({ status: 200 });
