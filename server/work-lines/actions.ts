@@ -16,7 +16,7 @@ export interface Guidance { line: Line; thread: string; text: string; who: Asker
 export interface LineActionsDeps {
   line(id: string): Line | null;
   /** As `reachLine`, with nothing recorded. */
-  allows(who: Asker, line: string, action: LineAction): "own" | "operator" | "item" | null;
+  allows(who: Asker, line: string, action: LineAction): "own" | "operator" | "owner" | "item" | null;
   reachLine(who: Asker, line: string, action: LineAction): Reach;
   holds: Pick<LineHolds, "paused" | "pause" | "resume" | "take" | "giveBack" | "takenBy">;
   /** Its conversations that did not end and that they may read, the one to speak in last. */

@@ -32,6 +32,14 @@ export interface MessengerGroupHostDeps extends Pick<MessengerGroupDeps, "lines"
   readOutside(threadId: string): void;
   /** Has the account leave, by the service's own id of the group. */
   leaves(channel: string, id: string): Promise<boolean>;
+  /** Whether an operator took this conversation over from its bot. */
+  taken(threadId: string): boolean;
+  /** Ends the turn that runs in this conversation, and what waits behind it. */
+  stop(bot: string, threadId: string): Promise<void>;
+  /** The bot may do nothing more for this conversation: what waited for a yes of someone there is over. */
+  over(threadId: string): void;
+  /** What the Studio shows of the groups is another thing now. `out`: the bot left one of this channel, so what waits to go there never will. */
+  changed(out?: string): void;
   /** Rejects for the message to come again. */
   files(item: WithFiles): Promise<Taken>;
 }
@@ -102,8 +110,38 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
     } finally { handing.delete(threadId); }
   }
 
+  /** Those the server itself is having the bot leave. */
+  const leaving = new Set<string>();
+  /** The bot is not in it any more. Its answers no longer leave, nor does it call anything there (messengers/gate.ts,
+   * messenger-group-turns.ts), so work that does not stop does no harm. */
+  function gone(group: string): void {
+    const bots = groups.group(group)?.bots ?? [];
+    groups.left(group);
+    for (const bot of bots) {
+      try {
+        const threadId = talk.openThread(group, bot);
+        if (threadId === null) continue;
+        deps.over(threadId);
+        void deps.stop(bot, threadId).catch(unstopped);
+      } catch (error) { unstopped(error); }
+    }
+    deps.changed(channelOf(group) ?? undefined);
+  }
+  const unstopped = (error: unknown) => { console.error(`messengers: the work in a group the bot is out of did not stop (${error instanceof Error ? error.name : "unknown"})`); };
+  /** Told before it is written: the service tells it again when the server stops in between, and the notice is one. */
+  function outOf(group: string, what: "out" | "joined"): void {
+    const was = groups.group(group);
+    if (was && (was.state === "active" || was.state === "stopped") && !leaving.has(group)) notices.tell(group, what, was.revision);
+    gone(group);
+  }
+
   const hooks: GroupHooks = {
+    decided: (group) => (groups.group(group)?.revision ?? 0) > 0, left: (group) => { outOf(group, "out"); }, joined: (group) => { outOf(group, "joined"); }, back: groups.back, changed: () => { deps.changed(); },
     standing: groups.standing, nameOf: deps.nameOf, uses: deps.uses, deliver, pending: notices.pending, endless: (group) => { notices.tell(group, "endless"); },
+    taken(conversation, bot) {
+      const threadId = talk.openThread(conversation, bot);
+      return threadId !== null && deps.taken(threadId);
+    },
     busy(conversation, bot) {
       const threadId = talk.openThread(conversation, bot);
       return threadId !== null && (deps.busy(bot, threadId) || deps.queued(bot, threadId));
@@ -117,7 +155,15 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
     /** Has the bot leave the group; false when the service did not let it, or the channel is not connected. */
     async leave(group: string): Promise<boolean> {
       const from = channelOf(group), id = from === null ? undefined : kept(group)?.id;
-      return typeof id === "string" && await deps.leaves(from!, id);
+      if (typeof id !== "string") return false;
+      leaving.add(group);
+      try { return await deps.leaves(from!, id); } finally { leaving.delete(group); }
+    },
+    /** The channel has another account, which is in none of the groups of the one before: those that are now out. */
+    accountChanged(id: string): string[] {
+      const all = groupsOf(id);
+      for (const group of all) gone(group);
+      return all;
     },
     openThread: talk.openThread,
     nameOf,

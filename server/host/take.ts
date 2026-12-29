@@ -21,7 +21,7 @@ export interface TakeDeps {
   authority: Pick<AutomationAuthority, "item" | "subjectOf" | "mustTake">;
   /** Whether this person sees the automation at least in summary. */
   seen(auth: RequestAuth, id: string): boolean;
-  change(kind: Exclude<AutomationKind, "channel">, id: string, patch: { enabled?: true }, by: Editor): unknown;
+  change(kind: Exclude<AutomationKind, "channel" | "messenger-trigger">, id: string, patch: { enabled?: true }, by: Editor): unknown;
   unattended(turn: TakeTurn): boolean;
   ownLineOf(threadId: string, generation: string): string | null;
   askersOf(threadId: string, generation: string): readonly string[];
@@ -45,7 +45,8 @@ export function createTake(deps: TakeDeps) {
   /** The item and its kind; throws when this person may not take it. */
   function takeable(person: string, id: string) {
     const subject = deps.authority.subjectOf(id), item = deps.authority.item(id);
-    if (!subject || !item || subject.kind === "channel") throw Object.assign(new Error("no such automation"), { status: 404 });
+    // A trigger of a channel is changed on its own screen alone.
+    if (!subject || !item || subject.kind === "channel" || subject.kind === "messenger-trigger") throw Object.assign(new Error("no such automation"), { status: 404 });
     if (item.createdBy !== person) deps.authority.mustTake(subject.kind, item, person);
     return { kind: subject.kind, item };
   }
