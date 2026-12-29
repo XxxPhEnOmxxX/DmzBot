@@ -8,6 +8,8 @@ const fixture = vi.hoisted(() => ({
   capturing: false, cursor: 0, slots: [] as unknown[], effects: [] as EffectCallback[],
   state: { activeView: "chat" as const, selectedId: "atlas", revealThread: null as null | { threadId: string; nonce: number } },
 }));
+// The row is called as a function here, outside a render: the language is read without the hook.
+vi.mock("@/lib/use-active-locale", () => ({ useActiveLocale: () => "en" }));
 vi.mock("react", async (original) => {
   const actual = await original<typeof import("react")>();
   return { ...actual,
