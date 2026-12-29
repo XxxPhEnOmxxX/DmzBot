@@ -1,10 +1,10 @@
 # Grilling — todo limite do bot gravado (2026-12-29)
 
-**Só fatos.** Nenhuma pergunta foi feita ao usuário e nada aqui decide. O grilling ainda não aconteceu.
+**Rodada 1 respondida em 2026-12-29:** onze perguntas, todas pela recomendação. Os fatos abaixo foram levantados antes dela.
 
 Mudança: [2026-12-29-10](../../../docs/changes/registro/2026-12-29-10.md). Relacionadas: [2026-12-28-04](../../../docs/changes/registro/2026-12-28-04.md) (o bot novo respeita os limites de quem cria), 2026-12-29-04 (rotas internas recusam o que foi desligado; ainda só na branch dela) e [ADR 0037](../../../docs/architecture/decisions/0037-bot-so-tem-o-que-alguem-conectou.md) (conexões).
 
-**Citação:** “Todas reomcendações” (grafia do usuário; 2026-12-29, relatada pelo Chefe). Autoriza abrir a mudança pela opção A e deixa os cinco pontos do que quebra para o grilling.
+**Citações,** relatadas pelo Chefe: “Todas recomendações” (2026-12-29), às onze perguntas da rodada 1; antes, “Todas reomcendações” (grafia do usuário, 2026-12-29), que autoriza abrir a mudança pela opção A e deixa os cinco pontos do que quebra para o grilling.
 
 ## Fatos levantados
 
@@ -136,7 +136,7 @@ A tabela “Limites do bot e onde cada um é conferido” do registro dela, na b
 
 ## Perguntas que os fatos deixam para o grilling
 
-Sem recomendação, para não antecipar a decisão:
+Escritas sem recomendação, antes da rodada. O Chefe levou as dez ao usuário com a dele e somou uma, a L11:
 
 1. A regra vale para todo campo do tipo `Limit` ou só para aqueles cuja ausência hoje abre?
 2. Que valor escrito diz “todos”, e ele continua incluindo o que for liberado depois?
@@ -151,12 +151,32 @@ Sem recomendação, para não antecipar a decisão:
 
 ## Decisões
 
-Nenhuma ainda.
+Rodada 1, de 2026-12-29. Todas aceitas como recomendadas.
+
+| Q | Decisão |
+| --- | --- |
+| L1 (pergunta 1) | A regra vale só para os limites cuja ausência hoje **abre** algo. Os que dão algo ao bot ficam como estão: `alwaysAllow`, `teamFilesEdit`, `cwd`, `cloudBackend`, `autoStartVps`, `vpsAlias`, `localVm`, `approvalGrant` |
+| L2 (pergunta 2) | “Todos” ganha valor escrito próprio, que continua incluindo o que for liberado depois. Nunca a lista de hoje congelada |
+| L3 (pergunta 3) | `outbound` mantém o terceiro estado, agora escrito: “segue o nível do bot” |
+| L4 (pergunta 4) | A falta é conferida na carga **e** em toda gravação de bot |
+| L5 (pergunta 5) | Todo limite novo é obrigado, para compilar, a dizer com que valor entra nos bots que já existem: uma quarta lista, no molde das três |
+| L6 (pergunta 6) | Em backup ou modelo antigo, o campo que falta volta **fechado**, e a tela de restauração mostra o que fechou. Arquivo novo grava tudo. Não há instalação em produção |
+| L7 (pergunta 7) | Acesso total vindo de arquivo volta escrito como `ask`, nunca como acesso total |
+| L8 (pergunta 8) | O nível de conversa e o piso de quem administra ficam fora da regra |
+| L9 (pergunta 9) | `phoneApps` entra na regra e fica gravado, sem ganhar leitor agora. Fazer valer fica para quando houver cliente de celular. Não é removido |
+| L10 (pergunta 10) | ADR nova, que emenda a frase da ADR 0037 |
+| L11 (do Chefe) | Bot novo continua nascendo com acesso total, como hoje, só que gravado. Trocar o padrão seria outra decisão do usuário |
+
+## Fato achado depois da rodada
+
+A web não tem tela para restaurar backup: só a API restaura (`POST /api/teams/import`). Quem tem tela é a importação de modelo. A L6 fala em “tela de restauração”; a diferença vai ao usuário como U1 da spec.
 
 ## Fora do escopo
 
-Nada definido ainda.
+- Fazer `phoneApps` valer (L9).
+- Trocar o padrão de acesso total do bot novo (L11).
+- Nível de conversa, piso e os campos que dão algo (L1, L8).
 
 ## Confirmação
 
-Pendente. Este registro não autoriza spec, ADR nem código.
+2026-12-29, “Todas recomendações” (relatada pelo Chefe). Autoriza a spec, o plano e o rascunho da ADR. O goal de 2026-12-29 leva a mudança só até aí: o plano não é executado nele.

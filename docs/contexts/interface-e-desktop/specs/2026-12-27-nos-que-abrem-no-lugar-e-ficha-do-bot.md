@@ -279,7 +279,9 @@ A coluna “Vê” é o que a pessoa recebe hoje, tirada das rotas, de `server/r
 | Aprender com salas (vale para o servidor todo) | V | `server.manage` | topo do nó, com “vale para todos os bots” |
 | Modelo da memória | D, G | G | topo do nó; só avançado |
 | Rever memória emprestada | ninguém: a rota não está montada neste servidor | ninguém | faixa no nó |
-| Caminho; abrir no Obsidian ou na pasta | D, G | — | menu do nó |
+| Caminho, com copiar | D, G | — | pé do nó |
+
+**Emenda (2026-12-29, aceita pelo Chefe por delegação):** saíram “abrir no Obsidian” e “abrir na pasta”. O produto só tem o modo servidor ([ADR 0016](../../../architecture/decisions/0016-somente-modo-servidor.md)), e nele a rota que abriria a pasta recusa a todos: a pasta está no servidor, não no computador da pessoa. As notas da conversa também mudam: não são gravadas sozinhas, e a manutenção fica recolhida no topo.
 
 ### 6. Biblioteca (`library`)
 

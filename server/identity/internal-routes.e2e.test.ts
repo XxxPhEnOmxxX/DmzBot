@@ -181,8 +181,7 @@ describe("a turn the owner asked for", () => {
     expect((await server.answer("PATCH", `/api/bots/${bot.id}`, owner, {}, { memoryEnabled: false })).status).toBe(200);
     const fenced = await ask(await newRoom(), owner, "count the lamps");
     const refused = await call(fenced, "POST", "/api/internal/memory", note);
-    expect(refused).toMatchObject({ status: 403, body: { error: "Memory is disabled for this bot." } });
-    expect(refused.body.code).toBeUndefined();
+    expect(refused).toMatchObject({ status: 403, body: { code: "bot_limit", errorParams: { tool: "memory_update" } } });
     await settle(fenced);
     expect((await server.answer("PATCH", `/api/bots/${bot.id}`, owner, {}, { memoryEnabled: true })).status).toBe(200);
   }, 180_000);

@@ -181,6 +181,17 @@ Ciclo é recusado. Vínculo entre chaves só por quem opera os dois bots.
 
 Pedir trabalho a outro bot (`coordinate_bots`) abre a demanda filha por conta própria. A execução continua no ciclo atual, com os limites de hoje. Se a execução vence, a filha continua e desperta depois. Quem pediu vê o estado da filha; o resultado chega como hoje, pelo relatório.
 
+**Emenda de 2026-12-28: a linha do trabalho repassado por um canal** (aprovada pelo Chefe, por delegação do usuário: é lacuna preenchida com regras que a spec já tem). Medido em servidor real: a demanda filha abria, mas na linha de pessoa do autor da automação com o bot que recebeu, e o `open` da ferramenta dava 404, porque a conversa do repasse não era sessão de linha alguma.
+
+- **Origem num item:** o trabalho continua na linha do mesmo item, no bot que recebe, e a conversa do repasse é uma sessão dela.
+- **Origem em contato ou grupo de fora:** linha própria e fechada (`group`), uma por bot e linha de origem, nunca a do contato. O bot que ajuda não conta como quem atende e não escreve ao contato.
+- **Origem guardada:** a sessão grava `rootLine`, a linha onde o trabalho entrou. Repasse do repasse aponta para a primeira. Continua legível depois que ela é apagada.
+- **Memória:** é da linha nova. O mandato, as proteções e o que um bot lê da conversa do outro continuam pela linha de origem.
+- **Quem lê:** quem lê a linha nova e também a de origem. Operar só o bot que recebeu não basta. Origem apagada: ninguém, na tela.
+- **Apagar a origem** apaga também a memória das linhas que só tinham trabalho vindo dela.
+- **Sala:** o trabalho continua na linha da sala. Um registro ao lado guarda a linha de origem e o id do trabalho.
+- **Outra conversa do mesmo bot:** num item, é sessão da mesma linha. Num contato, continua com a memória que o bot já tem dele e entra no mesmo registro ao lado.
+
 ### 9. Demanda do grupo (R5 Q2, Q3)
 
 Entra sem dono. Com líder, ele é despertado numa sessão própria, fora da sala, com o título, o que falta, o tipo, o prazo e os bots aptos, e atribui. Sem líder, o servidor escolhe entre os membros aptos, pela regra do grupo:
