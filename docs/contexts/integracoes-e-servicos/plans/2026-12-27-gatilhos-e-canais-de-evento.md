@@ -22,7 +22,11 @@ Por leitura, contra a `main` em 52b30ca6fc. O desenho aprovado não muda.
   - só vale para o que foi repassado com `features.singleLine` ligada. O passo precisa dizer o que faz com o repasse anterior, que não tem `rootLine`: “sem origem legível conta como do gatilho” é a regra que ele já traz.
 - **Verificação:** o `tc` por passo não vale mais; o typecheck inteiro vai na [verificação de ponta](../../../changes/decisions/2026-12-29-delegacoes-e-ajustes-temporarios.md).
 - **Ledger:** não há; nasce antes do P1.
-- **Impacto visual:** falta propor o nível D0 a D4 do P17, do P18 e do P19 antes do código.
+- **Impacto visual,** proposto pela [classificação](../../../../.harness/design/classification.md); os outros passos são D0:
+  - **P17, D3:** formulário do gatilho com “experimente uma frase” e freio, que não existe hoje.
+  - **P18, D3:** o nó reusa as peças do canal de evento, mas puxar a ligação até um bot e escolher a vaga é interação nova.
+  - **P19, D2:** mais um tipo na lista de Automações, com os filtros e ações que ela já tem.
+  - Em D3, o protótipo só da diferença vem antes do código, pelo [protocolo](../../../../.harness/design/protocol.md).
 
 ## Onde cada resposta do usuário trava
 
