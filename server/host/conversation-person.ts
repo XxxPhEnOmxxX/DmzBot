@@ -4,7 +4,7 @@
 // (audience.ts serverThreadAudience). Nor is one an entry channel or an outside contact opened: it is its subject's, and no person's.
 import { isPersonKey } from "../../shared/bot-access.ts";
 import { botOwner } from "../../shared/bot-owner.ts";
-import { type Audience, audienceMember, serverThreadAudience } from "../audience.ts";
+import { type Audience, audienceMember, serverThreadAudience, subjectAudience } from "../audience.ts";
 import type { BotRecord, TaskRecord } from "../store.ts";
 import { taskIn } from "../thread-lookup.ts";
 
@@ -23,13 +23,17 @@ export interface ConversationPersonDeps {
   nobody: string;
   /** What names the subject of a conversation an entry channel opened (work-lines-host.ts); null while it cannot be known. */
   lineOf?(threadId: string): string | null;
+  /** The line where work another bot handed on to this conversation entered (work-lines/handed-on.ts); null for any other. */
+  rootOf?(threadId: string): string | null;
 }
 
 const personOf = (owner: string | null | undefined): string | null => (owner && isPersonKey(owner) ? owner : null);
 
 export function createConversationPerson(deps: ConversationPersonDeps) {
   const ofSubject = (bot: Opened, threadId: string): boolean => { const kind = taskIn(bot.tasks, threadId)?.openedBy?.kind; return kind === "channel" || kind === "contact"; };
-  const sourceOf = (bot: Opened, threadId: string): string | undefined => {
+  // Asked of what a bot opened alone, since this is asked of every conversation of a list.
+  const rootOf = (bot: Opened, threadId: string): string | null => (taskIn(bot.tasks, threadId)?.openedBy ? deps.rootOf?.(threadId) ?? null : null);
+  const openerOf = (bot: Opened, threadId: string): string | undefined => {
     const opened = taskIn(bot.tasks, threadId)?.openedBy;
     return opened?.threadId ?? opened?.parentThreadId;
   };
@@ -39,8 +43,8 @@ export function createConversationPerson(deps: ConversationPersonDeps) {
     conversation: (id) => {
       const bot = deps.botOf(id);
       if (!bot) return undefined;
-      if (ofSubject(bot, id)) return { owner: null, subject: true, ...(bot.defaultBot?.person ? { ownBot: true } : {}) };
-      const openedFrom = sourceOf(bot, id);
+      if (ofSubject(bot, id) || rootOf(bot, id) !== null) return { owner: null, subject: true, ...(bot.defaultBot?.person ? { ownBot: true } : {}) };
+      const openedFrom = openerOf(bot, id);
       return { owner: botOwner(bot), ...(openedFrom === undefined ? {} : { openedFrom }) };
     },
   });
@@ -49,8 +53,13 @@ export function createConversationPerson(deps: ConversationPersonDeps) {
     const owner = personOf(botOwner(bot));
     return owner !== null && audienceMember(audienceOf(threadId)) === owner;
   };
+  const handedFrom = (threadId: string): Audience | undefined => { const bot = deps.botOf(threadId), root = bot ? rootOf(bot, threadId) : null; return root === null ? undefined : subjectAudience(root); };
   return {
     audienceOf: (threadId: string): Audience => audienceOf(threadId),
+    /** The line where work handed on to this conversation entered; undefined for any other. */
+    handedFrom,
+    /** Whose the work done there is: for what was handed on from a line, that line's, whatever line it goes on in. */
+    sourceOf: (threadId: string): Audience => handedFrom(threadId) ?? audienceOf(threadId),
     /** Whether it is of a subject whose line cannot be known now: no turn may run in it, since what it would read and
      * write is not known either. */
     lineUnread(threadId: string): boolean {
@@ -61,7 +70,7 @@ export function createConversationPerson(deps: ConversationPersonDeps) {
     ownersChat,
     /** Told of each conversation before anyone else is (store.ts threadStarted). Whoever was already recorded stays. */
     started(bot: Opened, threadId: string, how: ThreadStart): void {
-      if (deps.starters.get(threadId) !== undefined || sourceOf(bot, threadId) !== undefined || ofSubject(bot, threadId)) return;
+      if (deps.starters.get(threadId) !== undefined || openerOf(bot, threadId) !== undefined || ofSubject(bot, threadId)) return;
       // Security: a copy of what only a room reads is nobody's, never the owner's.
       const person = how.copiedFrom !== undefined ? audienceMember(audienceOf(how.copiedFrom)) ?? deps.nobody
         : (how.first ? personOf(bot.createdBy) : null) ?? personOf(botOwner(bot));

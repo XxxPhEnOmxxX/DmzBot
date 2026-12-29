@@ -12,6 +12,8 @@ const DIRECT: Record<string, { reads: number; why: string }> = {
   "server/bot-overview.ts": { reads: 1, why: "reads the facts index.ts gives it, not a bot" },
   "server/bot-browser-profile.ts": { reads: 1, why: "the switch as it was saved, before and after a change" },
   "server/routes/bot-patch.ts": { reads: 1, why: "the switch as it was saved, against what is asked" },
+  "server/host/may-connect.ts": { reads: 1, why: "the switch in the floor of who manages the bot, before anyone connects past it" },
+  "server/studio/connection-operations.ts": { reads: 1, why: "the switch as it is saved, to say that it still closes what is being connected" },
   "server/host/mcp-requests.ts": { reads: 1, why: "another thing by that name: the answer came from a person's own browser" },
   "server/headless/team-apply.ts": { reads: 3, why: "the switch as it was saved, against the team's file" },
 };

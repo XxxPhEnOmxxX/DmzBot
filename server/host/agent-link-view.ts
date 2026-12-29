@@ -27,7 +27,7 @@ export interface AgentLinkViewHostDeps {
   /** A link changed: the screens that show the groups read again. */
   changed?(): void;
   messages(threadId: string): readonly (ExchangeLine & RequestLine)[];
-  people: Pick<PeopleDirectory, "everyone" | "canManageBots">;
+  people: Pick<PeopleDirectory, "everyone" | "byId" | "byKey" | "keyOfEmail" | "canManageBots">;
   manages?: LinkFactsDeps["manages"];
   org?: LinkFactsDeps["org"];
   appHeld?: LinkFactsDeps["appHeld"];
@@ -91,7 +91,8 @@ export function createAgentLinkViewHost(deps: AgentLinkViewHostDeps) {
   const ops = agentLinks({ store: deps.store, facts });
   const viewerOf = (auth: RequestAuth) => {
     const key = auth.kind === "session" ? personKey(auth.session) : null;
-    return deps.people.everyone().find((person) => person.key === key && person.state === "active") ?? null;
+    const person = key === null ? null : deps.people.byKey(key);
+    return person?.state === "active" ? person : null;
   };
   const settings = () => ({ policy: deps.store.policy(), rounds: deps.store.rounds() ?? LINK_ROUNDS });
   const NEWS = { accept: "accepted", approve: "accepted", pause: "paused", resume: "resumed", end: "ended" } as const;
@@ -148,7 +149,7 @@ export function createAgentLinkViewHost(deps: AgentLinkViewHostDeps) {
     return "ok";
   };
 
-  const nameOfPerson = (id: string) => deps.people.everyone().find((person) => person.id === id)?.name ?? null;
+  const nameOfPerson = (id: string) => deps.people.byId(id)?.name ?? null;
   /** What `linkViews` names the ends of a link by. */
   const naming = () => ({
     facts, nameOfPerson,

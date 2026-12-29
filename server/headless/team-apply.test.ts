@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
 import type { HeadlessClient } from "./client.ts";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -70,7 +70,10 @@ function workspace(seed: { bots?: Rec[]; groups?: Rec[]; sections?: string[]; co
         ...(body.section ? { section: body.section } : {}), ...body.settings, modelSelection: body.modelSelection ?? { instanceId: "claude", model: "claude-sonnet-5" } };
       state.bots.push(bot);
       if (body.unitId) state.botUnit[bot.id] = body.unitId;
-      return { bot };
+      // As the server: what whoever applies it may not connect is told, and not connected.
+      const listed: string[] = body.connections ?? [], connections = listed.filter((one) => one !== "computer");
+      if (connections.length) Object.assign(bot, { connections });
+      return { bot, ...(listed.includes("computer") ? { missing: [{ item: "computer", because: "computer", who: "bots.trust" }] } : {}) };
     }
     const bot = state.bots.find((candidate) => candidate.id === m[2]);
     if (m[1] === "bots" && m.length === 3 && method === "PATCH") {
@@ -444,6 +447,41 @@ describe("newBotSettings", () => {
     await reconcile(client, file({ teams: [], rooms: [], bots: [{ ...priya, team: undefined, approval: "edits" }] }), options());
     expect(writes).toEqual(["POST /api/bots"]);
     expect(state.bots[0]).toMatchObject({ approvalMode: "edits", computer: "browser" });
+  });
+});
+
+describe("what is connected to a bot of the file", () => {
+  const wanting = (...connections: DesiredBot["connections"] & {}) => file({ teams: [], rooms: [], bots: [{ ...priya, team: undefined, connections }] });
+
+  it("goes with the bot that is made, and what was not connected is said", async () => {
+    const { client, writes, state } = workspace(), applied = await reconcile(client, wanting("images", "computer"), options());
+    expect(writes).toEqual(["POST /api/bots"]);
+    expect(state.bots[0]!.connections).toEqual(["images"]);
+    expect(applied.lines).toContainEqual('bot "Priya": not connected: computer (it takes bots.trust)');
+  });
+
+  it("is not changed on a bot that is there: a person connects it, and the file says which differ", async () => {
+    const { client, writes, state } = workspace();
+    await reconcile(client, wanting("images"), options());
+    writes.length = 0;
+    const again = await reconcile(client, wanting("images"), options());
+    expect([again.lines, again.unchanged]).toEqual([[], 1]);
+    const other = await reconcile(client, wanting("pages"), options());
+    expect(other.lines).toEqual(['bot "Priya": connections left as they are: connect pages and disconnect images in the web app']);
+    expect([writes, state.bots[0]!.connections, other.changed]).toEqual([[], ["images"], 0]);
+  });
+
+  it("is written by an export and read back, and an unknown one is refused", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "dmz-team-export-"));
+    try {
+      const { client } = workspace({ bots: [{ id: "a", name: "Ana", connections: ["images", "browser"] }, { id: "b", name: "Bia" }] }), out = join(dir, "team.json");
+      const io = { out: () => undefined, err: () => undefined, readStdin: async () => "" };
+      await teamExportVerb({ verb: "team export", flags: { out }, positionals: [], env: {}, io, output: new Output(io, {}), client: async () => client,
+        signal: new AbortController().signal, defaultWaitMs: 1_000, botShell: false, interactive: false, confirm: async () => false } as VerbContext);
+      expect(loadTeamFile(out).bots.map(({ name, connections }) => [name, connections])).toEqual([["Ana", ["images", "browser"]], ["Bia", undefined]]);
+      writeFileSync(out, readFileSync(out, "utf8").replace('"browser"', '"laser"'));
+      expect(() => loadTeamFile(out)).toThrow(/connections/);
+    } finally { await removeTempDir(dir); }
   });
 });
 

@@ -22,8 +22,8 @@ it("stays signed in when only one request was refused", async () => {
   expect(await refusedWith(200)).toBe(false);
 });
 
-it("asks nothing when a request was refused only for lacking the admin scope", async () => {
-  const requests = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({ error: "forbidden: this session lacks the admin scope" }), { status: 403 }));
+it("asks nothing when a request was refused only for a permission this person lacks", async () => {
+  const requests = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({ error: "forbidden: your profile does not include connectors.manage", errorKey: "serverError.identity.permission", errorParams: { permission: "connectors.manage" }, code: "permission", permission: "connectors.manage" }), { status: 403 }));
   vi.stubGlobal("window", {});
   vi.stubGlobal("fetch", requests);
   const { api } = await import("@/state/api");
