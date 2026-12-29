@@ -43,14 +43,15 @@ export function arrangeFamily({ layout, tree, transaction, language }: ArrangeFa
   };
   const one = (asked: readonly { op: string }[]) => asked[0] as unknown as ArrangeRequest;
   return {
-    operations: { arrange: { paths: ["screen", "bot"], input: arrangeSchema, alone: true } },
+    operations: { arrange: { paths: ["screen", "bot"], input: arrangeSchema, alone: true, touches: ({ node: arranged }) => [`${arranged}.place`] } },
+    valueOf: (key) => layout.placeOf(key.slice(0, -".place".length)),
     rehearse: (viewer, asked) => look(viewer, one(asked)).outcome,
     run(viewer, asked, { expect, record }, _via, by) {
       transaction(() => {
         const { nodes, places, outcome } = look(viewer, one(asked));
         expect(outcome);
-        record(outcome);
         layout.arrange({ by, nodes, places }, one(asked));
+        record(outcome);
       });
     },
   };

@@ -87,9 +87,8 @@ export interface OrgRequestCard {
   person: string;
   reason: string;
   operations: (OrgOperation | ArrangeOperation)[];
-  /** What Undo runs, while the structure is still at `version`. */
+  /** What Undo runs, while what `change` touched is as it left it. */
   undo?: (OrgOperation | ArrangeOperation)[];
-  version?: number;
   /** The change it made, as `/api/studio/changes/:id/undo` takes it. */
   change?: string;
   result?: { state: "applied" | "denied" | "failed"; error?: string };
