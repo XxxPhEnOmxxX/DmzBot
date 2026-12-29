@@ -88,7 +88,8 @@ export function createDemandCommands(deps: DemandCommandsDeps) {
     if (owner === null || line === null) { const person = view.atScreen(who); return person !== undefined && requester.kind === "person" && requester.ref === person ? "own" : null; }
     if (who.self !== undefined && who.self !== owner) return null;
     const as = access.allows(who, line, "demand");
-    return as === "item" ? null : as;
+    // Whoever only reads a line, as an item or as whose personal bot it is, changes nothing owed in it.
+    return as === "item" || as === "owner" ? null : as;
   }
   const named = (who: DemandAsker, demand: Demand): boolean => { const person = view.atScreen(who); return person !== undefined && demand.person === person; };
   function leads(who: DemandAsker, unit: string | null): boolean {

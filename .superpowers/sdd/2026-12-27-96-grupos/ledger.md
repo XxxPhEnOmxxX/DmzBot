@@ -230,7 +230,7 @@ A conferir no P6, com teste: que pasta o turno confinado lê, porque arquivo de 
 - Achado na prova: a resposta ao cartão pelo chat não dizia quem respondeu (`index.ts`, `passAnswered`); os tipos o pegaram. Corrigido.
 - Achado na prova: o motor falso lia `--tools ""` como todas as ferramentas; o verdadeiro lê como nenhuma. Corrigido no falso.
 - Dívida da exec-82a paga em `messenger-transfer.e2e.test.ts`. Passar adiante encerra a sessão de quem passa, então “já aberta” só acontece quando o bot deixa de atender por um tempo e a conversa vai ao padrão do canal.
-- **Fica para o P7:** tratar as notícias `left`, `moved` e `group` (`who.groupIs` ainda não tem quem chame).
+- **Fica para o P7 (feito em 2026-12-29):** tratar as notícias `left`, `moved` e `group`.
 - **Quem ligar `createStartOrigin` (97)** passa `inGroup: groupFence.holds`.
 - Mutantes: 35 nas quatro peças (cerca, turnos, chamadas guardadas, pedidos). Sobram vivos os redundantes: leitura das dicas (equivalente), memória só de turnos de grupo, a conferência da conversa do cartão (coberta por `lineOf`), a marca de bloco na resposta e, em `asks`, o lugar do pedido (coberto em `turns`).
 
@@ -267,3 +267,33 @@ Só entra em grupo motor que confina (`guestTurns: "confined"`): Claude, Codex e
 - Pergunta ao Chefe: os nomes de membros (`group_members`, selados) não são citados pela spec nem pelo plano como
   apagados no prazo. Padrão: ficam (saem com "apagar grupo", P10).
 - Para o P8 (exec-84b): o lote só cai no prazo se usar o mesmo `framed`.
+
+## P7 — sair, voltar, trocar de id; operador e dono (2026-12-29)
+
+Branch `dev/2026-12-29-96-saida-e-volta`. Sem tabela nem versão nova de banco.
+
+- **Peças:** `group-moves.ts` (ids e troca), `intake.ts` (`heardOf`, `empty`), `messenger-group-host.ts` (`outOf`, `gone`, `accountChanged`), `messenger-operator.ts` (`groupOf`), `work-lines/access.ts` (`owns`), `typing.ts` (`placesOf`).
+- **Teste que falhou primeiro:** cada peça no teste dela. No servidor, `messenger-group-moves.e2e.test.ts` e o último caso de `work-lines-access.e2e.test.ts`.
+- **Paga a prova que o P12 deixou:** `left`, `leave` e `moved` com a conexão do Telegram, a troca também pelo erro de envio, com a resposta que esperava saindo no grupo novo.
+
+### Decisões
+
+- Ruling: `left` vale só pelo id atual do grupo. O aviso sai se ele estava ativo ou parado, um por revisão, gravado antes da saída. Custo se errado: um aviso a mais ou a menos.
+- Ruling: `joined` só reabre um grupo que está fora, porque há serviço que o repete a cada conexão. Custo: um `left` perdido deixa o grupo como estava.
+- Ruling: cada id de um grupo tem numeração própria de mensagens. O que foi escrito pelo id antigo não é citado no novo. Custo: uma resposta sem citação, logo após a troca.
+- Ruling: `moved` para um grupo já decidido não funde. O antigo sai, com aviso próprio. Se nada foi decidido no outro, os dois viram um. Custo: decidir de novo.
+- Ruling: `moved` para um id que o grupo já teve não é nada. Custo: se um serviço voltasse mesmo ao id antigo, o grupo pararia de responder.
+- Ruling: “ainda consta no grupo” é o estado parado, sem campo novo: quem sai vira fora. Em recusado não se distingue. Custo: a tela da 87 não diz, de um recusado, se o serviço deixou sair.
+- Ruling: parar o turno não é esperado, e falha só vai ao log. A saída já está fechada e nada pode ser chamado. Custo: um turno que gasta até acabar.
+- Ruling: número trocado põe todos os grupos do canal em fora, sem um aviso por grupo. Custo: quem responde por eles só vê na página do canal.
+- Ruling: com um operador na linha, a contagem de conversa sem fim não corre.
+- Ruling (U4): o dono do bot pessoal lê grupo de mensageiro e contato externo, só na web, com registro antes de cada leitura. Grupo que vem de um canal de evento fica de fora: a emenda da ADR 0034 fala de mensageiro. Nenhum turno ganha essa leitura, nem o do próprio dono.
+- Ruling: “digitando” aparece em grupo só no turno que alguém de lá chamou. O turno que conta o fim de uma ação não mostra.
+
+### Para as outras frentes
+
+- 90 T4 (desfazer vínculo): `groupTurns.letGo({ channel, person })` está pronto. Quem entrar por último na `main` o chama depois de `unlinkFrom`, se a pessoa não tiver outra conta no canal.
+
+### Mutantes
+
+Cerca de 40 mutantes em ids, entrada, saída, host, turnos, operador, leitura pelo dono, “digitando” e nas três ligações em `messenger-host.ts`. Os que sobreviveram ganharam teste (grupo que volta a um id antigo, conversa e citação na troca de id, fila do grupo que se junta, ordem do aviso, bot que não se alcança, pedido de outro grupo).

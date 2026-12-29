@@ -2,6 +2,7 @@
 // on the web, that they are still they, and what waited to leave does not leave by the new one.
 // Security invariant: the account changes only when a person who may connect the channel asked for it (supervisor.ts).
 import type { MessengerDb } from "./db.ts";
+import type { Sender } from "./driver.ts";
 
 /** What a connection keeps of its account, whatever becomes of the session. */
 export interface Notebook { read(): Buffer | null; write(value: Buffer): void }
@@ -57,6 +58,15 @@ export function createAccounts({ db, transaction, seal, open, refOf }: Pick<Mess
     },
 
     before,
+
+    /** Whether the sender is the account of one of these channels, all of one service; null when that could not be read. A
+     * channel that never said its account is not one that could not be read. */
+    ours(channels: readonly string[], sender: Pick<Sender, "id" | "aliases">): boolean | null {
+      try {
+        const ids = [sender.id, ...sender.aliases ?? []];
+        return channels.some((channel) => { const ref = rowOf(channel)?.ref; return ids.some((id) => refOf(`account/${channel}`, id) === ref); });
+      } catch { return null; }
+    },
 
     /** Whether an identity linked at `since` has still to be confirmed there. `ref`: whose, in the channel's identity space. */
     waits(channel: string, ref: string, since: number): boolean {
