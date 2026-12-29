@@ -240,3 +240,18 @@ it("a line is a trigger's by its source, and not by being of a group", () => {
   const line = (source: string, origin = "group") => ({ origin, source }) as never;
   expect([line("messenger-trigger:a"), line("messenger:ch_1"), line("ch_event"), line("demand"), line("messenger-trigger:a", "item"), null].map(isTriggerLine)).toEqual([true, false, false, false, false, false]);
 });
+
+it("tells which line a conversation of a trigger is of, and about which of its groups, by the server's own record", () => {
+  const { work, events, triggers, runs, start, store, lines } = fixture();
+  triggers.set("a", trigger("a", { kind: "word", groups: ["conversation-1", "conversation-2"], perPerson: 3, perGroup: 20 }));
+  store.transaction(() => events.add("a", "conversation-2", { id: "m1", sender: "s1", at: Date.now(), content: { text: "leak" } }));
+  work.changed();
+  vi.advanceTimersByTime(61_000);
+  const { threadId } = start(runs[0]!)!;
+  expect(work.lineOf(threadId)).toEqual({ line: lines.registry()!.lineOfThread(threadId)!.id, trigger: "a", group: "conversation-2" });
+  expect(work.lineOf("nowhere")).toBeNull();
+  triggers.set("a", trigger("a", { kind: "word", groups: ["conversation-1"], perPerson: 3, perGroup: 20 }));
+  expect(work.lineOf(threadId), "a group it no longer watches").toMatchObject({ group: null });
+  triggers.delete("a");
+  expect(work.lineOf(threadId), "a line outlives its trigger, and stays marked").toMatchObject({ group: null });
+});
