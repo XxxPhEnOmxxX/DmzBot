@@ -14,7 +14,7 @@ import { resourceFamily } from "./resource-operations.ts";
 const none = {} as never;
 /** Every family there is: the type refuses this file while one is missing. */
 const FAMILIES: Record<FamilyName, OperationFamily> = {
-  groups: groupFamily({ operations: none, impact: none, changed: none }), arrange: arrangeFamily(none), resources: resourceFamily(none), choices: choiceFamily(none), connections: connectionFamily(none),
+  groups: groupFamily({ operations: none, impact: none, changed: none, heldBots: none, stop: none }), arrange: arrangeFamily(none), resources: resourceFamily(none), choices: choiceFamily(none), connections: connectionFamily(none),
   channels: messengerFamily(none), "messenger-groups": messengerGroupFamily(none),
 };
 const every = Object.values(FAMILIES);

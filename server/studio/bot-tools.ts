@@ -44,12 +44,12 @@ export const BOT_TOOLS: Readonly<Record<`${FamilyName}/${string}`, BotTool>> = {
   "channels/set_channel_policy": CHANNELS,
   "channels/resume_link_starts": CHANNELS,
   "channels/release_starts": CHANNELS,
-  "messenger-groups/activate_group": CHANNELS,
-  "messenger-groups/change_group": CHANNELS,
-  "messenger-groups/stop_group": CHANNELS,
-  "messenger-groups/refuse_group": CHANNELS,
-  "messenger-groups/take_out_group": CHANNELS,
-  "messenger-groups/resume_initiative": CHANNELS,
+  "messenger-groups/activate_messenger_group": CHANNELS,
+  "messenger-groups/change_messenger_group": CHANNELS,
+  "messenger-groups/stop_messenger_group": CHANNELS,
+  "messenger-groups/refuse_messenger_group": CHANNELS,
+  "messenger-groups/take_out_messenger_group": CHANNELS,
+  "messenger-groups/resume_messenger_initiative": CHANNELS,
 };
 
 export function botToolOf(family: FamilyName, op: string): BotTool | null {
