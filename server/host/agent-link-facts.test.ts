@@ -4,7 +4,11 @@ import { linkFacts } from "./agent-link-facts.ts";
 
 const person = (id: string, state = "active") => ({ id, key: `p_${id.padEnd(22, "x")}`, email: `${id}@acme.test`, name: id, state: state as never });
 const everyone = [person("ana"), person("bruno", "disabled"), person("gina")];
-const people = { everyone: () => everyone, canManageBots: (key: string) => key === everyone[2]!.key };
+const people = {
+  // One person at a time: these answer for each bot of the server.
+  byId: (id: string) => everyone.find((one) => one.id === id) ?? null, byKey: (key: string) => everyone.find((one) => one.key === key) ?? null,
+  keyOfEmail: (email: string) => everyone.find((one) => one.email === email)?.key ?? null, canManageBots: (key: string) => key === everyone[2]!.key,
+};
 const bots: Record<string, object> = {
   mine: { id: "mine", defaultBot: { person: "ana@acme.test" } },
   byKey: { id: "byKey", defaultBot: { person: everyone[2]!.key } },

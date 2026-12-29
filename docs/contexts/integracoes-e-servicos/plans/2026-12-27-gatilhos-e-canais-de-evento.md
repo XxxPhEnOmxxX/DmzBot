@@ -6,6 +6,28 @@
 
 **Arquitetura:** o gatilho é cadastro no `identity.db`, espera selada no `messengers.db` e execução na fila de eventos que já existe, com um tipo de automação próprio. O canal de evento não muda por dentro: o Studio ganha uma leitura maior e operações que chamam a edição de hoje. **Stack:** a do projeto, sem dependência nova.
 
+## Conferência de 2026-12-29
+
+Por leitura, contra a `main` em 52b30ca6fc. O desenho aprovado não muda.
+
+- **Bancos:** `identity.db` está em 16 e `messengers.db` em 8, com a 9 da 96. A tabela “Versões dos bancos” venceu.
+- **Esperas cumpridas:** a 2026-12-28-08 (P4) e a T2 e a T3 da 88 (P11, P16) estão na `main`.
+- **P18:** o arquivo é `src/components/studio/families.ts`, não `.tsx`.
+- **Arquivos que ainda não existem e são da 96:** `messenger-group-reading.ts`, `messenger-group-expiry.ts` e `messenger-group-reach.ts`, em `server/host/`, e `GROUP_ROUTES`.
+- **P10, contrato da 81,** na branch da troca de motor, ainda fora da `main`; conferir de novo quando entrar:
+  - a sessão guarda `rootLine`, a linha onde o trabalho entrou, em qualquer profundidade e também depois de apagada a origem;
+  - `sessionsFrom(linha)` devolve `{ thread, line }` de cada sessão nascida dela, aberta ou encerrada. Em sala ou conversa sem linha própria, `line` é nulo e vem `work`, o id da execução: usar esse id, porque a conversa da sala tem mais do que esse trabalho;
+  - `leftBy(linha)`, com a origem apagada, devolve as linhas que só tinham trabalho vindo dela;
+  - reconhecer repasse por `rootLine`, nunca pela origem da linha;
+  - só vale para o que foi repassado com `features.singleLine` ligada. O passo precisa dizer o que faz com o repasse anterior, que não tem `rootLine`: “sem origem legível conta como do gatilho” é a regra que ele já traz.
+- **Verificação:** o `tc` por passo não vale mais; o typecheck inteiro vai na [verificação de ponta](../../../changes/decisions/2026-12-29-delegacoes-e-ajustes-temporarios.md).
+- **Ledger:** não há; nasce antes do P1.
+- **Impacto visual,** proposto pela [classificação](../../../../.harness/design/classification.md); os outros passos são D0:
+  - **P17, D3:** formulário do gatilho com “experimente uma frase” e freio, que não existe hoje.
+  - **P18, D3:** o nó reusa as peças do canal de evento, mas puxar a ligação até um bot e escolher a vaga é interação nova.
+  - **P19, D2:** mais um tipo na lista de Automações, com os filtros e ações que ela já tem.
+  - Em D3, o protótipo só da diferença vem antes do código, pelo [protocolo](../../../../.harness/design/protocol.md).
+
 ## Onde cada resposta do usuário trava
 
 | Pergunta | Sem o sim | O que segue andando |

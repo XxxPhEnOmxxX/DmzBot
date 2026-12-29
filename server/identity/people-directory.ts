@@ -1,12 +1,13 @@
 // The people of server mode as the other contexts see them: by the key that stays when an address changes. No module
-// outside server/identity/ opens identity.db; every call here reads it again, with nothing kept between requests.
+// outside server/identity/ opens identity.db; every call here reads it again, with nothing of a
+// person kept between requests.
 import type { DatabaseSync } from "node:sqlite";
 
 import { nameFromEmail } from "../../shared/bot-owner.ts";
 import { isAdministrative, type Permission } from "../../shared/identity/permissions.ts";
 import type { PersonState } from "../../shared/identity/types.ts";
-import { personKeyOf } from "../person-key.ts";
 import { narrowedHere } from "../request-context.ts";
+import { createPersonIds } from "./person-ids.ts";
 import { getProfile } from "./profiles.ts";
 
 export interface DirectoryPerson {
@@ -17,26 +18,34 @@ export interface DirectoryPerson {
 }
 
 export function createPeopleDirectory(db: DatabaseSync) {
-  const rows = () => db.prepare("SELECT id, email, name, profile_id AS profileId, state, language FROM people ORDER BY email").all()
+  const ids = createPersonIds(db);
+  const read = (rest: string, ...values: string[]) => db.prepare(`SELECT id, email, name, profile_id AS profileId, state, language FROM people ${rest}`).all(...values)
     .map((row) => {
       const id = String(row.id), email = String(row.email);
-      return { key: personKeyOf(id), id, name: String(row.name).trim() || nameFromEmail(email), chosen: String(row.name).trim(), email, profileId: row.profileId as string | null, state: row.state as PersonState, language: String(row.language ?? "") };
+      return { key: ids.keyOf(id), id, name: String(row.name).trim() || nameFromEmail(email), chosen: String(row.name).trim(), email, profileId: row.profileId as string | null, state: row.state as PersonState, language: String(row.language ?? "") };
     });
+  const rows = () => read("ORDER BY email");
+  const rowOf = (key: string) => {
+    const id = ids.idBehind(key);
+    return id === null ? undefined : read("WHERE id = ?", id)[0];
+  };
   const activeRows = () => rows().filter((person) => person.state === "active");
   const ownerKey = (): string | undefined => activeRows().find((person) => person.profileId === "owner")?.key;
+  const activeRow = (key: string) => { const person = rowOf(key); return person?.state === "active" ? person : undefined; };
   const heldBy = (person: { profileId: string | null } | undefined): ReadonlySet<Permission> | null => {
     const profile = person?.profileId ? getProfile(db, person.profileId) : null;
     return profile && profile.permissions;
   };
   const nowOf = (key: string): ReadonlySet<Permission> | null => {
-    const held = heldBy(activeRows().find((person) => person.key === key));
+    const held = heldBy(activeRow(key));
     return held && narrowedHere(key) ? new Set([...held].filter((one) => one === "bots.trust" || !isAdministrative(one))) : held;
   };
   const manages = (person: { profileId: string | null }) => heldBy(person)?.has("bots.manage") === true;
+  const entryOf = (found: ReturnType<typeof rowOf>): (DirectoryPerson & { state: PersonState }) | null =>
+    (found ? { key: found.key, id: found.id, name: found.name, email: found.email, state: found.state } : null);
   /** Anyone with an account, invited and disabled people too: `state` says which, and only "active" is here now. */
   const byKey = (key: string): (DirectoryPerson & { state: PersonState }) | null => {
-    const found = rows().find((person) => person.key === key);
-    return found ? { key, id: found.id, name: found.name, email: found.email, state: found.state } : null;
+    return entryOf(rowOf(key));
   };
   return {
     /** The active owner of the server. */
@@ -45,17 +54,19 @@ export function createPeopleDirectory(db: DatabaseSync) {
     everyone: (): Array<DirectoryPerson & { state: PersonState }> => rows().map(({ key, id, name, email, state }) => ({ key, id, name, email, state })),
     active: (): DirectoryPerson[] => activeRows().map(({ key, id, name, email }) => ({ key, id, name, email })),
     byKey,
+    /** The same by id. */
+    byId: (id: string) => entryOf(read("WHERE id = ?", id)[0]),
     /** The person with this address, in any state, or null. */
     keyOfEmail: (email: string): string | null => {
       const address = email.trim().toLowerCase();
-      return rows().find((person) => person.email === address)?.key ?? null;
+      return read("WHERE email = ?", address)[0]?.key ?? null;
     },
     isActive: (key: string): boolean => byKey(key)?.state === "active",
     /** The name this person chose, and null when they chose none: what a greeting, a turn's instructions and a warning
      * say. `nameOf` fills the gap from the address, for a list that needs something to show. */
-    chosenNameOf: (key: string): string | null => rows().find((person) => person.key === key)?.chosen || null,
+    chosenNameOf: (key: string): string | null => rowOf(key)?.chosen || null,
     /** The language on this person's account; empty is automatic, and for anyone unknown. */
-    languageOf: (key: string): string => rows().find((person) => person.key === key)?.language ?? "",
+    languageOf: (key: string): string => rowOf(key)?.language ?? "",
     /** The active people who chose a name. */
     activeByChosenName: (): Array<{ name: string }> => activeRows().flatMap(({ chosen }) => (chosen ? [{ name: chosen }] : [])),
     /** A disabled person too: they still own their bots. */

@@ -45,6 +45,30 @@ describe("the people of this server, for the other contexts", () => {
     expect(directory.isActive(personKeyOf("nobody"))).toBe(false);
   });
 
+  it("reads one person to answer for one, however many there are, and as they are now", () => {
+    let read = 0;
+    const counting = { prepare: (sql: string) => {
+      const statement = db.prepare(sql), count = <T>(rows: T): T => { read += Array.isArray(rows) ? rows.length : rows ? 1 : 0; return rows; };
+      return { all: (...with_: never[]) => count(statement.all(...with_)), get: (...with_: never[]) => count(statement.get(...with_)) };
+    } } as unknown as DatabaseSync;
+    const directory = createPeopleDirectory(counting), key = personKeyOf(ana.id);
+    directory.byKey(key);
+    const asked = (ask: () => unknown) => { read = 0; const answer = ask(); return [answer, read]; };
+    expect(asked(() => directory.isActive(key))).toEqual([true, 1]);
+    expect(asked(() => directory.byId(ana.id))).toEqual([{ ...entry(ana, "Ana Souza"), state: "active" }, 1]);
+    expect(asked(() => directory.byId("nobody"))).toEqual([null, 0]);
+    expect(asked(() => directory.nameOf(key))).toEqual(["Ana Souza", 1]);
+    expect(asked(() => directory.chosenNameOf(key))).toEqual(["Ana Souza", 1]);
+    expect(asked(() => directory.languageOf(key))).toEqual(["", 1]);
+    expect(asked(() => directory.keyOfEmail(" ANA@acme.test "))).toEqual([key, 1]);
+    disable(ana);
+    expect(asked(() => directory.isActive(key))).toEqual([false, 1]);
+    const late = add("late@acme.test", "member", "Lara");
+    expect(directory.nameOf(personKeyOf(late.id)), "someone who came later").toBe("Lara");
+    db.prepare("DELETE FROM people WHERE id = ?").run(late.id);
+    expect(directory.byKey(personKeyOf(late.id)), "someone deleted").toBeNull();
+  });
+
   it("finds the key of an address, whatever its person's state, and none for an address nobody here has", () => {
     const directory = createPeopleDirectory(db);
     disable(diego);

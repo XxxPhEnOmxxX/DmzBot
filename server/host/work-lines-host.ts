@@ -28,7 +28,12 @@ export function createWorkLinesHost({ dataDir }: { dataDir: string }) {
     /** The bot of a line; undefined for a key that is a conversation's. */
     botOf: (key: string): string | undefined => lines?.line(key)?.bot,
     originOf: (key: string): LineOrigin | undefined => lines?.line(key)?.origin,
-    has: (key: string): boolean => lines === null || lines.line(key) !== null,
+    /** The line where work handed on to this conversation entered (work-lines/handed-on.ts). */
+    rootOf: (threadId: string): string | null => lines?.sessionOf(threadId)?.rootLine ?? null,
+    rootsOf: (key: string): string[] => lines?.rootsOf(key) ?? [],
+    /** The lines whose things go with this one, which just went: they have only what was handed on from it. */
+    leftBy: (key: string): string[] => lines?.leftBy(key) ?? [],
+    has: (key: string): boolean => lines === null || (lines.line(key) !== null && !lines.rootsOf(key).some((root) => lines!.leftBy(root).includes(key))),
     /** A conversation was deleted: the key whose memory, tables and engine home go with it, null while others have them. */
     forget(threadId: string): string | null {
       if (!lines) return null;

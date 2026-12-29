@@ -11,6 +11,8 @@ import {
 } from "baileys";
 import { WebSocketServer, type WebSocket } from "ws";
 
+import { startFakeFiles } from "./fake-whatsapp-files.ts";
+
 const NOISE_NAME = Buffer.from("Noise_XX_25519_AESGCM_SHA256\0\0\0\0");
 const SERVER = "s.whatsapp.net";
 const PRE_KEYS_LEFT = 800;
@@ -138,6 +140,7 @@ export async function startFakeWhatsApp({ confirmed, refs = 3 }: { confirmed?: (
 
   const http = new WebSocketServer({ host: "127.0.0.1", port: 0 });
   await once(http, "listening");
+  const files = await startFakeFiles();
   const waiting: Waiting[] = [], confirmations: Confirmed[] = [], asked: BinaryNode[] = [], logins: number[] = [];
   let bundle: Bundle | null = null, live: { send(node: BinaryNode): void; socket: WebSocket } | null = null, ids = 0, account: { id: string; lid: string } | null = null;
 
@@ -262,7 +265,10 @@ export async function startFakeWhatsApp({ confirmed, refs = 3 }: { confirmed?: (
       if (node.tag === "message" && people.has(node.attrs.to!)) return deliver(node, send);
       if (node.tag === "ack" && node.attrs.class === "receipt") asks.get(node.attrs.id!)?.();
       if (node.tag === "iq" && node.attrs.type !== "result") send(answer(node));
-      else if (node.tag === "receipt") {
+      else if (node.tag === "receipt" && node.attrs.type === "server-error") {
+        send({ tag: "ack", attrs: { class: "receipt", id: node.attrs.id!, from: node.attrs.to! } });
+        return files.askedAgain(node, getBinaryNodeChild(node, "rmr")!).then((told) => { if (told) send(told); });
+      } else if (node.tag === "receipt") {
         // WhatsApp takes a receipt for a message, and the answer that asks for it again, as its confirmation.
         settle(node.attrs.id!, node.attrs.type ?? "delivered");
         send({ tag: "ack", attrs: { class: "receipt", id: node.attrs.id!, from: node.attrs.to! } });
@@ -309,7 +315,7 @@ export async function startFakeWhatsApp({ confirmed, refs = 3 }: { confirmed?: (
     url: `ws://127.0.0.1:${(http.address() as AddressInfo).port}/ws/chat`,
     /** What makes the library trust this server. */
     root: { publicKey: Uint8Array.from(root.public), serial: 0 },
-    waiting, confirmations, asked, sent,
+    waiting, confirmations, asked, sent, files,
     /** How the next messages of the account are answered, one each. */
     answerNext: (...next: FakeAnswer[]) => { answers.push(...next); },
     /** Takes what comes and answers none of it, until what this gives is called. */
@@ -411,6 +417,7 @@ export async function startFakeWhatsApp({ confirmed, refs = 3 }: { confirmed?: (
     drop: () => { for (const socket of http.clients) socket.terminate(); },
     async close() {
       for (const socket of http.clients) socket.terminate();
+      await files.close();
       await new Promise((done) => { http.close(done); });
     },
   };
