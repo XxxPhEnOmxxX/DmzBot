@@ -11,6 +11,7 @@ import { fixtureFetch } from "./testing/fixture-fetch.ts";
 import { seedIdentity } from "./testing/server-fixture.ts";
 import { COMPANY_APPS } from "./testing/company-apps.ts";
 import { SERVER_READY_MS } from "./testing/server-ready.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const key = "isolated-trust-capability";
 let fixture: VerificationServer;
@@ -48,7 +49,7 @@ const api = async (method: string, path: string, body?: unknown, token = admin) 
   return result;
 };
 const bot = async (name: string) => {
-  const created = await api("POST", "/api/bots", { name });
+  const created = await api("POST", "/api/bots", withOnly({ name }, "teamwork"));
   expect(created.status, JSON.stringify(created.body)).toBe(201);
   // Seen by everyone, so what the member is refused is refused to someone who sees the bot.
   expect((await api("PATCH", `/api/bots/${created.body.bot.id}`, { approvalMode: "ask", visibility: "everyone" })).status).toBe(200);
@@ -150,22 +151,22 @@ beforeAll(async () => {
   brokerOrigin = `http://127.0.0.1:${address.port}`;
   fixture = await launchVerificationServer({ ...process.env, ...COMPANY_APPS }, undefined, undefined, undefined, undefined, []);
   // Seed an already-granted Full task here only: the public API refuses operator grants outside the desktop channel.
-  const created = await fixtureFetch(fixture.info.url + "/api/bots", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Existing Full grant" }) }, fixture.auth!);
+  const created = await fixtureFetch(fixture.info.url + "/api/bots", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(withOnly({ name: "Existing Full grant" }, "teamwork")) }, fixture.auth!);
   expect(created.status).toBe(201);
   fullBot = (await created.json() as any).bot;
-  const draftCreated = await fixtureFetch(fixture.info.url + "/api/bots", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Full Gmail draft fixture" }) }, fixture.auth!);
+  const draftCreated = await fixtureFetch(fixture.info.url + "/api/bots", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(withOnly({ name: "Full Gmail draft fixture" }, "teamwork")) }, fixture.auth!);
   expect(draftCreated.status).toBe(201);
   draftBot = (await draftCreated.json() as any).bot;
-  const helperCreated = await fixtureFetch(fixture.info.url + "/api/bots", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Full Gmail delegate fixture" }) }, fixture.auth!);
+  const helperCreated = await fixtureFetch(fixture.info.url + "/api/bots", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(withOnly({ name: "Full Gmail delegate fixture" }, "teamwork")) }, fixture.auth!);
   expect(helperCreated.status).toBe(201);
   draftHelper = (await helperCreated.json() as any).bot;
-  const policyCreated = await fixtureFetch(fixture.info.url + "/api/bots", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Full outbound policy fixture" }) }, fixture.auth!);
+  const policyCreated = await fixtureFetch(fixture.info.url + "/api/bots", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(withOnly({ name: "Full outbound policy fixture" }, "teamwork")) }, fixture.auth!);
   expect(policyCreated.status).toBe(201);
   outboundPolicyBot = (await policyCreated.json() as any).bot;
-  const noRuleCreated = await fixtureFetch(fixture.info.url + "/api/bots", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Full no sending rule fixture" }) }, fixture.auth!);
+  const noRuleCreated = await fixtureFetch(fixture.info.url + "/api/bots", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(withOnly({ name: "Full no sending rule fixture" }, "teamwork")) }, fixture.auth!);
   expect(noRuleCreated.status).toBe(201);
   noRuleBot = (await noRuleCreated.json() as any).bot;
-  const sandboxCreated = await fixtureFetch(fixture.info.url + "/api/bots", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Full sandbox fixture" }) }, fixture.auth!);
+  const sandboxCreated = await fixtureFetch(fixture.info.url + "/api/bots", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(withOnly({ name: "Full sandbox fixture" }, "teamwork")) }, fixture.auth!);
   expect(sandboxCreated.status).toBe(201);
   sandboxBot = (await sandboxCreated.json() as any).bot;
   await waitForExit(fixture.child, { signal: "SIGTERM" });

@@ -5,6 +5,7 @@ import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.
 import type { TraceDetail, TraceList, TraceNode, TraceTool, TraceTurn } from "../shared/usage-trace.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 import { seedFixturePerson } from "./testing/server-fixture.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 // The owner's session: an answer outside 2xx throws, as the API client it stands for does.
 const request = async (path: string, options: RequestInit, auth: { cookie: string }, url: string): Promise<any> => {
@@ -24,7 +25,7 @@ it("traces a person's message to the Chief through the teammate it delegated to 
   const api = (path: string, body?: unknown, method = "POST") => request(path, body === undefined ? {} : { method, body: JSON.stringify(body) }, session.auth!, session.info.url) as Promise<any>;
   // A department is not the verbs' to set in server mode.
   const made = async (name: string, section: string) => {
-    const { bot } = await api("/api/bots", { name, section });
+    const { bot } = await api("/api/bots", withOnly({ name, section }, "teamwork"));
     return { ...bot, activeTaskId: bot.threadId };
   };
   try {
@@ -92,7 +93,7 @@ it("tells an admin how many turns of other people's and deleted conversations th
   const session = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, []);
   try {
     const ana = seedFixturePerson(session.info.dataDir, session.info.url, { profile: "member", name: "Ana Souza", email: "ana@acme.test" });
-    const { bot } = (await session.api("POST", "/api/bots", { name: "Ada", section: "Ops", visibility: "everyone" })).body as any;
+    const { bot } = (await session.api("POST", "/api/bots", withOnly({ name: "Ada", section: "Ops", visibility: "everyone" }, "teamwork"))).body as any;
     const list = async () => (await session.api("GET", "/api/usage/traces")).body as TraceList;
     const booked = async () => ((await session.api("GET", "/api/usage")).body as any).total.turns as number;
     const say = async (api: typeof session.api, text: string) => {

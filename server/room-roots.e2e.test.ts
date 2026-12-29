@@ -11,6 +11,7 @@ import { fixtureFetch } from "./testing/fixture-fetch.ts";
 import { waitForExit } from "./testing/cleanup.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 import { ownTurnText } from "./testing/room-handoff-agent.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const RERUN_NOTE = "DmzBot restarted while your previous turn here was running";
@@ -82,7 +83,7 @@ async function scenario(test: (f: any) => Promise<void>, options: { fake?: Recor
     const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
     // A section is the administrator's to set, which the fixture's script token is not: the owner's session makes the bot.
     const bot = async (name: string, section: string) => {
-      const made = await api("POST", "/api/bots", { name, section });
+      const made = await api("POST", "/api/bots", withOnly({ name, section }, "teamwork"));
       expect(made.status, JSON.stringify(made.body)).toBeLessThan(300);
       return { ...made.body.bot, activeTaskId: made.body.bot.threadId };
     };

@@ -14,6 +14,7 @@ import { removeTempDir } from "./testing/cleanup.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
 import { WORK_LINES_DB_FILE } from "./work-lines/db.ts";
 import { STATE_MARKER } from "./work-lines/session-state.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "dmz-channel-cycle-e2e-")), at = (name: string) => join(folder, name);
 const pass = (team: string, summary: string) => [{ server: "agents", name: "channel_event", input: { type: "hand_over", fields: { team, summary } } }];
@@ -80,7 +81,7 @@ beforeAll(async () => {
   writeFileSync(at("replies.json"), JSON.stringify(REPLIES));
   server = await startIdentityServer({ FAKE_CLAUDE_MARKERS_LATEST: "1", FAKE_CLAUDE_TOOL_CALLS_FILE: at("calls.json"), FAKE_CLAUDE_MARKER_REPLIES: at("replies.json"), FAKE_CLAUDE_MODEL_PLAYS: at("plays.json"), FAKE_CLAUDE_RELEASE: at("release"), FAKE_CLAUDE_TEXT_ROUTES: at("texts.json"), FAKE_CLAUDE_TEXT_LOG: at("texts.jsonl") });
   owner = server.ownerCookie();
-  for (const name of ["North", "South", "Counter", "Clerk"]) bots[name] = (await ok("POST", "/api/bots", { name, visibility: "everyone" })).bot.id;
+  for (const name of ["North", "South", "Counter", "Clerk"]) bots[name] = (await ok("POST", "/api/bots", withOnly({ name, visibility: "everyone" }, "teamwork"))).bot.id;
   await ok("PATCH", `/api/bots/${bots.South}`, { modelSelection: { instanceId: "claude", model: FAILING } });
 }, 120_000);
 afterAll(async () => { writeFileSync(at("release"), ""); await server?.stop(); if (existsSync(folder)) await removeTempDir(folder); });

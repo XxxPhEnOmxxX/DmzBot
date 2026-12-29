@@ -11,6 +11,7 @@ import { WebSocket } from "ws";
 
 import type { ProviderUse } from "../../shared/provider-use.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
 type Bot = { id: string; threadId: string };
@@ -26,7 +27,7 @@ const ids = { image: "", avatar: "", routine: "", hook: "", message: "" };
 const get = async (who: string, path: string) => (await server.answer("GET", path, who)).body;
 const status = async (who: string, method: string, path: string, body?: unknown) => (await server.answer(method, path, who, {}, body)).status;
 const makeBot = async (name: string, access: unknown) => {
-  const made = await server.answer("POST", "/api/bots", owner, {}, { name, visibility: "everyone", modelSelection: { instanceId: "claude", model: "claude-sonnet-5-5" } });
+  const made = await server.answer("POST", "/api/bots", owner, {}, withOnly({ name, visibility: "everyone", modelSelection: { instanceId: "claude", model: "claude-sonnet-5-5" } }, "teamwork"));
   const bot = made.body.bot as Bot;
   expect((await server.answer("PUT", `/api/bots/${bot.id}/access`, owner, {}, access)).status).toBe(200);
   return bot;
@@ -217,7 +218,7 @@ const settle = (ms = 500) => new Promise((resolve) => setTimeout(resolve, ms));
 const restrictTo = async (bot: Bot, people: Record<string, string>) =>
   expect((await server.answer("PUT", `/api/bots/${bot.id}/access`, owner, {}, { everyone: "none", people })).status).toBe(200);
 const sharedBot = async (name: string, section?: string, by = owner) => {
-  const made = await server.answer("POST", "/api/bots", by, {}, { name, ...(section ? { section } : {}), visibility: "everyone", modelSelection: { instanceId: "claude", model: "claude-sonnet-5-5" } });
+  const made = await server.answer("POST", "/api/bots", by, {}, withOnly({ name, ...(section ? { section } : {}), visibility: "everyone", modelSelection: { instanceId: "claude", model: "claude-sonnet-5-5" } }, "teamwork"));
   expect(made.status, JSON.stringify(made.body)).toBe(201);
   return made.body.bot as Bot;
 };
@@ -347,11 +348,11 @@ describe("what a person who may not use a bot is sent beyond the lists", () => {
   it("never shows a person a bot made, or imported, already restricted", async () => {
     const watcher = server.stream(bia);
     await watcher.waitFor((event) => event.event === "hello");
-    const made = await server.answer("POST", "/api/bots", owner, {}, { name: "Layoffs Planning", visibility: "admins" });
+    const made = await server.answer("POST", "/api/bots", owner, {}, withOnly({ name: "Layoffs Planning", visibility: "admins" }, "teamwork"));
     expect(made.status, JSON.stringify(made.body)).toBe(201);
-    const plain = await server.answer("POST", "/api/bots", owner, {}, { name: "Layoffs Sketch" });
+    const plain = await server.answer("POST", "/api/bots", owner, {}, withOnly({ name: "Layoffs Sketch" }, "teamwork"));
     expect(plain.status, JSON.stringify(plain.body)).toBe(201);
-    expect((await server.answer("POST", "/api/bots", owner, {}, { name: "Bad", visibility: { people: ["nope"] } })).status).toBe(400);
+    expect((await server.answer("POST", "/api/bots", owner, {}, withOnly({ name: "Bad", visibility: { people: ["nope"] } }, "teamwork"))).status).toBe(400);
     const file = { format: "dmzbot.team", version: 2, team: { name: "Copy", members: [{ key: "helper", name: "Copy helper", appearance: { color: "blue" } }] } };
     const imported = await server.answer("POST", `/api/teams/import?visibility=${encodeURIComponent(JSON.stringify({ people: [anaKey] }))}`, owner, {}, file);
     expect(imported.status, JSON.stringify(imported.body)).toBe(201);
@@ -480,7 +481,7 @@ describe("a reaction in a room, on a server whose engine answers", () => {
   beforeAll(async () => {
     rx = await startIdentityServer();
     [chief, one, two, watcher] = [rx.ownerCookie(), rx.cookieFor([]), rx.cookieFor([]), rx.cookieFor([])];
-    const made = await rx.answer("POST", "/api/bots", chief, {}, { name: "Reactor", visibility: "everyone", modelSelection: { instanceId: "claude", model: "claude-sonnet-5-5" } });
+    const made = await rx.answer("POST", "/api/bots", chief, {}, withOnly({ name: "Reactor", visibility: "everyone", modelSelection: { instanceId: "claude", model: "claude-sonnet-5-5" } }, "teamwork"));
     const bot = made.body.bot as Bot;
     expect((await rx.answer("PUT", `/api/bots/${bot.id}/access`, chief, {}, { everyone: "chat", people: {} })).status).toBe(200);
     const group = await rx.answer("POST", "/api/groups", chief, {}, { name: "Early desk", memberIds: [bot.id], setup: { bulletin: "", defaultResponder: { kind: "everyone" } } });

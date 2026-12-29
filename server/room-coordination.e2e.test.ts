@@ -13,6 +13,7 @@ import { fixtureFetch } from "./testing/fixture-fetch.ts";
 import { seedFixturePerson } from "./testing/server-fixture.ts";
 import { DmzBotApiError } from "../scripts/mcp-base-url.ts";
 import { coordinate } from "./testing/coordinate.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 /** `request` of scripts/mcp-server.ts, as the fixture's owner through the proxy: the server takes nobody's. */
 const ownerRequest = async (session: Awaited<ReturnType<typeof launchVerificationServer>>, path: string, options: RequestInit = {}): Promise<any> => {
@@ -26,7 +27,7 @@ const ownerRequest = async (session: Awaited<ReturnType<typeof launchVerificatio
 const cliAs = async (session: Awaited<ReturnType<typeof launchVerificationServer>>, args: string[]): Promise<any> => {
   if (args[0] !== "new-bot" || !args.includes("--section")) return runControlDmz(args, { env: session.auth!.env });
   const flag = (name: string) => args[args.indexOf(name) + 1];
-  const { bot } = await ownerRequest(session, "/api/bots", { method: "POST", body: JSON.stringify({ name: flag("--name"), section: flag("--section") }) });
+  const { bot } = await ownerRequest(session, "/api/bots", { method: "POST", body: JSON.stringify(withOnly({ name: flag("--name"), section: flag("--section") }, "teamwork")) });
   return { bot: { ...bot, activeTaskId: bot.threadId } };
 };
 

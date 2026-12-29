@@ -130,7 +130,7 @@ rooms:
     expect(new Set(room.memberIds)).toEqual(new Set([lead.id, priya.id, marcus.id]));
 
     // A script token may not move a bot into a group, so nothing is made.
-    const grouped = await cli(["new-bot", "Nadia", "--team", "Launch Room"]);
+    const grouped = await cli(["new-bot", "--connect", "teamwork", "Nadia", "--team", "Launch Room"]);
     expect(grouped.code, grouped.stderr).toBe(2);
     expect(grouped.stderr).toContain("Groups page");
     expect((await botsNow()).map((bot) => bot.name)).not.toContain("Nadia");
