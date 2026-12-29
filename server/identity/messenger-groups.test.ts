@@ -246,6 +246,7 @@ describe("what is read of a group at each use", () => {
     const { groups, admin, loose } = fixture();
     loose.add("quotes");
     expect(refusal(() => groups.activate(admin, "g", 0, CALLED))).toEqual([409, "engine"]);
+    for (const mode of ["follows", "acts"] as const) expect(refusal(() => groups.activate(admin, "g", 0, { ...CALLED, mode })), mode).toEqual([409, "engine"]);
     loose.clear();
     groups.activate(admin, "g", 0, { ...CALLED, bots: ["quotes", "deliveries"] });
     loose.add("quotes");

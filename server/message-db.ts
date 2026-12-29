@@ -632,6 +632,22 @@ function newestAts(threadIds: readonly string[], where: string, at = "at", index
   return out;
 }
 
+/** What holds words of a conversation besides its rows: the notices about it, the answers kept for a send that comes again
+ * and a send that was settled. The conversation stays. */
+export function forgetThreadCopies(threadIds: readonly string[]): void {
+  writeFollowups((connection) => {
+    const statements = [
+      preparedOn(connection, "DELETE FROM notification_log WHERE thread_id = ?"),
+      preparedOn(connection, "DELETE FROM chat_followups WHERE thread_id = ? AND status <> 'pending'"),
+    ];
+    const receipts = preparedOn(connection, "DELETE FROM command_receipts WHERE key >= ? || ':' AND key < ? || ';'");
+    for (const id of threadIds) {
+      for (const statement of statements) statement.run(id);
+      receipts.run(id, id);
+    }
+  }); forgetting.deleted(db());
+}
+
 export function deleteThread(threadId: string): void {
   deleteThreads([threadId]);
 }

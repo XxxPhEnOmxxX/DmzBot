@@ -1,0 +1,149 @@
+// The term of what is kept of a group of a messenger (spec 2026-12-27-96, section 3; U1): 30 days after it was written,
+// what someone without a linked account wrote, what they were quoted saying and what the bot answered them go, and with a
+// session that old go the engine's history of it and its technical records. What linked people say to the bot stays, and
+// so do the line's notes and how each session ended.
+// Security invariant: who wrote each message is only what the server wrote outside its block (messenger-group.ts). A
+// member's words cannot open or close a block, which `defuse` sees to.
+import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { messengerKeyOf } from "../messenger-lines.ts";
+import "../server-line-packs.ts";
+import { serverLine } from "../server-lines.ts";
+import type { MessengerDb } from "../messengers/db.ts";
+import type { Message, Store } from "../store.ts";
+import { isGroupLine } from "./messenger-group.ts";
+import type { WorkLinesHost } from "./work-lines-host.ts";
+
+const DAY = 24 * 60 * 60_000, HOUR = 60 * 60_000;
+export const TERM_MS = 30 * DAY;
+
+const BLOCK = /\[UNTRUSTED GROUP MESSAGE\]\n[\s\S]*?\n\[\/UNTRUSTED GROUP MESSAGE\]/g;
+const HEADER = /^Message \d+ of \d+, .+, member \d+, (linked|from outside):$/m;
+const QUOTE = /It answers this, [^\n]*\n\[UNTRUSTED GROUP MESSAGE\]\n[\s\S]*?\n\[\/UNTRUSTED GROUP MESSAGE\]/g;
+const UPLOAD = /attachments(?:\/|\\)+([A-Za-z0-9][\w.-]{0,200})/g;
+
+/** What stays of a row whose words went: what places it in the conversation. */
+const bare = ({ id, at, role, parentId, replyToId, turnId, sendId, requestMessageId, turnTerminal, turnSucceeded }: Message, text: string): Message =>
+  Object.fromEntries(Object.entries({ id, at, role, kind: "text", text, parentId, replyToId, turnId, sendId, requestMessageId, turnTerminal, turnSucceeded }).filter(([, value]) => value !== undefined)) as unknown as Message;
+
+/** The rows of one conversation of a group that lose words now, as each is to stay. `marker` says that there was a cut. */
+export function cutsOf(messages: readonly Message[], now: number, marker: string): Message[] {
+  const cuts: Message[] = [];
+  /** Whether what follows answers someone from outside. */
+  let outside = false;
+  for (const message of messages) {
+    const due = now - message.at >= TERM_MS;
+    if (message.role !== "user") {
+      if (outside && due && !(message.kind === "text" && message.text === marker)) cuts.push(bare(message, marker));
+      continue;
+    }
+    const text = message.text ?? "", call = messengerKeyOf(message.sendId) !== null && text.includes("[UNTRUSTED GROUP MESSAGE]");
+    // Cut before, a row no longer says whose it was; what follows it was cut with it, or is cut as its own age says.
+    if (text === marker) { outside = true; continue; }
+    const header = call ? HEADER.exec(text.replace(BLOCK, "")) : null;
+    outside = header?.[1] === "from outside";
+    if (!due || !call) continue;
+    if (outside) { cuts.push(bare(message, marker)); continue; }
+    const kept = text.replace(QUOTE, marker);
+    if (kept !== text) cuts.push({ ...message, text: kept });
+  }
+  return cuts;
+}
+
+export interface GroupExpiryDeps {
+  dataDir: string;
+  lines: Pick<WorkLinesHost, "registry">;
+  store: Pick<Store, "bots" | "taskByThread" | "messagesFor" | "cutMessage" | "setTaskClosedBy" | "forgetResumeCursors">;
+  busy(bot: string, threadId: string): boolean;
+  /** What the engines and the server's technical records keep of these conversations goes (delete-leftovers.ts). */
+  forgetSessions(sessions: ReadonlyArray<{ botId: string; threadId: string }>): boolean;
+  /** Removes those of these uploads that no message names any more. */
+  removeUploads(names: ReadonlySet<string>): Promise<void>;
+  /** What else holds words of these conversations in messages.db (message-db.ts). */
+  forgetCopies(threadIds: readonly string[]): void;
+  /** The queues of the messengers: what waited from a group for the whole term is stale. */
+  queues: Pick<MessengerDb, "db"> | null;
+  threadLanguage(threadId: string): string | undefined;
+  now?(): number;
+}
+
+export function createGroupExpiry(deps: GroupExpiryDeps) {
+  const now = deps.now ?? Date.now;
+  /** Sessions with nothing left to lose, so that each pass does not load them all again. */
+  const done = new Set<string>();
+  /** The names of the uploads a cut leaves unnamed, written before the cut: a stop in between would forget them. */
+  const owed = join(deps.dataDir, "group-expiry.json");
+  const readOwed = (): string[] => {
+    try { return JSON.parse(readFileSync(owed, "utf8")) as string[]; } catch { return []; }
+  };
+  const writeOwed = (names: readonly string[]) => {
+    writeFileSync(`${owed}.tmp`, JSON.stringify(names), { mode: 0o600 });
+    renameSync(`${owed}.tmp`, owed);
+  };
+
+  function cutSession(botId: string, threadId: string): boolean {
+    const marker = serverLine(deps.threadLanguage(threadId), "server.messengers.group.cut");
+    const messages = deps.store.messagesFor(threadId), cuts = cutsOf(messages, now(), marker);
+    const forgotten = deps.forgetSessions([{ botId, threadId }]);
+    deps.forgetCopies([threadId]);
+    if (cuts.length) {
+      const names = new Set(readOwed());
+      const cut = new Set(cuts.map(({ id }) => id));
+      for (const message of messages) if (cut.has(message.id)) for (const found of JSON.stringify(message).matchAll(UPLOAD)) names.add(found[1]!);
+      writeOwed([...names]);
+      for (const message of cuts) deps.store.cutMessage(threadId, message);
+    }
+    if (!forgotten) return cuts.length > 0;
+    deps.store.forgetResumeCursors(botId, threadId);
+    // A held line can keep a session past a day: what is younger than the term is met again.
+    if (messages.every(({ at }) => now() - at >= TERM_MS)) done.add(threadId);
+    return cuts.length > 0;
+  }
+
+  function dropStale(): void {
+    deps.queues?.db.prepare("UPDATE inbox SET sealed = NULL, batch = NULL WHERE sealed IS NOT NULL AND received_at <= ? AND conversation IN (SELECT id FROM conversations WHERE kind = 'group')").run(now() - TERM_MS);
+  }
+
+  /** At the start and every hour. The cut itself is done when this returns; the promise is for the uploads. */
+  function expire(): { sessions: number; uploads: Promise<void> } {
+    let sessions = 0;
+    dropStale();
+    const registry = deps.lines.registry();
+    if (registry) for (const bot of deps.store.bots) {
+      for (const line of registry.linesOf(bot.id).filter(isGroupLine)) {
+        for (const { thread, openedAt, endedAt } of registry.sessionsOf(line.id)) {
+          const age = now() - openedAt;
+          if (age < TERM_MS - DAY || done.has(thread) || deps.busy(bot.id, thread)) continue;
+          // Ended a day before it is due, so that no call goes on in it.
+          if (endedAt === null && registry.holdOf(line.id) === null) {
+            registry.endSession(thread, "done");
+            deps.store.setTaskClosedBy(bot.id, thread, { botId: bot.id, name: bot.name, at: now() });
+          }
+          if (age < TERM_MS) continue;
+          try {
+            if (cutSession(bot.id, thread)) sessions++;
+          } catch (error) {
+            console.error(`messengers: what a group's conversation kept past its term stayed behind (${error instanceof Error ? error.name : "unknown"})`);
+          }
+        }
+      }
+    }
+    const names = readOwed();
+    const uploads = names.length ? deps.removeUploads(new Set(names)).then(() => rmSync(owed, { force: true })) : Promise.resolve();
+    return { sessions, uploads };
+  }
+
+  let timer: ReturnType<typeof setInterval> | undefined;
+  const run = () => void expire().uploads.catch((error: unknown) => console.error(`messengers: uploads of a group stayed behind (${error instanceof Error ? error.name : "unknown"})`));
+  return {
+    expire,
+    start(): void {
+      run();
+      timer = setInterval(run, HOUR);
+      timer.unref();
+    },
+    close(): void { clearInterval(timer); },
+  };
+}
+export type GroupExpiry = ReturnType<typeof createGroupExpiry>;

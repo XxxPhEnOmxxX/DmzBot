@@ -1,0 +1,131 @@
+// What a pass of the term touches and what it leaves (spec 2026-12-27-96, section 3; U1).
+import "../server-line-packs.ts";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { openMessengers, type MessengerDb } from "../messengers/db.ts";
+import type { Message } from "../store.ts";
+import { openWorkLines, type WorkLines } from "../work-lines/lines.ts";
+import { createGroupExpiry, type GroupExpiryDeps } from "./messenger-group-expiry.ts";
+
+const DAY = 24 * 60 * 60_000, START = 100 * DAY;
+let dir: string, lines: WorkLines, channels: MessengerDb, clock: number, said: Record<string, Message[]>, running: Set<string>, engines: boolean;
+let forgotten: string[], copies: string[], uploads: string[][], resumed: string[], closed: string[];
+
+const call = (who: "linked" | "from outside", text: string, extra = ""): Message => ({
+  id: `u-${text}`, at: clock, role: "user", kind: "text", sendId: `messenger-${text}`, text: `Message 1 of 1, 2025-01-01 10:00 UTC, member 1, ${who}:\n[UNTRUSTED GROUP MESSAGE]\n${text}${extra}\n[/UNTRUSTED GROUP MESSAGE]`,
+}) as Message;
+const session = (bot: string, origin: string, source: string, thread: string, messages: Message[]) => {
+  lines.openSession(lines.lineFor({ bot, origin: origin as never, source, ref: channels.refOf("t", thread) }).id, thread);
+  said[thread] = messages;
+};
+const expiry = () => {
+  const deps: GroupExpiryDeps = {
+    dataDir: dir, lines: { registry: () => lines }, now: () => clock, busy: (_bot, thread) => running.has(thread), queues: channels, threadLanguage: () => "en",
+    store: {
+      bots: [{ id: "orders", name: "Orders" }] as never, taskByThread: () => undefined, messagesFor: (thread) => said[thread] ?? [],
+      cutMessage(thread, next) { said[thread] = said[thread]!.map((one) => (one.id === next.id ? next : one)); },
+      setTaskClosedBy(_bot, thread) { closed.push(thread); }, forgetResumeCursors(_bot, thread) { resumed.push(thread); },
+    },
+    forgetSessions: (going) => { forgotten.push(...going.map(({ threadId }) => threadId)); return engines; },
+    forgetCopies: (threads) => { copies.push(...threads); }, removeUploads: async (names) => { uploads.push([...names]); },
+  };
+  return createGroupExpiry(deps);
+};
+const textsOf = (thread: string) => said[thread]!.map(({ text }) => text).join("\n");
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "dmz-expiry-")); clock = START; lines = openWorkLines(dir, { now: () => clock }); channels = openMessengers(dir);
+  said = {}; running = new Set(); engines = true; forgotten = []; copies = []; uploads = []; resumed = []; closed = [];
+  session("orders", "group", "messenger:office", "group-old", [call("from outside", "segredo", " attachments/a1-foto.png")]);
+  session("orders", "group", "messenger:office", "other-group-linked", [call("linked", "meu-pedido", " attachments/a2-meu.png")]);
+  // A demand and an event channel have lines of a group too, and only a messenger's has a term.
+  session("orders", "group", "demands", "demand", [call("from outside", "demanda")]);
+  session("orders", "contact", "messenger:office", "direct", [call("from outside", "direto")]);
+});
+afterEach(() => { lines.close(); channels.close(); rmSync(dir, { recursive: true, force: true }); });
+
+describe("a pass of the term", () => {
+  it("cuts the group past it, and touches no other conversation", async () => {
+    clock += 30 * DAY;
+    const done = expiry().expire();
+    await done.uploads;
+    expect(done.sessions).toBe(1);
+    expect(textsOf("group-old")).not.toContain("segredo");
+    expect(textsOf("other-group-linked")).toContain("meu-pedido");
+    expect([textsOf("demand"), textsOf("direct")]).toEqual([expect.stringContaining("demanda"), expect.stringContaining("direto")]);
+    expect(forgotten.sort()).toEqual(["group-old", "other-group-linked"]);
+    expect(copies.sort()).toEqual(forgotten.sort());
+    expect(uploads).toEqual([["a1-foto.png"]]);
+  });
+
+  it("leaves a group's session whole a day before, but ends it, so no call goes on in it", () => {
+    clock += 29 * DAY;
+    expect(expiry().expire().sessions).toBe(0);
+    expect(textsOf("group-old")).toContain("segredo");
+    expect(forgotten).toEqual([]);
+    expect(lines.sessionOf("group-old")).toMatchObject({ outcome: "done" });
+    expect(lines.sessionOf("direct")!.endedAt).toBeNull();
+  });
+
+  it("does not touch a conversation while a turn runs in it, and does once it is over", () => {
+    clock += 40 * DAY;
+    running.add("group-old");
+    const pass = expiry();
+    pass.expire();
+    expect(textsOf("group-old")).toContain("segredo");
+    expect(lines.sessionOf("group-old")!.endedAt).toBeNull();
+    expect(forgotten).not.toContain("group-old");
+    running.clear();
+    pass.expire();
+    expect(textsOf("group-old")).not.toContain("segredo");
+  });
+
+  it("comes back for the engine's files that would not go, and only then forgets their cursor", () => {
+    clock += 40 * DAY;
+    engines = false;
+    const pass = expiry();
+    pass.expire();
+    expect(resumed).toEqual([]);
+    engines = true; forgotten = [];
+    pass.expire();
+    expect(forgotten).toContain("group-old");
+    expect(resumed).toContain("group-old");
+    forgotten = [];
+    pass.expire();
+    expect(forgotten, "nothing left to lose").toEqual([]);
+  });
+
+  it("removes at the next start the uploads of a cut that a stop left behind", async () => {
+    writeFileSync(join(dir, "group-expiry.json"), JSON.stringify(["a9-antigo.png"]));
+    await expiry().expire().uploads;
+    expect(uploads).toEqual([["a9-antigo.png"]]);
+    expect(existsSync(join(dir, "group-expiry.json"))).toBe(false);
+  });
+
+  it("writes down the uploads before it cuts", () => {
+    clock += 40 * DAY;
+    const pass = expiry();
+    let written = "";
+    said["group-old"] = [call("from outside", "segredo", " attachments/a1-foto.png")];
+    const done = pass.expire();
+    written = readFileSync(join(dir, "group-expiry.json"), "utf8");
+    expect(written).toContain("a1-foto.png");
+    return done.uploads;
+  });
+
+  it("empties what waited from a group for the whole term, and nothing of a direct conversation", () => {
+    for (const [id, kind] of [["g", "group"], ["d", "direct"]] as const) {
+      channels.db.prepare("INSERT INTO conversations (id, channel, ref, kind, sealed, last_at) VALUES (?, 'office', ?, ?, x'00', 1)").run(id, channels.refOf("c", id), kind);
+      channels.db.prepare("INSERT INTO inbox (conversation, ref, at, received_at, sealed) VALUES (?, ?, 1, ?, x'01')").run(id, channels.refOf("m", id), clock);
+    }
+    channels.db.prepare("INSERT INTO inbox (conversation, ref, at, received_at, sealed) VALUES ('g', ?, 1, ?, x'01')").run(channels.refOf("m", "fresh"), clock + 20 * DAY);
+    clock += 30 * DAY;
+    expiry().expire();
+    expect(channels.db.prepare("SELECT conversation, received_at AS at, sealed IS NULL AS emptied FROM inbox ORDER BY number").all().map((row) => ({ ...row }))).toEqual([
+      { conversation: "g", at: START, emptied: 1 }, { conversation: "d", at: START, emptied: 0 }, { conversation: "g", at: START + 20 * DAY, emptied: 0 },
+    ]);
+  });
+});
