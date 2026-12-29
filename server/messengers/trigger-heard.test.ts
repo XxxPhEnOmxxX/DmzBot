@@ -1,4 +1,4 @@
-// A word in a group wakes the bot that reads it (2026-12-27-99, P6), from the way in to what waits, over the registries as they are.
+// A word in a group, or someone new there, wakes the bot that reads it (2026-12-27-99, P6 and P7), from the way in to what waits, over the registries as they are.
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -59,12 +59,16 @@ function fixture() {
     return id;
   };
   const groupOf = (id = main) => String(store.db.prepare("SELECT id FROM conversations WHERE channel = ? AND kind = 'group'").get(id)!.id);
+  const enters = async (from: Text["from"] = { id: "new-phone", name: "Noa" }, more: { at?: number; id?: string; bot?: boolean; group?: string } = {}) => {
+    const { group = "site", ...rest } = more;
+    await intake.receive(main, { is: "joined", id: `j${++count}`, at: Date.now(), bot: false, conversation: { id: group, kind: "group", name: "Site" }, from, ...rest });
+  };
   /** The bot reads the group from here on, and `words` wake it. */
-  const follow = async (mode: GroupMode = "follows", { id = main, bot = "desk", words = ["leak"] }: { id?: string; bot?: string; words?: string[] } = {}) => {
+  const follow = async (mode: GroupMode = "follows", { id = main, bot = "desk", words = ["leak"], kind = "word" }: { id?: string; bot?: string; words?: string[]; kind?: "word" | "newcomer" } = {}) => {
     await says("first", {}, id);
     const group = groupOf(id);
     groups.activate(ana, group, groups.group(group)!.revision, { mode: "follows", bots: [bot], tools: [] });
-    const made = triggers.add(ana, messengers.linksOf(id).find(({ to }) => "bot" in to && to.bot === bot)!.id, { kind: "word", name: "Leaks", groups: [group], words, instructions: "Open a ticket." });
+    const made = triggers.add(ana, messengers.linksOf(id).find(({ to }) => "bot" in to && to.bot === bot)!.id, { name: "Leaks", groups: [group], instructions: "Open a ticket.", ...(kind === "word" ? { kind, words } : { kind }) });
     triggers.turn(ana, made.id, made.revision, true);
     if (mode !== "follows") groups.change(ana, group, groups.group(group)!.revision, { mode });
     return { group, trigger: made.id };
@@ -73,7 +77,7 @@ function fixture() {
   const fired = () => rows().map(({ number, sealed }) => JSON.parse(store.open("trigger-event", `trigger/${number}`, sealed as Uint8Array)!.toString("utf8")) as object);
   const bytes = () => [...readdirSync(dir).map((name) => readFileSync(join(dir, name)).toString("latin1")), ...logged].join("\n");
   const inbox = () => Number(store.db.prepare("SELECT count(*) AS n FROM inbox").get()!.n);
-  return { ana, main, other, store, groups, triggers, events, blocks, intake, linked, uses, ours, asked, changes, logged, expiry, confined, says, follow, rows, fired, bytes, inbox };
+  return { ana, main, other, store, groups, triggers, events, blocks, intake, linked, uses, ours, asked, changes, logged, expiry, confined, says, enters, follow, rows, fired, bytes, inbox };
 }
 
 describe("a word in a group", () => {
@@ -171,6 +175,56 @@ describe("a word in a group", () => {
     expect([at.triggers.firesAt(trigger, group), at.triggers.firesAt(trigger, yard), at.triggers.firesAt(trigger, "another")]).toEqual([true, true, false]);
     at.groups.change(at.ana, group, at.groups.group(group)!.revision, { mode: "called" });
     expect([at.triggers.firesAt(trigger, group), at.triggers.firesAt(trigger, yard)]).toEqual([false, true]);
+  });
+});
+
+const NOA = { id: "new-phone", name: "Noa" };
+
+describe("someone new in a group", () => {
+  it.each<[GroupMode, number]>([["called", 0], ["follows", 1], ["acts", 1]])("wakes its bot where it reads all of it: %s", async (mode, times) => {
+    const at = fixture();
+    await at.follow(mode, { kind: "newcomer" });
+    await at.enters(NOA);
+    expect(at.fired()).toEqual(times ? [{ is: "joined", member: 1, name: "Noa" }] : []);
+    expect(at.changes).toHaveLength(times);
+    if (!times) for (const planted of ["Noa", "new-phone"]) expect(at.bytes()).not.toContain(planted);
+  });
+
+  it("is one of the work for each person, however many times the service tells of them", async () => {
+    const at = fixture();
+    await at.follow("follows", { kind: "newcomer" });
+    await at.enters(NOA);
+    await at.enters(NOA);
+    await at.enters({ id: "rui-phone" });
+    expect(at.fired()).toEqual([{ is: "joined", member: 1, name: "Noa" }, { is: "joined", member: 2, name: null }]);
+    expect(new Set(at.store.db.prepare("SELECT batch FROM trigger_events").all().map(({ batch }) => batch)).size, "one work").toBe(1);
+  });
+
+  it.each<[string, (at: ReturnType<typeof fixture>) => Parameters<ReturnType<typeof fixture>["enters"]> | void]>([
+    ["another bot of the house", (at) => { at.ours.set(NOA.id, true); }],
+    ["someone who cannot be told from one", (at) => { at.ours.set(NOA.id, null); }],
+    ["someone blocked", (at) => { at.store.db.prepare("INSERT INTO contacts (id, channel, ref, sealed, first_at, last_at) VALUES ('n', ?, ?, x'00', 1, 1)").run(at.main, at.store.refOf("one", NOA.id)); at.blocks.block(at.main, "n", "admin", at.ana); }],
+    ["someone who came in before the group was told", () => [NOA, { at: 0 }]],
+    ["the channel's own account", () => [NOA, { bot: true }]],
+    ["someone in a group nobody decided on, which is not made by it", () => [NOA, { group: "elsewhere" }]],
+  ])("wakes nobody for %s", async (_what, how) => {
+    const at = fixture();
+    await at.follow("follows", { kind: "newcomer" });
+    const groups = () => at.store.db.prepare("SELECT count(*) AS n FROM conversations").get()!.n, had = groups();
+    await at.enters(...(how(at) ?? [NOA]));
+    expect([at.rows(), at.changes, at.logged, groups()]).toEqual([[], [], [], had]);
+    expect(at.bytes()).not.toContain("Noa");
+  });
+
+  it("wakes nobody by what waits for a word, and a word wakes none that waits for someone new", async () => {
+    const at = fixture();
+    await at.follow();
+    await at.enters(NOA);
+    expect(at.rows()).toEqual([]);
+    const other = fixture();
+    await other.follow("follows", { kind: "newcomer" });
+    await other.says("a leak");
+    expect(other.rows()).toEqual([]);
   });
 });
 

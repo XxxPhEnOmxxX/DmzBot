@@ -75,7 +75,7 @@ describe("what it is", () => {
       setup: [{ name: "phoneNumberId", secret: false }, { name: "accountId", secret: false }, { name: "token", secret: true }, { name: "appSecret", secret: true }, { name: "pin", secret: true, optional: true }],
     });
     expect(driver.can).toEqual({
-      starts: "template", replyWindowMs: 24 * HOUR, groups: "none", groupReads: "all", choices: 10, choiceChars: 72, text: { max: 4096, style: "messenger" },
+      starts: "template", replyWindowMs: 24 * HOUR, groups: "none", groupReads: "all", tellsNewcomers: false, choices: 10, choiceChars: 72, text: { max: 4096, style: "messenger" },
       media: { in: { image: 100e6, document: 100e6, audio: 100e6, voice: 100e6 }, out: { image: 5e6, document: 100e6, audio: 16e6, voice: 16e6 } }, soundAlone: true,
       signals: { read: true, typing: true }, extras: ["reactions"], needsPublicAddress: true, sameIdOnRetry: false, opensBy: "text-link", service: "whatsapp",
     });

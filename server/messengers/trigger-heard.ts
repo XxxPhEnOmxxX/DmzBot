@@ -49,6 +49,17 @@ export function createTriggerHeard({ store, events, triggers, channels, uses, ou
     { active: true, mode: standing.mode, follows: standing.bots.includes(trigger.bot) },
   );
 
+  /** Keeps it for each of those it fires. */
+  function add(at: HeardIn, found: readonly MessengerTrigger[], message: Extract<Incoming, { is: "message" | "joined" }>, news: Omit<TriggerNews, "linked">, content: (member: { label: number; name: string | null }) => object): boolean {
+    const { from, id, at: said } = message, person = who.linkedTo(at.channel, from);
+    let added = false;
+    for (const trigger of found) {
+      if (!fires(at, trigger, news, person)) continue;
+      if (events.add(trigger.id, at.group, { id, sender: from.id, at: said, content: content(who.memberOf(at.group, from, said)) }) !== "known") added = true;
+    }
+    return added;
+  }
+
   return {
     /** Someone wrote it, and it is kept. */
     heard(at: HeardIn, message: Extract<Incoming, { is: "message" }>): void {
@@ -57,14 +68,15 @@ export function createTriggerHeard({ store, events, triggers, channels, uses, ou
       guarded(() => {
         const found = triggers.forGroup(at.group).filter(({ kind, words }) => kind === "word" && matches(words, text));
         if (!found.length) return false;
-        const news = { is: "text", forwarded, ownNumber, ownBot: isOurs(at.channel, from) } as const, person = who.linkedTo(at.channel, from);
-        let added = false;
-        for (const trigger of found) {
-          if (!fires(at, trigger, news, person)) continue;
-          const content = { is: "text", member: who.memberOf(at.group, from, message.at).label, text };
-          if (events.add(trigger.id, at.group, { id: message.id, sender: from.id, at: message.at, content }) !== "known") added = true;
-        }
-        return added;
+        return add(at, found, message, { is: "text", forwarded, ownNumber, ownBot: isOurs(at.channel, from) }, ({ label }) => ({ is: "text", member: label, text }));
+      });
+    },
+    /** Someone who is not the channel's own account came into it. */
+    entered(at: HeardIn, message: Extract<Incoming, { is: "joined" }>): void {
+      guarded(() => {
+        const found = triggers.forGroup(at.group).filter(({ kind }) => kind === "newcomer");
+        if (!found.length) return false;
+        return add(at, found, message, { is: "joined", forwarded: false, ownNumber: false, ownBot: isOurs(at.channel, message.from) }, ({ label, name }) => ({ is: "joined", member: label, name }));
       });
     },
   };

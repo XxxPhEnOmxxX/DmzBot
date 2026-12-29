@@ -14,6 +14,8 @@ export interface MessengerAbilities {
   /** The groups it takes part in: those that exist already, only those made through it, or none. */
   groups: "existing" | "created" | "none";
   groupReads: "all" | "mentioned" | "by-role";
+  /** Whether it tells of who comes into a group. */
+  tellsNewcomers: boolean;
   /** Buttons in one question; 0 when the answer is always text. */
   choices: number;
   /** The longest a choice may be, in UTF-16 units; left out where any fits. */

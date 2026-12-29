@@ -391,9 +391,20 @@ export function createIntake(deps: IntakeDeps) {
 
   const isBlocked = (channel: string, { id, phone, passing }: Sender) => { const { asked, admin } = blocks.about(channel, refOf(deps.service(channel).space, id), phone, passing); return asked !== null || admin; };
 
+  /** Someone else came into a group. Nothing of it is written but for what waits for that, and no group is made by it. */
+  function newcomer(channel: string, message: Extract<Incoming, { is: "joined" }>): void {
+    transaction(() => {
+      const group = db.prepare("SELECT conversation FROM group_ids WHERE channel = ? AND ref = ?").get(channel, refOf(`conversation/${channel}`, message.conversation.id))?.conversation as string | undefined;
+      const standing = group === undefined ? null : standingOf(group);
+      if (standing?.is !== "active" || standing.readsSince === null || message.at < standing.readsSince || isBlocked(channel, message.from)) return;
+      deps.triggers?.entered({ channel, group: group!, standing }, message);
+    });
+  }
+
   /** Nothing of the message is written before what is kept of it is decided. */
   function receiveInGroup(channel: string, message: Incoming, missed: boolean): void {
-    const joined = message.is === "joined" && message.bot;
+    if (message.is === "joined" && !message.bot) return newcomer(channel, message);
+    const joined = message.is === "joined";
     if (!isWritten(message) && !joined) return;
     const kept = transaction(() => {
       const met = db.prepare("SELECT 1 FROM group_ids WHERE channel = ? AND ref = ?").get(channel, refOf(`conversation/${channel}`, message.conversation.id)) !== undefined;

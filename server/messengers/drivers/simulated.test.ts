@@ -13,6 +13,7 @@ const groupsOf = (service: SimulatedService): NonNullable<ContractRig["groups"]>
     account: "Desk",
     put: (group) => { service.write({ is: "joined", bot: true, ...at(group) }); },
     takeOut: (group) => { service.write({ is: "left", ...at(group) }); },
+    enter: (group, sender) => { service.write({ is: "joined", bot: false, ...at(group), from: { id: sender } }); },
     move(group, to) { for (let time = 0; time < 2; time += 1) service.write({ is: "moved", to, ...at(group) }); return true; },
     let(group, may) { service.write({ is: "group", ...may, ...at(group) }); return true; },
     write: ({ group, sender, text, calls = false, quoted }) => service.write({

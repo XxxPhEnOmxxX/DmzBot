@@ -103,3 +103,6 @@ Impacto visual aceito pelo Chefe em 2026-12-29: P17 e P18, D3, com protótipo da
 - Ruling (P6): `firesAt(gatilho, lugar)` substitui `standingOf` na fila: um gatilho ligado noutro grupo não dispara nem roda pelo grupo que parou ou passou a Chamado.
 - P6: 12 proteções retiradas, 11 pegas. A que sobra, `follows` na regra, é redundante: em Acompanha e Atua o grupo tem um bot só, e quando ele não serve o `keepsOf` não guarda nada.
 - P6 sem e2e: `expires` responde `false`, então nenhum servidor liga um gatilho de palavra até o P10 e a U3.
+- P7: feito sem ligar o gatilho. Habilidade `tellsNewcomers` (simulado sim; Telegram, WhatsApp QR e oficial não, até o P12) e item novo na bateria comum.
+- Ruling (P7): quem entra é visto em `intake.newcomer`, que não cria grupo nem guarda nada além do que espera; a mesma pessoa conta uma vez por gatilho e grupo em 24 h.
+- P7: 7 proteções retiradas, 6 pegas. A que sobra (filtro por tipo em `entered`) é redundante: a `firesOn` recusa gatilho de palavra para quem entrou.

@@ -61,6 +61,8 @@ export interface ContractRig {
     account: string;
     put(group: string): void;
     takeOut(group: string): void;
+    /** Someone who is not the account comes into it; left out where the service never tells. */
+    enter?(group: string, sender: string): void;
     /** The group goes on under another id. False where that never happens. */
     move(group: string, to: string): boolean;
     /** What the bot may read and write there changes. False where the service never says. */
@@ -354,6 +356,18 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
         expect(told.map((news) => (news.is === "message" ? news.text : news.is))).toEqual(["joined", "one", "left"]);
         expect(told[0]).toMatchObject({ is: "joined", bot: true });
         for (const news of told) expect(news.conversation).toMatchObject({ id: id("g1"), kind: "group" });
+      });
+
+      asks("tells of each person who comes in once, only where it says it does, and never of the account as a person", async ({ put, enter }, id) => {
+        if (!enter) return;
+        put(id("g1"));
+        for (const who of ["c1", "c2"]) enter(id("g1"), whose(who));
+        await open();
+        await waitFor(() => expect(stored.filter(({ is }) => is === "joined").length).toBeGreaterThan(rig.driver.can.tellsNewcomers ? 2 : 0));
+        const came = stored.flatMap((news) => (news.is === "joined" && !news.bot ? [news] : []));
+        expect(came.map((news) => news.from.id)).toEqual(rig.driver.can.tellsNewcomers ? [whose("c1"), whose("c2")] : []);
+        expect(new Set(came.map((news) => news.id)).size).toBe(came.length);
+        for (const news of came) expect(news.conversation).toMatchObject({ id: id("g1"), kind: "group" });
       });
 
       asks("says that a group goes on under another id, and what follows is there", async ({ put, write, move }, id) => {

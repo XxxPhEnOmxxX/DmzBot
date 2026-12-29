@@ -8,7 +8,7 @@ import type { CallRequest, ConnectionState, DriverContext, Incoming, MessageTemp
 const MB = 1024 * 1024;
 const SIZES = { image: 20 * MB, document: 100 * MB, audio: 20 * MB, voice: 20 * MB };
 const EVERYTHING: MessengerAbilities = {
-  starts: "free", replyWindowMs: null, groups: "existing", groupReads: "all", choices: 10, text: { max: 4_096, style: "markdown" },
+  starts: "free", replyWindowMs: null, groups: "existing", groupReads: "all", tellsNewcomers: true, choices: 10, text: { max: 4_096, style: "markdown" },
   media: { in: SIZES, out: SIZES }, signals: { read: true, typing: true }, extras: ["reactions", "polls", "contacts", "edits"],
   needsPublicAddress: false, sameIdOnRetry: true, opensBy: "start-link",
 };
