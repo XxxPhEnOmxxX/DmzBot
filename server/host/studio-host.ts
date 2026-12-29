@@ -58,7 +58,7 @@ export interface StudioHostDeps extends Pick<StudioDeps, "company" | "holds">, P
   visible(auth: RequestAuth): VisibleSet;
   resources: ResourceReleaseDeps & { grants: Pick<ResourceGrants, "list" | "granted" | "atOnce" | "gains" | "losses">; appReleased(botId: string, slug: string, granted?: ResourceGrants["granted"]): boolean };
   computers: Pick<TeamComputers, "forBot">;
-  links: Pick<ReturnType<typeof createAgentLinkViewHost>, "views" | "ends" | "personalOwner" | "active" | "seen">;
+  links: Pick<ReturnType<typeof createAgentLinkViewHost>, "listed" | "ends" | "personalOwner" | "active" | "seen">;
   channels: Pick<EventChannelHost, "channels" | "views">;
   automations: Pick<AutomationsDeps, "routines" | "webhooks" | "appTriggers">;
   /** The channels people talk to bots through. Absent: the reading has none, and their operations do not exist. */
@@ -98,7 +98,7 @@ export function createStudioHost({ store, identity, visible, resources, computer
     }),
     ...(messengers ? { channels: () => ({ ...messengers, personId }) } : {}),
     personChannels: () => (messengers ? { messengers: messengers.messengers, accounts: messengers.accounts, everyone: identity.people.everyone } : null),
-    links: async (auth) => ({ links: (await links.views(auth))?.links ?? [], ends: links.ends, personalOwner: links.personalOwner }),
+    links: async (auth) => ({ links: await links.listed(auth) ?? [], ends: links.ends, personalOwner: links.personalOwner }),
   };
   const { host, bots, language, changed, placed, hasContext, forBots } = org.studio;
   const impact = createImpact({
