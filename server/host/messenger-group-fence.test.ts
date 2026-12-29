@@ -1,12 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { BOT_API_PARTS } from "../bot-api-fence.ts";
-import { createGroupFence, GROUP_PARTS, GROUP_TOOLS } from "./messenger-group-fence.ts";
+import { createGroupFence, GROUP_PARTS, GROUP_TOOLS, MATTER_PARTS } from "./messenger-group-fence.ts";
 
 type Line = { origin: string; source: string } | null;
-function fixture(line: Line | "unreadable" | "closed" = { origin: "group", source: "messenger:c" }, kind = "contact") {
+function fixture(line: Line | "unreadable" | "closed" = { origin: "group", source: "messenger:c" }, kind = "contact", matterOnly: () => boolean = () => false) {
   const responded: unknown[] = [], decided: object[] = [], released: string[] = [];
   const fence = createGroupFence({
+    matterOnly,
     store: { botByThread: () => ({ id: "sales" }) as never, taskByThread: () => ({ openedBy: { kind } }) as never },
     lines: { registry: () => { if (line === "unreadable") throw new Error("broken"); return line === "closed" ? null : { lineOfThread: () => line } as never; } },
     respond: async (...answer) => { responded.push(answer); }, release: (thread) => { released.push(thread); }, decide: (row) => { decided.push(row); },
@@ -44,5 +45,27 @@ describe("a conversation held as a group's", () => {
     const other = fixture({ origin: "contact", source: "c" });
     expect(other.fence.answers(event as never, asker as never)).toBe(false);
     expect(other.responded).toEqual([]);
+  });
+});
+
+describe("a conversation with someone outside who is answered only about a matter", () => {
+  const CONTACT = { origin: "contact", source: "c" };
+
+  it("is held too, and set apart from a group's: nothing of the bot's memory or skills goes with it", () => {
+    const { fence } = fixture(CONTACT, "contact", () => true);
+    expect([fence.holds("t"), fence.apart("t")]).toEqual([true, true]);
+    expect([...MATTER_PARTS]).toEqual([]);
+  });
+
+  it("is apart when that cannot be told, and never a group's line or a conversation of the company's", () => {
+    expect(fixture(CONTACT, "contact", () => { throw new Error("unread"); }).fence.apart("t")).toBe(true);
+    for (const line of [null, "unreadable", "closed"] as const) expect([fixture(line, "contact", () => true).fence.apart("t"), fixture(line, "contact", () => true).fence.holds("t")], String(line)).toEqual([true, true]);
+    expect(fixture(undefined, "contact", () => true).fence.apart("t")).toBe(false);
+    expect(fixture(CONTACT, "work", () => true).fence.holds("t")).toBe(false);
+  });
+
+  it("refuses at once what its engine asks a person", () => {
+    const { fence } = fixture(CONTACT, "contact", () => true);
+    expect(fence.answers({ threadId: "t", requestId: "r", requestType: "permission", tool: "Bash", summary: "x" } as never, { id: "s", name: "S", modelSelection: { instanceId: "i" } } as never)).toBe(true);
   });
 });
