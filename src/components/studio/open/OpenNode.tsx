@@ -10,6 +10,7 @@ import { ViewerBoundary } from "../../file-viewers/ViewerBoundary";
 import { LoadFailed } from "../../LoadFailed";
 import type { PlacedNode } from "../StudioNodeFrame";
 import { OpenNodeContext, placeName, type StudioConfig } from "./studio-config";
+import { useLanding } from "./use-landing";
 
 const READING_WIDTH = 360, BESIDE = 12, EDGES = 2;
 
@@ -69,6 +70,8 @@ export const OpenNode = memo(function OpenNode({ place, title, camera, config, r
     const top = config.seen.get(name)?.top;
     if (top) scroller.current!.scrollTop = top;
   }, [config, name]);
+
+  useLanding(config.asks, place, scroller, content);
 
   const bring = useCallback((element: HTMLElement) => {
     const canvas = element.closest("[data-studio-canvas]")?.getBoundingClientRect(), size = camera.size(), view = camera.get();

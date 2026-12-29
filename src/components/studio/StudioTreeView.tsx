@@ -103,6 +103,7 @@ function Ground({ camera, ...lines }: Omit<Parameters<typeof StudioLines>[0], "s
 
 const NO_WORK: readonly Handed[] = [], NO_WORK_DRAWN: ReturnType<typeof drawnWork> = { lines: [], over: new Set() }, NO_WAY: ReadonlySet<string> = new Set();
 const NO_BOTS: ReadonlySet<string> = new Set(), NOTHING: readonly string[] = [];
+const never = () => () => {};
 const NO_ACTIONS = (): readonly NodeAction[] => [];
 
 /** The organisation as a tree on the map, with the detail the zoom allows. */
@@ -212,6 +213,19 @@ export function StudioTreeView({ view, camera, look, bots, happenings, work = NO
   };
   const shownLit = spread === undefined ? lit : spread;
 
+  const openTo = (key: string) => {
+    const now = latest.current, closed = branchTo(now.whole, key).filter((one) => !now.opened.has(one));
+    if (closed.length) now.onChoice(new Map([...now.choice, ...closed.map((one) => [one, true] as const)]));
+  };
+  const asks = config?.asks, asked = useSyncExternalStore(asks?.subscribe ?? never, () => asks?.now() ?? null);
+  // A link to what is open already: the map may be anywhere.
+  useLayoutEffect(() => {
+    const now = latest.current, key = asked && [...now.at].find(([, { bot }]) => bot === asked.bot)?.[0];
+    if (!key) return;
+    opening.approach(key, now.layout);
+    openTo(key);
+  }, [asked, opening]);
+
   const pressed = useRef<string | null>(null), own = useRef<HTMLDivElement>(null);
   const drawn = useRef(layout);
   // Before the frame is painted: what the person looks at, or the branch just opened, stays where it was.
@@ -220,9 +234,10 @@ export function StudioTreeView({ view, camera, look, bots, happenings, work = NO
     drawn.current = layout;
     pressed.current = null;
     if (came !== null) {
-      const closed = branchTo(whole, came).filter((one) => !opened.has(one)), active = document.activeElement;
-      if (closed.length) onChoice(new Map([...choice, ...closed.map((one) => [one, true] as const)]));
-      if (!active || active === document.body || own.current!.contains(active) || active.closest("[role=menu]")) keyboard.take(came);
+      const active = document.activeElement, open = active?.closest("[data-studio-open]");
+      openTo(came);
+      // Whoever followed a link is in it already.
+      if (open?.closest<HTMLElement>("[data-key]")?.dataset.key !== came && (!active || active === document.body || own.current!.contains(active) || active.closest("[role=menu]"))) keyboard.take(came);
     }
     if (keyboard.land()) { opening.stop(); return; }
     if (before === layout || !camera.size()) return;
