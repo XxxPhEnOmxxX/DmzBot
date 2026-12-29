@@ -361,5 +361,8 @@ Toca `server/messengers/drivers/whatsapp-qr*.ts`, o falso, e, por decisão do Ch
 - Decisão do Chefe (por delegação, revisável): os nomes de membros não caem no prazo; ficam até “apagar grupo”.
 - Para a 99 P10: `forget_messenger_group` ainda não percorre as linhas dos gatilhos nem os repasses, nem
   `trigger_events` do lugar (`events.forget({ place })`); hoje nada disso existe, porque `word` e `newcomer` não ligam.
-- Para a 84a (P13, WhatsApp): as chaves `sender-key/<jid>::` da conexão ainda não caem no “apagar grupo”; quem entrar
-  por último na `main` liga, com prova lendo os nomes no cofre aberto.
+- P13 na `main` antes: o caminho do `forget_messenger_group` chama `regrouped()`, também quando para no meio. Prova em
+  três partes: a operação chama (vermelho lido); o grupo apagado some de `group_ids` e `conversations`, que é o que o
+  `keeps` lê; e a conexão tira do disco as chaves do grupo que deixou de ser aceito (`whatsapp-qr-groups.test.ts`, P13,
+  lendo os nomes no cofre aberto). Não há prova única de ponta a ponta com o WhatsApp falso. Canal desligado com o
+  bot já fora: a chave fica até reabrir.
