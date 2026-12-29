@@ -17,7 +17,8 @@ Próxima ação: P9, na parte que só depende do contrato do P1; P2 quando as du
 | P2 | espera a 96 e o P6 da 97 |
 | P4, P5 e P6 | uma entrega só; esperam as versões 17 e 10 |
 | P9 | feito na branch `dev/2026-12-27-98-conexao`, sobre o P1 |
-| P3, P7, P10 a P12 | a fazer |
+| P10 | feito na branch `dev/2026-12-27-98-receber`, sobre o P9; a bateria comum fica para o P11 |
+| P3, P7, P11 e P12 | a fazer |
 | P8, P13, P14 | esperam outras mudanças |
 | P15, P16, P17 | aguardam o usuário |
 
@@ -53,3 +54,16 @@ Próxima ação: P9, na parte que só depende do contrato do P1; P2 quando as du
 - Ruling: a leitura de resposta e a separação entre “não saiu” e “em dúvida” saíram de `telegram-api.ts` para `drivers/network.ts`, sem mudar o que fazem, para não haver duas cópias.
 - O prazo de 2 minutos para arquivo existe como opção da chamada; quem o usa é o P10 e o P11. Enviar e receber ainda respondem que não dá.
 - **Forma do gancho, acertada com a exec-84a:** `signOut?(context: Pick<DriverContext, "channel" | "session" | "secrets" | "call" | "signal"> & { reason: "removed" | "disabled" }): Promise<boolean>`, com prazo de 10 segundos e a conexão já fechada. Desligar e depois remover chama duas vezes, e o que já saiu conta como `true`. Se o P1 ainda não estiver na `main`, a 95 deixa `call` de fora e esta mudança o acrescenta. **Para o P13:** o aviso de `false` fala em aparelho conectado no celular e precisa de outro texto aqui.
+
+## P10 — receber
+
+- A conexão separa o que é do número dela, põe cada conversa em ordem e entrega um por um ao núcleo. A chamada só termina quando tudo está gravado. Arquivo é baixado por id, com endereço pedido na hora.
+- Vermelho lido antes do código: o arquivo novo de leitura falhou por falta do módulo; na conexão, 11 casos falharam pelos motivos certos.
+- Treze proteções retiradas uma a uma, e os testes pegaram as treze.
+- Ruling: o plano prendia o P10 ao P4 na `main`. Saiu antes, porque `renamed` já está no contrato (P1) e a conexão está fora do registro. Até o P4, a troca de identificador não tem efeito. **Custo se errado:** nenhum para quem usa, porque ninguém pode conectar.
+- Ruling: mensagem apagada pela pessoa (`revoke`) vira `delete`, como no modo por QR Code. A tabela da spec a deixava em “o resto”, que responde “não consigo ler isso” a quem só quis apagar.
+- Ruling: `renamed` sem o identificador anterior é descartado, com o tipo no log. Não há a quem renomear: a pessoa entra como alguém novo.
+- Ruling: situação “lida” conta como entregue, porque o aviso de entrega pode faltar ou chegar depois.
+- As situações de envio já são lidas (`settled`), mas só o P11 as usa.
+- **A bateria comum não rodou nesta conexão.** O plano pede aqui a parte da entrada, mas ela é uma só e exige enviar. Roda inteira no P11.
+- Ainda não provado com o serviço real: o endereço de download (N7) e o formato do identificador da pessoa. Um identificador fora de letras, algarismos, ponto, `_` e `-` é recusado, e a mensagem não entra.

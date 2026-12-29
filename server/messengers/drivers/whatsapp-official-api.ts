@@ -1,10 +1,13 @@
 // The calls to the official API of WhatsApp. Security invariant: the token goes in a header, to one host and never after a
 // redirect; what the network or the service says does not leave here as it came, but as a method and a code.
 import type { SafeFetch } from "../../safe-fetch.ts";
-import { lost, textOf, type Lost } from "./network.ts";
+import type { MediaSink } from "../driver.ts";
+import { lost, pour, textOf, type Lost } from "./network.ts";
 
 const BASE = "https://graph.facebook.com/v27.0";
-const CALL_MS = 30_000;
+/** Where the service keeps the files people send. */
+const FILES = "https://lookaside.fbsbx.com";
+const CALL_MS = 30_000, FILE_MS = 2 * 60_000;
 /** Ids and names of the API alone: nothing that leads elsewhere. */
 const PATH = /^[\w-]+(?:\/[\w-]+)*$/;
 /** Far more than any account has. */
@@ -20,10 +23,13 @@ export class WhatsAppCallError extends Error {
   override name = "WhatsAppCallError";
   readonly method: string;
   readonly code: number | Lost | "bad-path";
-  constructor(method: string, code: WhatsAppCallError["code"]) {
+  /** Only when asking again would change nothing: the core then stops asking. */
+  declare readonly status?: number;
+  constructor(method: string, code: WhatsAppCallError["code"], { final = false } = {}) {
     super(`The service did not do ${method}: ${code}`);
     this.method = method;
     this.code = code;
+    if (final) Object.assign(this, { status: typeof code === "number" && code >= 400 && code < 600 ? code : 400 });
   }
 }
 
@@ -32,6 +38,8 @@ export interface WhatsAppOfficialApi {
   call<T>(method: "GET" | "POST", path: string, what?: object, options?: { timeoutMs?: number }): Promise<Answer<T>>;
   /** The whole of a list that comes in pages. */
   list<T>(path: string, query: Readonly<Record<string, string>>): Promise<Answer<T[]>>;
+  /** Rejects with a `WhatsAppCallError`, or with the error of `to`. */
+  download(address: unknown, to: MediaSink): Promise<void>;
 }
 
 function answerOf<T>(status: number, text: string): Answer<T> {
@@ -42,16 +50,19 @@ function answerOf<T>(status: number, text: string): Answer<T> {
   return status === 200 && said && typeof said === "object" && !said.error ? { ok: true, result: said as T } : { ok: false, code: "in-doubt" };
 }
 
+const isOfFiles = (address: unknown): address is string => typeof address === "string" && URL.canParse(address) && new URL(address).origin === FILES;
+
 /** `signal` aborted: what is under way ends, and nothing more leaves. */
 export function createWhatsAppOfficialApi({ token, fetch, signal }: { token: string; fetch: SafeFetch; signal: AbortSignal }): WhatsAppOfficialApi {
+  const within = (ms: number) => AbortSignal.any([signal, AbortSignal.timeout(ms)]), authorization = `Bearer ${token}`;
   const call: WhatsAppOfficialApi["call"] = async (method, path, what, { timeoutMs = CALL_MS } = {}) => {
     if (!PATH.test(path)) throw new WhatsAppCallError(method, "bad-path");
     if (signal.aborted) return { ok: false, code: "not-sent" };
     const query = method === "GET" && what ? `?${new URLSearchParams(what as Record<string, string>)}` : "", body = method === "POST" && what ? JSON.stringify(what) : undefined;
     try {
       const response = await fetch(`${BASE}/${path}${query}`, {
-        method, signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]), maxRedirects: 0,
-        headers: { authorization: `Bearer ${token}`, ...(body === undefined ? {} : { "content-type": "application/json" }) }, ...(body === undefined ? {} : { body }),
+        method, signal: within(timeoutMs), maxRedirects: 0,
+        headers: { authorization, ...(body === undefined ? {} : { "content-type": "application/json" }) }, ...(body === undefined ? {} : { body }),
       });
       return answerOf(response.status, await textOf(response));
     } catch (error) {
@@ -74,6 +85,25 @@ export function createWhatsAppOfficialApi({ token, fetch, signal }: { token: str
         after = next;
       }
       return { ok: false, code: "in-doubt" };
+    },
+
+    async download(address, to) {
+      const failed = (code: WhatsAppCallError["code"], final = false) => new WhatsAppCallError("download", code, { final });
+      if (signal.aborted) throw failed("not-sent");
+      // Security: the token goes along, and whoever says the address is outside.
+      if (!isOfFiles(address)) throw failed("bad-path", true);
+      let refused: { error: unknown } | null;
+      try {
+        const response = await fetch(address, { signal: within(FILE_MS), maxRedirects: 0, headers: { authorization } });
+        if (response.status !== 200) {
+          await response.body?.cancel();
+          throw failed(response.status);
+        }
+        refused = await pour(response, to);
+      } catch (error) {
+        throw error instanceof WhatsAppCallError ? error : failed(lost(error));
+      }
+      if (refused) throw refused.error;
     },
   };
 }

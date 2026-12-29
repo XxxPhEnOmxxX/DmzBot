@@ -2,7 +2,8 @@ import { randomBytes } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { undeclared } from "../abilities.ts";
-import type { ConnectionState, DriverContext, MessengerConnection } from "../driver.ts";
+import { mediaSink, MediaTooLargeError } from "../driver.ts";
+import type { ConnectionState, DriverContext, Incoming, MessengerConnection } from "../driver.ts";
 import { driverOf } from "../registry.ts";
 import { memorySession } from "../testing/contract.ts";
 import { callOf, createFakeWhatsAppOfficial, signed, type FakeWhatsAppOfficial } from "../testing/fake-whatsapp-official.ts";
@@ -39,7 +40,8 @@ afterEach(async () => {
 /** A channel with its own storage, which outlives each connection. */
 function channel(id = "ch_1", { number = NUMBER, account = ACCOUNT, typed = { token: TOKEN, appSecret: KEY } }: { number?: string; account?: string; typed?: Record<string, string> } = {}) {
   const secrets = new Map(Object.entries(typed).map(([name, value]) => [name, Buffer.from(value)]));
-  const kept = { address: null as string | null, states: [] as ConnectionState[], accounts: [] as string[] };
+  const kept = { address: null as string | null, states: [] as ConnectionState[], accounts: [] as string[], received: [] as Incoming[] };
+  let receive: DriverContext["receive"] = async () => {};
   let mine = true;
   const ref = () => ({ id, kind: "whatsapp-official", settings: { phoneNumberId: number, accountId: account }, ...(kept.address === null ? {} : { address: kept.address }) });
   const read = (name: string) => secrets.get(name) ?? null;
@@ -50,14 +52,14 @@ function channel(id = "ch_1", { number = NUMBER, account = ACCOUNT, typed = { to
       channel: ref(), signal: stop.signal, address: (value) => { kept.address = value; }, state: (next) => { kept.states.push(next); }, pairing: () => {}, mayResend: () => true,
       account(one) { if (!mine) throw new Error("another account"); kept.accounts.push(one); return { read: () => null, write: () => {} }; },
       secrets: { read, write: (name, value) => { secrets.set(name, Buffer.from(value)); }, clear: () => secrets.clear() },
-      session: memorySession(), cursor: { read: () => null, write: () => {} }, receive: async () => {},
+      session: memorySession(), cursor: { read: () => null, write: () => {} }, receive: async (message) => { await receive(message); kept.received.push(message); },
       call: callAt(url),
     };
     const connection = await driver.open(context);
     open.push(connection);
     return connection;
   };
-  return { kept, ref, connect, leaving, secrets, ofAnother() { mine = false; } };
+  return { kept, ref, connect, leaving, secrets, ofAnother() { mine = false; }, whenReceived(next: DriverContext["receive"]) { receive = next; } };
 }
 const asked = () => fake.calls.map(({ method, path }) => `${method} ${path}`);
 
@@ -129,7 +131,7 @@ describe("opening", () => {
     await one.connect();
     expect(fake.numberOf(NUMBER).address).toBe(ADDRESS);
     expect(fake.accountOf(ACCOUNT).subscribed).toBe(true);
-    expect(one.kept).toEqual({ address: "551155550100", states: [{ is: "connecting" }, { is: "on" }], accounts: [NUMBER] });
+    expect(one.kept).toEqual({ address: "551155550100", states: [{ is: "connecting" }, { is: "on" }], accounts: [NUMBER], received: [] });
   });
 
   it("changes nothing when it is opened again", async () => {
@@ -421,5 +423,141 @@ describe("a channel that is gone", () => {
     one.secrets.clear();
     expect(await driver.signOut(one.leaving())).toBe(false);
     expect(fake.numberOf(NUMBER).address).toBe(ADDRESS);
+  });
+});
+
+describe("what a call brings", () => {
+  const wrote = (id: string, more: object = {}) => ({ from_user_id: "BR.111", id, timestamp: String(Math.floor(Date.now() / 1000) - 5), type: "text", text: { body: id }, ...more });
+  const call = (...messages: object[]) => fake.call({ object: "whatsapp_business_account", entry: [{ changes: [{ field: "messages", value: { metadata: { phone_number_id: NUMBER }, messages } }] }] }).body;
+  const ids = (one: ReturnType<typeof channel>) => one.kept.received.map(({ id }) => id);
+
+  it("is stored one by one, and is over only once all of it is", async () => {
+    const one = channel(), connection = await one.connect();
+    let release!: () => void, over = false;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    one.whenReceived(async ({ id }) => { if (id === "b") await held; });
+    const bringing = connection.called!(call(wrote("a"), wrote("b"), wrote("c"))).then(() => { over = true; });
+    await vi.waitFor(() => expect(ids(one)).toEqual(["a"]));
+    expect(over).toBe(false);
+    release();
+    await bringing;
+    expect(ids(one)).toEqual(["a", "b", "c"]);
+  });
+
+  it("fails when something in it was not stored, and made again brings the rest", async () => {
+    const one = channel(), connection = await one.connect();
+    let broken = true;
+    one.whenReceived(async ({ id }) => { if (id === "b" && broken) throw new Error("the disk is full"); });
+    await expect(connection.called!(call(wrote("a"), wrote("b"), wrote("c")))).rejects.toThrow();
+    broken = false;
+    await connection.called!(call(wrote("a"), wrote("b"), wrote("c")));
+    expect(ids(one)).toEqual(["a", "a", "b", "c"]);
+  });
+
+  it("does not pass ahead of the call before it", async () => {
+    const one = channel(), connection = await one.connect();
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    one.whenReceived(async ({ id }) => { if (id === "a") { await held; throw new Error("not stored"); } });
+    const first = connection.called!(call(wrote("a"))), second = connection.called!(call(wrote("b")));
+    const failed = expect(first).rejects.toThrow();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(ids(one)).toEqual([]);
+    release();
+    await Promise.all([failed, second]);
+    expect(ids(one), "and one that failed does not hold up the next").toEqual(["b"]);
+  });
+
+  it("is over at once when nothing in it is for here, and the log has only its kind", async () => {
+    const one = channel(), connection = await one.connect();
+    await connection.called!(Buffer.from("not json"));
+    await connection.called!(call(wrote("a", { from_user_id: undefined, text: { body: "a secret" } })));
+    expect(one.kept.received).toEqual([]);
+    expect(said).toHaveLength(2);
+    expect(said.join("\n")).toContain("ch_1");
+    expect(said.join("\n")).not.toMatch(/secret|not json/);
+  });
+
+  it("is not taken by a connection that is closed, so the service makes it again; and closing waits for what is being stored", async () => {
+    const one = channel(), connection = await one.connect();
+    let release!: () => void, closed = false;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    one.whenReceived(() => held);
+    const bringing = connection.called!(call(wrote("a"), wrote("b"))), failed = expect(bringing).rejects.toThrow();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const closing = connection.close().then(() => { closed = true; });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(closed).toBe(false);
+    release();
+    await Promise.all([closing, failed]);
+    expect(ids(one)).toEqual(["a"]);
+    await expect(connection.called!(call(wrote("c")))).rejects.toThrow();
+  });
+});
+
+describe("a file", () => {
+  const taking = async (one: MessengerConnection, ref: string, max = 1e9) => {
+    let bytes = 0;
+    await one.media(ref, mediaSink(max, async (part) => { bytes += part.length; }));
+    return bytes;
+  };
+
+  it("comes whole, from the address it has now, asked for as of this number", async () => {
+    fake.offer("77", 200_000);
+    const one = await channel().connect();
+    expect(await taking(one, "77")).toBe(200_000);
+    expect(fake.calls.at(-1)).toMatchObject({ method: "GET", path: "77", query: { phone_number_id: NUMBER } });
+  });
+
+  it("is asked for once more when its address is good for no longer by then, and only once", async () => {
+    fake.offer("77", 10);
+    const one = await channel().connect(), asked = () => fake.calls.filter(({ path }) => path === "77").length;
+    fake.expire("77", 1);
+    expect(await taking(one, "77")).toBe(10);
+    expect(asked()).toBe(2);
+    fake.expire("77", 9);
+    await expect(taking(one, "77")).rejects.toMatchObject({ status: 404 });
+    expect(asked()).toBe(4);
+  });
+
+  it("stops at once where it is too large", async () => {
+    fake.offer("77", 50_000_000);
+    const one = await channel().connect();
+    await expect(taking(one, "77", 100_000)).rejects.toBeInstanceOf(MediaTooLargeError);
+    expect(fake.handedOver("77")).toBeLessThan(400_000);
+  });
+
+  it("is fetched from nowhere but where the service keeps its files: the token would go along", async () => {
+    fake.offer("77", 10);
+    const one = await channel().connect();
+    for (const address of ["https://there.invalid/x", "http://lookaside.fbsbx.com/x", "https://lookaside.fbsbx.com.there.invalid/x", "https://a@there.invalid/x", "https://lookaside.fbsbx.com:8443/x", "nothing"]) {
+      fake.moves("77", address);
+      const error = await taking(one, "77").then(() => null, (wrong: unknown) => wrong as Error & { status?: number });
+      expect(error?.status, address).toBeGreaterThanOrEqual(400);
+      expect(String(error?.stack)).not.toContain("there.invalid");
+    }
+    expect(fake.fetched).toEqual([]);
+  });
+
+  it("says when asking again would change nothing, and when it may", async () => {
+    fake.offer("77", 10);
+    const one = await channel().connect(), wrong = (ref: string) => taking(one, ref).then(() => null, (error: unknown) => error as Error & { status?: number });
+    for (const ref of ["78", "../77", ""]) expect((await wrong(ref))?.status, ref).toBeGreaterThanOrEqual(400);
+    fake.fail("cut");
+    expect(await wrong("77")).toMatchObject({ code: "in-doubt" });
+    fake.refuses("GET 77", { code: 4 });
+    for (const failed of [await (fake.fail("no-name"), wrong("77")), await wrong("77")]) {
+      expect(failed).toBeInstanceOf(Error);
+      expect(failed).not.toHaveProperty("status");
+      expect(`${failed?.message}${failed?.stack}`).not.toContain(TOKEN);
+    }
+  });
+
+  it("asked for with a token taken back, tells whoever has to mend it", async () => {
+    fake.offer("77", 10);
+    const one = channel(), connection = await one.connect();
+    fake.revoke();
+    await expect(taking(connection, "77")).rejects.toThrow();
+    expect(one.kept.states.at(-1)).toEqual({ is: "refused", why: "credentials" });
   });
 });

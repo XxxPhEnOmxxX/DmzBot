@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 
 import type { SafeFetch } from "../../safe-fetch.ts";
 import type { MediaSink, OutMedia } from "../driver.ts";
-import { lost, textOf, type Lost } from "./network.ts";
+import { lost, pour, textOf, type Lost } from "./network.ts";
 
 const HOST = "https://api.telegram.org";
 const TOKEN = /^\d{1,20}:[\w-]{1,200}$/;
@@ -94,16 +94,14 @@ export function createTelegramApi({ token, fetch, signal }: { token(): string; f
       if (signal.aborted) throw failed("not-sent");
       if (!TOKEN.test(secret)) throw failed(401);
       if (!address) throw failed("bad-path");
-      let refused: { error: unknown } | undefined;
+      let refused: { error: unknown } | null;
       try {
         const response = await fetch(address, { signal: within(FILE_MS), maxRedirects: 0 });
         if (response.status !== 200) {
           await response.body?.cancel();
           throw failed(response.status);
         }
-        for await (const part of response.body ?? []) {
-          try { await to.write(part); } catch (error) { refused = { error }; break; }
-        }
+        refused = await pour(response, to);
       } catch (error) {
         throw error instanceof TelegramCallError ? error : failed(lost(error));
       }

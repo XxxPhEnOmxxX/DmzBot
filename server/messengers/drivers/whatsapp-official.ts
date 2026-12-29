@@ -3,8 +3,9 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
 import type { SafeFetch } from "../../safe-fetch.ts";
-import type { ConnectionState, DriverContext, MessengerAbilities, MessengerConnection, MessengerDriver, RefusedBecause } from "../driver.ts";
+import type { ConnectionState, DriverContext, MediaSink, MessengerAbilities, MessengerConnection, MessengerDriver, RefusedBecause } from "../driver.ts";
 import { createWhatsAppOfficialApi, WhatsAppCallError, type Answer, type WhatsAppOfficialApi } from "./whatsapp-official-api.ts";
+import { FILE, newsOf } from "./whatsapp-official-news.ts";
 
 const MB = 1_000_000, HOUR = 60 * 60_000;
 export const WHATSAPP_OFFICIAL: MessengerAbilities = {
@@ -152,12 +153,47 @@ export function createWhatsAppOfficial({ fetch }: { fetch: SafeFetch }): Messeng
     };
     later();
 
+    /** Stores what a call brought, one by one. What fails leaves the rest for when the service calls again: what is
+     * already stored is known by its id. */
+    async function bring(body: Buffer): Promise<void> {
+      let said: unknown;
+      try { said = JSON.parse(body.toString("utf8")); } catch { return console.warn(`channels: a call of the service could not be read (${context.channel.id})`); }
+      const { incoming, unread } = newsOf(said, phoneNumberId, Date.now());
+      if (unread.length) console.warn(`channels: the service brought what could not be taken in (${context.channel.id}): ${[...new Set(unread)].join(", ")}`);
+      for (const message of incoming) {
+        stop.signal.throwIfAborted();
+        await context.receive(message);
+      }
+    }
+    let bringing: Promise<void> = Promise.resolve();
+
+    async function media(ref: string, to: MediaSink): Promise<void> {
+      if (!FILE.test(ref)) throw new WhatsAppCallError("media", "bad-path", { final: true });
+      for (let tries = 1; ; tries += 1) {
+        const file = await api.call<{ url?: unknown }>("GET", ref, { phone_number_id: phoneNumberId });
+        if (!file.ok) {
+          if (badToken(file)) say({ is: "refused", why: "credentials" });
+          throw new WhatsAppCallError("media", file.code, { final: unknownThing(file) });
+        }
+        try { return await api.download(file.result.url, to); } catch (error) {
+          // An address is good for five minutes: the file itself may still be there, under another.
+          if (!(error instanceof WhatsAppCallError) || error.code !== 404) throw error;
+          if (tries === 2) throw new WhatsAppCallError("download", 404, { final: true });
+        }
+      }
+    }
+
     return {
-      // Until the steps that send and receive (P10 and P11 of 2026-12-27-98), nothing leaves; the registry does not have it.
+      // Until the step that sends (P11 of 2026-12-27-98), nothing leaves; the registry does not have this connection.
       send: async () => ({ is: "refused", why: "unsupported" }),
       show: async () => {},
-      media: async () => { throw new WhatsAppCallError("media", "not-sent"); },
-      async close() { finish(); await checking; },
+      media,
+      called(body) {
+        const one = bringing.then(() => { stop.signal.throwIfAborted(); return bring(body); });
+        bringing = one.catch(() => {});
+        return one;
+      },
+      async close() { finish(); await Promise.all([checking, bringing]); },
     };
   }
 

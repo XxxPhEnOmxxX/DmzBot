@@ -17,7 +17,8 @@ interface FakeNumber { account: string; display: string; status: FakeStatus; pin
 /** What takes the calls of the service: the door of this server, in a test. */
 export type FakeDoor = (url: string, call: CallRequest) => Promise<{ status: number; text: string }>;
 
-const HOST = "https://graph.facebook.com", VERSION = "v27.0";
+const HOST = "https://graph.facebook.com", FILES = "https://lookaside.fbsbx.com", VERSION = "v27.0";
+const PART = 64 * 1024;
 export const REGISTER_TRIES = 10;
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 /** As a network error may come: with all that was sent inside. */
@@ -31,9 +32,10 @@ export const callOf = (method: CallRequest["method"], { signature, query = {}, b
 /** One app at the service, with its key, and the accounts and numbers its token reaches. `page`: how many of a list one
  * answer has. */
 export function createFakeWhatsAppOfficial({ token, appSecret, page = 25 }: { token: string; appSecret: string; page?: number }) {
-  const calls: FakeCall[] = [], problems: string[] = [], failures: FakeFailure[] = [];
+  const calls: FakeCall[] = [], problems: string[] = [], failures: FakeFailure[] = [], fetched: string[] = [];
   const accounts = new Map<string, { address: string | null; subscribed: boolean }>(), numbers = new Map<string, FakeNumber>(), tries = new Map<string, number>();
-  const answers = new Map<string, FakeError[]>();
+  const answers = new Map<string, FakeError[]>(), files = new Map<string, { bytes: number; given: number; address: string; expires: number }>();
+  let addresses = 0;
   let appAddress: string | null = null, valid = token, door: FakeDoor | null = null;
 
   const refuse = ({ status = 400, code }: FakeError) => json(status, { error: { message: `(#${code}) something with ${valid} in it`, type: "OAuthException", code, fbtrace_id: "Az8or2yhqkZfEZ" } });
@@ -48,6 +50,11 @@ export function createFakeWhatsAppOfficial({ token, appSecret, page = 25 }: { to
     const planned = answers.get(`${method} ${path}`)?.shift();
     if (planned) return refuse(planned);
     const [id = "", edge] = path.split("/"), number = numbers.get(id), account = accounts.get(id);
+    const file = files.get(id);
+    if (file && !edge && method === "GET") {
+      file.address ||= `${FILES}/whatsapp_business/attachments/?mid=${id}&ext=${addresses += 1}`;
+      return json(200, { messaging_product: "whatsapp", url: file.address, mime_type: "a/b", file_size: String(file.bytes), id });
+    }
     if (!number && !account) return refuse({ code: 100 });
     if (number && !edge && method === "GET") {
       const of = accounts.get(number.account)!, all: Record<string, unknown> = {
@@ -87,9 +94,38 @@ export function createFakeWhatsAppOfficial({ token, appSecret, page = 25 }: { to
     return refuse({ code: 100 });
   }
 
+  /** A file, part by part, from the address it has now. */
+  function fileAt(url: URL, headers: Headers): Response {
+    const file = [...files.values()].find(({ address }) => address === url.href);
+    if (!file) return new Response("Not Found", { status: 404 });
+    if (file.expires > 0) {
+      file.expires -= 1;
+      file.address = "";
+      return new Response("Not Found", { status: 404 });
+    }
+    if (headers.get("authorization") !== `Bearer ${valid}`) return new Response("no", { status: 401 });
+    let left = file.bytes;
+    return new Response(new ReadableStream<Uint8Array>({
+      pull(to) {
+        const part = Math.min(PART, left);
+        if (!part) return to.close();
+        left -= part;
+        file.given += part;
+        to.enqueue(new Uint8Array(part).fill(7));
+      },
+    }, { highWaterMark: 0 }), { status: 200 });
+  }
+
   const fetch: SafeFetch = async (input, init = {}) => {
     const url = new URL(String(input)), signal = init.signal ?? undefined, headers = new Headers(init.headers);
     signal?.throwIfAborted();
+    if (url.origin === FILES) {
+      if (init.maxRedirects !== 0) problems.push("a redirect would be followed");
+      fetched.push(url.href);
+      const failure = failures.shift();
+      if (failure) throw broken(url, headers, failure === "no-name" ? "ENOTFOUND" : "ECONNRESET", failure === "no-name" ? "getaddrinfo" : "read");
+      return fileAt(url, headers);
+    }
     if (url.origin !== HOST) { problems.push("something was fetched from elsewhere"); throw broken(url, headers, "ENOTFOUND", "getaddrinfo"); }
     if (init.maxRedirects !== 0) problems.push("a redirect would be followed");
     if (url.href.includes(valid)) problems.push("the token is in an address");
@@ -126,6 +162,15 @@ export function createFakeWhatsAppOfficial({ token, appSecret, page = 25 }: { to
     serve(next: FakeDoor | null): void { door = next; },
     /** The next times this is asked it is refused so, one each. */
     refuses(what: string, ...next: FakeError[]): void { answers.set(what, [...(answers.get(what) ?? []), ...next]); },
+    /** A file waits here, under this id. */
+    offer(id: string, bytes: number): void { files.set(id, { bytes, given: 0, address: "", expires: 0 }); },
+    /** It is said to be at this address. */
+    moves(id: string, address: string): void { files.get(id)!.address = address; },
+    /** The next addresses it has are good for no longer by the time they are used. */
+    expire(id: string, times: number): void { files.get(id)!.expires = times; },
+    handedOver: (id: string) => files.get(id)!.given,
+    /** The addresses files were asked from. */
+    fetched: fetched as readonly string[],
     /** The next requests fail so, one each. */
     fail(...next: FakeFailure[]): void { failures.push(...next); },
     /** A call that brings `value`, signed with the key of the app. */

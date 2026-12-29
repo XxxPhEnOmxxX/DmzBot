@@ -1,6 +1,7 @@
 // What the connections that ask a service over HTTPS share: what a failure of the network means, and an answer read
 // whole, up to a size. Nothing here says an address: a failure is told by its codes alone.
 import { FIXED_BLOCK_CODE } from "../../safe-fetch.ts";
+import type { MediaSink } from "../driver.ts";
 
 /** Far above the longest answer a service has. */
 const ANSWER_BYTES = 16 * 1024 * 1024;
@@ -28,4 +29,12 @@ export async function textOf(response: Response): Promise<string> {
     parts.push(part);
   }
   return Buffer.concat(parts).toString("utf8");
+}
+
+/** Gives a file to `to` part by part. Rejects over the network alone: what `to` did not want is the answer. */
+export async function pour(response: Response, to: MediaSink): Promise<{ error: unknown } | null> {
+  for await (const part of response.body ?? []) {
+    try { await to.write(part); } catch (error) { return { error }; }
+  }
+  return null;
 }
