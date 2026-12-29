@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { StudioItem, StudioNode, StudioPlace, StudioView } from "../../../shared/studio";
 import { studioFixture } from "./fixtures";
-import { buildTree, ITEM, FAMILY, isStructure, WITHHELD, type StudioTree } from "./tree";
+import { botsUnder, buildTree, ITEM, FAMILY, isStructure, WITHHELD, type StudioTree } from "./tree";
 
 const node = (id: string, name = id): StudioNode => ({ id, kind: id.split(":")[0]!, name, can: [] });
 const item = (id: string, holder: string, family: string, name = id): StudioItem => ({ id, holder, family, name, meaning: "assigned", origin: { kind: "own" }, can: [] });
@@ -23,6 +23,16 @@ describe("the tree of the Studio", () => {
       { key: keys[0], id: "person:rui", kind: "person", name: "Rui", parent: "company/unit:payables", level: 3, role: "manager" },
       { key: keys[1], id: "person:rui", parent: "company/unit:tax", level: 3 },
     ]);
+  });
+
+  it("shows nothing under a person where a bot turns to them, so the group counts only its own bots", () => {
+    const tree = buildTree(view([node("unit:ops"), node("unit:top"), node("bot:a"), node("bot:own"), node("person:rui", "Rui")], [
+      { node: "unit:ops", parent: "company" }, { node: "unit:top", parent: "company" }, { node: "bot:a", parent: "unit:ops" },
+      { node: "person:rui", parent: "bot:a", role: "resource" }, { node: "person:rui", parent: "unit:top" }, { node: "bot:own", parent: "person:rui" },
+    ]));
+    expect(under(tree, "company/unit:ops/bot:a")).toEqual(["person:rui"]);
+    expect(tree.places.get("bot:own")).toEqual(["company/unit:top/person:rui/bot:own"]);
+    expect([...botsUnder(tree).get("company/unit:ops")!]).toEqual(["bot:a"]);
   });
 
   it("puts a bot in no unit under the company, whether or not the reading gives it a place", () => {
@@ -121,7 +131,7 @@ describe("the tree of the Studio", () => {
   it("names the families that could not be read, on whoever could have them", () => {
     const releases: StudioNode = { ...node("unit:a"), can: [{ op: "release_resource", allowed: true }] };
     const other: StudioNode = { ...node("unit:b"), can: [{ op: "release_resource", allowed: false, reason: "connectors.manage" }] };
-    const tree = buildTree({ ...view([releases, other, node("bot:x"), node("person:rui")], [], [item("i1", "bot:x", "memory", "Notes")]), unavailable: ["event-channel", "link", "mcp", "skill"] });
+    const tree = buildTree({ ...view([releases, other, node("bot:x"), node("person:rui")], [], [item("i1", "bot:x", "memory", "Notes")]), unavailable: ["event-channel", "link", "mcp", "person-channel", "skill"] });
     const missing = (key: string) => tree.nodes.get(key)!.children.map((child) => tree.nodes.get(child)!).filter((one) => one.missing).map(({ name }) => name);
     expect(missing("company/bot:x")).toEqual(["event-channel", "mcp", "skill"]);
     expect(missing("company/unit:a")).toEqual(["mcp"]);
