@@ -9,6 +9,7 @@ import { createBlocks } from "./blocks.ts";
 import { openMessengers, type MessengerDb } from "./db.ts";
 import type { Incoming } from "./driver.ts";
 import type { Standing } from "./group-intake.ts";
+import { createGroupCallers } from "./group-callers.ts";
 import { numberingOf } from "./group-moves.ts";
 import type { ReceivedInGroup } from "./group-rounds.ts";
 import { createIntake, type Intake } from "./intake.ts";
@@ -113,13 +114,25 @@ describe("a group that goes on as another", () => {
 
   it("is not another group that somebody decided on: the old one is out, decided on or not", async () => {
     const id = await active(), other = await active("new", "Finance");
+    busy = true;
+    await says("old", "one", "1");
     await news("old", { is: "moved", to: "new" });
+    expect([waiting(), dropped.length], "nor is what waited there read").toEqual([0, 1]);
     expect([idBy("old"), idBy("new"), told]).toEqual([id, other, ["taken Site"]]);
     expect([stateOf(id).is, stateOf(other).is]).toEqual(["out", "active"]);
     await put_in("third", "Third");
     told = [];
     await news("third", { is: "moved", to: "new" });
     expect([told, idBy("new")]).toEqual([["taken Third"], other]);
+  });
+
+  it.each([["decided on", true], ["not decided on", false]])("stays as it is when it is said to go on by an id it had before, %s", async (_how, decided) => {
+    if (decided) await active(); else await put_in("old", "Site");
+    const id = idBy("old");
+    await news("old", { is: "moved", to: "new" });
+    told = [];
+    await news("new", { is: "moved", to: "old" });
+    expect([idBy("old"), idBy("new"), groups(), told, sealedOf(id!).id]).toEqual([id, id, 1, [], "new"]);
   });
 
   it("is nothing when neither is known", async () => {
@@ -153,6 +166,15 @@ describe("a group that goes on as another", () => {
     await says("new", "to someone", "11", { mentioned: false, replyTo: "9" });
     await new Promise((done) => setTimeout(done, 30));
     expect(got).toHaveLength(1);
+  });
+
+  it("takes along what the connection keeps of the group, and leaves behind what an answer there would quote", async () => {
+    const id = await active(), refIn = (group: string) => store.refOf("conversation/c", group), callers = createGroupCallers(store), key = "k".repeat(43);
+    store.db.prepare("INSERT INTO sessions (channel, kind, ref, conversation, until, sealed) VALUES ('c', ?, ?, ?, NULL, x'00')").run(store.refOf("a", "kind"), store.refOf("a", "one"), refIn("old"));
+    callers.keep(key, { conversation: id, reach: { person: "ana" }, quotes: "5" });
+    await news("old", { is: "moved", to: "new" });
+    expect(store.db.prepare("SELECT conversation FROM sessions").get()!.conversation).toBe(refIn("new"));
+    expect(callers.of(key)).toEqual({ conversation: id, reach: { person: "ana" } });
   });
 
   it("has nothing of before quoted by its number", async () => {

@@ -88,6 +88,7 @@ describe("the bot is out of a group", () => {
   it("is told again whole when the server stopped before it was written", () => {
     const write = host.hooks.left;
     write("sales");
+    expect(marks.slice(0, 2), "a stop between the two leaves it to be told again").toEqual(["messenger-group:sales:out:3", "left sales"]);
     state = "active"; revision = 3;
     write("sales");
     expect(inbox).toHaveLength(1);
