@@ -12,6 +12,7 @@ import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
 import { fixtureFetch, serverModeEnvironment } from "./testing/fixture-fetch.ts";
 import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const FAKE_CLAUDE = join(ROOT, "server/testing/fake-claude-cli.ts");
@@ -57,7 +58,7 @@ describe("taking control never waits for the screen preview", () => {
     holdShots = new Promise(resolve => { releaseShots = () => { holdShots = null; resolve(); }; });
   };
   const newBot = async (name: string, patch: Record<string, unknown>) => {
-    const { bot } = await apiOk("POST", "/api/bots", { name });
+    const { bot } = await apiOk("POST", "/api/bots", withOnly({ name }, "computer"));
     await apiOk("PATCH", `/api/bots/${bot.id}`, { browser: false, modelSelection: { instanceId: "engine", model: "claude-sonnet-5" }, ...patch });
     return bot as { id: string; name: string; threadId: string };
   };

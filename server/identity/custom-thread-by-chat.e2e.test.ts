@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { removeTempDir } from "../testing/cleanup.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 type Task = { threadId: string; approvalMode?: string };
 type Bot = { id: string; threadId: string; approvalMode?: string; tasks?: Task[] };
@@ -39,7 +40,7 @@ describe("changing a bot's approval mode by chat", () => {
       .filter((entry) => entry.step).map((entry) => entry.response.result.content[0]!.text)
     : [];
 
-  const newBot = async (name: string) => (await server.answer("POST", "/api/bots", owner, {}, { name })).body.bot as Bot;
+  const newBot = async (name: string) => (await server.answer("POST", "/api/bots", owner, {}, withOnly({ name }, "setup"))).body.bot as Bot;
   /** A conversation of the bot on Codex, the engine here that has Custom, moved to a level by the person. */
   const conversation = async (made: Bot, approvalMode: string) => {
     const task = (await server.answer("POST", `/api/bots/${made.id}/tasks`, owner, {}, { title: approvalMode })).body.task as Task;

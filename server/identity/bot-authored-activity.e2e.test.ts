@@ -10,6 +10,7 @@ import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { harnessMcpTokenEnv } from "../harness-mcp-token.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 type Entry = { type: string; who: string; what: string; action?: string; tool?: string; target?: { name?: string }; author?: { tool: string; layer?: string; count: number; for?: unknown } };
 type Launch = { url: string; token: string; data: string; threadId: string };
@@ -22,7 +23,7 @@ beforeAll(async () => {
   server = await startIdentityServer({ FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_RELEASE: release });
   owner = server.ownerCookie();
   auditor = server.cookieFor(["audit.view"]);
-  bot = (await server.answer("POST", "/api/bots", owner, {}, { name: "Nova", visibility: "everyone" })).body.bot as { id: string };
+  bot = (await server.answer("POST", "/api/bots", owner, {}, withOnly({ name: "Nova", visibility: "everyone" }, "computer"))).body.bot as { id: string };
   expect((await server.answer("PUT", "/api/config", owner, {}, { features: { skillAuthoring: true } })).status).toBe(200);
 }, 180_000);
 afterAll(async () => { await server?.stop(); await removeTempDir(folder); });
