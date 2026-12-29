@@ -174,6 +174,12 @@ describe("what the reader may do", () => {
     expect(says({ permissions: ["bots.manage"] })).toEqual([yes, yes]);
   });
 
+  it("offers a new person on the company and on every group, to who manages people", () => {
+    const units = [unit("ops")], offers = (permissions: Permission[]) => ["company", "unit:ops"].map((node) => canOf(readAs(LIA, { units, permissions }), node, "new_person"));
+    expect(offers(["people.manage"])).toEqual(Array(2).fill({ op: "new_person", allowed: true }));
+    expect(offers(["org.manage", "bots.manage"])).toEqual(Array(2).fill({ op: "new_person", allowed: false, reason: "people.manage" }));
+  });
+
   it("says which places may receive a bot: a group for who manages it, and the company for who manages every bot", () => {
     const units = [unit("ops", { manages: true }), unit("tax")];
     const receives = (view: ReturnType<typeof readStructure>) => ["company", "unit:ops", "unit:tax"].map((node) => canOf(view, node, "receive_bot"));

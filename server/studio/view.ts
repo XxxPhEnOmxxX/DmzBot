@@ -11,10 +11,12 @@ import { readChannels, type Channels, type ChannelsDeps } from "./channels.ts";
 import { readItems, type ItemsDeps } from "./items.ts";
 import type { Layout } from "./layout.ts";
 import { readLinks, type LinksDeps } from "./links.ts";
+import { readPeople, type PeopleDeps } from "./people.ts";
 import { readStructure, type StructureDeps, type StudioViewer } from "./structure.ts";
 
 export interface StudioDeps extends Omit<StructureDeps, "bots"> {
   bots(): readonly BotRecord[];
+  people: PeopleDeps;
   /** The apps the company connected, asked of the service that holds them. */
   apps(): Promise<readonly string[]>;
   items: Omit<ItemsDeps, "bots" | "apps" | "open">;
@@ -49,7 +51,8 @@ const byText = (list: readonly unknown[]): string[] => list.map((one) => JSON.st
 export async function studioView(viewer: StudioViewer, deps: StudioDeps, open?: ReadonlySet<string>): Promise<StudioView> {
   const [apps, links] = await Promise.all([orNull("apps", deps.apps), orNull("links", () => deps.links(viewer.auth))]);
   // From here on nothing waits, so the parts are of one moment.
-  const { root, nodes: tree, places } = readStructure(viewer, deps);
+  const { root, ...structure } = readStructure(viewer, deps), others = readPeople(viewer, deps.people, structure.places);
+  const tree = [...structure.nodes, ...others.nodes], places = [...structure.places, ...others.places];
   const present = new Set(tree.map((node) => node.id));
   const { items, withheld, unavailable } = readItems(viewer, { ...deps.items, bots: deps.bots, apps, open });
   const automations = readAutomations(viewer, deps.automations(viewer), present);
