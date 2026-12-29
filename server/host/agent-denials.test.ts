@@ -1,6 +1,6 @@
 // What happens when a bot's turn is refused for want of a permission (ADR 0021, item 4): the conversation is told,
 // the Audit page gets one line without content, and unattended work is logged and its responsible told once per run.
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -284,5 +284,54 @@ describe("a refusal in work handed on, which no run is behind", () => {
     all.at.work = undefined;
     for (const generation of ["g1", "g2"]) { all.denials.refused(turn(generation), { runId: "run1" }, "write", "save"); all.denials.flush(turn(generation)); }
     expect(all.told).toEqual([{ person: RUI, botId: "b1", count: 1 }]);
+  });
+});
+
+describe("a server that goes before the turn ends", () => {
+  const about = { responsible: ANA, subject: routine.subject!, runId: "run1" };
+  /** One server after another on the same files; `told` keeps what each said. */
+  const servers = () => {
+    const file = join(folder, `pending-${++files}.json`), log = createAutomationLog({ file: join(folder, `log-${files}.json`) });
+    return { file, start: () => setup({ pendingFile: file, log, unattended: () => routine }) };
+  };
+
+  it("has what was refused on the Audit page and its responsible told by the next start, once", () => {
+    const { start } = servers(), cut = start();
+    cut.denials.deny(turn("g1"), "publish.create", "actor-lacks", "POST pages/publish");
+    cut.denials.deny(turn("g1"), "publish.create", "actor-lacks", "POST pages/publish");
+    cut.denials.refused(turn("g2"), { ...about, runId: "run2" }, "send-pay", "send_mail");
+    expect([cut.audits, cut.told]).toEqual([[], []]);
+    const next = start();
+    next.denials.flushAll();
+    expect(next.audits).toMatchObject([
+      { actor: "person-ana", event: "agents.denied", details: { permission: "publish.create", route: "POST pages/publish", count: 2 } },
+      { actor: "person-ana", event: "agents.mandate-refused", details: { class: "send-pay", tool: "send_mail", count: 1 } },
+    ]);
+    expect(next.told).toHaveLength(2);
+    const later = start();
+    later.denials.flushAll();
+    expect([later.audits, later.told]).toEqual([[], []]);
+  });
+
+  it("says nothing again of a turn that had ended", () => {
+    const { start } = servers(), first = start();
+    first.denials.deny(turn("g1"), "publish.create", "actor-lacks", "POST pages/publish");
+    first.denials.refused(turn("g1"), about, "native", "bash");
+    first.denials.flush(turn("g1"));
+    expect(first.audits).toHaveLength(2);
+    const next = start();
+    next.denials.flushAll();
+    expect([next.audits, next.told]).toEqual([[], []]);
+  });
+
+  it("starts with nothing from a file it cannot read, and still refuses when it cannot write one", () => {
+    const { file, start } = servers();
+    writeFileSync(file, "{ not json");
+    const { denials, audits } = start();
+    denials.flushAll();
+    expect(audits).toEqual([]);
+    const nowhere = setup({ pendingFile: join(folder, "no", "such", "\0") });
+    expect(() => { nowhere.denials.deny(turn("g1"), "publish.create", "actor-lacks", "POST pages/publish"); nowhere.denials.flush(turn("g1")); }).not.toThrow();
+    expect(nowhere.audits).toHaveLength(1);
   });
 });
