@@ -54,10 +54,14 @@ describe("a person's own Gmail on a server", () => {
       try { mounted = (JSON.parse(readFileSync(server.dumpPath, "utf8")) as { mcpConfig?: { mcpServers?: Record<string, Bridge> } }).mcpConfig?.mcpServers; } catch { return false; }
       return Boolean(mounted);
     }, { timeout: 30_000 }).toBe(true);
+    // This turn's own answer, not one an earlier turn left: the next turn takes the gate away, and would hold this one for good.
     const finish = async () => {
       writeFileSync(gate, "");
-      await expect.poll(async () => (await server.answer("GET", `/api/threads/${bot.threadId}/messages?limit=100`, cookie)).body.messages as Row[], { timeout: 30_000 })
-        .toEqual(expect.arrayContaining([expect.objectContaining({ role: "bot", turnSucceeded: true })]));
+      await expect.poll(async () => {
+        const all = (await server.answer("GET", `/api/threads/${bot.threadId}/messages?limit=100`, cookie)).body.messages as Row[];
+        const asked = all.findLastIndex((row) => row.role === "user" && row.text === text);
+        return asked >= 0 && all.slice(asked + 1).some((row) => row.role === "bot" && row.turnSucceeded === true);
+      }, { timeout: 30_000, message: `the answer to "${text}"` }).toBe(true);
     };
     return { mounted: mounted!, finish };
   };
