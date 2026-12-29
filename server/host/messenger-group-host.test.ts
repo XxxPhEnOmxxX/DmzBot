@@ -20,11 +20,12 @@ let dir: string, lines: WorkLines, channels: MessengerDb, facts: GroupFacts, sta
 let kept: unknown[][], left: unknown[][], stopped: string[], state: string, revision: number, held: boolean, leaves: () => Promise<boolean>, marks: string[];
 let broken: boolean, files: Record<string, TakenFile[]>, whileFetching: () => void, users: Set<string>, outside: string[], told: string[], inbox: { to: string; title: string; text: string }[], host: ReturnType<typeof createMessengerGroupHost>;
 
+let listing: { id: string; name?: string }[];
 let enqueued: OutItem[], heard: (outcome: Outcome) => void;
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "dmz-group-host-")); lines = openWorkLines(dir); channels = openMessengers(dir);
   channels.db.prepare("INSERT INTO conversations (id, channel, ref, kind, sealed, last_at) VALUES ('sales', 'office', ?, 'group', ?, 1), ('lia', 'office', ?, 'direct', x'00', 1)").run(channels.refOf("c", "sales"), channels.seal("conversation", "sales", JSON.stringify({ id: "-100", name: "Vendas" })), channels.refOf("c", "lia"));
-  standing = { is: "active", mode: "called", bots: ["orders"], readsSince: 1 }; sent = []; kept = []; left = []; stopped = []; state = "active"; revision = 3; held = false; leaves = async () => true; marks = []; enqueued = []; failing = []; broken = false; busy = new Set(); queue = new Set(); said = {}; files = {}; whileFetching = () => {}; users = new Set(["ana"]); outside = []; told = []; inbox = [];
+  standing = { is: "active", mode: "called", bots: ["orders"], readsSince: 1 }; sent = []; kept = []; left = []; stopped = []; state = "active"; revision = 3; held = false; leaves = async () => true; marks = []; enqueued = []; failing = []; broken = false; busy = new Set(); queue = new Set(); said = {}; files = {}; whileFetching = () => {}; users = new Set(["ana"]); outside = []; told = []; inbox = []; listing = [];
   const tasks: (TaskRecord & { bot: string })[] = [];
   host = createMessengerGroupHost({
     store: channels, enqueue: (item) => { enqueued.push(item); return `o${enqueued.length}`; }, onOutcome: (listener) => { heard = listener; return () => {}; }, callers: { keep: (...one) => { kept.push(one); }, of: (key) => (kept.find(([known]) => known === key)?.[1] ?? null) as never }, limited: () => false, channel: (id) => (id === "office" ? { id, name: "Office" } : null), nameOf: (bot) => ({ orders: "Orders" })[bot] ?? null,
@@ -49,6 +50,7 @@ beforeEach(() => {
       (said[input.threadId] ??= []).push(message);
       return { ok: true, threadId: input.threadId, message };
     },
+    lists: async () => listing,
     leaves: async (...one) => { left.push(one); return leaves(); }, readOutside: (thread) => { outside.push(thread); },
     async files({ messages }) { whileFetching(); return new Map(messages.flatMap(({ key }) => (files[key] ? [[key, files[key]] as const] : []))); },
     drop: (_group, keys) => { told.push(`drop ${keys.join()}`); }, waits: (group, bot) => { told.push(`waits ${group} ${bot}`); }, failed: (group, bot) => { told.push(`failed ${group} ${bot}`); },
@@ -71,6 +73,20 @@ it("lists the groups of a channel by their name, with what the service said the 
 it("leaves a group by the id the service gave it, and none it does not know", async () => {
   expect([await host.leave("sales"), await host.leave("nowhere")]).toEqual([true, false]);
   expect(left).toEqual([["office", expect.any(String)]]);
+});
+
+describe("the groups the service lists", () => {
+  it("are those nothing is kept of, and looking keeps nothing", async () => {
+    channels.db.prepare("INSERT INTO group_ids (channel, ref, conversation) VALUES ('office', ?, 'sales')").run(channels.refOf("conversation/office", "-100"));
+    listing = [{ id: "-100", name: "Vendas" }, { id: "-200", name: "Obra" }, { id: "-300" }];
+    const rows = () => channels.db.prepare("SELECT count(*) AS n FROM conversations").get()!.n;
+    const before = rows(), listed = await host.listed("office");
+    expect(listed).toEqual([{ found: channels.refOf("conversation/office", "-200"), id: "-200", name: "Obra" }, { found: channels.refOf("conversation/office", "-300"), id: "-300" }]);
+    expect(rows()).toBe(before);
+    const id = host.meet("office", listed[0]!);
+    expect([host.nameOf(id), rows(), (await host.listed("office")).map((one) => one.id)]).toEqual(["Obra", Number(before) + 1, ["-300"]]);
+    expect(host.found("office").map((one) => one.id)).toContain(id);
+  });
 });
 
 describe("the bot is out of a group", () => {

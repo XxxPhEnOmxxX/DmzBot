@@ -28,8 +28,12 @@ import type { EventChannelCards } from "../host/event-channel-cards.ts";
 import { may, type RequestAuth } from "../request-auth.ts";
 import type { RoutineManager } from "../routines.ts";
 import { acceptedSendMatch, parseSendId } from "../send-idempotency.ts";
-import type { DirectSendInput, DirectSendReceipt } from "../direct-send.ts";
-import { cancelSteeredMessage, holdSteeredQueue, queuedSteerSender, queuedSteeredMessage, restoreHeldSteeredQueue, settleHeldSteeredQueue } from "../steer-queue.ts";
+import type { DirectApp, DirectSendInput, DirectSendReceipt } from "../direct-send.ts";
+import type { StudioFocusHost } from "../host/studio-focus-host.ts";
+import { personKey } from "../person-key.ts";
+import {
+  cancelSteeredMessage, holdSteeredQueue, queuedPointed, queuedPrompt, queuedSteeredMessage, queuedSteerSender, restoreHeldSteeredQueue, settleHeldSteeredQueue,
+} from "../steer-queue.ts";
 import { routeRunOwners, type Actor, type RouteRunOwners } from "../host/run-owner.ts";
 import type { BotRecord, GroupRecord, Message, Store } from "../store.ts";
 import { extractSteerImages } from "../turn-images.ts";
@@ -85,12 +89,14 @@ export interface BotMessageRouteDeps {
   directSendRefusal(botId: string, threadId: string): { status: number; body: Record<string, unknown> } | null;
   startTurn(botId: string, text: string, opts?: {
     threadId?: string; replyTo?: Message; sendId?: string; sender?: ResolvedSender; trigger?: UsageTrigger;
-    dataContext?: DataContext; compactOnly?: boolean; cardContinuation?: boolean; editedMessageId?: string;
+    dataContext?: DataContext; compactOnly?: boolean; cardContinuation?: boolean; editedMessageId?: string; app?: DirectApp;
   }): Promise<Message>;
   /** Retry on a line a caller sent through the Bot API, run as that call ran (bot-api-host.ts); null for any other line. */
   botApiRetry?(botId: string, threadId: string, source: Message, sendId?: string): Promise<Message | null>;
   usageTriggerFor(auth: RequestAuth): UsageTrigger;
   messageSender(auth: RequestAuth): ResolvedSender | undefined;
+  /** What was selected on the Studio's map with a message (host/studio-focus-host.ts). */
+  studioFocus?: Pick<StudioFocusHost, "accept" | "lead" | "label">;
   cardAnswerRefusal(auth: RequestAuth, threadId: string, requestId: string, behavior: string): string | null;
   /** Whether the caller may add to the card's bot's command rules; without it "remember" is allow once. */
   mayRememberCommand(auth: RequestAuth, threadId: string, requestId: string): boolean;
@@ -172,6 +178,8 @@ const CONTEXT_BREAKDOWN_WAIT_MS = 5_000;
 const reviewLineState = (report: ReviewReport): "nothing" | "queued" | "failed" | null =>
   report.state === "applied" ? null : report.state === "nothing" ? "nothing" : report.state === "queued" || report.state === "deferred" ? "queued" : "failed";
 
+const personOf = (auth: RequestAuth): string | null => (auth.kind === "session" ? personKey(auth.session) : null);
+
 export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler {
   const {
     store, registry, handoffs, liveTurn, directTurnDispatchClaims, groupSpeakers,
@@ -215,7 +223,8 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       const pointing = body.pointed !== undefined && body.pointed !== null;
       if (pointing && (pressed || fromAnApp)) return json(res, 400, { error: "only a typed message can carry what the person pointed at" });
       const pageOpen = body.openPage !== undefined && body.openPage !== null;
-      if (pageOpen && (pressed || fromAnApp)) return json(res, 400, { error: "only a typed message can carry the page the person has open" });
+      const focusSent = body.studioFocus !== undefined && body.studioFocus !== null;
+      if ((pageOpen || focusSent) && (pressed || fromAnApp)) return json(res, 400, { error: "only a typed message can carry the page the person has open, or what they selected on the map" });
       const browserPageSent = body.page !== undefined && body.page !== null;
       if (browserPageSent && (pressed || fromAnApp)) return json(res, 400, { error: "only a typed message can carry a page from the browser" });
       const followUp = parseFollowUp(body.followUp);
@@ -241,7 +250,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       const threadId = body.threadId ?? own ?? bot.threadId;
       if ((pressed || fromAnApp) && store.groupByThread(threadId)) return json(res, 409, { error: ROOM_VIEW_ONLY });
       if (body.mode === "goal") {
-        if (pressed || fromAnApp || pointing || browserPageSent) return json(res, 400, { error: "a goal is a plain typed message" });
+        if (pressed || fromAnApp || pointing || browserPageSent || focusSent) return json(res, 400, { error: "a goal is a plain typed message" });
         if (!store.taskByThread(bot.id, threadId)) return json(res, 404, userError("serverError.chat.missingConversation"));
         const goalRefused = directSendRefusal(bot.id, threadId);
         if (goalRefused) return json(res, goalRefused.status, goalRefused.body);
@@ -277,6 +286,8 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       const browserPage = browserPageSent ? browserPageBlock(body.page) : null;
       if (browserPage === false) return json(res, 400, { error: BROWSER_PAGE_BAD });
       const pageAttached = browserPage?.attached === true;
+      const focus = focusSent ? deps.studioFocus?.accept(personOf(auth), bot, body.studioFocus) ?? null : null;
+      if (focus && !focus.ok) return json(res, focus.status, refusalBody(focus));
       const text = press ? press.text : appSent ? appSent.text : typed;
       const target = resolveReplyTarget(threadId, press ? press.messageId : appSent ? appSent.messageId : body.replyToId);
       const passedBack = !press && !appSent && !pointed && !pageAttached && target ? deps.inboxReply?.(auth, threadId, target.id, text, { sendId, sender: messageSender(auth) }) : null;
@@ -299,13 +310,15 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       if (appSent && !slot) return json(res, 429, userError("serverError.send.appTooMany"));
       const appContext = retried ? null : appContextBlock(store, threadId);
       const context = `${appContext?.block ?? ""}${openPage ?? ""}${pointed?.block ?? ""}${browserPage?.block ?? ""}`;
-      const app = context || appSent || pointed
+      const studio = focus?.ids.length ? { ids: focus.ids, block: focus.block } : null;
+      const app = context || appSent || pointed || studio
         ? {
             ...(context ? { context } : {}),
             ...(appSent ? { fromApp: { messageId: appSent.messageId, title: appSent.title } } : {}),
             ...(pointed ? { pointed: pointed.refs } : {}),
             ...(pageAttached ? { attachedPage: true as const } : {}),
-            ...(browserPage && !pageAttached && context === browserPage.block ? { onlyTab: true as const } : {}),
+            ...(studio ? { studio } : {}),
+            ...((browserPage || studio) && !pageAttached && !appSent && !pointed && context === (browserPage?.block ?? "") ? { onlyTab: true as const } : {}),
           }
         : undefined;
       const sender = messageSender(auth);
@@ -358,7 +371,8 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
         press?.settle("queueId" in receipt ? receipt.queueId : undefined);
         appContext?.deliver();
         // An older server ignores `page`; this tells DmzBot the page reached the bot.
-        return json(res, 202, browserPage ? { ...receipt, page: true } : receipt);
+        const told = "message" in receipt && deps.studioFocus ? { ...receipt, message: deps.studioFocus.label(personOf(auth), receipt.message) } : receipt;
+        return json(res, 202, browserPage ? { ...told, page: true } : told);
       } catch (error) {
         slot?.release();
         if (notedSession) forgetSendingSession(threadId, sendId!);
@@ -399,10 +413,11 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
         restoreHeldSteeredQueue(held);
         return json(res, 403, { error: waitsItsTurn, code: "waits_its_turn" });
       }
+      const prompts = held.items.map((item) => queuedPrompt(item, deps.studioFocus?.lead));
       const currentAtStart = store.projectBotForTask(bot.id, bot.threadId);
       const instance = currentAtStart?.busy ? runningTurnInstance(currentAtStart, bot.threadId) : undefined;
       const engineCanSteer = Boolean(currentAtStart?.busy && instance?.adapter.capabilities.queueing && instance.adapter.steer);
-      const steerInput = extractSteerImages(held.items.map((item) => item.prompt));
+      const steerInput = extractSteerImages(prompts);
       const steerAdmission = admit("direct-busy", {
         carriesImages: !steerInput || steerInput.images.length > 0,
         engineCanSteerImages: Boolean(steerInput) && engineSteersImages(instance),
@@ -412,7 +427,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
         restoreHeldSteeredQueue(held);
         return json(res, 200, { ok: true, queued: true, threadId: bot.threadId, blockedBy: steerAdmission.blockedBy });
       }
-      const prompt = (steerInput?.texts ?? held.items.map((item) => item.prompt)).join("\n\n");
+      const prompt = (steerInput?.texts ?? prompts).join("\n\n");
       const images = steerInput?.images ?? [];
       const steerTarget = handoffs.current(bot.threadId);
       let steered: SteerOutcome = "refused";
@@ -444,14 +459,14 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
           sender: item.sender,
           ...spokenLineFields(item.via, item.callId),
           ...(item.fromApp ? { fromApp: item.fromApp } : {}),
-          ...(item.pointedRefs ? { pointed: item.pointedRefs } : {}),
+          ...queuedPointed(item),
         }));
         const asked = messages.filter((_, index) => !held.items[index]?.unattended && !held.items[index]?.peerAsk).at(-1);
         if (asked) deps.personAsked(bot.id, bot.threadId, asked);
         for (const message of messages) handoffs.steered(bot.threadId, steerTarget, instance?.instanceId, message.id);
         const queueIds = held.items.map((item) => item.messageId);
         settleHeldSteeredQueue(held);
-        return json(res, 200, { ok: true, steered: true, threadId: bot.threadId, messages, queueIds });
+        return json(res, 200, { ok: true, steered: true, threadId: bot.threadId, messages: messages.map((message) => deps.studioFocus?.label(personOf(auth), message) ?? message), queueIds });
       }
       if (steered === "indeterminate") {
         // No destination left: settle, so a restart cannot replay words a dead turn may have run.
@@ -555,7 +570,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
         if (accepted.kind === "conflict" || (accepted.kind === "match" && (accepted.message.parentId ?? null) !== (source.parentId ?? null))) {
           return json(res, 409, userError("serverError.send.idReused"));
         }
-        if (accepted.kind === "match") return json(res, 202, { ok: true, message: accepted.message });
+        if (accepted.kind === "match") return json(res, 202, { ok: true, message: deps.studioFocus?.label(personOf(auth), accepted.message) ?? accepted.message });
       }
       // Synchronous from here: startTurn flips busy before the next request, so two racing edits cannot both pass.
       if (threadBusy(bot.id, bot.threadId)) return json(res, 409, userError("serverError.chat.busyEdit"));
@@ -569,8 +584,9 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       const quoted = source.replyToId ? resolveReplyTarget(bot.threadId, source.replyToId) : undefined;
       const replyTo: ReplyTarget | undefined = quoted && source.reaction && text === source.text ? { ...quoted, reactedWith: source.reaction } : quoted;
       const dataContext = parseDataContext(body.dataContext) ?? (text === source.text ? source.dataContext : undefined);
-      const message = await startTurn(bot.id, text, { threadId: bot.threadId, editedMessageId: messageId, replyTo, sendId, trigger: usageTriggerFor(auth), dataContext });
-      return json(res, 202, { ok: true, message });
+      const message = await startTurn(bot.id, text, { threadId: bot.threadId, editedMessageId: messageId, replyTo, sendId, trigger: usageTriggerFor(auth), dataContext,
+        ...(source.studioFocus?.length ? { app: { studio: { ids: source.studioFocus, block: deps.studioFocus?.lead(personOf(auth) ?? undefined, source.studioFocus) ?? "" } } } : {}) });
+      return json(res, 202, { ok: true, message: deps.studioFocus?.label(personOf(auth), message) ?? message });
     }
 
     m = path.match(/^\/api\/bots\/([\w-]+)\/active-branch$/);

@@ -146,9 +146,23 @@ export function createMessengerGroups(db: DatabaseSync, messengers: Messengers, 
     return found && (lost(found) ? { ...found, state: "stopped" } : found);
   }
 
+  function adding(by: string, channel: string): void {
+    if (!messengers.maySee(by, channel)) refuse("missing");
+    if (!messengers.mayManage(by, channel)) refuse("denied");
+  }
+
   return {
     /** Once, by the server: until then there is no group. */
     judgeWith(next: GroupFacts): void { facts = next; },
+
+    /** Whether whoever asks may look for the groups of this channel and add one: who manages it. */
+    adding,
+    added(by: string, channel: string, id: string): void {
+      withTransaction(db, () => {
+        adding(by, channel);
+        record(by, "agents.messenger-group-changed", messengers.channel(channel)!, { group: id, changed: "found" });
+      });
+    },
 
     /** As it stands now, with nothing written. */
     group,

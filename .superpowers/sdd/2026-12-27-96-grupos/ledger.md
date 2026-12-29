@@ -274,6 +274,12 @@ Cerca de 40 mutantes em ids, entrada, saída, host, turnos, operador, leitura pe
 - Devido: baixar para Chamado com a apresentação na fila não a cancela; exclusão depois de lida não chega ao modelo nem sai da linha (o prazo é o que apaga); a tela ainda não diz por que não começou quando o serviço não mostra tudo (87, `readsAll` já vai no leitor).
 - Mutantes: 18 nas barreiras; os cinco que sobreviveram ganharam teste e foram revistos mortos.
 
+## Procurar grupos (2026-12-29)
+
+- Feito: `listed` e `meet` em `messenger-group-host.ts`; leitura `GET /api/messengers/:id/groups`; operação `add_messenger_group`.
+- Ruling: a busca é rota e não operação, porque o executor do Studio não devolve dados. A chave `found` é a referência selada do id do serviço (a mesma de `group_ids`); o id do serviço não sai do servidor. A escolha pergunta a lista de novo e recusa o que não está nela.
+- Ruling: o escolhido entra como um grupo em que o bot acabou de ser posto, sem aviso (quem escolheu está na tela). Sem revisão esperada: não há o que comparar antes de ele existir.
+
 ## P11 — Atua (2026-12-29, exec-84b)
 
 - Ruling: o que o bot fala por iniciativa sai num bloco `[SAY TO THE GROUP]` do texto final do turno de leitura (não numa ferramenta: o turno segue sem porta nenhuma e vale em qualquer motor). Custo se errado: ferramenta própria e uma linha em GROUP_ROUTES.
