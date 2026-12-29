@@ -331,3 +331,18 @@ describe("what was turned off or left out for the bot", () => {
     for (const route of ["GET studio", "POST studio"]) expect([route, await say(limited({}), route)]).toEqual([route, null]);
   });
 });
+
+it("asks what a trigger's line saw only of a call that is about to go, and refuses the one that cannot be kept", async () => {
+  const marked: string[] = [];
+  let keeps = true;
+  const turns = createInternalTurnGate({ limits: NO_LIMITS, people: { permissionsOf: (key) => new Set(key === ANA ? ["publish.create"] as const : []) }, bot: () => ({ createdBy: ANA }) as never, body: {} as never,
+    lineReach: async (_turn, method, path) => { marked.push(`${method} ${path}`); return keeps; } });
+  expect(await ask(turns, "POST pages/publish", { botId: "anas", actor: DIEGO })).toMatchObject({ code: "agent_permission" });
+  expect(marked, "a call that was refused showed nothing").toEqual([]);
+  expect(await ask(turns, "POST pages/publish", { botId: "anas", actor: ANA })).toBeNull();
+  expect(await ask(turns, "GET agents", { botId: "anas", actor: ANA })).toBeNull();
+  expect(marked).toEqual(["POST /api/internal/pages/publish", "GET /api/internal/agents"]);
+  keeps = false;
+  expect(await ask(turns, "GET agents", { botId: "anas", actor: ANA })).toMatchObject({ code: "line_unmarked" });
+});
+
