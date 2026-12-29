@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import type { IdleHours } from "./idle-hours.ts";
 import type { Mandate } from "./mandate.ts";
+import type { TriggerKind, TriggerStanding } from "./messenger-triggers.ts";
 
 /** What a link between a bot and a channel may allow, in the order the screen shows. */
 export const MESSENGER_PERMISSIONS = ["reply-direct", "start-user", "write-contact", "groups", "media", "manage-group"] as const;
@@ -107,6 +108,32 @@ export interface MessengerLinkView {
   idleHours: IdleHours | null;
   /** False once its bot may no longer serve the channel. */
   serves: boolean;
+  /** What wakes the bot there with nobody calling it. */
+  triggers: MessengerTriggerView[];
+}
+/** A trigger of a link, as whoever sees its channel reads it. */
+export interface MessengerTriggerView {
+  id: string;
+  kind: TriggerKind;
+  name: string;
+  /** How many it takes in ten minutes; null for a channel that falls. */
+  perPerson: number | null;
+  perGroup: number | null;
+  /** No name for who does not manage the channel, nor for a group whose name is not known. */
+  groups: { id: string; name: string | null }[];
+  /** Only for who manages the channel. */
+  words?: string[];
+  instructions?: string;
+  state: TriggerStanding["is"];
+  why?: string;
+  /** What who answers for it is called; null once they are gone. */
+  responsible: string | null;
+  /** How many it took in the last day, and how many came past its brake since its last work. */
+  day: number;
+  dropped: number;
+  revision: number;
+  /** `change`: also turning it on and answering for it. `stop`: turning it off and removing it. */
+  can: { change: boolean; stop: boolean };
 }
 /** What a bot started, as `GET /api/messengers/<id>/starts` answers it to who manages the channel: never whom it was to. */
 export interface MessengerStartView {
