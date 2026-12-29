@@ -70,10 +70,16 @@ describe("a link that releases the calendar for reading", () => {
       const res = await fetch(`${env.DMZ_HARNESS_URL}${path}`, { method: "POST", headers: { authorization: `Bearer ${env.DMZ_COMMS_TOKEN}`, "content-type": "application/json" }, body: JSON.stringify(body) });
       return { status: res.status, text: JSON.stringify(await res.json().catch(() => ({}))) };
     };
+    let handed = false;
     return {
       link: (args: Record<string, unknown>) => post("/api/internal/agent-links", args),
-      hand: (message: string) => post("/api/internal/coordinate-bots", { botIds: [brunos.id], message, consult: true }),
-      finish: () => writeFileSync(gate, ""),
+      hand: (message: string) => { handed = true; return post("/api/internal/coordinate-bots", { botIds: [brunos.id], message, consult: true }); },
+      // What was handed comes back as one more turn of whoever asked. The next message waits for it, or it would be
+      // queued behind that turn and reach no engine of its own.
+      finish: async () => {
+        writeFileSync(gate, "");
+        if (handed) await turnWith("own account, not verification");
+      },
     };
   }
 
@@ -112,14 +118,14 @@ describe("a link that releases the calendar for reading", () => {
     const inviting = await asks(ana, anaNew, "Link with Bruno");
     const invited = await inviting.link({ action: "invite", with: brunoEmail });
     expect(invited.status, invited.text).toBe(200);
-    inviting.finish();
+    await inviting.finish();
 
     const accepting = await asks(bruno, brunoNew, "Accept Ana, the calendar only");
     const id = /([\w-]{36}): /.exec((await accepting.link({ action: "list" })).text)![1]!;
     const accepted = await accepting.link({ action: "accept", link: id, use: ["googlecalendar"] });
     expect(accepted.status, accepted.text).toBe(200);
     expect(JSON.stringify((await server.answer("GET", `/api/threads/${brunoNew.threadId}/messages`, bruno)).body)).toContain("can now also READ");
-    accepting.finish();
+    await accepting.finish();
 
     const asking = await asks(ana, anaNew, "Ask Bruno's agent when they are free");
     expect((await asking.hand("LINK-REQUEST: when are you free?")).status).toBeLessThan(300);
@@ -147,7 +153,7 @@ describe("a link that releases the calendar for reading", () => {
     server.database((db) => db.prepare("UPDATE agent_links SET state = 'ended', ended_at = 1, ended_by = granted_by WHERE id = ?").run(id));
     expect(await run(mounted.own_apps!, "GOOGLECALENDAR_EVENTS_LIST")).not.toContain("CALENDAR_MARKER");
     expect(fake.toolCalls).toHaveLength(1);
-    asking.finish();
+    await asking.finish();
   }, 180_000);
 
   // Writing (L6b, Q896): a draft or a sent message to the addresses the owner listed, with no card.
@@ -157,7 +163,7 @@ describe("a link that releases the calendar for reading", () => {
     const brunoEmail = server.database((db) => String(db.prepare("SELECT email FROM people ORDER BY created_at DESC, rowid DESC LIMIT 1").get()!.email));
     const inviting = await asks(ana, anaNew, "Link with Bruno again");
     expect((await inviting.link({ action: "invite", with: brunoEmail })).status).toBe(200);
-    inviting.finish();
+    await inviting.finish();
 
     const accepting = await asks(bruno, brunoNew, "Accept Ana, mail drafts to Carla");
     const id = /([\w-]{36}): /.exec((await accepting.link({ action: "list" })).text)![1]!;
@@ -165,7 +171,7 @@ describe("a link that releases the calendar for reading", () => {
     expect(accepted.text).toContain("writes: write");
     const notices = () => server.answer("GET", `/api/threads/${brunoNew.threadId}/messages`, bruno).then((res) => JSON.stringify(res.body));
     expect(await notices()).toContain("create drafts in your Gmail");
-    accepting.finish();
+    await accepting.finish();
 
     const asking = await asks(ana, anaNew, "Ask Bruno's agent to write to Carla");
     expect((await asking.hand("WRITE-REQUEST: tell Carla I am late")).status).toBeLessThan(300);
@@ -180,10 +186,10 @@ describe("a link that releases the calendar for reading", () => {
     expect(ran().slice(before)).toEqual(["GMAIL_CREATE_EMAIL_DRAFT"]);
 
     // Widened in the owner's own conversation: the same turn may now send, judged at the call.
-    asking.finish();
+    await asking.finish();
     const widening = await asks(bruno, brunoNew, "Let Ana send too");
     expect((await widening.link({ action: "limit", link: id, use: ["gmail", "write", "send-pay"] })).text).toContain("writes: write, send-pay");
-    widening.finish();
+    await widening.finish();
     const again = await asks(ana, anaNew, "Ask Bruno's agent to send it");
     expect((await again.hand("SEND-REQUEST: send it to Carla")).status).toBeLessThan(300);
     const sending = (await turnWith("SEND-REQUEST", (one) => !JSON.stringify(one.prompt).includes("Ask Bruno"))).mcpConfig!.mcpServers.own_apps!;
@@ -203,7 +209,7 @@ describe("a link that releases the calendar for reading", () => {
     server.database((db) => db.prepare("UPDATE agent_links SET state = 'ended', ended_at = 1, ended_by = granted_by WHERE id = ?").run(id));
     expect(await send("carla@example.com")).not.toContain("CALENDAR_MARKER");
     expect(ran().slice(before)).toHaveLength(2);
-    again.finish();
+    await again.finish();
   }, 300_000);
 
   // Story (c) with writing: what an automation asks by a link is also held to that automation's mandate.
@@ -213,11 +219,11 @@ describe("a link that releases the calendar for reading", () => {
     const brunoEmail = server.database((db) => String(db.prepare("SELECT email FROM people ORDER BY created_at DESC, rowid DESC LIMIT 1").get()!.email));
     const inviting = await asks(ana, anaNew, "Link with Bruno for the runs");
     expect((await inviting.link({ action: "invite", with: brunoEmail })).status).toBe(200);
-    inviting.finish();
+    await inviting.finish();
     const accepting = await asks(bruno, brunoNew, "Accept Ana, drafts and sending to Carla");
     const id = /([\w-]{36}): /.exec((await accepting.link({ action: "list" })).text)![1]!;
     expect((await accepting.link({ action: "accept", link: id, use: ["gmail", "write", "send-pay", "carla@example.com"] })).status).toBe(200);
-    accepting.finish();
+    await accepting.finish();
 
     const made = await server.answer("POST", "/api/routines", ana, {}, { name: "Late notes", prompt: "AUTOMATION-RUN: tell Bruno", botId: anas.id, enabled: true, schedule: { type: "once", at: Date.now() + 86_400_000 } });
     const routine = (made.body.routine as { id: string }).id;
@@ -252,13 +258,13 @@ describe("a link that releases the calendar for reading", () => {
     const brunoEmail = server.database((db) => String(db.prepare("SELECT email FROM people ORDER BY created_at DESC, rowid DESC LIMIT 1").get()!.email));
     const inviting = await asks(ana, anaNew, "Link with Bruno for events");
     expect((await inviting.link({ action: "invite", with: brunoEmail })).status).toBe(200);
-    inviting.finish();
+    await inviting.finish();
     const accepting = await asks(bruno, brunoNew, "Accept Ana, she may book me");
     const id = /([\w-]{36}): /.exec((await accepting.link({ action: "list" })).text)![1]!;
     expect((await accepting.link({ action: "accept", link: id, use: ["googlecalendar", "write"] })).text).toContain("writes: write");
     const notices = async () => JSON.stringify((await server.answer("GET", `/api/threads/${brunoNew.threadId}/messages`, bruno)).body);
     expect(await notices()).toContain("create events on your main calendar, with no guests");
-    accepting.finish();
+    await accepting.finish();
 
     const ran = () => fake.toolCalls.flatMap((done) => done.slugs);
     const before = ran().length;
@@ -270,11 +276,11 @@ describe("a link that releases the calendar for reading", () => {
     expect(await book("carla@example.com")).toContain("does not release");
     expect(await run(bridge, "GOOGLECALENDAR_DELETE_EVENT")).toContain("what the link releases");
     expect(ran().slice(before)).toEqual(["GOOGLECALENDAR_CREATE_EVENT"]);
-    asking.finish();
+    await asking.finish();
 
     const widening = await asks(bruno, brunoNew, "Let Ana's bookings invite Carla");
     expect((await widening.link({ action: "limit", link: id, use: ["googlecalendar", "write", "send-pay", "carla@example.com"] })).text).toContain("writes: write, send-pay");
-    widening.finish();
+    await widening.finish();
     const again = await asks(ana, anaNew, "Ask Bruno's agent to invite");
     expect((await again.hand("INVITE-REQUEST: book it with Carla")).status).toBeLessThan(300);
     const second = (await turnWith("INVITE-REQUEST", (one) => !JSON.stringify(one.prompt).includes("Ask Bruno"))).mcpConfig!.mcpServers.own_apps!;
@@ -291,7 +297,7 @@ describe("a link that releases the calendar for reading", () => {
     server.database((db) => db.prepare("UPDATE agent_links SET state = 'ended', ended_at = 1, ended_by = granted_by WHERE id = ?").run(id));
     expect(await invite("carla@example.com")).not.toContain("CALENDAR_MARKER");
     expect(ran().slice(before)).toHaveLength(2);
-    again.finish();
+    await again.finish();
   }, 300_000);
 
   // Deleting (class `delete`): only when named, only what goes to a trash, one thing per call.
@@ -301,14 +307,14 @@ describe("a link that releases the calendar for reading", () => {
     const brunoEmail = server.database((db) => String(db.prepare("SELECT email FROM people ORDER BY created_at DESC, rowid DESC LIMIT 1").get()!.email));
     const inviting = await asks(ana, anaNew, "Link with Bruno for cleaning");
     expect((await inviting.link({ action: "invite", with: brunoEmail })).status).toBe(200);
-    inviting.finish();
+    await inviting.finish();
     const accepting = await asks(bruno, brunoNew, "Accept Ana, she may clean up");
     const id = /([\w-]{36}): /.exec((await accepting.link({ action: "list" })).text)![1]!;
     expect((await accepting.link({ action: "accept", link: id, use: ["googlecalendar", "gmail", "delete"] })).text).toContain("writes: delete");
     const notices = JSON.stringify((await server.answer("GET", `/api/threads/${brunoNew.threadId}/messages`, bruno)).body);
     expect(notices).toContain("delete events from your main calendar");
     expect(notices).toContain("move your emails to the trash");
-    accepting.finish();
+    await accepting.finish();
 
     const ran = () => fake.toolCalls.flatMap((done) => done.slugs);
     const before = ran().length;
@@ -328,6 +334,6 @@ describe("a link that releases the calendar for reading", () => {
     server.database((db) => db.prepare("UPDATE agent_links SET state = 'ended', ended_at = 1, ended_by = granted_by WHERE id = ?").run(id));
     expect(await call(bridge, "gmail_trash_email", { message_id: "m-new" })).not.toContain("CALENDAR_MARKER");
     expect(ran().slice(before)).toHaveLength(2);
-    asking.finish();
+    await asking.finish();
   }, 300_000);
 });
