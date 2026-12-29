@@ -1086,6 +1086,15 @@ export class Store {
     return cur;
   }
 
+  /** Writes a row anew, with nothing of what it had but what is given: patchMessage keeps a card. */
+  cutMessage(threadId: string, next: Message): void {
+    const t = this.thread(threadId), idx = t.messages.findIndex((m) => m.id === next.id);
+    if (idx === -1) return;
+    mdb.updateMessage(threadId, next);
+    this.threads.grew(threadId, next, t.messages[idx]); t.messages[idx] = next;
+    this.emit({ type: "message.patch", threadId, message: next });
+  }
+
   patchMessage(threadId: string, messageId: string, patch: Partial<Message>, command?: Command): Message | null {
     const t = this.thread(threadId);
     const idx = t.messages.findIndex((m) => m.id === messageId);
@@ -1560,6 +1569,14 @@ export class Store {
     if (task) task.resumeCursors[instanceId] = cursor; if (mirrored) bot.resumeCursors[instanceId] = cursor;
     saveRegistryFor("bots.json", "the conversation's engine session", () => this.saveBotThread(botId, task?.threadId, "pass"));
     this.emit({ type: "bot", botId, ...(task ? { threadId: task.threadId } : {}) });
+  }
+
+  /** The engines' sessions of a conversation are gone: its next turn opens a new one. */
+  forgetResumeCursors(botId: string, threadId: string): void {
+    const bot = this.bot(botId), task = this.taskByThread(botId, threadId);
+    if (!bot || !task || (!Object.keys(task.resumeCursors).length && !(bot.threadId === threadId && Object.keys(bot.resumeCursors).length))) return;
+    task.resumeCursors = {}; if (bot.threadId === threadId) bot.resumeCursors = {};
+    saveRegistryFor("bots.json", "the conversation's engine session", () => this.saveBotThread(botId, threadId, "pass"));
   }
 
   markTaskDispatched(botId: string, threadId: string, instanceId: string) {
