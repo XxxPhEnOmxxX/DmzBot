@@ -140,6 +140,28 @@ describe("a bot that writes first to someone outside, by a person's order", () =
     expect(existsSync(server.dumpPath)).toBe(false);
   }, 180_000);
 
+  it("has them choose which matter their words are of, when two are open, before any turn", async () => {
+    await turn(`ask about the box, ${PHONE}`);
+    expect(await tool({ text: "Did the box arrive?", matter: "The box" })).toMatchObject({ status: 200 });
+    await end();
+    const before = out().length;
+    expect((await respond((await cards()).at(-1)!, DEALT)).status).toBe(200);
+    await vi.waitFor(() => { expect(out().slice(before).map(({ text }) => text)).toEqual([expect.stringContaining("Did the box arrive?")]); }, WAIT);
+    const had = out().length, writes = (text: string) => appendFileSync(at("in.jsonl"), `${JSON.stringify({ channel, news: { is: "message", id: randomUUID(), at: Date.now(), conversation: { id: "rui", kind: "direct" }, from: { id: "rui", name: "Name of rui" }, text } })}\n`);
+    rmSync(server.dumpPath, { force: true });
+    writes("hold- yes, it came");
+    await vi.waitFor(() => { expect(out().slice(had).map(({ text }) => text), server.output().slice(-2_000)).toEqual([expect.stringContaining(serverLine("en", "server.messengers.matterWhich"))]); }, WAIT);
+    expect(JSON.stringify(out().slice(had))).toMatch(/The box.*The part/);
+    expect(existsSync(server.dumpPath)).toBe(false);
+    rmSync(at("release"), { force: true });
+    writes("1");
+    await vi.waitFor(() => { expect(readFileSync(server.dumpPath, "utf8"), server.output().slice(-2_000)).toContain("yes, it came"); }, WAIT);
+    const told = readFileSync(server.dumpPath, "utf8");
+    expect(told).toContain("Did the box arrive?");
+    expect(told).not.toContain("Did the part arrive?");
+    writeFileSync(at("release"), "");
+  }, 180_000);
+
   it("keeps the question through a restart, and starts nothing once the permission is gone", async () => {
     await turn(`again, ${PHONE}`);
     expect(await tool({ text: "Any news?", matter: "News" })).toMatchObject({ status: 200 });
@@ -149,6 +171,6 @@ describe("a bot that writes first to someone outside, by a person's order", () =
     const card = (await cards()).at(-1)!, had = out().length;
     expect((await respond(card, DEALT)).status).toBe(200);
     await vi.waitFor(async () => { expect((await lines()).map(({ tool: one }) => one?.name)).toContain(`notice: ${serverLine("en", "server.messengers.orderNotAllowed")}`); }, WAIT);
-    expect([out().length, kept("starts").length]).toEqual([had, 1]);
+    expect([out().length, kept("starts").length]).toEqual([had, 2]);
   }, 180_000);
 });
