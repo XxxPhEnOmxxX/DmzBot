@@ -38,10 +38,11 @@ function fixture({ language, whole = false }: { language?: string; whole?: boole
   const connections: Record<string, BotConnection[]> = { quotes: [{ connection: "crm", tools: [READS, WRITES] }, { connection: "broken", tools: null }], deliveries: [] };
   groups.judgeWith({ channelOf: (id) => (id === "g" ? channel : null), wholeReads: () => whole, confines: () => true, connects: (bot, connection) => (connections[bot] ?? []).some((one) => one.connection === connection), lapsed: () => undefined });
   const listed = vi.fn(async (bot: string) => connections[bot] ?? []);
+  const present = vi.fn();
   const hidden = new Set<string>(), leave = vi.fn(async (_group: string): Promise<boolean> => true), changed = vi.fn(), title = { of: TITLE as string | null };
   const service = createStudioOperations({
     families: [messengerGroupFamily({
-      groups, leave, changed, transaction: (work) => withTransaction(db, work), personId: (key) => ids.get(key)!, language: () => language,
+      groups, leave, present, changed, transaction: (work) => withTransaction(db, work), personId: (key) => ids.get(key)!, language: () => language,
       connectionView: createConnectionView(listed), names: { bot: (id) => names[id] ?? null, group: () => title.of },
     })],
     asNow: (who) => who, nodeName: () => null, changes, version: () => 1, personId: (key) => ids.get(key)!,
@@ -51,7 +52,7 @@ function fixture({ language, whole = false }: { language?: string; whole?: boole
   });
   const boss = caller(admin), yes = async (operation: object, who = boss) => service.apply(who, [operation], (await service.preview(who, [operation])).mark);
   const stored = () => ["messenger_groups", "messenger_group_bots", "messenger_group_tools", "org_changes", "audit"].map((table) => JSON.stringify(db.prepare(`SELECT * FROM ${table}`).all()));
-  return { db, admin, boss, responsible: caller(gina), nobody: caller(bo), messengers, groups, channel, service, yes, stored, hidden, leave, changed, connections, listed, title };
+  return { present, db, admin, boss, responsible: caller(gina), nobody: caller(bo), messengers, groups, channel, service, yes, stored, hidden, leave, changed, connections, listed, title };
 }
 const refused = async (work: Promise<unknown>) => {
   try { await work; } catch (error) { if (error instanceof StudioRefusal) return { status: error.status, code: error.code }; throw error; }
@@ -59,7 +60,21 @@ const refused = async (work: Promise<unknown>) => {
 };
 const ACTIVATE = { op: "activate_messenger_group", group: "g", revision: 0, mode: "called", bots: ["quotes"], tools: [] };
 const CRM = { bot: "quotes", connection: "crm", mark: "read-act" };
-const ALL = [ACTIVATE, { op: "change_messenger_group", group: "g", revision: 0, bots: ["quotes"] }, ...["stop_messenger_group", "refuse_messenger_group", "take_out_messenger_group", "resume_messenger_initiative"].map((op) => ({ op, group: "g", revision: 0 }))];
+const ALL = [ACTIVATE, { op: "change_messenger_group", group: "g", revision: 0, bots: ["quotes"] }, ...["stop_messenger_group", "refuse_messenger_group", "take_out_messenger_group", "resume_messenger_initiative", "resend_messenger_presentation"].map((op) => ({ op, group: "g", revision: 0 }))];
+
+describe("telling the group that it is read", () => {
+  it("is done when the mode starts to read all, and again when asked, only once it is kept", async () => {
+    const { yes, present, service, boss } = fixture({ whole: true });
+    await service.preview(boss, [{ ...ACTIVATE, mode: "follows" }]);
+    expect(present).not.toHaveBeenCalled();
+    await yes({ ...ACTIVATE, mode: "follows" });
+    expect(present.mock.calls).toEqual([["g", false]]);
+    await yes({ op: "resend_messenger_presentation", group: "g", revision: 1 });
+    expect(present.mock.calls.at(-1)).toEqual(["g", true]);
+    await yes({ op: "change_messenger_group", group: "g", revision: 1, mode: "acts" });
+    expect(present.mock.calls.at(-1)).toEqual(["g", false]);
+  });
+});
 
 describe("the path", () => {
   it("is the screen alone: a bot is refused every operation, whoever it works for", async () => {

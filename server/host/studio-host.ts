@@ -70,7 +70,7 @@ export interface StudioHostDeps extends Pick<StudioDeps, "company" | "holds">, P
   automations: AutomationsDeps;
   /** The channels people talk to bots through. Absent: the reading has none, and their operations do not exist. */
   messengers?: Pick<MessengerFamilyDeps, "messengers" | "held" | "disconnect" | "starting"> & Pick<ChannelsDeps, "stateOf" | "gaps" | "ownerOf" | "groups">
-    & Pick<PersonChannelsDeps, "accounts"> & { grouped: Pick<MessengerGroupFamilyDeps, "groups" | "connectionView" | "leave"> & { group: MessengerGroupFamilyDeps["names"]["group"] }; triggers: Pick<TriggerFamilyDeps, "triggers" | "followed" | "mandates"> & NonNullable<ChannelsDeps["triggers"]> };
+    & Pick<PersonChannelsDeps, "accounts"> & { grouped: Pick<MessengerGroupFamilyDeps, "groups" | "connectionView" | "leave" | "present"> & { group: MessengerGroupFamilyDeps["names"]["group"] }; triggers: Pick<TriggerFamilyDeps, "triggers" | "followed" | "mandates"> & NonNullable<ChannelsDeps["triggers"]> };
   /** What bots are missing: what is connected no longer is. */
   connectionRequests: Pick<ConnectionRequests, "close">;
   /** The pauses as their own route makes them. */
@@ -111,6 +111,7 @@ export function createStudioHost({ store, identity, visible, resources, computer
     units: () => identity.org.read().units,
     bots: placed,
     coordinatorOf: (unitId) => identity.org.read().coordinators.get(unitId),
+    peopleOf: () => identity.org.read().people,
     grants: resources.grants,
     skills: (bot) => (skillsLibraryEnabled(cfg) ? listBotSkillsWithOrigin(bot, bot.assignedSkills).skills.map((skill) => skill.name) : []),
     computer: (bot) => computers.forBot(bot),

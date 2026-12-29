@@ -110,3 +110,19 @@ Provado num servidor inteiro com motor falso (`server/handed-work-restart.e2e.te
 - **Bot fora da vista de quem lê:** vem nulo, sem o id, como no resto da API de canais.
 - **Envio que a fila já apagou:** `state` e `to` vêm nulos, porque `starts` não guarda nenhum dos dois; o bot sai da ligação, enquanto ela existir.
 - **`by`:** `starts` guarda a chave da pessoa, não o id. A rota busca o nome pela chave.
+
+## P7 — Ordem a contato (2026-12-29)
+
+- **Medida:** a ferramenta `write_first` tem 755 bytes de definição. Só entra no catálogo onde alguma ligação do bot aceita ordem de pessoa a contato; nos demais turnos o catálogo é idêntico.
+- **Onde o pedido fica:** no próprio cartão, na conversa. Nada vai ao `messengers.db` antes do sim, e o cartão continua valendo depois de reiniciar o servidor.
+- **Telefone:** é tratado como alguém novo mesmo que já seja conhecido, porque só se sabe quem é depois da consulta, e ela só acontece depois do sim.
+- **Nome:** só acha quem já escreveu e conversa com aquele bot. Dois com o mesmo nome: o bot pede o telefone.
+- **Diferença do plano:** dois campos opcionais a mais na ferramenta. `channel`, quando mais de um canal serve, e `at`, a hora marcada.
+- **Prazo da mensagem marcada:** a fila desiste do que espera um dia. Esse dia conta da hora marcada, e não da hora do pedido.
+
+**Limites:**
+
+- **O cartão mostra o texto, não a assinatura.** O nome do bot, que o canal acrescenta, ainda não aparece ali. A apresentação e a linha de saída entram no P10, e então o cartão tem de mostrar a mensagem inteira.
+- **A resposta do contato** ainda segue a regra de hoje: se a ligação recusa desconhecidos, ele não é atendido. É o P8.
+- **Queda entre o sim e o envio:** se o servidor cai enquanto consulta o telefone, o cartão fica respondido e nada sai, sem aviso. A pessoa precisa pedir de novo.
+- **Um cartão longo** não cabe no mensageiro e é respondido na web, como os outros.
