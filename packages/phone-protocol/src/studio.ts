@@ -89,7 +89,8 @@ export interface StudioPreview {
 }
 
 /** `change` is what `/api/studio/changes/:id/undo` takes; null when it was already so. */
-/** `notice`: what it opened besides, to be shown with the change. */
+/** `notice`: what it opened besides, to be shown with the change, or what is left for the person to do, found only once it was
+ * done. */
 export interface StudioApplied { change: string | null; undoable: boolean; notice?: string }
 
 /** The company's node: there is one, so it has no id. */
