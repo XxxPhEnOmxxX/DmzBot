@@ -517,3 +517,30 @@ describe("a place asked for from another screen", () => {
     expect(selected(), "what was asked is not asked again").not.toEqual(["bot:far"]);
   });
 });
+
+describe("a new person", () => {
+  const menuOf = async (id: string) => {
+    (item(id) ?? container.querySelector<HTMLElement>(`[data-key="${id}"]`))!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));
+    await settle();
+    return [...document.querySelectorAll<HTMLElement>("[role=menuitem]")];
+  };
+  const may = [{ op: "new_person" as const, allowed: true }];
+  const nodes = (can: StudioNode["can"]) => [...view.nodes.map((one) => (one.id === "company" || one.id === "unit:pay" ? { ...one, can } : one)), node("people:others", "Other people", { can }), node("person:bo", "Bo")];
+  const places = [...view.places, { node: "people:others", parent: "company" }, { node: "person:bo", parent: "people:others" }];
+
+  it("is in the menu of the company, of a group and of the other people, for who may invite alone", async () => {
+    await open({ view: { ...view, nodes: nodes(may), places } });
+    for (const id of ["company", "unit:pay", "people:others"]) expect((await menuOf(id)).map((one) => one.textContent), id).toContain("New person");
+    expect((await menuOf("bot:led")).map((one) => one.textContent)).not.toContain("New person");
+    await open({ view: { ...view, nodes: nodes([]), places } });
+    expect((await menuOf("unit:pay")).map((one) => one.textContent)).not.toContain("New person");
+  });
+
+  it("opens the window", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ profiles: [], channels: [] }), { status: 200, headers: { "content-type": "application/json" } })));
+    await open({ view: { ...view, nodes: nodes(may), places } });
+    (await menuOf("unit:pay")).find((one) => one.textContent === "New person")!.click();
+    await settle();
+    expect(document.querySelector("[data-studio-modal] h2")?.textContent).toBe("New person");
+  });
+});
