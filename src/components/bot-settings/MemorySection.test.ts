@@ -4,7 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { MemoryCapacity, MemoryFileInfo, MemoryJournalRow } from "@/lib/memory";
 
-const { LendingReviewNotice, MemoryGauge } = await import("./MemorySection");
+const { LendingReviewNotice } = await import("./LendingReviewNotice");
+const { MemoryGauge } = await import("./MemorySection");
 const { ConflictNotice } = await import("./MemoryEditor");
 const { MemoryFileRows } = await import("./MemoryFileRows");
 const { MemoryJournalList } = await import("./MemoryJournalList");

@@ -3,6 +3,7 @@ import { useState } from "react";
 import type { StudioItem, StudioView } from "../shared/studio";
 import { CODES, type OpenPlace } from "./lib/studio/config/open-tree";
 import { BotCard } from "./components/studio/card/BotCard";
+import { MemoryNode } from "./components/studio/nodes/MemoryNode";
 import { ItemRow } from "./components/studio/open/ItemRow";
 import { NodeModal, type ModalStep } from "./components/studio/open/NodeModal";
 import { ReadingCard } from "./components/studio/open/ReadingCard";
@@ -31,7 +32,7 @@ function Items({ view, place, config }: { view: StudioView; place: OpenPlace; co
   </>;
 }
 
-// ?as=owner|editor|viewer|manager on the card, whose changes are kept for as long as the page.
+// ?as=owner|editor|viewer|manager on the card and the memory, whose changes are kept for as long as the page.
 const as = new URLSearchParams(location.search).get("as") ?? "owner";
 const ME = "p_aaaaaaaaaaaaaaaaaaaaaa";
 const model = (id: string, label: string) => ({ id, label, effortLevels: ["low", "medium", "high"] });
@@ -53,7 +54,7 @@ const listeners = new Set<() => void>();
 const keep = (next: AppState) => { state = next; for (const listener of listeners) listener(); };
 const source: StoreSource = {
   getState: () => state, subscribe: (listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
-  dispatch: () => {}, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {},
+  dispatch: (action) => { if (action.type === "configStatus") keep({ ...state, config: action.config }); }, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {},
 };
 /** For who reads the store without following it. */
 const whole: StoreValue = { ...source, get state() { return state; } };
@@ -61,6 +62,35 @@ const vault = { logins: [{ id: "l1", site: "banco.com.br", hosts: ["banco.com.br
 const profile = { id: "support", off: ["pages", "voice"], measured: true, altered: false, bots: ["a", "b", "c"].map((id) => ({ id, name: id, keeps: [] })) };
 const PEOPLE = [["p_cccccccccccccccccccccc", "Ana Prado"], ["p_dddddddddddddddddddddd", "Bruno Teixeira"], ["p_eeeeeeeeeeeeeeeeeeeeee", "Carla Nunes"]].map(([key, name]) => ({ key: key!, name: name!, email: `${name!.split(" ")[0]!.toLowerCase()}@acme.example`, role: "member" }));
 let operators = [`person:${PEOPLE[0]!.key}`], units: object[] = [];
+const DAY = 86_400_000, memory: Record<string, string> = { "MEMORY.md": "# Rotina\n- Pagar às sextas.\n- Conferir em duas etapas.", "memory/prazos.md": TEXT, "memory/fornecedores.md": "Acme: boleto no dia 10.", "memory/log/2026-12-27.md": "Conferi três títulos.", "memory/log/2026-12-26.md": "Avisei o responsável." };
+let notes = "Falta o orçamento da Acme.", rooms = false;
+/** ?meanwhile=1: the bot writes in a file right after it is read, so that saving finds the change. */
+const meanwhile = new URLSearchParams(location.search).get("meanwhile") === "1";
+const stamp = (text: string) => String(text.length) + text.slice(0, 12), heavy = { sections: [{ id: "soul", label: "Instruções", bytes: 128, text: "" }], totalBytes: 128, approxTokens: 32, heavy: true };
+function memoryAnswer(rest: string, path: string, init?: RequestInit): Response {
+  const method = init?.method ?? "GET", body = init?.body ? JSON.parse(String(init.body)) as { text: string; path: string; expectedHash: string } : null, at = body?.path ?? new URL(path, location.href).searchParams.get("path") ?? "MEMORY.md";
+  const list = (log: boolean) => Object.keys(memory).filter((one) => one !== "MEMORY.md" && one.startsWith("memory/log/") === log).map((one, index) => ({ path: one, name: one.split("/").at(-1), bytes: memory[one]!.length, modifiedAt: Date.now() - (index + 1) * DAY }));
+  const overview = () => ({ botId: "", workspacePath: "/dados/bots/financeiro", index: { lines: 171, bytes: 9_400, maxLines: 200, maxBytes: 24_000, loadedLines: 171, loadedBytes: 9_400, truncated: false, hash: "" }, topics: list(false), logs: list(true) });
+  const doc = (one: string) => ({ path: one, text: memory[one] ?? "", hash: stamp(memory[one] ?? ""), exists: one in memory });
+  if (rest.startsWith("/memory/thread/")) {
+    if (method === "PUT") { if (body!.expectedHash !== stamp(notes)) return Response.json({ current: notes, currentHash: stamp(notes) }, { status: 409 }); notes = body!.text; }
+    return Response.json({ path: "thread", text: notes, hash: stamp(notes), exists: true, scoped: true });
+  }
+  if (rest === "/memory") return Response.json(overview());
+  if (rest === "/memory/upkeep") return Response.json({ enabled: true, modelSteps: true, memoryModel: { instanceId: "claude" }, lastTidy: { at: Date.now() - DAY, expired: 2, duplicates: 1, superseded: 0, deferred: 0, contradictionsChecked: true }, lastCapture: { at: Date.now() - DAY / 4, added: 3 } });
+  if (rest === "/memory/tidy") return Response.json({ report: { at: Date.now(), expired: 0, duplicates: 2, superseded: 0, deferred: 0, contradictionsChecked: true }, overview: overview() });
+  if (rest === "/memory/journal") return Response.json({ entries: [{ id: "j1", at: Date.now() - DAY, botId: "", path: "memory/prazos.md", actor: "bot", via: "turn", kind: "edited", beforeHash: "a", afterHash: "b", diff: "-Três dias antes\n+Cinco dias antes", added: 1, removed: 1, canRevert: true }, { id: "j2", at: Date.now() - 2 * DAY, botId: "", path: "MEMORY.md", actor: "upkeep", via: "tidy", kind: "edited", beforeHash: "a", afterHash: "b", diff: "", added: 0, removed: 2, canRevert: false, revertUnavailableReason: "" }] });
+  if (rest.endsWith("/revert")) return Response.json({ ...doc("memory/prazos.md"), overview: overview() });
+  if (method === "DELETE") { delete memory[at]; return Response.json({ overview: overview() }); }
+  if (method === "PUT") {
+    if (body!.expectedHash !== doc(at).hash) return Response.json({ current: doc(at).text, currentHash: doc(at).hash }, { status: 409 });
+    memory[at] = body!.text;
+    return Response.json({ ...doc(at), overview: overview() });
+  }
+  const read = doc(at);
+  if (meanwhile && at in memory) memory[at] += "\nNota nova. (bot)";
+  return Response.json(read);
+}
 const step = (id: string, done = false) => ({ id, label: id, done, section: "identity" });
 const network = window.fetch.bind(window);
 window.fetch = async (input, init) => {
@@ -76,7 +106,9 @@ window.fetch = async (input, init) => {
   if (path === "/api/webhooks") return Response.json({ webhooks: state.webhooks, attempts: state.webhookAttempts, ingress: { available: true } });
   if (path.startsWith("/api/webhooks/")) { const next = { ...state.webhooks[0]!, ...JSON.parse(String(init?.body)) as object }; keep({ ...state, webhooks: [next, ...state.webhooks.slice(1)] }); return Response.json({ webhook: next }); }
   if (path.startsWith("/api/bots?")) return Response.json({ bots: state.bots });
+  if (path === "/api/config") { if (init?.method === "PATCH") rooms = !rooms; return Response.json({ ...state.config, features: { ...state.config?.features, roomMemoryCapture: rooms } }); }
   if (!bot) return network(input, init);
+  if (rest.startsWith("/memory")) return memoryAnswer(rest, path, init);
   if (rest === "/access") { const next = { ...bot, access: (({ seen: _seen, ...access }) => access)(JSON.parse(String(init?.body)) as NonNullable<Bot["access"]> & { seen: unknown }) }; keep({ ...state, bots: state.bots.map((one) => (one.id === id ? next : one)) }); return Response.json({ bot: next }); }
   if (rest === "/operators") { if (init?.method === "PUT") operators = (JSON.parse(String(init.body)) as { operators: string[] }).operators; return Response.json({ operators: operators.map((key) => ({ key, name: PEOPLE.find((one) => key.endsWith(one.key))?.name ?? "" })), mayChange: as === "manager", ...(as === "manager" && { connectable: [] }) }); }
   if (rest.startsWith("/bot-api")) return Response.json({ enabled: true, url: "https://acme.example/hooks/api/bots/financeiro/messages", canTakeCalls: true, canManage: as !== "viewer", mayActAsOwner: as === "owner", callCount: 12, lastCalledAt: Date.now() - 3_600_000, calls: [], ...(rest.endsWith("/new-key") && { key: "chave-de-exemplo-da-previa" }) });
@@ -86,7 +118,7 @@ window.fetch = async (input, init) => {
   if (rest === "/capabilities") return Response.json({ capabilities: ["memory", "data", "research", "automations", "pages", "images", "voice"].map((one, at) => ({ id: one, on: true, tokens: 900, calls: at * 7, refused: 0 })), mcpCalls: {}, since: "2026-12-01", profile: { id: "support", off: profile.off } });
   if (rest === "/network") return Response.json(as === "manager" ? { networkAllow: ["erp.acme.com", "*.gov.br"] } : { restricted: true });
   if (rest === "/command-allowlist") return Response.json({ rules: [], supported: true, context: { providerInstanceId: "claude", cwd: "/dados/financeiro" } });
-  if (rest === "/system-prompt") return Response.json({ sections: [{ id: "soul", label: "Instruções", bytes: 128, text: bot.soul ?? "" }], totalBytes: 128, approxTokens: 32 });
+  if (rest === "/system-prompt") return Response.json({ ...heavy, sections: [{ ...heavy.sections[0], text: bot.soul ?? "" }] });
   if (rest === "/soul") return Response.json({ soul: bot.soul ?? "", revision: "r", bytes: 128, limit: 24_000, file: "/dados/bots/SOUL.md", drift: bot.soulDrift === true, ...(bot.soulDrift && { fileText: "Confira cada título em três etapas." }) });
   if (rest === "" && init?.method === "PATCH") {
     const patch = JSON.parse(String(init.body)) as Partial<Bot>;
@@ -106,6 +138,9 @@ export const previewOpen = (view: StudioView, config: StudioConfig) => {
   setTeamPeople({ people: PEOPLE, me: { key: ME, email: "", name: "Lia", role: as === "manager" ? "admin" : "member" } as never, admin: false, needsYou: [], perPerson: true });
   return (place: OpenPlace) => {
     if (place.what === "links") throw new Error("a node that fails");
-    return place.what === "card" ? <StoreContext.Provider value={whole}><StoreSourceContext.Provider value={source}><BotCard node={place.bot} view={view} config={config} hold={still} /></StoreSourceContext.Provider></StoreContext.Provider> : <Items view={view} place={place} config={config} />;
+    if (place.what !== "card" && place.what !== "memory") return <Items view={view} place={place} config={config} />;
+    return <StoreContext.Provider value={whole}><StoreSourceContext.Provider value={source}>
+      {place.what === "card" ? <BotCard node={place.bot} view={view} config={config} hold={still} /> : <MemoryNode bot={place.bot} view={view} hold={still} reload={() => {}} chatOpen={as !== "manager"} />}
+    </StoreSourceContext.Provider></StoreContext.Provider>;
   };
 };

@@ -13,6 +13,8 @@ export interface NodeBody {
   hold: () => () => void;
   /** The last reading failed, and `view` is the one before. */
   stale?: boolean;
+  /** The conversation with this bot is open beside the map. */
+  chatOpen?: boolean;
   /** Reads the structure again. */
   reload: () => void;
 }
