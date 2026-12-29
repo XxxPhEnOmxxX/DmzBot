@@ -257,3 +257,20 @@ describe("a bot that changes group", () => {
     expect(verifyAudit(db)).toMatchObject({ ok: true });
   });
 });
+
+it("reads in a transaction what it wrote by then, and nothing of one that was taken back", () => {
+  const identity = temporaryIdentity();
+  try {
+    const org = createOrg(identity.db), boss = activePerson(identity.db, "admin@x.test", "admin").id, names = () => [...org.read().units.values()].map((unit) => unit.name);
+    const attempt = (name: string) => expect(() => org.transaction(() => {
+      expect(names()).toEqual([]);
+      org.createUnit(boss, { name });
+      expect(names()).toEqual([name]);
+      identity.db.prepare("UPDATE org_units SET name = 'raw'").run();
+      expect(names(), "a write that moves no version").toEqual(["raw"]);
+      throw new Error("back");
+    })).toThrow("back");
+    attempt("A"); attempt("B");
+    expect(names()).toEqual([]);
+  } finally { identity.close(); }
+});

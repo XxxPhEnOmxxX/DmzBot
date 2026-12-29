@@ -400,3 +400,12 @@ Com a VM carregada (40–48), só para comparar depois: rota com 5 bots, mediana
 - **Peças separadas da tela de hoje, sem mudar comportamento:** `LendingReviewNotice`, `topicTemplate` (em `lib/memory.ts`).
 - **Testes:** vermelho antes em 39 dos 40 primeiros. 23 proteções retiradas uma a uma: 17 pegas de início; cinco ganharam teste e a sexta era código sem efeito, retirado.
 - **Defeito achado assim:** fechar a janela durante o “Salvar” e reabri-la fazia a resposta fechar a nova e acusar conflito com o próprio texto. Corrigido, com teste.
+
+## Antes da T13: destinos, busca e “Conversas” (2026-12-29, exec-86a)
+
+- **Destinos e busca:** `lib/studio/config/targets.ts` e `find-setting.ts`, ainda sem tela. As 17 seções e todas as páginas de `PageId` têm destino, com teste.
+- **Ruling: `configTarget` não devolve o bot,** ao contrário do plano: quem abre já sabe qual é, e a função não o recebe. Se errado, custa um parâmetro.
+- **Ruling: “Celular Android” cai em “Onde trabalha”.** A página não tem controle próprio hoje (`phoneApps` não é gravado por rota nenhuma).
+- **Falha minha nas T10 a T12:** a ficha não tinha “Conversas”, que a spec pede. O teste da matriz lia a spec só até a seção 17, e a linha está em “Só no painel simples”. Agora ele lê também essa tabela.
+- **Spec × matriz, linha a linha:** as 98 linhas das seções 1 a 17 são iguais. Das 6 de “Só no painel simples”, só “Conversas” faltava na ficha.
+- **`tasks` na lista de bots não prova quem lê conversa:** vem para todos. A linha é provada por `GET /api/threads/:id/messages`.

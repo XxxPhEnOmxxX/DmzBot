@@ -6,6 +6,9 @@ import { t } from "@/lib/i18n";
 import { whenLabel } from "@/lib/schedule-label";
 import { useCan } from "@/lib/use-permission";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
+import { localizedTaskTitle } from "@/lib/task-title";
+import { isArchived, orderedThreadList } from "../../SidebarThreadRow";
+import { NewThreadButton, ThreadsPage } from "../../bot-panel/Conversations";
 import { BotLibraries, LibraryFilter } from "../../bot-panel/AllBotsLibrary";
 import { allLibraryItems, libraryItems } from "../../bot-panel/library-items";
 import { useBotLibrary } from "../../bot-panel/use-bot-library";
@@ -22,12 +25,26 @@ const NEWEST = 3;
 export function DoneBlock({ overview }: { overview: BotOverview | null }) {
   const { bot, who } = useCard(), advanced = useAdvancedMode(), everyUse = useCan("usage.manage") === true, dispatch = useStoreDispatch();
   return <CardBlock id="done" title={t("studio.card.done")} rows={[
+    who.talks && <ThreadsRow key="threads" />,
     <LibraryRow key="library" />,
     who.setsUp && <HistoryRow key="history" overview={overview} />,
     advanced && <CardRow key="usage" id="usage" label={t("usage.title")} onOpen={everyUse ? () => dispatch({ type: "toggleAppSettings", open: true, section: "usage" }) : undefined}>
       <div className="mt-1"><UsageSection bot={bot} bare /></div>
     </CardRow>,
   ]} />;
+}
+
+/** The conversations this person has with it: the newest by name, and all of them in the window. */
+function ThreadsRow() {
+  const { bot } = useCard(), [open, setOpen] = useState(false), label = t("botPanel.threads.title"), close = () => setOpen(false);
+  const newest = orderedThreadList((bot.tasks ?? []).filter((task) => !task.routineRunId && !isArchived(task)))[0];
+  return <>
+    <CardRow id="threads" label={label} onRead={() => setOpen(true)} value={(newest && localizedTaskTitle(newest.title)) || t("task.newShort")} />
+    {open && <NodeModal onClose={close} steps={[{ title: label, body: <>
+      <div className="mb-2 flex justify-end"><NewThreadButton bot={bot} className="ui-button ui-button-sm" iconSize={14} onStarted={close} /></div>
+      <ThreadsPage bot={bot} onOpened={close} />
+    </> }]} />}
+  </>;
 }
 
 /** The newest of what the bot made in the conversations this person reads; the window has all of it. */
