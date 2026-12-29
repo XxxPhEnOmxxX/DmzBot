@@ -160,6 +160,8 @@ export function createTriggerWork({ events, triggers, channelName, check, runs, 
       timer.unref?.();
     },
     cancelQueued(trigger: string): void { leave(events.cancel({ trigger })); schedule(); },
+    /** The same, of all that was about one place. */
+    cancelAt(place: string): void { leave(events.cancel({ place })); schedule(); },
 
     /** The conversation a run works in; null when there is to be none, and nothing was opened. */
     threadOf(run: Run): string | null {

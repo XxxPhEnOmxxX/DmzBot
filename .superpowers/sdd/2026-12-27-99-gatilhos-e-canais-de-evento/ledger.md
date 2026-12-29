@@ -22,7 +22,8 @@ Próxima ação: P5, no que não depende do P3; o P3, com a versão 10 do messen
 | P4 | feito: testes vermelhos antes; 12 proteções retiradas uma a uma, todas pegas (três só depois de completar o teste) |
 | P3 | feito: testes vermelhos antes; 22 proteções retiradas uma a uma, todas pegas |
 | P5 | em curso: peças novas prontas e provadas com fila e conversas simuladas (25 proteções retiradas, todas pegas); falta ligar em `messenger-host.ts` e `index.ts`, e a prova com o servidor inteiro |
-| P6 em diante | a fazer |
+| P8 | peça nova pronta e provada (7 proteções retiradas, todas pegas); falta a linha em `messenger-host.ts` e o caso com o supervisor de verdade |
+| P6, P7, P9 em diante | a fazer |
 
 Versões de banco dadas pelo Chefe em 2026-12-29: `identity.db` 17 (P2) e `messengers.db` 10 (P3), que só entra depois da 9, da 96.
 
@@ -69,3 +70,5 @@ Impacto visual aceito pelo Chefe em 2026-12-29: P17 e P18, D3, com protótipo da
 - Ruling (P5): trabalho que deixou de valer não abre conversa nem conta como falha ao responsável.
 - Ruling (P5): o aviso de falha sai no máximo uma vez por dia por gatilho, com a conta; o de excesso também, e essa marca fica no banco.
 - Falta ao ligar o P5 em `index.ts`: `joinConversation`, `batchPrompt`, `onRunChanged` e `lineHeld` perguntam primeiro aos gatilhos; `channelAuthor` também; o fornecedor existe antes de `messengerHost`, então vai por variável preenchida depois; e a prova de ponta a ponta com motor falso (404 a quem só conversa, memória do dono, texto recebido).
+- Ruling (P8): o aviso de sempre sai primeiro e não depende do gatilho; nem o gatilho dele. Queda e disparo são gravados juntos.
+- Ruling (P8): trocar o motivo no meio da queda (de “fora” para “banido”) não dispara de novo.

@@ -172,6 +172,9 @@ describe("what no longer holds", () => {
     fell(); fell("b");
     work.cancelQueued("a");
     expect([runs.map(({ status }) => status), waiting()]).toEqual([["cancelled", "queued"], 1]);
+    fell("a", "ch_2");
+    work.cancelAt("ch_1");
+    expect([runs.map(({ status }) => status), waiting()]).toEqual([["cancelled", "cancelled", "queued"], 1]);
   });
 });
 
