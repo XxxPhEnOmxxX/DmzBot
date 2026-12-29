@@ -6,7 +6,7 @@ import { t } from "@/lib/i18n";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import type { Gesture } from "@/lib/ipe-motion/types";
 import { areasOf, touches } from "@/lib/studio/areas";
-import { inProgress, stateWord } from "@/lib/studio/bot-state";
+import { heldOf, inProgress, stateWord } from "@/lib/studio/bot-state";
 import type { Camera } from "@/lib/studio/camera";
 import { carried, createDetail, openedAt, treeAt, type Detail, type StudioLook } from "@/lib/studio/detail";
 import { acrossOf, destinationsOf, movingOf, stepOf } from "@/lib/studio/drag";
@@ -74,8 +74,8 @@ const DrawnNode = memo(function DrawnNode({ onChoose, onRetry, state, item, from
   const choose = () => onChoose(placed.node);
   switch (placed.node.kind) {
     case STUDIO_ROOT: return <CompanyNode {...placed} bots={bots} needing={needing} onChoose={choose} />;
-    case "unit": return <UnitNode {...placed} bots={bots} needing={needing} paused={state === "paused"} onChoose={choose} />;
-    case "bot": return <BotNode {...placed} show={show} balloon={balloon} gesture={gesture} paused={state === "paused"} onChoose={choose} />;
+    case "unit": return <UnitNode {...placed} bots={bots} needing={needing} held={heldOf(state)} onChoose={choose} />;
+    case "bot": return <BotNode {...placed} show={show} balloon={balloon} gesture={gesture} held={heldOf(state)} onChoose={choose} />;
     case "person": return <PersonNode {...placed} inactive={state === "inactive"} onChoose={choose} />;
     case FAMILY: return <FamilyNode {...placed} onRetry={onRetry} />;
     case WITHHELD: return <WithheldNode {...placed} />;

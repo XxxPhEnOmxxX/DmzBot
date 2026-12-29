@@ -95,3 +95,18 @@ Provado num servidor inteiro com motor falso (`server/handed-work-restart.e2e.te
 **Quando:** sempre que o primeiro bot já encerrou o turno, que é o comum. Com os dois turnos cortados na queda, depende de qual volta antes: se for o primeiro bot, o trabalho recupera a autorização.
 
 **Causa:** só a rotina de origem fica guardada com o trabalho. Evento de aplicativo e canal de evento também voltam sem dono; isso foi provado só com as peças (`server/host/handed-work-restart.test.ts`). O Chefe decidiu que é defeito e que se corrige à parte, na 2026-12-28-08.
+
+## P6 — Aviso à pessoa pelo canal que ela prefere (2026-12-29)
+
+**Diferença do plano, aceita pelo Chefe:** `message_person` responde 404 no modo servidor. O aviso parte de dois lugares: do relatório que uma automação põe na conversa principal da pessoa, e do turno que o servidor acorda por uma pendência do bot e que termina ali.
+
+**Limite conhecido, mantido por decisão do Chefe:** o turno acordado continua saindo como resposta, sem esperar o silêncio, quando a última mensagem da pessoa naquela conversa veio pelo mensageiro.
+
+- **Caso:** a pessoa escreve ao bot pelo Telegram às 21h e não volta a escrever. Às 3h o servidor acorda o bot por uma pendência dela. O que ele diz sai no Telegram às 3h, mesmo com silêncio até as 8h. Se a última mensagem dela tivesse sido pela web, esperaria até as 8h.
+- **Por que fica:** já era assim antes do P6. Tratar esse turno como aviso tiraria a entrega de uma ligação que pode responder e não tem a permissão de avisar.
+
+## P6b — Lista de inícios por canal, rota e contrato (2026-12-29)
+
+- **Bot fora da vista de quem lê:** vem nulo, sem o id, como no resto da API de canais.
+- **Envio que a fila já apagou:** `state` e `to` vêm nulos, porque `starts` não guarda nenhum dos dois; o bot sai da ligação, enquanto ela existir.
+- **`by`:** `starts` guarda a chave da pessoa, não o id. A rota busca o nome pela chave.

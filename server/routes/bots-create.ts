@@ -17,9 +17,14 @@ import { journalMemoryWrite } from "../memory-journal.ts";
 import { mergeBotCreationDefaults } from "../bot-creation-defaults.ts";
 import { resolveBotCreationDefaults } from "../new-bot-defaults.ts";
 import { floorOf } from "../manager-limits.ts";
+import { isConnectionId, type ConnectionId } from "../../shared/connections.ts";
+import { respondsForBot } from "../bot-responsibility.ts";
+import type { ConnectionRequests } from "../connection-requests.ts";
+import { connectAllowed, type MissingConnection } from "../host/may-connect.ts";
 import { ASKED_CLOSED, neverWiderThan, onlyNarrows } from "../never-wider.ts";
 import { newBotAnswer, newBotStart, type NewBotCompany } from "../new-bot-start.ts";
 import { PRESET_UNAVAILABLE_MESSAGE, applyPresetToBot, presetOffered, type OrgInstallStatus, type PresetStore } from "../presets.ts";
+import type { Permission } from "../../shared/identity/permissions.ts";
 import type { UnitDefaults } from "../../shared/org.ts";
 import { may, memberBotCreateViolation, type RequestAuth } from "../request-auth.ts";
 import { permissionRefusal, trustRefusal } from "../identity/trust-fields.ts";
@@ -56,6 +61,8 @@ export interface BotCreateRouteDeps {
   copyUsageCap(from: string, to: string): void;
   /** Making a bot straight into a group. */
   units?: NewBotUnit;
+  /** Where what a new bot was to have, and whoever made it may not connect, is kept as missing. */
+  connectionRequests: Pick<ConnectionRequests, "open">;
   /** What the company connected, for telling what a new bot would reach. */
   company(): NewBotCompany;
 }
@@ -159,6 +166,11 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
         const trusted = trustRefusal(auth, _off === "off" ? { ...body, settings: others } : body);
         if (trusted) return json(res, 403, { ...permissionRefusal("bots.trust"), error: `forbidden: "${trusted}" takes the bots.trust permission` });
       }
+      const { connections: listed = [], ...unlisted } = body as Record<string, unknown>;
+      if (!Array.isArray(listed) || !listed.every(isConnectionId) || new Set(listed).size !== listed.length) return json(res, 400, userError("serverError.bot.badConnections"));
+      const wanted: ConnectionId[] = listed;
+      body = unlisted;
+      let missing: MissingConnection[] = [];
       const heldToDefaults = !may(auth, "bots.manage");
       if (heldToDefaults) {
         if (!may(auth, "bots.create")) return json(res, 403, userError("serverError.auth.lacksScope", { scope: "admin" }));
@@ -271,6 +283,13 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
           ...neverWiderThan(store.bot(made.id) ?? made, limits, store.profileOff),
           ...(heldToDefaults ? { managerLimits: floorOf({ ...limits, ...(group?.capabilityProfile ? { capabilityProfile: group.capabilityProfile } : {}) }) } : {}),
         });
+        if (!wanted.length) return;
+        // Security: with its limits and its floor already on it, and before anyone sees it.
+        const who = { person: creator ?? null, holds: (permission: Permission) => may(auth, permission), edits: creator !== undefined, responds: respondsForBot(creator, made.id) };
+        const allowed = connectAllowed(who, store.bot(made.id) ?? made, wanted, store.profileOff ?? (() => []));
+        missing = allowed.missing;
+        if (allowed.connected.length) store.patchBot(made.id, { connections: allowed.connected });
+        if (missing.length) deps.connectionRequests.open(made.id, missing.map(({ item }) => item), "model");
       } });
       const createdRoutines: Array<{ id: string; name: string; enabled: boolean }> = [];
       try {
@@ -316,6 +335,7 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
       return json(res, 201, {
         ...(warnings.length ? { warnings } : {}),
         ...(routinesToTurnOn.length ? { routinesToTurnOn } : {}),
+        ...(missing.length ? { missing } : {}),
         bot: answered(bot),
       } satisfies BotCreateResponse<ReturnType<typeof store.messagesFor>[number]>);
     }

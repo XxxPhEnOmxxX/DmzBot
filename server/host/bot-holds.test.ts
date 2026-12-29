@@ -66,6 +66,79 @@ describe("pausing a bot or a group", () => {
   });
 });
 
+describe("a group being put together", () => {
+  /** Sales is being put together, with Field (Ed) below it. */
+  function assembling() {
+    const made = setup();
+    const units = new Map<string, { parentId: string | null; name: string; assembling?: boolean }>([
+      ["sales", { parentId: null, name: "Sales", assembling: true }], ["field", { parentId: "sales", name: "Field" }], ["support", { parentId: null, name: "Support" }],
+    ]);
+    made.bots.push({ id: "ed", name: "Ed", unitId: "field" });
+    const holds = createBotHolds({ dataDir: made.dataDir, bots: () => made.bots, changed: made.changed, units: () => units,
+      line: (_language, key, params) => `${key}:${params.bot}${params.group ? `:${params.group}` : ""}` });
+    return { holds, units };
+  }
+
+  it("holds its bots and those below, and is no pause: resuming it or every bot does not end it", () => {
+    const { holds, units } = assembling();
+    expect(holds.heldBots()).toEqual(["ada", "bo", "ed"]);
+    expect(holds.state()).toEqual({ bots: [] });
+    expect(holds.groupPause("sales")).toEqual({ paused: false, above: null });
+    holds.set("all", "", true);
+    holds.set("unit", "sales", true);
+    holds.set("all", "", false);
+    holds.set("unit", "sales", false);
+    expect(holds.heldBots()).toEqual(["ada", "bo", "ed"]);
+    holds.set("unit", "sales", true);
+    units.get("sales")!.assembling = false;
+    expect(holds.heldBots()).toEqual(["ada", "bo", "ed"]);
+    holds.set("unit", "sales", false);
+    expect(holds.heldBots()).toEqual([]);
+  });
+
+  it("keeps a group below that is still being put together held once the one above is active", () => {
+    const { holds, units } = assembling();
+    units.get("field")!.assembling = true;
+    units.get("sales")!.assembling = false;
+    expect(holds.heldBots()).toEqual(["ed"]);
+  });
+
+  it("says so only to who manages the group: anyone else, a bot and nobody read the words of the pause", () => {
+    const { holds } = assembling();
+    const paused = "server.botHeldGroup:Ed:Sales";
+    expect(holds.text("ed", "en", { manages: (unit) => unit === "sales" })).toBe("server.botAssembling:Ed:Sales");
+    expect(holds.text("ed", "en", { manages: (unit) => unit === "field" })).toBe(paused);
+    expect(holds.text("ed", "en")).toBe(paused);
+    expect(holds.handoff("ed")).toBe(assembled("Ed"));
+    // What the same bot answers when the group is only paused, byte for byte.
+    function assembled(name: string) {
+      const { make } = setup(), held = make();
+      held.set("unit", "sales", true);
+      return held.handoff("ada")!.replaceAll("Ada", name);
+    }
+  });
+
+  it("tells the screens when the groups change who is held, and only then", () => {
+    const made = setup(), units = new Map([["sales", { parentId: null, name: "Sales", assembling: true }]]);
+    const holds = createBotHolds({ dataDir: made.dataDir, bots: () => made.bots, changed: made.changed, units: () => units, line: (_language, key) => key });
+    holds.groupsChanged();
+    holds.groupsChanged();
+    expect(made.changed).toHaveBeenCalledTimes(1);
+    units.get("sales")!.assembling = false;
+    holds.groupsChanged();
+    expect(made.changed).toHaveBeenCalledTimes(2);
+  });
+
+  it("tells what holds a bot apart: the pause first, when both do", () => {
+    const { holds } = assembling();
+    expect(holds.assemblingOf("ed")).toBe("sales");
+    expect(holds.assemblingOf("cy")).toBeNull();
+    holds.set("bot", "ed", true);
+    expect(holds.assemblingOf("ed")).toBeNull();
+    expect(holds.text("ed", "en", { manages: () => true })).toBe("server.botHeld:Ed");
+  });
+});
+
 describe("pausing every bot", () => {
   it("holds every bot, says so, survives a restart, and ending it leaves the earlier pauses in place", () => {
     const { make, dataDir, bots } = setup();

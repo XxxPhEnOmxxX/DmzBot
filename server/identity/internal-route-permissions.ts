@@ -47,6 +47,8 @@ export const INTERNAL_ROUTES: readonly InternalRoute[] = [
   ...post("chat", "channel-event"),
   // The messenger conversation the turn answers, passed on or told to stop: which, and to whom, the server says (host/messenger-transfer.ts).
   ...post("chat", "messenger"),
+  // The connections marked for a messenger's group: each call is judged there by who asked (host/messenger-group-turns.ts).
+  ...post("chat", "group-connections"),
   // The bot's other lines of work: which of them, and what may be done there, is who asks' (work-lines/access.ts).
   ...get("chat", "lines"), ...post("chat", "line-act", "demands"),
   // Apps already connected, and asking a person for one, for a secret or for a sign-in (Q197, Q198).
@@ -187,6 +189,7 @@ export const ROUTE_USES: Readonly<Record<string, RouteUse>> = {
   "POST agent-links": tools("agent_link"),
   "POST page-links": tools("page_links"),
   "POST messenger": tools("messenger"),
+  "POST group-connections": tools("group_connections"),
   "GET lines": tools("lines"),
   "POST line-act": tools("line_act"),
   "POST demands": tools("demands"),
