@@ -119,10 +119,14 @@ CREATE TABLE audit (
 );
 `;
 
+const begun = new WeakMap<DatabaseSync, number>();
+/** What tells one state of the open transaction from another: which transaction it is, and how much was written by now. */
+export const transactionMark = (db: DatabaseSync): string => `${begun.get(db) ?? 0}:${String(db.prepare("SELECT total_changes() AS n").get()!.n)}`;
 /** Runs `fn` in one BEGIN IMMEDIATE transaction, or inside the one already open. `fn` must be synchronous. */
 export function withTransaction<T>(db: DatabaseSync, fn: () => T): T {
   if (db.isTransaction) return fn();
   db.exec("BEGIN IMMEDIATE");
+  begun.set(db, (begun.get(db) ?? 0) + 1);
   try {
     const result = fn();
     db.exec("COMMIT");

@@ -41,6 +41,7 @@ import { readBotResponsibilityWith, respondsForBot } from "../bot-responsibility
 import { askerOf } from "./event-channel-view.ts";
 import { createOrgHost } from "./org-host.ts";
 import type { Changes } from "../studio/changes.ts";
+import { createStructureWrites } from "../studio/structure-writes.ts";
 import { studioChanged } from "../studio/live.ts";
 
 export interface OrgSetupHostDeps {
@@ -170,7 +171,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
       });
     },
   });
-  readUnitReachWith({ read: () => reach.read(), write: (person, next) => { host.setReach(person, next); changed(); } });
+  readUnitReachWith({ read: () => reach.read(), write: (person, reach) => { write(person, [{ op: "set_reach", reach }], { via: "bot" }); changed(); } });
   const orgBots: OrgBots = {
     all: () => deps.store().bots,
     may: (person, botId, from, to) => {
@@ -187,6 +188,11 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
       if (bot && before && (before.unitId !== at.unitId || before.subgroups !== at.subgroups)) recordByAgent(person, bot, before, at);
     },
   };
+  /** For what tells the activity log itself, or for nobody to be told of. */
+  const write = createStructureWrites({
+    org: host, bots: { ...orgBots, place: (_person, botId, at) => void place(botId, at) }, personId: (person) => deps.identity.people.byKey(person)!.id,
+    changes: { recordChange: (change) => deps.identity.studio.changes.recordChange(change) },
+  });
   type ForBots = NonNullable<ReturnType<OrgSetupRequestsDeps["studio"]>> & { reads(auth: RequestAuth & { kind: "session" }, bot: BotRecord): boolean };
   let studio: ForBots | null = null;
   const botsSeenBy = (person: string) => {
@@ -278,7 +284,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
     startsWith: (unitId) => host.startsWith(unitId),
     placed(auth, bot, unitId) {
       if (auth.kind !== "session") return;
-      host.moveBot(personKey(auth.session), bot, unitId, null);
+      write(personKey(auth.session), [{ op: "move_bot", bot: bot.id, group: unitId }], { born: [bot.id] });
       record(auth, { category: "visibility", action: "unit.update", target: { kind: "bot", id: bot.id, name: bot.name }, before: { unitId: null, subgroups: false }, after: { unitId, subgroups: false } });
       told();
     },
@@ -304,7 +310,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
       return "error" in placed ? placed : { group: placed.group };
     },
     groupPlaced({ unitId, by }: TeamSetupGroup, bot: { id: string; name: string }) {
-      host.moveBot(by[0]!, bot, unitId, null);
+      write(by[0]!, [{ op: "move_bot", bot: bot.id, group: unitId }], { via: "bot", born: [bot.id] });
       recordByAgent(by[0]!, bot, { unitId: null, subgroups: false }, { unitId, subgroups: false });
       told();
     },
@@ -335,14 +341,13 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
     },
   };
 
-  const orgRoutes = createOrgRoutes({ org: host, changed });
+  const orgRoutes = createOrgRoutes({ org: host, write, changed });
   const unitRoutes = createBotUnitRoutes({
     bot: (id) => deps.store().bot(id),
-    patch: (id, patch) => (guardMove(id, patch.unitId ?? null), deps.store().patchBot(id, patch)),
+    move: (person, bot, { unitId, subgroups }) => void write(person, [{ op: "move_bot", bot: bot.id, group: unitId ?? "none", ...(unitId === null ? {} : { subgroups }) }]),
     answered: (unitId) => (deps.identity.org.read().people.get(unitId)?.size ?? 0) > 0,
     living: (unitId) => host.units().some((unit) => unit.id === unitId),
     managesUnit: (person, unitId) => deps.identity.manages.managesUnit(person, unitId),
-    moved: (person, bot, to, from) => void host.moveBot(person, bot, to, from),
     gains,
     gainsUnder(auth, unitId, parentId) {
       const read: BotRecord[] = [], unread: BotRecord[] = [];
@@ -371,26 +376,19 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
     if (deps.identity.people.permissionsOf(person)?.has("org.manage") !== true) return null;
     return (wanted: string) => {
       const taken = new Set(host.units().filter((unit) => unit.parentId === null).map((unit) => unit.name.toLocaleLowerCase()));
-      const unit = host.createUnit(person, { name: takeImportName(wanted, taken, ORG_LIMITS.name) });
+      const name = takeImportName(wanted, taken, ORG_LIMITS.name);
       return {
-        id: unit.id,
-        name: unit.name,
-        /** Moves the imported bots in, once they are all here. */
+        name,
+        /** Once the imported bots are all here: the group, them in it and what the person agreed to, or nothing. */
         take(botIds: readonly string[], agreed: { context?: string; coordinator?: string }): void {
-          host.setPerson(person, unit.id, deps.identity.people.byKey(person)!.id, "responsible");
-          for (const botId of botIds) {
-            const bot = deps.store().bot(botId)!;
-            host.moveBot(person, bot, unit.id, bot.unitId ?? null);
-            place(botId, { unitId: unit.id, subgroups: false });
-          }
-          // Only what the person read and sent back (ADR 0033).
-          if (agreed.context !== undefined) host.setContext(person, unit.id, agreed.context);
-          if (agreed.coordinator !== undefined) host.setCoordinator(person, unit.id, agreed.coordinator);
-          changed();
-        },
-        /** The import failed: the group leaves as it was born, nobody having reached it meanwhile. */
-        drop(): void {
-          host.archiveUnit(person, unit.id);
+          const group = "the template's";
+          write(person, [
+            { op: "create_group", name, as: group }, { op: "add_person", group, person: deps.identity.people.byKey(person)!.id, role: "responsible" },
+            ...botIds.map((bot) => ({ op: "move_bot" as const, bot, group })),
+            // Only what the person read and sent back (ADR 0033).
+            ...(agreed.context === undefined ? [] : [{ op: "set_group_context" as const, group, text: agreed.context }]),
+            ...(agreed.coordinator === undefined ? [] : [{ op: "set_coordinator" as const, group, bot: agreed.coordinator }]),
+          ], { born: botIds });
           changed();
         },
       };
@@ -404,11 +402,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
     const structure = teamBackupStructure({
       host, person, personId: deps.identity.people.byKey(person)!.id,
       bot: (id) => deps.store().bot(id),
-      place(botId, unitId, subgroups) {
-        const bot = deps.store().bot(botId)!;
-        host.moveBot(person, bot, unitId, bot.unitId ?? null);
-        place(botId, { unitId, subgroups });
-      },
+      write,
     });
     return {
       read: structure.read,
