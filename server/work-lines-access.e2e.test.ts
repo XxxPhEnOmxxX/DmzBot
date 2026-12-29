@@ -106,7 +106,7 @@ it("lets each person read, and only read, what their own bot talks in groups and
   }
   await server.restart((dataDir) => {
     const lines = openWorkLines(dataDir);
-    for (const [name, origin, source] of [["group", "group", "messenger:ch"], ["contact", "contact", "ch"], ["event", "group", "ch"]] as const) { lines.forgetThread(talks[name]!); lines.startSession({ bot: own, origin, source, ref: null, label: null }, talks[name]!); }
+    for (const [name, origin, source] of [["group", "group", "messenger:ch"], ["contact", "contact", "ch"], ["event", "group", "ch"]] as const) { lines.forgetThread(talks[name]!); lines.startSession({ bot: own, origin, source, ref: null }, talks[name]!); }
     lines.close();
     const file = join(dataDir, "bots.json"), saved = JSON.parse(readFileSync(file, "utf8"));
     for (const task of (Array.isArray(saved) ? saved : saved.bots).find((one: any) => one.id === own).tasks) if (Object.values(talks).includes(task.threadId)) task.openedBy = { kind: "contact", botId: own, name: "DmzBot", at: 1 };
