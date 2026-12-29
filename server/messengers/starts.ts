@@ -34,7 +34,8 @@ export interface StartLimitDeps {
   restored(): boolean;
 }
 
-function inHours(at: number): number {
+/** `at`, or the next hour someone outside may be written to. */
+export function inHours(at: number): number {
   const day = new Date(at), hour = day.getHours();
   if (hour >= FROM_HOUR && hour < TO_HOUR) return at;
   if (hour >= TO_HOUR) day.setDate(day.getDate() + 1);

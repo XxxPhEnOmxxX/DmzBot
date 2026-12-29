@@ -381,3 +381,5 @@ Toca `server/messengers/drivers/whatsapp-qr*.ts`, o falso, e, por decisão do Ch
 - `speak(group, bot, text)` é a assinatura que a 99 (P9) usa; a leitura continua desligada em produto (`wholeReads` falso) até a liberação.
 
 Mutantes (retirada de cada barreira, uma por vez, 2026-12-29): 10 de 10 mortos — no ritmo, modo, silêncio pedido, limite por hora, permissão na saída e validade de 1 h; no gate, a recusa antecipada e o fechado quando a dependência falta; no host, fala só de turno silencioso e a linha de silêncio só em conversa de grupo; na identidade, silêncio só em grupo que atua.
+
+Junção com a 99 P9 (#1188): o `speak` do grupo foi ligado nos gatilhos (`speech.speak` em `messenger-host.ts`). Só o typecheck confere essa linha: com `wholeReads` falso nenhum grupo entra em Atua, então não há teste que a atravesse; o e2e da liberação deve cobrir um gatilho que fala.
