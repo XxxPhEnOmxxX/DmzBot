@@ -296,6 +296,8 @@ describe("deleting a group", () => {
     const { service, boss, admin, yes, forget } = fixture(), { confirm, undoable, lines } = await service.preview(boss, [FORGET]);
     expect([confirm, undoable]).toEqual([true, false]);
     expect(lines.join(" ")).toMatch(/notes.*cannot be undone/is);
+    // What stays is said before the yes, not after.
+    for (const stays of [/connected system/, /backups/, /notices already delivered.*name/i]) expect(lines.join(" ")).toMatch(stays);
     expect(await refused(service.apply(boss, [FORGET]))).toEqual({ status: 409, code: "confirm" });
     expect(forget).not.toHaveBeenCalled();
     expect((await yes(FORGET)).undoable).toBe(false);

@@ -9883,7 +9883,7 @@
   "server.messengers.group.refused": "The bot leaves the group {group}. If someone puts it back, it stays silent.",
   "server.messengers.group.cut": "[Removed: what someone without a linked account writes in a group is kept for 30 days.]",
   "server.messengers.group.takenOut": "The bot leaves the group {group}. The conversation is kept.",
-  "server.messengers.group.forgetting": "Delete the group {group}: the bot leaves it, and the conversation, the notes and what identifies the group are deleted for every bot. This cannot be undone. What a bot wrote into a connected system stays, and backups keep it for about five weeks.",
+  "server.messengers.group.forgetting": "Delete the group {group}: the bot leaves it, and the conversation, the notes and what identifies the group are deleted for every bot. This cannot be undone. What a bot wrote into a connected system stays, notices already delivered to people still say the group's name, and backups keep what was deleted for about five weeks.",
   "server.messengers.group.intro": "Hi, I am {bot}, an automatic assistant. From now on I read the messages of this group, and keep what I read for up to {days} days. To call me, mention me or answer a message of mine.",
   "server.messengers.group.introActs": "Hi, I am {bot}, an automatic assistant. From now on I read the messages of this group, keep what I read for up to {days} days, and may write here on my own. To call me, mention me or answer a message of mine. To have me stay quiet, ask me here.",
   "server.messengers.group.added": "{group}: added to the list, waiting to be let in. Nothing there is read until then.",
