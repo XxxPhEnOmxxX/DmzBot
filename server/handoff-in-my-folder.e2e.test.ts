@@ -26,9 +26,9 @@ it("starts a teammate's thread in the delegating bot's project folder by default
     try { return readFileSync(join(dataDir, "room-plan.json.evidence.jsonl"), "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line)); } catch { return []; }
   };
   try {
-    const sam = (await cli("new-bot", "--name", "Sam")).bot;
-    const pip = (await cli("new-bot", "--name", "Pip")).bot;
-    const cliff = (await cli("new-bot", "--name", "Cliff")).bot;
+    const sam = (await cli("new-bot", "--connect", "teamwork", "--name", "Sam")).bot;
+    const pip = (await cli("new-bot", "--connect", "teamwork", "--name", "Pip")).bot;
+    const cliff = (await cli("new-bot", "--connect", "teamwork", "--name", "Cliff")).bot;
     const own = join(dataDir, "cliff-own");
     mkdirSync(own);
     writeFileSync(join(site, "AGENTS.md"), "# Site rules\n");

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const SECRET = "heliotrope-4417";
 
@@ -37,8 +38,8 @@ it("leaves nothing of a deleted conversation in runtime.db, and tells the bot wh
     try { return (db.prepare("SELECT json FROM messages WHERE thread_id = ? ORDER BY rowid").all(threadId) as { json: string }[]).map((row) => row.json); } finally { db.close(); }
   };
   try {
-    const chief = (await api("/api/bots", { name: "Clive", section: "Leadership" })).bot;
-    const lead = (await api("/api/bots", { name: "Engineering lead", section: "Engineering" })).bot;
+    const chief = (await api("/api/bots", withOnly({ name: "Clive", section: "Leadership" }, "teamwork"))).bot;
+    const lead = (await api("/api/bots", withOnly({ name: "Engineering lead", section: "Engineering" }, "teamwork"))).bot;
     const plan = (reply: "resume" | "none") => writeFileSync(join(dataDir, "room-plan.json"), JSON.stringify({
       [chief.id]: { steps: [{ arguments: { bot_ids: [lead.id], message: `Check the ${SECRET} order.`, thread: "new", reply } }], reply: `Asked about ${SECRET}` },
       [lead.id]: { gateFile: gate, reply: `The ${SECRET} order is fine` },

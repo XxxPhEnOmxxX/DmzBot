@@ -1,4 +1,5 @@
 // `--json` prints a tool's result unchanged; plain output is a line per item.
+import type { BotCreateResponse } from "../../shared/wire.ts";
 import { EXIT, flag, HeadlessError, parseCount, parseDuration, requiredFlag, usageError } from "./args.ts";
 import { conversationFor, conversationTitle, newSendId, readMessage, resolveTarget, type Target, type VerbContext, type VerbOutcome } from "./context.ts";
 import { serverWords, type HeadlessClient } from "./client.ts";
@@ -208,14 +209,20 @@ async function groupToJoin(client: HeadlessClient, team: string): Promise<Group>
   return group;
 }
 
+export type Missing = NonNullable<BotCreateResponse["missing"]>;
+export const whomToAsk = (missing: Missing): string => missing.map(({ item, who }) => `${item} (${who === "manages-bot" ? "ask who manages the bot" : `it takes ${who}`})`).join(", ");
+const notConnected = (missing?: Missing): string[] => (missing?.length ? [`Not connected: ${whomToAsk(missing)}.`] : []);
+
 export async function newBot(ctx: VerbContext): Promise<VerbOutcome> {
   const name = (flag(ctx.flags, "name") ?? ctx.positionals[0])?.trim();
   if (!name) throw usageError("--name is required (the new bot's name)");
   const team = flag(ctx.flags, "team")?.trim();
   const title = flag(ctx.flags, "title");
+  const listed = flag(ctx.flags, "connect"), connections = listed?.split(",").map((item) => item.trim()).filter(Boolean);
+  if (connections && !connections.length) throw usageError("--connect must name what to connect, separated by commas");
   const client = await ctx.client();
   const group = team ? await groupToJoin(client, team) : undefined;
-  const result = await client.tool("create_bot", { name, ...(title ? { title } : {}), ...modelArgs(ctx, false) });
+  const result = await client.tool("create_bot", { name, ...(title ? { title } : {}), ...(connections ? { connections } : {}), ...modelArgs(ctx, false) });
   if (group) {
     try {
       await client.json(`/api/bots/${encodeURIComponent(result.bot.id)}/unit`, { method: "PUT", body: JSON.stringify({ unitId: group.id }) });
@@ -223,7 +230,7 @@ export async function newBot(ctx: VerbContext): Promise<VerbOutcome> {
       throw new HeadlessError(`${result.bot.name} was made (id ${result.bot.id}) and is in no group: ${serverWords(String((error as Error).message))}`, EXIT.failed, GROUP_HINT);
     }
   }
-  return { result, exitCode: EXIT.done, human: [`Created ${result.bot.name}${group ? ` in the group ${group.name}` : ""} (id ${result.bot.id}).`] };
+  return { result, exitCode: EXIT.done, human: [`Created ${result.bot.name}${group ? ` in the group ${group.name}` : ""} (id ${result.bot.id}).`, ...notConnected(result.missing)] };
 }
 
 export async function newChannel(ctx: VerbContext): Promise<VerbOutcome> {

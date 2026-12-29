@@ -8,6 +8,7 @@ import { createInterface } from "node:readline";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 type Mounted = { command: string; args: string[]; env: Record<string, string> };
 type Bot = { id: string; threadId: string; defaultBot?: { person?: string } };
@@ -99,7 +100,7 @@ describe("a routine's mailbox", () => {
   }, 180_000);
 
   it("is not run by someone who only sees its summary, on a bot the place shares", async () => {
-    const office = ((await ok(owner, "POST", "/api/bots", { name: "Office", visibility: "everyone" })) as { bot: Bot }).bot;
+    const office = ((await ok(owner, "POST", "/api/bots", withOnly({ name: "Office", visibility: "everyone" }, "email"))) as { bot: Bot }).bot;
     expect((await server.answer("PUT", `/api/bots/${office.id}/access`, owner, {}, { everyone: "chat", people: {} })).status).toBe(200);
     await ok(ana, "PUT", `/api/team/my-connections/bots/${office.id}`, { allowed: true });
     const id = await make(ana, office.id, "Shared inbox");

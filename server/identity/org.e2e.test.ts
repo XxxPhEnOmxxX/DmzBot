@@ -9,6 +9,7 @@ import { personKeyOf } from "../person-key.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
 import { seedIdentity } from "../testing/server-fixture.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "dmz-org-e2e-"));
 const dump = join(folder, "spawn.json");
@@ -158,7 +159,7 @@ describe("groups on the server", () => {
   }, 120_000);
 
   it("refuses a routine's run without a card, records it and tells its author", async () => {
-    const bot = ((await server.answer("POST", "/api/bots", owner, {}, { name: "Nova", visibility: "everyone" })).body.bot as { id: string }).id;
+    const bot = ((await server.answer("POST", "/api/bots", owner, {}, withOnly({ name: "Nova", visibility: "everyone" }, "setup"))).body.bot as { id: string }).id;
     const made = await server.answer("POST", "/api/routines", owner, {}, { name: "GROUPS", prompt: "GROUPS now", botId: bot, enabled: true, schedule: LATER() });
     expect(made.status, JSON.stringify(made.body)).toBe(201);
     rmSync(dump, { force: true });
@@ -276,7 +277,7 @@ describe("groups on the server", () => {
     const made = async (name: string) => {
       const unit = ((await server.answer("POST", "/api/org/units", owner, {}, { name })).body.unit as Unit).id;
       expect((await server.answer("PUT", `/api/org/units/${unit}/people/${(await me(gina)).id}`, owner, {}, { role: "member" })).status).toBe(200);
-      const bot = ((await server.answer("POST", "/api/bots", owner, {}, { name: `${name} bot`, visibility: "everyone", unitId: unit })).body.bot as { id: string }).id;
+      const bot = ((await server.answer("POST", "/api/bots", owner, {}, withOnly({ name: `${name} bot`, visibility: "everyone", unitId: unit }, "teamwork"))).body.bot as { id: string }).id;
       return { unit, bot };
     };
     expect((await server.answer("PUT", "/api/org/reach", owner, {}, { reach: "coordinators" })).status).toBe(200);

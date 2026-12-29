@@ -21,7 +21,7 @@ it("reads, edits and verifies long automation instructions through the real MCP 
   const turns = () => existsSync(evidencePath)
     ? readFileSync(evidencePath, "utf8").trim().split("\n").filter(Boolean).map(line => JSON.parse(line)) : [];
   try {
-    const { bot } = await control("new-bot", "--name", "Instruction fixture");
+    const { bot } = await control("new-bot", "--connect", "automations", "--name", "Instruction fixture");
     const tool = async (name: string, args: unknown, expectError = false) => {
       const count = turns().length;
       writeFileSync(planPath, JSON.stringify({ [bot.id]: { steps: [{ tool: name, arguments: args, expectError }], reply: "Fixture complete." } }));

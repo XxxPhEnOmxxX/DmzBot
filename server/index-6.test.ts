@@ -13,6 +13,7 @@ import { serverModeEnvironment } from "./testing/fixture-fetch.ts";
 import { personKeyOf } from "./person-key.ts";
 import { ownerAt, seedIdentity } from "./testing/server-fixture.ts";
 import type { SseRecorder } from "./testing/sse.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 useIndexServer();
 
 describe("harness HTTP API", () => {
@@ -22,10 +23,10 @@ describe("harness HTTP API", () => {
     const instances = (await api("GET", "/api/instances")).body.instances;
     const claude = instances.find((instance: { instanceId: string }) => instance.instanceId === "claude");
     const selection = { instanceId: claude.instanceId, model: claude.models.default };
-    const bot = (await api("POST", "/api/bots", {
+    const bot = (await api("POST", "/api/bots", withOnly({
       modelSelection: selection,
       requireAvailableModel: true,
-    })).body.bot;
+    }, "computer"))).body.bot;
     try {
       expect((await api("POST", `/api/bots/${bot.id}/messages`, { text: "keep running" })).status).toBe(202);
       await expect.poll(async () => {
@@ -218,9 +219,9 @@ describe("harness HTTP API", () => {
   }, 30_000);
 
   it("exports every visible bot and imports the team without creating a room", async () => {
-    const first = (await api("POST", "/api/bots")).body.bot;
-    const second = (await api("POST", "/api/bots")).body.bot;
-    const hidden = (await api("POST", "/api/bots")).body.bot;
+    const first = (await api("POST", "/api/bots", withOnly({}, "computer"))).body.bot;
+    const second = (await api("POST", "/api/bots", withOnly({}, "computer"))).body.bot;
+    const hidden = (await api("POST", "/api/bots", withOnly({}, "computer"))).body.bot;
     await api("PATCH", `/api/bots/${first.id}`, {
       name: "Mira",
       title: "Project Lead",
@@ -311,7 +312,7 @@ describe("harness HTTP API", () => {
 
 
   it("imports a team as a project: one room, on a folder", async () => {
-    const seed = await api("POST", "/api/bots", { name: "Planner", title: "Lead", description: "Plans", color: "purple" });
+    const seed = await api("POST", "/api/bots", withOnly({ name: "Planner", title: "Lead", description: "Plans", color: "purple" }, "computer"));
     const listed = (await api("GET", "/api/bots")).body.bots;
     const exported = { body: createTeamManifest({ name: "Client XY", memberIds: listed.filter((bot: { hidden?: boolean }) => !bot.hidden).map((bot: { id: string }) => bot.id) }, listed) };
 
@@ -490,7 +491,7 @@ describe("harness HTTP API", () => {
 
   it("team import is additive-only: smuggled grants, claimed ids, and re-imports never touch existing records", async () => {
     // Every privilege a malicious manifest could try to capture is switched on, so any write-through shows as a diff.
-    const trusted = (await api("POST", "/api/bots")).body.bot;
+    const trusted = (await api("POST", "/api/bots", withOnly({}, "computer"))).body.bot;
     await api("PATCH", `/api/bots/${trusted.id}`, {
       name: "Mira",
       title: "Project Lead",
@@ -598,7 +599,7 @@ describe("harness HTTP API", () => {
 
   it("keeps the rest of a duplicate's fields when the source engine is offline", async () => {
     // "ghost" is an unknown driver, so the level cannot be verified; that must not cost the copy the rest of the request.
-    const copy = (await api("POST", "/api/bots")).body.bot;
+    const copy = (await api("POST", "/api/bots", withOnly({}, "computer"))).body.bot;
 
     const patched = await api("PATCH", `/api/bots/${copy.id}`, {
       name: "Reviewer copy",
@@ -617,7 +618,7 @@ describe("harness HTTP API", () => {
   });
 
   it("rejects an unknown effort value even while the engine is offline", async () => {
-    const bot = (await api("POST", "/api/bots")).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "computer"))).body.bot;
     const patched = await api("PATCH", `/api/bots/${bot.id}`, {
       modelSelection: { instanceId: "ghost", model: "ghost-1", effort: "turbo" },
     });
@@ -632,7 +633,7 @@ describe("harness HTTP API", () => {
     let stream: SseRecorder | undefined;
     try {
       expect((await api("PUT", "/api/config", { box: { token: "" } })).status).toBe(200);
-      const bot = (await api("POST", "/api/bots")).body.bot;
+      const bot = (await api("POST", "/api/bots", withOnly({}, "computer"))).body.bot;
       botId = bot.id;
       expect((await api("PATCH", `/api/bots/${bot.id}`, { computer: "cloud" })).status).toBe(200);
       stream = await events();
@@ -667,7 +668,7 @@ describe("harness HTTP API", () => {
     let stream: SseRecorder | undefined;
     try {
       expect((await api("PUT", "/api/config", { box: { token: "" } })).status).toBe(200);
-      const bot = (await api("POST", "/api/bots")).body.bot;
+      const bot = (await api("POST", "/api/bots", withOnly({}, "computer"))).body.bot;
       botId = bot.id;
       expect((await api("PATCH", `/api/bots/${bot.id}`, {
         modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },
@@ -759,7 +760,7 @@ describe("harness HTTP API", () => {
     let botId: string | undefined;
     let stream: SseRecorder | undefined;
     try {
-      const bot = (await api("POST", "/api/bots")).body.bot;
+      const bot = (await api("POST", "/api/bots", withOnly({}, "computer"))).body.bot;
       botId = bot.id;
       expect((await api("PATCH", `/api/bots/${bot.id}`, {
         computer: "browser",

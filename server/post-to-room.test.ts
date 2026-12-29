@@ -9,6 +9,7 @@ import { launchVerificationServer } from "../scripts/control-dmz.ts";
 import "./server-line-packs.ts";
 import { serverLine } from "./server-lines.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const CAPABILITY_KEY = "post-to-room-fixture-key-0000000000";
 const OUTSIDE_BOT = "Outside Bot";
@@ -54,7 +55,7 @@ const room = async (name: string, memberIds: string[], defaultResponder: Record<
 const personSays = async (roomId: string, text: string) => { await ok("POST", `/api/groups/${roomId}/messages`, { text }); };
 
 const bot = async (name: string, section: string, instanceId = "claude") => {
-  const { bot: made } = await ok("POST", "/api/bots", { name, section, modelSelection: { instanceId, model: "claude-sonnet-5" } });
+  const { bot: made } = await ok("POST", "/api/bots", withOnly({ name, section, modelSelection: { instanceId, model: "claude-sonnet-5" } }, "teamwork"));
   return { id: made.id as string, threadId: made.threadId as string };
 };
 /** A bot that coordinates a new group, holding itself and the bots given. */

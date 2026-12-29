@@ -173,3 +173,31 @@ describe("who still has something waiting", () => {
     expect(f.arrivals.waiting()).toEqual([]);
   });
 });
+
+describe("coming in", () => {
+  it("is refused, with nothing of the request done, once whoever invited may not manage people", async () => {
+    const f = fixture();
+    await f.invite(f.admin, { unit: f.buying });
+    const token = mailedToken(f.mail, "convite");
+    f.db.prepare("UPDATE people SET profile_id = 'member' WHERE id = ?").run(f.admin);
+    expect(await f.onboarding.acceptInvite({ token, name: "New Buyer", password: "harbor-violet-27-lantern" }, CLIENT)).toEqual({ status: "link" });
+    expect([f.arrivals.of(f.idOf())!.unitState, f.arrivals.waiting()]).toEqual(["waits", []]);
+  });
+});
+
+describe("a part of the request", () => {
+  it("is settled once, and audited as it is, with why when it was not done", async () => {
+    const f = fixture();
+    await f.invite(f.admin, { unit: f.buying, role: "responsible", channels: [f.sales, f.support] });
+    const id = f.idOf();
+    expect(f.arrivals.settle(id, { unit: "done" })).toBe(true);
+    expect(f.arrivals.settle(id, { unit: "denied" })).toBe(false);
+    expect(f.arrivals.settle(id, { channel: f.sales, state: "off" })).toBe(true);
+    expect(f.arrivals.settle(id, { channel: f.sales, state: "done" })).toBe(false);
+    expect(f.arrivals.of(id)).toMatchObject({ unitState: "done", channels: [{ id: f.sales, state: "off" }, { id: f.support, state: "waits" }] });
+    expect(f.audited().slice(1)).toEqual([
+      expect.objectContaining({ event: "invite.arrival-done", actor: f.admin, target: id, details: { unit: f.buying, role: "responsible" } }),
+      expect.objectContaining({ event: "invite.arrival-refused", actor: f.admin, target: id, details: { channel: f.sales, reason: "off" } }),
+    ]);
+  });
+});

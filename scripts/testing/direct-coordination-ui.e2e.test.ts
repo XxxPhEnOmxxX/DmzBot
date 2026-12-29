@@ -10,6 +10,7 @@ import { runControlDmz } from "../control-dmz.ts";
 import { UI_TOOLS_DIR } from "./control-dmz-ui.ts";
 import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
 import { asOwner } from "./ui-owner.ts";
+import { withOnly } from "../../server/testing/bot-with-everything.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const enabled = process.env.DMZ_UI_E2E === "1" || Boolean(resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env }));
@@ -49,7 +50,7 @@ const enabled = process.env.DMZ_UI_E2E === "1" || Boolean(resolveAgentBrowserBin
       return ui("click", "--ref", "@" + match![0]);
     };
     await expect.poll(snapshot, { timeout: 15_000 }).toContain('textbox "Message Pepper"');
-    const lead = (await api("/api/bots", { name: "Engineer", title: "Implementation", section: "" })).bot;
+    const lead = (await api("/api/bots", withOnly({ name: "Engineer", title: "Implementation", section: "" }, "teamwork"))).bot;
     const gateFile = join(temporary, "finish-teammate");
     writeFileSync(planPath, JSON.stringify({
       [info.botId]: { steps: [{ arguments: { bot_ids: [lead.id], request_key: "review", message: "Check the fixture CSV export" } }], reply: "Assigned", resumeReply: "Engineer checked the fixture CSV export" },

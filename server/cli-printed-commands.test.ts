@@ -12,7 +12,7 @@ describe("printed commands", () => {
       const head = /^ {2}dmzbot ([a-z][a-z-]*)/.exec(line);
       if (head) command = head[1]!;
       else if (!/^ {10,}/.test(line) || /^ {2}dmzbot -/.test(line)) command = null;
-      if (!command || routeCli([command]).headless || HEADLESS_VERB_NAMES.has(command) || ["sentinel", "config", "owner", "identity"].includes(command)) continue;
+      if (!command || routeCli([command]).headless || HEADLESS_VERB_NAMES.has(command) || ["sentinel", "config", "owner", "identity", "messengers"].includes(command)) continue;
       const action = command === "browser" ? ["install"] : [];
       expect(parseArgs([command, ...action], {}), command).not.toHaveProperty("error");
       for (const [flag] of line.matchAll(/--[a-z][a-z-]*/g)) {
