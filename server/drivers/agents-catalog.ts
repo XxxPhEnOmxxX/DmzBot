@@ -364,6 +364,7 @@ const TOOL_DEFINITIONS = [
           effort: { type: "string" }, variant: { type: "string" },
         }, required: ["instanceId", "model"] },
         connections: { type: "array", items: { type: "string", enum: [...CONNECTION_IDS] }, description: "What it is born connected to; you get back what it lacks." },
+        model: { type: "string", description: "A bot template (new, or a ready bot's id such as research), not the AI model." },
         cwd: {
           type: "string",
           maxLength: 1024,
@@ -408,6 +409,7 @@ const TOOL_DEFINITIONS = [
               }, required: ["instanceId", "model"] },
               mcpServers: { type: "array", maxItems: MAX_MCP_SERVERS_TOTAL, items: { type: "string" }, description: "update: the bot's full MCP server list by name." },
               connections: { type: "array", items: { type: "string", enum: [...CONNECTION_IDS] }, description: "create: what it is born connected to." },
+              model: { type: "string", description: "create: a bot template (new or a ready bot's id), not the AI model." },
             } },
           }, required: ["action", "fields"],
         } },

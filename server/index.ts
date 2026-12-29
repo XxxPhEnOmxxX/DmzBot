@@ -205,7 +205,7 @@ import {
   isRemoteMcpServer, mcpServerProblemFor,
   parseStoredMcpServer,
 } from "./mcp-registry.ts";
-import { createBornHost } from "./host/born-host.ts"; import { respondsForBot } from "./bot-responsibility.ts"; import { hasBrowser, hasComputer, withConnections } from "./connections.ts"; import { attachCustomMcp } from "./mcp-result-budget.ts"; import { mcpToolProblem } from "./mcp-failure.ts"; import { dropBotToolUsage, noteToolStep } from "./tool-usage.ts"; import * as capabilityUsage from "./capability-usage.ts"; import { createConversationCapabilities, forkOrigin } from "./host/conversation-capabilities.ts";
+import { createBornHost } from "./host/born-host.ts"; import { botModel } from "./bot-models.ts"; import { respondsForBot } from "./bot-responsibility.ts"; import { hasBrowser, hasComputer, withConnections } from "./connections.ts"; import { attachCustomMcp } from "./mcp-result-budget.ts"; import { mcpToolProblem } from "./mcp-failure.ts"; import { dropBotToolUsage, noteToolStep } from "./tool-usage.ts"; import * as capabilityUsage from "./capability-usage.ts"; import { createConversationCapabilities, forkOrigin } from "./host/conversation-capabilities.ts";
 import { MCP_OAUTH_CALLBACK_PATH, McpOAuthManager } from "./mcp-oauth.ts"; import { createMcpSkills } from "./mcp-skills.ts";
 import {
   GROUP_GOAL_WAIT_MAX_MS,
@@ -7488,7 +7488,7 @@ const modelRequests = new ModelRequestService({
 store.profileOff = capabilityProfiles.profileOff; const limitsBeside = createLimitsBeside({ holds: botHolds, caps: () => cfg.usageCaps, saveCaps: (usageCaps) => { saveConfig({ usageCaps }); Object.assign(cfg, loadConfig()); } });
 const teamSetupRequests = new TeamSetupRequestService({
   store, hasAuthority, canPersist: proposalPersistence, maxBots: MAX_WORKSPACE_BOTS,
-  autoApply: appliesDirectly, newBotApproval: () => newBotApproval(cfg.newBotDefaults), born: createBornHost({ bot: (id) => store.bot(id), requester: (threadId) => actingPeople.requester(threadId), automation: (botId, threadId) => mandateGate.automation(botId, threadId, "create_bot"), holds: (person, permission) => identity.people.permissionsOf(person)?.has(permission) === true, responds: respondsForBot, profileOff: (bot) => store.profileOff?.(bot) ?? [] }), missed: (botId, items) => void connectionRequests.open(botId, items, "bot"),
+  autoApply: appliesDirectly, newBotApproval: () => newBotApproval(cfg.newBotDefaults), botModel: (id) => botModel(cfg, id), born: createBornHost({ model: (id) => botModel(cfg, id), defaults: () => limitsOfDefaults(cfg.newBotDefaults?.profile), company: { granted: (botId, item) => identity.resourceGrants.granted(botId, item), personApps: () => companyResources.personApps(), ownAppsServe: (person, botId) => teamConnections.ownAppsServe(person, botId) }, bot: (id) => store.bot(id), requester: (threadId) => actingPeople.requester(threadId), automation: (botId, threadId) => mandateGate.automation(botId, threadId, "create_bot"), holds: (person, permission) => identity.people.permissionsOf(person)?.has(permission) === true, responds: respondsForBot, profileOff: (bot) => store.profileOff?.(bot) ?? [] }), missed: (botId, items, model) => void connectionRequests.open(botId, items, model ? "model" : "bot", model),
   validateChange: (before, fields) => assertTeamComputerChangeIdle(before, { ...before, ...fields }),
   mcpServerProblem: (name, botId) => mcpServerProblemFor(cfg.mcpServers, name, botId), ...orgSetup.groupedCreation, ownsThread: (botId, threadId) => Boolean(connectorThread(botId, threadId)),
   targetBusy: (botId, sourceThreadId) => {
@@ -11797,7 +11797,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
                 description: summary.length > 200 ? `${summary.slice(0, 199).trimEnd()}…` : summary,
                 soul,
                 modelSelection: selection,
-                ...(cwd !== undefined ? { cwd } : {}), ...(body.connections !== undefined ? { connections: body.connections } : {}),
+                ...(cwd !== undefined ? { cwd } : {}), ...(body.connections !== undefined ? { connections: body.connections } : {}), ...(body.model !== undefined ? { model: body.model } : {}),
               },
             }],
           },

@@ -69,6 +69,7 @@ function harness(caps?: Record<string, { driverKind: string; agentsMcp: boolean 
       return current?.approvalMode === "full" && selection.instanceId !== current.modelSelection.instanceId ? "Existing permissions are incompatible" : null;
     },
     ...(caps ? { driverCapabilities: (instanceId: string) => caps[instanceId] } : {}), ...(newBotApproval ? { newBotApproval } : {}), ...(appsByGrant ? { appsByGrant } : {}), ...(born ? { born: born as never, missed } : {}),
+    botModel: (id) => ["ops", "personal"].includes(id) ? { kind: id === "personal" ? "personal" : "ready" } : undefined,
   });
   const propose = (operations: unknown[]) => service.propose({ botId: chief.id, threadId: chief.threadId, plan: { reason: "Requested specialist setup", operations } });
   const submit = (operations: unknown[]) => service.submit({ botId: chief.id, threadId: chief.threadId, plan: { reason: "Requested specialist setup", operations } });
@@ -139,7 +140,21 @@ describe("reviewed Chief team setup", () => {
     expect([creator, thread, asked, draft.name]).toEqual([h.chief.id, h.chief.threadId, ["browser", "pages"], "Mira"]);
     expect(h.apply.mock.calls[0]![0].operations[0]!.fields.connections).toEqual(["pages"]);
     expect(result.bots[0]!.missing).toEqual([{ item: "browser", because: "browser", who: "manages-bot" }]);
-    expect(h.missed).toHaveBeenCalledWith(result.bots[0]!.id, ["browser"]);
+    expect(h.missed).toHaveBeenCalledWith(result.bots[0]!.id, ["browser"], undefined);
+  });
+  it("hands the bot model to the birth and to what is missing, never to the bot, and takes no other one", async () => {
+    const born = vi.fn(() => ({ connected: [], missing: [{ item: "app:notion", because: "resource", who: "connectors.manage" }] }));
+    const h = harness(undefined, undefined, undefined, born);
+    const mira = specialist("Mira"), from = (model: string) => [{ ...mira, fields: { ...mira.fields, model } }];
+    expect(() => h.propose(from("personal"))).toThrow(/bot model/);
+    expect(() => h.propose(from("nobody"))).toThrow(/bot model/);
+    expect(() => h.propose([{ action: "update", botId: h.peer.id, fields: { model: "ops" } }])).toThrow(/bot model/);
+    const request = h.propose(from("ops"));
+    expect(request.detail).toContain('Bot model: "ops"');
+    const { result } = (await h.resolve(request.requestId))!;
+    expect((born.mock.calls[0]! as unknown[])[4]).toBe("ops");
+    expect(h.apply.mock.calls[0]![0].operations[0]!.fields).not.toHaveProperty("model");
+    expect(h.missed).toHaveBeenCalledWith(result.bots[0]!.id, ["app:notion"], "ops");
   });
   it("gives a new bot no connection nobody decided on, and takes none for an existing bot", async () => {
     const h = harness();

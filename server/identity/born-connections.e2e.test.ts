@@ -26,9 +26,9 @@ describe("a bot creating a bot with connections", () => {
     return answer.body;
   };
   const bots = async () => (await ok("GET", "/api/bots")).bots as Bot[];
-  const create = async (name: string, connections?: unknown) => {
+  const create = async (name: string, connections?: unknown, model?: string) => {
     const res = await fetch(`${env.DMZ_HARNESS_URL}/api/internal/create-bot`, { method: "POST", headers: { authorization: `Bearer ${env.DMZ_COMMS_TOKEN}`, "content-type": "application/json" },
-      body: JSON.stringify({ name, role: "Specialist", instructions: "Do the assigned work.", ...(connections === undefined ? {} : { connections }) }) });
+      body: JSON.stringify({ name, role: "Specialist", instructions: "Do the assigned work.", ...(connections === undefined ? {} : { connections }), ...(model === undefined ? {} : { model }) }) });
     return { status: res.status, body: (await res.json()) as { id?: string; connections?: string[]; missing?: { item: string; because: string }[]; error?: string } };
   };
 
@@ -67,5 +67,14 @@ describe("a bot creating a bot with connections", () => {
     const bare = await create("Bare");
     expect([bare.status, bare.body.connections, bare.body.missing]).toEqual([201, [], []]);
     expect((await create("Wrong", ["everything"])).status).toBe(400);
+  });
+
+  it("takes a bot model: its connections are asked for, and the app it expects is missing, not given", async () => {
+    const made = await create("Poster", undefined, "social");
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    expect(made.body.connections).toContain("pages");
+    expect(made.body.missing?.map((one) => `${one.item}:${one.because}`)).toContain("mcp:postiz:resource");
+    expect(((await ok("GET", `/api/bots/${made.body.id}/connection-requests/${encodeURIComponent("mcp:postiz")}`)) as { state: string }).state).toBeTruthy();
+    expect((await create("Mine", undefined, "personal")).status).toBe(400);
   });
 });

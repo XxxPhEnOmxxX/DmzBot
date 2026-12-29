@@ -22,6 +22,8 @@ export interface TeamSetupFields {
   chiefOfStaff?: boolean;
   /** Create only: what was asked for the new bot. It is born with what the rule allows of it (2026-12-27-89). */
   connections?: ConnectionId[];
+  /** Create only: the bot model (shared/bot-models.ts) asked for, which is not the AI one. The bot never carries it. */
+  model?: string;
   /** Update only: the bot's MCP servers by name. Applies like the plan's other changes. */
   mcpServers?: string[];
 }
@@ -37,7 +39,7 @@ export interface TeamSetupOperation {
 }
 
 /** A connection asked for a new bot that it was not born with, why, and whom to ask. */
-export interface NewBotMissing { item: ConnectionId; because: string; who: string }
+export interface NewBotMissing { item: ConnectionId | `app:${string}` | `mcp:${string}`; because: string; who: string }
 
 export interface TeamSetupResult {
   state: "applied" | "denied" | "cancelled" | "failed";

@@ -208,6 +208,7 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
         ...(args.modelSelection !== undefined ? { modelSelection: args.modelSelection } : {}),
         ...(typeof args.cwd === "string" ? { cwd: args.cwd.trim() } : {}),
         ...(Array.isArray(args.connections) ? { connections: args.connections } : {}),
+        ...(typeof args.model === "string" ? { model: args.model.trim() } : {}),
         ...(group ? { group } : {}),
       }),
     });
