@@ -6,7 +6,7 @@ import type { PersonInbox } from "./person-inbox.ts";
 
 const NOTICES = {
   down: "server.messengers.downNotice", banned: "server.messengers.bannedNotice",
-  "signed-out": "server.messengers.signedOutNotice", credentials: "server.messengers.credentialsNotice", "in-use": "server.messengers.inUseNotice", limited: "server.messengers.limitedNotice",
+  "signed-out": "server.messengers.signedOutNotice", credentials: "server.messengers.credentialsNotice", "in-use": "server.messengers.inUseNotice", limited: "server.messengers.limitedNotice", unpaid: "server.messengers.unpaidNotice",
 } as const satisfies Record<Outage, ServerLineKey>;
 const WHYS = Object.keys(NOTICES) as Outage[];
 const about = (channel: string, why: Outage) => `messenger:${channel}:${why}`;
@@ -28,7 +28,7 @@ export function createMessengerOutage(deps: MessengerOutageDeps) {
         const person = personKeyOf(id), language = deps.language(person);
         deps.inbox().tellOnce(person, about(channel, why), {
           kind: "notice", from: { name: "DmzBot" }, notify: "incident",
-          title: serverLine(language, why === "limited" ? "server.messengers.limitedTitle" : "server.messengers.outTitle", { channel: name }), text: serverLine(language, NOTICES[why], { channel: name }),
+          title: serverLine(language, why === "limited" || why === "unpaid" ? "server.messengers.limitedTitle" : "server.messengers.outTitle", { channel: name }), text: serverLine(language, NOTICES[why], { channel: name }),
         });
       }
     },

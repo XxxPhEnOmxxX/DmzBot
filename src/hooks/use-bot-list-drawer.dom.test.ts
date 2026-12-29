@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useBotListDrawer, type DrawerPlace } from "./use-bot-list-drawer";
 
-const START: DrawerPlace = { selectedId: "scout", botThread: "private", groupThread: undefined, view: "chat", pluginsOpen: false, settingsOpen: false };
+const START: DrawerPlace = { selectedId: "scout", botThread: "private", groupThread: undefined, view: "chat", pluginsOpen: false, settingsOpen: false, ready: true };
 
 let root: Root;
 let container: HTMLElement;
@@ -76,6 +76,33 @@ it("stays open while the conversation under it changes by itself, as it does whe
   await press('[aria-label="Open bot list"]');
   await show({ ...START, selectedId: "room", botThread: undefined, groupThread: "room-2" });
   expect(expanded(), "a group chat's conversation too").toBe("true");
+});
+
+it.each([
+  ["the chat it opens on", { selectedId: "scout", view: "chat" }],
+  ["the Studio, where the person left it", { selectedId: "scout", view: "studio" }],
+] as const)("opened before the bots have come, stays open as the app settles on %s", async (_where, settled) => {
+  await show({ ...START, selectedId: "", botThread: undefined, ready: false });
+  await press('[aria-label="Open bot list"]');
+  await show({ ...START, ...settled, ready: true });
+  expect(expanded(), "the app chose this place, not the person").toBe("true");
+  await show({ ...START, ...settled, selectedId: "other" });
+  expect(expanded(), "from then on, going somewhere closes it").toBe("false");
+});
+
+it("stays open for a person already using it as the bots come", async () => {
+  await show({ ...START, selectedId: "", botThread: undefined, ready: false });
+  await press('[aria-label="Open bot list"]');
+  await press('[data-row="thread"]');
+  await show(START);
+  expect(expanded(), "the conversation came with the bots, not from the press").toBe("true");
+});
+
+it("closes for a page the person went to before the bots have come", async () => {
+  await show({ ...START, selectedId: "", botThread: undefined, ready: false });
+  await press('[aria-label="Open bot list"]');
+  await show({ ...START, selectedId: "", botThread: undefined, view: "routines", ready: false });
+  expect(expanded()).toBe("false");
 });
 
 it("closes when a conversation the person picked in the list comes on screen", async () => {

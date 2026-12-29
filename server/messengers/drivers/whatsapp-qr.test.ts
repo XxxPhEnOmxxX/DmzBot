@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { undeclared } from "../abilities.ts";
 import type { ConnectionState } from "../driver.ts";
 import { fixture, OTHER, OURS, WAIT } from "../testing/whatsapp-qr-fixture.ts";
+import { WHATSAPP_OFFICIAL } from "./whatsapp-official-send.ts";
 import { createWhatsAppQr } from "./whatsapp-qr.ts";
 
 describe("the connection to WhatsApp, declared", () => {
@@ -13,6 +14,7 @@ describe("the connection to WhatsApp, declared", () => {
   it("says what it can do, and asks for no more than a phone, to be typed or not", () => {
     expect(undeclared(driver.can)).toBeNull();
     expect(driver.can).toMatchObject({ starts: "free", replyWindowMs: null, groups: "existing", groupReads: "all", choices: 0, text: { max: 65_536, style: "messenger" }, extras: ["edits"], needsPublicAddress: false, sameIdOnRetry: true, opensBy: "text-link" });
+    expect(driver.can.service, "whoever asks one for no more is not written to by the other").toBe(WHATSAPP_OFFICIAL.service);
     expect(driver.can.media).toEqual({ in: { image: 16e6, audio: 16e6, voice: 16e6, document: 100e6 }, out: { image: 16e6, audio: 16e6, voice: 16e6, document: 100e6 } });
     expect(driver.setup).toEqual([{ name: "phone", secret: true, optional: true }, ...["waitSeconds", "perHour", "newPerDay", "warmDays"].map((name) => ({ name, secret: false, optional: true }))]);
   });
@@ -102,7 +104,7 @@ describe("pairing by QR code", () => {
     const f = await fixture(), stop = new AbortController(), session = f.vault.sessionOf("one");
     const opening = f.driver.open({
       channel: { id: "one", kind: "whatsapp-qr", settings: {} }, session, secrets: f.vault.secretsOf("one"), cursor: f.vault.cursorOf("one"),
-      address: () => {}, account: () => { throw new Error("disk full"); }, receive: async () => {}, mayResend: () => true, signal: stop.signal,
+      address: () => {}, account: () => { throw new Error("disk full"); }, receive: async () => {}, notDelivered: () => {}, mayResend: () => true, signal: stop.signal,
       state: ({ is }) => { if (is === "refused") throw new Error("disk full"); }, pairing: (step) => { if (step) f.fake.scan(step.value, OURS); },
     });
     await expect(opening).rejects.toThrow("did not open");

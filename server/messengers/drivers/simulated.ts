@@ -238,7 +238,7 @@ async function connect(service: Service, context: DriverContext, can: MessengerA
   };
 
   const sending = new Set<Promise<Sent>>(), storing = new Set<Promise<void>>();
-  const lost = (id: string, why: RefusedSend) => context.notDelivered?.(id, why);
+  const lost = (id: string, why: RefusedSend) => context.notDelivered(id, why);
   const told = (state: ConnectionState) => { if (state.is !== "on") finish(); context.state(state); };
   const resends = (id: string) => context.mayResend(id);
   const finish = () => { service.connections.delete(told); service.copies.delete(resends); service.losses.delete(lost); signal.removeEventListener("abort", finish); stop.abort(); };
