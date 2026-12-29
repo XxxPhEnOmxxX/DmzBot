@@ -37,7 +37,8 @@ export function mandateModel(mandate: Pick<Mandate, "classes" | "native"> | unde
 export type Peer = NonNullable<Mandate["mayAsk"]>[number];
 
 /** What the server can name the origin of unattended work as (the automation log's subjects). */
-export interface WorkSubject { kind: "routine" | "webhook" | "app" | "channel" | "messenger" | "external-agent" | "group" | "link" | "demand"; id: string }
+export const WORK_KINDS = ["routine", "webhook", "app", "channel", "messenger", "messenger-trigger", "external-agent", "group", "link", "demand"] as const;
+export interface WorkSubject { kind: (typeof WORK_KINDS)[number]; id: string }
 
 export interface TurnRef { botId: string; threadId: string; generation: string }
 

@@ -7,10 +7,10 @@ Mudança: 2026-12-27-99
 Responsável: exec-99; os arquivos de cada passo do plano, e os disputados só depois de avisar a dona pelo Chefe
 Base: 2026-12-29, dev/2026-12-27-99-regra-e-canal-de-evento, a partir de e9ea98a357, sem alteração local
 Autorização: plano aprovado pelo Chefe em 2026-12-28, por delegação do usuário; goal de 2026-12-29. U1 a U5 sem resposta: vale o padrão da spec
-Progresso: P1, P2, P14 e P15 feitos
+Progresso: P1, P2, P4, P14 e P15 feitos
 Evidência: na tabela e em cada passo abaixo. Typecheck inteiro, suíte e telas: não rodados, ficam para a ponta no Actions
 Bloqueios: P6, P7, P9, P10, P12 e P13 esperam a 96; P10 também a 81 e a U3; P17, a T19 da 87; P18, a T11 da 88; a prova real do P20, o usuário
-Próxima ação: P4 e P5, sem banco; o P3, com a versão 10 do messengers.db, depois da 9 da 96
+Próxima ação: P5, no que não depende do P3; o P3, com a versão 10 do messengers.db, depois da 9 da 96
 ```
 
 | Passo | Estado |
@@ -19,7 +19,8 @@ Próxima ação: P4 e P5, sem banco; o P3, com a versão 10 do messengers.db, de
 | P14 | feito: teste vermelho antes; o estado sem tradução pede alguém |
 | P15 | feito: testes vermelhos antes; 14 proteções retiradas uma a uma, todas pegas; a trava de paridade confere filtro, endereço, segredo e mandato contra as rotas de hoje, para oito perfis |
 | P2 | feito: testes vermelhos antes; `identity.db` 17; 19 proteções retiradas uma a uma, todas pegas (duas só depois de completar o teste) |
-| P3 em diante | a fazer |
+| P4 | feito: testes vermelhos antes; 12 proteções retiradas uma a uma, todas pegas (três só depois de completar o teste) |
+| P3, P5 em diante | a fazer |
 
 Versões de banco dadas pelo Chefe em 2026-12-29: `identity.db` 17 (P2) e `messengers.db` 10 (P3), que só entra depois da 9, da 96.
 
@@ -45,3 +46,10 @@ Impacto visual aceito pelo Chefe em 2026-12-29: P17 e P18, D3, com protótipo da
 - Ruling (P2): pausar e retomar não gravam auditoria aqui, porque a autoridade das automações já grava a dela (`automation-notices.ts`), no P4. Todas as escritas de pessoa gravam na mesma transação.
 - Ruling (P2): a pausa desliga (`enabled` 0) e a volta religa, como nas outras automações; depois de assumido, um pausado fica desligado até alguém o ligar.
 - Conferido (P2): `node scripts/generate-locale.mjs --record-hashes` grava também 124 hashes que faltam de outras entregas; só os três desta entraram.
+- Ruling (P4): toda escrita de pessoa num gatilho passa por `messenger-trigger-authority.ts`. Trocar de responsável apaga o mandato, e não só o ignora: sem isso, quem reassumisse o gatilho encontraria de volta o mandato antigo.
+- Ruling (P4): “assumir” pela conversa (`take.ts`) não alcança gatilhos, que só se mudam pela tela. O plano não citava o arquivo.
+- Ruling (P4): `AutomationItem` ganhou também `home`. A pausa de um gatilho em canal pessoal só é avisada ao dono; sem isso, quem gere bots leria o nome dele.
+- Ruling (P4): a lista de tipos de trabalho virou uma só (`WORK_KINDS`), usada pelos dois arquivos que a repetiam.
+- Ruling (P4): gatilho que não existe mais não roda (`check` responde `no-author`). A autoridade comum responde “pode” para id desconhecido.
+- A conferir no P11: a ferramenta de mandato pela conversa (`mandate-tool.ts`) alcança todo tipo de automação; o gatilho só pode ser configurado pela tela.
+- Conhecido (P4): assumir um gatilho deixa duas linhas na auditoria, a do canal e a comum das automações.

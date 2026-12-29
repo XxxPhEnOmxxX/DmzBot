@@ -15,7 +15,7 @@ const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 
 type Request = NonNullable<ReturnType<Parameters<typeof createActingPeople>[0]["direct"]>>;
-const KINDS: Record<string, WorkSubject["kind"]> = { r1: "routine", w1: "webhook", a1: "app", c1: "channel" };
+const KINDS: Record<string, WorkSubject["kind"]> = { r1: "routine", w1: "webhook", a1: "app", c1: "channel", t1: "messenger-trigger" };
 /** What the server keeps of a hand-off and reads again, put together as in index.ts. The coordinator's node outlives a
  * restart; the turns and the requests do not. */
 function server(dir: string, nodes: Record<string, WorkOrigin>, { gone = false, paused = false, unconfirmed = false, contact = false } = {}) {
@@ -55,6 +55,7 @@ it.each([
   ["a webhook", { automation: "webhook", automationRunId: "run-w1" }, OUTSIDE, { way: "automation", person: ANA, automation: "w1" }],
   ["an app event", { automation: "app", automationRunId: "run-a1" }, OUTSIDE, { way: "automation", person: ANA, automation: "a1" }],
   ["an event channel", { automation: "channel", automationRunId: "run-c1" }, OUTSIDE, { way: "automation", person: ANA, automation: "c1" }],
+  ["what wakes a bot from a channel", { automation: "channel", automationRunId: "run-t1" }, OUTSIDE, { way: "automation", person: ANA, automation: "t1" }],
   ["a routine", { automation: "schedule", automationRunId: "run-r1" }, { kind: "outside", routine: "r1" } as WorkOrigin, { way: "automation", person: ANA, automation: "r1" }],
   ["a person", { messageId: "m" }, { kind: "user", request: "x" } as WorkOrigin, { way: "order", person: ANA }],
 ])("work handed on by %s is the same after a restart, and never becomes its author's own request", (_name, request, kept, same) => {

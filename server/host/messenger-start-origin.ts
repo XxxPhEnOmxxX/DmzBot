@@ -17,7 +17,7 @@ export interface StartOriginDeps {
   inGroup(threadId: string): boolean;
 }
 
-const AUTOMATIONS: ReadonlySet<WorkSubject["kind"]> = new Set(["routine", "webhook", "app", "channel"]);
+const AUTOMATIONS: ReadonlySet<WorkSubject["kind"]> = new Set(["routine", "webhook", "app", "channel", "messenger-trigger"]);
 
 export function createStartOrigin({ turns, kindOf, demandOf, linked, inGroup }: StartOriginDeps) {
   return function originOf(turn: TurnRef): StartOrigin | null {
