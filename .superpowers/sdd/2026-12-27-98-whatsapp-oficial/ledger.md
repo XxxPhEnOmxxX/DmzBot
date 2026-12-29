@@ -101,3 +101,10 @@ Próxima ação: P9, na parte que só depende do contrato do P1; P2 quando as du
 - Ruling: antes de recusar um modelo, a conexão relê a lista uma vez. Uma recusa da Meta por modelo também descarta a lista guardada. Se a lista não vier, a mensagem espera (`later`): nada saiu.
 - O plano não previa `whatsapp-official-templates.ts`; o que lê um modelo ficou separado do que envia.
 - A bateria comum e as mutações não provam o formato real da resposta da Meta; isso é do P15.
+
+## P7 — onde o motivo aparece
+
+- **Lacuna da `main`, não só desta mudança:** em 2026-12-29 nenhuma tela mostra por que uma mensagem não saiu. O dado existe (`LineNotOut`, em `shared/work-lines.ts`), mas nada em `src/` o usa, para nenhum motivo.
+- Além disso, `outOf` só devolve o resultado do que uma pessoa escreveu, não o da resposta do bot.
+- Ruling: os textos de `template`, `held-back` e `payment` saem do P7 e vão para o P14, com a tela que os mostra, para não haver chave sem uso. O P14 ganhou o critério “a pessoa vê por que a mensagem não saiu, nos dois idiomas”, e cobre todos os motivos. **Decisão do Chefe em 2026-12-29.** O P17 não serve, porque só existe com o sim à U4. **Custo se errado:** até o P14, a falha tardia só se vê no dado e na auditoria dos inícios.
+- O aviso de problema de pagamento da conta fica no P7, com texto nos dois idiomas.
