@@ -90,6 +90,7 @@ const REFUSALS = {
   whole: [409, "no bot can read a whole group yet"],
   "one-bot": [400, "a group that is read has one bot"],
   groups: [400, "this bot may not take part in groups on this channel"],
+  engine: [409, "the engine of this bot cannot be confined, so it takes part in no group"],
   connection: [400, "the bot has no such connection, or it was named twice"],
   unreadable: [409, "what this connection reads could not be told"],
   batch: [400, "a batch cannot be of that size"],

@@ -117,6 +117,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   base(["POST"], "/api/messengers/:id/disconnect"),
   base(["GET"], "/api/messengers/:id/pairing"),
   base(["GET"], "/api/messengers/:id/contacts"),
+  base(["GET"], "/api/messengers/:id/starts"),
   base(["POST"], "/api/messengers/:id/contacts/:contact/block"),
   base(["POST"], "/api/messengers/:id/contacts/:contact/unblock"),
   base(["POST"], "/api/messengers/:id/contacts/:contact/bind"),

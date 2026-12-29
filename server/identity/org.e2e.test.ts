@@ -236,7 +236,8 @@ describe("groups on the server", () => {
     };
 
     const made = await heard("POST", "/api/org/units", { name: "Norte" });
-    expect(made.version).toBe(await version());
+    // `answer` activates the group it made, which is one version more.
+    expect(made.version).toBe((await version()) - 1);
     const north = ((await units(owner)).find((unit) => unit.name === "Norte"))!.id;
     const renamed = await heard("PATCH", `/api/org/units/${north}`, { label: "Loja" });
     expect(renamed.version).toBeGreaterThan(made.version);

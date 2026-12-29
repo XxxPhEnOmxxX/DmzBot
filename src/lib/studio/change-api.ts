@@ -9,6 +9,7 @@ const GIVE_UP_MS = 30_000;
 export type StudioOperation =
   | { op: "arrange"; node: string; parent: string; after: string | null; side?: "left" | "right" }
   | { op: "move_bot"; bot: string; group: string; /** Opens it to the groups under that one too. */ subgroups?: boolean }
+  | { op: "activate_unit"; group: string }
   | ItemOperation;
 /** What the switch of an item does: on a bot it leaves the item out or takes it back; on a unit or the company it takes away what was released. */
 export type ItemOperation =
