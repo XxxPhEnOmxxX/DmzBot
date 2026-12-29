@@ -39,6 +39,15 @@ export const GROUP_ROUTES: Readonly<Record<string, GroupRoute>> = {
   ...all("closed", "POST", "options-card", "request-credential", "request-sign-in"),
 };
 
+/** In a conversation with someone outside who is answered only about a matter (spec 2026-12-27-97, section 4): what carries
+ * the turn, and the one tool that reports back or says the message is about something else. */
+export const MATTER_ROUTES: ReadonlySet<string> = new Set(["GET tool-result", "POST hook", "POST mcp-http/:kind", "POST messenger", "POST tool-result", "POST tool-timing"]);
+
+export function routeInMatter(method: string, path: string): boolean {
+  const line = internalRuleOf(method, path);
+  return line !== null && MATTER_ROUTES.has(`${method} ${line.path.slice("/api/internal/".length)}`);
+}
+
 export function routeInGroup(method: string, path: string): GroupRoute {
   const line = internalRuleOf(method, path), key = line && `${method} ${line.path.slice("/api/internal/".length)}`;
   return key !== null && Object.hasOwn(GROUP_ROUTES, key) ? GROUP_ROUTES[key]! : "closed";
