@@ -27,6 +27,7 @@ beforeEach(() => {
     busy: (_bot, threadId) => works.includes(threadId),
     lines: { registry: () => (readable ? lines : null), refusal: () => new Error("the lines cannot be read") } as never,
     store: {
+      bots: [{ id: "a" }, { id: "b" }, { id: "c" }],
       bot: (id: string) => (id === "gone" ? undefined : { id, name: `Bot ${id}` }), tasks: tasksOf, messagesFor: () => said.map((text) => ({ role: "user", text })),
       taskByThread: (bot: string, threadId: string) => tasksOf(bot).find((task) => task.threadId === threadId),
       setTaskClosedBy(bot: string, threadId: string, closedBy: TaskRecord["closedBy"]) { Object.assign(tasksOf(bot).find((task) => task.threadId === threadId)!, { closedBy }); },
@@ -41,6 +42,19 @@ beforeEach(() => {
   });
 });
 afterEach(() => { lines.close(); channels.close(); rmSync(dir, { recursive: true, force: true }); });
+
+describe("all the conversations of a group", () => {
+  it("are those of every bot that ever had one there, with the past sessions, and of no other group", () => {
+    const first = groups.groupThread("sales", "a"), other = groups.groupThread("family", "a");
+    clock += DAY;
+    const second = groups.groupThread("sales", "a"), theirs = groups.groupThread("sales", "b");
+    expect(groups.linesOf("sales").map(({ bot, sessions }) => [bot, sessions.map(({ thread }) => thread)])).toEqual([["a", [first, second]], ["b", [theirs]]]);
+    expect(groups.linesOf("family").map(({ sessions }) => sessions[0]!.thread)).toEqual([other]);
+    expect(groups.linesOf("nowhere")).toEqual([]);
+    readable = false;
+    expect(() => groups.linesOf("sales")).toThrow("the lines cannot be read");
+  });
+});
 
 describe("a group's conversation", () => {
   it("is one for each bot and group, the same at every call", () => {
