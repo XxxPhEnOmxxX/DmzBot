@@ -634,3 +634,68 @@ it("what waited for the account before fails, and what is said after the change 
   await box.settle();
   expect([box.texts().map((text) => text?.includes("new one")), box.whys(), box.left()]).toEqual([[true], ["other-account", "sent"], 0]);
 });
+
+describe("a message the service took and then did not deliver", () => {
+  const rowOf = (box: ReturnType<typeof fixture>, id: string) => box.store.db.prepare("SELECT state, why, sent_ref FROM outbox WHERE id = ?").get(id);
+
+  it("turns from sent to failed, with the reason, once, and does not go again", async () => {
+    const box = fixture(), id = box.send("one", { purpose: "to-contact" });
+    await box.settle();
+    for (const why of ["held-back", "held-back", "gone"] as const) box.outbox.notDelivered("c", `${id}-0`, why);
+    await box.settle(60 * MINUTE);
+    expect(box.outcomes).toMatchObject([{ id, state: "sent" }, { id, conversation: box.lia, purpose: "to-contact", state: "failed", why: "held-back" }]);
+    expect(rowOf(box, id)).toMatchObject({ state: "failed", why: "held-back" });
+    expect(rowOf(box, id)!.sent_ref, "it still counts among what was started").not.toBeNull();
+    expect(box.sent).toHaveLength(1);
+  });
+
+  it("is nothing when it is of another channel, unknown, or no longer kept", async () => {
+    const box = fixture(), id = box.send("one");
+    await box.settle();
+    box.outbox.notDelivered("another", `${id}-0`, "gone");
+    for (const other of [id, "x-0", "", `${id}-`, `${id}-0-0`]) box.outbox.notDelivered("c", other, "gone");
+    expect(box.whys()).toEqual(["sent"]);
+    box.store.db.prepare("DELETE FROM outbox").run();
+    box.outbox.notDelivered("c", `${id}-0`, "gone");
+    expect(box.whys()).toEqual(["sent"]);
+  });
+
+  it("leaves alone what nobody knows to have been taken: it goes again", async () => {
+    const box = fixture();
+    box.answers.push({ is: "unknown" });
+    const id = box.send("one");
+    await box.settle();
+    box.outbox.notDelivered("c", `${id}-0`, "held-back");
+    await box.settle(60 * MINUTE);
+    expect(box.sent).toHaveLength(2);
+    expect(box.whys()).toEqual(["sent"]);
+  });
+
+  it("marks the whole of it when only a part was lost, and the parts still to go do not", async () => {
+    const box = fixture(), files = [{ ref: "f1", kind: "document" as const, name: "a.pdf", mime: "application/pdf", bytes: 5 }], last = held();
+    box.answers.push({ is: "sent", id: "p0" }, last.promise);
+    const id = box.send("one", { files: [...files, ...files] });
+    await box.settle();
+    expect(box.sent).toHaveLength(2);
+    box.outbox.notDelivered("c", `${id}-0`, "window");
+    last.open({ is: "sent", id: "p1" });
+    await box.settle(60 * MINUTE);
+    expect(box.sent).toHaveLength(2);
+    expect(box.whys()).toEqual(["window"]);
+    expect(rowOf(box, id)).toMatchObject({ state: "failed", why: "window" });
+    expect(box.left()).toBe(0);
+    box.send("two");
+    await box.settle();
+    expect(box.texts().at(-1), "and what follows goes").toContain("two");
+  });
+});
+
+it("choices go with the word that opens them where they are a list, in the language of who reads", async () => {
+  const box = fixture();
+  box.send("which?", { choices: ["a", "b"], purpose: "question" });
+  box.send("none");
+  await box.settle();
+  expect(box.sent[0]).toMatchObject({ choices: ["a", "b"], openChoices: "See the options" });
+  expect(box.sent[0]!.openChoices!.length).toBeLessThanOrEqual(20);
+  expect(box.sent[1]).not.toHaveProperty("openChoices");
+});
