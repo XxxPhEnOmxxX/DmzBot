@@ -94,6 +94,13 @@ describe("moving to another unit", () => {
     flushSync(() => {});
     expect(notice()).not.toBeNull();
   });
+  it("keeps what was done and Undo when the notice only repeats the preview", async () => {
+    answers = [{ status: 200, body: preview("m1", { lines: ["Connects the units.", "It opens the way to Law."] }) }, { status: 200, body: { change: "c1", undoable: true, notice: "It opens the way to Law." } }];
+    await act(() => changes.drop("bot:a", move));
+    await act(() => button("Apply")!.click());
+    expect(notice()!.textContent).toContain("Connects the units. It opens the way to Law.");
+    expect(button("Undo")).toBeDefined();
+  });
   it("shows the new preview of a 409 and asks again", async () => {
     answers = [{ status: 200, body: preview("m1") }, { status: 409, body: { error: "Something changed.", code: "changed", preview: preview("m2", { lines: ["Puts Ana in Tax, below Money."] }) } }, { status: 200, body: { change: "c1", undoable: true } }];
     await act(() => changes.drop("bot:a", move));

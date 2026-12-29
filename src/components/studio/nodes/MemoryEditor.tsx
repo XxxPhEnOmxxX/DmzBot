@@ -64,6 +64,7 @@ export function MemoryEditor({ bot, node, file, stamp, onSaved, onClose }: Opene
         {conflict && <ConflictNotice botName={bot.name} busy={saving} onReload={reload} onOverwrite={() => void save(doc.hash)} />}
         <textarea className={cn(inputCls, "mt-2 h-[min(420px,50dvh)] resize-y font-mono text-[13px] leading-relaxed")} value={text} readOnly={saving} dir="auto" spellCheck={false}
           placeholder={t(file.kind === "index" ? "memory.indexPlaceholder" : "memory.notePlaceholder")} aria-label={file.name} onChange={(event) => type(event.target.value)} />
+        {changed && !conflict && !saving && <p className="mt-2 text-[12px] leading-4 text-ink-secondary">{t("studio.memory.unsaved")}</p>}
         {error && <p role="alert" className="mt-2 break-words text-[13px] text-danger">{error}</p>}
       </> : !failed && <Loading />}
       {kept && <section className="mt-3">

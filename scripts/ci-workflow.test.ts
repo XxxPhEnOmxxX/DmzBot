@@ -702,7 +702,7 @@ describe("the real-box job", () => {
   it("runs the trail's real-box suites, with Chrome for the Chrome engine's, and writes vitest's report for the check", () => {
     expect(suites()).toEqual(JOB_TESTS["bot-box"]);
     expect(suites()).toEqual(expect.arrayContaining([
-      "server/bot-box/server-mode-box.linux.test.ts", "server/bot-box/command-line-paths.linux.test.ts", "server/bot-box/hardlink.linux.test.ts",
+      "server/bot-box/server-mode-box.linux.test.ts", "server/bot-box/command-line-paths.linux.test.ts", "server/bot-box/hardlink.linux.test.ts", "server/bot-box/turn-bearer.linux.test.ts",
       "server/bot-box/retained-upload.linux.test.ts", "server/bot-box/self-check.linux.test.ts", "server/bot-box/sign-in-masks.linux.test.ts",
       "server/bot-box/tool-caches.linux.test.ts", "server/browser/chrome/launch.linux.test.ts", "server/bot-box/credential-ratchet.linux.test.ts",
       "server/bot-box/fixed-blocks.linux.test.ts", "server/bot-box/proxy-tools.linux.test.ts", "server/drivers/claude-keepwarm-box.linux.test.ts", "server/box-attachments.linux.test.ts",

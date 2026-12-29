@@ -5,6 +5,7 @@ import { CODES, type OpenPlace } from "./lib/studio/config/open-tree";
 import { BotCard } from "./components/studio/card/BotCard";
 import { LinksNode } from "./components/studio/nodes/LinksNode";
 import { MemoryNode } from "./components/studio/nodes/MemoryNode";
+import { ToolsNode } from "./components/studio/nodes/ToolsNode";
 import { RoutinesNode } from "./components/studio/nodes/RoutinesNode";
 import { ItemRow } from "./components/studio/open/ItemRow";
 import { NodeModal, type ModalStep } from "./components/studio/open/NodeModal";
@@ -93,6 +94,7 @@ function memoryAnswer(rest: string, path: string, init?: RequestInit): Response 
   if (meanwhile && at in memory) memory[at] += "\nNota nova. (bot)";
   return Response.json(read);
 }
+const APPS = ["slack", "gmail", "github", "googlesheets"], ACCOUNTS = [{ id: "ca_1", name: "Vendas" }, { id: "ca_2", name: "Compras" }];
 const HOUR = 3_600_000, given = { classes: ["write"], native: "refused", outside: "refuse" };
 const routinesOf = (botId: string): AppState["routines"] => [
   { id: "r0", name: "Resumo dos títulos do dia", schedule: { type: "daily", time: "08:00", weekdays: [1, 2, 3, 4, 5] }, enabled: true, nextRunAt: Date.now() + HOUR },
@@ -147,7 +149,14 @@ window.fetch = async (input, init) => {
   if (path.startsWith("/api/webhooks/")) { const next = { ...state.webhooks[0]!, ...JSON.parse(String(init?.body)) as object }; keep({ ...state, webhooks: [next, ...state.webhooks.slice(1)] }); return Response.json({ webhook: next }); }
   if (path.startsWith("/api/bots?")) return Response.json({ bots: state.bots });
   if (path === "/api/config") { if (init?.method === "PATCH") rooms = !rooms; return Response.json({ ...state.config, features: { ...state.config?.features, roomMemoryCapture: rooms } }); }
+  if (path.startsWith("/api/connectors") || path === "/api/mcp/servers") {
+    if (as !== "manager") return Response.json({ error: "forbidden: your profile does not include connectors.manage" }, { status: 403 });
+    const accounts = ACCOUNTS.map(({ id: one, name }) => ({ id: one, alias: name, status: "ACTIVE" }));
+    return Response.json({ configured: true, servers: [], services: path.endsWith("/tools") ? { slack: [{ name: "SLACK_SEND_MESSAGE" }, { name: "SLACK_LIST_CHANNELS" }] } : Object.fromEntries(APPS.map((slug) => [slug, { connected: true, accounts }])) });
+  }
+  if (path === "/api/email") return Response.json({ state: "connected" });
   if (!bot) return network(input, init);
+  if (rest === "/resources") return Response.json({ mcp: [], apps: APPS.map((slug) => ({ slug, released: true, on: true, level: "write", everyAccount: true, accounts: ACCOUNTS })) });
   if (rest.startsWith("/memory")) return memoryAnswer(rest, path, init);
   if (rest === "/access") { const next = { ...bot, access: (({ seen: _seen, ...access }) => access)(JSON.parse(String(init?.body)) as NonNullable<Bot["access"]> & { seen: unknown }) }; keep({ ...state, bots: state.bots.map((one) => (one.id === id ? next : one)) }); return Response.json({ bot: next }); }
   if (rest === "/operators") { if (init?.method === "PUT") operators = (JSON.parse(String(init.body)) as { operators: string[] }).operators; return Response.json({ operators: operators.map((key) => ({ key, name: PEOPLE.find((one) => key.endsWith(one.key))?.name ?? "" })), mayChange: as === "manager", ...(as === "manager" && { connectable: [] }) }); }
@@ -178,9 +187,9 @@ export const previewOpen = (view: StudioView, config: StudioConfig) => {
   setTeamPeople({ people: PEOPLE, me: { key: ME, email: "", name: "Lia", role: as === "manager" ? "admin" : "member" } as never, admin: false, needsYou: [], perPerson: true });
   return (place: OpenPlace) => {
     if (new URLSearchParams(location.search).get("fails") === place.what) throw new Error("a node that fails");
-    if (place.what === "tools" || place.what === "folders" || place.what === "skills") return <Items view={view} place={place} config={config} />;
+    if (place.what === "folders" || place.what === "skills") return <Items view={view} place={place} config={config} />;
     return <StoreContext.Provider value={whole}><StoreSourceContext.Provider value={source}>
-      {place.what === "card" ? <BotCard node={place.bot} view={view} config={config} hold={still} /> : place.what === "memory" ? <MemoryNode bot={place.bot} view={view} hold={still} reload={() => {}} chatOpen={as !== "manager"} />
+      {place.what === "card" ? <BotCard node={place.bot} view={view} config={config} hold={still} /> : place.what === "tools" ? <ToolsNode bot={place.bot} view={view} hold={still} reload={() => {}} /> : place.what === "memory" ? <MemoryNode bot={place.bot} view={view} hold={still} reload={() => {}} chatOpen={as !== "manager"} />
         : place.what === "routines" ? <RoutinesNode bot={place.bot} view={view} hold={still} reload={() => {}} /> : <LinksNode bot={place.bot} view={view} hold={still} reload={() => {}} />}
     </StoreSourceContext.Provider></StoreContext.Provider>;
   };

@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { StudioPreview } from "../../../shared/studio";
+import { parseNodeId, type StudioPreview } from "../../../shared/studio";
 import { t } from "@/lib/i18n";
 import { applyChange, operationOf, previewChange, undoChange, type ItemOperation, type StudioOperation } from "@/lib/studio/change-api";
 import type { Drop } from "@/lib/studio/drag";
 import type { LocaleKey } from "@/locales";
 
 const REASONS: Readonly<Record<string, LocaleKey>> = {
-  personal: "studio.why.personal", "manages-bot": "studio.why.managesBot", "manages-group": "studio.why.managesGroup", "bots.manage": "studio.why.everyBot", "apps-off": "studio.why.appsOff", "server.manage": "studio.why.server",
+  personal: "studio.why.personal", "manages-bot": "studio.why.managesBot", "manages-group": "studio.why.managesGroup", "bots.manage": "studio.why.everyBot", "apps-off": "studio.why.appsOff", "server.manage": "studio.why.server", "connectors.manage": "studio.why.connections",
 };
 /** Why something may not be done, from the code that came with it. */
 export const reasonText = (code: string | undefined): string => t(code !== undefined && Object.hasOwn(REASONS, code) ? REASONS[code]! : "studio.why.other");
@@ -18,6 +18,8 @@ export interface Asking {
   unit: string | null;
   /** Of an item: whether the bot gets it back, and not that it goes without it. */
   gives?: boolean;
+  /** Of a unit being put together: what to say once it is activated. */
+  activated?: string;
   /** Null while it is being asked for. */
   preview: StudioPreview | null;
   /** Why it has to be looked at again, or why it did not work. */
@@ -55,7 +57,7 @@ export function useStudioChanges({ hold }: { hold: () => () => void }) {
     try { await work(); } finally { busy.current = false; }
   }, []);
 
-  const ask = useCallback((operation: StudioOperation, about: Pick<Asking, "node" | "unit" | "gives">) => {
+  const ask = useCallback((operation: StudioOperation, about: Pick<Asking, "node" | "unit" | "gives" | "activated">) => {
     const mine = question.current = { operation, release: latest.current.hold() };
     setAsking({ ...about, preview: null, sending: false });
     void previewChange(operation).then((answer) => {
@@ -90,6 +92,14 @@ export function useStudioChanges({ hold }: { hold: () => () => void }) {
     ask(operation, about);
   }, [ask, close]);
 
+  /** Puts a unit to work: shown first, with who starts and what it still lacks. */
+  const activate = useCallback((node: string, name: string) => {
+    if (busy.current) return;
+    close();
+    setNotice(null);
+    ask({ op: "activate_unit", group: parseNodeId(node)!.id }, { node, unit: null, activated: t("studio.assembly.activated", { name }) });
+  }, [ask, close]);
+
   /** The switch of an item. Leaving it out holds at once, unless the server asks for a yes; taking it back is shown first.
    * `text` says that it was left out. */
   const change = useCallback((operation: ItemOperation, { node, text }: { node: string; text: string }) => {
@@ -118,8 +128,10 @@ export function useStudioChanges({ hold }: { hold: () => () => void }) {
       if (question.current !== mine) return;
       if (!answer.ok) { setAsking({ ...shown, preview: answer.preview ?? preview, error: answer.message, sending: false }); return; }
       close();
-      if (answer.data.notice) say(answer.data.notice, { node: shown.node, stays: true });
-      else say(preview.lines.join(" "), { node: shown.node, ...(answer.data.undoable && answer.data.change !== null && { change: answer.data.change }) });
+      const { notice: told, undoable, change } = answer.data, back = undoable && change !== null && { change };
+      // What the preview already said is in its lines; the rest was found only once it was done.
+      if (told && !preview.lines.join("\n").includes(told)) say(told, { node: shown.node, stays: true, ...back });
+      else say(shown.activated ?? preview.lines.join(" "), { node: shown.node, ...back });
     });
   }, [close, once, say]);
 
@@ -140,5 +152,5 @@ export function useStudioChanges({ hold }: { hold: () => () => void }) {
   }, [once, say]);
   const dismiss = useCallback(() => setNotice(null), []);
 
-  return useMemo(() => ({ asking, notice, drop, move, change, apply, cancel, undo, dismiss }), [asking, notice, drop, move, change, apply, cancel, undo, dismiss]);
+  return useMemo(() => ({ asking, notice, drop, move, activate, change, apply, cancel, undo, dismiss }), [asking, notice, drop, move, activate, change, apply, cancel, undo, dismiss]);
 }

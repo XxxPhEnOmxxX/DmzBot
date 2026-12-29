@@ -15,7 +15,7 @@ import { unitLine } from "../unit-grants.ts";
 export interface ImpactViewer { person: string; auth: RequestAuth; visible: Pick<VisibleSet, "bot" | "responsibleFor"> }
 
 export type ImpactBot = OwnedBot & { id: string; name: string; unitId?: string; unitSubgroups?: boolean; hidden?: boolean };
-type Units = ReadonlyMap<string, { name: string; parentId: string | null; archived: boolean; defaultLevel: "view" | "chat" }>;
+type Units = ReadonlyMap<string, { name: string; parentId: string | null; archived: boolean; defaultLevel: "view" | "chat"; assembling?: boolean }>;
 
 export interface ImpactDeps<Bot extends ImpactBot = ImpactBot> {
   units(): Units;
@@ -29,6 +29,8 @@ export interface ImpactDeps<Bot extends ImpactBot = ImpactBot> {
   /** Whether the group itself has a text; null asks for the general one. */
   hasContext(unitId: string | null): boolean;
   pausedByName(unitId: string): boolean;
+  /** Whether a pause of its own, or of every bot, holds it wherever it is. */
+  pausedItself(botId: string): boolean;
   /** Whether the viewer reads the group's settings; null asks for those of the bots in no group. */
   manages(viewer: ImpactViewer, unitId: string | null): boolean;
   /** The links that apply now. */
@@ -42,7 +44,9 @@ export interface ImpactDeps<Bot extends ImpactBot = ImpactBot> {
 export type ImpactMove =
   /** `subgroups` as in `move_bot`: unsaid, it stays as it is in the same group and closes in another. */
   | { bot: string; to: string | null; subgroups?: boolean }
-  | { group: string; parent: string | null };
+  | { group: string; parent: string | null }
+  /** The group starts to work, or goes back to being put together. */
+  | { activate: string; on: boolean };
 
 export type ImpactLine = StudioImpactLine;
 export interface Impact {
@@ -50,14 +54,14 @@ export interface Impact {
   losses: ImpactLine[];
   /** Something changes that the mover may not read about. */
   hidden: boolean;
-  /** That what is the bot's own goes with it. */
-  stays: string;
+  /** Of a move alone: that what is the bot's own goes with it. */
+  stays?: string;
 }
 
 type Say = (key: ServerLineKey, params?: Record<string, string | number>) => string;
 interface Effect { gain: boolean; family: string; meaning: StudioMeaning; readable: boolean; text(who: string): string }
 
-const FAMILIES = ["mcp", "app", "skill", "computer", "context", "pause", "coordination", "people", "link"];
+const FAMILIES = ["mcp", "app", "skill", "computer", "context", "pause", "assembling", "coordination", "people", "link"];
 /** How many bots a line names. */
 const NAMED = 5;
 
@@ -129,6 +133,14 @@ export function createImpact<Bot extends ImpactBot>(deps: ImpactDeps<Bot>) {
       applies(pauses !== undefined, "pause", say("server.studio.impact.pause", { name: nameOf(unitId) }), deps.manages(viewer, unitId));
     }
 
+    // A group being put together holds its bots as a pause does, and who starts to work is who nothing else holds.
+    const waits = (units: Units, line: readonly string[]) => line.find((id) => units.get(id)?.assembling === true);
+    const [waited, awaits] = [waits(was, from.line), waits(is, to.line)];
+    if ((waited === undefined) !== (awaits === undefined) && pauses === undefined && !deps.pausedItself(before.id)) {
+      const unitId = (awaits ?? waited)!;
+      add(awaits === undefined, "assembling", (who) => (awaits === undefined ? say("server.studio.impact.starts", { who }) : say("server.studio.impact.waits", { who, group: nameOf(unitId) })), deps.manages(viewer, unitId));
+    }
+
     const coordinates = (unitId: string | undefined) => unitId !== undefined && deps.coordinatorOf(unitId) === before.id;
     const leaves = coordinates(before.unitId) && after.unitId !== before.unitId;
     if (leaves) add(false, "coordination", (who) => say("server.studio.impact.coordination", { who, group: nameOf(before.unitId!) }), true, "assigned");
@@ -163,7 +175,8 @@ export function createImpact<Bot extends ImpactBot>(deps: ImpactDeps<Bot>) {
     const spoken = deps.language?.(viewer.person);
     const say: Say = (key, params) => serverLine(spoken, key, params);
     const was = deps.units();
-    const is = "group" in move && was.has(move.group) ? new Map(was).set(move.group, { ...was.get(move.group)!, parentId: move.parent }) : was;
+    const is = "group" in move && was.has(move.group) ? new Map(was).set(move.group, { ...was.get(move.group)!, parentId: move.parent })
+      : "activate" in move && was.has(move.activate) ? new Map(was).set(move.activate, { ...was.get(move.activate)!, assembling: !move.on }) : was;
     const moved = (bot: Bot): Bot => {
       if (!("bot" in move) || move.bot !== bot.id) return bot;
       const stays = (bot.unitId ?? null) === move.to;
@@ -174,7 +187,7 @@ export function createImpact<Bot extends ImpactBot>(deps: ImpactDeps<Bot>) {
     const lines = new Map<string, { effect: Effect; bots: string[] }>();
     for (const bot of deps.bots()) {
       if (bot.defaultBot || bot.hidden) continue;
-      const touched = "bot" in move ? move.bot === bot.id
+      const touched = "bot" in move ? move.bot === bot.id : "activate" in move ? unitLine(was, bot.unitId).includes(move.activate)
         : bot.unitSubgroups === true || unitLine(was, bot.unitId).join() !== unitLine(is, bot.unitId).join();
       if (!touched) continue;
       for (const effect of effects(viewer, bot, moved(bot), was, is, say)) {
@@ -191,6 +204,6 @@ export function createImpact<Bot extends ImpactBot>(deps: ImpactDeps<Bot>) {
     const sorted = [...lines.values()].sort((a, b) => FAMILIES.indexOf(a.effect.family) - FAMILIES.indexOf(b.effect.family));
     const side = (gain: boolean) => sorted.filter(({ effect }) => effect.gain === gain)
       .map(({ effect: { family, meaning, text }, bots }): ImpactLine => ({ family, meaning, text: text(namesOf(bots, say)) }));
-    return { gains: side(true), losses: side(false), hidden, stays: say("server.studio.impact.stays") };
+    return { gains: side(true), losses: side(false), hidden, ...("activate" in move ? {} : { stays: say("server.studio.impact.stays") }) };
   };
 }

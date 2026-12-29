@@ -20,7 +20,7 @@ function fixture(options: { request?: Partial<Request>; lines?: ActingLine[]; pr
   const lines: ActingLine[] = options.lines ?? [{ id: "m1", at: 1, role: "user", sender: { id: ANA } }];
   const actor = options.actor === undefined ? ANA : options.actor;
   const acting = createActingPeople({ store: { groupByThread: () => (options.room ? {} : undefined), messagesFor: () => lines }, direct: () => request, roomRun: () => undefined, handed: new HandedPeople("/nonexistent/handed.json") });
-  const gate = createInternalTurnGate({ people: { permissionsOf: () => held }, bot: () => ({ createdBy: "owner@example.test" }) as never, body: {} as never });
+  const gate = createInternalTurnGate({ limits: () => ({ off: [], scope: undefined }), people: { permissionsOf: () => held }, bot: () => ({ createdBy: "owner@example.test" }) as never, body: {} as never });
   const server = createServerTurn({ actorOf: () => actor, holds: gate.holds, privateTo: () => (options.privateTo === undefined ? ANA : options.privateTo), inRoom: () => Boolean(options.room),
     requester: acting.requester, direct: () => request, lines: () => lines, nameOf: () => "Ana",
     ownerOf: () => (options.owner === undefined ? ANA : options.owner), active: () => options.active !== false });
