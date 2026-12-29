@@ -1,3 +1,4 @@
+import { Select } from "../../Select";
 import { useState, type ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
 import { t } from "@/lib/i18n";
@@ -104,10 +105,10 @@ export function ChannelLink({ channel, link, view, hold, changed, onBack }: Chan
     {unlinks && <section className={SECTION}>
       {!leaving && <button type="button" className="ui-button ui-button-sm" onClick={() => setLeaving(true)}>{t("studio.channels.unlink")}</button>}
       {leaving && <div className="flex flex-wrap items-center gap-2">
-        {needsHeir && <select className={FIELD} aria-label={t("studio.channels.heir")} value={heir} onChange={(event) => setHeir(event.target.value)}>
+        {needsHeir && <Select size="sm" aria-label={t("studio.channels.heir")} value={heir} onChange={(event) => setHeir(event.target.value)}>
           <option value="">{t("studio.channels.heir")}</option>
           {others.map((one) => <option key={one.id} value={one.id}>{linkName(one)}</option>)}
-        </select>}
+        </Select>}
         <button type="button" className="ui-button ui-button-sm" onClick={() => setLeaving(false)}>{t("common.cancel")}</button>
         <button type="button" className="ui-button ui-button-sm ui-button-primary" disabled={needsHeir && !heir} onClick={() => change(`${node}/unlink`, { op: "unlink_bot", ...of, ...(needsHeir && { heir }) })}>{t("studio.channels.unlinkConfirm")}</button>
       </div>}
@@ -136,11 +137,11 @@ function Idle({ link, changes, onSave, children }: { link: MessengerLinkView; ch
   return <section className={SECTION} data-channel-section="idle">
     <h4 className={HEADING}>{t("studio.channels.idle")}</h4>
     {changes ? <div className="mt-1 flex flex-wrap items-center gap-2">
-      <select className={FIELD} aria-label={t("studio.channels.idle")} value={chosen} onChange={(event) => {
+      <Select size="sm" aria-label={t("studio.channels.idle")} value={chosen} onChange={(event) => {
         const next = event.target.value as typeof chosen;
         setChosen(next);
         if (next !== "hours") onSave(next === "never" ? "never" : null);
-      }}>{(["default", "hours", "never"] as const).map((one) => <option key={one} value={one}>{words[one]}</option>)}</select>
+      }}>{(["default", "hours", "never"] as const).map((one) => <option key={one} value={one}>{words[one]}</option>)}</Select>
       {chosen === "hours" && <>
         <input type="number" min={1} max={IDLE_HOURS_MAX} className={`${FIELD} w-24`} aria-label={t("studio.channels.idleHours")} value={hours} onChange={(event) => setHours(event.target.value)} />
         <button type="button" className="ui-button ui-button-sm" disabled={!valid || count === link.idleHours} onClick={() => onSave(count)}>{t("common.save")}</button>
@@ -162,9 +163,9 @@ function Start({ start, started, changes, onSave, children }: { start: StartRule
         <input type="checkbox" aria-label={t(`studio.channels.way.${way}`)} checked={ways.includes(way)} onChange={(event) => setWays(START_WAYS.filter((one) => (one === way ? event.target.checked : ways.includes(one))))} />{t(`studio.channels.way.${way}`)}
       </label>)}
       <div className="mt-1 flex flex-wrap items-center gap-2">
-        <select className={FIELD} aria-label={t("studio.channels.orders")} value={orders} onChange={(event) => setOrders(event.target.value as StartRule["orders"])}>
+        <Select size="sm" aria-label={t("studio.channels.orders")} value={orders} onChange={(event) => setOrders(event.target.value as StartRule["orders"])}>
           <option value="users">{t("studio.channels.ordersUsers")}</option><option value="keepers">{t("studio.channels.ordersKeepers")}</option>
-        </select>
+        </Select>
         <input type="number" min={1} max={1000} className={`${FIELD} w-24`} aria-label={t("studio.channels.perDay")} value={perDay} onChange={(event) => setPerDay(event.target.value)} />
         <button type="button" className="ui-button ui-button-sm" disabled={!valid || same} onClick={() => onSave({ ways, orders, perDay: count })}>{t("common.save")}</button>
       </div>

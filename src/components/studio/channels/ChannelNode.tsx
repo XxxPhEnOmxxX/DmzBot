@@ -1,3 +1,4 @@
+import { Select } from "../../Select";
 import { useState } from "react";
 import { Plus } from "lucide-react";
 import { parseNodeId, type StudioView } from "../../../../shared/studio";
@@ -60,10 +61,10 @@ function Messenger({ node, view, hold, reload, id }: ChannelNodeProps & { id: st
     </div>
     <div className="px-3 pb-3 empty:hidden">
       {linking !== null && <div className="flex flex-wrap items-center gap-2">
-        <select className={FIELD} aria-label={t("studio.channels.linkWhich")} value={linking} onChange={(event) => setLinking(event.target.value)}>
+        <Select size="sm" className="min-w-0 flex-1" aria-label={t("studio.channels.linkWhich")} value={linking} onChange={(event) => setLinking(event.target.value)}>
           <option value="">{t("studio.channels.linkWhich")}</option>
           {free.map((bot) => <option key={bot.id} value={bot.id}>{bot.name}</option>)}
-        </select>
+        </Select>
         <button type="button" className="ui-button ui-button-sm" onClick={() => setLinking(null)}>{t("common.cancel")}</button>
         <button type="button" className="ui-button ui-button-sm ui-button-primary" disabled={!linking} onClick={() => { change(`${node}/link`, { op: "link_bot", ...of, to: { bot: linking } }); setLinking(null); }}>{t("studio.channels.linkConfirm")}</button>
       </div>}

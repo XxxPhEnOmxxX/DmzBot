@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Select } from "../../Select";
 import { STUDIO_ROOT, type StudioView } from "../../../../shared/studio";
 import type { PersonalPolicy } from "../../../../shared/messengers";
 import { t } from "@/lib/i18n";
@@ -25,13 +26,13 @@ export function ChannelPolicy({ view, hold, reload }: { view: StudioView; hold: 
   const put = (policy: PersonalPolicy) => { setOnly(null); change(AT, { op: "set_channel_policy", policy, was }); };
   return <section className="p-3">
     <h3 className="text-[12px] font-semibold leading-4 text-ink-secondary">{t("studio.channels.policy")}</h3>
-    <select className="mt-1 rounded-md border border-hairline bg-inset px-2 py-1 text-[13px] text-ink" aria-label={t("studio.channels.policy")} value={chosen} onChange={(event) => {
+    <Select size="sm" className="mt-1 max-w-full" aria-label={t("studio.channels.policy")} value={chosen} onChange={(event) => {
       const next = event.target.value;
       if (next === "only") setOnly(typeof was === "string" ? [] : was.only);
       else put(next as "allow" | "forbid");
     }}>
       <option value="allow">{t("studio.channels.policyAllow")}</option><option value="forbid">{t("studio.channels.policyForbid")}</option><option value="only">{t("studio.channels.policyOnly")}</option>
-    </select>
+    </Select>
     {chosen === "only" && <div className="mt-2">
       {kinds.map((kind) => <label key={kind} className="flex items-center gap-2 py-0.5 text-[13px] leading-[18px]">
         <input type="checkbox" aria-label={kind} checked={kept.includes(kind)} onChange={(event) => setOnly(event.target.checked ? [...kept, kind] : kept.filter((one) => one !== kind))} />{kind}
