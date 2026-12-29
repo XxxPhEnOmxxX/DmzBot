@@ -7,10 +7,10 @@ Mudança: 2026-12-27-99
 Responsável: exec-99; os arquivos de cada passo do plano, e os disputados só depois de avisar a dona pelo Chefe
 Base: 2026-12-29, dev/2026-12-27-99-regra-e-canal-de-evento, a partir de e9ea98a357, sem alteração local
 Autorização: plano aprovado pelo Chefe em 2026-12-28, por delegação do usuário; goal de 2026-12-29. U1 a U5 sem resposta: vale o padrão da spec
-Progresso: P1 a P4, P14 e P15 feitos
+Progresso: P1 a P5, P7, P8, P11, P12, P14 a P17 e P19 na main; P6 e P9 na main em parte (sem ligar o gatilho; a fala do grupo vem com o P11 da 96); P9b feito, esperando a ponta
 Evidência: na tabela e em cada passo abaixo. Typecheck inteiro, suíte e telas: não rodados, ficam para a ponta no Actions
-Bloqueios: P6, P7, P9, P10, P12 e P13 esperam a 96; P10 também a 81 e a U3; P17, a T19 da 87; P18, a T11 da 88; a prova real do P20, o usuário
-Próxima ação: P5, no que não depende do P3; o P3, com a versão 10 do messengers.db, depois da 9 da 96
+Bloqueios: P13 espera o P13 da 96; P18, o protótipo da diferença; a prova real do P20, o usuário
+Próxima ação: P10, depois do P9b na main; com ele palavra e pessoa nova passam a poder ligar, e o e2e cobre a ligação do confinamento em server/index.ts
 ```
 
 | Passo | Estado |
@@ -25,7 +25,9 @@ Próxima ação: P5, no que não depende do P3; o P3, com a versão 10 do messen
 | P8 | pronto e ligado ao supervisor, provado no mesmo e2e |
 | P11 | pronto e ligado: operações, `MessengerLinkView.triggers` e item `channel-trigger`; falta `silent`, que é do P9 |
 | P16 | pronto e ligado ao Studio (operações, ações na leitura, e2e de ligar, desfazer, pausar e ligar) |
-| P6, P7, P9, P10, P12, P13, P17 a P20 | a fazer |
+| P6, P9, P17 | na main: P6 sem ligar o gatilho, P9 (#1188), P17 (#1193) |
+| P9b | feito: testes vermelhos antes em parte; 15 barreiras retiradas uma a uma, todas pegas |
+| P10, P13, P18, P20 | a fazer |
 
 Versões de banco dadas pelo Chefe em 2026-12-29: `identity.db` 17 (P2) e `messengers.db` 10 (P3), que só entra depois da 9, da 96.
 
@@ -123,6 +125,9 @@ Impacto visual aceito pelo Chefe em 2026-12-29: P17 e P18, D3, com protótipo da
   O que se reaproveita: a cerca, a seleção de ferramentas e a chamada feita pelo servidor da 96; a marca da linha continua para o que sobrar.
 
 - Ruling (P9b, aprovado pelo Chefe em 29/12): todo trabalho de gatilho de grupo é confinado, também em Acompanha. Confinar só onde ele poderia falar deixaria a linha marcada para sempre quando o grupo passasse a Atua. Custo se errado: em Acompanha o trabalho perde arquivos, busca e repasse sem precisar.
+- P9b, Ruling: a pergunta ao responsável usa a porta do mandato das outras automações, sem cartão próprio, e o alvo é só o nome da conexão: nada do que o grupo escreveu vai a quem responde. Custo se errado: a pessoa decide vendo menos.
+- P9b, limite: a ligação do confinamento em `server/index.ts` (cerca, `speaks`, `mandate`) e a espera retomada pelo mandato não têm prova de ponta a ponta, porque gatilho de palavra e de pessoa nova não ligam até o P10.
+- P9b, rótulo: em Acompanha o trabalho também perde arquivos, comandos, navegador, busca e repasse.
 - P9, entregue o motor: marca da linha, porta, ação `speak`, ligação. `speak()` do grupo não é passado até o P11 da 96 (responde que não). Fica para a entrega seguinte: `silent` na visão, o aviso na confirmação de ligar quando o bot vai marcar a linha, e o teste da frase de troca de responsável.
 - P9, Ruling: `tools/list` e `initialize` de app conectado não marcam (não trazem conteúdo); chamada de app conectado marca sempre, porque nenhuma marca lista as leituras dele por aquela rota.
 - P19, achado das capturas (29/12, aprovado pelo Chefe): o painel do gatilho pausado por falta de permissão mostra o motivo, com as frases que as outras automações já usam (não citam grupo nem pessoa). Não repete quando o acompanhamento responde.

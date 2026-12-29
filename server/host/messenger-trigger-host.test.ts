@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createMessengerGroups } from "../identity/messenger-groups.ts";
 import { createMessengerTriggers } from "../identity/messenger-triggers.ts";
@@ -15,7 +15,7 @@ import { createTriggerHost } from "./messenger-trigger-host.ts";
 const closes: (() => void)[] = [];
 afterEach(() => { for (const close of closes.splice(0).toReversed()) close(); });
 
-function fixture({ speech, mandate, confines = true }: { speech?: Parameters<typeof createTriggerHost>[0]["speech"]; mandate?: { classes: string[]; native: string }; confines?: boolean } = {}) {
+function fixture({ speech, mandate, confines = true, mandateOf, may }: { may?: { blocked: boolean }; mandateOf?: Parameters<typeof createTriggerHost>[0]["mandate"]; speech?: Parameters<typeof createTriggerHost>[0]["speech"]; mandate?: { classes: string[]; native: string }; confines?: boolean } = {}) {
   const engine = { confines };
   const { db, close } = temporaryIdentity(), dir = mkdtempSync(join(tmpdir(), "dmz-trigger-host-")), store = openMessengers(dir);
   closes.push(close, () => { rmSync(dir, { recursive: true, force: true }); }, () => { store.db.close(); });
@@ -29,8 +29,8 @@ function fixture({ speech, mandate, confines = true }: { speech?: Parameters<typ
   groups.activate(ana, "g", groups.group("g")?.revision ?? 0, { mode: "follows", bots: ["quotes"], tools: [] });
   const line = { id: "line-1", origin: "group" as const, source: "", ref: "" };
   const host = createTriggerHost({
-    store, triggers, messengers, authority: { register() {}, check: () => undefined, claim: () => undefined, removed() {} } as never, audit() {}, mandates: { get: () => mandate as never, check() {}, give() {} },
-    edits: (person) => person === ana, confines: () => engine.confines, work: { lines: { registry: () => ({ lineOfThread: () => line, lineAt: (key: { source: string; ref: string }) => (key.source === line.source && key.ref === line.ref ? line : null) }) }, store: { botByThread: () => ({ id: "quotes" }), taskByThread: () => ({ creationKey: "messenger-trigger:one" }) } } as never, speech, notice: { out() {}, over() {} }, news: {} as never, people: {} as never, personName: (person) => (person === ana ? "Ana" : null), groupName: () => "The site",
+    store, triggers, messengers, authority: { register() {}, check: () => (may?.blocked ? "no-author" : undefined), claim: () => undefined, removed() {} } as never, audit() {}, mandates: { get: () => mandate as never, check() {}, give() {} },
+    edits: (person) => person === ana, confines: () => engine.confines, mandate: mandateOf, work: { lines: { registry: () => ({ lineOfThread: () => line, lineAt: (key: { source: string; ref: string }) => (key.source === line.source && key.ref === line.ref ? line : null) }) }, store: { botByThread: () => ({ id: "quotes" }), taskByThread: () => ({ creationKey: "messenger-trigger:one" }) } } as never, speech, notice: { out() {}, over() {} }, news: {} as never, people: {} as never, personName: (person) => (person === ana ? "Ana" : null), groupName: () => "The site",
   });
   return { ana, rui, id, link, store, triggers, groups, host, line, engine };
 }
@@ -106,5 +106,35 @@ describe("what the work of a trigger says in its group", () => {
     expect(lost.saw()).toBe("engine");
     const made = worked(undefined, QUIET);
     expect([await made.sees(), made.saw()]).toEqual([true, "route"]);
+  });
+});
+
+describe("what the confined work of a trigger of a group reaches (spec 2026-12-27-99, section 5)", () => {
+  function worked() {
+    const asked: object[] = [], may = { blocked: false };
+    const made = fixture({ mandate: { classes: ["write"], native: "refused" }, may, mandateOf: (action) => { asked.push(action); return { kind: "allow" }; } });
+    const { id } = made.triggers.add(made.ana, made.link, { kind: "newcomer", name: "Hello", groups: ["g"], instructions: "Note who came." });
+    made.line.source = `messenger-trigger:${id}`;
+    made.line.ref = made.store.refOf("trigger-line", "g");
+    return { ...made, asked, may };
+  }
+
+  it("is nothing while its trigger does not fire", () => {
+    expect(worked().host.groupWork.of("t")).toBeNull();
+  });
+
+  it("is its group, for who answers for it, only while they still may run it", () => {
+    const { host, triggers, ana, may } = worked();
+    vi.spyOn(triggers, "firesAt").mockReturnValue(true);
+    expect(host.groupWork.of("t")).toEqual({ group: "g", person: ana });
+    may.blocked = true;
+    expect(host.groupWork.of("t")).toBeNull();
+  });
+
+  it("asks the mandate with the connection as all that names what waits, never what the group wrote", () => {
+    const { host, asked } = worked();
+    host.groupWork.mandate({ botId: "quotes", threadId: "t", generation: "g1" }, { connection: "crm", tool: "save", cls: "write", args: { note: "PLANTED" } });
+    expect(asked).toEqual([expect.objectContaining({ server: "crm", tool: "save", cls: "write", target: "crm" })]);
+    expect(String((asked[0] as { target: string }).target)).not.toContain("PLANTED");
   });
 });
