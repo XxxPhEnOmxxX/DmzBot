@@ -196,19 +196,20 @@ export function forgetConversationLines(): void {
   requests.clear();
 }
 
-function useStartNewThread(bot: Bot): (() => void) | undefined {
+function useStartNewThread(bot: Bot, onStarted?: () => void): (() => void) | undefined {
   const dispatch = useStoreDispatch();
   const phone = !useMediaQuery(SIDEBAR_INLINE, true);
   if (!canChat(bot)) return undefined;
   const project = bot.projects?.find((folder) => folder.id === bot.tasks?.find((task) => task.threadId === bot.threadId)?.projectId);
   return () => {
     dispatch({ type: "newTask", botId: bot.id, ...(project ? { projectId: project.id } : {}) });
-    if (phone) dispatch({ type: "toggleSettings", open: false });
+    if (onStarted) onStarted();
+    else if (phone) dispatch({ type: "toggleSettings", open: false });
   };
 }
 
-export function NewThreadButton({ bot, className, iconSize }: { bot: Bot; className: string; iconSize: number }) {
-  const startNew = useStartNewThread(bot);
+export function NewThreadButton({ bot, className, iconSize, onStarted }: { bot: Bot; className: string; iconSize: number; /** In place of closing the panel. */ onStarted?: () => void }) {
+  const startNew = useStartNewThread(bot, onStarted);
   if (!startNew) return null;
   const label = t("botPanel.threads.new");
   return (
@@ -218,7 +219,7 @@ export function NewThreadButton({ bot, className, iconSize }: { bot: Bot; classN
   );
 }
 
-function useBotThreads(bot: Bot) {
+function useBotThreads(bot: Bot, onOpened?: () => void) {
   const state = useStoreSelector((s) => ({ instances: s.instances, pendingQueued: s.pendingQueued, transcriptGeneration: s.transcriptGeneration }), sameFields), dispatch = useStoreDispatch();
   const phone = !useMediaQuery(SIDEBAR_INLINE, true);
   const tasks = bot.tasks ?? [{ threadId: bot.threadId, title: t("task.newShort"), createdAt: 0 }];
@@ -235,13 +236,14 @@ function useBotThreads(bot: Bot) {
   const conversations = mainThreadFirst(orderedThreadList(threads.filter((task) => kept(task) || (!isArchived(task) && !task.closedBy))), bot.mainThreadId);
   const ended = orderedThreadList(threads.filter((task) => !kept(task) && !isArchived(task) && Boolean(task.closedBy)));
   const archived = orderedThreadList(threads.filter((task) => isArchived(task) && !kept(task)));
-  const latest = useRef({ bot, phone });
-  latest.current = { bot, phone };
+  const latest = useRef({ bot, phone, onOpened });
+  latest.current = { bot, phone, onOpened };
   const closeOnPhone = useCallback(() => {
     if (latest.current.phone) dispatch({ type: "toggleSettings", open: false });
   }, [dispatch]);
   const select = useCallback((task: { threadId: string }) => {
-    const current = latest.current.bot;
+    const { bot: current, onOpened: opened } = latest.current;
+    if (opened) { openBotThread(dispatch, current, task.threadId, false); opened(); return; }
     if (task.threadId !== current.threadId) openBotThread(dispatch, current, task.threadId, false);
     closeOnPhone();
   }, [dispatch, closeOnPhone]);
@@ -371,8 +373,9 @@ function ThreadGroup({ id, count, open, onToggle, children }: { id: GroupId; cou
   );
 }
 
-export function ThreadsPage({ bot }: { bot: Bot }) {
-  const threads = useBotThreads(bot);
+/** `onOpened`: this is not beside the conversation, so one that is picked opens there, even the one the bot is at. */
+export function ThreadsPage({ bot, onOpened }: { bot: Bot; onOpened?: () => void }) {
+  const threads = useBotThreads(bot, onOpened);
   const { conversations, ended, archived } = threads;
   const [query, setQuery] = useState("");
   const [searchFirst] = useState(() => takeSearchNext(bot.id));
