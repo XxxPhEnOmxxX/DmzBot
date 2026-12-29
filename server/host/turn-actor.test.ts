@@ -483,3 +483,24 @@ describe("a turn the server woke a bot for", () => {
     expect([turns.woken("t", "g1"), turns.turnActorOf("t", "g1"), turns.askersOf("t", "g1")]).toEqual([true, null, [ANA]]);
   });
 });
+
+it("tells a turn the person's own message began from one a bot passed on, and from one nobody began", () => {
+  const turns = createTurnActors({
+    lines: (threadId) => (threadId === "two" ? [said("m1", ANA), said("m2", DIEGO)] : [said("m1", ANA)]), root: () => undefined, handedFor: (id) => (id === "asked" ? ANA : undefined),
+    runAuthor: () => ANA, contactOf: (threadId) => (threadId === "outside" ? { person: ANA, item: "link" } : undefined), externalPerson: () => ANA,
+    routineOfWork: (id) => (id === "routine" ? "r1" : undefined), routineAuthor: () => ANA, wokenWork: (id) => (id === "woken" ? {} : undefined),
+  });
+  turns.directTurn("t", "own", request("own", { messageId: "m1" }), {});
+  turns.directTurn("t", "again", request("again", { messageId: "m1", generations: ["own"] }), {});
+  turns.directTurn("t", "asked", undefined, { workId: "asked" });
+  turns.directTurn("two", "both", request("both", { messageId: "m1" }), { joined: ["m2"] });
+  turns.directTurn("t", "run", request("run", { automationRunId: "run-1" }), {});
+  turns.directTurn("t", "routine", undefined, { workId: "routine" });
+  turns.directTurn("t", "woken", undefined, { workId: "woken" });
+  turns.directTurn("t", "wake", request("wake", { messageId: "m1" }), { wake: {} });
+  turns.directTurn("outside", "contact", request("contact", { messageId: "m1" }), {});
+  const from = (thread: string, id: string) => turns.beganBy(thread, id);
+  expect([from("t", "own"), from("t", "again"), from("t", "asked")]).toEqual(["own", "own", "passed"]);
+  // Two people's lines are nobody's request: it acts for neither.
+  expect([from("two", "both"), from("t", "run"), from("t", "routine"), from("t", "woken"), from("t", "wake"), from("outside", "contact"), from("t", "unknown")]).toEqual(Array(7).fill("nobody"));
+});

@@ -191,6 +191,7 @@ export function triggerFamily({ triggers, messengers, followed, mandates, transa
   const one = (asked: readonly { op: string }[]) => asked[0] as TriggerOperation;
 
   return {
+    name: "triggers",
     operations: Object.fromEntries(OPERATIONS.map((op) => [op, { paths: ["screen"], input: operationSchema, alone: true, touches: ({ trigger }) => [`channel-trigger:${String(trigger)}`] }])),
     valueOf: (key) => triggers.byId(key.slice("channel-trigger:".length))?.revision ?? null,
 
