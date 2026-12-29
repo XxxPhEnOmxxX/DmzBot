@@ -20,7 +20,7 @@ const far = (id: string, key = KEY, more: Partial<Message> = {}) => line(id, { r
 const web = (id: string) => line(id, { role: "user", sendId: "web-0123456789abcdef", sender: { name: "Ana", id: ANA } });
 const approval = (id: string, more: Partial<OptionCardData> = {}) => line(id, { kind: "options", card: { title: "Approval needed", subtitle: `run ${id}`, options: ["Allow", "Deny"], requestType: "permission", tool: "Bash", requestId: `r-${id}`, ...more } });
 
-let dir: string, db: MessengerDb, path: Message[], out: OutItem[], answers: CardAnswer[], refusal: string | null, result: { ok: boolean; status?: number }, sentAt: Map<string, number>, heard: (one: Outcome) => void, publicUrl: string | null;
+let dir: string, db: MessengerDb, path: Message[], out: OutItem[], answers: CardAnswer[], refusal: string | null, result: { ok: boolean; status?: number }, sentAt: Map<string, number>, heard: (one: Outcome) => void, publicUrl: string | null, aside: { conversation: string; person: string } | null;
 let asks: ReturnType<typeof make>;
 const make = () => createMessengerAsks({
   asks: createAsks(db), store: { activePath: () => path, messagesFor: () => path, botByThread: () => ({ id: "bot" }) },
@@ -28,7 +28,7 @@ const make = () => createMessengerAsks({
   alreadyOut: (_thread, message) => out.some(({ from }) => from?.message === message), sentAt: (_thread, message) => sentAt.get(message) ?? null,
   answeredLine: (_conversation, key) => (key.startsWith("k-") ? key.slice(2) : null),
   enqueue: (item) => { out.push(item); if (item.from) sentAt.set(item.from.message, 100); return "id"; }, onOutcome: (listener) => { heard = listener; return () => {}; },
-  mayAnswer: () => refusal === null, publicUrl: () => publicUrl, language: () => "en",
+  aside: () => aside, mayAnswer: () => refusal === null, publicUrl: () => publicUrl, language: () => "en",
   async answer(input) {
     answers.push(input);
     if (result.ok) settle(input.requestId.slice(2));
@@ -50,7 +50,7 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "dmz-messenger-asks-"));
   db = openMessengers(dir);
   for (const id of ["talk", "elsewhere"]) db.db.prepare("INSERT INTO conversations (id, channel, ref, kind, sealed, last_at) VALUES (?, 'c', ?, 'direct', ?, 1)").run(id, db.refOf("c", id), db.seal("conversation", id, "x"));
-  path = [far("q")]; out = []; answers = []; refusal = null; result = { ok: true }; sentAt = new Map(); publicUrl = "https://dmz.example.test";
+  path = [far("q")]; out = []; answers = []; refusal = null; result = { ok: true }; sentAt = new Map(); publicUrl = "https://dmz.example.test"; aside = null;
   asks = make();
 });
 afterEach(() => { db.close(); rmSync(dir, { recursive: true, force: true }); vi.restoreAllMocks(); });
@@ -68,6 +68,19 @@ describe("a question of the bot's", () => {
     await raise(approval("b"));
     expect(out).toHaveLength(2);
     expect(out.map(({ answering }) => answering)).toEqual([null, null]);
+  });
+
+  it("asked for in a group goes to the direct conversation of who asked, whatever this one read last, and nowhere without it", async () => {
+    const group = (id: string, web = false) => approval(id, { groupRequest: { tool: "save", ...(web ? { web: true as const } : {}) } });
+    await raise(group("a"));
+    expect(out, "not to where the last message came from").toEqual([]);
+    path = [web("w")]; aside = { conversation: "elsewhere", person: "ana" };
+    await raise(group("b"));
+    expect(out).toEqual([expect.objectContaining({ conversation: "elsewhere", purpose: "question", person: "ana", answering: null, choices: ["Yes", "No"] })]);
+    await asks.take(item([said("yes")], { conversation: "elsewhere" }));
+    expect(answers).toEqual([expect.objectContaining({ person: "ana", requestId: "r-b", behavior: "allow" })]);
+    await raise(group("c", true));
+    expect(out.at(-1)!.text, "only on the web").toContain("https://dmz.example.test");
   });
 
   it("stays on the web when the last message read was written there, or was another bot's", async () => {

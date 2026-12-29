@@ -1,6 +1,6 @@
 // Settings → Groups in server mode: the tree everyone reads, and the group that opens in the same page. What a person may
 // change comes from the server's answer (`structure`, `manages`), which also refuses the rest.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronLeft, Plus } from "lucide-react";
 
 import { GroupLinks } from "@/components/agent-links/GroupLinks";
@@ -11,10 +11,12 @@ import { Segmented, SettingsEmptyRow, SettingsGroup, SettingsRows } from "@/comp
 import { TextField } from "@/components/TextField";
 import { t } from "@/lib/i18n";
 import { useCan } from "@/lib/use-permission";
+import { finishGroupRequest, useGroupRequest, type GroupRequest } from "@/lib/open-group";
 import { useOrgChanges } from "@/lib/org-events";
 import { archiveUnit, changeUnit, createUnit, loadGroupGains, loadOrg, orgErrorText, removePerson, setPerson, setReach, type UnitDraft } from "@/lib/org-api";
 import type { OrgReach, OrgRole, OrgUnitView, OrgView } from "../../shared/org";
 import { GroupBots, GroupCoordinator } from "./BotGroups";
+import { GroupAssembly } from "./GroupAssembly";
 import { GroupBotSettings } from "./GroupBotSettings";
 import { GroupComputer } from "./GroupComputer";
 import { GroupContext } from "./GroupContext";
@@ -44,6 +46,13 @@ function inTreeOrder(units: readonly OrgUnitView[], parentId: string | null = nu
 
 const below = (units: readonly OrgUnitView[], id: string): Set<string> => new Set([id, ...inTreeOrder(units, id).map((unit) => unit.id)]);
 
+/** Brings a block of the group into view, with the keyboard on its first control. */
+function goToBlock(block: GroupRequest["block"]) {
+  const at = document.querySelector<HTMLElement>(`[data-settings-block="${block}"]`);
+  at?.scrollIntoView?.({ block: "center" });
+  at?.querySelector<HTMLElement>("select, button")?.focus({ preventScroll: true });
+}
+
 export function GroupsPage() {
   const [seen, setSeen] = useState<OrgView | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -58,6 +67,16 @@ export function GroupsPage() {
   useEffect(() => { void load(); }, [load]);
   useOrgChanges(() => void load());
 
+  const wanted = useGroupRequest(), landed = useRef<GroupRequest | null>(null);
+  useEffect(() => { if (wanted) setOpen(wanted.unit); }, [wanted]);
+  // Once the group is on the page.
+  useEffect(() => {
+    if (!wanted || landed.current === wanted || open !== wanted.unit || !seen) return;
+    landed.current = wanted;
+    goToBlock(wanted.block);
+    finishGroupRequest(wanted);
+  }, [wanted, open, seen]);
+
   const opened = seen?.units.find((unit) => unit.id === open);
   if (seen && (opened || (open === NEW && seen.structure))) {
     return <Group key={open} view={seen} unit={opened} onBack={() => setOpen(null)} onChanged={load} onGone={async () => { setOpen(null); await load(); }} />;
@@ -68,6 +87,7 @@ export function GroupsPage() {
     id: unit.id,
     title: unit.name,
     meta: [
+      unit.assembling ? t("studio.state.assembling") : "",
       unit.label,
       unit.parentId ? t("org.inside", { name: nameOf.get(unit.parentId) ?? "" }) : "",
       unit.people ? t(unit.people.length === 1 ? "org.people.one" : "org.people.other", { count: unit.people.length }) : "",
@@ -204,6 +224,7 @@ function Group({ view, unit, onBack, onChanged, onGone }: {
     {error && <p role="alert" className="px-4 text-[13px] text-danger">{error}</p>}
     {overtaken && changed && <p role="status" className="px-4 text-[13px] text-warning">{t("org.newerVersion")}</p>}
     {unit?.room && <OpenRoom unitId={unit.id} />}
+    {unit?.manages && <GroupAssembly key={`assembly-${unit.id}`} view={view} unit={unit} onGo={goToBlock} />}
 
     {view.structure && (
       <SettingsGroup block="group">

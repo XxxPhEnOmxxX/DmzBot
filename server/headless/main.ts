@@ -112,13 +112,14 @@ dmzbot computers sleep BOT            put it to sleep; it wakes when the bot nee
   (--kind message,runtime adds token-level events to messages).
   --job follows the threads of one conversation's job; --until-settled ends with it.`,
   team: "dmzbot team apply FILE --as EMAIL | team export --out FILE --as EMAIL   (see help team apply, help team export)",
-  "team apply": `dmzbot team apply FILE|- --as EMAIL [--dry-run | --check] [--prune] [--rotate-secrets] [--wait-idle 2m]
+  "team apply": `dmzbot team apply FILE|- --as EMAIL [--dry-run | --check] [--prune] [--rotate-secrets] [--activate] [--wait-idle 2m]
   Runs only inside the server container, on behalf of that person (docker compose exec dmz dmzbot team apply ...); - reads the file from the standard input.
   Make the workspace match a team file (YAML or JSON): teams and briefs, bots, skills, Chiefs,
   rooms and engines. Prints the plan, then applies it; a second apply prints "No changes.".
   --dry-run only prints the plan; --check exits 6 if anything would change. --prune deletes bots
   and rooms the file leaves out, in teams marked prune: true. Keys come from { env } or { file },
-  and a key already set is kept unless --rotate-secrets. docs/headless-cli.md has the format.`,
+  and a key already set is kept unless --rotate-secrets. A group this makes takes no work until it is
+  activated: in the web app, or here with --activate, which activates only the groups this run made. docs/headless-cli.md has the format.`,
   "team export": "dmzbot team export [--team NAME]… --out FILE|- --as EMAIL\n  Runs only inside the server container, on behalf of that person; - writes the file to the standard output, without skills.\n  Write the workspace (or some teams) as a team file; skills go beside it, keys as placeholders,\n  and a key written into a soul, brief or skill is taken out.",
   engine: "dmzbot engine set KIND … | engine list   (see help engine set)",
   "engine set": `dmzbot engine set KIND (--key-env VAR | --key-file FILE) [--base-url URL] [--only-claude-api] [--install] [--rotate] [--dry-run]
