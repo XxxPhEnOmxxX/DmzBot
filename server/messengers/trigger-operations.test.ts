@@ -38,7 +38,7 @@ function fixture() {
   const channel = messengers.add(ana, { kind: "simulated", name: "Front desk", place: { at: "company" }, default: { bot: "quotes" } }).id, link = messengers.linksOf(channel)[0]!.id;
   messengers.changeLink(ana, channel, messengers.channel(channel)!.revision, link, { permissions: ["reply-direct", "groups"] });
   messengers.change(ana, channel, messengers.channel(channel)!.revision, { on: true });
-  groups.judgeWith({ channelOf: (id) => (id === "cv_g" ? channel : null), wholeReads: () => true, connects: () => false, lapsed: () => undefined });
+  groups.judgeWith({ channelOf: (id) => (id === "cv_g" ? channel : null), wholeReads: () => true, confines: () => true, connects: () => false, lapsed: () => undefined });
 
   const mandates = new Map<string, { mandate: Mandate; by: string }>(), cancelled: string[] = [], failing = { give: false }, between = { looks: () => undefined as unknown }, changed = vi.fn<() => void>();
   const automations = createAutomationAuthority({ people, level: (key) => (editors.has(ids.get(key)!) ? "edit" : "none"), report: () => undefined });

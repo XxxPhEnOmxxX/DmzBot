@@ -9,9 +9,9 @@ import { settingsAs } from "./owner-scope.ts";
 import type { SettingEntry, WritableSpec } from "./registry.ts";
 
 /** Nothing while the single line is off: no bot would keep to these yet. */
-export function preferenceSettings(cfg: AppConfig, dataDir: string, zone: (person: string) => string | undefined): PeoplePreferences | undefined {
+export function preferenceSettings(cfg: AppConfig, dataDir: string, zone: (person: string) => string | undefined, messengers: () => readonly string[] = () => []): PeoplePreferences | undefined {
   return singleLineEnabled(cfg)
-    ? createPersonPreferences({ dataDir, zone, hostZone: hostTimeZone, channels: () => ["web"], warn: line => console.warn(`preferences: ${line}`) }) : undefined;
+    ? createPersonPreferences({ dataDir, zone, hostZone: hostTimeZone, channels: () => ["web", ...new Set(messengers())], warn: line => console.warn(`preferences: ${line}`) }) : undefined;
 }
 
 const NOBODY = "These are each person's own: they ask in their own private conversation with a bot.";

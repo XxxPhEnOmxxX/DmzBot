@@ -39,7 +39,7 @@ function fixture() {
 
   const channels: Record<string, string> = { g: main, g2: main, called: main, fresh: main, o: other, p: own };
   const groups = createMessengerGroups(db, messengers, clock.now);
-  groups.judgeWith({ channelOf: (group) => channels[group] ?? null, wholeReads: () => true, connects: () => false, lapsed: () => undefined });
+  groups.judgeWith({ channelOf: (group) => channels[group] ?? null, wholeReads: () => true, confines: () => true, connects: () => false, lapsed: () => undefined });
   const decide = (by: string, group: string, decision: Partial<GroupDecision> = {}) => groups.activate(by, group, groups.group(group)!.revision, { mode: "follows", bots: ["quotes"], tools: [], ...decision });
   decide(admin, "g"); decide(admin, "g2", { mode: "acts" }); decide(admin, "called", { mode: "called", bots: ["quotes", "spare"] }); decide(admin, "o"); decide(lia, "p", { bots: ["of-lia"] });
 

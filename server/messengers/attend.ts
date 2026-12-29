@@ -15,7 +15,7 @@ export type Attend =
   | { bot: string; link: string; by: "owner" | "named" | "default"; as: "person" | "contact" }
   | { refuse: "strangers" | "no-permission" | "no-bot" };
 
-const isLetter = (character: string | undefined) => character !== undefined && /[\p{L}\p{N}]/u.test(character);
+export const isLetter = (character: string | undefined) => character !== undefined && /[\p{L}\p{N}]/u.test(character);
 
 function names(text: string, name: string): boolean {
   if (name.length < 2) return false;

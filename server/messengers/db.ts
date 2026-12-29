@@ -26,7 +26,7 @@ const SCHEMA_VERSION = 10;
  * group_members: who wrote in a group, by a reference that holds in it alone; `label` is their number there and `sealed` the
  * name they show, and nothing else of them is kept. group_marks: how far a bot read, and the session of its line it has open.
  * group_reads: what the service lets the bot do in it. group_notices: when a channel was last told of groups waiting for a
- * decision, and whether any came since.
+ * decision, and whether any came since. group_calls: whose each turn in a group is, by the key it was sent with, and in `sealed` the message its answer quotes.
  * `last_at` is null for who never wrote: the bot wrote first. stops: who asked for no more, and until where it holds
  * (`scope`, blocks.ts), by every reference known of them, and nothing here says who. matters: what a conversation a bot started is about, and who asked for it. starts: each time a bot wrote first,
  * which the limits count, also after the contact is forgotten; `fresh` when they had never written. same_texts: the mark of
@@ -90,6 +90,13 @@ CREATE TABLE contact_refs (
   channel TEXT NOT NULL, ref TEXT NOT NULL CHECK (length(ref) = 43), contact TEXT NOT NULL REFERENCES contacts(id) ON DELETE CASCADE, PRIMARY KEY (channel, ref)
 ) STRICT;
 CREATE INDEX contact_refs_contact ON contact_refs(contact);`;
+const GROUP_CALLS = `
+CREATE TABLE group_calls (
+  key TEXT PRIMARY KEY CHECK (length(key) = 43), conversation TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  who TEXT NOT NULL CHECK (who IN ('person', 'outsider', 'nobody')), person TEXT, at INTEGER NOT NULL, sealed BLOB, CHECK ((who = 'person') = (person IS NOT NULL))
+) STRICT;
+CREATE INDEX group_calls_conversation ON group_calls(conversation);
+CREATE INDEX group_calls_at ON group_calls(at);`;
 const STARTS = `
 ALTER TABLE outbox ADD COLUMN answering INTEGER;
 ALTER TABLE outbox ADD COLUMN matter TEXT;
@@ -171,6 +178,7 @@ ${GROUPS}
 ${STARTS}
 ${PASSES}
 ${CONTACT_REFS}
+${GROUP_CALLS}
 ${TRIGGERS}
 `;
 const KEY_CHECK = "key";
@@ -181,7 +189,8 @@ const versionOf = (db: DatabaseSync) => Number((db.prepare("PRAGMA user_version"
  * more reasons in `refusals`, which only a new table takes. 3 to 4 (2026-12-27-84) brought `pauses`, and 4 to 5 (2026-12-27-96) what is kept of a group.
  * 5 to 6 (2026-12-27-97) brought what a bot starts, contacts who never wrote, and who asked for no more in a table of its own: from before,
  * all that is known is the channel it was asked on. 6 to 7 (2026-12-27-84) brought how often bots passed a conversation on,
- * and 7 to 8 (2026-12-27-95) the ids a contact was known by before. 9 to 10 (2026-12-27-99) brought what wakes a bot from a channel.
+ * 7 to 8 (2026-12-27-95) the ids a contact was known by before, 8 to 9 (2026-12-27-96) whose each turn in a group is,
+ * and 9 to 10 (2026-12-27-99) what wakes a bot from a channel.
  * One step for each version, with the tables of that version. */
 function migrate(db: DatabaseSync, from: number): void {
   if (from < 2) db.exec(ADDRESSES);
@@ -204,6 +213,7 @@ function migrate(db: DatabaseSync, from: number): void {
   }
   if (from < 7) db.exec(PASSES);
   if (from < 8) db.exec(CONTACT_REFS);
+  if (from < 9) db.exec(GROUP_CALLS);
   if (from < 10) db.exec(TRIGGERS);
 }
 
