@@ -136,6 +136,7 @@ O que a pessoa não pode ler continua resumido em “algo mais muda”, sem nome
 - **Restaurar o servidor inteiro não é criar.** `deploy/restore.sh`, com o backup do deploy, devolve os dados como estavam: grupo ativo volta ativo, em montagem volta em montagem, e ninguém é pausado. Os dois casos têm teste.
 - **Ativar** é `activate_unit` `{ group }`, com prévia e sim, por quem gerencia o grupo. A prévia lista os bots que começam a trabalhar e o que falta. Subgrupo em montagem continua em montagem. Desfazer devolve a marca.
 - **Criada por um bot:** a resposta diz que a equipe espera a ativação. Ele pode propor `activate_unit`, e a pessoa dá o sim no cartão. Num turno sem pessoa, ninguém ativa: quem responde pela automação recebe o aviso, uma vez, na caixa de entrada.
+- **Criada pela linha de comando** (emenda de 2026-12-29, decidida pelo Chefe por delegação e revisável pelo usuário): `dmzbot team apply` cria em montagem, como os outros. Com `--activate`, opção explícita que vale como o sim, ele ativa só os grupos que essa execução criou, em nome da pessoa do `--as` e por `activate_unit`: mesma prévia, mesma checagem e mesmo registro. Grupo que já existia nunca é ativado por ela. Se a prévia trouxer algo além de bots que começam a trabalhar, ou se a pessoa não puder criar grupos, nada se ativa, o comando diz por quê e o arquivo continua aplicado. Sem isso, sumiria o uso sem tela que existe hoje, `apply` seguido de `run`.
 
 **O que falta**, só para quem gerencia o grupo:
 

@@ -65,7 +65,7 @@ describe("a rehearsal", () => {
     const seen = make().rehearse(boss, [{ op: "create_group", name: "Norte" }, { op: "move_bot", bot: "till", group: "Sul" }], "screen");
 
     expect(seen).toMatchObject({ confirm: true, undoable: true, undo: [{ op: "move_bot", bot: "till", group: "none" }, { op: "archive_group" }] });
-    expect(seen.lines).toHaveLength(2);
+    expect(seen.lines).toHaveLength(3);
     expect(stored()).toEqual(before);
   });
 
@@ -159,5 +159,52 @@ describe("the path an operation comes by", () => {
 
   it("refuses an operation nobody declared", () => {
     expect(() => make().run(boss, [{ op: "connect_channel" } as never], "screen")).toThrow(expect.objectContaining({ code: "wrong-path" }));
+  });
+});
+
+describe("a group being put together", () => {
+  const assembling = (name: string) => org.units().find((unit) => unit.name === name)?.assembling;
+
+  it("is how every group is made, and what makes it says so", () => {
+    const done = make().run(boss, [{ op: "create_group", name: "Sul" }], "bot");
+    expect(assembling("Sul")).toBe(true);
+    expect(done.lines.join("\n")).toContain("being put together");
+  });
+
+  it("starts with a yes, and undoing it puts the mark back", () => {
+    const operations = make();
+    operations.run(boss, [{ op: "create_group", name: "Sul" }, { op: "create_group", name: "Balcão", parent: "Sul" }], "screen");
+    const id = org.units()[0]!.id;
+    const moves: unknown[] = [];
+    const done = operations.run(boss, [{ op: "activate_unit", group: "Sul" }], "screen", { moving: (move) => void moves.push(move) });
+    expect(done).toMatchObject({ confirm: true, gives: true, undoable: true, kept: [{ op: "activate_unit", group: id }] });
+    expect(moves).toEqual([{ activate: id, on: true }]);
+    expect([assembling("Sul"), assembling("Balcão")]).toEqual([false, true]);
+    expect(operations.valueOf(`unit:${id}.assembling`)).toBe(false);
+
+    const back = operations.run(boss, done.undo, "screen", { moving: (move) => void moves.push(move) });
+    expect(back).toMatchObject({ gives: false, takes: true });
+    expect(moves.at(-1)).toEqual({ activate: id, on: false });
+    expect(assembling("Sul")).toBe(true);
+  });
+
+  it("changes nothing in a group that is already active", () => {
+    const operations = make();
+    operations.run(boss, [{ op: "create_group", name: "Sul" }, { op: "activate_unit", group: "Sul" }], "screen");
+    expect(operations.run(boss, [{ op: "activate_unit", group: "Sul" }], "screen")).toMatchObject({ kept: [], undo: [], confirm: false });
+  });
+
+  it("is activated by who manages it alone", () => {
+    const operations = make();
+    operations.run(boss, [{ op: "create_group", name: "Sul" }, { op: "create_group", name: "Norte" }], "screen");
+    const [gina, rui] = ["gina@x.test", "rui@x.test"].map((email) => activePerson(identity.db, email, "member").id) as [string, string];
+    const [south] = org.units();
+    org.setPerson(boss, south!.id, gina, "responsible");
+    org.setPerson(boss, south!.id, rui, "member");
+    for (const [who, group] of [[rui, "Sul"], [gina, "Norte"]] as const) {
+      expect(() => operations.run(personKeyOf(who), [{ op: "activate_unit", group }], "screen")).toThrow(expect.objectContaining({ code: "denied" }));
+    }
+    operations.run(personKeyOf(gina), [{ op: "activate_unit", group: "Sul" }], "screen");
+    expect([assembling("Sul"), assembling("Norte")]).toEqual([false, true]);
   });
 });
