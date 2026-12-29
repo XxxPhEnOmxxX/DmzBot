@@ -60,7 +60,7 @@ function RoutineLines({ bot, routines, onEdit }: { bot: Bot; routines: readonly 
   ));
 }
 
-function useRoutinesFailure() {
+export function useRoutinesFailure() {
   return useStoreSelector((s) => s.config?.routinesUnreadable ? "unreadable" as const : s.routinesLoadState === "error" ? "error" as const : null);
 }
 

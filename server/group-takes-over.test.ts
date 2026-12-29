@@ -108,7 +108,7 @@ describe("what a group gives its bots (F9, item by item)", () => {
     const team = { brief: "Answer within a day.", leader: "desk" };
     expect(() => checkConfirmed(team, team, false)).toThrow(/manage groups/);
     const taken: unknown[] = [];
-    intoGroup({ id: "new", name: "Desk", take: (botIds, agreed) => taken.push([botIds, agreed]), drop: () => {} },
+    intoGroup({ name: "Desk", take: (botIds, agreed) => taken.push([botIds, agreed]) },
       [{ id: "b1", installedPackage: { agentKey: "desk" } } as unknown as BotRecord], { brief: team.brief, leader: team.leader });
     expect(taken).toEqual([[["b1"], { context: team.brief, coordinator: "b1" }]]);
   });

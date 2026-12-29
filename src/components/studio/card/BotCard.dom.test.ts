@@ -136,6 +136,7 @@ const DRAWN: Record<string, string> = {
   "voice.voice": "voice", "voice.live": "live", "voice.service": "service", "voice.notifications": "notifications",
   "people.access": "people", "people.unit": "unit", "people.operators": "operators", "access.bot-api": "bot-api", "access.webhooks": "webhooks",
   "library.items": "library", "library.message": "library", "library.every-bot": "library", "overview.recent": "history", "records.history": "history", "records.usage": "usage",
+  "panel.threads": "threads",
 };
 
 describe("who sees what", () => {
@@ -161,7 +162,7 @@ describe("who sees what", () => {
     await as(who);
     for (const [id, row] of Object.entries(DRAWN)) {
       const { changes } = CONFIG_MATRIX.find((one) => one.id === id)!, drawn = $(`[data-card-row="${row}"]`);
-      if (!drawn || ["missing", "prompt", "history"].includes(row)) continue;
+      if (!drawn || ["missing", "prompt", "history", "threads"].includes(row)) continue;
       expect([id, drawn.querySelector("button:not([data-card-read]), input, textarea, select") !== null]).toEqual([id, changes!.includes(who)]);
     }
   });
@@ -182,6 +183,29 @@ describe("who sees what", () => {
     expect(button("Talk")).toBeNull();
     await as("owner");
     expect(button("Talk")).not.toBeNull();
+  });
+});
+
+describe("its conversations", () => {
+  const two = { tasks: [{ threadId: "t1", title: "Main", createdAt: 1 }, { threadId: "t2", title: "Prices of May", createdAt: 2, updatedAt: 9 }] } as never;
+
+  it.each([["t2", "another one"], ["t1", "the one the bot is at"]])("opens %s, %s, in the chat and lets go of the list", async (thread) => {
+    await as("chatter", two);
+    expect($('[data-card-row="threads"]')!.textContent).toContain("Prices of May");
+    await press(button("Threads", $('[data-card-row="threads"]')!));
+    const list = $("[data-studio-modal]")!;
+    expect([...list.querySelectorAll<HTMLElement>("[data-conversation]")].map((one) => one.dataset.conversation).toSorted()).toEqual(["t1", "t2"]);
+    await press(list.querySelector<HTMLElement>(`[data-conversation="${thread}"] button`));
+    expect(dispatched).toContainEqual({ type: "switchTask", botId: "led", threadId: thread });
+    expect($("[data-studio-modal]")).toBeNull();
+  });
+
+  it("starts a new one", async () => {
+    await as("chatter", two);
+    await press(button("Threads", $('[data-card-row="threads"]')!));
+    await press($("[data-studio-modal] [data-conversations-new]"));
+    expect(dispatched).toContainEqual({ type: "newTask", botId: "led" });
+    expect($("[data-studio-modal]")).toBeNull();
   });
 });
 

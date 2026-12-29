@@ -36,7 +36,8 @@ export interface InternalLinesDeps {
   /** Who the turn is for, as the server knows it. */
   askerOf(turn: { botId: string; threadId: string; generation: string }): Asker;
   linesOf(botId: string): Line[];
-  sessionsOf(line: Line): LineSession[];
+  /** The ones they may read. */
+  sessionsOf(line: Line, who: Asker): LineSession[];
   stateOf(line: Line, thread: string): SessionState | null;
   shows(who: Asker, line: Line): boolean;
   allows(who: Asker, line: string, action: LineAction): "own" | "item" | "operator" | null;
@@ -45,7 +46,7 @@ export interface InternalLinesDeps {
   nameOf(line: Line): string | null;
   act: LineActions;
   personName(key: string): string;
-  notes(line: Line, thread: string): string;
+  notes(line: Line, thread: string, who: Asker): string;
   page(threadId: string, before: string | undefined, limit: number): { messages: readonly Message[]; hasMore?: boolean } | null;
   /** The turn of this conversation is given what is of another line. */
   readAcross(threadId: string): void;
@@ -64,8 +65,8 @@ function told(message: Message): string {
 }
 
 export function createInternalLinesRoutes(deps: InternalLinesDeps) {
-  const row = (line: Line): string => {
-    const open = deps.sessionsOf(line).filter(({ endedAt }) => endedAt === null), states = open.flatMap(({ thread }) => deps.stateOf(line, thread) ?? []).sort((a, b) => b.at - a.at);
+  const row = (line: Line, who: Asker): string => {
+    const open = deps.sessionsOf(line, who).filter(({ endedAt }) => endedAt === null), states = open.flatMap(({ thread }) => deps.stateOf(line, thread) ?? []).sort((a, b) => b.at - a.at);
     const now = leading(states) ?? null, held = deps.heldNow(line), name = deps.nameOf(line);
     return `${shortId(line.id)} ${kindOf(line)}${name ? ` (${name})` : ""}: ${open.length ? standing(now) : "no open session"}${held ? `, ${held === "taken" ? "an operator answers in it" : "paused"}` : ""}, ${open.length} open, since ${stamp(now?.at || line.createdAt)}`;
   };
@@ -106,7 +107,7 @@ export function createInternalLinesRoutes(deps: InternalLinesDeps) {
       if (!parsed.success) return json(res, 400, { error: "line_act takes action (guide, pause, resume or cancel), line, and for guide text and maybe session. Taking a line over is done by a person, on the web." });
       const { action, text } = parsed.data, line = find(parsed.data.line);
       if (!line) return json(res, 404, { error: MISSING });
-      const asked = parsed.data.session, session = asked === undefined ? undefined : named(deps.sessionsOf(line), ({ thread }) => thread, asked)?.thread;
+      const asked = parsed.data.session, session = asked === undefined ? undefined : named(deps.sessionsOf(line, who), ({ thread }) => thread, asked)?.thread;
       if (asked !== undefined && session === undefined) return json(res, 409, { error: REFUSED["no-session"] });
       const done = await deps.act(who, line.id, action, text, session);
       if (done.ok) return json(res, 200, { text: done.changed ? DONE[action] : "Nothing changed: it already stood so." });
@@ -118,12 +119,12 @@ export function createInternalLinesRoutes(deps: InternalLinesDeps) {
     if (!parsed.success) return json(res, 400, { error: "lines takes action list, or read with line and maybe session and page." });
     const { action, page } = parsed.data;
     if (action === "list") {
-      const rows = seen.map(row);
+      const rows = seen.map((line) => row(line, who));
       return json(res, 200, { text: rows.length ? recordsText("your lines of work", [...rows.slice(0, LIST_MAX), ...(rows.length > LIST_MAX ? [`${rows.length - LIST_MAX} more are not listed`] : [])].join("\n")) : "There is no line of work to show." });
     }
     const line = parsed.data.line === undefined ? null : find(parsed.data.line);
     if (!line) return json(res, 404, { error: MISSING });
-    const latest = [...deps.sessionsOf(line)].reverse(), asked = parsed.data.session;
+    const latest = [...deps.sessionsOf(line, who)].reverse(), asked = parsed.data.session;
     const session = asked === undefined ? toRead(line, latest.filter(({ thread }) => thread !== turn.threadId)) ?? latest[0] : named(latest, ({ thread }) => thread, asked);
     if (asked !== undefined && !session) return json(res, 404, { error: "That line has no such session. Read it without session to see which it has." });
     const as = deps.allows(who, line.id, "read");
@@ -133,9 +134,9 @@ export function createInternalLinesRoutes(deps: InternalLinesDeps) {
 
     const found = session ? pageOf(session.thread, page) : { messages: [], more: false };
     if (!found) return json(res, 200, { text: "There are no more messages: that page is before the first one." });
-    const state = session ? deps.stateOf(line, session.thread) : null, notes = session && page === 1 ? deps.notes(line, session.thread).trim() : "";
+    const state = session ? deps.stateOf(line, session.thread) : null, notes = session && page === 1 ? deps.notes(line, session.thread, who).trim() : "";
     const words = [
-      row(line),
+      row(line, who),
       ...(page === 1 ? [
         ...latest.slice(0, SESSIONS_MAX).map((one) => `Session ${shortId(one.thread)}${one === session ? " (read here)" : ""}: ${one.endedAt === null ? standing(deps.stateOf(line, one.thread)) : `ended ${stamp(one.endedAt)}, ${one.outcome}`}`),
         ...(state?.goal ? [`Goal: ${state.goal}`] : []), ...(state?.done.length ? [`Done: ${state.done.join("; ")}`] : []), ...(state?.pending.length ? [`Open: ${state.pending.join("; ")}`] : []),
