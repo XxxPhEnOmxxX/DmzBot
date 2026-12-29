@@ -9,7 +9,7 @@ import { asked, templateOf, type OfficialTemplate } from "./whatsapp-official-te
 
 const MB = 1_000_000;
 export const WHATSAPP_OFFICIAL: MessengerAbilities = {
-  starts: "template", replyWindowMs: 24 * 60 * 60_000, groups: "none", groupReads: "all", choices: 10, choiceChars: 72, text: { max: 4096, style: "messenger" },
+  starts: "template", replyWindowMs: 24 * 60 * 60_000, groups: "none", groupReads: "all", tellsNewcomers: false, choices: 10, choiceChars: 72, text: { max: 4096, style: "messenger" },
   media: { in: { image: 100 * MB, document: 100 * MB, audio: 100 * MB, voice: 100 * MB }, out: { image: 5 * MB, document: 100 * MB, audio: 16 * MB, voice: 16 * MB } }, soundAlone: true,
   signals: { read: true, typing: true }, extras: ["reactions"], needsPublicAddress: true, sameIdOnRetry: false, opensBy: "text-link", service: "whatsapp",
 };
