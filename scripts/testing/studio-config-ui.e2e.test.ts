@@ -37,7 +37,7 @@ const skill = (name: string) => `---\nname: ${name}\ndescription: Does ${name}.\
   const previews: MountedPreview[] = [];
   try {
     server = await startIdentityServer({ NODE_OPTIONS: `--import ${GITHUB}` }, { language: "en" });
-    const owner = server.ownerCookie(), helper = server.cookieFor([]);
+    const owner = server.ownerCookie(), helper = server.cookieFor(["bots.manage"]);
     const ok = async (method: string, path: string, body: unknown = {}, who = owner): Promise<any> => {
       const answer = await server!.answer(method, path, who, {}, body);
       expect(answer.status, `${method} ${path}: ${JSON.stringify(answer.body)}`).toBeLessThan(300);
