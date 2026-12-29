@@ -33,8 +33,8 @@ export function createJournal({ session, deliver, stuck, now = Date.now, wait = 
     for (let tries = 1; !stop.signal.aborted; tries += 1) {
       try {
         await deliver(value);
-        // Closed meanwhile, it is left for the next opening: the core knows it by its id.
-        if (!stop.signal.aborted) session.commit({ remove: [name] });
+        // Closed too late to write, it is left for the next opening: the core knows it by its id.
+        session.commit({ remove: [name] });
         return;
       } catch {
         if (tries === TRIES) { stop.abort(); stuck(); return; }
