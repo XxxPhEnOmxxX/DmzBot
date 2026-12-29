@@ -869,7 +869,10 @@ export function ComputerPanel({
   const leavePanel = (toSettings?: { section?: BotSettingsSection }) => {
     releaseComputerPanelFocus(panelRef.current, bot.id);
     dispatch({ type: "toggleComputer", open: false });
-    if (toSettings) openBotSettings(dispatch, toSettings.section ?? "overview", { botId: bot.id });
+    if (toSettings) {
+      const { section: where = "overview" } = toSettings;
+      openBotSettings(dispatch, where, { botId: bot.id });
+    }
   };
 
   const emptyState = {
