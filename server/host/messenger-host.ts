@@ -227,15 +227,16 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     if (!channel) throw new Error("There is no such channel.");
     return ofChannel(channel);
   };
-  function tell(personId: string, title: ServerLineKey, text: ServerLineKey, channel: string): void {
+  function tell(personId: string, title: ServerLineKey, text: ServerLineKey, channel: string, more: Record<string, string> = {}): void {
     const key = personKeyOf(personId), language = deps.personLanguage(key);
-    deps.inbox().deliver(key, { kind: "notice", from: { name: "DmzBot" }, notify: "incident", title: serverLine(language, title), text: serverLine(language, text, { channel }) });
+    deps.inbox().deliver(key, { kind: "notice", from: { name: "DmzBot" }, notify: "incident", title: serverLine(language, title), text: serverLine(language, text, { channel, ...more }) });
   }
   const signedIn = createAccounts(db);
   const accounts = messengerPeople({
     ...db, messengers, service: ofChannel, uses, accounts: signedIn,
     tell: (personId, { channel }) => tell(personId, "server.messengers.linkedTitle", "server.messengers.linkedNotice", channel),
     ask: (personId, { channel, how }) => tell(personId, "server.messengers.confirmTitle", how === "again" ? "server.messengers.confirmAgainNotice" : "server.messengers.confirmNotice", channel),
+    untell: (personId, { channel, channels }) => tell(personId, "server.messengers.unlinkedTitle", "server.messengers.unlinkedNotice", channel, { channels: channels.join(", ") }),
     give: giveConversation(db),
     contactsAmong: (channel, refs) => new Set(db.db.prepare("SELECT ref FROM contacts WHERE channel = ? AND ref IN (SELECT value FROM json_each(?))").all(channel, JSON.stringify(refs)).map((row) => String(row.ref))),
   });

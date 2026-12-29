@@ -9794,6 +9794,8 @@
   "server.messengers.deletedLater": "A message was deleted on the channel after I got it.",
   "server.messengers.linkedTitle": "A messenger account was linked to you",
   "server.messengers.linkedNotice": "An account of the channel {channel} now speaks as you. If it was not you, remove it in your profile, under messengers.",
+  "server.messengers.unlinkedTitle": "A messenger account of yours was unlinked",
+  "server.messengers.unlinkedNotice": "Who manages the channel {channel} unlinked your account. It no longer speaks as you on: {channels}. To link it again, go to your profile, under messengers.",
   "server.messengers.confirmTitle": "A messenger account waits for your confirmation",
   "server.messengers.confirmAgainNotice": "The channel {channel} now writes from another account, and an account linked to you wrote to it. If it was you, confirm it within 24 hours in your profile, under messengers. If not, refuse it there, and it stops being linked to you.",
   "server.messengers.confirmNotice": "Someone opened your invitation to the channel {channel}. If it was you, confirm the account within 24 hours in your profile, under messengers. If not, refuse it there.",

@@ -12,6 +12,7 @@
 //   POST   /api/messengers/<id>/contacts/<c>/block|unblock
 //   POST   /api/messengers/<id>/contacts/<c>/bind         { person }
 //   DELETE /api/messengers/<id>/contacts/<c>
+//   DELETE /api/messengers/<id>/people/<person>           the person is linked there no more
 //   POST   /api/messengers/<id>/invites                   { person, bot? } → { until }
 //   POST   /api/messengers/<id>/simulate                  { as: "me" | "contact", name?, text } → { id, from }
 // Security invariants: only a person's own session, never a script token or a turn; a channel out of the person's sight
@@ -51,7 +52,7 @@ export interface MessengerRouteDeps {
   starting: { limits: Pick<StartLimits, "today" | "held">; heldAfterRestore(): boolean };
   /** On the database of the messengers' registry. */
   transaction<T>(work: () => T): T;
-  people: Pick<MessengerPeople, "invite" | "personOf">;
+  people: Pick<MessengerPeople, "invite" | "personOf" | "unlinkFrom">;
   bindByHand(by: string, contact: string, person: string): void;
   block: Block;
   unblock: Block;
@@ -67,9 +68,10 @@ const ONE = /^\/api\/messengers\/([\w-]{1,128})$/;
 const READS = /^\/api\/messengers\/([\w-]{1,128})\/(pairing|contacts|starts)$/;
 const ACTS = /^\/api\/messengers\/([\w-]{1,128})\/(connect|disconnect|invites|simulate)$/;
 const CONTACT = /^\/api\/messengers\/([\w-]{1,128})\/contacts\/([\w-]{1,128})$/;
+const PERSON = /^\/api\/messengers\/([\w-]{1,128})\/people\/([\w-]{1,128})$/;
 const CONTACT_ACTS = /^\/api\/messengers\/([\w-]{1,128})\/contacts\/([\w-]{1,128})\/(block|unblock|bind)$/;
 
-type Asked = { list: true } | { kinds: true } | { id: string; part?: string; contact?: string };
+type Asked = { list: true } | { kinds: true } | { id: string; part?: string; contact?: string } | { unlink: string; id: string };
 
 function askedOf(method: string, path: string): Asked | null {
   if (method === "GET") {
@@ -82,6 +84,8 @@ function askedOf(method: string, path: string): Asked | null {
     const act = ACTS.exec(path), contact = CONTACT_ACTS.exec(path);
     return act ? { id: act[1]!, part: act[2] } : contact && { id: contact[1]!, contact: contact[2], part: contact[3] };
   }
+  const person = method === "DELETE" ? PERSON.exec(path) : null;
+  if (person) return { unlink: person[2]!, id: person[1]! };
   const gone = method === "DELETE" ? CONTACT.exec(path) : null;
   return gone && { id: gone[1]!, contact: gone[2], part: "delete" };
 }
@@ -183,6 +187,11 @@ export function createMessengerRoutes(deps: MessengerRouteDeps): RouteHandler {
     if ("list" in asked) return ok({ channels: messengers.channels().filter((one) => messengers.maySee(me, one.id)).map((one) => viewOf(auth, me, one)), policy: messengers.policy(), ...(messengers.administers(me) ? { startsHeld: deps.starting.heldAfterRestore() } : {}) });
     if ("kinds" in asked) {
       return ok({ kinds: registry.kinds.map((kind) => { const driver = registry.driverOf(kind)!; return { kind, can: driver.can, gaps: permissionGaps(driver.can), fields: driver.setup, simulated: isSimulated(driver) }; }) });
+    }
+    // Not by the channel being in sight first: who only answers for its group is told the same as anyone.
+    if ("unlink" in asked) {
+      people.unlinkFrom(me, asked.id, asked.unlink);
+      return ok({ ok: true });
     }
 
     const { id, part, contact } = asked, channel = messengers.channel(id);
