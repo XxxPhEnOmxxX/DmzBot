@@ -91,7 +91,8 @@ export interface StudioPreview {
 }
 
 /** `change` is what `/api/studio/changes/:id/undo` takes; null when it was already so. */
-export interface StudioApplied { change: string | null; undoable: boolean }
+/** `notice`: what it opened besides, to be shown with the change. */
+export interface StudioApplied { change: string | null; undoable: boolean; notice?: string }
 
 /** The company's node: there is one, so it has no id. */
 export const STUDIO_ROOT = "company";

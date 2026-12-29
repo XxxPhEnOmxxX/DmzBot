@@ -1,4 +1,6 @@
 // Not atomic: a refused step stops the run, says what was already done, and exits 1; running it again carries on.
+import { connectionsOf } from "../../shared/connections.ts";
+import type { BotCreateResponse } from "../../shared/wire.ts";
 import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, posix, resolve } from "node:path";
@@ -265,13 +267,21 @@ export async function reconcile(client: HeadlessClient, file: TeamFile, options:
         useDefaults: false, name: desired.name, ...(desired.title !== undefined ? { title: desired.title } : {}),
         ...(desired.description !== undefined ? { description: desired.description } : {}),
         ...(desired.model ? { modelSelection: { ...desired.model, ...(desired.effort ? { effort: desired.effort } : {}) }, requireAvailableModel: true } : {}),
-        ...(Object.keys(settings).length ? { settings } : {}), ...(unitId !== undefined ? { unitId } : {}),
+        ...(desired.connections?.length ? { connections: desired.connections } : {}), ...(Object.keys(settings).length ? { settings } : {}), ...(unitId !== undefined ? { unitId } : {}),
       }) });
       if (unitId !== undefined) groups.botUnit.set(made.bot.id, unitId);
+      const missing = (made.missing ?? []) as NonNullable<BotCreateResponse["missing"]>;
+      if (missing.length) note(`bot "${desired.name}": not connected: ${missing.map(({ item, who }) => `${item} (${who === "manages-bot" ? "ask who manages the bot" : `it takes ${who}`})`).join(", ")}`, "kept");
       // Nothing is left, unless a field of the file is missing above.
       const { patch } = botPatch(desired, made.bot);
       if (Object.keys(patch).length) await write(`/api/bots/${enc(made.bot.id)}`, { method: "PATCH", body: JSON.stringify(patch) });
       continue;
+    }
+    if (desired.connections) {
+      // Connecting asks a person's yes, which no file gives.
+      const has = connectionsOf(existing), more = desired.connections.filter((one) => !has.includes(one)), less = has.filter((one) => !desired.connections!.includes(one));
+      const left = [more.length ? `connect ${more.join(", ")}` : "", less.length ? `disconnect ${less.join(", ")}` : ""].filter(Boolean).join(" and ");
+      if (left) note(`bot "${desired.name}": connections left as they are: ${left} in the web app`, "kept");
     }
     const { patch, changes } = botPatch(desired, existing);
     if (!changes.length) { note("", "unchanged"); continue; }
@@ -524,6 +534,7 @@ export async function teamExportVerb(ctx: VerbContext): Promise<VerbOutcome> {
     if (bot.computer) entry.computer = bot.computer;
     if (bot.cwd) entry.cwd = bot.cwd;
     if (bot.browser === false || bot.browserProfile) entry.browser = { enabled: bot.browser !== false, ...(bot.browserProfile ? { profile: bot.browserProfile } : {}) };
+    if (connectionsOf(bot).length) entry.connections = connectionsOf(bot);
     if (!everyTool(bot.toolScope)) entry.tools = bot.toolScope;
     const listing: Rec[] = (await client.json<Rec>(`/api/bots/${enc(bot.id)}/skills`)).skills ?? [];
     if (listing.length && toStdout) skills += listing.length;
