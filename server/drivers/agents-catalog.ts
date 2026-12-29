@@ -17,7 +17,7 @@ import { CHAT_FOLDERS_TOOL_DEFINITION } from "./agents-chat-folders-tool.ts";
 import { REQUEST_CONNECTION_TOOL_DEFINITION } from "./agents-connection-tool.ts";
 import { SET_MAIN_THREAD_TOOL_DEFINITION } from "./agents-main-thread-tool.ts";
 import { WORKFLOW_TOOL_DEFINITIONS, WORKFLOW_TOOL_NAMES } from "./agents-workflow-tool.ts";
-import { WAIT_TOOL_DEFINITIONS, WAIT_TOOL_NAMES } from "./agents-wait-tools.ts"; import { MESSENGER_TOOL, MESSENGER_TOOL_DEFINITION } from "./agents-messenger-tool.ts"; import { IN_MESSENGER_GROUP, MESSENGER_GROUP_TOOL, MESSENGER_GROUP_TOOL_DEFINITION } from "./agents-messenger-group-tool.ts"; import { CHECK_BACK_TOOL_DEFINITIONS, CHECK_BACK_TOOL_NAMES } from "./agents-check-back-tool.ts"; import { EVENT_CHANNEL_TOOL_DEFINITION } from "./agents-event-channel-tool.ts"; import { CHANNEL_EVENT_TOOL, CHANNEL_EVENT_TOOL_DEFINITION } from "./agents-channel-event-tool.ts"; import { DEMANDS_TOOL, DEMANDS_TOOL_DEFINITION } from "./agents-demands-tool.ts"; import { LINES_TOOL_DEFINITIONS, LINES_TOOL_NAMES } from "./agents-lines-tool.ts";
+import { WAIT_TOOL_DEFINITIONS, WAIT_TOOL_NAMES } from "./agents-wait-tools.ts"; import { MESSENGER_TOOL, MESSENGER_TOOL_DEFINITION } from "./agents-messenger-tool.ts"; import { WRITE_FIRST_TOOL, WRITE_FIRST_TOOL_DEFINITION } from "./agents-write-first-tool.ts"; import { IN_MESSENGER_GROUP, MESSENGER_GROUP_TOOL, MESSENGER_GROUP_TOOL_DEFINITION } from "./agents-messenger-group-tool.ts"; import { CHECK_BACK_TOOL_DEFINITIONS, CHECK_BACK_TOOL_NAMES } from "./agents-check-back-tool.ts"; import { EVENT_CHANNEL_TOOL_DEFINITION } from "./agents-event-channel-tool.ts"; import { CHANNEL_EVENT_TOOL, CHANNEL_EVENT_TOOL_DEFINITION } from "./agents-channel-event-tool.ts"; import { DEMANDS_TOOL, DEMANDS_TOOL_DEFINITION } from "./agents-demands-tool.ts"; import { LINES_TOOL_DEFINITIONS, LINES_TOOL_NAMES } from "./agents-lines-tool.ts";
 import { IMAGE_TOOL_DEFINITIONS, IMAGE_TOOL_NAMES } from "./agents-image-tools.ts";
 import { VIDEO_TOOL_DEFINITIONS, VIDEO_TOOL_NAMES } from "./agents-video-tools.ts";
 import { SPEECH_TOOL_DEFINITIONS, SPEECH_TOOL_NAMES } from "./agents-speech-tools.ts";
@@ -650,7 +650,7 @@ const TOOL_DEFINITIONS = [
     },
   },
   ...WAIT_TOOL_DEFINITIONS,
-  ...CHECK_BACK_TOOL_DEFINITIONS, EVENT_CHANNEL_TOOL_DEFINITION, CHANNEL_EVENT_TOOL_DEFINITION, ...LINES_TOOL_DEFINITIONS, DEMANDS_TOOL_DEFINITION, MESSENGER_TOOL_DEFINITION, MESSENGER_GROUP_TOOL_DEFINITION,
+  ...CHECK_BACK_TOOL_DEFINITIONS, EVENT_CHANNEL_TOOL_DEFINITION, CHANNEL_EVENT_TOOL_DEFINITION, ...LINES_TOOL_DEFINITIONS, DEMANDS_TOOL_DEFINITION, MESSENGER_TOOL_DEFINITION, WRITE_FIRST_TOOL_DEFINITION, MESSENGER_GROUP_TOOL_DEFINITION,
   {
     name: "propose_profile",
     description:
@@ -929,7 +929,7 @@ function catalogTools(profile: CatalogProfile) {
   const BOT_SCOPED_TOOLS = TOOL_DEFINITIONS.filter((tool) =>
     (profile.botId === WATCHER_OPTIONS_CARD_BOT_ID || !WATCHER_TOOL_NAMES.has(tool.name)) &&
     (profile.memoryEnabled !== false || (tool.name !== "memory_update" && tool.name !== "memory_log")) &&
-    (profile.computerSelection === true || tool.name !== "select_computer") && (profile.channelEvents === true || tool.name !== CHANNEL_EVENT_TOOL) && (profile.messenger === true || tool.name !== MESSENGER_TOOL) && (profile.messengerGroup === true ? IN_MESSENGER_GROUP.has(tool.name) : tool.name !== MESSENGER_GROUP_TOOL) && (profile.lines === true || !(LINES_TOOL_NAMES.has(tool.name) || tool.name === DEMANDS_TOOL)) &&
+    (profile.computerSelection === true || tool.name !== "select_computer") && (profile.channelEvents === true || tool.name !== CHANNEL_EVENT_TOOL) && (profile.messenger === true || tool.name !== MESSENGER_TOOL) && (profile.writeFirst === true || tool.name !== WRITE_FIRST_TOOL) && (profile.messengerGroup === true ? IN_MESSENGER_GROUP.has(tool.name) : tool.name !== MESSENGER_GROUP_TOOL) && (profile.lines === true || !(LINES_TOOL_NAMES.has(tool.name) || tool.name === DEMANDS_TOOL)) &&
     (profile.room !== true || !ROOM_REFUSED_TOOL_NAMES.has(tool.name)) &&
     (profile.imageGeneration === true || !IMAGE_TOOL_NAMES.has(tool.name)) && (profile.videoGeneration === true || !VIDEO_TOOL_NAMES.has(tool.name)) && (profile.appHosting === true || !HOSTING_TOOL_NAMES.has(tool.name)) &&
     (profile.meetings === true || tool.name !== "reset_cloud_computer") &&

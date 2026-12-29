@@ -1,0 +1,112 @@
+// A person has a bot write first to someone outside (spec 2026-12-27-97, sections 2 and 3), on a real server with a fake
+// engine and the simulated service: the tool, the card, the yes and what leaves.
+import { randomUUID } from "node:crypto";
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+import { MESSENGERS_DB_FILE } from "./messengers/db.ts";
+import { serverLine } from "./server-lines.ts";
+import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
+
+const WAIT = { timeout: 90_000, interval: 150 }, PHONE = "+5527999990000";
+const DEALT = serverLine("en", "server.messengers.orderDealt");
+interface Line { kind: string; card?: { requestId: string; subtitle: string; startRequest?: object; answered?: string }; tool?: { name: string } }
+
+describe("a bot that writes first to someone outside, by a person's order", () => {
+  let folder: string, server: IdentityServer, owner: string, member: string, bot: { id: string; threadId: string }, channel = "", link = "", token = "";
+  const at = (name: string) => join(folder, name);
+  const out = (): { conversation: string; text: string }[] => (existsSync(at("out.jsonl")) ? readFileSync(at("out.jsonl"), "utf8").trim().split("\n").filter(Boolean) : []).map((line) => JSON.parse(line));
+  const ok = async (method: string, path: string, body?: unknown, cookie = owner) => {
+    const answer = (await server.answer(method, path, cookie, {}, body)) as { status: number; body: any };
+    expect(answer.status, `${method} ${path}: ${JSON.stringify(answer.body)}`).toBeLessThan(300);
+    return answer.body;
+  };
+  const studio = async (operation: object) => {
+    const { mark } = await ok("POST", "/api/studio/preview", { operations: [operation] });
+    return await ok("POST", "/api/studio/apply", { operations: [operation], mark });
+  };
+  const allow = async (permissions: string[]) => studio({ op: "change_link", channel, revision: (await ok("GET", `/api/messengers/${channel}`)).revision, link, permissions });
+  const lines = async () => (await ok("GET", `/api/threads/${bot.threadId}/messages?limit=100`)).messages as Line[];
+  const cards = async () => (await lines()).filter(({ card }) => card?.startRequest);
+  const env = () => (JSON.parse(readFileSync(server.dumpPath, "utf8")) as { mcpConfig: { mcpServers: { agents: { env: Record<string, string> } } } }).mcpConfig.mcpServers.agents.env;
+  /** A turn of the owner's that stays open, and its tool. */
+  const turn = async (words: string) => {
+    rmSync(at("release"), { force: true }); rmSync(server.dumpPath, { force: true });
+    await ok("POST", `/api/bots/${bot.id}/messages`, { text: `hold- ${words}`, threadId: bot.threadId, sendId: randomUUID() });
+    await vi.waitFor(() => { expect(readFileSync(server.dumpPath, "utf8"), server.output().slice(-1_500)).toContain(words); }, WAIT);
+    token = env().DMZ_COMMS_TOKEN!;
+  };
+  const end = async () => { writeFileSync(at("release"), ""); await vi.waitFor(async () => { expect((await ok("GET", "/api/bots")).bots.find(({ id }: { id: string }) => id === bot.id).busy).toBeFalsy(); }, WAIT); };
+  const tool = async (more: object = {}) => {
+    const answer = await fetch(`http://127.0.0.1:${server.port()}/api/internal/write-first`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ to: `Rui ${PHONE}`, text: "Did the part arrive?", matter: "The part", ...more }) });
+    return { status: answer.status, body: await answer.json() as { text?: string; error?: string } };
+  };
+  const respond = async (card: Line, message: string, cookie = owner) => await server.answer("POST", `/api/threads/${bot.threadId}/respond`, cookie, {}, { requestId: card.card!.requestId, behavior: "answer", message }) as unknown as { status: number };
+  const kept = (table: string) => { const db = new DatabaseSync(join(dirname(server.dumpPath), MESSENGERS_DB_FILE), { readOnly: true }); try { return db.prepare(`SELECT * FROM ${table}`).all(); } finally { db.close(); } };
+
+  beforeAll(async () => {
+    folder = mkdtempSync(join(tmpdir(), "dmz-messenger-order-"));
+    writeFileSync(at("calls.json"), JSON.stringify({ "hold-": [{ name: "Bash", input: { command: "sleep" }, hold: true }] }));
+    server = await startIdentityServer({
+      NODE_OPTIONS: `--import=${new URL("./testing/simulated-messenger-hooks.mjs", import.meta.url).href}`, DMZ_TEST_SIMULATED_MESSENGER: folder,
+      FAKE_CLAUDE_MARKERS_LATEST: "1", FAKE_CLAUDE_TOOL_CALLS_FILE: at("calls.json"), FAKE_CLAUDE_RELEASE: at("release"),
+    }, { features: { singleLine: true } });
+    owner = server.ownerCookie();
+    member = server.cookieFor([]);
+    bot = (await ok("POST", "/api/bots", { name: "sales", visibility: "everyone" })).bot;
+    await studio({ op: "add_channel", kind: "simulated", name: "Office", place: { at: "company" }, bot: { bot: bot.id } });
+    const [made] = (await ok("GET", "/api/messengers")).channels as Array<{ id: string; links: { id: string }[] }>;
+    [channel, link] = [made!.id, made!.links[0]!.id];
+    await ok("POST", `/api/messengers/${channel}/connect`, { revision: (await ok("GET", `/api/messengers/${channel}`)).revision, fields: {} });
+    await vi.waitFor(async () => { expect((await ok("GET", `/api/messengers/${channel}`)).state).toBe("on"); }, WAIT);
+    appendFileSync(at("in.jsonl"), `${JSON.stringify({ channel, knows: { phone: PHONE, id: "rui", conversation: "rui" } })}\n`);
+  }, 240_000);
+  afterAll(async () => { await server?.stop(); rmSync(folder, { recursive: true, force: true }); });
+
+  it("has no such tool while nobody let it, and is refused by the server too", async () => {
+    await turn("first look");
+    expect(env().DMZ_WRITE_FIRST).toBeUndefined();
+    expect(await tool()).toMatchObject({ status: 409 });
+    await end();
+    expect(await cards()).toEqual([]);
+  }, 120_000);
+
+  it("shows the person whom and what, keeps nothing before their yes, and then writes exactly that", async () => {
+    await allow(["reply-direct", "write-contact"]);
+    await turn(`ask Rui at ${PHONE}, OWNER-SECRET`);
+    expect(env().DMZ_WRITE_FIRST).toBe("1");
+    expect(await tool({ to: [PHONE, "+5527988880000"] })).toMatchObject({ status: 400 });
+    expect(await tool()).toMatchObject({ status: 200 });
+    await end();
+    const [card] = await cards();
+    for (const shown of [PHONE, "Rui", "Office", "Did the part arrive?"]) expect(card!.card!.subtitle).toContain(shown);
+    expect([kept("contacts"), kept("starts"), kept("matters"), out()]).toEqual([[], [], [], []]);
+
+    expect((await respond(card!, DEALT, member)).status).toBeGreaterThanOrEqual(400);
+    expect(out()).toEqual([]);
+    expect((await respond(card!, DEALT)).status).toBe(200);
+    await vi.waitFor(() => { expect(out(), server.output().slice(-2_000)).toEqual([expect.objectContaining({ conversation: "rui", text: expect.stringMatching(/Did the part arrive\?$/) })]); }, WAIT);
+    expect((await respond(card!, DEALT)).status).toBeGreaterThanOrEqual(400);
+    expect(JSON.stringify(out())).not.toContain("OWNER-SECRET");
+    expect([kept("contacts").length, kept("starts").length, kept("matters").length, kept("conversations")[0]!.owner]).toEqual([1, 1, 1, bot.id]);
+    await vi.waitFor(async () => { expect((await lines()).map(({ tool: one }) => one?.name)).toContain(`notice: ${serverLine("en", "server.messengers.orderSent")}`); }, WAIT);
+    const [audit] = server.database((db) => db.prepare("SELECT * FROM audit WHERE event = 'agents.messenger-started'").all()) as Record<string, unknown>[];
+    expect(JSON.stringify(audit)).toMatch(/order.*dealt|dealt.*order/);
+    expect(JSON.stringify(audit)).not.toMatch(/99999|Rui|part/);
+  }, 180_000);
+
+  it("keeps the question through a restart, and starts nothing once the permission is gone", async () => {
+    await turn(`again, ${PHONE}`);
+    expect(await tool({ text: "Any news?", matter: "News" })).toMatchObject({ status: 200 });
+    await end();
+    await allow(["reply-direct"]);
+    await server.restart();
+    const card = (await cards()).at(-1)!, had = out().length;
+    expect((await respond(card, DEALT)).status).toBe(200);
+    await vi.waitFor(async () => { expect((await lines()).map(({ tool: one }) => one?.name)).toContain(`notice: ${serverLine("en", "server.messengers.orderNotAllowed")}`); }, WAIT);
+    expect([out().length, kept("starts").length]).toEqual([had, 1]);
+  }, 180_000);
+});

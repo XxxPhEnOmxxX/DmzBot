@@ -89,11 +89,13 @@ describe("the Caddyfile template", () => {
     expect(read).toContain("@nowaf path /api/events /api/health /api/health/engines /assets/*");
     expect(template).toMatch(/@detect \{\n\t+path \/api\/\*\n\t+not path \/api\/identity\/\* \/api\/brand\n\t+\}/);
     const handles = [...template.matchAll(/^\t\thandle( @\w+| \/hooks\/\*)? \{\n([\s\S]*?)^\t\t\}/gm)].map((m) => [m[1]?.trim() ?? "", lines(m[2]!)] as const);
-    expect(handles.map(([on]) => on)).toEqual(["@nowaf", "@detect", "/hooks/*", ""]);
-    const [nowaf, detect, hooks, rest] = handles.map(([, body]) => body);
+    expect(handles.map(([on]) => on)).toEqual(["@nowaf", "@detect_secret", "@detect", "/hooks/*", "@secret", ""]);
+    const [nowaf, detectSecret, detect, hooks, secret, rest] = handles.map(([, body]) => body);
     expect(nowaf).toEqual(["import proxy"]);
     expect(detect).toEqual(["import waf DetectionOnly", "import proxy"]);
-    expect(hooks).toEqual(["import waf_but_body", "import waf DetectionOnly", "reverse_proxy unix//run/dmzbot/hooks.sock"]);
+    expect(detectSecret).toEqual(["import waf_quiet DetectionOnly", "import proxy"]);
+    expect(secret).toEqual(["import waf_quiet On", "import proxy"]);
+    expect(hooks).toEqual(["import waf_but_body_quiet", "import waf_quiet DetectionOnly", "reverse_proxy unix//run/dmzbot/hooks.sock"]);
     expect(rest).toEqual(["import waf On", "import proxy"]);
     expect(template).toContain("load_owasp_crs");
     expect(template).toContain("SecRuleEngine {args[0]}");
@@ -109,11 +111,20 @@ describe("the Caddyfile template", () => {
     const types = `SecAction "id:900220,phase:1,pass,t:none,nolog,setvar:'tx.allowed_request_content_type=|application/x-www-form-urlencoded| |multipart/form-data| |text/xml| |application/xml| |application/soap+xml| |application/json| |text/plain|'"`;
     expect(butBody).toEqual(["(waf_but_body) {", ...rules.slice(1).flatMap((line) => line === "SecRuleEngine {args[0]}" ? ["SecRuleEngine On", "SecRequestBodyAccess Off"]
       : line === "Include @crs-setup.conf.example" ? [line, types] : [line])]);
-    expect(template.match(/^\s*[^#\s].*text\/plain/gm)).toHaveLength(1);
+    expect(template.match(/^\s*[^#\s].*text\/plain/gm), "once in each of the two copies").toHaveLength(2);
     expect(lines(render(PARAMS).caddyfile!)).toContain(types);
     expect(rules.join("\n")).not.toContain("SecRequestBodyAccess");
-    expect(read.filter((line) => line === "import waf_but_body")).toHaveLength(1);
-    expect(template.match(/SecRequestBodyAccess/g)).toHaveLength(1);
+    expect(read.filter((line) => line === "import waf_but_body_quiet")).toHaveLength(1);
+    expect(template.match(/SecRequestBodyAccess/g)).toHaveLength(2);
+  });
+
+  // Security (2026-12-27-65): a rule's message quotes the address. Where the address holds a secret the same rules say
+  // nothing, and go on blocking: the one difference is `nolog`, which is not a disruptive action.
+  it("has for the routes with a secret the same rules, only silent", () => {
+    const snippet = (name: string) => lines(template.slice(template.indexOf(`(${name}) {`), template.indexOf("\n}\n", template.indexOf(`(${name}) {`))));
+    for (const name of ["waf", "waf_but_body"]) {
+      expect(snippet(`${name}_quiet`), name).toEqual([`(${name}_quiet) {`, ...snippet(name).slice(1).flatMap((line) => line.startsWith("SecRuleEngine ") ? ['SecRuleUpdateActionById 1-999999999 "nolog"', line] : [line])]);
+    }
   });
 
   it("proxies the server's socket as before: events stream as they come, compression is Caddy's", () => {
@@ -267,4 +278,33 @@ describe.runIf(posix)("caddyfile_write (deploy/lib/caddyfile.sh)", () => {
     expect(result.status).not.toBe(0);
     expect(result.left).toEqual(["install.env"]);
   });
+});
+
+// Which rules each address meets, in a real Caddy: the template's own matchers and handle blocks, each import of the WAF
+// replaced by a header with its name, since this Caddy has no WAF.
+describe.runIf(hasCaddy)("the rules an address of the edge meets", () => {
+  it("is silent about every address that holds a secret, and only about those and the hooks", async () => {
+    const written = render(PARAMS).caddyfile!;
+    const routes = written.slice(written.indexOf("\t\t@nowaf "), written.lastIndexOf("\n\t}\n}"))
+      .replace(/import (waf\w*)(?: (\w+))?/g, (_all, name: string, engine?: string) => `header +X-Waf ${name}${engine ? `.${engine}` : ""}`)
+      .replace(/import proxy|reverse_proxy [^\n]*/g, "respond 204");
+    const dir = mkdtempSync(join(tmpdir(), "dmz-caddyroutes-"));
+    dirs.push(dir);
+    const port = await freePort();
+    writeFileSync(join(dir, "Caddyfile"), `{\n\tadmin off\n\tauto_https off\n}\nhttp://127.0.0.1:${port} {\n\troute {\n${routes}\n\t}\n}\n`);
+    const caddy = spawn("caddy", ["run", "--config", join(dir, "Caddyfile"), "--adapter", "caddyfile"], { env: { PATH: process.env.PATH, HOME: dir, XDG_DATA_HOME: dir, XDG_CONFIG_HOME: dir } });
+    const met = async (path: string) => (await fetch(`http://127.0.0.1:${port}${path}`)).headers.get("x-waf");
+    try {
+      await expect.poll(() => met("/").catch(() => undefined), { timeout: 15_000 }).toBe("waf.On");
+      const silent = "waf_quiet.On";
+      for (const [path, rules] of [
+        ["/hooks/wh_one/S3CRET", "waf_but_body_quiet, waf_quiet.DetectionOnly"], ["/hooks/wh_one?code=1", "waf_but_body_quiet, waf_quiet.DetectionOnly"],
+        ["/p/abc", silent], ["/P/abc", silent], ["/?code=1", silent], ["/?a=1&state=2", silent], ["/x?ticket=1&b=%zz", silent], ["/api/identity/x?code=1", silent],
+        ["/api/x?code=1", "waf_quiet.DetectionOnly"], ["/api/x", "waf.DetectionOnly"], ["/?postcode=1", "waf.On"], ["/?x=code", "waf.On"],
+        ["/api/events?ticket=1", null], ["/assets/a.js?code=1", null],
+      ] as const) expect(await met(path), path).toBe(rules);
+    } finally {
+      caddy.kill();
+    }
+  }, 30_000);
 });
