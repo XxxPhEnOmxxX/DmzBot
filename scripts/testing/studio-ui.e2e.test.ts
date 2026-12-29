@@ -105,11 +105,27 @@ const MESSAGE = 'textarea[aria-label="Message to bots"]';
       }, { timeout: 15_000, interval: 120 }).toBe(true);
     };
 
+    /** What the search finds lies over the map: the pointer reaches the list at every point of it. */
+    const searchInReach = async () => {
+      await click("[data-studio-page] input[role=combobox]");
+      await type("e");
+      await until(has("[data-studio-page] [role=option]"), 10_000);
+      expect(await evaluate(`(() => {
+        const list = document.querySelector("[data-studio-page] [role=listbox]"), { left, right, top, bottom } = list.getBoundingClientRect();
+        let covered = 0;
+        for (let x = left + 4; x < right - 4; x += 8) for (let y = top + 4; y < bottom - 4; y += 8) if (!list.contains(document.elementFromPoint(x, y))) covered++;
+        return covered;
+      })()`), "points of the search's list under the map").toBe(0);
+      for (const kind of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type: kind, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+      await until(`!${has("[data-studio-page] [role=option]")}`, 10_000);
+    };
+
     // Open: the organisation, with no conversation. One click on a bot in sight, and its chat is beside the map.
     await open(1440, 900);
     await wholeMap();
     expect(await evaluate(has("[data-studio-chat]"))).toBe(false);
     await shot("1-open");
+    await searchInReach();
     await click(`${nodeOf(ledger)} button`);
     await until(MAP_BESIDE, 20_000);
     expect(await evaluate("Math.round(document.querySelector('[data-studio-chat]').getBoundingClientRect().width)")).toBe(440);
@@ -175,6 +191,7 @@ const MESSAGE = 'textarea[aria-label="Message to bots"]';
     await until(`(() => { document.querySelector("[data-studio-swap]").click(); return true; })()`);
     await until(STUDIO_SHOWN, 20_000);
     await shot("6-phone-map");
+    await searchInReach();
     await until(`(() => { document.querySelector("[data-studio-swap]").click(); return true; })()`);
     await click(`[data-studio-list] [data-studio-row][data-key$="/bot:${ledger.id}"]`);
     await until(has("[data-studio-chat=full]"), 20_000);
