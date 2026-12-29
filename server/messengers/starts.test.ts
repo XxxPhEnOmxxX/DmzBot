@@ -30,7 +30,7 @@ afterEach(() => { for (const end of ends.splice(0)) end(); vi.useRealTimers(); }
 function fixture({ perDay = 1_000, can = PROFILES.free as MessengerAbilities } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "dmz-starts-"));
   let store = openMessengers(dir), messages = 0;
-  const now = { linked: new Set<string>(), restored: false, keeps: true, audit: true, crash: "" };
+  const now = { linked: new Set<string>(), restored: false, keeps: true, uses: true, audit: true, crash: "" };
   const link = testLink({ id: "l1", permissions: ["reply-direct", "start-user", "write-contact"], start: { ...ALL, perDay } });
   const audit: object[] = [], told: string[] = [], sent: Outgoing[] = [], answers: Sent[] = [], outcomes: Outcome[] = [];
   const connection = { send: async (message: Outgoing) => { sent.push(message); return answers.shift() ?? { is: "sent", id: `s${++messages}` }; } } as unknown as MessengerConnection;
@@ -38,11 +38,11 @@ function fixture({ perDay = 1_000, can = PROFILES.free as MessengerAbilities } =
   const make = () => {
     const service = () => ({ space: "one", can }), messengers = { channel: () => ({ id: "c", name: "Front desk", on: true } as MessengerChannel), linkFor: () => link };
     const limits = createStartLimits({ store, restored: () => now.restored });
-    const gate = createGate({ store, blocks: createBlocks(store, () => "org/one"), service, messengers, accountBefore: () => false, personOf, startWaits: limits.waits });
+    const gate = createGate({ store, blocks: createBlocks(store, () => "org/one"), service, messengers, accountBefore: () => false, personOf, uses: () => now.uses, startWaits: limits.waits });
     const outbox = createOutbox({ store, gate, service, connectionOf: () => connection, signatureOf: () => null, webOf: () => null, language: () => "en", fileOf: () => null, log: () => {} });
     outbox.onOutcome((one) => { outcomes.push(one); });
     const starts = createStarts({
-      store, limits, gate, service, enqueue: outbox.enqueue, onOutcome: outbox.onOutcome, keeps: () => now.keeps,
+      store, limits, gate, service, enqueue: outbox.enqueue, join: outbox.join, onOutcome: outbox.onOutcome, keeps: () => now.keeps,
       record: (entry) => { if (!now.audit) throw new Error("no audit"); audit.push(entry); }, stopped: (one) => { told.push(one.id); },
     });
     return { limits, outbox, starts };
@@ -411,5 +411,52 @@ describe("after a backup was put back", () => {
     box.now.restored = false;
     await box.settle(10 * MINUTE);
     expect(box.texts()).toEqual(["ordered", "waited"]);
+  });
+});
+
+describe("what tells a user, in their quiet hours", () => {
+  const ana = (f: ReturnType<typeof fixture>, text: string, notBefore?: number) => f.ask("ana", { purpose: "notify-user", person: "ana", origin: OWN, text, ...(notBefore === undefined ? {} : { notBefore }) });
+  const setup = () => { const f = fixture(); f.known("ana", "bia"); f.now.linked.add("ana"); f.now.linked.add("bia"); return f; };
+
+  it("waits for their end, and goes as one message, each written down", async () => {
+    const f = setup(), end = TEN + 2 * HOUR;
+    const one = ana(f, "The report is ready.", end), other = ana(f, "The order arrived.", end);
+    expect(one).toMatchObject({ ok: true });
+    expect(other).toEqual(one);
+    expect(f.ask("bia", { purpose: "notify-user", person: "bia", origin: OWN, text: "For Bia.", notBefore: end })).not.toEqual(one);
+    await vi.advanceTimersByTimeAsync(2 * HOUR - MINUTE);
+    expect(f.sent).toEqual([]);
+    await vi.advanceTimersByTimeAsync(2 * MINUTE);
+    expect(f.sent.map(({ text }) => text)).toEqual(["The report is ready.\n\nThe order arrived.", "For Bia."]);
+    expect(f.audit.filter((entry) => (entry as { event: string }).event === "started")).toHaveLength(3);
+    expect(f.audit.filter((entry) => (entry as { event: string }).event === "settled")).toHaveLength(3);
+  });
+
+  it("does not join what is already leaving, nor what waits for nothing", async () => {
+    const f = setup();
+    ana(f, "Now.");
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    ana(f, "Later.", Date.now() + HOUR);
+    await vi.advanceTimersByTimeAsync(2 * HOUR);
+    ana(f, "After.");
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect(f.sent.map(({ text }) => text)).toEqual(["Now.", "Later.", "After."]);
+  });
+
+  it("stays when the bot stopped being theirs to use while it waited", async () => {
+    const f = setup();
+    ana(f, "The report is ready.", TEN + HOUR);
+    f.now.uses = false;
+    await vi.advanceTimersByTimeAsync(2 * HOUR);
+    expect([f.sent, f.outcomes.map(({ why }) => why)]).toEqual([[], ["no-permission"]]);
+    expect(ana(f, "Another.")).toEqual({ ok: false, why: "no-permission" });
+  });
+
+  it("stays when they stopped being linked while it waited", async () => {
+    const f = setup();
+    ana(f, "The report is ready.", TEN + HOUR);
+    f.now.linked.delete("ana");
+    await vi.advanceTimersByTimeAsync(2 * HOUR);
+    expect([f.sent, f.outcomes.map(({ why }) => why)]).toEqual([[], ["not-linked"]]);
   });
 });

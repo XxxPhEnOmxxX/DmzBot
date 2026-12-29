@@ -200,7 +200,7 @@ describe("the operation", () => {
     const off = hosted(false);
     for (const via of ["bot", "screen"] as const) expect(refusal(() => operations(off).run(boss.key, [{ op: "set_group_work", group: south, bot: "ada" }], via))).toBe("wrong-path");
     expect(off.view(boss.key).units.some((unit) => "work" in unit)).toBe(false);
-    expect(operations(off).run(boss.key, [{ op: "create_group", name: "North" }], "bot").warnings).toEqual([]);
+    expect(operations(off).run(boss.key, [{ op: "create_group", name: "North" }], "bot").warnings.map(({ code }) => code)).toEqual(["no-bots"]);
   });
 
   it("is read by who manages the group, and by nobody else", () => {
@@ -219,12 +219,30 @@ describe("a team with nobody to turn to", () => {
   it("is told as it is put together, and stopped by none of it", () => {
     const made = run(boss, { op: "create_group", name: "North" });
     const north = hosted().units().find((unit) => unit.name === "North")!.id;
-    expect(made.warnings).toEqual([{ code: "no-resource", group: north }]);
+    expect(made.warnings).toEqual([{ code: "no-bots", group: north }, { code: "no-resource", group: north }]);
     expect(made.lines.at(-1)).toMatch(/North.*no resource bot/i);
     expect(warned({ op: "move_bot", bot: "far", group: south })).toEqual([{ code: "no-resource", group: south }]);
     expect(bots.find((bot) => bot.id === "far")!.unitId).toBe(south);
     set(gina, { bot: "ada" });
-    expect(warned({ op: "create_group", name: "Night", parent: south })).toEqual([]);
+    expect(warned({ op: "create_group", name: "Night", parent: south }).map(({ code }) => code)).toEqual(["no-bots"]);
+  });
+
+  it("is told all it lacks as it is activated, each until it is there, and is activated all the same", () => {
+    const activating = (sees = (_id: string) => true) => operations().rehearse(gina.key, [{ op: "activate_unit", group: south }], "screen", { sees });
+    const codes = (done = activating()) => done.warnings.map(({ code }) => code);
+    structure.setAssembling("cli", south, true);
+    expect(codes()).toEqual(["no-coordinator", "no-resource"]);
+    // A bot the person does not see is not counted, and a person's own bot is none of the group's.
+    expect(codes(activating((id) => id !== "ada"))).toEqual(["no-bots", "no-resource"]);
+    expect(JSON.stringify(activating((id) => id !== "ada"))).not.toContain("Ada");
+    run(boss, { op: "set_coordinator", group: south, bot: "ada" });
+    expect(codes()).toEqual(["no-resource"]);
+    set(gina, { bot: "ada" });
+    expect(codes()).toEqual([]);
+    run(boss, { op: "move_bot", bot: "ada", group: "none" });
+    const done = operations().run(gina.key, [{ op: "activate_unit", group: south }], "screen");
+    expect([codes(done), structure.read().units.get(south)!.assembling]).toEqual([["no-bots", "no-resource"], false]);
+    expect(done.lines.filter((line) => /no bots|no resource bot/.test(line))).toHaveLength(2);
   });
 
   it("is told once for each group, and not when the same plan solves it", () => {

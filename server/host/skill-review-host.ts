@@ -63,6 +63,7 @@ export function createSkillReviewHost(deps: SkillReviewHostDeps) {
       description: skill.description,
       editable: skill.editable,
       enabled: skill.enabled,
+      ...(skill.archived ? { archived: true as const } : {}),
       sha256: skill.sha256,
       ...(skill.editable ? { body: readSkillFile(botId, skill.name) } : {}),
     }))),

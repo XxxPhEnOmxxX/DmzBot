@@ -18,6 +18,8 @@ export interface OutItem extends Omit<Leaving, "answering" | "written"> {
   text?: string;
   files?: readonly OutFile[];
   choices?: readonly string[];
+  /** The service's id of the message it answers, for who reads there to tell whose it is. */
+  quotes?: string;
   /** The person who wrote it, whose name goes in place of the bot's (sign.ts). */
   signed?: string;
   /** The message of the web it is. */
@@ -63,7 +65,7 @@ const WORDS = {
 /** What waits, sealed. `pieces` is what it became when it began to leave, and `next` the first that did not.
  * `voices`: the voice notes made of its recordings, in base64 by the `ref` of each; there once that was tried.
  * `paced`: since when it waits its turn; not there when what it waits for is something else. */
-interface Held { signed?: string; text?: string; files?: readonly OutFile[]; choices?: readonly string[]; pieces?: Piece[]; next?: number; doubted?: true; paced?: number; voices?: Record<string, string> }
+interface Held { signed?: string; quotes?: string; text?: string; files?: readonly OutFile[]; choices?: readonly string[]; pieces?: Piece[]; next?: number; doubted?: true; paced?: number; voices?: Record<string, string> }
 interface Row { id: string; conversation: string; purpose: Purpose; bot?: string; person?: string; thread?: string; message?: string; state: "waiting" | "sending"; attempts: number; written: number; due: number; answering: number | null; way?: StartWay; held: Held | null }
 
 export function createOutbox(deps: OutboxDeps) {
@@ -216,7 +218,9 @@ export function createOutbox(deps: OutboxDeps) {
     }
 
     const { bot, person } = row, words = deps.language(person ?? undefined);
-    const pieces = held.pieces ?? convert(held, can, {
+    const place = db.prepare("SELECT kind, sealed FROM conversations WHERE id = ?").get(conversation), opened = place && store.open("conversation", conversation, place.sealed as Uint8Array);
+    // Anyone in a group could tap a choice.
+    const pieces = held.pieces ?? convert(held, place?.kind === "group" ? { ...can, choices: 0 } : can, {
       link: person === undefined ? null : deps.webOf({ conversation, purpose: row.purpose, person, ...(bot === undefined ? {} : { bot }), ...(row.thread && row.message ? { from: { thread: row.thread, message: row.message } } : {}) }),
       media: leave.media, signature: held.signed !== undefined ? held.signed : bot === undefined || row.purpose === "notice" ? null : deps.signatureOf(leave.channel, bot),
       say: (line, params) => serverLine(words, WORDS[line], params),
@@ -224,7 +228,6 @@ export function createOutbox(deps: OutboxDeps) {
     const next = held.next ?? 0, piece = pieces[next]!, media = piece.file && mediaOf(piece.file, bot, held.voices);
     if (piece.file && !leave.media) { settle(row, "failed", "no-permission"); return true; }
     if (media === null) { settle(row, "failed", "no-file"); return true; }
-    const place = db.prepare("SELECT sealed FROM conversations WHERE id = ?").get(conversation), opened = place && store.open("conversation", conversation, place.sealed as Uint8Array);
     if (!opened) { settle(row, "failed", "unreadable"); return true; }
 
     const going: Held = { ...held, pieces, next };
@@ -233,7 +236,7 @@ export function createOutbox(deps: OutboxDeps) {
     let sent: Sent;
     try {
       sent = await connection.send({
-        conversation: (JSON.parse(opened.toString("utf8")) as { id: string }).id, id: `${row.id}-${next}`, reply: answers(row.purpose),
+        conversation: (JSON.parse(opened.toString("utf8")) as { id: string }).id, id: `${row.id}-${next}`, reply: answers(row.purpose), ...(held.quotes !== undefined && next === 0 ? { replyTo: held.quotes } : {}),
         ...(piece.text === undefined ? {} : { text: piece.text }), ...(media ? { media } : {}), ...(piece.choices ? { choices: piece.choices } : {}),
       });
     } catch (error) {
@@ -277,12 +280,22 @@ export function createOutbox(deps: OutboxDeps) {
       const text = item.text?.trim() ? tidy(item.text) : undefined, files = item.files?.map((file) => ({ ...file, name: tidy(file.name) }));
       if (text === undefined && !files?.length) throw new Error("There is nothing to send.");
       const id = randomUUID(), now = Date.now();
-      const held: Held = { ...(item.signed === undefined ? {} : { signed: item.signed }), ...(text === undefined ? {} : { text }), ...(files?.length ? { files } : {}), ...(item.choices?.length ? { choices: item.choices.map(tidy) } : {}), ...(item.waitsUntil === undefined ? {} : { paced: now }) };
+      const held: Held = { ...(item.signed === undefined ? {} : { signed: item.signed }), ...(item.quotes === undefined ? {} : { quotes: item.quotes }), ...(text === undefined ? {} : { text }), ...(files?.length ? { files } : {}), ...(item.choices?.length ? { choices: item.choices.map(tidy) } : {}), ...(item.waitsUntil === undefined ? {} : { paced: now }) };
       db.prepare("INSERT INTO outbox (id, conversation, purpose, bot, person, thread, message, answering, created_at, due_at, sealed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
         .run(id, conversation, purpose, bot ?? null, person ?? null, from?.thread ?? null, from?.message ?? null, receivedAt(conversation, item), now, item.waitsUntil ?? now, sealed(id, held));
       clean();
       wake(conversation);
       return id;
+    },
+
+    /** Puts more words in a message that waits and none of which began to leave. False when it is not one. */
+    join(id: string, text: string): boolean {
+      const row = db.prepare("SELECT bot, sealed FROM outbox WHERE id = ? AND state = 'waiting' AND attempts = 0").get(id), opened = row?.sealed ? store.open("outgoing", id, row.sealed as Uint8Array) : null;
+      if (!row || opened === null) return false;
+      const held = JSON.parse(opened.toString()) as Held;
+      if (held.text === undefined || held.pieces || held.files?.length) return false;
+      db.prepare("UPDATE outbox SET sealed = ? WHERE id = ?").run(sealed(id, { ...held, text: `${held.text}\n\n${redactSecretsInText(text.trim(), row.bot === null ? undefined : String(row.bot))}` }), id);
+      return true;
     },
 
     onOutcome(listener: (outcome: Outcome) => void): () => void {

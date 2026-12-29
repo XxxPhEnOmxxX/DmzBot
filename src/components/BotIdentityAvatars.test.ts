@@ -70,7 +70,7 @@ describe("uploaded bot identity portraits", () => {
   it("renders the uploaded portrait on the Studio", () => {
     const node = { key: "company/bot:atlas", id: "bot:atlas", kind: "bot", name: "Atlas", parent: "company", children: [], level: 2 };
     const placed = { node, box: { x: 0, y: 0, width: 280, height: 90 }, detail: 3, position: 1, count: 1, open: false, onToggle: vi.fn() } as unknown as PlacedNode;
-    expect(render(createElement(BotNode, { ...placed, show: { bot: avatarBots[0], state: "ready" }, paused: false, onChoose: vi.fn() }))).toContain('<img src="/api/attachments/fixture-0.png"');
+    expect(render(createElement(BotNode, { ...placed, show: { bot: avatarBots[0], state: "ready" }, onChoose: vi.fn() }))).toContain('<img src="/api/attachments/fixture-0.png"');
   });
   it("renders the uploaded portraits of every bot a usage run brought in", () => {
     const root = { id: "thread-atlas~t1", title: "Plan the launch", source: "person" as const, startedAt: fixtureAt, endedAt: fixtureAt + 5_000,

@@ -1,5 +1,5 @@
 import { useCallback, useState, type ReactNode } from "react";
-import { BookOpen, Brain, Cpu, Globe, Link2, Monitor, Settings, type LucideIcon } from "lucide-react";
+import { BookOpen, Brain, Cpu, Globe, Link2, Monitor, Play, Settings, type LucideIcon } from "lucide-react";
 import { GroupContext } from "@/identity/GroupContext";
 import { t } from "@/lib/i18n";
 import type { TreeNode } from "@/lib/studio/tree";
@@ -23,7 +23,7 @@ export interface NodeAction {
 type Editing = { what: "context" | "memory"; unit: string | null; name: string };
 
 /** What a node's menu has besides putting it elsewhere, for what this person may do; and the dialogs it opens. */
-export function useNodeActions(bots: ReadonlyMap<string, BotShow>, manageLinks?: () => void): { actionsOf: (node: TreeNode) => readonly NodeAction[]; dialogs: ReactNode } {
+export function useNodeActions(bots: ReadonlyMap<string, BotShow>, manageLinks?: () => void, activating?: (id: string) => (() => void) | undefined): { actionsOf: (node: TreeNode) => readonly NodeAction[]; dialogs: ReactNode } {
   const dispatch = useStoreDispatch(), manages = useCan("bots.manage") === true, units = useOrgView()?.units;
   const [editing, setEditing] = useState<Editing | null>(null), close = useCallback(() => setEditing(null), []);
   const actionsOf = useCallback(({ id, kind, name }: TreeNode): NodeAction[] => {
@@ -42,13 +42,15 @@ export function useNodeActions(bots: ReadonlyMap<string, BotShow>, manageLinks?:
     }
     if (kind !== "unit" && kind !== STUDIO_ROOT) return [];
     const unit = kind === "unit" ? parseNodeId(id)?.id ?? null : null, edit = (what: Editing["what"]) => () => setEditing({ what, unit, name });
+    const activate = activating?.(id);
     const instructs = unit === null ? manages : units?.some((one) => one.id === unit && one.manages);
     return [
+      ...(activate ? [{ icon: Play, label: t("studio.assembly.activate"), onClick: activate }] : []),
       ...(instructs ? [{ icon: BookOpen, label: t("team.instructions"), onClick: edit("context") }] : []),
       ...(manages ? [{ icon: Brain, label: t("team.memory"), onClick: edit("memory") }] : []),
       ...(unit === null ? links : []),
     ];
-  }, [bots, dispatch, manageLinks, manages, units]);
+  }, [activating, bots, dispatch, manageLinks, manages, units]);
   return { actionsOf, dialogs: editing && <Editor {...editing} onClose={close} /> };
 }
 

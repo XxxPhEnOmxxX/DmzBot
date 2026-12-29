@@ -1,0 +1,28 @@
+# Proves on the edge's real image (deploy/caddy, with the WAF) that no secret of an address reaches its log
+# (2026-12-27-65). Only by hand: nothing else may start it (scripts/edge-log.test.ts). It publishes nothing, talks to no
+# service of ours, and the secrets it looks for are made in the run and never printed.
+name: Edge log
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: edge-log-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  edge-log:
+    name: no secret of an address in the edge's log
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the edge
+        run: docker build -t dmzbot-caddy:edge-log deploy/caddy
+      - name: Send attacks with a secret in the address and read the log
+        run: scripts/testing/edge-log-secrets.sh dmzbot-caddy:edge-log

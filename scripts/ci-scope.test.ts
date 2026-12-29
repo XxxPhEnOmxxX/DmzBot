@@ -261,7 +261,10 @@ describe("CI outputs", () => {
       "server/host/brief-words.test.ts",
       "server/host/commitments-host.test.ts",
       "server/email/send-hold.test.ts",
+      "server/host/messenger-group-asks.test.ts",
+      "server/host/messenger-group-host.test.ts",
       "server/host/messenger-group-notices.test.ts",
+      "server/host/messenger-group-turns.test.ts",
       "server/messengers/group-operations.test.ts",
       "server/org-setup-requests.test.ts",
       "server/parked-cards.e2e.test.ts",
@@ -311,6 +314,7 @@ describe("CI outputs", () => {
       "server/routes/studio.test.ts",
       "server/studio/changes.test.ts",
       "server/studio/choice-operations.test.ts",
+      "server/studio/connection-operations.test.ts",
       "server/studio/impact.test.ts",
       "server/studio/resource-operations.test.ts",
     ]);
