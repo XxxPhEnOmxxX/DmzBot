@@ -50,6 +50,8 @@ function world() {
   return { channels, mandates, add, readAs, dir };
 }
 let last: { viewer: StudioViewer; deps: EventChannelsDeps };
+/** What whoever has not the permission is told of each. */
+const cannot = (...ops: string[]) => ops.map((op) => ({ op, allowed: false, reason: "webhooks.create" }));
 const slot = (one: string) => ({ "north-team": { bots: [one] } });
 const families = (read: ReturnType<ReturnType<typeof world>["readAs"]>) => [...new Set(read.items.map(({ family }) => family))].toSorted();
 
@@ -60,8 +62,8 @@ describe("the event channels of the Studio's reading", () => {
     channels.setState(two, "on");
     const read = readAs("p_rui", { manages: true });
     expect(read.nodes).toEqual([
-      { id: `${CHANNEL}:${one}`, kind: CHANNEL, name: "Orders", state: "draft", can: [] },
-      { id: `${CHANNEL}:${two}`, kind: CHANNEL, name: "Repairs", state: "on", can: [] },
+      { id: `${CHANNEL}:${one}`, kind: CHANNEL, name: "Orders", state: "draft", can: cannot("link_event_channel", "turn_event_channel") },
+      { id: `${CHANNEL}:${two}`, kind: CHANNEL, name: "Repairs", state: "on", can: cannot("link_event_channel", "turn_event_channel") },
     ]);
     expect(read.places).toEqual([{ node: `${CHANNEL}:${one}`, parent: "company" }, { node: `${CHANNEL}:${two}`, parent: "unit:ops" }]);
     expect(read.items.filter(({ family }) => family === CHANNEL)).toEqual([
@@ -87,7 +89,17 @@ describe("the event channels of the Studio's reading", () => {
     const { add, readAs } = world(), id = add({ "north-team": { bots: ["a"] }, "south-team": { bots: ["a", "b"] } }), read = readAs("p_rui");
     expect(read.items.filter(({ family, holder }) => family === CHANNEL && holder === "bot:a")).toHaveLength(1);
     expect(read.links).toEqual([["north-team", "a"], ["south-team", "a"], ["south-team", "b"]].map(([slot, bot]) => (
-      { id: `event-channel-link:${id}/${slot}/bot:${bot}`, from: `${CHANNEL}:${id}`, to: `bot:${bot}`, kind: CHANNEL, state: "pending", can: [] })));
+      { id: `event-channel-link:${id}/${slot}/bot:${bot}`, from: `${CHANNEL}:${id}`, to: `bot:${bot}`, kind: CHANNEL, state: "pending", can: cannot("unlink_event_channel") })));
+  });
+
+  it("may be linked, unlinked and turned on or off by who may change them, and says to anyone else why not", () => {
+    const { add, readAs } = world();
+    add(slot("a"));
+    const said = (person: string, how: Parameters<typeof readAs>[1]) => { const { nodes, links } = readAs(person, how); return [...nodes[0]!.can, ...links[0]!.can]; };
+    const ops = ["link_event_channel", "turn_event_channel", "unlink_event_channel"];
+    expect(said(ANA, { edits: true, manages: true })).toEqual(ops.map((op) => ({ op, allowed: true })));
+    expect(said("p_rui", {})).toEqual(cannot(...ops));
+    expect(said("p_rui", { edits: true, over: { views: { ...last.deps.views, mayChange: () => false } } }), "with the permission, and a bot they do not edit").toEqual(ops.map((op) => ({ op, allowed: false, reason: "bot" })));
   });
 
   it("draw no line for an empty slot or a node out of the reading", () => {

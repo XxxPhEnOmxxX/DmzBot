@@ -21,10 +21,10 @@ Próxima ação: P5, no que não depende do P3; o P3, com a versão 10 do messen
 | P2 | feito: testes vermelhos antes; `identity.db` 17; 19 proteções retiradas uma a uma, todas pegas (duas só depois de completar o teste) |
 | P4 | feito: testes vermelhos antes; 12 proteções retiradas uma a uma, todas pegas (três só depois de completar o teste) |
 | P3 | feito: testes vermelhos antes; 22 proteções retiradas uma a uma, todas pegas |
-| P5 | em curso: peças novas prontas e provadas com fila e conversas simuladas (25 proteções retiradas, todas pegas); falta ligar em `messenger-host.ts` e `index.ts`, e a prova com o servidor inteiro |
-| P8 | peça nova pronta e provada (7 proteções retiradas, todas pegas); falta a linha em `messenger-host.ts` e o caso com o supervisor de verdade |
-| P11 | em curso: operações prontas e provadas; falta a leitura (`MessengerLinkView.triggers`, item no Studio) e a ligação, em arquivos que a 96 e a 97 mudam |
-| P16 | operações prontas e provadas (18 proteções retiradas); falta a linha em `studio-host.ts` e as ações na leitura do Studio |
+| P5 | pronto e ligado (`messenger-trigger-host.ts`), provado com o gatilho de queda num servidor de verdade |
+| P8 | pronto e ligado ao supervisor, provado no mesmo e2e |
+| P11 | pronto e ligado: operações, `MessengerLinkView.triggers` e item `channel-trigger`; falta `silent`, que é do P9 |
+| P16 | pronto e ligado ao Studio (operações, ações na leitura, e2e de ligar, desfazer, pausar e ligar) |
 | P6, P7, P9, P10, P12, P13, P17 a P20 | a fazer |
 
 Versões de banco dadas pelo Chefe em 2026-12-29: `identity.db` 17 (P2) e `messengers.db` 10 (P3), que só entra depois da 9, da 96.
@@ -90,3 +90,9 @@ Impacto visual aceito pelo Chefe em 2026-12-29: P17 e P18, D3, com protótipo da
 - Ruling (P16): tirar o último destino de um canal em uso pausa e depois grava; desfazer devolve a vaga e avisa que o canal continua pausado.
 - Ruling (P16): ligar sem mandato dito por quem liga é recusado com o código `mandate`. Quando quem liga não é o responsável, o mandato é gravado logo depois, porque só o responsável o dá; se falhar, o canal volta a ficar pausado.
 - Regra do Chefe (29/12): marcas novas em `source-hashes.json` são recusadas na junção; as minhas saem.
+- Junção da main `bdf507a26b` (96 e 97): `messengers.db` vai da 8 para a 9 (96) e daí para a 10 (99), com teste de cada passo; `plain` fica só em `shared/trigger-words.ts`.
+- Ruling (P5): as peças se juntam em `server/host/messenger-trigger-host.ts`, que o `messenger-host.ts` cria e fecha. `index.ts` pergunta por `triggerRuns`, vazio até o anfitrião existir, porque a fila de automações nasce antes dele.
+- Achado (P5): a conversa do gatilho é linha `group`, e só o operador a lê, na rota de linhas. Operador só existe com `features.singleLine` ligada: desligada, o gatilho trabalha e o responsável é avisado da falha, mas ninguém lê o que o bot escreveu. É o que a spec pede (seção 6, "Quem vê"); vai ao Chefe como informação.
+- Ruling (P11): `can` do gatilho é `{ change, stop }`: mudar, ligar e assumir pedem administrar o canal e editar o bot; desligar e remover, só administrar o canal.
+- `word` e `newcomer` continuam sem ligar: `expires` responde `false` até o P10.
+- E2e novo: `server/messenger-trigger.e2e.test.ts` (4 casos). Barreiras das leituras: 11 retiradas, 11 pegas.

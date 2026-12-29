@@ -72,6 +72,7 @@ import { createMessengerReply, outFiles, type SettledReply } from "./messenger-r
 import { createMessengerStarts } from "./messenger-starts.ts";
 import { personOperator } from "../../shared/bot-operators.ts";
 import { createMessengerNotify, toldPlacesOf, WHY_KEPT, type NotifyDeps, type Told } from "./messenger-notify.ts";
+import { createTriggerHost, type TriggerHost, type TriggerHostDeps } from "./messenger-trigger-host.ts";
 import { createMessengerTransfer, type MessengerTransfer, type MessengerTransferDeps, type Transferred } from "./messenger-transfer.ts";
 import type { PersonInbox } from "./person-inbox.ts";
 import type { StudioHostDeps } from "./studio-host.ts";
@@ -79,10 +80,14 @@ import type { TurnRecords } from "./turn-actor.ts";
 
 export interface MessengerHostDeps {
   dataDir: string;
-  identity: Pick<ServerIdentity, "people" | "messengers" | "messengerGroups" | "messengerPeople" | "serverName" | "recordAudit" | "org" | "botOperators"> & Pick<IdentityServices, "sensitive">;
-  store: Pick<Store, "bot" | "bots" | "messagesFor" | "activePath" | "appendMessage" | "patchMessage" | "botByThread" | "onChange"> & MessengerContactDeps["store"];
-  lines: MessengerContactDeps["lines"];
-  authority: Pick<AutomationAuthority, "register" | "check" | "blocked">;
+  identity: Pick<ServerIdentity, "people" | "messengers" | "messengerGroups" | "messengerTriggers" | "messengerPeople" | "serverName" | "recordAudit" | "org" | "botOperators"> & Pick<IdentityServices, "sensitive">;
+  store: Pick<Store, "bot" | "bots" | "messagesFor" | "activePath" | "appendMessage" | "patchMessage" | "botByThread" | "onChange"> & MessengerContactDeps["store"] & TriggerHostDeps["work"]["store"];
+  lines: MessengerContactDeps["lines"] & TriggerHostDeps["work"]["lines"];
+  authority: Pick<AutomationAuthority, "register" | "check" | "blocked"> & TriggerHostDeps["authority"];
+  mandates: TriggerHostDeps["mandates"];
+  /** The automations' queue, and whether someone took a conversation over. */
+  runs: TriggerHostDeps["work"]["runs"];
+  kept: TriggerHostDeps["work"]["kept"];
   /** Stops and ends a session of work (host/line-front.ts). */
   endSession: MessengerContactDeps["endSession"];
   /** Whether a turn runs there, and deletes conversations as a person's own deletion does. */
@@ -158,6 +163,8 @@ export interface MessengerHost {
   operatorWrote(botId: string, threadId: string, message: Message): void;
   /** An operator ended the session of this conversation. */
   sessionEnded(threadId: string): void;
+  /** For the automations' queue: the runs of what wakes a bot from a channel. */
+  triggerRuns?: TriggerHost["runs"];
   /** For a turn in a group: it began with these lines, and its tool. */
   groupTurn: Pick<GroupTurns, "began">;
   groupTool(turn: GroupConnectionsTurn): RouteHandler;
@@ -187,7 +194,7 @@ const ROUTES = kinds.map((kind) => ({ channel: kind, supports: { table: false, c
 const NOT_WORKING: RouteHandler = async ({ res, path, json }) => (/^\/api\/(?:me\/)?messengers(?:\/|$)/.test(path) ? json(res, 503, userError("serverError.messengers.unavailable")) : PASS);
 
 export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
-  const { identity: { people, messengers, messengerGroups, messengerPeople, serverName, sensitive, org }, identity, store } = deps;
+  const { identity: { people, messengers, messengerGroups, messengerTriggers, messengerPeople, serverName, sensitive, org }, identity, store } = deps;
   const idOf = (key: string) => people.byKey(key)?.id ?? null, nameOf = (botId: string) => store.bot(botId)?.name ?? null;
   const ownBotOf = (personId: string) => { const key = personKeyOf(personId); return store.bots.find((bot) => bot.defaultBot?.person === key)?.id ?? null; };
   const uses = (personId: string, botId: string) => atLeast(deps.level(personKeyOf(personId), botId), "chat");
@@ -362,8 +369,13 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       return "as" in answer && answer.as === "contact" && !strangers.takes(answer.link) ? { refuse: "strangers" } : answer;
     },
   });
+  const triggers = createTriggerHost({
+    store: db, triggers: messengerTriggers, messengers, authority: deps.authority, audit: identity.recordAudit, mandates: deps.mandates, edits: (personId, bot) => deps.level(personKeyOf(personId), bot) === "edit",
+    work: { runs: deps.runs, lines: deps.lines, store, kept: deps.kept }, notice: outage, personName: (id) => people.byKey(personKeyOf(id))?.name ?? null, groupName: groups.nameOf,
+    news: { deliver: (to, item) => deps.inbox().deliver(to, item), language: deps.personLanguage, isActive: (key) => people.byKey(key)?.state === "active", botName: nameOf },
+  });
   const supervisor = createSupervisor({
-    store: db, channels: messengers, driverOf, receive: intake.receive, mayResend: gate.mayResend, changed: (channel) => { outbox.changed(channel); studioChanged(); }, out: outage.out, over: outage.over,
+    store: db, channels: messengers, driverOf, receive: intake.receive, mayResend: gate.mayResend, changed: (channel) => { outbox.changed(channel); studioChanged(); }, out: triggers.out, over: triggers.over,
     accountChanged: (id, actor) => identity.recordAudit({ actor, event: "agents.messenger-account-changed", details: channelNamed(messengers.channel(id) ?? { id, name: "" }) }),
     bannedSessionEnded: (id) => identity.recordAudit({ actor: "system", event: "agents.messenger-banned", details: channelNamed(messengers.channel(id) ?? { id, name: "" }) }),
   });
@@ -403,7 +415,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   const mine = createMyMessengersRoutes({ ...accounts, blocks, sensitive });
   const viewsOf = groupViews({ groups: messengerGroups, found: groups.found, person: (id) => people.byKey(personKeyOf(id))?.name ?? null });
   const shared = createMessengerRoutes({
-    groups: { botsFor: messengerGroups.botsFor, views: viewsOf }, messengers, connections: supervisor, registry: { kinds, driverOf }, store: db, blocks, starting, transaction: org.transaction, people: accounts, bindByHand: invites.bindByHand, ...outside,
+    groups: { botsFor: messengerGroups.botsFor, views: viewsOf }, triggers: triggers.viewsOf, messengers, connections: supervisor, registry: { kinds, driverOf }, store: db, blocks, starting, transaction: org.transaction, people: accounts, bindByHand: invites.bindByHand, ...outside,
     names: { bot: nameOf, person: (id) => people.byKey(personKeyOf(id))?.name ?? null, byKey: (key) => people.byKey(key)?.name ?? null }, seesBot: deps.seesBot, language: languageOf, changed: studioChanged,
   });
   /** The server may have stopped between the end of a turn and its answer being on its way. One at a time, with room for
@@ -430,7 +442,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       return answered === PASS ? shared(context) : answered;
     },
     studio: {
-      groups: viewsOf, grouped: { groups: messengerGroups, connectionView: deps.connectionView, leave: groups.leave, group: groups.nameOf },
+      triggers: { ...triggers.family, viewsOf: triggers.viewsOf }, groups: viewsOf, grouped: { groups: messengerGroups, connectionView: deps.connectionView, leave: groups.leave, group: groups.nameOf },
       accounts,
       messengers, held: heldBy(db), disconnect: supervisor.disconnect, starting: { ...starting, held: starting.limits.held }, stateOf: (channel) => supervisor.stateOf(channel).is,
       gaps(kind) { const driver = driverOf(kind); return driver ? permissionGaps(driver.can) : {}; },
@@ -442,6 +454,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       outbox.resume();
       asks.resume();
       groups.start();
+      triggers.start();
       void takeUpAnswers().catch((error: unknown) => console.error(`messengers: the answers from before the restart were not looked for (${error instanceof Error ? error.name : "unknown"})`));
     },
     async stop() {
@@ -451,6 +464,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       asks.close();
       groupTurns.close();
       groups.close();
+      triggers.stop();
       intake.close();
       const leaving = outbox.close();
       await Promise.allSettled([leaving, supervisor.stop()]);
@@ -498,6 +512,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       }
       return done;
     },
+    triggerRuns: triggers.runs,
     groupTurn: groupTurns,
     groupTool: createInternalGroupConnectionRoutes(groupTurns),
     passAnswered: (args) => groupTurns.answer(args) ?? transfers.answered(args),

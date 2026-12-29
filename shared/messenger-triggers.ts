@@ -2,6 +2,7 @@
 // group it follows, someone new there, or the channel itself falling.
 import { z } from "zod";
 
+import type { AutomationPause } from "./routines.ts";
 import { plain } from "./trigger-words.ts";
 
 export const TRIGGER_KINDS = ["word", "newcomer", "down"] as const;
@@ -26,3 +27,4 @@ export type TriggerPatch = Partial<Record<"name" | "instructions", string> & Rec
 /** What one that is on waits for: its group, a mode in which the bot reads it, what the link allows, the channel, or the
  * server being able to delete in time what the group said. */
 export type TriggerWait = "group" | "mode" | "permission" | "channel" | "expiry";
+export type TriggerStanding = { is: "on" } | { is: "waiting"; why: TriggerWait } | { is: "paused"; why: AutomationPause } | { is: "off" };

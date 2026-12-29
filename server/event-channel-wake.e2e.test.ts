@@ -90,6 +90,21 @@ it("makes one turn of an event, in the conversation of its subject, and none of 
   expect(server.output()).not.toContain("pineapple");
 }, 180_000);
 
+it("is linked to a bot and turned off and on by the Studio, and that is undone", async () => {
+  const one = await channel("Studio"), other = (await ok("POST", "/api/bots", { name: "Second", visibility: "everyone" })).bot.id as string;
+  const node = async () => { const { nodes, links } = await ok("GET", "/api/studio"); return { ...nodes.find((each: any) => each.id === `event-channel:${one.id}`), to: links.filter((link: any) => link.from === `event-channel:${one.id}`).map((link: any) => link.to) }; };
+  const revision = async () => (await ok("GET", `/api/event-channels/${one.id}`)).channel.revision as number;
+  const apply = async (operation: object) => { const { mark } = await ok("POST", "/api/studio/preview", { operations: [operation] }); return ok("POST", "/api/studio/apply", { operations: [operation], mark }); };
+  const { change } = await apply({ op: "link_event_channel", channel: one.id, revision: await revision(), slot: "south-team", to: { bot: other }, mode: "replace" });
+  expect((await node()).to.toSorted()).toEqual([`bot:${bot}`, `bot:${other}`].toSorted());
+  await ok("POST", `/api/studio/changes/${change}/undo`, {});
+  expect((await node()).to).toEqual([`bot:${bot}`, `bot:${bot}`]);
+  await apply({ op: "turn_event_channel", channel: one.id, revision: await revision(), to: "paused" });
+  expect((await node()).state).toBe("paused");
+  await apply({ op: "turn_event_channel", channel: one.id, revision: await revision(), to: "on", mandate: null });
+  expect((await node()).state).toBe("on");
+}, 180_000);
+
 it("still wakes a bot whose person turned off the capability that sets channels up", async () => {
   const one = await channel("Kept");
   await ok("PATCH", `/api/bots/${bot}`, { toolsOff: ["automations"] });

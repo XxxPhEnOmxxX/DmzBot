@@ -6,7 +6,7 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 
-import { triggerInputSchema, type TriggerInput, type TriggerKind, type TriggerPatch, type TriggerWait } from "../../shared/messenger-triggers.ts";
+import { triggerInputSchema, type TriggerInput, type TriggerKind, type TriggerPatch, type TriggerStanding, type TriggerWait } from "../../shared/messenger-triggers.ts";
 import type { AutomationPause } from "../../shared/routines.ts";
 import { appendAudit, type AuditEntry } from "./audit.ts";
 import { withTransaction } from "./db.ts";
@@ -44,7 +44,6 @@ export interface MessengerTrigger {
   createdAt: number;
   updatedAt: number;
 }
-export type TriggerStanding = { is: "on" } | { is: "waiting"; why: TriggerWait } | { is: "paused"; why: AutomationPause } | { is: "off" };
 
 const refuse = (code: MessengerRefusal): never => { throw new MessengerError(code); };
 const same = (one: unknown, other: unknown) => JSON.stringify(one) === JSON.stringify(other);

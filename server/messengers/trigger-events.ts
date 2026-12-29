@@ -146,6 +146,12 @@ export function createTriggerEvents({ store, ruleOf, now = Date.now }: TriggerEv
       });
     },
 
+    /** How many it took in the last day, and how many came past its brake since its last work. */
+    countOf(trigger: string): { day: number; dropped: number } {
+      const { day } = db.prepare("SELECT count(*) AS day FROM trigger_events WHERE trigger = ? AND received_at > ?").get(trigger, now() - DAY)!;
+      return { day: Number(day), dropped: Number(db.prepare("SELECT ifnull(sum(count), 0) AS dropped FROM trigger_overflow WHERE trigger = ?").get(trigger)!.dropped) };
+    },
+
     /** All there is of a trigger, or of a place, marks and counts too. */
     forget: (what: { trigger: string } | { place: string }): void => transaction(() => forget(what)),
 

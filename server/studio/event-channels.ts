@@ -9,7 +9,8 @@ import type { Channel, ChannelState } from "../event-channels/channels.ts";
 import { routesTo } from "../event-channels/routes-to.ts";
 import type { EventChannels } from "../event-channels/store.ts";
 import type { ChannelViews } from "../host/event-channel-view.ts";
-import type { StudioViewer } from "./structure.ts";
+import { may } from "../request-auth.ts";
+import { action, type StudioViewer } from "./structure.ts";
 
 export interface EventChannelsDeps {
   channels: Pick<EventChannels, "list" | "secret">;
@@ -34,6 +35,7 @@ function partsOf({ auth, visible }: StudioViewer, { channels, views, mandateOf, 
   if (!slots.every(({ bots = [] }) => bots.every((bot) => !hasBot(bot) || visible.bot(bot)))) return null;
 
   const parent = unit && nodeId("unit", unit.id), items: StudioItem[] = [], links: StudioLink[] = [], routes = routesTo(channel.flow);
+  const changes = views.mayChange(auth, channel), can = (op: string) => action(op, changes, may(auth, "webhooks.create") ? "bot" : "webhooks.create");
   const own = (holder: string, family: string, called: string, more: Pick<StudioItem, "state" | "filter"> = {}, key = called): void => {
     items.push({ id: studioItemId(holder, family, key), holder, family, name: called, ...more, meaning: "assigned", origin: { kind: "own" }, can: [] });
   };
@@ -42,7 +44,7 @@ function partsOf({ auth, visible }: StudioViewer, { channels, views, mandateOf, 
     for (const to of new Set([...bots.map((bot) => nodeId("bot", bot)), ...(group === undefined ? [] : [nodeId("unit", group)])])) {
       if (!present.has(to)) continue;
       const line = nodeId("event-channel-link", `${id}/${slot}/${to}`), filter = Object.hasOwn(routes, slot) ? routes[slot] : undefined;
-      links.push({ id: line, from: node, to, kind: CHANNEL, state: LINE_STATE[state], can: [] });
+      links.push({ id: line, from: node, to, kind: CHANNEL, state: LINE_STATE[state], can: [can("unlink_event_channel")] });
       if (filter !== undefined) own(line, "event-filter", slot, { filter });
     }
   }
@@ -51,13 +53,13 @@ function partsOf({ auth, visible }: StudioViewer, { channels, views, mandateOf, 
   }
 
   own(node, "event-address", source.mode, source.everyMinutes === undefined ? {} : { state: String(source.everyMinutes) });
-  if (views.mayChange(auth, channel)) {
+  if (changes) {
     const kept = source.mode === "poll" ? source.callSecret?.kept : channels.secret(id, "secret") !== null;
     if (kept !== undefined) own(node, "event-secret", source.mode === "poll" ? "call" : "address", { state: kept ? "kept" : "missing" });
     own(node, "event-mandate", nameOf(channel.author) ?? "", { state: mandateModel(mandateOf(id)) }, "mandate");
   }
   return {
-    nodes: [{ id: node, kind: CHANNEL, name, state, ...(pausedReason === null ? {} : { why: pausedReason }), can: [] }],
+    nodes: [{ id: node, kind: CHANNEL, name, state, ...(pausedReason === null ? {} : { why: pausedReason }), can: [can("link_event_channel"), can("turn_event_channel")] }],
     places: [{ node, parent: parent && present.has(parent) ? parent : STUDIO_ROOT }], items, links,
   };
 }

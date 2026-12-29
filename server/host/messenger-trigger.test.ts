@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AutomationPause } from "../../shared/routines.ts";
-import type { MessengerTrigger, TriggerStanding } from "../identity/messenger-triggers.ts";
+import type { TriggerStanding } from "../../shared/messenger-triggers.ts";
+import type { MessengerTrigger } from "../identity/messenger-triggers.ts";
 import { openMessengers } from "../messengers/db.ts";
 import { createTriggerEvents } from "../messengers/trigger-events.ts";
 import { personKeyOf } from "../person-key.ts";
