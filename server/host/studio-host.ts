@@ -111,6 +111,7 @@ export function createStudioHost({ store, identity, visible, resources, computer
     units: () => identity.org.read().units,
     bots: placed,
     coordinatorOf: (unitId) => identity.org.read().coordinators.get(unitId),
+    peopleOf: () => identity.org.read().people,
     grants: resources.grants,
     skills: (bot) => (skillsLibraryEnabled(cfg) ? listBotSkillsWithOrigin(bot, bot.assignedSkills).skills.map((skill) => skill.name) : []),
     computer: (bot) => computers.forBot(bot),

@@ -1,0 +1,115 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { createBlocks } from "../messengers/blocks.ts";
+import { openMessengers } from "../messengers/db.ts";
+import { openSender } from "../messengers/sender.ts";
+import { createStartLimits } from "../messengers/starts.ts";
+import { createWho } from "../messengers/who.ts";
+import { createRecipients, readRecipient } from "./messenger-recipient.ts";
+
+const PHONE = "+5527999990000", RUI = { id: "id-rui", conversation: "talk-rui" };
+let dir: string, store: ReturnType<typeof openMessengers>, asked: string[], users: Record<string, string>, held: string[], found: typeof RUI | null | Error;
+
+beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "dmz-recipient-")); store = openMessengers(dir); asked = []; users = {}; held = []; found = RUI; });
+afterEach(() => { store.close(); rmSync(dir, { recursive: true, force: true }); });
+
+const rows = (table: "contacts" | "conversations" | "starts") => store.db.prepare(`SELECT * FROM ${table}`).all();
+const who = () => createWho({ store, spaceOf: () => "one", personOf: () => null });
+const blocks = () => createBlocks(store, () => "org/one");
+/** Rui wrote, by himself. */
+const wrote = (at = 1) => who().conversationOf("c", { is: "delete", of: "x", id: "n", at, conversation: { id: RUI.conversation, kind: "direct" }, from: { id: RUI.id, name: "Rui Lima", phone: PHONE } });
+const recipients = () => createRecipients({
+  store, blocks: blocks(), who: who(), limits: createStartLimits({ store, restored: () => false }), spaceOf: () => "one",
+  personOf: (_channel, _space, ref) => Object.entries(users).find(([id]) => store.refOf("one", id) === ref)?.[1] ?? null,
+  findIn: () => async (phone) => { asked.push(phone); if (found instanceof Error) throw found; return found; },
+  taken: (_channel, _bot, contact) => held.includes(contact),
+});
+const reach = (over: object = {}) => recipients().reach({ channel: "c", link: "l1", perDay: 20, bot: "orders", by: "p_ana", phone: PHONE, name: "Rui", ...over });
+
+describe("who a person says to write to", () => {
+  it.each([
+    ["+55 (27) 99999-0000", { phone: PHONE }], ["Rui +55 27 99999-0000", { phone: PHONE, name: "Rui" }], ["+5527999990000, Rui da Silva", { phone: PHONE, name: "Rui da Silva" }], ["Rui Lima", { name: "Rui Lima" }],
+  ])("reads %s", (to, read) => { expect(readRecipient(to)).toEqual(read); });
+
+  it.each(["", "27 99999-0000", "+55 27 99999-0000 and +55 27 98888-0000", "+5527999990000; +5527988880000", "+12", "Rui\nLia"])("takes no list and no phone without its country: %j", (to) => { expect(readRecipient(to)).toBeNull(); });
+});
+
+describe("someone known by name", () => {
+  it("is only who talks with this bot, and nothing is asked of the service", () => {
+    const talk = wrote(5);
+    expect(recipients().named("c", "orders", "Rui Lima")).toEqual([]);
+    store.db.prepare("UPDATE conversations SET owner = 'orders'").run();
+    expect(recipients().named("c", "orders", "rui lima")).toEqual([{ conversation: talk, name: "Rui Lima", since: 5 }]);
+    expect(recipients().named("c", "another", "Rui Lima")).toEqual([]);
+    expect(asked).toEqual([]);
+  });
+});
+
+describe("someone by their phone, after the yes", () => {
+  it("is born a contact who never wrote, under the name the person said", async () => {
+    const done = await reach();
+    expect(done).toMatchObject({ is: "contact", fresh: true });
+    expect(asked).toEqual([PHONE]);
+    const [contact] = rows("contacts"), [talk] = rows("conversations");
+    expect(contact).toMatchObject({ channel: "c", last_at: null });
+    expect(talk).toMatchObject({ contact: contact!.id, last_at: null, owner: null });
+    expect(openSender(store, "contact", String(contact!.id), contact!.sealed as Uint8Array)).toEqual({ id: RUI.id, phone: PHONE, name: "Rui", said: true });
+  });
+
+  it("is the one contact when two ask at the same time, and the name the service gave stays", async () => {
+    const [one, other] = await Promise.all([reach(), reach({ name: "Ruizinho" })]);
+    expect(one).toMatchObject({ is: "contact" });
+    expect(other).toEqual({ ...one });
+    expect(rows("contacts")).toHaveLength(1);
+    wrote(9);
+    expect(await reach({ name: "Ruizinho" })).toMatchObject({ is: "contact", fresh: false });
+    const [contact] = rows("contacts");
+    expect(openSender(store, "contact", String(contact!.id), contact!.sealed as Uint8Array)).toEqual({ id: RUI.id, phone: PHONE, name: "Rui Lima" });
+  });
+
+  it("spends the day's limit on the question itself, also when nobody has it", async () => {
+    found = null;
+    expect(await reach({ perDay: 1 })).toEqual({ is: "no", why: "not-found" });
+    expect(await reach({ perDay: 1 })).toMatchObject({ is: "no", why: "day-limit" });
+    expect(asked).toHaveLength(1);
+    expect(rows("contacts")).toEqual([]);
+  });
+
+  it("does not spend it twice on who is found: the start itself counts", async () => {
+    await reach();
+    expect(rows("starts")).toEqual([]);
+  });
+
+  it("says it could not ask, and keeps nobody", async () => {
+    found = new Error("down");
+    expect(await reach()).toEqual({ is: "no", why: "unreachable" });
+    expect(rows("contacts")).toEqual([]);
+  });
+
+  it("is not who asked for no more, by the phone or by the id, and keeps nobody", async () => {
+    blocks().block("c", String(store.db.prepare("SELECT contact FROM conversations WHERE id = ?").get(wrote())!.contact), "asked", null);
+    store.db.exec("DELETE FROM contacts");
+    expect(await reach()).toEqual({ is: "no", why: "asked" });
+    found = { id: "id-new", conversation: "talk-new" };
+    expect(await reach()).toEqual({ is: "no", why: "asked" });
+    expect(rows("contacts")).toEqual([]);
+  });
+
+  it("is told as a user when they are one", async () => {
+    users[RUI.id] = "u-rui";
+    expect(await reach()).toMatchObject({ is: "user", person: "u-rui" });
+  });
+
+  it("is not who talks with another bot, nor who an operator answers", async () => {
+    const talk = wrote(), contact = String(rows("contacts")[0]!.id);
+    store.db.prepare("UPDATE conversations SET owner = 'sales'").run();
+    expect(await reach()).toEqual({ is: "no", why: "not-owner" });
+    store.db.prepare("UPDATE conversations SET owner = 'orders'").run();
+    expect(await reach()).toEqual({ is: "contact", conversation: talk, contact, fresh: false });
+    held = [contact];
+    expect(await reach()).toEqual({ is: "no", why: "taken" });
+  });
+});
