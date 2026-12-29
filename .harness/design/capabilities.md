@@ -1,6 +1,6 @@
 # Capacidades opcionais de design
 
-O DmzBot adota o Impeccable. As outras linhas são exemplos do framework e não estão adotadas: usar uma delas exige decisão explícita. Escolha por necessidade no escopo autorizado. O agente usa apenas as ferramentas adotadas pelo projeto e previstas no plano.
+O DmzBot adota as oito capacidades da tabela desde 2026-12-29 ([decisão](../../docs/changes/decisions/2026-12-29-skills-de-design.md), com a origem e a revisão de cada uma). Continuam sob demanda: só em D3, D4, lacuna ou auditoria aprovada, uma de cada vez, e previstas no plano; D0 a D2 com o padrão coberto não carregam nenhuma. Escolha por necessidade no escopo autorizado. O agente usa apenas as ferramentas adotadas pelo projeto e previstas no plano.
 
 | Necessidade | Exemplo de skill | Saída esperada |
 |---|---|---|
