@@ -19,7 +19,7 @@ describe("harness HTTP API", () => {
   afterEach(drainSharedServer);
 
   it("lists the built-in skills in a real turn, without a body, and serves one to skill_read", async () => {
-    const bot = (await api("POST", "/api/bots", withOnly({}, "skill-authoring", "data", "pages"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "skill-authoring", "files", "data", "pages"))).body.bot;
     try {
       expect((await api("PATCH", `/api/bots/${bot.id}`, {
         modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },
@@ -656,7 +656,7 @@ describe("harness HTTP API", () => {
     const bot = (await api("POST", "/api/bots", withOnly({
       modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },
       requireAvailableModel: true,
-    }, "skill-authoring"))).body.bot;
+    }, "skill-authoring", "files", "data", "pages"))).body.bot;
     let room: any;
     try {
       room = (await api("POST", "/api/groups", {

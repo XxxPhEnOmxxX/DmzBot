@@ -1,3 +1,4 @@
+import { withOnly } from "./testing/bot-with-everything.ts";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
@@ -21,8 +22,8 @@ it("takes cron through the real routine tools, applying the bot's own routine at
   const cli = (...args: string[]) => runControlDmz(args, { env: fixture.auth!.env }) as Promise<any>;
   try {
     expect((await cli("doctor")).ok).toBe(true);
-    const { bot } = await cli("new-bot", "--connect", "automations,computer", "--name", "Cron fixture");
-    const threadId = bot.activeTaskId;
+    const { bot } = await api("POST", "/api/bots", withOnly({ name: "Cron fixture" }, "automations", "computer"), 201);
+    const threadId = bot.threadId;
     const messages = async () => (await api("GET", `/api/threads/${threadId}/messages?limit=100`)).messages as any[];
     const proposal = async (tool: string, args: unknown, text: string, expectError = false) => {
       const previousTurns = providerEvidence().length;

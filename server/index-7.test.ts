@@ -311,7 +311,7 @@ describe("harness HTTP API", () => {
     let stream: SseRecorder | undefined;
     try {
       expect((await api("PUT", "/api/config", { box: { token: "" } })).status).toBe(200);
-      const bot = (await api("POST", "/api/bots", withOnly({}, "browser", "credentials"))).body.bot;
+      const bot = (await api("POST", "/api/bots", withOnly({}, "browser", "computer", "credentials"))).body.bot;
       botId = bot.id;
       expect((await api("PATCH", `/api/bots/${bot.id}`, { computer: "cloud" })).status).toBe(200);
       const created = await api("POST", "/api/routines", {
