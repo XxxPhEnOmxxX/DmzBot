@@ -81,7 +81,7 @@ export function createStudioHost({ store, identity, visible, resources, computer
     bots: () => store.bots,
     apps: release.companyApps,
     items: {
-      servers: release.servers, grants: resources.grants, appReleased: resources.appReleased,
+      profileOff: store.profileOff ?? (() => []), servers: release.servers, grants: resources.grants, appReleased: resources.appReleased,
       lineOf: (botId) => unitLine(identity.org.read().units, store.bot(botId)?.unitId),
       units: () => [...identity.org.read().units].flatMap(([id, unit]) => (unit.archived ? [] : [{ id, name: unit.name }])),
       skills: (bot, auth, names) => shownSkills({ cfg, listBotSkills, person }, bot, auth, bot.threadId, names),

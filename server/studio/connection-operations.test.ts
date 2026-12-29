@@ -99,6 +99,16 @@ describe("connecting", () => {
   });
 });
 
+describe("what both say", () => {
+  it("is that it applies from the next message, which may take longer; not when nothing changes", async () => {
+    bot.connections = ["images"];
+    const said = async (operations: object[]) => (await make().preview(viewer("owner"), operations)).lines.join("\n");
+    expect(await said(connect("pages"))).toMatch(/next message.*few seconds longer/);
+    expect(await said(disconnect("images"))).toMatch(/next message.*few seconds longer/);
+    expect(await said(connect("images"))).not.toMatch(/next message/);
+  });
+});
+
 describe("a limit and a connection", () => {
   it("stays: connecting says which one still closes it", async () => {
     Object.assign(bot, { toolsOff: ["images"], browser: false, toolScope: { allow: ["native:Bash"] } });
@@ -116,6 +126,63 @@ describe("a limit and a connection", () => {
     await yes(service, viewer("boss", "bots.manage"), connect("images"));
     expect(bot).toMatchObject({ connections: ["images"], toolsOff: [] });
     expect(bot.managerLimits).toBeUndefined();
+  });
+});
+
+describe("who manages the bot connecting what was closed on it", () => {
+  const boss = () => viewer("boss", "bots.manage");
+
+  it("opens only the limit in the floor, of the item asked, and says which before the yes and after it", async () => {
+    Object.assign(bot, { toolsOff: ["images", "pages"], browser: false, managerLimits: { toolsOff: ["images", "pages"], browser: false } });
+    const service = make(), { lines, mark } = await service.preview(boss(), connect("images"));
+    const opens = lines.filter((line) => /opens it again/.test(line));
+    expect(opens).toEqual([expect.stringMatching(/Images and video.*Till/)]);
+    expect(await service.apply(boss(), connect("images"), mark)).toMatchObject({ notice: opens[0] });
+    expect(bot).toMatchObject({ connections: ["images"], toolsOff: ["pages"], browser: false, managerLimits: { toolsOff: ["pages"], browser: false } });
+  });
+
+  it.each<[string, string, Partial<BotRecord>]>([
+    ["the switch its owner turned off", "images", { toolsOff: ["images"] }],
+    ["the browser its owner turned off", "browser", { browser: false }],
+    ["the selection of tools", "images", { toolScope: { allow: ["native:Bash"] } }],
+    ["the permission for research", "research", { xResearch: false }],
+    ["the profile nobody put in the floor", "images", { capabilityProfile: "support" }],
+  ])("leaves %s, and says it still closes", async (_name, item, limits) => {
+    Object.assign(bot, limits);
+    const service = make(), { lines, mark } = await service.preview(boss(), connect(item));
+    expect(lines.join("\n")).toMatch(/stays off/);
+    expect(lines.join("\n")).not.toMatch(/opens it again/);
+    expect(await service.apply(boss(), connect(item), mark)).not.toHaveProperty("notice");
+    expect(bot).toMatchObject({ connections: [item], ...limits });
+    expect(bot.toolsOn).toBeUndefined();
+  });
+
+  it("opens the profile they chose for that item alone, and leaves what its owner switched off besides", async () => {
+    Object.assign(bot, { capabilityProfile: "support", toolsOff: ["images"], managerLimits: { capabilityProfile: "support", toolsOn: [] } });
+    const service = make(), { lines } = await service.preview(boss(), connect("images"));
+    expect(lines.join("\n")).toMatch(/profile.*opens it again[\s\S]*switched off in the bot itself/);
+    await yes(service, boss(), connect("images"));
+    expect(bot).toMatchObject({ connections: ["images"], capabilityProfile: "support", toolsOn: ["images"], toolsOff: ["images"] });
+  });
+
+  it("is nobody else's to do: the same item, asked by the others, opens nothing", async () => {
+    const limits = { toolsOff: ["images"] as BotRecord["toolsOff"], managerLimits: { toolsOff: ["images"] as BotRecord["toolsOff"] } };
+    Object.assign(bot, structuredClone(limits));
+    level = "edit";
+    for (const who of ["owner", "other"] as const) {
+      expect(await refused(make().preview(viewer(who), connect("images"))), who).toMatchObject({ status: 403 });
+      expect(bot, who).toMatchObject(limits);
+    }
+    expect([bot.connections, saves]).toEqual([undefined, 0]);
+  });
+
+  it("says it too when undoing opens what the change had closed, and is not for the owner to undo", async () => {
+    bot.connections = ["images"];
+    const service = make(), { change } = await service.apply(boss(), disconnect("images"));
+    expect(await refused(service.previewUndo(viewer("owner"), change!))).toMatchObject({ status: 404 });
+    const { lines, mark } = await service.previewUndo(boss(), change!);
+    expect(lines.join("\n")).toMatch(/opens it again/);
+    expect(await service.undo(boss(), change!, mark)).toMatchObject({ notice: expect.stringMatching(/opens it again/) });
   });
 });
 

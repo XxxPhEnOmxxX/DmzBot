@@ -34,13 +34,15 @@ const kindOf = (item: ConnectionId): Kind => (item === "browser" || item === "co
 export const setsItsFloor = (who: Connecting, bot: BotRecord): boolean =>
   who.person !== null && (who.holds("bots.manage") || (who.responds && botOwner(bot) !== who.person));
 
-/** Whether who manages the bot closed it. */
-export function closedByManager(bot: BotRecord, item: ConnectionId, profileOff: ProfileOff): boolean {
+/** By which limits who manages the bot closed it: the switch in the bot, or the profile they chose for it. */
+export function closedByManager(bot: BotRecord, item: ConnectionId, profileOff: ProfileOff): ("switch" | "profile")[] {
   const floor = bot.managerLimits;
-  if (!floor || item === "computer") return false;
-  if (item === "browser") return floor.browser === false;
-  return (floor.toolsOff as readonly string[] | undefined)?.includes(item) === true
-    || (profileOff(floor).includes(item) && !(floor.toolsOn as readonly string[] | undefined)?.includes(item));
+  if (!floor || item === "computer") return [];
+  if (item === "browser") return floor.browser === false ? ["switch"] : [];
+  return [
+    ...((floor.toolsOff as readonly string[] | undefined)?.includes(item) ? ["switch" as const] : []),
+    ...(profileOff(floor).includes(item) && !(floor.toolsOn as readonly string[] | undefined)?.includes(item) ? ["profile" as const] : []),
+  ];
 }
 
 export function mayConnect(who: Connecting, bot: BotRecord, item: ConnectionId, profileOff: ProfileOff): MayConnect {
@@ -49,5 +51,5 @@ export function mayConnect(who: Connecting, bot: BotRecord, item: ConnectionId, 
   if (!as.some((one) => is[one]) || (also && !who.holds(also))) {
     return { ok: false, because: kind === "capability" ? "edits" : kind, who: also === "bots.trust" ? "bots.trust" : "manages-bot" };
   }
-  return !setsItsFloor(who, bot) && closedByManager(bot, item, profileOff) ? { ok: false, because: "manager-limit", who: "manages-bot" } : { ok: true };
+  return !setsItsFloor(who, bot) && closedByManager(bot, item, profileOff).length ? { ok: false, because: "manager-limit", who: "manages-bot" } : { ok: true };
 }

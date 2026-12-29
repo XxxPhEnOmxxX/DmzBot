@@ -99,11 +99,15 @@ describe("what who manages the bot closes", () => {
     expect(refused).toMatchObject({ status: 403, body: { code: "denied", error: expect.stringMatching(/Images and video/) } });
     expect((await saved(bot)).connections ?? []).toEqual([]);
 
-    expect((await agree(who.manager, connect(bot, "images"))).status).toBe(200);
+    expect(await agree(who.manager, connect(bot, "images"))).toMatchObject({ status: 200, body: { notice: expect.stringMatching(/Images and video/) } });
     expect(await saved(bot)).toMatchObject({ connections: ["images"], managerLimits: { browser: false } });
-    await vi.waitFor(() => {
+    await vi.waitFor(async () => {
       const rows = activity().filter((row) => row.target?.id === bot);
       expect(rows.filter((row) => row.changed?.includes("connections")).map((row) => row.after.connections)).toEqual([["images", "browser"], [], ["images"]]);
+      // The limit opened again is in the line of the connection, with who did it.
+      expect(rows.findLast((row) => row.changed?.includes("connections"))).toMatchObject({
+        changed: expect.arrayContaining(["connections", "toolsOff", "managerLimits"]), before: { toolsOff: ["images"] }, after: { toolsOff: [] }, actor: { userId: await idOf(who.manager) },
+      });
       expect(rows.filter((row) => row.action === "bot.connect-denied").map((row) => row.changed)).toEqual([["images"]]);
     });
   }, 60_000);

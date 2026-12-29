@@ -77,7 +77,7 @@ export function studioCompany(bots: number, { whole = false }: { whole?: boolean
     holds: { heldBots: () => [], groupPause: () => ({ paused: false, above: null }) },
     apps: release.companyApps,
     items: {
-      servers: release.servers, grants, lineOf, appReleased: (id, slug, granted) => granted(id, appResource(slug)),
+      profileOff: () => [], servers: release.servers, grants, lineOf, appReleased: (id, slug, granted) => granted(id, appResource(slug)),
       units: () => [...units].map(([id, { name }]) => ({ id, name })), memory: memoryTopics,
       skills: (bot, who, names) => shownSkills({
         cfg: { features: { skillsLibrary: whole } } as AppConfig,
