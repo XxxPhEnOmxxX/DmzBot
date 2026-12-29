@@ -2447,8 +2447,8 @@
     ]
   },
   "default+studio": {
-    "bytes": 64978,
-    "sha256": "26799a591cd5eda2e63b838f602972321fa541ae4a2145f2892b29070bf04aab",
+    "bytes": 65503,
+    "sha256": "41d6f06161ecf854d5a9c2a75c9eeb012a50fb44e7acdef563f95522d9d8abcb",
     "tools": [
       "tool_result_read",
       "list_room_targets",
@@ -2486,6 +2486,7 @@
       "propose_bot_deletion",
       "manage_room",
       "request_credential",
+      "request_connection",
       "request_sign_in",
       "fill_login",
       "decide",
@@ -2513,8 +2514,8 @@
     ]
   },
   "non-chief+studio": {
-    "bytes": 57235,
-    "sha256": "180f81f340a9a14d5f68446311168f25313560ba9adec0b3adfd6b65e5f2ff74",
+    "bytes": 57760,
+    "sha256": "6122ab75e79dde3566398e348bc13c918f0984f5e6361dcd6fc31f8182e1f38f",
     "tools": [
       "tool_result_read",
       "list_room_targets",
@@ -2546,6 +2547,7 @@
       "post_to_thread",
       "studio",
       "request_credential",
+      "request_connection",
       "request_sign_in",
       "fill_login",
       "decide",

@@ -880,8 +880,8 @@
     ]
   },
   "default+studio": {
-    "bytes": 17789,
-    "sha256": "39a304b834fba1dc231a1e495b480843a87ee89d1a9010b7a03c74a305c552f0",
+    "bytes": 17809,
+    "sha256": "bf8b53a1b1d9d532fd6ce9f3e920009a7c8b3f93335fbd5db67f631a8c465424",
     "tools": [
       "tool_result_read",
       "list_room_targets",
@@ -903,8 +903,8 @@
     ]
   },
   "non-chief+studio": {
-    "bytes": 17672,
-    "sha256": "b89ef1faa443100f5991e561f1421bcbf22d177c4c7446553811e67dbda001bf",
+    "bytes": 17692,
+    "sha256": "1f8b3be25cbfceb3d1da4005757a31dbce6cde84af099a53909687f26d2246a3",
     "tools": [
       "tool_result_read",
       "list_room_targets",
