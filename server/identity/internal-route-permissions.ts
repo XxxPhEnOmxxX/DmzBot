@@ -189,6 +189,7 @@ export const ROUTE_USES: Readonly<Record<string, RouteUse>> = {
   "POST agent-links": tools("agent_link"),
   "POST page-links": tools("page_links"),
   "POST messenger": tools("messenger"),
+  "POST group-connections": tools("group_connections"),
   "GET lines": tools("lines"),
   "POST line-act": tools("line_act"),
   "POST demands": tools("demands"),

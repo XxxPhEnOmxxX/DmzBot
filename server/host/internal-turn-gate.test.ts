@@ -61,7 +61,7 @@ describe("a leader's conversation about what its group was asked", () => {
 describe("a turn in a messenger's group", () => {
   const refusals: string[] = [];
   const turns = createInternalTurnGate({
-    people: { permissionsOf: () => new Set(PERMISSIONS) }, bot: () => ({ createdBy: ANA }), body: { ...BODY_DEPS, contact: (threadId) => threadId === "group" || threadId === "unread" }, onRefused: (_turn, permission) => { refusals.push(permission); },
+    people: { permissionsOf: () => new Set(PERMISSIONS) }, bot: () => ({ createdBy: ANA }), limits: NO_LIMITS, body: { ...BODY_DEPS, contact: (threadId) => threadId === "group" || threadId === "unread" }, onRefused: (_turn, permission) => { refusals.push(permission); },
     inGroup: (threadId) => { if (threadId === "unread") throw new Error("unread"); return threadId === "group"; },
   });
   const every = INTERNAL_ROUTES.filter(({ turn }) => turn !== "off").flatMap(({ methods, path }) => methods.map((method) => `${method} ${path.replace("/api/internal/", "").replace(/:\w+/g, "x")}`));
