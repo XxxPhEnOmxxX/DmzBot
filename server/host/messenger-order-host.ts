@@ -11,6 +11,7 @@ import type { Outbox } from "../messengers/outbox.ts";
 import { permits, ruleOf } from "../messengers/start-rule.ts";
 import type { StartLimits, Starts } from "../messengers/starts.ts";
 import { createWho } from "../messengers/who.ts";
+import { openSender } from "../messengers/sender.ts";
 import { serverLine } from "../server-lines.ts";
 import { createMessengerOrder, type MessengerOrderDeps, type OrderedStart } from "./messenger-order.ts";
 import { createRecipients } from "./messenger-recipient.ts";
@@ -67,6 +68,11 @@ export function createOrderHost(deps: OrderHostDeps) {
     ...deps, start, named: recipients.named,
     ways: (bot, person) => open(bot, person).map(({ channel, can }) => ({ channel: channel.id, name: channel.name, finds: can.starts !== "never" && deps.findIn(channel.id) !== null })),
     openMatter: ({ matter, ...asked }) => matters.find({ ...asked, title: matter }),
+    mine: (bot, person, title) => matters.theirs(bot, person, title).map(({ id, conversation }) => {
+      const row = db.db.prepare("SELECT k.id, k.sealed FROM conversations v JOIN contacts k ON k.id = v.contact WHERE v.id = ?").get(conversation);
+      return { id, name: (row && openSender(db, "contact", String(row.id), row.sealed as Uint8Array)?.name) || "?" };
+    }),
+    end: (id) => { matters.close(id, "asked"); },
     async reach({ channel, bot, by, ...asked }) {
       const way = open(bot, by).find((one) => one.channel.id === channel);
       return way ? await recipients.reach({ ...asked, channel, bot, by, link: way.link.id, perDay: way.rule.perDay }) : { is: "no", why: "unreachable" };

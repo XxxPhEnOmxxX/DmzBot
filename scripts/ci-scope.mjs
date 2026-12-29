@@ -47,6 +47,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/identity/stored-limits.e2e.test.ts",
   "server/identity/create-closed.e2e.test.ts",
   "server/messenger-group-forget.e2e.test.ts",
+  "server/messenger-telegram-groups-off.e2e.test.ts",
   "server/identity/never-wider.e2e.test.ts",
   "server/identity/audit-without-values.e2e.test.ts",
   "server/identity/manager-floor.e2e.test.ts",

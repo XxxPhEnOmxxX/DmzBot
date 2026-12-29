@@ -295,6 +295,63 @@ const MESSAGE = 'textarea[aria-label="Message to bots"]';
       await expect.poll(releaseOf, { timeout: 10_000 }).toEqual([]);
       await until(studioLook("structure"), 10_000);
     }
+
+    // A line pulled from a unit: what takes it stays lit, what does not says why, and it is asked before it is written.
+    const linksNow = async () => (await api("GET", "/api/agent-links")).links as { id: string }[];
+    const handle = "[data-studio-linker]";
+    const pull = async (over: (to: Point) => Promise<void>) => {
+      await mouse("mouseMoved", await middle(unitOf(payables)), { buttons: 0, button: "none" });
+      const from = await middle(handle);
+      await mouse("mousePressed", from, { buttons: 1 });
+      const to = await middle(unitOf(engineering));
+      await mouse("mouseMoved", { x: from.x + 8, y: from.y + 8 }, { buttons: 1 });
+      await mouse("mouseMoved", to, { buttons: 1 });
+      await until(has("[data-studio-link-ghost]"), 5000);
+      await over(to);
+      await mouse("mouseReleased", to, { buttons: 0 });
+    };
+    for (const [width, height, value] of [[1440, 900, "dark"], [1024, 768, "light"]] as const) {
+      await skin(value);
+      await open(width, height);
+      await until(`!window.leavingStudio && ${has("[data-studio-swap]")}`, 60_000);
+      await wears(value);
+      await showing(STUDIO_SHOWN);
+      // The units alone, all on the screen: a line is pulled between two of them.
+      await until(STUDIO_SHOWN, 60_000);
+      await evaluate(studioPress("See everything"));
+      await rest(500);
+      await pull(async () => {
+        await rest(300);
+        await shot(`14-pulling-${width}-${value}`);
+      });
+      await until(`document.querySelector("${card}")?.getAttribute("aria-busy") === "false"`, 20_000);
+      await asks("Link Payables to Engineering?", `14-link-preview-${width}-${value}`);
+      expect(await linksNow(), "only asked").toEqual([]);
+      await until(press("Link"), 10_000);
+      await expect.poll(async () => (await linksNow()).length, { timeout: 10_000 }).toBe(1);
+      await pull(async () => {
+        await until(has("[data-studio-link-refused]"), 10_000);
+        await shot(`14-pull-refused-${width}-${value}`);
+      });
+      await until(studioMenu(`unit:${payables}`), 10_000);
+      await until(studioMenuItem("Link to…"), 10_000);
+      await until(`document.querySelector("[role=menu]")?.textContent.includes("Engineering")`, 10_000);
+      await shot(`14-link-menu-${width}-${value}`);
+      for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+      for (const { id } of await linksNow()) await api("POST", `/api/agent-links/${id}/end`);
+    }
+    await skin("light");
+    await open(390, 844);
+    await until(has("[data-studio-swap]"), 60_000);
+    await showing(has("[data-studio-list]"));
+    await click('[data-studio-list] button[aria-label="Actions for Payables"]');
+    await until(studioMenuItem("Link to…"), 10_000);
+    await until(`document.querySelector("[role=menu]")?.textContent.includes("Engineering")`, 10_000);
+    await shot("15-phone-link-menu");
+    await until(studioMenuItem("Engineering"), 5000);
+    await until(`document.querySelector("${card}")?.getAttribute("aria-busy") === "false"`, 20_000);
+    await asks("Link Payables to Engineering?", "15-phone-link-preview");
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
     await evaluate(`localStorage.removeItem("dmz-advanced-mode")`);
     await open(390, 844);
     await until(has("[data-studio-swap]"), 60_000);

@@ -11,6 +11,8 @@ export interface Matter { conversation: string; bot: string; person: string; thr
 
 /** Open without the bot speaking in it: then the contact is someone unknown again (spec, section 4). */
 const IDLE_MS = 7 * 86_400_000;
+/** What the bot concluded it still answers for: the reply of that turn is yet to leave. */
+const LAST_WORD_MS = 10 * 60_000;
 
 /** One open matter. `person`, `thread`: who had it done and where they are told. */
 export interface OpenMatter { id: string; title: string; text?: string; person: string | null; thread: string | null }
@@ -26,7 +28,8 @@ export function createMatters({ db, seal, open }: Pick<MessengerDb, "db" | "seal
   const kept = (id: string, sealed: unknown) => JSON.parse(open("matter", id, sealed as Uint8Array)?.toString("utf8") ?? "{}") as Sealed;
   const titleOf = (id: string, sealed: unknown) => kept(id, sealed).title ?? "";
 
-  function close(id: string, why: "done" | "idle"): void { db.prepare("UPDATE matters SET closed_at = ?, why = ? WHERE id = ? AND closed_at IS NULL").run(Date.now(), why, id); }
+  /** `done`: the bot concluded it; `asked`: who had it written said it is enough. */
+  function close(id: string, why: "done" | "asked" | "idle"): void { db.prepare("UPDATE matters SET closed_at = ?, why = ? WHERE id = ? AND closed_at IS NULL").run(Date.now(), why, id); }
 
   /** Those of this bot there that are still open and whose message is on the way or gone, the newest first. */
   function openOf(conversation: string, bot: string): OpenMatter[] {
@@ -64,6 +67,16 @@ export function createMatters({ db, seal, open }: Pick<MessengerDb, "db" | "seal
   return {
     openOf,
     close,
+    /** Whether this bot still answers there: a matter is open, or it concluded one a moment ago. */
+    answers: (conversation: string, bot: string): boolean => openOf(conversation, bot).length > 0
+      || db.prepare("SELECT 1 FROM matters WHERE conversation = ? AND bot = ? AND why = 'done' AND closed_at > ?").get(conversation, bot, Date.now() - LAST_WORD_MS) !== undefined,
+    /** While it owes them something it promised, it does not close by itself. */
+    promise(id: string, owes: boolean): void { db.prepare("UPDATE matters SET owes = ? WHERE id = ?").run(owes ? 1 : 0, id); },
+    /** The open ones of this title that this person had this bot open. */
+    theirs(bot: string, person: string, title: string): { id: string; conversation: string }[] {
+      return db.prepare("SELECT id, conversation, sealed FROM matters WHERE bot = ? AND way = 'order' AND by = ? AND closed_at IS NULL ORDER BY opened_at DESC").all(bot, person)
+        .filter((row) => plain(titleOf(String(row.id), row.sealed)) === plain(title)).map((row) => ({ id: String(row.id), conversation: String(row.conversation) }));
+    },
     scope,
     unhold,
     pick(id: string): void { rewrite(id, (was) => ({ ...was, picked: Date.now() })); },
@@ -103,7 +116,7 @@ export function createMatters({ db, seal, open }: Pick<MessengerDb, "db" | "seal
     /** What was last written to them about it. */
     wrote(id: string, text: string): void {
       rewrite(id, (was) => ({ ...was, text }));
-      db.prepare("UPDATE matters SET spoke_at = ? WHERE id = ?").run(Date.now(), id);
+      db.prepare("UPDATE matters SET spoke_at = ?, owes = 0 WHERE id = ?").run(Date.now(), id);
     },
     /** Its start did not begin. */
     drop(id: string): void { db.prepare("DELETE FROM matters WHERE id = ?").run(id); },
