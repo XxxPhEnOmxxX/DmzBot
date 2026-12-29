@@ -427,3 +427,15 @@ Com a VM carregada (40–48), só para comparar depois: rota com 5 bots, mediana
 - **Visto no Chrome, na prévia:** lista, prévia de ligar, cartão com execuções, editor, prévia de aceitar, janela da ligação, limites e “Quem pode pedir”; Midnight e Daylight, 1440 e 390 px. As fotos acharam o título repetido na janela “Quem pode pedir”, corrigido com teste.
 - **Prévia:** `?fails=links` faz um nó falhar; antes era o próprio nó Ligações.
 - **Pendência da T15 (exec-88, pelo Chefe):** o aviso “Sem bot de recurso”, em `src/components/studio/AssemblyNote.tsx` (Entrega B da 88), ainda não leva a lugar nenhum. Quando o controle do bot de recurso entrar na tela, o aviso ganha o destino.
+
+## T13, parte 1 — chegada do link e busca (2026-12-29, exec-86a)
+
+- **Duas partes:** esta não troca porta nenhuma; a janela de hoje continua sendo a única (P4). A troca vem depois da correção da exec-86b no nó Ferramentas.
+- **Chegada:** `goToConfig` abre o nó ou a ficha e guarda o pedido em `asks`; `open/use-landing.ts` leva à linha, com o foco no controle, e abre a janela dela quando o destino pede. Espera a linha que carrega depois, e desiste quando a pessoa age.
+- **Ruling: linha que a pessoa não vê deixa o foco no nó, sem aviso.** É o que o plano pede: não dizer que a linha existe.
+- **Busca:** com um bot em foco, até cinco configurações dele vêm antes dos lugares, com “Configuração de {bot}”. Os apps só são pedidos quando há texto.
+- **Ruling: configurações antes dos lugares, no máximo cinco.** O plano só pede que “voz” leve ao campo. Se errado, custa trocar a ordem.
+- **Busca × ficha, por perfil:** teste nos dois sentidos, para os nove perfis. Achou que a busca oferecia ao DmzBot pessoal linhas que a ficha dele não tem, e “Operadores” onde o bot não os aceita. Corrigido. Ficam fora da conferência oito linhas que dependem de haver outra coisa (`DEPENDS`, no teste).
+- **Provado retirando:** 18 barreiras. Cinco passaram de início e ganharam teste. O teste da busca foi escrito junto com o código, sem vermelho antes; a retirada compensa.
+- **Visto no Chrome, na prévia (1440 e 390 px, Midnight e Daylight):** três defeitos que os testes não viam, corrigidos: linhas do mapa por cima da lista da busca (também na página de hoje), ficha encostada na borda ao vir de longe, última linha cortada ao crescer. A lista por cima do mapa não tem teste automático.
+- **Falta (parte 2):** subir `config` para `StudioPage`, trocar as portas com um caso por chamador, F2, “Configurar”, nome no chat, “Voltar à conversa”, link para bot que a pessoa não vê, textos do servidor, e os aceites no navegador.

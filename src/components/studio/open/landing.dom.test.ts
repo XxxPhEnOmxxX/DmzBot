@@ -159,7 +159,7 @@ it("keeps the row in view while what is around it still comes, until the person 
   let top = 700;
   scroller.getBoundingClientRect = () => new DOMRect(0, 100, 440, 500);
   usage.getBoundingClientRect = () => new DOMRect(0, top - scroller.scrollTop, 440, 100);
-  const grow = () => { for (const call of [...resized]) flushSync(call); };
+  const grow = () => { for (const call of resized) flushSync(call); };
   grow();
   const first = scroller.scrollTop;
   expect(first).toBeGreaterThan(0);
