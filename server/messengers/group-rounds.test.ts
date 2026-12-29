@@ -8,12 +8,12 @@ import { createBlocks } from "./blocks.ts";
 import { openMessengers, type MessengerDb } from "./db.ts";
 import type { Incoming } from "./driver.ts";
 import type { Standing } from "./group-intake.ts";
-import type { ReceivedInGroup } from "./group-rounds.ts";
+import type { ReadInGroup, ReceivedInGroup } from "./group-rounds.ts";
 import { createIntake, type Intake } from "./intake.ts";
 
 type Text = Extract<Incoming, { is: "message" }>;
 const GROUP = { id: "g", kind: "group" as const, name: "Site" };
-let dir: string, store: MessengerDb, intake: Intake, got: ReceivedInGroup[], standing: Standing | null, busy: Set<string>, linked: Record<string, string>, failing: number, pending: string[], endless: string[], count: number, unread: boolean, taken: boolean;
+let read: ReadInGroup[], hanging: boolean, unreadable: number, dir: string, store: MessengerDb, intake: Intake, got: ReceivedInGroup[], standing: Standing | null, busy: Set<string>, linked: Record<string, string>, failing: number, pending: string[], endless: string[], count: number, unread: boolean, taken: boolean;
 
 function open() {
   const blocks = createBlocks(store, () => "org/one");
@@ -23,6 +23,7 @@ function open() {
     deliver: async () => { throw new Error("the way of a direct conversation"); }, notice: () => { throw new Error("no notice in a group"); }, log: () => {},
     groups: {
       standing: () => { if (unread) throw new Error("unread"); return standing; }, nameOf: (bot) => ({ orders: "Orders", stock: "Stock" })[bot] ?? null, uses: (_channel, person) => person !== "no-access", taken: () => taken, busy: (_group, bot) => busy.has(bot), pollMs: 5,
+      async read(item) { if (hanging) return new Promise<void>(() => {}); if (unreadable > 0) { unreadable -= 1; throw new Error("not now"); } read.push(item); },
       async deliver(item) { if (failing > 0) { failing -= 1; throw new Error("not now"); } got.push(item); },
       pending: (group) => { pending.push(group); }, endless: (group) => { endless.push(group); },
     },
@@ -30,7 +31,7 @@ function open() {
 }
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "dmz-rounds-")); store = openMessengers(dir);
-  got = []; standing = { is: "active", mode: "called", bots: ["orders", "stock"], readsSince: 1 }; busy = new Set(); linked = { ana: "ana", bia: "bia", out: "no-access" }; failing = 0; pending = []; endless = []; count = 0; unread = false; taken = false;
+  read = []; hanging = false; unreadable = 0; got = []; standing = { is: "active", mode: "called", bots: ["orders", "stock"], readsSince: 1 }; busy = new Set(); linked = { ana: "ana", bia: "bia", out: "no-access" }; failing = 0; pending = []; endless = []; count = 0; unread = false; taken = false;
   open();
 });
 afterEach(() => { intake.close(); store.close(); rmSync(dir, { recursive: true, force: true }); });
@@ -185,15 +186,6 @@ describe("what calls a bot in a group", () => {
     expect([got.length, endless.length]).toEqual([12, 0]);
   });
 
-  it("is not what is only to be read later with the rest, which waits as it is", async () => {
-    standing = { is: "active", mode: "follows", bots: ["orders"], readsSince: 1 };
-    await says("eve", "to nobody", { mentioned: false });
-    await says("eve", "@bot hello");
-    await vi.waitFor(() => expect(turns()).toEqual([["orders", "outsider", ["@bot hello"]]]));
-    await new Promise((done) => setTimeout(done, 30));
-    expect([got.length, left()]).toEqual([1, 1]);
-  });
-
   it("is not left waiting when it comes as the last turn ends", async () => {
     for (let n = 0; n < 60; n++) {
       await says("ana", `n${n}`);
@@ -225,5 +217,91 @@ describe("a group nobody decided on", () => {
     standing = { is: "refused" };
     await joined();
     expect(pending).toHaveLength(2);
+  });
+});
+
+describe("what a bot that follows a group reads", () => {
+  const follows = (size = 3, minutes = 30) => { standing = { is: "active", mode: "follows", bots: ["orders"], readsSince: 1, batch: { size, minutes } }; };
+  const chat = (from: string, text: string, more: Partial<Text> = {}) => says(from, text, { mentioned: false, ...more });
+  const texts = (list: readonly { text: string }[] = []) => list.map(({ text }) => text);
+
+  it("is read together once there are as many as the batch, and no turn answers anyone", async () => {
+    follows();
+    await chat("eve", "one"); await chat("ana", "two");
+    await new Promise((done) => setTimeout(done, 40));
+    expect([read.length, got.length, left()]).toEqual([0, 0, 2]);
+    await chat("eve", "three"); await settled();
+    expect(read).toMatchObject([{ channel: "c", bot: "orders", messages: [{ text: "one", member: 1, linked: false }, { text: "two", member: 2 }, { text: "three", member: 1 }] }]);
+    expect(got).toEqual([]);
+  });
+
+  it("is read when the first one has waited its minutes", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    try {
+      follows(50, 30);
+      await chat("eve", "one");
+      await vi.advanceTimersByTimeAsync(29 * 60_000);
+      expect(read).toEqual([]);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(read.map(({ messages }) => texts(messages))).toEqual([["one"]]);
+      expect(left()).toBe(0);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("goes with whoever calls in the middle of it, and the batch starts empty again", async () => {
+    follows();
+    await chat("eve", "one"); await chat("bia", "two");
+    await says("ana", "@bot and?"); await settled();
+    expect([turns(), texts(got[0]!.before), read]).toEqual([[["orders", "ana", ["@bot and?"]]], ["one", "two"], []]);
+  });
+
+  it("waits while the bot works there, comes again when it could not be handed over, and is read once", async () => {
+    follows(2); busy.add("orders");
+    await chat("eve", "one"); await chat("eve", "two");
+    await new Promise((done) => setTimeout(done, 40));
+    expect(read).toEqual([]);
+    unreadable = 1;
+    busy.clear();
+    await vi.waitFor(() => expect(left()).toBe(0), { timeout: 3_000 });
+    expect(read.map(({ messages }) => texts(messages))).toEqual([["one", "two"]]);
+    expect(unreadable).toBe(0);
+  });
+
+  it("is what was chosen before the server stopped, and nothing twice", async () => {
+    follows(2); hanging = true;
+    await chat("eve", "one"); await chat("eve", "two");
+    await vi.waitFor(() => expect(store.db.prepare("SELECT count(*) AS n FROM inbox WHERE batch IS NOT NULL").get()!.n).toBe(2));
+    intake.close(); hanging = false;
+    // Also when the batch of the group is another by then.
+    follows(50);
+    open(); intake.resume(); await settled();
+    expect(read.map(({ messages }) => texts(messages))).toEqual([["one", "two"]]);
+  });
+
+  it("has nothing of what was taken back or of whoever was blocked, and takes a change as it is", async () => {
+    follows(3); busy.add("orders");
+    const gone = await chat("eve", "one"), changed = await chat("ana", "two");
+    await intake.receive("c", { is: "delete", id: "d1", at: 2_000, conversation: GROUP, from: { id: "eve" }, of: gone, forwarded: false, ownNumber: false } as Incoming);
+    await intake.receive("c", { is: "edit", id: "e1", at: 2_001, conversation: GROUP, from: { id: "ana" }, of: changed, text: "two, corrected", forwarded: false, ownNumber: false } as Incoming);
+    await chat("zed", "three");
+    store.db.prepare("INSERT INTO blocks (channel, ref, why, by, at) VALUES ('c', ?, 'admin', NULL, 1)").run(store.refOf("one", "zed"));
+    busy.clear(); await settled();
+    expect(read.map(({ messages }) => texts(messages))).toEqual([["two, corrected"]]);
+  });
+
+  it("takes what was changed after it was read, as a change", async () => {
+    follows(1);
+    const first = await chat("eve", "at three"); await settled();
+    await intake.receive("c", { is: "edit", id: "e1", at: 3_000, conversation: GROUP, from: { id: "eve" }, of: first, text: "at four", forwarded: false, ownNumber: false } as Incoming);
+    await settled();
+    expect(read.map(({ messages }) => texts(messages))).toEqual([["at three"], ["at four"]]);
+  });
+
+  it("is let go when the bot goes down to answering only who calls", async () => {
+    follows();
+    await chat("eve", "one");
+    standing = { is: "active", mode: "called", bots: ["orders"], readsSince: 1 };
+    await says("ana", "@bot hi"); await settled();
+    expect([texts(got[0]!.before), read]).toEqual([[], []]);
   });
 });

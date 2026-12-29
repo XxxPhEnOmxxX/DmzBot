@@ -63,14 +63,14 @@ export interface StudioHostDeps extends Pick<StudioDeps, "company" | "holds">, P
   visible(auth: RequestAuth): VisibleSet;
   resources: ResourceReleaseDeps & { grants: Pick<ResourceGrants, "list" | "granted" | "atOnce" | "gains" | "losses">; appReleased(botId: string, slug: string, granted?: ResourceGrants["granted"]): boolean };
   computers: Pick<TeamComputers, "forBot">;
-  links: Pick<ReturnType<typeof createAgentLinkViewHost>, "views" | "ends" | "personalOwner" | "active" | "seen">;
+  links: Pick<ReturnType<typeof createAgentLinkViewHost>, "listed" | "ends" | "personalOwner" | "active" | "seen">;
   channels: Pick<EventChannelHost, "channels" | "views" | "changes">;
   /** The mandates of the automations: each is read while whoever gave it is still its author. */
   mandates: EventChannelFamilyDeps["mandates"];
   automations: AutomationsDeps;
   /** The channels people talk to bots through. Absent: the reading has none, and their operations do not exist. */
   messengers?: Pick<MessengerFamilyDeps, "messengers" | "held" | "disconnect" | "starting"> & Pick<ChannelsDeps, "stateOf" | "gaps" | "ownerOf" | "groups">
-    & Pick<PersonChannelsDeps, "accounts"> & { grouped: Pick<MessengerGroupFamilyDeps, "groups" | "connectionView" | "leave"> & { group: MessengerGroupFamilyDeps["names"]["group"] }; triggers: Pick<TriggerFamilyDeps, "triggers" | "followed" | "mandates"> & NonNullable<ChannelsDeps["triggers"]> };
+    & Pick<PersonChannelsDeps, "accounts"> & { grouped: Pick<MessengerGroupFamilyDeps, "groups" | "connectionView" | "leave" | "present"> & { group: MessengerGroupFamilyDeps["names"]["group"] }; triggers: Pick<TriggerFamilyDeps, "triggers" | "followed" | "mandates"> & NonNullable<ChannelsDeps["triggers"]> };
   /** What bots are missing: what is connected no longer is. */
   connectionRequests: Pick<ConnectionRequests, "close">;
   /** The pauses as their own route makes them. */
@@ -104,7 +104,7 @@ export function createStudioHost({ store, identity, visible, resources, computer
     eventChannels: () => ({ ...channels, mandateOf: mandates.get, nameOf: identity.people.nameOf, hasBot: (id) => Boolean(store.bot(id)) }),
     ...(messengers ? { channels: () => ({ ...messengers, personId }) } : {}),
     personChannels: () => (messengers ? { messengers: messengers.messengers, accounts: messengers.accounts, everyone: identity.people.everyone } : null),
-    links: async (auth) => ({ links: (await links.views(auth))?.links ?? [], ends: links.ends, personalOwner: links.personalOwner }),
+    links: async (auth) => ({ links: await links.listed(auth) ?? [], ends: links.ends, personalOwner: links.personalOwner }),
   };
   const { host, bots, language, changed, placed, hasContext, forBots } = org.studio;
   const impact = createImpact({
