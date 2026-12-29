@@ -287,3 +287,5 @@ Cerca de 40 mutantes em ids, entrada, saída, host, turnos, operador, leitura pe
 - Ruling: o teto conta por `due_at` as mensagens `to-group` (apresentação e iniciativa) da última hora que saíram ou podem sair. `say` da 99 recebe `limit`; a fala do turno de leitura espera a vaga. Vence 1 h depois de posta na fila.
 - A barreira de saída (`gate.initiative`) pergunta de novo: modo, pausa, hora e canal limitado. Sem ela, nada de iniciativa sai.
 - `speak(group, bot, text)` é a assinatura que a 99 (P9) usa; a leitura continua desligada em produto (`wholeReads` falso) até a liberação.
+
+Mutantes (retirada de cada barreira, uma por vez, 2026-12-29): 10 de 10 mortos — no ritmo, modo, silêncio pedido, limite por hora, permissão na saída e validade de 1 h; no gate, a recusa antecipada e o fechado quando a dependência falta; no host, fala só de turno silencioso e a linha de silêncio só em conversa de grupo; na identidade, silêncio só em grupo que atua.
