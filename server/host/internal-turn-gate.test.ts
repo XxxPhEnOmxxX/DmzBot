@@ -8,6 +8,7 @@ import { PERMISSIONS, type Permission } from "../../shared/identity/permissions.
 import { INTERNAL_ROUTES, internalUseOf } from "../identity/internal-route-permissions.ts";
 import { readBy } from "../connections.ts";
 import { capabilitiesOff } from "../tool-groups.ts";
+import type { BotLimits } from "./bot-limits.ts";
 import { createInternalTurnGate } from "./internal-turn-gate.ts";
 import { enterRequest, narrowedHere, narrowRequest } from "../request-context.ts";
 import { createLateToolResults } from "./late-tool-results.ts";
@@ -88,6 +89,18 @@ describe("a turn in a messenger's group", () => {
   it("is refused before its body is read, and no other conversation is", async () => {
     expect(await ask(turns, "POST vm-exec", { botId: "anas", threadId: "group", actor: ANA })).toEqual({ error: NOT_IN_GROUP, code: "not_in_group" });
     expect((await openTo("other", ANA)).length).toBe(every.length);
+  });
+
+  it("uses the connections marked for it only where the bot's own selection has the tool for them", async () => {
+    const use = (limits: BotLimits | null) => ask(createInternalTurnGate({
+      people: { permissionsOf: () => new Set(PERMISSIONS) }, bot: () => ({ createdBy: ANA }), body: BODY_DEPS, inGroup: () => true, limits: () => limits,
+    }), "POST group-connections", { botId: "anas", threadId: "group", actor: ANA }, { action: "list" });
+    expect(await use({ off: [], scope: undefined }), "a bot with every tool").toBeNull();
+    expect(await use({ off: [], scope: { allow: ["mcp:agents:group_connections"] } })).toBeNull();
+    const without = { code: "bot_limit", errorParams: { tool: "group_connections" } };
+    expect(await use({ off: [], scope: { allow: ["mcp:agents:list_bots"] } }), "left out of what it has").toMatchObject(without);
+    expect(await use({ off: [], scope: { deny: ["mcp:agents:group_connections"] } }), "taken from it").toMatchObject(without);
+    expect(await use(null), "a selection that cannot be read").toMatchObject(without);
   });
 });
 
