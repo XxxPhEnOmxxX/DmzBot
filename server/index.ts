@@ -10065,7 +10065,7 @@ ROUTES.push(createBotCreateRoutes({
   store, cfg, presetStore, orgInstallStatuses,
   maxWorkspaceBots: MAX_WORKSPACE_BOTS,
   routines: () => routines,
-  storedAvatarExists, defaultSelection: newBotSelection, checkedModelSelection, wireBot, serverPeople: identity.people,
+  storedAvatarExists, defaultSelection: newBotSelection, engineOf: (id) => registry.cliTarget(id)?.driverKind, checkedModelSelection, wireBot, serverPeople: identity.people,
   personaliseSetupCard: (bot) => setupSuggestions.personalise(bot.id), units: orgSetup.newBot, sees: (auth, botId) => visibleTo(viewerFor(auth)).bot(botId), company: () => ({ resources: companyResources, appAccounts: companyAccounts, units: () => identity.org.read().units }),
   copyUsageCap: (from, to) => { const caps = cfg.usageCaps, own = caps?.bots?.[from]; if (own) { saveConfig({ usageCaps: { ...caps, bots: { ...caps.bots, [to]: { ...own } } } }); Object.assign(cfg, loadConfig()); } },
 }), createTeamOwnerRoutes({ directory: identity.people, audienceMoved: (bot) => announceAudience({ store, publicGroupState, broadcast, audienceChanged }, bot), store, presence: teamPresence.of, record: (auth, row) => appendAdminAction(DATA_DIR, { ...row, actor: decisionActorFor(auth) }), sees: (auth, botId) => visibleTo(viewerFor(auth)).bot(botId), publicBot }));
