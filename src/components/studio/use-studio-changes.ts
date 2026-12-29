@@ -8,6 +8,7 @@ import type { LocaleKey } from "@/locales";
 
 const REASONS: Readonly<Record<string, LocaleKey>> = {
   personal: "studio.why.personal", "manages-bot": "studio.why.managesBot", "manages-group": "studio.why.managesGroup", "bots.manage": "studio.why.everyBot", "apps-off": "studio.why.appsOff", "server.manage": "studio.why.server",
+  "inside-itself": "studio.why.insideItself", "tool-to-bot": "studio.why.toolToBot", "has-tool": "studio.why.hasTool",
 };
 /** Why something may not be done, from the code that came with it. */
 export const reasonText = (code: string | undefined): string => t(code !== undefined && Object.hasOwn(REASONS, code) ? REASONS[code]! : "studio.why.other");
@@ -22,6 +23,8 @@ export interface Asking {
   unit: string | null;
   /** Of an item: whether the bot gets it back, and not that it goes without it. */
   gives?: boolean;
+  /** Whether it is a tool that is given to the unit, or to the whole company. */
+  release?: true;
   /** Of a unit being put together: what to say once it is activated. */
   activated?: string;
   /** Null while it is being asked for. */
@@ -83,7 +86,7 @@ export function useStudioChanges({ hold }: { hold: () => () => void }) {
     return () => { stop(); clearTimeout(burst); };
   }, [close, say]);
 
-  const ask = useCallback((operation: StudioOperation, about: Pick<Asking, "node" | "unit" | "gives" | "activated">) => {
+  const ask = useCallback((operation: StudioOperation, about: Pick<Asking, "node" | "unit" | "gives" | "activated" | "release">) => {
     const asked = {}, mine: NonNullable<typeof question.current> = question.current = { operation, release: latest.current.hold(), asked };
     setAsking({ ...about, preview: null, sending: false });
     void previewChange(operation).then((answer) => {
@@ -107,7 +110,7 @@ export function useStudioChanges({ hold }: { hold: () => () => void }) {
       });
       return;
     }
-    ask(operation, { node, unit: to.unit });
+    ask(operation, { node, unit: to.unit, ...(to.release && { release: true as const }) });
   }, [ask, close, once, say]);
 
   /** A move that is not a drop: shown first too. */

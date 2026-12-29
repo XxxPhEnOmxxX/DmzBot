@@ -139,6 +139,7 @@ describe("a preview", () => {
     await yes(service, boss, [{ op: "set_coordinator", group: pay, bot: "till" }]);
     const other = await service.preview(boss, [{ op: "set_coordinator", group: pay, bot: "desk" }]);
     expect([other.gains, other.losses].map((side) => side.map((line) => `${line.meaning}: ${line.text}`))).toEqual([["assigned: Mesa starts to coordinate \"Contas\"."], ["assigned: Caixa stops coordinating \"Contas\"."]]);
+    org.setPerson(boss.person, pay, bossId, "responsible");
     const out = await service.preview(boss, [{ op: "remove_person", group: pay, person: ginaId }]);
     expect(out.losses.map((line) => line.meaning)).toEqual(["granted", "granted"]);
     expect(out.confirm).toBe(true);
