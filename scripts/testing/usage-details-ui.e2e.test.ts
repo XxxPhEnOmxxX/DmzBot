@@ -7,7 +7,7 @@ import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlDmz } from "../control-dmz.ts";
 import { ENABLE_ADVANCED_UI, agentBrowser, sessionEnv, UI_TOOLS_DIR, type UiHandle } from "./control-dmz-ui.ts";
-import { OPEN_BOT_LIST } from "./ui-nav.ts";
+import { OPEN_BOT_LIST } from "./studio-page.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const enabled = process.env.DMZ_UI_E2E === "1" || Boolean(resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env }));
@@ -103,7 +103,7 @@ if (!enabled) console.log("skipping usage details UI: set DMZ_UI_E2E=1 to instal
       await activate('[role="menu"][aria-label="More"] button[data-menu-key="usage"]');
     };
     // The bot list stands open beside the rail, so it is what makes room for a panel.
-    await evaluate(OPEN_BOT_LIST);
+    await expect.poll(() => evaluate(OPEN_BOT_LIST), { timeout: 10_000 }).toBe(true);
     await expect.poll(() => evaluate("document.querySelector('[data-sidebar]').getBoundingClientRect().width")).toBe(280);
     await openUsage();
     await expect.poll(() => evaluate("document.querySelector('[data-sidebar]').getBoundingClientRect().width")).toBe(80);

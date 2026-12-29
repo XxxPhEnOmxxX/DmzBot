@@ -47,8 +47,9 @@ function statusOf({ job, timedOut }: Waited, raw: Rec[]): string {
 }
 
 /** The end of a wait. A failed turn that DmzBot tries again by itself can put its new request between the two reads, and
- * the messages then show no failure after it. So where the messages and the job disagree on how it ended, the job is read
- * once more, and if it moved the wait goes on. Where they agree, nothing more is asked. */
+ * the messages then show no failure after it. So where the messages and the job disagree on how it ended, or a request
+ * came after the job was read (it is idle for a moment before the new try), the job is read once more, and if it moved
+ * the wait goes on. Where they agree, nothing more is asked. */
 export async function settledEnd<Tail extends { raw: Rec[] }>(
   first: Waited, readTail: () => Promise<Tail>, waitAgain: (known: Rec) => Promise<Waited>,
 ): Promise<{ job: Rec; tail: Tail; status: string }> {
@@ -56,7 +57,8 @@ export async function settledEnd<Tail extends { raw: Rec[] }>(
   for (let reread = 0; ; reread++) {
     const tail = await readTail();
     const status = statusOf(waited, tail.raw), { job } = waited;
-    const agree = waited.timedOut || (status === "settled") === (job.state === "completed" || job.state === "idle");
+    const askedSince = tail.raw.some((message) => message.role === "user" && Number(message.at) >= Number(job.now));
+    const agree = waited.timedOut || !askedSince && (status === "settled") === (job.state === "completed" || job.state === "idle");
     if (agree || reread === REREADS) return { job, tail, status };
     const next = await waitAgain(job);
     if (next.job.version === job.version) return { job, tail, status };
