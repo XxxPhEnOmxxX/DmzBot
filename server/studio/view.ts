@@ -2,7 +2,7 @@
 // functions the other screens ask; here they are put together, and what one of them could not read is named.
 import { createHash } from "node:crypto";
 
-import type { StudioItem, StudioView } from "../../shared/studio.ts";
+import { nodeId, type StudioItem, type StudioView } from "../../shared/studio.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { BotRecord } from "../store.ts";
 import { foldBranches } from "./branches.ts";
@@ -12,6 +12,7 @@ import { readItems, type ItemsDeps } from "./items.ts";
 import type { Layout } from "./layout.ts";
 import { readLinks, type LinksDeps } from "./links.ts";
 import { readPeople, type PeopleDeps } from "./people.ts";
+import { PERSON_CHANNEL, readPersonChannels, type PersonChannels, type PersonChannelsDeps } from "./person-channels.ts";
 import { readStructure, type StructureDeps, type StudioViewer } from "./structure.ts";
 
 export interface StudioDeps extends Omit<StructureDeps, "bots"> {
@@ -24,6 +25,8 @@ export interface StudioDeps extends Omit<StructureDeps, "bots"> {
   links(auth: RequestAuth): Promise<LinksDeps>;
   /** Absent where the server has none. */
   channels?(): ChannelsDeps;
+  /** Null while the channels can not be read. */
+  personChannels?(): PersonChannelsDeps | null;
   layout: Pick<Layout, "ordered">;
 }
 
@@ -47,7 +50,8 @@ const orNull = async <T>(name: string, read: () => Promise<T>): Promise<T | null
 
 const byText = (list: readonly unknown[]): string[] => list.map((one) => JSON.stringify(one)).sort();
 
-/** `open`: the nodes whose items come whole; the other bots say only the names of what they have. Left out, all come. */
+/** `open`: the nodes whose items come whole, beside the reader's own; the other bots and people say only the names of what
+ * they have. Left out, all come. */
 export async function studioView(viewer: StudioViewer, deps: StudioDeps, open?: ReadonlySet<string>): Promise<StudioView> {
   const [apps, links] = await Promise.all([orNull("apps", deps.apps), orNull("links", () => deps.links(viewer.auth))]);
   // From here on nothing waits, so the parts are of one moment.
@@ -65,6 +69,15 @@ export async function studioView(viewer: StudioViewer, deps: StudioDeps, open?: 
     console.error("the channels of the Studio's reading could not be read:", error);
     missing.push("channel");
   }
+  let own: PersonChannels = { items: [], actions: new Map() };
+  try {
+    const read = deps.personChannels?.();
+    if (read) own = readPersonChannels(viewer, read, present);
+    else if (read === null) missing.push(PERSON_CHANNEL);
+  } catch (error) {
+    console.error("the channels of the people in the Studio's reading could not be read:", error);
+    missing.push(PERSON_CHANNEL);
+  }
   let lines: StudioView["links"] = [];
   if (links) lines = readLinks(links, present);
   else missing.push("link");
@@ -75,10 +88,10 @@ export async function studioView(viewer: StudioViewer, deps: StudioDeps, open?: 
     return from === undefined || present.has(from) ? item : { ...item, origin };
   });
   const nodes = [
-    ...tree.map((node) => ({ ...node, ...(node.kind === "bot" && withheld.has(node.id.slice("bot:".length)) ? { items: "withheld" as const } : {}), can: [...node.can, ...channels.actions.get(node.id) ?? []] })),
+    ...tree.map((node) => ({ ...node, ...(node.kind === "bot" && withheld.has(node.id.slice("bot:".length)) ? { items: "withheld" as const } : {}), can: [...node.can, ...channels.actions.get(node.id) ?? [], ...own.actions.get(node.id) ?? []] })),
     ...automations.nodes, ...channels.nodes,
   ];
-  const every = [...shown, ...channels.items], told = open ? foldBranches(nodes, every, open) : { nodes, items: every };
+  const every = [...shown, ...channels.items, ...own.items], told = open ? foldBranches(nodes, every, new Set([...open, nodeId("person", viewer.person)])) : { nodes, items: every };
   const view = {
     root, nodes: told.nodes, places: deps.layout.ordered([...places, ...automations.places, ...channels.places], nodes), items: told.items, links: [...lines, ...channels.links], unavailable: missing.sort(),
   };

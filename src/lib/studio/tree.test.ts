@@ -131,7 +131,7 @@ describe("the tree of the Studio", () => {
   it("names the families that could not be read, on whoever could have them", () => {
     const releases: StudioNode = { ...node("unit:a"), can: [{ op: "release_resource", allowed: true }] };
     const other: StudioNode = { ...node("unit:b"), can: [{ op: "release_resource", allowed: false, reason: "connectors.manage" }] };
-    const tree = buildTree({ ...view([releases, other, node("bot:x"), node("person:rui")], [], [item("i1", "bot:x", "memory", "Notes")]), unavailable: ["event-channel", "link", "mcp", "skill"] });
+    const tree = buildTree({ ...view([releases, other, node("bot:x"), node("person:rui")], [], [item("i1", "bot:x", "memory", "Notes")]), unavailable: ["event-channel", "link", "mcp", "person-channel", "skill"] });
     const missing = (key: string) => tree.nodes.get(key)!.children.map((child) => tree.nodes.get(child)!).filter((one) => one.missing).map(({ name }) => name);
     expect(missing("company/bot:x")).toEqual(["event-channel", "mcp", "skill"]);
     expect(missing("company/unit:a")).toEqual(["mcp"]);
