@@ -3,18 +3,16 @@ import { useEffect, useState } from "react";
 import { cn } from "@/lib/cn";
 import {
   MEMORY_INDEX,
-  capacityStatus,
   deleteMemoryDoc,
   fetchMemoryDoc,
   fetchMemoryJournal,
   fetchMemoryOverview,
-  formatBytes,
   openMemoryLocation,
   revertMemoryChange,
   saveMemoryDoc,
   tidyMemoryNow,
   topicFileName,
-  type MemoryCapacity,
+  topicTemplate,
   type MemoryFileInfo,
   type MemoryJournalRow,
   type MemoryOverview,
@@ -31,32 +29,13 @@ import { ThreadMemoryCard } from "../bot-panel/MemoryText";
 import { MemoryModelSetting } from "./MemoryModelSetting";
 import { useMemoryUpkeepStatus } from "./use-memory-upkeep-status";
 import { MemoryEditor, type Conflict, type Editing } from "./MemoryEditor";
+import { LendingReviewNotice } from "./LendingReviewNotice";
 import { MemoryFileRows } from "./MemoryFileRows";
+import { MemoryGauge } from "./MemoryGauge";
 import { localizedTidySummary, MemoryJournalList } from "./MemoryJournalList";
 import { MemoryUpkeepCard } from "./MemoryUpkeepCard";
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
-
-export function LendingReviewNotice({ changed, stale, busy, onReviewed }: { changed: readonly string[]; stale: boolean; busy: boolean; onReviewed: () => void }) {
-  return (
-    <div role="status" className="rounded-xl border border-danger/40 bg-card p-4">
-      <p className="text-[13px] leading-relaxed text-ink">{t(stale ? "memory.lendingReviewStale" : "memory.lendingReview")}</p>
-      {changed.length > 0 && (
-        <>
-          <p className="mt-2 text-[12px] text-ink-secondary">{t("memory.lendingReviewChanged")}</p>
-          <ul className="mt-1 space-y-0.5">
-            {changed.map((file) => (
-              <li key={file} className="break-all font-mono text-[12px] text-ink">{file}</li>
-            ))}
-          </ul>
-        </>
-      )}
-      <button type="button" className={cn(buttonCls, "mt-3")} disabled={busy} onClick={onReviewed}>
-        {t("memory.lendingReviewed")}
-      </button>
-    </div>
-  );
-}
 
 export function MemorySection({ bot, active = true }: { bot: Bot; active?: boolean }) {
   // A fine-grained choice: Advanced only. Every bot learns into About me unless this bot's switch says otherwise.
@@ -369,53 +348,5 @@ export function MemorySection({ bot, active = true }: { bot: Bot; active?: boole
       {notice && <div className="text-[13px] text-ink-secondary">{notice}</div>}
       {error && <div className="text-[13px] text-danger">{error}</div>}
     </div>
-  );
-}
-
-export function topicTemplate(fileName: string): string {
-  const title = fileName.replace(/\.md$/, "");
-  return `---\ntitle: ${title}\ndescription: \naliases: []\n---\n\n`;
-}
-
-export function MemoryGauge({ index }: { index: MemoryCapacity }) {
-  const status = capacityStatus(index);
-  const fill = status.level === "over" ? "bg-danger" : status.level === "near" ? "bg-warning" : "bg-accent";
-  return (
-    <div className={cn("min-w-0 rounded-xl p-4", status.level === "over" ? "border border-danger/30 bg-danger/10" : "bg-card")}>
-      <div className="flex min-w-0 flex-col gap-1 text-[13px]">
-        <span className="font-medium text-ink">{t("memory.capacity.title")}</span>
-        <span className={cn("text-[12px] leading-snug", status.level === "over" ? "text-danger" : "text-ink-secondary")}>
-          {t("memory.capacity.summary", { lines: index.lines, maxLines: index.maxLines, bytes: formatBytes(index.bytes), maxBytes: formatBytes(index.maxBytes) })}
-        </span>
-      </div>
-      {/* One label column as wide as the longer label, so a long word never clips and both bars start together. */}
-      <div className="mt-2 grid grid-cols-[auto_1fr] items-center gap-x-2 gap-y-2 text-[12px] text-ink-secondary">
-        <GaugeBar label={t("memory.capacity.lines")} share={status.lineShare} fill={fill} />
-        <GaugeBar label={t("memory.capacity.size")} share={status.byteShare} fill={fill} />
-      </div>
-      <p className={cn("mt-2 text-[13px] leading-relaxed", status.level === "over" ? "text-danger" : "text-ink-secondary")}>
-        {status.warning ?? t("memory.capacity.sentence", { lines: index.lines, maxLines: index.maxLines, bytes: formatBytes(index.bytes), maxBytes: formatBytes(index.maxBytes), maxLoaded: index.maxLines })}
-      </p>
-      {status.warning && <p className="mt-1 text-[12px] leading-relaxed text-ink-secondary">{t("memory.capacity.sentence", { lines: index.lines, maxLines: index.maxLines, bytes: formatBytes(index.bytes), maxBytes: formatBytes(index.maxBytes), maxLoaded: index.maxLines })}</p>}
-    </div>
-  );
-}
-
-function GaugeBar({ label, share, fill }: { label: string; share: number; fill: string }) {
-  const width = `${Math.min(100, Math.round(share * 100))}%`;
-  return (
-    <>
-      <span>{label}</span>
-      <div
-        className="h-1.5 overflow-hidden rounded-full bg-inset"
-        role="meter"
-        aria-label={t("memory.capacity.used", { label })}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={Math.min(100, Math.round(share * 100))}
-      >
-        <div className={cn("h-full rounded-full", fill)} style={{ width }} />
-      </div>
-    </>
   );
 }
