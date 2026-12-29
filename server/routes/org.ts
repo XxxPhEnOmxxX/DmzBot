@@ -1,5 +1,6 @@
 // The groups over HTTP (/api/org). The route table lets every active person read and change a group's people; who may
-// really do so is the structure's own answer (server/identity/org.ts), asked for the person of the session.
+// really do so is the structure's own answer (server/identity/org.ts), asked for the person of the session. Every change goes
+// through the operations (server/studio/structure-writes.ts), and is answered as it always was.
 import { z } from "zod";
 
 import { OrgError, ORG_LIMITS, type OrgRefusal } from "../identity/org.ts";
@@ -8,6 +9,7 @@ import { UNIT_CONTEXT_MAX_BYTES } from "../unit-context.ts";
 import { UNIT_REACHES } from "../unit-wall.ts";
 import { unitDefaultsSchema } from "../unit-defaults.ts";
 import type { UnitDefaults } from "../../shared/org.ts";
+import type { StructureWrite } from "../studio/structure-writes.ts";
 import type { OrgHost } from "../host/org-host.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./pass.ts";
 
@@ -38,7 +40,19 @@ const COORDINATOR = /^\/api\/org\/units\/([\w-]{1,64})\/coordinator$/;
 const UNIT = /^\/api\/org\/units\/([\w-]{1,64})$/;
 const PERSON = /^\/api\/org\/units\/([\w-]{1,64})\/people\/([\w-]{1,64})$/;
 
-export function createOrgRoutes({ org, changed }: { org: OrgHost; changed(): void }): RouteHandler {
+export function createOrgRoutes({ org, write, changed }: { org: OrgHost; write: StructureWrite; changed(): void }): RouteHandler {
+  const unitOf = (id: string) => org.units().find((unit) => unit.id === id);
+  /** An operation also takes a group's name, and a route only its id. */
+  const byId = (id: string): string => {
+    if (!unitOf(id)) throw new OrgError("missing");
+    return id;
+  };
+  /** The same, for what only who changes the structure does: anyone else is refused first. */
+  const ofStructure = (key: string, id: string): string => {
+    if (!org.hasStructure(key)) throw new OrgError("denied");
+    return byId(id);
+  };
+  const parentOf = (key: string, parentId: string | null | undefined) => (parentId === undefined ? {} : { parent: parentId === null ? "top" : ofStructure(key, parentId) });
   return async (ctx: RouteContext) => {
     const { req, res, path, method, auth, json, readBody } = ctx;
     if (path !== "/api/org" && !path.startsWith("/api/org/")) return PASS;
@@ -57,28 +71,37 @@ export function createOrgRoutes({ org, changed }: { org: OrgHost; changed(): voi
       if (method === "GET" && path === "/api/org") return void json(res, 200, org.view(key));
       if (method === "POST" && path === "/api/org/units") {
         const input = unitInput.safeParse(await readBody(req));
-        return input.success ? done({ unit: org.createUnit(key, input.data) }) : bad();
+        if (!input.success) return bad();
+        const { name, parentId, label, defaultLevel: level } = input.data;
+        const { kept } = write(key, [{ op: "create_group", name, ...parentOf(key, parentId), ...(label === undefined ? {} : { label }), ...(level ? { level } : {}) }]);
+        return done({ unit: unitOf(String(kept[0]!.id)) });
       }
       const unit = UNIT.exec(path)?.[1];
       if (unit && method === "PATCH") {
         const patch = unitPatch.safeParse(await readBody(req));
-        return patch.success ? done({ unit: org.changeUnit(key, unit, patch.data) }) : bad();
+        if (!patch.success) return bad();
+        const { name, parentId, label, defaultLevel: level } = patch.data;
+        write(key, [{ op: "change_group", group: ofStructure(key, unit), ...(name === undefined ? {} : { name }), ...parentOf(key, parentId), ...(label === undefined ? {} : { label }), ...(level ? { level } : {}) }]);
+        return done({ unit: unitOf(unit) });
       }
       if (unit && method === "DELETE") {
-        org.archiveUnit(key, unit);
+        write(key, [{ op: "archive_group", group: ofStructure(key, unit) }]);
         return done();
       }
       if (method === "PUT" && path === "/api/org/reach") {
         const body = reachInput.safeParse(await readBody(req));
         if (!body.success) return bad();
-        org.setReach(key, body.data.reach);
+        write(key, [{ op: "set_reach", reach: body.data.reach }]);
         return done();
       }
       const led = COORDINATOR.exec(path)?.[1];
       if (led && method === "PUT") {
         const body = coordinatorInput.safeParse(await readBody(req));
         if (!body.success) return bad();
-        org.setCoordinator(key, led, body.data.botId);
+        const { botId } = body.data, group = byId(led);
+        // Before the bot is looked for: a bot that is none, or a person's own, is one outside the group.
+        if (botId !== null && !org.isBotOf(group, botId)) throw new OrgError(org.leads(key, group) ? "outside" : "denied");
+        write(key, [{ op: "set_coordinator", group, bot: botId ?? "none" }]);
         return done();
       }
       const about = CONTEXT.exec(path)?.[1];
@@ -89,8 +112,8 @@ export function createOrgRoutes({ org, changed }: { org: OrgHost; changed(): voi
         if ("undo" in body.data) {
           const { previous } = org.context(key, about);
           if (previous?.version !== body.data.undo) return void json(res, 409, { error: "The context changed since you read it." });
-          org.setContext(key, about, previous.text);
-        } else org.setContext(key, about, body.data.text);
+          write(key, [{ op: "undo_group_context", group: about }]);
+        } else write(key, [{ op: "set_group_context", group: byId(about), text: body.data.text }]);
         return void json(res, 200, org.context(key, about));
       }
       const starts = DEFAULTS.exec(path)?.[1];
@@ -98,18 +121,18 @@ export function createOrgRoutes({ org, changed }: { org: OrgHost; changed(): voi
       if (starts && method === "PUT") {
         const body = unitDefaultsSchema.safeParse(await readBody(req));
         if (!body.success) return bad();
-        org.setDefaults(key, starts, body.data as UnitDefaults);
+        write(key, [{ op: "set_group_defaults", group: byId(starts), defaults: body.data as UnitDefaults }]);
         return void json(res, 200, org.defaults(key, starts));
       }
       const [, group, personId] = PERSON.exec(path) ?? [];
       if (group && personId && method === "PUT") {
         const body = roleInput.safeParse(await readBody(req));
         if (!body.success) return bad();
-        org.setPerson(key, group, personId, body.data.role);
+        write(key, [{ op: "add_person", group: byId(group), person: personId, role: body.data.role }]);
         return done();
       }
       if (group && personId && method === "DELETE") {
-        org.removePerson(key, group, personId);
+        write(key, [{ op: "remove_person", group: byId(group), person: personId }]);
         return done();
       }
     } catch (error) {
