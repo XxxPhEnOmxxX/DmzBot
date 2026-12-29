@@ -6,7 +6,7 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-gatilhos-e-canais-
 Mudança: 2026-12-27-99
 Responsável: exec-99; os arquivos de cada passo do plano, e os disputados só depois de avisar a dona pelo Chefe
 Base: 2026-12-29, dev/2026-12-27-99-regra-e-canal-de-evento, a partir de e9ea98a357, sem alteração local
-Autorização: plano aprovado pelo Chefe em 2026-12-28, por delegação do usuário; goal de 2026-12-29. U1 a U4 sem resposta: vale o padrão da spec
+Autorização: plano aprovado pelo Chefe em 2026-12-28, por delegação do usuário; goal de 2026-12-29. U1 a U5 sem resposta: vale o padrão da spec
 Progresso: P1, P14 e P15 feitos
 Evidência: na tabela e em cada passo abaixo. Typecheck inteiro, suíte e telas: não rodados, ficam para a ponta no Actions
 Bloqueios: P6, P7, P9, P10, P12 e P13 esperam a 96; P10 também a 81 e a U3; P17, a T19 da 87; P18, a T11 da 88; a prova real do P20, o usuário
@@ -36,3 +36,5 @@ Impacto visual aceito pelo Chefe em 2026-12-29: P17 e P18, D3, com protótipo da
 - Ruling (P15): o canal que consulta sem segredo não tem `event-secret`; o que manda um segredo na consulta diz se ele foi dado. Só observando, a linha fica `paused`: ninguém é acordado.
 - Conferido (P15): a autora vê o próprio canal mesmo sem ver o bot (`views.sees`); o Studio continua a esconder o canal inteiro nesse caso, como antes. O primeiro teste disso não exercia a autora e foi corrigido.
 - Processo (P15): o aviso às donas dos arquivos disputados saiu pelo Chefe depois da edição local, e não antes, como a ordem pede.
+- Conferência do P10 pela exec-81b (2026-12-29), oito pontos: seis acolhidos nas emendas do passo. Dois decididos pelo Chefe: anotações ficam até a resposta do usuário (U5, nova), e `word` e `newcomer` não ligam com `features.singleLine` desligada.
+- Ordem de entrada (Chefe, 2026-12-29): a ponta do P1, P14 e P15 só é pedida depois de juntar a `main` com a 96, a T8 da 90 e a Entrega B da 88, e de repetir a paridade e os cinco do preflight.

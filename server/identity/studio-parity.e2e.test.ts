@@ -1,12 +1,15 @@
 // GET /api/studio on the real server in server mode (2026-12-27-85): for each kind of person, every id and name in it is
 // already in an answer the same person gets from the routes of today's screens, and a bot they don't see is in no text.
 import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { FlowDocument } from "../../shared/event-channel.ts";
 import type { Permission } from "../../shared/identity/permissions.ts";
 import { nameFromEmail } from "../../shared/bot-owner.ts";
 import { parseNodeId, studioViewSchema, type StudioView } from "../../shared/studio.ts";
+import { CHANNELS_DB_FILE } from "../event-channels/db.ts";
 import { personKeyOf } from "../person-key.ts";
 import { startFakeConnectedApps } from "../testing/fake-connected-apps.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
@@ -84,6 +87,9 @@ beforeAll(async () => {
   const { channel: orders } = await channel("Orders", { bots: [bots["Till-Bot"]] });
   ({ secret } = await ok(owner, "POST", `/api/event-channels/${orders.id}/secret`, { revision: orders.revision, confirmed: true }));
   expect(secret).toMatch(/^.{20,}$/u);
+  // Paused by the server, which is the only kind of pause that says why.
+  const events = new DatabaseSync(join(dirname(server.dumpPath), CHANNELS_DB_FILE));
+  try { events.prepare("UPDATE channels SET state = 'paused', paused_reason = 'key-lost' WHERE id = ?").run(orders.id); } finally { events.close(); }
   await channel("Group-Orders", { unit: south }, { unit: south });
   await channel("North-Secret-Channel", { bots: [bots["North-Secret-Bot"]] });
 
@@ -193,6 +199,8 @@ describe("the Studio's reading beside today's screens", () => {
       const of = (family: string) => view.items.filter((item) => item.family === family && (item.holder === node || lines.has(item.holder)));
       const [detail, address, mandate] = [await get(`/api/event-channels/${id}`), await get(`/api/event-channels/${id}/address`), await get(`/api/automations/${id}/mandate`)];
       expect(detail.status).toBe(200);
+      const said = view.nodes.find((one) => one.id === node)!;
+      expect([said.name, said.state, said.why ?? null]).toEqual([detail.body.channel.name, detail.body.channel.state, detail.body.channel.pausedReason]);
       expect(of("event-address").map(({ name }) => name)).toEqual([detail.body.channel.source.mode]);
       const rules = new Set<string>(detail.body.flow.nodes.flatMap((one: { cases?: { when: object[] }[]; by?: string; to?: { value?: string }[] }) => [
         ...(one.cases ?? []).flatMap(({ when }) => when), ...(one.by ? one.to!.map(({ value }) => ({ field: one.by, is: "equals", value })) : []),
@@ -277,6 +285,7 @@ describe("the Studio's reading beside today's screens", () => {
     expect(all.links.filter(({ id }) => !id.startsWith("channel-link:") && !id.startsWith(EVENT_LINE))).toHaveLength(1);
     expect(all.links.filter(({ id }) => id.startsWith(EVENT_LINE))).toHaveLength(6);
     expect(all.items.filter(({ family }) => family === "event-secret").map(({ state }) => state).toSorted()).toEqual(["kept", "missing", "missing"]);
+    expect(all.nodes.flatMap(({ why }) => why ?? [])).toEqual(["key-lost"]);
     expect(all.nodes.filter((node) => node.kind === "event-channel")).toHaveLength(3);
     const of = (view: StudioView, bot: string, name: string) => view.items.find((item) => item.holder === `bot:${bots[bot]}` && item.name === name);
     expect(of(all, "Till-Bot", "sheets")!.origin).toEqual({ kind: "blocked", from: `unit:${south}` });
