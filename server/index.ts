@@ -12553,7 +12553,7 @@ raiseListenFailure(server); server.listen(PORT, listenHost(server), async () => 
   dataQuota?.start(); backupAlert.start(); startDataSnapshots({ engine: dataEngine, dataDir: DATA_DIR }); console.log(`dmzbot server on http://127.0.0.1:${PORT}`); publishListenUrl(server, DATA_DIR); launchListening(); startThreadRows(); // thread rows (registry-dual.ts): after listening, never on the way to it
   personWaits.boot(); capabilityUsage.loadCapabilityUsage(); handoffRequests.boot(); browserSweep.start(); appTriggers.start();
   void afterFirstEngineRead().then(() => { if (builtInBrowserEnabled(cfg)) chromeLauncher.start(); checkpointSeeds.start(); });
-  followupsReady = true; afterLaunchSettles(() => engineUpdates.start()); void mandateWait.sweep();
+  followupsReady = true; agentDenials.flushAll(); afterLaunchSettles(() => engineUpdates.start()); void mandateWait.sweep();
   drainQueuedSends();
   drainQueuedChannelSends();
   void cloudComputerPower.armRunning();

@@ -98,7 +98,7 @@ export function createAdminIdentityRoutes(
       if (!allowed("person.invite")) return;
       const input = await parsed(req, res, inviteRequestSchema);
       if (!input) return;
-      const result = await onboarding.invite(actorId, { email: input.email, profileId: input.profileId }, client);
+      const result = await onboarding.invite(actorId, input, client);
       if (refused(res, result) || result.status !== "done") return;
       json(res, 200, { id: result.id, link: result.link });
       return changed("people");

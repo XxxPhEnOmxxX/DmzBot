@@ -4,9 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
+import { createArrivals } from "./arrivals.ts";
 import { openIdentityDb, SCHEMA_V1 } from "./db.ts";
 import type { MailQueue, OutgoingMail } from "./mail.ts";
+import { createMessengers } from "./messengers.ts";
 import { mfaRequirement } from "./mfa-policy.ts";
+import { createOrg } from "./org.ts";
 import { createPerson, type Person } from "./people.ts";
 import { createSession } from "./sessions.ts";
 
@@ -41,6 +44,12 @@ export function activePerson(db: DatabaseSync, email: string, profileId: string,
 /** What every identity service takes, over the test's database, clock and mail. */
 export const identityContext = (db: DatabaseSync, mail: MailQueue, now: () => number) =>
   ({ db, mail, now, serverName: () => "Test server", publicUrl: "https://dmz.example.test" });
+
+/** What an invitation asks for beside the account, over the test's own database. */
+export function arrivalsOf(db: DatabaseSync) {
+  const org = createOrg(db);
+  return createArrivals(db, { org, messengers: createMessengers(db, org.read) });
+}
 
 export const sessionOf = (db: DatabaseSync, person: Person, now: number, verified = mfaRequirement(db, person).required) =>
   createSession(db, { person, deviceId: null, verified }, now).id;

@@ -179,6 +179,7 @@ Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `t
 
 ### T16 — Visão Histórico [loc] [ds] — U6
 
+- **Cartão do bot:** o desfazer que devolve acesso, passado o prazo, leva à linha do histórico em vez de mandar à página dos grupos (`server.org.undoLate`).
 - **Arquivos:** `src/components/studio/{StudioTopBar.tsx,StudioHistory.tsx (novo)}`, `src/lib/studio/history.ts` (novo), `DESIGN.md`.
 - **Teste vermelho:** filtro pelo nó em foco; escolher leva ao nó; sem desfazer, sem botão e com a frase; desfazer mostra a prévia e pede o sim; a recusa diz o que mudou; celular em página inteira.
 

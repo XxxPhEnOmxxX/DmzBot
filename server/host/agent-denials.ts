@@ -3,7 +3,10 @@
 // written when the turn ends; for unattended work, a line in the automation log and one notice to its responsible per run,
 // or per demand when the server woke the turn for one: each wake is a turn, and none of them has a run.
 // Security invariant: none of it carries a body, a query or words of the conversation, and none of it can undo the refusal.
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
+
+import { z } from "zod";
 
 import type { Permission } from "../../shared/identity/permissions.ts";
 import { noticeTool } from "../chat-notices.ts";
@@ -13,6 +16,7 @@ import { serverLine } from "../server-lines.ts";
 import type { BotRecord, Message, Store } from "../store.ts";
 import type { AutomationAuthority } from "./automation-authority.ts";
 import type { RefusedWork } from "./refused-work.ts";
+import { writeFileAtomic } from "../atomic.ts";
 import { createAutomationLog, wokenKeys, type AutomationLog, type WorkEvent } from "./automation-log.ts";
 
 export interface DeniedTurn { botId: string; threadId: string; generation?: string; actor?: string }
@@ -34,6 +38,8 @@ export interface AgentDenialsDeps {
   answersFor?(botId: string): string | null;
   tell(person: string, news: { botId: string; count: number; subject?: WorkEvent["subject"]; reason?: string }): void;
   log: AutomationLog;
+  /** Where what no turn has ended to say yet is kept, for the next start to say if this server goes first. */
+  pendingFile?: string;
   now?(): number;
 }
 
@@ -58,10 +64,34 @@ const attempt = (what: () => void) => {
   try { what(); } catch (error) { console.error("agent denials: could not record", error); }
 };
 
+const runSchema = z.object({ subject: z.object({ kind: z.string(), id: z.string() }).optional(), runId: z.string().optional(), responsible: z.string().optional() });
+const keptSchema = z.object({ botId: z.string(), woken: z.array(z.string()).optional(), work: z.string().optional() });
+const count = z.number().int().positive();
+const pendingSchema = z.object({
+  v: z.literal(1),
+  turns: z.array(z.tuple([z.string(), keptSchema.extend({ actor: z.string().optional(), run: runSchema.nullable(), lines: z.array(z.tuple([z.string(), z.object({ permission: z.string(), route: z.string(), count })])) })])),
+  mandated: z.array(z.tuple([z.string(), keptSchema.extend({ run: runSchema, lines: z.array(z.tuple([z.string(), z.object({ cls: z.string(), tool: z.string(), count })])) })])),
+});
+
 export function createAgentDenials(deps: AgentDenialsDeps) {
   const turns = new Map<string, Pending>();
   /** What the mandate refused in each turn (host/mandate.ts, which records the run's line itself). */
   const mandated = new Map<string, MandateRefused>();
+  if (deps.pendingFile !== undefined) {
+    try {
+      const saved = pendingSchema.parse(JSON.parse(readFileSync(deps.pendingFile, "utf8")));
+      for (const [key, one] of saved.turns) turns.set(key, { ...one, lines: new Map(one.lines) } as Pending);
+      for (const [key, one] of saved.mandated) mandated.set(key, { ...one, lines: new Map(one.lines) } as MandateRefused);
+    } catch {
+      // none yet, or unreadable: nothing was left to say
+    }
+  }
+  const save = () => {
+    const file = deps.pendingFile;
+    if (file === undefined) return;
+    const plain = <T extends { lines: Map<string, unknown> }>(kept: Map<string, T>) => [...kept].map(([key, one]) => [key, { ...one, lines: [...one.lines] }]);
+    attempt(() => writeFileAtomic(file, JSON.stringify({ v: 1, turns: plain(turns), mandated: plain(mandated) }), { mode: 0o600 }));
+  };
   /** Once per run, per demand it was woken for or, with neither, per piece of work handed on. */
   const tellOnce = (known: string | undefined, botId: string, count: number, run: UnattendedRun, { woken, work }: Pick<Pending, "woken" | "work"> = {}, reason?: string) => attempt(() => {
     const person = known ?? (run.runId || work ? deps.answersFor?.(botId) : undefined);
@@ -121,6 +151,7 @@ export function createAgentDenials(deps: AgentDenialsDeps) {
       if (![...pending.lines.values()].some((line) => line.permission === permission)) attempt(() => deps.notice(turn.threadId, turn.botId, permission));
       const id = `${permission}\n${route}`, line = pending.lines.get(id);
       pending.lines.set(id, { permission, route, count: (line?.count ?? 0) + 1 });
+      save();
       const run = pending.run;
       if (run?.subject && run.runId) {
         attempt(() => deps.log.record({
@@ -149,15 +180,21 @@ export function createAgentDenials(deps: AgentDenialsDeps) {
       mandated.set(key, refused);
       const id = `${cls}\n${tool}`, line = refused.lines.get(id);
       refused.lines.set(id, { cls, tool, count: (line?.count ?? 0) + 1 });
+      save();
     },
     flush(turn: { threadId: string; generation: string }): void {
       const key = keyOf(turn.threadId, turn.generation);
+      if (!turns.has(key) && !mandated.has(key)) return;
       settle(key);
       settleMandate(key);
+      save();
     },
+    /** As the server stops and, for what was left by one that went before its turns ended, as it starts. */
     flushAll(): void {
+      if (!turns.size && !mandated.size) return;
       for (const key of turns.keys()) settle(key);
       for (const key of mandated.keys()) settleMandate(key);
+      save();
     },
   };
 }
@@ -165,6 +202,7 @@ export function createAgentDenials(deps: AgentDenialsDeps) {
 export type AgentDenials = ReturnType<typeof createAgentDenials>;
 
 export const AUTOMATION_LOG_FILE = "automation-log.json";
+export const PENDING_DENIALS_FILE = "agent-denials.json";
 
 export interface AgentDenialsHostDeps {
   dataDir: string;
@@ -201,7 +239,7 @@ export function createAgentDenialsHost(deps: AgentDenialsHostDeps): AgentDenials
   };
   const nameOf = (botId: string, subject?: WorkEvent["subject"]) => (subject && deps.authority()?.item(subject.id)?.name) || deps.store.bot(botId)?.name || "";
   const denials = createAgentDenials({
-    log,
+    log, pendingFile: join(deps.dataDir, PENDING_DENIALS_FILE),
     botName: (id) => deps.store.bot(id)?.name,
     personId: (key) => deps.people.byKey(key)?.id,
     audit: (entry) => deps.audit(entry),

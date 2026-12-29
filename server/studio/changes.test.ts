@@ -16,12 +16,13 @@ import { activePerson, temporaryIdentity } from "../identity/test-fixtures.ts";
 import { personKeyOf } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import "../server-line-packs.ts";
+import { serverLine } from "../server-lines.ts";
 import { createUnitContexts } from "../unit-context.ts";
 import { createUnitDefaults } from "../unit-defaults.ts";
 import { createUnitReach } from "../unit-reach.ts";
 import { arrangeFamily } from "./arrange-operations.ts";
 import { createChanges } from "./changes.ts";
-import { createStudioOperations, StudioRefusal, type OperationFamily } from "./apply.ts";
+import { createStudioOperations, OWN_UNDO_MS, StudioRefusal, type OperationFamily } from "./apply.ts";
 import { groupFamily } from "./group-operations.ts";
 import { createImpact } from "./impact.ts";
 import { createLayout } from "./layout.ts";
@@ -38,6 +39,8 @@ let boss: StudioViewer, gina: StudioViewer, bossId: string, ginaId: string;
 let saving: (botId: string) => void;
 /** What happens between looking at a change and making it. */
 let between: () => void;
+/** How long after the change it is. */
+let later: number;
 /** Who may move a bot, as the structure has it now, and what each person may do now; null once they are gone. */
 let movers: Set<string>, asNow: (viewer: StudioViewer) => StudioViewer | null;
 const interrupted = (family: OperationFamily): OperationFamily => ({ ...family, rehearse: async (...args) => { const seen = await family.rehearse(...args); between(); return seen; } });
@@ -69,11 +72,12 @@ function make(more: OperationFamily[] = []) {
   } });
   return createStudioOperations({
     families: [groupFamily({ operations, impact, changed: () => { told += 1; } }), arrangeFamily({ layout, tree, transaction: org.transaction }), ...more].map(interrupted),
-    asNow: (viewer) => asNow(viewer), changes, version: org.version, personId: (key) => ({ [boss.person]: bossId, [gina.person]: ginaId })[key]!,
+    asNow: (viewer) => asNow(viewer), changes, version: org.version, personId: (key) => ({ [boss.person]: bossId, [gina.person]: ginaId })[key]!, now: () => Date.now() + later,
+    nodeName: (viewer, node) => (node.startsWith("unit:") ? org.units().find((unit) => `unit:${unit.id}` === node)?.name : bots.find((bot) => `bot:${bot.id}` === node && viewer.visible.bot(bot.id))?.name) ?? null,
   });
 }
 const refused = async (work: Promise<unknown>) => {
-  try { await work; } catch (error) { if (error instanceof StudioRefusal) return { status: error.status, code: error.code, preview: error.preview }; throw error; }
+  try { await work; } catch (error) { if (error instanceof StudioRefusal) return { status: error.status, code: error.code, preview: error.preview, words: serverLine(undefined, error.line, error.params) }; throw error; }
   throw new Error("it was not refused");
 };
 const stored = () => structuredClone({ version: org.version(), units: org.units(), bots, changes: identity.db.prepare("SELECT * FROM org_changes").all(), layout: [...layout.read()], audit: readAudit(identity.db, {}).events, responders });
@@ -91,7 +95,7 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "dmz-studio-changes-"));
   staged.clear();
   bots = [{ id: "till", name: "Caixa" }, { id: "desk", name: "Mesa" }];
-  hiddenBots = new Set(); told = 0; responders = []; saving = () => {}; between = () => {}; asNow = (viewer) => viewer;
+  hiddenBots = new Set(); told = 0; later = 0; responders = []; saving = () => {}; between = () => {}; asNow = (viewer) => viewer;
   bossId = activePerson(identity.db, "admin@x.test", "admin").id;
   ginaId = activePerson(identity.db, "gina@x.test", "member").id;
   boss = caller(bossId, "org.manage", "bots.manage", "bots.trust");
@@ -214,7 +218,7 @@ describe("what a call may carry", () => {
     const ran: string[] = [];
     const outcome = { lines: ["connected"], shown: [], undo: [], confirm: false, undoable: false, kept: [{ op: "add_channel" }], gains: [], losses: [], hidden: false };
     const input = { safeParse: (value: unknown) => ({ success: true as const, data: value as { op: string } }) };
-    const channels = (paths: readonly ("screen" | "bot")[]): OperationFamily => ({ operations: { add_channel: { paths, input, alone: true } }, rehearse: () => outcome, run: async (_who, _operations, { expect: check, record }) => { check(outcome); record(outcome); ran.push("ran"); } });
+    const channels = (paths: readonly ("screen" | "bot")[]): OperationFamily => ({ operations: { add_channel: { paths, input, alone: true, touches: () => [] } }, valueOf: () => null, rehearse: () => outcome, run: async (_who, _operations, { expect: check, record }) => { check(outcome); record(outcome); ran.push("ran"); } });
     expect(await make([channels(["screen"])]).apply(boss, [{ op: "add_channel" }])).toMatchObject({ change: expect.any(String), undoable: false });
     expect(await refused(make([channels(["bot"])]).apply(boss, [{ op: "add_channel" }]))).toMatchObject({ status: 403, code: "wrong-path" });
     expect(ran).toEqual(["ran"]);
@@ -305,11 +309,9 @@ describe("undoing", () => {
     expect(await refused(service.undo(boss, change!))).toMatchObject({ status: 409, code: "undone" });
   });
 
-  it("is refused after another change, for what has none and for what does not exist", async () => {
+  it("is refused for what has none and for what does not exist", async () => {
     const service = make();
-    const { change } = await service.apply(boss, [{ op: "create_group", name: "Sul" }]);
     await service.apply(boss, [{ op: "create_group", name: "Norte" }]);
-    expect(await refused(service.undo(boss, change!))).toMatchObject({ status: 409, code: "stale" });
     const archived = await yes(service, boss, [{ op: "archive_group", group: "Norte" }]);
     expect(archived.undoable).toBe(false);
     expect(await refused(service.undo(boss, archived.change!))).toMatchObject({ status: 409, code: "not-undoable" });
@@ -318,7 +320,7 @@ describe("undoing", () => {
 
   it("is refused to who may not do it, and stays there for who may", async () => {
     const service = make(), { change } = await service.apply(boss, [{ op: "create_group", name: "Sul" }]);
-    expect(await refused(service.undo(gina, change!))).toMatchObject({ status: 403, code: "denied" });
+    expect(await refused(service.undo(gina, change!))).toEqual(await refused(service.undo(gina, "nope")));
     expect(org.units()).toHaveLength(1);
     await service.undo(boss, change!);
     expect(org.units()).toEqual([]);
@@ -333,6 +335,156 @@ describe("undoing", () => {
     saving = () => {};
     await service.undo(boss, change!);
     expect(bots[0]!.unitId).toBeUndefined();
+  });
+});
+
+describe("undoing one change among others", () => {
+  const LATE = OWN_UNDO_MS + 60_000;
+  /** Undoes it from the history: seen first, with the yes to what was seen. */
+  const takeBack = async (service: ReturnType<typeof make>, who: StudioViewer, change: string) => service.undo(who, change, (await service.previewUndo(who, change)).mark);
+
+  it("goes back with others made since, while what it touched is as it left it", async () => {
+    const pay = group("Contas"), tax = group("Fiscal"), service = make();
+    const { change } = await yes(service, boss, [{ op: "move_bot", bot: "till", group: pay }]);
+    await service.apply(boss, [{ op: "create_group", name: "Sul" }]);
+    await service.apply(boss, [{ op: "change_group", group: pay, label: "Setor" }]);
+    await yes(service, boss, [{ op: "move_bot", bot: "desk", group: tax }]);
+    later = LATE;
+    await takeBack(service, boss, change!);
+    expect(bots.map((bot) => bot.unitId)).toEqual([undefined, tax]);
+    expect(org.units().find((unit) => unit.id === pay)!.label).toBe("Setor");
+  });
+
+  it("puts back only the field it changed", async () => {
+    const pay = group("Contas"), service = make();
+    const { change } = await service.apply(boss, [{ op: "change_group", group: pay, name: "Pagar" }]);
+    await service.apply(boss, [{ op: "change_group", group: pay, label: "Setor" }]);
+    await service.undo(boss, change!);
+    expect(org.units().find((unit) => unit.id === pay)).toMatchObject({ name: "Contas", label: "Setor" });
+  });
+
+  it("is refused once that changed, by whatever way, and says what", async () => {
+    const pay = group("Contas"), tax = group("Fiscal"), service = make();
+    const moved = await yes(service, boss, [{ op: "move_bot", bot: "till", group: pay }]);
+    bots[0]!.unitId = tax;
+    for (const work of [service.undo(boss, moved.change!), service.previewUndo(boss, moved.change!)]) {
+      expect(await refused(work)).toMatchObject({ status: 409, code: "stale", words: expect.stringMatching(/"Caixa" changed groups since/) });
+    }
+    const added = await yes(service, boss, [{ op: "add_person", group: pay, person: bossId }]);
+    org.setPerson(boss.person, pay, bossId, "responsible");
+    expect(await refused(service.undo(boss, added.change!))).toMatchObject({ code: "stale", words: expect.stringMatching(/people of "Contas"/) });
+    const led = await yes(service, boss, [{ op: "set_coordinator", group: tax, bot: "till" }]);
+    org.setCoordinator(boss.person, tax, null);
+    expect(await refused(service.undo(boss, led.change!))).toMatchObject({ code: "stale", words: expect.stringMatching(/coordinator of "Fiscal"/) });
+  });
+
+  it("says something changed, and no name, of what who undoes may not see", async () => {
+    const pay = group("Contas"), service = make(), { change } = await yes(service, boss, [{ op: "move_bot", bot: "till", group: pay }]);
+    bots[0]!.unitId = undefined; hiddenBots.add("till");
+    const { words } = await refused(service.undo(boss, change!));
+    expect(words).toMatch(/can't see/);
+    expect(words).not.toContain("Caixa");
+  });
+
+  it("does not take a group made since away with the people put in it", async () => {
+    const service = make(), { change } = await service.apply(boss, [{ op: "create_group", name: "Sul" }]);
+    org.setPerson(boss.person, org.units()[0]!.id, ginaId, "member");
+    expect(await refused(service.undo(boss, change!))).toMatchObject({ status: 409, code: "stale" });
+    expect(org.units()).toHaveLength(1);
+  });
+
+  it("does not return a bot to a group archived since", async () => {
+    const pay = group("Contas"), service = make();
+    bots[0]!.unitId = pay;
+    const { change } = await yes(service, boss, [{ op: "move_bot", bot: "till", group: "none" }]);
+    org.archiveUnit(boss.person, pay);
+    expect(await refused(service.undo(boss, change!))).toMatchObject({ status: 404, code: "missing" });
+    expect(changes.find(change!)!.undoneAt).toBeNull();
+  });
+
+  it("goes straight for its author at first, and later waits for a yes, theirs too, when it gives access", async () => {
+    const pay = group("Contas"), service = make(), out = [{ op: "remove_person", group: pay, person: bossId }];
+    const people = () => structure.read().people.get(pay)?.get(bossId);
+    org.setPerson(boss.person, pay, bossId, "member");
+    const first = await yes(service, boss, out);
+    await service.undo(boss, first.change!);
+    expect(people()).toBe("member");
+    const second = await yes(service, boss, out);
+    later = LATE;
+    const answer = await refused(service.undo(boss, second.change!));
+    expect(answer).toMatchObject({ status: 409, code: "confirm", preview: { confirm: true, mark: expect.any(String) } });
+    expect([people(), changes.find(second.change!)!.undoneAt]).toEqual([undefined, null]);
+    await service.undo(boss, second.change!, answer.preview!.mark);
+    expect(people()).toBe("member");
+  });
+
+  it("somebody else's change waits for the yes from the start, and the yes is to what was seen", async () => {
+    const pay = group("Contas"), service = make();
+    bots[0]!.unitId = pay;
+    const { change } = await yes(service, boss, [{ op: "move_bot", bot: "till", group: "none" }]);
+    const second = { ...boss, person: gina.person };
+    movers.add(second.person);
+    const { preview } = await refused(service.undo(second, change!));
+    grants.grant(mcpResource("notas"), groupTarget(pay), "p");
+    const again = await refused(service.undo(second, change!, preview!.mark));
+    expect(again).toMatchObject({ status: 409, code: "changed" });
+    expect(again.preview!.gains.map((line) => line.text).join()).toContain("notas");
+    await service.undo(second, change!, again.preview!.mark);
+    expect(bots[0]!.unitId).toBe(pay);
+  });
+
+  it("is refused to its author once they may no longer do it", async () => {
+    const pay = group("Contas"), service = make(), { change } = await yes(service, boss, [{ op: "move_bot", bot: "till", group: pay }]);
+    movers.clear();
+    for (const work of [service.undo(boss, change!), service.previewUndo(boss, change!)]) expect(await refused(work)).toMatchObject({ status: 403, code: "denied" });
+    expect(bots[0]!.unitId).toBe(pay);
+  });
+
+  it("answers who may not undo it as if there were no such change, however it stands", async () => {
+    const pay = group("Contas"), tax = group("Fiscal"), service = make();
+    const asks = (id: string) => Promise.all([refused(service.undo(gina, id)), refused(service.undo(gina, id, "m")), refused(service.previewUndo(gina, id))]);
+    const none = await asks("nope"), { change } = await yes(service, boss, [{ op: "move_bot", bot: "till", group: pay }]);
+    expect(none[0]).toMatchObject({ status: 404, code: "missing" });
+    expect(await asks(change!)).toEqual(none);
+    bots[0]!.unitId = tax;
+    expect(await asks(change!)).toEqual(none);
+    bots[0]!.unitId = pay;
+    await service.undo(boss, change!);
+    expect(await asks(change!)).toEqual(none);
+    const { change: gone } = await yes(service, boss, [{ op: "archive_group", group: group("Sul") }]);
+    expect(await asks(gone!)).toEqual(none);
+    hiddenBots.add("till");
+    expect(await asks(change!)).toEqual(none);
+  });
+
+  it("tells somebody else who may undo it what changed since, and that it was undone", async () => {
+    const pay = group("Contas"), service = make(), second = { ...boss, person: gina.person }, { change } = await yes(service, boss, [{ op: "move_bot", bot: "till", group: pay }]);
+    movers.add(second.person);
+    bots[0]!.unitId = undefined;
+    expect(await refused(service.previewUndo(second, change!))).toMatchObject({ status: 409, code: "stale" });
+    bots[0]!.unitId = pay;
+    await service.undo(boss, change!);
+    expect(await refused(service.undo(second, change!))).toMatchObject({ status: 409, code: "undone" });
+  });
+
+  it("previewing one writes nothing", async () => {
+    const pay = group("Contas"), service = make(), { change } = await yes(service, boss, [{ op: "move_bot", bot: "till", group: pay }]), before = stored();
+    expect(await service.previewUndo(boss, change!)).toMatchObject({ confirm: true, lines: [expect.stringContaining("Caixa")] });
+    expect(stored()).toEqual(before);
+  });
+
+  it("an arrangement goes back after another one, and not over its own", async () => {
+    const pay = group("Contas"), tax = group("Fiscal"), service = make(), arrange = (node: string, after: string | null) => [{ op: "arrange", node: `unit:${node}`, parent: STUDIO_ROOT, after: after && `unit:${after}` }];
+    const first = await service.apply(boss, arrange(tax, null)), second = await service.apply(boss, arrange(tax, pay));
+    expect(await refused(service.undo(boss, first.change!))).toMatchObject({ status: 409, code: "stale", words: expect.stringMatching(/"Fiscal"/) });
+    await service.undo(boss, second.change!);
+    await service.undo(boss, first.change!);
+    expect(changes.find(first.change!)!.undoneAt).not.toBeNull();
+  });
+
+  it("keeps what each change left, by id", async () => {
+    const pay = group("Contas"), { change } = await yes(make(), boss, [{ op: "move_bot", bot: "till", group: pay, subgroups: true }]);
+    expect(changes.find(change!)!.touched).toEqual([{ key: "bot:till.group", after: { unit: pay, subgroups: true } }]);
   });
 });
 
@@ -396,7 +548,7 @@ describe("what changes between looking and writing", () => {
     expect(await refused(service.undo(boss, change!))).toMatchObject({ status: 403, code: "denied" });
     expect(stored()).toEqual(left());
     asNow = (viewer) => viewer;
-    left = meanwhile(() => void org.createUnit(boss.person, { name: "Norte" }));
+    left = meanwhile(() => { bots[0]!.unitSubgroups = true; });
     expect(await refused(service.undo(boss, change!))).toMatchObject({ status: 409, code: "stale" });
     expect(stored()).toEqual(left());
   });
@@ -412,12 +564,12 @@ describe("what changes between looking and writing", () => {
 it("a yes holds for a group made in the call, whose id is another each time it is looked at", async () => {
   let made = 0;
   const outcome = () => ({ lines: ["made Sul"], shown: [], undo: [], confirm: true, undoable: false, kept: [{ op: "make" }], gains: [], losses: [], hidden: false, warnings: [{ code: "no-resource" as const, group: `new-${made += 1}` }] });
-  const family: OperationFamily = { operations: { make: { paths: ["screen"], input: { safeParse: (value) => ({ success: true, data: value as { op: string } }) } } }, rehearse: outcome, run: (_who, _operations, hooks) => { const done = outcome(); hooks.expect(done); hooks.record(done); } };
+  const family: OperationFamily = { operations: { make: { paths: ["screen"], input: { safeParse: (value) => ({ success: true, data: value as { op: string } }) }, touches: () => [] } }, valueOf: () => null, rehearse: outcome, run: (_who, _operations, hooks) => { const done = outcome(); hooks.expect(done); hooks.record(done); } };
   expect(await yes(make([family]), boss, [{ op: "make" }])).toMatchObject({ change: expect.any(String) });
 });
 
 it("two families may not answer for the same operation", () => {
-  const twice: OperationFamily = { operations: { change_group: { paths: ["screen"], input: { safeParse: () => ({ success: false }) } } }, rehearse: () => { throw new Error("not reached"); }, run: () => { throw new Error("not reached"); } };
+  const twice: OperationFamily = { operations: { change_group: { paths: ["screen"], input: { safeParse: () => ({ success: false }) }, touches: () => [] } }, valueOf: () => null, rehearse: () => { throw new Error("not reached"); }, run: () => { throw new Error("not reached"); } };
   expect(() => make([twice])).toThrow(/change_group/);
 });
 

@@ -9,7 +9,7 @@ import { createProfile } from "./profiles.ts";
 import { createSession, isSessionLive } from "./sessions.ts";
 import { createOnboarding } from "./onboarding.ts";
 import { createRecovery } from "./recovery.ts";
-import { activePerson, identityContext, mailedToken, manualClock, recordingMail, temporaryIdentity } from "./test-fixtures.ts";
+import { activePerson, arrivalsOf, identityContext, mailedToken, manualClock, recordingMail, temporaryIdentity } from "./test-fixtures.ts";
 import { adminUnlock } from "./unlock.ts";
 
 let db: ReturnType<typeof temporaryIdentity>["db"];
@@ -101,7 +101,7 @@ describe("invitations and recovery follow the profile", () => {
     const clock = manualClock();
     const mail = recordingMail();
     const context = identityContext(db, mail, clock.now);
-    return { mail, onboarding: createOnboarding(context, {}), recovery: createRecovery(context) };
+    return { mail, onboarding: createOnboarding(context, {}, arrivalsOf(db)), recovery: createRecovery(context) };
   };
 
   it("refuses to invite into a profile above the inviter's, and into the Owner profile", async () => {

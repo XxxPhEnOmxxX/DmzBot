@@ -2,8 +2,9 @@
 // an administrator sends.
 import { domainToASCII } from "node:url";
 
-import type { AcceptInviteRequest, SetupRequest, SmtpResponse, SmtpSettingsInput } from "../../shared/identity/types.ts";
+import type { AcceptInviteRequest, Arrival, SetupRequest, SmtpResponse, SmtpSettingsInput } from "../../shared/identity/types.ts";
 import { loadConfig } from "../config.ts";
+import type { ArrivalRefusal, Arrivals } from "./arrivals.ts";
 import { appendAudit } from "./audit.ts";
 import { createAttempts, type Client, type IdentityContext, type Throttled } from "./attempts.ts";
 import { createChallenge, verifyChallenge } from "./challenges.ts";
@@ -32,7 +33,7 @@ export const inviteDomain = (db: IdentityContext["db"]): string | null =>
   (db.prepare("SELECT value FROM settings WHERE key = 'invite_domain'").get()?.value as string | undefined) ?? null;
 export const asciiDomain = (domain: string): string => domainToASCII(domain.trim().toLowerCase());
 
-export function createOnboarding(context: IdentityContext, env: NodeJS.ProcessEnv) {
+export function createOnboarding(context: IdentityContext, env: NodeJS.ProcessEnv, arrivals: Pick<Arrivals, "check" | "keep">) {
   const { db, now, publicUrl, serverName, language, sendWaited, originThrottle, audit, failed } = createAttempts(context);
 
   const smtp = (): Pick<SmtpResponse, "configured" | "source" | "settings"> => describeSmtp(env, loadConfig().smtp);
@@ -181,7 +182,7 @@ export function createOnboarding(context: IdentityContext, env: NodeJS.ProcessEn
     },
 
     /** Inviting a pending address again renews its invitation, with the profile asked now. */
-    async invite(adminId: string, input: { email: string; profileId: string }, client: Client): Promise<{ status: "done"; id: string; link?: string } | { status: "email" | "domain" | "exists" | "grant" | "above" | "missing" }> {
+    async invite(adminId: string, input: { email: string; profileId: string; arrival?: Arrival | null }, client: Client): Promise<ArrivalRefusal | { status: "done"; id: string; link?: string } | { status: "email" | "domain" | "exists" | "grant" | "above" | "missing" }> {
       const email = normalizeEmail(input.email);
       if (!email) return { status: "email" };
       const domain = inviteDomain(db);
@@ -193,14 +194,21 @@ export function createOnboarding(context: IdentityContext, env: NodeJS.ProcessEn
       if (!mayAssign(authorityOf(db, adminId), profile)) return { status: "grant" };
       // A pending person already holding more than the inviter cannot be handed to them again.
       if (existing && refusalOn(db, adminId, existing.id)) return { status: "above" };
+      const refusal = input.arrival ? arrivals.check(adminId, input.arrival) : null;
+      if (refusal) return refusal;
       const language = getPerson(db, adminId)!.language;
-      const person = withTransaction(db, () => {
+      const kept = (): Person => {
         if (!existing) return createPerson(db, { email, profileId: input.profileId, state: "invited", language }, adminId, now());
         db.prepare("UPDATE people SET profile_id = ?, language = ?, mfa_exception = 'follow', updated_at = ? WHERE id = ?").run(input.profileId, language, now(), existing.id);
         if (existing.profileId !== input.profileId) {
           appendAudit(db, { actor: adminId, event: "person.changed", target: existing.id, ipPrefix: ipPrefix(client.origin) ?? undefined, details: { profile: input.profileId } }, now());
         }
         return getPerson(db, existing.id)!;
+      };
+      const person = withTransaction(db, () => {
+        const invited = kept();
+        if (input.arrival !== undefined) arrivals.keep(adminId, invited.id, input.arrival);
+        return invited;
       });
       return mailInvite(adminId, person, client);
     },
@@ -220,7 +228,7 @@ export function createOnboarding(context: IdentityContext, env: NodeJS.ProcessEn
         if (person && isOwner(person)) return { status: "owner" as const };
         if (person?.state !== "invited") return { status: "missing" as const };
         if (!mayActOn(authorityOf(db, adminId), personId, person.profileId ? getProfile(db, person.profileId) : null)) return { status: "above" as const };
-        for (const table of ["links", "passwords", "challenges"]) db.prepare(`DELETE FROM ${table} WHERE person_id = ?`).run(personId);
+        for (const table of ["links", "passwords", "challenges", "person_arrivals"]) db.prepare(`DELETE FROM ${table} WHERE person_id = ?`).run(personId);
         db.prepare("DELETE FROM people WHERE id = ?").run(personId);
         audit("invite.cancelled", personId, client, adminId);
         return { status: "done" as const };
