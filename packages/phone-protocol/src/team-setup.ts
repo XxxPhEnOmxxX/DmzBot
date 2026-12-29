@@ -1,3 +1,4 @@
+import type { ConnectionId } from "./connections.ts";
 import type { ModelSelection } from "./wire.ts";
 
 /** A new bot made in a group (2026-12-13-11 F6a3b). Set by the server, never by the plan the model writes. */
@@ -19,6 +20,8 @@ export interface TeamSetupFields {
   cwd?: string;
   modelSelection?: ModelSelection;
   chiefOfStaff?: boolean;
+  /** Create only: what was asked for the new bot. It is born with what the rule allows of it (2026-12-27-89). */
+  connections?: ConnectionId[];
   /** Update only: the bot's MCP servers by name. Applies like the plan's other changes. */
   mcpServers?: string[];
 }
@@ -33,9 +36,12 @@ export interface TeamSetupOperation {
   copyFromBotId?: string;
 }
 
+/** A connection asked for a new bot that it was not born with, why, and whom to ask. */
+export interface NewBotMissing { item: ConnectionId; because: string; who: string }
+
 export interface TeamSetupResult {
   state: "applied" | "denied" | "cancelled" | "failed";
-  bots: Array<{ id: string; name: string; action: "created" | "updated" | "deleted"; modelSelection?: ModelSelection; chiefOfStaff?: boolean }>;
+  bots: Array<{ id: string; name: string; action: "created" | "updated" | "deleted"; modelSelection?: ModelSelection; chiefOfStaff?: boolean; missing?: NewBotMissing[] }>;
   newTeams: string[];
   error?: string;
 }

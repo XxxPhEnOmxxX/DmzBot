@@ -16,9 +16,10 @@ import type { BotRecord, OptionCardData } from "./store.ts"; import { outsideAut
 import { holdsTeamTools, manages, managesSetup, OUTSIDE_BRANCH } from "./unit-lead.ts";
 import { dataCleanupOn } from "./data/cleanup.ts";
 import { appsComeByGrant } from "./inherited-apps.ts";
-import type { TeamSetupFields, TeamSetupOperation, TeamSetupRequest, TeamSetupGroup, TeamSetupResult, TeamSetupUndo } from "../shared/team-setup.ts";
+import { CONNECTION_IDS, type ConnectionId } from "../shared/connections.ts";
+import type { NewBotMissing, TeamSetupFields, TeamSetupOperation, TeamSetupRequest, TeamSetupGroup, TeamSetupResult, TeamSetupUndo } from "../shared/team-setup.ts";
 
-const FIELD_LABELS: Record<string, string> = { name: "Name", title: "Title", description: "Description", cwd: "Working folder" };
+const FIELD_LABELS: Record<string, string> = { name: "Name", title: "Title", description: "Description", cwd: "Working folder", connections: "Connections asked for" };
 const modelSelectionText = (selection: ModelSelection) =>
   `${selection.instanceId}/${selection.model}${selection.variant ? ` (variant ${selection.variant})` : " (no variant)"}${selection.effort ? ` (effort ${selection.effort})` : ""}`;
 /** One setup may edit a whole group at once (a model switch, an added rule), but each new bot still needs a close review. */
@@ -30,6 +31,7 @@ const fieldsSchema = z.object({
   cwd: z.string().optional(),
   modelSelection: z.object({ instanceId: z.string().trim().min(1), model: z.string().trim().min(1), effort: z.string().optional(), variant: z.string().optional() }).strict().optional(),
   mcpServers: z.array(z.string()).max(MAX_MCP_SERVERS_TOTAL, `Select at most ${MAX_MCP_SERVERS_TOTAL} MCP servers.`).optional(),
+  connections: z.array(z.enum(CONNECTION_IDS as [ConnectionId, ...ConnectionId[]])).optional(),
 }).strict();
 /** The card says which execution permission a plan changes when it changes a bot's MCP servers. */
 const touchesMcp = (request: TeamSetupRequest) => request.operations.some((operation) => operation.fields.mcpServers !== undefined);
@@ -113,6 +115,10 @@ interface Options {
   newBotApproval?(): NewBotApproval | undefined;
   /** For tests: whether a new bot reaches apps by grant alone (inherited-apps.ts, which answers when absent). */
   appsByGrant?(): boolean;
+  /** What of `asked` a new bot is born with (host/born-host.ts). Without it, a new bot is born with no connection. */
+  born?(creatorId: string, threadId: string, asked: readonly ConnectionId[], draft: BotRecord): { connected: ConnectionId[]; missing: NewBotMissing[] };
+  /** A new bot is missing these. */
+  missed?(botId: string, items: ConnectionId[]): void;
   /** Why who asked may no longer put a new bot in the group; null when they may. */
   groupRefusal?(group: TeamSetupGroup): string | null;
   /** A bot was made in the group: the structure and the trail learn it. */
@@ -167,11 +173,15 @@ export class TeamSetupRequestService {
   }
 
   private fields(input: z.infer<typeof fieldsSchema>, current?: BotRecord): TeamSetupFields {
-    const { modelSelection, cwd: rawCwd, mcpServers, ...profile } = input;
+    const { modelSelection, cwd: rawCwd, mcpServers, connections, ...profile } = input;
     const safe = Object.fromEntries(Object.entries(profile).map(([key, value]) => [key, redactSecretsInText(value!)]));
     const parsed = parseBotProfilePatch(safe, true);
     if (!parsed.ok) throw new TeamSetupError(parsed.error);
     const result: TeamSetupFields = { ...parsed.patch };
+    if (connections !== undefined) {
+      if (current) throw new TeamSetupError("An existing bot's connections are changed with connect_bot and disconnect_bot, not here");
+      result.connections = [...new Set(connections)];
+    }
     if (rawCwd !== undefined) {
       if (current) throw new TeamSetupError("A working folder can only be chosen when creating a bot; propose_profile changes it later");
       const checked = validateBotCwd(rawCwd);
@@ -391,7 +401,23 @@ export class TeamSetupRequestService {
     for (const { action, botId, copyFromBotId } of request.operations) {
       if (action === "create") this.options.limitsBeside?.([request.botId, ...(copyFromBotId ? [copyFromBotId] : [])], botId);
     }
-    const result = this.options.store.applyTeamSetup(request, request.group?.approvalMode ?? this.options.newBotApproval?.());
+    // Security: what a new bot is connected to is decided now, by who is asking now. The stored request keeps what was asked.
+    const missing = new Map<string, NewBotMissing[]>();
+    const decided = { ...request, operations: request.operations.map((operation) => {
+      if (operation.action !== "create") return operation;
+      const { connections: asked = [], ...fields } = operation.fields;
+      const draft = { ...fields, id: operation.botId, createdBy: botOwner(this.requester(request.botId)) } as BotRecord;
+      const answer = this.options.born?.(request.botId, request.threadId, asked, draft);
+      if (answer?.missing.length) missing.set(operation.botId, answer.missing);
+      return { ...operation, fields: { ...fields, ...(answer?.connected.length ? { connections: answer.connected } : {}) } };
+    }) };
+    const result = this.options.store.applyTeamSetup(decided, request.group?.approvalMode ?? this.options.newBotApproval?.());
+    for (const bot of result.bots) {
+      const lacks = missing.get(bot.id);
+      if (!lacks) continue;
+      bot.missing = lacks;
+      this.options.missed?.(bot.id, lacks.map((one) => one.item));
+    }
     if (request.group) for (const bot of result.bots) if (bot.action === "created") this.options.groupPlaced?.(request.group, bot);
     for (const { id, profile } of before) {
       const bot = this.options.store.bot(id);
