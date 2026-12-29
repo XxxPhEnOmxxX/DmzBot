@@ -1,0 +1,34 @@
+// @vitest-environment happy-dom
+// What the card of the groups says when its Undo is refused (2026-12-27-88).
+import { createElement } from "react";
+import { flushSync } from "react-dom";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+import type { Bot, Message } from "@/state/store";
+import { ApprovalCard } from "./ApprovalCard";
+
+let container: HTMLDivElement, root: Root, answer: { status: number; body: object };
+beforeEach(() => {
+  vi.stubGlobal("fetch", vi.fn(async (path: string) => (path.endsWith("/undo")
+    ? new Response(JSON.stringify(answer.body), { status: answer.status, headers: { "content-type": "application/json" } })
+    : new Response("{}", { status: 200, headers: { "content-type": "application/json" } }))));
+  container = document.body.appendChild(document.createElement("div"));
+  root = createRoot(container);
+});
+afterEach(() => { flushSync(() => root.unmount()); container.remove(); vi.unstubAllGlobals(); });
+
+it.each([
+  ["what changed since", { error: '"Caixa" mudou de grupo depois, então não dá para desfazer isto aqui.', code: "changed-since" }],
+  ["where to do it instead", { error: "Refaça a mudança na página dos grupos." }],
+])("says %s, as the server put it", async (_what, body) => {
+  answer = { status: 409, body };
+  const message = { id: "m", role: "bot", kind: "options", at: 1, card: {
+    title: "Groups changed", subtitle: "Why: Asked", options: [], requestId: "org-1", tool: "set_up_org", answered: "allow", autoApplied: true,
+    orgRequest: { requestId: "org-1", botId: "b", threadId: "t", person: "me", reason: "Asked", operations: [], result: { state: "applied" }, undo: [{ op: "archive_group", group: "u" }] },
+  } } as Message;
+  flushSync(() => root.render(createElement(ApprovalCard, { bot: { id: "b", name: "Iris" } as never as Bot, message, threadId: "t" })));
+  flushSync(() => [...container.querySelectorAll("button")].find((one) => one.textContent === "Undo")!.click());
+  await vi.waitFor(() => expect(container.textContent).toContain(body.error));
+  expect(container.textContent).not.toContain("Couldn't undo");
+});

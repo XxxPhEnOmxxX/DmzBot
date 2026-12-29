@@ -106,6 +106,8 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   // Any person may ask; each operation asks what its own effect needs (server/studio/apply.ts).
   base(["POST"], "/api/studio/preview"),
   base(["POST"], "/api/studio/apply"),
+  // Who may see what undoing would do is who may undo; to anyone else it is as if there were no such change.
+  base(["POST"], "/api/studio/changes/:id/preview"),
   base(["POST"], "/api/studio/changes/:id/undo"),
   // Each person gets the channels they see, and each act asks who manages that one (server/routes/messengers.ts).
   base(["GET"], "/api/messengers"),

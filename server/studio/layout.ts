@@ -78,6 +78,14 @@ export function createLayout(db: DatabaseSync, now: () => number = Date.now) {
   return {
     read,
 
+    /** Where a node was put: its parent, its side and the sibling before it, seen or not. Null when nobody arranged it. */
+    placeOf(node: string): { parent: string; side: Side | null; after: string | null } | null {
+      const rows = read(), row = rows.get(node);
+      if (!row) return null;
+      const beside = [...rows].filter(([, one]) => one.parent === row.parent).map(([id]) => id);
+      return { parent: row.parent, side: row.side ?? null, after: beside[beside.indexOf(node) - 1] ?? null };
+    },
+
     /** The places with their order and side. The order is counted among these places alone: a hidden sibling leaves no gap. */
     ordered(places: readonly StudioPlace[], nodes: Nodes): StudioPlace[] {
       const rows = read(), next = new Map<string, number>();

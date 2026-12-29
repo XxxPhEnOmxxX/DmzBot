@@ -10,6 +10,7 @@ import type { FamilyOutcome, OperationFamily } from "./apply.ts";
 import type { Impact, ImpactMove } from "./impact.ts";
 import { OPERATION_PATHS, type Operations, type Outcome } from "./operations.ts";
 import type { StudioViewer } from "./structure.ts";
+import type { Touches } from "./touched.ts";
 
 const group = z.string().trim().min(1).max(ORG_LIMITS.name * 4);
 const fields = { name: z.string().max(ORG_LIMITS.name * 4), parent: z.string().max(ORG_LIMITS.name * 4), label: z.string().max(ORG_LIMITS.label * 4), level: z.enum(["view", "chat"]) };
@@ -33,6 +34,21 @@ export const groupOperationSchema = z.discriminatedUnion("op", [
 /** Its text is a file outside identity.db, which the transaction of a call does not cover: it goes alone. */
 export const isAlone = (one: { op: string }): boolean => ["set_group_context", "undo_group_context", "set_group_defaults"].includes(one.op);
 
+/** What each touches (touched.ts). A group made and filled since is not taken away by undoing it, so its people count. */
+export const GROUP_TOUCHES: Readonly<Record<OrgOperation["op"], Touches>> = {
+  create_group: ({ id }) => ["name", "parent", "label", "level", "people"].map((fact) => `unit:${id}.${fact}`),
+  change_group: ({ op: _op, group: unit, ...changed }) => Object.keys(changed).map((fact) => `unit:${unit}.${fact}`),
+  archive_group: ({ group: unit }) => [`unit:${unit}.name`],
+  add_person: ({ group: unit, person }) => [`unit:${unit}.person:${person}`],
+  remove_person: ({ group: unit, person }) => [`unit:${unit}.person:${person}`],
+  move_bot: ({ bot, led }) => [`bot:${bot}.group`, ...(led ? [`unit:${led}.coordinator`] : [])],
+  set_coordinator: ({ group: unit }) => [`unit:${unit}.coordinator`],
+  set_group_context: ({ group: unit }) => [`unit:${unit}.context`],
+  undo_group_context: ({ group: unit }) => [`unit:${unit}.context`],
+  set_group_defaults: ({ group: unit }) => [`unit:${unit}.defaults`],
+  set_group_work: ({ op: _op, group: unit, ...changed }) => Object.keys(changed).map((fact) => `unit:${unit}.work.${fact}`),
+};
+
 export interface GroupFamilyDeps {
   operations: Operations;
   impact(viewer: StudioViewer, move: ImpactMove): Impact;
@@ -52,7 +68,8 @@ export function groupFamily({ operations, impact, changed }: GroupFamilyDeps): O
   };
   const sees = (viewer: StudioViewer) => (botId: string) => viewer.visible.bot(botId);
   return {
-    operations: Object.fromEntries(names.map((op) => [op, { paths: OPERATION_PATHS[op], input: groupOperationSchema, ...(isAlone({ op }) ? { alone: true as const } : {}) }])),
+    operations: Object.fromEntries(names.map((op) => [op, { paths: OPERATION_PATHS[op], input: groupOperationSchema, touches: GROUP_TOUCHES[op] as Touches, ...(isAlone({ op }) ? { alone: true as const } : {}) }])),
+    valueOf: operations.valueOf,
     rehearse(viewer, asked, via) {
       const moves: Impact[] = [];
       const done = operations.rehearse(viewer.person, asked as OrgOperation[], via, { sees: sees(viewer), moving: (move) => void moves.push(impact(viewer, move)) });
