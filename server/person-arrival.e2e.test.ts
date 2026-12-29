@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createArrivals } from "./identity/arrivals.ts";
 import { createMessengers } from "./identity/messengers.ts";
 import { createOrg } from "./identity/org.ts";
+import { personKeyOf } from "./person-key.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
 import { startMailbox, type Mailbox } from "./testing/mailbox.ts";
 
@@ -108,5 +109,24 @@ describe("an invited person", () => {
     expect([refused.status, JSON.stringify(refused.body)]).toEqual([409, expect.not.stringMatching(/New Buyer|new\.buyer/)]);
     expect((await mine(other)).linked).toEqual([]);
     expect((await mine(cookie)).linked).toHaveLength(2);
+  }, 90_000);
+
+  it("is a stranger on the channel whose administration undoes the link, told so, and goes on by the other", async () => {
+    const id = server.database((db) => String(db.prepare("SELECT id FROM people WHERE email = ?").get(EMAIL)!.id));
+    const channels = async () => ((await server.answer("GET", "/api/studio", owner)).body.items as { holder: string; family: string; name: string; state?: string }[])
+      .filter(({ holder, family, name }) => holder === `person:${personKeyOf(id)}` && family === "person-channel" && ["Yard", "Office"].includes(name)).map(({ name }) => name).sort();
+    expect(await channels()).toEqual(["Office", "Yard"]);
+    expect((await server.answer("DELETE", `/api/messengers/${yard}/people/${id}`, cookie)).status, "not by the person here").toBe(404);
+    expect(await server.answer("DELETE", `/api/messengers/${yard}/people/${id}`, owner)).toMatchObject({ status: 200, body: { ok: true } });
+    expect(await channels()).toEqual(["Office"]);
+    const told = ((await server.answer("GET", "/api/inbox", cookie)).body.rows as { text: string }[]).map(({ text }) => text).filter((text) => text.includes("Yard"));
+    expect(told).toContainEqual(expect.stringMatching(/unlinked|desfez o vínculo/));
+    const before = out(yard, "buyer-phone").length;
+    writes(yard, "buyer-phone", "from the yard");
+    writes(office, "buyer-chat", "from the office");
+    await vi.waitFor(() => { expect(out(office, "buyer-chat").filter((text) => text === "Seen in the office.")).toHaveLength(2); }, WAIT);
+    // Sent before the other, which has its answer.
+    expect(out(yard, "buyer-phone").slice(before)).not.toContain("Seen in the yard.");
+    expect((await mine(cookie)).linked).toHaveLength(1);
   }, 90_000);
 });

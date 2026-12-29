@@ -71,6 +71,7 @@ export function dropBlankArguments(name: string, input: Json): Json {
   if (!jsonRecord(input)) return input;
   if (name === "propose_team_setup") return withoutBlankTeamSetupFields(input);
   if (name === "group_setup" && Array.isArray(input.operations)) return { ...input, operations: input.operations.map(withoutBlankGroupOperation) };
+  if (name === "studio" && Array.isArray(input.operations)) return { ...input, operations: input.operations.map((one) => jsonRecord(one) ? withoutBlank(one, Object.keys(one)) : one) };
   const selectionKey = Object.hasOwn(MODEL_CHOICE_ARGUMENT, name) ? MODEL_CHOICE_ARGUMENT[name] : undefined;
   if (selectionKey && input[selectionKey] !== undefined) return { ...input, [selectionKey]: withoutBlankModelChoice(input[selectionKey]) };
   const keys = Object.hasOwn(BLANK_MEANS_LEFT_OUT, name) ? BLANK_MEANS_LEFT_OUT[name] : undefined;

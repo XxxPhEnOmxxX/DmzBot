@@ -9,6 +9,7 @@ import {
 } from "./routine-schedule-schema.ts";
 import { TOOL_GROUPS } from "./tool-groups.ts";
 import { isCapabilityProfileId } from "./capability-profiles.ts";
+import { CONNECTION_IDS, type ConnectionId } from "./connections.ts";
 import { BOT_LIMIT_FIELDS, fileLevel, type FileLevel } from "./bot-limits.ts";
 import { isSkillName } from "./skill-md.ts";
 
@@ -17,7 +18,7 @@ export const TEAM_BACKUP_CONTENTS = "Bot profiles, instructions, rooms, playbook
 export const TEAM_BACKUP_GROUPS_LEFT_OUT = "Groups are not included: only someone who manages the company's structure backs them up.";
 export const TEAM_BACKUP_GROUPS_NOT_RESTORED = "The groups in this file were not restored: only someone who manages the company's structure restores them. Its bots arrived without a group.";
 export const TEAM_BACKUP_WAYS_IN = "Webhooks come back with a new address and secret, and app events need their account connected again. Both arrive off.";
-export const TEAM_BACKUP_EXCLUSIONS = "Files, images, custom avatars, account connections, webhook addresses and secrets, model settings and what a bot was allowed to use are not included; its limits are. Action cards are saved as text. Memory is saved with secrets removed. Imported routines start paused; on a server, one made by someone else waits for its author to turn it on.";
+export const TEAM_BACKUP_EXCLUSIONS = "Files, images, custom avatars, account connections, webhook addresses and secrets, model settings and the commands, folders and apps a bot was allowed are not included; its limits are, and what was connected to it comes back as far as whoever restores it may connect it. Action cards are saved as text. Memory is saved with secrets removed. Imported routines start paused; on a server, one made by someone else waits for its author to turn it on.";
 
 const key = z.string().min(1).max(200);
 const name = z.string().trim().min(1).max(200);
@@ -187,6 +188,11 @@ const backupSchema = z.object({
     connectorTools: connectorTools.optional(),
     ...BOT_LIMIT_FIELDS,
     toolsOff: z.array(z.enum(TOOL_GROUPS)).max(TOOL_GROUPS.length).optional(),
+    /** What was connected to it. The restore gives back only what whoever restores it may connect. */
+    connections: z.array(z.enum(CONNECTION_IDS as [ConnectionId, ...ConnectionId[]])).max(CONNECTION_IDS.length).optional(),
+    /** Only false and "off" are written and applied: a file can keep either from a bot, never give it one. */
+    browser: z.boolean().optional(),
+    computer: z.string().max(40).optional(),
     /** Always written: paused itself, with its group or with every bot. A file without it brings the bot back paused. */
     paused: z.boolean().optional(),
     /** Skills switched off for it: the library's, its engine's own and those brought in from a computer. */

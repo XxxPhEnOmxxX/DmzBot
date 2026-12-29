@@ -62,10 +62,11 @@ export function holdsDmzBotTools<T extends NonNullable<RoleBot>>(bot: T | null |
   return personManages ? isPersonKey(bot.defaultBot.person?.trim() ?? "") : teamPowers(bot);
 }
 
-/** The role switches a bot's agents tools are listed under: the lead-only tools, and DmzBot's notification pair. */
-export function roleToolEnv(bot: RoleBot): { DMZ_TEAM_TOOLS: "1" | "0"; DMZ_DMZBOT_TOOLS: "1" | "0"; DMZ_ORG?: "1"; DMZ_COORDINATOR?: "1" } {
+/** The role switches a bot's agents tools are listed under: the lead-only tools, DmzBot's notification pair, and in server mode the
+ * structure's tool, for each person's main bot (P3 of 2026-12-27-91): what it may do is asked of the person on each call. */
+export function roleToolEnv(bot: RoleBot): { DMZ_TEAM_TOOLS: "1" | "0"; DMZ_DMZBOT_TOOLS: "1" | "0"; DMZ_ORG?: "1"; DMZ_STUDIO?: "1"; DMZ_COORDINATOR?: "1" } {
   // A group's coordinator holds the same tools over its branch (ADR 0033); told apart, for the set it is shown.
   const coordinator = Boolean(bot) && !teamPowers(bot) && coordinatesGroup(bot!);
   return { DMZ_TEAM_TOOLS: teamPowers(bot) || coordinator ? "1" : "0", DMZ_DMZBOT_TOOLS: holdsDmzBotTools(bot) ? "1" : "0",
-    ...(orgLevel(bot) ? { DMZ_ORG: "1" as const } : {}), ...(coordinator ? { DMZ_COORDINATOR: "1" as const } : {}) };
+    ...(orgLevel(bot) ? { DMZ_ORG: "1" as const } : {}), ...(personManages && holdsDmzBotTools(bot) ? { DMZ_STUDIO: "1" as const } : {}), ...(coordinator ? { DMZ_COORDINATOR: "1" as const } : {}) };
 }
