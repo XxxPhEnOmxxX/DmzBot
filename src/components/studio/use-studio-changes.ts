@@ -1,15 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { parseNodeId, type StudioPreview } from "../../../shared/studio";
 import { t } from "@/lib/i18n";
+import { listenLiveFrames } from "@/lib/live-events";
 import { applyChange, operationOf, previewChange, undoChange, type ItemOperation, type StudioOperation } from "@/lib/studio/change-api";
 import type { Drop } from "@/lib/studio/drag";
 import type { LocaleKey } from "@/locales";
 
 const REASONS: Readonly<Record<string, LocaleKey>> = {
   personal: "studio.why.personal", "manages-bot": "studio.why.managesBot", "manages-group": "studio.why.managesGroup", "bots.manage": "studio.why.everyBot", "apps-off": "studio.why.appsOff", "server.manage": "studio.why.server", "connectors.manage": "studio.why.connections",
+  "inside-itself": "studio.why.insideItself", "tool-to-bot": "studio.why.toolToBot", "has-tool": "studio.why.hasTool",
 };
 /** Why something may not be done, from the code that came with it. */
 export const reasonText = (code: string | undefined): string => t(code !== undefined && Object.hasOwn(REASONS, code) ? REASONS[code]! : "studio.why.other");
+
+/** How long the reading's changes are gathered before what is shown is asked for again. */
+const AGAIN_MS = 250;
 
 /** A change that waits for a yes. */
 export interface Asking {
@@ -18,6 +23,8 @@ export interface Asking {
   unit: string | null;
   /** Of an item: whether the bot gets it back, and not that it goes without it. */
   gives?: boolean;
+  /** Whether it is a tool that is given to the unit, or to the whole company. */
+  release?: true;
   /** Of a unit being put together: what to say once it is activated. */
   activated?: string;
   /** Null while it is being asked for. */
@@ -40,7 +47,7 @@ export function useStudioChanges({ hold }: { hold: () => () => void }) {
   const latest = useRef({ hold, asking, notice });
   latest.current = { hold, asking, notice };
   /** The question on the screen: an answer to one that was given up is dropped. */
-  const question = useRef<{ operation: StudioOperation; release: () => void } | null>(null);
+  const question = useRef<{ operation: StudioOperation; release: () => void; /** The last time it was asked: an earlier answer no longer counts. */ asked?: object } | null>(null);
   const busy = useRef(false), keys = useRef(0);
   useEffect(() => () => { question.current?.release(); question.current = null; }, []);
 
@@ -57,11 +64,33 @@ export function useStudioChanges({ hold }: { hold: () => () => void }) {
     try { await work(); } finally { busy.current = false; }
   }, []);
 
-  const ask = useCallback((operation: StudioOperation, about: Pick<Asking, "node" | "unit" | "gives" | "activated">) => {
-    const mine = question.current = { operation, release: latest.current.hold() };
+  // Someone else changed what is shown: a question on the screen is asked again, so that the yes is to what holds now.
+  useEffect(() => {
+    let burst: ReturnType<typeof setTimeout> | undefined;
+    const again = () => {
+      burst = undefined;
+      const mine = question.current;
+      if (!mine || busy.current) return;
+      const asked = mine.asked = {};
+      void previewChange(mine.operation).then((answer) => {
+        const shown = latest.current.asking;
+        if (question.current !== mine || mine.asked !== asked || busy.current || !shown) return;
+        if (!answer.ok && !shown.preview) { close(); say(answer.message, { node: shown.node, failed: true }); return; }
+        // What was shown stays with the reason beside it: only the person gives the question up.
+        if (!answer.ok) setAsking({ ...shown, error: answer.message });
+        else if (answer.data.mark !== shown.preview?.mark) setAsking({ ...shown, preview: answer.data, error: shown.preview ? t("studio.move.changed") : undefined });
+      });
+    };
+    const changed = () => { burst ??= setTimeout(again, AGAIN_MS); };
+    const stop = listenLiveFrames({ onFrame: (frame) => { if (frame.kind === "studio") changed(); }, onMissedFrames: changed });
+    return () => { stop(); clearTimeout(burst); };
+  }, [close, say]);
+
+  const ask = useCallback((operation: StudioOperation, about: Pick<Asking, "node" | "unit" | "gives" | "activated" | "release">) => {
+    const asked = {}, mine: NonNullable<typeof question.current> = question.current = { operation, release: latest.current.hold(), asked };
     setAsking({ ...about, preview: null, sending: false });
     void previewChange(operation).then((answer) => {
-      if (question.current !== mine) return;
+      if (question.current !== mine || mine.asked !== asked) return;
       if (answer.ok) setAsking({ ...about, preview: answer.data, sending: false });
       else { close(); say(answer.message, { node: about.node, failed: true }); }
     });
@@ -81,7 +110,7 @@ export function useStudioChanges({ hold }: { hold: () => () => void }) {
       });
       return;
     }
-    ask(operation, { node, unit: to.unit });
+    ask(operation, { node, unit: to.unit, ...(to.release && { release: true as const }) });
   }, [ask, close, once, say]);
 
   /** A move that is not a drop: shown first too. */
