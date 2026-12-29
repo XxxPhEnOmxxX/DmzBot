@@ -14,7 +14,8 @@ import {
   readImportedSkills, type ImportedSkillView, type SkillTurnEngine,
 } from "../imported-skills.ts";
 import { isNativeSkillEnabled } from "../native-skill-choices.ts";
-import { nativeSkillListing, nativeSkills, once, projectSkillListing, projectSkills, projectSkillsPrompt, readNativeSkillFile, type Asked, type NativeSkill } from "../native-skills.ts";
+import { nativeSkillListing, nativeSkills, projectSkillListing, projectSkills, projectSkillsPrompt, readNativeSkillFile, type NativeSkill } from "../native-skills.ts";
+import { once, type Asked } from "../reading-memo.ts";
 import { redactSecretsInText } from "../redact.ts";
 import { teamContextText } from "../unit-context.ts";
 import { LEARN_SOURCE_PREFIX } from "../skill-learn.ts";

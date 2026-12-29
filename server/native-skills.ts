@@ -5,6 +5,7 @@ import { dirname, join, resolve } from "node:path";
 
 import { DESCRIPTION_MAX, isSkillName, readSkillFrontmatter, SKILL_FILE_MAX_BYTES } from "../shared/skill-md.ts";
 import { nativeSkillFolders, readFileNoFollow, skillIndexBlock, type ImportedSkillView, type SkillTurnEngine } from "./imported-skills.ts";
+import { once, type Asked } from "./reading-memo.ts";
 import { isInside, resolveThroughLinks } from "./sentinel/paths.ts";
 import { entryExistsWithoutFollowing } from "./skill-storage.ts";
 import type { SkillListing } from "./skills.ts";
@@ -15,15 +16,6 @@ export interface NativeSkill extends ImportedSkillView {
   sha256: string;
   /** `user-invocable: false`: the model may use it, but `/` never runs it. */
   modelOnly?: true;
-}
-
-/** What one reading of many bots has already asked the disk and the engines, by path or by engine and never by bot, so
- * none is told another's skills. Made for one answer and dropped with it. */
-export type Asked = Map<string, unknown>;
-export function once<T>(asked: Asked | undefined, key: string, read: () => T): T {
-  if (!asked) return read();
-  if (!asked.has(key)) asked.set(key, read());
-  return asked.get(key) as T;
 }
 
 const realPath = (path: string, asked?: Asked): string => once(asked, `real\0${path}`, () => resolveThroughLinks(path));
