@@ -97,7 +97,7 @@ export function createUnitWork(db: DatabaseSync, org: Pick<Org, "read" | "workCh
           const why = refusal(unitId, id);
           if (why) throw new OrgError(why);
         }
-        if (fields.includes("person") && next.person !== null && !active(next.person)) throw new OrgError("person");
+        if (fields.includes("person") && next.person !== null && !active(next.person)) throw new OrgError("person", { gone: true });
         db.prepare(`INSERT INTO org_unit_work (unit_id, resource_bot_id, resource_person_id, pick, types) VALUES (?, ?, ?, ?, ?)
           ON CONFLICT (unit_id) DO UPDATE SET resource_bot_id = excluded.resource_bot_id, resource_person_id = excluded.resource_person_id, pick = excluded.pick, types = excluded.types`)
           .run(unitId, next.bot, next.person, next.pick, JSON.stringify(next.types));
