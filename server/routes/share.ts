@@ -63,10 +63,9 @@ export function confirmedOf(body: unknown): Confirmed {
 }
 
 export interface TemplateGroup {
-  id: string;
   name: string;
+  /** Makes the group with these bots in it, or leaves nothing. */
   take(botIds: readonly string[], agreed: { context?: string; coordinator?: string }): void;
-  drop(): void;
 }
 
 export type ImportSource = { url: string } | { path: string } | { files: ShareFolderFiles };
@@ -157,14 +156,9 @@ export function addTemplate(folder: ShareFolder, deps: PackageImportDeps, view: 
   /** A team import: in a new group when there is one for it, and never in a group. */
   const run = (name: string, work: (options: { mode: "add" }) => PackageImportResult): PackageImportResult => {
     group = inGroup?.(name);
-    try {
-      const result = work({ mode: "add" });
-      if (group) intoGroup(group, result.bots, confirmed);
-      return result;
-    } catch (error) {
-      group?.drop();
-      throw error;
-    }
+    const result = work({ mode: "add" });
+    if (group) intoGroup(group, result.bots, confirmed);
+    return result;
   };
   let apps = 0;
   if (folder.kind === "package") {

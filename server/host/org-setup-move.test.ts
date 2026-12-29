@@ -12,6 +12,7 @@ import { createPeopleDirectory } from "../identity/people-directory.ts";
 import { activePerson, temporaryIdentity } from "../identity/test-fixtures.ts";
 import { personKey } from "../person-key.ts";
 import { PASS } from "../routes/pass.ts";
+import { createChanges } from "../studio/changes.ts";
 import { createOrgSetupHost } from "./org-setup-host.ts";
 
 let identity: ReturnType<typeof temporaryIdentity>, dir: string;
@@ -26,7 +27,7 @@ it("asks whether the move may happen before the bot changes group", async () => 
   let busy = true;
   const host = createOrgSetupHost({
     dataDir: dir,
-    identity: { org, manages: createManages(identity.db, org.read), people, onPersonChanged: () => {}, resourceGrants: createResourceGrants(identity.db) },
+    identity: { org, manages: createManages(identity.db, org.read), people, onPersonChanged: () => {}, resourceGrants: createResourceGrants(identity.db), studio: { changes: createChanges(identity.db) } },
     store: () => ({ groups: [], bots: [bot], bot: () => bot, patchBot: (_id: string, patch: object) => Object.assign(bot, patch) }),
     assertIdle: (before: { unitId?: string }, after: { unitId?: string }) => {
       asked.push([before.unitId, after.unitId]);
@@ -51,24 +52,38 @@ it("asks whether the move may happen before the bot changes group", async () => 
   expect(await move()).toBe(200);
   expect(bot.unitId).toBe(unit.id);
   expect(asked).toEqual([[undefined, unit.id], [undefined, unit.id]]);
+  expect(rows()).toMatchObject([{ by: boss, via: "screen", undo: JSON.stringify([{ op: "move_bot", bot: "till", group: "none", subgroups: false }]) }]);
 });
 
-it("makes a template's group for who may change the structure, tells the screens, and drops it as it was born", () => {
+const rows = () => identity.db.prepare("SELECT * FROM org_changes").all();
+
+it("makes a template's group with its bots at once, for who may change the structure, and leaves nothing of one that failed", () => {
   const boss = activePerson(identity.db, "admin@x.test", "admin").id, gina = activePerson(identity.db, "gina@x.test", "member").id;
   const org = createOrg(identity.db), frames: unknown[] = [];
   org.createUnit(boss, { name: "Sul" });
+  const bots = [{ id: "a", name: "A" }, { id: "b", name: "B" }] as { id: string; name: string; unitId?: string }[], bot = (id: string) => bots.find((one) => one.id === id);
+  let full = true;
   const host = createOrgSetupHost({
     dataDir: dir,
-    identity: { org, manages: createManages(identity.db, org.read), people: createPeopleDirectory(identity.db), onPersonChanged: () => {}, resourceGrants: createResourceGrants(identity.db) },
-    store: () => ({ groups: [], bots: [], bot: () => undefined, patchBot: () => {} }),
+    identity: { org, manages: createManages(identity.db, org.read), people: createPeopleDirectory(identity.db), onPersonChanged: () => {}, resourceGrants: createResourceGrants(identity.db), studio: { changes: createChanges(identity.db) } },
+    store: () => ({ groups: [], bots, bot, patchBot: (id: string, patch: object) => { if (id === "b" && full) throw new Error("disk full"); return Object.assign(bot(id)!, patch); } }),
     assertIdle: () => {}, accessChanged: () => {}, announce: (frame: unknown) => frames.push(frame),
   } as unknown as Parameters<typeof createOrgSetupHost>[0]);
+  const key = (id: string) => personKey({ id: "", userId: id, identityPerson: true }), units = () => [...org.read().units.values()].map((unit) => unit.name);
 
-  expect(host.templateGroup(personKey({ id: "", userId: gina, identityPerson: true }))).toBeNull();
-  const made = host.templateGroup(personKey({ id: "", userId: boss, identityPerson: true }))!("Sul");
+  expect(host.templateGroup(key(gina))).toBeNull();
+  const made = host.templateGroup(key(boss))!("Sul");
   expect(made.name).toBe("Sul 2");
-  made.drop();
-  expect([...org.read().units.values()].filter((unit) => !unit.archived).map((unit) => unit.name)).toEqual(["Sul"]);
-  expect(org.read().units.get(made.id)?.archived).toBe(true);
-  expect(frames).toMatchObject([{ kind: "org" }]);
+  expect(units(), "nothing is made before its bots are here").toEqual(["Sul"]);
+  expect(() => made.take(["a", "b"], { coordinator: "a" })).toThrow("disk full");
+  expect([units(), bots.map((one) => one.unitId), rows(), frames]).toEqual([["Sul"], [undefined, undefined], [], []]);
+  full = false;
+  made.take(["a", "b"], { coordinator: "a", context: "Aberto aos domingos." });
+  const unit = [...org.read().units.values()].find((one) => one.name === "Sul 2")!;
+  expect(bots.map((one) => one.unitId)).toEqual([unit.id, unit.id]);
+  expect([...org.read().people.get(unit.id)!]).toEqual([[boss, "responsible"]]);
+  expect(org.read().coordinators.get(unit.id)).toBe("a");
+  expect(rows()).toMatchObject([{ by: boss, via: "screen", undo: null }]);
+  expect(JSON.stringify(rows())).not.toContain("domingos");
+  expect(frames.at(-1)).toMatchObject({ kind: "org" });
 });
