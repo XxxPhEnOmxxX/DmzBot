@@ -211,9 +211,9 @@ export function createMessengerPeople(context: IdentityContext, deps: MessengerP
   function endChange(space: string, toRef: string, by: string): void {
     const change = changedFrom(space, toRef);
     if (!change) return;
-    const old = db.prepare("SELECT id FROM messenger_people WHERE space = ? AND ref = ? AND person_id = ?").get(space, change.from_ref!, change.person_id!);
+    const old = db.prepare("SELECT id FROM messenger_people WHERE space = ? AND ref = ? AND person_id = ?").get(space, String(change.from_ref), String(change.person_id));
     dropChange(space, toRef);
-    db.prepare("DELETE FROM messenger_codes WHERE person_id = ? AND kind = 'link' AND sender_space = ? AND sender_ref = ? AND used_at IS NULL").run(change.person_id!, space, toRef);
+    db.prepare("DELETE FROM messenger_codes WHERE person_id = ? AND kind = 'link' AND sender_space = ? AND sender_ref = ? AND used_at IS NULL").run(String(change.person_id), space, toRef);
     if (old) undo(by, String(old.id));
   }
 

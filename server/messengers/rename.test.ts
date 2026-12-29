@@ -40,7 +40,7 @@ function fixture() {
     expireRenames: () => [...open].filter(([, one]) => one.at <= Date.now() - DAY).map(([id, one]) => { open.delete(id); delete linked[one.from]; return { channel: "c", toRef: ref(id) }; }),
   };
   const who = () => createWho({ store, spaceOf: () => "one", personOf: () => null });
-  const from = (id: string, at = Date.now()) => who().conversationOf("c", { is: "message", id: `m${++ids}`, at, conversation: { id, kind: "direct" }, from: { id, name: id.toUpperCase() }, text: "hi", forwarded: false });
+  const from = (id: string, at = Date.now()) => who().conversationOf("c", { is: "message", id: `m${++ids}`, at, conversation: { id, kind: "direct" }, from: { id, name: id.toUpperCase() }, text: "hi", forwarded: false, mentioned: false, ownNumber: false });
   const link: MessengerLink = testLink({ id: "orders", to: { bot: "orders" }, permissions: ["reply-direct", "start-user"], default: true });
   const sent: Outgoing[] = [], outcomes: Outcome[] = [], now = { up: true }, woken: string[] = [];
   const connection = { send: async (message: Outgoing) => { sent.push(message); return { is: "sent", id: `s${++ids}` }; } } as unknown as MessengerConnection;
