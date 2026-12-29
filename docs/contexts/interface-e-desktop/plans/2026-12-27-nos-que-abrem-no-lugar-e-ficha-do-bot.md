@@ -46,6 +46,7 @@ Marcas de arquivo disputado, um dono por vez: **[app]** `src/App.tsx`; **[page]*
 | **Entrega 3, canais** | T5; 84 P14; 94 | |
 | T19 nó de canal e ligação | 84 P14 na `main` | page loc |
 | T20 conexão, contatos e conversa de teste | T19; 94 P8b na `main` | loc |
+| T20b o grupo do mensageiro no mapa | T19; protótipo aprovado (D3) | page loc |
 | T21 responder pelo canal e fechamento | T18, T20; 84 P15 na `main` | loc |
 
 **Em paralelo:** T1 e T4 no primeiro dia; T3 logo após a T1. Depois da T5, T6 a T10 têm arquivos próprios e só os catálogos se tocam: uma por vez os junta. T11 e T12 idem, depois da T10. T13 a T16 vão em sequência. T17 e T18 dividem o seletor do topo e vão em sequência. As entregas 2 e 3 não esperam uma à outra, salvo a T21.
@@ -187,11 +188,36 @@ Marcas de arquivo disputado, um dono por vez: **[app]** `src/App.tsx`; **[page]*
 ### T20 — Conexão, contatos e conversa de teste [loc]
 
 - **Arquivos:** `src/components/studio/channels/{ConnectModal,ContactsModal,TestChat,LinkMine}.tsx` e testes (novos).
+- **Grupos:** o nó do grupo e “procurar grupos” não são daqui; são da T20b.
 - **Telegram (emenda do Chefe, 2026-12-28):** a conferência do modal no Chrome contra o Telegram falso, com captura, sai do P8 da 94 e é feita aqui. Este passo depende só do P8b da 94; a prova com bot real (P9 da 94) vem depois.
 - **WhatsApp (emenda do Chefe, 2026-12-28):** a conferência do modal no Chrome contra o WhatsApp falso, com captura, também sai do P9 da 95 e é feita aqui.
 - **Texto do convite recusado:** quem tem conta e nunca abriu a web ainda não tem o próprio DmzBot, e o convite do canal é recusado com `server.messengers.refused.person`, que não diz o motivo. O texto precisa dizer. O P9 da 95 tem a mesma linha: quem chegar primeiro muda, e o outro confere.
 - **Confirmação do mensageiro (na `main` desde o #903, com prazo de 24 h; até esta tela existir, só se confirma pela rota):** `GET /api/me/messengers` devolve `{ linked, codes, channels }`. Cada pendência em `codes` tem `id`, `channel`, `kind`, `name`, `how` (`code` ou `invite`), `by`, `at`, `until` e `from: { name, phoneEnd }`, com nulos possíveis. `LinkMine` mostra cada uma como “aguardando sua confirmação”: Confirmar é `POST …/codes/<id>/confirm`, e Recusar é `DELETE …/codes/<id>`, sem senha. A senha segue a reautenticação que já existe (401 `reauth_required`, depois repete). A tela trata também 403 com `until`, 409 com `needs: "email"` e os erros `serverError.messengers.code` (recarrega a lista) e `.taken`. Outra conta que toque no mesmo link não aparece nem substitui a primeira. Sem evento ao vivo: usa `until` e recarrega ao focar.
 - **Teste vermelho:** o modal desenha os campos que `kinds` declara, sem conhecer tipo nenhum (um tipo inventado no teste funciona); segredo digitado não volta à tela, não fica no DOM, em rascunho nem em log; pareamento que expira oferece recomeçar; contatos sem conteúdo de conversa; apagar contato diz o que some e confirma; conversa de teste só em canal simulado; vincular pede a senha de novo e mostra quem enviou antes do sim.
+
+### T20b — O grupo do mensageiro no mapa [page] [loc]
+
+Emenda de 2026-12-29 (exec-84a, a pedido do Chefe). A [2026-12-27-96](../../../changes/registro/2026-12-27-96.md) entregou as operações e deixou o desenho para cá ([spec da 96](../../integracoes-e-servicos/specs/2026-12-27-canais-em-grupo.md#interfaces-e-ux)), mas nenhum passo deste plano o tinha.
+
+**Nível visual: D3.** Nó, janela de decisão e apagar com confirmação são interação nova sobre o nó de canal da T19. **O código só começa com o protótipo aprovado pelo usuário**, pelo [protocolo](../../../../.harness/design/protocol.md).
+
+- **Depende de:** T19 na `main`. Cada ação aparece quando o servidor a tiver: apagar, com o P10 da 96; Acompanha e Atua, quando o produto os aceitar (P8 liberado e P11).
+- **Primeiro:** ler na `main` `MessengerGroupView` e `GroupBot` (`shared/messengers.ts`), `server/messengers/group-operations.ts`, `server/routes/messengers.ts` e a leitura `GET /api/messengers/:id/groups`.
+- **Arquivos:** `src/components/studio/channels/{GroupNode,GroupDecisionModal,FindGroups}.tsx` e testes (novos); `ChannelNode.tsx`; `families.ts`, `StudioTreeView.tsx`; catálogos.
+- **Consome:** `activate_messenger_group`, `change_messenger_group`, `stop_messenger_group`, `refuse_messenger_group`, `take_out_messenger_group`, `resume_messenger_initiative`, `resend_messenger_presentation`, `add_messenger_group`, a de apagar do P10, e `POST /api/studio/preview`. Nenhuma rota nova.
+- **O que há:** sob o canal, um nó por grupo com nome, estado, modo, bot, quem responde por ele, se o serviço deixa ler tudo, se dá para escrever, quantidade pendente e última atividade; nunca texto de mensagem. “Procurar grupos” no nó do canal, só onde o serviço lista. A decisão escolhe bot, modo, conexões com a marca de cada uma e o lote, e mostra antes, pela prévia do servidor, o que o bot passa a ler e a fazer e que qualquer membro lê as respostas.
+- **Quem vê:** a tela desenha o que a leitura manda e não calcula permissão. Hoje `viewOf` só manda grupos a quem administra o canal (`manages`); a spec da 96 diz que o responsável do setor também os vê, sem decidir. **Divergência a resolver pelo Chefe antes do código**; até lá, quem não administra não vê nó nenhum.
+- **Teste vermelho:** pendente não mostra como ativo e nada fica ligado sem o sim; o nome do grupo, escrito por gente de fora, entra como texto e não como marcação, numa linha cortada; bot com `why` não se escolhe e diz o motivo; modo recusado pelo servidor diz o motivo; `readsAll` falso em Acompanha e Atua mostra os dois caminhos; revisão velha recarrega sem aplicar; “procurar grupos” não aparece onde o serviço não lista, e nada da lista fica depois de fechar; recusar, tirar e apagar pedem confirmação que diz o que acontece; apagar em andamento não aceita segundo clique, e saída que falha pergunta de novo; canal desligado ou caído diz o estado e não oferece o que depende da conexão; com `hidden`, a tela avisa e não envia `bots` nem `tools`, para não apagar o que ela não vê.
+- **Proteções a provar por retirada:** sem `manages` não há nó, contagem nem “procurar grupos” (inclusive na família da ficha); botão só com a operação que a leitura permite; nome de fora sempre como texto; `hidden` não envia listas; confirmação antes de recusar, tirar e apagar; nenhum texto de mensagem no DOM.
+- **Casos do protótipo:**
+
+| Eixo | Casos |
+| --- | --- |
+| Quem olha | quem administra o canal (da organização, de um setor, e o dono no pessoal); quem só vê o canal (responsável do setor); quem está de fora, que não vê canal nem grupo |
+| Estado do grupo | pendente (novo, e de volta com o modo anterior lembrado); ativo em Chamado, em Acompanha e em Atua (com a iniciativa pausada a pedido); parado (por alguém, e por quem respondia ter perdido a permissão); recusado; fora |
+| Ação em curso | decidindo, com a prévia; aplicando; recusado pelo servidor (revisão velha, modo indisponível, bot sem permissão ou motor que não serve); apagando, e o bot que não consegue sair |
+| Serviço | canal desligado; caído; só administradores escrevem; o bot ainda não lê tudo; apresentação que não saiu; serviço sem lista de grupos; lista vazia; muitos grupos; nome longo, vazio ou com marcação |
+| Tela | Midnight e Daylight, 1440 e 390 px, teclado, movimento reduzido, inglês e português |
 
 ### T21 — Responder pelo canal e fechamento [loc]
 
