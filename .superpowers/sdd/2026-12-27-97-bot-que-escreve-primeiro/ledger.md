@@ -126,3 +126,44 @@ Provado num servidor inteiro com motor falso (`server/handed-work-restart.e2e.te
 - **A resposta do contato** ainda segue a regra de hoje: se a ligação recusa desconhecidos, ele não é atendido. É o P8.
 - **Queda entre o sim e o envio:** se o servidor cai enquanto consulta o telefone, o cartão fica respondido e nada sai, sem aviso. A pessoa precisa pedir de novo.
 - **Um cartão longo** não cabe no mensageiro e é respondido na web, como os outros.
+
+## P8 — Assunto, resposta e retorno (2026-12-29, **parcial**: falta o P8b)
+
+**Feito.** Quem recebeu um início é atendido mesmo onde a ligação recusa desconhecidos, só sobre aquele assunto: sem memória, skills, conexões nem arquivos, com a ferramenta `messenger` reduzida a `report` e `off_matter`. O retorno vai à conversa de quem pediu, em até 1.200 bytes, com a frase citada. Fora do assunto sai o texto fixo, uma vez por dia, e há o teto de 20 respostas por dia. Com mais de um assunto aberto e sem citação, o servidor pergunta com opções numeradas antes de abrir o turno; o que foi escrito espera, cifrado, junto do assunto mais novo.
+
+**Decisões de detalhe.**
+
+- **A escolha vale até o bot escrever sobre outro assunto.** Perguntar a cada mensagem tornaria a conversa impraticável. A citação troca a escolha a qualquer momento.
+- **A pergunta não se repete** por 24 horas; o que chega nesse meio-tempo se soma ao que espera, até 10 mensagens. Evita o pingue-pongue com resposta automática.
+
+**Diferenças do plano.**
+
+- A prova de ponta a ponta está em `server/messenger-order.e2e.test.ts`, e não num arquivo novo.
+- A leitura do dono nas linhas de contato do bot pessoal (U1) já tinha vindo da 96.
+
+**Limites.**
+
+- **A sessão não é por assunto.** A conversa do contato é uma só: o histórico dela pode ter o que se falou de outro assunto, mesmo com a nota restrita ao escolhido.
+- **O retorno é uma linha na conversa de quem pediu.** Não abre turno nem sai pelo canal preferido da pessoa.
+- **Só atende o bot cujo motor roda um turno sem shell nem nada seu.** Nos demais, o contato continua recusado.
+- **O assunto fecha só aos 7 dias sem o bot falar.** O resto do fechamento é o P8b.
+- **Sem prova no servidor:** a 21ª resposta (provada na unidade), o fechado que volta a ser desconhecido e quem se vincula no meio.
+
+## P8b — Fechar o assunto (2026-12-29)
+
+**Feito.** O assunto fecha a pedido de quem mandou (`write_first` com `close`), quando o bot o conclui (`report` com `done`) e, como antes, aos 7 dias. Uma promessa (`report` com `owes`) o mantém aberto até o bot escrever ali de novo, desfazer a promessa ou o assunto ser fechado.
+
+**Quem pode fechar.** Só quem teve o assunto aberto, num turno de ordem dele, com o mesmo bot; e o próprio bot, no turno de quem respondeu, com um trecho copiado exatamente do que a pessoa escreveu naquela mensagem. Provado retirando cada trava.
+
+**O que se guarda da evidência: nada.** Ficam a hora e o motivo do fechamento (`done`, `asked`, `idle`). A frase vai a quem mandou, no retorno.
+
+**Decisões de detalhe.**
+
+- **A resposta do turno que concluiu ainda sai.** O portão de saída responde por 10 minutos depois do fechamento por conclusão; fechado a pedido de quem mandou, não.
+- **Sem esquema novo:** `owes`, `why` e `closed_at` já existiam.
+
+**Limites.**
+
+- Fechar não tira da fila uma mensagem marcada para depois: ela ainda sai.
+- A ação de fechar só aparece onde `write_first` aparece. Sem a permissão de escrever a contato, o assunto fecha aos 7 dias.
+- A promessa não cumprida segura o assunto sem prazo; quem mandou pode fechá-lo.

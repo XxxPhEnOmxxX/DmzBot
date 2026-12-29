@@ -121,6 +121,40 @@ Próxima ação: P9, na parte que só depende do contrato do P1; P2 quando as du
 - Ruling: “voltar” dito num modo libera ali e pelo telefone, mas não a marca feita no outro modo pelo identificador de lá. O plano dizia “voltar também”; a regra de segurança da 97 não deixa o telefone, que pode ser hoje de outra pessoa, desfazer o pedido de quem parou. **Custo se errado:** a pessoa precisa dizer “voltar” também onde parou.
 - Marcas de “parar” já gravadas sob o tipo `whatsapp-qr` deixam de valer. Aceito porque essa conexão ainda não é oferecida e não há instalação em produção.
 
+## P5 e P6 — as regras sem banco (adiantadas, decisão do Chefe em 2026-12-29)
+
+- Feito: até quando se responde em texto livre (`reply-window.ts`), e, dos modelos, o texto com os campos, o que pode ser ligado e se o próprio texto diz como parar (`templates.ts`). Ninguém chama ainda. Falta o que depende das versões 18 e 11 dos bancos: o que se liga por canal, a fila retida e a pendência.
+- Vermelho lido antes do código. Quatorze trechos retirados; dois só foram pegos depois de um caso a mais.
+- Ruling: “diz como parar” pede o verbo (responda, envie, digite, escreva, reply, send, text, type) seguido da palavra que o servidor aceita como “parar”. Só ter a palavra no texto não conta. **Custo se errado:** um modelo com outra redação não serve ao primeiro contato; a tela mostra o texto pronto para copiar.
+- Ruling: quem nunca escreveu tem a janela fechada.
+- Ruling: valor de campo sem tabulação nem quebra de linha, e nenhum valor além dos campos do modelo. Os 200 caracteres contam como se leem.
+
+## P4 — identidade renomeada e fila retida
+
+- Feito: bancos `identity.db` 18 e `messengers.db` 11, `identity/messenger-people.ts`, `messengers/{rename,held}.ts`, a fila retida na saída, o aviso no recebimento e o término das trocas na partida. Vermelho lido antes do código; proteções retiradas uma a uma, todas pegas.
+- Ruling: `messenger_renames` tem também `channel` e `sealed` (o novo identificador): sem eles a partida não termina a troca cortada. **Custo se errado:** duas colunas a mais.
+- Ruling: depois do não, ou de um dia, a fila retida é só solta, e a saída a recusa por não haver vínculo. Uma recusa própria ali não mudava nada.
+- Ruling: quem escreve pelo identificador novo com a pergunta por fazer a faz sair, e é atendido como desconhecido.
+- Ruling: o processo cortado é provado por falha em cada etapa e reabertura dos bancos, em `rename.test.ts`, e não por um processo morto em `rename-crash.test.ts`: cada etapa é uma transação inteira. **Custo se errado:** um teste a mais.
+- Ruling: a pergunta na web usa o texto de “confirme de novo”, que já existe.
+
+## P5 — modelos do canal
+
+- Feito: operação `set_channel_templates` (a lista inteira que fica ligada), `GET …/templates`, `messengers/templates.ts` (catálogo, o que vai à tela e o que um bot pode usar), auditoria e desfazer. Vermelho lido antes; proteções retiradas, todas pegas.
+- Ruling: a operação leva a marca do texto e a categoria que a pessoa viu, e o servidor confere com a lista lida por último. Sem lista lida (servidor reiniciado, ou desfazer depois disso), recusa como desatualizado e a tela lê de novo. O que já estava ligado fica sem a lista.
+- Ruling: “mudou o texto ou a categoria, desliga” é calculado na leitura, sem escrita: voltando ao que foi visto, volta a valer.
+- Ruling: a lista não tem relógio de hora em hora: é lida ao abrir a tela e, com mais de uma hora, na hora em que algo vai sair. **Custo se errado:** uma leitura na frente de um envio.
+- Ruling: quem só vê o canal recebe o número de ligados, sem consultar o serviço.
+
+## P6 — janela e pendência
+
+- Feito: na saída, fechada a janela (ou quando o serviço diz que fechou), a linha fica retida; sai a mensagem de pendência, uma por janela fechada; a chegada de algo da pessoa solta a fila antes da resposta nova; vencidas 24 h, falha como `window`.
+- Ruling: a pendência é uma linha da fila com o motivo `reminder`: o portão pede a permissão de escrever àquele tipo de pessoa, respeita bloqueio e “parar”, e exige que a pessoa ainda use o bot. Não pede um modo de início da 97 (não é ordem nem automação) e não conta no limite do dia.
+- Ruling: “horário” vale para quem é de fora (8h às 20h). Para usuário vinculado, sai na hora.
+- Ruling: a insistência é a própria regra de uma por janela fechada.
+- Ruling: a pendência ainda na fila é apagada quando a pessoa escreve.
+- Os textos dos motivos na web ficam para o P14.
+
 ## P7 — falha depois do aceite
 
 - A mensagem que o serviço aceitou e depois não entregou passa de enviada para falha, com o motivo, uma vez, e não é enviada de novo. Quem ouve o resultado é avisado. Conta com problema de pagamento gera um aviso próprio a quem administra o canal.

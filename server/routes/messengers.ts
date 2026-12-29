@@ -7,6 +7,7 @@
 //   POST   /api/messengers/<id>/connect                   { revision, fields } → the channel; a new credential goes whole
 //   POST   /api/messengers/<id>/disconnect                { revision } → the channel
 //   GET    /api/messengers/<id>/pairing                   { state, step }
+//   GET    /api/messengers/<id>/templates                 to who manages it → { revision, templates }; else { count }
 //   GET    /api/messengers/<id>/contacts                  ?after=<next> → { contacts, next }, the last to write first
 //   GET    /api/messengers/<id>/starts                    ?after=<next> → { starts, next }, the newest first, to who manages it
 //   POST   /api/messengers/<id>/contacts/<c>/block|unblock
@@ -34,6 +35,7 @@ import type { SimulatedDriver } from "../messengers/drivers/simulated.ts";
 import { messengerRefusal } from "../messengers/refusal-lines.ts";
 import type { createRegistry } from "../messengers/registry.ts";
 import { settingFields } from "../messengers/secrets.ts";
+import { viewOfTemplates, type TemplateCatalog } from "../messengers/templates.ts";
 import { openSender } from "../messengers/sender.ts";
 import type { Supervisor } from "../messengers/supervisor.ts";
 import type { RequestAuth } from "../request-auth.ts";
@@ -44,7 +46,7 @@ import { PASS, type RouteContext, type RouteHandler } from "./pass.ts";
 type Block = (channel: string, contact: string, why: "admin", by: string) => Promise<void> | void;
 
 export interface MessengerRouteDeps {
-  messengers: Pick<Messengers, "channel" | "channels" | "linksOf" | "linkFor" | "maySee" | "mayManage" | "administers" | "policy" | "connect" | "change">;
+  messengers: Pick<Messengers, "channel" | "channels" | "linksOf" | "linkFor" | "maySee" | "mayManage" | "administers" | "policy" | "connect" | "change" | "templatesOf">;
   connections: Pick<Supervisor, "connect" | "disconnect" | "stateOf" | "pairingOf">;
   registry: ReturnType<typeof createRegistry>;
   store: Pick<MessengerDb, "db" | "open" | "refOf">;
@@ -52,6 +54,7 @@ export interface MessengerRouteDeps {
   groups: { botsFor(channel: string): GroupBot[]; views(channel: string): MessengerGroupView[]; /** Those the service lists and nothing is kept of. */ listed(channel: string): Promise<readonly { found: string; name?: string }[]> };
   /** What wakes the bot of a link, as this reader may see it. */
   triggers(link: string, reader: { id: string; manages: boolean }): MessengerTriggerView[];
+  templates: Pick<TemplateCatalog, "read">;
   starting: { limits: Pick<StartLimits, "today" | "held">; heldAfterRestore(): boolean };
   /** On the database of the messengers' registry. */
   transaction<T>(work: () => T): T;
@@ -68,7 +71,7 @@ export interface MessengerRouteDeps {
 }
 
 const ONE = /^\/api\/messengers\/([\w-]{1,128})$/;
-const READS = /^\/api\/messengers\/([\w-]{1,128})\/(pairing|contacts|starts|groups)$/;
+const READS = /^\/api\/messengers\/([\w-]{1,128})\/(pairing|contacts|starts|templates|groups)$/;
 const ACTS = /^\/api\/messengers\/([\w-]{1,128})\/(connect|disconnect|invites|simulate)$/;
 const CONTACT = /^\/api\/messengers\/([\w-]{1,128})\/contacts\/([\w-]{1,128})$/;
 const PERSON = /^\/api\/messengers\/([\w-]{1,128})\/people\/([\w-]{1,128})$/;
@@ -203,6 +206,12 @@ export function createMessengerRoutes(deps: MessengerRouteDeps): RouteHandler {
     const manages = messengers.mayManage(me, id), view = () => ok(viewOf(auth, me, messengers.channel(id) ?? channel));
     if (part === undefined) return view();
     if (part === "contacts") return ok(contactsOf(channel, manages, url.searchParams.get("after")));
+    if (part === "templates") {
+      // Who only sees the channel is told how many are on, and nothing of them.
+      if (!manages) return ok({ count: messengers.templatesOf(id).length });
+      const list = await deps.templates.read(id).catch((error: unknown) => { throw error instanceof MessengerError ? error : new Refused(502, "templates", "server.messengers.refused.templates"); });
+      return ok({ revision: messengers.channel(id)!.revision, templates: viewOfTemplates(list, messengers.templatesOf(id)) });
+    }
     if (!manages) throw new MessengerError("denied");
     if (part === "groups") return ok({ groups: (await deps.groups.listed(id)).map(({ found, name }) => ({ found, name: groupTitle(name ?? null) })) });
     if (part === "starts") {

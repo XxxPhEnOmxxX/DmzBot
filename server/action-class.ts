@@ -73,7 +73,7 @@ const AGENTS: Record<string, Rule> = {
   // What the bot itself owes is organising. "elsewhere" is one in another line (host/held-actions.ts).
   demands: by({ ...actions(null, "list", "read", "open", "update", "close", "same", "assign", "take", "link", "undo"), elsewhere: "write" }),
   // The route decides what of it goes: "elsewhere" is all but passing on the conversation the turn answers (host/held-actions.ts).
-  messenger: by({ ...actions(null, "transfer", "stop_messages"), elsewhere: "write" }),
+  messenger: by({ ...actions(null, "transfer", "stop_messages", "report", "off_matter"), elsewhere: "write" }),
   // Each call waits by itself for the yes of who asked (host/messenger-group-call.ts).
   group_connections: by(actions(null, "list", "call")),
   trigger: by(actions("write", "create", "update", "pause", "resume", "run_now", "take", "allow", "deny")),
