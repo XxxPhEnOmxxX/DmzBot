@@ -7,7 +7,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nodeId, type StudioView } from "../../../../shared/studio";
 import { setLocale } from "@/lib/i18n";
-import { createStudioConfig, type StudioConfig } from "../open/studio-config";
+import { createStudioConfig, useOpenNode, type StudioConfig } from "../open/studio-config";
 
 const card = vi.hoisted(() => ({ config: undefined as unknown }));
 vi.mock("./card-hold", () => ({ useCard: () => ({ node: "bot:led", config: card.config, who: { edits: false } }) }));
@@ -16,6 +16,10 @@ import { BotCardPage } from "./BotCardPage";
 import { FamiliesLine } from "./FamiliesLine";
 
 const NODE = nodeId("bot", "led");
+function Probe() {
+  const hold = useOpenNode();
+  return h("div", { "data-card-row": "voice" }, h("button", { type: "button", "data-probe": hold.config === card.config, "data-slot": hold.slot?.dataset.botPageSlot !== undefined }, "Edit voice"));
+}
 const view = {
   nodes: [{ id: NODE, kind: "bot", name: "Ledger", can: [] }], links: [], places: [],
   items: [["mcp", "stock"], ["memory", "notes.md"]].map(([family, name]) => ({ id: `${family}:${name}`, holder: NODE, family, name, origin: { kind: "own" }, can: [] })),
@@ -73,5 +77,18 @@ describe("the page of a bot on a phone", () => {
     press($("[data-bot-page-back]"));
     expect(config.nodes.of(NODE)).toBeNull();
     expect($("[data-bot-page]")).toBeNull();
+  });
+
+  it("gives the blocks what an open node gives them, with the reading card over the whole page", () => {
+    config.nodes.open(NODE, "card");
+    flushSync(() => root.render(h(BotCardPage, { view, config, render: () => h(Probe) })));
+    expect($("[data-probe]")!.dataset).toMatchObject({ probe: "true", slot: "true" });
+  });
+
+  it("takes the person to the row a link names", () => {
+    config.nodes.open(NODE, "card");
+    config.asks.ask(NODE, { open: "card", row: "voice" });
+    flushSync(() => root.render(h(BotCardPage, { view, config, render: () => h(Probe) })));
+    expect(document.activeElement).toBe($("[data-probe]"));
   });
 });
