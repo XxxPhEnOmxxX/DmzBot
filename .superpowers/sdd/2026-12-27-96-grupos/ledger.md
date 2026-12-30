@@ -2,17 +2,19 @@
 
 Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canais-em-grupo.md`.
 
-| Passo | Estado (2026-12-29, sobre a main do #1194) |
+| Passo | Estado (2026-12-30, em `mudanca/2026-12-27-96` a partir de e1d85f98af: a `main` do #1232 mais a 89) |
 | --- | --- |
 | P1 a P7 | na `main`; **a primeira prova (P1) passou** |
-| P8, Acompanha | na `main`, **não liberado** (`wholeReads: () => false` em `server/host/messenger-group-host.ts`) |
+| P8, Acompanha | na `main` (#1157, #1218), **não liberado** (`WHOLE_READS = false` em `shared/messengers.ts`) |
+| P8, o apagado depois de lido | fora da base (`dev/2026-12-30-96-exclusao`); a emenda da spec espera o usuário |
 | P9, prazo | na `main` (#1172) |
-| P10, apagar grupo | na `main` (#1184) |
-| P11, Atua | escrito, em entrega; desligado pelo mesmo `wholeReads` |
-| P12, Telegram | na `main` |
+| P10, apagar grupo | na `main` (#1184); com o canal desconectado, #1220 |
+| P11, Atua | na `main` (#1207, #1208), desligado pela mesma constante |
+| P12, Telegram | na `main`; o registro de conexões do produto só tem o canal simulado |
 | P13 e P13b, WhatsApp | na `main` (#1171, #1190) |
 | "procurar grupos" | na `main` (#1165) |
-| P14, prova real e fechamento | só o roteiro na `main` (#1179) |
+| P14, ponta a ponta local | fora da base (`dev/2026-12-30-96-ponta-a-ponta`) |
+| P14, prova real e fechamento | só o roteiro na `main` (#1179); a prova é do usuário; sem `report.md` |
 
 ## Resultado do P1
 
@@ -386,3 +388,9 @@ Toca `server/messengers/drivers/whatsapp-qr*.ts`, o falso, e, por decisão do Ch
 Mutantes (retirada de cada barreira, uma por vez, 2026-12-29): 10 de 10 mortos — no ritmo, modo, silêncio pedido, limite por hora, permissão na saída e validade de 1 h; no gate, a recusa antecipada e o fechado quando a dependência falta; no host, fala só de turno silencioso e a linha de silêncio só em conversa de grupo; na identidade, silêncio só em grupo que atua.
 
 Junção com a 99 P9 (#1188): o `speak` do grupo foi ligado nos gatilhos (`speech.speak` em `messenger-host.ts`). Só o typecheck confere essa linha: com `wholeReads` falso nenhum grupo entra em Atua, então não há teste que a atravesse; o e2e da liberação deve cobrir um gatilho que fala.
+
+## Depois do P11 (2026-12-30; levantado dos commits já na `main`)
+
+- #1208: o grupo lê o lote que quem o ativou escolheu (`identity/messenger-groups.ts`); antes, não. E2e do modo Atua com o Telegram falso (`server/messenger-group-acts.e2e.test.ts`).
+- #1218: a apresentação na fila não sai do grupo que passou a só atender quem chama (devido do P8). E2e do modo Acompanha, no mesmo arquivo.
+- Os dois e2e ligam o modo direto no banco, porque o produto o recusa. A ativação pela operação só se prova com `WHOLE_READS` ligado.
