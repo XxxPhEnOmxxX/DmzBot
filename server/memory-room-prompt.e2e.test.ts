@@ -26,9 +26,10 @@ it("gives a room turn the memory_update guidance, not the file-tools one", async
   };
   try {
     // SAFETY: control-dmz returns the created bot record under `bot`
-    const { bot: lead } = await runControlDmz(["new-bot", "--name", "Lead"], { env }) as { bot: { id: string } };
+    const { bot: lead } = await runControlDmz(["new-bot", "--name", "Lead", "--connect", "files"], { env }) as { bot: { id: string } };
     // SAFETY: same shape as above
-    const { bot: helper } = await runControlDmz(["new-bot", "--name", "Helper"], { env }) as { bot: { id: string } };
+    const { bot: helper } = await runControlDmz(["new-bot", "--name", "Helper", "--connect", "files"], { env }) as { bot: { id: string } };
+    // Both have files: without them the file-tools line could not be there at all.
     // A 1:1 turn first: it is the reference the room turn must match.
     await runControlDmz(["send", "--bot", lead.id, "--text", "Remember that the fixture garden is watered on Mondays."], { env });
     await runControlDmz(["wait", "--bot", lead.id, "--timeout", "30"], { env });

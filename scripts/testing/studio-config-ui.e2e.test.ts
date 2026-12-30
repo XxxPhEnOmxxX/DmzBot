@@ -123,6 +123,21 @@ const skill = (name: string) => `---\nname: ${name}\ndescription: Does ${name}.\
     expect(await evaluate(`${has("[data-studio-chat=beside]")} && !document.querySelector("[aria-labelledby=bot-settings-title]")`)).toBe(true);
     await shot("1-card-beside-chat");
 
+    // Seen from so far off that only the company is drawn, on a short screen, the name still brings the card.
+    await evaluate(press(inside("card"), "Close"));
+    await until(`!${has(inside("card"))}`, 10_000);
+    await size(1280, 577);
+    await evaluate(`document.querySelector(${JSON.stringify(studioNode("company"))}).focus(); true`);
+    await expect.poll(async () => {
+      await send("Input.dispatchKeyEvent", { type: "keyDown", key: "-", code: "Minus", windowsVirtualKeyCode: 189, text: "-" });
+      await send("Input.dispatchKeyEvent", { type: "keyUp", key: "-", code: "Minus", windowsVirtualKeyCode: 189 });
+      return evaluate(has(node));
+    }, { timeout: 20_000, interval: 400, message: "only the company is drawn" }).toBe(false);
+    await click("[data-chathead-pill], [data-thread-tabs-bot]");
+    await until(has(inside("card")), 20_000);
+    await shot("1b-card-from-far-off");
+    await size(1440, 900);
+
     // Where both do not fit the map comes over the conversation, which waits with what was being written.
     await click(MESSAGE);
     await type("half a message");

@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
+import { withOnly } from "./testing/bot-with-everything.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
 
 type Bot = { id: string; threadId: string };
@@ -38,7 +39,7 @@ beforeAll(async () => {
     `await import(${JSON.stringify(pathToFileURL(join(process.cwd(), "server/testing/fake-claude-cli.ts")).href)});`,
   ].join("\n"), { mode: 0o700 });
   expect((await server.answer("PATCH", "/api/instances/claude", owner, {}, { cli: wrapper })).status).toBeLessThan(300);
-  const made = await server.answer("POST", "/api/bots", owner, {}, { name: "Intake" });
+  const made = await server.answer("POST", "/api/bots", owner, {}, withOnly({ name: "Intake" }, "teamwork"));
   expect(made.status).toBeLessThan(300);
   bot = made.body.bot as Bot;
   await server.restart((dataDir) => {
@@ -64,7 +65,10 @@ it("neither lists nor reaches a teammate on another installation", async () => {
     const res = await fetch(`${env!.DMZ_HARNESS_URL}${path}`, { method: body ? "POST" : "GET", headers: { authorization: `Bearer ${env!.DMZ_COMMS_TOKEN}`, "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) });
     return { status: res.status, text: await res.text() };
   };
-  expect((await call("/api/internal/agents")).text).not.toMatch(/remote-|Faraway/);
+  // The list has to answer: a refusal would satisfy every absence below.
+  const listed = await call("/api/internal/agents");
+  expect(listed.status, listed.text).toBe(200);
+  expect(listed.text).not.toMatch(/remote-|Faraway/);
   for (const target of [`remote-${ID}`, "Faraway"]) {
     const handed = await call("/api/internal/coordinate-bots", { botIds: [target], message: `FOR-${target}` });
     expect(handed.text, target).not.toContain('"outcome":"queued"');

@@ -22,6 +22,7 @@ const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env 
 
 it("keeps one notice for a conversation a webhook opened, whoever writes in it", async () => {
   const planPath = join(session.info.dataDir, "room-plan.json"), evidencePath = `${planPath}.evidence.jsonl`;
+  // Everything connected, because the line below names only what was turned off: "Turned off for you: Pages and apps." comes out exactly so.
   const bot = (await api("/api/bots", withEverything({ name: "Front desk" }), "POST")).bot;
   await api(`/api/bots/${bot.id}`, { computer: "off", approvalMode: "auto", toolsOff: ["pages"] }, "PATCH");
   writeFileSync(planPath, JSON.stringify({ [bot.id]: { steps: [], reply: "Done." } }));
