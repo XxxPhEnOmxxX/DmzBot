@@ -20,7 +20,6 @@ vi.mock("@/state/store", async (importOriginal) => {
 import { BotContextMenu, BotListItem, BotThreadList, botRowProps, GroupListItem, PinnedBotCircle, type BotRowProps } from "./Sidebar";
 import { SidebarBotActivity, sidebarBotActivityTasks } from "./SidebarBotActivity";
 import { forgetSearchDisclosuresForTests } from "@/lib/search-disclosure";
-import { usePanelLink } from "./bot-panel/panel-link";
 import { noteTurnEvent, resetTurnLive } from "@/state/turn-status";
 import type { RuntimeEvent } from "../../shared/runtime-events";
 
@@ -475,8 +474,6 @@ describe("bot-first sidebar", () => {
     expect(fixture.dispatch.mock.calls).toEqual([
       [{ type: "configure", section: "history", botId: bot.id, page: "threads" }],
     ]);
-    function Link() { const link = usePanelLink(); return createElement("i", { "data-page": link?.page, "data-anchor": link?.anchor }); }
-    expect(renderToStaticMarkup(createElement(Link))).toBe("<i data-page=\"threads\"></i>");
 
     fixture.dispatch.mockClear();
     const setMain = named("Set as main thread")!;

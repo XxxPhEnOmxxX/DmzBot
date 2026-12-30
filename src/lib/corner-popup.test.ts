@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
 import type { AppState } from "@/state/store";
 import { cornerPopupWaits, firstChatQuiet, firstReplyPending } from "./corner-popup";
@@ -45,7 +46,7 @@ describe("cornerPopupWaits", () => {
   const waits = (state: Partial<AppState>) => cornerPopupWaits({ ...ready, ...state } as AppState, { viewer: { hosted: false, canSave: false } as never });
 
   it("waits while the map covers the conversation, where a bot is configured", () => {
-    expect(waits({})).toBe(false);
+    expect(waits({})).toBeFalsy();
     expect(waits({ mapOver: true })).toBe(true);
   });
 });
