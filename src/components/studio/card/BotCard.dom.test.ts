@@ -517,7 +517,10 @@ describe("where it works", () => {
   });
 
   it("opens this bot's screen", async () => {
+    await as("owner", { busy: true });
+    expect(row("computer").textContent).toContain("Working");
     await as("owner");
+    expect(row("computer").textContent).toContain("Asleep");
     await press(row("computer").querySelector("button"));
     expect(dispatched).toContainEqual({ type: "toggleComputer", open: true, botId: "led" });
   });
@@ -948,6 +951,8 @@ it.each(PROFILES)("offers %s the actions on the bot that the matrix gives them",
   expect(has("Copy"), "panel.menu sees").toBe(rowOf("panel.menu").sees!.includes(who));
   expect(has("Pin"), "panel.menu changes").toBe(rowOf("panel.menu").changes!.includes(who));
   expect(has("Delete"), "panel.remove").toBe(rowOf("panel.remove").changes!.includes(who));
+  // The matrix has no row for it: whoever manages archives, and nobody a person's own DmzBot.
+  expect(has("Archive"), "archive").toBe(who === "manager" || who === "responsible");
   expect(has("Hide"), "identity.hide-own").toBe(rowOf("identity.hide-own").changes!.includes(who));
 });
 
@@ -962,4 +967,88 @@ it("reads the changes of the instructions only for who the matrix gives them, am
     flushSync(() => root.unmount());
     root = createRoot(container);
   }
+});
+
+describe("what the old window proved of this card", () => {
+  const save = (id: string) => button("Save", row(id))!;
+  const edit = (id: string) => press(row(id).querySelector("button"));
+  const enter = async (field: HTMLElement, init: KeyboardEventInit = {}) => {
+    flushSync(() => field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, ...init })));
+    await settle();
+  };
+
+  it("saves no blank name, saves a name without its spaces, and lets the title be emptied", async () => {
+    await as("editor");
+    await edit("name");
+    type(row("name").querySelector("input")!, "   ");
+    expect(save("name").disabled).toBe(true);
+    await enter(row("name").querySelector("input")!);
+    expect(writes).toEqual([]);
+    type(row("name").querySelector("input")!, "  Nova ");
+    await enter(row("name").querySelector("input")!);
+    expect(last()).toEqual({ name: "Nova" });
+    await edit("title");
+    type(row("title").querySelector("input")!, "");
+    await press(save("title"));
+    expect(last()).toEqual({ title: "" });
+  });
+
+  it.each(["name", "title"])("leaves Enter to the input method while the %s is being composed", async (id) => {
+    await as("editor");
+    await edit(id);
+    const field = row(id).querySelector("input")!;
+    type(field, "Ni");
+    await enter(field, { isComposing: true });
+    await enter(field, { keyCode: 229 });
+    expect(writes).toEqual([]);
+    expect(row(id).querySelector("input")!.value).toBe("Ni");
+  });
+
+  it.each(["整理文件。", "整理檔案。"])("moves a long description into the instructions, keeping %s as the description", async (first) => {
+    const description = `${first}${"遵守安全要求。".repeat(80)}`;
+    await as("owner", { description, soul: "" });
+    await edit("instructions");
+    await press(button("Move instructions into SOUL.md", modal()!));
+    expect(writes.map(([, body]) => body)).toEqual([{ soul: description, description: first }]);
+  });
+
+  it("asks the system for permission only when the notices are turned on", async () => {
+    const notify = await import("@/lib/notify");
+    const permission = vi.spyOn(notify, "requestNotificationPermission").mockResolvedValue("granted");
+    try {
+      await as("manager");
+      await press(row("notifications").querySelector("[role=switch]"));
+      expect(last()).toEqual({ notifications: false });
+      expect(permission).not.toHaveBeenCalled();
+      await as("manager", { notifications: false });
+      await press(row("notifications").querySelector("[role=switch]"));
+      expect(last()).toEqual({ notifications: true });
+      expect(permission).toHaveBeenCalledOnce();
+    } finally { permission.mockRestore(); }
+  });
+
+  it("writes the reply style, with its undo", async () => {
+    await as("editor");
+    await choose(row("style"), "conversational");
+    expect(last()).toEqual({ replyStyle: "conversational" });
+    await press(button("Undo", row("style")));
+    expect(last()).toEqual({ replyStyle: "default" });
+  });
+
+  it("lets the approval level change during a turn, and says from when", async () => {
+    await as("manager", { busy: true, approvalMode: "auto" });
+    expect(row("approval").querySelector("select")!.disabled).toBe(false);
+    expect(row("approval").textContent).toContain("A change applies from its next step");
+    await as("manager", { approvalMode: "auto" });
+    expect(row("approval").textContent).not.toContain("A change applies from its next step");
+  });
+
+  it.each([["cloud", true], [undefined, true], ["local", false], ["browser", false], ["vm", false], ["off", false]] as const)("offers the hosted desktop's server to a bot kept on %s: %s", async (computer, offered) => {
+    await as("manager", { computer, cloudBackend: "box" });
+    expect(row("cloud") !== null).toBe(offered);
+    if (!offered) return;
+    await edit("cloud");
+    await press(button("Self-hosted VPS", modal()!));
+    expect(last()).toEqual({ cloudBackend: "vps" });
+  });
 });

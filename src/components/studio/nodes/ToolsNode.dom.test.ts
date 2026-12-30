@@ -133,6 +133,14 @@ describe("what the bot has", () => {
     expect(row("mcp/estoque").textContent).toContain(t("botAccess.mcpDisabled"));
   });
 
+  it("says when the bot's model cannot use connected apps", async () => {
+    await draw();
+    expect(host.textContent).not.toContain("This model cannot use connected apps");
+    fixture.bot = { ...fixture.bot, modelSelection: { instanceId: "other", model: "m" } };
+    await draw();
+    expect(host.textContent).toContain("This model cannot use connected apps");
+  });
+
   it("does not tell what did not load as nothing", async () => {
     items = []; unavailable = ["app"];
     await draw();
@@ -209,7 +217,10 @@ describe("over all of them", () => {
 
   it("offers to connect more only to who manages connections", async () => {
     await draw();
-    expect(button("Connect an app…")).toBeDefined();
+    await press(button("Connect an app…"));
+    expect(fixture.dispatch).toHaveBeenLastCalledWith(expect.objectContaining({ type: "togglePlugins", open: true, surface: "apps" }));
+    await press(button("Add an MCP server…"));
+    expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "togglePlugins", open: true, surface: "mcp" });
     fixture.manages = false;
     await draw();
     expect([button("Connect an app…"), button("Add an MCP server…")]).toEqual([undefined, undefined]);
@@ -226,6 +237,17 @@ describe("one app", () => {
     await press(slack.querySelectorAll<HTMLElement>("input[type=checkbox]")[1]);
     await press(button("Use these accounts", row("app/slack")));
     expect(wrote().at(-1)!.body).toEqual({ connectorScopes: { apps: { slack: "read" }, accounts: { slack: ["ca_2"] } } });
+  });
+
+  it("says why the bot is left without an app whose account was signed in again, and lets another be picked at the same level", async () => {
+    fixture.bot = { ...fixture.bot, connectorScopes: { apps: { slack: "read" }, accounts: { slack: ["ca_old"] } } };
+    await draw();
+    const slack = row("app/slack");
+    expect(slack.textContent).toContain("Cotações can't use this app now");
+    expect(slack.textContent).not.toContain("ca_old");
+    await press(slack.querySelectorAll<HTMLElement>("input[type=checkbox]")[0]);
+    await press(button("Use these accounts", row("app/slack")));
+    expect(wrote().at(-1)!.body).toEqual({ connectorScopes: { apps: { slack: "read" }, accounts: { slack: ["ca_1"] } } });
   });
 
   it("says of an item only the last thing done to it", async () => {
