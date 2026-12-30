@@ -9390,6 +9390,7 @@
   "server.messengers.group.cut": "[Removido: o que quem não vinculou a conta escreve num grupo é guardado por 30 dias.]",
   "server.messengers.group.takenOut": "O bot sai do grupo {group}. A conversa fica guardada.",
   "server.messengers.group.forgetting": "Apagar o grupo {group}: o bot sai dele, e a conversa, as anotações e a identificação do grupo são apagadas em todos os bots. Não dá para desfazer. O que um bot gravou num sistema ligado fica, os avisos já entregues às pessoas continuam com o nome do grupo, e as cópias de segurança guardam o que foi apagado por cerca de cinco semanas.",
+  "server.messengers.group.forgettingLater": "O canal está desconectado: o que está guardado é apagado agora, e o bot sai do grupo quando o canal voltar.",
   "server.messengers.group.intro": "Olá, sou {bot}, um assistente automático. A partir de agora leio as mensagens deste grupo e guardo o que leio por até {days} dias. Para me chamar, me mencione ou responda a uma mensagem minha.",
   "server.messengers.group.introActs": "Olá, sou {bot}, um assistente automático. A partir de agora leio as mensagens deste grupo, guardo o que leio por até {days} dias e posso escrever aqui por conta própria. Para me chamar, me mencione ou responda a uma mensagem minha. Para eu ficar quieto, peça aqui.",
   "server.messengers.group.added": "{group}: entrou na lista e espera ser autorizado. Até lá, nada de lá é lido.",

@@ -18,11 +18,12 @@ import { createMessengerGroupHost } from "./messenger-group-host.ts";
 
 let dir: string, lines: WorkLines, channels: MessengerDb, facts: GroupFacts, standing: Standing | null, sent: DirectSendInput[], failing: unknown[], busy: Set<string>, queue: Set<string>, said: Record<string, Message[]>;
 let kept: unknown[][], left: unknown[][], stopped: string[], state: string, revision: number, held: boolean, leaves: () => Promise<boolean>, marks: string[];
-let broken: boolean, files: Record<string, TakenFile[]>, whileFetching: () => void, users: Set<string>, outside: string[], told: string[], inbox: { to: string; title: string; text: string }[], host: ReturnType<typeof createMessengerGroupHost>;
+let broken: boolean, up: boolean, owed: unknown[][], files: Record<string, TakenFile[]>, whileFetching: () => void, users: Set<string>, outside: string[], told: string[], inbox: { to: string; title: string; text: string }[], host: ReturnType<typeof createMessengerGroupHost>;
 
 let listing: { id: string; name?: string }[];
 let enqueued: OutItem[], heard: (outcome: Outcome) => void;
 beforeEach(() => {
+  [up, owed] = [true, []];
   dir = mkdtempSync(join(tmpdir(), "dmz-group-host-")); lines = openWorkLines(dir); channels = openMessengers(dir);
   channels.db.prepare("INSERT INTO conversations (id, channel, ref, kind, sealed, last_at) VALUES ('sales', 'office', ?, 'group', ?, 1), ('lia', 'office', ?, 'direct', x'00', 1)").run(channels.refOf("c", "sales"), channels.seal("conversation", "sales", JSON.stringify({ id: "-100", name: "Vendas" })), channels.refOf("c", "lia"));
   standing = { is: "active", mode: "called", bots: ["orders"], readsSince: 1 }; sent = []; kept = []; left = []; stopped = []; state = "active"; revision = 3; held = false; leaves = async () => true; marks = []; enqueued = []; failing = []; broken = false; busy = new Set(); queue = new Set(); said = {}; files = {}; whileFetching = () => {}; users = new Set(["ana"]); outside = []; told = []; inbox = []; listing = [];
@@ -51,7 +52,7 @@ beforeEach(() => {
       return { ok: true, threadId: input.threadId, message };
     },
     lists: async () => listing,
-    leaves: async (...one) => { left.push(one); return leaves(); }, readOutside: (thread) => { outside.push(thread); },
+    leaves: async (...one) => { left.push(one); return leaves(); }, connected: () => up, leavesLater: (...one) => { owed.push(one); }, readOutside: (thread) => { outside.push(thread); },
     async files({ messages }) { whileFetching(); return new Map(messages.flatMap(({ key }) => (files[key] ? [[key, files[key]] as const] : []))); },
     drop: (_group, keys) => { told.push(`drop ${keys.join()}`); }, waits: (group, bot) => { told.push(`waits ${group} ${bot}`); }, failed: (group, bot) => { told.push(`failed ${group} ${bot}`); },
     taken: (thread) => thread === "t0" && held, stop: async (bot, thread) => { stopped.push(`${bot} ${thread}`); if (failing.length) throw failing.shift(); }, over: (thread) => { if (broken) throw new Error("unreadable"); stopped.push(`asks ${thread}`); }, changed: (channel) => { marks.push(`changed ${channel ?? ""}`); },
@@ -386,4 +387,10 @@ describe("where the bot speaks first", () => {
     expect(host.answered("sales", "Sure.\n[SILENCE ASKED]")).toBe("Sure.");
     expect(host.answered("lia", "Sure.\n[SILENCE ASKED]")).toBe("Sure.\n[SILENCE ASKED]");
   });
+});
+
+it("writes down the leaving of a group only while its channel is down", () => {
+  expect([host.later("sales"), owed]).toEqual([false, []]);
+  up = false;
+  expect([host.later("sales"), owed]).toEqual([true, [["office", "-100"]]]);
 });
