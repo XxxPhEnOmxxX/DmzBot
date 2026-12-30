@@ -34,6 +34,8 @@ export interface ComputerRouteDeps {
   managedBoatOwners(): boat.ManagedBoatOwner[];
   providerTransitionMessage(provider: RemoteComputerProvider): string;
   botHasActiveTurn(botId: string): boolean;
+  /** Whether the bot has a computer: connected to it, or its group's. */
+  computerOn(bot: BotRecord): boolean;
   botComputerControlSnapshot(botId: string): ReturnType<ComputerControl["snapshot"]>;
   computerPreviewBot(botId: string, url: URL): BotRecord | null;
   computerPreviewSurface(bot: BotRecord, threadId?: string): Promise<string | undefined>;

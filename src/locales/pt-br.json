@@ -11895,6 +11895,7 @@
   "serverError.bot.badConnections": "connections precisa ser uma lista do que se pode conectar a um bot, sem repetir",
   "serverError.bot.previewNotBackup": "Só um backup tem um resumo para ler antes de restaurar.",
   "serverError.bot.pickAccounts": "Nada mudou: escolha quais contas de {app} este bot usa antes de ligar.",
+  "serverError.computer.connectFirst": "Conecte o computador a este bot primeiro.",
   "serverError.computer.boatUpdating": "A configuração da conta do Boat está sendo atualizada. Espere terminar.",
   "serverError.computer.vpsUpdating": "A configuração da conexão com a VPS está sendo atualizada. Espere terminar.",
   "serverError.model.askFirst": "Antes de trocar para este modelo, confirme a mudança do nível de aprovação para “Pedir aprovação”.",
