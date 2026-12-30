@@ -2,7 +2,7 @@
 import type { IdleHours } from "../../../shared/idle-hours";
 import type { Mandate } from "../../../shared/mandate";
 import type { OrgOperation } from "../../../shared/org";
-import type { MessengerPermission, PersonalPolicy, StartRule } from "../../../shared/messengers";
+import type { GroupMark, GroupMode, MessengerPermission, PersonalPolicy, Place, StartRule } from "../../../shared/messengers";
 import { parseNodeId, STUDIO_ROOT, type StudioApplied, type StudioItem, type StudioPreview } from "../../../shared/studio";
 import { t } from "@/lib/i18n";
 import { api, ApiError } from "@/state/api";
@@ -29,10 +29,21 @@ type OfChannel = { channel: string; revision: number };
 export type ChannelOperation =
   | (OfChannel & ({ op: "change_channel"; name: string } | { op: "remove_channel" } | { op: "link_bot"; to: { bot: string } }))
   | (OfChannel & { link: string } & ({ op: "change_link"; permissions?: MessengerPermission[]; strangers?: boolean; mandate?: Mandate; start?: StartRule; idleHours?: IdleHours | null } | { op: "unlink_bot"; heir?: string } | { op: "resume_link_starts" }))
+  | { op: "add_channel"; kind: string; name: string; place: Place }
   | { op: "set_channel_policy"; policy: PersonalPolicy; was: PersonalPolicy }
   | { op: "release_starts" }
   | TriggerOperation
-  | EventChannelOperation;
+  | EventChannelOperation
+  | GroupOperation;
+/** What is decided on the groups of a channel (server/messengers/group-operations.ts). */
+export type GroupOperation =
+  | ({ group: string; revision: number } & (
+    | { op: "activate_messenger_group"; mode: GroupMode; bots: string[]; tools: GroupTools; batch?: GroupBatch }
+    | { op: "change_messenger_group"; mode?: GroupMode; bots?: string[]; tools?: GroupTools; batch?: GroupBatch }
+    | { op: "stop_messenger_group" | "refuse_messenger_group" | "take_out_messenger_group" | "resume_messenger_initiative" | "resend_messenger_presentation" | "forget_messenger_group" }))
+  | { op: "add_messenger_group"; channel: string; found: string };
+type GroupTools = { bot: string; connection: string; mark: GroupMark }[];
+type GroupBatch = { size: number; minutes: number };
 /** How a channel of another system is linked and turned (server/event-channels/studio-operations.ts). */
 export type EventChannelOperation = { channel: string; revision: number } & (
   | { op: "link_event_channel"; slot: string; to: { bot: string } | { unit: string }; mode: "replace" | "share" }

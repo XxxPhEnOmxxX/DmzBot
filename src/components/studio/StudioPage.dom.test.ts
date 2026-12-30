@@ -159,6 +159,17 @@ describe("a bot", () => {
   });
 });
 
+describe("a channel", () => {
+  it("opens in its own place with one click, and no conversation with it", async () => {
+    setAdvancedMode(true);
+    await open({ view: { ...view, nodes: [...view.nodes, node("channel:tg", "Portaria", { state: "on" })], places: [...view.places, { node: "channel:tg", parent: "company" }] } });
+    flushSync(() => [...item("channel:tg")!.querySelectorAll("button")].find((found) => found.textContent?.includes("Portaria"))!.click());
+    await settle();
+    expect(container.querySelector("[data-inside]")?.getAttribute("data-inside")).toBe("channel channel:tg");
+    expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: "select" }));
+  });
+});
+
 describe("the selection", () => {
   const press = (key: string, on: Element = document.activeElement!) => flushSync(() => { on.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })); });
   const selected = () => [...container.querySelectorAll<HTMLElement>("[role=treeitem][aria-selected=true]")].map(({ dataset }) => dataset.key!.split("/").at(-1));
@@ -404,6 +415,31 @@ describe("the list", () => {
     root = createRoot(container);
     await open();
     expect(row("bot:led")).toBeDefined();
+  });
+
+  it("goes to the map for a channel chosen on a wide screen, where its node opens", async () => {
+    setAdvancedMode(true);
+    phone(false);
+    await open({ view: { ...view, nodes: [...view.nodes, node("channel:tg", "Portaria", { state: "on" })], places: [...view.places, { node: "channel:tg", parent: "company" }] } });
+    await swap();
+    flushSync(() => row("channel:tg")!.click());
+    await settle();
+    expect(row("channel:tg")).toBeUndefined();
+    expect(container.querySelector("[data-inside]")?.getAttribute("data-inside")).toBe("channel channel:tg");
+    setAdvancedMode(false);
+  });
+
+  it("turns a channel chosen in a phone's list into a page of its own", async () => {
+    setAdvancedMode(true);
+    phone(true);
+    await open({ view: { ...view, nodes: [...view.nodes, node("channel:tg", "Portaria", { state: "on" })], places: [...view.places, { node: "channel:tg", parent: "company" }] } });
+    flushSync(() => row("channel:tg")!.click());
+    await settle();
+    const page = find("[data-bot-page]")!;
+    expect(page.getAttribute("data-bot-page")).toBe("channel:tg");
+    expect(page.querySelector("[data-inside]")?.getAttribute("data-inside")).toBe("channel channel:tg");
+    expect(row("channel:tg"), "the list stays under the page").toBeDefined();
+    setAdvancedMode(false);
   });
 
   it("opens a conversation and has the focus back on its bot after", async () => {

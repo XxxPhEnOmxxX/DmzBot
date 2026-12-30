@@ -15,8 +15,10 @@ export function FamiliesLine({ view }: { view: StudioView }) {
   const { bot, node, config, who } = useCard(), page = useContext(CardPageContext);
   const withheld = Boolean(view.nodes.find(({ id }) => id === node)?.items);
   const mine = namesIn(view).filter(({ holder }) => holder === node);
-  const counts = (Object.keys(CODES) as Family[]).map((family) => ({ family, count: mine.filter((item) => CODES[family].includes(item.family)).length }));
-  const shown = counts.filter(({ family, count }) => (withheld ? family === "memory" && bot.memoryEnabled !== false : count > 0 || (who.edits && family !== "links")));
+  // A bot's channels are not items of the reading: they are the lines to it.
+  const lines = view.links.filter((link) => link.to === node && link.kind === "channel").length;
+  const counts = (Object.keys(CODES) as Family[]).map((family) => ({ family, count: family === "channels" ? lines : mine.filter((item) => CODES[family].includes(item.family)).length }));
+  const shown = counts.filter(({ family, count }) => (withheld ? family === "memory" && bot.memoryEnabled !== false : count > 0 || (who.edits && family !== "links" && family !== "channels")));
   const note = withheld && <p className="px-3 py-2 text-[12px] leading-4 text-ink-secondary">{t("studio.withheld")}</p>;
   if (!shown.length) return note || null;
   const label = (name: string, count: number) => (withheld ? name : `${name} · ${count}`);

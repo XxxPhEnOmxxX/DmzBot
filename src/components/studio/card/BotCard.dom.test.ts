@@ -381,6 +381,12 @@ describe("what it has", () => {
     expect(config.nodes.of(NODE)).toBe("memory");
   });
 
+  it("offers the Memory alone there even where a channel is linked to the bot", async () => {
+    reading = { ...WITHHELD, links: [{ from: "channel:tg", to: NODE, kind: "channel" }] } as unknown as StudioView;
+    await as("chatter");
+    expect([...$("[data-card-families]")!.querySelectorAll("button")].map((one) => one.textContent)).toEqual(["Memory"]);
+  });
+
   it("offers no Memory there with the memory off", async () => {
     reading = WITHHELD;
     await as("chatter", { memoryEnabled: false });

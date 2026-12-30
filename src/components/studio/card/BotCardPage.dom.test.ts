@@ -113,6 +113,18 @@ describe("the page of a bot on a phone", () => {
     expect(phoneLayerCount()).toBe(0);
   });
 
+  it("shows a channel as a page of its own, which back closes", () => {
+    const nodes = [{ id: "channel:tg", kind: "channel", name: "Front desk", can: [] }];
+    config.nodes.open("channel:tg", "channel");
+    flushSync(() => root.render(h(BotCardPage, { view: { ...view, nodes } as unknown as StudioView, config, render: ({ what }) => h("p", { "data-inside": what }, what) })));
+    expect($("[data-bot-page]")!.querySelector("h2")!.textContent).toBe("Front desk");
+    expect($("[data-inside]")!.dataset.inside).toBe("channel");
+    expect(phoneLayerCount()).toBe(1);
+    press($("[data-bot-page-back]"));
+    expect(config.nodes.of("channel:tg")).toBeNull();
+    expect($("[data-bot-page]")).toBeNull();
+  });
+
   it.each([["unit:buy", "Purchasing"], ["company", "Organization"]])("shows %s as a page of its own, which back closes", (node, name) => {
     const nodes = [{ id: "unit:buy", kind: "unit", name: "Purchasing", can: [] }];
     config.nodes.open(node, "unit");

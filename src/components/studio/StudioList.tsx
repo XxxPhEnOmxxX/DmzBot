@@ -15,6 +15,7 @@ import type { StudioView } from "../../../shared/studio";
 import type { BotShow } from "./BotNode";
 import { BotStateMark } from "./BotStateMark";
 import { BranchNote } from "./BranchNote";
+import { channelState } from "./channels/channel-words";
 import { NodeMenu } from "./NodeMenu";
 import { linkChoices } from "./use-link-drag";
 import { linksFrom } from "@/lib/studio/link-drag";
@@ -104,24 +105,30 @@ export function StudioList({ view, tree: whole, bots, person, choice, onChoice, 
       </span>
     </button>;
   };
-  const branchRow = ({ key, id, kind, name, role, children }: TreeNode) => {
+  const branchRow = (node: TreeNode) => {
+    const { key, id, kind, name, role, children } = node;
     const open = opened.has(key), within = [...inside.get(key) ?? []], Arrow = open ? ChevronDown : ChevronRight;
     const part = kind === "people" ? howManyPeople(children.length) : personNote(states.get(id), role);
     const face = <>
-      <Arrow size={16} aria-hidden className={cn("shrink-0 text-ink-secondary", !open && "rtl:-scale-x-100", !children.length && "invisible")} />
+      <Arrow size={16} aria-hidden className={cn("shrink-0 text-ink-secondary", !open && "rtl:-scale-x-100", (!children.length || kind === "channel") && "invisible")} />
       {kind === "person" && <InitialsAvatar initials={profileInitials({ name })} size={28} fontSize={12} className="bg-control text-[12px]" />}
       {kind === "people" && <Users size={20} aria-hidden className="mx-1 shrink-0 text-ink-secondary" />}
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-2"><span title={name} className={cn(NAME, kind === "unit" && "font-semibold")}><bdi>{name}</bdi></span>{!open && within.some(unread) && <Unread />}</span>
         {kind === "person" || kind === "people" ? part && <span className={cn("block truncate text-ink-secondary", NODE_NOTE)}>{part}</span>
+          : kind === "channel" ? <span className={cn("block truncate text-ink-secondary", NODE_NOTE)}>{channelState({ state: view.nodes.find((one) => one.id === id)?.state ?? "", why: undefined })}</span>
           : <BranchNote bots={within.length} needing={within.filter((bot) => bots.get(bot)?.state === "needs-you").length} held={held.get(id)} />}
       </span>
     </>;
     const activate = kind === "unit" ? activating?.(id) : undefined;
-    const row = children.length ? <button type="button" data-studio-row data-key={key} aria-expanded={open} onClick={() => onChoice(new Map(choice).set(key, !open))} className={cn(ROW, "hover:bg-ink/[0.06]")}>{face}</button>
+    // A channel opens from its row, so what is under it has a button of its own.
+    const channel = kind === "channel";
+    const row = channel ? <button type="button" data-studio-row data-key={key} aria-current={chosen.includes(key) || undefined} onClick={() => onChoose(node)} className={cn(ROW, "hover:bg-ink/[0.06]")}>{face}</button>
+      : children.length ? <button type="button" data-studio-row data-key={key} aria-expanded={open} onClick={() => onChoice(new Map(choice).set(key, !open))} className={cn(ROW, "hover:bg-ink/[0.06]")}>{face}</button>
       : <div data-studio-row data-key={key} tabIndex={-1} className={ROW}>{face}</div>;
-    const more = actions(tree.nodes.get(key)!);
-    return activate || more ? <div className="flex items-center gap-2 pe-2">{row}{activate && <button type="button" onClick={activate} aria-label={t("studio.assembly.activateNamed", { name })} className="ui-button ui-button-sm shrink-0 touch:min-h-10">{t("studio.assembly.activate")}</button>}{more}</div> : row;
+    const more = actions(node), under = channel && children.length > 0 && <button type="button" aria-expanded={open} aria-label={`${t("studio.groups.title")} · ${name}`} onClick={() => onChoice(new Map(choice).set(key, !open))}
+      className="ui-button ui-button-sm shrink-0 touch:min-h-10"><Arrow size={16} aria-hidden className={cn(!open && "rtl:-scale-x-100")} /></button>;
+    return activate || more || under ? <div className="flex items-center gap-2 pe-2">{row}{activate && <button type="button" onClick={activate} aria-label={t("studio.assembly.activateNamed", { name })} className="ui-button ui-button-sm shrink-0 touch:min-h-10">{t("studio.assembly.activate")}</button>}{under}{more}</div> : row;
   };
   const rows = (keys: readonly string[]) => keys.map((key) => {
     const node = tree.nodes.get(key)!, { kind, name, children } = node;
