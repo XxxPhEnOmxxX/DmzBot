@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { lastSeen } from "@/lib/pairing-time";
+import { usePhoneLayer } from "@/lib/phone-layers";
 import type { GroupOperation } from "@/lib/studio/change-api";
 import { useStoreSelector } from "@/state/store-select";
 import type { StudioAction } from "../../../../shared/studio";
@@ -43,6 +44,8 @@ export function GroupList({ channel, groups, connected, onOpen, onFind }: { chan
 
 /** One group open: what is known of it, and what may be decided. Never a word of what was written there. */
 export function GroupNode({ channel, group, can, connected, hold, changed, onBack }: { channel: MessengerView; group: Group; can: readonly StudioAction[]; connected: boolean; hold: () => () => void; changed: () => void; onBack: () => void }) {
+  // Above the page it is in and under a modal of its own.
+  usePhoneLayer(2, true, onBack);
   const bots = useStoreSelector((state) => state.bots);
   const { change, under, busy } = useChannelChanges({ hold, changed });
   const [deciding, setDeciding] = useState(false), [stopping, setStopping] = useState(false);

@@ -3,6 +3,7 @@ import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "@/lib/i18n";
+import { phoneLayerBack, phoneLayerCount } from "@/lib/phone-layers";
 import type { MessengerGroupView, MessengerView } from "../../../../shared/messengers";
 import type { StudioView } from "../../../../shared/studio";
 
@@ -217,5 +218,17 @@ describe("the groups of a channel", () => {
     groups = [group({ bots: [] })];
     await draw(); await open();
     expect([...document.querySelectorAll("dl > div")].find((one) => one.querySelector("dt")!.textContent === "Bot")!.querySelector("dd")!.textContent).toBe("None");
+  });
+
+  it("is closed by the phone's back before the channel is, and so is a link", async () => {
+    await draw(); await open();
+    expect(phoneLayerCount()).toBe(1);
+    await act(async () => phoneLayerBack()); await settle();
+    expect(document.querySelector("[data-group]")).toBeTruthy();
+    expect(phoneLayerCount()).toBe(0);
+    await act(async () => document.querySelector<HTMLButtonElement>('[data-studio-row="l1"] button, button[data-studio-row="l1"]')!.click()); await settle();
+    expect(document.querySelector("[data-channel-link]")).toBeTruthy();
+    await act(async () => phoneLayerBack()); await settle();
+    expect(document.querySelector("[data-channel-link]")).toBeNull();
   });
 });
