@@ -36,7 +36,6 @@ Telas conferidas a 390, 1024 e 1440 px, em pt-br e en, com dados de teste: ficha
 - Codex real (T1 e a parte do Codex na T2): prova do usuário. Até lá o Codex não declara o que sabe tirar.
 - Teclado virtual de um celular real.
 - O ensaio de 494 arquivos não foi repetido sobre o SHA final.
-- A lista inteira recebida pelo motor falso para restauração, cópia, bot pessoal, criação em grupo e “Novo bot” com modelo, e a lista inteira no pacote com o sim e no bot com tudo, hoje conferidos só em parte (revisão da T14, item 2): @@BORN@@
 - Modelo real: pendente da T16.
 - A rodada da T16 não mede e-mail, voz, computador, navegador em uso, geração de imagem, apps da empresa nem a skill `social-posts`.
 
@@ -73,7 +72,7 @@ Telas conferidas a 390, 1024 e 1440 px, em pt-br e en, com dados de teste: ficha
 - O seletor de lugar mostra “Auto” para bot sem computador (só o rótulo: o servidor não monta nada e avisa no turno).
 - “Capacidade fictícia no catálogo não aparece em bot nenhum” não tem caso de execução; quem garante é o tipo de `HOW_A_BOT_HAS_IT` e `shared/connections.test.ts`.
 - `turnProvider` responde `box` para `runOn: "cloud"` de bot sem computador; nada é montado.
-- Os dois casos “com conexões” de `born-tools.e2e` aceitam uma ferramenta a mais.
+- Sem caso de lista inteira do que o motor recebe: aplicar `propose_team_setup`, o “Add” da biblioteca, `create_bot` com `copy_from_bot_id` e o `group_setup` do DmzBot que nomeia o grupo. O caso de grupo chama a rota interna, não a ferramenta.
 - `scripts/` fica fora de todo tsconfig.
 
 ## Aviso ao usuário: o ambiente de testes
@@ -93,7 +92,7 @@ Cenários são os critérios de sucesso da spec. “Teste” cita o arquivo que 
 
 | Requisito | Aceite | Tarefa | Teste e resultado observado | SHA | Evidência |
 | --- | --- | --- | --- | --- | --- |
-| 1 | bot sem modelo recebe só o mínimo e o concedido, na lista que foi ao motor | T14 | `server/born-tools.e2e.test.ts`, verde | b73b59e629 | ledger, T14 |
+| 1 | bot sem modelo recebe só o mínimo e o concedido, na lista que foi ao motor | T14 | `server/born-tools.e2e.test.ts`, 13 casos com a lista inteira, verdes | 0bda5909e6 | ledger, T14 |
 | 2 | capacidade nova não aparece em bot que já existia | T3, T14 | `shared/connections.ts` não compila sem dizer como o bot a tem; a lista gravada não muda | b73b59e629 | ledger, T3 |
 | 3 | nenhum caminho conecta mais que a tabela | T7 a T13 | testes de `connect_bot`, `may-connect`, restauração, pacote e bot que cria bot, verdes nas entregas; não há um teste por célula conferido aqui | b73b59e629 | ledger |
 | 4 | vale no turno seguinte, sem perder a conversa | T6 | testes da T6; verdes na entrega dela, não rodados de novo no fecho | b73b59e629 | ledger, T6 |
