@@ -13,7 +13,19 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canal-do-whatsapp-
 | P4 | feito nesta branch: vermelho antes; 23 proteções retiradas uma a uma, todas pegas (duas só depois de o teste melhorar: telefone apagado na recusa do código e nada gravado antes de parear) |
 | P5a, receber | feito nesta branch: testes vermelhos antes; 17 proteções retiradas uma a uma, todas pegas |
 | P5b, contato por telefone por dia | feito nesta branch, com a versão 8 do `messengers.db`; 21 proteções retiradas uma a uma, todas pegas |
-| P6 em diante | a fazer |
+| P6, enviar | na `main` |
+| P7, arquivos e voz | na `main` (#1099) |
+| P8, imagem, restaurar e remover | na `main` (#1139) |
+| P9, registro, textos e ponta a ponta | **parcial**: ponta a ponta contra o falso e o texto do convite recusado; falta a linha no registro e o aceite do risco na tela (abaixo) |
+| P10, prova real | só o roteiro (#1189) |
+| P11, fechamento | a fazer |
+
+## P9, parte sem tela e sem registro
+
+- `server/messenger-whatsapp.e2e.test.ts`: os três exemplos da spec, convite aberto por outra pessoa, Q41, troca de número pareada por código e a varredura em arquivos, bancos, log, auditoria e backup. A conexão entra no servidor sob teste por `testing/whatsapp-qr-hooks.mjs`, que procura o prefixo `createRegistry([simulated`.
+- Retiradas uma a uma: a marca de encaminhada e a conta informada ao núcleo. Os dois casos do e2e caíram.
+- Fica para depois: a linha em `registry.ts` (espera a U3 da 94 e a prova; quando entrar, o gancho deixa de acrescentar a conexão, ou o registro recusa o tipo repetido) e “sem o aceite do risco, nenhum código aparece”, que a spec põe na tela e o servidor não exige.
+- Observado, sem mudança: o WhatsApp data a mensagem ao segundo, e o núcleo só aceita como resposta a uma pergunta o que foi dito depois do envio dela. Resposta digitada no mesmo segundo vira mensagem comum.
 
 ## Decisões e riscos
 
