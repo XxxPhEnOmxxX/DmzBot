@@ -27,6 +27,12 @@ describe("finding a setting of a bot", () => {
     expect(found(word)).toContain(id);
   });
 
+  it("leads to the person's own notes, for who has the node of the memory", () => {
+    const mine = { id: "my-notes", target: { open: "memory", row: "mine", modal: "mine" } };
+    expect(findSettings("about me", { ...OWNER, setsUp: false })).toContainEqual(expect.objectContaining(mine));
+    expect(found("about me", { withheld: true })).not.toContain("my-notes");
+  });
+
   it("puts what is called that before what only has to do with it", () => {
     expect(found("model")[0]).toBe("model");
     expect(found("browser")[0]).toBe("browser");

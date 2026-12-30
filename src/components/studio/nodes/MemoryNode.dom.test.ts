@@ -19,7 +19,7 @@ const SETS_UP: readonly Profile[] = ["owner", "manager", "responsible", "persona
 const LEVEL: Partial<Record<Profile, "chat" | "view">> = { chatter: "chat", viewer: "view", connectors: "view", operator: "view" };
 
 let host: HTMLDivElement, slot: HTMLDivElement, root: Root, config: StudioConfig, state: AppState, profile: Profile, bot: Bot, chatOpen: boolean;
-let files: Record<string, string>, thread: { text: string; scoped: boolean }, rooms: boolean, heavy: boolean, journal: object[], lending: object | undefined, refuse: Record<string, [number, object]>, slow: Promise<void> | null, late: Promise<void> | null;
+let mine: Record<string, string>, files: Record<string, string>, thread: { text: string; scoped: boolean }, rooms: boolean, heavy: boolean, journal: object[], lending: object | undefined, refuse: Record<string, [number, object]>, slow: Promise<void> | null, late: Promise<void> | null;
 let calls: { method: string; path: string; body?: any }[], denied: string[], held: number, reload: ReturnType<typeof vi.fn<() => void>>;
 
 const hash = (text: string) => `h(${text})`;
@@ -64,6 +64,7 @@ beforeEach(() => {
   config = createStudioConfig(); chatOpen = true; rooms = false; heavy = false; lending = undefined; refuse = {}; slow = null; late = null; calls = []; denied = []; held = 0; reload = vi.fn<() => void>();
   files = { "MEMORY.md": "Pay on Fridays.", "memory/prazos.md": "Five days.", "memory/log/2026-12-27.md": "Checked three invoices." };
   thread = { text: "Waits for the quote.", scoped: true };
+  mine = { "MEMORY.md": "Call me Lia.", "memory/reports.md": "Short ones." };
   journal = [{ id: "j1", at: 1, botId: "led", path: "memory/prazos.md", actor: "bot", via: "turn", kind: "edited", beforeHash: "a", afterHash: "b", diff: "+Five days.", added: 1, removed: 0, canRevert: true }];
   state = { ...initialState, instances: [{ instanceId: "claude", driverKind: "claudeAgent", displayName: "Claude", snapshot: { state: "available" }, capabilities: {}, models: { default: "opus", options: [{ id: "haiku", label: "Haiku" }] } }], config: {} } as unknown as AppState;
   setTeamPeople({ people: [], me: { key: ME, email: "", name: "Lia", role: "member" } as never, admin: false, needsYou: [], perPerson: true });
@@ -79,6 +80,20 @@ beforeEach(() => {
       return { botId: "led", workspacePath: "/data/bots/led", index: { lines: 40, bytes: 2_000, maxLines: 200, maxBytes: 24_000, loadedLines: 40, loadedBytes: 2_000, truncated: false, hash: "h" }, topics: listed(false), logs: listed(true), ...(lending && { lendingReview: lending }) };
     };
     const doc = (one: string) => ({ path: one, text: files[one] ?? "", hash: hash(files[one] ?? ""), exists: one in files });
+    if (rest.startsWith("/memory/mine")) {
+      const own = (one: string) => ({ path: one, text: mine[one] ?? "", hash: hash(mine[one] ?? ""), exists: one in mine });
+      const overview = () => ({ topics: Object.keys(mine).filter((one) => one !== "MEMORY.md").map((one) => ({ path: one })) });
+      if (rest === "/memory/mine") return reply(overview());
+      if (rest === "/memory/mine/file") {
+        if (method !== "PUT") return reply(own(at));
+        mine[body.path] = body.text;
+        return reply({ ...own(body.path), overview: overview() });
+      }
+      if (rest === "/memory/mine/journal") return reply({ entries: [{ ...journal[0], id: "o1", path: "MEMORY.md", diff: "+Call me Lia." }] });
+      if (rest === "/memory/mine/upkeep") return reply({ enabled: false });
+      mine["MEMORY.md"] = "Before.";
+      return reply(own("MEMORY.md"));
+    }
     if (rest.startsWith("/memory/thread/")) {
       if (!CONFIG_MATRIX.find(({ id }) => id === "memory.thread-notes")!.sees!.includes(profile)) { denied.push(path); return reply({ error: "no" }, 404); }
       if (method === "PUT") { if (body.expectedHash !== hash(thread.text)) return reply({ error: "since", current: thread.text, currentHash: hash(thread.text) }, 409); thread.text = body.text; }
@@ -111,7 +126,7 @@ beforeEach(() => {
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); slot.remove(); setTeamPeople(null); vi.unstubAllGlobals(); });
 
 describe("who sees and changes what", () => {
-  const DRAWN: Record<string, string> = { "memory.files": "files", "memory.journal": "changes", "memory.topics": "new", "memory.capacity": "capacity", "memory.location": "path", "memory.on": "on", "memory.upkeep": "upkeep", "memory.learn-me": "about-me", "memory.learn-rooms": "rooms", "memory.model": "model", "memory.thread-notes": "thread" };
+  const DRAWN: Record<string, string> = { "memory.files": "files", "memory.journal": "changes", "memory.topics": "new", "memory.capacity": "capacity", "memory.location": "path", "memory.on": "on", "memory.upkeep": "upkeep", "memory.learn-me": "about-me", "memory.learn-rooms": "rooms", "memory.model": "model", "memory.thread-notes": "thread", "memory.mine": "mine" };
   it.each(PROFILES.flatMap((who) => [[who, "advanced"], [who, "simple"]] as const))("draws for %s, in %s, the rows of the matrix, and asks for nothing it is refused", async (who, mode) => {
     may.advanced = mode === "advanced";
     await as(who);
@@ -476,5 +491,44 @@ describe("switches", () => {
     refuse = {};
     await press(button("Mark reviewed"));
     expect(part("lending")).toBeNull();
+  });
+});
+
+describe("your notes about this bot", () => {
+  const notes = () => part("mine")!;
+  const field = (label: string) => $<HTMLTextAreaElement>(`textarea[aria-labelledby="${[...notes().querySelectorAll("h3")].find((one) => one.textContent === label)!.id}"]`, notes())!;
+  const show = () => press(button("Your notes about this bot", notes()));
+
+  it("asks for nothing before they are opened", async () => {
+    await as("owner");
+    expect(calls.some(({ path }) => path.includes("/memory/mine"))).toBe(false);
+    expect(notes().querySelector("textarea")).toBeNull();
+    expect([notes().dataset.cardRow, notes().querySelector("[data-card-window]")?.textContent]).toEqual(["mine", "Your notes about this bot"]);
+  });
+
+  it("writes the person's own layer, never the bot's memory", async () => {
+    await as("editor", []);
+    await show();
+    expect([field("Everywhere").value, field("reports").value]).toEqual(["Call me Lia.", "Short ones."]);
+    await type(field("Everywhere"), "Call me Ana.");
+    await act(async () => { field("Everywhere").focus(); field("Everywhere").blur(); });
+    await settle();
+    expect(wrote()).toEqual([["PUT", "/api/bots/led/memory/mine/file", { path: "MEMORY.md", text: "Call me Ana.", expectedHash: hash("Call me Lia.") }]]);
+    expect(files["MEMORY.md"]).toBe("Pay on Fridays.");
+    expect(denied).toEqual([]);
+  });
+
+  it("shows what changed in them and takes a change back", async () => {
+    await as("owner");
+    await show();
+    await press(button("Undo", notes()));
+    expect(wrote()).toEqual([["POST", "/api/bots/led/memory/mine/journal/o1/revert"]]);
+    expect(field("Everywhere").value).toBe("Before.");
+  });
+
+  it("is not there with the memory off", async () => {
+    await as("owner");
+    await draw({ memoryEnabled: false } as Partial<Bot>);
+    expect(part("mine")).toBeNull();
   });
 });

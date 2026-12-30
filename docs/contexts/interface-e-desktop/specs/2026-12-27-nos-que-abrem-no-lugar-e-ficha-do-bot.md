@@ -273,6 +273,7 @@ A coluna “Vê” é o que a pessoa recebe hoje, tirada das rotas, de `server/r
 | Criar e apagar tópico; apagar diário | D, G | D, G | “Novo” e menu do item |
 | Histórico, diferença e desfazer | D, G | D, G | modal, “Mudanças” |
 | Notas desta conversa | L, e só na própria conversa | idem | nó, uma linha, com a conversa aberta ao lado |
+| Suas notas sobre este bot, com histórico | V, só as próprias | idem | nó, recolhidas |
 | Capacidade; aviso de bot pesado | D, G | — | topo do nó |
 | Ligar memória | V | D, G | chave no topo do nó; travada durante um turno |
 | Manutenção, “arrumar agora”, última vez | D, G | D, G | topo do nó |
@@ -281,6 +282,8 @@ A coluna “Vê” é o que a pessoa recebe hoje, tirada das rotas, de `server/r
 | Modelo da memória | D, G | G | topo do nó; só avançado |
 | Rever memória emprestada | ninguém: a rota não está montada neste servidor | ninguém | faixa no nó |
 | Caminho, com copiar | D, G | — | pé do nó |
+
+**Emenda (2026-12-30, do Chefe):** as notas da própria pessoa sobre o bot (`/memory/mine`: texto, tópicos, histórico e desfazer) ficam no nó Memória, em “Suas notas sobre este bot”, fechadas até serem abertas. A quem a ficha esconde o que o bot tem, o caminho ainda está em decisão do Chefe.
 
 **Emenda (2026-12-29, aceita pelo Chefe por delegação):** saíram “abrir no Obsidian” e “abrir na pasta”. O produto só tem o modo servidor ([ADR 0016](../../../architecture/decisions/0016-somente-modo-servidor.md)), e nele a rota que abriria a pasta recusa a todos: a pasta está no servidor, não no computador da pessoa. As notas da conversa também mudam: não são gravadas sozinhas, e a manutenção fica recolhida no topo.
 

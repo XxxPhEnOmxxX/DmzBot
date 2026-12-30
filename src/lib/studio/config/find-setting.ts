@@ -63,6 +63,7 @@ const SETTINGS: readonly Setting[] = [
   { id: "mcp", label: "connectors.tab.mcp", words: "mcp servers", target: { open: "tools" }, shown: edits },
   { id: "folder", label: "botAccess.folder.title", words: "workspace directory", target: { open: "folders" }, shown: edits },
   { id: "memory", label: "studio.family.memory", words: "memory notes remember topics", target: { open: "memory" }, shown: setsUp },
+  { id: "my-notes", label: "studio.memory.yours", words: "notes about me everywhere", target: { open: "memory", row: "mine", modal: "mine" } },
   { id: "skills", label: "studio.family.skill", words: "skills learned procedures teach", target: { open: "skills" }, shown: setsUp },
   { id: "routines", label: "studio.family.routine", words: "schedule routines cron tasks", target: { open: "routines" } },
   { id: "links", label: "agentLinks.title", words: "links agents who can ask ligações pedir", target: { open: "links" }, shown: setsUp },

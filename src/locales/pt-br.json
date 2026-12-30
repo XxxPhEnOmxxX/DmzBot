@@ -12537,6 +12537,7 @@
   "studio.links.add": "Adicionar",
   "studio.links.askersFailed": "Não foi possível carregar quem pode ser escolhido.",
   "studio.memory.thread": "Notas desta conversa",
+  "studio.memory.yours": "Suas notas sobre este bot",
   "studio.memory.threadOf": "Notas de {title}",
   "studio.memory.otherThread": "outra conversa",
   "studio.memory.unsaved": "Ainda não foi salvo. Se você fechar, o texto espera aqui até você sair da página.",

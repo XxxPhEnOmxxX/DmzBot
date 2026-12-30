@@ -20,6 +20,7 @@ import { MemoryChanges } from "./MemoryChanges";
 import { MemoryCard, MemoryEditor } from "./MemoryEditor";
 import { draftedThreads, draftedTopics, indexFile, keptField, logFile, threadFile, topicFile, typedField, useMemoryFiles, useThreadNotes, type MemoryFile } from "./memory-files";
 import { MemorySwitch, MemoryUpkeep } from "./MemoryUpkeep";
+import { OwnNotes } from "./OwnNotes";
 
 /** What a bot remembers: whether it does, how that is kept in order, and every file of it. */
 export function MemoryNode(props: NodeBody) {
@@ -94,6 +95,7 @@ function Memory({ bot: node, view, hold, reload, chatOpen = false, own: bot }: N
       <div data-memory-part="changes" className="border-t border-hairline p-3"><button type="button" className="ui-button ui-button-sm" onClick={() => setChanges(true)}>{t("memory.changes")}</button></div>
       <Place path={overview.workspacePath} />
     </>}
+    {on && <OwnNotes bot={bot} />}
     {reading && <MemoryCard key={reading.path} bot={bot} file={reading} stamp={stamp} onEdit={reading.kind === "log" ? undefined : () => setEditing(reading)} onClose={() => setReading((now) => (now === reading ? null : now))} />}
     {editing && <MemoryEditor key={editing.path} bot={bot} node={node} file={editing} stamp={stamp} onClose={() => setEditing(null)} onSaved={() => { setSaid({ at: editing.path, text: t("common.saved") }); changed(); }} />}
     {changes && <MemoryChanges bot={bot} onChanged={changed} onClose={() => setChanges(false)} />}
