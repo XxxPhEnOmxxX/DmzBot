@@ -63,6 +63,8 @@ export interface LineMessage {
   by?: string;
   /** Written to guide the bot, by someone whose conversation it is not. */
   operator?: true;
+  /** What came of work a bot handed on, in a contact's line: not their words. */
+  work?: true;
   tool?: { name: string; ok?: boolean };
   /** `requestId`: what answers or undoes it. */
   card?: { title: string; subtitle?: string; requestId?: string; answered?: string; autoApplied?: true };
