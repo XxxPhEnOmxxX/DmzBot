@@ -133,8 +133,12 @@ export function createMessengerRoutes(deps: MessengerRouteDeps): RouteHandler {
       groupBots: deps.groups.botsFor(channel.id).filter(({ bot }) => seen(bot)),
       groups: deps.groups.views(channel.id).map((group) => ({ ...group, bots: group.bots.filter(seen), tools: group.tools.filter(({ bot }) => seen(bot)), ...(group.bots.every(seen) ? {} : { hidden: true as const }) })),
     });
+    const author = () => {
+      const name = names.person(channel.connectedBy ?? channel.createdBy);
+      return name === null ? {} : channel.connectedBy === null ? { createdBy: name } : { connectedBy: name };
+    };
     return {
-      ...(manages ? groups() : {}), id: channel.id, kind: channel.kind, name: channel.name, place: channel.place, own: channel.owner !== null, on: channel.on, state: state.is, ...(state.is === "refused" ? { why: state.why } : {}),
+      ...(manages ? { ...groups(), ...author() } : {}), id: channel.id, kind: channel.kind, name: channel.name, place: channel.place, own: channel.owner !== null, on: channel.on, state: state.is, ...(state.is === "refused" ? { why: state.why } : {}),
       revision: channel.revision, manages, ...(manages ? { settings: channel.settings } : {}), gaps: driver ? permissionGaps(driver.can) : {}, hidden: links.length < all.length,
       links: links.map((link) => ({
         id: link.id, to: target(link.to), permissions: link.permissions, preset: presetOf(link.permissions), strangers: link.strangers, mandate: link.mandate,

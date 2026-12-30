@@ -533,7 +533,7 @@ Já existia e não foi mexido: essa pessoa consegue `PATCH mcpServers: []` (200)
 - Componentes novos em `src/components/studio/channels/`; `ChannelOperation` em `src/lib/studio/change-api.ts`; 34 testes em `channels.dom.test.ts`.
 - **Provado retirando:** 19 proteções (permissões todas enviadas, aviso da regra de início, sem chave no que o tipo não cumpre e para quem só vê, mandato obrigatório, canal próprio sem desconhecidos, horas fora do limite, quem assume, ações só a quem pode, leitura que não tem o canal, família e regra só do que a leitura traz).
 - **Vermelho antes:** não foi lido; o teste foi escrito antes e rodou só depois do código.
-- **Não cumprido:** a spec pede “quem conectou” no nó, e a leitura não diz.
+- **“Quem conectou”** (a spec pede): não saiu na T19; entregue à parte, na seção “Quem conectou” abaixo.
 - **Espera:** T13 para abrir os nós; a conferência no Chrome vem com ela.
 
 ## T20 — conexão, contatos e conversa de teste (exec-86b, 2026-12-29, em parte)
@@ -608,3 +608,9 @@ Já existia e não foi mexido: essa pessoa consegue `PATCH mcpServers: []` (200)
 - **Vermelho antes:** `AddChannel.dom.test.ts`, 3 de 5 falharam sem o botão. A barreira do `can` é provada por retirada.
 - **Canal do próprio bot** (sim do Chefe): o mesmo botão no nó “Canais” do bot, e o chip “Canais · 0” na ficha de quem a leitura deixa criar nele. Barreiras provadas por retirada no botão e no chip. O de outra pessoa nunca: a leitura só manda `add_channel` ao dono.
 - **Defeito achado:** criar pelo setor ou pela empresa sempre recusava (`refused.default`), porque a janela não mandava o bot que responde quando nenhum outro responde. Os testes de tela usavam um servidor falso que aceitava sem ele. A janela passa a pedir a escolha; no bot próprio não há o que escolher. O passo novo do `studio-config-ui` prova contra o servidor real.
+## Quem conectou, no nó de canal (exec-87c, 2026-12-30)
+
+- `identity.db` na versão 20, aditiva: `messenger_channels.connected_by` e `connected_at`. A supervisão grava quando abre com sucesso uma conexão que alguém pediu (pareamento incluído), antes de o canal ser dito ligado. A revisão do canal não muda.
+- A leitura manda só a quem administra o canal o nome em `connectedBy`; enquanto ninguém conectou, `createdBy`. O nó diz “Conectado por” ou “Criado por”.
+- **Vermelho antes:** 19 casos (supervisão, rota, migração e tela). **Por retirada:** com o nome mandado a quem só vê, o caso da rota cai.
+- **Limites:** se o servidor reinicia com o pareamento ainda em curso, quem pediu se perde (só está na memória) e vale o que havia. Uma credencial nova que não abre deixa o nome anterior. A quando fica guardada e não é mostrada. Sem conferência no Chrome: é uma linha de texto no nó.

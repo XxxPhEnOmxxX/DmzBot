@@ -95,6 +95,19 @@ describe("a channel's node", () => {
     expect(host.querySelector("[data-channel-state]")!.textContent).toBe(t(key));
   });
 
+  it.each([
+    [{ connectedBy: "Lia" }, "studio.channels.connectedBy"], [{ createdBy: "Lia" }, "studio.channels.createdBy"],
+  ] as const)("says who connected it, or else who made it", async (who, key) => {
+    channels = [channel(who)];
+    await node();
+    expect(host.querySelector("[data-channel-author]")!.textContent).toBe(t(key, { name: "Lia" }));
+  });
+
+  it("says nothing of an author the server did not send", async () => {
+    await node();
+    expect(host.querySelector("[data-channel-author]")).toBeNull();
+  });
+
   it("opens today's editor for an entry channel", async () => {
     const opened: string[] = [];
     await draw((props) => h(ChannelNode, { ...props, view: { ...props.view, nodes: [{ id: "event-channel:e9", kind: "event-channel", name: "Orders", state: "on", can: [] }] }, node: "event-channel:e9", onOpenEvent: (id: string) => opened.push(id) }));
