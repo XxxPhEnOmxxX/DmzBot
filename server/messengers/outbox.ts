@@ -242,7 +242,7 @@ export function createOutbox(deps: OutboxDeps) {
     if (!row.held) { settle(row, "failed", "unreadable"); return true; }
     // One of which something may have left goes on to its end.
     const held = row.held, whole = row.state === "waiting" && !held.next && !held.doubted;
-    const leave = gate.mayLeave({ ...row, ...(whole && !answers(row.purpose) ? { start: row.id } : {}) });
+    const leave = gate.mayLeave({ ...row, ...(held.signed === undefined ? {} : { byPerson: true }), ...(whole && !answers(row.purpose) ? { start: row.id } : {}) });
     if (!leave.ok && "at" in leave && leave.at !== null) {
       if (row.due > Date.now()) await sleep(until - Date.now(), conversation);
       else hold(row, held, leave.at - Date.now(), leave.why, row.attempts);

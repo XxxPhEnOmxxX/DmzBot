@@ -1,6 +1,7 @@
+// @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
 import type { AppState } from "@/state/store";
-import { firstChatQuiet, firstReplyPending } from "./corner-popup";
+import { cornerPopupWaits, firstChatQuiet, firstReplyPending } from "./corner-popup";
 import { EMPTY_ONBOARDING, MET_DMZBOT_HINT } from "./onboarding";
 
 const state = (bots: unknown[], groups: unknown[] = [], hydrated = true) =>
@@ -37,5 +38,15 @@ describe("firstChatQuiet", () => {
   it("changes nothing for an install that never met the Chief this way", () => {
     expect(firstChatQuiet(withConfig({ onboarding: { ...EMPTY_ONBOARDING, completedAt: "2026-09-01", version: 1 } }, []))).toBe(false);
     expect(firstChatQuiet(withConfig(null, []))).toBe(false);
+  });
+});
+
+describe("cornerPopupWaits", () => {
+  const ready = { connected: true, hydrated: true, bots: [{ tasks: [{ threadId: "a", usage: { turns: 1 } }] }], groups: [], config: {} } as unknown as AppState;
+  const waits = (state: Partial<AppState>) => cornerPopupWaits({ ...ready, ...state } as AppState, { viewer: { hosted: false, canSave: false } as never });
+
+  it("waits while the map covers the conversation, where a bot is configured", () => {
+    expect(waits({})).toBeFalsy();
+    expect(waits({ mapOver: true })).toBe(true);
   });
 });

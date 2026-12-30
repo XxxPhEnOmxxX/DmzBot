@@ -218,6 +218,12 @@ describe("what a bot says first in a group", () => {
     expect(gate({ why: "no-permission", at: null }).mayLeave(said)).toEqual({ ok: false, why: "no-permission" });
     expect(gate({ why: "no-permission", at: null }).mayLeave({ ...said, message: "presentation" }).ok).toBe(true);
   });
+
+  it("does not say it reads where it was since told to answer only who calls", () => {
+    const box = fixture({ kind: "group", permissions: ["groups"] });
+    expect(box.mayLeave({ ...said, message: "presentation" })).toEqual({ ok: false, why: "no-permission" });
+    expect(box.mayLeave({ ...said, message: undefined }).ok, "what else the server says there still goes").toBe(true);
+  });
 });
 
 it("answers someone unknown, where the link takes none, only while this bot has a matter open there", () => {

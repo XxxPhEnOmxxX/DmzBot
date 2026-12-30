@@ -121,7 +121,7 @@ describe("someone outside who writes to a bot", () => {
     await vi.waitFor(() => { expect(out("lia", "shop")).toEqual(["Plums are ten."]); }, WAIT);
     expect([(await lines()).length, (await lines(bots.stock)).length]).toEqual([2, 1]);
     const line = await lineWith("LIA-SECRET"), thread = (await detail(line)).sessions[0]!.thread, messages = await messagesOf(line);
-    expect(messages.find(({ role }) => role === "user")!.text).toContain("[UNTRUSTED CONTACT MESSAGE]\nplum price? LIA-SECRET\n[/UNTRUSTED CONTACT MESSAGE]");
+    expect(messages.find(({ role }) => role === "user")!.text).toBe("plum price? LIA-SECRET");
     // Not even who opened the channel to them, without operating the bot.
     for (const cookie of [boss, ana]) for (const path of [`/api/bots/${bots.sales}/lines/${line}`, `/api/threads/${thread}/messages`]) expect((await server.answer("GET", path, cookie)).status, path).toBe(404);
     expect(server.output()).not.toMatch(/LIA-SECRET|Name of lia/);

@@ -1,5 +1,5 @@
 // Dev-only: the Studio's tree with made-up organisations at /studio-preview.html.
-// ?size=30|300|1200 &skin=midnight|daylight &lang=pt-br &mode=simple|advanced &look=structure|resources|links|activity
+// ?size=30|300|1200 &skin=midnight|daylight &lang=pt-br &mode=simple|advanced &look=structure|resources|links|activity|demands|operation
 // &state=missing|company|people (the people no unit shows, opened) &list=1 (the list) &long=1 &dir=rtl &at=company/people:others (a place to go to) &scale=0.6 (the first zoom; left out, everything fits)
 // &open=b0:tools,b1:card (what is open on which bot; the menu of a bot opens its card) &fails=links (that one does not draw)
 // &new=1|filled|refused|sent (the window of a new person, opened from a unit)
@@ -7,11 +7,14 @@ import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Settings } from "lucide-react";
 import type { BotShow } from "./components/studio/BotNode";
-import { createStudioConfig, useConfigLayers, useUnsavedGuard } from "./components/studio/open/studio-config";
+import { createStudioConfig, goToConfig, useConfigLayers, useUnsavedGuard } from "./components/studio/open/studio-config";
 import { useStudioMoves } from "./components/studio/StudioMoves";
 import { StudioList } from "./components/studio/StudioList";
 import { NewPersonModal } from "./components/studio/people/NewPersonModal";
 import { StudioTopBar } from "./components/studio/StudioTopBar";
+import { WorkViews } from "./components/studio/StudioViews";
+import { workAnswer } from "./studio-preview-work";
+import { isWorkLook } from "./lib/studio/detail";
 import { StudioTreeView } from "./components/studio/StudioTreeView";
 import { useEscapeLayers } from "./components/studio/use-escape-layers";
 import { useStudioFocus } from "./components/studio/use-studio-focus";
@@ -30,13 +33,13 @@ import type { Handed } from "./lib/studio/lines";
 import type { OpenedChoice } from "./lib/studio/opened";
 import { FAMILIES, type OpenWhat } from "./lib/studio/config/open-nodes";
 import { buildTree, type TreeNode } from "./lib/studio/tree";
-import { previewOpen } from "./studio-preview-open";
+import { previewBot, previewOpen, PreviewStore } from "./studio-preview-open";
 import "./styles.css";
 
 const params = new URLSearchParams(location.search);
 const size = ([30, 300, 1200] as const).find((one) => String(one) === params.get("size")) ?? 30;
 const advanced = params.get("mode") !== "simple", scenario = params.get("state");
-const LOOKS = ["structure", "resources", "links", "activity"] as const satisfies readonly StudioLook[];
+const LOOKS = ["structure", "resources", "links", "activity", "demands", "operation"] as const satisfies readonly StudioLook[];
 const LONG = "Conciliação de títulos em aberto com o extrato do banco e o sistema de contas SA";
 const STATES: readonly [BotState, string?][] = [
   ["ready"], ["working", "Conferindo o extrato de dezembro"], ["needs-you", "Posso enviar a ordem de serviço?"], ["ready", "A versão 4.2 passou nos testes."], ["failed"], ["waiting-bot"], ["thinking"], ["writing"], ["done"], ["paused"],
@@ -81,12 +84,13 @@ async function fillIn() {
   if (adding !== "filled") document.querySelector<HTMLButtonElement>("[data-studio-modal] button[type=submit]")!.click();
 }
 const network = window.fetch.bind(window);
-window.fetch = (input, init) => (typeof input === "string" && ANSWERS[input] ? Promise.resolve(adding === "refused" && input.endsWith("/invites") ? Response.json({ error: "Já existe uma pessoa com este e-mail.", errorKey: "serverError.identity.exists" }, { status: 409 }) : Response.json(ANSWERS[input])) : network(input, init));
+window.fetch = (input, init) => { const made = typeof input === "string" ? ANSWERS[input] ?? workAnswer(input) : null; return made ? Promise.resolve(adding === "refused" && (input as string).endsWith("/invites") ? Response.json({ error: "Já existe uma pessoa com este e-mail.", errorKey: "serverError.identity.exists" }, { status: 409 }) : Response.json(made)) : network(input, init); };
 const still = () => () => {};
 const bots = new Map(view.nodes.filter(({ kind }) => kind === "bot").map(({ id, name }, at): [string, BotShow] => {
   const [state, line] = STATES[at % STATES.length]!;
   return [id, { bot: { id, name, color: MASCOT_COLOR_NAMES[at % MASCOT_COLOR_NAMES.length]!, threadId: id, messages: [], unread: false } as unknown as Bot, state, line }];
 }));
+const named = () => [...bots.values()].flatMap(({ bot }) => (bot ? [{ id: bot.id.replace("bot:", ""), name: bot.name }] : []));
 
 const HAPPENED: Partial<Record<BotState, Happening["kind"]>> = { "needs-you": "needs-you", failed: "failed", writing: "writing", done: "done", ready: "reply" };
 let happened: readonly Happening[] = [];
@@ -103,7 +107,7 @@ const WORK: readonly Handed[] = [...view.links.filter(({ state }) => state === "
 const config = createStudioConfig(), renderOpen = previewOpen(view, config);
 for (const one of params.get("open")?.split(",") ?? []) {
   const [bot, what] = one.split(":") as [string, OpenWhat];
-  if (what === "card" || FAMILIES.includes(what)) config.nodes.open(`bot:${bot}`, what);
+  if (what === "card" || what === "channel" || what === "unit" || FAMILIES.includes(what)) config.nodes.open(`bot:${bot}`, what);
 }
 const actionsOf = ({ id, kind }: TreeNode) => (kind === "bot" ? [{ icon: Settings, label: "Configurar", onClick: () => config.nodes.open(id, "card") }] : []);
 
@@ -132,12 +136,12 @@ function Preview() {
   const button = "ui-button ui-button-sm";
   return <main className="flex h-dvh flex-col bg-app text-ink">
     <div className="flex items-start border-b border-hairline">
-      <div className="min-w-0 flex-1"><StudioTopBar tree={tree} look={look} onLook={setLook} advanced={advanced} focus={focus} bots={bots} links={view.links} work={WORK} choice={choice} onChoice={setChoice} onSelect={select} onGo={setGoTo} /></div>
+      <div className="min-w-0 flex-1"><PreviewStore><StudioTopBar workLooks={["demands", "operation"]} settingsOf={previewBot(chosen.length ? tree.nodes.get(chosen.at(-1)!)?.id : [...config.nodes.all().keys()].at(-1))} onSetting={(bot, target) => goToConfig(config, `bot:${bot}`, target)} tree={tree} look={look} onLook={setLook} advanced={advanced} focus={focus} bots={bots} links={view.links} work={WORK} choice={choice} onChoice={setChoice} onSelect={select} onGo={setGoTo} /></PreviewStore></div>
       <button type="button" className={`${button} m-2`} onClick={happen}>balloons</button>
       <output className="py-3 text-[12px]">{said}</output>
     </div>
     <div className="relative min-h-0 flex-1">
-      {params.get("list") === "1" ? <StudioList view={view} tree={tree} bots={bots} goTo={goTo} choice={choice} onChoice={setChoice} chosen={chosen} onChoose={({ key }) => select(key)} /> : <StudioTreeView view={view} camera={camera} look={look} bots={bots} happenings={happenings} work={WORK} focus={focus} chosen={chosen} onPoint={point} choice={choice} onChoice={setChoice} onChoose={({ key }) => select(key)} onOpen={({ name }) => setSaid(`chat: ${name}`)} goTo={goTo} moves={moves} config={config} renderOpen={renderOpen} actionsOf={actionsOf} onRetry={() => setSaid("retry")} onBackgroundClick={() => select(null)} />}
+      {isWorkLook(look) ? <PreviewStore><WorkViews chatOpen={false} works={{ looks: [], work: look, focus: null, bots: named(), inFocus: named().slice(0, 2) }}>{null}</WorkViews></PreviewStore> : params.get("list") === "1" ? <StudioList view={view} tree={tree} bots={bots} goTo={goTo} choice={choice} onChoice={setChoice} chosen={chosen} onChoose={({ key }) => select(key)} /> : <StudioTreeView view={view} camera={camera} look={look} bots={bots} happenings={happenings} work={WORK} focus={focus} chosen={chosen} onPoint={point} choice={choice} onChoice={setChoice} onChoose={({ key }) => select(key)} onOpen={({ name }) => setSaid(`chat: ${name}`)} goTo={goTo} moves={moves} config={config} renderOpen={renderOpen} actionsOf={actionsOf} onRetry={() => setSaid("retry")} onBackgroundClick={() => select(null)} />}
       <div className="pointer-events-none absolute inset-x-3.5 bottom-[18px] top-3 z-20 flex flex-col items-center justify-end *:pointer-events-auto">{moves.question}</div>
     </div>
     {adding && <NewPersonModal unit="desk" personOf={() => () => {}} onClose={() => setSaid("closed")} />}

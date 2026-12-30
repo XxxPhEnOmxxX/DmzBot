@@ -3,6 +3,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { addPhoneLayer, phoneLayerBack, phoneLayerCount } from "@/lib/phone-layers";
 
 const fixture = vi.hoisted(() => ({ state: {} as Record<string, unknown> }));
 vi.mock("@/state/store-select", async (importOriginal) => ({
@@ -35,4 +36,16 @@ it("shows the rules and says who may add one to who may not edit", async () => {
   expect(document.body.textContent).toContain("git status");
   expect(document.body.querySelector("form")).toBeNull();
   expect(document.body.textContent).toContain("Only who can edit this bot can add rules.");
+});
+
+it("is what a phone's back closes, before what is under it", async () => {
+  const closed = vi.fn(), under = vi.fn(), remove = addPhoneLayer(0, under);
+  fixture.state = { instances: [], bots: [{ id: "bot-1" }] };
+  await act(async () => root.render(createElement(CommandAllowlistDialog, { botId: "bot-1", botName: "Scout", onClose: closed })));
+  await act(async () => phoneLayerBack());
+  expect(closed).toHaveBeenCalledOnce();
+  expect(under).not.toHaveBeenCalled();
+  await act(async () => root.render(null));
+  expect(phoneLayerCount()).toBe(1);
+  remove();
 });

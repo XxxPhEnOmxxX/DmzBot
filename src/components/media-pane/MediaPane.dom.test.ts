@@ -6,7 +6,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const fixture = vi.hoisted(() => ({
-  state: { computerOpen: false, settingsOpen: false, inspectorOpen: false, activityOpen: false, notificationsOpen: false, activeView: "chat", groups: [], bots: [], forkPanel: null as null | object },
+  state: { computerOpen: false, inspectorOpen: false, activityOpen: false, notificationsOpen: false, activeView: "chat", groups: [], bots: [], forkPanel: null as null | object },
   wide: true,
   dispatch: (() => {}) as (action: { type: string; open?: boolean }) => void,
 }));

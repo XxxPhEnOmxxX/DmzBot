@@ -1,7 +1,8 @@
 // The client of the Studio's operations (2026-12-27-86): asked for a preview, applied with its mark, and undone.
 import type { IdleHours } from "../../../shared/idle-hours";
 import type { Mandate } from "../../../shared/mandate";
-import type { MessengerPermission, PersonalPolicy, StartRule } from "../../../shared/messengers";
+import type { OrgOperation } from "../../../shared/org";
+import type { GroupMark, GroupMode, LinkTarget, MessengerPermission, PersonalPolicy, Place, StartRule } from "../../../shared/messengers";
 import { parseNodeId, STUDIO_ROOT, type StudioApplied, type StudioItem, type StudioPreview } from "../../../shared/studio";
 import { t } from "@/lib/i18n";
 import { api, ApiError } from "@/state/api";
@@ -19,16 +20,30 @@ export type StudioOperation =
   | LinkOperation
   | ChannelOperation
   | TriggerOperation
-  | ItemOperation;
+  | ItemOperation
+  | WorkOperation;
+/** Who a group turns to and how it gives out demands (2026-12-27-81). */
+export type WorkOperation = Extract<OrgOperation, { op: "set_group_work" }>;
 type OfChannel = { channel: string; revision: number };
 /** What is changed on the channels people talk to bots through (server/messengers/operations.ts). */
 export type ChannelOperation =
   | (OfChannel & ({ op: "change_channel"; name: string } | { op: "remove_channel" } | { op: "link_bot"; to: { bot: string } }))
   | (OfChannel & { link: string } & ({ op: "change_link"; permissions?: MessengerPermission[]; strangers?: boolean; mandate?: Mandate; start?: StartRule; idleHours?: IdleHours | null } | { op: "unlink_bot"; heir?: string } | { op: "resume_link_starts" }))
+  | { op: "add_channel"; kind: string; name: string; place: Place; bot?: LinkTarget }
   | { op: "set_channel_policy"; policy: PersonalPolicy; was: PersonalPolicy }
   | { op: "release_starts" }
   | TriggerOperation
-  | EventChannelOperation;
+  | EventChannelOperation
+  | GroupOperation;
+/** What is decided on the groups of a channel (server/messengers/group-operations.ts). */
+export type GroupOperation =
+  | ({ group: string; revision: number } & (
+    | { op: "activate_messenger_group"; mode: GroupMode; bots: string[]; tools: GroupTools; batch?: GroupBatch }
+    | { op: "change_messenger_group"; mode?: GroupMode; bots?: string[]; tools?: GroupTools; batch?: GroupBatch }
+    | { op: "stop_messenger_group" | "refuse_messenger_group" | "take_out_messenger_group" | "resume_messenger_initiative" | "resend_messenger_presentation" | "forget_messenger_group" }))
+  | { op: "add_messenger_group"; channel: string; found: string };
+type GroupTools = { bot: string; connection: string; mark: GroupMark }[];
+type GroupBatch = { size: number; minutes: number };
 /** How a channel of another system is linked and turned (server/event-channels/studio-operations.ts). */
 export type EventChannelOperation = { channel: string; revision: number } & (
   | { op: "link_event_channel"; slot: string; to: { bot: string } | { unit: string }; mode: "replace" | "share" }
@@ -88,4 +103,5 @@ async function send<T>(path: string, body: object): Promise<ChangeAnswer<T>> {
 export const previewChange = (operation: StudioOperation) => send<StudioPreview>("/api/studio/preview", { operations: [operation] });
 export const applyChange = (operation: StudioOperation, mark?: string) => send<StudioApplied>("/api/studio/apply", { operations: [operation], ...(mark !== undefined && { mark }) });
 /** `notice` is what it could not put back, in the person's language. */
-export const undoChange = (change: string) => send<{ notice?: string }>(`/api/studio/changes/${encodeURIComponent(change)}/undo`, {});
+export const previewUndo = (change: string) => send<StudioPreview>(`/api/studio/changes/${encodeURIComponent(change)}/preview`, {});
+export const undoChange = (change: string, mark?: string) => send<{ notice?: string }>(`/api/studio/changes/${encodeURIComponent(change)}/undo`, mark === undefined ? {} : { mark });

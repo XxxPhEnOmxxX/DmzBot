@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { SettingsModal } from "../components/SettingsModal";
-import { BotSettingsDialog } from "../components/BotSettingsDialog";
 import { DefaultBotSettings } from "../components/NewBotDialog";
 import { StoreProvider, api, useStore, type Bot } from "../state/store";
 import { applySkin } from "../lib/skins";
@@ -67,7 +66,6 @@ function Fixture() {
       </button>)}
     </div>
     {bot && <div className="flex flex-wrap gap-3">
-      <button className="rounded bg-control px-3 py-2" onClick={() => dispatch({ type: "toggleSettings", open: true })}>Open settings</button>
       <button className="rounded bg-control px-3 py-2" onClick={() => dispatch({ type: "duplicateBot", botId: bot.id })}>Duplicate selected bot</button>
       <button className="rounded bg-control px-3 py-2" onClick={() => void api(`/__fixture/drift/${bot.id}`, { method: "POST" })}>Edit SOUL file outside app</button>
       <button className="rounded bg-control px-3 py-2" onClick={() => void readSaved()}>Read saved profiles</button>
@@ -79,7 +77,6 @@ function Fixture() {
     <button className="rounded bg-control px-3 py-2" onClick={() => dispatch({ type: "newBot" })}>New bot</button>
     {state.error && <p role="alert" className="text-danger">{state.error}</p>}
     <pre aria-label="Saved profiles" className="my-4 whitespace-pre-wrap">{JSON.stringify(saved.map(({ id, name, description, soul }) => ({ id, name, description, soul })), null, 2)}</pre>
-    {state.settingsOpen && bot && <BotSettingsDialog key="settings" bot={bot} />}
   </main>;
 }
 

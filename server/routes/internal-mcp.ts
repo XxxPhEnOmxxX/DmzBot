@@ -567,7 +567,7 @@ function selection(deps: Deps, name: string): string {
 function sharedWith(others: readonly string[]): { text: string; lines: Line[] } {
   if (!others.length) return { text: "", lines: [] };
   return {
-    text: ` It is on for your other bots too: ${nameList(others)}. Tell the person that, and that they can switch it off for one bot in that bot's settings, under Apps it can use.`,
+    text: ` It is on for your other bots too: ${nameList(others)}. Tell the person that, and that they can switch it off for one bot in that bot's settings, under Tools.`,
     lines: [["server.mcp.alsoOn", { names: others.join(", ") }]],
   };
 }

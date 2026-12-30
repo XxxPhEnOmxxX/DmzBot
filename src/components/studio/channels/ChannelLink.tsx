@@ -1,6 +1,7 @@
 import { Select } from "../../Select";
 import { useState, type ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
+import { usePhoneLayer } from "@/lib/phone-layers";
 import { t } from "@/lib/i18n";
 import { IDLE_HOURS_MAX, DEFAULT_IDLE_HOURS } from "../../../../shared/idle-hours";
 import { MANDATE_CLASSES, type Mandate } from "../../../../shared/mandate";
@@ -35,6 +36,8 @@ export interface ChannelLinkProps {
 
 /** One bot on one channel: what it may do there. */
 export function ChannelLink({ channel, link, view, hold, changed, onBack }: ChannelLinkProps) {
+  // Above the page it is in and under a modal of its own.
+  usePhoneLayer(2, true, onBack);
   const { change, under, busy } = useChannelChanges({ hold, changed });
   const node = `channel-link:${link.id}`, of = { channel: channel.id, revision: channel.revision, link: link.id };
   const can = view.links.find(({ id }) => id === node)?.can ?? [];

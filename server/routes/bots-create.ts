@@ -16,7 +16,7 @@ import { MAX_MCP_SERVERS_TOTAL, mcpServerNameError } from "../mcp-registry.ts";
 import { journalMemoryWrite } from "../memory-journal.ts";
 import { mergeBotCreationDefaults } from "../bot-creation-defaults.ts";
 import { resolveBotCreationDefaults } from "../new-bot-defaults.ts";
-import { botModel, modelResources } from "../bot-models.ts";
+import { botModel, modelResources, resourcesLacked } from "../bot-models.ts";
 import { NEW_BOT_MODEL } from "../../shared/bot-models.ts";
 import { floorOf } from "../manager-limits.ts";
 import { isConnectionId, type ConnectionId } from "../../shared/connections.ts";
@@ -297,13 +297,8 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
         // Security: with its limits and its floor already on it, and before anyone sees it.
         const who = { person: creator ?? null, holds: (permission: Permission) => may(auth, permission), edits: creator !== undefined, responds: respondsForBot(creator, made.id) };
         const allowed = connectAllowed(who, store.bot(made.id) ?? made, wanted, store.profileOff ?? (() => []));
-        // Security: a model gives none of the company's apps and servers; what the bot does not already have is missing.
         const { grants, personApps } = deps.company().resources;
-        missing = [...allowed.missing, ...resources.flatMap((item) => {
-          const personal = item.startsWith("app:") && personApps().includes(item.slice("app:".length));
-          if (personal ? creator !== undefined && deps.ownAppsServe(creator, made.id) : grants.granted(made.id, item)) return [];
-          return [{ item, because: "resource", who: personal ? "connections.own" : "connectors.manage" }];
-        })];
+        missing = [...allowed.missing, ...resourcesLacked(resources, made.id, creator, { granted: (id, item) => grants.granted(id, item), personApps, ownAppsServe: deps.ownAppsServe })];
         if (allowed.connected.length) store.patchBot(made.id, { connections: allowed.connected });
         if (missing.length) deps.connectionRequests.open(made.id, missing.map(({ item }) => item), "model", model?.id);
       } });

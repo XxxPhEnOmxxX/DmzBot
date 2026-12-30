@@ -34,7 +34,6 @@ export function useOpenComputer(bot: Pick<Bot, "id">) {
   return (view: ComputerPanelView = "computer") => {
     askComputerPanelView(bot.id, view);
     if (!computerOpen) holdSidePanelForHandoff();
-    dispatch({ type: "toggleSettings", open: false });
     dispatch({ type: "toggleComputer", open: true });
   };
 }

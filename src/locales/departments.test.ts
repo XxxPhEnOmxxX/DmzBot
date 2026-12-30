@@ -8,7 +8,7 @@ const english = en as Record<string, string>;
 const DEPARTMENT_COPY = [
   "sidebar.section.", "team.", "teamSettings.", "template.",
   "teamMemory.", "templateImport.", "botAccess.teams.",
-  "botPanel.page.team", "composer.mention.team", "canvas.", "canvasComputers.",
+  "composer.mention.team", "canvas.", "canvasComputers.",
   "place.view.autoTeam.line",
 ];
 const words = (text: string) => text.replace(/\{\w+\}/g, "");

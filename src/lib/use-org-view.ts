@@ -8,14 +8,21 @@ import { useOrgChanges } from "@/lib/org-events";
 import type { OrgView } from "../../shared/org";
 
 export function useOrgView(wanted = true): OrgView | null {
+  return useOrgRead(wanted).view;
+}
+
+/** The same, for a screen that has nothing else to show: whether the read failed, and reading again. */
+export function useOrgRead(wanted = true): { view: OrgView | null; failed: boolean; again: () => void } {
   const signedIn = useIdentity().status === "server";
-  const [view, setView] = useState<OrgView | null>(null);
+  const [view, setView] = useState<OrgView | null>(null), [failed, setFailed] = useState(false);
   const load = useCallback(async () => {
     if (!signedIn || !wanted) return;
     const result = await loadOrg();
-    if (result.ok && Array.isArray(result.data?.units)) setView(result.data);
+    const read = result.ok && Array.isArray(result.data?.units);
+    if (result.ok && read) setView(result.data);
+    setFailed(!read);
   }, [signedIn, wanted]);
   useEffect(() => { void load(); }, [load]);
   useOrgChanges(() => void load());
-  return wanted ? view : null;
+  return { view: wanted ? view : null, failed, again: () => { setFailed(false); void load(); } };
 }

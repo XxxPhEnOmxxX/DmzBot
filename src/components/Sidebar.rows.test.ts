@@ -122,7 +122,7 @@ describe("sidebar rows", () => {
   });
 
   it("renders no row for a store event no row shows", async () => {
-    expect(await rowRendersAfter(update((current) => reducer(current, { type: "toggleSettings", open: true }))))
+    expect(await rowRendersAfter(update((current) => reducer(current, { type: "toggleActivity", open: true }))))
       .toEqual({ bots: {}, threads: {} });
   });
 

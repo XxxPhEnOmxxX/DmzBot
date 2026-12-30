@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { BookOpen, Loader2, Save, X } from "lucide-react";
 import { api } from "@/state/store";
+import { addPhoneWindow } from "@/lib/phone-layers";
 import { cn } from "@/lib/cn";
 import { intlLocale, t } from "@/lib/i18n";
 
@@ -68,7 +69,9 @@ export function GeneralContextDialog({ label, onClose }: { label: string; onClos
       }
     };
     window.addEventListener("keydown", onKey);
+    const closed = addPhoneWindow(requestClose);
     return () => {
+      closed();
       window.removeEventListener("keydown", onKey);
       previousFocus?.focus();
     };

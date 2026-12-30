@@ -4,7 +4,6 @@ import { useMemo, useState, type ReactNode } from "react";
 import { t } from "@/lib/i18n";
 import { usePageOpener } from "@/lib/page-open";
 import { useShowThreads } from "@/lib/thread-preferences";
-import { SIDEBAR_INLINE, useMediaQuery } from "@/lib/use-media-query";
 import { openBotThread, type Bot } from "@/state/store";
 import { AttachedFileChip } from "../AttachmentPreview";
 import { LoadFailed, Loading } from "../LoadFailed";
@@ -33,7 +32,6 @@ function ShowAll({ group, onClick }: { group: string; onClick: () => void }) {
 export function LibraryTab({ bot, onOpened }: { bot: Bot; onOpened?: () => void }) {
   const dispatch = useStoreDispatch();
   const openPage = usePageOpener();
-  const phone = !useMediaQuery(SIDEBAR_INLINE, true);
   const showThreads = useShowThreads();
   const { library: remote, failed, retry } = useBotLibrary(bot);
   const local = useMemo(() => libraryItems(bot), [bot]);
@@ -48,7 +46,6 @@ export function LibraryTab({ bot, onOpened }: { bot: Bot; onOpened?: () => void 
     if (threadId !== bot.threadId) openBotThread(dispatch, bot, threadId, showThreads);
     else if (onOpened) dispatch({ type: "select", id: bot.id });
     dispatch({ type: "focusMessage", threadId, messageId });
-    if (phone) dispatch({ type: "toggleSettings", open: false });
     onOpened?.();
   };
 

@@ -24,7 +24,9 @@ O DmzBot adapta a base de um projeto de origem ([atribuição](third_party/openm
 
 ## Frente de 27/12
 
-Ordem confirmada pelo usuário em 2026-12-27, no [grilling dos canais](.superpowers/sdd/2026-12-27-84-canais/grilling.md#roadmap), que é a origem e traz os motivos. Servidor e tela andam em paralelo. Os números são os das mudanças `2026-12-27-NN`; o estado de cada uma está no [registro](docs/changes/registro/), por `node scripts/changes.mjs`.
+Ordem confirmada pelo usuário em 2026-12-27, no [grilling dos canais](.superpowers/sdd/2026-12-27-84-canais/grilling.md#roadmap), que é a origem e traz os motivos. Servidor e tela andaram em paralelo até 29/12. Os números são os das mudanças `2026-12-27-NN`; o estado de cada uma está no [registro](docs/changes/registro/), por `node scripts/changes.mjs`.
+
+Desde 2026-12-30 a finalização segue **uma mudança por vez**, na ordem 87 → 89 → 88 → 90 → 91 → 92 → 85 → 96 → 97 → 98 → 99 → 94 e 95 → correções e estados → fim ([decisão](docs/changes/decisions/2026-12-30-uma-mudanca-por-vez.md)). As fases abaixo ficam como a ordem confirmada em 27/12.
 
 - **Fase 1.** Servidor: 82 (chave de isolamento), depois 81 (demandas). Tela: 85 (leitura única do Studio).
 - **Fase 2.** Servidor: 84 (núcleo de canais). Tela: 86 (Studio como página inicial).

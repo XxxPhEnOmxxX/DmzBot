@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { addPhoneWindow } from "@/lib/phone-layers";
 import { createPortal } from "react-dom";
 import { Loader2, Trash2, X } from "lucide-react";
 import type { CommandAllowRule, CommandAllowlistResponse } from "../../shared/command-allowlist";
@@ -51,7 +52,9 @@ export function CommandAllowlistDialog({ botId, botName, threadId, onClose }: {
       onCloseRef.current();
     };
     window.addEventListener("keydown", onKey, true);
+    const closed = addPhoneWindow(() => onCloseRef.current());
     return () => {
+      closed();
       mounted.current = false;
       window.removeEventListener("keydown", onKey, true);
       if (opener?.isConnected) opener.focus();

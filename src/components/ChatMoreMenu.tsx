@@ -71,7 +71,7 @@ export function useChatMoreItems(profile: Bot, phoneHeader = false): { items: Si
       key: "profile",
       label: t("chat.openProfile"),
       icon: <UserRound size={16} />,
-      onSelect: () => dispatch({ type: "toggleSettings", open: true }),
+      onSelect: () => openBotSettings(dispatch, "overview"),
     },
   ] : [];
   const phoneScreen: SidebarMenuItem[] = phoneHeader ? [

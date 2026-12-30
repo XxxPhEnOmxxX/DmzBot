@@ -27,7 +27,8 @@ export interface LineView {
   since: number;
 }
 /** What `POST /api/bots/:id/lines/:line/actions` takes. `text`: what to say, for `guide` alone; `session`: the conversation to say it in, else the one last used. */
-export type LineActionName = "guide" | "pause" | "resume" | "cancel" | "take" | "return";
+export const LINE_ACTIONS = ["guide", "pause", "resume", "cancel", "take", "return"] as const;
+export type LineActionName = (typeof LINE_ACTIONS)[number];
 /** `changed`: false when the line already stood so. */
 export interface LineActed { changed: boolean; line: LineView }
 /** `GET /api/bots/:id/lines?page=`: the latest first. */
@@ -62,6 +63,8 @@ export interface LineMessage {
   by?: string;
   /** Written to guide the bot, by someone whose conversation it is not. */
   operator?: true;
+  /** What came of work a bot handed on, in a contact's line: not their words. */
+  work?: true;
   tool?: { name: string; ok?: boolean };
   /** `requestId`: what answers or undoes it. */
   card?: { title: string; subtitle?: string; requestId?: string; answered?: string; autoApplied?: true };
@@ -80,6 +83,8 @@ export interface LineDetail {
   /** The session whose messages these are, oldest first; null for a line with none. */
   session: string | null;
   messages: LineMessage[];
+  /** What the action route would take from this reader now. */
+  can: LineActionName[];
   /** What `before` takes for the page before this one. */
   earlier: string | null;
 }

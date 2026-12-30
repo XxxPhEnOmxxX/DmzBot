@@ -164,7 +164,7 @@ describe("a conversation beside the map", () => {
     await run({ type: "select", id: "payables" });
     await run({ type: "toggleComputer", open: true });
     await run({ type: "showStudio" });
-    expect(seen).toMatchObject({ computerOpen: false, settingsOpen: false, inspectorOpen: false, activityOpen: false });
+    expect(seen).toMatchObject({ computerOpen: false, inspectorOpen: false, activityOpen: false });
   });
 
   it("opens from a link or a notification", async () => {

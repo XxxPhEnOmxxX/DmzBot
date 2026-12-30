@@ -21,7 +21,6 @@ vi.mock("@/state/store", async (original) => ({
   useStore: () => ({
     state: {
       computerOpen: false,
-      settingsOpen: false,
       inspectorOpen: false,
       activityOpen: false,
       notificationsOpen: false,

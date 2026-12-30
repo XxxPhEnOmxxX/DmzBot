@@ -1,5 +1,6 @@
 // The connection to WhatsApp by its official API: a number of the company's own, which the service brings to this server
 // by calling it. It has no line of its own: it is on while the service takes its credentials.
+import { MESSENGER_KIND } from "../../../shared/messengers.ts";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
 import type { SafeFetch } from "../../safe-fetch.ts";
@@ -200,7 +201,7 @@ export function createWhatsAppOfficial({ fetch, ...given }: { fetch: SafeFetch; 
   }
 
   return {
-    kind: "whatsapp-official", can: WHATSAPP_OFFICIAL, calls, open,
+    kind: MESSENGER_KIND.whatsappOfficial, can: WHATSAPP_OFFICIAL, calls, open,
     setup: [{ name: "phoneNumberId", secret: false }, { name: "accountId", secret: false }, { name: "token", secret: true }, { name: "appSecret", secret: true }, { name: "pin", secret: true, optional: true }],
     /** Someone's id is the same for every number of an account. */
     identitySpace: ({ settings }) => `whatsapp-official/${settings.accountId ?? ""}`,

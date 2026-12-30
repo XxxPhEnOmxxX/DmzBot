@@ -1,5 +1,6 @@
-// A bot that speaks first in a group of Telegram, on a real server with a fake engine and a fake Telegram (spec
-// 2026-12-27-96, section 8). The product does not offer the mode yet, so the test writes it where a yes would.
+// A bot that reads all of a group of Telegram, where it speaks first and where it only follows, on a real server with a
+// fake engine and a fake Telegram (spec 2026-12-27-96, sections 7 and 8). The product offers neither mode yet, so the test
+// writes them where a yes would.
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -100,6 +101,15 @@ describe("a bot that speaks first in a group", () => {
     wrote("was the cement confirmed for Tuesday?");
     await readTurn("for Tuesday");
     // The longest one waits to leave is a minute.
+    await new Promise((resolve) => setTimeout(resolve, 70_000));
+    expect(sent()).toHaveLength(before);
+  }, 300_000);
+
+  it("only follows: it says nothing of a batch, whatever its turn marks for the group", async () => {
+    await server.restart(() => server.database((db) => { db.prepare("UPDATE messenger_groups SET mode = 'follows', initiative_paused_at = NULL").run(); }));
+    const before = sent().length;
+    wrote("was the cement confirmed for Friday?");
+    await readTurn("for Friday");
     await new Promise((resolve) => setTimeout(resolve, 70_000));
     expect(sent()).toHaveLength(before);
   }, 300_000);

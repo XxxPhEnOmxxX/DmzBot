@@ -7,6 +7,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Bot } from "@/state/store";
+import { phoneLayerBack, phoneLayerCount } from "@/lib/phone-layers";
 
 const server = vi.hoisted(() => ({ calls: [] as Array<{ path: string; body: unknown }>, team: true, refuse: "", unread: false, bot: null as null | { id: string; access?: unknown } }));
 vi.mock("@/state/store", async (importOriginal) => ({
@@ -340,4 +341,12 @@ it("draws what else its opener offers in the header, with only Done at its foot"
   await open(editable, { headerMenu: createElement("button", { type: "button", "data-more": true }, "More") });
   expect(dialog()!.querySelector("header [data-more]")).not.toBeNull();
   expect([...dialog()!.querySelectorAll("footer button")].map((button) => button.textContent)).toEqual(["Done"]);
+});
+
+it("is what a phone's back closes", async () => {
+  await open(editable);
+  expect(phoneLayerCount()).toBe(1);
+  flushSync(() => phoneLayerBack());
+  expect(dialog()).toBeNull();
+  expect(phoneLayerCount()).toBe(0);
 });
