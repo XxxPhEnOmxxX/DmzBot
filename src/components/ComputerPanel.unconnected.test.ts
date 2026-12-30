@@ -11,9 +11,11 @@ const fixture = vi.hoisted(() => ({
   looks: 0,
   advanced: true,
   may: true,
+  unread: false,
+  vps: false,
   team: false,
 }));
-vi.mock("@/state/api", async (importOriginal) => ({ ...await importOriginal<typeof import("@/state/api")>(), api: async () => ({ items: [{ id: "computer", origin: "none", on: false, can: fixture.may }], requests: [] }) }));
+vi.mock("@/state/api", async (importOriginal) => ({ ...await importOriginal<typeof import("@/state/api")>(), api: async () => fixture.unread ? Promise.reject(new Error("offline")) : ({ items: [{ id: "computer", origin: "none", on: false, can: fixture.may }], requests: [] }) }));
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => fixture.advanced, setAdvancedMode: () => {} }));
 // The owner: starting a cloud computer early is an Admin's shortcut.
 vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => true }));
@@ -35,6 +37,7 @@ vi.mock("@/state/store", async (importOriginal) => ({
     if (path.startsWith("/api/bots/scout/computer/control")) return { held: false, helpReason: null };
     if (path.startsWith("/api/bots/scout/computer?")) {
       fixture.looks++;
+      if (fixture.vps) return { surface: "cloud", backend: "vps", configured: true, ready: false, managed: false, container: "missing" };
       if (fixture.team) return { surface: "cloud", backend: "box", configured: true, teamComputer: { id: "t1", name: "Sales" }, box: null };
       return { surface: "cloud", backend: "box", configured: true,
         box: fixture.boatState ? { boxId: "bx_23456789", state: fixture.boatState } : null };
@@ -93,6 +96,8 @@ afterEach(() => {
   fixture.looks = 0;
   fixture.advanced = true;
   fixture.may = true;
+  fixture.unread = false;
+  fixture.vps = false;
   fixture.team = false;
   dispatch.mockClear();
   vi.useRealTimers();
@@ -119,6 +124,21 @@ describe("Computer panel of a bot with no computer connected", () => {
     expect(text()).toContain("Only who manages this bot, with the trust permission, can connect it.");
     expect(button("Connect it on the bot's card")).toBeUndefined();
     expect(button("Wake it now")).toBeUndefined();
+  });
+
+  it("creates nothing on a VPS either, which the panel would otherwise start by itself", async () => {
+    fixture.vps = true;
+    await open(makeBot({ computer: "cloud", cloudBackend: "vps" }));
+    expect(text()).toContain(connectFirst);
+    expect(fixture.posts).toEqual([]);
+  });
+
+  it("offers and claims nothing about who may when that could not be read", async () => {
+    fixture.unread = true;
+    await open(makeBot({ computer: "cloud" }));
+    expect(text()).toContain(connectFirst);
+    expect(text()).not.toContain("can connect it.");
+    expect(button("Connect it on the bot's card")).toBeUndefined();
   });
 
   it("leaves a bot with its group's computer as it was", async () => {
