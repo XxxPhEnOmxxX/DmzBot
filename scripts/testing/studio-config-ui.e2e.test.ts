@@ -159,7 +159,8 @@ const skill = (name: string) => `---\nname: ${name}\ndescription: Does ${name}.\
     await expect.poll(async () => (await skills()).invoices?.enabled, { timeout: 20_000 }).toBe(false);
     await shot("3-imported");
     await key("Escape", 27);
-    await until(has(row("invoices")), 20_000);
+    // The row is drawn before its switch: that comes with the reading of what was just imported.
+    await until(has(`${row("invoices")} [role=switch]`), 30_000);
     expect(await parts("invoices")).toEqual({ toggle: "false", menu: true });
     await until(`(() => { const name = document.querySelector(${JSON.stringify(`${row("invoices")} button`)}); name?.click(); return Boolean(name); })()`, 10_000);
     await until("document.body.innerText.includes('READ EVERY INVOICE TWICE')", 20_000);
