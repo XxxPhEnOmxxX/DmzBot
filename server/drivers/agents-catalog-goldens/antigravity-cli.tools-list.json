@@ -80,6 +80,9 @@
           "done_when": {
             "type": "string"
           },
+          "remind_at": {
+            "type": "string"
+          },
           "answers": {
             "type": "string"
           },
