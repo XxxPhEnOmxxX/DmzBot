@@ -12,10 +12,8 @@ const fixture = vi.hoisted(() => ({
   advanced: true,
   may: true,
   team: false,
-  asked: [] as string[],
 }));
 vi.mock("@/state/api", async (importOriginal) => ({ ...await importOriginal<typeof import("@/state/api")>(), api: async () => ({ items: [{ id: "computer", origin: "none", on: false, can: fixture.may }], requests: [] }) }));
-vi.mock("@/lib/studio/asked", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/studio/asked")>(), askStudioNode: (node: string) => fixture.asked.push(node) }));
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => fixture.advanced, setAdvancedMode: () => {} }));
 // The owner: starting a cloud computer early is an Admin's shortcut.
 vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => true }));
@@ -96,7 +94,6 @@ afterEach(() => {
   fixture.advanced = true;
   fixture.may = true;
   fixture.team = false;
-  fixture.asked.length = 0;
   dispatch.mockClear();
   vi.useRealTimers();
 });
@@ -109,8 +106,8 @@ describe("Computer panel of a bot with no computer connected", () => {
     expect(text()).toContain(connectFirst);
     expect(button("Start it now")).toBeUndefined();
     flushSync(() => button("Connect it on the bot's card")!.click());
-    expect(fixture.asked).toEqual(["bot:scout"]);
-    expect(dispatch).toHaveBeenCalledWith({ type: "showStudio" });
+    expect(dispatch).toHaveBeenCalledWith({ type: "configure", section: "access", page: "connections", botId: "scout" });
+    expect(dispatch).toHaveBeenCalledWith({ type: "toggleComputer", open: false });
     expect(fixture.posts).toEqual([]);
   });
 

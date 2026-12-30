@@ -1,7 +1,7 @@
 import { createAdaptiveScheduler } from "@/lib/adaptive-poll";
 import { boatCapableEngine, cloudEngineOf } from "@/lib/remote-desktop";
 import { canWorkOnCloud } from "../../shared/cloud-computer";
-import { openBotSettings } from "./bot-panel/panel-link";
+import { openBotSettings, type PageId } from "./bot-panel/panel-link";
 import { Switch } from "./SettingsPrimitives";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
@@ -878,12 +878,12 @@ export function ComputerPanel({
     active ? "bg-raised text-ink shadow-sm" : "text-ink-secondary hover:text-ink",
   );
 
-  const leavePanel = (toSettings?: { section?: BotSettingsSection }) => {
+  const leavePanel = (toSettings?: { section?: BotSettingsSection; page?: PageId }) => {
     releaseComputerPanelFocus(panelRef.current, bot.id);
     dispatch({ type: "toggleComputer", open: false });
     if (toSettings) {
       const { section: where = "overview" } = toSettings;
-      openBotSettings(dispatch, where, { botId: bot.id });
+      openBotSettings(dispatch, where, { botId: bot.id, page: toSettings.page });
     }
   };
 
@@ -1090,7 +1090,7 @@ export function ComputerPanel({
               </span>
               {currentTeamComputer && placeActionButton(autoView)}
               {bot.computer === "cloud" && (phase === "unconfigured" || phase === "error") && cloudView.action?.id !== "add-boat-key" && placeActionButton(cloudView)}
-              {phase === "not-connected" ? <ComputerNotConnected botId={bot.id} /> : <ResetCloudComputerButton botId={bot.id} botName={bot.name} onReset={() => { setError(null); setRetry((n) => n + 1); }} view={{ computer: bot.computer, cloudBackend, canManage: canManageCloud, busy: profileBot.busy === true, pending: pending !== null, phase, boatState, refusal: cloudRefused?.state }} />}
+              {phase === "not-connected" ? <ComputerNotConnected botId={bot.id} onConnect={() => leavePanel({ section: "access", page: "connections" })} /> : <ResetCloudComputerButton botId={bot.id} botName={bot.name} onReset={() => { setError(null); setRetry((n) => n + 1); }} view={{ computer: bot.computer, cloudBackend, canManage: canManageCloud, busy: profileBot.busy === true, pending: pending !== null, phase, boatState, refusal: cloudRefused?.state }} />}
               {phase === "browser" && browserEnabled && (
                 <button
                   onClick={() => selectPanelView("browser")}

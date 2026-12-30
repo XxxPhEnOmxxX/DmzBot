@@ -13051,6 +13051,7 @@
   "studio.node.asks.one": "1 connection request",
   "studio.node.asks": "{count} connection requests",
   "studio.card.missing": "What is missing",
+  "studio.card.connections.label": "Connections",
   "studio.card.connections.connect": "Connect",
   "studio.card.connections.ask": "Connect {name} to {bot}",
   "studio.card.connections.disconnected": "{name} disconnected.",
