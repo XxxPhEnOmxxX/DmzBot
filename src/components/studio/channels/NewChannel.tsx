@@ -58,16 +58,20 @@ export function NewChannel({ place, hold, changed, onClose }: { place: Place; ho
     title: t("studio.channels.add"),
     body: !kinds ? failed ? <LoadFailed onRetry={again} /> : <Loading /> : <form className="flex flex-col gap-3" onSubmit={(event) => { event.preventDefault(); void create(); }}>
       {refused && <p role="alert" className="text-[13px] text-danger">{refused}</p>}
-      <Select className="touch:min-h-11" aria-label={t("studio.channels.kind")} value={kind} onChange={(event) => setPicked(event.target.value)}>
-        {kinds.map((one) => <option key={one.kind} value={one.kind}>{NAMES[one.kind] ?? one.kind}</option>)}
-      </Select>
+      <div className="grid touch:min-h-11">
+        <Select aria-label={t("studio.channels.kind")} value={kind} onChange={(event) => setPicked(event.target.value)}>
+          {kinds.map((one) => <option key={one.kind} value={one.kind}>{NAMES[one.kind] ?? one.kind}</option>)}
+        </Select>
+      </div>
       <TextField label={t("studio.channels.name")} maxLength={400} value={name} onChange={setName} />
       {needs && <label className="flex flex-col gap-1 text-[12px] leading-4 text-ink-secondary">{t("studio.channels.default")}
-        <Select className="touch:min-h-11" aria-label={t("studio.channels.default")} value={answers} onChange={(event) => setAnswers(event.target.value)}>
-          <option value="">{t("studio.channels.linkWhich")}</option>
-          <option value={OWN}>{t("studio.channels.ownBot")}</option>
-          {bots.map((one) => <option key={one.id} value={one.id}>{one.name}</option>)}
-        </Select>
+        <div className="grid touch:min-h-11">
+          <Select aria-label={t("studio.channels.default")} value={answers} onChange={(event) => setAnswers(event.target.value)}>
+            <option value="">{t("studio.channels.linkWhich")}</option>
+            <option value={OWN}>{t("studio.channels.ownBot")}</option>
+            {bots.map((one) => <option key={one.id} value={one.id}>{one.name}</option>)}
+          </Select>
+        </div>
       </label>}
       <div className="flex justify-end"><button type="submit" className="ui-button ui-button-primary touch:min-h-11" disabled={busy || !ready}>{t("studio.channels.create")}</button></div>
     </form>,
