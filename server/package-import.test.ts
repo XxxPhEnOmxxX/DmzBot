@@ -1,3 +1,4 @@
+import { hasBrowser, hasComputer } from "./connections.ts";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -291,8 +292,8 @@ describe("what a package asks to have connected", () => {
   it("connects, of what was agreed to, only what the person may, and writes down the rest", async () => {
     const { first, missing } = await add({ agreed: true });
     expect(first.connections).toEqual(["web", "browser"]);
-    expect(first.computer).toBe("off");
-    expect(first.browser).not.toBe(false);
+    // Off is a place, which would close the browser too: the computer stays away for want of its connection.
+    expect([first.computer, hasComputer(first), hasBrowser(first)]).toEqual([undefined, false, true]);
     expect(missing).toEqual([[first.id, ["computer"]]]);
   });
 
