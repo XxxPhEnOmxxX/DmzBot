@@ -108,7 +108,7 @@ beforeEach(async () => {
   });
   desktopPort = await listen(desktop);
   const targets = desktopViewerTargets({
-    bot: (id) => ({ cloudBackend: vpsBots.includes(id) ? "vps" : "boat", connections: computerOff.has(id) ? [] : ["computer" as const] }),
+    bot: (id) => ({ cloudBackend: vpsBots.includes(id) ? "vps" as const : "box" as const, connections: computerOff.has(id) ? [] : ["computer" as const] }),
     vpsConnection: (botId) => (joined.has(botId) ? connectionOf(botId) : null),
   });
   viewer = createDesktopViewer({
