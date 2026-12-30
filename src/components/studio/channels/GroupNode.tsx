@@ -4,6 +4,7 @@ import { t } from "@/lib/i18n";
 import { lastSeen } from "@/lib/pairing-time";
 import type { GroupOperation } from "@/lib/studio/change-api";
 import { useStoreSelector } from "@/state/store-select";
+import type { StudioAction } from "../../../../shared/studio";
 import { MESSENGER_KIND, type MessengerGroupView, type MessengerView } from "../../../../shared/messengers";
 import { NodeModal } from "../open/NodeModal";
 import { GroupDecisionModal } from "./GroupDecisionModal";
@@ -41,7 +42,7 @@ export function GroupList({ channel, groups, connected, onOpen, onFind }: { chan
 }
 
 /** One group open: what is known of it, and what may be decided. Never a word of what was written there. */
-export function GroupNode({ channel, group, connected, hold, changed, onBack }: { channel: MessengerView; group: Group; connected: boolean; hold: () => () => void; changed: () => void; onBack: () => void }) {
+export function GroupNode({ channel, group, can, connected, hold, changed, onBack }: { channel: MessengerView; group: Group; can: readonly StudioAction[]; connected: boolean; hold: () => () => void; changed: () => void; onBack: () => void }) {
   const bots = useStoreSelector((state) => state.bots);
   const { change, under, busy } = useChannelChanges({ hold, changed });
   const [deciding, setDeciding] = useState(false), [stopping, setStopping] = useState(false);
@@ -50,7 +51,8 @@ export function GroupNode({ channel, group, connected, hold, changed, onBack }: 
   const run = (op: Extract<GroupOperation, { group: string }>["op"]) => change(at, { op, group: group.id, revision: group.revision } as GroupOperation);
   const action = (label: string, onClick: () => void) => <button type="button" className={BUTTON} disabled={busy} onClick={onClick}>{label}</button>;
   const fact = (term: string, value: string) => <div className="flex justify-between gap-3 px-3 py-1"><dt className="text-ink-secondary">{term}</dt><dd className="min-w-0 break-words text-end"><bdi>{value}</bdi></dd></div>;
-  const decidable = group.state === "pending" || group.state === "refused" || group.state === "stopped";
+  // What may be done with it, where it stands, is the reading's to say.
+  const may = (op: GroupOperation["op"]) => can.some((one) => one.op === op && one.allowed);
 
   return <>
     <div className="flex items-center gap-2 border-b border-hairline px-3 py-2">
@@ -74,12 +76,12 @@ export function GroupNode({ channel, group, connected, hold, changed, onBack }: 
     {/* Telegram tells of no deletion, so nothing is promised of it there. */}
     {group.state === "active" && channel.kind !== MESSENGER_KIND.telegram && <p className={`px-3 pt-2 ${NOTE}`}>{t("studio.groups.deletedLimit")}</p>}
     <div className="flex flex-wrap gap-2 p-3">
-      {decidable && connected && action(t(group.state === "stopped" ? "studio.groups.authorizeAgain" : "studio.groups.authorize"), () => setDeciding(true))}
-      {group.state === "active" && action(t("studio.groups.change"), () => setDeciding(true))}
-      {group.state === "active" && action(t("studio.groups.stop"), () => setStopping(true))}
-      {group.state === "pending" && action(t("studio.groups.refuse"), () => run("refuse_messenger_group"))}
-      {(group.state === "active" || group.state === "stopped") && connected && action(t("studio.groups.takeOut"), () => run("take_out_messenger_group"))}
-      {group.initiativePaused && action(t("studio.groups.resume"), () => run("resume_messenger_initiative"))}
+      {may("activate_messenger_group") && connected && action(t(group.state === "stopped" ? "studio.groups.authorizeAgain" : "studio.groups.authorize"), () => setDeciding(true))}
+      {may("change_messenger_group") && action(t("studio.groups.change"), () => setDeciding(true))}
+      {may("stop_messenger_group") && action(t("studio.groups.stop"), () => setStopping(true))}
+      {may("refuse_messenger_group") && action(t("studio.groups.refuse"), () => run("refuse_messenger_group"))}
+      {may("take_out_messenger_group") && connected && action(t("studio.groups.takeOut"), () => run("take_out_messenger_group"))}
+      {may("resume_messenger_initiative") && action(t("studio.groups.resume"), () => run("resume_messenger_initiative"))}
       {group.state === "active" && group.mode !== "called" && connected && action(t("studio.groups.resend"), () => run("resend_messenger_presentation"))}
       {action(t("studio.groups.forget"), () => run("forget_messenger_group"))}
     </div>

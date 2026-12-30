@@ -58,7 +58,7 @@ function Messenger({ node, view, hold, reload, id }: ChannelNodeProps & { id: st
   // What the server sends of a group goes to who manages the channel; nobody else is shown one, or how many there are.
   const groups = channel.manages ? channel.groups : undefined, connected = channel.state === "on";
   const opened = groups?.find((one) => one.id === group);
-  if (opened) return <GroupNode key={opened.id} channel={channel} group={opened} connected={connected} hold={hold} changed={changed} onBack={() => setGroup(null)} />;
+  if (opened) return <GroupNode key={opened.id} channel={channel} group={opened} can={view.nodes.find((one) => one.id === `channel-group:${opened.id}`)?.can ?? []} connected={connected} hold={hold} changed={changed} onBack={() => setGroup(null)} />;
 
   const may = (op: string) => seen!.can.some((one) => one.op === op && one.allowed);
   const why = seen!.can.find((one) => !one.allowed)?.reason, of = { channel: channel.id, revision: channel.revision };

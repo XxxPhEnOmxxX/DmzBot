@@ -29,7 +29,15 @@ const channel = (): MessengerView => ({
   // The server sends them to who manages alone; the screen does not count on it.
   ...(manages || leaked ? { groups, groupBots: [{ bot: "quotes" }, { bot: "sales", why: "permission" as const }] } : {}),
 });
-const view = (): StudioView => ({ version: "1", root: "company", places: [], unavailable: [], links: [], items: [], nodes: [{ id: "channel:c1", kind: "channel", name: "Front desk", can: [] }] });
+/** What the reading offers for a group, by where it stands (server/studio/channels.ts). */
+const OFFERED: Record<MessengerGroupView["state"], readonly string[]> = {
+  pending: ["activate_messenger_group", "refuse_messenger_group"], active: ["change_messenger_group", "stop_messenger_group", "take_out_messenger_group", "refuse_messenger_group"],
+  stopped: ["activate_messenger_group", "take_out_messenger_group", "refuse_messenger_group"], refused: ["activate_messenger_group"], out: [],
+};
+const offered = (one: { state: MessengerGroupView["state"]; initiativePaused: boolean }) => [...OFFERED[one.state], ...(one.state === "active" && one.initiativePaused ? ["resume_messenger_initiative"] : [])];
+let allowed: (op: string) => boolean;
+const view = (): StudioView => ({ version: "1", root: "company", places: [], unavailable: [], links: [], items: [], nodes: [{ id: "channel:c1", kind: "channel", name: "Front desk", can: [] },
+  ...groups.map((one) => ({ id: `channel-group:${one.id}`, kind: "channel-group" as const, name: one.name ?? "", can: offered(one).map((op) => ({ op, allowed: allowed(op) })) }))] });
 const settle = () => act(async () => { for (let turn = 0; turn < 60; turn += 1) await Promise.resolve(); await new Promise((go) => setTimeout(go, 0)); });
 const draw = async () => { await act(async () => root.render(h(ChannelNode, { node: "channel:c1", view: view(), hold: () => () => {}, reload: () => {} }))); await settle(); };
 const text = () => document.body.textContent ?? "";
@@ -43,6 +51,7 @@ const applied = () => calls.filter(({ path, body }) => path === "/api/studio/app
 
 beforeEach(() => {
   setLocale("en");
+  allowed = () => true;
   groups = [group()]; leaked = false; manages = true; kind = "telegram"; state = "on"; found = []; refused = null; confirm = true; calls = [];
   vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => {
     const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -187,5 +196,20 @@ describe("the groups of a channel", () => {
     await press("Add");
     expect(applied()).toMatchObject([{ op: "add_messenger_group", channel: "c1", found: "f1" }]);
     expect(text()).not.toContain(HOSTILE);
+  });
+
+  it.each(["active", "stopped"] as const)("may be refused while %s", async (of) => {
+    groups = [group({ state: of as never })];
+    await draw(); await open();
+    await press("Refuse…");
+    expect(operations()).toContainEqual(expect.objectContaining({ op: "refuse_messenger_group", group: "g1", revision: 3 }));
+  });
+
+  it("offers only what the reading allows", async () => {
+    allowed = (op) => op !== "refuse_messenger_group" && op !== "stop_messenger_group";
+    await draw(); await open();
+    expect(button("Change…")).toBeTruthy();
+    expect(button("Refuse…")).toBeUndefined();
+    expect(button("Stop…")).toBeUndefined();
   });
 });
