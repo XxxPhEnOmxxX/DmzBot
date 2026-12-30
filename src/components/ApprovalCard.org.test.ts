@@ -50,3 +50,27 @@ describe("the card about the groups", () => {
     expect(drawn(applied(true))).toContain("Iris mudou os grupos");
   });
 });
+
+describe("the card about the structure a bot wants to change", () => {
+  const asked = (card: Partial<NonNullable<Message["card"]>> = {}): Message => ({
+    id: "studio-card", role: "bot", kind: "options", at: 1,
+    card: {
+      title: "Change the structure?", subtitle: "Why: Asked\nCaixa can use Notas again.", options: ["Confirm", "Cancel"], requestId: "studio-1", tool: "studio",
+      studioRequest: { requestId: "studio-1", botId: "bot-1", threadId: "thread-1", person: "me", reason: "Asked", operations: [], mark: "m" }, ...card,
+    },
+  });
+
+  it("asks with its own words, says how it ended, and nothing is remembered", () => {
+    expect(drawn(asked())).toContain("Change the structure?");
+    const [pending] = pendingApprovals([asked()]);
+    expect(pending?.allowKey).toBeUndefined();
+    const actions = renderToStaticMarkup(createElement(StoreProvider, null,
+      createElement(PendingApprovalActions, { pending: pending!, threadId: "thread-1", bot, onCancelTurn: () => undefined })));
+    expect(actions).toContain(">Apply change</button>");
+    expect(actions).not.toContain("Always allow");
+    expect(drawn(asked({ answered: "allow" }))).toContain("Structure changed");
+    setLocale("pt-br");
+    expect(renderToStaticMarkup(createElement(StoreProvider, null,
+      createElement(PendingApprovalActions, { pending: pending!, threadId: "thread-1", bot, onCancelTurn: () => undefined })))).toContain(">Aplicar mudança</button>");
+  });
+});

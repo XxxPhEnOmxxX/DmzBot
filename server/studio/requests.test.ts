@@ -17,6 +17,8 @@ let identity: ReturnType<typeof temporaryIdentity>;
 let bots: { id: string; name: string; unitId?: string; mcpServers?: string[] }[];
 let people: Record<string, Person>, ana: string, rui: string, owner: string;
 let paused: Set<string>, readers: string[] | null, cards: any[], between: () => void, planned: StudioViewer[];
+/** Who holds the floor of a bot's servers, asked in the preview. */
+let opens: (who: StudioViewer) => boolean;
 
 const person = (more: Partial<Person> = {}): Person => ({ may: new Set(["server.manage", "connectors.manage"]), edits: new Set(["till", "twin"]), unseen: new Set(), units: new Set(["ops"]), active: true, ...more });
 const viewer = (key: string): StudioViewer | null => {
@@ -39,7 +41,7 @@ const read = async (who: StudioViewer): Promise<StudioView> => {
 function make() {
   const family = resourceFamily({
     release: { servers: () => ["notas", "erp"].map((name) => ({ name, server: { type: "http", url: `https://${name}.example/mcp`, enabled: true } })), state: () => ({ all: true, bots: [], groups: [] }) } as never,
-    bots: () => bots, units: () => UNITS, cutTakesEffect: () => "now",
+    bots: () => bots, units: () => UNITS, cutTakesEffect: () => "now", opens: (who) => opens(who),
     saveServers: (_who, bot, list) => void Object.assign(bots.find(({ id }) => id === bot.id)!, { mcpServers: list }),
     pauses: {
       paused: (kind, id) => paused.has(`${kind}:${id}`), manages: (key, unit) => people[key]!.units.has(unit),
@@ -50,11 +52,11 @@ function make() {
   const ids: Record<string, string> = { [ana]: "ana", [rui]: "rui", [owner]: "owner" };
   const operations = createStudioOperations({ families: [interrupted], changes: createChanges(identity.db), version: () => 1, personId: (key) => idOf[key] ?? ids[key]!, nodeName: () => null, asNow: (who) => viewer(who.person), now: () => Date.now() });
   return createStudioRequests({
-    operations, viewer, read, readersOf: () => readers, unitsAbove: (id) => { const unit = bots.find((bot) => bot.id === id)?.unitId; return unit ? [unit] : []; },
+    operations, viewer, read, readersOf: () => readers, ownerOf: () => botOwnerNow, unitsAbove: (id) => { const unit = bots.find((bot) => bot.id === id)?.unitId; return unit ? [unit] : []; },
     store: { messagesFor: () => cards, appendMessage: (_thread, message) => { const made = { ...message, id: `m${cards.length}` }; cards.push(made); return made as never; }, patchMessage: (_thread, id, patch) => void Object.assign(cards.find((one) => one.id === id), patch) as never },
   });
 }
-let idOf: Record<string, string>;
+let idOf: Record<string, string>, botOwnerNow: string | null;
 const turn = (more: Partial<StudioTurn> = {}): StudioTurn => ({ botId: "main", threadId: "t", person: ana, owner: ana, origin: "own", readOutside: false, ...more });
 const refused = async (work: Promise<unknown>) => {
   try { await work; } catch (error) { if (error instanceof StudioToolRefusal) return { status: error.status, code: error.code, text: error.message, candidates: error.candidates }; throw error; }
@@ -74,7 +76,7 @@ beforeEach(() => {
   idOf = Object.fromEntries(made.map((id) => [personKeyOf(id), id]));
   people = { [ana]: person(), [rui]: person(), [owner]: person() };
   bots = [{ id: "main", name: "DmzBot", unitId: "desk" }, { id: "till", name: "Caixa", unitId: "ops" }, { id: "twin", name: "Caixa", unitId: "desk" }];
-  paused = new Set(); readers = [ana]; cards = []; between = () => {};
+  paused = new Set(); readers = [ana]; cards = []; between = () => {}; botOwnerNow = ana; opens = () => true;
 });
 afterEach(() => identity.close());
 
@@ -184,26 +186,138 @@ describe("where the turn comes from", () => {
   });
 });
 
+const pending = () => cards.findLast((one) => one.card.studioRequest)!.card;
+const yes = (service: ReturnType<typeof make>, person = ana, behavior = "allow", requestId = pending().requestId as string) => service.answer({ threadId: "t", requestId, behavior, person })!;
+const listed = () => { bots.find(({ id }) => id === "till")!.mcpServers = ["erp"]; };
+const served = () => bots.find(({ id }) => id === "till")!.mcpServers;
+
 describe("what needs a yes", () => {
-  it("is refused, with the place on the screen, and nothing changes", async () => {
-    bots.find(({ id }) => id === "till")!.mcpServers = ["erp"];
-    expect(await refused(make().submit(turn(), ask(block(false))))).toMatchObject({ status: 409, code: "confirm", text: expect.stringContaining("Studio") });
-    expect([rows(), cards]).toEqual([[], []]);
+  it("opens a card with what changes, and writes nothing", async () => {
+    listed();
+    const done = await make().submit(turn({ callId: "c1" }), ask(block(false)));
+    expect(done).toMatchObject({ applied: false, state: "pending", detail: expect.stringContaining("Caixa"), requestId: expect.any(String) });
+    expect([rows(), served()]).toEqual([[], ["erp"]]);
+    expect(cards).toMatchObject([{ card: { options: ["Confirm", "Cancel"], fixedOptions: true, tool: "studio", studioRequest: { person: ana, botId: "main", mark: expect.any(String) } } }]);
+    expect(cards[0].card.answered).toBeUndefined();
+    expect(await make().submit(turn({ callId: "c1" }), ask(block(false)))).toEqual(done);
+    expect(cards).toHaveLength(1);
+  });
+
+  it("applies on the yes of who asked, and of nobody else", async () => {
+    listed();
+    const service = make();
+    await service.submit(turn(), ask(block(false)));
+    expect(await yes(service, rui)).toMatchObject({ status: 403 });
+    expect([rows(), pending().answered]).toEqual([[], undefined]);
+    // Kept in the card: a server that started again still answers it.
+    expect(await yes(make())).toMatchObject({ status: 200, body: { outcome: "allowed-once", alreadySettled: false } });
+    expect(served()).toEqual(["erp", "notas"]);
+    expect(rows()).toEqual([{ by: idOf[ana], via: "bot", bot_id: "main" }]);
+    expect(pending()).toMatchObject({ answered: "allow", studioRequest: { change: expect.any(String), result: { state: "applied" } } });
+    expect(await yes(make())).toMatchObject({ status: 200, body: { alreadySettled: true } });
+  });
+
+  it("writes once when the yes comes twice at the same time", async () => {
+    listed();
+    const service = make();
+    await service.submit(turn(), ask(block(false)));
+    const [first, second] = await Promise.all([yes(service), yes(service)]);
+    expect([first.body.alreadySettled, second.body.alreadySettled]).toEqual([false, true]);
+    expect(rows()).toHaveLength(1);
+  });
+
+  it("leaves no line in the history when the answer is no", async () => {
+    listed();
+    const service = make();
+    await service.submit(turn(), ask(block(false)));
+    expect(await yes(service, ana, "deny")).toMatchObject({ status: 200, body: { outcome: "rejected" } });
+    expect([rows(), served(), pending().answered]).toEqual([[], ["erp"], "deny"]);
+    expect(await yes(service)).toMatchObject({ body: { alreadySettled: true } });
+    expect(await yes(service, ana, "maybe")).toMatchObject({ status: 400 });
+    expect(make().answer({ threadId: "t", requestId: "other", behavior: "allow", person: ana })).toBeNull();
+  });
+
+  it("asks both the person and the bot's owner again at the yes", async () => {
+    for (const lose of [() => { people[ana] = person({ edits: new Set() }); }, () => { people[ana] = person({ active: false }); }, () => { people[owner] = person({ edits: new Set() }); }, () => { botOwnerNow = null; }]) {
+      cards = []; people[ana] = person(); people[owner] = person(); botOwnerNow = owner;
+      listed();
+      const service = make();
+      await service.submit(turn({ owner }), ask(block(false)));
+      lose();
+      expect(await yes(service)).toMatchObject({ body: { outcome: "rejected", result: { state: "failed" } } });
+      expect([rows(), served()]).toEqual([[], ["erp"]]);
+      expect(pending()).toMatchObject({ expired: true, options: [] });
+    }
+  });
+
+  it("swaps the card for the new preview when the state changed, and asks another yes", async () => {
+    listed();
+    const service = make();
+    await service.submit(turn(), ask(block(false)));
+    const first = pending().requestId as string;
+    bots.find(({ id }) => id === "till")!.name = "Balcão";
+    expect(await yes(service)).toMatchObject({ status: 409 });
+    expect([rows(), served()]).toEqual([[], ["erp"]]);
+    expect(cards).toHaveLength(2);
+    expect(cards[0].card).toMatchObject({ expired: true, options: [] });
+    expect(pending().requestId).not.toBe(first);
+    expect(await yes(service, ana, "allow", first)).toMatchObject({ body: { alreadySettled: true } });
+    expect(rows()).toEqual([]);
+    expect(await yes(service)).toMatchObject({ body: { outcome: "allowed-once" } });
+    expect(served()).toEqual(["erp", "notas"]);
+    expect(pending().subtitle).toContain("Balcão");
+  });
+
+  it("refuses a yes once a reader of the conversation no longer sees what it changes", async () => {
+    listed();
+    readers = [ana, rui];
+    const service = make();
+    await service.submit(turn(), ask(block(false)));
+    people[rui]!.unseen.add("till");
+    expect(await yes(service)).toMatchObject({ body: { result: { state: "failed" } } });
+    expect(served()).toEqual(["erp"]);
   });
 
   it("is everything once the conversation read content from outside", async () => {
-    for (const operation of [pause(), block()]) expect(await refused(make().submit(turn({ readOutside: true }), ask(operation)))).toMatchObject({ status: 409, code: "confirm", text: expect.stringContaining("outside") });
-    untouched();
+    const service = make();
+    for (const operation of [pause(), block()]) expect(await service.submit(turn({ readOutside: true }), ask(operation))).toMatchObject({ applied: false, state: "pending" });
+    expect([rows(), [...paused], served()]).toEqual([[], [], undefined]);
+    expect(await yes(service)).toMatchObject({ body: { outcome: "allowed-once" } });
+    expect(served()).toEqual(["erp"]);
   });
 
-  it("is pausing the bot of this conversation, or a group it is in", async () => {
-    for (const node of ["bot:main", "unit:desk"]) {
-      people[ana] = person({ units: new Set(["desk"]) });
-      expect(await refused(make().submit(turn(), ask(pause(node)))), node).toMatchObject({ status: 409, code: "itself", text: expect.stringContaining("Studio") });
+  it("opens nothing in work a bot passed on", async () => {
+    listed();
+    for (const [origin, operation] of [[turn({ origin: "passed", readOutside: true }), block()], [turn({ origin: "passed" }), pause("bot:main")]] as const) {
+      expect(await refused(make().submit(origin, ask(operation)))).toMatchObject({ status: 403, code: "own-turn" });
     }
-    untouched();
+    untouchedCards();
+  });
+
+  it("is pausing the bot of this conversation, or a group it is in, with the way back said", async () => {
+    people[ana] = person({ units: new Set(["desk"]) });
+    for (const node of ["bot:main", "unit:desk"]) {
+      cards = []; paused.clear();
+      const service = make();
+      expect(await service.submit(turn(), ask(pause(node))), node).toMatchObject({ state: "pending", detail: expect.stringContaining("Studio") });
+      expect(paused.size).toBe(0);
+      expect(await yes(service)).toMatchObject({ body: { outcome: "allowed-once" } });
+      expect([...paused]).toEqual([node]);
+      expect(pending()).toMatchObject({ answered: "allow", studioRequest: { change: expect.any(String) } });
+    }
+  });
+
+  it("is not opened for who could not apply it, nor past what the floor of the bot's owner lets", async () => {
+    listed();
+    opens = (who) => who.person === ana;
+    expect(await refused(make().submit(turn({ owner }), ask(block(false))))).toMatchObject({ status: 403, code: "denied" });
+    opens = () => false;
+    expect(await refused(make().submit(turn(), ask(block(false))))).toMatchObject({ status: 403, code: "denied" });
+    untouchedCards();
   });
 });
+
+const untouchedCards = () => expect([rows(), cards]).toEqual([[], []]);
 
 describe("what it is asked for", () => {
   it("is by id alone: a name brings what it may be, and nothing changes", async () => {
