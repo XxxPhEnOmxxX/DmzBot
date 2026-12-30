@@ -678,3 +678,31 @@ describe("a new person", () => {
     expect(document.querySelector("[data-studio-modal] h2")?.textContent).toBe("New person");
   });
 });
+
+describe("configuring a bot on a phone", () => {
+  const asks = async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === PHONE_LAYOUT, addEventListener() {}, removeEventListener() {} }));
+    state = { ...state, configAsk: { botId: "led", section: "overview" } };
+    await open();
+  };
+  const find = <T extends HTMLElement>(selector: string) => container.querySelector<T>(selector);
+
+  it("opens a whole page over the list, and back returns to it", async () => {
+    await asks();
+    expect(find("[data-bot-page] [data-inside]")!.dataset.inside).toBe("card bot:led");
+    expect(find("[data-studio-canvas]")).toBeNull();
+    flushSync(() => find("[data-bot-page-back]")!.click());
+    await settle();
+    expect(find("[data-bot-page]")).toBeNull();
+    expect(find("[data-studio-list]")).not.toBeNull();
+  });
+
+  it("has no node floating on the map", async () => {
+    await asks();
+    flushSync(() => find("[data-studio-swap]")!.click());
+    await settle();
+    expect(find("[data-studio-canvas]")).not.toBeNull();
+    expect(container.querySelectorAll("[data-inside]")).toHaveLength(1);
+    expect(find("[data-studio-open]")).toBeNull();
+  });
+});

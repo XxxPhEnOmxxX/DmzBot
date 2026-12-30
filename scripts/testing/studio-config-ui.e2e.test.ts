@@ -187,18 +187,28 @@ const skill = (name: string) => `---\nname: ${name}\ndescription: Does ${name}.\
     expect((await saved()).mcpServers).toEqual(["board"]);
     await shot("7-tools-taken");
 
-    // A phone: the three nodes fit it.
+    // A phone: the card is a page, and each family opens inside it.
     await open(mine, 390, 844);
     await until(has("[data-studio-list] [data-studio-row]"), 60_000);
     await until(`(() => { document.querySelector("[data-studio-swap]").click(); return true; })()`);
     await map();
+    await until(studioMenu(`bot:${bot}`), 20_000);
+    await until(studioMenuItem("Configure"), 10_000);
+    await until(has(`[data-bot-page="bot:${bot}"]`), 20_000);
+    expect(await evaluate(has("[data-studio-open]")), "no node floats on a phone").toBe(false);
     for (const [name, what] of [["Tools", "tools"], ["Folders", "folders"], ["Skills", "skills"]] as const) {
-      await configure();
-      await family(name, what);
-      await expect.poll(() => evaluate(`(() => { const box = document.querySelector(${JSON.stringify(inside(what))}).getBoundingClientRect(); return box.left >= 0 && box.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth; })()`), { timeout: 10_000, message: `${name} on a phone` }).toBe(true);
-      expect(await evaluate(`[...document.querySelectorAll(${JSON.stringify(`${inside(what)} [data-studio-open-content] *`)})].filter((one) => { const box = one.getBoundingClientRect(); return box.width > 0 && box.right > innerWidth + 1; }).length`), `${name}: cut at the side`).toBe(0);
+      const body = `[data-bot-page] [data-card-family=${what}]`;
+      await until(press("[data-bot-page] [data-card-families]", name), 20_000);
+      await until(has(body), 20_000);
+      await expect.poll(() => evaluate(`(() => { const box = document.querySelector(${JSON.stringify(body)}).getBoundingClientRect(); return box.width > 0 && box.left >= 0 && box.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth; })()`), { timeout: 10_000, message: `${name} on a phone` }).toBe(true);
+      expect(await evaluate(`[...document.querySelectorAll(${JSON.stringify(`${body} *`)})].filter((one) => { const box = one.getBoundingClientRect(); return box.width > 0 && box.right > innerWidth + 1; }).length`), `${name}: cut at the side`).toBe(0);
       await shot(`8-phone-${what}`);
     }
+    // The phone's back closes one level at a time: the family, then the page.
+    await evaluate("history.back()");
+    await until(`!${has("[data-bot-page] [data-card-family]")} && ${has("[data-bot-page]")}`, 10_000);
+    await evaluate("history.back()");
+    await until(`!${has("[data-bot-page]")}`, 10_000);
   } catch (error) {
     if (page) {
       const file = join(process.env.DMZ_STUDIO_SHOTS ?? tmpdir(), "studio-config-failure.png");
