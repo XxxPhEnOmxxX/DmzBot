@@ -566,6 +566,23 @@ describe("the configuration", () => {
     expect(inside()).toEqual(["card bot:led"]);
   });
 
+  it("offers in the search only what opens for this person where what the bot has is not shown to them", async () => {
+    await open({ view: { ...view, nodes: view.nodes.map((one) => (one.id === "bot:led" ? { ...one, items: "withheld" as const, can: [{ op: "rename", allowed: true }] } : one)) } });
+    flushSync(() => item("bot:led")!.focus());
+    flushSync(() => { item("bot:led")!.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true })); });
+    await settle();
+    const input = container.querySelector<HTMLInputElement>("[role=combobox]")!;
+    const search = async (text: string) => {
+      flushSync(() => input.focus());
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, text);
+      flushSync(() => { input.dispatchEvent(new Event("input", { bubbles: true })); });
+      await settle();
+      return [...container.querySelectorAll("[role=option]")].map((one) => one.textContent);
+    };
+    expect(await search("voice")).toContain("VoiceSetting of Conciliador");
+    expect(await search("routines")).not.toContain("RoutinesSetting of Conciliador");
+  });
+
   it("opens with F2 on the bot, and Escape closes it", async () => {
     await open();
     flushSync(() => item("bot:led")!.focus());

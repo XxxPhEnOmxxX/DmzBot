@@ -3,7 +3,7 @@ import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import type { Permission } from "../../../../shared/identity/permissions";
 import { farFrom, plain } from "../search";
-import type { ConfigTarget } from "./targets";
+import { landing, type ConfigTarget } from "./targets";
 
 /** Who looks, what they are to the bot, and the apps it has. */
 export interface Asker {
@@ -17,6 +17,8 @@ export interface Asker {
   operators: boolean;
   can: (permission: Permission) => boolean;
   apps: readonly { slug: string; label: string }[];
+  /** What the bot has is not shown to this person. */
+  withheld?: boolean;
 }
 export interface ConfigRow { id: string; label: string; target: ConfigTarget }
 
@@ -68,10 +70,13 @@ const SETTINGS: readonly Setting[] = [
 
 const appsOf = ({ edits, apps }: Asker): (ConfigRow & { words: string })[] => (edits ? apps.map(({ slug, label }) => ({ id: `app:${slug}`, label, words: slug, target: { open: "tools", row: slug } })) : []);
 
-/** The settings this person is shown, and the apps of the bot. */
-export const settingsFor = (who: Asker): (ConfigRow & { words: string })[] => [
-  ...SETTINGS.filter(({ shown }) => !shown || shown(who)).map(({ id, label, words, target }) => ({ id, label: t(label), words, target })), ...appsOf(who),
-];
+/** The settings this person is shown, and the apps of the bot. What is only in a node is left out where the nodes are not
+ * shown to them; the folder is also a row of the card. */
+export function settingsFor(who: Asker): (ConfigRow & { words: string })[] {
+  const rows = [...SETTINGS.filter(({ shown }) => !shown || shown(who)).map(({ id, label, words, target }) => ({ id, label: t(label), words, target })), ...appsOf(who)];
+  if (!who.withheld) return rows;
+  return rows.filter(({ target }) => target.open === "card" || target.open === "folders").map((one) => ({ ...one, target: landing(one.target, true) }));
+}
 
 /** Those that answer to `text`: by name before by another word, the closest first. */
 export function findSettings(text: string, who: Asker): ConfigRow[] {
