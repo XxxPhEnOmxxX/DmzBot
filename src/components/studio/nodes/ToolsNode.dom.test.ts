@@ -102,6 +102,24 @@ describe("what the bot has", () => {
     expect(row("app/slack").textContent).toContain("It goes back only reading");
   });
 
+  it("leaves a server out by the Studio's operation, and asks to give it back with the same one reversed", async () => {
+    await draw();
+    await press(toggle("mcp/estoque"));
+    expect(wrote()).toEqual([{ method: "POST", path: "/api/studio/apply", body: { operations: [{ op: "set_bot_servers", bot: "led", server: "estoque", blocked: true }] } }]);
+    items = [item("mcp", "estoque", OFF), item("app", "slack")];
+    await draw();
+    calls = [];
+    await press(toggle("mcp/estoque"));
+    expect(wrote()).toEqual([{ method: "POST", path: "/api/studio/preview", body: expect.objectContaining({ operations: [{ op: "set_bot_servers", bot: "led", server: "estoque", blocked: false }] }) }]);
+  });
+
+  it("says a server is off for this bot, since it doesn't start for them", async () => {
+    servers = [{ name: "estoque", enabled: true, offFor: ["led"] }];
+    await draw();
+    expect(row("mcp/estoque").textContent).toContain("Off for Cotações, because it doesn't start for them.");
+    expect(toggle("mcp/estoque")).not.toBeNull();
+  });
+
   it("says why, in place of the switch, for who may not use it", async () => {
     items = [item("mcp", "estoque", { can: [{ op: "set_bot_servers", allowed: false, reason: "manages-bot" }] })];
     await draw();

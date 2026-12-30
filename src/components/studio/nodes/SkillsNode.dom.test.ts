@@ -15,6 +15,8 @@ const state = () => ({ bots: fixture.bots, config: { features: { skillsLibrary: 
 vi.mock("@/state/store-select", async (original) => ({ ...await original<typeof import("@/state/store-select")>(), useStoreDispatch: () => (action: unknown) => { fixture.dispatched.push(action); }, useStoreSelector: (pick: (from: unknown) => unknown) => pick(state()) }));
 vi.mock("@/lib/use-permission", async (original) => ({ ...await original<typeof import("@/lib/use-permission")>(), useCan: (...asked: string[]) => asked.every((one) => fixture.may.has(one)) }));
 vi.mock("@/state/team-people", async (original) => ({ ...await original<typeof import("@/state/team-people")>(), useYourBot: () => fixture.mine }));
+vi.mock("@/lib/app-links", async (original) => ({ ...await original<typeof import("@/lib/app-links")>(), openExternalLink: vi.fn() }));
+import { openExternalLink } from "@/lib/app-links";
 import { CONFIG_MATRIX } from "@/testing/bot-config-matrix";
 import { SkillsNode } from "./SkillsNode";
 
@@ -356,6 +358,15 @@ it("goes to the library to look for one, as the panel does, where there is a lib
   await press(named("Add a skill…"));
   await press(named("Browse skills", document.querySelector("[data-studio-modal]")!));
   expect(fixture.dispatched).toContainEqual({ type: "toggleAppSettings", open: true, section: "skills" });
+});
+
+it("goes to the public site to look for one where there is no library", async () => {
+  fixture.library = false;
+  await draw();
+  await press(named("Add a skill…"));
+  await press(named("Browse skills", document.querySelector("[data-studio-modal]")!));
+  expect(openExternalLink).toHaveBeenCalledWith("https://skills.sh");
+  expect(fixture.dispatched).toEqual([]);
 });
 
 describe("a skill that stopped being used", () => {

@@ -98,6 +98,24 @@ it("lets what is on disk win when the bot wrote meanwhile", async () => {
   expect(files["MEMORY.md"]).toBe("- Counterparty is Supermouse Ltd\n");
 });
 
+it("says in the field that nothing is remembered yet", async () => {
+  files["MEMORY.md"] = "";
+  await show(bot("main"));
+  expect(field("mine-counsel-0")?.placeholder).toBe("Nothing remembered here yet. Write anything you want it to know.");
+});
+
+it("says the notes did not load, and reads them again on request", async () => {
+  const served = globalThis.fetch;
+  let down = true;
+  vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => (down ? reply(500, { error: "no" }) : served(input, init))));
+  await show(bot("main"));
+  expect(field("mine-counsel-0")).toBeNull();
+  down = false;
+  await act(async () => host.querySelector("button[type=button]:not([aria-expanded])")!.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+  await settle();
+  expect(field("mine-counsel-0")?.value).toBe("- Prefers short replies.\n");
+});
+
 it("saves an emptied topic as empty, and never touches the notes of a conversation", async () => {
   files["memory/food.md"] = "- Durian\n";
   topics = [{ path: "memory/food.md" }];
