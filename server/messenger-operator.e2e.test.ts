@@ -33,8 +33,8 @@ describe("an operator who answers in place of the bot", () => {
   };
   const links = async (permissions: string[]) => studio({ op: "change_link", channel, revision: (await ok("GET", `/api/messengers/${channel}`)).revision, link, permissions, strangers: true, mandate: { classes: [], native: "refused", outside: "wait" } });
   const say = async (text: string, id: string, cookie = owner) => await server.answer("POST", `/api/bots/${bot}/lines/${line}/reply`, cookie, {}, { text, sendId: id }) as unknown as { status: number; body: LineReplySent & { errorKey?: string } };
-  const sql = (statement: string, ...args: Array<string | number>) => {
-    const db = new DatabaseSync(join(server.dumpPath, "..", "messengers.db"));
+  const sql = (statement: string, args: Array<string | number> = [], file = "messengers.db") => {
+    const db = new DatabaseSync(join(server.dumpPath, "..", file));
     try { return db.prepare(statement).all(...args); } finally { db.close(); }
   };
   const queued = () => Number((sql("SELECT count(*) AS n FROM outbox")[0] as { n: number }).n);
@@ -104,7 +104,7 @@ describe("an operator who answers in place of the bot", () => {
   it("does not reach who asked for no more, on this channel or on another of the same service, and keeps nothing to send", async () => {
     await act("take");
     // "Stop" said elsewhere holds here too, and leaves this conversation open.
-    sql("INSERT INTO stops (scope, ref, at) SELECT 'org/simulated', ref, ? FROM contacts", Date.now());
+    sql("INSERT INTO stops (scope, ref, at) SELECT 'org/simulated', ref, ? FROM contacts", [Date.now()]);
     const had = out().length, rows = queued(), said = (await messages()).length;
     expect(await say("One more thing.", sendId())).toMatchObject({ status: 409, body: { errorKey: "serverError.lines.askedForNoMore" } });
     expect([queued(), (await messages()).length], "nothing is kept or queued").toEqual([rows, said]);
@@ -120,8 +120,8 @@ describe("an operator who answers in place of the bot", () => {
     expect((await say("Yes, here.", sendId())).status).toBe(200);
     await vi.waitFor(() => { expect(out().slice(had)).toEqual([expect.stringMatching(/\nYes, here\.$/)]); }, WAIT);
     // The day is counted from their last message.
-    sql("UPDATE stops SET at = ?", Date.now() - 26 * 3_600_000);
-    sql("UPDATE inbox SET received_at = ?", Date.now() - 24 * 3_600_000 - 60_000);
+    sql("UPDATE stops SET at = ?", [Date.now() - 26 * 3_600_000]);
+    sql("UPDATE inbox SET received_at = ?", [Date.now() - 24 * 3_600_000 - 60_000]);
     const rows = queued();
     expect(await say("A minute too late.", sendId())).toMatchObject({ status: 409, body: { errorKey: "serverError.lines.askedForNoMore" } });
     expect(queued()).toBe(rows);
@@ -131,6 +131,25 @@ describe("an operator who answers in place of the bot", () => {
     const before = out().length;
     writes("and now, again?");
     await vi.waitFor(() => { expect(out().slice(before)).toEqual([expect.stringMatching(/Back with you\.$/)]); }, WAIT);
+  }, 240_000);
+
+  it("writes first where the session ended only as the channel allows a start, and keeps nothing where it does not", async () => {
+    await act("take");
+    const endSession = () => sql("UPDATE sessions SET ended_at = ?, outcome = 'done' WHERE ended_at IS NULL", [Date.now()], "work-lines.db");
+    const starts = () => sql("SELECT way, by FROM starts");
+    endSession();
+    const rows = queued(), had = out().length;
+    expect(await say("Starting over.", sendId())).toMatchObject({ status: 409, body: { errorKey: "serverError.lines.startNotAllowed" } });
+    expect([queued(), starts()]).toEqual([rows, []]);
+
+    await links(["reply-direct", "write-contact"]);
+    const started = await say("Starting over.", sendId());
+    expect(started, JSON.stringify(started.body)).toMatchObject({ status: 200 });
+    await vi.waitFor(() => { expect(out().slice(had)).toEqual([expect.stringMatching(/\nStarting over\.$/)]); }, WAIT);
+    expect(starts()).toEqual([{ way: "order", by: people.owner }]);
+    expect((await messages()).at(-1)).toMatchObject({ text: "Starting over.", operator: true });
+    await links(["reply-direct"]);
+    await act("return");
   }, 240_000);
 
   it("reaches nothing once they operate the bot no more, nor who an admin blocked", async () => {

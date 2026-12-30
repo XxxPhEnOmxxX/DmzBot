@@ -5,10 +5,11 @@ import type { Message, Store } from "../store.ts";
 import type { LineAccess } from "../work-lines/access.ts";
 import type { Line } from "../work-lines/lines.ts";
 import type { ResolvedSender } from "../../shared/wire.ts";
+import type { OperatorStart } from "./messenger-operator.ts";
 
 /** `not-taken`: nobody took it; `taken`: `by` another did. `conflict`: that id was of other words. `asked`,
  * `blocked`: they asked for no more messages, or an admin blocked them. */
-export type LineReplied = { ok: true; repeated: boolean; thread: string; message: Message } | { ok: false; why: "missing" | "not-taken" | "no-session" | "conflict" | "asked" | "blocked" } | { ok: false; why: "taken"; by: string };
+export type LineReplied = { ok: true; repeated: boolean; thread: string; message: Message } | { ok: false; why: "missing" | "not-taken" | "no-session" | "conflict" | "asked" | "blocked" | "not-allowed" | "limit" } | { ok: false; why: "taken"; by: string };
 export type LineReply = (person: string, line: string, text: string, sendId: string) => LineReplied;
 
 export interface LineReplyDeps {
@@ -27,6 +28,8 @@ export interface LineReplyDeps {
   isOut(threadId: string, message: string): boolean;
   /** Why who the line is with is not to be written to. */
   barred(line: Line): "asked" | "blocked" | null;
+  /** A conversation with who the line is with when none is open: what goes there is a start. Only a contact's line has one. */
+  begin?(line: Line, person: string): OperatorStart;
   /** The conversation has lines no turn read. */
   wrote(botId: string, threadId: string): void;
   acted(line: Line, person: string, thread: string): void;
@@ -40,7 +43,7 @@ const AGAIN_MS = 86_400_000;
 export const isReply = ({ operator, sendId }: Pick<Message, "operator" | "sendId">): boolean => operator === "person" && sendId?.startsWith(PREFIX) === true;
 
 /** From the look at what was sent to what is kept nothing waits, so the same id twice at once is one message. */
-export function createLineReply({ line: lineOf, sessions, open, access, takenBy, store, personName, outside, isOut, barred, wrote, acted }: LineReplyDeps): LineReply {
+export function createLineReply({ line: lineOf, sessions, open, access, takenBy, store, personName, outside, isOut, barred, begin, wrote, acted }: LineReplyDeps): LineReply {
   return (person, id, words, clientId) => {
     const line = lineOf(id), text = words.trim(), sendId = `${PREFIX}${clientId}`;
     if (!line || access.allows({ person }, id, "guide") === null) return { ok: false, why: "missing" };
@@ -58,15 +61,18 @@ export function createLineReply({ line: lineOf, sessions, open, access, takenBy,
     // Before anything is kept: nothing of it waits to leave.
     const no = barred(line);
     if (no) return { ok: false, why: no };
-    const thread = open(line).at(-1);
-    if (thread === undefined) return { ok: false, why: "no-session" };
+    const now = open(line).at(-1), starts = now === undefined && line.origin === "contact" ? begin : undefined;
+    if (now === undefined && !starts) return { ok: false, why: "no-session" };
     if (!access.reachLine({ person }, id, "guide").ok) return { ok: false, why: "missing" };
+    const started = starts?.(line, person);
+    if (started && !started.ok) return started;
+    const thread = started ? started.thread : now!;
     const sender: ResolvedSender = { name: personName(person) ?? "", id: person };
     // Security invariant: `relayed`, so it is no request of the person whose line it is (turn-actor.ts, peer-provenance.ts).
     const message = store.appendMessage(thread, { role: "user", kind: "text", text, sender, relayed: true, operator: "person", sendId });
     wrote(line.bot, thread);
     acted(line, person, thread);
-    outside(line.bot, thread, message);
+    if (started) started.send(message); else outside(line.bot, thread, message);
     return { ok: true, repeated: false, thread, message };
   };
 }
