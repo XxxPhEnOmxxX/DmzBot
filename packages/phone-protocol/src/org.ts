@@ -102,21 +102,25 @@ export interface OrgRequestCard {
   result?: { state: "applied" | "denied" | "failed"; error?: string };
 }
 
-/** The receipt of what a bot changed on the structure with the tool `studio` (2026-12-27-91). */
+/** What a bot changed on the structure with the tool `studio` (2026-12-27-91): the receipt, or what waits for the yes. */
 export interface StudioRequestCard {
   requestId: string;
   botId: string;
   threadId: string;
-  /** The key of the person who asked, the only one who undoes. */
+  /** The key of the person who asked, the only one who answers or undoes. */
   person: string;
   reason: string;
   /** By id, as the Studio's executor takes them. */
   operations: ({ op: string } & Record<string, unknown>)[];
   change?: string;
   undoable?: boolean;
+  /** Of the preview the yes is to, while it waits for one. */
+  mark?: string;
+  /** The conversation held content from outside when it was asked. */
+  readOutside?: boolean;
   /** The engine's call it came from: the same one asked again is not done again. */
   callId?: string;
-  result?: { state: "applied" };
+  result?: { state: "applied" | "denied" | "failed"; error?: string };
 }
 
 /** What a new bot of a group starts with (2026-12-13-11 F6a3). */

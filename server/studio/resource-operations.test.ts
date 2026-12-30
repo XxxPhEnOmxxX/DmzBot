@@ -39,7 +39,7 @@ const make = () => {
   const bot = (id: string) => bots.find((one) => one.id === id) ?? null;
   const release = createResourceRelease({ grants, mcpServers: () => servers, connectedApps: () => apps(), personApps: () => [], bot, cutTakesEffect: (name) => (name === "notas" ? "next-turn" : "now") });
   return createStudioOperations({
-    families: [interrupted(resourceFamily({
+    families: [interrupted(resourceFamily({ opens: () => true,
       release, bots: () => bots, units: () => UNITS, cutTakesEffect: (name) => (name === "notas" ? "next-turn" : "now"),
       saveServers: (_viewer, one, list, back) => { saved.push(one.id); puts.push(back); Object.assign(bot(one.id)!, { mcpServers: list }); },
       pauses: {
