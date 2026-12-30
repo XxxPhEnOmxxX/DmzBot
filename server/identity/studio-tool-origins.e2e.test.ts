@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { removeTempDir } from "../testing/cleanup.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
 import { studioToolBench } from "../testing/studio-tool.ts";
 
@@ -20,7 +21,7 @@ const changes = () => server.database((db) => (db.prepare("SELECT count(*) AS n 
 beforeAll(async () => {
   server = await startIdentityServer({ DMZ_TEST_INTERNAL_CAPABILITY_KEY: KEY, FAKE_CLAUDE_DUMP: dump, FAKE_CLAUDE_MODE: "hang" });
   owner = server.ownerCookie();
-  [till, helper] = [(await ok(owner, "POST", "/api/bots", { name: "Caixa" })).bot.id, (await ok(owner, "POST", "/api/bots", { name: "Ajudante" })).bot.id];
+  [till, helper] = [(await ok(owner, "POST", "/api/bots", { name: "Caixa" })).bot.id, (await ok(owner, "POST", "/api/bots", withOnly({ name: "Ajudante" }, "setup"))).bot.id];
   await ok(owner, "POST", "/api/mcp/servers", { name: "notas", command: process.execPath, args: ["--version"] });
   await ok(owner, "PUT", "/api/resource-grants/mcp/notas", { scope: "bots", bots: [till], groups: [] });
 }, 120_000);
