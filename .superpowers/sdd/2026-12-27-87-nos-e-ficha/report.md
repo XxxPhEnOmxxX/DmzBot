@@ -2,14 +2,14 @@
 
 Relatório PARCIAL: cobre o primeiro pull request (T13, T14 e T15). A mudança segue em andamento; o detalhe está no `ledger.md`.
 
-## Alvos de desempenho do plano (T15)
-
-Medidos na VM de desenvolvimento, sem placa de vídeo e sob carga de 12 a 18. **Os dois ficaram abaixo do alvo** nessas condições; a medição em máquina livre não foi feita.
+## Alvos de desempenho do plano (T15): ABAIXO
 
 | alvo | medido |
 |---|---|
-| abrir um nó em até 200 ms com 300 nós, sem a rede | abertura fria: mediana 423 e 444 ms, pior 590 ms (só o nó de cartão) |
-| 50 quadros/s ou mais com dez nós abertos | dez no mesmo setor: 36 a 46 a 1440×900, 44 a 50 a 3840×2160; dez espalhados: 50 a 59 |
+| abrir um nó em até 200 ms com 300 nós, sem a rede | ficha: 387 a 490 ms na abertura fria, 204 a 325 nas seguintes (carga 7 a 14); linha de base em máquina livre: mediana 498 |
+| 50 quadros/s ou mais com dez nós abertos (no mesmo setor) | 38 a 41 em máquina livre (antes dos consertos); 43 a 49 depois do desempenho (a), sem ganho demonstrado (carga 7 a 20) |
+
+A janela antiga, na mesma VM, abre em 60 a 138 ms: a ficha é 3 a 5 vezes mais lenta que o que substitui. O conserto seguinte é o PR 1b (montagem em duas etapas). Máquina sem placa de vídeo; tela real e toque não medidos.
 
 ## Decisão a levar ao usuário
 
@@ -17,5 +17,6 @@ Medidos na VM de desenvolvimento, sem placa de vídeo e sob carga de 12 a 18. **
 
 ## Falta
 
-- “Criar canal” no nó do setor (T19b/T20).
+- “Criar canal” no nó do setor (PR 2, T19b/T20).
+- Desempenho: PR 1b.
 - Prova do usuário: teclado virtual de um celular real sobre o campo em edição; girar o aparelho.

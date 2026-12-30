@@ -549,3 +549,11 @@ Já existia e não foi mexido: essa pessoa consegue `PATCH mcpServers: []` (200)
 - 1 a 5 de `revisao-87-pr1-t15.md` feitos, cada um com o teste vermelho lido antes: Configurar na empresa para quem só tem `server.manage` ou `connectors.manage`; aviso de versão mais nova e normalização no nó do setor (hook comum com a página de Grupos); voltar do celular nas instruções gerais e nos padrões (“Gerenciar ligações” já estava coberto); escritas pelo nó; falha de leitura dos grupos com “tentar de novo”.
 - `work` fora da linha única: teste de servidor, que cai sem a condição em `org-setup-host.ts`.
 - Perda de função desde a T13, achada pela exec-81b: as notas da própria pessoa sobre o bot (`/memory/mine`) só se editavam na página antiga, já sem porta. Entraram no nó Memória (“Suas notas sobre este bot”), com linha `memory.mine` na matriz de paridade. Quem não vê os recursos do bot ganha na ficha só o chip “Memória”, que abre as notas (decisão do Chefe por delegação, a ir ao usuário no relatório).
+
+### Medições finais do PR 1 (exec-87m, 2026-12-30; `orquestracao/medicoes-87-t15.md`)
+
+- **Linha de base em máquina livre** (06:44–06:47 UTC, carga 3,4 a 6,9, ac9eea74bf): abrir mediana 498 ms, pior 905; dez no mesmo setor 38–41 q/s a 1440×900 e 35–41 a 3840×2160; nenhum aberto 48–52. Menos carga não melhorou: a carga não explica o resultado.
+- **Depois do desempenho (a)** (corpo do nó memorizado; 2077299ab6 × c0e4889ba1, intercalado, carga 7–20): abrir ~470 → ~420 ms, dentro de ruído grande; navegar sem ganho demonstrado. O cartão desenha 2 vezes por abertura em vez de 5.
+- **Contra a janela antiga** (07:25–07:45 UTC, carga 7–14, ficha em 5fff080181): janela antiga 60–138 ms; ficha 387–490 na abertura fria, 204–325 nas seguintes, 321–387 no segundo bot. A ficha é 3 a 5 vezes mais lenta que o que substitui, com o dobro dos elementos (440 contra 216); a janela antiga foi medida no melhor caso dela (sem a conversa e com o código já carregado). O alvo de 200 ms é alcançável nesta VM.
+- A medida da altura do nó voltou a ser feita no desenho na primeira abertura (74df1eed45, depois destas medições): sem isso a câmera pousava no lugar errado.
+- Segue para o PR 1b (exec-86a): montagem do cartão em duas etapas.

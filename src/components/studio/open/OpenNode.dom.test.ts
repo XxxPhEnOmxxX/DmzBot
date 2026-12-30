@@ -4,7 +4,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StudioItem, StudioNode, StudioView } from "../../../../shared/studio";
-import { setLocale } from "@/lib/i18n";
+import { setLocale, t } from "@/lib/i18n";
 import { setAdvancedMode } from "@/lib/interface-mode";
 import { createCamera, type Camera } from "@/lib/studio/camera";
 import { openSize } from "@/lib/studio/config/open-nodes";
@@ -28,8 +28,6 @@ const SIZE = { width: 1440, height: 900 }, TALL = 500;
 let container: HTMLDivElement, root: Root, camera: Camera, config: StudioConfig, view: StudioView, choice: OpenedChoice, body: (place: OpenPlace) => ReactNode;
 const rect = HTMLElement.prototype.getBoundingClientRect, offset = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight")!;
 const NOTHING: never[] = [];
-/** The reports not given yet, while `held`. */
-let layout: (() => void)[] = [], held = false;
 const happenings = { get: () => NOTHING, subscribe: () => () => {} };
 
 /** One function for as long as the page, as the screen's own is. */
@@ -59,15 +57,7 @@ beforeEach(async () => {
   setLocale("en");
   setAdvancedMode(true);
   document.documentElement.dataset.reducedMotion = "true";
-  // As a browser's: it reports what it is given to watch after the work that gave it, never during.
-  layout = [];
-  held = false;
-  vi.stubGlobal("ResizeObserver", class {
-    private live = true;
-    constructor(private readonly report: () => void) {}
-    observe() { const run = () => { if (this.live) this.report(); }; if (held) layout.push(run); else queueMicrotask(run); }
-    disconnect() { this.live = false; }
-  });
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
   HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) { return this.matches("[data-studio-canvas]") ? new DOMRect(0, 0, SIZE.width, SIZE.height) : rect.call(this); };
   Object.defineProperty(HTMLElement.prototype, "offsetHeight", { configurable: true, get(this: HTMLElement) { return this.matches("[data-studio-open-content]") ? TALL : 0; } });
   camera = createCamera({ x: SIZE.width / 2, y: SIZE.height / 2, scale: 1 });
@@ -298,19 +288,34 @@ describe("what draws what is inside", () => {
   });
 });
 
-// Reading a height in the middle of the drawing makes the browser lay the whole map out right there, in the click (T15).
+// Left to the ResizeObserver, the height comes after the first drawing: the map is then held by another node than the one
+// looked at, and lands on an empty part of it (seen with many open at once, T15).
 describe("the height of an open node", () => {
-  it("is read once the browser has laid it out, never while it is being drawn", async () => {
-    let reads = 0;
-    Object.defineProperty(HTMLElement.prototype, "offsetHeight", { configurable: true, get(this: HTMLElement) { if (!this.matches("[data-studio-open-content]")) return 0; reads += 1; return TALL; } });
-    held = true;
+  it("counts from the first drawing, before the browser reports anything", async () => {
     await open("bot:led", "card");
-    expect(face("bot:led")).not.toBeNull();
+    expect(itemOf("bot:led").style.height).toBe(`${openSize("card", { height: TALL + 2 }, SIZE).height}px`);
+  });
+
+  it("is read in the drawing only the first time: what is drawn again takes the height it had", async () => {
+    await open("bot:led", "card");
+    let reads = 0;
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", { configurable: true, get(this: HTMLElement) { if (!this.matches("[data-studio-open-content]")) return 0; if (this.closest("[data-studio-open]")!.getAttribute("data-studio-open") === "bot:led") reads += 1; return TALL; } });
+    // Another that opens makes a new place for this one.
+    await open("bot:law", "card");
     expect(reads).toBe(0);
-    held = false;
-    flushSync(() => { for (const report of layout.splice(0)) report(); });
+  });
+});
+
+// The account's language arrives after the first drawing, and what is inside is kept from being drawn with the node.
+describe("the language of what is inside", () => {
+  it("follows a language that changes after the node was drawn", async () => {
+    const Inside = () => h("p", { "data-said": true }, t("common.close"));
+    body = () => h(Inside);
+    await open("bot:led", "card");
+    const said = () => face("bot:led")!.querySelector("[data-said]")!.textContent;
+    expect(said()).toBe("Close");
+    flushSync(() => setLocale("pt-br"));
     await settle();
-    expect(reads).toBeGreaterThan(0);
-    expect(itemOf("bot:led").style.height, "the room it takes in the map is the measured one").toBe(`${openSize("card", { height: TALL + 2 }, SIZE).height}px`);
+    expect(said()).toBe("Fechar");
   });
 });
