@@ -13,7 +13,7 @@ export const GROUP_MODE = "group-mode";
 const MODES: ReadonlyMap<string, LocaleKey> = new Map([["called", "studio.groupMode.called"], ["follows", "studio.groupMode.follows"], ["acts", "studio.groupMode.acts"]]);
 /** The family of what is connected to a bot, each by its id: the words are those of the bot's own settings. */
 export const CAPABILITY = "capability";
-const CONNECTIONS: Readonly<Record<ConnectionId, LocaleKey>> = {
+export const CONNECTION_WORDS: Readonly<Record<ConnectionId, LocaleKey>> = {
   data: "botAccess.capabilities.data", pages: "botAccess.capabilities.pages", automations: "botAccess.capabilities.automations", teamwork: "botAccess.capabilities.teamwork",
   "skill-authoring": "botAccess.capabilities.skill-authoring", setup: "botAccess.capabilities.setup", credentials: "botAccess.capabilities.credentials", images: "botAccess.capabilities.images",
   voice: "botAccess.capabilities.voice", email: "botAccess.capabilities.email", research: "botAccess.capabilities.research", files: "botAccess.capabilities.files",
@@ -24,7 +24,7 @@ const CONNECTIONS: Readonly<Record<ConnectionId, LocaleKey>> = {
 export function inWords(view: StudioView): StudioView {
   const word = ({ id, family, name }: StudioItem): LocaleKey | undefined =>
     (family === PERSON_CHANNEL && id.endsWith(`/${PERSON_CHANNEL}/${WEB}`) ? "studio.channel.web"
-      : family === GROUP_MODE ? MODES.get(name) : family === CAPABILITY && isConnectionId(name) ? CONNECTIONS[name] : undefined);
+      : family === GROUP_MODE ? MODES.get(name) : family === CAPABILITY && isConnectionId(name) ? CONNECTION_WORDS[name] : undefined);
   const people = view.nodes.some(({ kind }) => kind === "people"), items = view.items.some((item) => word(item) !== undefined);
   if (!people && !items) return view;
   return { ...view,

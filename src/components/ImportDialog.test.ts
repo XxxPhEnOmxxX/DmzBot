@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { closedLine } from "@/lib/template-share";
+import { ApiError } from "@/state/api";
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
@@ -101,6 +102,49 @@ describe("Import", () => {
       button("Add")!.click();
       await vi.waitFor(() => expect(onAdded).toHaveBeenCalledWith(`Added · in no group yet. ${closedLine()}`));
       expect(added()).toEqual({ url: LINK });
+    } finally { view.unmount(); }
+  });
+
+  // 2026-12-27-89, T12: what a package asks to have connected. One yes for the whole list, nothing ticked to begin with.
+  const needs = [{ agent: "quill", name: "<b>Quill</b>", needs: ["web", "computer"] }, { agent: "scout", name: "Scout", needs: ["dmzbot-docs"] }];
+  const asking = async (add: (init: RequestInit) => Promise<unknown> = async () => ({ name: "Quill", section: "", bots: [], appsToConnect: 0 })) => {
+    api.mockImplementation(async (path: string, init?: RequestInit) => path.endsWith("?preview=1") ? { details, needs } : add(init!));
+    const view = mount(createElement(ImportDialog, { initialUrl: LINK, onClose: vi.fn(), onAdded: vi.fn() }));
+    await vi.waitFor(() => expect(document.querySelector("[data-import-needs]")).not.toBeNull());
+    return view;
+  };
+  const box = () => document.querySelector<HTMLInputElement>("[data-import-needs] input[type=checkbox]")!;
+
+  it("lists what each bot asks by our names, with the file's name as text, and connects nothing unless ticked", async () => {
+    const view = await asking();
+    try {
+      const shown = document.querySelector("[data-import-needs]")!;
+      expect(shown.textContent).toContain("The file says: <b>Quill</b>");
+      expect(shown.querySelector("b")).toBeNull();
+      expect([...shown.querySelectorAll("li li")].map((item) => item.textContent)).toEqual(["Web", "Computer", "DmzBot Docs skill"].map((label) => expect.stringMatching(new RegExp(label, "i"))));
+      expect(box().checked).toBe(false);
+      button("Add")!.click();
+      await vi.waitFor(() => expect(added()).toEqual({ url: LINK }));
+    } finally { view.unmount(); }
+  });
+
+  it("sends back the whole list as it was shown once ticked", async () => {
+    const view = await asking();
+    try {
+      box().click();
+      button("Add")!.click();
+      await vi.waitFor(() => expect(added()).toEqual({ url: LINK, needs: { quill: ["web", "computer"], scout: ["dmzbot-docs"] } }));
+    } finally { view.unmount(); }
+  });
+
+  it("reads the package again, unticked, when the server says it changed", async () => {
+    const view = await asking(async () => { throw new ApiError("This template changed since you read it. Open it again.", 409); });
+    try {
+      box().click();
+      button("Add")!.click();
+      await vi.waitFor(() => expect(api.mock.calls.filter(([path]) => path === "/api/share/import?preview=1")).toHaveLength(2));
+      await vi.waitFor(() => expect(document.querySelector("[role=alert]")?.textContent).toContain("changed since you read it"));
+      expect(box().checked).toBe(false);
     } finally { view.unmount(); }
   });
 
