@@ -13,7 +13,7 @@ interface Waiting {
   /** Who sent it; null while nobody has. */
   from: { name: string | null; phoneEnd: string | null } | null;
 }
-interface Offered { id: string; name: string; linked: boolean; again?: true }
+interface Offered { id: string; name: string; linked: boolean; again?: true; /** Asked for when the person was invited to the server. */ asked?: true }
 interface Mine { codes: Waiting[]; channels: Offered[] }
 interface Issued { id: string; code: string; link: string | null; until: number }
 
@@ -76,7 +76,7 @@ export function LinkMine({ channel, embedded }: { channel?: string; embedded?: b
 
   if (!mine) return failed ? <LoadFailed onRetry={() => void load()} className="p-3" /> : embedded ? null : <Loading className="p-3" />;
   const mineOf = (of: string) => channel === undefined || of === channel;
-  const codes = mine.codes.filter((one) => mineOf(one.channel)), offered = mine.channels.filter((one) => mineOf(one.id));
+  const codes = mine.codes.filter((one) => mineOf(one.channel)), offered = mine.channels.filter((one) => mineOf(one.id)).toSorted((one, other) => Number(Boolean(other.asked)) - Number(Boolean(one.asked)));
   const shown = issued && codes.some((one) => one.id === issued.id && !one.from) ? issued : null;
 
   if (embedded && !failed && !refused && codes.length === 0 && offered.length === 0) return null;
@@ -94,6 +94,7 @@ export function LinkMine({ channel, embedded }: { channel?: string; embedded?: b
         <code className="select-all text-[20px] tracking-wider" dir="ltr">{shown.code}</code>
         {shown.link && <LinkLine link={shown.link} label={t("studio.linkMine.open")} />}
       </div>}
+      <p className={NOTE}>{t("studio.linkMine.passes")}</p>
       <p className={NOTE}>{codeUntil(one.until)}</p>
       {proving === one.id && <TextField label={t("studio.linkMine.emailCode")} variant="code" autoComplete="one-time-code" value={emailCode} onChange={setEmailCode} />}
       <div className="flex flex-wrap justify-end gap-2">
@@ -104,7 +105,7 @@ export function LinkMine({ channel, embedded }: { channel?: string; embedded?: b
     {offered.length > 0 && <ul className="divide-y divide-hairline">{offered.map((one) => <li key={one.id} className="flex flex-wrap items-center gap-2 py-2">
       <span className="min-w-0 flex-1 truncate text-[13px]"><bdi>{one.name}</bdi></span>
       {one.linked && <span className={NOTE}>{t(one.again ? "studio.linkMine.again" : "studio.linkMine.linked")}</span>}
-      {(!one.linked || one.again) && <button type="button" className={BUTTON} disabled={busy} onClick={() => void link(one.id)}>{t("studio.linkMine.link")}</button>}
+      {(!one.linked || one.again) && <button type="button" className={BUTTON} disabled={busy} onClick={() => void link(one.id)}>{t(one.asked ? "studio.linkMine.linkNow" : "studio.linkMine.link")}</button>}
     </li>)}</ul>}
     {codes.length === 0 && offered.length === 0 && <p className={NOTE}>{t("studio.linkMine.none")}</p>}
     {dialog}

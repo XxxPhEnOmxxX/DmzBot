@@ -15,6 +15,7 @@ import type { StudioView } from "../../../shared/studio";
 import type { BotShow } from "./BotNode";
 import { BotStateMark } from "./BotStateMark";
 import { BranchNote } from "./BranchNote";
+import { channelState } from "./channels/channel-words";
 import { NodeMenu } from "./NodeMenu";
 import { linkChoices } from "./use-link-drag";
 import { linksFrom } from "@/lib/studio/link-drag";
@@ -110,6 +111,7 @@ export function StudioList({ view, tree: whole, bots, person, choice, onChoice, 
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-2"><span title={name} className={cn(NAME, kind === "unit" && "font-semibold")}><bdi>{name}</bdi></span>{!open && within.some(unread) && <Unread />}</span>
         {kind === "person" || kind === "people" ? part && <span className={cn("block truncate text-ink-secondary", NODE_NOTE)}>{part}</span>
+          : kind === "channel" ? <span className={cn("block truncate text-ink-secondary", NODE_NOTE)}>{channelState({ state: view.nodes.find((one) => one.id === id)?.state ?? "", why: undefined })}</span>
           : <BranchNote bots={within.length} needing={within.filter((bot) => bots.get(bot)?.state === "needs-you").length} held={held.get(id)} />}
       </span>
     </>;

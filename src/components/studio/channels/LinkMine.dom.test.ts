@@ -178,3 +178,21 @@ describe("asking for a code", () => {
     expect(buttons("Link my account")).toHaveLength(1);
   });
 });
+
+describe("what the person finds first", () => {
+  it("puts the channel that was asked for at the top, with Link now", async () => {
+    mine.channels = [channel("a", "Alpha"), channel("z", "Zulu", { asked: true })];
+    await draw();
+    expect(text().indexOf("Zulu")).toBeLessThan(text().indexOf("Alpha"));
+    expect(buttons("Link now")).toHaveLength(1);
+    expect(buttons("Link my account")).toHaveLength(1);
+    await press("Link now");
+    expect(writes()).toEqual([{ method: "POST", path: "/api/me/messengers/codes", body: { channel: "z" } }]);
+  });
+
+  it("warns, on what waits for the yes, that messages pass through the messenger's company", async () => {
+    mine.codes = [code("c1", { from: { name: "Ana", phoneEnd: null } })];
+    await draw();
+    expect(document.querySelector("[data-waiting]")!.textContent).toContain("company that runs the messenger");
+  });
+});

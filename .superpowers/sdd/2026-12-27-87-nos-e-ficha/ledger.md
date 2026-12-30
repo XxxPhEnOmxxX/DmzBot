@@ -518,3 +518,10 @@ Já existia e não foi mexido: essa pessoa consegue `PATCH mcpServers: []` (200)
 - **Vermelho antes:** `groups.dom.test.ts` rodou vermelho (11 de 12) antes dos componentes. Por retirada: ver só quem administra, procurar sem conexão, parar sem o sim, tirar com o canal caído, listas com bots fora de vista, modo indisponível, bot barrado, nome como marcação; todas caíram.
 - **Pergunta aberta ao usuário:** a spec da 96 diz que o responsável do setor vê os grupos; o servidor só os manda a quem administra, e vale o que mostra menos.
 - **Falta:** a tela não sabe se o serviço lista grupos (mostra a recusa do servidor); capturas na tela real.
+
+## Acertos depois da T20 (exec-86b, 2026-12-30)
+
+- `NewChannel` (tipo e nome, cria onde quem abre disser e segue para conectar); quem o monta é o nó da empresa e do setor (T15).
+- `LinkMine`: o canal pedido no convite vem primeiro, com "Vincular agora"; a pendência avisa que as mensagens passam pela empresa do mensageiro.
+- Na lista, o nó de canal diz o estado, e não "0 bots".
+- **Vermelho antes:** os três testes rodaram vermelhos antes do código.

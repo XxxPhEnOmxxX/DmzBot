@@ -1,7 +1,7 @@
 // The client of the Studio's operations (2026-12-27-86): asked for a preview, applied with its mark, and undone.
 import type { IdleHours } from "../../../shared/idle-hours";
 import type { Mandate } from "../../../shared/mandate";
-import type { GroupMark, GroupMode, MessengerPermission, PersonalPolicy, StartRule } from "../../../shared/messengers";
+import type { GroupMark, GroupMode, MessengerPermission, PersonalPolicy, Place, StartRule } from "../../../shared/messengers";
 import { parseNodeId, STUDIO_ROOT, type StudioApplied, type StudioItem, type StudioPreview } from "../../../shared/studio";
 import { t } from "@/lib/i18n";
 import { api, ApiError } from "@/state/api";
@@ -25,6 +25,7 @@ type OfChannel = { channel: string; revision: number };
 export type ChannelOperation =
   | (OfChannel & ({ op: "change_channel"; name: string } | { op: "remove_channel" } | { op: "link_bot"; to: { bot: string } }))
   | (OfChannel & { link: string } & ({ op: "change_link"; permissions?: MessengerPermission[]; strangers?: boolean; mandate?: Mandate; start?: StartRule; idleHours?: IdleHours | null } | { op: "unlink_bot"; heir?: string } | { op: "resume_link_starts" }))
+  | { op: "add_channel"; kind: string; name: string; place: Place }
   | { op: "set_channel_policy"; policy: PersonalPolicy; was: PersonalPolicy }
   | { op: "release_starts" }
   | TriggerOperation
