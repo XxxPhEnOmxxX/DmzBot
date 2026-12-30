@@ -29,9 +29,9 @@ function fixture({ speech, mandate }: { speech?: Parameters<typeof createTrigger
   const line = { id: "line-1", origin: "group" as const, source: "", ref: "" };
   const host = createTriggerHost({
     store, triggers, messengers, authority: { register() {}, check: () => undefined, claim: () => undefined, removed() {} } as never, audit() {}, mandates: { get: () => mandate as never, check() {}, give() {} },
-    edits: (person) => person === ana, work: { lines: { registry: () => ({ lineOfThread: () => line }) } } as never, speech, notice: { out() {}, over() {} }, news: {} as never, people: {} as never, personName: (person) => (person === ana ? "Ana" : null), groupName: () => "The site",
+    edits: (person) => person === ana, work: { lines: { registry: () => ({ lineOfThread: () => line, lineAt: (key: { source: string; ref: string }) => (key.source === line.source && key.ref === line.ref ? line : null) }) } } as never, speech, notice: { out() {}, over() {} }, news: {} as never, people: {} as never, personName: (person) => (person === ana ? "Ana" : null), groupName: () => "The site",
   });
-  return { ana, rui, id, link, store, triggers, host, line };
+  return { ana, rui, id, link, store, triggers, groups, host, line };
 }
 
 describe("what is read of a trigger", () => {
@@ -70,9 +70,21 @@ describe("what the work of a trigger says in its group", () => {
     made.line.source = `messenger-trigger:${id}`;
     made.line.ref = store.refOf("trigger-line", "g");
     const turn = { botId: "quotes", threadId: "t", generation: "g1" }, saw = () => store.db.prepare("SELECT saw FROM trigger_lines").get()?.saw ?? null;
-    return { say: () => host.say(turn, "Welcome."), sees: () => host.lineReach(turn, "POST", "/api/internal/coordinate-bots", async () => ({})), saw };
+    return { ...made, id, read: () => host.viewsOf(link, { id: made.ana, manages: false })[0]!.silent, say: () => host.say(turn, "Welcome."), sees: () => host.lineReach(turn, "POST", "/api/internal/coordinate-bots", async () => ({})), saw };
   }
   const QUIET = { classes: ["send-pay"], native: "refused" };
+
+  it("is read on the trigger, with when and the kind of what was seen, once its line is marked", async () => {
+    const made = worked({ ownTools: () => false }, QUIET);
+    expect(made.read()).toBeUndefined();
+    await made.sees();
+    expect(made.read()).toEqual({ at: expect.any(Number), saw: "route", all: true });
+    const { ana, link, groups, triggers } = made;
+    groups.activate(ana, "g2", groups.group("g2")?.revision ?? 0, { mode: "follows", bots: ["quotes"], tools: [] });
+    triggers.change(ana, made.id, triggers.byId(made.id)!.revision, { groups: ["g", "g2"] });
+    expect(made.read(), "another group of it has had no work").toMatchObject({ all: false });
+    expect(made.link).toBe(link);
+  });
 
   it("goes to nobody while its trigger does not fire", () => {
     expect(worked({ ownTools: () => false }, QUIET).say()).toEqual({ ok: false, why: "mode" });
