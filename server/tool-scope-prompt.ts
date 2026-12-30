@@ -51,7 +51,7 @@ const TEAM_PARTS = new Set(["roster", "availability", "mentions"]);
 const FILE_PARTS = new Set(["files", "shell"]);
 const SERVER_PARTS: Readonly<Record<string, string>> = { composio: "composio", browser: "browser", data: "data" };
 
-export function toolScopePrompt(scope: ToolScope | undefined, off: readonly CapabilityId[] = [], noComputer = false) {
+export function toolScopePrompt(scope: ToolScope | undefined, off: readonly CapabilityId[], noComputer: boolean) {
   const offNames = toolsOffNames(off), untouched = scope === undefined && off.length === 0 && !noComputer;
   const allows = (name: string) => !offNames.has(name) && !(noComputer && COMPUTER_TOOLS.has(name)) && allowsTool(scope, { kind: "mcp", server: "agents", name });
   const opensFiles = !off.includes("files");
