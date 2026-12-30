@@ -32,6 +32,7 @@ let targetLookups: number;
 let handled: () => void;
 /** The bots that have a VPS, and those whose viewer a join has opened. */
 let vpsBots: string[];
+let computerOff = new Set<string>();
 let joined: Set<string>;
 let connectionOf: (botId: string) => DesktopConnection;
 let holds: number;
@@ -89,7 +90,7 @@ beforeEach(async () => {
   member = createSession(identity.db, { person: activePerson(identity.db, "member@example.test", "member"), deviceId: null, verified: true }, now);
   inspected = []; touched = []; inspection = undefined; seenPath = undefined;
   targetLookups = 0; handled = () => {}; holds = 0;
-  vpsBots = ["test-bot"]; joined = new Set(vpsBots);
+  vpsBots = ["test-bot"]; computerOff = new Set(); joined = new Set(vpsBots);
   connectionOf = (botId) => ({
     port: desktopPort, password: "fixture-secret",
     retain: () => { holds++; return () => { holds--; }; },
@@ -107,10 +108,11 @@ beforeEach(async () => {
   });
   desktopPort = await listen(desktop);
   const targets = desktopViewerTargets({
-    bot: (id) => (vpsBots.includes(id) ? { cloudBackend: "vps" } : { cloudBackend: "boat" }),
+    bot: (id) => ({ cloudBackend: vpsBots.includes(id) ? "vps" : "boat", connections: computerOff.has(id) ? [] : ["computer" as const] }),
     vpsConnection: (botId) => (joined.has(botId) ? connectionOf(botId) : null),
   });
   viewer = createDesktopViewer({
+    refusal: targets.refusal,
     // A tenth of the real periods (10 s handshake, 5 s recheck): what closes a viewer, and when, is the same.
     timing: { handshakeMs: 1_000, recheckMs: 500 },
     target: id => {
@@ -184,6 +186,16 @@ it("returns fresh credentials only to admins, and only for a bot on a VPS whose 
   expect((await open()).status).toBe(409);
   expect((await get(base)).status).toBe(409);
 });
+
+it("closes an open viewer, and opens no other, once the computer is disconnected from the bot", async () => {
+  const socket = (await open()).socket!;
+  const closed = new Promise<void>(resolve => socket.once("close", () => resolve()));
+  computerOff.add("test-bot");
+  await closed;
+  expect((await get(base)).body).toMatchObject({ errorKey: "serverError.computer.connectFirst" });
+  expect((await get(base)).status).toBe(409);
+  expect((await open()).status).toBe(409);
+}, 8000);
 
 it.each([0, 65536, 1.5])("refuses a connection on port %s", async (port) => {
   connectionOf = () => ({ port, password: null });
