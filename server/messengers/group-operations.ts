@@ -47,6 +47,8 @@ export interface MessengerGroupFamilyDeps {
   leave(group: string): Promise<boolean>;
   /** Has the bot leave, and deletes all that is kept of the group. Rejects when it could not, to be asked again. */
   forget(group: string, by: string): Promise<void>;
+  /** Whether the group's channel is down: it can still be deleted, and the bot leaves it later. */
+  offline(group: string): boolean;
   /** Tells the group that the bot reads it, where it is to; `again`: also when it was told. */
   present(group: string, again: boolean): void;
   /** Those the service lists and nothing is kept of. */
@@ -70,7 +72,7 @@ type Done = Pick<FamilyOutcome, "lines" | "confirm"> & { shown?: string[]; kept:
 /** By bot. */
 type Views = ReadonlyMap<string, readonly ConnectionView[]>;
 
-export function messengerGroupFamily({ groups, connectionView, leave, forget, present, list, keep, transaction, personId, names, language, changed, regrouped }: MessengerGroupFamilyDeps): OperationFamily {
+export function messengerGroupFamily({ groups, connectionView, leave, forget, offline, present, list, keep, transaction, personId, names, language, changed, regrouped }: MessengerGroupFamilyDeps): OperationFamily {
   /** What the connections were seen to do when each operation was looked at: the run that follows goes by the same. */
   const looked = new WeakMap<object, Views>();
   /** The same for the group the service listed. */
@@ -164,7 +166,7 @@ export function messengerGroupFamily({ groups, connectionView, leave, forget, pr
         return { lines: [say("server.messengers.group.resent", { group })], confirm: true, kept: [at] };
       case "forget_messenger_group":
         // Asked again of one that is gone, it is done already.
-        return groups.forgettable(by, asked.group, asked.revision) ? { lines: [say("server.messengers.group.forgetting", { group })], confirm: true, kept: [at] } : { lines: [], confirm: false, kept: [] };
+        return groups.forgettable(by, asked.group, asked.revision) ? { lines: [say("server.messengers.group.forgetting", { group }), ...(offline(asked.group) ? [say("server.messengers.group.forgettingLater")] : [])], confirm: true, kept: [at] } : { lines: [], confirm: false, kept: [] };
       case "resume_messenger_initiative": {
         const after = groups.resumeInitiative(by, asked.group, asked.revision);
         return after.revision === asked.revision ? { lines: [], confirm: false, kept: [] } : { lines: [say("server.messengers.group.initiative", { group })], confirm: false, kept: [at] };
