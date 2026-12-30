@@ -141,3 +141,14 @@ it("says in the panel why one is paused for want of authority, once", async () =
   await act(async () => {});
   expect(times(), "with the follow-up, which already says it").toBe(1);
 });
+
+it("says on the trigger since when it no longer speaks in its group, what was seen and what to do", async () => {
+  await show(trigger("t1", { silent: { at: Date.now(), saw: "connection", all: true } }), trigger("t2", { silent: { at: Date.now(), saw: "engine", all: false } }), trigger("t3"));
+  const panel = () => container.querySelector("aside")!.textContent;
+  await click(row("t1").querySelector("button"));
+  expect(panel()).toMatch(/Stopped speaking in the group today.*used a connection.*make a new trigger/);
+  await click(row("t2").querySelector("button"));
+  expect(panel()).toMatch(/Stopped speaking in some of its groups today.*files, web or subagents/);
+  await click(row("t3").querySelector("button"));
+  expect(panel()).not.toContain("Stopped speaking");
+});
