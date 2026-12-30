@@ -512,3 +512,13 @@ Já existia e não foi mexido: essa pessoa consegue `PATCH mcpServers: []` (200)
 - **Vermelho antes:** não foi lido; o teste foi escrito antes e rodou só depois do código.
 - **Não cumprido:** a spec pede “quem conectou” no nó, e a leitura não diz.
 - **Espera:** T13 para abrir os nós; a conferência no Chrome vem com ela.
+
+## T15 — setor, empresa e fechamento (exec-87c, 2026-12-30)
+
+- Nó aberto do setor (nome, pessoas, responsáveis, coordenação, bot de recurso, instruções e padrões) e da empresa (instruções gerais, padrões para novos bots, ligações, alcance entre grupos, política de canais). “Configurar” no menu dos dois, e página no celular.
+- **“Padrões gerais” da empresa (spec, “Setor e empresa”) = “Padrões para novos bots” de hoje** (`newBotDefaults`, `server.manage`), pelo mesmo diálogo e a mesma gravação (decisão do Chefe de 2026-12-30). Barreira provada por retirada dos dois lados: sem a condição o botão aparece e três testes caem; sem a permissão na rota, `config-permissions.test.ts` cai.
+- Travas de setor e empresa provadas por retirada, uma a uma (8); a das ações em “Pessoas” só caiu depois de o teste ser reforçado.
+- Aviso “Sem bot de recurso” (pendência acima) ganhou destino na pergunta do mapa: abre o nó do setor. Em Ajustes → Grupos segue só com as palavras, porque a página não leva ao mapa.
+- Lacunas de paridade achadas e fechadas: “procurar skills” com a biblioteca ligada não abria onde o painel abria.
+- Paridade (`config-parity.dom.test.ts`): cada linha da matriz tem caso de tela ou motivo declarado; as sem caso por perfil são provadas nas rotas (aceito pelo Chefe). Ficam em Ajustes → Grupos: pausa, memória, computador, skills, modelo de equipe, ajustes dos bots, ligações, recursos, mover pela lista e arquivar (a T16 não retira a página).
+- “Criar canal” no nó: PARCIAL, entra com a T19b/T20.
