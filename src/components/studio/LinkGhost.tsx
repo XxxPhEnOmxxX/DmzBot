@@ -29,12 +29,14 @@ export function LinkGhost({ tree, layout, detail, pull, linking }: { tree: Studi
   if (!end) return null;
   const to = end, a = side(from, to), middle = (a.x + to.x) / 2, larger = enlargement(detail);
   const refused = pull?.target && !pull.target.allowed ? pull.target.reason : undefined;
+  // Under the node that refuses, so that it covers no neighbour; at the pointer it would.
+  const under = pull?.over != null ? layout.boxes.get(pull.over) : undefined;
   return <>
     <svg aria-hidden data-studio-link-ghost className="pointer-events-none absolute size-px overflow-visible text-accent-text" style={{ left: 0, top: 0 }} fill="none">
       <path d={`M${a.x} ${a.y}C${middle} ${a.y} ${middle} ${to.y} ${to.x} ${to.y}`} stroke="currentColor" strokeWidth={2 * larger} strokeDasharray={`${6 * larger} ${5 * larger}`} />
     </svg>
-    {refused && <p role="status" data-studio-link-refused className="pointer-events-none absolute z-20 flex w-max max-w-[260px] items-center gap-1.5 rounded-xl border border-hairline bg-menu px-3 py-2 text-[12px] leading-4 text-ink shadow-lg"
-      style={{ left: to.x, top: to.y, transform: `scale(${larger}) translate(12px, 12px)`, transformOrigin: "0 0" }}>
+    {refused && under && <p role="status" data-studio-link-refused className="pointer-events-none absolute z-20 flex w-max max-w-[260px] items-center gap-1.5 rounded-xl border border-hairline bg-menu px-3 py-2 text-[12px] leading-4 text-ink shadow-lg"
+      style={{ left: under.x, top: under.y + under.height, transform: `scale(${larger}) translate(0, 8px)`, transformOrigin: "0 0" }}>
       <Ban size={12} aria-hidden className="shrink-0 text-warning" />{refused}
     </p>}
   </>;

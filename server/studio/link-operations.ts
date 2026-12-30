@@ -55,7 +55,8 @@ type PutBack = { op: "change_agent_link"; link: string; terms: { can: LinkAbilit
 type Asked = z.infer<typeof createSchema> | z.infer<typeof changeSchema> | { op: "pause_agent_link" | "resume_agent_link" | "end_agent_link"; link: string } | Restore | PutBack;
 
 const DAY = 86_400_000;
-const CAN = { ask: "server.links.can.ask", work: "server.links.can.work", notify: "server.links.can.notify" } as const satisfies Record<LinkAbility, ServerLineKey>;
+/** A whole sentence for each, so that it reads well in every language. */
+const CAN = { ask: "server.studio.link.can.ask", work: "server.studio.link.can.work", notify: "server.studio.link.can.notify" } as const satisfies Record<LinkAbility, ServerLineKey>;
 const missing = () => new StudioRefusal(404, "missing", "server.studio.refused.missing");
 const denied = () => new StudioRefusal(403, "denied", "server.org.failed.denied");
 const invalid = () => new StudioRefusal(400, "invalid", "server.studio.refused.invalid");
@@ -120,7 +121,7 @@ export function linkFamily({ store, facts, proposal, offered, names, told, langu
 
   function outcomeOf(viewer: StudioViewer, asked: Asked, { before, after }: { before: AgentLink | null; after: AgentLink }, links: AgentLinkStore): FamilyOutcome {
     const say = sayTo(viewer), { from, to } = names(viewer.auth, before ?? after);
-    const can = after.can.map((one) => say(CAN[one])).join(", "), params = { from, to, can };
+    const params = { from, to };
     const line = (family: ServerLineKey): StudioImpactLine => ({ family: "link", meaning: "routed", text: say(family, params) });
     const standing = linkStatus(after, facts, links.policy(), Date.now());
     const wider = before !== null && (after.can.some((one) => !before.can.includes(one)) || (before.maxRounds !== null && (after.maxRounds === null || after.maxRounds > before.maxRounds))
@@ -128,8 +129,7 @@ export function linkFamily({ store, facts, proposal, offered, names, told, langu
     const gives = asked.op === "create_agent_link" || asked.op === "resume_agent_link" || wider;
     const takes = asked.op === "pause_agent_link" || asked.op === "end_agent_link" || (asked.op === "change_agent_link" && !wider);
     const lines = [
-      say(asked.op === "create_agent_link" ? "server.studio.link.created" : asked.op === "change_agent_link" ? "server.studio.link.changed"
-        : asked.op === "pause_agent_link" ? "server.studio.link.paused" : asked.op === "resume_agent_link" ? "server.studio.link.resumed" : "server.studio.link.ended", params),
+      ...(asked.op === "create_agent_link" || asked.op === "change_agent_link" ? after.can.map((one) => say(CAN[one], params)) : [say(asked.op === "pause_agent_link" ? "server.studio.link.paused" : asked.op === "resume_agent_link" ? "server.studio.link.resumed" : "server.studio.link.ended", params)]),
       ...(asked.op === "create_agent_link" || asked.op === "change_agent_link" ? [
         ...(after.maxRounds === null ? [] : [say("server.studio.link.rounds", { rounds: String(after.maxRounds) })]),
         ...(after.expiresAt === null ? [] : [say("server.studio.link.until", { date: new Date(after.expiresAt).toISOString().slice(0, 10) })]),
