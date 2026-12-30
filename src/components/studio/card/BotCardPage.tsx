@@ -38,7 +38,7 @@ function Page({ bot, what, view, config, render, shown, onLeft }: { bot: string;
   usePhoneLayer(0, shown, leave);
   usePhoneLayer(1, shown && what !== "card", back);
   usePhoneLayer(2, shown && reading !== undefined, () => reading?.());
-  return <section data-bot-page={bot} aria-label={name} className="absolute inset-0 z-30 flex flex-col bg-app text-ink">
+  return <section data-bot-page={bot} aria-label={name} className="fixed inset-0 z-40 flex flex-col bg-app text-ink">
     <div className="flex shrink-0 items-center gap-1 border-b border-hairline py-1 pe-3 ps-1">
       <button type="button" data-bot-page-back onClick={back} aria-label={t("studio.step.back")} className="flex size-10 shrink-0 items-center justify-center rounded-md hover:bg-ink/[0.06]"><ArrowLeft size={18} aria-hidden className="rtl:-scale-x-100" /></button>
       <h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold leading-5"><bdi>{name}</bdi></h2>
