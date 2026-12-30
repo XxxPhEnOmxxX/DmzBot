@@ -68,7 +68,7 @@ const TRIES = 6, FIRST_WAIT_MS = 2_000, WAIT_GROWS = 3, LONGEST_WAIT_MS = 5 * 60
 /** The longest a message waits its turn. */
 const PACED_MS = DAY;
 /** How long what came past the window waits for them to write (U3). */
-const WINDOW_HELD_MS = DAY;
+const WINDOW_HELD_MS = 7 * DAY;
 
 const WORDS = {
   tableInFile: "server.messengers.tableInFile", tableOnWeb: "server.messengers.tableOnWeb", tableName: "server.messengers.tableName",
@@ -222,6 +222,9 @@ export function createOutbox(deps: OutboxDeps) {
     const now = Date.now();
     store.transaction(() => {
       kept.hold(row.id, "window", now + WINDOW_HELD_MS);
+      // Its wait for a turn starts over once they write.
+      const { paced: _turn, ...rest } = row.held!;
+      db.prepare("UPDATE outbox SET sealed = ? WHERE id = ?").run(sealed(row.id, rest), row.id);
       const told = db.prepare("SELECT 1 FROM reminders r JOIN conversations v ON v.id = r.conversation WHERE r.conversation = ? AND r.at >= ifnull(v.last_at, 0)").get(conversation);
       if (told) return;
       db.prepare("INSERT INTO reminders (conversation, at) VALUES (?, ?) ON CONFLICT (conversation) DO UPDATE SET at = excluded.at").run(conversation, now);
