@@ -193,6 +193,14 @@ export function createTriggerWork({ events, triggers, channelName, check, runs, 
       const batch = batchOf(run), trigger = batch && triggers.byId(batch.trigger);
       return batch && trigger ? { key: keyOf(trigger, batch.place) } : null;
     },
+    /** The line a conversation of a trigger works in, and the group it is about, while the trigger still watches it; null
+     * for a conversation of no trigger. */
+    lineOf(threadId: string): { line: string; trigger: string; group: string | null } | null {
+      const line = lines.registry()?.lineOfThread(threadId);
+      if (!line || !isTriggerLine(line)) return null;
+      const trigger = line.source.slice(SOURCE.length), group = triggers.byId(trigger)?.groups.find((one) => refOf("trigger-line", one) === line.ref);
+      return { line: line.id, trigger, group: group !== undefined && triggers.firesAt(trigger, group) ? group : null };
+    },
     /** The person key of whom this conversation's asks are for; null when no trigger opened it. */
     authorOf(threadId: string): string | null {
       const line = lines.registry()?.lineOfThread(threadId), trigger = line && isTriggerLine(line) ? triggers.byId(line.source.slice(SOURCE.length)) : null;

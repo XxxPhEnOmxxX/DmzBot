@@ -33,6 +33,8 @@ describe("the tool that writes first to someone outside", () => {
     const call = (args: object, answer = { ok: true, body: { text: "Asked." } as object }) => callTool(WRITE_FIRST_TOOL, args as never, { client: { apiResponse: async (path: string, init: { method: string; body: string }) => { sent.push([path, init.method, JSON.parse(init.body)]); return answer; } } } as never);
     expect(await call({ to: "Rui", text: "Hi", matter: "Part", at: null, extra: 1 })).toEqual({ text: "Asked." });
     expect(sent).toEqual([["/api/internal/write-first", "POST", { to: "Rui", text: "Hi", matter: "Part" }]]);
+    await call({ close: true, matter: "Part" });
+    expect(sent.at(-1)).toEqual(["/api/internal/write-first", "POST", { matter: "Part", close: true }]);
     expect(await call({}, { ok: false, body: { error: "No." } })).toEqual({ text: "No.", isError: true });
   });
 });

@@ -32,12 +32,14 @@ describe("a bot asking to have something connected", () => {
   const view = async (cookie: string, item: string) => (await ok(cookie, "GET", card(item))) as unknown as View;
   const kept = () => readFileSync(join(dataDir, "connection-requests.json"), "utf8");
 
-  const quiet = () => vi.waitFor(async () => expect((await botOf(desk)).tasks?.filter((task) => task.busy) ?? []).toEqual([]), { timeout: 40_000, interval: 200 });
+  /** The turn of `threadId` is over, as whoever owns the conversation sees it: nobody else is shown it at all. */
+  const quiet = (cookie: string, threadId: string) => vi.waitFor(async () => {
+    const { bots } = (await ok(cookie, "GET", "/api/bots")) as { bots: Bot[] };
+    expect(bots.find((bot) => bot.id === desk)!.tasks?.find((task) => task.threadId === threadId)).toMatchObject({ busy: false });
+  }, { timeout: 40_000, interval: 200 });
 
   /** `cookie` says `text` to the bot in a new conversation; the bot, in that turn, asks for `item`. */
   async function asksThrough(cookie: string, text: string, item: string, reason: string) {
-    writeFileSync(gate, "");
-    await quiet();
     rmSync(gate, { force: true });
     const threadId = ((await ok(cookie, "POST", `/api/bots/${desk}/tasks`, { title: text })) as { task: { threadId: string } }).task.threadId;
     await ok(cookie, "POST", `/api/bots/${desk}/messages`, { threadId, text, sendId: `send-${text.replaceAll(/\W/g, "-")}-0001` });
@@ -53,7 +55,7 @@ describe("a bot asking to have something connected", () => {
     const forced = await fetch(`${env!.DMZ_HARNESS_URL}${card(item)}`, { method: "POST", headers: { authorization: `Bearer ${env!.DMZ_COMMS_TOKEN}`, "content-type": "application/json" }, body: JSON.stringify({ answer: "connect" }) });
     expect(forced.status).toBeGreaterThanOrEqual(400);
     writeFileSync(gate, "");
-    await quiet();
+    await quiet(cookie, threadId);
     return { threadId, status: res.status, said: body.text ?? body.error ?? "" };
   }
 

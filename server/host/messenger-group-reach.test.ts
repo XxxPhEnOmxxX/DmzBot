@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { INTERNAL_ROUTES } from "../identity/internal-route-permissions.ts";
 import type { GroupTool } from "../identity/messenger-groups.ts";
-import { GROUP_ROUTES, mayInGroup, routeInGroup, type GroupCallOf, type GroupReach } from "./messenger-group-reach.ts";
+import { GROUP_ROUTES, mayInGroup, MATTER_ROUTES, routeInGroup, routeInMatter, type GroupCallOf, type GroupReach } from "./messenger-group-reach.ts";
 
 const ROOT = "/api/internal/";
 
@@ -24,6 +24,15 @@ describe("an internal route in the turn of a group", () => {
     ]);
     expect(Object.entries(GROUP_ROUTES).filter(([, rule]) => rule === "connection").map(([route]) => route).sort()).toEqual(["POST connectors/mcp", "POST mcp-call"]);
     expect(routeInGroup("POST", `${ROOT}mcp-http/agents`)).toBe("open");
+  });
+});
+
+describe("an internal route in a conversation answered only about a matter", () => {
+  it("is what carries the turn and the messenger tool, and nothing of the bot's memory, skills or connections", () => {
+    expect([...MATTER_ROUTES].sort()).toEqual(["GET tool-result", "POST hook", "POST mcp-http/:kind", "POST messenger", "POST tool-result", "POST tool-timing"]);
+    for (const route of MATTER_ROUTES) expect(Object.hasOwn(GROUP_ROUTES, route), route).toBe(true);
+    expect([routeInMatter("POST", `${ROOT}messenger`), routeInMatter("POST", `${ROOT}mcp-http/agents`)]).toEqual([true, true]);
+    for (const [method, path] of [["POST", "memory"], ["GET", "skills"], ["POST", "mcp-call"], ["POST", "group-connections"], ["POST", "write-first"], ["POST", "new-tool"]] as const) expect(routeInMatter(method, ROOT + path), path).toBe(false);
   });
 });
 

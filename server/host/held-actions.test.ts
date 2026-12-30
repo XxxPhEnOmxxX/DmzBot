@@ -131,6 +131,15 @@ describe("held actions", () => {
     expect(index).toContain('method === "POST" && describesDoor(path) ? mandateGate.route(');
   });
 
+  it("lets the turn that answers a messenger report on that conversation, or say it is of something else", () => {
+    const messenger = "/api/internal/messenger";
+    for (const body of [{ action: "report", text: "Yes." }, { action: "off_matter" }]) {
+      const answering = setup({ messengerTurn: true });
+      expect([answering.call(body, messenger), answering.rows], body.action).toEqual([null, []]);
+      expect(setup({ messengerTurn: false }).call(body, messenger), body.action).not.toBeNull();
+    }
+  });
+
   it("lets the turn that answers a messenger pass on that very conversation, and holds every other call of that tool", () => {
     const messenger = "/api/internal/messenger", pass = { action: "transfer", to: "Stock" }, stop = { action: "stop_messages" };
     const answering = setup({ messengerTurn: true });

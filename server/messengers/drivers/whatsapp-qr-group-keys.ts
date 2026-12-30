@@ -9,7 +9,7 @@ export const HELD = { groups: 64, "sender-key": 256, "message-secret": 64 };
 type Kind = "sender-key" | "message-secret";
 const KINDS: readonly Kind[] = ["sender-key", "message-secret"];
 
-function groupOf(name: string): { kind: Kind; jid: string } | null {
+export function groupOf(name: string): { kind: Kind; jid: string } | null {
   const found = /^(sender-key|message-secret)\/(\d[\d-]*@g\.us)/.exec(name.replace(/%([0-9a-f]{2})/gi, (_all, code: string) => String.fromCharCode(Number.parseInt(code, 16))));
   return found ? { kind: found[1] as Kind, jid: found[2]! } : null;
 }
@@ -74,13 +74,16 @@ export function createGroupKeys({ session, account, keeps, closing }: {
     /** Puts on disk what is held of a group now let in, and takes off it what is of a group no longer. */
     settle(): void {
       if (closing() || account() === null) return;
+      // Asked once of each group, however many parts it has.
+      const asked = new Map<string, boolean>();
+      const stays = (jid: string) => asked.get(jid) ?? asked.set(jid, letIn(jid)).get(jid)!;
       for (const [jid, mine] of held) {
-        if (!letIn(jid)) continue;
+        if (!stays(jid)) continue;
         session.commit({ write: [...mine.values()] });
         held.delete(jid);
       }
       for (const kind of KINDS) {
-        const out = session.names(kind).filter((name) => { const group = groupOf(name); return group !== null && !letIn(group.jid); });
+        const out = session.names(kind).filter((name) => { const group = groupOf(name); return group !== null && !stays(group.jid); });
         if (!out.length) continue;
         // A secret only serves who reads the group. A key still opens what comes while the account is in it.
         const values = kind === "sender-key" ? session.read(out) : new Map<string, Buffer>();
