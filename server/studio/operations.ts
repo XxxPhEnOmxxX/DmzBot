@@ -20,7 +20,7 @@ const PICKS = { load: "server.org.workPick.load", order: "server.org.workPick.or
 const COORDINATOR_REACH = { open: "server.org.coordinatorReach.open", coordinators: "server.org.coordinatorReach.coordinators", closed: "server.org.coordinatorReach.closed" } as const;
 const REACH_LINES = { open: "server.org.reachSet.open", coordinators: "server.org.reachSet.coordinators", closed: "server.org.reachSet.closed" } as const;
 /** `group` of a bot taken out of its group. */
-const NONE = "none";
+export const NONE = "none";
 
 /** How a call arrives: a person at the screen, or a bot acting for one. */
 export type OperationPath = "screen" | "bot";

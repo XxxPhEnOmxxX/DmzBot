@@ -31,6 +31,8 @@ export interface StudioDeps extends Omit<StructureDeps, "bots"> {
   /** Null while the channels can not be read. */
   personChannels?(): PersonChannelsDeps | null;
   layout: Pick<Layout, "ordered">;
+  /** Runs one assembly of the reading as one moment of the structure (identity/org.ts). */
+  reading?<T>(work: () => T): T;
 }
 
 /** How long the reading waits for a service outside this server. */
@@ -61,7 +63,15 @@ export async function studioView(viewer: StudioViewer, deps: StudioDeps, open?: 
 }
 
 /** Nothing in it waits, so the parts are of one moment. Without what is waited for, it has no app and no link. */
-export function studioViewNow(viewer: StudioViewer, deps: StudioDeps, { apps, links }: { apps: readonly string[] | null; links: Awaited<ReturnType<StudioDeps["links"]>> | null } = { apps: null, links: null }, open?: ReadonlySet<string>): StudioView {
+export function studioViewNow(viewer: StudioViewer, deps: StudioDeps, outside: Outside = { apps: null, links: null }, open?: ReadonlySet<string>): StudioView {
+  const put = () => assembled(viewer, deps, outside, open);
+  return deps.reading ? deps.reading(put) : put();
+}
+
+/** What the reading waited for, outside this server. */
+type Outside = { apps: readonly string[] | null; links: Awaited<ReturnType<StudioDeps["links"]>> | null };
+
+function assembled(viewer: StudioViewer, deps: StudioDeps, { apps, links }: Outside, open?: ReadonlySet<string>): StudioView {
   const { root, ...structure } = readStructure(viewer, deps), others = readPeople(viewer, deps.people, structure.places);
   const tree = [...structure.nodes, ...others.nodes], places = [...structure.places, ...others.places];
   const present = new Set(tree.map((node) => node.id));

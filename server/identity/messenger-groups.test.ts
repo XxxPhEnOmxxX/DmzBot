@@ -196,6 +196,12 @@ describe("since when it reads", () => {
     expect(groups.standing("g")).toMatchObject({ mode: "acts", readsSince: null });
   });
 
+  it("says how much is read at once, as who let it in set it", () => {
+    const { groups, admin } = fixture({ whole: true }), batch = { size: 10, minutes: 5 };
+    groups.activate(admin, "g", 0, { ...CALLED, mode: "follows", batch });
+    expect(groups.standing("g")).toMatchObject({ is: "active", batch });
+  });
+
   it("reads from when the group was told, and only one that waits for that", () => {
     const { groups, admin } = fixture({ whole: true });
     groups.presented("g", 9);
@@ -378,6 +384,22 @@ describe("who is told of a group", () => {
     disable(lia);
     expect(told(kit, "p")).toEqual([]);
     expect(told(kit, "nowhere")).toEqual([]);
+  });
+});
+
+describe("asked for quiet by someone there", () => {
+  it("speaks first no more until someone resumes it, once, and only where it does", () => {
+    const { groups, admin, audited, db } = fixture({ whole: true });
+    groups.activate(admin, "g", 0, CALLED);
+    expect([groups.quiet("g"), groups.quiet("nowhere")]).toEqual([null, null]);
+    groups.change(admin, "g", 1, { mode: "acts" });
+    expect(groups.quiet("g")).toBe(3);
+    expect(groups.group("g")!.initiativePausedAt).not.toBeNull();
+    expect(groups.quiet("g")).toBeNull();
+    expect(audited().at(-1)).toMatchObject({ actor: "system", details: { changed: "initiative" } });
+    expect(verifyAudit(db).ok).toBe(true);
+    groups.resumeInitiative(admin, "g", 3);
+    expect(groups.quiet("g")).toBe(5);
   });
 });
 
