@@ -56,6 +56,7 @@ export class CodexConnection {
   private buffer = "";
   private readonly asked = new Map<number, (result: unknown) => void>();
   readonly child: ChildProcessWithoutNullStreams;
+  private deaf = false;
 
   constructor(child: ChildProcessWithoutNullStreams) {
     this.child = child;
@@ -66,12 +67,20 @@ export class CodexConnection {
       this.stderrSinceOutput = (this.stderrSinceOutput + chunk).slice(-2048);
     });
     child.on("error", (error) => this.link?.error(error));
+    // A write to an app-server that stopped reading breaks here and not where it is written. Unheard, it ends this
+    // server; only swallowed, the connection is kept and the turn waits for an answer to what never arrived.
+    child.stdin.on("error", () => {
+      if (this.deaf) return;
+      this.deaf = true;
+      console.warn("codex: the app-server stopped reading its input; ending it");
+      void killCliTree(this.child);
+    });
     child.on("close", (code, signal) => this.link?.close(code, signal));
     child.once("exit", () => { if (!this.link) this.exitedIdle?.(); });
   }
 
   get alive(): boolean {
-    return this.child.exitCode === null && this.child.signalCode === null;
+    return !this.deaf && this.child.exitCode === null && this.child.signalCode === null;
   }
 
   attach(link: CodexTurnLink): void {
@@ -96,6 +105,7 @@ export class CodexConnection {
   }
 
   write(message: unknown): void {
+    // What throws at once; a broken pipe is heard by the listener above.
     try {
       this.child.stdin.write(JSON.stringify(message) + "\n");
     } catch {}
