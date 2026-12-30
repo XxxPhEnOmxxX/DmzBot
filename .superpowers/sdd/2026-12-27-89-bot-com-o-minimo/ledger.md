@@ -242,4 +242,6 @@ Sem efeito: a resposta continua "tudo", numa linha só de `server/connections.ts
 
 ## T4, lote 4 — lugar aposentado (2026-12-29)
 
+- **Feito:** os testes que sobravam dizem o que o bot tem. Com o efeito ligado em `server/connections.ts`, 146 arquivos (a lista do lote, os `index-*`, `retired-place` e `surface`) verdes; com o efeito desligado, os 125 arquivos de teste tocados, catracas e preflight verdes (157 arquivos, 1361 testes). O efeito não entra: é da T14.
+
 - **Decisão do Chefe, por delegação (revisável):** bot salvo em `local`/`vm`, com o navegador conectado e desligado no App, ouve a mesma nota de Works on Off; a de "nada conectado" fica para o que não está conectado. Com Auto ou `cloud` no mesmo estado, a nota segue dizendo "não conectado": ficou fora da decisão.
