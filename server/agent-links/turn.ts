@@ -43,6 +43,8 @@ export interface LinkTurnsDeps {
   defaultRounds?(): number | null;
   /** Both ends are one person's own agent now (policy.ts `betweenPersonal`): no work, and nothing released. */
   personalPair?(link: AgentLink): boolean;
+  /** The person key a conversation was opened for. */
+  openedFor(threadId: string): string | undefined;
   keyOfPerson(personId: string): string | null;
   nameOfPerson(personId: string): string | null;
   personalOwner(botId: string): string | null;
@@ -141,15 +143,16 @@ export function createLinkTurns(deps: LinkTurnsDeps) {
    * nobody: its refusals are on the list of the network. */
   function warn(link: AgentLink | null, threadId: string, botId: string, what: string): void {
     const opened = deps.taskOf(threadId)?.openedBy;
-    if (!link?.grantedBy || link.to.kind === "person" || !opened) return;
-    const person = deps.keyOfPerson(link.grantedBy);
+    const reader = link && linkReader(link);
+    if (!link || !reader || link.to.kind === "person" || !opened) return;
+    const person = deps.keyOfPerson(reader);
     if (!person || !deps.log.claimNotice(`link-release:${link.id}:${link.updatedAt}:${what}`)) return;
     deps.tellRefused?.(person, { name: askedBy({ id: opened.botId, name: opened.name }), botId, what });
   }
 
   /** An app use the link does not release counts on it and on the request's history, as a refused approval does. */
   function refusedUse(linkId: string, capability: { threadId: string; generation?: string }, tool: string): void {
-    const granter = deps.linkOf(linkId)?.grantedBy, responsible = granter ? deps.keyOfPerson(granter) : null;
+    const link = deps.linkOf(linkId), reader = link && linkReader(link), responsible = reader ? deps.keyOfPerson(reader) : null;
     deps.sayRefused?.(capability.threadId, tool);
     deps.log.record({
       at: clock(), type: "gate-refused", subject: { kind: "link", id: linkId }, ...(responsible ? { responsible } : {}),
@@ -247,7 +250,9 @@ export function createLinkTurns(deps: LinkTurnsDeps) {
       if (!opener) throw refuse("server.links.notAllowed");
       const name = askedBy(send.from);
       const live = deps.tasks(send.target.id).find((task) =>
-        task.openedBy?.kind === "link" && task.openedBy.linkId === link.id && task.openedBy.botId === send.from.id && !task.closedBy && task.archivedAt === undefined);
+        task.openedBy?.kind === "link" && task.openedBy.linkId === link.id && task.openedBy.botId === send.from.id && !task.closedBy && task.archivedAt === undefined
+        // Of one of the administration, a conversation opened for a former reader is theirs: the new one gets another.
+        && (link.origin === "agreed" || deps.openedFor(task.threadId) === opener));
       const task = live ?? deps.open(send.target.id, deps.line(send.fromThreadId, "server.links.title", { name }),
         { botId: send.from.id, name: send.from.name, threadId: send.fromThreadId, at: clock(), kind: "link", linkId: link.id }, opener);
       if (!task) throw refuse("server.links.notAllowed");
@@ -261,8 +266,8 @@ export function createLinkTurns(deps: LinkTurnsDeps) {
     answers(event: RequestOpened, asker: Asker, say: Say): boolean {
       const linkId = linkIdOf(event.threadId);
       if (linkId === null) return false;
-      const link = deps.linkOf(linkId), granter = link?.grantedBy;
-      const responsible = granter ? deps.keyOfPerson(granter) : null;
+      const link = deps.linkOf(linkId), reader = link && linkReader(link);
+      const responsible = reader ? deps.keyOfPerson(reader) : null;
       say({ role: "bot", kind: "activity", tool: noticeTool("chat.notice.linkRefused", { what: event.summary.slice(0, 120) }, { ok: false }) });
       deps.decide({ threadId: event.threadId, requestId: event.requestId, botId: asker.id, botName: asker.name, tool: event.tool, summary: event.summary, decision: "auto-denied", source: "link" });
       deps.log.record({

@@ -80,6 +80,8 @@ const REFUSALS: Record<LinkRefusal, string> = {
   "not-held": "That app can't be released: the person has to connect it, under Apps, first. Nothing changed.", inactive: CANT_LINK, policy: CANT_LINK,
   exists: "There is already a link in that direction. Use list to see it.", "not-pending": "That link is not waiting for this answer. Nothing changed.",
   "not-paused": "That link was not paused by this side. Nothing changed.", ended: "That link was already undone.",
+  administration: "That link is the administration's: only an administrator changes or ends it, and it releases nothing of anyone's. To have it taken down, ask an administrator. Nothing changed.",
+  "no-reader": "Nobody active is responsible for that group, so there is nobody to read what would pass. Name a responsible first. Nothing changed.",
   "personal-only": "Between two people's own agents there is only notify and ask: no work is handed over and nothing of theirs is released. To have something done, send them a note with coordinate_bots and reply none. Nothing changed.",
 };
 const NEEDS_FROM_GROUP = "A group is asked only by another group's bots: give from_group too. Nothing changed.";
