@@ -84,6 +84,8 @@ export interface Delivery {
   notify: Notification["kind"];
   /** An ask's card, copied so it is answered here as there. */
   card?: NonNullable<Message["card"]>;
+  /** What a bot asked to have connected: its card is drawn under the line. */
+  connectionAsk?: NonNullable<Message["connectionAsk"]>;
   /** Answered by their assistant, which their inbox says. */
   assistant?: boolean;
   /** Their assistant may answer it first: the notification waits for it. */
@@ -320,7 +322,7 @@ export function createPersonInbox(deps: PersonInboxDeps) {
     };
     const posted = store.appendMessage(at.threadId, delivery.card
       ? { role: "bot", kind: "options", text: delivery.text, card: { ...delivery.card }, inbox: wire }
-      : { role: "bot", kind: "text", text: delivery.text, inbox: wire });
+      : { role: "bot", kind: "text", text: delivery.text, ...(delivery.connectionAsk ? { connectionAsk: delivery.connectionAsk } : {}), inbox: wire });
     const item: Item = {
       id: posted.id, person: to, botId: at.bot.id, threadId: at.threadId, kind: delivery.kind, from: delivery.from.name.slice(0, 200),
       ...(delivery.from.email ? { fromEmail: delivery.from.email } : {}), ...(delivery.from.botId ? { fromBot: delivery.from.botId } : {}),

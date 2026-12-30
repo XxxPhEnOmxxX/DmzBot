@@ -12,7 +12,7 @@ import type { BotRecord, OptionCardData } from "./store.ts";
 import type { TeamSetupRequest, TeamSetupResult } from "../shared/team-setup.ts";
 import type { DirectApply } from "./direct-apply.ts";
 
-function harness(caps?: Record<string, { driverKind: string; agentsMcp: boolean }>, newBotApproval?: () => "ask" | "auto" | "full" | undefined) {
+function harness(caps?: Record<string, { driverKind: string; agentsMcp: boolean }>, newBotApproval?: () => "ask" | "auto" | "full" | undefined, appsByGrant?: () => boolean, born?: (...asked: unknown[]) => unknown) {
   const bots: BotRecord[] = [];
   const messages: Array<{ id: string; role?: string; card?: OptionCardData }> = [];
   const bot = (id: string, overrides: Partial<BotRecord> = {}) => {
@@ -38,6 +38,7 @@ function harness(caps?: Record<string, { driverKind: string; agentsMcp: boolean 
     patchBot: (id: string, patch: Partial<BotRecord>) => Object.assign(bots.find((item) => item.id === id)!, patch),
   };
   let sourceExists = true;
+  const missed = vi.fn();
   const groupRefusal = vi.fn((_group: unknown): string | null => null);
   const placed = vi.fn();
   const deletionRefusal = vi.fn((_id: string): string | null => null);
@@ -67,12 +68,13 @@ function harness(caps?: Record<string, { driverKind: string; agentsMcp: boolean 
       if (!({ claude: ["sonnet", "opus"], codex: ["gpt-fixture"] }[selection.instanceId]?.includes(selection.model))) return "Model is not in the current catalog";
       return current?.approvalMode === "full" && selection.instanceId !== current.modelSelection.instanceId ? "Existing permissions are incompatible" : null;
     },
-    ...(caps ? { driverCapabilities: (instanceId: string) => caps[instanceId] } : {}), ...(newBotApproval ? { newBotApproval } : {}),
+    ...(caps ? { driverCapabilities: (instanceId: string) => caps[instanceId] } : {}), ...(newBotApproval ? { newBotApproval } : {}), ...(appsByGrant ? { appsByGrant } : {}), ...(born ? { born: born as never, missed } : {}),
+    botModel: (id) => ["ops", "personal"].includes(id) ? { kind: id === "personal" ? "personal" : "ready" } : undefined,
   });
   const propose = (operations: unknown[]) => service.propose({ botId: chief.id, threadId: chief.threadId, plan: { reason: "Requested specialist setup", operations } });
   const submit = (operations: unknown[]) => service.submit({ botId: chief.id, threadId: chief.threadId, plan: { reason: "Requested specialist setup", operations } });
   const resolve = (requestId: string, behavior = "allow") => service.resolve({ botId: chief.id, threadId: chief.threadId, requestId, behavior });
-  return { service, store, chief, peer, bot, propose, submit, resolve, apply, deleteBot, deletionRefusal, messages, groupRefusal, placed, autoApply, targetBusy, validateChange, canPersist, removeSource: () => { sourceExists = false; } };
+  return { missed, service, store, chief, peer, bot, propose, submit, resolve, apply, deleteBot, deletionRefusal, messages, groupRefusal, placed, autoApply, targetBusy, validateChange, canPersist, removeSource: () => { sourceExists = false; } };
 }
 const specialist = (key: string, modelSelection = { instanceId: "claude", model: "sonnet" }) => ({ action: "create", key,
   fields: { name: key, title: "Specialist", soul: "Finish the assigned work.", modelSelection } });
@@ -120,6 +122,48 @@ describe("reviewed Chief team setup", () => {
     const update = h.propose([{ action: "update", botId: h.peer.id, fields: { title: "Research lead" } }]);
     expect(update.detail).not.toContain("owner-owned");
     expect(update.detail).toContain("Existing execution permissions are unchanged.");
+  });
+  it("stops promising the lead's apps once connections take effect", () => {
+    const h = harness(undefined, undefined, () => true);
+    const create = h.propose([specialist("Mira")]);
+    expect(create.detail).not.toContain("same connected apps");
+    expect(create.detail).toContain("New bots stay owner-owned after creation: the apps granted to them or to everyone, the workspace's default access level, a private workspace by default, avatar untouched.");
+  });
+  it("gives a new bot only the connections it is born with, and says what is missing", async () => {
+    const born = vi.fn(() => ({ connected: ["pages"], missing: [{ item: "browser", because: "browser", who: "manages-bot" }] }));
+    const h = harness(undefined, undefined, undefined, born);
+    const mira = specialist("Mira");
+    const request = h.propose([{ ...mira, fields: { ...mira.fields, connections: ["browser", "pages"] } }]);
+    expect(born, "decided when the setup applies, not when it is proposed").not.toHaveBeenCalled();
+    const { result } = (await h.resolve(request.requestId))!;
+    const [creator, thread, asked, draft] = born.mock.calls[0]! as unknown as [string, string, string[], BotRecord];
+    expect([creator, thread, asked, draft.name]).toEqual([h.chief.id, h.chief.threadId, ["browser", "pages"], "Mira"]);
+    expect(h.apply.mock.calls[0]![0].operations[0]!.fields.connections).toEqual(["pages"]);
+    expect(result.bots[0]!.missing).toEqual([{ item: "browser", because: "browser", who: "manages-bot" }]);
+    expect(h.missed).toHaveBeenCalledWith(result.bots[0]!.id, ["browser"], undefined);
+  });
+  it("hands the bot model to the birth and to what is missing, never to the bot, and takes no other one", async () => {
+    const born = vi.fn(() => ({ connected: [], missing: [{ item: "app:notion", because: "resource", who: "connectors.manage" }] }));
+    const h = harness(undefined, undefined, undefined, born);
+    const mira = specialist("Mira"), from = (model: string) => [{ ...mira, fields: { ...mira.fields, model } }];
+    expect(() => h.propose(from("personal"))).toThrow(/bot model/);
+    expect(() => h.propose(from("nobody"))).toThrow(/bot model/);
+    expect(() => h.propose([{ action: "update", botId: h.peer.id, fields: { model: "ops" } }])).toThrow(/bot model/);
+    const request = h.propose(from("ops"));
+    expect(request.detail).toContain('Bot model: "ops"');
+    const { result } = (await h.resolve(request.requestId))!;
+    expect((born.mock.calls[0]! as unknown[])[4]).toBe("ops");
+    expect(h.apply.mock.calls[0]![0].operations[0]!.fields).not.toHaveProperty("model");
+    expect(h.missed).toHaveBeenCalledWith(result.bots[0]!.id, ["app:notion"], "ops");
+  });
+  it("gives a new bot no connection nobody decided on, and takes none for an existing bot", async () => {
+    const h = harness();
+    const mira = specialist("Mira");
+    const request = h.propose([{ ...mira, fields: { ...mira.fields, connections: ["browser"] } }]);
+    await h.resolve(request.requestId);
+    expect(h.apply.mock.calls[0]![0].operations[0]!.fields.connections ?? []).toEqual([]);
+    expect(() => h.propose([{ action: "update", botId: h.peer.id, fields: { connections: ["browser"] } }])).toThrow(/connect_bot/);
+    expect(() => h.propose([{ ...mira, fields: { ...mira.fields, connections: ["everything"] } }])).toThrow(/connections/);
   });
   it("accepts a working folder on create only, with the profile path's exact validation copy", () => {
     const h = harness();
@@ -183,8 +227,9 @@ describe("reviewed Chief team setup", () => {
   });
   it("names where an unknown key is and what that level takes", () => {
     const h = harness();
-    expect(() => h.propose([{ action: "update", botId: h.peer.id, fields: { model: "gpt" } }]))
-      .toThrow(/^operations\.0\.fields: Unrecognized key: "model"\. It takes name, title, description, soul, soulAppend, cwd, modelSelection, mcpServers\.$/);
+    expect(() => h.propose([{ action: "update", botId: h.peer.id, fields: { engine: "gpt" } }]))
+      .toThrow(/^operations\.0\.fields: Unrecognized key: "engine"\. It takes name, title, description, soul, soulAppend, cwd, modelSelection, mcpServers, connections, model\.$/);
+    expect(() => h.propose([{ action: "update", botId: h.peer.id, fields: { model: "gpt" } }])).toThrow(/the AI model goes in modelSelection/);
     expect(() => h.service.propose({ botId: h.chief.id, threadId: h.chief.threadId, plan: { reason: "Requested", operations: [{ action: "update", botId: h.peer.id, fields: { title: "Lead" } }], teams: [] } }))
       .toThrow(/^Unrecognized key: "teams"\. It takes reason, operations\.$/);
   });
@@ -193,7 +238,7 @@ describe("reviewed Chief team setup", () => {
     expect(() => h.propose([{ kind: "move", botId: h.peer.id, team: "Engineering" }]))
       .toThrow(/^operations\.0\.action: .+\. It takes action, key \(create\) or botId \(update\), fields\.$/);
     expect(() => h.propose([{ action: "update", botId: h.peer.id }]))
-      .toThrow(/^operations\.0\.fields: .+\. It takes name, title, description, soul, soulAppend, cwd, modelSelection, mcpServers\.$/);
+      .toThrow(/^operations\.0\.fields: .+\. It takes name, title, description, soul, soulAppend, cwd, modelSelection, mcpServers, connections, model\.$/);
     expect(() => h.propose([{ action: "update", botId: h.peer.id, fields: { modelSelection: { instanceId: "codex" } } }]))
       .toThrow(/^operations\.0\.fields\.modelSelection\.model: .+\. It takes instanceId, model, effort, variant\.$/);
     expect(() => h.service.propose({ botId: h.chief.id, threadId: h.chief.threadId, plan: { operations: [{ action: "update", botId: h.peer.id, fields: { title: "Lead" } }] } }))

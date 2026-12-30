@@ -70,7 +70,7 @@ export interface StudioHostDeps extends Pick<StudioDeps, "company" | "holds">, P
   mandates: EventChannelFamilyDeps["mandates"];
   automations: AutomationsDeps;
   /** The channels people talk to bots through. Absent: the reading has none, and their operations do not exist. */
-  messengers?: Pick<MessengerFamilyDeps, "messengers" | "held" | "disconnect" | "starting"> & Pick<ChannelsDeps, "stateOf" | "gaps" | "ownerOf" | "groups">
+  messengers?: Pick<MessengerFamilyDeps, "messengers" | "held" | "disconnect" | "starting" | "offered"> & Pick<ChannelsDeps, "stateOf" | "gaps" | "ownerOf" | "groups">
     & Pick<PersonChannelsDeps, "accounts"> & { grouped: Pick<MessengerGroupFamilyDeps, "groups" | "connectionView" | "leave" | "forget" | "present" | "regrouped" | "list" | "keep"> & { group: MessengerGroupFamilyDeps["names"]["group"] }; triggers: Pick<TriggerFamilyDeps, "triggers" | "followed" | "mandates"> & NonNullable<ChannelsDeps["triggers"]> };
   /** What bots are missing: what is connected no longer is. */
   connectionRequests: Pick<ConnectionRequests, "close">;
@@ -225,8 +225,10 @@ export function createStudioHost({ store, identity, visible, resources, computer
       return { person: key, auth: now, visible: visible(now) };
     },
   });
+  const viewer = (auth: Extract<RequestAuth, { kind: "session" }>): StudioViewer => ({ person: personKey(auth.session), auth, visible: visible(auth) });
   return {
-    routes: createStudioRoutes({ studio, operations, language, linkTargets: createLinkTargets({ nodes: async (viewer) => (await studioView(viewer, studio, new Set())).nodes, personalOwner: links.personalOwner, personId, preview: operations.preview, language }), viewer: (auth) => ({ person: personKey(auth.session), auth, visible: visible(auth) }) }),
+    operations, viewer, viewerOf,
+    routes: createStudioRoutes({ studio, operations, language, linkTargets: createLinkTargets({ nodes: async (viewer) => (await studioView(viewer, studio, new Set())).nodes, personalOwner: links.personalOwner, personId, preview: operations.preview, language }), viewer }),
     /** What the tool of a bot's turn takes (studio-tool-host.ts). */
     tool: { operations, viewer: viewerOf, read: (viewer: StudioViewer) => studioView(viewer, studio) },
     /** What a message's selection is read by (studio-focus-host.ts). */

@@ -222,3 +222,34 @@ Sem efeito: a resposta continua "tudo", numa linha só de `server/connections.ts
 - **O pedido em falta guarda o id do modelo** (`model`), para a T10 e a T15 dizerem “pedido pelo modelo X”.
 - **Listas dos bots prontos:** escolhidas lendo as instruções de cada um; a medida com modelo real é a T16.
 - **Para a T10:** a exec-91 pôs `connect_bot` e `disconnect_bot` em `server/studio/bot-tools.ts` como pendentes; ao abrir o caminho do bot, tirar as duas de `PENDING` em `bot-tools.test.ts`.
+
+## T10 — Pedido, cartão, aviso e apagar (exec-82d)
+
+- **Feito:** a ferramenta `request_connection`, a rota interna do pedido, a rota do cartão (`GET` e `POST /api/bots/:id/connection-requests/:item`), o cartão na conversa e na sala, o aviso pela caixa de entrada, a linha “Not connected to you” no prompt e o apagar junto da conversa.
+- **A mensagem leva só o bot e o item.** O texto do cartão é lido do servidor por cada pessoa, como ela está naquele momento. O motivo aparece a quem configura o bot, a quem pode conectar e a quem lê a conversa.
+- **A rota do cartão só aceita a sessão de uma pessoa.** Token de script, turno de bot e botão de mensageiro não respondem.
+- **`app_settings`** (`server/host/connect-first.ts`): ligar o que não está conectado abre o mesmo cartão e não grava nada. Vale um bot por vez e uma chamada só para isso. Até a virada nada está sem conexão, e a ferramenta segue como antes.
+- **Ruling: o pedido do `app_settings` vai sem motivo.** Quem pede é a própria pessoa, e um motivo escrito por outro bot pediria guardar quem o escreveu. Custo se errado: um campo a mais no registro e no cartão.
+- **Ruling: a ferramenta fica atrás do `find_tool`** na ponte de ferramentas, com palavras de busca. Só se usa quando falta uma conexão, e na lista curta custaria em todo pedido.
+- **A linha da caixa de entrada leva o texto do aviso, e a ficha ainda não mostra “O que falta”:** isso é da T15.
+- **Aberto:** `connect_bot` e `disconnect_bot` em `server/studio/bot-tools.ts` (2026-12-27-91) ainda não estão na main. Quando entrarem, saem de `PENDING` em `bot-tools.test.ts`.
+- **Limite:** se o arquivo de pedidos não puder ser lido, apagar uma conversa é recusado até alguém o reparar.
+
+## T10 — Depois da ponta (2026-12-29)
+
+- **Rota retida:** `connection-requests` é `own` em `held-actions.ts`: turno retido ou sem pessoa pede, porque pedir não conecta nada; conectar segue retido na rota dele. Aprovado pelo Chefe.
+- **Um cartão por conversa enquanto o pedido está aberto** (Chefe): o registro já era um por bot e item (spec, “O registro”), mas cada turno postava outro cartão. O cartão é lido como as coisas estão, então o que já está na conversa responde ao pedido.
+
+## T13 — Bot que cria bot (exec-81b, 2026-12-29)
+
+`create_bot`, `group_setup` e `propose_team_setup` ganham `connections` e `model`. O bot novo nasce com o pedido (e o que o modelo pede) que o criador tem e que a pessoa do turno pode conectar; app e servidor do modelo que ele não tem ficam em falta. A regra está em `server/host/born-{connections,host}.ts`. **Vale na virada (T14).**
+
+- **Virada (decisão do Chefe):** “a retirada da cópia dos apps e servidores do criador fica pendurada no ponto único de server/connections.ts e só vale na virada (T14), com teste nos dois estados e prova por retirada do lado da virada”. Avisada a executora da T14.
+- **Padrão do administrador:** entra na conta como piso do bot novo, como na criação pela web. Quem não tem `bots.manage`, e automação sem pessoa, não passa dele. Só restringe.
+- **`model`:** nome do parâmetro, igual ao da web; as descrições dizem que não é o modelo de IA (`modelSelection`), e a recusa também. O pessoal não serve.
+- **Sem dizer nada, o mínimo:** ao contrário da web, a falta de `model` não aplica o “Bot novo”.
+- **App só do criador:** `create_bot` não tem parâmetro que nomeie app; o nomear só chega pelo `model`, e então vira pedido.
+- **Catraca de gravação:** não via variável de outro nome; consertada aqui (`CARRIERS`), com prova por retirada.
+- **Orçamento do catálogo:** linha de base subida de propósito nos perfis que passaram dos 2% com os dois parâmetros.
+- **Fica com a T14:** a frase “It starts with your connected apps” da descrição do `create_bot`.
+- **Pendências sem dono:** (a) tela de restaurar com o resumo (U1 da 2026-12-29-10); (b) navegador e computador fechados em bot restaurado antes da virada: caso de teste obrigatório da T14.

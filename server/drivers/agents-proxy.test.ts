@@ -685,6 +685,7 @@ describe("agents-proxy MCP surface", () => {
       "propose_bot_deletion",
       "manage_room",
       "request_credential",
+      "request_connection",
       "request_sign_in",
       "fill_login",
       "decide",

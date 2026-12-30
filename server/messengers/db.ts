@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { createSeal, MESSENGERS_KEY_FILE, readSeal, type Seal } from "./seal.ts";
 
 export const MESSENGERS_DB_FILE = "messengers.db";
-const SCHEMA_VERSION = 10;
+const SCHEMA_VERSION = 11;
 
 /** The operation of the channels; who has access to what is in identity.db. Every `ref` is a keyed reference and every
  * `sealed` a sealed value (seal.ts): the table refuses anything else in their place. `channel`, `bot`, `thread` and `by`
@@ -35,7 +35,9 @@ const SCHEMA_VERSION = 10;
  * trigger_events: what wakes a bot from a channel (trigger-events.ts), where `place` is a conversation or a channel that fell,
  * `batch` goes once its work ended, and `sealed` once it began. trigger_overflow: how many were not kept, since the last work
  * and since who answers for the trigger was told. trigger_lines: a line of a trigger that saw more than its group may, and
- * what showed it. trigger_outages: a channel that fell and is not back. */
+ * what showed it. trigger_outages: a channel that fell and is not back.
+ * held: a row of the outbox that waits and is not to go yet, until `until`: for the other side to write again ("window"), or
+ * for a person to say the new identity is theirs ("confirm"). reminders: when a conversation was told that something waits. */
 const REFUSALS = "CREATE TABLE refusals (channel TEXT PRIMARY KEY, why TEXT NOT NULL CHECK (why IN ('banned', 'signed-out', 'credentials', 'in-use', 'unpaired')), at INTEGER NOT NULL) STRICT;";
 const ADDRESSES = "CREATE TABLE addresses (channel TEXT PRIMARY KEY, sealed BLOB NOT NULL) STRICT;";
 const PAUSES = "CREATE TABLE pauses (link TEXT PRIMARY KEY, why TEXT NOT NULL, at INTEGER NOT NULL) STRICT;";
@@ -139,6 +141,11 @@ CREATE TABLE trigger_overflow (
 ) STRICT;
 CREATE TABLE trigger_lines (line TEXT PRIMARY KEY, saw TEXT NOT NULL, at INTEGER NOT NULL) STRICT;
 CREATE TABLE trigger_outages (channel TEXT PRIMARY KEY, why TEXT NOT NULL, at INTEGER NOT NULL) STRICT;`;
+const HELD = `
+CREATE TABLE held (
+  out TEXT PRIMARY KEY REFERENCES outbox(id) ON DELETE CASCADE, why TEXT NOT NULL CHECK (why IN ('window', 'confirm')), until INTEGER NOT NULL
+) STRICT;
+CREATE TABLE reminders (conversation TEXT PRIMARY KEY REFERENCES conversations(id) ON DELETE CASCADE, at INTEGER NOT NULL) STRICT;`;
 const SCHEMA = `
 CREATE TABLE meta (key TEXT PRIMARY KEY, sealed BLOB NOT NULL) STRICT;
 ${CONTACTS}
@@ -180,6 +187,7 @@ ${PASSES}
 ${CONTACT_REFS}
 ${GROUP_CALLS}
 ${TRIGGERS}
+${HELD}
 `;
 const KEY_CHECK = "key";
 
@@ -190,7 +198,7 @@ const versionOf = (db: DatabaseSync) => Number((db.prepare("PRAGMA user_version"
  * 5 to 6 (2026-12-27-97) brought what a bot starts, contacts who never wrote, and who asked for no more in a table of its own: from before,
  * all that is known is the channel it was asked on. 6 to 7 (2026-12-27-84) brought how often bots passed a conversation on,
  * 7 to 8 (2026-12-27-95) the ids a contact was known by before, 8 to 9 (2026-12-27-96) whose each turn in a group is,
- * and 9 to 10 (2026-12-27-99) what wakes a bot from a channel.
+ * 9 to 10 (2026-12-27-99) what wakes a bot from a channel, and 10 to 11 (2026-12-27-98) what waits to be let out.
  * One step for each version, with the tables of that version. */
 function migrate(db: DatabaseSync, from: number): void {
   if (from < 2) db.exec(ADDRESSES);
@@ -215,6 +223,7 @@ function migrate(db: DatabaseSync, from: number): void {
   if (from < 8) db.exec(CONTACT_REFS);
   if (from < 9) db.exec(GROUP_CALLS);
   if (from < 10) db.exec(TRIGGERS);
+  if (from < 11) db.exec(HELD);
 }
 
 /** Written beside its place and moved there whole, so a file in place that has no tables is damage, not a first start. */

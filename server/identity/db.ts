@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { EVERYDAY_PERMISSIONS, PERMISSIONS } from "../../shared/identity/permissions.ts";
 import { noteWrite } from "../request-context.ts";
 
-export const IDENTITY_SCHEMA_VERSION = 17;
+export const IDENTITY_SCHEMA_VERSION = 19;
 
 /** The schema of version 1, as the 07 shipped it. A new file is born with it and then migrated like an old one. */
 export const SCHEMA_V1 = `
@@ -569,6 +569,45 @@ CREATE INDEX IF NOT EXISTS messenger_trigger_groups_group ON messenger_trigger_g
 `);
 }
 
+/** Version 17 to 18 (2026-12-27-98, ADR 0021). Additive.
+ * messenger_renames: an identity the service says is now another, and is of a person who has not yet said yes to it.
+ * messenger_templates: which messages approved by the service the bots of a channel may use, as they were seen when turned
+ * on; `text_mark` tells a text that changed since, and `reminder` marks the one that says something waits. */
+function migrateToV18(db: DatabaseSync): void {
+  db.exec(`
+CREATE TABLE IF NOT EXISTS messenger_renames (
+  space TEXT NOT NULL,
+  from_ref TEXT NOT NULL CHECK (length(from_ref) = 43),
+  to_ref TEXT NOT NULL CHECK (length(to_ref) = 43),
+  person_id TEXT NOT NULL REFERENCES people (id) ON DELETE CASCADE,
+  channel TEXT NOT NULL,
+  sealed BLOB NOT NULL,
+  at INTEGER NOT NULL,
+  PRIMARY KEY (space, to_ref)
+);
+CREATE INDEX IF NOT EXISTS messenger_renames_from ON messenger_renames (space, from_ref);
+CREATE TABLE IF NOT EXISTS messenger_templates (
+  channel TEXT NOT NULL REFERENCES messenger_channels (id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  language TEXT NOT NULL,
+  text_mark TEXT NOT NULL,
+  category TEXT NOT NULL,
+  reminder INTEGER NOT NULL CHECK (reminder IN (0, 1)),
+  "by" TEXT NOT NULL,
+  at INTEGER NOT NULL,
+  PRIMARY KEY (channel, name, language)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS messenger_templates_reminder ON messenger_templates (channel) WHERE reminder = 1;
+`);
+}
+
+/** Version 18 to 19 (2026-12-27-90). Additive. `kind_ref`: the identifier keyed by the kind of channel rather than by its
+ * space, by which one account is one person's across the channels of a kind; a link made before this has none. */
+function migrateToV19(db: DatabaseSync): void {
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('messenger_people') WHERE name = 'kind_ref'").get()) db.exec("ALTER TABLE messenger_people ADD COLUMN kind_ref TEXT");
+  db.exec("CREATE INDEX IF NOT EXISTS messenger_people_kind ON messenger_people (kind_ref)");
+}
+
 const schemaVersion = (db: DatabaseSync): number => Number(db.prepare("PRAGMA user_version").get()!.user_version);
 
 /** Has every changing statement of `db` ask whether the request at hand may write. */
@@ -759,6 +798,24 @@ export function openIdentityDb(dataDir: string): DatabaseSync {
           throw new Error(`identity.db could not be upgraded to schema 17 (${file}); it stays at schema 16: ${error instanceof Error ? error.message : String(error)}`);
         }
         db.exec("PRAGMA user_version = 17");
+        at = 17;
+      }
+      if (at === 17) {
+        try {
+          migrateToV18(db);
+        } catch (error) {
+          throw new Error(`identity.db could not be upgraded to schema 18 (${file}); it stays at schema 17: ${error instanceof Error ? error.message : String(error)}`);
+        }
+        db.exec("PRAGMA user_version = 18");
+        at = 18;
+      }
+      if (at === 18) {
+        try {
+          migrateToV19(db);
+        } catch (error) {
+          throw new Error(`identity.db could not be upgraded to schema 19 (${file}); it stays at schema 18: ${error instanceof Error ? error.message : String(error)}`);
+        }
+        db.exec("PRAGMA user_version = 19");
       }
     });
     guardWrites(db);

@@ -862,6 +862,35 @@
               "model"
             ]
           },
+          "connections": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "data",
+                "pages",
+                "automations",
+                "teamwork",
+                "skill-authoring",
+                "setup",
+                "credentials",
+                "images",
+                "voice",
+                "email",
+                "research",
+                "files",
+                "web",
+                "subagents",
+                "browser",
+                "computer"
+              ]
+            },
+            "description": "What it is born connected to; you get back what it lacks."
+          },
+          "model": {
+            "type": "string",
+            "description": "Bot template, e.g. new or research; not the AI model."
+          },
           "cwd": {
             "type": "string",
             "description": "Absolute path of the folder this specialist's tools read and write in (for example /Users/me/Projects/site). It must already exist. Leave it out for the specialist's private workspace."
@@ -981,6 +1010,35 @@
                         "type": "string"
                       },
                       "description": "update: the bot's full MCP server list by name."
+                    },
+                    "connections": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "data",
+                          "pages",
+                          "automations",
+                          "teamwork",
+                          "skill-authoring",
+                          "setup",
+                          "credentials",
+                          "images",
+                          "voice",
+                          "email",
+                          "research",
+                          "files",
+                          "web",
+                          "subagents",
+                          "browser",
+                          "computer"
+                        ]
+                      },
+                      "description": "create: what it is born connected to."
+                    },
+                    "model": {
+                      "type": "string",
+                      "description": "create: bot template; not the AI model."
                     }
                   }
                 }
@@ -1123,6 +1181,28 @@
             "description": "true if the saved one is wrong: asks again."
           }
         }
+      }
+    },
+    {
+      "name": "request_connection",
+      "description": "Ask for something not connected to you that the work needs. It only leaves the request for someone who can connect it: go on without it, and don't wait.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "item": {
+            "type": "string",
+            "description": "The id in parentheses in \"Not connected to you\", or the exact name of a company server or app."
+          },
+          "reason": {
+            "type": "string",
+            "description": "What for, in one line the person reads."
+          }
+        },
+        "required": [
+          "item",
+          "reason"
+        ]
       }
     },
     {
