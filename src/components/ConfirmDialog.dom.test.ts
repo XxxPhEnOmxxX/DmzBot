@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { ConfirmDialog } from "./ConfirmDialog";
+import { phoneLayerBack, phoneLayerCount } from "@/lib/phone-layers";
 
 let root: Root;
 const onCancel = vi.fn();
@@ -40,4 +41,16 @@ it("shows its Cancel button as off while it is, and only then", async () => {
   expect(cancel().className, "no fill under the pointer while it is off").not.toMatch(/(^| )hover:/);
   await show();
   expect(cancel().disabled).toBe(false);
+});
+
+it("is what a phone's back closes while it shows, and is left alone while what was confirmed is under way", async () => {
+  await show(true);
+  expect(phoneLayerCount()).toBe(1);
+  await act(async () => phoneLayerBack());
+  expect(onCancel).not.toHaveBeenCalled();
+  await show(false);
+  await act(async () => phoneLayerBack());
+  expect(onCancel).toHaveBeenCalledOnce();
+  await act(async () => root.render(null));
+  expect(phoneLayerCount()).toBe(0);
 });

@@ -47,7 +47,7 @@ it("calls a skill mid-message from what a person typed, never from a webhook, an
       mkdirSync(home, { recursive: true });
       writeFileSync(join(home, "SKILL.md"), `---\nname: ${name}\ndescription: Writes the ${name}.\n---\n\nSummarize {input}.\n`);
     }
-    const asker = (await api("POST", "/api/bots", withOnly({ name: "Asker" }, "files", "pages"))).bot;
+    const asker = (await api("POST", "/api/bots", withOnly({ name: "Asker" }, "files", "pages", "teamwork"))).bot;
     const scout = (await api("POST", "/api/bots", withOnly({ name: "Scout" }, "files", "pages"))).bot;
     const say = (text: string, extra: Record<string, unknown> = {}) =>
       api("POST", `/api/bots/${scout.id}/messages`, { threadId: scout.threadId, sendId: sendId(), text, ...extra });

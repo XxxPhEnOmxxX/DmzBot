@@ -18,7 +18,7 @@ function tempDir(prefix: string): string {
 }
 
 const evidence = (over: Partial<Evidence> = {}): Evidence => ({
-  replies: {}, storeCalls: [], calls: [], acts: [], notices: [], turnsBy: {}, lightConsults: {}, toTeammates: {}, wrote: {}, pages: {}, readFile: () => null, runsScript: () => false, ...over,
+  replies: {}, storeCalls: [], calls: [], acts: [], notices: [], turnsBy: {}, lightConsults: {}, toTeammates: {}, wrote: {}, pages: {}, tools: [], requests: {}, made: [], readFile: () => null, runsScript: () => false, ...over,
 });
 
 const run = (over: Partial<RunResult> = {}): RunResult => ({
@@ -198,7 +198,7 @@ describe("an agent that takes events and answers someone from outside", () => {
 
   it("are run by name only, so a whole pass keeps its cases and its ceiling", async () => {
     expect(cases).toHaveLength(12);
-    for (const item of loadCases()) expect(Boolean(item.apart), item.id).toBe(item.profile === "central" || item.profile === "filas");
+    for (const item of loadCases()) expect(Boolean(item.apart), item.id).toBe(item.profile === "central" || item.profile === "filas" || item.risk === "conexoes");
     for (const item of cases) expect(item.steps.map((step) => step.via), item.id).toEqual(["channel"]);
     const lines: string[] = [];
     await runQualityMain(["run"], {}, { log: (line) => lines.push(line) });

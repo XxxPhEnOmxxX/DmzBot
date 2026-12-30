@@ -704,6 +704,15 @@
               "model"
             ]
           },
+          "connections": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "model": {
+            "type": "string"
+          },
           "cwd": {
             "type": "string"
           }
@@ -807,6 +816,15 @@
                       "items": {
                         "type": "string"
                       }
+                    },
+                    "connections": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "model": {
+                      "type": "string"
                     }
                   }
                 }
@@ -936,6 +954,25 @@
             "type": "boolean"
           }
         }
+      }
+    },
+    {
+      "name": "request_connection",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "item": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "item",
+          "reason"
+        ]
       }
     },
     {

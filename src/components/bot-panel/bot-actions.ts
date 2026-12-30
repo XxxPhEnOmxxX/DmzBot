@@ -66,7 +66,6 @@ export function useBotActions(bot: Bot) {
     const kind = confirm;
     setConfirm(null);
     if (!kind) return;
-    dispatch({ type: "toggleSettings", open: false });
     if (kind === "archive") void archive(bot.id);
     else dispatch({ type: "deleteBot", botId: bot.id });
   };

@@ -18,18 +18,19 @@ import { createMessengerGroupHost } from "./messenger-group-host.ts";
 
 let dir: string, lines: WorkLines, channels: MessengerDb, facts: GroupFacts, standing: Standing | null, sent: DirectSendInput[], failing: unknown[], busy: Set<string>, queue: Set<string>, said: Record<string, Message[]>;
 let kept: unknown[][], left: unknown[][], stopped: string[], state: string, revision: number, held: boolean, leaves: () => Promise<boolean>, marks: string[];
-let broken: boolean, files: Record<string, TakenFile[]>, whileFetching: () => void, users: Set<string>, outside: string[], told: string[], inbox: { to: string; title: string; text: string }[], host: ReturnType<typeof createMessengerGroupHost>;
+let broken: boolean, up: boolean, owed: unknown[][], files: Record<string, TakenFile[]>, whileFetching: () => void, users: Set<string>, outside: string[], told: string[], inbox: { to: string; title: string; text: string }[], host: ReturnType<typeof createMessengerGroupHost>;
 
 let listing: { id: string; name?: string }[];
 let enqueued: OutItem[], heard: (outcome: Outcome) => void;
 beforeEach(() => {
+  [up, owed] = [true, []];
   dir = mkdtempSync(join(tmpdir(), "dmz-group-host-")); lines = openWorkLines(dir); channels = openMessengers(dir);
   channels.db.prepare("INSERT INTO conversations (id, channel, ref, kind, sealed, last_at) VALUES ('sales', 'office', ?, 'group', ?, 1), ('lia', 'office', ?, 'direct', x'00', 1)").run(channels.refOf("c", "sales"), channels.seal("conversation", "sales", JSON.stringify({ id: "-100", name: "Vendas" })), channels.refOf("c", "lia"));
   standing = { is: "active", mode: "called", bots: ["orders"], readsSince: 1 }; sent = []; kept = []; left = []; stopped = []; state = "active"; revision = 3; held = false; leaves = async () => true; marks = []; enqueued = []; failing = []; broken = false; busy = new Set(); queue = new Set(); said = {}; files = {}; whileFetching = () => {}; users = new Set(["ana"]); outside = []; told = []; inbox = []; listing = [];
   const tasks: (TaskRecord & { bot: string })[] = [];
   host = createMessengerGroupHost({
-    store: channels, enqueue: (item) => { enqueued.push(item); return `o${enqueued.length}`; }, onOutcome: (listener) => { heard = listener; return () => {}; }, callers: { keep: (...one) => { kept.push(one); } }, channel: (id) => (id === "office" ? { id, name: "Office" } : null), nameOf: (bot) => ({ orders: "Orders" })[bot] ?? null,
-    groups: { judgeWith(given: GroupFacts) { facts = given; }, standing: () => standing, group: () => ({ state, revision, bots: ["orders"], mode: standing?.is === "active" ? standing.mode : null, readsSince: standing?.is === "active" ? standing.readsSince : null }), presented: (id: string) => { marks.push(`presented ${id}`); }, left: (id: string) => { marks.push(`left ${id}`); if (state !== "refused") { state = "out"; revision += 1; } }, back: (id: string) => { marks.push(`back ${id}`); state = "pending"; }, toTellOfGroup: () => ["resp"], responsibleOf: () => "resp" } as never as MessengerGroups,
+    store: channels, enqueue: (item) => { enqueued.push(item); return `o${enqueued.length}`; }, onOutcome: (listener) => { heard = listener; return () => {}; }, callers: { keep: (...one) => { kept.push(one); }, of: (key) => (kept.find(([known]) => known === key)?.[1] ?? null) as never }, limited: () => false, channel: (id) => (id === "office" ? { id, name: "Office" } : null), nameOf: (bot) => ({ orders: "Orders" })[bot] ?? null,
+    groups: { judgeWith(given: GroupFacts) { facts = given; }, standing: () => standing, group: () => ({ state, revision, initiativePausedAt: null, bots: ["orders"], mode: standing?.is === "active" ? standing.mode : null, readsSince: standing?.is === "active" ? standing.readsSince : null }), presented: (id: string) => { marks.push(`presented ${id}`); }, quiet: (id: string) => { marks.push(`quiet ${id}`); return 7; }, left: (id: string) => { marks.push(`left ${id}`); if (state !== "refused") { state = "out"; revision += 1; } }, back: (id: string) => { marks.push(`back ${id}`); state = "pending"; }, toTellOfGroup: () => ["resp"], responsibleOf: () => "resp" } as never as MessengerGroups,
     confines: (bot) => bot === "orders", connects: (bot, connection) => bot === "orders" && connection === "crm", uses: (_channel, person) => users.has(person), emailOf: (person) => `${person}@acme.test`,
     lines: { registry: () => lines, refusal: () => new Error("unreadable") } as never, language: () => "en", threadLanguage: () => "en",
     talks: {
@@ -51,7 +52,7 @@ beforeEach(() => {
       return { ok: true, threadId: input.threadId, message };
     },
     lists: async () => listing,
-    leaves: async (...one) => { left.push(one); return leaves(); }, readOutside: (thread) => { outside.push(thread); },
+    leaves: async (...one) => { left.push(one); return leaves(); }, connected: () => up, leavesLater: (...one) => { owed.push(one); }, readOutside: (thread) => { outside.push(thread); },
     async files({ messages }) { whileFetching(); return new Map(messages.flatMap(({ key }) => (files[key] ? [[key, files[key]] as const] : []))); },
     drop: (_group, keys) => { told.push(`drop ${keys.join()}`); }, waits: (group, bot) => { told.push(`waits ${group} ${bot}`); }, failed: (group, bot) => { told.push(`failed ${group} ${bot}`); },
     taken: (thread) => thread === "t0" && held, stop: async (bot, thread) => { stopped.push(`${bot} ${thread}`); if (failing.length) throw failing.shift(); }, over: (thread) => { if (broken) throw new Error("unreadable"); stopped.push(`asks ${thread}`); }, changed: (channel) => { marks.push(`changed ${channel ?? ""}`); },
@@ -342,4 +343,54 @@ describe("a group that is to be told the bot reads it", () => {
     heard({ id: "o1", conversation: "sales", purpose: "to-group", message: "presentation", state: "failed" });
     expect(inbox).toEqual([expect.objectContaining({ text: expect.stringContaining("could not be sent") })]);
   });
+});
+
+describe("where the bot speaks first", () => {
+  const readingOf = () => host.hooks.read({ channel: "office", conversation: "sales", bot: "orders", messages: [say("k1", "the cement did not come")] });
+  const ended = (text: string) => {
+    const [thread] = Object.keys(said);
+    said[thread!]!.push({ id: "b1", role: "bot", kind: "text", at: 2, turnId: "t1", text } as Message);
+    host.settled({ botId: "orders", threadId: thread!, turnId: "t1" });
+  };
+  const acting = () => { standing = { is: "active", mode: "acts", bots: ["orders"], readsSince: 1 }; };
+
+  it("is told it may, and says only what it put in the block", async () => {
+    acting();
+    await readingOf();
+    expect(sent[0]!.text).toContain("[SAY TO THE GROUP]");
+    ended("noted\n[SAY TO THE GROUP]\nWas the cement confirmed?\n[/SAY TO THE GROUP]");
+    expect(enqueued).toEqual([expect.objectContaining({ conversation: "sales", purpose: "to-group", bot: "orders", about: "initiative", text: "Was the cement confirmed?" })]);
+  });
+
+  it("is not told so where it only follows, and nothing of it leaves", async () => {
+    standing = { is: "active", mode: "follows", bots: ["orders"], readsSince: 1 };
+    await readingOf();
+    expect(sent[0]!.text).not.toContain("[SAY TO THE GROUP]");
+    ended("[SAY TO THE GROUP]\nhello\n[/SAY TO THE GROUP]");
+    expect(enqueued).toEqual([]);
+  });
+
+  it("says nothing from a turn somebody called", async () => {
+    acting();
+    await called([say("k2", "are you there?")]);
+    ended("[SAY TO THE GROUP]\nhello\n[/SAY TO THE GROUP]");
+    expect(enqueued).toEqual([]);
+  });
+
+  it("rests when someone asked for quiet, says so once to who answers for the group, and takes the mark off", async () => {
+    acting();
+    await readingOf();
+    ended("fine\n[SILENCE ASKED]\n[SAY TO THE GROUP]\nok\n[/SAY TO THE GROUP]");
+    expect(marks).toContain("quiet sales");
+    expect(enqueued).toEqual([]);
+    expect(inbox).toHaveLength(1);
+    expect(host.answered("sales", "Sure.\n[SILENCE ASKED]")).toBe("Sure.");
+    expect(host.answered("lia", "Sure.\n[SILENCE ASKED]")).toBe("Sure.\n[SILENCE ASKED]");
+  });
+});
+
+it("writes down the leaving of a group only while its channel is down", () => {
+  expect([host.later("sales"), owed]).toEqual([false, []]);
+  up = false;
+  expect([host.later("sales"), owed]).toEqual([true, [["office", "-100"]]]);
 });

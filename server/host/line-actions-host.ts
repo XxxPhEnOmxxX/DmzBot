@@ -12,7 +12,7 @@ import { serverLine } from "../server-lines.ts";
 import { appendQueuedMessages, dropQueuedMessages, queueSteeredMessage } from "../steer-queue.ts";
 import type { BotRecord, GroupRecord, Message, Store } from "../store.ts";
 import { taskIn } from "../thread-lookup.ts";
-import { createLineActions, doneBy, type Guidance, type LineAct, type LineActions, type LineActionsDeps } from "../work-lines/actions.ts";
+import { createLineActions, doneBy, type Guidance, type LineAct, type LineActionsWithCan, type LineActionsDeps } from "../work-lines/actions.ts";
 import type { LineAccess } from "../work-lines/access.ts";
 import { createLineHolds } from "../work-lines/hold.ts";
 import type { Line, LineKey } from "../work-lines/lines.ts";
@@ -136,7 +136,7 @@ export function openSessionsOf({ store, places, answers }: Pick<LineActionsHostD
   return open.sort((a, b) => a.at[0] - b.at[0] || a.at[1] - b.at[1] || a.at[2] - b.at[2]).map(({ thread }) => thread);
 }
 
-export function createLineActionsHost(deps: LineActionsHostDeps): LineActions {
+export function createLineActionsHost(deps: LineActionsHostDeps): LineActionsWithCan {
   const { store, held, access, personName } = deps;
   const nameOf = (person: string): ResolvedSender => ({ name: personName(person) ?? "", id: person });
 

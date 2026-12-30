@@ -2,6 +2,7 @@
 // and the computer is deleted the way Settings does, once its bot is not working; the line then says how it went.
 import type { ServerResponse } from "node:http";
 
+import { hasComputer } from "../connections.ts";
 import type { json as sendJson } from "../harness/http.ts";
 import { PASS } from "../routes/table.ts";
 import { serverLine, type ServerLineKey } from "../server-lines.ts";
@@ -31,10 +32,12 @@ export interface CloudComputerResetAsksDeps {
 }
 
 /** Why `target` has no cloud computer of its own to reset here, null when it may have one. Auto (no computer
- *  setting) counts: a bot on Auto can run on its own cloud computer, unless it uses its group's. */
-export function noOwnCloudComputer(target: Pick<BotRecord, "name" | "computer" | "cloudBackend">, cloudOn: boolean, inherited: boolean): string | null {
+ *  setting) counts: a bot on Auto can run on its own cloud computer, unless it uses its group's or nobody connected one. */
+export function noOwnCloudComputer(target: Pick<BotRecord, "name" | "computer" | "cloudBackend" | "connections">, cloudOn: boolean, inherited: boolean): string | null {
   const own = cloudOn && (target.computer === undefined || target.computer === "cloud") && target.cloudBackend !== "vps" && !inherited;
-  return own ? null : `${target.name} has no cloud computer of its own to reset here.`;
+  if (!own) return `${target.name} has no cloud computer of its own to reset here.`;
+  // A reset would promise a fresh one it does not get: what is missing is the connection.
+  return hasComputer(target) ? null : `${target.name} has no computer connected. Who manages it has to connect the computer to ${target.name} first.`;
 }
 
 const inUse = (error: unknown) =>

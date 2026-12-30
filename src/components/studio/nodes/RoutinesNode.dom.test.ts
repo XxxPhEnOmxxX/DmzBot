@@ -93,6 +93,13 @@ describe("the list", () => {
     expect(row("a")!.textContent).toContain("Latest: Failed");
   });
 
+  it("says when this bot has none, without opening the editor on its own", async () => {
+    has(routine("other", { botId: "b2" }));
+    await draw();
+    expect(host.textContent).toContain("This bot has no routines yet");
+    expect(document.querySelector("[data-editor]")).toBeNull();
+  });
+
   it("does not tell a reading that failed, or that is still coming, as none", async () => {
     fixture.state.routinesLoadState = "error";
     await draw();

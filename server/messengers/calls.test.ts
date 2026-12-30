@@ -35,7 +35,7 @@ async function world({ kind = "simulated", waitMs, bodyDeadlineMs, start = true,
   const calls = createCalls({ store, channel: (id) => channels.get(id) ?? null, kinds: drivers.map((driver) => driver.kind), driverOf, connectionOf: (id) => supervisor.connectionOf(id), receiver: () => receiver }, waitMs === undefined ? {} : { waitMs });
   const supervisor = createSupervisor({
     store, driverOf, channels: { channel: (id) => channels.get(id) ?? null, channels: () => [...channels.values()], mayManage: () => true }, receive: (_channel, message) => io.receive(message), notDelivered: () => {}, mayResend: () => false, callAt: calls.addressOf,
-    out: () => {}, over: () => {}, accountChanged: () => {}, bannedSessionEnded: () => {},
+    out: () => {}, over: () => {}, connected: () => {}, accountChanged: () => {}, bannedSessionEnded: () => {},
   });
   cleanup.push(() => supervisor.stop());
   if (start) { supervisor.start(); await vi.waitFor(() => expect(supervisor.stateOf(CHANNEL).is).toBe("on")); }

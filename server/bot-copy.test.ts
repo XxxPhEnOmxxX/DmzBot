@@ -91,3 +91,7 @@ describe("the rest that is decided one by one", () => {
     expect(from.connectorScopes!.accounts!.gmail).toEqual(["ca_1"]);
   });
 });
+
+it("a copy keeps the built-in skills its source was connected to, whoever copies", () => {
+  expect(copiedRecord(source({ connections: ["dmzbot-docs", "social-posts"] }), copier(["bots.manage"])).record.connections).toEqual(["dmzbot-docs", "social-posts"]);
+});

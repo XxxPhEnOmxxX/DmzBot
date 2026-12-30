@@ -15,6 +15,16 @@ A bot keeps its identity, instructions, memory, approved skills, connected tools
 
 **New bot** makes a bot at once from your saved defaults and opens its chat; shape it afterwards with **Set me up** or in its **Bot settings**. A ready-made bot from **Templates** opens an editable draft first: review its profile, model, permissions, memory, skills, and routines, then select **Create bot**. **Settings → You and your bots → New bots** (with Advanced mode on) sets the starting values for future bots without changing existing ones. See [Create your first bot](/docs/getting-started/first-bot) for the full flow.
 
+## What a bot can do is what you connect to it
+
+A new bot starts with the minimum: its own memory, conversations and search, cards and forms, and the ability to ask for more. Everything else is a connection, added one by one or by the bot model you start from: Terminal and files, Web, Subagents, the built-in browser, a computer, Data and extraction, Pages and apps, Routines and waits, Images and video, Voice, Email, Research, Work between bots, Settings and team setup, Credentials and sign-ins, Skill writing, and the built-in `dmzbot-docs` and `social-posts` skills. Company apps and MCP servers are not connections; they are still released to a bot, a department or everyone.
+
+The bot's card on the map lists each connection and where it comes from. **What is missing** holds the things the bot asked for, the ones a model or an imported package expects, and the ones a restored backup could not bring back. Who may connect each item depends on your role; limits set by whoever manages the bot, and the administrator's defaults for new bots, always win.
+
+When a bot lacks something it needs, it says so and records a request instead of pretending. Nothing is granted until someone who may connect it says yes. Only engines that can switch off their own terminal or web search honor that for Terminal and files, Web and Subagents; on the others the card says they come with the AI.
+
+A bot you import asks for its connections. Nothing is connected until you tick **Connect what is listed**, and then only what you are allowed to connect.
+
 ## Threads are independent conversations
 
 The conversations previously called **Tasks** are now **Threads**. Expand a bot in the sidebar and choose **New thread**, or use **All threads** to find an older conversation. Existing history is preserved.

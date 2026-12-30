@@ -9,7 +9,7 @@ const HOW_TO_OPEN = "Settings opens from the menu under the person's name at the
 const ARROW = " → ";
 const JUMPS: Record<NonNullable<SettingsIndexEntry["jump"]>, string> = {
   apps: "the Apps panel (Connect apps, at the bottom of the sidebar)",
-  bot: "a bot's own Settings (click the bot's name at the top of its chat)",
+  bot: "a bot's own settings: its card and its nodes in the Studio (click the bot's name at the top of its chat)",
   shortcuts: "the keyboard shortcut list (the menu under the person's name → Keyboard shortcuts)",
 };
 /** Pages shown under the place's own name, the account's or the app's, rather than a label of their own. */

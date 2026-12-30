@@ -82,7 +82,7 @@ describe("the capabilities a conversation goes by", () => {
     const request = (bot: SwitchedBot) => ({
       env: agentsServerEnv({ threadId: "a", bot, room: false, teamComputer: false, host: room }, { generation: "g", depth: 0, skillAuthoring: true }, () => "token", "http://127.0.0.1"),
       notice: toolsOffPart(bot).text,
-      prompt: toolScopePrompt(undefined, capabilitiesOff(bot)).say("Save it with memory_update. Publish it with publish_page."),
+      prompt: toolScopePrompt(undefined, capabilitiesOff(bot), false).say("Save it with memory_update. Publish it with publish_page."),
     });
     const own = request(plain);
     expect(own.notice).toBe("");
@@ -231,6 +231,13 @@ describe("the capabilities a conversation goes by", () => {
     expect(send(host, desk, "a")).toEqual(["pages"]);
     await host.flush();
     expect(saved().threads.a.bot.off).toEqual(["pages"]);
+  });
+
+  it("carries what nobody connected, less what the profile leaves out besides", () => {
+    const capabilities = createConversationCapabilities({ file: join(dir, "c.json"), originOf: () => undefined,
+      effective: (bot) => (bot.capabilityProfile ? { ...bot, toolsOff: ["voice"] } : bot), connected: (bot) => ({ ...bot, toolsOff: ["voice", "images"], notConnected: ["voice", "images", "browser"] }) });
+    expect(capabilities.forTurn({ id: "a", capabilityProfile: "p" }, "t")).toMatchObject({ toolsOff: ["images", "voice"], notConnected: ["images", "browser"] });
+    expect(capabilities.forTurn({ id: "a" }, "t2")).toMatchObject({ notConnected: ["voice", "images", "browser"] });
   });
 });
 

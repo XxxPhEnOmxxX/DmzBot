@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Select } from "../../Select";
 import { STUDIO_ROOT, type StudioView } from "../../../../shared/studio";
-import type { PersonalPolicy } from "../../../../shared/messengers";
+import type { MessengerKindView, PersonalPolicy } from "../../../../shared/messengers";
 import { t } from "@/lib/i18n";
 import { api } from "@/state/api";
 import { LoadFailed, Loading } from "../../LoadFailed";
@@ -18,7 +18,7 @@ export function ChannelPolicy({ view, hold, reload }: { view: StudioView; hold: 
   const { change, under } = useChannelChanges({ hold, changed: () => { again(); reload(); } });
   const [kinds, setKinds] = useState<string[]>([]), [only, setOnly] = useState<string[] | null>(null);
   useEffect(() => {
-    if (may) api<{ kinds: { kind: string }[] }>("/api/messengers/kinds").then((read) => setKinds(read.kinds.map(({ kind }) => kind)), () => {});
+    if (may) api<{ kinds: MessengerKindView[] }>("/api/messengers/kinds").then((read) => setKinds(read.kinds.map(({ kind }) => kind)), () => {});
   }, [may]);
   if (!may) return null;
   if (!list) return failed ? <LoadFailed onRetry={again} className="p-3" /> : <Loading className="p-3" />;

@@ -37,7 +37,7 @@ const ok = async (method: string, path: string, body?: unknown) => {
   return answer.body as any;
 };
 const newBot = async (name: string): Promise<Bot> => {
-  const { bot } = await ok("POST", "/api/bots", { name, visibility: "everyone" });
+  const { bot } = await ok("POST", "/api/bots", { name, visibility: "everyone", connections: ["skill-authoring"] });
   await ok("PATCH", `/api/bots/${bot.id}/tasks/${bot.threadId}`, { approvalMode: "full" });
   return bot;
 };

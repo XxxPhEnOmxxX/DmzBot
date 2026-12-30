@@ -47,6 +47,15 @@ it("work handed on is undone when a part failed or was stopped, unless the same 
   expect([work(), work(["a", "completed"], ["b", "running"]), work(["a", "failed"], ["a", "completed"]), work(["a", "failed", "none"])]).toEqual([false, false, false, false]);
 });
 
+it("says what may be said there, and nothing when nothing is left", () => {
+  path = [far("u"), last("b", { text: "Sure.\n[SILENCE ASKED]" })];
+  createMessengerReply({ ...deps(), answeredInGroup: (conversation, text) => (conversation === "talk" ? text.replace("\n[SILENCE ASKED]", "") : "") }).turnSettled(turn);
+  expect(out.map(({ text }) => text)).toEqual(["Sure."]);
+  out = [];
+  createMessengerReply({ ...deps(), answeredInGroup: () => "" }).turnSettled(turn);
+  expect(out).toEqual([]);
+});
+
 describe("whom a turn that began is to answer", () => {
   const answered = () => make().answered("main");
   it("is who wrote the last message it reads, while no turn has answered it", () => {

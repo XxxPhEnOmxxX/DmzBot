@@ -1,8 +1,9 @@
 // Dev-only: made-up insides for the nodes that open in place, on /studio-preview.html.
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { StudioItem, StudioView } from "../shared/studio";
 import { CODES, type OpenPlace } from "./lib/studio/config/open-tree";
 import { BotCard } from "./components/studio/card/BotCard";
+import { NewBotModal } from "./components/studio/NewBotModal";
 import { LinksNode } from "./components/studio/nodes/LinksNode";
 import { MemoryNode } from "./components/studio/nodes/MemoryNode";
 import { ToolsNode } from "./components/studio/nodes/ToolsNode";
@@ -21,7 +22,7 @@ const TEXT = "Prazos do contrato 114: entrega em 12 de janeiro, conferência em 
 
 function Items({ view, place, config }: { view: StudioView; place: OpenPlace; config: StudioConfig }) {
   const changes = useItemChanges({ hold: still }), [read, setRead] = useState<StudioItem | null>(null), [edited, setEdited] = useState<StudioItem | null>(null), [asked, setAsked] = useState(false);
-  const codes = place.what === "card" ? [] : CODES[place.what], items = view.items.filter(({ holder, family }) => holder === place.bot && codes.includes(family));
+  const codes = place.what === "card" || place.what === "channel" || place.what === "unit" ? [] : CODES[place.what], items = view.items.filter(({ holder, family }) => holder === place.bot && codes.includes(family));
   const field = edited && draftField(place.what, edited.name), close = () => { setEdited(null); setAsked(false); };
   const steps: ModalStep[] = edited && field ? [
     { title: edited.name, body: <textarea aria-label={edited.name} className="h-64 w-full rounded-lg border border-hairline bg-inset p-3 text-[14px]" defaultValue={config.drafts.get(place.bot, field)?.text ?? TEXT} onChange={(event) => config.drafts.set(place.bot, field, { text: event.target.value })} />,
@@ -128,6 +129,16 @@ function linksAnswer(path: string, botId: string, init?: RequestInit): Response 
 }
 const step = (id: string, done = false) => ({ id, label: id, done, section: "identity" });
 const network = window.fetch.bind(window);
+/** What a bot has connected and what it is missing, as GET /api/bots/:id/connections answers. */
+const connected = () => ({
+  items: ([["memory", "minimum"], ["conversations", "minimum"], ["cards", "minimum"], ["web", "own", "Web"], ["email", "none", "E-mail"], ["browser", "none", "Navegador"], ["subagents", "engine", "Subagentes"], ["voice", "blocked", "Voz"], ["computer", "none", "Computador"], ["dmzbot-docs", "none", "Habilidade de documentação do DmzBot"], ["social-posts", "own", "Habilidade de prévia de posts"]] as const).map(([id, origin, name]) =>
+    ({ id, origin, ...(name && { name }), on: origin === "minimum" || origin === "own" || origin === "engine", can: as !== "viewer" && (id === "memory" || origin === "own" || (origin === "none" && id !== "computer") || (origin === "blocked" && as === "manager")) })),
+  requests: [
+    { item: "email", name: "E-mail", origin: "bot", reason: "preciso mandar o pedido de cotação aos três fornecedores", may: true },
+    { item: "computer", name: "Computador", origin: "bot", forgotten: true, may: false, who: "trust" },
+    { item: "browser", name: "Navegador", origin: "model", model: "inbox", may: true },
+  ],
+});
 window.fetch = async (input, init) => {
   const path = typeof input === "string" ? input : "", [, id, rest = ""] = /^\/api\/bots\/([^/?]+)(\/[^?]*)?/.exec(path) ?? [], bot = state.bots.find((one) => one.id === id);
   if (path === "/api/identity/me") return Response.json({ person: { id: "p1", email: "", name: "Lia" }, permissions: as === "manager" ? ["bots.manage", "bots.trust", "providers.manage", "connectors.manage", "server.manage", "webhooks.create", "usage.manage", "routines.create"] : as === "viewer" ? [] : ["webhooks.create", "routines.create"] });
@@ -139,6 +150,12 @@ window.fetch = async (input, init) => {
     return Response.json({ routine });
   }
   if (path === "/api/vault") return Response.json(vault);
+  if (/^\/api\/bots\/[^/]+\/connections$/.test(path)) return Response.json(connected());
+  if (path.includes("/connection-requests/")) return Response.json({});
+  if (path === "/api/bot-models") return Response.json({ models: [{ id: "new", kind: "new" }, { id: "inbox", kind: "ready" }] });
+  if (path.startsWith("/api/new-bot?")) return Response.json({ apps: [], mcp: [{ name: "Planilha de fornecedores", on: true, released: true }], born: path.endsWith("inbox") ? { connected: ["email", "web", "social-posts"], missing: [{ item: "computer", because: "computer", who: "bots.trust" }, { item: "app:gmail", because: "resource", who: "connectors.manage" }] } : { connected: [], missing: [] } });
+  if (path === "/api/bot-defaults") return Response.json({ defaults: { profile: {}, memory: {}, skills: [], routines: [] }, modelSelection: { instanceId: "claude", model: "opus" }, suggestedName: "Cotações" });
+  if (path === "/api/studio/preview") return Response.json({ mark: "m", confirm: true, lines: ["Financeiro passa a ter isto. Vale a partir da próxima mensagem, em todas as conversas dele."], shown: [], gains: [], losses: [], hidden: false, undoable: true });
   if (path.startsWith("/api/vault/") && init?.method === "DELETE") { vault.secrets = []; return Response.json({}); }
   if (path === "/api/capability-profiles") return Response.json({ profiles: [profile] });
   if (path.startsWith("/api/capability-profiles/")) { const { off } = JSON.parse(String(init?.body)) as { off: string[] | null }; Object.assign(profile, { off: off ?? ["pages", "voice"], altered: off !== null }); return Response.json({ profile }); }
@@ -179,6 +196,12 @@ window.fetch = async (input, init) => {
   return Response.json({ rows: [], revision: "r" });
 };
 
+/** The made-up bots, for what asks about the one in focus from outside its node. */
+export const previewBot = (node: string | null | undefined) => state.bots.find(({ id }) => `bot:${id}` === node);
+export function PreviewStore({ children }: { children: ReactNode }) {
+  return <StoreContext.Provider value={whole}><StoreSourceContext.Provider value={source}>{children}</StoreSourceContext.Provider></StoreContext.Provider>;
+}
+
 export const previewOpen = (view: StudioView, config: StudioConfig) => {
   units = view.nodes.filter(({ kind }) => kind === "unit").map(({ id, name }) => ({ id: id.slice(5), parentId: view.places.find(({ node }) => node === id)?.parent?.split("unit:")[1] ?? null, name, manages: as === "manager" }));
   const webhooks = ["Pedido novo no ERP", "Boleto pago"].map((name, at) => ({ id: `w${at}`, botId: "b0", name, enabled: at === 0, deliveryCount: 14 - at, createdAt: 1, updatedAt: 1, ...(at === 1 && as === "manager" && { contentHidden: true }) })) as never[];
@@ -189,6 +212,7 @@ export const previewOpen = (view: StudioView, config: StudioConfig) => {
     if (new URLSearchParams(location.search).get("fails") === place.what) throw new Error("a node that fails");
     if (place.what === "folders" || place.what === "skills") return <Items view={view} place={place} config={config} />;
     return <StoreContext.Provider value={whole}><StoreSourceContext.Provider value={source}>
+      {place.what === "card" && new URLSearchParams(location.search).has("novobot") && <NewBotModal unitId="compras" unitName="Compras" onClose={() => {}} />}
       {place.what === "card" ? <BotCard node={place.bot} view={view} config={config} hold={still} /> : place.what === "tools" ? <ToolsNode bot={place.bot} view={view} hold={still} reload={() => {}} /> : place.what === "memory" ? <MemoryNode bot={place.bot} view={view} hold={still} reload={() => {}} chatOpen={as !== "manager"} />
         : place.what === "routines" ? <RoutinesNode bot={place.bot} view={view} hold={still} reload={() => {}} /> : <LinksNode bot={place.bot} view={view} hold={still} reload={() => {}} />}
     </StoreSourceContext.Provider></StoreContext.Provider>;

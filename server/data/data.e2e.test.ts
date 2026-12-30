@@ -37,7 +37,7 @@ it("loads, queries, shows, pages, renders and exports through the real server", 
       try { return (await fetch(url + "/api/health", { signal: AbortSignal.timeout(1_000) })).ok; } catch { return false; }
     }, { timeout: 30_000 }).toBe(true);
 
-    const { bot } = await runControlDmz(["new-bot", "--name", "Data bot"], { env: fixture.auth!.env }) as { bot: { id: string; activeTaskId: string } };
+    const { bot } = await runControlDmz(["new-bot", "--connect", "data", "--name", "Data bot"], { env: fixture.auth!.env }) as { bot: { id: string; activeTaskId: string } };
     const threadId = bot.activeTaskId;
 
     const regions = ["north", "south", "west"];
@@ -202,7 +202,7 @@ it("loads, queries, shows, pages, renders and exports through the real server", 
       expect(workbook.isError, workbook.text).toBe(false);
       expect(readFileSync(workbook.data.path).subarray(0, 2).toString()).toBe("PK");
       // A second instance proves cached extensions load again, without relying on the exporter's LOAD.
-      const { bot: reader } = await runControlDmz(["new-bot", "--name", "Workbook reader"], { env: fixture.auth!.env }) as { bot: { id: string; activeTaskId: string } };
+      const { bot: reader } = await runControlDmz(["new-bot", "--connect", "data", "--name", "Workbook reader"], { env: fixture.auth!.env }) as { bot: { id: string; activeTaskId: string } };
       const readerToken = await api("POST", "/api/testing/internal-capability", { botId: reader.id, threadId: reader.activeTaskId, kind: "data" }, 201, { "x-dmzbot-test-capability": CAPABILITY_KEY });
       // The export landed in the folder of the conversation that made it, which no other one loads from.
       expect((await call("data_load", { source: workbook.data.path, name: "workbook_sales" }, readerToken.token)).data).toMatchObject({ code: "source_not_found" });

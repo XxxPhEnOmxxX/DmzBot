@@ -1,5 +1,5 @@
 // A memoised component does not draw again with its parent, so one that writes text must follow the page's language
-// itself: the account's arrives after the first draw (2026-12-29-29). StudioTreeView's is still to do.
+// itself: the account's arrives after the first draw (2026-12-29-29).
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
@@ -16,5 +16,5 @@ it("every memoised component that writes text reads the active locale", () => {
     const follows = text.match(/useActiveLocale\(\)/g)?.length ?? 0;
     if (memos > follows) left.push(name);
   }
-  expect(left.sort()).toEqual([join("studio", "StudioTreeView.tsx")]);
+  expect(left).toEqual([]);
 });

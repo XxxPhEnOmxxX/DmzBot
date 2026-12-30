@@ -2,9 +2,11 @@
 // families, and as many bots at once as the person wants. Lives outside React, for as long as the page does.
 import type { Size } from "../layout";
 
-export const FAMILIES = ["tools", "folders", "memory", "skills", "routines", "links"] as const;
+export const FAMILIES = ["tools", "folders", "memory", "skills", "routines", "links", "channels"] as const;
 export type Family = (typeof FAMILIES)[number];
-export type OpenWhat = "card" | Family;
+/** `channel`: a channel's own node, opened where it is. */
+/** `unit`: the node of a group or of the company, which keeps what hangs from it. */
+export type OpenWhat = "card" | "channel" | "unit" | Family;
 
 export interface OpenNodes {
   /** In place of whatever was open on that bot. */

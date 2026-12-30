@@ -84,12 +84,13 @@ export async function createConfiguredBot(
   const after = { ...Object.fromEntries(Object.entries(chosen).filter(([key]) => !has(key))),
     ...(custom ? { approvalMode: "custom" as const } : {}), ...draft.consent };
   const preset = canCustomize ? draft.preset : undefined;
+  const model = draft.role ?? NEW_BOT_MODEL;
   const chosenAi = modelSelection?.instanceId && modelSelection.model ? { modelSelection, requireAvailableModel: true } : {};
   const response = await request<{ bot: Bot; paused?: true }>("/api/bots", {
     method: "POST", body: JSON.stringify({ name, title, description, ...chosenAi,
       useDefaults: false, ...(visibility !== undefined ? { visibility } : {}), ...(reportsTo ? { reportsTo } : {}), ...(unitId ? { unitId } : {}),
       ...(Object.keys(settings).length ? { settings } : {}),
-      ...(preset ? { preset: preset.id } : { model: draft.role ?? NEW_BOT_MODEL }) }),
+      ...(preset ? { preset: preset.id } : { model, ...(draft.left?.model === model ? { connections: draft.left.connections } : {}) }) }),
   });
   let bot = response.bot;
   const routines: Array<{ id: string; name: string; enabled: boolean }> = [];

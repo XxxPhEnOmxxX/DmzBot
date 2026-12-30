@@ -8,7 +8,7 @@ import type { OutItem, Outcome } from "./outbox.ts";
 
 /** How long what is read in a group is kept (U1). */
 export const KEPT_DAYS = 30;
-const ABOUT = "presentation";
+export const PRESENTATION = "presentation";
 
 export interface GroupPresentationDeps {
   db: DatabaseSync;
@@ -26,11 +26,12 @@ export interface GroupPresentationDeps {
 
 export function createGroupPresentation({ db, enqueue, onOutcome, groups, readsAll, nameOf, language, failed, now = Date.now }: GroupPresentationDeps) {
   onOutcome(({ conversation, message, state }) => {
-    if (message !== ABOUT) return;
-    if (state === "failed") failed(conversation);
+    if (message !== PRESENTATION) return;
+    // Held back because the group now answers only who calls, it did not fail.
+    if (state === "failed") { if (groups.group(conversation)?.mode !== "called") failed(conversation); }
     else if (groups.group(conversation)?.readsSince === null) groups.presented(conversation, now());
   });
-  const waits = (group: string) => db.prepare("SELECT 1 FROM outbox WHERE conversation = ? AND message = ? AND state IN ('waiting', 'sending')").get(group, ABOUT) !== undefined;
+  const waits = (group: string) => db.prepare("SELECT 1 FROM outbox WHERE conversation = ? AND message = ? AND state IN ('waiting', 'sending')").get(group, PRESENTATION) !== undefined;
 
   return {
     /** `again`: whoever decided asks for it to be said once more. */
@@ -39,7 +40,7 @@ export function createGroupPresentation({ db, enqueue, onOutcome, groups, readsA
       if (found?.state !== "active" || found.mode === null || found.mode === "called" || name === null) return;
       if ((!again && found.readsSince !== null) || !readsAll(group) || waits(group)) return;
       const line = found.mode === "acts" ? "server.messengers.group.introActs" : "server.messengers.group.intro";
-      enqueue({ conversation: group, purpose: "to-group", bot: bot!, about: ABOUT, text: serverLine(language(undefined), line, { bot: name, days: KEPT_DAYS }) });
+      enqueue({ conversation: group, purpose: "to-group", bot: bot!, about: PRESENTATION, text: serverLine(language(undefined), line, { bot: name, days: KEPT_DAYS }) });
     },
   };
 }

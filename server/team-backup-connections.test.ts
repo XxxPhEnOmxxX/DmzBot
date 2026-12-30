@@ -5,7 +5,7 @@ import { rmSync } from "node:fs";
 import type { ConnectionId } from "../shared/connections.ts";
 import type { Permission } from "../shared/identity/permissions.ts";
 import { DATA_DIR } from "./config.ts";
-import { readBy } from "./connections.ts";
+import { hasBrowser, readBy, withConnections } from "./connections.ts";
 import type { Connecting } from "./host/may-connect.ts";
 import { RoutineManager } from "./routines.ts";
 import { Store } from "./store.ts";
@@ -43,6 +43,12 @@ describe("a restored bot's connections", () => {
     expect(bot.connections).toEqual(["images", "browser", "computer"]);
     expect(said).toEqual({ bot: bot.id, name: "Caixa 2", connected: ["images", "browser", "computer"], missing: [] });
     expect(asked).toEqual([]);
+  });
+
+  it("bring the built-in skills back with the rest", () => {
+    const here = world(), { restoring } = by([]);
+    here.store.patchBot(here.bot.id, { connections: ["dmzbot-docs", "social-posts"] });
+    expect(restore(here, here.file(), restoring).bot.connections).toEqual(["dmzbot-docs", "social-posts"]);
   });
 
   it("come back in part for who may connect part, and the rest is asked for", () => {
@@ -119,6 +125,18 @@ describe("where a restored bot works", () => {
     expect(started({ connections: ["browser", "computer"] }, ALL, allOpen)).toMatchObject({ browser: undefined, computer: undefined });
   });
 
+  it("stays closed on a bot restored before connections took effect, whatever is connected to it afterwards", () => {
+    // The record as that restore wrote it, then read by the server as it reads now.
+    const record = { name: "Caixa", ...started({}, ALL, () => true) };
+    for (const connections of [[], ["browser", "computer"]] as ConnectionId[][]) {
+      expect(hasBrowser({ ...record, connections })).toBe(false);
+      expect(record.computer).toBe("off");
+    }
+    // Someone turned it off, so it is not the bot's to ask for; only who may reopen it does, by saying so.
+    expect(withConnections(record).notConnected).not.toContain("browser");
+    expect(withConnections(record).notConnected).toContain("computer");
+  });
+
   it("goes in the file as a limit and never by its name", () => {
     const here = world();
     here.store.patchBot(here.bot.id, { browser: false, computer: "off" });
@@ -131,7 +149,7 @@ describe("where a restored bot works", () => {
   });
 
   it("does not change what a package's bot starts with", () => {
-    expect(importedLimits({ name: "Pacote" })).toEqual({ approvalMode: "ask", autoApprove: false, composio: false, connectorTools: {}, mcpServers: [], computer: "off", browser: false });
+    expect(importedLimits({ name: "Pacote" })).toEqual({ approvalMode: "ask", autoApprove: false, composio: false, connectorTools: {}, mcpServers: [] });
   });
 });
 

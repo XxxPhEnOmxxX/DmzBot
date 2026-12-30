@@ -22,7 +22,7 @@ export function NodeRow({ name, title = name, out = false, note, why, toggle, me
   onOpen?: () => void;
 } & { [attribute: `data-${string}`]: string }) {
   const words = cn("block max-w-full truncate text-start text-[13px] leading-[18px]", out ? "text-ink-tertiary" : "text-ink");
-  return <li {...data} className="px-3 py-2">
+  return <li {...data} className="px-3 py-2 data-[studio-tool]:cursor-grab data-[studio-tool]:select-none">
     <div className="flex min-h-8 items-center gap-3">
       <div className="min-w-0 flex-1">
         {onOpen ? <button type="button" title={title} onClick={onOpen} className={cn(words, "rounded-sm hover:underline touch:py-1.5")}><bdi>{name}</bdi></button> : <span title={title} className={words}><bdi>{name}</bdi></span>}

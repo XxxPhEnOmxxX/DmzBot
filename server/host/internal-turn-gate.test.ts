@@ -20,7 +20,7 @@ const ANA = "p_aaaaaaaaaaaaaaaaaaaaaa", DIEGO = "p_dddddddddddddddddddddd", GONE
 const BODY_DEPS = { triggerKind: () => "webhook" as const, settingNeeds: () => [], mcpServers: () => undefined, conversationOwner: () => null, ownBot: () => null, teamSkill: () => false };
 
 /** A bot with nothing turned off. */
-const NO_LIMITS = () => ({ off: [], scope: undefined });
+const NO_LIMITS = () => ({ off: [], scope: undefined, computer: true });
 
 /** A server whose people hold these permissions, with one bot of Diego's and one nobody owns. */
 function gate(held: Record<string, readonly Permission[]>) {
@@ -98,11 +98,11 @@ describe("a turn in a messenger's group", () => {
     const use = (limits: BotLimits | null) => ask(createInternalTurnGate({
       people: { permissionsOf: () => new Set(PERMISSIONS) }, bot: () => ({ createdBy: ANA }), body: BODY_DEPS, inGroup: () => true, limits: () => limits,
     }), "POST group-connections", { botId: "anas", threadId: "group", actor: ANA }, { action: "list" });
-    expect(await use({ off: [], scope: undefined }), "a bot with every tool").toBeNull();
-    expect(await use({ off: [], scope: { allow: ["mcp:agents:group_connections"] } })).toBeNull();
+    expect(await use({ off: [], scope: undefined, computer: true }), "a bot with every tool").toBeNull();
+    expect(await use({ off: [], scope: { allow: ["mcp:agents:group_connections"] }, computer: true })).toBeNull();
     const without = { code: "bot_limit", errorParams: { tool: "group_connections" } };
-    expect(await use({ off: [], scope: { allow: ["mcp:agents:list_bots"] } }), "left out of what it has").toMatchObject(without);
-    expect(await use({ off: [], scope: { deny: ["mcp:agents:group_connections"] } }), "taken from it").toMatchObject(without);
+    expect(await use({ off: [], scope: { allow: ["mcp:agents:list_bots"] }, computer: true }), "left out of what it has").toMatchObject(without);
+    expect(await use({ off: [], scope: { deny: ["mcp:agents:group_connections"] }, computer: true }), "taken from it").toMatchObject(without);
     expect(await use(null), "a selection that cannot be read").toMatchObject(without);
   });
 });
@@ -243,7 +243,7 @@ describe("what was turned off or left out for the bot", () => {
   /** A server where Ana may do everything, and her bot has these limits. */
   const limited = (limits: { off?: readonly CapabilityId[]; scope?: unknown } | null) => createInternalTurnGate({
     people: { permissionsOf: (key) => (all[key] ? new Set(all[key]) : null) },
-    bot: () => ({ createdBy: ANA }), body: BODY_DEPS, limits: () => limits && { off: limits.off ?? [], scope: limits.scope },
+    bot: () => ({ createdBy: ANA }), body: BODY_DEPS, limits: () => limits && { off: limits.off ?? [], scope: limits.scope, computer: true },
   });
   const say = (turns: ReturnType<typeof limited>, route: string, body: unknown = {}) => ask(turns, route, { botId: "anas", actor: ANA }, body);
   /** Each declared route as a call, with a value for each part of its path. */

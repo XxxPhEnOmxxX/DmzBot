@@ -31,6 +31,8 @@ export interface AgentsConversation {
   messengerGroup?: boolean;
   /** Someone outside is answered there only about a matter. */
   messengerMatter?: boolean;
+  /** The bot has no computer: none connected to it, none shared by its group. */
+  noComputer?: boolean;
   /** `x`: a research credential is held (a treg key or a plan's); `research`: research works for it too; `appHosting`:
    * the plan's included app hosting reaches this server; `teammateSkills`: the server's setting, "off" leaving the
    * lead's teammates action out. */
@@ -74,7 +76,8 @@ export function agentsServerEnv(conversation: AgentsConversation, turn: AgentsTu
     DMZ_APP_HOSTING: flag(host.appHosting === true),
     DMZ_APP_EVENTS: flag(host.appEvents !== false),
     DMZ_OWN_MCP: flag(Object.values(host.mcpServers ?? {}).some((server) => mcpServerServes(server as { bot?: string }, bot.id))),
-    DMZ_COMPUTER_SELECTION: flag(!conversation.room && bot.computer !== "off" && !conversation.teamComputer && !conversation.botDriven),
+    DMZ_COMPUTER_SELECTION: flag(!conversation.room && !conversation.noComputer && bot.computer !== "off" && !conversation.teamComputer && !conversation.botDriven),
+    ...(conversation.noComputer ? { DMZ_NO_COMPUTER: "1" } : {}),
     DMZ_LOCAL_VM: flag(host.localVm),
     [TOOLS_OFF_ENV]: (bot.toolsOff ?? []).join(","),
   };

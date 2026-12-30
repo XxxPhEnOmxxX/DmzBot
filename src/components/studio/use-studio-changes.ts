@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { parseNodeId, type StudioPreview } from "../../../shared/studio";
 import { t } from "@/lib/i18n";
 import { listenLiveFrames } from "@/lib/live-events";
-import { applyChange, operationOf, previewChange, undoChange, type ChannelOperation, type ItemOperation, type StudioOperation } from "@/lib/studio/change-api";
+import { applyChange, operationOf, previewChange, undoChange, type ChannelOperation, type ConnectionOperation, type ItemOperation, type StudioOperation, type WorkOperation } from "@/lib/studio/change-api";
 import type { Drop } from "@/lib/studio/drag";
 import { withTerms, type LinkOperation, type LinkTerms } from "@/lib/studio/link-drag";
 import type { LocaleKey } from "@/locales";
@@ -156,11 +156,12 @@ export function useStudioChanges({ hold }: { hold: () => () => void }) {
 
   /** The switch of an item, or what is changed on a channel. Leaving it out holds at once, unless the server asks for a yes; taking it back is shown first.
    * `text` says that it was left out. */
-  const change = useCallback((operation: ItemOperation | ChannelOperation, { node, text }: { node: string; text: string }) => {
+  const change = useCallback((operation: ItemOperation | ChannelOperation | WorkOperation | ConnectionOperation | Extract<StudioOperation, { op: "release_resource" }>, { node, text }: { node: string; text: string }) => {
     if (busy.current) return;
     close();
     setNotice(null);
-    if ("blocked" in operation && !operation.blocked) { ask(operation, { node, unit: null, gives: true }); return; }
+    // What gives is shown first: a switch turned back on, and what connects or releases.
+    if (("blocked" in operation && !operation.blocked) || operation.op === "connect_bot" || operation.op === "release_resource") { ask(operation, { node, unit: null, gives: true }); return; }
     const mine = question.current = { operation, release: latest.current.hold() };
     void once(async () => {
       const answer = await applyChange(operation);

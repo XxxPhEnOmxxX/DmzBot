@@ -9,6 +9,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 
 import { removeTempDir } from "../testing/cleanup.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 type Launch = { url: string; token: string; threadId: string };
 type Room = { id: string; threadId: string };
@@ -27,7 +28,7 @@ beforeAll(async () => {
   bia = server.cookieFor([]);
   caio = server.cookieFor(["bots.manage"]);
   const make = async (name: string) => {
-    const bot = (await server.answer("POST", "/api/bots", owner, {}, { name, visibility: "everyone" })).body.bot as { id: string };
+    const bot = (await server.answer("POST", "/api/bots", owner, {}, withOnly({ name, visibility: "everyone" }, "teamwork", "credentials"))).body.bot as { id: string };
     expect((await server.answer("PUT", `/api/bots/${bot.id}/access`, owner, {}, { everyone: "chat", people: {} })).status).toBe(200);
     return bot;
   };
@@ -191,6 +192,9 @@ describe("work handed on into a room", () => {
     expect(await stop(room, bia)).toMatchObject(NOT_YOURS);
     expect((await stop(room, ana)).status).toBe(200);
     expect((await stop(asked, owner)).status).toBe(200);
+    // Her waiting line runs after her Stop: its turn has to be in before the next one, or its prompt lands over that one's.
+    await turnWith("and the door");
+    expect((await stop(room, ana)).status).toBe(200);
 
     const hall = await newRoom([nova, mira]), yard = await newRoom([nova, mira]);
     expect((await say(hall, ana, "@Nova have Mira mop the hall")).status).toBeLessThan(300);

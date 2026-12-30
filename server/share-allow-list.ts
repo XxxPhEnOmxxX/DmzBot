@@ -3,6 +3,7 @@
 // leaves this computer. Security: connections (MCP addresses and value names), a bot's connections, starter memory and
 // approval level, presets, the publisher stamp and every SKILL.md frontmatter field but name and description are left
 // out, and each picture loses its metadata (camera, place, time, editor) with its pixels untouched.
+// What a bot needs connected stays: ids of our own list, which give nothing to whoever imports it.
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 
 import type { PackageAgent, PackageDefinition, PackageDocument, PackageSkill } from "../shared/package-format.ts";
@@ -70,7 +71,7 @@ export function publicTemplate(document: PackageDocument): { document: PackageDo
       else { picture = undefined; left.add(LEFT_OUT.picture); }
     }
     return {
-      ...pick(agent, ["key", "name", "title", "description", "soul", "recordBrowserSteps", "playbooks", "skills"]),
+      ...pick(agent, ["key", "name", "title", "description", "soul", "recordBrowserSteps", "playbooks", "skills", "needs"]),
       appearance: { ...pick(look, ["color", "avatarId", "mascotExpression", "mascotBody"]), ...(picture ? { avatar: pick(picture, ["mime", "data", "crop"]) } : {}) },
       ...(agent.tools?.off.length ? { tools: { off: [...agent.tools.off] } } : {}),
     } as PackageAgent;

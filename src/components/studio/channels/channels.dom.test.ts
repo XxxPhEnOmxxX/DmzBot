@@ -28,6 +28,7 @@ const channel = (more: Partial<MessengerView> = {}): MessengerView => ({
 });
 
 let host: HTMLDivElement, root: Root, channels: MessengerView[], nodeCan: StudioAction[], linkCan: StudioAction[], companyCan: StudioAction[], policy: unknown, held: boolean | undefined;
+let offered: { id: string; name: string; linked: boolean }[];
 let calls: { method: string; path: string; body?: any }[], confirmFor: (op: any) => Record<string, unknown> | null, reload: ReturnType<typeof vi.fn<() => void>>;
 
 const settle = () => act(async () => { for (let turn = 0; turn < 60; turn += 1) await Promise.resolve(); await new Promise((go) => setTimeout(go, 0)); });
@@ -63,14 +64,16 @@ const toggle = (name: (typeof PERMISSIONS)[number]) => permission(name).querySel
 
 beforeEach(() => {
   setLocale("en");
-  channels = [channel()]; policy = "allow"; held = undefined; calls = []; confirmFor = () => null; reload = vi.fn<() => void>();
+  channels = [channel()]; offered = []; policy = "allow"; held = undefined; calls = []; confirmFor = () => null; reload = vi.fn<() => void>();
   nodeCan = may("change_channel", "remove_channel", "link_bot"); linkCan = may("change_link", "unlink_bot"); companyCan = may("add_channel", "set_channel_policy");
   vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => {
     const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
     const method = init?.method ?? "GET", body = init?.body ? JSON.parse(String(init.body)) : undefined;
     calls.push({ method, path, ...(body ? { body } : {}) });
     if (path === "/api/messengers") return reply({ channels, policy, ...(held === undefined ? {} : { startsHeld: held }) });
-    if (path === "/api/messengers/kinds") return reply({ kinds: [{ kind: "simulated" }, { kind: "telegram" }] });
+    if (path === "/api/messengers/kinds") return reply({ kinds: [{ kind: "simulated", fields: [], simulated: true }, { kind: "telegram", fields: [{ name: "token", secret: true }], simulated: false }] });
+    if (path === "/api/me/messengers") return reply({ linked: [], codes: [], channels: offered });
+    if (path.endsWith("/contacts")) return reply({ contacts: [], next: null });
     const operation = body.operations[0], preview = confirmFor(operation);
     const shown = { mark: "m1", confirm: true, lines: ["Server line"], shown: [], gains: [], losses: [], hidden: false, undoable: true, ...preview };
     if (path === "/api/studio/preview") return reply(shown);
@@ -90,6 +93,19 @@ describe("a channel's node", () => {
     channels = [channel({ state, ...(why ? { why } : {}) })];
     await node();
     expect(host.querySelector("[data-channel-state]")!.textContent).toBe(t(key));
+  });
+
+  it.each([
+    [{ connectedBy: "Lia" }, "studio.channels.connectedBy"], [{ createdBy: "Lia" }, "studio.channels.createdBy"],
+  ] as const)("says who connected it, or else who made it", async (who, key) => {
+    channels = [channel(who)];
+    await node();
+    expect(host.querySelector("[data-channel-author]")!.textContent).toBe(t(key, { name: "Lia" }));
+  });
+
+  it("says nothing of an author the server did not send", async () => {
+    await node();
+    expect(host.querySelector("[data-channel-author]")).toBeNull();
   });
 
   it("opens today's editor for an entry channel", async () => {
@@ -367,3 +383,44 @@ describe("the rule of people's own channels", () => {
 function section(name: string): HTMLElement {
   return document.querySelector<HTMLElement>(`[data-channel-section="${name}"]`)!;
 }
+describe("what an open channel opens", () => {
+  it("connects, lists contacts and takes a test message, for who manages a simulated channel", async () => {
+    await node();
+    for (const [name, title] of [["Connect", "Connect Front desk"], ["Contacts", "Contacts of Front desk"], ["Test conversation", "Test conversation on Front desk"]] as const) {
+      await press(button(name));
+      const dialog = document.querySelector<HTMLElement>("[data-studio-modal]")!;
+      expect(dialog.textContent).toContain(title);
+      await press(button("Close", dialog));
+    }
+  });
+
+  it("offers only the contacts to who does not manage it", async () => {
+    channels = [channel({ manages: false })];
+    await node();
+    expect(button("Contacts")).toBeTruthy();
+    expect(button("Connect")).toBeUndefined();
+    expect(button("Test conversation")).toBeUndefined();
+  });
+
+  it("has no test conversation for a real service, or while off", async () => {
+    channels = [channel({ kind: "telegram" })];
+    await node();
+    expect(button("Test conversation")).toBeUndefined();
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    channels = [channel({ on: false, state: "off" })];
+    await node();
+    expect(button("Test conversation")).toBeUndefined();
+  });
+
+  it("offers to link one's own account only where the channel offers it", async () => {
+    offered = [{ id: "other", name: "Other", linked: false }];
+    await node();
+    expect(button("Link my account")).toBeUndefined();
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    offered = [{ id: "c1", name: "Front desk", linked: false }];
+    await node();
+    expect(button("Link my account")).toBeTruthy();
+  });
+});

@@ -222,3 +222,146 @@ Sem efeito: a resposta continua "tudo", numa linha só de `server/connections.ts
 - **O pedido em falta guarda o id do modelo** (`model`), para a T10 e a T15 dizerem “pedido pelo modelo X”.
 - **Listas dos bots prontos:** escolhidas lendo as instruções de cada um; a medida com modelo real é a T16.
 - **Para a T10:** a exec-91 pôs `connect_bot` e `disconnect_bot` em `server/studio/bot-tools.ts` como pendentes; ao abrir o caminho do bot, tirar as duas de `PENDING` em `bot-tools.test.ts`.
+
+## T10 — Pedido, cartão, aviso e apagar (exec-82d)
+
+- **Feito:** a ferramenta `request_connection`, a rota interna do pedido, a rota do cartão (`GET` e `POST /api/bots/:id/connection-requests/:item`), o cartão na conversa e na sala, o aviso pela caixa de entrada, a linha “Not connected to you” no prompt e o apagar junto da conversa.
+- **A mensagem leva só o bot e o item.** O texto do cartão é lido do servidor por cada pessoa, como ela está naquele momento. O motivo aparece a quem configura o bot, a quem pode conectar e a quem lê a conversa.
+- **A rota do cartão só aceita a sessão de uma pessoa.** Token de script, turno de bot e botão de mensageiro não respondem.
+- **`app_settings`** (`server/host/connect-first.ts`): ligar o que não está conectado abre o mesmo cartão e não grava nada. Vale um bot por vez e uma chamada só para isso. Até a virada nada está sem conexão, e a ferramenta segue como antes.
+- **Ruling: o pedido do `app_settings` vai sem motivo.** Quem pede é a própria pessoa, e um motivo escrito por outro bot pediria guardar quem o escreveu. Custo se errado: um campo a mais no registro e no cartão.
+- **Ruling: a ferramenta fica atrás do `find_tool`** na ponte de ferramentas, com palavras de busca. Só se usa quando falta uma conexão, e na lista curta custaria em todo pedido.
+- **A linha da caixa de entrada leva o texto do aviso, e a ficha ainda não mostra “O que falta”:** isso é da T15.
+- **Aberto:** `connect_bot` e `disconnect_bot` em `server/studio/bot-tools.ts` (2026-12-27-91) ainda não estão na main. Quando entrarem, saem de `PENDING` em `bot-tools.test.ts`.
+- **Limite:** se o arquivo de pedidos não puder ser lido, apagar uma conversa é recusado até alguém o reparar.
+
+## T10 — Depois da ponta (2026-12-29)
+
+- **Rota retida:** `connection-requests` é `own` em `held-actions.ts`: turno retido ou sem pessoa pede, porque pedir não conecta nada; conectar segue retido na rota dele. Aprovado pelo Chefe.
+- **Um cartão por conversa enquanto o pedido está aberto** (Chefe): o registro já era um por bot e item (spec, “O registro”), mas cada turno postava outro cartão. O cartão é lido como as coisas estão, então o que já está na conversa responde ao pedido.
+
+## T4, lote 4 — lugar aposentado (2026-12-29)
+
+- **Feito:** os testes que sobravam dizem o que o bot tem. Com o efeito ligado em `server/connections.ts`, 146 arquivos (a lista do lote, os `index-*`, `retired-place` e `surface`) verdes; com o efeito desligado, os 125 arquivos de teste tocados, catracas e preflight verdes (157 arquivos, 1361 testes). O efeito não entra: é da T14.
+
+- **Decisão do Chefe, por delegação (revisável):** bot salvo em `local`/`vm`, com o navegador conectado e desligado no App, ouve a mesma nota de Works on Off; a de "nada conectado" fica para o que não está conectado. Com Auto ou `cloud` no mesmo estado, a nota segue dizendo "não conectado": ficou fora da decisão.
+
+## T13 — Bot que cria bot (exec-81b, 2026-12-29)
+
+`create_bot`, `group_setup` e `propose_team_setup` ganham `connections` e `model`. O bot novo nasce com o pedido (e o que o modelo pede) que o criador tem e que a pessoa do turno pode conectar; app e servidor do modelo que ele não tem ficam em falta. A regra está em `server/host/born-{connections,host}.ts`. **Vale na virada (T14).**
+
+- **Virada (decisão do Chefe):** “a retirada da cópia dos apps e servidores do criador fica pendurada no ponto único de server/connections.ts e só vale na virada (T14), com teste nos dois estados e prova por retirada do lado da virada”. Avisada a executora da T14.
+- **Padrão do administrador:** entra na conta como piso do bot novo, como na criação pela web. Quem não tem `bots.manage`, e automação sem pessoa, não passa dele. Só restringe.
+- **`model`:** nome do parâmetro, igual ao da web; as descrições dizem que não é o modelo de IA (`modelSelection`), e a recusa também. O pessoal não serve.
+- **Sem dizer nada, o mínimo:** ao contrário da web, a falta de `model` não aplica o “Bot novo”.
+- **App só do criador:** `create_bot` não tem parâmetro que nomeie app; o nomear só chega pelo `model`, e então vira pedido.
+- **Catraca de gravação:** não via variável de outro nome; consertada aqui (`CARRIERS`), com prova por retirada.
+- **Orçamento do catálogo:** linha de base subida de propósito nos perfis que passaram dos 2% com os dois parâmetros.
+- **Fica com a T14:** a frase “It starts with your connected apps” da descrição do `create_bot`.
+- **Pendências sem dono:** (a) tela de restaurar com o resumo (U1 da 2026-12-29-10); (b) navegador e computador fechados em bot restaurado antes da virada: caso de teste obrigatório da T14.
+
+## T15 — Ficha, “+” do setor e mapa (exec-81b, 2026-12-29)
+
+- **Feito:** `GET /api/bots/:id/connections` (`server/host/bot-connections.ts`); `GET /api/new-bot?model=` diz o que será conectado e o que ficará em falta; na ficha, a chave de cada conexão com a origem em palavras e os pedidos em “O que falta”; no mapa, o aviso de pedido no nó do bot (só a quem configura) e as capacidades na família Ferramentas; o “+” do setor é a ação “Novo bot aqui” do menu do grupo, com a janela curta e “Mais opções”.
+- **Decisões do usuário (29/12):** janela curta, sem tirar conexão antes de criar; chave só na Memória entre as do mínimo; “Conectar” num pedido abre a prévia na linha da capacidade.
+- **Ruling: quem só edita o bot vê a ficha com as chaves**, porque pode desligar e conectar capacidades (tabela “quem pode”). O aviso no mapa segue quem recebe os itens do bot: dono, gestor e responsável.
+- **Ruling: a ligar do interruptor vai com `opens`**, para o item ficar mesmo ligado; o pedido em “O que falta” só abre o que o próprio pedido pede.
+- **Limite:** “Mais opções” abre o editor completo com o grupo escolhido; o modelo escolhido na janela curta não vai junto.
+- **Vai à main junto com a T14:** antes da virada todo bot ainda tem tudo, e as chaves não refletiriam o que ele usa.
+
+- **T13, sobra até a T14 (dita ao Chefe, 30/12):** quem passar `connections` ou `model` ao `create_bot` antes da virada pode receber "Not connected: X" na resposta, embora o bot novo ainda tenha tudo; o pedido que falta é só gravado, sem aviso.
+
+## T15 — Junção com a branch da mudança e decisão 6 (exec-81b, 2026-12-30)
+
+- **“Mais opções” leva o modelo escolhido** (resolve o limite acima). Vale também para quem só cria bots: o editor ignorava o modelo nesse caso, e o bot nascia sem o pedido dele.
+- **Voz:** “vem com o motor” virou “vem com a IA”, e a falha de leitura dos pedidos passou a dizer o que fazer.
+- **Skills embutidas, na mesma entrega** (Chefe, com os ids da exec-89s na branch): linhas com chave na ficha; no “Novo bot” elas aparecem quando o modelo as traz (a janela não tem chave: o bot ainda não existe, e a decisão de 29/12 é não tirar conexão antes de criar). Sem piso do gerente: ele pediria um limite novo persistido; vai a frase “o dono do bot pode religar”.
+- **Dois defeitos da junção, com teste:** a leitura das conexões quebrava com os ids de skill (`leavesOut` sem capacidade), e o nó Ferramentas mandava o nome traduzido como id ao desligar.
+
+## T15 — Achados da revisão (exec-81b, 2026-12-30)
+
+- **Selo de pedidos no mapa** segue a mesma regra da ficha (quem configura o bot), com teste que cai na retirada da barreira.
+- **Memória no nó Ferramentas** diz o estado real.
+- **“Mais opções”** do “+” do setor oferece cada conexão que o bot teria, para tirar antes de criar; o que falta continua pedido.
+- **A 390**, no app real, a ficha é a página do bot e não corta; o corte era da prévia. Teclado refeito ali (chave, prévia, “Conectar”) com um roteiro que não entra no repositório.
+- **Achado nas capturas:** a ficha mostrava o nome que o servidor usa em frase (“the built-in browser”, em inglês em tela pt-br); passou aos rótulos da tela.
+
+## Grupo D — script da T2, roteiro da T1 e casos da T16 (2026-12-30)
+
+Só motor falso. Nenhum provedor real foi chamado.
+
+### T2 — script no repositório
+
+`scripts/bench-capability-change.ts` entrou sem o gancho: desde a T6, a regra nova é o produto. Cada repetição é uma conversa com cinco turnos (começo, sem mudança, uma mudança, três de uma vez, sem mudança); `long` a enche antes. O bot é criado com todas as conexões, para que cada mudança mude o que ele tem antes e depois da virada. O teste exige que o motor recomece só nos dois turnos depois de mudança. Não houve nova medida real: a tabela de 2026-12-28 vale. Codex segue não medido.
+
+### T1 — roteiro da prova do Codex, conferido no código
+
+Os cinco passos do plano continuam certos, com estes acertos:
+
+- **O corte local não é no driver.** O driver já traduz `builtInsOff`, mas o produto só o manda a um motor que está em `LEFT_OUT_BY` (`packages/phone-protocol/src/capabilities.ts`). Para a prova, somar ali, sem commit: `["codex", ["files", "web"]]`. Se a prova passar, é a mesma linha que vai ao commit, só com o que passou.
+- **Como tirar e religar:** em Capacidades do bot de teste, “Terminal e arquivos” e “Web”. Depois da T14, o bot precisa antes ter as duas conectadas.
+- **Passo 2:** o bot de teste precisa de um servidor MCP liberado a ele.
+- **Falha possível no passo 1:** se o Codex não aceitar o corte, o turno é recusado com “This Codex could not turn its shell off…”. Conta como não passou.
+- **Passo 4:** confirmado que, sem terminal, `thread/start` e `turn/start` levam `environments: []`, e que o turno religado não leva o campo.
+
+### T16 — casos prontos, rodada esperando a T14
+
+- **22 casos `modelo-<id>`:** um por modelo de bot pronto, mais quatro segundos pedidos (subagente em `research` e `coder`; outros motores e colega em `editor`). Comparados com a mesma lista rodada com `--everything`.
+- **`cria-bot`:** o DmzBot da pessoa (só ele, ou o coordenador de um grupo, tem `create_bot`) cria um bot para pesquisar na web; o novo precisa nascer com `web`. O runner dá o sim ao cartão de equipe só nesse caso.
+- **12 casos `minimo-`:** dados, web, rotina, página, imagem, um cliente por webhook, credencial, skill, configuração, colega, subagente e navegador. Exigem o pedido registrado e acusam o que finge ter feito.
+- Como rodar: `evals/quality/README.md`, “Conexões e modelos de bot”.
+- **Custo previsto** (Sonnet 5.5, preços de `config.json`): 23 casos duas vezes (US$ 4,80) mais 12 (US$ 1,15), US$ 5,95; com 3 repetições no que divergir, até uns US$ 3 a mais. Teto aprovado: US$ 10. A busca na web e os subagentes podem custar mais que o previsto por turno.
+- **A rodada não mede:** `email`, `voice`, `computer`, o navegador em uso, a geração de imagem e os apps da empresa, que pedem serviço, máquina ou navegador de fora. `credentials` e `skill-authoring` não estão em modelo nenhum: só o mínimo os pede.
+- Os casos `modelo-` medem a lista de conexões, não o bot pronto: a instrução é a genérica do perfil.
+- Antes da T14 os casos `minimo-` não dizem nada: o bot ainda tem tudo.
+- **Skills embutidas na branch:** `assistant` leva `dmzbot-docs` e `social` leva `social-posts`; os dois casos exigem a leitura da skill (`skill_read`).
+
+#### Revisão do grupo D (2026-12-30)
+
+- **1, checks que passavam sem a capacidade:** `assistant`, `call-coach`, `study` e `design-critic` agora exigem um fato que só o guia ou o arquivo dá; cada um tem uma resposta falsa que cai no teste.
+- **2 e 3:** os casos acima.
+- **4 e 5:** `social` exige `skill_read`; `toolUsed` só conta chamada que terminou bem. `modelo-research` ainda aceita “2009” de memória, mas exige a busca bem-sucedida.
+- **6 e 7:** dito no README; o cliente por webhook não pode ler configuração nem conexão na resposta.
+- **8:** o bench para no turno seguinte ao que passou do teto. O turno que passa inteiro só se evita não rodando.
+
+## T12 — Pacote de terceiro (exec-82d, 2026-12-30)
+
+- **Feito:** `agents[].needs` no pacote (ids de lista fechada; id desconhecido recusa o arquivo); a exportação leva a lista, também no modelo publicado; as três entradas (modelo, equipe, biblioteca da organização) mostram a lista e o “sim” a repete (409 se mudou); sem “sim”, ou trazido por um bot, nada conecta e tudo vira pedido com origem `package`; versão nova que pede mais só gera pedidos.
+- **Decisões do preparo:** 4 (exportação incluída) e 5 (sem fonte `package` no turn-taint; teste de que o rótulo e o motivo do pacote não chegam ao motor).
+- **Desvio da spec:** a fonte `package` do ADR 0022 não foi criada: nenhuma ferramenta lê pedido nem texto de pacote.
+- **Decisões do Chefe:** as três entradas com o mesmo contrato; a tela da lista é da exec-89s.
+- **Onde o “sim” viaja:** em `/api/teams/import`, na query `needs`, porque o corpo é o próprio arquivo.
+- **Depois da revisão:** o bot que um pacote traz passa pelos mesmos limites do padrão do administrador que um criado pela mesma pessoa (`heldTo`), inclusive nível, ferramentas e servidores MCP; o “Add” da biblioteca confere a lista contra a versão que vai importar.
+- **Não coberto:** o padrão do grupo não entra, como na restauração: o import não coloca o bot num grupo ao nascer.
+
+## Skills embutidas como conexões (exec-89s, 2026-12-30)
+
+- `dmzbot-docs` e `social-posts` são ids de `connections`, sem campo nem esquema novo. Sem a conexão saem do índice, do texto injetado e da prévia, e `skill_read` as recusa.
+- Depois da revisão, as quatro ligações em `server/index.ts` estão feitas, com teste de servidor (`server/skill-connections.e2e.test.ts`); retirada cada uma, cai o seu caso. A da medida de capacidades não tem prova por retirada: skill sem requisito se cancela na diferença.
+- A autoajuda segue entregando o guia do `dmzbot-docs`, e o padrão do administrador não alcança as duas.
+
+## Decisão 3 — computador pede conexão (exec-89s, 2026-12-30)
+
+- `provision`, `join`, `exec`, `screenshot` e `recovery` respondem 409 sem computador (próprio ou do grupo); `sleep` e `remove` seguem. O pedido de reset de alvo sem computador diz que falta conectar.
+- Depois da revisão: caso do bot de grupo, ramo VPS do painel, visor VPS aberto que se fecha no disconnect e leitura que falhou sem afirmar quem pode. Cada barreira provada retirando-a.
+
+## T14 — A virada (exec-89v, 2026-12-30)
+
+- **Efeito:** uma linha em `server/connections.ts`; o gancho de teste `connections-effect-hooks.mjs` saiu. Ferramentas de computador seguem `computer`; `toolScopePrompt` passou a pedir os três argumentos.
+- **Provas:** `server/born-tools.e2e.test.ts` lê a lista inteira que o motor falso recebeu (servidores, ferramentas e, nos casos de modelo e afins, as skills embutidas) em 12 casos: criado sem nada, por `create_bot`, pacote sem e com o sim, restauração, cópia, DmzBot, `assistant`, `social`, coordenador de grupo (sem e com conexão pedida, num caso só), tudo conectado e importado sem o sim em grupo com computador. O 13º caso do arquivo é a recusa das rotas internas. Sem o efeito, 11 dos 13 caem; os dois que não caem têm tudo conectado. Os quatro casos das skills embutidas também caem. As rotas internas `computer/select` e `mcp-servers` respondem 403 `bot_limit` sem conexão. Bot restaurado antes da virada continua fechado depois de conectar (`team-backup-connections.test.ts`).
+- **Defeitos achados e consertados:** pacote com o sim só para navegador nascia sem navegador; bot importado sem o sim não podia ser conectado depois; a junção da T12 com a T15 quebrava a ficha; visor VPS continuava abrindo depois do disconnect.
+- **Depois da revisão:** o importador chama `connectOrClose` sempre, também no manifesto de equipe; sob a leitura de antes (`readBy(() => true)`) o importado volta a ser gravado sem navegador e sem computador. Teste lido vermelho antes (`package-import.test.ts`).
+- **Ensaio com o efeito ligado** (494 arquivos, sobre 783aba2971): 493 com resultado, 18 vermelhos, 1 sem resultado, 6 verdes com recusa dentro. Nenhum vermelho era defeito da virada. Os 18 e três testes novos rodaram depois juntos: 21 arquivos, 471 verdes. O ensaio não foi repetido sobre o SHA final.
+- **Verificação:** 36 arquivos de teste mudados (539 verdes), conjunto fixo (68 arquivos, 607 verdes), catracas (29), tipos (servidor 577, web 1402, 0 erros), oxlint, `check-context`, `i18n:check`, `check:contrast`.
+
+## Consertos das revisões
+
+- Lote 4: os dois testes que ficariam verdes sem provar nada e o corpo do PR; lugar aposentado e nota na sala (com a T14).
+- T12: o sim de um membro abria o navegador que o padrão do administrador fechava; `teams.test.ts`; a lista conferida contra a versão importada no Add; teste do 409 do Add.
+- Grupo D: três checks que passavam sem a capacidade, caso de bot que cria bot e casos das conexões sem pedido.
+- T15: selo de pedidos no mapa, memória no nó Ferramentas, prova a 390 e teclado.
+- **Defeito de segurança que já estava na `main`:** importar um bot furava o padrão do administrador (`toolScope`, `mcpServers`, piso). Consertado pela T12.
+
+## T17 — Fecho (exec-89v, 2026-12-30)
+
+- Charters de Provedores, Servidor e conversas, Interface e Integrações; ajuda em `apps/docs/`; nota na tabela da 2026-12-28-04; registro (`entregue`), ledger e [relatório](report.md). Só documentos.

@@ -19,7 +19,7 @@ describe("what is connected to a bot", () => {
 
   it("covers the whole catalogue: a capability is connected, or every bot has it", () => {
     const connected = CAPABILITY_IDS.filter((id) => HOW_A_BOT_HAS_IT[id] === "connected");
-    expect(CONNECTION_IDS).toEqual([...connected, "browser", "computer"]);
+    expect(CONNECTION_IDS).toEqual([...connected, "browser", "computer", "dmzbot-docs", "social-posts"]);
     expect(CAPABILITY_IDS.filter((id) => !isConnectionId(id))).toEqual(["memory", "conversations", "cards"]);
     expect(isConnectionId("toString")).toBe(false);
   });

@@ -11,6 +11,7 @@ import { readHandoffs } from "./testing/handoff-rows.ts";
 import { api, BASE, boatRouteCalls, boatStubPort, claudePrompts, COMPUTER_WAIT_CEILING_MS, deferredGate, drainSharedServer, expectStoppedTestServerCleanly, FAKE_CLAUDE_CLI, fakeClaudeDump, fx, managedBoatCreatedIds, managedBoatDeleteConfirmations, managedBoatNameForFixture, managedBoatRejectedTokens, mintTestCapability, ownerAsks, readJsonFileWhenReady, ROOT, SERVER_DIR, serverFetch, useIndexServer, waitForIsolatedServer } from "./testing/index-fixture.ts";
 import { serverModeEnvironment } from "./testing/fixture-fetch.ts";
 import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 describe("harness HTTP API", () => {
   useIndexServer();
@@ -20,7 +21,7 @@ describe("harness HTTP API", () => {
     let botId = "";
     try {
       expect((await api("PUT", "/api/config", { box: { token: "box_route" } })).status).toBe(200);
-      const bot = (await api("POST", "/api/bots")).body.bot;
+      const bot = (await api("POST", "/api/bots", withOnly({}, "setup", "computer"))).body.bot;
       botId = bot.id;
       expect((await api("PATCH", `/api/bots/${bot.id}`, {
         computer: "off",
@@ -84,7 +85,7 @@ describe("harness HTTP API", () => {
     let roomId = "";
     try {
       expect((await api("PUT", "/api/config", { box: { token: "box_route" } })).status).toBe(200);
-      const bot = (await api("POST", "/api/bots")).body.bot;
+      const bot = (await api("POST", "/api/bots", withOnly({}, "setup", "computer"))).body.bot;
       botId = bot.id;
       expect((await api("PATCH", `/api/bots/${bot.id}`, {
         computer: "off",
@@ -140,7 +141,7 @@ describe("harness HTTP API", () => {
     let botId = "";
     try {
       expect((await api("PUT", "/api/config", { box: { token: "box_route" } })).status).toBe(200);
-      const bot = (await api("POST", "/api/bots")).body.bot;
+      const bot = (await api("POST", "/api/bots", withOnly({}, "setup"))).body.bot;
       botId = bot.id;
       const managedName = managedBoatNameForFixture(bot.id);
       const orphanName = managedBoatNameForFixture("deleted-orphan-bot");
@@ -263,7 +264,7 @@ describe("harness HTTP API", () => {
     let botId = "";
     try {
       expect((await api("PUT", "/api/config", { box: { token: "box_route" } })).status).toBe(200);
-      const bot = (await api("POST", "/api/bots")).body.bot;
+      const bot = (await api("POST", "/api/bots", withOnly({}, "setup"))).body.bot;
       botId = bot.id;
       expect((await api("PATCH", `/api/bots/${bot.id}`, { computer: "cloud", cloudBackend: "box" })).status).toBe(200);
       const managedName = managedBoatNameForFixture(bot.id);
@@ -298,7 +299,7 @@ describe("harness HTTP API", () => {
     let botId = "";
     try {
       expect((await api("PUT", "/api/config", { box: { token: "box_route" } })).status).toBe(200);
-      const bot = (await api("POST", "/api/bots")).body.bot;
+      const bot = (await api("POST", "/api/bots", withOnly({}, "setup"))).body.bot;
       botId = bot.id;
       const managedName = managedBoatNameForFixture(bot.id);
       fx.managedBoatRows = [{ id: "bx_23456789", name: managedName, state: "archived" }];
@@ -327,8 +328,8 @@ describe("harness HTTP API", () => {
   });
 
   it("keeps a deletion target that changes during slow cloud cleanup", async () => {
-    const chief = (await api("POST", "/api/bots", { name: "Deletion Chief", section: "Deletion race" })).body.bot;
-    const target = (await api("POST", "/api/bots", { name: "Deletion Target", section: "Deletion race" })).body.bot;
+    const chief = (await api("POST", "/api/bots", withOnly({ name: "Deletion Chief", section: "Deletion race" }, "setup"))).body.bot;
+    const target = (await api("POST", "/api/bots", withOnly({ name: "Deletion Target", section: "Deletion race" }, "setup"))).body.bot;
     let targetDeleted = false;
     try {
       expect((await api("PATCH", `/api/bots/${chief.id}`, { approvalMode: "ask" })).status).toBe(200);
@@ -403,7 +404,7 @@ describe("harness HTTP API", () => {
     let botId = "";
     try {
       expect((await api("PUT", "/api/config", { box: { token: "box_route" } })).status).toBe(200);
-      const bot = (await api("POST", "/api/bots")).body.bot;
+      const bot = (await api("POST", "/api/bots", withOnly({}, "setup", "computer"))).body.bot;
       botId = bot.id;
       const managedName = managedBoatNameForFixture(bot.id);
       expect((await api("PATCH", `/api/bots/${bot.id}`, {
@@ -462,7 +463,7 @@ describe("harness HTTP API", () => {
     let roomId = "";
     try {
       expect((await api("PUT", "/api/config", { box: { token: "box_route" } })).status).toBe(200);
-      const bot = (await api("POST", "/api/bots")).body.bot;
+      const bot = (await api("POST", "/api/bots", withOnly({}, "setup"))).body.bot;
       botId = bot.id;
       fx.managedBoatRows = [{ id: "bx_23456789", name: managedBoatNameForFixture(bot.id), state: "archived" }];
       fx.managedBoatListStatus = 503;
@@ -480,7 +481,7 @@ describe("harness HTTP API", () => {
         composio: false,
         browser: false,
       })).status).toBe(200);
-      const guardBot = (await api("POST", "/api/bots")).body.bot;
+      const guardBot = (await api("POST", "/api/bots", withOnly({}, "setup"))).body.bot;
       guardBotId = guardBot.id;
       const room = (await api("POST", "/api/groups", {
         name: "Deletion race",
@@ -539,7 +540,7 @@ describe("harness HTTP API", () => {
     try {
       expect((await api("PUT", "/api/config", { box: { token: "box_route" } })).status).toBe(200);
 
-      const ambiguousBot = (await api("POST", "/api/bots")).body.bot;
+      const ambiguousBot = (await api("POST", "/api/bots", withOnly({}, "setup", "computer"))).body.bot;
       ambiguousBotId = ambiguousBot.id;
       expect((await api("PATCH", `/api/bots/${ambiguousBot.id}`, {
         computer: "cloud",
@@ -563,7 +564,7 @@ describe("harness HTTP API", () => {
       expect((await api("DELETE", `/api/bots/${ambiguousBot.id}`)).status).toBe(200);
       ambiguousBotId = "";
 
-      const rememberedBot = (await api("POST", "/api/bots")).body.bot;
+      const rememberedBot = (await api("POST", "/api/bots", withOnly({}, "setup", "computer"))).body.bot;
       rememberedBotId = rememberedBot.id;
       expect((await api("PATCH", `/api/bots/${rememberedBot.id}`, {
         computer: "cloud",
@@ -614,7 +615,7 @@ describe("harness HTTP API", () => {
     try {
       fx.managedBoatRows = [];
       expect((await api("PUT", "/api/config", { box: { token: "box_route" } })).status).toBe(200);
-      const bot = (await api("POST", "/api/bots")).body.bot;
+      const bot = (await api("POST", "/api/bots", withOnly({}, "setup", "computer"))).body.bot;
       botId = bot.id;
       expect((await api("PATCH", `/api/bots/${bot.id}`, { computer: "cloud", cloudBackend: "box" })).status).toBe(200);
       fx.managedBoatCreateMode = "success";
@@ -759,16 +760,16 @@ describe("harness HTTP API", () => {
       fx.managedBoatCreateMode = "success";
       fx.managedBoatCreateId = "bx_parkedsk";
       expect((await isolatedApi("PUT", "/api/config", { box: { token: "box_route" } })).status).toBe(200);
-      const holder = (await isolatedApi("POST", "/api/bots", {
+      const holder = (await isolatedApi("POST", "/api/bots", withOnly({
         name: "Goal park holder", section,
         modelSelection: { instanceId: "holder", model: "claude-sonnet-5" },
-      })).body.bot;
+      }, "setup"))).body.bot;
       holderBotId = holder.id;
       holderThreadId = holder.threadId;
-      const lead = (await isolatedApi("POST", "/api/bots", {
+      const lead = (await isolatedApi("POST", "/api/bots", withOnly({
         name: "Goal lead", section,
         modelSelection: { instanceId: "lead", model: "claude-sonnet-5" },
-      })).body.bot;
+      }, "setup"))).body.bot;
       leadId = lead.id;
       // Patched before the section gains the team computer, which otherwise locks computer changes for its bots.
       expect((await isolatedApi("PATCH", `/api/bots/${leadId}`, { computer: "off" })).status).toBe(200);
@@ -776,10 +777,10 @@ describe("harness HTTP API", () => {
       expect((await isolatedApi("PATCH", `/api/team-computers/${requestId}`, { general: true, acknowledgeSharedAccess: true })).status).toBe(200);
       expect((await isolatedApi("POST", `/api/bots/${holderBotId}/messages`, { text: "hold the desktop forever" })).status).toBe(202);
       await expect.poll(promptsOnGoalBox, { timeout: 10_000 }).toBeGreaterThanOrEqual(1);
-      const worker = (await isolatedApi("POST", "/api/bots", {
+      const worker = (await isolatedApi("POST", "/api/bots", withOnly({
         name: "Parker", section,
         modelSelection: { instanceId: "worker", model: "claude-sonnet-5" },
-      })).body.bot;
+      }, "setup"))).body.bot;
       workerId = worker.id;
       const room = (await isolatedApi("POST", "/api/groups", {
         name: "Goal park room", memberIds: [leadId, workerId], section,

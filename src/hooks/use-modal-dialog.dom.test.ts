@@ -5,6 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { useModalDialog } from "./use-modal-dialog";
+import { addPhoneLayer, phoneLayerBack, phoneLayerCount } from "@/lib/phone-layers";
 
 function Dialog() {
   const ref = useRef<HTMLDivElement>(null);
@@ -104,5 +105,26 @@ describe("modal dialog nested Escape", () => {
     expect(closed).toBe(0);
     escape("Outer");
     expect(closed).toBe(1);
+  });
+});
+
+describe("modal dialog on a phone", () => {
+  it("is a level of the screen while it is open, closed by the back before those under it", () => {
+    let closed = 0;
+    function Dialog() {
+      const ref = useRef<HTMLDivElement>(null);
+      useModalDialog(ref, () => { closed += 1; });
+      return createElement("div", { ref, role: "dialog", tabIndex: -1 });
+    }
+    const under = addPhoneLayer(2, () => { throw new Error("what is under it was closed"); });
+    const host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    flushSync(() => root!.render(createElement(Dialog)));
+    phoneLayerBack();
+    expect(closed).toBe(1);
+    flushSync(() => root!.render(null));
+    expect(phoneLayerCount()).toBe(1);
+    under();
   });
 });

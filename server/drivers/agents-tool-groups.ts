@@ -3,13 +3,16 @@
 import { CAPABILITIES, CAPABILITY_IDS, type CapabilityId } from "../../shared/capabilities.ts";
 import { isToolGroup } from "../../shared/tool-groups.ts";
 
-/** What no capability leaves out: reading a cut result or a skill, handing over a file, the bot's computer, which has a
- * switch of its own, answering the entry channel that woke it, which the channel's own flow decides, the messenger conversation it answers, writing first where who manages the channel lets it, the connections of the messenger group it answers, and its own lines
- * of work, which who asks decides. */
+/** What no capability leaves out: reading a cut result or a skill, handing over a file, the bot's computer, which follows its
+ * connection (COMPUTER_TOOLS), answering the entry channel that woke it, which the channel's own flow decides, the messenger conversation it answers, writing first where who manages the channel lets it, the connections of the messenger group it answers, and its own lines
+ * of work, which who asks decides, and asking for what it goes without. */
 export const ALWAYS_ON_TOOLS: ReadonlySet<string> = new Set([
   "tool_result_read", "skill_read", "attach_file", "select_computer", "vm_exec", "reset_cloud_computer", "channel_event",
-  "lines", "line_act", "demands", "messenger", "write_first", "group_connections",
+  "lines", "line_act", "demands", "messenger", "write_first", "group_connections", "request_connection",
 ]);
+
+/** The tools that work on a computer: only a bot that has one, its own or its group's, is shown them or may call them. */
+export const COMPUTER_TOOLS: ReadonlySet<string> = new Set(["select_computer", "vm_exec", "reset_cloud_computer"]);
 
 /** Every tool the agents server can list. */
 export const AGENTS_TOOLS: readonly string[] = [...ALWAYS_ON_TOOLS, ...CAPABILITY_IDS.flatMap((id) => CAPABILITIES[id].tools)];
