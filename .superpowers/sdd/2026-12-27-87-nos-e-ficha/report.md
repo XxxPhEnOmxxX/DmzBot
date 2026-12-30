@@ -92,4 +92,4 @@ A retirada apagou só o que a lista nomeava. Ficam sem uso no produto, à espera
 
 O que cada entrega rodou e não rodou está no `ledger.md` e no corpo do pull request dela. A T16 e a T21 entraram na branch da mudança sem execução no Actions; o gate abaixo é a delas. Roteiros de navegador da mudança: `studio-config-ui` e `studio-channels-ui`. O `studio-config-ui` é instável num ponto (linha 163, interruptor de uma habilidade ainda não desenhado depois do Escape) e passou na repetição.
 
-**Gate completo, sobre a ponta da branch (749cf38e16):** run @@GATE@@.
+**Gate completo, sobre a ponta da branch (504b93d911):** run 52764375007, 26 trabalhos verdes. O primeiro gate, sobre 749cf38e16 (run 52757873995), caiu num roteiro de tela que ainda abria a janela antiga (`tool-selection-ui`), consertado em 5dd7dc8224.
