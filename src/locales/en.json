@@ -12957,6 +12957,7 @@
   "studio.operation.out.asked": "Not sent: they asked for no more messages.",
   "studio.operation.out.blockedByThem": "Not sent: they blocked this channel.",
   "studio.operation.unnamed": "Someone from the team",
+  "studio.operation.notOperator": "You no longer operate this bot, so you can't answer here.",
   "studio.operation.line": "Line of work",
   "studio.operation.refresh": "Refresh",
   "studio.operation.session": "Conversation",

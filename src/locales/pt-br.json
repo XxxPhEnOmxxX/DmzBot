@@ -12957,6 +12957,7 @@
   "studio.operation.out.asked": "Não foi enviada: a pessoa pediu para não receber mensagens.",
   "studio.operation.out.blockedByThem": "Não foi enviada: a pessoa bloqueou este canal.",
   "studio.operation.unnamed": "Alguém da equipe",
+  "studio.operation.notOperator": "Você não opera mais este bot, por isso não pode responder aqui.",
   "studio.operation.line": "Linha de trabalho",
   "studio.operation.refresh": "Atualizar",
   "studio.operation.session": "Conversa",

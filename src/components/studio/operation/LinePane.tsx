@@ -27,8 +27,22 @@ function Pane({ botId, lineId, onClose }: Props) {
   const [detail, setDetail] = useState<LineDetail | null>(null), [listed, setListed] = useState<LineView | null>(null), [gone, setGone] = useState(false);
   const [refused, setRefused] = useState<string | null>(null), [pending, setPending] = useState(false);
   const [words, setWords] = useState("");
-  // Kept until the server answers for these words, so that sending them again cannot send them twice.
-  const sending = useRef<{ text: string; sendId: string } | null>(null);
+  // The id of each of the words the server did not answer for, so that sending them again cannot send them twice. `seen`:
+  // what the conversation had then.
+  const tried = useRef(new Map<string, { sendId: string; session: string | null; seen: Set<string> }>());
+  const write = (next: string) => {
+    if (!next.trim()) tried.current.clear();
+    setWords(next);
+  };
+  // Words that show up as said were kept: written once more, they are another message.
+  const release = (next: LineDetail) => {
+    for (const [text, { session, seen }] of tried.current) {
+      if (next.session !== session || !next.messages.some((message) => message.operator && message.text === text && !seen.has(message.id))) continue;
+      tried.current.delete(text);
+      setWords((now) => (now.trim() === text ? "" : now));
+      setRefused(null);
+    }
+  };
   const close = useRef(onClose);
   close.current = onClose;
   // Not after the pane is gone: it would close the line opened in its place.
@@ -38,6 +52,7 @@ function Pane({ botId, lineId, onClose }: Props) {
   const read = (ask: { session?: string; before?: string } = {}) => openLine(botId, lineId, ask).then((next) => {
     setDetail((held) => (ask.before && held ? { ...next, messages: [...next.messages, ...held.messages] } : next));
     setListed(next.line);
+    if (!ask.before) release(next);
   }, (error: unknown) => { if (error instanceof ApiError && error.status === 404) leave(); else setRefused(said(error)); });
 
   useEffect(() => {
@@ -68,16 +83,18 @@ function Pane({ botId, lineId, onClose }: Props) {
 
   const reply = async () => {
     const text = words.trim();
-    if (sending.current?.text !== text) sending.current = { text, sendId: randomUuid() };
+    const attempt = tried.current.get(text) ?? { sendId: randomUuid(), session: detail?.session ?? null, seen: new Set(detail?.messages.map(({ id }) => id)) };
+    tried.current.set(text, attempt);
     setPending(true);
     setRefused(null);
     let session = detail?.session ?? undefined;
     try {
-      session = (await replyOnLine(botId, lineId, sending.current)).session;
-      sending.current = null;
+      session = (await replyOnLine(botId, lineId, { text, sendId: attempt.sendId })).session;
+      tried.current.delete(text);
       setWords((now) => (now.trim() === text ? "" : now));
     } catch (error) {
-      setRefused(said(error));
+      // The route says the bot is not there to who operates it no more; a line that is gone closes on the reading below.
+      setRefused(error instanceof ApiError && error.status === 404 ? t("studio.operation.notOperator") : said(error));
     }
     await read(session ? { session } : {});
     setPending(false);
@@ -106,7 +123,7 @@ function Pane({ botId, lineId, onClose }: Props) {
     </div>
     <div className="flex flex-col gap-2 border-t border-hairline p-3 empty:hidden">
       {refused && <p role="alert" className="text-[13px] text-danger">{refused}</p>}
-      {detail && line?.taken?.mine && <LineReply words={words} onWords={setWords} pending={pending} onSend={() => void reply()} />}
+      {detail && line?.taken?.mine && <LineReply words={words} onWords={write} pending={pending} onSend={() => void reply()} />}
       {detail && line && <LineActions line={line} can={detail.can} session={detail.session} pending={pending} onAct={(body) => void act(body)} />}
     </div>
   </aside>;

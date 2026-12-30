@@ -622,4 +622,10 @@ Já existia e não foi mexido: essa pessoa consegue `PATCH mcpServers: []` (200)
 - `studio-channels-ui` (novo): conectar, ligar um bot, receber, assumir, responder, devolver, e o painel a 390 px.
 - **Vermelho antes:** 8 casos da tela, o do nome e o do botão coberto. **Por retirada:** campo para quem não assumiu e `sendId` novo a cada envio; os dois casos caem.
 - **Limites:** o que não saiu só muda na tela quando a linha é relida; o reenvio de `not-sent` com o mesmo `sendId` não tem botão. O roteiro não prova teclado nem direita para a esquerda no painel.
-- **Visto e não mexido:** o painel mostra a mensagem do contato com o invólucro que vai ao bot (aviso em inglês e marcadores), como o servidor a manda desde o #1229.
+- **Invólucro do contato** (visto no roteiro, desde o #1229): a leitura web da linha entrega só o que o contato escreveu (`unframedContact`), a quem quer que leia pela web; o que está guardado e o que um bot lê não mudam. Uma marca escrita pelo contato não esconde nada. O resumo de repasse, que vinha dentro do invólucro, também sai dessa leitura.
+
+### Consertos da revisão da T21 (2026-12-30)
+
+- O `sendId` de uma resposta perdida é solto quando a releitura mostra a mensagem (o campo esvazia) ou quando a pessoa esvazia o campo; e cada texto não respondido guarda o seu, também depois de outro ter sido tentado. 404 da rota com a linha ainda legível diz que a pessoa não opera mais o bot. Enter envia (respeita a tecla de envio escolhida e a composição do método de entrada). O roteiro mede “Devolver” e o campo a 390, 1024, 1279 e 1280 px, envia pelo teclado e tem peso em `ui-smoke-weights.json`.
+- **Vermelho antes:** cinco casos. **Por retirada:** sem comparar com o que a conversa já tinha, o caso do que foi dito antes cai.
+

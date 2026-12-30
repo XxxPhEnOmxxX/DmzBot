@@ -194,7 +194,6 @@ it("sends the same words under the same id until the server answers for them, an
 it.each([
   [409, "An admin blocked this contact, and nothing can be sent to them."],
   [409, "Take over this conversation before answering in it."],
-  [404, "That bot is gone."],
 ])("says why the server refused it (%i), and keeps what was written", async (status, words) => {
   taken(() => { throw new ApiError(words, status); });
   await draw();
@@ -227,4 +226,75 @@ it("never passes a reply of an operator with no name for something the other sid
   taken(sentBack, [message("a", { operator: true }), message("b", { operator: true, by: "Olga" }), message("c", {})]);
   await draw();
   expect([...container.querySelectorAll("li > span")].map((who) => who.textContent)).toEqual(["Someone from the team", "Olga · operator", "Who the line is with"]);
+});
+
+const ids = () => posted().map(({ sendId }) => sendId);
+const lost = () => { throw new TypeError("offline"); };
+
+it("releases the words the reading shows as said, so that saying them again is another message", async () => {
+  const kept: LineMessage[] = [{ id: "old", at: 1, role: "user", kind: "text", text: "Ok.", operator: true }];
+  let answers = false;
+  // The server kept it and the answer was lost on the way.
+  taken((body) => { if (answers) return sentBack(body); kept.push({ id: `n${kept.length}`, at: 2, role: "user", kind: "text", text: body.text, operator: true }); return lost(); }, kept);
+  await draw();
+  await write("Ok.");
+  await press("Send");
+  expect(reply()!.value, "it is on the screen already").toBe("");
+  expect(container.querySelector('[role="alert"]')).toBeNull();
+  answers = true;
+  await write("Ok.");
+  await press("Send");
+  expect(ids()[1]).not.toBe(ids()[0]);
+});
+
+it("does not take what was said before for what was just sent", async () => {
+  taken(lost, [{ id: "old", at: 1, role: "user", kind: "text", text: "Ok.", operator: true }]);
+  await draw();
+  await write("Ok.");
+  await press("Send");
+  await press("Send");
+  expect(reply()!.value).toBe("Ok.");
+  expect(ids()[1]).toBe(ids()[0]);
+});
+
+it("forgets the ids once the field is emptied", async () => {
+  taken(lost);
+  await draw();
+  await write("Ok.");
+  await press("Send");
+  await write("");
+  await write("Ok.");
+  await press("Send");
+  expect(ids()[1]).not.toBe(ids()[0]);
+});
+
+it("keeps the id of each of the words that were not answered, also after others were sent", async () => {
+  taken(lost);
+  await draw();
+  for (const words of ["A", "B", "A"]) { await write(words); await press("Send"); }
+  expect(ids()[2]).toBe(ids()[0]);
+  expect(ids()[1]).not.toBe(ids()[0]);
+});
+
+it("says that they operate the bot no more when the reply route does not know them and the line is still theirs to read", async () => {
+  taken(() => { throw new ApiError("That bot is gone.", 404); });
+  await draw();
+  await write("It left today.");
+  await press("Send");
+  expect(container.querySelector('[role="alert"]')!.textContent).toBe("You no longer operate this bot, so you can't answer here.");
+  expect(reply()!.value).toBe("It left today.");
+});
+
+it("sends with Enter, not with Shift and Enter, nor while an input method is composing", async () => {
+  taken(sentBack);
+  await draw();
+  await write("It left today.");
+  const enter = async (more: KeyboardEventInit) => {
+    const event = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, ...more });
+    flushSync(() => reply()!.dispatchEvent(event));
+    await settle();
+    return event.defaultPrevented;
+  };
+  expect([await enter({ shiftKey: true }), await enter({ isComposing: true }), posted().length]).toEqual([false, false, 0]);
+  expect([await enter({}), posted().length]).toEqual([true, 1]);
 });

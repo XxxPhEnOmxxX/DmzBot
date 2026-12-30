@@ -107,19 +107,20 @@ const WAIT = { timeout: 60_000, interval: 150 };
     await until(`Boolean(${field})`, 30_000);
     await evaluate(`${field}.focus()`);
     await send("Input.insertText", { text: "On Monday." });
-    await until(press("Send", pane), 10_000);
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, ...(type === "keyDown" && { text: "\r" }) });
     await vi.waitFor(() => { expect(sent().at(-1), server!.output().slice(-2_000)).toMatch(/\nOn Monday\.$/); }, WAIT);
     await until(`(${pane})?.querySelector("ul").textContent.includes("On Monday.") && ${field}.value === ""`, 30_000);
     expect(sent()).toHaveLength(2);
     await shot("2-answered");
 
-    // The same line on a phone: the field is within the screen, and nothing scrolls sideways.
-    await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 780, deviceScaleFactor: 1, mobile: true });
+    // The same line on a phone, and on each width where the pane leaves its foot free: the field is within the screen,
+    // nothing scrolls sideways and nothing that floats over the Studio covers the way to give it back.
     // The channel's node is still open, and on a phone it is a page over the rest: going back shows the line again.
-    await until(`(() => { document.querySelector('button[aria-label="Back"]')?.click(); const one = ${field}, box = one?.getBoundingClientRect(); return Boolean(box) && one.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)) && box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight && document.documentElement.scrollWidth <= innerWidth; })()`, 30_000);
-    // Nothing that floats over the Studio covers the way to give it back.
-    await until(`(() => { const one = [...${pane}.querySelectorAll("button")].find((button) => button.textContent.trim() === "Give back"), box = one.getBoundingClientRect(); return [0.1, 0.5, 0.9].every((part) => one.contains(document.elementFromPoint(box.left + box.width * part, box.top + box.height / 2))); })()`, 10_000);
-    await shot("3-phone");
+    for (const [width, height, shown] of [[390, 780, "3-phone"], [1024, 768, "4-narrow"], [1279, 800, "5-below-wide"], [1280, 800, "6-wide"]] as const) {
+      await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 768 });
+      await until(`(() => { document.querySelector('button[aria-label="Back"]')?.click(); const field = ${field}, back = [...(${pane})?.querySelectorAll("button") ?? []].find((button) => button.textContent.trim() === "Give back"); if (!field || !back || document.documentElement.scrollWidth > innerWidth) return false; return [field, back].every((one) => { const box = one.getBoundingClientRect(); return box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight && [0.1, 0.5, 0.9].every((part) => one.contains(document.elementFromPoint(box.left + box.width * part, box.top + box.height / 2))); }); })()`, 30_000);
+      await shot(shown);
+    }
     await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
 
     await until(press("Give back", pane), 30_000);
