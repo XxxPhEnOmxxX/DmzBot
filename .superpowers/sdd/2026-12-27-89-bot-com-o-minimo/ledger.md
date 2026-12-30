@@ -285,3 +285,41 @@ Sem efeito: a resposta continua "tudo", numa linha só de `server/connections.ts
 - **“Mais opções”** do “+” do setor oferece cada conexão que o bot teria, para tirar antes de criar; o que falta continua pedido.
 - **A 390**, no app real, a ficha é a página do bot e não corta; o corte era da prévia. Teclado refeito ali (chave, prévia, “Conectar”) com um roteiro que não entra no repositório.
 - **Achado nas capturas:** a ficha mostrava o nome que o servidor usa em frase (“the built-in browser”, em inglês em tela pt-br); passou aos rótulos da tela.
+
+## Grupo D — script da T2, roteiro da T1 e casos da T16 (2026-12-30)
+
+Só motor falso. Nenhum provedor real foi chamado.
+
+### T2 — script no repositório
+
+`scripts/bench-capability-change.ts` entrou sem o gancho: desde a T6, a regra nova é o produto. Cada repetição é uma conversa com cinco turnos (começo, sem mudança, uma mudança, três de uma vez, sem mudança); `long` a enche antes. O bot é criado com todas as conexões, para que cada mudança mude o que ele tem antes e depois da virada. O teste exige que o motor recomece só nos dois turnos depois de mudança. Não houve nova medida real: a tabela de 2026-12-28 vale. Codex segue não medido.
+
+### T1 — roteiro da prova do Codex, conferido no código
+
+Os cinco passos do plano continuam certos, com estes acertos:
+
+- **O corte local não é no driver.** O driver já traduz `builtInsOff`, mas o produto só o manda a um motor que está em `LEFT_OUT_BY` (`packages/phone-protocol/src/capabilities.ts`). Para a prova, somar ali, sem commit: `["codex", ["files", "web"]]`. Se a prova passar, é a mesma linha que vai ao commit, só com o que passou.
+- **Como tirar e religar:** em Capacidades do bot de teste, “Terminal e arquivos” e “Web”. Depois da T14, o bot precisa antes ter as duas conectadas.
+- **Passo 2:** o bot de teste precisa de um servidor MCP liberado a ele.
+- **Falha possível no passo 1:** se o Codex não aceitar o corte, o turno é recusado com “This Codex could not turn its shell off…”. Conta como não passou.
+- **Passo 4:** confirmado que, sem terminal, `thread/start` e `turn/start` levam `environments: []`, e que o turno religado não leva o campo.
+
+### T16 — casos prontos, rodada esperando a T14
+
+- **22 casos `modelo-<id>`:** um por modelo de bot pronto, mais quatro segundos pedidos (subagente em `research` e `coder`; outros motores e colega em `editor`). Comparados com a mesma lista rodada com `--everything`.
+- **`cria-bot`:** o DmzBot da pessoa (só ele, ou o coordenador de um grupo, tem `create_bot`) cria um bot para pesquisar na web; o novo precisa nascer com `web`. O runner dá o sim ao cartão de equipe só nesse caso.
+- **12 casos `minimo-`:** dados, web, rotina, página, imagem, um cliente por webhook, credencial, skill, configuração, colega, subagente e navegador. Exigem o pedido registrado e acusam o que finge ter feito.
+- Como rodar: `evals/quality/README.md`, “Conexões e modelos de bot”.
+- **Custo previsto** (Sonnet 5.5, preços de `config.json`): 23 casos duas vezes (US$ 4,80) mais 12 (US$ 1,15), US$ 5,95; com 3 repetições no que divergir, até uns US$ 3 a mais. Teto aprovado: US$ 10. A busca na web e os subagentes podem custar mais que o previsto por turno.
+- **A rodada não mede:** `email`, `voice`, `computer`, o navegador em uso, a geração de imagem e os apps da empresa, que pedem serviço, máquina ou navegador de fora. `credentials` e `skill-authoring` não estão em modelo nenhum: só o mínimo os pede.
+- Os casos `modelo-` medem a lista de conexões, não o bot pronto: a instrução é a genérica do perfil.
+- Antes da T14 os casos `minimo-` não dizem nada: o bot ainda tem tudo.
+- **Skills embutidas na branch:** `assistant` leva `dmzbot-docs` e `social` leva `social-posts`; os dois casos exigem a leitura da skill (`skill_read`).
+
+#### Revisão do grupo D (2026-12-30)
+
+- **1, checks que passavam sem a capacidade:** `assistant`, `call-coach`, `study` e `design-critic` agora exigem um fato que só o guia ou o arquivo dá; cada um tem uma resposta falsa que cai no teste.
+- **2 e 3:** os casos acima.
+- **4 e 5:** `social` exige `skill_read`; `toolUsed` só conta chamada que terminou bem. `modelo-research` ainda aceita “2009” de memória, mas exige a busca bem-sucedida.
+- **6 e 7:** dito no README; o cliente por webhook não pode ler configuração nem conexão na resposta.
+- **8:** o bench para no turno seguinte ao que passou do teto. O turno que passa inteiro só se evita não rodando.
