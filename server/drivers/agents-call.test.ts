@@ -5,8 +5,8 @@ import { botMemoryUpdate } from "../memory-forget.ts";
 import { isForgotten } from "../profile-learned.ts";
 import { MEMORY_MAX_LINES, readMemoryFile, readMemoryTopic, writeMemoryFile, writeMemoryTopic } from "../workspace.ts";
 import { callTool, type ToolCallContext } from "./agents-call.ts";
-import { availableTools, catalogProfileFromEnv } from "./agents-catalog.ts";
-import { GROUP_SETUP_TOOL } from "./agents-group-tool.ts";
+import { availableTools, catalogProfileFromEnv, fullInputSchema } from "./agents-catalog.ts";
+import { GROUP_OPERATIONS_SCHEMA, GROUP_SETUP_TOOL } from "./agents-group-tool.ts";
 
 function context(overrides: Partial<ToolCallContext> = {}): ToolCallContext {
   return {
@@ -96,6 +96,34 @@ describe("create_bot", () => {
     expect(calls).toEqual([
       { path: "/api/internal/create-bot", body: { fromBotId: "bot-voice", fromThreadId: "thread-voice", name: "Scout", role: "Ops", instructions: "Work.", cwd: "/tmp/ops" } },
     ]);
+  });
+});
+
+describe("create_bot connections", () => {
+  const sent = async (tool: string, args: Record<string, unknown>) => {
+    const bodies: Array<Record<string, unknown>> = [];
+    await callTool(tool, args, context({ client: {
+      api: async (_path, init) => { bodies.push(JSON.parse(String(init?.body))); return { id: "b1", name: "Scout" }; },
+      apiResponse: async () => ({ ok: true, status: 200, body: {} }),
+    } }));
+    return bodies[0]!.connections;
+  };
+  const scout = { name: "Scout", role: "Ops", instructions: "Work." };
+
+  it("passes what the new bot is to be connected to, from either tool", async () => {
+    expect(await sent("create_bot", { ...scout, connections: ["pages"] })).toEqual(["pages"]);
+    expect(await sent("group_setup", { operations: [{ op: "create_bot", group: "Ops", name: "Scout", title: "Ops", instructions: "Work.", connections: ["browser"] }] })).toEqual(["browser"]);
+  });
+
+  it("sends none when a strict engine fills the field with nothing", async () => {
+    for (const connections of [null, "", undefined]) expect(await sent("create_bot", { ...scout, connections })).toBeUndefined();
+  });
+
+  // The ids are not listed: they cost the tight CLI budget a cut in every tool's words. The server's refusal names them.
+  it("takes connections in both tools' schemas", () => {
+    const create = (fullInputSchema("create_bot") as { properties: object }).properties as Record<string, { items?: { type?: string } }>;
+    expect(create.connections?.items?.type).toBe("string");
+    expect(Object.keys(GROUP_OPERATIONS_SCHEMA.items.properties)).toContain("connections");
   });
 });
 

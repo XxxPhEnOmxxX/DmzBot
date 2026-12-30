@@ -64,7 +64,7 @@ const cardOfTheirs = (tool: string, body: Body): boolean => cardOnly(tool, body)
 const cardOnly = (tool: string, body: Body): boolean => tool === "propose_bot_deletion" || (tool === "skill_manage" && imports(body));
 
 export function createMandateGate(deps: {
-  mandates: Pick<MandateHost, "unattended" | "ask" | "turnedDown">;
+  mandates: Pick<MandateHost, "unattended" | "ask" | "turnedDown"> & Partial<Pick<MandateHost, "givesAccess">>;
   generationOf(threadId: string): string | undefined;
   /** Told of a refusal of the door's own: what the mandate would allow and the door does not, or could not check. */
   refused?(turn: TurnRef, tool: string, cls: ActionClass | undefined, reason: "needs-person" | "unchecked"): void;
@@ -133,6 +133,15 @@ export function createMandateGate(deps: {
   return {
     calls,
     turnOf,
+    /** Who answers for the automation of the turn running now and whether it may give access; null when a person asked. */
+    automation(botId: string, threadId: string, tool: string): { responsible: string | null; givesAccess: boolean } | null {
+      try {
+        const turn = turnOf(botId, threadId), found = deps.mandates.unattended(turn);
+        return found === null ? null : { responsible: found.responsible ?? null, givesAccess: deps.mandates.givesAccess?.(turn, tool) === true };
+      } catch {
+        return { responsible: null, givesAccess: false };
+      }
+    },
     /** Whether the turn running now is the mandate's: there is no person to confirm a change the mandate allowed. */
     unattended(botId: string, threadId: string): boolean {
       try {
