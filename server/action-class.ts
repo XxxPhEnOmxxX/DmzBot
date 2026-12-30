@@ -48,7 +48,7 @@ const AGENTS: Record<string, Rule> = {
     "extract", "check_app_hosting", "lines"),
   // Answering in the conversation, asking the person, organising.
   ...every(null, "attach_file", "show_widget", "show_draft", "show_html", "send_voice_note", "generate_image", "edit_image",
-    "generate_video", "generate_speech", "create_options_card", "request_credential", "request_sign_in", "wait_until", "cancel_wait",
+    "generate_video", "generate_speech", "create_options_card", "request_connection", "request_credential", "request_sign_in", "wait_until", "cancel_wait",
     "check_back", "rename_thread", "set_main_thread", "chat_folders", "close_thread", "mark_notifications_read", "select_computer",
     // A channel has no step that sends anything out: the event only wakes a bot or changes the subject.
     "channel_event"),

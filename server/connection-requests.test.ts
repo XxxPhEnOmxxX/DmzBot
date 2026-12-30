@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -43,6 +43,83 @@ describe("what a bot is missing", () => {
     expect(requests.openFor("a")).toHaveLength(MAX_OPEN_REQUESTS);
     expect(requests.open("a", ["item-0"], "model"), "one already open is not a new one").toEqual([]);
     expect(requests.open("b", ["images"], "model")).toEqual([]);
+  });
+});
+
+describe("what the bot itself asked for", () => {
+  const ask = { reason: "to compare the prices", threadId: "t-1", asked: "p_lia" };
+  const DAY = 24 * 60 * 60_000;
+
+  it("keeps the last reason with its own conversation, and says when it was already open", () => {
+    const requests = make();
+    expect(requests.ask("a", "browser", ask)).toEqual({ state: "opened", quiet: false });
+    expect(requests.ask("a", "browser", { reason: "to read the page", threadId: "t-2", asked: "outside" })).toEqual({ state: "updated", quiet: true });
+    expect(make().openFor("a")).toEqual([{ item: "browser", origin: "bot", reason: "to read the page", threadId: "t-2", asked: "outside", at: 1000 }]);
+  });
+
+  it("stops at the limit without losing one that was open", () => {
+    const requests = make(), items = Array.from({ length: MAX_OPEN_REQUESTS }, (_, at) => `item-${at}`);
+    requests.open("a", items, "model");
+    expect(requests.ask("a", "browser", ask)).toEqual({ state: "full", quiet: true });
+    expect(requests.ask("a", "item-3", ask).state).toBe("updated");
+    expect(requests.openFor("a")).toHaveLength(MAX_OPEN_REQUESTS);
+  });
+
+  it("closes when refused, and says nothing new about it for 30 days", () => {
+    let at = 0;
+    const requests = make(() => at);
+    requests.ask("a", "browser", ask);
+    requests.refuse("a", "browser");
+    expect(requests.openFor("a")).toEqual([]);
+    expect(make(() => at).refusedFor("a")).toEqual([{ item: "browser", at: 0 }]);
+    expect(readFileSync(file, "utf8")).not.toContain("compare the prices");
+    at = 30 * DAY - 1;
+    expect(requests.ask("a", "browser", ask)).toEqual({ state: "opened", quiet: true });
+    requests.close("a", ["browser"]);
+    expect(requests.refusedFor("a"), "connecting it takes the refusal back").toEqual([]);
+    requests.refuse("a", "browser");
+    at += 30 * DAY;
+    expect(requests.refusedFor("a")).toEqual([]);
+    expect(requests.ask("a", "browser", ask)).toEqual({ state: "opened", quiet: false });
+  });
+
+  it("loses the reason and the conversation with the conversation, and stays open", () => {
+    const requests = make();
+    requests.ask("a", "browser", ask);
+    requests.ask("a", "images", { ...ask, reason: "to draw", threadId: "t-2" });
+    requests.forgetThreads(["t-1", "t-9"]);
+    expect(make().openFor("a")).toEqual([{ item: "browser", origin: "bot", asked: "p_lia", forgotten: true, at: 1000 }, { item: "images", origin: "bot", reason: "to draw", threadId: "t-2", asked: "p_lia", at: 1000 }]);
+    const bytes = readFileSync(file, "utf8");
+    expect([bytes.includes("t-1"), bytes.includes("compare the prices")]).toEqual([false, false]);
+    expect(requests.ask("a", "browser", ask).state).toBe("updated");
+    expect(requests.openFor("a")?.[0]).not.toHaveProperty("forgotten");
+  });
+
+  it("keeps a reason another conversation brought when the first one goes", () => {
+    const requests = make();
+    requests.ask("a", "browser", ask);
+    requests.ask("a", "browser", { ...ask, reason: "newer", threadId: "t-2" });
+    requests.forgetThreads(["t-1"]);
+    expect(requests.openFor("a")?.[0]).toMatchObject({ reason: "newer", threadId: "t-2" });
+    requests.forgetThreads(["t-2"]);
+    expect(readFileSync(file, "utf8")).not.toContain("newer");
+  });
+
+  it("stops the delete when the text cannot go, and finishes when asked again", () => {
+    const requests = make();
+    requests.ask("a", "browser", ask);
+    renameSync(file, `${file}.kept`);
+    mkdirSync(join(file, "in the way"), { recursive: true });
+    expect(() => requests.forgetThreads(["t-1"])).toThrow();
+    expect(requests.openFor("a")?.[0]).toMatchObject({ threadId: "t-1" });
+    rmSync(file, { recursive: true });
+    requests.forgetThreads(["t-1"]);
+    expect(readFileSync(file, "utf8")).not.toContain("t-1");
+  });
+
+  it("does not let a conversation go while its file cannot be read, for the text may be in it", () => {
+    writeFileSync(file, "{");
+    expect(() => make().forgetThreads(["t-1"])).toThrow(expect.objectContaining({ status: 503 }));
   });
 });
 
