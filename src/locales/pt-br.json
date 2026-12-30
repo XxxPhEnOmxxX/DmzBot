@@ -12453,6 +12453,7 @@
   "studio.groups.changing": "Mudar {group}",
   "studio.groups.others": "e outros que você não vê",
   "studio.groups.nobody": "Ninguém ainda",
+  "studio.groups.noBot": "Nenhum",
   "studio.groups.yes": "Sim",
   "studio.groups.no": "Não",
   "studio.groups.adminsOnly": "Não: só administradores",

@@ -212,4 +212,10 @@ describe("the groups of a channel", () => {
     expect(button("Refuse…")).toBeUndefined();
     expect(button("Stop…")).toBeUndefined();
   });
+
+  it("says that a group has no bot", async () => {
+    groups = [group({ bots: [] })];
+    await draw(); await open();
+    expect([...document.querySelectorAll("dl > div")].find((one) => one.querySelector("dt")!.textContent === "Bot")!.querySelector("dd")!.textContent).toBe("None");
+  });
 });

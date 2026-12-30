@@ -66,7 +66,7 @@ export function GroupNode({ channel, group, can, connected, hold, changed, onBac
     </ul>}
     <dl className="mt-1 text-[12px] leading-4">
       {group.mode && group.state !== "pending" && fact(t("studio.groups.fact.mode"), t(`studio.groups.mode.${group.mode}`))}
-      {fact(t("studio.groups.fact.bots"), [group.bots.map(botName).join(", "), group.hidden ? t("studio.groups.others") : null].filter(Boolean).join(" "))}
+      {fact(t("studio.groups.fact.bots"), [group.bots.map(botName).join(", "), group.hidden ? t("studio.groups.others") : null].filter(Boolean).join(" ") || t("studio.groups.noBot"))}
       {fact(t("studio.groups.fact.responsible"), group.responsible ?? t("studio.groups.nobody"))}
       {group.readsAll !== undefined && fact(t("studio.groups.fact.readsAll"), t(group.readsAll ? "studio.groups.yes" : "studio.groups.no"))}
       {group.writes !== undefined && fact(t("studio.groups.fact.writes"), t(group.writes ? "studio.groups.yes" : "studio.groups.adminsOnly"))}
