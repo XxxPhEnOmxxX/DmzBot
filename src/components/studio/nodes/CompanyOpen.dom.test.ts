@@ -8,9 +8,11 @@ import type { StudioView } from "../../../../shared/studio";
 
 const may = vi.hoisted(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  return { bots: false, signedIn: false, structure: false, policy: false };
+  return { server: false, bots: false, signedIn: false, structure: false, policy: false };
 });
-vi.mock("@/lib/use-permission", async (original) => ({ ...await original<object>(), useCan: (one: string) => one === "bots.manage" && may.bots }));
+vi.mock("@/lib/use-permission", async (original) => ({ ...await original<object>(), useCan: (one: string) => one === "bots.manage" && may.bots || one === "server.manage" && may.server }));
+// The dialog itself is the one Settings opens, with its own tests; here it matters who reaches it and where it lands.
+vi.mock("../../NewBotDialog", () => ({ NewBotDialog: ({ defaultsMode }: { defaultsMode?: boolean }) => h("div", { "data-new-bot-editor": defaultsMode ? "defaults" : "create" }) }));
 vi.mock("@/identity/use-identity", async (original) => ({ ...await original<object>(), useIdentity: () => ({ status: may.signedIn ? "server" : "desktop" }) }));
 vi.mock("@/lib/use-org-view", () => ({ useOrgView: () => ({ version: 1, structure: may.structure, reach: "open", units: [{ id: "buy", parentId: null, name: "Compras", label: "", defaultLevel: "chat", manages: false }] }) }));
 import { CompanyOpen } from "./CompanyOpen";
@@ -27,7 +29,7 @@ const selects = () => [...host.querySelectorAll("select")].map((one) => one.getA
 
 beforeEach(() => {
   setLocale("en");
-  Object.assign(may, { bots: false, signedIn: false, structure: false, policy: false });
+  Object.assign(may, { server: false, bots: false, signedIn: false, structure: false, policy: false });
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ kinds: [], channels: [], policy: "allow", startsHeld: false }), { status: 200, headers: { "content-type": "application/json" } })));
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
@@ -61,4 +63,13 @@ it("shows the channels policy only to who the reading says may set it", async ()
   may.policy = true;
   await draw();
   expect(selects()).toHaveLength(1);
+});
+
+it("opens the defaults for new bots, out of the node, only to who has the server", async () => {
+  may.server = true;
+  await draw();
+  expect(buttons()).toEqual(["Defaults for new bots"]);
+  await act(async () => host.querySelector("button")!.click());
+  expect(host.querySelector("[data-new-bot-editor]")).toBeNull();
+  expect(document.querySelector<HTMLElement>("[data-new-bot-editor]")!.dataset.newBotEditor).toBe("defaults");
 });
