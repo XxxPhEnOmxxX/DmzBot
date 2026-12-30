@@ -542,3 +542,9 @@ Já existia e não foi mexido: essa pessoa consegue `PATCH mcpServers: []` (200)
 ### Nota visual
 
 - No celular, “Pessoas” e “Coordenação” do setor mostram fundo de cartão; no mapa, não.
+- Perfil da abertura (mesmas medições, build sem minificação): não há `import()` preguiçoso nem rede no caminho. A abertura fria paga ~100 a 120 ms de compilação do código do cartão pelo V8; o cartão é o grosso do commit de montagem e redesenha cerca de cinco vezes por abertura (`Body` em `OpenNode.tsx` não é memorizado). Nada foi mudado por isso.
+
+### Consertos da revisão da T15 (2026-12-30)
+
+- 1 a 5 de `revisao-87-pr1-t15.md` feitos, cada um com o teste vermelho lido antes: Configurar na empresa para quem só tem `server.manage` ou `connectors.manage`; aviso de versão mais nova e normalização no nó do setor (hook comum com a página de Grupos); voltar do celular nas instruções gerais e nos padrões (“Gerenciar ligações” já estava coberto); escritas pelo nó; falha de leitura dos grupos com “tentar de novo”.
+- `work` fora da linha única: teste de servidor, que cai sem a condição em `org-setup-host.ts`.
