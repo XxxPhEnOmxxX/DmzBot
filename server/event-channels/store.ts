@@ -151,6 +151,8 @@ export interface EventChannels {
   queued(batch: string, run: string): void;
   /** What the turn of a run is told, read as it starts and the same when it starts again. Later events make the next
    * batch. Null when the run has no batch. */
+  /** What a run that began is about, its own events alone; null once it ended. */
+  events(run: string): BatchEvent[] | null;
   start(run: string): { batch: ReadyBatch; events: BatchEvent[]; omitted: number; missed: MissedCount | null } | null;
   /** The run ended for good: nothing of its batch is left in the file. */
   /** A failure's event, if the flow takes one, goes in with its end or not at all; the questions of a run that failed or was
@@ -388,7 +390,7 @@ export function openEventChannels(dataDir: string, { now = Date.now, authorship,
     if (inside && (passed || (subjects.owner(channel.id, inside.ref)?.slot ?? slot) !== slot)) subjects.own(channel.id, inside.ref, { node, slot });
     if (ref && ((passed && (!inside!.server || !conversations.door.apart(channel.id, ref))) || asksElsewhere(channel, ref, slot))) questions.withdraw(channel.id, ref);
     if (ref && !inside && receipts.insideWait(channel.id, ref, insideLimit(channel.flow, subject!.node), at) !== null) batches.loosen(channel.id, ref, at);
-    const added = batches.add({ channel: channel.id, subject: ref, node, slot }, effect.waitMs, { type: event.type, at: event.at, fields: told }, at, { origin: !inside ? "outside" : inside.server ? "server" : "bot", passed });
+    const added = batches.add({ channel: channel.id, subject: ref, node, slot }, effect.waitMs, { type: event.type, at: event.at, fields: told, ...(inside ? {} : { outside: true as const }) }, at, { origin: !inside ? "outside" : inside.server ? "server" : "bot", passed });
     if (added.cancelled !== null) cancelled.push(added.cancelled);
     const done = answer("wake", null, { slot, bytes: added.bytes }), held = inside && roomFor(channel, inside.ref, effect, added, at);
     if (!held) return done;
@@ -591,6 +593,7 @@ export function openEventChannels(dataDir: string, { now = Date.now, authorship,
       conversations.turn(channel, subject, slot);
       return subjects.unmiss(channel, subject);
     })),
+    events: (run) => batches.eventsOf(run),
     finished(run, how = "ended") { const end = transaction(() => door.ended(run, how)); if (end) file.erased(); return end; },
     recover(state) {
       const failed = transaction(() => batches.recover(state).flatMap(({ run, how }) => { const end = door.ended(run, how); return end && how === "failed" ? [end] : []; }));
