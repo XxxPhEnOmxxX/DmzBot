@@ -92,7 +92,7 @@ Cenários são os critérios de sucesso da spec. “Teste” cita o arquivo que 
 
 | Requisito | Aceite | Tarefa | Teste e resultado observado | SHA | Evidência |
 | --- | --- | --- | --- | --- | --- |
-| 1 | bot sem modelo recebe só o mínimo e o concedido, na lista que foi ao motor | T14 | `server/born-tools.e2e.test.ts`, 13 casos com a lista inteira, verdes | 0bda5909e6 | ledger, T14 |
+| 1 | bot sem modelo recebe só o mínimo e o concedido, na lista que foi ao motor | T14 | `server/born-tools.e2e.test.ts`, 13 casos verdes, 12 deles com a lista inteira | 0bda5909e6 | ledger, T14 |
 | 2 | capacidade nova não aparece em bot que já existia | T3, T14 | `shared/connections.ts` não compila sem dizer como o bot a tem; a lista gravada não muda | b73b59e629 | ledger, T3 |
 | 3 | nenhum caminho conecta mais que a tabela | T7 a T13 | testes de `connect_bot`, `may-connect`, restauração, pacote e bot que cria bot, verdes nas entregas; não há um teste por célula conferido aqui | b73b59e629 | ledger |
 | 4 | vale no turno seguinte, sem perder a conversa | T6 | testes da T6; verdes na entrega dela, não rodados de novo no fecho | b73b59e629 | ledger, T6 |
