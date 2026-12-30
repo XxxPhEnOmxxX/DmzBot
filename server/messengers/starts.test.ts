@@ -7,7 +7,7 @@ import type { StartRule } from "../../shared/messengers.ts";
 import type { MessengerChannel } from "../identity/messengers.ts";
 import { createBlocks } from "./blocks.ts";
 import { openMessengers } from "./db.ts";
-import type { MessengerAbilities, MessengerConnection, Outgoing, Sent } from "./driver.ts";
+import type { MessageTemplate, MessengerAbilities, MessengerConnection, Outgoing, Sent } from "./driver.ts";
 import { createGate } from "./gate.ts";
 import { createOutbox, type Outcome } from "./outbox.ts";
 import type { StartOrigin } from "./start-rule.ts";
@@ -494,5 +494,60 @@ describe("what tells a user, in their quiet hours", () => {
     f.now.linked.delete("ana");
     await vi.advanceTimersByTimeAsync(2 * HOUR);
     expect([f.sent, f.outcomes.map(({ why }) => why)]).toEqual([[], ["not-linked"]]);
+  });
+});
+
+describe("where the service takes only approved templates from who never heard from them", () => {
+  const VISIT: MessageTemplate = { name: "visit", language: "en", category: "utility", text: "We come on {{when}}. Reply STOP to get no more.", fields: ["when"], usable: true, state: "APPROVED" };
+  const templates = (can: MessengerAbilities = PROFILES.templates) => fixture({ can });
+  const from = (more: Partial<MessageTemplate> = {}, when = "Monday") => ({ template: { ...VISIT, ...more, values: { when } }, text: "not what leaves" });
+
+  it("writes to someone new only by one, and says why not", async () => {
+    const box = templates();
+    expect(said(box.ask("eve"))).toBe("needs-template");
+    expect([box.rows("starts"), box.rows("outbox")]).toEqual([0, 0]);
+    expect(said(box.ask("eve", from()))).toBe("yes");
+    await box.settle();
+    expect(box.sent.map(({ text, template }) => [text, template])).toEqual([["We come on Monday. Reply STOP to get no more.", { name: "visit", language: "en", values: { when: "Monday" } }]]);
+  });
+
+  it("takes free words to someone who wrote a while ago", () => {
+    const box = templates();
+    box.wrote("rui");
+    expect(said(box.ask("rui"))).toBe("yes");
+  });
+
+  it("does not take one that does not say how to stop to someone new", () => {
+    const box = templates();
+    expect(said(box.ask("eve", from({ text: "We come on {{when}}." })))).toBe("no-stop");
+    box.known("rui");
+    expect(said(box.ask("rui", from({ text: "We come on {{when}}." })))).toBe("yes");
+  });
+
+  it("refuses fields that do not fit, one that is not usable, and any where the service has none", () => {
+    const box = templates(), free = fixture();
+    for (const given of [from({}, ""), from({}, "a\nb"), from({ usable: "state", state: "PAUSED" })]) expect(said(box.ask("eve", given))).toBe("template");
+    free.known("rui");
+    expect(said(free.ask("rui", from()))).toBe("template");
+    expect([box.rows("outbox"), free.rows("outbox")]).toEqual([0, 0]);
+  });
+
+  it("lets a sixth new contact have the same utility template", () => {
+    const box = templates();
+    expect(["a", "b", "c", "d", "e", "f"].map((to) => said(box.ask(to, from())))).toEqual(Array(6).fill("yes"));
+  });
+
+  it.each(["marketing", "MARKETING", "something-new"])("stops the link at the sixth of the same %s template, whatever its fields say", (category) => {
+    const box = templates();
+    // Days that share nothing with who gets them: the same words with each name left out would count as one anyway.
+    const asked = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"].map((day, at) => said(box.ask("abcdef"[at]!, { ...from({ category }, day), text: day })));
+    expect(asked).toEqual([...Array(5).fill("yes"), "same-text"]);
+    expect(box.told).toEqual(["l1"]);
+  });
+
+  it("holds a utility one to the people of a day", () => {
+    const box = fixture({ can: PROFILES.templates, perDay: 2 });
+    for (const to of ["a", "b"]) expect(said(box.ask(to, from()))).toBe("yes");
+    expect(box.ask("c", from())).toMatchObject({ ok: true, until: TEN + DAY });
   });
 });
