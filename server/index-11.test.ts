@@ -142,7 +142,7 @@ describe("harness HTTP API", () => {
   });
 
   it("tells a bot its current browser profile and who can change it when it asks select_computer", async () => {
-    const bot = (await api("POST", "/api/bots", withOnly({}, "browser", "credentials"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "browser", "credentials", "computer"))).body.bot;
     try {
       expect((await api("PATCH", "/api/config", { features: { browser: true }, browserProfiles: [{ id: "work", name: "Work" }] })).status).toBe(200);
       expect((await api("PATCH", `/api/bots/${bot.id}`, {
