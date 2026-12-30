@@ -52,7 +52,7 @@ afterAll(async () => { await server?.stop(); });
 
 describe("a link asked for on the map", () => {
   it("says in a whole sentence what each ability lets the asking end do", async () => {
-    const seen = await ok(rita, "POST", "/api/studio/preview", { operations: [{ ...between(), can: ["ask", "work", "notify"] }] });
+    const seen = (await preview(rui, { ...between(), can: ["ask", "work", "notify"] })).body;
     for (const sentence of ["Contas will be able to ask Fiscal questions.", "Contas will be able to ask Fiscal to do work.", "Contas will be able to send Fiscal notices."]) expect(JSON.stringify(seen)).toContain(sentence);
   });
 
