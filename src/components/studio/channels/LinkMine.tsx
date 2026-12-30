@@ -22,8 +22,9 @@ const NOTE = "text-[13px] leading-[18px] text-ink-secondary";
 /** 44 px to touch (the Chefe, on the pairing captures). */
 const BUTTON = "ui-button ui-button-sm touch:min-h-11";
 
-/** A person's own accounts on the channels: asking for a code, and the yes or no to who sent one. `channel`: of that one alone. */
-export function LinkMine({ channel }: { channel?: string }) {
+/** A person's own accounts on the channels: asking for a code, and the yes or no to who sent one. `channel`: of that one alone.
+ * `embedded`: inside something else, where it takes no room while there is nothing to offer. */
+export function LinkMine({ channel, embedded }: { channel?: string; embedded?: boolean }) {
   const { ask, dialog } = useReauth();
   const [mine, setMine] = useState<Mine | null>(null), [failed, setFailed] = useState(false), [refused, setRefused] = useState<string | null>(null);
   const [issued, setIssued] = useState<Issued | null>(null), [proving, setProving] = useState<string | null>(null), [emailCode, setEmailCode] = useState("");
@@ -73,12 +74,13 @@ export function LinkMine({ channel }: { channel?: string }) {
   const giveUp = (id: string) => act(() => identityDelete(`${BASE}/codes/${id}`), () => setProving(null));
   const link = (of: string) => act(() => identityPost<Issued>(`${BASE}/codes`, { channel: of }), setIssued);
 
-  if (!mine) return failed ? <LoadFailed onRetry={() => void load()} className="p-3" /> : <Loading className="p-3" />;
+  if (!mine) return failed ? <LoadFailed onRetry={() => void load()} className="p-3" /> : embedded ? null : <Loading className="p-3" />;
   const mineOf = (of: string) => channel === undefined || of === channel;
   const codes = mine.codes.filter((one) => mineOf(one.channel)), offered = mine.channels.filter((one) => mineOf(one.id));
   const shown = issued && codes.some((one) => one.id === issued.id && !one.from) ? issued : null;
 
-  return <div className="flex flex-col gap-3 p-3">
+  if (embedded && !failed && !refused && codes.length === 0 && offered.length === 0) return null;
+  return <div className={`flex flex-col gap-3 p-3${embedded ? " border-t border-hairline" : ""}`}>
     {failed && <LoadFailed onRetry={() => void load()} />}
     {refused && <p role="alert" className="text-[13px] text-danger">{refused}</p>}
     {codes.length > 0 && <ul className="flex flex-col gap-3">{codes.map((one) => <li key={one.id} data-waiting={one.id} className="flex flex-col gap-2 rounded-lg bg-inset p-3">

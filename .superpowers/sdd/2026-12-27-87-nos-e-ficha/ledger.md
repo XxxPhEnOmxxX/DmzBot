@@ -502,3 +502,9 @@ Já existia e não foi mexido: essa pessoa consegue `PATCH mcpServers: []` (200)
 - **Vermelho antes:** não foi lido; o teste foi escrito antes e rodou só depois do código.
 - **Não cumprido:** a spec pede “quem conectou” no nó, e a leitura não diz.
 - **Espera:** T13 para abrir os nós; a conferência no Chrome vem com ela.
+
+## T20 — conexão, contatos e conversa de teste (exec-86b, 2026-12-29, em parte)
+
+- Componentes em `src/components/studio/channels/`: `LinkMine`, `ContactsModal`, `ConnectModal`, `TestChat`, abertos pelo `ChannelNode`.
+- **Vermelho antes:** em `ConnectModal`, `TestChat` e na ligação ao nó não foi lido; teste e código nasceram juntos. A prova é por retirada: segredo não esvaziado, segredo como texto, campos para quem não administra, recomeçar conta banida, teste em serviço real, botões de conectar e de teste para todos; as sete caíram.
+- **Falta:** criar canal pelo modal (tipo e lugar; sem quem o abra até a T15), desconectar, capturas no Chrome contra Telegram e WhatsApp falsos.

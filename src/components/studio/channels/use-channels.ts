@@ -23,3 +23,19 @@ export function useChannels(enabled = true) {
   useEffect(() => (enabled ? listenLiveFrames({ onFrame: (frame) => { if (frame.kind === "studio") again(); }, onMissedFrames: again }) : undefined), [enabled, again]);
   return { list, failed, again };
 }
+
+export interface ChannelSetup { name: string; secret: boolean; optional?: true }
+/** As `GET /api/messengers/kinds` answers, of what the screen uses. */
+export interface ChannelKind { kind: string; fields: readonly ChannelSetup[]; simulated: boolean }
+
+export function useKinds(enabled: boolean) {
+  const [kinds, setKinds] = useState<ChannelKind[] | null>(null), [failed, setFailed] = useState(false), [tries, setTries] = useState(0);
+  const again = useCallback(() => { setFailed(false); setTries((now) => now + 1); }, []);
+  useEffect(() => {
+    if (!enabled) return;
+    let left = false;
+    api<{ kinds: ChannelKind[] }>("/api/messengers/kinds").then((read) => { if (!left) setKinds(read.kinds); }, () => { if (!left) setFailed(true); });
+    return () => { left = true; };
+  }, [enabled, tries]);
+  return { kinds, failed, again };
+}
