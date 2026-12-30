@@ -9,10 +9,10 @@ import { createStudioConfig, OpenNodeContext } from "../open/studio-config";
 
 const fixture = vi.hoisted(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  return { bots: [] as Record<string, unknown>[], may: new Set<string>(), mine: true, library: true };
+  return { bots: [] as Record<string, unknown>[], may: new Set<string>(), mine: true, library: true, dispatched: [] as unknown[] };
 });
 const state = () => ({ bots: fixture.bots, config: { features: { skillsLibrary: fixture.library } } });
-vi.mock("@/state/store-select", async (original) => ({ ...await original<typeof import("@/state/store-select")>(), useStoreDispatch: () => () => {}, useStoreSelector: (pick: (from: unknown) => unknown) => pick(state()) }));
+vi.mock("@/state/store-select", async (original) => ({ ...await original<typeof import("@/state/store-select")>(), useStoreDispatch: () => (action: unknown) => { fixture.dispatched.push(action); }, useStoreSelector: (pick: (from: unknown) => unknown) => pick(state()) }));
 vi.mock("@/lib/use-permission", async (original) => ({ ...await original<typeof import("@/lib/use-permission")>(), useCan: (...asked: string[]) => asked.every((one) => fixture.may.has(one)) }));
 vi.mock("@/state/team-people", async (original) => ({ ...await original<typeof import("@/state/team-people")>(), useYourBot: () => fixture.mine }));
 import { SkillsNode } from "./SkillsNode";
@@ -46,7 +46,7 @@ beforeEach(() => {
   setLocale("en");
   fixture.may = new Set(["bots.manage", "server.manage"]); fixture.mine = true; fixture.library = true;
   fixture.bots = [{ id: "led", name: "Cotações", threadId: "t1", createdBy: "p1", tasks: [], messages: [] }, { id: "b2", name: "Two", createdBy: "p1" }, { id: "b3", name: "Three", createdBy: "p1" }, { id: "b4", name: "Other", createdBy: "p2" }];
-  items = []; skills = []; pool = []; staged = []; unavailable = []; has = undefined; stale = false; calls = []; refuse = {}; reload = vi.fn<() => void>();
+  fixture.dispatched = []; items = []; skills = []; pool = []; staged = []; unavailable = []; has = undefined; stale = false; calls = []; refuse = {}; reload = vi.fn<() => void>();
   library = { pesquisa: { enabled: true, everyBot: false, bots: ["led", "b2"], text: "Library text" } };
   vi.stubGlobal("confirm", vi.fn(() => true));
   vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => {
@@ -332,6 +332,13 @@ it("brings one in by its address, and says it comes turned off", async () => {
   expect(wrote()).toEqual([["POST", "/api/bots/led/skills", { source: "acme/skills" }]]);
   expect(modal.textContent).toContain("comes turned off");
   expect(reload).toHaveBeenCalled();
+});
+
+it("goes to the library to look for one, as the panel does, where there is a library", async () => {
+  await draw();
+  await press(named("Add a skill…"));
+  await press(named("Browse skills", document.querySelector("[data-studio-modal]")!));
+  expect(fixture.dispatched).toContainEqual({ type: "toggleAppSettings", open: true, section: "skills" });
 });
 
 describe("a skill that stopped being used", () => {
