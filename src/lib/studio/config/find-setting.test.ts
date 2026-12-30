@@ -5,7 +5,7 @@ import { setLocale } from "@/lib/i18n";
 import { findSettings, type Asker } from "./find-setting";
 import { configTarget } from "./targets";
 
-const OWNER: Asker = { edits: true, setsUp: true, talks: true, advanced: true, can: () => true, apps: [] };
+const OWNER: Asker = { edits: true, setsUp: true, talks: true, advanced: true, shared: true, operators: true, can: () => true, apps: [] };
 const found = (text: string, over: Partial<Asker> = {}) => findSettings(text, { ...OWNER, ...over }).map(({ id }) => id);
 
 afterEach(() => { setLocale("en"); });
@@ -25,6 +25,17 @@ describe("finding a setting of a bot", () => {
 
   it.each([["soul.md", "instructions"], ["composio", "apps"], ["api key", "vault"], ["senha", "vault"], ["cron", "routines"], ["effort", "effort"], ["rollback", "history"], ["billing", "usage"], ["workspace", "folder"]])("finds by %s the setting %s", (word, id) => {
     expect(found(word)).toContain(id);
+  });
+
+  it("leads to the person's own notes, for who has the node of the memory", () => {
+    const mine = { id: "my-notes", target: { open: "memory", row: "mine", modal: "mine" } };
+    expect(findSettings("about me", { ...OWNER, setsUp: false })).toContainEqual(expect.objectContaining(mine));
+    expect(findSettings("memory", { ...OWNER, setsUp: false, withheld: true })).toEqual([expect.objectContaining({ id: "my-notes", target: { open: "memory", row: "mine" } })]);
+  });
+
+  it("does not offer those notes with the bot's memory off, where the node has none", () => {
+    expect(findSettings("about me", { ...OWNER, memoryOff: true })).not.toContainEqual(expect.objectContaining({ id: "my-notes" }));
+    expect(findSettings("memory", { ...OWNER, memoryOff: true })).toContainEqual(expect.objectContaining({ id: "memory" }));
   });
 
   it("puts what is called that before what only has to do with it", () => {
@@ -47,6 +58,16 @@ describe("finding a setting of a bot", () => {
     expect(found("model", viewer)).toContain("model");
     expect(found("tokens", { advanced: false })).not.toContain("usage");
     expect(findSettings("github", { ...OWNER, ...viewer, apps: [{ slug: "github", label: "GitHub" }] })).toEqual([]);
+  });
+
+  it("keeps to the card where what the bot has is not shown to this person, with the folder it says there", () => {
+    const apps = [{ slug: "github", label: "GitHub" }], who = { ...OWNER, apps, withheld: true };
+    for (const text of ["routines", "memory", "skills", "mcp", "tools", "connect", "links", "github"]) {
+      // Their own notes are theirs, not what the bot has.
+      for (const { id, target } of findSettings(text, who)) expect(target.open, text).toBe(id === "my-notes" ? "memory" : "card");
+    }
+    expect(found("routines", { withheld: true })).not.toContain("routines");
+    expect(findSettings("folder", who)).toEqual([expect.objectContaining({ id: "folder", target: { open: "card", row: "folder" } })]);
   });
 
   it("says nothing for an empty text", () => {

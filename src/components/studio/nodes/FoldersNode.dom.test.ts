@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { setLocale } from "@/lib/i18n";
 import type { StudioView } from "../../../../shared/studio";
+import { CONFIG_MATRIX, PROFILES } from "@/testing/bot-config-matrix";
 import { createStudioConfig, OpenNodeContext, type StudioConfig } from "../open/studio-config";
 
 const fixture = vi.hoisted(() => {
@@ -86,4 +87,15 @@ it("says which other folder the conversation is pinned to", async () => {
   fixture.bot = { ...fixture.bot, tasks: [{ threadId: "t1", cwd: "/data/task-workspaces/led/t1" }] };
   await draw();
   expect(host.textContent).not.toContain("pinned to");
+});
+
+it("lets each profile of the matrix change the folder, or not", async () => {
+  const changes = CONFIG_MATRIX.find(({ id }) => id === "access.folder")!.changes!;
+  for (const who of PROFILES) {
+    // Who manages the bot is who the server says so to; bots.trust is what the matrix asks besides.
+    manages = ["manager", "responsible"].includes(who);
+    await act(async () => root.render(null));
+    await draw();
+    expect(input() !== null, `access.folder ${who}`).toBe(changes.includes(who));
+  }
 });

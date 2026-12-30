@@ -36,7 +36,7 @@ function Blocks({ bot, view, hold }: { bot: Bot; view: StudioView; hold: () => (
     <MissingBlock waiting={state === "needs-you"} overview={overview} onField={(field) => { if (field === "instructions") setInstructions(true); else description.type(description.draft?.text ?? bot.description, bot.description); }} />
     <WhoBlock instructions={instructions} onInstructions={setInstructions} />
     <HowBlock />
-    <WhereBlock />
+    <WhereBlock withheld={Boolean(view.nodes.find((one) => one.id === node)?.items)} />
     <AloneBlock overview={overview} />
     <VoiceBlock />
     <WhoUsesBlock view={view} hold={hold} />

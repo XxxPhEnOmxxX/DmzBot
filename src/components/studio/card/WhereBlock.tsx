@@ -13,7 +13,8 @@ import { NodeModal } from "../open/NodeModal";
 import { CardBlock, CardRow, CardSetting } from "./CardRow";
 import { useCard } from "./card-hold";
 
-export function WhereBlock() {
+/** `withheld`: the Folders node is closed to this person, so the card says the folder their copy of the bot carries. */
+export function WhereBlock({ withheld }: { withheld: boolean }) {
   const { bot, who, below } = useCard(), derived = useBotSettingsDerived(bot), { options, current, usingNow } = usePlaceChoices(bot), dispatch = useStoreDispatch();
   const [opened, setOpened] = useState<"server" | "logins" | null>(null), advanced = useAdvancedMode(), trusted = useServerGrants("bots.trust"), logins = useCan("connectors.manage") === true;
   const places = who.manages && trusted, close = () => setOpened(null);
@@ -29,6 +30,7 @@ export function WhereBlock() {
         value={usingNow ? t("computer.simple.usingNow", { place: usingNow }) : t(bot.busy ? "mapComputer.state.working" : "mapComputer.state.asleep")} />,
       who.setsUp ? <CardSetting key="browser" id="browser"><AccessSection bot={bot} derived={derived} parts={["browser"]} /></CardSetting>
         : <CardRow key="browser" id="browser" label={t("botAccess.browser.title")} value={t(derived.browserEnabled && bot.computer !== "off" ? "botPanel.on" : "botPanel.off")} />,
+      withheld && who.edits && <CardRow key="folder" id="folder" label={t("botAccess.folder.title")} value={bot.cwd ?? t("botAccess.folder.home")} />,
       !advanced && logins && <CardRow key="logins" id="logins" label={t("settings.sites.title")} onEdit={() => setOpened("logins")} />,
     ]} />
     {opened === "server" && <NodeModal onClose={close} steps={[{ title: t("botAccess.cloud.provider"), body: <>

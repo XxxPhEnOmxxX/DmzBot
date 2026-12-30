@@ -1,7 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useSyncExternalStore } from "react";
 import type { Side } from "@/lib/studio/tree";
+import { createAsks, type Asks } from "@/lib/studio/config/asks";
 import { createDrafts, type Drafts } from "@/lib/studio/config/drafts";
 import { createOpenNodes, type OpenNodes, type OpenWhat } from "@/lib/studio/config/open-nodes";
+import type { ConfigTarget } from "@/lib/studio/config/targets";
 
 /** What the map holds of the configuration for as long as the page lives: what is open, what was typed and not saved, and
  * the one reading card. */
@@ -9,6 +11,7 @@ export interface StudioConfig {
   nodes: OpenNodes;
   drafts: Drafts;
   reading: Reading;
+  asks: Asks;
   /** How tall each open node was and how far down it was read, for when it is drawn again: by placeName. */
   seen: Map<string, { height: number; top: number }>;
 }
@@ -36,7 +39,12 @@ function createReading(): Reading {
   };
 }
 
-export const createStudioConfig = (): StudioConfig => ({ nodes: createOpenNodes(), drafts: createDrafts(), reading: createReading(), seen: new Map() });
+export const createStudioConfig = (): StudioConfig => ({ nodes: createOpenNodes(), drafts: createDrafts(), reading: createReading(), asks: createAsks(), seen: new Map() });
+/** Opens the bot (its node id) at a place of its configuration, and takes the person there. */
+export function goToConfig({ nodes, asks }: StudioConfig, bot: string, target: ConfigTarget): void {
+  nodes.open(bot, target.open);
+  asks.ask(bot, target);
+}
 export const placeName = (bot: string, what: OpenWhat): string => `${what}:${bot}`;
 
 /** The name a draft is kept by: what holds the field comes first, so that its node says there is one. */

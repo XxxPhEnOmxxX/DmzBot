@@ -438,6 +438,43 @@ Com a VM carregada (40–48), só para comparar depois: rota com 5 bots, mediana
 - **Prévia:** `?fails=links` faz um nó falhar; antes era o próprio nó Ligações.
 - **Pendência da T15 (exec-88, pelo Chefe):** o aviso “Sem bot de recurso”, em `src/components/studio/AssemblyNote.tsx` (Entrega B da 88), ainda não leva a lugar nenhum. Quando o controle do bot de recurso entrar na tela, o aviso ganha o destino.
 
+## T13, parte 1 — chegada do link e busca (2026-12-29, exec-86a)
+
+- **Duas partes:** esta não troca porta nenhuma; a janela de hoje continua sendo a única (P4). A troca vem depois da correção da exec-86b no nó Ferramentas.
+- **Chegada:** `goToConfig` abre o nó ou a ficha e guarda o pedido em `asks`; `open/use-landing.ts` leva à linha, com o foco no controle, e abre a janela dela quando o destino pede. Espera a linha que carrega depois, e desiste quando a pessoa age.
+- **Ruling: linha que a pessoa não vê deixa o foco no nó, sem aviso.** É o que o plano pede: não dizer que a linha existe.
+- **Busca:** com um bot em foco, até cinco configurações dele vêm antes dos lugares, com “Configuração de {bot}”. Os apps só são pedidos quando há texto.
+- **Ruling: configurações antes dos lugares, no máximo cinco.** O plano só pede que “voz” leve ao campo. Se errado, custa trocar a ordem.
+- **Busca × ficha, por perfil:** teste nos dois sentidos, para os nove perfis. Achou que a busca oferecia ao DmzBot pessoal linhas que a ficha dele não tem, e “Operadores” onde o bot não os aceita. Corrigido. Ficam fora da conferência oito linhas que dependem de haver outra coisa (`DEPENDS`, no teste).
+- **Provado retirando:** 18 barreiras. Cinco passaram de início e ganharam teste. O teste da busca foi escrito junto com o código, sem vermelho antes; a retirada compensa.
+- **Visto no Chrome, na prévia (1440 e 390 px, Midnight e Daylight):** três defeitos que os testes não viam, corrigidos: linhas do mapa por cima da lista da busca (também na página de hoje), ficha encostada na borda ao vir de longe, última linha cortada ao crescer. A lista por cima do mapa não tem teste automático.
+- **Falta (parte 2):** subir `config` para `StudioPage`, trocar as portas com um caso por chamador, F2, “Configurar”, nome no chat, “Voltar à conversa”, link para bot que a pessoa não vê, textos do servidor, e os aceites no navegador.
+- **Para a T15 (exec-88, pelo Chefe, 2026-12-29; T8 dela ainda fora da main):** no Studio, tirar o coordenador e mudar o bot de recurso ou os tipos de trabalho do grupo pedem prévia. `set_group_work` sem a marca responde 409 com a prévia. O controle do setor tem de mostrar a prévia e mandar a marca.
+
+## T13, parte 2 — troca de tela (2026-12-29, exec-86a)
+
+- **A porta:** `openBotSettings` continua sendo a única e passa a deixar um pedido na loja (`configAsk`, ação `configure`). A moldura traz o mapa para a vista (`mapOver`) e `use-config-ask.ts` leva ao campo. `one-door.test.ts` recusa quem abrir a janela de antes por fora dela.
+- **A janela de antes não é mais desenhada** por `App.tsx`; os arquivos ficam até a T16. `toggleSettings` e `settingsOpen` também: reverter este passo devolve a janela.
+- **Configurar outro bot não troca mais a conversa.** Antes, “Editar perfil” e “Todas as configurações de voz” abriam primeiro o chat do bot.
+- **Onde os dois não cabem,** o mapa vem por cima da conversa, que fica montada, escondida e fora do alcance do teclado, com “Voltar à conversa”. Abrir qualquer conversa também a traz de volta.
+- **Bot que ainda não veio na leitura:** lê de novo e espera até 5 s. Bot que a pessoa não vê: não abre nada e diz.
+- **Achado: o “⋯” da conversa não existia no modo Simples largo;** ficava só no painel que saiu. A spec (“Só no painel simples”) diz que buscar, começar de novo, copiar, baixar e atividade continuam no “⋯” do chat. Agora ele aparece nos dois modos.
+- **Ruling: textos do servidor.** “Nas configurações do bot” continua certo. Mudam só os que citavam um lugar que não existe mais: Acesso (agora Ferramentas, Capacidades ou Sempre permitidas) e “Apps que ele pode usar” (Ferramentas). O passeio do modo Simples também.
+- **Fica para a T16:** `aria-expanded` do nome do bot no chat, que lê `settingsOpen` e agora é sempre falso.
+- **Roteiros de navegador que abriam a janela de antes, adaptados:** `bot-tools-ui`, `team-canvas-ui`, `usage-details-ui`, `trust-controls-ui`, `thinking-timer-ui`. Novo: `studio-config-ui`.
+
+### Achados do roteiro novo (2026-12-29)
+
+- **Configurar antes de o mapa carregar** mostrava o mapa inteiro: a chegada pendente do “ver tudo” cancelava a viagem até a ficha. Quem abre algo agora desiste da chegada anterior (`giveUp`, em `use-tree-keys`). Teste vermelho antes.
+- **Conversa usada ao lado do mapa** continuava marcada como coberta depois de configurar: ao estreitar a janela, o mapa a tapava. Ponteiro ou tecla na conversa a devolve; foco movido por programa não conta. Teste vermelho antes.
+- **Ordem do Chefe (2026-12-29):** o typecheck inteiro não roda mais na VM; roda na ponta do Actions.
+
+## T13 — quem só edita e os recursos retidos (2026-12-29, decisão do Chefe, revisável)
+
+Achado da T13: a ficha e os nós retêm os recursos do bot de quem tem acesso "edit" sem ser dono, sem gerir e sem `bots.manage`.
+Sonda em servidor real (essa pessoa): 403 em `/api/bots/:id/resources`, `/skills`, `/memory`, `/capabilities`, `/overview` (`bots.manage`), `/api/connectors` e `/api/mcp/servers` (`connectors.manage`); `/api/config` sem `mcpServers`. O registro do bot lhe entrega `cwd`, `mcpServers`, `connectorScopes`; a tela anterior só mostrava a pasta.
+Ruling: a opção (a) (abrir os itens no Studio) fica sem efeito; `items.ts` e as rotas não mudam; a ficha ganha a linha da pasta, só de leitura, quando os recursos estão retidos — daria mais do que antes em qualquer outra família — custo se errado: quem só edita não vê apps nem servidores que a matriz (linhas 313-314) prometia; spec emendada.
+Já existia e não foi mexido: essa pessoa consegue `PATCH mcpServers: []` (200) — restringir sim.
 ## “Novo bot com limites…” (2026-12-29, exec-86b)
 
 - **Ruling: a entrada aparece a quem tem `bots.create` e não tem `bots.manage`.** Quem gerencia bots muda tudo depois, e o aviso da janela seria falso para essa pessoa. Custo se errado: uma condição em `NewBotItems.tsx` e outro aviso.
@@ -449,6 +486,25 @@ Com a VM carregada (40–48), só para comparar depois: rota com 5 bots, mediana
 - **Sem lugar para perguntar, nenhum bot:** nunca um aberto no lugar do pedido.
 - **Testes:** vermelho antes no servidor real (2), na tela (24) e no Chrome (nomes de app cortados a 390 px em português). 28 proteções retiradas uma a uma: 26 pegas de início; as outras duas se cobriam, e o teste passou a separá-las.
 
+## T13 — a ponta t87t13 e a porta direta de conceder ferramenta (2026-12-29, exec-86a)
+
+- **Ponta vermelha em oito casos.** Causas: a janela antiga saiu da varredura de pré-carga com a chamada esquecida no `ChatHeadPill`; testes e roteiros ainda procuravam a janela e o painel antigos; a guarda de idioma listava como pendente o `StudioTreeView`, que a branch já tinha consertado.
+- **Perda que o roteiro do Studio acusou:** com o nó Ferramentas abrindo no lugar, o item do bot deixou de ser desenhado, e com ele o “Conceder a…” e o arrasto da 88. A busca ainda chegava ao item, mas não é porta direta.
+- **Ruling do Chefe:** cada linha do nó ganha “Conceder a…” (mesmo menu e mesma prévia do item no mapa) e é arrastável dali; mesma permissão; botão em linha própria, longe do interruptor. Sem protótipo: interação já aprovada em lugar novo; capturas vão ao usuário no lote.
+- **Como:** `open/give.ts` leva do mapa ao nó o lugar do item (`movingOf`) e o menu; soltar sobre o nó aberto não concede nada.
+- **Reservas na ficha:** o editor é o do painel simples (`BackupAis`); o texto do editor antigo (“Work that may have run is not replayed… charges may apply”) não aparece na ficha. Para a T16, antes de apagar o `FallbackChain`: confirmar que o texto pode sair.
+- **Para a T16:** `preloadOverNetwork` e a exportação `BotSettingsDialog` de `lazy-screens` ficaram sem uso no produto.
+
+- **Ponta t87t13b vermelha em um caso** (`studio-ui`): a linha do servidor “agenda” não apareceu no nó Ferramentas aberto em 15 s. Não reproduzido na VM; a causa na ponta segue sem prova. O roteiro girava a roda enquanto a linha não existia, o que corta a animação do nó: agora espera a linha até 60 s sem tocar no mapa e, se faltar, imprime o conteúdo do nó. A 1440 o setor de destino fica acima do mapa assentado, e o roteiro o traz pela roda antes de arrastar. Três rodadas verdes.
+
+## T14 — celular (exec-86a, 2026-12-30)
+
+- `card/BotCardPage.tsx`: abaixo de 768 px, o que está aberto no mapa vira página cheia; no mapa não há nó flutuante, e o pedido de configurar não troca a lista pelo mapa. A família é uma linha que abre na própria página, uma por vez.
+- `lib/phone-layers.ts`: o voltar do aparelho fecha um nível por vez (janela, cartão de leitura, família, página) e só então sai da tela; quem veio da conversa volta a ela.
+- A janela do nó (`NodeModal`) já era de tela cheia abaixo de 640 px; o cartão de leitura ocupa a página.
+- A lista (`StudioList`) não mudou: a página vai por cima da lista e do mapa.
+- **Provado no Chrome a 390 px** (`studio-config-ui`): a ficha só por teclado, com movimento reduzido e sem nada além da borda; o voltar por nível. Não provado: teclado virtual sobre o campo em edição e girar o aparelho.
+
 ## T19 — nó de canal e ligação (exec-86b, 2026-12-29)
 
 - Componentes novos em `src/components/studio/channels/`; `ChannelOperation` em `src/lib/studio/change-api.ts`; 34 testes em `channels.dom.test.ts`.
@@ -456,3 +512,49 @@ Com a VM carregada (40–48), só para comparar depois: rota com 5 bots, mediana
 - **Vermelho antes:** não foi lido; o teste foi escrito antes e rodou só depois do código.
 - **Não cumprido:** a spec pede “quem conectou” no nó, e a leitura não diz.
 - **Espera:** T13 para abrir os nós; a conferência no Chrome vem com ela.
+
+## T14, fecho (30/12)
+- Junção com a main até o #1223: StudioTreeView usa `pulls()` (sai `LINK_ENDS`); pedir configuração fecha a visão Histórico, pelo chat e pela busca; `studio-config-ui` divide a linha do `studio-ui` em `scripts/ci-scope.mjs` (limite de 1.000 linhas).
+- Prova a 390 px no Chrome, só por teclado e com movimento reduzido: achou a página do bot sem cobrir a barra do mapa (`absolute`); agora cobre a tela inteira, e o roteiro cai sem o conserto.
+- A linha do bot na lista do celular oferece "Configurar".
+- `studio-config-ui`: uma queda em três, linha da habilidade do setor lida antes do interruptor; o roteiro passou a esperá-lo. A main não rodava esse roteiro no CI.
+- Verdes em 90383c5501: studio-config-ui e studio-ui; em 859b4bc707: studio-people-ui e usage-details-ui. bot-tools-ui e control-dmz-ui falham e passam sob carga, na T14 e na base.
+- Falta, prova do usuário: o teclado virtual de um celular real não cobre o campo em edição.
+
+## T15 — setor, empresa e fechamento (exec-87c, 2026-12-30)
+
+- Nó aberto do setor (nome, pessoas, responsáveis, coordenação, bot de recurso, instruções e padrões) e da empresa (instruções gerais, padrões para novos bots, ligações, alcance entre grupos, política de canais). “Configurar” no menu dos dois, e página no celular.
+- **“Padrões gerais” da empresa (spec, “Setor e empresa”) = “Padrões para novos bots” de hoje** (`newBotDefaults`, `server.manage`), pelo mesmo diálogo e a mesma gravação (decisão do Chefe de 2026-12-30). Barreira provada por retirada dos dois lados: sem a condição o botão aparece e três testes caem; sem a permissão na rota, `config-permissions.test.ts` cai.
+- Travas de setor e empresa provadas por retirada, uma a uma (8); a das ações em “Pessoas” só caiu depois de o teste ser reforçado.
+- Aviso “Sem bot de recurso” (pendência acima) ganhou destino na pergunta do mapa: abre o nó do setor. Em Ajustes → Grupos segue só com as palavras, porque a página não leva ao mapa.
+- Lacunas de paridade achadas e fechadas: “procurar skills” com a biblioteca ligada não abria onde o painel abria.
+- Paridade (`config-parity.dom.test.ts`): cada linha da matriz tem caso de tela ou motivo declarado; as sem caso por perfil são provadas nas rotas (aceito pelo Chefe). Ficam em Ajustes → Grupos: pausa, memória, computador, skills, modelo de equipe, ajustes dos bots, ligações, recursos, mover pela lista e arquivar (a T16 não retira a página).
+- “Criar canal” no nó: PARCIAL, entra com a T19b/T20.
+- Perda de função contra o diálogo antigo (pedida pela revisão do PR 1), por dois caminhos: componentes que só a janela antiga alcança (memória, visão geral, linhas de resumo) e chaves de texto que só ela usa, cada candidata conferida no nó ou na ficha. Saem só “abrir no Obsidian” e “abrir na pasta” (emenda da spec de 2026-12-29). “Aprovação desta conversa” fica no compositor. A visão geral vira os blocos da ficha (tabela da spec). Sem teste novo: é leitura, a matriz segue em `config-parity.dom.test.ts`.
+
+### Medições da T15 (exec-87m, 2026-12-30, árvore ac9eea74bf)
+
+- VM de desenvolvimento (16 núcleos, sem placa de vídeo, Chrome 153 sem tela), build de produção da prévia, 300 nós, **sob carga de 12 a 18**: não é a medição na máquina livre que `docs/verification/studio.md` pede.
+- **Abrir um nó (alvo: 200 ms): ABAIXO.** Do clique em “Configurar” ao cartão pintado, abertura fria: mediana 423 e 444 ms em duas séries de três rodadas, pior 590 ms. Segunda e terceira aberturas na mesma página: 197 a 408 ms. 30 nós dão o mesmo que 300: o custo é desenhar o cartão, não a árvore. Só o nó de cartão foi medido.
+- **Navegar com dez abertos (alvo: 50 quadros/s): ABAIXO quando os dez estão no mesmo setor**, 36 a 46 q/s a 1440×900 e 44 a 50 a 3840×2160. Dez espalhados (0 ou 1 na tela): 50 a 59. Nenhum aberto: 48 a 58.
+- Não medido: máquina livre, placa de vídeo, tela real e toque. O Chefe foi avisado; os números completos estão em `orquestracao/medicoes-87-t15.md`, fora do repositório.
+
+### Nota visual
+
+- No celular, “Pessoas” e “Coordenação” do setor mostram fundo de cartão; no mapa, não.
+- Perfil da abertura (mesmas medições, build sem minificação): não há `import()` preguiçoso nem rede no caminho. A abertura fria paga ~100 a 120 ms de compilação do código do cartão pelo V8; o cartão é o grosso do commit de montagem e redesenha cerca de cinco vezes por abertura (`Body` em `OpenNode.tsx` não é memorizado). Nada foi mudado por isso.
+
+### Consertos da revisão da T15 (2026-12-30)
+
+- 1 a 5 de `revisao-87-pr1-t15.md` feitos, cada um com o teste vermelho lido antes: Configurar na empresa para quem só tem `server.manage` ou `connectors.manage`; aviso de versão mais nova e normalização no nó do setor (hook comum com a página de Grupos); voltar do celular nas instruções gerais e nos padrões (“Gerenciar ligações” já estava coberto); escritas pelo nó; falha de leitura dos grupos com “tentar de novo”.
+- `work` fora da linha única: teste de servidor, que cai sem a condição em `org-setup-host.ts`.
+- Perda de função desde a T13, achada pela exec-81b: as notas da própria pessoa sobre o bot (`/memory/mine`) só se editavam na página antiga, já sem porta. Entraram no nó Memória (“Suas notas sobre este bot”), com linha `memory.mine` na matriz de paridade. Quem não vê os recursos do bot ganha na ficha só o chip “Memória”, que abre as notas (decisão do Chefe por delegação, a ir ao usuário no relatório).
+
+### Medições finais do PR 1 (exec-87m, 2026-12-30; `orquestracao/medicoes-87-t15.md`)
+
+- **Linha de base em máquina livre** (06:44–06:47 UTC, carga 3,4 a 6,9, ac9eea74bf): abrir mediana 498 ms, pior 905; dez no mesmo setor 38–41 q/s a 1440×900 e 35–41 a 3840×2160; nenhum aberto 48–52. Menos carga não melhorou: a carga não explica o resultado.
+- **Depois do desempenho (a)** (corpo do nó memorizado; 2077299ab6 × c0e4889ba1, intercalado, carga 7–20): abrir ~470 → ~420 ms, dentro de ruído grande; navegar sem ganho demonstrado. O cartão desenha 2 vezes por abertura em vez de 5.
+- **Contra a janela antiga** (07:25–07:45 UTC, carga 7–14, ficha em 5fff080181): janela antiga 60–138 ms; ficha 387–490 na abertura fria, 204–325 nas seguintes, 321–387 no segundo bot. A ficha é 3 a 5 vezes mais lenta que o que substitui, com o dobro dos elementos (440 contra 216); a janela antiga foi medida no melhor caso dela (sem a conversa e com o código já carregado). O alvo de 200 ms é alcançável nesta VM.
+- A medida da altura do nó voltou a ser feita no desenho na primeira abertura (74df1eed45, depois destas medições): sem isso a câmera pousava no lugar errado.
+- Segue para o PR 1b (exec-86a): montagem do cartão em duas etapas.
+- A primeira ponta do PR 1 (run 52706498447) e as rodadas locais travaram no `studio-config-ui`: o passo de giro deixava um rascunho em Pastas, e a guarda de rascunho abria o `beforeunload` na navegação seguinte. Era o roteiro, não o produto; o passo devolve o campo ao salvo e o roteiro passou em 221 s. O CSS dos alvos de 40 px foi visto no celular só em Midnight.

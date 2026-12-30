@@ -29,6 +29,7 @@
   "scripts/testing/room-pages-ui.e2e.test.ts": 23,
   "scripts/testing/routine-run-feedback-ui.e2e.test.ts": 18,
   "scripts/testing/sidebar-attention-ui.e2e.test.ts": 19,
+  "scripts/testing/studio-config-ui.e2e.test.ts": 60,
   "scripts/testing/studio-ui.e2e.test.ts": 60,
   "scripts/testing/studio-people-ui.e2e.test.ts": 140,
   "scripts/testing/team-canvas-ui.e2e.test.ts": 31,

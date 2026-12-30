@@ -8,6 +8,7 @@ The organisation as a tree on a map, and the app's first page (change 2026-12-27
 ```sh
 pnpm exec vitest run src/lib/studio src/components/studio src/App.studio.dom.test.ts src/state/studio-home.dom.test.ts --maxWorkers=2
 DMZ_UI_E2E=1 pnpm exec vitest run scripts/testing/studio-ui.e2e.test.ts --maxWorkers=1
+DMZ_UI_E2E=1 pnpm exec vitest run scripts/testing/studio-config-ui.e2e.test.ts --maxWorkers=1
 DMZ_UI_E2E=1 pnpm exec vitest run scripts/testing/studio-people-ui.e2e.test.ts --maxWorkers=1
 DMZ_UI_E2E=1 pnpm exec vitest run scripts/testing/team-canvas-ui.e2e.test.ts scripts/testing/team-map-everyone-ui.e2e.test.ts scripts/testing/team-map-computers-ui.e2e.test.ts --maxWorkers=1
 ```
@@ -18,6 +19,16 @@ summary fills in as each answers; dragging a bot to another unit writes nothing 
 back; at 390px the list by team comes first, the map is one tap away, and the chat goes back to where it was opened. A group being put
 together says so at 1440, 1024 and 390px, in both skins and right to left: it is activated after who starts to work was
 shown, **Undo** puts it back, and what it lacks leads to where it is chosen.
+
+`studio-config-ui` configures a bot on the map, with two accounts: the bot's name in its chat opens its card and leaves
+the conversation where it was; where both do not fit the map comes over the chat, and **Back to chat** returns the
+draft; F2 opens the card from the keyboard; a skill is imported by address and turned on after it is read; each origin
+of a skill offers its own actions; someone who edits the bot but does not manage connections turns a tool off and can
+not turn it back on; and the Tools, Folders and Skills nodes at 390px.
+
+`src/components/studio/config-parity.dom.test.ts` holds what the card and the nodes offer of each line of the matrix of a bot's configuration
+(`src/testing/bot-config-matrix.ts`), or says why no screen test walks it, and what stays in Settings → Groups.
+
 `DMZ_STUDIO_SHOTS=<folder>` keeps a screenshot of each step.
 
 `studio-people-ui` runs the app over a real server with two simulated messengers and a loopback mail server: from a group's

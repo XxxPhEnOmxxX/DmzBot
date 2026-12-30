@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { createElement } from "react";
+import { createElement, useContext } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +9,8 @@ import { setAdvancedMode } from "@/lib/interface-mode";
 import { createCamera, type Camera } from "@/lib/studio/camera";
 import { StudioTreeView } from "./StudioTreeView";
 import { useStudioMoves } from "./StudioMoves";
+import { GiveContext } from "./open/give";
+import { createStudioConfig } from "./open/studio-config";
 
 const yes = (op: string): StudioAction => ({ op, allowed: true }), no = (op: string, reason: string): StudioAction => ({ op, allowed: false, reason });
 const node = (id: string, name: string, can: StudioAction[] = []): StudioNode => ({ id, kind: id.split(":")[0]!, name, can });
@@ -191,6 +193,71 @@ describe("a unit and a tool", () => {
     expect(document.querySelector("[role=dialog]")!.textContent).toContain("Give notas to Fiscal?");
     expect(await sentBy(() => byMenu(NOTES, "Give to…", "Fiscal"))).toEqual(asked);
     expect(await sentBy(() => { drag(NOTES, middle(B)); expect(ghost()!.textContent).toContain("A tool is given to a group or to the whole company"); return release(NOTES, middle(B)); })).toEqual([]);
+  });
+});
+
+describe("a tool in the open Tools node", () => {
+  const item = { id: "bot:a/mcp/notas", holder: "bot:a", family: "mcp", name: "notas", meaning: "granted" as const, origin: { kind: "own" as const }, can: [] };
+  const given = (may: boolean): StudioView => ({ ...base, items: [item], nodes: base.nodes.map((one) => ({ ...one,
+    can: [...one.can, ...(may && (one.kind === "unit" || one.kind === "company") ? [yes("release_resource")] : [])] })) });
+  /** A row as the Tools node draws it, by the same context. */
+  const Row = () => {
+    const give = useContext(GiveContext), key = give?.keyOf(item.id);
+    return createElement("div", { "data-row": "", ...(key && { "data-studio-tool": key }) }, createElement("span", null, "notas"),
+      key && createElement("button", { type: "button", "data-studio-give": "", onClick: (event: { currentTarget: HTMLElement }) => give!.open(key, event.currentTarget) }, "Give to…"));
+  };
+  function Open({ of: view }: { of: StudioView }) {
+    const moves = useStudioMoves({ view, hold });
+    return createElement("div", null, createElement(StudioTreeView, { view, camera, look: "structure", bots, happenings, choice: new Map([[A, true]]), onChoice() {}, onChoose() {}, onOpen() {}, onRetry() {}, moves,
+      config, renderOpen: () => createElement(Row) }), moves.question);
+  }
+  let config: ReturnType<typeof createStudioConfig>;
+  const show = async (may = true) => {
+    config = createStudioConfig();
+    config.nodes.open("bot:a", "tools");
+    flushSync(() => root.render(createElement(Open, { of: given(may) })));
+    await settle();
+  };
+  const row = () => container.querySelector<HTMLElement>("[data-row]")!;
+  const give = () => row().querySelector<HTMLButtonElement>("[data-studio-give]");
+  const dragRow = (to: { clientX: number; clientY: number }, over: Element = one(TAX)) => {
+    const from = { clientX: 40, clientY: 40 }, grip = row().querySelector("span")!;
+    send("pointerdown", grip, from);
+    send("pointermove", over, { clientX: from.clientX + 8, clientY: from.clientY });
+    send("pointermove", over, to);
+  };
+  const drop = async (at: { clientX: number; clientY: number }) => { send("pointerup", window, at); await settle(); };
+  const asked = [["/api/studio/preview", [{ op: "release_resource", family: "mcp", name: "notas", node: "unit:tax" }]]];
+  const sent = () => calls.map(({ path, body }) => [path, body.operations]);
+
+  it("is given from its row by the menu of the tool's own node, with the units of the reading", async () => {
+    await show();
+    flushSync(() => give()!.click());
+    flushSync(() => menuItems().find((entry) => entry.textContent === "Give to…")!.click());
+    expect(menuItems().map((entry) => entry.textContent)).toEqual(["Contas a pagar", "Fiscal", "Ensaios", "The whole company"]);
+    flushSync(() => menuItems().find((entry) => entry.textContent === "Fiscal")!.click());
+    await settle();
+    expect(sent()).toEqual(asked);
+  });
+  it("is dragged from its row to a unit, and letting go over the open node gives nothing", async () => {
+    await show();
+    const at = middle(TAX);
+    dragRow(at);
+    expect(ghost()!.textContent).toContain("Give to Fiscal");
+    await drop(at);
+    expect(sent()).toEqual(asked);
+    calls = [];
+    flushSync(() => root.render(createElement("div")));
+    await show();
+    dragRow(at, row());
+    await drop(at);
+    expect(sent()).toEqual([]);
+  });
+  it("offers nothing to who may not give it", async () => {
+    await show(false);
+    expect(row()).not.toBeNull();
+    expect(give()).toBeNull();
+    expect(row().hasAttribute("data-studio-tool")).toBe(false);
   });
 });
 

@@ -9,7 +9,9 @@ import { setLocale } from "@/lib/i18n";
 import { setTeamPeople } from "@/state/team-people";
 import { initialState, StoreContext, type AppState, type Bot } from "@/state/store";
 import { createStudioConfig, OpenNodeContext, type StudioConfig } from "../open/studio-config";
+import { settingsFor } from "@/lib/studio/config/find-setting";
 import { BotCard } from "./BotCard";
+import { useAsker } from "./use-asker";
 
 const may = vi.hoisted(() => ({ holds: new Set<string>(), advanced: true }));
 vi.mock("@/lib/use-permission", async (original) => ({ ...await original<object>(), useCan: (...all: string[]) => all.every((one) => may.holds.has(one)), useServerGrants: (one: string) => may.holds.has(one) }));
@@ -35,13 +37,16 @@ const VIEW = {
   items: [["mcp", "stock"], ["app", "gmail"], ["memory", "notes.md"]].map(([family, name]) => ({ id: `${family}:${name}`, holder: NODE, family, name, origin: { kind: "own" }, can: [] })),
 } as unknown as StudioView;
 
+let reading = VIEW;
+/** The reading of who only edits the bot: its items are not told, only that they are withheld. */
+const WITHHELD = { ...VIEW, items: [], nodes: VIEW.nodes.map((one) => (one.id === NODE ? { ...one, items: "withheld" as const } : one)) } as StudioView;
 const settle = async () => { for (let round = 0; round < 4; round++) { for (let turn = 0; turn < 40; turn++) await Promise.resolve(); await vi.advanceTimersByTimeAsync(0); flushSync(() => {}); } };
 const draw = async (over: Partial<Bot> = {}) => {
   const bot = botOf(over);
   state = { ...initialState, webhooks: ["manager", "responsible", "editor", "personal-owner"].includes(profile) ? webhooks : [], webhookAttempts: attempts, webhooksLoadState: "ready", bots: [bot, { ...bot, id: "other", name: "Other" }], instances: [{ instanceId: "claude", driverKind: "claudeAgent", displayName: "Claude", lightModel: "haiku", snapshot: { state: "available" }, capabilities: { agentsMcp: true, browserMcp: true, ...engine }, models: { default: "opus", options: [{ id: "opus", label: "Opus" }, { id: "haiku", label: "Haiku" }] } }], config: { cacheKeepWarm: { enabled: false }, features: { singleLine: oneLine, browser: true }, team: { id: "t" }, tts: { provider: "openai", configured: true }, live: { configured: true, provider: "openai" }, browserEngine: { kind: "engine" }, toolGroups: ["images", "pages"], treg: { configured: true }, ...setup } } as unknown as AppState;
   const value = { state, dispatch: (action: { type: string }) => { dispatched.push(action); }, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
   saved = { ...bot };
-  flushSync(() => root.render(h(StoreContext.Provider, { value: value as never }, h(OpenNodeContext.Provider, { value: { slot: null, side: undefined, config, bring: () => {} } }, h(BotCard, { node: NODE, view: VIEW, config, hold: () => () => {} })))));
+  flushSync(() => root.render(h(StoreContext.Provider, { value: value as never }, h(OpenNodeContext.Provider, { value: { slot: null, side: undefined, config, bring: () => {} } }, h(BotCard, { node: NODE, view: reading, config, hold: () => () => {} })))));
   await settle();
 };
 /** What the matrix asks besides being who they are; connectors.manage is what makes that person who they are. */
@@ -62,6 +67,7 @@ const rows = () => [...document.querySelectorAll<HTMLElement>("[data-card-row]")
 
 beforeEach(() => {
   vi.useFakeTimers();
+  reading = VIEW;
   setLocale("en");
   may.advanced = true;
   config = createStudioConfig(); writes = []; refused = []; dispatched = []; refuse = null; unread = 0; oneLine = false; engine = {}; setup = {}; vault = { logins: [{ id: "l1", site: "bank.com", hosts: ["bank.com"], exactHost: false, username: "lia", password: "hunter2", hasTotp: false, source: "settings", bots: ["led"], createdAt: 1 }], secrets: [{ id: "s1", name: "Stripe key", value: "hunter2", source: "settings", bots: "all", createdAt: 1, updatedAt: 1 }, { id: "s2", name: "Not its own", source: "settings", bots: ["other"], createdAt: 1, updatedAt: 1 }] };
@@ -365,6 +371,22 @@ describe("what it has", () => {
     expect(config.nodes.of(NODE)).toBe("memory");
   });
 
+  it.each(["chatter", "viewer"] as const)("offers %s the Memory alone, for their own notes, where what the bot has is not told", async (who) => {
+    reading = WITHHELD;
+    await as(who);
+    const line = $("[data-card-families]")!;
+    expect([...line.querySelectorAll("button")].map((one) => one.textContent)).toEqual(["Memory"]);
+    expect($("[data-bot-card]")!.textContent).toContain("You can't see this bot's resources");
+    await press(line.querySelector("button"));
+    expect(config.nodes.of(NODE)).toBe("memory");
+  });
+
+  it("offers no Memory there with the memory off", async () => {
+    reading = WITHHELD;
+    await as("chatter", { memoryEnabled: false });
+    expect($("[data-card-families]")?.querySelector("button") ?? null).toBeNull();
+  });
+
   it("counts what it has before the items come", async () => {
     const { items, nodes } = VIEW;
     try {
@@ -396,6 +418,20 @@ const choose = async (within: ParentNode, value: string) => {
 const preview = () => $("[data-studio-inline-preview]");
 
 describe("where it works", () => {
+  it.each([["editor", "/srv/work", "/srv/work"], ["editor", undefined, "the home folder"], ["chatter", "/srv/work", null], ["viewer", "/srv/work", null]] as const)("says the folder to %s where the bot's resources are withheld (%s)", async (who, cwd, said) => {
+    reading = WITHHELD;
+    await as(who, { cwd });
+    const folder = $('[data-card-row="folder"]');
+    if (said === null) return expect(folder).toBeNull();
+    expect(folder!.textContent).toContain(said);
+    expect(folder!.querySelector("button, input")).toBeNull();
+  });
+
+  it("leaves the folder to its node where the resources are told", async () => {
+    await as("manager", { cwd: "/srv/work" });
+    expect($('[data-card-row="folder"]')).toBeNull();
+  });
+
   it("takes the place at once, with its undo, and says it to who may not change it", async () => {
     await as("manager");
     await press(row("where").querySelector('[data-panel-choice="browser"]'));
@@ -812,4 +848,64 @@ describe("what it did", () => {
     await press(row("usage").querySelector("button"));
     expect(dispatched).toContainEqual({ type: "toggleAppSettings", open: true, section: "usage" });
   });
+});
+
+/** Drawn for what the bot is right now, and not something to look for by name. */
+const OF_THE_MOMENT = ["waiting", "missing", "setup", "package", "wont", "research"];
+/** Settings that are there only when something else is. */
+const DEPENDS = ["cloud", "live", "cache", "effort", "webhooks", "network", "vault", "logins"];
+describe("the search finds what the card draws, for each person", () => {
+  it.each(PROFILES.flatMap((who) => ([[true, NEEDS], [false, NEEDS], [true, []]] as const).map(([advanced, holds]) => [who, advanced, holds] as const)))("%s, advanced %s, with %j", async (who, advanced, holds) => {
+    may.advanced = advanced;
+    await as(who, {}, holds);
+    const drawn = rows();
+    let found: string[] = [];
+    function Ask() { found = settingsFor(useAsker(state.bots[0]!, [])).flatMap(({ target }) => (target.open === "card" ? [target.row!] : [])); return null; }
+    const aside = createRoot(document.createElement("div"));
+    flushSync(() => aside.render(h(StoreContext.Provider, { value: { state, dispatch: () => {} } as never }, h(Ask))));
+    aside.unmount();
+    expect(found.filter((row) => !drawn.includes(row) && !DEPENDS.includes(row))).toEqual([]);
+    expect(drawn.filter((row) => !found.includes(row) && !OF_THE_MOMENT.includes(row))).toEqual([]);
+  });
+});
+
+it("offers the capability profile and the exact list of tools to who the matrix says changes them", async () => {
+  const changes = (id: string, who: Profile) => CONFIG_MATRIX.find((one) => one.id === id)!.changes!.includes(who);
+  for (const who of SETS_UP) {
+    await as(who);
+    await press($('[data-card-row="capabilities"] button'));
+    const modal = $("[data-studio-modal]")!;
+    expect(modal.querySelector("[data-capability-profile] select, [data-capability-profile] [role=combobox]") !== null, `access.capability-profile ${who}`).toBe(changes("access.capability-profile", who));
+    expect(modal.querySelector('select[aria-label="Tool selection"]') !== null, `access.tool-scope ${who}`).toBe(changes("access.tool-scope", who));
+    flushSync(() => root.unmount());
+    root = createRoot(container);
+  }
+});
+
+const rowOf = (id: string) => CONFIG_MATRIX.find((one) => one.id === id)!;
+
+it.each(PROFILES)("offers %s the actions on the bot that the matrix gives them", async (who) => {
+  await as(who);
+  const menu = $("[data-bot-card] [aria-haspopup=menu]")!;
+  flushSync(() => menu.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 })));
+  await press(menu);
+  const items = [...document.querySelectorAll("[role^=menuitem]")].map((one) => one.textContent!);
+  const has = (word: string) => items.some((one) => one.includes(word));
+  expect(has("Copy"), "panel.menu sees").toBe(rowOf("panel.menu").sees!.includes(who));
+  expect(has("Pin"), "panel.menu changes").toBe(rowOf("panel.menu").changes!.includes(who));
+  expect(has("Delete"), "panel.remove").toBe(rowOf("panel.remove").changes!.includes(who));
+  expect(has("Hide"), "identity.hide-own").toBe(rowOf("identity.hide-own").changes!.includes(who));
+});
+
+it("reads the changes of the instructions only for who the matrix gives them, among who edits", async () => {
+  for (const who of ["owner", "manager", "responsible", "editor", "personal-owner"] as const) {
+    await as(who);
+    vi.mocked(fetch).mockClear();
+    await press($('[data-card-row="instructions"] button'));
+    const asked = vi.mocked(fetch).mock.calls.some(([path]) => String(path).includes("/history"));
+    expect(asked, `soul.changes ${who}`).toBe(rowOf("soul.changes").changes!.includes(who));
+    expect(rowOf("soul.file").changes).toEqual(rowOf("soul.changes").changes);
+    flushSync(() => root.unmount());
+    root = createRoot(container);
+  }
 });

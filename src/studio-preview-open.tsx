@@ -1,5 +1,5 @@
 // Dev-only: made-up insides for the nodes that open in place, on /studio-preview.html.
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { StudioItem, StudioView } from "../shared/studio";
 import { CODES, type OpenPlace } from "./lib/studio/config/open-tree";
 import { BotCard } from "./components/studio/card/BotCard";
@@ -21,7 +21,7 @@ const TEXT = "Prazos do contrato 114: entrega em 12 de janeiro, conferência em 
 
 function Items({ view, place, config }: { view: StudioView; place: OpenPlace; config: StudioConfig }) {
   const changes = useItemChanges({ hold: still }), [read, setRead] = useState<StudioItem | null>(null), [edited, setEdited] = useState<StudioItem | null>(null), [asked, setAsked] = useState(false);
-  const codes = place.what === "card" ? [] : CODES[place.what], items = view.items.filter(({ holder, family }) => holder === place.bot && codes.includes(family));
+  const codes = place.what === "card" || place.what === "unit" ? [] : CODES[place.what], items = view.items.filter(({ holder, family }) => holder === place.bot && codes.includes(family));
   const field = edited && draftField(place.what, edited.name), close = () => { setEdited(null); setAsked(false); };
   const steps: ModalStep[] = edited && field ? [
     { title: edited.name, body: <textarea aria-label={edited.name} className="h-64 w-full rounded-lg border border-hairline bg-inset p-3 text-[14px]" defaultValue={config.drafts.get(place.bot, field)?.text ?? TEXT} onChange={(event) => config.drafts.set(place.bot, field, { text: event.target.value })} />,
@@ -178,6 +178,12 @@ window.fetch = async (input, init) => {
   }
   return Response.json({ rows: [], revision: "r" });
 };
+
+/** The made-up bots, for what asks about the one in focus from outside its node. */
+export const previewBot = (node: string | null | undefined) => state.bots.find(({ id }) => `bot:${id}` === node);
+export function PreviewStore({ children }: { children: ReactNode }) {
+  return <StoreContext.Provider value={whole}><StoreSourceContext.Provider value={source}>{children}</StoreSourceContext.Provider></StoreContext.Provider>;
+}
 
 export const previewOpen = (view: StudioView, config: StudioConfig) => {
   units = view.nodes.filter(({ kind }) => kind === "unit").map(({ id, name }) => ({ id: id.slice(5), parentId: view.places.find(({ node }) => node === id)?.parent?.split("unit:")[1] ?? null, name, manages: as === "manager" }));

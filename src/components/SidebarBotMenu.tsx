@@ -2,8 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Archive, BellDot, Check, CheckCheck, ChevronRight, ClipboardCopy, Copy, FolderMinus, FolderOpen, FolderPlus, Loader2, MessagesSquare, MoreHorizontal, Pause, Pencil, Pin, PinOff, Play, SquarePen, Star, Trash2, Upload, Users } from "lucide-react";
 import { isBotHeld, isEveryBotPaused, isPausedHere, setEveryBotPaused, setPaused } from "@/lib/bot-pause";
-import { api, openBot, type Bot } from "@/state/store";
-import { useStoreRef } from "@/state/store-ref";
+import { api, type Bot } from "@/state/store";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { cn } from "@/lib/cn";
 import { useHeldMenuMotion } from "./MenuMotion";
@@ -82,7 +81,6 @@ export function BotContextMenu({
   const rowFlyout = (row: Element | null): Flyout | null => (row && (Object.keys(flyoutRows) as Flyout[]).find((key) => flyoutRows[key].current === row)) || null;
   const more = moreIntent.current;
   const shown = motion.value;
-  const store = useStoreRef();
   const dispatch = useStoreDispatch();
   const { bot, deleting, visibleBotCount, selectedIsBot, config } = useStoreSelector((state) => {
     if (!shown) return { bot: undefined, deleting: false, visibleBotCount: 0, selectedIsBot: false, config: undefined };
@@ -185,10 +183,6 @@ export function BotContextMenu({
   const canDuplicate = canCustomizeNewBot && !member;
   const ownDelete = () => offersOwnDelete(bot, team) ? [<BotDeleteMenuItem key="delete" deleting={deleting} className={MENU_ITEM} onClick={() => { onClose(); onDelete(bot); }} />]
     : [];
-  const openForSettings = () => {
-    if (selectedIsBot) dispatch({ type: "select", id: bot.id });
-    else openBot(dispatch, bot, showThreads);
-  };
   const item = (
     icon: React.ReactNode,
     label: string,
@@ -325,8 +319,7 @@ export function BotContextMenu({
     const moveToSection = flyoutButton("move", moveRef, <FolderPlus size={16} className="text-ink-secondary" />, t("sidebar.folders.moveTo"));
     const rename = onRename && (team ? mayRename(bot, team) : !config?.team) && item(<SquarePen size={16} className="text-ink-secondary" />, t("sidebar.bot.rename"), () => onRename(bot.id));
     const editProfile = item(<Pencil size={16} className="text-ink-secondary" />, t("sidebar.bot.simple.editProfile"), () => {
-      openForSettings();
-      if (!store.state().settingsOpen) dispatch({ type: "toggleSettings", open: true });
+      openBotSettings(dispatch, "overview", { botId: bot.id });
     });
     const owner = team && mayChangeOwner(bot, team) ? item(<Users size={16} className="text-ink-secondary" />, ownerMenuLabel(bot, team), () => pickOwnerOf(bot, team, shown)) : null;
     const rows = member ? [] : allThreadRows(bot);
@@ -354,7 +347,6 @@ export function BotContextMenu({
     // Simple view hides the thread list: start one, see them all (the panel's Threads page), and choose the one it opens.
     const newThread = !canChat(bot) ? null : item(<SquarePen size={16} className="text-ink-secondary" />, t("task.newShort"), () => dispatch({ type: "newTask", botId: bot.id }), { trailing: newThreadHint });
     const viewThreads = !bot.threadId ? null : item(<MessagesSquare size={16} className="text-ink-secondary" />, t("sidebar.bot.simple.viewThreads"), () => {
-      openForSettings();
       openBotSettings(dispatch, "history", { botId: bot.id, page: "threads" });
     });
     const openTask = selectedIsBot ? bot.tasks?.find((task) => task.threadId === bot.threadId) : undefined;
@@ -445,8 +437,7 @@ export function BotContextMenu({
         ),
         divider("d1"),
         item(<Pencil size={16} className="text-ink-secondary" />, t("sidebar.bot.editProfile"), () => {
-          openForSettings();
-          if (!store.state().settingsOpen) dispatch({ type: "toggleSettings", open: true });
+          openBotSettings(dispatch, "overview", { botId: bot.id });
         }),
         canDuplicate && item(<Copy size={16} className="text-ink-secondary" />, t("sidebar.bot.duplicate"), () =>
           dispatch({ type: "duplicateBot", botId: bot.id }),
