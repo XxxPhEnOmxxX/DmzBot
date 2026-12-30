@@ -30,7 +30,7 @@ type Run = Pick<RoutineRun, "id" | "botId" | "webhookId" | "batchRef" | "threadI
 
 export interface TriggerWorkDeps {
   events: TriggerEvents;
-  triggers: Pick<MessengerTriggers, "byId" | "standingOf">;
+  triggers: Pick<MessengerTriggers, "byId" | "firesAt">;
   channelName(channel: string): string | null;
   /** Why who answers for it may not run it now (messenger-trigger-authority.ts). */
   check(trigger: string): AutomationPause | undefined;
@@ -48,7 +48,7 @@ export function createTriggerWork({ events, triggers, channelName, check, runs, 
   /** Runs the server let go of, whose end is no failure. */
   const letGo = new Set<string>();
 
-  const holding = (id: string): MessengerTrigger | null => (check(id) === undefined && triggers.standingOf(id)?.is === "on" ? triggers.byId(id) : null);
+  const holding = ({ trigger, place }: TriggerBatch): MessengerTrigger | null => (check(trigger) === undefined && triggers.firesAt(trigger, place) ? triggers.byId(trigger) : null);
   /** The batch of a run that is of a trigger. */
   const batchOf = ({ batchRef }: Pick<Run, "batchRef">): TriggerBatch | null => (batchRef === undefined ? null : events.batch(batchRef));
   const keyOf = ({ id, bot, name }: MessengerTrigger, place: string): NamedKey => ({ bot, origin: "group", source: `${SOURCE}${id}`, ref: refOf("trigger-line", place), label: name });
@@ -59,15 +59,15 @@ export function createTriggerWork({ events, triggers, channelName, check, runs, 
 
   /** What this run is for, while it may still be done. */
   function due(run: Run): { batch: TriggerBatch; trigger: MessengerTrigger } | null {
-    const batch = batchOf(run), trigger = batch && holding(batch.trigger);
+    const batch = batchOf(run), trigger = batch && holding(batch);
     if (batch && trigger && trigger.bot === run.botId) return { batch, trigger };
     if (batch) events.cancel({ batch: batch.id });
     letGo.add(run.id);
     return null;
   }
 
-  function launch({ id, trigger }: TriggerBatch): void {
-    const found = holding(trigger);
+  function launch(batch: TriggerBatch): void {
+    const { id, trigger } = batch, found = holding(batch);
     if (!found) return leave(events.cancel({ batch: id }));
     const run = runs.enqueueWebhook({ webhookId: trigger, webhookName: found.name, botId: found.bot, runOn: "computer", receivedAt: Date.now(), createdBy: personKeyOf(found.responsible), deliveryId: id, batchRef: id }).id;
     events.queued(id, run);
@@ -192,6 +192,19 @@ export function createTriggerWork({ events, triggers, channelName, check, runs, 
       if (run.threadId) return { thread: run.threadId };
       const batch = batchOf(run), trigger = batch && triggers.byId(batch.trigger);
       return batch && trigger ? { key: keyOf(trigger, batch.place) } : null;
+    },
+    /** The line a conversation of a trigger works in, and the group it is about, while the trigger still watches it; null
+     * for a conversation of no trigger. */
+    lineOf(threadId: string): { line: string; trigger: string; group: string | null } | null {
+      const line = lines.registry()?.lineOfThread(threadId);
+      if (!line || !isTriggerLine(line)) return null;
+      const trigger = line.source.slice(SOURCE.length), group = triggers.byId(trigger)?.groups.find((one) => refOf("trigger-line", one) === line.ref);
+      return { line: line.id, trigger, group: group !== undefined && triggers.firesAt(trigger, group) ? group : null };
+    },
+    /** The line of each group a trigger watches; null where no work of it was done. */
+    linesOf(id: string): (string | null)[] {
+      const trigger = triggers.byId(id), registry = lines.registry();
+      return trigger && registry ? trigger.groups.map((group) => registry.lineAt(keyOf(trigger, group))?.id ?? null) : [];
     },
     /** The person key of whom this conversation's asks are for; null when no trigger opened it. */
     authorOf(threadId: string): string | null {

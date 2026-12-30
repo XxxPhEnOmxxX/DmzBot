@@ -7,11 +7,14 @@ import type { Blocks } from "./blocks.ts";
 import type { MessengerDb } from "./db.ts";
 import type { MessengerAbilities } from "./driver.ts";
 import type { Standing } from "./group-intake.ts";
+import { INITIATIVE, type GroupPace } from "./group-pace.ts";
+import { PRESENTATION } from "./group-presentation.ts";
 import { ruleOf } from "./start-rule.ts";
 import type { StartLimits, StartWait } from "./starts.ts";
 
-/** Why something is said: an answer, a question of a bot's, a word of the server's own, or what a bot starts. */
-export type Purpose = "reply" | "question" | "notice" | "notify-user" | "to-contact" | "to-group";
+/** Why something is said: an answer, a question of a bot's, a word of the server's own, or what a bot starts.
+ * "reminder": the server says that something waits, where the service takes free words no more (outbox.ts). */
+export type Purpose = "reply" | "question" | "notice" | "notify-user" | "to-contact" | "to-group" | "reminder";
 /** Said to someone who wrote, and expected by them. To who asked for no more that is not enough (`answersAfter`). */
 export const answers = (purpose: Purpose): boolean => purpose === "reply" || purpose === "question" || purpose === "notice";
 
@@ -23,14 +26,18 @@ export interface Leaving { conversation: string; purpose: Purpose; /** None: the
   start?: string;
   /** When it was written. */
   written?: number;
+  /** A person at the keyboard wrote it (host/messenger-operator.ts). */
+  byPerson?: true;
+  /** The message it is of the web, or what the server's own is (outbox.ts). */
+  message?: string;
 }
 /** `blocked`: by an admin; `asked`: they asked for no more. */
 export type Kept = "channel-off" | "no-link" | "no-permission" | "blocked" | "asked" | "not-owner" | "not-linked" | "other-account";
-export type Leave = { ok: true; channel: string; link: MessengerLink | null; media: boolean } | { ok: false; why: Kept } | { ok: false; why: StartWait; /** When to ask again; null: it never may. */ at: number | null };
+export type Leave = { ok: true; channel: string; link: MessengerLink | null; media: boolean } | { ok: false; why: Kept } | { ok: false; why: StartWait | "paced"; /** When to ask again; null: it never may. */ at: number | null };
 
 export interface GateDeps {
   store: Pick<MessengerDb, "db">;
-  blocks: Pick<Blocks, "standing">;
+  blocks: Pick<Blocks, "standing" | "keptFromPeople">;
   messengers: { channel(id: string): Pick<MessengerChannel, "id" | "on"> | null; linkFor: Messengers["linkFor"] };
   service(channel: string): { space: string; can: MessengerAbilities };
   /** Who an identity speaks for on the channel now. */
@@ -40,11 +47,15 @@ export interface GateDeps {
   startWaits: StartLimits["waits"];
   /** Which bots are let into a group now. Without it none is. */
   groups?: { standing(conversation: string): Standing | null };
+  /** Whether what a bot said first in a group may still leave (group-pace.ts). Without it none does. */
+  initiative?: GroupPace["mayLeave"];
   /** Whether this person may use the bot now. */
   uses(person: string, bot: string): boolean;
+  /** Whether this bot has a matter open there, which is answered also where the link takes nobody unknown (matters.ts). */
+  matter?(conversation: string, bot: string): boolean;
 }
 
-const PERMISSION: Record<Exclude<Purpose, "to-group">, MessengerPermission> = {
+const PERMISSION: Record<Exclude<Purpose, "to-group" | "reminder">, MessengerPermission> = {
   reply: "reply-direct", question: "reply-direct", notice: "reply-direct", "notify-user": "start-user", "to-contact": "write-contact",
 };
 
@@ -53,7 +64,7 @@ const PERMISSION: Record<Exclude<Purpose, "to-group">, MessengerPermission> = {
 const answersAfter = (stopped: number, { purpose, bot, answering }: Leaving): boolean =>
   answers(purpose) && typeof answering === "number" && (answering > stopped || (answering === stopped && bot === undefined));
 
-export function createGate({ store: { db }, blocks, messengers, service, personOf, accountBefore, startWaits, groups, uses }: GateDeps) {
+export function createGate({ store: { db }, blocks, messengers, service, personOf, accountBefore, startWaits, groups, initiative, uses, matter }: GateDeps) {
   const no = (why: Kept): Leave => ({ ok: false, why });
   const placeOf = (conversation: string) => db.prepare("SELECT v.channel, v.kind, v.owner, v.contact, k.ref FROM conversations v LEFT JOIN contacts k ON k.id = v.contact WHERE v.id = ?").get(conversation);
 
@@ -94,18 +105,22 @@ export function createGate({ store: { db }, blocks, messengers, service, personO
 
       const inside = direct ? null : letIn(conversation);
       if (inside && !(bot === undefined ? inside.length : inside.includes(bot))) return no("no-permission");
+      // What says that the bot reads all of a group no longer holds once it answers only who calls.
+      const stands = inside && leaving.message === PRESENTATION ? groups?.standing(conversation) : null;
+      if (stands?.is === "active" && stands.mode === "called") return no("no-permission");
 
       let link: MessengerLink | null = null;
       if (bot !== undefined) {
         link = messengers.linkFor(channel.id, bot, person);
         if (!link) return no("no-link");
-        const permission = direct && purpose !== "to-group" ? PERMISSION[purpose] : "groups";
+        // A reminder is a start: it takes what writing first to that kind of person takes, and no way of starting.
+        const permission = !direct || purpose === "to-group" ? "groups" : purpose === "reminder" ? (person === undefined ? "write-contact" : "start-user") : PERMISSION[purpose];
         if (!link.permissions.includes(permission) || permissionGaps(can)[permission]) return no("no-permission");
         // What started with nobody knows whom behind does not leave.
-        if (direct && !answers(purpose) && !(leaving.way && ruleOf(link).ways.includes(leaving.way))) return no("no-permission");
+        if (direct && !answers(purpose) && purpose !== "reminder" && !(leaving.way && ruleOf(link).ways.includes(leaving.way))) return no("no-permission");
         // It may have waited a night.
-        if (purpose === "notify-user" && person !== undefined && !uses(person, bot)) return no("no-permission");
-        if (direct && answers(purpose) && person === undefined && !link.strangers) return no("no-permission");
+        if ((purpose === "notify-user" || purpose === "reminder") && person !== undefined && !uses(person, bot)) return no("no-permission");
+        if (direct && answers(purpose) && person === undefined && !link.strangers && !matter?.(conversation, bot)) return no("no-permission");
       } else if (purpose !== "notice") return no("no-link");
       // The phone may have changed hands since this was written.
       if (person !== undefined && (ref === null || personOf(channel.id, space, ref) !== person)) return no("not-linked");
@@ -114,8 +129,12 @@ export function createGate({ store: { db }, blocks, messengers, service, personO
         const { asked, admin } = blocks.standing(channel.id, String(place.contact));
         if (admin) return no("blocked");
         if (asked !== null && !answersAfter(asked, leaving)) return no("asked");
+        // It may have waited past the day their writing again gave.
+        if (leaving.byPerson && blocks.keptFromPeople(channel.id, String(place.contact))) return no("asked");
       }
       if (direct && bot !== undefined && place.owner !== bot && !(place.owner === null && !answers(purpose))) return no("not-owner");
+      const early = purpose === "to-group" && leaving.message === INITIATIVE ? initiative ? initiative(conversation, leaving.written ?? 0) : { why: "no-permission" as const, at: null } : null;
+      if (early) return early.why === "paced" ? { ok: false, ...early } : no(early.why);
       const waits = leaving.start !== undefined && link ? startWaits(leaving.start, link) : null;
       if (waits) return { ok: false, ...waits };
       return { ok: true, channel: channel.id, link, media: link?.permissions.includes("media") ?? false };

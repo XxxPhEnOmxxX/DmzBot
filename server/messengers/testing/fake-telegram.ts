@@ -37,6 +37,8 @@ export function createFakeTelegram({ token, part = 64 * 1024, pollMs = 15, reads
   let messages = 0;
   const self = { id: Number(token.split(":")[0]), is_bot: true, first_name: "Caixa", username: "caixa_bot" }, someone = { id: 1, is_bot: false, first_name: "Someone" };
   const groups = new Map<number, { type: "group" | "supergroup"; member: FakeMember; movedTo?: number }>();
+  /** Who does not take what the bot sends them: never opened the conversation with it, or blocked it. */
+  const shut = new Map<number, "stranger" | "blocked">();
   const seconds = () => Math.floor(Date.now() / 1000), chatOf = (id: number) => ({ id, type: groups.get(id)!.type, title: `Group ${id}` });
   function tell(update: Record<string, unknown>): number {
     const number = news.number++;
@@ -74,6 +76,8 @@ export function createFakeTelegram({ token, part = 64 * 1024, pollMs = 15, reads
   const usual = (call: FakeCall): FakeAnswer => {
     const { method, params } = call, there = groupSays(call);
     if (there) return there;
+    const closed = method.startsWith("send") ? shut.get(Number(params.chat_id)) : undefined;
+    if (closed) return { code: 403, description: closed === "stranger" ? "Forbidden: bot can't initiate conversation with a user" : "Forbidden: bot was blocked by the user" };
     if (method === "getFile") {
       const id = String(params.file_id), file = files.get(id);
       if (!file) return { code: 400, description: "Bad Request: invalid file_id" };
@@ -154,8 +158,24 @@ export function createFakeTelegram({ token, part = 64 * 1024, pollMs = 15, reads
     usual(method: TelegramMethod): void { answers.delete(method); },
     /** Something happens at Telegram. Says the number of the update. */
     tell,
+    /** Someone who never opened a conversation with the bot: nothing of it reaches them. */
+    stranger(user: number): void { shut.set(user, "stranger"); },
+    blocks(user: number): void { shut.set(user, "blocked"); },
+    /** Someone writes to the bot alone, which opens the conversation, or opens it again. */
+    writes(user: number, text = "oi"): void {
+      shut.delete(user);
+      tell({ message: { message_id: ++messages + 1_000_000, date: seconds(), chat: { id: user, type: "private" }, from: { ...someone, id: user }, text } });
+    },
     /** The bot becomes this in the group: put there, given a role, kept from writing, taken out. */
     puts(group: number, member: FakeMember, by?: object): void { changes(group, member, by); },
+    /** Someone comes into a group the bot is in: the service message, and the change of what they are, which only an
+     * administrator hears of. */
+    enters(group: number, user: { id: number; is_bot?: boolean; first_name?: string }): void {
+      const { member } = groups.get(group)!;
+      if (!isIn(member)) return;
+      tell({ message: { message_id: ++messages + 1_000_000, date: seconds(), chat: chatOf(group), from: user, new_chat_members: [user] } });
+      if (member.status === "administrator") tell({ chat_member: { chat: chatOf(group), from: user, date: seconds(), old_chat_member: { user, status: "left" }, new_chat_member: { user, status: "member" } } });
+    },
     /** Someone writes in a group. False when the bot does not get it: it is out, or its privacy mode keeps it from it. Of
      * "@bot" said in the middle of a talk the lists of that mode say nothing, so here it is kept too; the real one decides. */
     says(group: number, message: Record<string, unknown>): boolean {

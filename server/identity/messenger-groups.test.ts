@@ -196,6 +196,33 @@ describe("since when it reads", () => {
     expect(groups.standing("g")).toMatchObject({ mode: "acts", readsSince: null });
   });
 
+  it("says how much is read at once, as who let it in set it", () => {
+    const { groups, admin } = fixture({ whole: true }), batch = { size: 10, minutes: 5 };
+    groups.activate(admin, "g", 0, { ...CALLED, mode: "follows", batch });
+    expect(groups.standing("g")).toMatchObject({ is: "active", batch });
+  });
+
+  it("reads from when the group was told, and only one that waits for that", () => {
+    const { groups, admin } = fixture({ whole: true });
+    groups.presented("g", 9);
+    groups.activate(admin, "g", 0, { ...CALLED, mode: "follows" });
+    groups.presented("g", 10); groups.presented("g", 20);
+    expect(groups.group("g")).toMatchObject({ readsSince: 10, revision: 1 });
+    groups.stop(admin, "g", 1); groups.presented("g", 30);
+    expect(groups.group("g")).toMatchObject({ state: "stopped", readsSince: 10 });
+    groups.activate(admin, "g", 2, { ...CALLED, mode: "follows" }); groups.stop(admin, "g", 3); groups.presented("g", 40);
+    expect(groups.group("g")).toMatchObject({ state: "stopped", readsSince: null });
+  });
+
+  it("is presented again by who may decide on an active group that reads all", () => {
+    const { groups, admin } = fixture({ whole: true });
+    groups.activate(admin, "g", 0, CALLED);
+    expect(refusal(() => groups.presentable(admin, "g", 1))).toEqual([409, "state"]);
+    groups.change(admin, "g", 1, { mode: "follows" });
+    expect(groups.presentable(admin, "g", 2).revision).toBe(2);
+    expect(refusal(() => groups.presentable(admin, "g", 1))).not.toBe("done");
+  });
+
   it("starts over when its channel is turned on again, and only then", () => {
     const { groups, messengers, admin, clock, company } = fixture(), at = () => messengers.channel(company)!.revision;
     messengers.connect(admin, company, at(), {});
@@ -246,6 +273,7 @@ describe("what is read of a group at each use", () => {
     const { groups, admin, loose } = fixture();
     loose.add("quotes");
     expect(refusal(() => groups.activate(admin, "g", 0, CALLED))).toEqual([409, "engine"]);
+    for (const mode of ["follows", "acts"] as const) expect(refusal(() => groups.activate(admin, "g", 0, { ...CALLED, mode })), mode).toEqual([409, "engine"]);
     loose.clear();
     groups.activate(admin, "g", 0, { ...CALLED, bots: ["quotes", "deliveries"] });
     loose.add("quotes");
@@ -359,6 +387,22 @@ describe("who is told of a group", () => {
   });
 });
 
+describe("asked for quiet by someone there", () => {
+  it("speaks first no more until someone resumes it, once, and only where it does", () => {
+    const { groups, admin, audited, db } = fixture({ whole: true });
+    groups.activate(admin, "g", 0, CALLED);
+    expect([groups.quiet("g"), groups.quiet("nowhere")]).toEqual([null, null]);
+    groups.change(admin, "g", 1, { mode: "acts" });
+    expect(groups.quiet("g")).toBe(3);
+    expect(groups.group("g")!.initiativePausedAt).not.toBeNull();
+    expect(groups.quiet("g")).toBeNull();
+    expect(audited().at(-1)).toMatchObject({ actor: "system", details: { changed: "initiative" } });
+    expect(verifyAudit(db).ok).toBe(true);
+    groups.resumeInitiative(admin, "g", 3);
+    expect(groups.quiet("g")).toBe(5);
+  });
+});
+
 describe("the audit of a group", () => {
   it("has a line for each decision, by who made it, and none for what changed nothing", () => {
     const { groups, admin, second, audited, db, company, clock } = fixture({ whole: true });
@@ -384,5 +428,38 @@ describe("the audit of a group", () => {
     db.exec("CREATE TRIGGER no_audit BEFORE INSERT ON audit BEGIN SELECT RAISE(ABORT, 'full'); END");
     expect(() => groups.activate(admin, "g", 0, CALLED)).toThrow(/full/);
     expect(groups.standing("g")).toEqual({ is: "pending" });
+  });
+});
+
+describe("deleting what was decided", () => {
+  it("is for who may decide on the group, over what they saw, and writes nothing until it is done", () => {
+    const { groups, admin, gina, bo, db } = fixture();
+    groups.activate(admin, "g", 0, CALLED);
+    groups.activate(admin, "u", 0, CALLED);
+    const before = rows(db);
+    // Gina sees the channel of her group of people and does not manage it.
+    expect(refusal(() => groups.forgettable(gina, "u", 1))).toEqual([403, "denied"]);
+    expect(refusal(() => groups.forgettable(bo, "g", 1))).toEqual([404, "missing"]);
+    expect(refusal(() => groups.forgettable(admin, "g", 0))).toEqual([409, "stale"]);
+    expect([groups.forgettable(admin, "g", 1), groups.forgettable(admin, "nowhere", 0)]).toEqual([true, false]);
+    expect(rows(db)).toBe(before);
+    expect(refusal(() => groups.forget(gina, "u"))).toEqual([403, "denied"]);
+    expect(refusal(() => groups.forget(bo, "g"))).toEqual([404, "missing"]);
+    expect(rows(db)).toBe(before);
+  });
+
+  it("leaves of it only who did it and on which channel, and another group as it was", () => {
+    const { groups, admin, audited, company, db } = fixture();
+    groups.activate(admin, "g", 0, { ...CALLED, tools: [{ bot: "quotes", connection: "crm", mark: "act", reads: [] }] });
+    groups.activate(admin, "u", 0, CALLED);
+    const other = groups.group("u");
+    groups.forget(admin, "g");
+    expect(groups.group("g")).toMatchObject({ state: "pending", revision: 0, bots: [], tools: [] });
+    expect(groups.group("u")).toEqual(other);
+    for (const table of ["messenger_group_bots", "messenger_group_tools"]) expect(db.prepare(`SELECT count(*) AS n FROM ${table}`).get()!.n, table).toBe(table === "messenger_group_bots" ? 1 : 0);
+    expect(audited().at(-1)).toMatchObject({ event: "agents.messenger-group-forgotten", actor: admin, details: { channel: "Front desk", channelId: company, group: "g" } });
+    groups.forget(admin, "g");
+    groups.forget(admin, "nowhere");
+    expect(audited().filter(({ event }) => event.endsWith("forgotten")).map(({ details }) => details.group), "asked again").toEqual(["g", "g"]);
   });
 });

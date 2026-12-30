@@ -8,7 +8,7 @@ import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 
 import type { ResourceKey } from "../../shared/resource-grants.ts";
-import { parseNodeId, STUDIO_ROOT, type StudioImpactLine } from "../../shared/studio.ts";
+import { parseNodeId, STUDIO_ROOT, type StudioImpactLine, type StudioMeaning } from "../../shared/studio.ts";
 import { botServerTarget } from "../mcp-bot-rules.ts";
 import { mcpServerServes } from "../mcp-registry.ts";
 import { may } from "../request-auth.ts";
@@ -17,6 +17,7 @@ import { serverLine, type ServerLineKey } from "../server-lines.ts";
 import { unitLine } from "../unit-grants.ts";
 import { StudioRefusal, type FamilyOutcome, type OperationFamily } from "./apply.ts";
 import type { StoredOperation } from "./changes.ts";
+import type { OperationPath } from "./operations.ts";
 import { namesOf } from "./impact.ts";
 import { leavesOut, type ToolChoice } from "./items.ts";
 import type { StudioViewer } from "./structure.ts";
@@ -30,6 +31,9 @@ export interface ResourceFamilyDeps {
   bots(): readonly ResourceBot[];
   units(): ReadonlyMap<string, { name: string; parentId: string | null; archived: boolean }>;
   cutTakesEffect(server: string): "now" | "next-turn";
+  /** Whether who asks may leave the bot with what `patch` gives back: its floor and managing connections (host/bot-floor.ts).
+   * The screen is told as it saves; a change by a bot is asked while it is planned, so that the bot's owner is asked too. */
+  opens(viewer: StudioViewer, bot: ResourceBot, patch: { mcpServers: string[] }): boolean;
   /** Saves and records which servers the bot uses; undefined is every one. `back`: its author puts back a change just made. */
   saveServers(viewer: StudioViewer, bot: ResourceBot, servers: string[] | undefined, back?: boolean): void;
   pauses: {
@@ -98,8 +102,8 @@ export function resourceFamily(deps: ResourceFamilyDeps): OperationFamily {
   };
   const phrase = (viewer: StudioViewer, family: string, name: string) =>
     (family === "app" ? sayTo(viewer)("server.studio.impact.app", { name }) : sayTo(viewer)("server.studio.impact.mcp", { name }));
-  const impact = (viewer: StudioViewer, gain: boolean, family: string, name: string, who: string): StudioImpactLine =>
-    ({ family, meaning: "granted", text: sayTo(viewer)(gain ? "server.studio.impact.gain" : "server.studio.impact.loss", { who, what: phrase(viewer, family, name) }) });
+  const impact = (viewer: StudioViewer, gain: boolean, family: string, name: string, who: string, meaning: StudioMeaning = "granted"): StudioImpactLine =>
+    ({ family, meaning, text: sayTo(viewer)(gain ? "server.studio.impact.gain" : "server.studio.impact.loss", { who, what: phrase(viewer, family, name) }) });
 
   /** Which bots get it and lose it when its targets go from `now` to `to`; `without` would have it, and leave it out. */
   function reach(viewer: StudioViewer, { family, name }: { family: "mcp" | "app"; name: string }, now: Targets, to: Targets) {
@@ -138,7 +142,7 @@ export function resourceFamily(deps: ResourceFamilyDeps): OperationFamily {
     if (gives && server) lines.push(say("server.mcp.card.server", { target: botServerTarget(server) }));
     if (gives && without.length) lines.push(say("server.studio.resource.leftOut", { who: namesOf(without, say) }));
     if (!gives) lines.push(family === "mcp" && deps.cutTakesEffect(name) === "next-turn" ? say("server.studio.resource.nextTurn") : say("server.studio.resource.atOnce"));
-    const told = reached.length ? [impact(viewer, gives, family, name, namesOf(reached, say))] : [];
+    const told = reached.length ? [impact(viewer, gives, family, name, namesOf(reached, say), node.kind === "bot" ? "assigned" : "granted")] : [];
     // By the name it is kept under, so that the fact it touches is found by it.
     const kept = { ...asked, name: key.slice(family.length + 1) };
     const undo: PutBack = { op: asked.op, family, name, to: now, now: to, is: identityOf(key) };
@@ -147,7 +151,7 @@ export function resourceFamily(deps: ResourceFamilyDeps): OperationFamily {
   }
   const put = (key: ResourceKey, { all, bots, groups }: Targets, by: string) => release.set(key, all ? "all" : bots, by, groups);
 
-  function choosing(viewer: StudioViewer, { bot: id, server: name, blocked }: z.infer<typeof serversSchema>): Planned {
+  function choosing(viewer: StudioViewer, { bot: id, server: name, blocked }: z.infer<typeof serversSchema>, via: OperationPath): Planned {
     const say = sayTo(viewer), bot = botSeen(viewer, id);
     if (viewer.visible.level(id) !== "edit") throw denied();
     const servers = release.servers().filter(({ server }) => mcpServerServes(server, id)), server = servers.find((one) => one.name === name)?.server;
@@ -157,6 +161,7 @@ export function resourceFamily(deps: ResourceFamilyDeps): OperationFamily {
     if (leavesOut(bot, "mcp", name) === blocked) return plan({ lines: [line] }, () => {});
     // No list is every server. The first one left out makes it a list, and one that is off now stays as it is.
     const to = blocked ? (now ?? servers.map((one) => one.name)).filter((one) => one !== name) : [...(now ?? []), name];
+    if (!blocked && via === "bot" && !deps.opens(viewer, bot, { mcpServers: to })) throw denied();
     const told = [impact(viewer, !blocked, "mcp", name, bot.name)];
     const undo: PutBack = { op: "set_bot_servers", bot: id, to: now && [...now], now: to };
     return plan({
@@ -196,7 +201,8 @@ export function resourceFamily(deps: ResourceFamilyDeps): OperationFamily {
     if (!isDeepStrictEqual(targetsOf(key!), asked.now) || identityOf(key!) !== asked.is) throw stale();
     const living = new Set(deps.bots().map((bot) => bot.id)), to = { ...asked.to, bots: asked.to.bots.filter((id) => living.has(id)) };
     const say = sayTo(viewer), { family, name } = asked, { gained, lost, without, hidden } = reach(viewer, asked, asked.now, to), server = serverOf(key!);
-    const told = (gain: boolean, names: string[]) => (names.length ? [impact(viewer, gain, family, name, namesOf(names, say))] : []);
+    const ofBots = asked.to.all === asked.now.all && isDeepStrictEqual(asked.to.groups, asked.now.groups);
+    const told = (gain: boolean, names: string[]) => (names.length ? [impact(viewer, gain, family, name, namesOf(names, say), ofBots ? "assigned" : "granted")] : []);
     return plan({
       lines: [say("server.studio.resource.back", { what: phrase(viewer, family, name) }), ...(server ? [say("server.mcp.card.server", { target: botServerTarget(server) })] : []), ...(without.length ? [say("server.studio.resource.leftOut", { who: namesOf(without, say) })] : [])],
       gains: told(true, gained), losses: told(false, lost), hidden, confirm: true,
@@ -217,19 +223,20 @@ export function resourceFamily(deps: ResourceFamilyDeps): OperationFamily {
     found.set(asked, key);
     return key;
   }
-  function planned(viewer: StudioViewer, asked: Asked, key: ResourceKey | null): Planned {
+  function planned(viewer: StudioViewer, asked: Asked, key: ResourceKey | null, via: OperationPath): Planned {
     if ("to" in asked) return puttingBack(viewer, asked, key);
-    if (asked.op === "set_bot_servers") return choosing(viewer, asked);
+    if (asked.op === "set_bot_servers") return choosing(viewer, asked, via);
     return asked.op === "pause" ? pausing(viewer, asked) : targeting(viewer, asked, key!);
   }
 
   const targetsTouched = ({ family, name }: StoredOperation) => [`resource:${family}:${name}`];
   return {
+    name: "resources",
     operations: {
       release_resource: { paths: ["screen"], input: releaseSchema, alone: true, touches: targetsTouched },
       withdraw_resource: { paths: ["screen"], input: withdrawSchema, alone: true, touches: targetsTouched },
-      set_bot_servers: { paths: ["screen"], input: serversSchema, alone: true, touches: ({ bot }) => [`bot:${bot}.servers`], givenBackBy: ({ blocked }) => (blocked === true ? "connectors.manage" : null) },
-      pause: { paths: ["screen"], input: pauseSchema, alone: true, touches: ({ node }) => [`${node}.paused`] },
+      set_bot_servers: { paths: ["screen", "bot"], input: serversSchema, alone: true, touches: ({ bot }) => [`bot:${bot}.servers`], givenBackBy: ({ blocked }) => (blocked === true ? "connectors.manage" : null) },
+      pause: { paths: ["screen", "bot"], input: pauseSchema, alone: true, touches: ({ node }) => [`${node}.paused`] },
     },
     valueOf(key) {
       if (key.startsWith("resource:")) {
@@ -242,13 +249,13 @@ export function resourceFamily(deps: ResourceFamilyDeps): OperationFamily {
       // Apart from a bot that is gone.
       return bot ? { list: bot.mcpServers ?? null } : null;
     },
-    async rehearse(viewer, [one]) {
+    async rehearse(viewer, [one], via) {
       const asked = one as Asked;
-      return planned(viewer, asked, "family" in asked ? await resourceOf(viewer, asked) : null).outcome;
+      return planned(viewer, asked, "family" in asked ? await resourceOf(viewer, asked) : null, via).outcome;
     },
-    async run(viewer, [one], { expect, record, back }, _via, by) {
+    async run(viewer, [one], { expect, record, back }, via, by) {
       const asked = one as Asked;
-      const { outcome, write } = planned(viewer, asked, "family" in asked ? found.get(asked) ?? await resourceOf(viewer, asked) : null);
+      const { outcome, write } = planned(viewer, asked, "family" in asked ? found.get(asked) ?? await resourceOf(viewer, asked) : null, via);
       // It was found by who asked first, and is given by who asks now.
       if ("family" in asked && !may(viewer.auth, "connectors.manage")) throw denied();
       expect(outcome);

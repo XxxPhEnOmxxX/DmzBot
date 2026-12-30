@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MessengerRef, Sender } from "../messengers/driver.ts";
 import { createSeal } from "../messengers/seal.ts";
 import { readAudit } from "./audit.ts";
+import { studioChanged } from "../studio/live.ts";
 import { createEmailChange } from "./email-change.ts";
 import { emailProven, proveEmail } from "./email-proofs.ts";
 import { issueLink } from "./links.ts";
@@ -18,6 +19,8 @@ import { changePerson } from "./people.ts";
 import { createSignIn } from "./sign-in.ts";
 import { hashPassword } from "./password.ts";
 import { activePerson, arrivalsOf, identityContext, mailedToken, manualClock, recordingMail, temporaryIdentity } from "./test-fixtures.ts";
+
+vi.mock("../studio/live.ts", () => ({ studioChanged: vi.fn() }));
 
 const ends: (() => void)[] = [];
 afterEach(() => { for (const end of ends.splice(0)) end(); });
@@ -37,7 +40,7 @@ function fixture({ proven = true } = {}) {
   const bots: Record<string, { name: string; owner: string | null; own: boolean }> = { orders: { name: "Orders", owner: null, own: false }, "of-lia": { name: "Lia's", owner: lia, own: true } };
   const messengers = createMessengers(db, createOrg(db).read, clock.now);
   messengers.judgeWith({ bot: (id) => bots[id] ?? null, ownBotOf: (person) => person === lia ? "of-lia" : null, gaps: () => ({}) });
-  const reach = new Set([owner, admin, lia, bo]), told: unknown[] = [], gave: unknown[] = [];
+  const reach = new Set([owner, admin, lia, bo]), told: unknown[] = [], gave: unknown[] = [], left: [string, string][] = [];
   const space = (channel: MessengerRef) => channel.settings.space ?? "one";
   let address: string | null = "https://chat.test/";
   /** When each channel changed of account, and who said they are still they. */
@@ -47,12 +50,14 @@ function fixture({ proven = true } = {}) {
     service: (channel) => ({ space: space(channel), link: (code) => address && `${address}${channel.id}?start=${code}` }),
     uses: (person, bot) => reach.has(person) || bots[bot]?.owner === person,
     tell: (person, news) => { told.push([person, news]); }, ask: (person, news) => { told.push(["asked", person, news]); },
+    unlinked: (person, channel) => { left.push([person, channel]); },
+    untell: (person, news) => { told.push(["undone", person, news]); },
     give: (channel, ref, bot) => { gave.push([channel, ref, bot]); },
     accounts: { waits: (channel, ref, since) => since <= (moved.get(channel) ?? 0) && !confirmed.has(`${channel} ${ref}`), confirm: (channel, ref) => { confirmed.add(`${channel} ${ref}`); } },
     contactsAmong: (channel, refs) => new Set(refs.filter((ref) => wrote.has(`${channel} ${ref}`))),
   }, (person) => wished.get(person) ?? []);
-  const channel = (name = "Sales", settings: Record<string, string> = {}) => {
-    const made = messengers.add(admin, { kind: "simulated", name, place: { at: "company" }, settings, default: { bot: "orders" } });
+  const channel = (name = "Sales", settings: Record<string, string> = {}, kind = "simulated") => {
+    const made = messengers.add(admin, { kind, name, place: { at: "company" }, settings, default: { bot: "orders" } });
     return messengers.change(admin, made.id, 1, { on: true });
   };
   const refOf = (sender: Sender, where = "one") => seal.refOf(where, sender.id);
@@ -63,7 +68,7 @@ function fixture({ proven = true } = {}) {
     people.offerCode(at, sender, code);
     return people.confirmCode(who, id);
   };
-  return { wrote, wished, db, clock, mail, seal, owner, admin, lia, bo, bots, messengers, people, channel, refOf, audited, linked, reach, told, gave, moves: (id: string) => { clock.advance(1); moved.set(id, clock.now()); confirmed.clear(); clock.advance(1); }, noAddress: () => { address = null; } };
+  return { left, wrote, wished, db, clock, mail, seal, owner, admin, lia, bo, bots, messengers, people, channel, refOf, audited, linked, reach, told, gave, moves: (id: string) => { clock.advance(1); moved.set(id, clock.now()); confirmed.clear(); clock.advance(1); }, noAddress: () => { address = null; } };
 }
 const refusal = async (work: () => unknown): Promise<string> => {
   try { await work(); } catch (error) { if (error instanceof MessengerError) return error.code; throw error; }
@@ -180,13 +185,47 @@ describe("one identity", () => {
     expect(people.of(lia).linked).toMatchObject([{ channels: ["One", "Two"] }]);
   });
 
-  // How it stands until the user answers U3 of 2026-12-27-90: with a yes, the second one is refused.
-  it("may be of two people in two spaces, even of one kind of channel", async () => {
-    const { people, channel, linked, lia, bo, refOf } = fixture(), near = channel("One"), far = channel("Far", { space: "far" });
-    expect(near.kind).toBe(far.kind);
-    await linked(near.id);
-    await linked(far.id, bo);
-    expect([people.personOf("one", refOf(LIA)), people.personOf("far", refOf(LIA, "far"))]).toEqual([lia, bo]);
+  // U3 of 2026-12-27-90: a space per channel does not make the same account of a kind two people's.
+  it("is refused to another person on another channel of the same kind, by a code, an invitation or by hand", async () => {
+    const { people, channel, linked, admin, lia, bo, mail, refOf } = fixture(), near = channel("One").id, far = channel("Far", { space: "far" }).id;
+    await linked(near);
+    const { id, code } = people.startCode(bo, far);
+    people.offerCode(far, LIA, code);
+    expect(await refusal(() => people.confirmCode(bo, id))).toBe("taken");
+    expect(await refusal(() => people.bindByHand(admin, far, LIA, bo))).toBe("taken");
+    await people.invite(admin, bo, far);
+    expect(people.acceptInvite(far, LIA, tokenOf(mail))).toEqual({ is: "invited" });
+    const open = people.of(bo).codes.find(({ how }) => how === "invite")!;
+    expect(await refusal(() => people.confirmCode(bo, open.id))).toBe("taken");
+    expect(people.personOf("far", refOf(LIA, "far"))).toBeNull();
+    await linked(far);
+    expect([people.personOf("one", refOf(LIA)), people.personOf("far", refOf(LIA, "far"))]).toEqual([lia, lia]);
+  });
+
+  it("is another account where the kind of channel is another, though the number is the same", async () => {
+    const { people, channel, linked, lia, bo, refOf } = fixture(), near = channel("One").id, other = channel("Other", { space: "other" }, "another").id;
+    await linked(near);
+    await linked(other, bo);
+    expect([people.personOf("one", refOf(LIA)), people.personOf("other", refOf(LIA, "other"))]).toEqual([lia, bo]);
+  });
+
+  it("may be linked to another once the first one's link is undone", async () => {
+    const { people, channel, linked, lia, bo, refOf } = fixture(), near = channel("One").id, far = channel("Far", { space: "far" }).id;
+    await linked(near);
+    people.unbind(lia, people.of(lia).linked[0]!.id);
+    await linked(far, bo);
+    expect(people.personOf("far", refOf(LIA, "far"))).toBe(bo);
+  });
+
+  // A link kept before the column has nothing to compare by until its account is confirmed again.
+  it("holds a link made before this to its kind from the next time its person confirms it", async () => {
+    const { db, people, channel, linked, bo } = fixture(), near = channel("One").id, far = channel("Far", { space: "far" }).id;
+    await linked(near);
+    db.exec("UPDATE messenger_people SET kind_ref = NULL");
+    await linked(near);
+    const { id, code } = people.startCode(bo, far);
+    people.offerCode(far, LIA, code);
+    expect(await refusal(() => people.confirmCode(bo, id))).toBe("taken");
   });
 
   it("is found by its person on each channel it speaks for them on, and no longer once it does not", async () => {
@@ -552,6 +591,102 @@ describe("who is linked on a channel", () => {
   });
 });
 
+describe("a link undone by who manages the channel", () => {
+  /** Lia is linked on `at`, and wrote there. */
+  const known = async (f: ReturnType<typeof fixture>, at: string, who = f.lia, sender = LIA, where = "one") => { await f.linked(at, who, sender); f.wrote.add(`${at} ${f.refOf(sender, where)}`); };
+
+  it("leaves the account a stranger's on every channel of its space, own ones too, and says so to its person", async () => {
+    const f = fixture(), at = f.channel("One").id;
+    f.channel("Two"); f.channel("Far", { space: "far" });
+    const own = f.messengers.add(f.lia, { kind: "simulated", name: "Mine", place: { at: "bot", id: "of-lia" } });
+    f.messengers.change(f.lia, own.id, 1, { on: true });
+    await known(f, at); f.told.length = 0;
+    expect(f.people.speakingFor(at, f.lia)).toEqual([f.refOf(LIA)]);
+    f.people.unlinkFrom(f.admin, at, f.lia);
+    expect([f.people.speaks(at, "one", f.refOf(LIA)), f.people.speaks(own.id, "one", f.refOf(LIA)), f.people.speakingFor(at, f.lia), f.people.speakingFor(own.id, f.lia)]).toEqual([null, null, [], []]);
+    expect(f.told).toEqual([["undone", f.lia, { channel: "One", channels: ["One", "Two", "Mine"] }]]);
+    expect(f.audited().at(-1)).toMatchObject({ event: "agents.messenger-person-unlinked", actor: f.admin, target: f.lia, details: { channel: "One", channelId: at } });
+  });
+
+  it("takes every account the person has there, and none of another space or person", async () => {
+    const f = fixture(), at = f.channel("One").id, far = f.channel("Far", { space: "far" }).id;
+    await known(f, at); await f.linked(at, f.lia, EVE); await f.linked(far); await known(f, at, f.bo, { id: "tg-bo" });
+    f.people.unlinkFrom(f.admin, at, f.lia);
+    expect([f.people.speakingFor(at, f.lia), f.people.speakingFor(far, f.lia).length, f.people.speakingFor(at, f.bo).length]).toEqual([[], 1, 1]);
+  });
+
+  it("ends what was open for that account, so a late yes links it no more", async () => {
+    const f = fixture(), at = f.channel("One").id, other = f.channel("Two").id;
+    await known(f, at);
+    const code = f.people.startCode(f.lia, other);
+    f.people.offerCode(other, LIA, code.code);
+    f.moves(at);
+    await f.people.invite(f.admin, f.lia, at);
+    expect(f.people.acceptInvite(at, LIA, tokenOf(f.mail))).toEqual({ is: "invited" });
+    const open = f.people.of(f.lia).codes.map(({ id }) => id);
+    expect(open).toHaveLength(2);
+    f.people.unlinkFrom(f.admin, at, f.lia);
+    for (const id of open) expect(await refusal(() => f.people.confirmCode(f.lia, id))).toBe("code");
+    expect(f.people.speakingFor(at, f.lia)).toEqual([]);
+  });
+
+  it("is refused alike to who does not manage it, on someone's own channel, and of who is not there", async () => {
+    const f = fixture(), at = f.channel("One").id, two = f.channel("Two").id;
+    const own = f.messengers.add(f.lia, { kind: "simulated", name: "Mine", place: { at: "bot", id: "of-lia" } }).id;
+    await known(f, at); f.wrote.add(`${own} ${f.refOf(LIA)}`); f.told.length = 0;
+    for (const [by, channel, person] of [[f.bo, at, f.lia], [f.lia, at, f.lia], [f.admin, own, f.lia], [f.lia, own, f.lia], [f.admin, two, f.lia], [f.admin, at, f.bo], [f.admin, at, "nobody"], [f.admin, "none", f.lia]] as const) {
+      expect(await refusal(() => f.people.unlinkFrom(by, channel, person)), `${channel} ${person}`).toBe("missing");
+    }
+    expect([f.people.speakingFor(at, f.lia).length, f.told]).toEqual([1, []]);
+  });
+});
+
+it("says on which channels a person is no longer linked, and only once no account of theirs is left there", async () => {
+  const f = fixture(), at = f.channel("One").id, two = f.channel("Two").id, far = f.channel("Far", { space: "far" }).id;
+  await f.linked(at); await f.linked(at, f.lia, EVE); await f.linked(far);
+  f.wrote.add(`${at} ${f.refOf(LIA)}`);
+  const linkOf = (sender: Sender) => String(f.db.prepare("SELECT id FROM messenger_people WHERE space = 'one' AND ref = ?").get(f.refOf(sender))!.id);
+  f.people.unbind(f.lia, linkOf(EVE));
+  expect(f.left, "the other account still speaks for them").toEqual([]);
+  await f.linked(at, f.lia, EVE);
+  f.people.unlinkFrom(f.admin, at, f.lia);
+  expect(f.left.splice(0).sort()).toEqual([[f.lia, at], [f.lia, two]].sort());
+  expect(await refusal(() => f.people.unlinkFrom(f.admin, at, f.lia))).toBe("missing");
+  await f.linked(at);
+  f.people.unbind(f.lia, linkOf(LIA));
+  expect(f.left.sort()).toEqual([[f.lia, at], [f.lia, two]].sort());
+});
+
+it("says that the map changed once at each write, and never at a reading", async () => {
+  const f = fixture(), at = f.channel().id;
+  const wakes = async (work: () => unknown) => { vi.mocked(studioChanged).mockClear(); await work(); return vi.mocked(studioChanged).mock.calls.length; };
+  let asked = f.people.startCode(f.lia, at);
+  expect(await wakes(() => f.people.offerCode(at, LIA, asked.code)), "a code offered").toBe(1);
+  expect(await wakes(() => f.people.refuseCode(f.lia, asked.id)), "said no to").toBe(1);
+  asked = f.people.startCode(f.lia, at);
+  f.people.offerCode(at, LIA, asked.code);
+  expect(await wakes(() => f.people.confirmCode(f.lia, asked.id)), "said yes to").toBe(1);
+  f.wrote.add(`${at} ${f.refOf(LIA)}`);
+  expect(await wakes(() => { f.people.of(f.lia); f.people.linkedOn(at); f.people.speakingFor(at, f.lia); f.people.personOf("one", f.refOf(LIA)); f.people.offerCode(at, EVE, "hello"); }), "readings").toBe(0);
+  f.moves(at);
+  expect(await wakes(() => f.people.askAgain(at, LIA)), "asked again").toBe(1);
+  expect(await wakes(() => f.people.askAgain(at, LIA)), "already asked").toBe(0);
+  expect(await wakes(() => f.people.unlinkFrom(f.admin, at, f.lia)), "undone").toBe(1);
+  expect(await wakes(() => refusal(() => f.people.unlinkFrom(f.admin, at, f.lia))), "refused").toBe(0);
+  expect(await wakes(() => f.people.bindByHand(f.admin, at, LIA, f.lia)), "by hand").toBe(1);
+  expect(await wakes(() => f.people.unbind(f.lia, f.people.of(f.lia).linked[0]!.id)), "undone by its person").toBe(1);
+  expect(await wakes(() => f.people.invite(f.admin, f.lia, at)), "invited").toBe(1);
+  expect(await wakes(() => f.people.acceptInvite(at, LIA, tokenOf(f.mail))), "opened").toBe(1);
+  expect(await wakes(() => f.people.acceptInvite(at, LIA, tokenOf(f.mail))), "opened again").toBe(0);
+  // Already theirs: opening the invitation asks for no yes, and it is used up.
+  await f.people.confirmCode(f.lia, f.people.of(f.lia).codes[0]!.id);
+  await f.people.invite(f.admin, f.lia, at);
+  expect(await wakes(() => f.people.acceptInvite(at, LIA, tokenOf(f.mail))), "opened by who is linked").toBe(1);
+  f.mail.sendAwaited = async () => false;
+  // It was open for a moment, and is not any more.
+  expect(await wakes(() => refusal(() => f.people.invite(f.admin, f.lia, at))), "not sent").toBe(2);
+});
+
 describe("the channels of the person's own", () => {
   it("say which was asked for them, only while it serves them and is not linked", async () => {
     const { people, channel, linked, wished, lia, bo, reach } = fixture(), at = channel().id;
@@ -657,5 +792,108 @@ describe("an identity, once the channel is of another account", () => {
     await linked(at, lia, EVE);
     moves(at);
     expect([people.askAgain(at, LIA), people.askAgain(at, EVE), people.askAgain(at, LIA), people.of(lia).codes.length]).toEqual(["asked", "asked", "waits", 2]);
+  });
+});
+
+describe("an account the service says is now another", () => {
+  const NEW: Sender = { id: "tg-new", phone: "+5511987654321" };
+  const rows = (db: DatabaseSync) => db.prepare("SELECT count(*) AS n FROM messenger_renames").get()!.n;
+  const open = async () => {
+    const f = fixture(), at = f.channel().id;
+    await f.linked(at);
+    f.told.length = 0;
+    return { ...f, at };
+  };
+
+  it("speaks for nobody by the old id or the new one until its person says yes", async () => {
+    const { people, db, at, lia, refOf } = await open();
+    expect(people.renamed(at, LIA.id, NEW)).toBe(lia);
+    expect([people.speaks(at, "one", refOf(LIA)), people.speaks(at, "one", refOf(NEW))]).toEqual([null, null]);
+    expect(people.speakingFor(at, lia)).toEqual([]);
+    expect(people.renamed(at, LIA.id, NEW), "said again, it changes nothing").toBe(lia);
+    expect(rows(db)).toBe(1);
+  });
+
+  it("asks the person on the web once, and yes moves the link to the new id", async () => {
+    const { people, db, at, lia, refOf, told, clock } = await open();
+    people.renamed(at, LIA.id, NEW);
+    expect(people.askRename(at, NEW.id)).toBe(true);
+    expect(people.askRename(at, NEW.id), "asked already").toBe(false);
+    expect(told).toEqual([["asked", lia, { channel: "Sales", how: "again" }]]);
+    const [code] = people.of(lia).codes;
+    expect(code).toMatchObject({ how: "again", until: clock.now() + 24 * HOUR, from: { phoneEnd: "4321" } });
+    expect((await people.confirmCode(lia, code!.id)).is).toBe("linked");
+    expect([people.speaks(at, "one", refOf(LIA)), people.speaks(at, "one", refOf(NEW))]).toEqual([null, lia]);
+    expect(people.of(lia).linked).toHaveLength(1);
+    expect(rows(db)).toBe(0);
+    expect(dump(db)).not.toContain("tg-new");
+    expect(JSON.stringify(db.prepare("SELECT * FROM messenger_renames").all())).not.toContain("9876");
+  });
+
+  it("is nobody's by either id after a no, or after a day", async () => {
+    for (const end of ["no", "day"] as const) {
+      const { people, db, at, lia, refOf, clock } = await open();
+      people.renamed(at, LIA.id, NEW);
+      people.askRename(at, NEW.id);
+      if (end === "no") people.refuseCode(lia, people.of(lia).codes[0]!.id);
+      else {
+        clock.advance(24 * HOUR - 1);
+        expect(people.expireRenames()).toEqual([]);
+        clock.advance(1);
+        expect(people.expireRenames()).toEqual([{ channel: at, toRef: refOf(NEW) }]);
+      }
+      expect([people.speaks(at, "one", refOf(LIA)), people.speaks(at, "one", refOf(NEW))], end).toEqual([null, null]);
+      expect(people.of(lia).linked, end).toEqual([]);
+      expect(people.of(lia).codes, end).toEqual([]);
+      expect(rows(db), end).toBe(0);
+    }
+  });
+
+  it("keeps enough to finish after a restart, and follows a second change from the first id", async () => {
+    const { people, db, at, lia, refOf } = await open(), LATER: Sender = { id: "tg-later" };
+    people.renamed(at, LIA.id, NEW);
+    expect(people.openRenames()).toEqual([{ channel: at, fromRef: refOf(LIA), to: NEW, person: lia }]);
+    expect(people.renamed(at, NEW.id, LATER)).toBe(lia);
+    expect(people.openRenames()).toEqual([{ channel: at, fromRef: refOf(LIA), to: LATER, person: lia }]);
+    expect(rows(db)).toBe(1);
+    expect([people.speaks(at, "one", refOf(LIA)), people.speaks(at, "one", refOf(LATER))]).toEqual([null, null]);
+  });
+
+  it("asks again who writes by the new id with no question open, and lets the message go on as of someone unknown", async () => {
+    const { people, at, lia, told } = await open();
+    people.renamed(at, LIA.id, NEW);
+    expect(people.askAgain(at, NEW)).toBeNull();
+    expect(told).toEqual([["asked", lia, { channel: "Sales", how: "again" }]]);
+    expect(people.askAgain(at, NEW)).toBeNull();
+    expect(told).toHaveLength(1);
+  });
+
+  it("asks nothing when the new id is already somebody else's", async () => {
+    const { people, db, at, bo, lia, refOf, linked } = await open();
+    await linked(at, bo, EVE);
+    expect(people.renamed(at, LIA.id, EVE)).toBeNull();
+    expect(rows(db)).toBe(0);
+    expect([people.speaks(at, "one", refOf(LIA)), people.speaks(at, "one", refOf(EVE))]).toEqual([lia, bo]);
+  });
+
+  it("is not asked about once its day is over", async () => {
+    const { people, at, told, clock } = await open();
+    people.renamed(at, LIA.id, NEW);
+    clock.advance(24 * HOUR);
+    expect(people.askRename(at, NEW.id)).toBe(false);
+    expect(told).toEqual([]);
+  });
+
+  it("is nothing for who is linked to nobody, and the admin's unlink closes what is open", async () => {
+    const { people, db, at, lia, admin, refOf } = await open();
+    expect(people.renamed(at, "tg-nobody", NEW)).toBeNull();
+    expect(people.renamed(at, LIA.id, { ...NEW, passing: true }), "an id that will be nobody's tomorrow").toBeNull();
+    expect(rows(db)).toBe(0);
+    people.renamed(at, LIA.id, NEW);
+    people.askRename(at, NEW.id);
+    people.unbind(admin, String(db.prepare("SELECT id FROM messenger_people").get()!.id));
+    expect(rows(db)).toBe(0);
+    expect(people.of(lia).codes).toEqual([]);
+    expect(people.speaks(at, "one", refOf(NEW))).toBeNull();
   });
 });

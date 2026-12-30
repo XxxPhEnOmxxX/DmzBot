@@ -1,16 +1,41 @@
 // The client of the Studio's operations (2026-12-27-86): asked for a preview, applied with its mark, and undone.
-import { parseNodeId, type StudioApplied, type StudioItem, type StudioPreview } from "../../../shared/studio";
+import type { IdleHours } from "../../../shared/idle-hours";
+import type { Mandate } from "../../../shared/mandate";
+import type { MessengerPermission, PersonalPolicy, StartRule } from "../../../shared/messengers";
+import { parseNodeId, STUDIO_ROOT, type StudioApplied, type StudioItem, type StudioPreview } from "../../../shared/studio";
 import { t } from "@/lib/i18n";
 import { api, ApiError } from "@/state/api";
 import type { Drop } from "./drag";
+import type { LinkOperation } from "./link-drag";
 
 const GIVE_UP_MS = 30_000;
 
 export type StudioOperation =
   | { op: "arrange"; node: string; parent: string; after: string | null; side?: "left" | "right" }
   | { op: "move_bot"; bot: string; group: string; /** Opens it to the groups under that one too. */ subgroups?: boolean }
+  | { op: "change_group"; group: string; parent: string }
+  | { op: "release_resource"; family: "mcp" | "app"; name: string; node: string }
   | { op: "activate_unit"; group: string }
+  | LinkOperation
+  | ChannelOperation
+  | TriggerOperation
   | ItemOperation;
+type OfChannel = { channel: string; revision: number };
+/** What is changed on the channels people talk to bots through (server/messengers/operations.ts). */
+export type ChannelOperation =
+  | (OfChannel & ({ op: "change_channel"; name: string } | { op: "remove_channel" } | { op: "link_bot"; to: { bot: string } }))
+  | (OfChannel & { link: string } & ({ op: "change_link"; permissions?: MessengerPermission[]; strangers?: boolean; mandate?: Mandate; start?: StartRule; idleHours?: IdleHours | null } | { op: "unlink_bot"; heir?: string } | { op: "resume_link_starts" }))
+  | { op: "set_channel_policy"; policy: PersonalPolicy; was: PersonalPolicy }
+  | { op: "release_starts" }
+  | TriggerOperation
+  | EventChannelOperation;
+/** How a channel of another system is linked and turned (server/event-channels/studio-operations.ts). */
+export type EventChannelOperation = { channel: string; revision: number } & (
+  | { op: "link_event_channel"; slot: string; to: { bot: string } | { unit: string }; mode: "replace" | "share" }
+  | { op: "unlink_event_channel"; slot: string; from: { bot: string } | { unit: string } }
+  | { op: "turn_event_channel"; to: "on" | "paused" });
+/** What a channel's link and Automations do to a trigger of a channel; `revision`: the one the person saw. */
+export type TriggerOperation = { trigger: string; revision: number } & ({ op: "turn_trigger"; on: boolean } | { op: "take_trigger" } | { op: "remove_trigger" });
 /** What the switch of an item does: on a bot it leaves the item out or takes it back; on a unit or the company it takes away what was released. */
 export type ItemOperation =
   | { op: "set_bot_servers"; bot: string; server: string; blocked: boolean }
@@ -23,10 +48,15 @@ export type ChangeAnswer<T> = { ok: true; data: T } | { ok: false; message: stri
 
 /** What moves a bot out of every group. */
 export const NONE = "none";
+/** What moves a unit out of every other. */
+const TOP = "top";
 
 export function operationOf(node: string, drop: Drop): StudioOperation {
   if (drop.kind === "arrange") return { op: "arrange", node, parent: drop.parent, after: drop.after, ...(drop.side && { side: drop.side }) };
-  return { op: "move_bot", bot: parseNodeId(node)!.id, group: drop.unit === null ? NONE : parseNodeId(drop.unit)!.id };
+  if (drop.release) return { op: "release_resource", ...drop.release, node: drop.unit ?? STUDIO_ROOT };
+  const { kind, id } = parseNodeId(node)!;
+  if (kind === "unit") return { op: "change_group", group: id, parent: drop.unit === null ? TOP : parseNodeId(drop.unit)!.id };
+  return { op: "move_bot", bot: id, group: drop.unit === null ? NONE : parseNodeId(drop.unit)!.id };
 }
 
 const SWITCHES = ["set_bot_servers", "set_bot_app", "set_bot_skill", "withdraw_resource"] as const;

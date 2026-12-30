@@ -15,6 +15,7 @@ import {
 } from "../imported-skills.ts";
 import { isNativeSkillEnabled } from "../native-skill-choices.ts";
 import { nativeSkillListing, nativeSkills, projectSkillListing, projectSkills, projectSkillsPrompt, readNativeSkillFile, type NativeSkill } from "../native-skills.ts";
+import { once, type Asked } from "../reading-memo.ts";
 import { redactSecretsInText } from "../redact.ts";
 import { teamContextText } from "../unit-context.ts";
 import { LEARN_SOURCE_PREFIX } from "../skill-learn.ts";
@@ -121,9 +122,11 @@ export function createSkillsLibraryHost(deps: SkillsLibraryHostDeps) {
     const own = ownSkills(bot, { threadId, ...(person !== undefined ? { person } : {}), names });
     const listed = [...own, ...importedSkillListings(bot.id, new Set(own.map((skill) => skill.name)), names ? "" : aboutBot(bot), names)];
     const taken = new Set(listed.map((skill) => skill.name));
-    const natives = nativesFor(bot, threadId).filter((skill) => !taken.has(skill.name));
+    const asked = names ? (names.asked ??= new Map()) : undefined;
+    const instance = deps.instanceOf && once(asked, `instance\0${bot.modelSelection.instanceId}`, () => deps.instanceOf!(bot.modelSelection.instanceId));
+    const natives = nativesFor(bot, threadId, instance, undefined, asked).filter((skill) => !taken.has(skill.name));
     for (const skill of natives) taken.add(skill.name);
-    const project = projectFor(bot, threadId).filter((skill) => !taken.has(skill.name));
+    const project = projectFor(bot, threadId, undefined, instance, asked).filter((skill) => !taken.has(skill.name));
     return [
       ...listed, ...natives.map((skill) => nativeSkillListing(skill, isNativeSkillEnabled(bot.id, skill.name))),
       ...project.map(projectSkillListing),
@@ -179,9 +182,9 @@ export function createSkillsLibraryHost(deps: SkillsLibraryHostDeps) {
       ...importsFor(bot, assigned, instance).map((skill) => skill.file)])];
   };
 
-  const engineOf = (instance: TurnInstance | undefined): SkillTurnEngine | undefined => {
+  const engineOf = (instance: TurnInstance | undefined, asked?: Asked): SkillTurnEngine | undefined => {
     if (!instance) return undefined;
-    const saved = deps.engineConfig?.(instance.instanceId);
+    const saved = once(asked, `engine\0${instance.instanceId}`, () => deps.engineConfig?.(instance.instanceId));
     return {
       driverKind: instance.driverKind,
       ...(saved?.config !== undefined ? { config: saved.config } : {}),
@@ -208,18 +211,18 @@ export function createSkillsLibraryHost(deps: SkillsLibraryHostDeps) {
     return bot.cwd ?? own;
   };
   /** Outside a turn, what the bot's main conversation would load. */
-  const nativesFor = (bot: BotRecord, threadId = bot.threadId, instance = deps.instanceOf?.(bot.modelSelection.instanceId), cwd?: string | null) => {
-    const engine = engineOf(instance);
-    return engine ? nativeSkills(engine, { claudeUserSkills: claudeUserSkillsEnabled(cfg), cwd: cwd === undefined ? threadFolder(bot, threadId) : cwd }) : [];
+  const nativesFor = (bot: BotRecord, threadId = bot.threadId, instance = deps.instanceOf?.(bot.modelSelection.instanceId), cwd?: string | null, asked?: Asked) => {
+    const engine = engineOf(instance, asked);
+    return engine ? nativeSkills(engine, { claudeUserSkills: claudeUserSkillsEnabled(cfg), cwd: cwd === undefined ? threadFolder(bot, threadId) : cwd, asked }) : [];
   };
 
   /** What the project a turn works in ships for any agent; none for an engine that cannot read files. `cwd` undefined:
    * the thread's own folder. */
-  const projectFor = (bot: BotRecord, threadId: string, cwd?: string | null, instance = deps.instanceOf?.(bot.modelSelection.instanceId)): NativeSkill[] => {
-    const engine = engineOf(instance);
+  const projectFor = (bot: BotRecord, threadId: string, cwd?: string | null, instance = deps.instanceOf?.(bot.modelSelection.instanceId), asked?: Asked): NativeSkill[] => {
+    const engine = engineOf(instance, asked);
     if (!engine || !supportsWorkspaceFiles(engine.driverKind)) return [];
     const folder = cwd === undefined ? threadFolder(bot, threadId) : cwd;
-    return folder ? projectSkills(engine, { cwd: folder, dataDir: DATA_DIR }) : [];
+    return folder ? projectSkills(engine, { cwd: folder, dataDir: DATA_DIR, asked }) : [];
   };
   /** The project's skills a turn's prompt and `/` menu use, found by themselves as Claude Code finds `.claude/skills`: none
    * of a name the bot already has or its engine loads by itself. */

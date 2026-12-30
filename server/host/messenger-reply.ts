@@ -22,6 +22,8 @@ export interface MessengerReplyDeps {
   store: Pick<Store, "activePath">;
   /** The conversation a message came in by; null when none is known by that key. */
   conversationOf(key: string): string | null;
+  /** The text as it may be said there (messenger-group-host.ts). */
+  answeredInGroup?(conversation: string, text: string): string;
   /** The service's own id of the message this one answers, in a group. */
   quotesOf(key: string): string | undefined;
   personId(key: string): string | null;
@@ -40,6 +42,8 @@ export interface MessengerReplyDeps {
   /** Null when it is no longer there. */
   file(path: string): { ref: string; bytes: number } | null;
   enqueue(item: OutItem): unknown;
+  /** What leaves in place of what the model wrote there: undefined, its words; null, nothing (messenger-matter.ts). */
+  instead?(threadId: string, botId: string): string | null | undefined;
   say(conversation: string, botId: string, what: "failed" | "stopped" | "waits", answering: string | null): void;
 }
 
@@ -80,7 +84,7 @@ export function createMessengerReply(deps: MessengerReplyDeps) {
       if (!turnId || ending || stoppedByPerson || internal) return;
       const path = deps.store.activePath(threadId), final = path.findLastIndex((line) => line.role === "bot" && line.kind === "text" && line.turnId === turnId);
       const from = final < 0 ? null : asked(threadId, path.slice(0, final)), found = from && deps.file(note.path);
-      if (!from || !found) return;
+      if (!from || !found || deps.instead?.(threadId, bot.id) !== undefined) return;
       const { key: _key, ...where } = from, files: OutFile[] = [{ ...found, kind: "audio", name: basename(note.path), mime: note.mime }];
       deps.enqueue({ ...where, purpose: "reply", bot: bot.id, files, from: { thread: threadId, message: path[final]!.id } });
     },
@@ -104,13 +108,17 @@ export function createMessengerReply(deps: MessengerReplyDeps) {
         return;
       }
       const lines = path.filter((line) => line.role === "bot" && (line.turnId === turnId || line.sentInTurn === turnId));
-      const text = path[final]?.text?.trim() ? path[final]!.text! : undefined, files = filesOf(lines), message = (path[final] ?? lines.at(-1))?.id;
-      if (message === undefined || (text === undefined && !files.length) || deps.alreadyOut(threadId, message)) return;
+      const fixed = deps.instead?.(threadId, bot.id);
+      if (fixed === null) return;
+      const written = fixed ?? (path[final]?.text?.trim() ? path[final]!.text! : undefined), files = fixed === undefined ? filesOf(lines) : [], message = (path[final] ?? lines.at(-1))?.id;
+      if (message === undefined || (written === undefined && !files.length) || deps.alreadyOut(threadId, message)) return;
       const { key, ...where } = from, quotes = deps.quotesOf(key);
       if (passedOn(from, bot.id)) {
-        if (text !== undefined) deps.finished(where.conversation, key, bot.id, text, deps.undone(bot.id, threadId));
+        if (written !== undefined) deps.finished(where.conversation, key, bot.id, written, deps.undone(bot.id, threadId));
         return;
       }
+      const text = written === undefined ? undefined : (deps.answeredInGroup?.(where.conversation, written) ?? written).trim() || undefined;
+      if (text === undefined && !files.length) return;
       deps.enqueue({ ...where, purpose: "reply", bot: bot.id, ...(quotes === undefined ? {} : { quotes }), ...(text === undefined ? {} : { text }), ...(files.length ? { files } : {}), from: { thread: threadId, message } });
     },
   };

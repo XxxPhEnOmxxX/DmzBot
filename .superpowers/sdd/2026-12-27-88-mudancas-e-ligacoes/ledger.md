@@ -85,3 +85,32 @@ Aprovado pelo Chefe no que não aguarda o usuário. Nenhum código começado: es
   - “Sem bots” e “sem coordenador” levam ao bloco certo da página do grupo. **“Sem bot de recurso” só avisa:** o controle dele é da [87](../../../docs/changes/registro/2026-12-27-87.md) e ainda não existe na tela; quando chegar, basta dar o destino em `AssemblyNote.tsx`.
   - A regra do que falta mudou de `server/studio/missing.ts` para `shared/group-missing.ts`, porque a página do grupo também a usa.
   - **Tela olhada na VM, a pedido do Chefe:** `studio-ui.e2e` com navegador obrigatório, em 1440 px (Midnight), 1024 e 390 px (Daylight), com RTL nos dois maiores. A rodada mostrou e corrigiu: o cartão de ativar repetia a frase de mover bot (“o que foi dado ao próprio bot vai com ele”); e o roteiro abria a lista em vez do mapa, não vestia o tema claro e fotografava no meio da animação. O leitor de tela foi conferido só por papéis e nomes, nos testes de DOM.
+  - **Sobra para a rodada de polimento:** no celular, o aviso de Desfazer cobre por alguns segundos o nome do primeiro grupo da lista. A posição é anterior a esta mudança; o Chefe pediu para não mexer agora.
+
+- **T8 — prévia nos três significados (2026-12-29).** Impacto visual **D2**: o cartão da prévia ganha um subtítulo por significado; nenhum componente novo.
+  - Concedido vem do grupo; encaminhado chega com o trabalho (ligação e tipo de trabalho); atribuído é só daquele bot (coordenação, bot de recurso e ferramenta liberada direto a ele).
+  - Trocar coordenador, bot de recurso ou tipos e pôr ou tirar pessoa mostram ganhos e perdas. **Por isso, no Studio, tirar o coordenador e mudar o trabalho do grupo passam a pedir confirmação.** As rotas antigas seguem sem sim novo.
+  - Tipo de trabalho só conta quando o grupo escolhe por tipo, como em `server/demands/assign.ts`.
+  - Com a prévia aberta, um quadro `studio` a refaz e a tela avisa que algo mudou; o sim leva a marca do que está na tela.
+- **T9 — arrastar setor e conceder ferramenta (2026-12-29).** Impacto visual **D2**: mesmos fantasma, marca de destino, menu e cartão.
+  - O meio do cartão (metade da altura) entra; a borda ordena. O próprio setor e os de baixo recusam com motivo.
+  - Um gesto curto dentro do setor onde a ferramenta já está não concede nada: ali, só soltando sobre o cartão do setor.
+  - O bot esmaece como destino de ferramenta até `connect_bot`, da 89, estar na main (T17).
+- **T10 — ligações como operações (2026-12-29).** Impacto visual **D0**: nenhuma tela nova; as linhas do mapa passam a trazer as ações.
+  - `create_agent_link`, `change_agent_link`, `pause_agent_link`, `resume_agent_link` e `end_agent_link`. Os nomes ganham `agent_` porque `change_link` já é dos canais (o servidor recusa subir com dois); emenda na spec e no plano.
+  - A família roda as regras de `server/agent-links/` sobre uma cópia da loja para a prévia, e pede o sim só quando dá (criar, ampliar, retomar).
+  - O que as rotas e a conversa fazem entra no histórico. Aceite, aprovação e o que deixou de estar liberado ficam sem desfazer.
+  - Como a web: quem pede a um bot compartilhado precisa administrar o destino e ver o bot que pede.
+
+- **T11 — puxar a linha (2026-12-29).** Impacto visual **D3 já prototipado e aprovado** (protótipo do Studio de 27/12, D7 do [grilling](../2026-12-27-85-studio/grilling.md)), conferido pelo Chefe. Servidor com teste vermelho antes; os testes de DOM da tela vieram depois do código e foram provados retirando o gesto e o botão da lista.
+  - `GET /api/studio/link-targets?from=` (`server/studio/link-targets.ts`): cada destino é a prévia da própria ligação, sem regra repetida; só nós da leitura de quem pede. Bot pessoal nunca é destino. As duas barreiras foram provadas por retirada.
+  - “Nos dois sentidos” é o campo `bothWays` de `create_agent_link`: duas ligações, uma prévia, uma linha do histórico e um desfazer. Se um sentido não pode, nenhum vale.
+  - “Ligar a…” fica no fim do menu do nó, para não deslocar “Mover para”. O nome e o lugar são os do protótipo do P18 da 99.
+  - **Novidades em relação ao protótipo, para o usuário:** o ponto de puxar também em grupo e pessoa; os termos na prévia (o que pode, rodadas, dias, todos os bots, nos dois sentidos); o motivo sob cada destino recusado no menu; os textos de carregando, falha e sem destino; o botão “⋯” nas linhas da lista (a lista não tinha menu).
+  - **Limite:** os destinos custam uma prévia por nó. Com centenas de bots, a resposta demora.
+
+- **T15 — ler o histórico (2026-12-29, exec-85b).** Impacto visual **D0**: nenhuma tela. `GET /api/studio/changes?node=&before=`, 30 linhas por página, pela ordem em que as mudanças foram gravadas.
+  - **Quem vê (decisão do Chefe por delegação, sobre a U6):** cada operação só é contada se a pessoa vê hoje todos os nós que ela nomeia e pode ler aquele tipo de mudança; mudança sem operação assim não sai, nem autor, nem hora, nem contagem. “Algo que você não vê” nunca é emitido aqui. Nó que sumiu de vez (“um bot apagado”) só para quem fez a mudança ou tem `org.manage`.
+  - **De onde sai o que a pessoa vê:** da própria leitura do Studio (`server/studio/history-reader.ts`): nós, linhas e itens. Pessoas de um grupo, só a quem o gerencia; concessões de recurso, só com `connectors.manage`, também ao autor; configuração de bot, mapa, canais e gatilhos, só ao autor.
+  - **Limites:** ligação encerrada aparece só a quem a mudou ou tem `bots.manage`, não ao dono de uma ponta; mudança em grupo ou bot que a pessoa deixou de ver some também para quem a fez; `undoable` não confere se algo mudou depois, o que a prévia do desfazer diz.
+  - Vermelho lido antes do código: o leitor e a rota. Barreiras provadas por retirada: nó não visto, mudança sem operação visível, nó apagado.

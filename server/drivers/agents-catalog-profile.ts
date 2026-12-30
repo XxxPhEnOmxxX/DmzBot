@@ -31,6 +31,8 @@ export interface CatalogProfile {
   teammateSkills?: boolean;
   /** The bot's person manages a group (or holds `org.manage`): `group_setup` is listed. */
   org?: boolean;
+  /** A person's main bot in server mode: `studio` is listed. Absent means off. */
+  studio?: boolean;
   /** Only for Watcher's own tool. Never written into a schema: a list that names its bot can't share a prompt cache with other bots. */
   botId: string;
   /** A Team Cloud: message_person is mounted. */
@@ -53,8 +55,12 @@ export interface CatalogProfile {
   messenger?: boolean;
   /** A person may have this bot write first to someone outside: write_first is mounted. Absent means off. */
   writeFirst?: boolean;
+  /** One of those ways takes approved templates: write_first says so. */
+  writeFirstTemplates?: boolean;
   /** The conversation is of a messenger's group: only what is on a closed list is mounted. Absent means off. */
   messengerGroup?: boolean;
+  /** Someone outside is answered there only about a matter: one tool is mounted. Absent means off. */
+  messengerMatter?: boolean;
   imageGeneration?: boolean;
   /** A video provider's key is saved: generate_video is mounted. Absent means off. */
   videoGeneration?: boolean;
@@ -86,6 +92,7 @@ export function catalogProfileFromEnv(env: NodeJS.ProcessEnv): CatalogProfile {
     ...(env.DMZ_COORDINATOR === "1" ? { coordinator: true, deferred: env[DEFER_TOOLS_ENV] === "1" } : {}),
     teammateSkills: env.DMZ_TEAMMATE_SKILLS !== "0",
     org: env.DMZ_ORG === "1",
+    studio: env.DMZ_STUDIO === "1",
     botId: env.DMZ_BOT_ID ?? "",
     team: env.DMZ_TEAM_PEOPLE === "1",
     dmzbot: env.DMZ_DMZBOT_TOOLS === "1",
@@ -95,8 +102,9 @@ export function catalogProfileFromEnv(env: NodeJS.ProcessEnv): CatalogProfile {
     channelEvents: env.DMZ_CHANNEL_EVENTS === "1",
     lines: env.DMZ_LINES === "1",
     messenger: env.DMZ_MESSENGER === "1",
-    writeFirst: env.DMZ_WRITE_FIRST === "1",
+    writeFirst: env.DMZ_WRITE_FIRST === "1" || env.DMZ_WRITE_FIRST === "templates", writeFirstTemplates: env.DMZ_WRITE_FIRST === "templates",
     messengerGroup: env.DMZ_MESSENGER_GROUP === "1",
+    messengerMatter: env.DMZ_MESSENGER_MATTER === "1",
     imageGeneration: env.DMZ_IMAGE_GENERATION === "1",
     videoGeneration: env.DMZ_VIDEO_GENERATION === "1",
     meetings: env.DMZ_MEETINGS === "1",

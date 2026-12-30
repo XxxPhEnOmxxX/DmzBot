@@ -64,6 +64,7 @@ describe("a turn in a messenger's group", () => {
   const turns = createInternalTurnGate({
     people: { permissionsOf: () => new Set(PERMISSIONS) }, bot: () => ({ createdBy: ANA }), limits: NO_LIMITS, body: { ...BODY_DEPS, contact: (threadId) => threadId === "group" || threadId === "unread" }, onRefused: (_turn, permission) => { refusals.push(permission); },
     inGroup: (threadId) => { if (threadId === "unread") throw new Error("unread"); return threadId === "group"; },
+    apart: (threadId) => threadId === "matter",
   });
   const every = INTERNAL_ROUTES.filter(({ turn }) => turn !== "off").flatMap(({ methods, path }) => methods.map((method) => `${method} ${path.replace("/api/internal/", "").replace(/:\w+/g, "x")}`));
   const openTo = async (threadId: string, actor?: string) => {
@@ -88,6 +89,8 @@ describe("a turn in a messenger's group", () => {
 
   it("is refused before its body is read, and no other conversation is", async () => {
     expect(await ask(turns, "POST vm-exec", { botId: "anas", threadId: "group", actor: ANA })).toEqual({ error: NOT_IN_GROUP, code: "not_in_group" });
+    for (const route of ["POST memory", "GET skills", "POST mcp-call", "POST group-connections"]) expect(await ask(turns, route, { botId: "anas", threadId: "matter", actor: ANA }), route).toEqual({ error: NOT_IN_GROUP, code: "not_in_group" });
+    expect(await ask(turns, "POST messenger", { botId: "anas", threadId: "matter", actor: ANA }, { action: "off_matter" })).not.toEqual({ error: NOT_IN_GROUP, code: "not_in_group" });
     expect((await openTo("other", ANA)).length).toBe(every.length);
   });
 
@@ -320,4 +323,26 @@ describe("what was turned off or left out for the bot", () => {
     expect(await say(joined, "GET agents")).toBeNull();
     expect(await say(joined, "POST pages/publish"), "each connection is its own").toMatchObject({ code: "bot_limit" });
   });
+
+  it("holds for the structure's tool: looking and changing alike", async () => {
+    for (const bot of [limited({ off: ["setup"] }), limited({ scope: { deny: ["mcp:agents:studio"] } })]) for (const route of ["GET studio", "POST studio"]) {
+      expect([route, await say(bot, route)]).toMatchObject([route, { code: "bot_limit", errorParams: { tool: "studio" } }]);
+    }
+    for (const route of ["GET studio", "POST studio"]) expect([route, await say(limited({}), route)]).toEqual([route, null]);
+  });
 });
+
+it("asks what a trigger's line saw only of a call that is about to go, and refuses the one that cannot be kept", async () => {
+  const marked: string[] = [];
+  let keeps = true;
+  const turns = createInternalTurnGate({ limits: NO_LIMITS, people: { permissionsOf: (key) => new Set(key === ANA ? ["publish.create"] as const : []) }, bot: () => ({ createdBy: ANA }) as never, body: {} as never,
+    lineReach: async (_turn, method, path) => { marked.push(`${method} ${path}`); return keeps; } });
+  expect(await ask(turns, "POST pages/publish", { botId: "anas", actor: DIEGO })).toMatchObject({ code: "agent_permission" });
+  expect(marked, "a call that was refused showed nothing").toEqual([]);
+  expect(await ask(turns, "POST pages/publish", { botId: "anas", actor: ANA })).toBeNull();
+  expect(await ask(turns, "GET agents", { botId: "anas", actor: ANA })).toBeNull();
+  expect(marked).toEqual(["POST /api/internal/pages/publish", "GET /api/internal/agents"]);
+  keeps = false;
+  expect(await ask(turns, "GET agents", { botId: "anas", actor: ANA })).toMatchObject({ code: "line_unmarked" });
+});
+

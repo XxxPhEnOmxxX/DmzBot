@@ -1,0 +1,156 @@
+// The links between agents as operations of the Studio, on the real server in server mode (2026-12-27-88): previewed,
+// applied with a yes, undone, and kept in the history also when a route or a conversation made them.
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { studioViewSchema, type StudioView } from "../../shared/studio.ts";
+import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+
+let server: IdentityServer;
+let owner: string, rui: string, lia: string, gil: string, pay: string, tax: string, till: string, desk: string, stock: string;
+
+const call = async (cookie: string, method: string, path: string, body?: unknown) => {
+  const { status, body: answer } = await server.answer(method, path, cookie, {}, body);
+  return { status, body: answer as any };
+};
+const ok = async (cookie: string, method: string, path: string, body?: unknown) => {
+  const answer = await call(cookie, method, path, body);
+  expect(answer.status, `${method} ${path}: ${JSON.stringify(answer.body).slice(0, 400)}`).toBeLessThan(300);
+  return answer.body;
+};
+const preview = (cookie: string, operation: object) => call(cookie, "POST", "/api/studio/preview", { operations: [operation] });
+const apply = async (cookie: string, operation: object) => {
+  const seen = await ok(cookie, "POST", "/api/studio/preview", { operations: [operation] });
+  return ok(cookie, "POST", "/api/studio/apply", { operations: [operation], mark: seen.mark });
+};
+const studio = async (cookie: string): Promise<StudioView> => studioViewSchema.parse(await ok(cookie, "GET", "/api/studio"));
+const lines = async (cookie: string) => (await studio(cookie)).links;
+const between = () => ({ op: "create_agent_link", from: { kind: "group", id: pay }, to: { kind: "group", id: tax } });
+const listed = async (cookie: string) => (await ok(cookie, "GET", "/api/agent-links")).links as any[];
+const history = () => server.database((db) => db.prepare("SELECT via, operations FROM org_changes ORDER BY at, rowid").all()
+  .map((row) => ({ via: String(row.via), ops: JSON.parse(String(row.operations)) as { op: string }[] })).filter((one) => one.ops[0]!.op.endsWith("_link")));
+const texts = (seen: any) => [...seen.lines, ...[...seen.gains, ...seen.losses].map((one: { text: string }) => one.text)].join("\n");
+
+beforeAll(async () => {
+  server = await startIdentityServer();
+  owner = server.ownerCookie();
+  [rui, lia, gil] = [server.cookieFor([]), server.cookieFor([]), server.cookieFor([])];
+  const unit = async (name: string) => (await ok(owner, "POST", "/api/org/units", { name })).unit.id as string;
+  [pay, tax] = [await unit("Contas"), await unit("Fiscal")];
+  const id = async (cookie: string) => (await ok(cookie, "GET", "/api/identity/me")).person.id as string;
+  await ok(owner, "PUT", `/api/org/units/${pay}/people/${await id(rui)}`, { role: "responsible" });
+  await ok(owner, "PUT", `/api/org/units/${tax}/people/${await id(lia)}`, { role: "responsible" });
+  [till, desk] = [(await ok(owner, "POST", "/api/bots", { name: "Caixa" })).bot.id, (await ok(owner, "POST", "/api/bots", { name: "Balcão" })).bot.id];
+  for (const [group, bot] of [[pay, till], [tax, desk]]) {
+    await ok(owner, "PUT", `/api/bots/${bot}/unit`, { unitId: group });
+    await ok(owner, "PUT", `/api/org/units/${group}/coordinator`, { botId: bot });
+  }
+  // Who asks in the last case: a shared bot its manager sees, as the web asks of the one who sets it asking.
+  stock = (await ok(owner, "POST", "/api/bots", { name: "Estoque" })).bot.id;
+  await ok(owner, "PUT", `/api/bots/${stock}/unit`, { unitId: tax });
+}, 120_000);
+afterAll(async () => { await server?.stop(); });
+
+describe("a link asked for on the map", () => {
+  it("between two groups waits for the other side when only who asks asks, and is refused to who is neither", async () => {
+    expect(await preview(gil, between())).toMatchObject({ status: 403 });
+    const seen = (await preview(rui, between())).body;
+    expect(seen).toMatchObject({ confirm: true, undoable: true, gains: [{ family: "link", meaning: "routed" }] });
+    expect(texts(seen)).toMatch(/Fiscal/);
+    expect(await listed(rui), "a preview writes nothing").toEqual([]);
+    expect(await call(rui, "POST", "/api/studio/apply", { operations: [between()] })).toMatchObject({ status: 409, body: { code: "confirm" } });
+    const done = await ok(rui, "POST", "/api/studio/apply", { operations: [between()], mark: seen.mark });
+    expect(done).toEqual({ change: expect.any(String), undoable: true });
+    expect((await listed(lia))[0]).toMatchObject({ standing: { status: "pending" } });
+    expect(await preview(rui, between())).toMatchObject({ status: 409, body: { code: "exists" } });
+    await ok(rui, "POST", `/api/studio/changes/${done.change}/undo`);
+    expect(await listed(rui)).toEqual([]);
+    expect(history().map(({ via, ops }) => [via, ops[0]!.op])).toEqual([["screen", "create_agent_link"]]);
+  }, 60_000);
+
+  it("holds at once from who answers, narrows without a yes, widens and resumes with one, and is undone with nothing released", async () => {
+    const made = await apply(lia, between());
+    expect(made.undoable).toBe(true);
+    const [line] = await lines(lia);
+    expect(line).toMatchObject({ state: "active", from: `unit:${pay}`, to: `unit:${tax}` });
+    expect(line!.can.map(({ op }) => op).sort()).toEqual(["change_agent_link", "end_agent_link", "pause_agent_link"]);
+    const link = line!.id.slice("link:".length);
+    expect((await preview(gil, { op: "end_agent_link", link })).status, "a link one does not see answers as one that is not there").toBe(404);
+    expect((await preview(owner, { op: "end_agent_link", link: "nope" })).status).toBe(404);
+    expect((await preview(lia, { op: "change_agent_link", link, released: { sources: ["gmail"] } })).status).toBe(400);
+    expect((await preview(lia, { ...between(), released: {} })).status).toBe(400);
+
+    const widen = (await preview(lia, { op: "change_agent_link", link, can: ["ask", "work"] })).body;
+    expect(widen).toMatchObject({ confirm: true });
+    expect((await preview(lia, { op: "change_agent_link", link, can: ["ask"], rounds: 3 })).body).toMatchObject({ confirm: false });
+    await ok(owner, "PUT", "/api/agent-links/settings", { policy: "admin" });
+    expect(await call(lia, "POST", "/api/studio/apply", { operations: [{ op: "change_agent_link", link, can: ["ask", "work"] }], mark: widen.mark })).toMatchObject({ status: 409, body: { code: "changed" } });
+    await ok(owner, "PUT", "/api/agent-links/settings", { policy: "owners" });
+
+    await ok(lia, "POST", "/api/studio/apply", { operations: [{ op: "pause_agent_link", link }] });
+    expect((await lines(lia))[0]!.state).toBe("paused");
+    expect(await call(lia, "POST", "/api/studio/apply", { operations: [{ op: "resume_agent_link", link }] })).toMatchObject({ status: 409, body: { code: "confirm" } });
+    await apply(lia, { op: "resume_agent_link", link });
+    const ended = await ok(lia, "POST", "/api/studio/apply", { operations: [{ op: "end_agent_link", link }] });
+    expect(await listed(lia)).toEqual([]);
+    const undo = await ok(lia, "POST", `/api/studio/changes/${ended.change}/preview`);
+    await ok(lia, "POST", `/api/studio/changes/${ended.change}/undo`, { mark: undo.mark });
+    expect(await listed(lia)).toMatchObject([{ can: ["ask"], reads: [] }]);
+    expect(history().slice(-1)[0]!.ops[0]!.op).toBe("end_agent_link");
+    await ok(lia, "POST", "/api/studio/apply", { operations: [{ op: "end_agent_link", link: (await lines(lia))[0]!.id.slice(5) }] });
+  }, 90_000);
+
+  it("to a shared bot is for who manages it, and what a route does is kept in the history too", async () => {
+    const asks = { op: "create_agent_link", from: { kind: "bot", id: stock }, to: { kind: "bot", id: desk } };
+    expect((await preview(rui, asks)).status).toBe(403);
+    await apply(lia, asks);
+    expect((await lines(lia))[0]).toMatchObject({ state: "active", from: `bot:${stock}`, to: `bot:${desk}` });
+    const before = history().length;
+    const id = (await listed(lia))[0]!.id;
+    await ok(lia, "POST", `/api/agent-links/${id}/pause`);
+    await ok(lia, "POST", `/api/agent-links/${id}/end`);
+    await ok(lia, "POST", "/api/agent-links", { toBot: desk, from: { kind: "bot", id: stock } });
+    expect(history().slice(before).map(({ via, ops }) => [via, ops[0]!.op])).toEqual([["screen", "pause_agent_link"], ["screen", "end_agent_link"], ["screen", "create_agent_link"]]);
+  }, 60_000);
+
+  it("is drawn only to what the reader sees, each destination with whether it may be and why not", async () => {
+    const targets = async (cookie: string, from: string) => call(cookie, "GET", `/api/studio/link-targets?from=${encodeURIComponent(from)}`);
+    const to = (body: any, node: string) => body.targets.find((one: { node: string }) => one.node === node);
+    const mine = (await targets(rui, `unit:${pay}`)).body;
+    expect(to(mine, `unit:${tax}`)).toEqual({ node: `unit:${tax}`, allowed: true, operation: between() });
+    expect(to(mine, `unit:${pay}`), "nothing is linked to itself").toBeUndefined();
+    const theirs = to((await targets(gil, `unit:${pay}`)).body, `unit:${tax}`);
+    expect(theirs).toEqual({ node: `unit:${tax}`, allowed: false, reason: expect.any(String) });
+    expect(theirs.reason).not.toMatch(/Contas|Fiscal|Caixa|Balc/);
+    expect(to((await targets(lia, `bot:${stock}`)).body, `bot:${desk}`), "one that is there already").toEqual({ node: `bot:${desk}`, allowed: false, reason: expect.any(String) });
+    await ok(lia, "POST", `/api/agent-links/${(await listed(lia))[0]!.id}/end`);
+    const shared = (await targets(lia, `bot:${stock}`)).body;
+    expect(to(shared, `bot:${desk}`)).toMatchObject({ allowed: true, operation: { op: "create_agent_link", from: { kind: "bot", id: stock }, to: { kind: "bot", id: desk } } });
+    expect(to(shared, `bot:${till}`), "a bot the reader does not see is not listed").toBeUndefined();
+    expect((await targets(lia, `bot:${till}`)).status).toBe(404);
+    // Security: a person's own agent is never offered; the person stands for it.
+    const own = (await studio(owner)).nodes.filter((node) => node.kind === "bot").map((node) => node.id);
+    const bots = (await ok(owner, "GET", "/api/bots")).bots as { id: string; defaultBot?: { person?: string } }[];
+    const personal = bots.filter((bot) => bot.defaultBot?.person && own.includes(`bot:${bot.id}`)).map((bot) => `bot:${bot.id}`);
+    expect(personal, "the reading has one").not.toEqual([]);
+    expect((await targets(owner, `bot:${stock}`)).body.targets.filter((one: { node: string }) => personal.includes(one.node))).toEqual([]);
+  }, 60_000);
+
+  it("both ways is two links under one preview and one yes, and one undo takes both", async () => {
+    for (const link of await listed(lia)) await ok(lia, "POST", `/api/agent-links/${link.id}/end`);
+    const both = { ...between(), bothWays: true };
+    const seen = (await preview(rui, both)).body;
+    expect(seen).toMatchObject({ confirm: true, undoable: true, gains: [{ family: "link" }, { family: "link" }] });
+    const before = history().length;
+    const done = await ok(rui, "POST", "/api/studio/apply", { operations: [both], mark: seen.mark });
+    expect((await listed(rui)).length).toBe(2);
+    expect(history().slice(before).map(({ ops }) => ops.map(({ op }) => op))).toEqual([["create_agent_link", "create_agent_link"]]);
+    const undo = await ok(rui, "POST", `/api/studio/changes/${done.change}/preview`);
+    await ok(rui, "POST", `/api/studio/changes/${done.change}/undo`, { mark: undo.mark });
+    expect(await listed(rui)).toEqual([]);
+    // One direction that may not be refuses both: nothing is left half made.
+    await apply(rui, between());
+    expect(await preview(rui, both)).toMatchObject({ status: 409, body: { code: "exists" } });
+    expect((await listed(rui)).length).toBe(1);
+    await ok(rui, "POST", `/api/agent-links/${(await listed(rui))[0].id}/end`);
+  }, 60_000);
+});

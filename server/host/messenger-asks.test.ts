@@ -20,12 +20,12 @@ const far = (id: string, key = KEY, more: Partial<Message> = {}) => line(id, { r
 const web = (id: string) => line(id, { role: "user", sendId: "web-0123456789abcdef", sender: { name: "Ana", id: ANA } });
 const approval = (id: string, more: Partial<OptionCardData> = {}) => line(id, { kind: "options", card: { title: "Approval needed", subtitle: `run ${id}`, options: ["Allow", "Deny"], requestType: "permission", tool: "Bash", requestId: `r-${id}`, ...more } });
 
-let dir: string, db: MessengerDb, path: Message[], out: OutItem[], answers: CardAnswer[], refusal: string | null, result: { ok: boolean; status?: number }, sentAt: Map<string, number>, heard: (one: Outcome) => void, publicUrl: string | null, aside: { conversation: string; person: string } | null;
+let dir: string, db: MessengerDb, path: Message[], out: OutItem[], answers: CardAnswer[], refusal: string | null, result: { ok: boolean; status?: number }, sentAt: Map<string, number>, cameAt: number | null, heard: (one: Outcome) => void, publicUrl: string | null, aside: { conversation: string; person: string } | null;
 let asks: ReturnType<typeof make>;
 const make = () => createMessengerAsks({
   asks: createAsks(db), store: { activePath: () => path, messagesFor: () => path, botByThread: () => ({ id: "bot" }) },
   conversationOf: (key) => ({ [KEY]: "talk", [OTHER]: "elsewhere" })[key] ?? null, personId: (key) => (key === ANA ? "ana" : null),
-  alreadyOut: (_thread, message) => out.some(({ from }) => from?.message === message), sentAt: (_thread, message) => sentAt.get(message) ?? null,
+  alreadyOut: (_thread, message) => out.some(({ from }) => from?.message === message), sentAt: (_thread, message) => sentAt.get(message) ?? null, receivedAt: () => cameAt,
   answeredLine: (_conversation, key) => (key.startsWith("k-") ? key.slice(2) : null),
   enqueue: (item) => { out.push(item); if (item.from) sentAt.set(item.from.message, 100); return "id"; }, onOutcome: (listener) => { heard = listener; return () => {}; },
   aside: () => aside, mayAnswer: () => refusal === null, publicUrl: () => publicUrl, language: () => "en",
@@ -50,7 +50,7 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "dmz-messenger-asks-"));
   db = openMessengers(dir);
   for (const id of ["talk", "elsewhere"]) db.db.prepare("INSERT INTO conversations (id, channel, ref, kind, sealed, last_at) VALUES (?, 'c', ?, 'direct', ?, 1)").run(id, db.refOf("c", id), db.seal("conversation", id, "x"));
-  path = [far("q")]; out = []; answers = []; refusal = null; result = { ok: true }; sentAt = new Map(); publicUrl = "https://dmz.example.test"; aside = null;
+  path = [far("q")]; out = []; answers = []; refusal = null; result = { ok: true }; sentAt = new Map(); cameAt = 150; publicUrl = "https://dmz.example.test"; aside = null;
   asks = make();
 });
 afterEach(() => { db.close(); rmSync(dir, { recursive: true, force: true }); vi.restoreAllMocks(); });
@@ -200,9 +200,28 @@ describe("an answer", () => {
 
   it("written before the question was there is not to it", async () => {
     await raise(approval("a"));
-    expect(await asks.take(item([said("sim", { at: 99 })]))).not.toBeNull();
+    sentAt.set("a", 1100); cameAt = 1200;
+    expect(await asks.take(item([said("sim", { at: 999 })]))).not.toBeNull();
     sentAt.clear();
     expect(await asks.take(item([said("sim")])), "it has not left yet").not.toBeNull();
+    expect(answers).toEqual([]);
+  });
+
+  // WhatsApp and Telegram date to the second, so an answer typed at once is dated before the question left.
+  it("dated in the second the question left, and come in after it, is to it", async () => {
+    await raise(approval("a"));
+    sentAt.set("a", 10_500); cameAt = 10_800;
+    expect(await asks.take(item([said("sim", { at: 10_000 })]))).toBeNull();
+    expect(answers).toHaveLength(1);
+  });
+
+  it("Security: dated in that second and come in before the question left, or dated in the second before, is not to it", async () => {
+    await raise(approval("a"));
+    sentAt.set("a", 10_500);
+    for (const [at, came] of [[10_000, 10_200], [9999, 10_800], [10_000, null]] as const) {
+      cameAt = came;
+      expect(await asks.take(item([said("sim", { at })])), `${at}, ${came}`).not.toBeNull();
+    }
     expect(answers).toEqual([]);
   });
 

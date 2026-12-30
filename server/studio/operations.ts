@@ -20,7 +20,7 @@ const PICKS = { load: "server.org.workPick.load", order: "server.org.workPick.or
 const COORDINATOR_REACH = { open: "server.org.coordinatorReach.open", coordinators: "server.org.coordinatorReach.coordinators", closed: "server.org.coordinatorReach.closed" } as const;
 const REACH_LINES = { open: "server.org.reachSet.open", coordinators: "server.org.reachSet.coordinators", closed: "server.org.reachSet.closed" } as const;
 /** `group` of a bot taken out of its group. */
-const NONE = "none";
+export const NONE = "none";
 
 /** How a call arrives: a person at the screen, or a bot acting for one. */
 export type OperationPath = "screen" | "bot";
@@ -141,7 +141,7 @@ export interface OperationHooks {
   born?: ReadonlySet<string>;
   /** The bots the person sees; one they don't is answered like one that does not exist. */
   sees?(botId: string): boolean;
-  /** Called before each move of a bot or a group and each activation, with its ids. What the move brings is for who asks to tell (impact.ts):
+  /** Called with each change of who is where, who coordinates or works for a group and what is active, before it is written. What the move brings is for who asks to tell (impact.ts):
    * the lines don't, since the person may not read all of it (P4). */
   moving?(move: ImpactMove): void;
   /** Called with what it is about to do, in the transaction and before anything is recorded: throwing takes it all back. */
@@ -341,6 +341,7 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
         if (operation.op === "set_coordinator") {
           const to = operation.bot === NONE ? null : sought(() => botOf(operation.bot), () => org.hasStructure(person) || answersFor(unit.id));
           const before = org.view(person).units.find((one) => one.id === unit.id)?.coordinatorId ?? null;
+          moving?.({ coordinate: unit.id, bot: to?.id ?? null });
           const change = org.setCoordinator(person, unit.id, to?.id ?? null, { tell: false });
           if (change) led.push(change);
           if ((to?.id ?? null) === before) continue;
@@ -363,6 +364,7 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
           }), () => answersFor(unit.id));
           const { before, fields } = org.work.change(person, unit.id, patch);
           if (!fields.length) continue;
+          if (fields.some((field) => field !== "person")) moving?.({ work: unit.id, was: before, is: { ...before, ...patch } });
           const fieldsOf = (value: Partial<typeof before>): Omit<Extract<OrgOperation, { op: "set_group_work" }>, "op" | "group"> => ({
             ...(fields.includes("bot") ? { bot: value.bot ?? NONE } : {}), ...(fields.includes("person") ? { person: value.person ?? NONE } : {}),
             ...(fields.includes("pick") ? { pick: value.pick } : {}), ...(fields.includes("types") ? { types: value.types } : {}),
@@ -442,6 +444,7 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
         } else if (operation.op === "add_person") {
           manages(unit.id);
           const target = sought(() => known(operation.person), () => (operation.role === "responsible" ? changesStructure() : answersFor(unit.id))), before = roleIn(unit.id, target.id), role = operation.role ?? "member";
+          moving?.({ person: target, group: unit.id, role });
           org.setPerson(person, unit.id, target.id, role);
           lines.push(say(role === "member" ? "server.org.putMember" : "server.org.putResponsible", { name: target.name, email: target.email, group: unit.name }));
           gives = true;
@@ -452,6 +455,8 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
           manages(unit.id);
           const found = personOf(operation.person), personId = found?.id ?? operation.person;
           const before = roleIn(unit.id, personId);
+          // One who is no longer in the installation had nothing to lose.
+          if (found) moving?.({ person: found, group: unit.id, role: null });
           org.removePerson(person, unit.id, personId);
           lines.push(say("server.org.takenOut", { who: found ? `${found.name} (${found.email})` : personId, group: unit.name }));
           if (before) {

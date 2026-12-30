@@ -22,8 +22,9 @@ function fixture({ kind = "direct", permissions = ["reply-direct"] as MessengerP
   ends.push(() => { store.close(); rmSync(dir, { recursive: true, force: true }); });
   store.db.prepare("INSERT INTO contacts (id, channel, ref, sealed, first_at, last_at) VALUES ('k', 'c', ?, x'00', 1, 1)").run(REF);
   store.db.prepare("INSERT INTO conversations (id, channel, ref, kind, contact, sealed, owner, last_at) VALUES ('v', 'c', ?, ?, ?, x'00', 'orders', 1)").run(REF, kind, kind === "direct" ? "k" : null);
-  const now = { changed: 0, on: true, linked: true, person: "lia" as string | null, link: testLink({ permissions }), answers: ["orders"] as string[] | null | "unread" };
+  const now = { changed: 0, on: true, linked: true, person: "lia" as string | null, matter: false, link: testLink({ permissions }), answers: ["orders"] as string[] | null | "unread" };
   const gate = createGate({ startWaits: () => null, uses: () => true,
+    matter: (conversation, bot) => now.matter && conversation === "v" && bot === "orders",
     groups: { standing: () => { if (now.answers === "unread") throw new Error("unread"); return now.answers && { is: "active", mode: "called", bots: now.answers, readsSince: 1 }; } },
     store, blocks: createBlocks(store, () => "org/one"), service: () => ({ space: "one", can }), accountBefore: (_channel, at) => at <= now.changed, personOf: (_channel, space, ref) => space === "one" && ref === REF ? now.person : null,
     messengers: { channel: () => ({ id: "c", on: now.on } as MessengerChannel), linkFor: (_channel, bot) => now.linked && bot === "orders" ? now.link : null },
@@ -199,4 +200,37 @@ it("nothing written for the account the channel had before leaves by the one it 
   now.changed = 5;
   expect([may("reply", { bot: "orders", person: "lia", written: 5 }), may("notice", { written: 5 }), may("reply", { bot: "orders", person: "lia", written: 6 })]).toEqual(["other-account", "other-account", "yes"]);
   expect([mayResend("c", "old-0"), mayResend("c", "new-0")]).toEqual([false, true]);
+});
+
+describe("what a bot says first in a group", () => {
+  const said = { conversation: "v", purpose: "to-group" as const, bot: "orders", message: "initiative", written: 5 };
+
+  it("leaves only when the pace says so, and never where nothing says", () => {
+    const box = fixture({ kind: "group", permissions: ["groups"] });
+    expect(box.mayLeave(said)).toEqual({ ok: false, why: "no-permission" });
+    const gate = (answer: ReturnType<NonNullable<Parameters<typeof createGate>[0]["initiative"]>>) => createGate({
+      startWaits: () => null, uses: () => true, store: box.store, blocks: createBlocks(box.store, () => "org/one"), service: () => ({ space: "one", can: PROFILES.free }), accountBefore: () => false, personOf: () => null,
+      groups: { standing: () => ({ is: "active", mode: "acts", bots: ["orders"], readsSince: 1 }) }, initiative: (group, written) => (group === "v" && written === 5 ? answer : { why: "no-permission", at: null }),
+      messengers: { channel: () => ({ id: "c", on: true } as MessengerChannel), linkFor: () => box.now.link },
+    });
+    expect(gate(null).mayLeave(said).ok).toBe(true);
+    expect(gate({ why: "paced", at: 9 }).mayLeave(said)).toEqual({ ok: false, why: "paced", at: 9 });
+    expect(gate({ why: "no-permission", at: null }).mayLeave(said)).toEqual({ ok: false, why: "no-permission" });
+    expect(gate({ why: "no-permission", at: null }).mayLeave({ ...said, message: "presentation" }).ok).toBe(true);
+  });
+
+  it("does not say it reads where it was since told to answer only who calls", () => {
+    const box = fixture({ kind: "group", permissions: ["groups"] });
+    expect(box.mayLeave({ ...said, message: "presentation" })).toEqual({ ok: false, why: "no-permission" });
+    expect(box.mayLeave({ ...said, message: undefined }).ok, "what else the server says there still goes").toBe(true);
+  });
+});
+
+it("answers someone unknown, where the link takes none, only while this bot has a matter open there", () => {
+  const box = fixture({ permissions: ["reply-direct"] });
+  box.now.person = null;
+  box.now.link = testLink({ permissions: ["reply-direct"], strangers: false });
+  expect(box.mayLeave({ conversation: "v", purpose: "reply", bot: "orders" })).toEqual({ ok: false, why: "no-permission" });
+  box.now.matter = true;
+  for (const purpose of ["reply", "question", "notice"] as const) expect(box.mayLeave({ conversation: "v", purpose, bot: "orders" }), purpose).toMatchObject({ ok: true });
 });

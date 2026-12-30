@@ -13,7 +13,7 @@ import { useStudioMoves } from "./StudioMoves";
 const yes = (op: string): StudioAction => ({ op, allowed: true }), no = (op: string, reason: string): StudioAction => ({ op, allowed: false, reason });
 const node = (id: string, name: string, can: StudioAction[] = []): StudioNode => ({ id, kind: id.split(":")[0]!, name, can });
 const both = [yes("move_bot"), yes("arrange")], NONE: never[] = [];
-const view: StudioView = {
+const base: StudioView = {
   version: "1", root: "company", unavailable: [], items: [], links: [],
   nodes: [node("company", "Aurora", [yes("arrange"), yes("receive_bot")]), node("unit:pay", "Contas a pagar", [yes("arrange"), yes("receive_bot")]), node("unit:tax", "Fiscal", [yes("arrange"), yes("receive_bot")]), node("unit:lab", "Ensaios", [no("arrange", "org.manage"), no("receive_bot", "manages-group")]),
     node("bot:a", "Ana", both), node("bot:b", "Beto", both), node("bot:t", "Tais", both), node("person:rui", "Rui")],
@@ -23,10 +23,11 @@ const view: StudioView = {
 const PAY = "company/unit:pay", TAX = "company/unit:tax", LAB = "company/unit:lab", A = `${PAY}/bot:a`, B = `${PAY}/bot:b`, T = `${TAX}/bot:t`;
 const PREVIEW = { mark: "m1", confirm: true, lines: ["Puts Ana in Fiscal."], shown: [], gains: [], losses: [], hidden: false, undoable: true };
 
+let choice = new Map<string, boolean>();
 let container: HTMLDivElement, root: Root, camera: Camera, chosen: string[], held: number, released: number, calls: { path: string; body: { operations?: unknown[] } }[];
-const happenings = { get: () => NONE, subscribe: () => () => {} }, bots = new Map(), choice = new Map(), hold = () => { held++; return () => { released++; }; };
+const happenings = { get: () => NONE, subscribe: () => () => {} }, bots = new Map(), hold = () => { held++; return () => { released++; }; };
 const elementRect = HTMLElement.prototype.getBoundingClientRect;
-function Page({ plain = false }: { plain?: boolean }) {
+function Page({ plain = false, of: view = base }: { plain?: boolean; of?: StudioView }) {
   const moves = useStudioMoves({ view, hold });
   return createElement("div", null,
     createElement(StudioTreeView, { view, camera, look: "structure", bots, happenings, choice, onChoice() {}, onChoose: ({ key }) => { chosen.push(key); }, onOpen() {}, onRetry() {}, moves: plain ? undefined : moves }), moves.question);
@@ -39,7 +40,7 @@ const middle = (key: string, down = 0) => {
 };
 const settle = async () => { for (let turn = 0; turn < 10; turn++) await new Promise((resolve) => setTimeout(resolve, 0)); flushSync(() => {}); };
 const send = (type: string, on: EventTarget, at: { clientX: number; clientY: number }, more: PointerEventInit = {}) => flushSync(() => { on.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, pointerType: "mouse", button: 0, buttons: type === "pointerup" ? 0 : 1, ...at, ...more })); });
-const face = (key: string) => one(key).querySelector("button")!;
+const face = (key: string) => one(key).querySelector<HTMLElement>("button:not([data-studio-more])") ?? one(key);
 function drag(key: string, to: { clientX: number; clientY: number }, more: PointerEventInit = {}) {
   const from = middle(key);
   send("pointerdown", face(key), from, more);
@@ -64,6 +65,7 @@ beforeEach(() => {
   camera = createCamera({ x: 2000, y: 1000, scale: 1 });
   chosen = [];
   held = released = 0;
+  choice = new Map();
   container = document.body.appendChild(document.createElement("div"));
   root = createRoot(container);
   flushSync(() => root.render(createElement(Page)));
@@ -156,11 +158,47 @@ describe("dragging a node", () => {
   });
 });
 
+describe("a unit and a tool", () => {
+  const item = { id: "bot:a/mcp/notas", holder: "bot:a", family: "mcp", name: "notas", meaning: "granted" as const, origin: { kind: "own" as const }, can: [] };
+  const FAMILY = `${A}/family:bot:a:mcp`, NOTES = `${FAMILY}/bot:a%2Fmcp%2Fnotas`;
+  const more: StudioView = { ...base, items: [item], nodes: base.nodes.map((one) => ({ ...one, can: [...one.can, ...(one.kind === "unit" ? [yes("change_group")] : []), ...(one.kind === "unit" || one.kind === "company" ? [yes("release_resource")] : [])] })) };
+  const show = () => flushSync(() => root.render(createElement(Page, { of: more })));
+  const sentBy = async (choose: () => Promise<void> | void) => { calls = []; await choose(); await settle(); return calls.map(({ path, body }) => [path, body.operations]); };
+  const byMenu = (key: string, title: string, to: string) => {
+    flushSync(() => { one(key).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 50, clientY: 50 })); });
+    for (const text of [title, to]) flushSync(() => menuItems().find((entry) => entry.textContent === text)!.click());
+  };
+
+  it("a unit goes inside another by the drag as by the menu, asked first", async () => {
+    show();
+    const asked = [["/api/studio/preview", [{ op: "change_group", group: "lab", parent: "pay" }]]];
+    const at = middle(PAY);
+    expect(await sentBy(() => { drag(LAB, at); return release(LAB, at); })).toEqual(asked);
+    expect(document.querySelector("[role=dialog]")!.textContent).toContain("Move Ensaios to Contas a pagar?");
+    expect(await sentBy(() => byMenu(LAB, "Move to…", "Contas a pagar"))).toEqual(asked);
+  });
+  it("a tool is given to a unit by the drag as by the menu, and no bot takes it", async () => {
+    choice = new Map([[A, true], [FAMILY, true]]);
+    show();
+    const asked = [["/api/studio/preview", [{ op: "release_resource", family: "mcp", name: "notas", node: "unit:tax" }]]], at = middle(TAX);
+    expect(await sentBy(() => {
+      drag(NOTES, at);
+      expect(ghost()!.textContent).toContain("Give to Fiscal");
+      for (const key of [B, T]) expect(faded()).toContain(key);
+      expect(faded()).not.toContain(TAX);
+      return release(NOTES, at);
+    })).toEqual(asked);
+    expect(document.querySelector("[role=dialog]")!.textContent).toContain("Give notas to Fiscal?");
+    expect(await sentBy(() => byMenu(NOTES, "Give to…", "Fiscal"))).toEqual(asked);
+    expect(await sentBy(() => { drag(NOTES, middle(B)); expect(ghost()!.textContent).toContain("A tool is given to a group or to the whole company"); return release(NOTES, middle(B)); })).toEqual([]);
+  });
+});
+
 describe("the menu of a node", () => {
   const open = (key: string) => flushSync(() => { one(key).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 50, clientY: 50 })); });
   it("opens by the context menu and by its button, with the same ways", async () => {
     open(A);
-    expect(menuItems().map((one) => one.textContent)).toEqual(["Move to…", "Move up", "Move down"]);
+    expect(menuItems().map((one) => one.textContent)).toEqual(["Move to…", "Move up", "Move down", "Link to…"]);
     flushSync(() => menuItems()[0]!.click());
     expect(menuItems().map((one) => one.textContent)).toEqual(["Fiscal", "EnsaiosYou don't manage this group", "No group"]);
     flushSync(() => menuItems()[0]!.click());
@@ -169,7 +207,7 @@ describe("the menu of a node", () => {
     const button = one(PAY).querySelector<HTMLElement>("[data-studio-more]")!;
     expect(button.tabIndex).toBe(-1);
     flushSync(() => button.click());
-    expect(menuItems().map((one) => one.textContent)).toEqual(["Move up", "Move down", "Move to the other side"]);
+    expect(menuItems().map((one) => one.textContent)).toEqual(["Move up", "Move down", "Move to the other side", "Link to…"]);
   });
   it("is not there for who can do nothing with the node", () => {
     open(`${PAY}/person:rui`);

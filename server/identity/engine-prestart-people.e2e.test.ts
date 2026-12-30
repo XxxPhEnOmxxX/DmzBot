@@ -54,9 +54,11 @@ describe("an engine started ahead on a server", () => {
   it("starts when Ana opens her own conversation, and never for Bia's, opened or new", async () => {
     let before = launches().length;
     await open(bia, bias);
+    // Bia spoke on the bot too, so what starts for her comes from her own last launch (one here), never from Ana's. It is
+    // waited for: a busy machine may start it late, inside what is counted next.
+    await expect.poll(() => launches().length, { timeout: 15_000, message: "Bia's own launch starts in Bia's conversation" }).toBe(before + 1);
     await pause();
-    // Bia spoke on the bot too, so what starts for her comes from her own last launch (one here), never from Ana's.
-    expect(launches().length, "only Bia's own launch starts in Bia's conversation").toBeLessThanOrEqual(before + 1);
+    expect(launches(), "and only that one").toHaveLength(before + 1);
     // Cy never spoke on the bot: nothing of Ana's or Bia's starts in Cy's conversations.
     before = launches().length;
     const cy = server.cookieFor([]);

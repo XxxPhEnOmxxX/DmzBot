@@ -11,11 +11,12 @@ import type { Outbox } from "../messengers/outbox.ts";
 import { permits, ruleOf } from "../messengers/start-rule.ts";
 import type { StartLimits, Starts } from "../messengers/starts.ts";
 import { createWho } from "../messengers/who.ts";
+import { openSender } from "../messengers/sender.ts";
 import { serverLine } from "../server-lines.ts";
 import { createMessengerOrder, type MessengerOrderDeps, type OrderedStart } from "./messenger-order.ts";
 import { createRecipients } from "./messenger-recipient.ts";
 
-export interface OrderHostDeps extends Pick<MessengerOrderDeps, "originOf" | "readOf" | "personOf" | "language" | "toUser"> {
+export interface OrderHostDeps extends Pick<MessengerOrderDeps, "originOf" | "readOf" | "personOf" | "language" | "toUser" | "templatesOn"> {
   store: MessengerOrderDeps["store"];
   db: Pick<MessengerDb, "db" | "seal" | "open" | "refOf">;
   messengers: { channels(): readonly MessengerChannel[]; linkFor: Messengers["linkFor"] };
@@ -53,20 +54,25 @@ export function createOrderHost(deps: OrderHostDeps) {
     });
   }
 
-  function start({ conversation, bot, origin, text, matter: title, thread, open: known, relation, notBefore, again }: OrderedStart): ReturnType<MessengerOrderDeps["start"]> {
-    const matter = known ?? matters.open({ conversation, bot, person: origin.person, thread, title });
+  function start({ conversation, bot, origin, text, matter: title, thread, open: known, relation, template, notBefore, again }: OrderedStart): ReturnType<MessengerOrderDeps["start"]> {
+    const matter = known ?? matters.open({ conversation, bot, person: origin.person, thread, title, text });
     let done: ReturnType<Starts["start"]> | undefined;
     try {
-      done = deps.start({ conversation, purpose: "to-contact", bot, origin, matter, text, ...(again ? { again } : {}), ...(relation ? { relation } : {}), ...(notBefore === undefined ? {} : { notBefore }) });
-      if (done.ok) matters.began(conversation, bot);
+      done = deps.start({ conversation, purpose: "to-contact", bot, origin, matter, text, ...(again ? { again } : {}), ...(relation ? { relation } : {}), ...(template ? { template } : {}), ...(notBefore === undefined ? {} : { notBefore }) });
+      if (done.ok) { matters.began(conversation, bot); matters.wrote(matter, text); }
       return done;
     } finally { if (!done?.ok && known === undefined) matters.drop(matter); }
   }
 
   const order = createMessengerOrder({
     ...deps, start, named: recipients.named,
-    ways: (bot, person) => open(bot, person).map(({ channel, can }) => ({ channel: channel.id, name: channel.name, finds: can.starts !== "never" && deps.findIn(channel.id) !== null })),
+    ways: (bot, person) => open(bot, person).map(({ channel, can }) => ({ channel: channel.id, name: channel.name, finds: can.starts !== "never" && deps.findIn(channel.id) !== null, templates: can.starts === "template" })),
     openMatter: ({ matter, ...asked }) => matters.find({ ...asked, title: matter }),
+    mine: (bot, person, title) => matters.theirs(bot, person, title).map(({ id, conversation }) => {
+      const row = db.db.prepare("SELECT k.id, k.sealed FROM conversations v JOIN contacts k ON k.id = v.contact WHERE v.id = ?").get(conversation);
+      return { id, name: (row && openSender(db, "contact", String(row.id), row.sealed as Uint8Array)?.name) || "?" };
+    }),
+    end: (id) => { matters.close(id, "asked"); },
     async reach({ channel, bot, by, ...asked }) {
       const way = open(bot, by).find((one) => one.channel.id === channel);
       return way ? await recipients.reach({ ...asked, channel, bot, by, link: way.link.id, perDay: way.rule.perDay }) : { is: "no", why: "unreachable" };
@@ -76,5 +82,10 @@ export function createOrderHost(deps: OrderHostDeps) {
     const about = matters.ofMessage(id);
     if (about) store.appendMessage(about.thread, { role: "bot", kind: "activity", tool: { name: `notice: ${serverLine(deps.language(about.person), state === "sent" ? "server.messengers.orderSent" : "server.messengers.orderLost")}`, ok: state === "sent" } });
   });
-  return { ...order, /** Whether anyone's order could go out by this bot; `person`: of whose own it is. */ lists: (bot: string, person: string | null): boolean => open(bot, person).length > 0 };
+  return { ...order, /** Whether anyone's order could go out by this bot, and by a channel with templates; `person`: of whose own it is. */
+    lists(bot: string, person: string | null): boolean | "templates" {
+      const ways = open(bot, person);
+      return ways.some(({ can }) => can.starts === "template") ? "templates" : ways.length > 0;
+    },
+  };
 }

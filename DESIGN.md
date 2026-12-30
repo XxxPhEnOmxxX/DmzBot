@@ -378,7 +378,7 @@ and use it everywhere, rather than styling a one-off.
 | A dialog | `.ui-modal`; `useModalDialog` for the focus trap, Escape and returning focus |
 | A confirmation | Don't add one (see [section 2](#2-where-things-go)). Existing ones use `ConfirmDialog` |
 | Closing on Escape or outside click | `usePopoverDismiss` |
-| A switch | `Switch` from `src/components/SettingsPrimitives.tsx` |
+| A switch | `Switch` from `src/components/SettingsPrimitives.tsx`; off, it has an outline and a knob in ink, both at 3:1 on any surface |
 | Settings rows | `SettingsGroup`, `SettingRow`, `SettingsDisclosureRow` |
 | Bot panel rows | `src/components/bot-panel/rows.tsx` (`NavRow`, `SwitchRow`, `Segmented`, `ItemRow` and more) |
 | A keyboard shortcut hint | `ShortcutHint` |
@@ -617,9 +617,21 @@ The organisation as a tree on a canvas, and the app's first page (change 2026-12
 - **A line is a permission.** Links have a word and a stroke for each state, and from afar the ones between two units
   become one, with the count. The only other line is work under way, in the look of activity alone: a row of beads,
   moving while it runs and still, with its words, while it waits. The legend names every stroke in sight.
+- **The middle goes in, the edge puts in order.** A group let go on the middle half of another's card goes inside it; near
+  the edge it takes its place between the two. A tool goes to a group or to the whole company. What cannot take it fades,
+  and the pointer says why. The menu has the same destinations, for the keyboard and for touch.
+- **A link is pulled from the node in focus,** by the point at its corner. Where it may land stays lit, the rest fades,
+  and the pointer says why over it; the line is dashed until the yes. "Link to…", in the node's menu and on the row of
+  the list, asks the same without dragging, each destination with why not under it. The question carries the terms, and
+  a change of them asks again.
+- **What changes hands is told by how it arrives:** given by the group, brought by the work, or the bot's alone, each
+  under its own heading in the question. When something changes meanwhile, the question is asked again and says so.
 - **A group being put together says so in words,** on the map, in the list and on its page, only to who manages it. Its
   activation is a question like a move's: who starts to work, what is still missing with a way to each, Activate and
   Cancel, then Undo. What is missing warns and never blocks.
 - **Balloons come from a fixed catalogue** of things that really happened: writing, a reply, done, needs you, passed
   on, failed. No model and no chance picks one. Three at most, the ones that need the person first, from the third level
   on.
+- **What wakes a bot stands on the line to it.** A trigger is a row of the link between a channel and a bot: what wakes
+  it in a sentence, its state in words and who answers for it. Turning one on asks what it may do alone; who may not
+  change it gets the sentence without the words or the names of the groups, and no control.

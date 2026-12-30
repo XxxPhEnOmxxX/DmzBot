@@ -26,6 +26,8 @@ import { nodeName } from "./families";
 import { CompanyNode } from "./CompanyNode";
 import { FamilyNode, ItemNode, WithheldNode } from "./ItemNode";
 import { DropMarks, Landing } from "./MoveMarks";
+import { LinkGhost, LinkHandle } from "./LinkGhost";
+import { linkChoices, useLinkDrag } from "./use-link-drag";
 import { NodeMenu } from "./NodeMenu";
 import { OpenNode, type RenderOpen } from "./open/OpenNode";
 import type { StudioConfig } from "./open/studio-config";
@@ -39,6 +41,7 @@ import { StudioMinimap } from "./StudioMinimap";
 import { dropText, type StudioMoves } from "./StudioMoves";
 import type { NodeAction } from "./UnitMenu";
 import { UnitNode } from "./UnitNode";
+import { litForLinking, linksFrom } from "@/lib/studio/link-drag";
 import { litFor, useNodeDrag, type NodeDrag } from "./use-node-drag";
 import { reasonText } from "./use-studio-changes";
 import { useTreeKeys, type StudioTarget } from "./use-tree-keys";
@@ -203,8 +206,12 @@ export function StudioTreeView({ view, camera, look, bots, happenings, work = NO
 
   const { drag, ghost, props: dragging } = useNodeDrag({ camera, view, tree: whole, layout, moves });
   const movable = useMemo<ReadonlySet<string>>(() => new Set(moves ? [...layout.boxes.keys()].filter((key) => movingOf(view, whole, key)) : []), [moves === undefined, layout, view, whole]);
-  const hasMenu = (key: string) => movable.has(key) || actionsOf(whole.nodes.get(key)!).length > 0;
-  const spread = useMemo(() => (drag ? litFor(whole, drag.moving) : undefined), [whole, drag?.moving]);
+  /** An entry channel has no other action: who may link it has the menu for that. */
+  const pulls = (id: string) => moves !== undefined && linksFrom(view, id);
+  const hasMenu = (key: string) => movable.has(key) || actionsOf(whole.nodes.get(key)!).length > 0 || (whole.nodes.get(key)!.kind === "event-channel" && pulls(whole.nodes.get(key)!.id));
+  const { pull, start } = useLinkDrag({ camera, tree: whole, layout, moves });
+  const spread = useMemo(() => (pull ? litForLinking(whole, pull.from, pull.targets) : drag ? litFor(whole, drag.moving) : undefined), [whole, pull?.from, pull?.targets, drag?.moving]);
+  const linkable = (key: string) => pulls(whole.nodes.get(key)!.id) && hasMenu(key);
   const [menu, setMenu] = useState<{ key: string; at: { left: number; top: number } } | null>(null);
   const openMenu = useCallback(({ key }: TreeNode, button: HTMLElement) => { const { left, bottom } = button.getBoundingClientRect(); setMenu({ key, at: { left, top: bottom + 4 } }); }, []);
   const onContextMenu = (event: MouseEvent) => {
@@ -257,7 +264,7 @@ export function StudioTreeView({ view, camera, look, bots, happenings, work = NO
     opening.aim(layout);
   }, [layout, camera]);
 
-  return <div ref={own} className="relative size-full" onPointerDownCapture={opening.stop} onWheelCapture={opening.stop} onKeyDownCapture={opening.stop} onPointerOver={(event) => { if (event.pointerType !== "touch" && !event.buttons) pointAt(event.target); }} onPointerLeave={() => onPoint?.(null)}
+  return <div ref={own} className="relative size-full" onPointerDownCapture={opening.stop} onWheelCapture={opening.stop} onKeyDownCapture={opening.stop} onPointerOver={(event) => { if (event.pointerType !== "touch" && !event.buttons && !(event.target as Element).closest("[data-studio-linker]")) pointAt(event.target); }} onPointerLeave={() => onPoint?.(null)}
     onFocusCapture={(event) => { if (event.target.matches(":focus-visible")) pointAt(event.target); }}>
     <div {...keyboard.props} className="size-full"><div {...dragging} onContextMenu={onContextMenu} className={cn("size-full", drag && "cursor-grabbing [&_*]:cursor-grabbing!")}><StudioCanvas camera={camera} layout={layout} kept={keyboard.stop} onBackgroundClick={onBackgroundClick}>
     {(keys) => <>
@@ -272,17 +279,19 @@ export function StudioTreeView({ view, camera, look, bots, happenings, work = NO
           for (const id of held) if (bots.get(id)?.state === "needs-you") needing++;
           return <DrawnNode key={key} node={place && node.kind === FAMILY ? whole.nodes.get(key)! : node} draft={draft || undefined} box={layout.boxes.get(key)!} detail={detail} open={opened.has(key)} stop={key === keyboard.stop} {...countIn(tree, key)} state={nodes.get(node.id)?.state}
             item={item} from={item?.origin.from === undefined ? undefined : nodes.get(item.origin.from)?.name} show={bots.get(node.id)} bots={held.size} needing={needing}
-            dim={(shownLit !== null && !shownLit.has(key) && (drag !== null || !chosen.includes(key))) || drag?.moving.key === key} onMenu={hasMenu(key) ? openMenu : undefined} screen={detail === 4 && screens?.has(node.id)} selected={isStructure(node.kind) ? chosen.includes(key) : undefined} peek={key === focus && (chosen.length < 2 || !chosen.includes(key)) && node.kind === "bot" && !(opened.has(key) && node.children.length) ? whole : undefined}
+            dim={(shownLit !== null && !shownLit.has(key) && (drag !== null || pull !== null || !chosen.includes(key))) || drag?.moving.key === key} onMenu={hasMenu(key) ? openMenu : undefined} screen={detail === 4 && screens?.has(node.id)} selected={isStructure(node.kind) ? chosen.includes(key) : undefined} peek={key === focus && (chosen.length < 2 || !chosen.includes(key)) && node.kind === "bot" && !(opened.has(key) && node.children.length) ? whole : undefined}
             balloon={balloons.get(key)} gesture={turn?.id === key ? turn.gesture : undefined} onToggle={toggle} onChoose={choose} onRetry={retry} />;
         })}
       </Life>
       {drag?.drop && <DropMarks tree={whole} layout={layout} detail={detail} moving={drag.moving} drop={drag.drop} />}
+      {!pull && !drag && focus !== null && layout.boxes.has(focus) && linkable(focus) && <LinkHandle box={layout.boxes.get(focus)!} detail={detail} onPointerDown={(event) => start(event, focus)} />}
+      <LinkGhost tree={whole} layout={layout} detail={detail} pull={pull} linking={moves?.linking ?? null} />
       {moves?.landing && <Landing tree={whole} layout={layout} camera={camera} detail={detail} {...moves.landing} />}
       <Ceiling reached={keys.length >= MAX_DRAWN} detail={detail} onReached={store.crowded} />
     </>}
   </StudioCanvas></div></div>
     {drag && <DragGhost element={ghost} tree={whole} drag={drag} />}
-    {menu && <OpenMenu key={menu.key} tree={whole} view={view} menu={menu} actionsOf={actionsOf} onDrop={moves?.onDrop} onClose={() => setMenu(null)} />}
+    {menu && <OpenMenu key={menu.key} tree={whole} view={view} menu={menu} actionsOf={actionsOf} onDrop={moves?.onDrop} moves={moves} onClose={() => setMenu(null)} />}
     {moves?.over}
     <StudioLinks tree={whole} links={links} />
     <StudioMinimap camera={camera} tree={tree} layout={layout} />
@@ -302,12 +311,14 @@ function DragGhost({ element, tree, drag: { moving, drop } }: { element: RefObje
   </div>;
 }
 
-function OpenMenu({ tree, view, menu: { key, at }, actionsOf, onDrop, onClose }: { tree: StudioTree; view: StudioView; menu: { key: string; at: { left: number; top: number } }; actionsOf: (node: TreeNode) => readonly NodeAction[]; onDrop?: StudioMoves["onDrop"]; onClose: () => void }) {
+function OpenMenu({ tree, view, menu: { key, at }, actionsOf, onDrop, moves, onClose }: { tree: StudioTree; view: StudioView; menu: { key: string; at: { left: number; top: number } }; actionsOf: (node: TreeNode) => readonly NodeAction[]; onDrop?: StudioMoves["onDrop"]; moves?: StudioMoves; onClose: () => void }) {
   const node = tree.nodes.get(key), moving = node && onDrop && movingOf(view, tree, key);
   const actions = node ? actionsOf(node) : [], name = node?.name || t("studio.organization");
-  if (!moving) return actions.length > 0 && <NodeMenu at={at} name={name} actions={actions} across={null} destinations={[]} onDrop={() => {}} onClose={onClose} />;
-  return <NodeMenu at={at} name={name} actions={actions} up={moving.arranges ? stepOf(tree, moving, -1) : undefined} down={moving.arranges ? stepOf(tree, moving, 1) : undefined} across={acrossOf(tree, moving)}
-    destinations={destinationsOf(tree, moving).map(({ key: to, drop }) => { const unit = tree.nodes.get(to)!; return { name: to === tree.root ? t("studio.noUnit") : unit.name, level: to === tree.root ? 1 : unit.level - 1, drop }; })}
+  const links = node && moves && linksFrom(view, node.id) ? () => linkChoices(tree, moves, node.id) : undefined;
+  if (!moving) return (actions.length > 0 || links) && <NodeMenu at={at} name={name} actions={actions} links={links} across={null} destinations={[]} onDrop={() => {}} onClose={onClose} />;
+  const none = moving.tool ? t("studio.release.all") : t("studio.noUnit");
+  return <NodeMenu at={at} name={name} listTitle={moving.tool ? t("studio.release.menu") : undefined} actions={actions} links={links} up={moving.arranges ? stepOf(tree, moving, -1) : undefined} down={moving.arranges ? stepOf(tree, moving, 1) : undefined} across={acrossOf(tree, moving)}
+    destinations={destinationsOf(tree, moving).map(({ key: to, drop }) => { const unit = tree.nodes.get(to)!; return { name: to === tree.root ? none : unit.name, level: to === tree.root ? 1 : unit.level - 1, drop }; })}
     onDrop={(drop) => onDrop(moving.id, drop)} onClose={onClose} />;
 }
 

@@ -98,9 +98,11 @@ const depthOf = (snapshot: OrgSnapshot, id: string | null): number => (id === nu
 export function createOrg(db: DatabaseSync) {
   let cached: OrgSnapshot | null = null;
   let open: { mark: string; snapshot: OrgSnapshot } | null = null;
+  let held: OrgSnapshot | null = null;
 
   /** What an open transaction shows is kept apart, and only until its next write: a rollback would take it back. */
   function read(): OrgSnapshot {
+    if (held && !db.isTransaction) return held;
     const version = Number(db.prepare("SELECT version FROM org_version WHERE id = 1").get()!.version);
     if (db.isTransaction) {
       const mark = transactionMark(db);
@@ -110,6 +112,18 @@ export function createOrg(db: DatabaseSync) {
     open = null;
     if (cached?.version !== version) cached = load(db, version);
     return cached;
+  }
+
+  /** `work` asks for the structure many times of one moment: the version is asked once. Security invariant: nothing is held
+   * once `work` returns, so no other reading, nor the rest of one that waits, sees a structure that is no longer there. */
+  function reading<T>(work: () => T): T {
+    if (held || db.isTransaction) return work();
+    held = read();
+    try {
+      return work();
+    } finally {
+      held = null;
+    }
   }
 
   function livingUnit(snapshot: OrgSnapshot, id: string): Unit {
@@ -128,6 +142,7 @@ export function createOrg(db: DatabaseSync) {
 
   const record = (actor: string, event: AuditEventName, target: string, details: AuditEntry["details"], now: number): void => {
     db.prepare("UPDATE org_version SET version = version + 1 WHERE id = 1").run();
+    held = null;
     appendAudit(db, { actor, event, target, details }, now);
   };
 
@@ -147,6 +162,7 @@ export function createOrg(db: DatabaseSync) {
 
   return {
     read,
+    reading,
 
     /** Several writes that land together or not at all. */
     transaction: <T>(work: () => T): T => withTransaction(db, work),

@@ -1,14 +1,22 @@
 // The groups of the messengers put together: what the way in, the way out and the turns ask of them (spec 2026-12-27-96).
 // Security invariants: a call in a group goes to the group's own conversation as words from outside, with nobody as its
 // sender, so its turn acts for nobody; whose the call was is kept here, by the server, and is never in what the model reads.
+import type { Standing } from "../messengers/group-intake.ts";
+import { createGroupPresentation, type GroupPresentationDeps } from "../messengers/group-presentation.ts";
 import type { DirectSendInput, DirectSendReceipt } from "../direct-send.ts";
 import type { GroupFacts, MessengerGroups } from "../identity/messenger-groups.ts";
-import { messengerSendId } from "../messenger-lines.ts";
+import { messengerKeyOf, messengerSendId } from "../messenger-lines.ts";
+import { withTransaction } from "../identity/db.ts";
+import { createGroupPace } from "../messengers/group-pace.ts";
+import { readSaid } from "../messengers/group-said.ts";
 import type { MessengerDb } from "../messengers/db.ts";
+import type { ListedGroup } from "../messengers/group-operations.ts";
 import type { FoundGroup } from "../messengers/group-view.ts";
 import type { GroupCallers } from "../messengers/group-callers.ts";
-import type { CalledInGroup, GroupHooks, ReceivedInGroup } from "../messengers/group-rounds.ts";
+import type { IncomingMedia } from "../messengers/driver.ts";
+import type { CalledInGroup, GroupHooks, ReadInGroup, ReceivedInGroup } from "../messengers/group-rounds.ts";
 import type { Taken, TakenFile, WithFiles } from "../messengers/media.ts";
+import { createWho } from "../messengers/who.ts";
 import { serverLine, type LineLanguage } from "../server-lines.ts";
 import { createMessengerGroup, type MessengerGroupDeps, type SaidInGroup } from "./messenger-group.ts";
 import { createMessengerGroupNotices, type MessengerGroupNoticesDeps } from "./messenger-group-notices.ts";
@@ -16,22 +24,32 @@ import { createRefusals, type RefusalsDeps } from "./messenger-refusals.ts";
 import { fileWords, imageRoom, quoted as asQuote, untagged, type ImageRoom } from "./messenger-words.ts";
 
 export interface MessengerGroupHostDeps extends Pick<MessengerGroupDeps, "lines" | "busy">, RefusalsDeps, Pick<GroupHooks, "nameOf" | "uses">, Pick<GroupFacts, "confines" | "connects"> {
-  store: Pick<MessengerDb, "db" | "open" | "refOf">;
-  callers: Pick<GroupCallers, "keep">;
+  store: Pick<MessengerDb, "db" | "open" | "seal" | "refOf">;
+  callers: Pick<GroupCallers, "keep" | "of">;
+  /** Whether the service holds this channel back. */
+  limited(channel: string): boolean;
   /** The conversations of the bots. */
   talks: MessengerGroupDeps["store"];
   groups: MessengerGroups;
   channel(id: string): { id: string; name: string } | null;
   inbox: MessengerGroupNoticesDeps["inbox"];
   language: LineLanguage;
+  enqueue: GroupPresentationDeps["enqueue"];
+  onOutcome: GroupPresentationDeps["onOutcome"];
   threadLanguage(threadId: string): string | undefined;
   emailOf(person: string): string | null;
   /** Whether something waits in the queue of this conversation. */
   queued(bot: string, threadId: string): boolean;
   send(input: DirectSendInput): Promise<DirectSendReceipt>;
   readOutside(threadId: string): void;
+  /** The groups the account of a channel is in, as its service lists them. */
+  lists(channel: string): Promise<readonly { id: string; name?: string }[]>;
   /** Has the account leave, by the service's own id of the group. */
   leaves(channel: string, id: string): Promise<boolean>;
+  /** Whether the channel has a connection that is on. */
+  connected(channel: string): boolean;
+  /** Writes down that the account is to leave once the channel is back. */
+  leavesLater(channel: string, id: string): void;
   /** Whether an operator took this conversation over from its bot. */
   taken(threadId: string): boolean;
   /** Ends the turn that runs in this conversation, and what waits behind it. */
@@ -64,6 +82,18 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
   const found = (id: string): FoundGroup[] => db.prepare("SELECT c.id, c.last_at, r.reads, r.writes FROM conversations c LEFT JOIN group_reads r ON r.conversation = c.id WHERE c.channel = ? AND c.kind = 'group' ORDER BY c.rowid").all(id).map((row) => ({
     id: String(row.id), name: nameOf(String(row.id)), lastAt: Number(row.last_at ?? 0), ...(row.reads === null ? {} : { readsAll: row.reads === "all", writes: row.writes === 1 }),
   }));
+  // Only for the conversation of a group: nobody is told apart by it here.
+  const who = createWho({ store: deps.store, spaceOf: () => "", personOf: () => null });
+  async function listed(from: string): Promise<ListedGroup[]> {
+    const known = db.prepare("SELECT 1 FROM group_ids WHERE channel = ? AND ref = ?");
+    return (await deps.lists(from)).flatMap(({ id, name }) => {
+      const found = refOf(`conversation/${from}`, id);
+      return known.get(from, found) ? [] : [{ found, id, ...(name ? { name } : {}) }];
+    });
+  }
+  /** Kept as one the bot was just put in: pending until someone lets the bot in. */
+  const meet = (from: string, { id, name }: ListedGroup): string => withTransaction(db, () =>
+    who.conversationOf(from, { is: "joined", bot: true, id: "", at: 0, conversation: { id, kind: "group", ...(name ? { name } : {}) }, from: { id: "" } }));
   const notices = createMessengerGroupNotices({
     db, inbox: deps.inbox, language: deps.language, nameOf, toTell: groups.toTellOfGroup, channelOf: (group) => { const id = channelOf(group); return id === null ? null : channel(id); },
     pendingIn: (id) => groupsOf(id).filter((group) => groups.group(group)?.state === "pending"),
@@ -73,6 +103,24 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
     // Until there is a term for what is kept, and the group is told (P8, P9).
     wholeReads: () => false,
   });
+
+  const readsOf = (group: string): unknown => db.prepare("SELECT reads FROM group_reads WHERE conversation = ?").get(group)?.reads;
+  const presentation = createGroupPresentation({
+    db, enqueue: deps.enqueue, onOutcome: deps.onOutcome, groups, readsAll: (group) => readsOf(group) === "all", nameOf: deps.nameOf, language: deps.language,
+    failed: (group) => { notices.tell(group, "unintroduced"); },
+  });
+  /** One whose service does not show the bot all of it answers only who calls, until it does (spec, section 2). */
+  function standing(group: string): Standing | null {
+    const found = groups.standing(group);
+    return found?.is === "active" && found.mode !== "called" && found.readsSince === null && readsOf(group) === "mentioned" ? { ...found, mode: "called" } : found;
+  }
+
+  const pace = createGroupPace({ db, enqueue: deps.enqueue, groups: { standing, group: groups.group }, limited: (group) => { const id = channelOf(group); return id === null || deps.limited(id); } });
+  const acts = (group: string): boolean => { const found = standing(group); return found?.is === "active" && found.mode === "acts"; };
+  function restIfAsked(group: string): void {
+    const revision = groups.quiet(group);
+    if (revision !== null) notices.tell(group, "silenced", revision);
+  }
 
   const refusals = createRefusals(deps);
   /** What is being handed over now, by the conversation of the bot. */
@@ -86,17 +134,44 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
     return { at, member, name, linked, text: [said, ...words(files.slice(0, own), !linked || forwarded)].filter(Boolean).join("\n\n"), ...(before ? { quoted: { name: quoted.name, text: before } } : {}) };
   }
 
-  async function deliver({ channel: from, conversation, bot, reach, messages }: ReceivedInGroup): Promise<void> {
+  /** A file nobody asked the bot about is only said to have come (`keptOf`): there is nothing of it to take. */
+  const unopened = ({ kind, name }: IncomingMedia) => `[${kind === "image" ? "an image" : kind === "document" ? "a document" : "a recording"} was sent${name === undefined ? "" : `: ${name}`}; not opened]`;
+  const noted = (message: CalledInGroup): CalledInGroup => {
+    const closed = message.media?.filter(({ ref }) => !ref) ?? [];
+    return closed.length ? { ...message, text: [message.text, ...closed.map(unopened)].filter(Boolean).join("\n"), media: message.media!.filter(({ ref }) => ref) } : message;
+  };
+
+  async function read({ channel: from, conversation, bot, messages: unread }: ReadInGroup): Promise<void> {
+    const messages = unread.map(noted), first = messages[0];
+    if (!first) return;
+    const threadId = talk.groupThread(conversation, bot), sendId = messengerSendId(first.key);
+    if (talks.messagesFor(threadId).some((line) => line.sendId === sendId)) return;
+    const some = messages.some(({ media }) => media?.length);
+    const taken: Taken = some ? await deps.files({ channel: from, conversation, bot, messages: messages.map(({ key, media = [] }) => ({ key, media: [...media] })) }) : new Map<string, readonly TakenFile[]>();
+    // Files take a while to come: the bot may be out of the group by now.
+    const standing = some ? groups.standing(conversation) : null;
+    if (some && !(standing?.is === "active" && standing.bots.includes(bot))) throw new Error("This group is no longer this bot's to read.");
+    const images = imageRoom(), text = talk.framed(threadId, from, [], messages.map((message) => saidOf(threadId, message, taken, images)), acts(conversation));
+    deps.readOutside(threadId);
+    deps.callers.keep(first.key, { conversation, reach: { nobody: true }, silent: true });
+    const asker = groups.responsibleOf(conversation), email = asker === null ? null : deps.emailOf(asker), label = channel(from)?.name;
+    // Security: "queue", as in `deliver`.
+    await deps.send({ botId: bot, threadId, text, sendId, trigger: { kind: "routine", ...(label === undefined ? {} : { label }), ...(email === null ? {} : { email }) }, personPresent: false, followUp: "queue" });
+  }
+
+  async function deliver({ channel: from, conversation, bot, reach, messages, before: earlier = [] }: ReceivedInGroup): Promise<void> {
+    const before = earlier.map(noted);
     const first = messages[0];
     if (!first) return;
     const threadId = talk.groupThread(conversation, bot), sendId = messengerSendId(first.key), item = { conversation, bot, messages };
     if (talks.messagesFor(threadId).some((line) => line.sendId === sendId)) return;
-    const withFiles = messages.map(({ key, media = [], quoted }) => ({ key, media: [...media, ...quoted?.media ?? []] })), some = withFiles.some(({ media }) => media.length);
+    const withFiles = [...before, ...messages].map(({ key, media = [], quoted }) => ({ key, media: [...media, ...quoted?.media ?? []] })), some = withFiles.some(({ media }) => media.length);
     const taken: Taken = some ? await deps.files({ channel: from, conversation, bot, messages: withFiles }) : new Map<string, readonly TakenFile[]>();
     // Files take a while to come. Security: the bot may be out of the group by now, or whoever asked without the bot.
     const standing = some ? groups.standing(conversation) : null;
     if (some && !(standing?.is === "active" && standing.bots.includes(bot) && ("outsider" in reach || deps.uses(from, reach.person, bot)))) throw new Error("This message is no longer this bot's to answer.");
-    const images = imageRoom(), text = talk.framed(threadId, from, messages.map((message) => saidOf(threadId, message, taken, images)));
+    const images = imageRoom(), said = (list: readonly CalledInGroup[]) => list.map((message) => saidOf(threadId, message, taken, images));
+    const earlierSaid = said(before), text = talk.framed(threadId, from, said(messages), earlierSaid, acts(conversation));
     deps.readOutside(threadId);
     deps.callers.keep(first.key, { conversation, reach, quotes: messages.at(-1)!.id });
     const asker = "person" in reach ? reach.person : groups.responsibleOf(conversation), email = asker === null ? null : deps.emailOf(asker), label = channel(from)?.name;
@@ -127,6 +202,10 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
     }
     deps.changed(channelOf(group) ?? undefined);
   }
+  function offline(group: string): boolean {
+    const from = channelOf(group);
+    return from !== null && !deps.connected(from);
+  }
   const unstopped = (error: unknown) => { console.error(`messengers: the work in a group the bot is out of did not stop (${error instanceof Error ? error.name : "unknown"})`); };
   /** Told before it is written: the service tells it again when the server stops in between, and the notice is one. */
   function outOf(group: string, what: "out" | "joined"): void {
@@ -137,7 +216,7 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
 
   const hooks: GroupHooks = {
     decided: (group) => (groups.group(group)?.revision ?? 0) > 0, left: (group) => { outOf(group, "out"); }, joined: (group) => { outOf(group, "joined"); }, back: groups.back, changed: () => { deps.changed(); },
-    standing: groups.standing, nameOf: deps.nameOf, uses: deps.uses, deliver, pending: notices.pending, endless: (group) => { notices.tell(group, "endless"); },
+    standing, readable: (group) => { presentation.present(group); }, nameOf: deps.nameOf, uses: deps.uses, deliver, read, pending: notices.pending, endless: (group) => { notices.tell(group, "endless"); },
     taken(conversation, bot) {
       const threadId = talk.openThread(conversation, bot);
       return threadId !== null && deps.taken(threadId);
@@ -149,15 +228,46 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
   };
   return {
     hooks,
+    speak: pace.speak,
+    mayLeaveFirst: pace.mayLeave,
+    /** A turn ended well in a conversation. Of a batch that was read where the bot speaks first, what it chose to say leaves. */
+    settled({ botId, threadId, turnId }: { botId: string; threadId: string; turnId: string }): void {
+      const path = talks.messagesFor(threadId), at = path.findLastIndex((line) => line.role === "bot" && line.kind === "text" && line.turnId === turnId);
+      const asked = path.slice(0, at).findLast((line) => line.role === "user"), key = asked && messengerKeyOf(asked.sendId), caller = key ? deps.callers.of(key) : null;
+      if (at < 0 || !caller?.silent) return;
+      const { say, quiet } = readSaid(path[at]!.text ?? "");
+      if (quiet) restIfAsked(caller.conversation);
+      else if (say !== null) pace.speak(caller.conversation, botId, say, { wait: true });
+    },
+    /** What a bot answers in a conversation, without the mark that asks for quiet; of a group, it rests when it is there. */
+    answered(conversation: string, text: string): string {
+      const { quiet, rest } = readSaid(text);
+      if (!quiet || db.prepare("SELECT kind FROM conversations WHERE id = ?").get(conversation)?.kind !== "group") return text;
+      restIfAsked(conversation);
+      return rest;
+    },
     of: talk.of,
     groupOf: talk.groupOf,
+    linesOf: talk.linesOf,
+    gone,
     found,
+    listed,
+    meet,
     /** Has the bot leave the group; false when the service did not let it, or the channel is not connected. */
     async leave(group: string): Promise<boolean> {
       const from = channelOf(group), id = from === null ? undefined : kept(group)?.id;
       if (typeof id !== "string") return false;
       leaving.add(group);
       try { return await deps.leaves(from!, id); } finally { leaving.delete(group); }
+    },
+    /** Whether the group's channel is down, so that leaving it waits. */
+    offline,
+    /** Has the bot leave once the channel is back; false while the channel is up. */
+    later(group: string): boolean {
+      const from = channelOf(group), id = from === null ? undefined : kept(group)?.id;
+      if (typeof id !== "string" || !offline(group)) return false;
+      deps.leavesLater(from!, id);
+      return true;
     },
     /** The channel has another account, which is in none of the groups of the one before: those that are now out. */
     accountChanged(id: string): string[] {
@@ -172,7 +282,12 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
       const from = handing.get(threadId);
       if (from) deps.waits(from.conversation, from.bot);
     },
-    start: notices.start,
+    present: (group: string, again: boolean): void => { presentation.present(group, { again }); },
+    start(): void {
+      notices.start();
+      // What was to be told and was not, or whose end was not kept when the server stopped.
+      for (const { id } of db.prepare("SELECT id FROM conversations WHERE kind = 'group'").all()) presentation.present(String(id));
+    },
     close: notices.close,
   };
 }

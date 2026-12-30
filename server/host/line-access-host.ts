@@ -48,7 +48,7 @@ export interface LineAccessHostDeps {
   /** Who writes in this line by a messenger goes on with another bot (host/messenger-transfer.ts). */
   transfer?: WorkLinesRouteDeps["transfer"];
   /** What becomes of what an operator writes to who the line is with (host/messenger-operator.ts). */
-  messengers?: { outOf: NonNullable<WorkLinesRouteDeps["outOf"]> } & Pick<LineReplyDeps, "isOut" | "barred">;
+  messengers?: { outOf: NonNullable<WorkLinesRouteDeps["outOf"]> } & Pick<LineReplyDeps, "isOut" | "barred" | "begin">;
 }
 
 export function lineAudience(line: Line): Audience {
@@ -86,7 +86,7 @@ export function createLineAccessHost({ on, lines, places, store, operators, peop
   const { outside } = actions;
   const reply = outside && messengers && createLineReply({
     line: (id) => lines.registry()?.line(id) ?? null, sessions: (line) => places.sessionsOf(line).map(({ thread }) => thread), open: (line) => openSessionsOf({ ...actions, places }, line),
-    access, takenBy: actions.held.holds.takenBy, store: actions.store, personName, outside, isOut: messengers.isOut, barred: messengers.barred,
+    access, takenBy: actions.held.holds.takenBy, store: actions.store, personName, outside, isOut: messengers.isOut, barred: messengers.barred, ...(messengers.begin ? { begin: messengers.begin } : {}),
     wrote(botId, threadId) { const bot = store.bot(botId); if (bot) actions.wrote(bot, threadId); },
     acted(line, person, thread) {
       try { lines.registry()?.recordLine({ line: line.id, kind: "guided", actor: personOperator(person), thread }); }

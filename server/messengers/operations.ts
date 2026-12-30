@@ -14,6 +14,7 @@ import type { StudioViewer } from "../studio/structure.ts";
 import type { MessengerDb } from "./db.ts";
 import { mandateWords } from "./mandate-words.ts";
 import { ruleOf, starts, widens } from "./start-rule.ts";
+import { asSeen, refusalToOffer, type OfferedTemplate } from "./templates.ts";
 
 const id = z.string().min(1).max(128);
 const name = z.string().max(400);
@@ -38,6 +39,8 @@ const operationSchema = z.discriminatedUnion("op", [
   // What bots start goes on: of a link that sent one text to many, and of all of them after a backup was put back.
   z.strictObject({ op: z.literal("resume_link_starts"), ...seen, link: id }),
   z.strictObject({ op: z.literal("release_starts") }),
+  // All that stay on. `mark` and `category`: what its author saw (templates.ts).
+  z.strictObject({ op: z.literal("set_channel_templates"), ...seen, templates: z.array(z.strictObject({ name: z.string().min(1).max(512), language: z.string().min(1).max(32), mark: z.string().min(1).max(64), category: z.string().min(1).max(64), reminder: z.boolean() })).max(200) }),
 ]);
 type ChannelOperation = z.infer<typeof operationSchema>;
 type Asked<Op extends ChannelOperation["op"]> = Extract<ChannelOperation, { op: Op }>;
@@ -60,6 +63,8 @@ export interface MessengerFamilyDeps {
   starting: { held(link: string): "same-text" | null; heldAfterRestore(): boolean; letLink(by: string, link: MessengerLink): void; letAll(by: string): void };
   /** On the database of the messengers' registry. */
   transaction<T>(work: () => T): T;
+  /** The service's list of a channel's templates as last read; null when it was not. */
+  offered(channel: string): readonly OfferedTemplate[] | null;
   /** The id of who has this key. */
   personId(person: string): string;
   names: { bot(id: string): string | null; unit(id: string): string | null };
@@ -89,7 +94,7 @@ type Done = Pick<FamilyOutcome, "lines" | "confirm"> & {
 
 const same = (one: unknown, other: unknown) => JSON.stringify(one) === JSON.stringify(other);
 
-export function messengerFamily({ messengers, held, disconnect, starting, transaction, personId, names, language, changed }: MessengerFamilyDeps): OperationFamily {
+export function messengerFamily({ messengers, held, disconnect, starting, transaction, offered, personId, names, language, changed }: MessengerFamilyDeps): OperationFamily {
   /** Does one operation, inside a transaction. */
   function perform(viewer: StudioViewer, by: string, asked: ChannelOperation): Done {
     const say = (key: ServerLineKey, params?: Record<string, string | number>) => serverLine(language?.(viewer.person), key, params);
@@ -244,6 +249,33 @@ export function messengerFamily({ messengers, held, disconnect, starting, transa
         };
       },
 
+      set_channel_templates({ channel, revision, templates }) {
+        const at = channelAt(channel), had = messengers.templatesOf(channel);
+        if (!messengers.mayManage(by, channel)) throw new MessengerError("denied");
+        const key = (one: { name: string; language: string }) => `${one.language}/${one.name}`;
+        if (new Set(templates.map(key)).size !== templates.length || templates.filter(({ reminder }) => reminder).length > 1) throw new MessengerError("template");
+        // What stays as it was turns nothing on, so it needs no list: a channel that is out can still be given less.
+        const added = templates.filter((one) => !had.some((was) => same(was, { name: one.name, language: one.language, mark: one.mark, category: one.category, reminder: one.reminder })));
+        const list = added.length ? offered(channel) ?? (() => { throw new MessengerError("stale"); })() : [];
+        for (const one of added) {
+          const listed = list.find((other) => key(other) === key(one));
+          if (!listed || !asSeen(one, listed) || refusalToOffer(listed, one) !== null) throw new MessengerError("template");
+        }
+        messengers.setTemplates(by, channel, revision, templates);
+        const now = revisionOf(channel);
+        if (now === at.revision) return { lines: [], confirm: false, kept: [], undo: [] };
+        const named = (ones: readonly { name: string }[]) => ones.map(({ name }) => name).join(", ");
+        const reminder = templates.find((one) => one.reminder);
+        return {
+          lines: [
+            templates.length ? say("server.messengers.change.templates", { channel: at.name, names: named(templates) }) : say("server.messengers.change.templatesNone", { channel: at.name }),
+            ...(reminder ? [say("server.messengers.change.reminder", { channel: at.name, name: reminder.name })] : []),
+          ],
+          // Turning one on lets bots write with it.
+          confirm: added.length > 0, kept: [{ op: "set_channel_templates", channel, templates }], undo: [{ op: "set_channel_templates", channel, revision: now, templates: had }],
+        };
+      },
+
       release_starts() {
         if (!messengers.administers(by)) throw new MessengerError("denied");
         if (!starting.heldAfterRestore()) return { lines: [], confirm: false, kept: [], undo: [] };
@@ -257,6 +289,7 @@ export function messengerFamily({ messengers, held, disconnect, starting, transa
   const one = (asked: readonly { op: string }[]) => asked[0] as ChannelOperation;
 
   return {
+    name: "channels",
     operations: Object.fromEntries(OPERATIONS.map((op) => [op, { paths: ["screen"], input: operationSchema, alone: true, touches: ({ channel }) => [channel === undefined ? op : `channel:${String(channel)}`] }])),
     valueOf: (key) => (key === "set_channel_policy" ? messengers.policy() : key.startsWith("channel:") ? messengers.channel(key.slice("channel:".length))?.revision ?? null : null),
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Message } from "../store.ts";
-import { pageMessage, TOOL_OUTPUT_PREVIEW } from "./message-pages.ts";
+import { messagePages, pageMessage, TOOL_OUTPUT_PREVIEW } from "./message-pages.ts";
 
 const step = (output: string | undefined, extra: Partial<Message> = {}): Message => ({
   id: "m1", role: "bot", kind: "activity", at: 1, text: "", turnId: "t1",
@@ -53,4 +53,12 @@ describe("pageMessage", () => {
     const screen = { id: "s1", role: "bot", kind: "screen", at: 1, text: "", png: "iVBOR" } as Message;
     expect(pageMessage(screen)).toEqual({ id: "s1", role: "bot", kind: "screen", at: 1, text: "", hasImage: true });
   });
+});
+
+it("never sends out the ids selected on the map, on a page with a limit or with none", () => {
+  const stored = { id: "m1", role: "user", kind: "text", at: 1, text: "of the map", studioFocus: ["bot:b1"] } as Message;
+  const { messagePage } = messagePages({ messagesFor: () => [stored], messagesTail: () => ({ messages: [stored], hasMore: false, activeLeafId: "m1" }), messagesBefore: () => null, activeLeaf: () => "m1" });
+  for (const limit of [undefined, 10]) expect(messagePage("t1", limit).messages, String(limit)).toEqual([{ ...stored, studioFocus: undefined }]);
+  expect(messagePage("t1", undefined).messages[0]).not.toHaveProperty("studioFocus");
+  expect(stored.studioFocus).toEqual(["bot:b1"]);
 });

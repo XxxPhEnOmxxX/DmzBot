@@ -3,12 +3,12 @@
 ```text
 Mudança: 2026-12-27-90
 Responsável: exec-85b; server/identity/arrivals.ts, server/studio/people.ts e person-channels.ts, server/host/arrival-host.ts, src/components/studio/people/
-Base: 2026-12-29, branch dev/2026-12-29-90-matriz, sobre a T6, a T8 e a main
-Autorização: spec e plano aprovados pelo Chefe em 2026-12-28 por delegação do usuário; ordem, níveis D e emenda da leitura por ramo aprovados pelo Chefe em 2026-12-29; U1, U2 e U3 esperam o usuário, com o padrão de cada uma valendo
-Progresso: T5, T1, T2 e T3 na main (#1088, #1095, #1096, #1097); T8, T6 e T7 prontas numa pilha, à espera da ponta
+Base: 2026-12-29, branch dev/2026-12-29-90-nova-pessoa, sobre a T4, a T7, a T6, a T8 e a main
+Autorização: spec e plano aprovados pelo Chefe em 2026-12-28 por delegação do usuário; ordem, níveis D e emenda da leitura por ramo aprovados pelo Chefe em 2026-12-29; U1, U2 e U3 decididas pelo usuário em 2026-12-29 pela recomendação (“Prossiga com as recomendações das decisões pendentes”, relatado pelo Chefe)
+Progresso: T5, T1, T2, T3, T8, T6 e T7 na main (#1088, #1095, #1096, #1097, #1141); T4 e T9 na main (#1161); da T11, o roteiro de navegador sem o nó aberto, o roteiro de verificação e os charters
 Evidência: T6: fluxo em servidor real com mensageiro e e-mail de teste; 17 regras retiradas uma a uma, cada uma com ao menos um teste falhando
-Bloqueios: T4 espera a 96 na main; T10 espera a T20 da 87; T4b só com sim à U3
-Próxima ação: ponta da pilha (T8, T6 e T7); depois a T9
+Bloqueios: T10 espera a T20 da 87 e o protótipo D3; o fecho da T11 (celular com o nó aberto, DESIGN.md, relatório) espera a T10
+Próxima ação: a T10, quando a T20 da 87 entrar e o protótipo for aprovado
 ```
 
 [Spec](../../../docs/contexts/identidade-e-acesso/specs/2026-12-27-pessoas-como-nos-e-seus-canais.md), [plano](../../../docs/contexts/identidade-e-acesso/plans/2026-12-27-pessoas-como-nos-e-seus-canais.md) e [ADR 0014](../../../docs/architecture/decisions/0014-modelo-da-organizacao.md).
@@ -48,3 +48,20 @@ GitHub: branch local; push, pull request e merge são do Chefe.
   - o teste entre espaços do mesmo tipo ficou no de unidade, `messenger-people.test.ts`: os mensageiros de teste do servidor real têm um espaço por tipo;
   - a catraca das famílias, pedida pelo Chefe, achou `group-mode` e `channel` sem nome na tela, além do `person-channel` que a T8 já resolvia;
   - `published-apps-ui` caiu uma vez na ponta da T8. Passou 3 de 3 na T8 e na main; a causa não foi provada. O roteiro clicava na barra lateral logo depois de voltar da largura do celular, e agora espera a entrada aparecer.
+- **2026-12-29, T4.** Quem administra o canal desfaz o vínculo de uma pessoa, e cada escrita avisa o mapa. O plano não dizia:
+  - saem todas as contas da pessoa no espaço do canal, e não só a que escreveu ali: uma que ficasse continuaria falando por ela;
+  - o convite aberto por aquela conta também acaba quando a própria pessoa desfaz o vínculo, e não só o código;
+  - quem desfaz o próprio vínculo como administrador não recebe aviso;
+  - desfazer fecha o que a pessoa esperava em grupo (`groupTurns.letGo`, em `unlinked` nas dependências de `messengerPeople`): o cartão vence no canal em que nenhuma conta dela ficou. Vale também para o desfazer pela própria pessoa.
+- **2026-12-29, T9.** A janela Nova pessoa. O plano não dizia:
+  - sem setor nem canal, o pedido vai como `null`, para não ficar valendo o de um convite anterior;
+  - “Abrir esta pessoa” só aparece quando ela está no mapa de quem convida;
+  - a lista, usada no celular, não tem menu de nó; ali a pessoa continua sendo convidada pela tela Pessoas.
+- **2026-12-30, T10 (PARCIAL: componentes).** `PersonOpen` e `PersonChannels` prontos e testados, sem ligação no mapa. D3 pelo protótipo da exec-81a (`b0e27ef92f`), liberado em 29/12. Sete barreiras de leitura provadas por retirada. O plano não dizia:
+  - os componentes recebem em `person` o id que as rotas de canal e de conta entendem; o nó do mapa traz só a chave, e a ligação precisa dessa resolução (proposta ao Chefe). Sem o id, nada se administra dali;
+  - a `LinkMine` da 87 não desfaz vínculo nem volta a receber: os dois ficaram em “Contas vinculadas”, abaixo dela;
+  - falta na `LinkMine`: o canal pedido na criação primeiro, com “Vincular agora”, e o aviso de que a mensagem passa pela empresa do mensageiro;
+  - o protótipo mostra o prazo do convite da conta (“vale até”); a lista de pessoas não o traz, e ficou só o estado;
+  - ficam para a ligação: a montagem na moldura e a página no celular, `open-nodes`/`open-tree`, `StudioTreeView` e o endereço da pessoa na tela Pessoas.
+- **2026-12-29, T4b.** `messenger_people.kind_ref` (`identity.db` 19) e a recusa em `bind`. O plano não dizia: a linha anterior à coluna ganha a referência quando a própria pessoa a confirma de novo, mesmo que já exista duplicata antiga, que fica; o convite aberto pela conta de outra pessoa do mesmo tipo responde “aguarda o sim”, e a recusa vem no sim.
+- **2026-12-30, T10 (a pessoa pela chave).** Proposta aprovada pelo Chefe: desfazer e convidar aceitam também a chave que o mapa traz, e `GET /api/identity/people` devolve `key`. A chave só vale para quem vê a pessoa no mapa (`server/identity/person-sight.ts`); fora disso segue como escrita e é recusada como quem não existe. O id continua valendo como antes. `GET /api/team/people` já lista chave e e-mail a quem está conectado: a restrição é a do mapa, mais estreita que a dessa rota.

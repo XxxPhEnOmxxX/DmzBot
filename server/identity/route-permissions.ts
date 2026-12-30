@@ -103,6 +103,10 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   // group's people is the structure's own answer.
   base(["GET"], "/api/org"),
   base(["GET"], "/api/studio"),
+  base(["GET"], "/api/studio/marks/:id"),
+  // Only nodes of the person's own reading, each with what the preview of its link says (server/studio/link-targets.ts).
+  base(["GET"], "/api/studio/link-targets"),
+  base(["GET"], "/api/studio/changes"),
   // Any person may ask; each operation asks what its own effect needs (server/studio/apply.ts).
   base(["POST"], "/api/studio/preview"),
   base(["POST"], "/api/studio/apply"),
@@ -118,10 +122,13 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   base(["GET"], "/api/messengers/:id/pairing"),
   base(["GET"], "/api/messengers/:id/contacts"),
   base(["GET"], "/api/messengers/:id/starts"),
+  base(["GET"], "/api/messengers/:id/templates"),
+  base(["GET"], "/api/messengers/:id/groups"),
   base(["POST"], "/api/messengers/:id/contacts/:contact/block"),
   base(["POST"], "/api/messengers/:id/contacts/:contact/unblock"),
   base(["POST"], "/api/messengers/:id/contacts/:contact/bind"),
   base(["DELETE"], "/api/messengers/:id/contacts/:contact"),
+  base(["DELETE"], "/api/messengers/:id/people/:person"),
   base(["POST"], "/api/messengers/:id/invites"),
   base(["POST"], "/api/messengers/:id/simulate"),
   need("org.manage", "/api/org/units", ["POST"]),

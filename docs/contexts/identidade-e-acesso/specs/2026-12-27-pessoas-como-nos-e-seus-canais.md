@@ -2,7 +2,7 @@
 
 Mudança [2026-12-27-90](../../../changes/registro/2026-12-27-90.md), S6 do Studio. Decisões: [grilling do Studio](../../../../.superpowers/sdd/2026-12-27-85-studio/grilling.md) (citado como **S-Q**) e [grilling dos canais](../../../../.superpowers/sdd/2026-12-27-84-canais/grilling.md) (citado como **C-Q**, ou pela letra: I, L, N). Constrói sobre a [leitura e as operações da 85](../../servidor-e-conversas/specs/2026-12-27-leitura-unica-da-estrutura.md), o [núcleo dos canais da 84](../../integracoes-e-servicos/specs/2026-12-27-nucleo-do-modulo-de-canais.md) e as [telas da 87](../../interface-e-desktop/specs/2026-12-27-nos-que-abrem-no-lugar-e-ficha-do-bot.md). [Plano](../plans/2026-12-27-pessoas-como-nos-e-seus-canais.md).
 
-**Situação:** aprovada pelo Chefe em 2026-12-28, por [delegação](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md). U1, U2 e U3 esperam o usuário e, até a resposta, vale o padrão de cada uma.
+**Situação:** aprovada pelo Chefe em 2026-12-28, por [delegação](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md). U1, U2 e U3 foram decididas pelo usuário pela recomendação em 2026-12-29 (não, não e sim); antes disso valia o padrão de cada uma.
 
 ## Só o usuário decide
 

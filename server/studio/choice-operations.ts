@@ -15,6 +15,7 @@ import { serverLine, type ServerLineKey } from "../server-lines.ts";
 import type { BotRecord } from "../store.ts";
 import { StudioRefusal, type FamilyOutcome, type OperationFamily } from "./apply.ts";
 import type { StoredOperation } from "./changes.ts";
+import type { OperationPath } from "./operations.ts";
 import { readsBot } from "./impact.ts";
 import { leavesOut } from "./items.ts";
 import type { StudioViewer } from "./structure.ts";
@@ -27,6 +28,9 @@ export interface SkillFacts { name: string; kind: "own" | "imported" | "native" 
 
 export interface ChoiceFamilyDeps {
   bots(): readonly BotRecord[];
+  /** Whether who asks may leave the bot with what `patch` gives back: its floor and managing connections (host/bot-floor.ts).
+   * The screen is told as it saves; a change by a bot is asked while it is planned, so that the bot's owner is asked too. */
+  opens(viewer: StudioViewer, bot: BotRecord, patch: Partial<BotRecord>): boolean;
   apps: {
     /** Every app a bot here could reach, the company's and each person's. */
     connected(): Promise<readonly string[]>;
@@ -65,7 +69,7 @@ const stale = () => new StudioRefusal(409, "stale", "server.studio.refused.since
 const stored = (undo: PutBack) => undo as unknown as StoredOperation;
 const planned = (outcome: Partial<FamilyOutcome> & Pick<FamilyOutcome, "lines">, write: Planned["write"] = () => {}): Planned =>
   ({ outcome: { shown: [], gains: [], losses: [], hidden: false, confirm: false, undoable: true, undo: [], kept: [], ...outcome }, write });
-export function choiceFamily({ bots, apps, skills, language }: ChoiceFamilyDeps): OperationFamily {
+export function choiceFamily({ bots, opens, apps, skills, language }: ChoiceFamilyDeps): OperationFamily {
   const sayTo = (viewer: StudioViewer) => (key: ServerLineKey, params?: Record<string, string | number>) => serverLine(language?.(viewer.person), key, params);
   const botSeen = (viewer: StudioViewer, id: string) => {
     const bot = bots().find((one) => one.id === id);
@@ -105,7 +109,7 @@ export function choiceFamily({ bots, apps, skills, language }: ChoiceFamilyDeps)
     ];
   }
 
-  function choosingApp(viewer: StudioViewer, asked: z.infer<typeof appSchema>, connected: readonly string[]): Planned {
+  function choosingApp(viewer: StudioViewer, asked: z.infer<typeof appSchema>, connected: readonly string[], via: OperationPath): Planned {
     const say = sayTo(viewer), bot = forApps(viewer, asked.bot), app = canonicalToolkitSlug(asked.app), { blocked } = asked;
     const known = [...new Set([...connected, EMAIL_SLUG])];
     if (!known.some((slug) => canonicalToolkitSlug(slug) === app) || (app !== EMAIL_SLUG && !apps.released(bot.id, app))) throw missing();
@@ -128,6 +132,7 @@ export function choiceFamily({ bots, apps, skills, language }: ChoiceFamilyDeps)
       if (next !== listed && !Object.hasOwn(listed.off ?? {}, app) && app !== EMAIL_SLUG && !apps.eachPersons(app)) next = { ...next, accounts: { ...next.accounts, [app]: [] } };
       to = { scopes: next, tools: tools && !Object.hasOwn(tools, app) ? { ...tools, [app]: { tools: "*" } } : tools };
       lines.push(...returnsWith(viewer, next, app, who));
+      if (via === "bot" && !opens(viewer, bot, { connectorScopes: to.scopes ?? undefined, connectorTools: to.tools ?? undefined })) throw denied();
     }
     const impact = [told(viewer, !blocked, "app", app, who)];
     return planned({
@@ -188,11 +193,12 @@ export function choiceFamily({ bots, apps, skills, language }: ChoiceFamilyDeps)
     read.set(asked, known);
     return known;
   }
-  const plan = (viewer: StudioViewer, asked: Asked, known: readonly string[]): Planned =>
-    ("to" in asked ? puttingBack(viewer, asked) : asked.op === "set_bot_app" ? choosingApp(viewer, asked, known) : choosingSkill(viewer, asked));
+  const plan = (viewer: StudioViewer, asked: Asked, known: readonly string[], via: OperationPath): Planned =>
+    ("to" in asked ? puttingBack(viewer, asked) : asked.op === "set_bot_app" ? choosingApp(viewer, asked, known, via) : choosingSkill(viewer, asked));
 
   return {
-    operations: { set_bot_app: { paths: ["screen"], input: appSchema, alone: true, touches: ({ bot }) => [`bot:${bot}.apps`], givenBackBy: ({ blocked }) => (blocked === true ? "connectors.manage" : null) }, set_bot_skill: { paths: ["screen"], input: skillSchema, alone: true, touches: ({ bot, skill }) => [`bot:${bot}.skill:${skill}`] } },
+    name: "choices",
+    operations: { set_bot_app: { paths: ["screen", "bot"], input: appSchema, alone: true, touches: ({ bot }) => [`bot:${bot}.apps`], givenBackBy: ({ blocked }) => (blocked === true ? "connectors.manage" : null) }, set_bot_skill: { paths: ["screen", "bot"], input: skillSchema, alone: true, touches: ({ bot, skill }) => [`bot:${bot}.skill:${skill}`] } },
     valueOf(key, viewer) {
       const at = factOf(key), bot = at && bots().find((one) => one.id === at.id);
       if (!at || !bot) return null;
@@ -200,13 +206,14 @@ export function choiceFamily({ bots, apps, skills, language }: ChoiceFamilyDeps)
       const skill = at.fact.startsWith("skill:") ? skills.find(viewer, bot, at.fact.slice("skill:".length)) : null;
       return skill && { blocked: skill.blocked, stamp: skill.stamp };
     },
-    async rehearse(viewer, [one]) {
+    async rehearse(viewer, [one], via) {
       const asked = one as Asked;
       if (asked.op === "set_bot_app") forApps(viewer, asked.bot);
-      return plan(viewer, asked, await connected(asked)).outcome;
+      return plan(viewer, asked, await connected(asked), via).outcome;
     },
-    async run(viewer, [one], { expect, record, back }) {
-      const asked = one as Asked, known = read.get(asked) ?? await connected(asked), { outcome, write } = plan(viewer, asked, known);
+    async run(viewer, [one], { expect, record, back }, via) {
+      // Nothing is awaited once what it needs was read: the owner's bound is asked by how far a run gets at once (apply.ts).
+      const asked = one as Asked, known = read.get(asked) ?? (asked.op !== "set_bot_app" || "to" in asked ? [] : await connected(asked)), { outcome, write } = plan(viewer, asked, known, via);
       expect(outcome);
       write(back);
       record(outcome);

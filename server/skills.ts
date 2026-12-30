@@ -509,7 +509,7 @@ function skillListing(botId: string, name: string, entry: SkillManifestEntry, na
   };
 }
 
-let sharedSkills: { list(botId: string): void; current(botId: string, mark: SharedSkillMark): boolean } | null = null;
+let sharedSkills: { list(botId: string, asked?: Map<string, unknown>): void; current(botId: string, mark: SharedSkillMark): boolean } | null = null;
 /** skills-for-all-bots.ts brings a bot's copies of the person's all-bots skills up to date as its skills are listed. */
 export function setSharedSkills(hooks: typeof sharedSkills): void { sharedSkills = hooks; }
 export function setSharedSkillMark(botId: string, name: string, mark: SharedSkillMark | undefined): void {
@@ -518,7 +518,7 @@ export function setSharedSkillMark(botId: string, name: string, mark: SharedSkil
 
 /** Without `view` every skill is listed (managing the bot's own files); with it, only those the view may see. */
 export function listSkills(botId: string, view?: SkillViewContext): SkillListing[] {
-  sharedSkills?.list(botId);
+  sharedSkills?.list(botId, view?.names && (view.names.asked ??= new Map()));
   const manifest = readManifest(botId), archived = view?.names ? {} : archivedSkills(botId); // names alone cost no read more
   return Object.entries(manifest)
     .filter(([, entry]) => !view || skillVisible(botId, entry, view))

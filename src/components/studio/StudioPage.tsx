@@ -21,6 +21,7 @@ import { useServerGrants } from "@/lib/use-permission";
 import { api } from "@/state/api";
 import type { Bot } from "@/state/store";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
+import { personId, useTeamPeople } from "@/state/team-people";
 import { nodeId, parseNodeId, type StudioView } from "../../../shared/studio";
 import { LoadFailed, Loading } from "../LoadFailed";
 import { openBotSettings } from "../bot-panel/panel-link";
@@ -33,13 +34,14 @@ import { StudioList } from "./StudioList";
 import { StudioTopBar } from "./StudioTopBar"; import { useWorkViews, WorkViews } from "./StudioViews";
 import { useStudioMoves } from "./StudioMoves";
 import { StudioTreeView } from "./StudioTreeView";
-import { useNodeActions } from "./UnitMenu";
+import { useNodeActions, type PeopleActions } from "./UnitMenu";
 import { NodeInside } from "./open/NodeInside";
 import { createStudioConfig, goToConfig, useConfigLayers, useUnsavedGuard, type StudioConfig } from "./open/studio-config";
 import { useConfigAsk } from "./use-config-ask";
 import { useEscapeLayers } from "./use-escape-layers";
 import { usePickMany } from "./use-pick-many";
 import { useStudioFocus } from "./use-studio-focus";
+import { takeAskedNode, useAskedNode } from "@/lib/studio/asked";
 import type { StudioTarget } from "./use-tree-keys";
 
 const OPENS_WITH: StudioLook = "structure";
@@ -123,6 +125,15 @@ function StudioMap({ view, scope, choice, choose, shown, chatOpen, onRetry, hold
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chatOpen, selectedId]);
 
+  const askedNode = useAskedNode();
+  useEffect(() => {
+    const key = askedNode === null ? undefined : tree.places.get(askedNode)?.[0];
+    if (key === undefined) return;
+    takeAskedNode();
+    select(key);
+    setGoTo({ key });
+  }, [askedNode, tree, select]);
+
   // Back to where the person left the map, unless nothing of it is there any more.
   const mapSeen = useRef(false);
   useLayoutEffect(() => {
@@ -182,7 +193,18 @@ function StudioMap({ view, scope, choice, choose, shown, chatOpen, onRetry, hold
   useEscapeLayers(shown ? { bar: talk.close, ...layers, preview, selection: chatOpen ? undefined : selection } : {});
 
   const extras = useActivityExtras({ shown, look: listed ? OPENS_WITH : look, near: useSyncExternalStore(detail.subscribe, () => detail.get() === 4), bots: talk.bots, list: bots, activity });
-  const { actionsOf, dialogs } = useNodeActions(extras.dressed, extras.manageLinks, moves.activating);
+  const team = useTeamPeople()?.people;
+  const people = useMemo((): PeopleActions => {
+    const from = new Set(view.nodes.filter(({ can }) => can.some(({ op, allowed }) => op === "new_person" && allowed)).map(({ id }) => id));
+    return {
+      invites: (id) => from.has(id),
+      personOf: (email) => {
+        const one = team?.find((each) => each.email.toLowerCase() === email.toLowerCase()), key = one && tree.places.get(nodeId("person", personId(one)))?.[0];
+        return key === undefined ? undefined : () => { select(key); setGoTo({ key }); };
+      },
+    };
+  }, [view, tree, team, select]);
+  const { actionsOf, dialogs } = useNodeActions(extras.dressed, extras.manageLinks, moves.activating, people);
 
   useConfigAsk({ view, places: tree.places, reload: onRetry, take: (bot, target) => {
     // Its words are for the map: the list has no room for a node that opens.
@@ -229,7 +251,7 @@ function StudioMap({ view, scope, choice, choose, shown, chatOpen, onRetry, hold
     <div className="relative flex min-h-0 flex-1">
       {/* A desktop dragged from its panel may be let go on the company: CanvasComputers looks for these two marks. */}
       <div data-team-canvas className="relative min-w-0 flex-1">
-      <WorkViews works={works} chatOpen={chatOpen}>{listed ? <><StudioList view={view} tree={tree} bots={talk.bots} person={person} choice={choice} onChoice={choose} chosen={chosen} goTo={goTo} activating={moves.activating} onChoose={(node) => { select(node.key); open(node); }} />{moves.over}</>
+      <WorkViews works={works} chatOpen={chatOpen}>{listed ? <><StudioList view={view} tree={tree} bots={talk.bots} person={person} choice={choice} onChoice={choose} chosen={chosen} goTo={goTo} activating={moves.activating} moves={moves} onChoose={(node) => { select(node.key); open(node); }} />{moves.over}</>
       : <div {...picking} className="size-full"><StudioTreeView view={view} camera={camera} look={look} bots={extras.dressed} screens={extras.screens} actionsOf={actionsOf} happenings={happenings} work={work} focus={focus} chosen={chosen} onPoint={point} person={person} choice={choice} onChoice={choose}
         onChoose={(node) => { select(node.key); open(node); }} onSelect={({ key }, adds) => (adds ? toggle : select)(key)} onOpen={(node) => { select(node.key); open(node); }} onConfigure={({ id }) => openBotSettings(dispatch, "overview", { botId: parseNodeId(id)!.id })} config={config} renderOpen={renderOpen} onRetry={onRetry} goTo={goTo} moves={moves} onBackgroundClick={() => { if (!talk.open) select(null); }} /></div>}
       </WorkViews>{talk.element}

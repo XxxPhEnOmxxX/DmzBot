@@ -53,6 +53,8 @@ export interface ThreadRouteDeps {
   defaultPage: number;
   pageSize(raw: string | null): number | null | undefined;
   messagePage(threadId: string, limit: number | undefined): MessagePage;
+  /** What each message had selected on the Studio's map, as this reader sees it (host/studio-focus-host.ts). */
+  focusLabels?(auth: RequestAuth, threadId: string, page: MessagePage["messages"]): MessagePage["messages"];
   messagePageBefore(threadId: string, before: string, limit: number): MessagePage | null;
   messageWindow(threadId: string, messageId: string, limit: number): { messages: Array<Message | Record<string, unknown>>; hasMore: boolean; activeLeafId: string | null } | null;
   publicBotQueuedMessages(): ReturnType<typeof queuedSteerSnapshot>;
@@ -90,6 +92,7 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
     botComputerControlSnapshot, messageFileRootsForThread, viewerFor, visibleTo,
   } = deps;
   const mediaLinks = new MessageMediaLinks();
+  const labels = (auth: RequestAuth, threadId: string, page: MessagePage["messages"]) => deps.focusLabels?.(auth, threadId, page) ?? page;
   // tasks stays explicit: clients expect [] where wireBot() would omit the key.
   const shownBot = (bot: BotRecord, visible: VisibleSet, limit: number | undefined, tail?: number) => {
     const wired = wireBot(bot);
@@ -120,7 +123,9 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
       return json(res, 200, {
         ...(cursor === undefined ? {} : { cursor }),
         bots: shownBots.map((bot) => {
-          const shown = shownBot(bot, visible, limit, open.has(bot.id) ? undefined : tail);
+          const cut = shownBot(bot, visible, limit, open.has(bot.id) ? undefined : tail);
+          // Only a person's own bot takes a selection of the map (studio-focus-host.ts).
+          const shown = bot.defaultBot ? { ...cut, messages: labels(auth, cut.threadId, cut.messages) } : cut;
           if (!pageThreads || !shown.tasks) return shown;
           const paged = pageBotTasks(shown.tasks, { keep: [shown.threadId, shown.mainThreadId], guards: deps.threadGuards?.(bot.id) });
           return { ...shown, tasks: paged.tasks, threadCounts: paged.threadCounts };
@@ -176,17 +181,18 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
       const before = url.searchParams.get("before");
       const around = url.searchParams.get("around");
       if (before && around) return json(res, 400, { error: "before and around cannot be combined" });
+      const labelled = <T extends { messages: MessagePage["messages"] }>(page: T): T => ({ ...page, messages: labels(auth, threadId, page.messages) });
       if (around) {
         const window = messageWindow(threadId, around, limit ?? DEFAULT_PAGE);
         if (!window) return json(res, 404, { error: "no such message" });
-        return json(res, 200, window);
+        return json(res, 200, labelled(window));
       }
       // An unknown cursor must not answer with the newest page: the client would paginate in a circle.
       if (before) {
         const page = messagePageBefore(threadId, before, limit ?? DEFAULT_PAGE);
-        return page ? json(res, 200, page) : json(res, 404, { error: "no such message" });
+        return page ? json(res, 200, labelled(page)) : json(res, 404, { error: "no such message" });
       }
-      return json(res, 200, messagePage(threadId, limit ?? DEFAULT_PAGE));
+      return json(res, 200, labelled(messagePage(threadId, limit ?? DEFAULT_PAGE)));
     }
 
     m = path.match(/^\/api\/threads\/([\w-]+)\/messages\/([\w-]+)\/image$/);
@@ -604,7 +610,7 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
       const filename = (title.replace(/[^\w\- ]+/g, "").trim() || "conversation").slice(0, 60);
       const messages = store.activePath(threadId);
       if (format === "json") {
-        const slim = setupCardsFor(messages.map(({ png: _png, mime: _mime, ...rest }) => rest), (id) => visible.level(id));
+        const slim = setupCardsFor(labels(auth, threadId, messages.map(({ png: _png, mime: _mime, studioFocus: _ids, ...rest }) => rest)), (id) => visible.level(id));
         res.writeHead(200, {
           "content-type": "application/json",
           "content-disposition": `attachment; filename="${filename}.json"`,

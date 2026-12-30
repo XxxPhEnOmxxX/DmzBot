@@ -264,11 +264,13 @@ export function createDeleteLeftovers(deps: DeleteLeftoversDeps) {
   });
   void tables?.resume();
 
-  const attempt = (what: string, run: () => void) => {
+  const attempt = (what: string, run: () => void): boolean => {
     try {
       run();
+      return true;
     } catch (error) {
       warn(`delete leftovers: ${what} stayed behind: ${error instanceof Error ? error.message : String(error)}`);
+      return false;
     }
   };
 
@@ -337,20 +339,46 @@ export function createDeleteLeftovers(deps: DeleteLeftoversDeps) {
     });
   }
 
-  function removeSessions(sessions: ReadonlySet<string>): void {
-    if (!sessions.size) return;
-    const resumed = new Set(deps.store.bots.flatMap((bot) => [...cursorsOf(bot.resumeCursors), ...(bot.tasks ?? []).flatMap((task) => cursorsOf(task.resumeCursors))]));
+  /** `forgotten`: conversations that stay, whose own cursors do not keep a session. */
+  function removeSessions(sessions: ReadonlySet<string>, forgotten: ReadonlySet<string> = new Set()): boolean {
+    let all = true;
+    if (!sessions.size) return all;
+    const resumed = new Set(deps.store.bots.flatMap((bot) => [...(forgotten.has(bot.threadId ?? "") ? [] : cursorsOf(bot.resumeCursors)),
+      ...(bot.tasks ?? []).filter((task) => !forgotten.has(task.threadId)).flatMap((task) => cursorsOf(task.resumeCursors))]));
     const ended = [...sessions].filter((session) => !resumed.has(session));
     const ids = new Set(ended.filter((session) => WHOLE_SESSION_ID.test(session)).map((session) => session.toLowerCase()));
     const files = ended.filter((session) => isAbsolute(session));
-    if (!ids.size && !files.length) return;
+    if (!ids.size && !files.length) return all;
     const folders = deps.engineFolders();
     const reached = (roots: readonly string[]) => roots.filter((root) => !relative(dataDir, resolve(root)).startsWith("..") ? plainlyUnder(dataDir, root) && realFolder(root) : true);
     if (ids.size) {
-      for (const root of reached(folders.claude)) attempt(`engine sessions in ${root}`, () => void removeClaudeSessions(root, ids));
-      for (const root of reached(folders.codex)) attempt(`engine sessions in ${root}`, () => void removeCodexSessions(root, ids));
+      for (const root of reached(folders.claude)) all = attempt(`engine sessions in ${root}`, () => void removeClaudeSessions(root, ids)) && all;
+      for (const root of reached(folders.codex)) all = attempt(`engine sessions in ${root}`, () => void removeCodexSessions(root, ids)) && all;
     }
-    for (const file of files) attempt(`the engine session ${file}`, () => void removePiSession(reached(folders.pi), file));
+    for (const file of files) all = attempt(`the engine session ${file}`, () => void removePiSession(reached(folders.pi), file)) && all;
+    return all;
+  }
+
+  /** For conversations that stay, whose words are being cut: the sessions the engines kept of them, their technical
+   * records and what a turn left in their folders. Their rows are the caller's to cut. False when an engine's file would
+   * not go: the records stay then, which are what names it, and it is asked again. */
+  function forgetSessions(going: ReadonlyArray<{ botId: string; threadId: string }>): boolean {
+    const threads = new Set(going.map(({ threadId }) => threadId).filter((threadId) => ID.test(threadId))), sessions = new Set<string>();
+    for (const threadId of threads) {
+      attempt(`engines of ${threadId}`, () => deps.closeEngines?.(threadId));
+      for (const session of loggedSessions(dataDir, threadId)) sessions.add(session);
+    }
+    for (const bot of deps.store.bots) for (const task of bot.tasks ?? []) if (threads.has(task.threadId)) for (const cursor of cursorsOf(task.resumeCursors)) sessions.add(cursor);
+    // The engine's files first: the records are what still names its sessions should this stop halfway.
+    let all = false;
+    attempt("engine sessions", () => { all = removeSessions(sessions, threads); });
+    if (!all) return false;
+    for (const threadId of threads) {
+      for (const folder of ["events", "native"]) attempt(`the records of ${threadId}`, () => void removeUnder(dataDir, join(dataDir, folder, `${threadId}.ndjson`)));
+      attempt(`box uploads of ${threadId}`, () => removeBoxUploads(threadId));
+    }
+    if (deps.folders) { const folders = deps.folders; attempt("conversation folders", () => folders.conversationsGone(threads, [])); }
+    return true;
   }
 
   function removeBoxUploads(threadId: string): void {
@@ -447,5 +475,5 @@ export function createDeleteLeftovers(deps: DeleteLeftoversDeps) {
     }
   });
 
-  return { flush };
+  return { flush, forgetSessions, removeUploads: removeAttachments };
 }

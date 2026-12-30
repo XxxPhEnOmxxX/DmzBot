@@ -14,6 +14,8 @@ export interface MessengerAbilities {
   /** The groups it takes part in: those that exist already, only those made through it, or none. */
   groups: "existing" | "created" | "none";
   groupReads: "all" | "mentioned" | "by-role";
+  /** Whether it tells of who comes into a group. */
+  tellsNewcomers: boolean;
   /** Buttons in one question; 0 when the answer is always text. */
   choices: number;
   /** The longest a choice may be, in UTF-16 units; left out where any fits. */
@@ -118,6 +120,9 @@ export interface DriverContext {
   /** Asked before a connection that keeps what it sent gives it again to who could not read it, by its `Outgoing.id`.
    * Never throws: false when it is not to go, or that cannot be told. */
   mayResend(id: string): boolean;
+  /** Whether what is written in that group may be kept before the core has it. Never throws. Absent or false: a connection
+   * that keeps what it opened until it is stored keeps nothing of it. */
+  keeps?(conversation: string): boolean;
   /** Where the service calls this channel. `ours` tells an address of this server, of this channel or of another, from
    * another system's. */
   call?: { url: string; token: string; ours(url: string): "this" | "other" | null };
@@ -149,6 +154,8 @@ export interface MessengerConnection {
   leave?(conversation: string): Promise<boolean>;
   /** The groups the account is in, where the service lists them. Rejects when it could not ask. */
   groups?(): Promise<readonly { id: string; name?: string }[]>;
+  /** What may be kept of a group may have changed (`DriverContext.keeps`): what it wrote down, or did not, follows. */
+  regroup?(): void;
   /** What a proven call brought. Resolves once all of it is stored; when it rejects, the service makes the call again. */
   called?(body: Buffer): Promise<void>;
   /** All the service has, usable or not. There exactly where a bot starts from one. Rejects when it could not ask. */

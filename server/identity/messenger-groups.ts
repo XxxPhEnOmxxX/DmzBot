@@ -115,6 +115,14 @@ export function createMessengerGroups(db: DatabaseSync, messengers: Messengers, 
     return kept;
   });
 
+  /** The channel of a group, for who may delete what is kept of it; null when there is no such group. */
+  function deletable(by: string, id: string): MessengerChannel | null {
+    const at = channelOf(id);
+    if (!at) return null;
+    if (!messengers.maySee(by, at.id)) return refuse("missing");
+    return messengers.mayManage(by, at.id) ? at : refuse("denied");
+  }
+
   const takesGroups = (channel: string, bot: string) => messengers.linkFor(channel, bot)?.permissions.includes("groups") ?? false;
   const barred = (channel: string, bot: string): GroupBot["why"] => (!takesGroups(channel, bot) ? "permission" : facts?.confines(bot) ? undefined : "engine");
   function checked(channel: string, { mode, bots, tools, batch }: Pick<MessengerGroup, "mode" | "bots" | "batch"> & Pick<GroupDecision, "tools">): GroupTool[] {
@@ -146,9 +154,23 @@ export function createMessengerGroups(db: DatabaseSync, messengers: Messengers, 
     return found && (lost(found) ? { ...found, state: "stopped" } : found);
   }
 
+  function adding(by: string, channel: string): void {
+    if (!messengers.maySee(by, channel)) refuse("missing");
+    if (!messengers.mayManage(by, channel)) refuse("denied");
+  }
+
   return {
     /** Once, by the server: until then there is no group. */
     judgeWith(next: GroupFacts): void { facts = next; },
+
+    /** Whether whoever asks may look for the groups of this channel and add one: who manages it. */
+    adding,
+    added(by: string, channel: string, id: string): void {
+      withTransaction(db, () => {
+        adding(by, channel);
+        record(by, "agents.messenger-group-changed", messengers.channel(channel)!, { group: id, changed: "found" });
+      });
+    },
 
     /** As it stands now, with nothing written. */
     group,
@@ -179,7 +201,7 @@ export function createMessengerGroups(db: DatabaseSync, messengers: Messengers, 
         return { is: "stopped" };
       }
       if (found.state !== "active") return { is: found.state };
-      return found.mode === null ? null : { is: "active", mode: found.mode, bots: found.bots.filter((bot) => barred(at.id, bot) === undefined), readsSince: found.readsSince };
+      return found.mode === null ? null : { is: "active", mode: found.mode, bots: found.bots.filter((bot) => barred(at.id, bot) === undefined), readsSince: found.readsSince, batch: found.batch };
     },
 
     /** Whoever lets a bot in answers for it from then on. */
@@ -212,6 +234,20 @@ export function createMessengerGroups(db: DatabaseSync, messengers: Messengers, 
       });
     },
 
+    /** The group was told that the bot reads it, so it is read from `at`. */
+    presented(id: string, at: number): void {
+      db.prepare("UPDATE messenger_groups SET reads_since = ? WHERE conversation = ? AND state = 'active' AND mode != 'called' AND reads_since IS NULL").run(at, id);
+    },
+
+    /** Whether whoever asks may have it told again, over what they saw. */
+    presentable(by: string, id: string, revision: number): MessengerGroup {
+      return deciding(by, id, revision, ["active"], (was, at) => {
+        if (was.mode === "called") refuse("state");
+        record(by, "agents.messenger-group-changed", at, { group: id, changed: "presentation" });
+        return was;
+      });
+    },
+
     /** It speaks first again, after someone there asked for silence. */
     resumeInitiative(by: string, id: string, revision: number): MessengerGroup {
       return deciding(by, id, revision, ["active"], (was, at) => {
@@ -228,10 +264,36 @@ export function createMessengerGroups(db: DatabaseSync, messengers: Messengers, 
       });
     },
 
+    /** Whether whoever asks may delete it, over what they saw, with nothing written. False when there is no such group. */
+    forgettable(by: string, id: string, revision: number): boolean {
+      const at = deletable(by, id);
+      if (at && stored(id, at.id).revision !== revision) refuse("stale");
+      return at !== null;
+    },
+
+    /** What was decided about it goes, with its bots and marks; a group met again is a new one. */
+    forget(by: string, id: string): void {
+      withTransaction(db, () => {
+        const at = deletable(by, id);
+        if (!at) return;
+        db.prepare("DELETE FROM messenger_groups WHERE conversation = ?").run(id);
+        record(by, "agents.messenger-group-forgotten", at, { group: id });
+      });
+    },
+
     /** The bot is no longer in it, or it is no more. */
     left: (id: string): void => moved(id, "agents.messenger-group-out", ({ state }) => (state === "refused" ? null : "out")),
     /** The bot was put in it. Whoever is there may be others now, so it is asked again, whatever was decided before. */
     back: (id: string): void => moved(id, "agents.messenger-group-back", ({ state }) => (state === "refused" ? null : "pending")),
+
+    /** Someone there asked it to speak only when called (G11). The new revision, the first time; else null. */
+    quiet: (id: string): number | null => withTransaction(db, () => {
+      const at = channelOf(id), was = at && stored(id, at.id);
+      if (!was || was.state !== "active" || was.mode !== "acts" || was.initiativePausedAt !== null) return null;
+      record("system", "agents.messenger-group-changed", at, { group: id, changed: "initiative" });
+      put({ ...was, initiativePausedAt: now(), revision: was.revision + 1 });
+      return was.revision + 1;
+    }),
 
     responsibleOf: (id: string): string | null => group(id)?.responsible ?? null,
 

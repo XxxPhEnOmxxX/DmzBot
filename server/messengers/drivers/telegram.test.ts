@@ -36,17 +36,18 @@ afterEach(async () => {
 function channel(id = "ch_1", { token = TOKEN as string | null, receive }: { token?: string | null; receive?: DriverContext["receive"] } = {}) {
   const kept = { point: null as string | null, addresses: [] as string[], states: [] as ConnectionState[], got: [] as Incoming[] };
   const ref = () => ({ id, kind: "telegram", settings: {}, ...(kept.addresses.length ? { address: kept.addresses.at(-1)! } : {}) });
+  const session = memorySession();
   const connect = async (stop = new AbortController(), by = driver) => {
     const connection = await by.open({
       channel: ref(), signal: stop.signal, account: () => ({ read: () => null, write: () => {} }), address: (value) => { kept.addresses.push(value); }, state: (next) => { kept.states.push(next); }, pairing: () => {}, notDelivered: () => {}, mayResend: () => true,
       secrets: { read: (name) => (name === "token" && token !== null ? Buffer.from(token) : null), write: () => {}, clear: () => {} },
-      session: memorySession(), cursor: { read: () => kept.point, write: (value) => { kept.point = value; } },
+      session, cursor: { read: () => kept.point, write: (value) => { kept.point = value; } },
       receive: receive ?? (async (message) => { kept.got.push(message); }),
     });
     open.push(connection);
     return connection;
   };
-  return { ...kept, kept, ref, connect };
+  return { ...kept, kept, ref, session, connect };
 }
 const called = () => fake.calls.map(({ method }) => method);
 
@@ -175,7 +176,7 @@ describe("reading", () => {
     says("one");
     await vi.waitFor(() => expect(texts(one.got)).toEqual(["one"]));
     await vi.waitFor(() => expect(reads().length).toBeGreaterThan(3));
-    for (const asked of reads()) expect(asked).toMatchObject({ timeout: 50, allowed_updates: ["message", "edited_message", "callback_query", "my_chat_member"] });
+    for (const asked of reads()) expect(asked).toMatchObject({ timeout: 50, allowed_updates: ["message", "edited_message", "callback_query", "my_chat_member", "chat_member"] });
   });
 
   it("confirms only what is stored, in the read right after, and no other read says a number", async () => {
@@ -374,12 +375,13 @@ messengerContract("telegram", () => {
     offer(_kind, bytes) { const path = `files/${++files}`; service.keep(path, Buffer.alloc(bytes, 7)); return path; },
     handedOver: (ref) => service.handedOver(ref),
     arrived: () => [...texts],
-    answerNext(answer) { next = answer === "later" ? { code: 429, description: "Too Many Requests", parameters: { retry_after: 1 } } : answer === "refused" ? { code: 403, description: "Forbidden: bot was blocked by the user" } : { code: 502, description: "Bad Gateway" }; },
+    answerNext(answer) { next = answer === "later" ? { code: 429, description: "Too Many Requests", parameters: { retry_after: 1 } } : answer === "refused" ? { code: 400, description: "Bad Request: message is too long" } : { code: 502, description: "Bad Gateway" }; },
     hold() { let release!: () => void; held = new Promise<void>((resolve) => { release = resolve; }); return () => { held = null; release(); }; },
     groups: {
       account: "@caixa_bot",
       put: (group) => service.puts(chatOf(group), { status: "member" }),
       takeOut: (group) => service.puts(chatOf(group), { status: "kicked" }),
+      enter(group, sender) { service.enters(chatOf(group), from(sender)); },
       move(group, to) { service.becomes(chatOf(group), chatOf(to)); return true; },
       let(group, { reads, writes }) {
         if (reads === "all") service.puts(chatOf(group), writes ? { status: "member" } : { status: "restricted", is_member: true, can_send_messages: false });
@@ -579,5 +581,94 @@ describe("closing with a message on its way", () => {
     await vi.waitFor(() => expect(called()).toContain("sendMessage"));
     await connection.close();
     expect(await going).toEqual({ is: "unknown" });
+  });
+});
+
+describe("several who come in at once", () => {
+  it("are each stored before the reading goes past them", async () => {
+    const GROUP = -56, offered: string[] = [];
+    let failing = true, at: (() => string | null) = () => null;
+    const seen: (string | null)[] = [];
+    const one = channel("ch_1", { receive: async (message) => {
+      if (message.is !== "joined" || message.bot) return;
+      seen.push(at());
+      if (failing && offered.push(message.from.id) === 2) { failing = false; throw new Error("the disk is full"); }
+    } });
+    at = () => one.kept.point;
+    await one.connect(undefined, createTelegram({ fetch: fake.fetch, groups: true, times: { storeMs: 5, conversationMs: 0 } }));
+    fake.puts(GROUP, { status: "administrator" });
+    await vi.waitFor(() => expect(one.kept.point).not.toBeNull());
+    const before = one.kept.point!, next = (point: string) => point.split(":")[1];
+    fake.says(GROUP, { message_id: 30, from: lia, new_chat_members: [7, 8, 9].map((id) => ({ id, is_bot: false, first_name: `P${id}` })) });
+    await vi.waitFor(() => expect(next(one.kept.point!)).not.toBe(next(before)));
+    expect(seen.length, "each was offered, one of them again").toBeGreaterThanOrEqual(4);
+    expect(new Set(seen.map((point) => next(point!)))).toEqual(new Set([next(before)]));
+  });
+});
+
+describe("who is out of reach", () => {
+  const ANA = "123456789:7", word = (conversation = ANA, more: object = {}) => ({ conversation, id: "m1", reply: false, text: "oi", ...more });
+  const sends = () => called().filter((method) => method.startsWith("send") && method !== "sendChatAction").length;
+
+  it.each([
+    ["blocked the bot", { code: 403, description: "Forbidden: bot was blocked by the user" }, "blocked-by-them"],
+    ["never opened a conversation", { code: 403, description: "Forbidden: bot can't initiate conversation with a user" }, "blocked-by-them"],
+    ["is not found", { code: 400, description: "Bad Request: chat not found" }, "gone"],
+  ])("is tried once when they %s, and no more until they write", async (_, answer, why) => {
+    const one = channel(), first = await one.connect(), refused = { is: "refused", why };
+    fake.on("sendMessage", () => answer);
+    expect(await first.send(word())).toEqual(refused);
+    expect(await first.send(word())).toEqual(refused);
+    expect(await first.send(word(ANA, { reply: true }))).toEqual(refused);
+    await first.show(ANA, "typing");
+    expect(called().filter((method) => method.startsWith("send"))).toEqual(["sendMessage"]);
+    // Someone else is not held back, and it holds after the server starts again.
+    fake.usual("sendMessage");
+    expect(await first.send(word("123456789:8"))).toMatchObject({ is: "sent" });
+    await first.close();
+    const again = await one.connect();
+    expect(await again.send(word())).toEqual(refused);
+    expect(sends()).toBe(2);
+
+    fake.writes(7);
+    await vi.waitFor(() => expect(one.got).toHaveLength(1));
+    expect(await again.send(word(ANA, { reply: true }))).toMatchObject({ is: "sent" });
+    expect(sends()).toBe(3);
+  });
+
+  it("imitates who Telegram does not let a bot reach", async () => {
+    const connection = await channel().connect();
+    fake.stranger(7);
+    fake.blocks(8);
+    for (const conversation of [ANA, "123456789:8"]) expect(await connection.send(word(conversation))).toEqual({ is: "refused", why: "blocked-by-them" });
+  });
+
+  it("is not told apart in a group, where the bot may be put back", async () => {
+    const connection = await channel().connect(), group = word("123456789:-55");
+    fake.on("sendMessage", () => ({ code: 403, description: "Forbidden: bot is not a member of the group chat" }));
+    await connection.send(group);
+    fake.usual("sendMessage");
+    expect(await connection.send(group)).toMatchObject({ is: "sent" });
+  });
+
+  it("stays so when that cannot be written down, and nothing leaves when it cannot be read", async () => {
+    const one = channel(), connection = await one.connect();
+    vi.spyOn(one.session, "commit").mockImplementationOnce(() => { throw new Error("full"); });
+    fake.blocks(7);
+    await connection.send(word());
+    expect(await connection.send(word())).toEqual({ is: "refused", why: "blocked-by-them" });
+    expect(sends()).toBe(1);
+    vi.spyOn(one.session, "read").mockImplementationOnce(() => { throw new Error("gone"); });
+    expect(await connection.send(word("123456789:8"))).toMatchObject({ is: "later" });
+    expect(sends()).toBe(1);
+  });
+
+  it("keeps a start waiting out a 429 where it holds no answer back", async () => {
+    const connection = await channel().connect();
+    fake.on("sendMessage", () => ({ code: 429, description: "Too Many Requests", parameters: { retry_after: 7 } }));
+    expect(await connection.send(word())).toEqual({ is: "later", afterMs: 7_000, paced: true });
+    expect(await connection.send(word(ANA, { reply: true }))).toEqual({ is: "later", afterMs: 7_000 });
+    fake.usual("sendMessage");
+    expect(await connection.send(word("123456789:8", { reply: true }))).toMatchObject({ is: "sent" });
   });
 });

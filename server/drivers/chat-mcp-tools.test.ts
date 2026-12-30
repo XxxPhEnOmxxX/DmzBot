@@ -86,7 +86,7 @@ function fixture(body = "", toolSchema: Record<string, unknown> = schema, annota
   const script = join(dir, "fake-mcp.mjs");
   const receipt = join(dir, "receipt.json");
   writeFileSync(script, `#!/usr/bin/env node
-    import { existsSync, readFileSync, writeFileSync } from "node:fs";
+    import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
     import { spawn } from "node:child_process";
     const receipt = process.env.RECEIPT;
     const schema = ${JSON.stringify(toolSchema)};
@@ -103,7 +103,10 @@ function fixture(body = "", toolSchema: Record<string, unknown> = schema, annota
         const message = JSON.parse(line);
         calls.push(message);
         if (message.method !== "notifications/cancelled") {
-          writeFileSync(receipt, JSON.stringify({pid:process.pid,path:process.env.PATH,dmz:Object.fromEntries(Object.entries(process.env).filter(([name]) => name.startsWith("DMZ_"))),calls}));
+          // A test reads the receipt while the server is at work: it is swapped whole, never seen half written.
+          const draft = receipt + "." + process.pid; // one per server: several share a receipt
+          writeFileSync(draft, JSON.stringify({pid:process.pid,path:process.env.PATH,dmz:Object.fromEntries(Object.entries(process.env).filter(([name]) => name.startsWith("DMZ_"))),calls}));
+          renameSync(draft, receipt);
         }
         ${body}
         if (message.method === "initialize") reply(message, {protocolVersion:"2024-11-05",capabilities:{tools:{}}});
@@ -1576,9 +1579,21 @@ describe("Chat MCP schema validation", () => {
     const readOnly = fixture(hangOnce, schema, { readOnlyHint: true });
     const session = await mountChatTools({ custom: { audit: readOnly.server } }, readOnly.controller.signal, false, undefined, 100);
     sessions.push(session);
-    await expect(session.execute("audit_write", { value: "x" }, readOnly.controller.signal))
-      .resolves.toMatchObject({ ok: false, text: expect.stringContaining("advertises that tool as read-only") });
-    await expect(session.execute("audit_write", { value: "y" }, readOnly.controller.signal)).resolves.toMatchObject({ ok: true, text: "recorded:y" });
+    // The clock is faked so that only the test ends a wait: a busy machine may take past the 100 ms to answer the second call.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const hung = session.execute("audit_write", { value: "x" }, readOnly.controller.signal);
+      // Should the wait below fail, the clean-up rejects this call, which nothing else awaits.
+      hung.catch(() => {});
+      const started = Date.now();
+      while (!readOnly.read().calls.some((call) => call.method === "tools/call")) {
+        if (Date.now() - started > 5_000) throw new Error("the call never reached the server");
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      await vi.advanceTimersByTimeAsync(100);
+      await expect(hung).resolves.toMatchObject({ ok: false, text: expect.stringContaining("advertises that tool as read-only") });
+      await expect(session.execute("audit_write", { value: "y" }, readOnly.controller.signal)).resolves.toMatchObject({ ok: true, text: "recorded:y" });
+    } finally { vi.useRealTimers(); }
 
     const required = fixture(`if (message.method === "tools/call" && !globalThis.__dmzHung3) { globalThis.__dmzHung3 = true; return; }`, schema, { readOnlyHint: true });
     const mandatory = await mountChatTools({ agents: required.server }, required.controller.signal, false, undefined, 100);
