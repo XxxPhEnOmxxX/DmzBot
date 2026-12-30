@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
-import { activeLocale, t, type LocaleKey } from "@/lib/i18n";
+import { activeLocale, t } from "@/lib/i18n";
+import type { LocaleKey } from "@/locales";
 import { fetchLayerHistory, revertLayerChange, tidyLayer } from "@/lib/memory";
 import { localizedRelativeTime } from "@/lib/relative-time";
 import { localizedTidySummary, MemoryJournalList } from "../bot-settings/MemoryJournalList";
