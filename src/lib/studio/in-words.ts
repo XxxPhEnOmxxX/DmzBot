@@ -22,7 +22,7 @@ export const CONNECTION_WORDS: Readonly<Record<ConnectionId, LocaleKey>> = {
 };
 
 /** A connection by its name on a screen: the server's is how a sentence says it. */
-export const connectionWord = (id: ConnectionId): string => t(CONNECTIONS[id]);
+export const connectionWord = (id: ConnectionId): string => t(CONNECTION_WORDS[id]);
 
 export function inWords(view: StudioView): StudioView {
   const word = ({ id, family, name }: StudioItem): LocaleKey | undefined =>
