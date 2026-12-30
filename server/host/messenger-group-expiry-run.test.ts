@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { openMessengers, type MessengerDb } from "../messengers/db.ts";
+import { createGroupBlocks } from "../messengers/group-blocks.ts";
 import type { Message } from "../store.ts";
 import { openWorkLines, type WorkLines } from "../work-lines/lines.ts";
 import { createGroupExpiry, type GroupExpiryDeps } from "./messenger-group-expiry.ts";
@@ -153,5 +154,14 @@ describe("a pass of the term", () => {
     expect(channels.db.prepare("SELECT conversation, received_at AS at, sealed IS NULL AS emptied FROM inbox ORDER BY number").all().map((row) => ({ ...row }))).toEqual([
       { conversation: "g", at: START, emptied: 1 }, { conversation: "d", at: START, emptied: 0 }, { conversation: "g", at: START + 20 * DAY, emptied: 0 },
     ]);
+  });
+
+  it("lets go of where a message of a group went once it is as old as the term", () => {
+    channels.db.prepare("INSERT INTO conversations (id, channel, ref, kind, sealed, last_at) VALUES ('g', 'office', ?, 'group', x'00', 1)").run(channels.refOf("c", "g"));
+    const blocks = createGroupBlocks(channels.db);
+    blocks.keep("g", "t1", "messenger-a", [{ ref: channels.refOf("m", "old"), position: 1, quoted: false, at: clock }, { ref: channels.refOf("m", "new"), position: 2, quoted: false, at: clock + 20 * DAY }]);
+    clock += 30 * DAY;
+    expiry().expire();
+    expect(channels.db.prepare("SELECT position FROM group_blocks").all().map((row) => Number(row.position))).toEqual([2]);
   });
 });

@@ -451,6 +451,8 @@ export function createIntake(deps: IntakeDeps) {
       // Some services say it at each connection, of every group: only one the bot was out of is asked about again.
       if (joined && standing?.is === "out" && groups) { groups.back(id); standing = standingOf(id); }
       if (standing?.is === "pending" && (joined || !met)) groups?.pending(id);
+      // Also of a group that is stopped now: what was read while it was not is still in its lines.
+      if (message.is === "delete") groups?.deleted?.(id, keyOf(id, message.of, message.conversation.id));
       if (standing?.is !== "active" || !isWritten(message)) return null;
       if (message.is === "message" && !message.ownNumber) rounds?.spoke(id, message.from);
       const has = (sql: string, ...values: string[]) => db.prepare(sql).get(...values) !== undefined;

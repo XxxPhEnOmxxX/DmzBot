@@ -384,3 +384,11 @@ Toca `server/messengers/drivers/whatsapp-qr*.ts`, o falso, e, por decisão do Ch
 Mutantes (retirada de cada barreira, uma por vez, 2026-12-29): 10 de 10 mortos — no ritmo, modo, silêncio pedido, limite por hora, permissão na saída e validade de 1 h; no gate, a recusa antecipada e o fechado quando a dependência falta; no host, fala só de turno silencioso e a linha de silêncio só em conversa de grupo; na identidade, silêncio só em grupo que atua.
 
 Junção com a 99 P9 (#1188): o `speak` do grupo foi ligado nos gatilhos (`speech.speak` em `messenger-host.ts`). Só o typecheck confere essa linha: com `wholeReads` falso nenhum grupo entra em Atua, então não há teste que a atravesse; o e2e da liberação deve cobrir um gatilho que fala.
+
+## Exclusão depois de lida (2026-12-30, exec-84b)
+
+- Decisão do Chefe (por delegação, revisável): índice próprio (`group_blocks`, messengers.db 13): id oculto da mensagem, conversa, sessão, envio e posição; nenhum texto, nome ou número. Sai no prazo de 30 dias e com o grupo.
+- A exclusão corta o bloco da linha (e a citação dele em outra), com o `cutMessage` do prazo, e faz a sessão ser relida em vez de retomada. Vale também em grupo parado. Uma exclusão que chega antes da linha ser gravada é guardada e aplicada depois.
+- Limite declarado (spec, seção 3, emenda, e a tela de grupo da 87, chave `studio.groups.deletedLimit`, fora de canal Telegram): respostas e anotações do bot não são retiradas pela exclusão; o histórico do motor fica por até 30 dias. O Telegram não avisa exclusão.
+- Edição depois de lida segue como antes: entra como correção.
+

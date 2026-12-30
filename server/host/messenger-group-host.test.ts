@@ -21,11 +21,12 @@ let kept: unknown[][], left: unknown[][], stopped: string[], state: string, revi
 let broken: boolean, files: Record<string, TakenFile[]>, whileFetching: () => void, users: Set<string>, outside: string[], told: string[], inbox: { to: string; title: string; text: string }[], host: ReturnType<typeof createMessengerGroupHost>;
 
 let listing: { id: string; name?: string }[];
+let forgot: string[];
 let enqueued: OutItem[], heard: (outcome: Outcome) => void;
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "dmz-group-host-")); lines = openWorkLines(dir); channels = openMessengers(dir);
   channels.db.prepare("INSERT INTO conversations (id, channel, ref, kind, sealed, last_at) VALUES ('sales', 'office', ?, 'group', ?, 1), ('lia', 'office', ?, 'direct', x'00', 1)").run(channels.refOf("c", "sales"), channels.seal("conversation", "sales", JSON.stringify({ id: "-100", name: "Vendas" })), channels.refOf("c", "lia"));
-  standing = { is: "active", mode: "called", bots: ["orders"], readsSince: 1 }; sent = []; kept = []; left = []; stopped = []; state = "active"; revision = 3; held = false; leaves = async () => true; marks = []; enqueued = []; failing = []; broken = false; busy = new Set(); queue = new Set(); said = {}; files = {}; whileFetching = () => {}; users = new Set(["ana"]); outside = []; told = []; inbox = []; listing = [];
+  standing = { is: "active", mode: "called", bots: ["orders"], readsSince: 1 }; sent = []; kept = []; left = []; stopped = []; state = "active"; revision = 3; held = false; leaves = async () => true; marks = []; enqueued = []; failing = []; broken = false; busy = new Set(); queue = new Set(); said = {}; files = {}; whileFetching = () => {}; users = new Set(["ana"]); outside = []; told = []; inbox = []; listing = []; forgot = [];
   const tasks: (TaskRecord & { bot: string })[] = [];
   host = createMessengerGroupHost({
     store: channels, enqueue: (item) => { enqueued.push(item); return `o${enqueued.length}`; }, onOutcome: (listener) => { heard = listener; return () => {}; }, callers: { keep: (...one) => { kept.push(one); }, of: (key) => (kept.find(([known]) => known === key)?.[1] ?? null) as never }, limited: () => false, channel: (id) => (id === "office" ? { id, name: "Office" } : null), nameOf: (bot) => ({ orders: "Orders" })[bot] ?? null,
@@ -33,8 +34,9 @@ beforeEach(() => {
     confines: (bot) => bot === "orders", connects: (bot, connection) => bot === "orders" && connection === "crm", uses: (_channel, person) => users.has(person), emailOf: (person) => `${person}@acme.test`,
     lines: { registry: () => lines, refusal: () => new Error("unreadable") } as never, language: () => "en", threadLanguage: () => "en",
     talks: {
-      bot: (id: string) => ({ id, name: `Bot ${id}` }), tasks: (bot: string) => tasks.filter((task) => task.bot === bot), messagesFor: (thread: string) => said[thread] ?? [],
+      bots: [{ id: "orders" }], bot: (id: string) => ({ id, name: `Bot ${id}` }), tasks: (bot: string) => tasks.filter((task) => task.bot === bot), messagesFor: (thread: string) => said[thread] ?? [],
       taskByThread: (bot: string, threadId: string) => tasks.find((task) => task.bot === bot && task.threadId === threadId), setTaskClosedBy() {},
+      cutMessage(thread: string, next: Message) { said[thread] = said[thread]!.map((line) => (line.id === next.id ? next : line)); }, forgetResumeCursors(bot: string, thread: string) { forgot.push(`${bot} ${thread}`); },
       createTask(bot: string, title: string, _a: boolean, _p: undefined, openedBy: object, _l: undefined, _m: undefined, _c: undefined, shown: (task: TaskRecord) => void) {
         const task = { bot, threadId: `t${tasks.length}`, title, openedBy } as never as (typeof tasks)[number];
         tasks.push(task); shown(task);
@@ -385,5 +387,41 @@ describe("where the bot speaks first", () => {
     expect(inbox).toHaveLength(1);
     expect(host.answered("sales", "Sure.\n[SILENCE ASKED]")).toBe("Sure.");
     expect(host.answered("lia", "Sure.\n[SILENCE ASKED]")).toBe("Sure.\n[SILENCE ASKED]");
+  });
+});
+
+describe("what was deleted by who wrote it", () => {
+  const row = () => said[sent[0]!.threadId]![0]!.text!;
+  const key = (one: string) => one.padEnd(43, "x");
+  const deliverTwo = () => called([say(key("k1"), "the code is 4471", { quoted: { name: "Ana", text: "which code?" }, quotedKey: key("q1") }), say(key("k2"), "and the hour")]);
+
+  it("leaves the row it went in, alone, and the session is not resumed with it", async () => {
+    await deliverTwo();
+    host.hooks.deleted!("sales", key("k1"));
+    expect(row()).not.toContain("4471");
+    expect(row()).toContain("[Removed: whoever wrote it deleted it.]");
+    expect(row()).toContain("and the hour");
+    expect(row()).toContain("which code?");
+    expect(forgot).toEqual([`orders ${sent[0]!.threadId}`]);
+  });
+
+  it("leaves it too where another quoted it", async () => {
+    await deliverTwo();
+    host.hooks.deleted!("sales", key("q1"));
+    expect(row()).not.toContain("which code?");
+    expect(row()).toContain("4471");
+  });
+
+  it("never enters a row when it was deleted before the row was written", async () => {
+    host.hooks.deleted!("sales", key("k1"));
+    await deliverTwo();
+    expect(row()).not.toContain("4471");
+  });
+
+  it("touches nothing for a message no line was given", async () => {
+    await deliverTwo();
+    const before = row();
+    host.hooks.deleted!("sales", key("other"));
+    expect([row(), forgot]).toEqual([before, []]);
   });
 });
