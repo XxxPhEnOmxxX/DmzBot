@@ -98,7 +98,7 @@ const staleRoutineCard = (card: OptionCardData) => Boolean(card.routineRequest &
 const aboutAutomation = (card: OptionCardData | undefined) => Boolean(card?.mandateRequest || card?.takeRequest || card?.pendingRequest);
 
 export const titledCard = (card: OptionCardData | undefined) =>
-  Boolean(aboutAutomation(card) || card?.teamSetupRequest || card?.orgRequest || card?.publicLinkRequest || card?.mcpRequest || card?.channelRequest?.confirm || card?.lendingLift || isSkillSwitchAction(card?.skillRequest?.action) || card?.skillRequest?.allBots);
+  Boolean(aboutAutomation(card) || card?.teamSetupRequest || card?.orgRequest || card?.studioRequest || card?.publicLinkRequest || card?.mcpRequest || card?.channelRequest?.confirm || card?.lendingLift || isSkillSwitchAction(card?.skillRequest?.action) || card?.skillRequest?.allBots);
 
 export function titledCardAction(card: OptionCardData): string {
   if (aboutAutomation(card)) return t("approval.action.confirm");
@@ -106,6 +106,7 @@ export function titledCardAction(card: OptionCardData): string {
   if (card.channelRequest) return t(CHANNEL_ACTION[card.channelRequest.action]);
   if (card.teamSetupRequest) return t(card.teamSetupRequest.deletion ? "approval.action.deleteBot" : "approval.action.applySetup");
   if (card.orgRequest) return t("approval.action.changeGroups");
+  if (card.studioRequest) return t("approval.action.changeStructure");
   if (card.publicLinkRequest) return t(card.publicLinkRequest.action === "switch_on" ? "approval.action.publicLinksOn" : "approval.action.publicLinkLonger");
   return card.options[0] ?? t("approval.action.confirm");
 }
@@ -348,7 +349,7 @@ function AppliedChangeLine({
         // A wait that had already ended answers 409, and its card then says how it ended.
         if (cancels && failure instanceof ApiError && failure.status === 409) return;
         // The groups' refusals say what changed, or where to do it instead, in the person's language.
-        if (card.orgRequest && failure instanceof ApiError && failure.status === 409) return setError(failure.message);
+        if ((card.orgRequest || card.studioRequest) && failure instanceof ApiError && failure.status === 409) return setError(failure.message);
         setError(failure instanceof ApiError && failure.body?.code === "changed-since"
           ? t("approval.applied.changedSince")
           : cancels ? t("approval.applied.cancelFailed", { name })

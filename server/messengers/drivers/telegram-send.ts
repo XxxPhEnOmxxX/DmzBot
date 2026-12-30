@@ -3,6 +3,7 @@ import { serverLine } from "../../server-lines.ts";
 import { unfit } from "../abilities.ts";
 import { MediaTooLargeError, type MediaSink, type MessengerAbilities, type MessengerConnection, type OutMedia, type Outgoing, type Sent } from "../driver.ts";
 import { pause } from "./network.ts";
+import type { Reach } from "./telegram-reach.ts";
 import { TelegramCallError, type Answer, type TelegramApi } from "./telegram-api.ts";
 import { toTelegram } from "./telegram-text.ts";
 import type { Bot, Tap } from "./telegram-updates.ts";
@@ -35,8 +36,8 @@ export interface Sending extends Pick<MessengerConnection, "send" | "show" | "me
 }
 
 /** `sends`: for what is said to people, which outlives `stop` for a moment. `unknownToken`: Telegram no longer knows the token.
- * `moved`: a group written to goes on under another id. */
-export function createSending({ api, sends = api, bot, stop, times, ...deps }: { api: TelegramApi; sends?: Pick<TelegramApi, "call">; bot: Bot; stop: AbortSignal; times: SendTimes; unknownToken(): void; moved(chat: number, to: number): Promise<void> }): Sending {
+ * `moved`: a group written to goes on under another id. `reach`: who is not to be tried again; only people, never a group. */
+export function createSending({ api, sends = api, bot, stop, times, reach, ...deps }: { api: TelegramApi; sends?: Pick<TelegramApi, "call">; bot: Bot; stop: AbortSignal; times: SendTimes; reach?: Reach; unknownToken(): void; moved(chat: number, to: number): Promise<void> }): Sending {
   const under = new Set<Promise<unknown>>(), turns = new Map<string, number>(), minutes = new Map<number, number[]>(), groupMs = times.groupMs ?? GROUP_MS;
   let nextOfAll = 0, hushed = 0;
 
@@ -67,7 +68,18 @@ export function createSending({ api, sends = api, bot, stop, times, ...deps }: {
     const [, whose, chat] = /^(\d+):(-?\d+)$/.exec(conversation) ?? [];
     return Number(whose) === bot.id && Number.isSafeInteger(Number(chat)) ? Number(chat) : null;
   };
-  const later = (afterMs = RETRY_MS): Sent => ({ is: "later", afterMs });
+  const later = (afterMs = RETRY_MS) => ({ is: "later" as const, afterMs });
+  /** What a message to them ends as, with nothing asked of Telegram; null when it may be tried. */
+  function unreached(conversation: string): Sent | null {
+    try {
+      const why = reach?.of(conversation);
+      return why ? { is: "refused", why } : null;
+    } catch { return later(); }
+  }
+  function lose(chat: number, conversation: string, why: "blocked-by-them" | "gone"): Sent {
+    if (chat > 0) reach?.lost(conversation, why);
+    return { is: "refused", why };
+  }
 
   function methodOf({ kind, mime }: OutMedia, asFile: boolean): { method: string; field: string } {
     if (!asFile && kind === "image") return { method: "sendPhoto", field: "photo" };
@@ -90,6 +102,9 @@ export function createSending({ api, sends = api, bot, stop, times, ...deps }: {
       if (full) return { is: "later", afterMs: full, paced: true };
       await turn(conversation);
       if (stop.aborted) return later();
+      // Asked at its turn: what was ahead of it may have just found out.
+      const shut = unreached(conversation);
+      if (shut) return shut;
       const { method, field } = media ? methodOf(media, asFile) : { method: "sendMessage", field: "" };
       const answer = await sends.call<{ message_id?: unknown } | null>(method, {
         chat_id: chat,
@@ -108,11 +123,15 @@ export function createSending({ api, sends = api, bot, stop, times, ...deps }: {
       if (answer.code === "not-sent") return later();
       if (answer.code === "in-doubt" || answer.code >= 500) return { is: "unknown" };
       if ("movedTo" in answer && answer.movedTo !== undefined) { await deps.moved(chat, answer.movedTo); return later(); }
-      if (answer.code === 429) return later("retryAfterMs" in answer ? answer.retryAfterMs : times.laterMs);
+      if (answer.code === 429) {
+        const wait = later("retryAfterMs" in answer ? answer.retryAfterMs : times.laterMs);
+        // What the bot starts waits aside, so that an answer goes ahead of it.
+        return message.reply ? wait : { ...wait, paced: true };
+      }
       if (unknownToken(answer)) { deps.unknownToken(); return later(); }
-      if (answer.code === 403) return { is: "refused", why: "blocked-by-them" };
+      if (answer.code === 403) return lose(chat, conversation, "blocked-by-them");
       const said = "wrong" in answer ? answer.wrong : undefined;
-      if (said === "chat") return { is: "refused", why: "gone" };
+      if (said === "chat") return lose(chat, conversation, "gone");
       if (answer.code === 413 || said === "size") return { is: "refused", why: "too-large" };
       if (said === "formatting" && formatted) formatted = false;
       else if (method !== "sendDocument" && media && answer.code === 400) asFile = true;
@@ -146,7 +165,7 @@ export function createSending({ api, sends = api, bot, stop, times, ...deps }: {
     leave: (conversation) => tracked(leave(conversation)),
     async show(conversation, what) {
       const chat = chatOf(conversation);
-      if (what !== "typing" || chat === null || stop.aborted || performance.now() < hushed) return;
+      if (what !== "typing" || chat === null || stop.aborted || performance.now() < hushed || unreached(conversation)) return;
       // Telegram does not say whether a signal counts among what a group takes in a minute.
       if (chat < 0 && recently(chat).length >= GROUP_MOST) return;
       const answer = await api.call("sendChatAction", { chat_id: chat, action: "typing" });
