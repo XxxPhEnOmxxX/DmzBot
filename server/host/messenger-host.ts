@@ -207,7 +207,7 @@ export interface MessengerHost {
   lineReach?: TriggerHost["lineReach"];
   /** The write_first tool, for one turn, and whether the bot may list it in this conversation. */
   writeFirst(turn: WriteFirstTurn): RouteHandler;
-  listsWriteFirst(bot: BotRecord, threadId: string): boolean;
+  listsWriteFirst(bot: BotRecord, threadId: string): boolean | "templates";
   /** Whether the turn there answers a conversation of a messenger (host/held-actions.ts). */
   answersThere(threadId: string): boolean;
   /** An operator passes on who writes in one of these conversations, the last that a messenger's came in. */
@@ -306,7 +306,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     resumed(channel) { for (const id of channel === null ? messengers.channels().map((one) => one.id) : [channel]) outbox.changed(id); },
   });
   const matters = createMatters(db);
-  const gate = createGate({ store: db, blocks, messengers, service, personOf, accountBefore: signedIn.before, startWaits: starting.limits.waits, groups: messengerGroups, uses, matter: (conversation, bot) => matters.openOf(conversation, bot).length > 0 });
+  const gate = createGate({ store: db, blocks, messengers, service, personOf, accountBefore: signedIn.before, startWaits: starting.limits.waits, groups: messengerGroups, uses, matter: matters.answers });
   const templates = createTemplateCatalog({ connectionOf: (channel) => supervisor.connectionOf(channel), chosenOf: messengers.templatesOf });
   const outbox = createOutbox({
     store: db, gate, service, connectionOf: (channel) => supervisor.connectionOf(channel), signatureOf: (channel, bot) => signatureOf({ messengers, nameOf }, channel, bot),
@@ -318,6 +318,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     },
     voiceOf: voiceNoteOf, language: languageOf,
     reminderOf: async (channel) => (await templates.usableOn(channel)).find((one) => one.reminder) ?? null,
+    mayUse: async (channel, { name, language }) => (await templates.usableOn(channel)).some((one) => one.name === name && one.language === language),
   });
   const keeps = (key: string, bot: string) => deps.level(key, bot) === "edit" || identity.botOperators.isOperator(bot, personOperator(key));
   const starts = createStarts({
@@ -416,6 +417,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     matters, of: contacts.of, linkFor: (channel, bot) => messengers.linkFor(channel, bot), takes: strangers.takes, say,
     ask: ({ conversation, bot, answering, choices }) => { outbox.enqueue({ conversation, purpose: "question", bot, answering, choices, text: say(null, "server.messengers.matterWhich") }); },
     conversationOf: (threadId) => reply.answered(threadId)?.conversation ?? null, lines: (threadId) => store.activePath(threadId),
+    words: (threadId) => contacts.unframed(store.activePath(threadId).findLast(({ role }) => role === "user")?.text ?? ""),
     mark: (threadId, name) => { store.appendMessage(threadId, { role: "bot", kind: "activity", tool: { name, ok: true } }); },
     repliesSince: (conversation, bot, since) => Number(db.db.prepare("SELECT count(*) AS n FROM outbox WHERE conversation = ? AND bot = ? AND purpose = 'reply' AND created_at > ?").get(conversation, bot, since)!.n),
     contactName(conversation) {
@@ -528,7 +530,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     }
   }
   const ordered = createOrderHost({
-    store, db, messengers, service, findIn: finderOf(supervisor.connectionOf), blocks, limits: starting.limits, start: starts.start, onOutcome: outbox.onOutcome, originOf: deps.originOf, readOf: deps.readOf, language: deps.personLanguage,
+    store, db, messengers, service, findIn: finderOf(supervisor.connectionOf), templatesOn: templates.usableOn, blocks, limits: starting.limits, start: starts.start, onOutcome: outbox.onOutcome, originOf: deps.originOf, readOf: deps.readOf, language: deps.personLanguage,
     personAt: personOf, idOf: (key) => (people.byKey(key)?.state === "active" ? idOf(key) : null), uses: (key, bot) => atLeast(deps.level(key, bot), "chat"), keeps,
     taken(channel, bot, contact) { const thread = contacts.openThread(channel, bot, contact); return thread !== null && deps.heldBy(bot, thread) !== null; },
     personOf: (auth) => (auth.kind === "session" ? personKey(auth.session) : null),

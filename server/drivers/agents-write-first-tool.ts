@@ -4,7 +4,7 @@ import type { ToolCallContext, ToolCallResult } from "./agents-call.ts";
 import type { Json } from "./agents-client.ts";
 
 export const WRITE_FIRST_TOOL = "write_first";
-const FIELDS = ["to", "text", "matter", "channel", "at"] as const;
+const FIELDS = ["to", "text", "matter", "channel", "at", "template", "close"] as const;
 
 export async function callWriteFirstTool(args: Json, { client }: ToolCallContext): Promise<ToolCallResult> {
   const asked = Object.fromEntries(FIELDS.flatMap((field) => (args[field] === undefined || args[field] === null ? [] : [[field, args[field]]])));
@@ -15,7 +15,7 @@ export async function callWriteFirstTool(args: Json, { client }: ToolCallContext
 /** At most 900 bytes. It is listed only where the way is open. */
 export const WRITE_FIRST_TOOL_DEFINITION = {
   name: WRITE_FIRST_TOOL,
-  description: "Write by a messenger to one person outside, when who you talk with asks you to. They see whom and the exact text first, and nothing goes without their yes. One person a call; never a list. If asked whether you are a robot, do not deny it.",
+  description: "Write by a messenger to one person outside, when who you talk with asks you to. They see whom and the exact text first, and nothing goes without their yes. One person a call; never a list. If asked whether you are a robot, do not deny it. close: they say a matter is over (matter; to when told).",
   inputSchema: {
     type: "object",
     properties: {
@@ -24,7 +24,27 @@ export const WRITE_FIRST_TOOL_DEFINITION = {
       matter: { type: "string", description: "A short title of what it is about" },
       channel: { type: "string", description: "Only when told there is more than one" },
       at: { type: "string", description: "ISO 8601 with offset, to send later" },
+      close: { type: "boolean" },
     },
-    required: ["to", "text", "matter"],
+    required: ["matter"],
+  },
+};
+
+const { inputSchema } = WRITE_FIRST_TOOL_DEFINITION;
+/** Where a channel takes approved templates. Which there are is said when one is needed, so the list here never changes. */
+export const WRITE_FIRST_TEMPLATE_DEFINITION = {
+  ...WRITE_FIRST_TOOL_DEFINITION,
+  inputSchema: {
+    ...inputSchema,
+    properties: {
+      ...inputSchema.properties,
+      template: {
+        type: "object",
+        description: "Instead of text, where only an approved template reaches them: you are told which",
+        properties: { name: { type: "string" }, language: { type: "string" }, fields: { type: "object", additionalProperties: { type: "string" } } },
+        required: ["name"],
+      },
+    },
+    required: ["matter"],
   },
 };
