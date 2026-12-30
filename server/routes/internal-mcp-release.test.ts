@@ -5,7 +5,13 @@ import { afterEach, describe, expect, it } from "vitest";
 import { appResource, botTarget, groupTarget, mcpResource } from "../../shared/resource-grants.ts";
 import type { MandateAnswer } from "../../shared/mandate.ts";
 import { createResourceGrants } from "../identity/resource-grants.ts";
-import { temporaryIdentity } from "../identity/test-fixtures.ts";
+import { activePerson, temporaryIdentity } from "../identity/test-fixtures.ts";
+import { personKeyOf } from "../person-key.ts";
+import type { RequestAuth } from "../request-auth.ts";
+import { createStudioOperations } from "../studio/apply.ts";
+import { createChanges } from "../studio/changes.ts";
+import { resourceFamily } from "../studio/resource-operations.ts";
+import type { StudioViewer } from "../studio/structure.ts";
 import { createResourceRelease } from "../resource-release.ts";
 import { createAddressList } from "./internal-addresses.ts";
 import type { InternalAddress } from "../internal-addresses.ts";
@@ -23,6 +29,8 @@ interface Options {
   lacks?: string[];
   readOutside?: boolean;
   soloMachine?: boolean;
+  /** The Studio's executor answers, as a person who holds these permissions. */
+  studio?: string[];
 }
 
 const GROUPS = [{ id: "g-sales", name: "Sales" }, { id: "g-desk", name: "Desk" }, { id: "g-ops1", name: "Ops" }, { id: "g-ops2", name: "Ops" }];
@@ -48,15 +56,37 @@ function fixture(options: Options = {}) {
     ownPort: () => false,
     resolve: async (host) => (dns[host] ?? []).map((address) => ({ address })),
   });
+  const release = createResourceRelease({
+    grants,
+    mcpServers: () => servers,
+    connectedApps: async () => ["gmail", "notion"],
+    personApps: () => ["notion"],
+    bot: (id) => BOTS.find((bot) => bot.id === id) ?? null,
+    cutTakesEffect: () => "next-turn",
+  });
+  const boss = activePerson(db, "ada@x.test", "admin").id;
+  const unseen = new Set<string>(), answered: (string | null)[] = [];
+  const viewer: StudioViewer = {
+    person: personKeyOf(boss),
+    auth: { kind: "session", via: "cookie", session: { id: "s", userId: boss }, principal: { permissions: new Set(options.studio ?? []) } } as unknown as RequestAuth,
+    visible: { bot: (id: string) => !unseen.has(id), level: () => "edit" } as unknown as StudioViewer["visible"],
+  };
+  const units = new Map(GROUPS.map((one) => [one.id, { name: one.name, parentId: one.id === "g-desk" ? "g-sales" : null, archived: false }]));
+  const operations = createStudioOperations({
+    families: [resourceFamily({
+      release, bots: () => BOTS, units: () => units, cutTakesEffect: () => "next-turn", opens: () => true, saveServers: () => {},
+      pauses: { paused: () => false, manages: () => true, set: async () => {} },
+    })],
+    asNow: (who) => who, changes: createChanges(db), version: () => 1, personId: () => boss, nodeName: () => null,
+  });
+  const history = () => (db.prepare("SELECT via, bot_id, operations FROM org_changes ORDER BY at, rowid").all() as { via: string; bot_id: string; operations: string }[])
+    .map((row) => ({ via: row.via, bot: row.bot_id, ...(JSON.parse(row.operations) as { op: string; node: string }[])[0]! }));
   const deps: McpShareDeps = {
-    release: createResourceRelease({
-      grants,
-      mcpServers: () => servers,
-      connectedApps: async () => ["gmail", "notion"],
-      personApps: () => ["notion"],
-      bot: (id) => BOTS.find((bot) => bot.id === id) ?? null,
-      cutTakesEffect: () => "next-turn",
-    }),
+    release,
+    studio: (person) => {
+      answered.push(person);
+      return options.studio ? { operations, viewer, botId: "b-kiwi" } : null;
+    },
     bots: () => BOTS,
     groups: () => GROUPS,
     lineOf: (botId) => LINES[botId] ?? [],
@@ -70,7 +100,8 @@ function fixture(options: Options = {}) {
     language: () => undefined,
   };
   const share = createMcpShare(deps);
-  return { share, grants, servers, cards, audit, asked, dns, entries: () => entries };
+  const lastChange = () => (db.prepare("SELECT id FROM org_changes ORDER BY at DESC, rowid DESC").get() as { id: string }).id;
+  return { share, grants, servers, cards, audit, asked, dns, entries: () => entries, operations, viewer, history, lastChange, unseen, answered };
 }
 
 describe("release", () => {
@@ -316,3 +347,78 @@ async function cardFor(t: ReturnType<typeof fixture>, group: string) {
   return t.cards.at(-1)!;
 }
 
+
+describe("by the Studio's executor", () => {
+  const manager = { studio: ["connectors.manage"] };
+  const targets = (t: ReturnType<typeof fixture>) => t.grants.list().map((row) => row.target);
+
+  it("keeps a yes to a card in the history, a node for each, and it can be undone", async () => {
+    const t = fixture(manager);
+    await t.share.act("release", { name: "erp", bots: ["Fig", "group:Sales"] });
+    expect(t.history()).toEqual([]);
+    await expect(t.share.apply(t.cards[0]!, "person-bo")).resolves.toMatchObject({ state: "applied" });
+    expect(targets(t)).toEqual(["bot:b-fig", "group:g-sales"]);
+    expect(t.answered.at(-1)).toBe("person-bo");
+    expect(t.history()).toEqual([
+      expect.objectContaining({ via: "bot", bot: "b-kiwi", op: "release_resource", node: "bot:b-fig" }),
+      expect.objectContaining({ via: "bot", bot: "b-kiwi", op: "release_resource", node: "unit:g-sales" }),
+    ]);
+    await t.operations.undo(t.viewer, t.lastChange());
+    expect(targets(t)).toEqual(["bot:b-fig"]);
+  });
+
+  it("releases to all at the root of the company", async () => {
+    const t = fixture(manager);
+    await t.share.act("release", { name: "erp", bots: ["all"] });
+    await t.share.apply(t.cards[0]!, "person-bo");
+    expect(targets(t)).toEqual(["all"]);
+    expect(t.history()).toEqual([expect.objectContaining({ node: "company" })]);
+  });
+
+  it("withdraws at once with no card, in the history, and keeps the words of today", async () => {
+    const t = fixture(manager);
+    t.grants.setTargets(mcpResource("erp"), [botTarget("b-kiwi"), botTarget("b-fig"), groupTarget("g-sales")], "cli");
+    const out = await t.share.act("withdraw", { name: "erp", bots: ["Fig", "group:Sales"] });
+    expect(out).toMatchObject({ status: 200, text: expect.stringContaining("Withdrew erp. It takes effect from each bot's next turn.") });
+    expect(targets(t)).toEqual(["bot:b-kiwi"]);
+    expect(t.cards).toEqual([]);
+    expect(t.history().map((row) => row.node)).toEqual(["bot:b-fig", "unit:g-sales"]);
+    expect(t.answered.at(-1)).toBeNull();
+  });
+
+  it("takes everything from all, lists and groups too, as mcp_server does", async () => {
+    const t = fixture(manager);
+    t.grants.setTargets(mcpResource("erp"), [botTarget("b-kiwi"), groupTarget("g-sales")], "cli");
+    await expect(t.share.act("withdraw", { name: "erp", bots: ["all"] })).resolves.toMatchObject({ status: 200 });
+    expect(targets(t)).toEqual([]);
+    expect(t.history()).toEqual([expect.objectContaining({ op: "withdraw_resource", node: "company" })]);
+  });
+
+  it("changes nothing for who does not manage connections", async () => {
+    const t = fixture({ studio: [] });
+    t.grants.setTargets(mcpResource("erp"), [botTarget("b-fig")], "cli");
+    await expect(t.share.act("withdraw", { name: "erp", bots: ["Fig"] })).resolves.toMatchObject({ status: 403 });
+    expect(targets(t)).toEqual(["bot:b-fig"]);
+    expect(t.history()).toEqual([]);
+    await t.share.act("release", { name: "erp", bots: ["Kiwi"] });
+    await expect(t.share.apply(t.cards[0]!, "person-bo")).resolves.toMatchObject({ state: "failed" });
+    expect(targets(t)).toEqual(["bot:b-fig"]);
+  });
+
+  it("takes from none when one of them is refused", async () => {
+    const t = fixture(manager);
+    t.grants.setTargets(mcpResource("erp"), [botTarget("b-kiwi"), botTarget("b-fig")], "cli");
+    t.unseen.add("b-fig");
+    await expect(t.share.act("withdraw", { name: "erp", bots: ["Kiwi", "Fig"] })).resolves.toMatchObject({ status: 404 });
+    expect(targets(t)).toEqual(["bot:b-fig", "bot:b-kiwi"]);
+    expect(t.history()).toEqual([]);
+  });
+
+  it("is left alone by an automation", async () => {
+    const t = fixture({ ...manager, unattended: { responsible: "key-ada" }, mandate: { kind: "allow" } });
+    await expect(t.share.act("release", { name: "erp", bots: ["all"] })).resolves.toMatchObject({ status: 200 });
+    await expect(t.share.act("withdraw", { name: "erp", bots: ["all"] })).resolves.toMatchObject({ status: 200 });
+    expect(t.history()).toEqual([]);
+    expect(t.answered).toEqual([]);
+  });
+});

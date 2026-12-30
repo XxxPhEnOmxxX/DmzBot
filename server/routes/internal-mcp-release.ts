@@ -12,6 +12,8 @@ import { addressText, parseInternalAddress, type InternalAddress } from "../inte
 import { botServerTarget } from "../mcp-bot-rules.ts";
 import type { ResourceRelease } from "../resource-release.ts";
 import { serverLine } from "../server-lines.ts";
+import { StudioRefusal, type StudioOperations } from "../studio/apply.ts";
+import type { StudioViewer } from "../studio/structure.ts";
 import type { AddressList } from "./internal-addresses.ts";
 
 export const SHARE_ACTIONS = ["release", "withdraw", "release_address", "withdraw_address"] as const;
@@ -41,7 +43,11 @@ export interface McpShareDeps {
   actor(): string;
   propose(proposal: ShareProposal): { text: string };
   language(): string | undefined;
+  /** The Studio's executor, so a change stays in its history, as who answered the card (their id) or, with null, who asked
+   * in this turn. Null where nobody there is a person of the Studio: the resource is then written as before. */
+  studio?(person: string | null): { operations: Pick<StudioOperations, "preview" | "apply">; viewer: StudioViewer; botId: string } | null;
 }
+type Studio = NonNullable<ReturnType<NonNullable<McpShareDeps["studio"]>>>;
 
 const hash = (text: string) => createHash("sha256").update(text).digest("hex");
 const ipsHash = (entry: InternalAddress) => hash([...entry.addresses].sort().join(","));
@@ -94,7 +100,29 @@ export function createMcpShare(deps: McpShareDeps) {
     return { all: false, ids, groups };
   }
 
-  function withdraw(resource: ResourceKey, name: string, named: { all: boolean; ids: string[]; groups: string[] }): ShareOutcome {
+  /** One operation of the Studio for each node, each alone in its call. All are rehearsed before the first is written; what
+   * was written stays in the history when a later one fails. Null once all are done. */
+  async function byStudio({ operations, viewer, botId }: Studio, op: "release_resource" | "withdraw_resource", resource: ResourceKey, nodes: readonly string[]): Promise<{ status: number; error: string } | null> {
+    const family = resource.slice(0, resource.indexOf(":")), name = resource.slice(family.length + 1);
+    const asked = nodes.map((node) => [{ op, family, name, node }]);
+    let done = 0;
+    try {
+      for (const one of asked) await operations.preview(viewer, one, "bot");
+      for (const one of asked) {
+        // The yes to what is released is the card's; taking back asks none.
+        const mark = op === "release_resource" ? (await operations.preview(viewer, one, "bot")).mark : undefined;
+        await operations.apply(viewer, one, mark, { via: "bot", botId });
+        done += 1;
+      }
+    } catch (error) {
+      if (!(error instanceof StudioRefusal)) throw error;
+      const before = done ? `Only ${done} of ${asked.length} were done. ` : "Nothing changed. ";
+      return { status: error.status, error: before + serverLine("en", error.line, error.params) };
+    }
+    return null;
+  }
+
+  async function withdraw(resource: ResourceKey, name: string, named: { all: boolean; ids: string[]; groups: string[] }): Promise<ShareOutcome> {
     const state = release.state(resource), held = state.groups ?? [];
     if (!named.all && state.all) return { status: 409, error: `${name} is released to every bot, so it can't be taken from one. Withdraw it with bots ["all"], then release it to the ones that keep it.` };
     const bots = named.all ? [] : state.bots.filter((id) => !named.ids.includes(id));
@@ -103,7 +131,14 @@ export function createMcpShare(deps: McpShareDeps) {
     const through = named.ids.flatMap((bot) => deps.lineOf(bot).filter((id) => groups.includes(id)).map((id) =>
       `${nameOf(bot)} has it through ${GROUP}${groupName(id)}; withdraw ${GROUP}${groupName(id)} to take it from every bot there.`));
     if (!removed) return { status: 200, text: through.length ? `Nothing changed. ${through.join(" ")}` : `Those bots didn't have ${name}, so nothing changed.` };
-    const { takesEffect } = release.set(resource, bots, deps.actor(), groups);
+    const studio = deps.unattended() ? null : deps.studio?.(null);
+    if (studio) {
+      const nodes = named.all ? (state.all || state.bots.length || held.length ? ["company"] : [])
+        : [...state.bots.filter((id) => !bots.includes(id)).map((id) => `bot:${id}`), ...held.filter((id) => !groups.includes(id)).map((id) => `unit:${id}`)];
+      const refused = await byStudio(studio, "withdraw_resource", resource, nodes);
+      if (refused) return refused;
+    }
+    const takesEffect = studio ? release.takesEffect(resource) : release.set(resource, bots, deps.actor(), groups).takesEffect;
     const when = takesEffect === "next-turn" ? " It takes effect from each bot's next turn." : " It takes effect now.";
     return { status: 200, text: [`Withdrew ${name}.${when}`, ...through].join(" ") };
   }
@@ -202,7 +237,13 @@ export function createMcpShare(deps: McpShareDeps) {
       const bots = request.bots ?? [];
       const groups = bots.filter((one) => one.startsWith(GROUP)).map((one) => one.slice(GROUP.length));
       if (groups.some((id) => !deps.groups().some((group) => group.id === id))) return changed;
-      give(resource, bots.includes("all"), bots.filter((one) => one !== "all" && !one.startsWith(GROUP)), groups, person);
+      const ids = bots.filter((one) => one !== "all" && !one.startsWith(GROUP));
+      const studio = deps.studio?.(person);
+      if (studio) {
+        const nodes = bots.includes("all") ? ["company"] : [...ids.map((id) => `bot:${id}`), ...groups.map((id) => `unit:${id}`)];
+        const refused = await byStudio(studio, "release_resource", resource, nodes);
+        if (refused) return { state: "failed", text: refused.error };
+      } else give(resource, bots.includes("all"), ids, groups, person);
       return { state: "applied", text: `Released ${name}. Its tools arrive on each bot's next turn.` };
     },
   };

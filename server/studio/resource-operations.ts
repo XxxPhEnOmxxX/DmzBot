@@ -117,14 +117,15 @@ export function resourceFamily(deps: ResourceFamilyDeps): OperationFamily {
     return { gained, lost, without, hidden };
   }
 
-  function targeting(viewer: StudioViewer, asked: z.infer<typeof releaseSchema> | z.infer<typeof withdrawSchema>, key: ResourceKey): Planned {
+  function targeting(viewer: StudioViewer, asked: z.infer<typeof releaseSchema> | z.infer<typeof withdrawSchema>, key: ResourceKey, via: OperationPath): Planned {
     const say = sayTo(viewer), { family, name } = asked, gives = asked.op === "release_resource";
     const node = parseNodeId(asked.node), what = phrase(viewer, family, name), now = targetsOf(key);
     if (node?.kind !== STUDIO_ROOT && node?.kind !== "unit" && node?.kind !== "bot") throw missing();
     const change = (ids: readonly string[]) => (gives ? [...new Set([...ids, node.id])] : ids.filter((id) => id !== node.id)).sort();
     let to: Targets, line: string;
     if (node.kind === STUDIO_ROOT) {
-      to = gives ? { all: true, bots: [], groups: [] } : { ...now, all: false };
+      // By a bot, "from all" is mcp_server's: the bots and groups it was released to go with it.
+      to = gives ? { all: true, bots: [], groups: [] } : via === "bot" ? { all: false, bots: [], groups: [] } : { ...now, all: false };
       line = gives ? say("server.studio.resource.releaseAll", { what }) : say("server.studio.resource.withdrawAll", { what });
     } else if (node.kind === "unit") {
       const group = groupOf(node.id).name;
@@ -146,7 +147,8 @@ export function resourceFamily(deps: ResourceFamilyDeps): OperationFamily {
     // By the name it is kept under, so that the fact it touches is found by it.
     const kept = { ...asked, name: key.slice(family.length + 1) };
     const undo: PutBack = { op: asked.op, family, name, to: now, now: to, is: identityOf(key) };
-    return plan({ lines, hidden, confirm: true, ...(gives ? { gains: told } : { losses: told }), undo: [undo as unknown as StoredOperation], kept: [kept] },
+    // Taking back by a bot is at once, as mcp_server always did; on the screen it waits for the yes.
+    return plan({ lines, hidden, confirm: gives || via === "screen", ...(gives ? { gains: told } : { losses: told }), undo: [undo as unknown as StoredOperation], kept: [kept] },
       (by) => void put(key, to, by));
   }
   const put = (key: ResourceKey, { all, bots, groups }: Targets, by: string) => release.set(key, all ? "all" : bots, by, groups);
@@ -226,15 +228,15 @@ export function resourceFamily(deps: ResourceFamilyDeps): OperationFamily {
   function planned(viewer: StudioViewer, asked: Asked, key: ResourceKey | null, via: OperationPath): Planned {
     if ("to" in asked) return puttingBack(viewer, asked, key);
     if (asked.op === "set_bot_servers") return choosing(viewer, asked, via);
-    return asked.op === "pause" ? pausing(viewer, asked) : targeting(viewer, asked, key!);
+    return asked.op === "pause" ? pausing(viewer, asked) : targeting(viewer, asked, key!, via);
   }
 
   const targetsTouched = ({ family, name }: StoredOperation) => [`resource:${family}:${name}`];
   return {
     name: "resources",
     operations: {
-      release_resource: { paths: ["screen"], input: releaseSchema, alone: true, touches: targetsTouched },
-      withdraw_resource: { paths: ["screen"], input: withdrawSchema, alone: true, touches: targetsTouched },
+      release_resource: { paths: ["screen", "bot"], input: releaseSchema, alone: true, touches: targetsTouched },
+      withdraw_resource: { paths: ["screen", "bot"], input: withdrawSchema, alone: true, touches: targetsTouched },
       set_bot_servers: { paths: ["screen", "bot"], input: serversSchema, alone: true, touches: ({ bot }) => [`bot:${bot}.servers`], givenBackBy: ({ blocked }) => (blocked === true ? "connectors.manage" : null) },
       pause: { paths: ["screen", "bot"], input: pauseSchema, alone: true, touches: ({ node }) => [`${node}.paused`] },
     },
