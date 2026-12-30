@@ -38,9 +38,8 @@ export function useChangeMarks(view: StudioView) {
     let here = true, last: Promise<unknown> = Promise.resolve();
     const stop = listenLiveFrames({ onFrame: (frame) => {
       if (frame.kind === "studio-mark") {
-        const { id } = frame as { kind: string; id?: string };
         // In the order they were told, whichever is answered first. One that is gone is only not shown.
-        const read = api<ChangeMarkRead>(`/api/studio/marks/${encodeURIComponent(id ?? "")}`);
+        const read = api<ChangeMarkRead>(`/api/studio/marks/${encodeURIComponent(frame.id)}`);
         last = last.then(() => read).then((mark) => { if (here && mark.nodes.length) setHeld((now) => ({ marks: [...(now.after ? [] : now.marks), mark] })); }, () => {});
         return;
       }
