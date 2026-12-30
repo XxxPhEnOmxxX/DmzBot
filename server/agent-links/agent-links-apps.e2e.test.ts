@@ -102,7 +102,8 @@ describe("a link that releases the calendar for reading", () => {
     expect((await server.answer("PATCH", "/api/config", owner, {}, { composio: { apiKey: "ak_fake_project" } })).status).toBe(200);
     ana = server.cookieFor(["bots.create", "connections.own", "routines.create", "bots.trust"]);
     bruno = server.cookieFor(["bots.create", "connections.own"]);
-    anas = await dmzBot(ana);
+    // U5 (2026-12-27-88): between two people's own agents nothing is released, so who asks here is a shared bot of Ana's.
+    anas = (await server.answer("POST", "/api/bots", ana, {}, { name: "Ana's scheduler" })).body.bot as Bot;
     brunos = await dmzBot(bruno);
     expect((await server.answer("POST", "/api/team/my-connections/apps/googlecalendar/connect", bruno, {}, {})).status).toBe(200);
     brunosUser = fake.links.at(-1)!.user;
