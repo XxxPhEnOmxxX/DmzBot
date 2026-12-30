@@ -6,7 +6,7 @@ import { useAdvancedMode } from "@/lib/interface-mode";
 import { openGroup, type GroupRequest } from "@/lib/open-group";
 import { heldOf, type BotState } from "@/lib/studio/bot-state";
 import { brought, createCamera } from "@/lib/studio/camera";
-import { createDetail, openedAt, sizeAt, treeAt, type StudioLook } from "@/lib/studio/detail";
+import { createDetail, openedAt, sizeAt, treeAt, type StudioLook, isWorkLook } from "@/lib/studio/detail";
 import { createHappenings, handedTo, newestReply } from "@/lib/studio/happenings";
 import { areaOf, loadArea, saveArea, showsAny, viewOf } from "@/lib/studio/kept-area";
 import type { OpenPlace } from "@/lib/studio/config/open-tree";
@@ -34,7 +34,7 @@ import type { BotShow } from "./BotNode";
 import { BotWatch } from "./BotWatch";
 import { useStudioTalk } from "./StudioComposer";
 import { StudioList } from "./StudioList";
-import { StudioTopBar } from "./StudioTopBar";
+import { StudioTopBar } from "./StudioTopBar"; import { useWorkViews, WorkViews } from "./StudioViews";
 import { useHistoryView } from "./history-view";
 import { useStudioMoves } from "./StudioMoves";
 import { StudioTreeView } from "./StudioTreeView";
@@ -123,8 +123,10 @@ function StudioMap({ view, scope, choice, choose, shown, chatOpen, onRetry, hold
   const [listed, setListed] = useListShown(), onPhone = useMediaQuery(PHONE_LAYOUT);
   const [look, setLook] = useState(OPENS_WITH);
   const tree = useMemo(() => buildTree(view), [view]), work = useMemo(() => handedNow(activity), [activity]);
-  const { focus, selected, chosen, point, select, toggle, preview, selection } = useStudioFocus(tree);
+  const { focus, selected, chosen, point, select, toggle, preview, selection } = useStudioFocus(tree), works = useWorkViews({ shown, tree, look, bots, selected });
   const history = useHistoryView(tree, selected);
+  // For what opens on the map: the history and the work views stand in its place.
+  const toMap = () => { history.toggle.set(false); setLook((now) => (isWorkLook(now) ? OPENS_WITH : now)); };
   useEffect(() => {
     const places = chatOpen ? tree.places.get(nodeId("bot", selectedId)) : undefined;
     if (places?.length && !places.some((key) => key === selected)) select(places[0]!);
@@ -169,7 +171,7 @@ function StudioMap({ view, scope, choice, choose, shown, chatOpen, onRetry, hold
 
   const onGroup = useCallback((unit: string, block: GroupRequest["block"]) => dispatch(openGroup(unit, block)), [dispatch]);
   // Its node is on the map: neither the history nor the list has room for one that opens.
-  const openUnit = useCallback((id: string) => { history.toggle.set(false); if (listed && !onPhone) show(false); config.nodes.open(id, "unit"); }, [config, history.toggle, listed, onPhone, show]);
+  const openUnit = useCallback((id: string) => { toMap(); if (listed && !onPhone) show(false); config.nodes.open(id, "unit"); }, [config, history.toggle, listed, onPhone, show]);
   const moves = useStudioMoves({ view, hold, onGroup, onResource: openUnit });
   const [happenings] = useState(createHappenings);
   useEffect(() => { happenings.connected(connected); }, [happenings, connected]);
@@ -218,8 +220,8 @@ function StudioMap({ view, scope, choice, choose, shown, chatOpen, onRetry, hold
   const configure = ({ id }: { id: string }) => openBotSettings(dispatch, "overview", { botId: parseNodeId(id)!.id });
 
   useConfigAsk({ view, places: tree.places, reload: onRetry, take: (bot, target) => {
-    // Its words are for the map: neither the history nor the list has room for a node that opens.
-    history.toggle.set(false);
+    // Its words are for the map: the list has no room for a node that opens either.
+    toMap();
     if (listed && !onPhone) show(false);
     select(tree.places.get(bot)![0]!);
     goToConfig(config, bot, target);
@@ -266,13 +268,14 @@ function StudioMap({ view, scope, choice, choose, shown, chatOpen, onRetry, hold
       const handed = handedTo(activity, bot.id, bots);
       return <BotWatch key={bot.id} bot={bot} held={held} handed={handed.length ? handed : NOBODY} open={chatOpen && selectedId === bot.id} happenings={happenings} onState={onState} />;
     })}
-    <div className="shrink-0 border-b border-hairline max-md:ps-12"><StudioTopBar listed={listed} onListed={show} history={history.toggle} tree={tree} look={look} onLook={setLook} advanced={advanced} focus={focus} bots={shows} links={view.links} work={work} choice={choice} onChoice={choose} onSelect={select} onGo={setGoTo} settingsOf={settingsOf} withheld={view.nodes.some(({ id, items }) => id === inFocus && items === "withheld")} onSetting={(botId, target) => { history.toggle.set(false); if (listed && !onPhone) show(false); goToConfig(config, nodeId("bot", botId), target); }}>{extras.controls}</StudioTopBar></div>
+    <div className="shrink-0 border-b border-hairline max-md:ps-12"><StudioTopBar listed={listed} onListed={show} history={history.toggle} tree={tree} look={look} onLook={setLook} advanced={advanced} focus={focus} bots={shows} links={view.links} work={work} choice={choice} onChoice={choose} onSelect={select} onGo={setGoTo} workLooks={works.looks} settingsOf={settingsOf} withheld={view.nodes.some(({ id, items }) => id === inFocus && items === "withheld")} onSetting={(botId, target) => { toMap(); if (listed && !onPhone) show(false); goToConfig(config, nodeId("bot", botId), target); }}>{extras.controls}</StudioTopBar></div>
     <div className="relative flex min-h-0 flex-1">
       {/* A desktop dragged from its panel may be let go on the company: CanvasComputers looks for these two marks. */}
       <div data-team-canvas className="relative min-w-0 flex-1">
-      {history.view ?? (listed ? <><StudioList view={view} tree={tree} bots={talk.bots} person={person} choice={choice} onChoice={choose} chosen={chosen} goTo={goTo} activating={moves.activating} moves={moves} onConfigure={onPhone ? configure : undefined} onChoose={(node) => { select(node.key); open(node); }} />{moves.over}</>
+      {history.view ?? <WorkViews works={works} chatOpen={chatOpen}>{listed ? <><StudioList view={view} tree={tree} bots={talk.bots} person={person} choice={choice} onChoice={choose} chosen={chosen} goTo={goTo} activating={moves.activating} moves={moves} onConfigure={onPhone ? configure : undefined} onChoose={(node) => { select(node.key); open(node); }} />{moves.over}</>
       : <div {...picking} className="size-full"><StudioTreeView view={view} camera={camera} look={look} bots={extras.dressed} screens={extras.screens} actionsOf={actionsOf} happenings={happenings} work={work} focus={focus} chosen={chosen} onPoint={point} person={person} choice={choice} onChoice={choose}
-        onChoose={(node) => { select(node.key); open(node); }} onSelect={({ key }, adds) => (adds ? toggle : select)(key)} onOpen={(node) => { select(node.key); open(node); }} onConfigure={configure} config={onPhone ? undefined : config} renderOpen={renderOpen} onRetry={onRetry} goTo={goTo} moves={moves} onBackgroundClick={() => { if (!talk.open) select(null); }} /></div>)}
+        onChoose={(node) => { select(node.key); open(node); }} onSelect={({ key }, adds) => (adds ? toggle : select)(key)} onOpen={(node) => { select(node.key); open(node); }} onConfigure={configure} config={onPhone ? undefined : config} renderOpen={renderOpen} onRetry={onRetry} goTo={goTo} moves={moves} onBackgroundClick={() => { if (!talk.open) select(null); }} /></div>}
+      </WorkViews>}
       {talk.element}
       </div>
       {extras.panel}
