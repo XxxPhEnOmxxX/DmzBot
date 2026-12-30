@@ -186,6 +186,13 @@ describe("bot draft dialog", () => {
     expect(fixture.setDraft.mock.calls[0]![0].bot.modelSelection).toEqual(selection);
   });
 
+  it("keeps the model chosen in the group's short window for who can't customize", () => {
+    fixture.permissions = ["bots.create"];
+    render(false, undefined, "inbox");
+    fixture.effects[0]();
+    expect(fixture.setDraft.mock.calls.at(-1)![0].role).toBe("inbox");
+  });
+
   it("starts the Checker from Templates on another provider's AI the server found, and every other bot on the default", async () => {
     const other = { instanceId: "codex", model: "codex-default" };
     const answer = { defaults: { profile: {}, memory: {}, skills: [], routines: [] }, modelSelection: { instanceId: "claude", model: "opus" }, suggestedName: "Fixture" };

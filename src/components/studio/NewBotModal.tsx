@@ -76,7 +76,7 @@ export function NewBotModal({ unitId, unitName, onClose }: { unitId: string; uni
     }
   };
 
-  if (all) return createPortal(<NewBotDialog unitId={unitId} onClose={onClose} />, document.body);
+  if (all) return createPortal(<NewBotDialog unitId={unitId} readyBotId={readyBot(modelId)?.id} onClose={onClose} />, document.body);
   const failed = models === "failed" || born === "failed";
   const rows = born && born !== "failed" ? [
     ...[...MINIMUM.map((id) => [id, itemLabel(id)] as const), ["ask", t("studio.newBot.item.ask")] as const].map(([id, label]) => ({ id, label, origin: t("studio.card.connections.origin.minimum") })),

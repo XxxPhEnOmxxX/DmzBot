@@ -80,7 +80,11 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId, un
   const [checkerModel, setCheckerModel] = useState<{ other: ModelSelection | null; start: ModelSelection } | undefined>(undefined);
   useEffect(() => {
     if (!canCustomize) {
-      setDraft(new BotCreationDraft(EMPTY_BOT_DEFAULTS, () => render(value => value + 1)));
+      // What the short window of a group's "+" chose holds here too.
+      const chosen = readyBotId ? readyBot(readyBotId) : undefined;
+      const next = new BotCreationDraft(chosen ? readyBotTemplate(EMPTY_BOT_DEFAULTS, chosen) : EMPTY_BOT_DEFAULTS, () => render(value => value + 1));
+      if (chosen) next.role = chosen.id;
+      setDraft(next);
       setCheckerModel(undefined);
       setError("");
       setReady(true);
