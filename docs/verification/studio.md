@@ -54,6 +54,16 @@ it, stays drawn.
 Targets, on a machine with nothing else running and no graphics card: 50 frames a second with 300 nodes and 45 with
 1,200 while moving; a branch opens in 200ms with 300.
 
+```sh
+NODE_OPTIONS=--max-old-space-size=6144 DMZ_CDP_CHROME=<chrome> node scripts/testing/studio-frames.measure.ts
+```
+
+It builds the preview, opens a bot's card 21 times with 300 nodes (the page reloaded each time, so every one is cold),
+then moves the map with none and with ten cards open. It asserts nothing and is no part of the tests; as root, add
+`DMZ_BROWSER_SANDBOX=0`. It runs on Linux only. A card opens in 200ms or less with 300 nodes, and ten open move at 50
+frames a second or more. Read the load it prints, and the cards it says are on screen: a camera over an empty part of the
+map gives frames a second that say nothing. To compare two builds, run them alternately.
+
 Measure a production build of the preview, not `pnpm dev`. Move the map along a fixed path, a set number of frames:
 one that lasts a set time goes further when it is faster, and compares two different parts of the map. When the machine
 is busy, frames a second say little; the CPU of all of Chrome's processes per frame repeats within a few milliseconds.
@@ -61,5 +71,11 @@ is busy, frames a second say little; the CPU of all of Chrome's processes per fr
 2026-12-28, on a VM with a load of 38 to 48 over 16 cores, everything open, structure, CPU per frame while moving:
 49ms with 30 nodes, 45ms with 300, 48ms with 1,200. **Pending:** the frames a second of the targets, on a free machine.
 At that load they were 46 with 300 and 41 with 1,200.
+
+2026-12-30, nodes that open in place, 300 nodes, 16 cores, no graphics card, Chrome 153 headless, load 3 to 7: a card
+opened in 498ms at the median and 905ms at worst; ten open in one sector moved at 38 to 41 frames a second at 1440 × 900
+and 35 to 41 at 3840 × 2160, none open at 48 to 52. **Below both targets.** Less load did not help. The card draws twice
+an opening now instead of five times, which brought the median near 420ms, within the noise. The window the card replaces
+opened in 60 to 138ms on the same machine. Not measured: a graphics card, a real screen, touch.
 
 Not covered: touch on a real device, other browsers, a real screen reader.
