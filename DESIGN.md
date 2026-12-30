@@ -38,18 +38,20 @@ lists them. The rest rely on review.
 ## 2. Where things go
 
 The app has four places: the **Studio** (the organisation, and home), the
-**bot list**, the **chat** and the **bot panel**. Put new things where they
-belong instead of adding new places.
+**bot list**, the **chat** and the **bot card** (everything about one bot, opened
+on the Studio map; a full page on phones). Put new things where they belong
+instead of adding new places.
 
 - **No new header buttons.** The chat header shows the bot, its model and its
-  screen; Advanced mode's composer shows the model under its field instead. Anything else goes in the bot panel, a menu or the command palette.
+  screen; Advanced mode's composer shows the model under its field instead. Anything else goes in the bot card, a menu or the command palette.
   A button that exists only while the conversation has what it shows (its
   pinned message) is fine: it opens a menu and is gone when there is nothing
   to show. New conversation and other conversations live in the chat's ⋯ menu;
   ⌘T still starts one. With Thread tabs on, the tabs keep their plus.
 - **No count badges and no "needs you" summaries** above the sidebar list or
   in the header. A status mark on the row it belongs to is fine.
-- **Settings for one bot live in its bot panel.** App-wide settings live in
+- **Settings for one bot live in its card, and what it has lives in its nodes.
+  Never in both.** App-wide settings live in
   Settings. Don't add a second home for the same setting.
 - **No new settings.** No new global settings, toggles or hidden flags. Make
   the behaviour automatic with a good default. An optional field on something
@@ -239,7 +241,7 @@ a pixel value:
 - **Sidebar rows:** Simple's rows have 8px padding and a 10px gap after the
   36px avatar; every row hovers at `bg-ink/[0.06]`. The sidebar is 280px wide
   in both modes; pinned bots are 95 × 92px tiles with a 60px avatar. Pinned
-  pages never join them: a bot's pages are in its bot panel's Library tab.
+  pages never join them: a bot's pages are in its card's library.
 - **A folder's heading is the landmark of a long list.** It leads with an
   18px folder that is open while its rows show and closed once collapsed. In
   Simple it is a 36px line with 12px of space above it, and the folder sits in
@@ -487,8 +489,7 @@ on. Simple is the default for new installs.
   hover. A second: Advanced mode's composer puts
   the field on its own line with a footer row under it, and the model and
   effort picker sits in that footer, next to the + menu both modes share.
-- **A bot panel's page is reachable in both.** A page the Simple panel offers is also a section of the Advanced
-  one, under the same rule for when it shows.
+- **The bot card has the same blocks in both modes;** Advanced adds rows.
 - **The Studio is the same in both modes;** Simple shows fewer kinds of node.
 - **Switching modes never loses data.**
 
@@ -635,3 +636,5 @@ The organisation as a tree on a canvas, and the app's first page (change 2026-12
 - **What wakes a bot stands on the line to it.** A trigger is a row of the link between a channel and a bot: what wakes
   it in a sentence, its state in words and who answers for it. Turning one on asks what it may do alone; who may not
   change it gets the sentence without the words or the names of the groups, and no control.
+- **One node open per bot.** A switch or a short choice is changed in place, reading opens a card beside it, and long
+  text, many fields or long lists open a modal born from the node. A modal never opens another modal.
