@@ -10,7 +10,7 @@ const skills = loadBundledSkills(join(process.cwd(), "skills"));
 
 async function call(query: string, capabilities: string[] = [], method = "GET", path = "/api/internal/skill-read", off: CapabilityId[] = []) {
   let status = 0, body: any;
-  const handler = createInternalSkillReadRoutes({ skills: () => skills, capabilities, off });
+  const handler = createInternalSkillReadRoutes({ skills: () => skills, capabilities, off, notConnected: undefined });
   const answer = await handler({ method, path, url: new URL(`http://x${path}?${query}`), res: {} as never, json: (_res: unknown, code: number, value: unknown) => { status = code; body = value; } } as never);
   return { answer, status, body };
 }
@@ -38,7 +38,7 @@ describe("GET /api/internal/skill-read", () => {
     const own = (name: string, file?: string) => name === "data-dashboards" ? { ok: true as const, text: `MINE ${file ?? ""}` } : name === "mine" ? { ok: false as const, error: "too long" } : null;
     let status = 0, body: any;
     const ask = async (query: string) => {
-      await createInternalSkillReadRoutes({ skills: () => skills, capabilities: [], off: [], own })({ method: "GET", path: "/api/internal/skill-read", url: new URL(`http://x/?${query}`), res: {} as never, json: (_res: unknown, code: number, value: unknown) => { status = code; body = value; } } as never);
+      await createInternalSkillReadRoutes({ skills: () => skills, capabilities: [], off: [], notConnected: undefined, own })({ method: "GET", path: "/api/internal/skill-read", url: new URL(`http://x/?${query}`), res: {} as never, json: (_res: unknown, code: number, value: unknown) => { status = code; body = value; } } as never);
       return [status, body];
     };
     expect(await ask("name=data-dashboards&file=a.md")).toEqual([200, { text: "MINE a.md" }]);

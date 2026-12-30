@@ -180,7 +180,7 @@ export const missingNeeds = ({ manifest }: BundledSkill, off: readonly Capabilit
 
 /** A turn's built-in skills: the index the bot loads them from with skill_read, or, where it cannot call that tool, the
  * bodies the words of the turn name. A skill that needs a capability is indexed apart, in a volatile section. */
-export function bundledSkillParts({ agents, toolScope, skills: all, capabilities, off = [], notConnected = [], texts, botNames, includeRoot }: {
+export function bundledSkillParts({ agents, toolScope, skills: all, capabilities, off = [], notConnected, texts, botNames, includeRoot }: {
   agents: boolean;
   toolScope: unknown;
   skills: readonly BundledSkill[];
@@ -188,13 +188,14 @@ export function bundledSkillParts({ agents, toolScope, skills: all, capabilities
   /** What the bot has turned off: a skill that needs any of it is neither indexed nor injected. */
   off?: readonly CapabilityId[];
   /** What nobody connected to the bot: a skill among it is neither indexed nor injected. */
-  notConnected?: readonly string[];
+  /** Required, so that no turn leaves it out by forgetting. */
+  notConnected: readonly string[] | undefined;
   /** The words that trigger a skill; only the last one's turn has `capabilities`. */
   texts: readonly string[];
   botNames: readonly string[];
   includeRoot: boolean;
 }): PromptPart[] {
-  const skills = all.filter((skill) => !missingNeeds(skill, off).length && !notConnected.includes(skill.manifest.id));
+  const skills = all.filter((skill) => !missingNeeds(skill, off).length && !notConnected?.includes(skill.manifest.id));
   const loads = agents && allowsTool(toolScope, { kind: "mcp", server: "agents", name: "skill_read" });
   const offered = loads ? offeredSkills(skills, capabilities) : [];
   const injected = loads ? [] : texts
