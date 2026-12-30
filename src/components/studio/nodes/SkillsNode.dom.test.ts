@@ -15,6 +15,7 @@ const state = () => ({ bots: fixture.bots, config: { features: { skillsLibrary: 
 vi.mock("@/state/store-select", async (original) => ({ ...await original<typeof import("@/state/store-select")>(), useStoreDispatch: () => (action: unknown) => { fixture.dispatched.push(action); }, useStoreSelector: (pick: (from: unknown) => unknown) => pick(state()) }));
 vi.mock("@/lib/use-permission", async (original) => ({ ...await original<typeof import("@/lib/use-permission")>(), useCan: (...asked: string[]) => asked.every((one) => fixture.may.has(one)) }));
 vi.mock("@/state/team-people", async (original) => ({ ...await original<typeof import("@/state/team-people")>(), useYourBot: () => fixture.mine }));
+import { CONFIG_MATRIX } from "@/testing/bot-config-matrix";
 import { SkillsNode } from "./SkillsNode";
 
 const may = [{ op: "set_bot_skill" as const, allowed: true }];
@@ -385,4 +386,23 @@ describe("a skill that stopped being used", () => {
     expect(row("alfa").textContent).toContain("Not allowed here");
     expect(row("alfa").textContent).toContain("Archived on January 12");
   });
+});
+
+it("removes from every bot and turns a library skill off for all only for who the matrix and its permission say", async () => {
+  const row_ = (id: string) => CONFIG_MATRIX.find((one) => one.id === id)!;
+  expect([row_("skills.library-switch").needs, row_("skills.organization").needs]).toEqual(["server.manage", "server.manage"]);
+  for (const who of row_("skills.remove").changes!) {
+    for (const manages of [false, true]) {
+      await act(async () => root.unmount()); root = createRoot(host);
+      fixture.may = new Set([...(who === "manager" ? ["bots.manage"] : []), ...(manages ? ["server.manage"] : [])]);
+      items = [item("vinda"), item("pesquisa")]; skills = [skill("vinda", { origin: "imported" }), skill("pesquisa", { origin: "library" })];
+      await draw();
+      expect((await menu("vinda")).includes("Remove from every bot"), `skills.remove-every-bot ${who}`).toBe(row_("skills.remove-every-bot").changes!.includes(who));
+      await act(async () => root.unmount()); root = createRoot(host);
+      await draw();
+      // Without the permission there may be nothing left to offer, and then no menu at all.
+      const offered = named("Actions for pesquisa", row("pesquisa")) ? await menu("pesquisa") : [];
+      expect(offered.includes("Turn off for every bot"), `skills.library-switch ${who} ${manages}`).toBe(manages);
+    }
+  }
 });

@@ -852,3 +852,44 @@ describe("the search finds what the card draws, for each person", () => {
     expect(drawn.filter((row) => !found.includes(row) && !OF_THE_MOMENT.includes(row))).toEqual([]);
   });
 });
+
+it("offers the capability profile and the exact list of tools to who the matrix says changes them", async () => {
+  const changes = (id: string, who: Profile) => CONFIG_MATRIX.find((one) => one.id === id)!.changes!.includes(who);
+  for (const who of SETS_UP) {
+    await as(who);
+    await press($('[data-card-row="capabilities"] button'));
+    const modal = $("[data-studio-modal]")!;
+    expect(modal.querySelector("[data-capability-profile] select, [data-capability-profile] [role=combobox]") !== null, `access.capability-profile ${who}`).toBe(changes("access.capability-profile", who));
+    expect(modal.querySelector('select[aria-label="Tool selection"]') !== null, `access.tool-scope ${who}`).toBe(changes("access.tool-scope", who));
+    flushSync(() => root.unmount());
+    root = createRoot(container);
+  }
+});
+
+const rowOf = (id: string) => CONFIG_MATRIX.find((one) => one.id === id)!;
+
+it.each(PROFILES)("offers %s the actions on the bot that the matrix gives them", async (who) => {
+  await as(who);
+  const menu = $("[data-bot-card] [aria-haspopup=menu]")!;
+  flushSync(() => menu.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 })));
+  await press(menu);
+  const items = [...document.querySelectorAll("[role^=menuitem]")].map((one) => one.textContent!);
+  const has = (word: string) => items.some((one) => one.includes(word));
+  expect(has("Copy"), "panel.menu sees").toBe(rowOf("panel.menu").sees!.includes(who));
+  expect(has("Pin"), "panel.menu changes").toBe(rowOf("panel.menu").changes!.includes(who));
+  expect(has("Delete"), "panel.remove").toBe(rowOf("panel.remove").changes!.includes(who));
+  expect(has("Hide"), "identity.hide-own").toBe(rowOf("identity.hide-own").changes!.includes(who));
+});
+
+it("reads the changes of the instructions only for who the matrix gives them, among who edits", async () => {
+  for (const who of ["owner", "manager", "responsible", "editor", "personal-owner"] as const) {
+    await as(who);
+    vi.mocked(fetch).mockClear();
+    await press($('[data-card-row="instructions"] button'));
+    const asked = vi.mocked(fetch).mock.calls.some(([path]) => String(path).includes("/history"));
+    expect(asked, `soul.changes ${who}`).toBe(rowOf("soul.changes").changes!.includes(who));
+    expect(rowOf("soul.file").changes).toEqual(rowOf("soul.changes").changes);
+    flushSync(() => root.unmount());
+    root = createRoot(container);
+  }
+});
