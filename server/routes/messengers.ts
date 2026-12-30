@@ -20,7 +20,7 @@
 // is answered like one that is not there; no answer has a credential, and only the contacts have a name or a phone's end.
 import { z } from "zod";
 
-import { presetOf, type GroupBot, type LinkTarget, type MessengerGroupView, type MessengerStartView, type MessengerTriggerView, type MessengerView, type MessengerContactsPage, type MessengerFoundGroups, type MessengerKindView, type MessengerPairing } from "../../shared/messengers.ts";
+import { presetOf, type GroupBot, type LinkTarget, type MessengerGroupView, type MessengerStartView, type MessengerTriggerView, type MessengerView, type MessengerContactsPage, type MessengerFoundGroups, type MessengerKindView, type MessengerList, type MessengerPairing } from "../../shared/messengers.ts";
 import type { MessengerPeople } from "../identity/messenger-people.ts";
 import { MessengerError, type MessengerChannel, type Messengers } from "../identity/messengers.ts";
 import { permissionGaps } from "../messengers/abilities.ts";
@@ -196,7 +196,7 @@ export function createMessengerRoutes(deps: MessengerRouteDeps): RouteHandler {
 
   async function answer({ url, auth, readBody, req }: RouteContext, me: string, asked: Asked): Promise<{ status: number; body: unknown }> {
     const ok = (body: unknown, status = 200) => ({ status, body });
-    if ("list" in asked) return ok({ channels: messengers.channels().filter((one) => messengers.maySee(me, one.id)).map((one) => viewOf(auth, me, one)), policy: messengers.policy(), ...(messengers.administers(me) ? { startsHeld: deps.starting.heldAfterRestore() } : {}) });
+    if ("list" in asked) return ok({ channels: messengers.channels().filter((one) => messengers.maySee(me, one.id)).map((one) => viewOf(auth, me, one)), policy: messengers.policy(), ...(messengers.administers(me) ? { startsHeld: deps.starting.heldAfterRestore() } : {}) } satisfies MessengerList);
     if ("kinds" in asked) {
       return ok({ kinds: registry.kinds.map((kind) => { const driver = registry.driverOf(kind)!; return { kind, can: driver.can, gaps: permissionGaps(driver.can), fields: driver.setup, simulated: isSimulated(driver) } satisfies MessengerKindView; }) });
     }

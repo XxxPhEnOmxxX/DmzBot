@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { t } from "@/lib/i18n";
 import { api, ApiError } from "@/state/api";
-import { MESSENGER_KIND, type MessengerLinkView, type MessengerTriggerView, type MessengerView } from "../../../../shared/messengers";
+import { MESSENGER_KIND, type MessengerKindView, type MessengerLinkView, type MessengerTriggerView, type MessengerView } from "../../../../shared/messengers";
 import type { TriggerKind } from "../../../../shared/messenger-triggers";
 import { parseNodeId, type StudioPreview, type StudioView } from "../../../../shared/studio";
 import { matches } from "../../../../shared/trigger-words";
@@ -56,8 +56,8 @@ export function TriggerForm({ channel, link, view, editing, onClose, onDone }: T
 
   useEffect(() => {
     let left = false;
-    api<{ kinds: { kind: string; can: { tellsNewcomers: boolean } }[] }>("/api/messengers/kinds")
-      .then(({ kinds }) => { if (!left) setTells(Boolean(kinds.find((one) => one.kind === channel.kind)?.can.tellsNewcomers)); }, () => {});
+    api<{ kinds: MessengerKindView[] }>("/api/messengers/kinds")
+      .then(({ kinds }) => { if (!left) setTells(Boolean(kinds.find((one) => one.kind === channel.kind)?.can?.tellsNewcomers)); }, () => {});
     return () => { left = true; };
   }, [channel.kind]);
 

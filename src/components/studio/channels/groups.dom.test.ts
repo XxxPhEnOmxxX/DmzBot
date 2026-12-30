@@ -21,7 +21,7 @@ const HOSTILE = "<img src=x onerror=alert(1)> Tower B";
 const group = (more: Partial<MessengerGroupView & { hidden: true }> = {}) => ({
   id: "g1", name: "Suppliers", state: "active" as const, mode: "called" as const, bots: ["quotes"], tools: [], responsible: "Ana", lastAt: Date.now() - 60_000, initiativePaused: false, batch: { size: 50, minutes: 30 }, revision: 3, ...more,
 });
-let root: Root, groups: ReturnType<typeof group>[], manages: boolean, kind: string, leaked: boolean, state: string, found: MessengerFoundGroups["groups"], refused: string | null, confirm: boolean;
+let root: Root, groups: ReturnType<typeof group>[], manages: boolean, kind: string, leaked: boolean, state: MessengerView["state"], found: MessengerFoundGroups["groups"], refused: string | null, confirm: boolean;
 let calls: { method: string; path: string; body?: any }[];
 const channel = (): MessengerView => ({
   id: "c1", kind, name: "Front desk", place: { at: "company" }, own: false, on: state === "on", state, revision: 7, manages, gaps: {}, hidden: false,

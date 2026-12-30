@@ -6,10 +6,9 @@ import { t } from "@/lib/i18n";
 import { codeUntil } from "@/lib/pairing-time";
 import { LoadFailed, Loading } from "../../LoadFailed";
 import { TextField } from "../../TextField";
-import type { MyMessengers } from "../../../../shared/messengers";
+import type { MessengerCode, MyMessengers } from "../../../../shared/messengers";
 
 type Mine = Pick<MyMessengers, "codes" | "channels">;
-interface Issued { id: string; code: string; link: string | null; until: number }
 
 const BASE = "/api/me/messengers";
 const NOTE = "text-[13px] leading-[18px] text-ink-secondary";
@@ -21,7 +20,7 @@ const BUTTON = "ui-button ui-button-sm touch:min-h-11";
 export function LinkMine({ channel, embedded }: { channel?: string; embedded?: boolean }) {
   const { ask, dialog } = useReauth();
   const [mine, setMine] = useState<Mine | null>(null), [failed, setFailed] = useState(false), [refused, setRefused] = useState<string | null>(null);
-  const [issued, setIssued] = useState<Issued | null>(null), [proving, setProving] = useState<string | null>(null), [emailCode, setEmailCode] = useState("");
+  const [issued, setIssued] = useState<MessengerCode | null>(null), [proving, setProving] = useState<string | null>(null), [emailCode, setEmailCode] = useState("");
   const [busy, setBusy] = useState(false);
   const running = useRef(false), asked = useRef(0);
 
@@ -66,7 +65,7 @@ export function LinkMine({ channel, embedded }: { channel?: string; embedded?: b
     },
   );
   const giveUp = (id: string) => act(() => identityDelete(`${BASE}/codes/${id}`), () => setProving(null));
-  const link = (of: string) => act(() => identityPost<Issued>(`${BASE}/codes`, { channel: of }), setIssued);
+  const link = (of: string) => act(() => identityPost<MessengerCode>(`${BASE}/codes`, { channel: of }), setIssued);
 
   if (!mine) return failed ? <LoadFailed onRetry={() => void load()} className="p-3" /> : embedded ? null : <Loading className="p-3" />;
   const mineOf = (of: string) => channel === undefined || of === channel;

@@ -162,6 +162,12 @@ export interface MessengerStartView {
   /** Why it did not leave (server/messengers/outbox.ts, `Undelivered`). */
   why: string | null;
 }
+/** `in-use`: the credential is good, but another system reads the messages of the account. `unpaired`: nobody took the
+ * pairing step in time, and none is made again until someone asks. */
+export type RefusedBecause = "banned" | "signed-out" | "credentials" | "in-use" | "unpaired";
+/** How the connection of a channel is doing. */
+export type MessengerState = "off" | "connecting" | "pairing" | "down" | "on" | "refused";
+
 /** A channel as `GET /api/messengers` answers it, to one person. */
 export interface MessengerView {
   id: string;
@@ -171,8 +177,8 @@ export interface MessengerView {
   own: boolean;
   /** Whether it is wanted on; `state` is how its connection is doing, and `why` the reason the service refused it. */
   on: boolean;
-  state: string;
-  why?: string;
+  state: MessengerState;
+  why?: RefusedBecause;
   /** Sent back with each change. */
   revision: number;
   manages: boolean;
@@ -199,19 +205,30 @@ export interface MessengerTemplateView {
 /** The kinds a screen tells apart, by the name each connection gives itself. */
 export const MESSENGER_KIND = { telegram: "telegram", whatsappQr: "whatsapp-qr", whatsappOfficial: "whatsapp-official" } as const;
 
+/** As `GET /api/messengers` answers. */
+export interface MessengerList {
+  channels: MessengerView[];
+  policy: PersonalPolicy;
+  /** Told only to who administers channels. */
+  startsHeld?: boolean;
+}
+
+/** As `POST /api/me/messengers/codes` answers: a code to send to the channel, and the link that carries it. */
+export interface MessengerCode { id: string; code: string; link: string | null; until: number }
+
 /** As `GET /api/messengers/kinds` answers, of what a screen uses. */
 export interface MessengerKindView {
   kind: string;
   fields: readonly { name: string; secret: boolean; optional?: true }[];
   simulated: boolean;
-  can?: { groups?: string };
+  can?: { groups?: string; tellsNewcomers?: boolean };
   gaps?: PermissionGaps;
 }
 
 /** As `GET /api/messengers/<id>/pairing` answers: how the connection is doing, and what the person does to pair it. Why it
  * was refused comes with the channel. */
 export interface MessengerPairing {
-  state: "off" | "connecting" | "pairing" | "down" | "on" | "refused";
+  state: MessengerState;
   step: { show: "qr" | "code"; value: string; until: number } | null;
 }
 

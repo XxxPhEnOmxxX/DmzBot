@@ -4,7 +4,7 @@ import { t } from "@/lib/i18n";
 import { codeUntil } from "@/lib/pairing-time";
 import type { LocaleKey } from "@/locales";
 import { api } from "@/state/api";
-import { MESSENGER_KIND, type MessengerPairing, type MessengerView } from "../../../../shared/messengers";
+import { MESSENGER_KIND, type MessengerPairing, type MessengerView, type RefusedBecause } from "../../../../shared/messengers";
 import { LoadFailed, Loading } from "../../LoadFailed";
 import { TextField } from "../../TextField";
 import { NodeModal } from "../open/NodeModal";
@@ -18,7 +18,7 @@ const LABELS: Readonly<Record<string, LocaleKey>> = {
   accountId: "studio.connect.field.accountId", pin: "studio.connect.field.pin", key: "studio.connect.field.key", waitSeconds: "studio.connect.field.waitSeconds",
   perHour: "studio.connect.field.perHour", newPerDay: "studio.connect.field.newPerDay", warmDays: "studio.connect.field.warmDays",
 };
-const ENDED: Readonly<Record<string, LocaleKey>> = {
+const ENDED: Readonly<Record<RefusedBecause, LocaleKey>> = {
   banned: "studio.connect.ended.banned", "signed-out": "studio.connect.ended.signedOut", credentials: "studio.connect.ended.credentials", "in-use": "studio.connect.ended.inUse", unpaired: "studio.connect.ended.unpaired",
 };
 const labelOf = (name: string) => (LABELS[name] ? t(LABELS[name]) : name);
@@ -105,7 +105,7 @@ function Steps({ channel, setup, changed, onClose, every }: { channel: Messenger
 
   // The pairing says how the connection is doing; why it was refused comes with the channel, read again by then.
   const is = pairing?.state, step = is === "pairing" ? pairing!.step : null, why = channel.why;
-  const spoken = unread ? "studio.connect.unread" : step ? (step.show === "qr" ? "studio.connect.spokenQr" : "studio.connect.spokenCode") : is === "on" ? "studio.connect.done" : is === "refused" ? (ENDED[why ?? ""] ?? "studio.connect.ended.other") : is === "down" ? "studio.channels.state.down" : "studio.connect.opening";
+  const spoken = unread ? "studio.connect.unread" : step ? (step.show === "qr" ? "studio.connect.spokenQr" : "studio.connect.spokenCode") : is === "on" ? "studio.connect.done" : is === "refused" ? ((why && ENDED[why]) ?? "studio.connect.ended.other") : is === "down" ? "studio.channels.state.down" : "studio.connect.opening";
   const camera = setup.some((field) => field.name === "phone");
 
   return <div className="flex flex-col gap-3">
@@ -128,7 +128,7 @@ function Steps({ channel, setup, changed, onClose, every }: { channel: Messenger
       <p className="py-6 text-center">{t("studio.connect.done")}</p>
       <div className="flex justify-end"><button type="button" className={`${BUTTON} ui-button-primary`} onClick={onClose}>{t("studio.connect.close")}</button></div>
     </> : is === "refused" || is === "off" ? <>
-      <p>{t(is === "off" ? "studio.channels.state.off" : ENDED[why ?? ""] ?? "studio.connect.ended.other")}</p>
+      <p>{t(is === "off" ? "studio.channels.state.off" : (why && ENDED[why]) ?? "studio.connect.ended.other")}</p>
       {why !== "banned" && <div className="flex justify-end"><button type="button" className={`${BUTTON} ui-button-primary`} disabled={busy}
         onClick={() => (why === "credentials" || is === "off" ? setAsking(true) : void send({}))}>{t("studio.connect.startOver")}</button></div>}
     </> : <p className="py-10 text-center text-ink-secondary">{t(is === "down" ? "studio.channels.state.down" : "studio.connect.opening")}</p>}
