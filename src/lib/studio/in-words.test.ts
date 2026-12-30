@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 import type { StudioItem, StudioNode, StudioView } from "../../../shared/studio";
 import { CONNECTION_IDS } from "../../../shared/connections";
 import { setLocale } from "@/lib/i18n";
-import { inWords } from "./in-words";
+import { connectionWord, inWords } from "./in-words";
 import { branchTo, findNodes } from "./search";
 import { buildTree } from "./tree";
 
@@ -45,4 +45,8 @@ it("lets a person in there be found, with the way to open", () => {
   const tree = buildTree(inWords(view)), [key] = findNodes(tree, "lia");
   expect(branchTo(tree, key!).map((one) => tree.nodes.get(one)!.name)).toEqual(["Aurora", "Outras pessoas"]);
   expect(findNodes(tree, "outras pessoas")).toEqual(["company/people:others"]);
+});
+
+it("each connection has a word of its own on screen", () => {
+  for (const id of CONNECTION_IDS) expect(connectionWord(id)).toBeTruthy();
 });
