@@ -228,6 +228,17 @@ describe("one app", () => {
     expect(wrote().at(-1)!.body).toEqual({ connectorScopes: { apps: { slack: "read" }, accounts: { slack: ["ca_2"] } } });
   });
 
+  it("says why the bot is left without an app whose account was signed in again, and lets another be picked at the same level", async () => {
+    fixture.bot = { ...fixture.bot, connectorScopes: { apps: { slack: "read" }, accounts: { slack: ["ca_old"] } } };
+    await draw();
+    const slack = row("app/slack");
+    expect(slack.textContent).toContain("Cotações can't use this app now");
+    expect(slack.textContent).not.toContain("ca_old");
+    await press(slack.querySelectorAll<HTMLElement>("input[type=checkbox]")[0]);
+    await press(button("Use these accounts", row("app/slack")));
+    expect(wrote().at(-1)!.body).toEqual({ connectorScopes: { apps: { slack: "read" }, accounts: { slack: ["ca_1"] } } });
+  });
+
   it("says of an item only the last thing done to it", async () => {
     fixture.bot = { ...fixture.bot, connectorScopes: { apps: { slack: "read" }, accounts: { slack: [] } } };
     await draw();
