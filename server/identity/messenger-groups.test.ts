@@ -381,6 +381,22 @@ describe("who is told of a group", () => {
   });
 });
 
+describe("asked for quiet by someone there", () => {
+  it("speaks first no more until someone resumes it, once, and only where it does", () => {
+    const { groups, admin, audited, db } = fixture({ whole: true });
+    groups.activate(admin, "g", 0, CALLED);
+    expect([groups.quiet("g"), groups.quiet("nowhere")]).toEqual([null, null]);
+    groups.change(admin, "g", 1, { mode: "acts" });
+    expect(groups.quiet("g")).toBe(3);
+    expect(groups.group("g")!.initiativePausedAt).not.toBeNull();
+    expect(groups.quiet("g")).toBeNull();
+    expect(audited().at(-1)).toMatchObject({ actor: "system", details: { changed: "initiative" } });
+    expect(verifyAudit(db).ok).toBe(true);
+    groups.resumeInitiative(admin, "g", 3);
+    expect(groups.quiet("g")).toBe(5);
+  });
+});
+
 describe("the audit of a group", () => {
   it("has a line for each decision, by who made it, and none for what changed nothing", () => {
     const { groups, admin, second, audited, db, company, clock } = fixture({ whole: true });
