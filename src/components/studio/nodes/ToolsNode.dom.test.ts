@@ -133,6 +133,14 @@ describe("what the bot has", () => {
     expect(row("mcp/estoque").textContent).toContain(t("botAccess.mcpDisabled"));
   });
 
+  it("says when the bot's model cannot use connected apps", async () => {
+    await draw();
+    expect(host.textContent).not.toContain("This model cannot use connected apps");
+    fixture.bot = { ...fixture.bot, modelSelection: { instanceId: "other", model: "m" } };
+    await draw();
+    expect(host.textContent).toContain("This model cannot use connected apps");
+  });
+
   it("does not tell what did not load as nothing", async () => {
     items = []; unavailable = ["app"];
     await draw();

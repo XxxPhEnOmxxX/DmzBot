@@ -517,7 +517,10 @@ describe("where it works", () => {
   });
 
   it("opens this bot's screen", async () => {
+    await as("owner", { busy: true });
+    expect(row("computer").textContent).toContain("Working");
     await as("owner");
+    expect(row("computer").textContent).toContain("Asleep");
     await press(row("computer").querySelector("button"));
     expect(dispatched).toContainEqual({ type: "toggleComputer", open: true, botId: "led" });
   });
