@@ -12,10 +12,10 @@ vi.mock("../card/card-hold", () => ({ useCard: () => ({ node: "bot:led", config:
 import { FamiliesLine } from "../card/FamiliesLine";
 
 const link = (id: string, to: string, kind = "channel") => ({ id, from: "channel:tg", to, kind, state: "active", can: [] });
-const view = (links: StudioView["links"]): StudioView => ({ version: "1", root: "company", links, unavailable: [], items: [], places: [], nodes: [{ id: "bot:led", kind: "bot", name: "Ledger", can: [] }] });
+const view = (links: StudioView["links"], can: StudioView["nodes"][number]["can"]): StudioView => ({ version: "1", root: "company", links, unavailable: [], items: [], places: [], nodes: [{ id: "bot:led", kind: "bot", name: "Ledger", can }] });
 
 let root: Root;
-const draw = async (links: StudioView["links"]) => act(async () => root.render(h(FamiliesLine, { view: view(links) })));
+const draw = async (links: StudioView["links"], can: StudioView["nodes"][number]["can"] = []) => act(async () => root.render(h(FamiliesLine, { view: view(links, can) })));
 const buttons = () => [...document.querySelectorAll("button")];
 
 beforeEach(() => { setLocale("en"); card.edits = false; card.open = []; root = createRoot(document.body.appendChild(document.createElement("div"))); });
@@ -33,5 +33,13 @@ describe("the channels of a bot, in its card", () => {
     card.edits = true;
     await draw([]);
     expect(buttons().some((one) => one.textContent?.startsWith("Channels"))).toBe(false);
+  });
+
+  it("is there with none yet for who may create one on this bot, and only then", async () => {
+    await draw([], [{ op: "add_channel", allowed: false, reason: "policy" }]);
+    expect(buttons().some((one) => one.textContent?.startsWith("Channels"))).toBe(false);
+    await draw([], [{ op: "add_channel", allowed: true }]);
+    await act(async () => buttons().find((one) => one.textContent === "Channels · 0")!.click());
+    expect(card.open).toEqual([["bot:led", "channels"]]);
   });
 });

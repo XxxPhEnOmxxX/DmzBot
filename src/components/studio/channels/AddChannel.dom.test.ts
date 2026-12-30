@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// The way to a new channel: from a group's node or the company's, only where the reading allows it, on to its connection.
+// The way to a new channel: from the node of a group, of the company or of one's own bot, only where the reading allows it, on to its connection.
 import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -13,14 +13,15 @@ const live = vi.hoisted(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: bool
 vi.mock("@/lib/use-org-view", () => ({ useOrgView: () => live.org, useOrgRead: () => ({ view: live.org, failed: false, again: () => {} }) }));
 import { CompanyOpen } from "../nodes/CompanyOpen";
 import { UnitOpen } from "../nodes/UnitOpen";
+import { ChannelFamily } from "./ChannelFamily";
 
 let host: HTMLDivElement, root: Root, operations: unknown[], channels: unknown[], reload: ReturnType<typeof vi.fn<() => void>>;
 const settle = () => act(async () => { for (let turn = 0; turn < 60; turn += 1) await Promise.resolve(); await new Promise((go) => setTimeout(go, 0)); });
 const reading = (allowed: boolean): StudioView => ({ version: "1", root: "company", places: [], links: [], unavailable: [], items: [],
-  nodes: ["company", "unit:buy"].map((id) => ({ id, kind: id === "company" ? "company" : "unit", name: id, can: [{ op: "add_channel", allowed }] })) });
-const draw = async (at: "company" | "unit", allowed = true) => {
+  nodes: (["company", "unit:buy", "bot:led"] as const).map((id) => ({ id, kind: id === "company" ? "company" : id === "unit:buy" ? "unit" : "bot", name: id, can: [{ op: "add_channel", allowed }] })) });
+const draw = async (at: "company" | "unit" | "bot", allowed = true) => {
   const view = reading(allowed), props = { view, hold: () => () => {}, reload };
-  await act(async () => root.render(at === "company" ? h(CompanyOpen, props) : h(UnitOpen, { ...props, node: "unit:buy" })));
+  await act(async () => root.render(at === "company" ? h(CompanyOpen, props) : at === "unit" ? h(UnitOpen, { ...props, node: "unit:buy" }) : h(ChannelFamily, { ...props, bot: "bot:led" })));
   await settle();
 };
 const button = (name: string) => [...document.querySelectorAll<HTMLButtonElement>("button")].find((one) => (one.getAttribute("aria-label") ?? one.textContent) === name);
@@ -51,7 +52,7 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async () => root.unmount()); document.body.replaceChildren(); vi.unstubAllGlobals(); });
 
-for (const [at, place] of [["unit", { at: "unit", id: "buy" }], ["company", { at: "company" }]] as const) {
+for (const [at, place] of [["unit", { at: "unit", id: "buy" }], ["company", { at: "company" }], ["bot", { at: "bot", id: "led" }]] as const) {
   it(`creates a channel from the ${at}'s node and goes on to connect it`, async () => {
     await draw(at);
     await press("New channel");
