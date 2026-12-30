@@ -12717,6 +12717,7 @@
   "studio.channels.state.credentials": "O serviço recusou a credencial",
   "studio.channels.state.inUse": "Esta conta está conectada em outro lugar",
   "studio.channels.state.unpaired": "Sem pareamento: conecte de novo",
+  "studio.channels.state.refused": "Recusado pelo serviço",
   "studio.channels.permission.reply-direct": "Responder a quem escreve",
   "studio.channels.permission.start-user": "Escrever primeiro a pessoas da organização",
   "studio.channels.permission.write-contact": "Escrever primeiro a contatos",

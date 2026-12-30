@@ -12717,6 +12717,7 @@
   "studio.channels.state.credentials": "The service refused the credential",
   "studio.channels.state.inUse": "This account is connected somewhere else",
   "studio.channels.state.unpaired": "Not paired: connect it again",
+  "studio.channels.state.refused": "Refused by the service",
   "studio.channels.permission.reply-direct": "Answer who writes",
   "studio.channels.permission.start-user": "Write first to people here",
   "studio.channels.permission.write-contact": "Write first to contacts",

@@ -130,3 +130,10 @@ it("says how a messenger channel is doing, and counts no bots on it", () => {
   expect(row("channel:tg")!.textContent).not.toContain("bots");
   setAdvancedMode(false);
 });
+
+it("says in words that a service refused the channel, though the reading does not say why", () => {
+  setAdvancedMode(true);
+  draw({ of: { ...view, nodes: [...view.nodes, node("channel:tg", "Portaria", { state: "refused" })], places: [...view.places, { node: "channel:tg", parent: "company" }] } });
+  expect(row("channel:tg")!.textContent).toContain("Refused by the service");
+  setAdvancedMode(false);
+});

@@ -10,7 +10,8 @@ const REFUSED: Readonly<Record<string, LocaleKey>> = {
 };
 /** How its connection is doing, and why the service refused it. */
 export function channelState({ state, why }: Pick<MessengerView, "state" | "why">): string {
-  const key = state === "refused" ? REFUSED[why ?? ""] : STATES[state];
+  // The Studio's reading says that it was refused and not why.
+  const key = state === "refused" ? REFUSED[why ?? ""] ?? "studio.channels.state.refused" : STATES[state];
   return key ? t(key) : state;
 }
 
