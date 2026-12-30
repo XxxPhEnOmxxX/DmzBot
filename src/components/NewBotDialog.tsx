@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Loader2, Plus, Trash2, X } from "lucide-react";
 import { api, BotEditorStore, useStore, type Bot, type InstanceInfo, type ModelSelection } from "@/state/store";
+import { addPhoneWindow } from "@/lib/phone-layers";
 import { BotCreationDraft, EMPTY_BOT_DEFAULTS } from "@/lib/bot-creation-draft";
 import { createConfiguredBot, savedBotDefaults } from "@/lib/create-configured-bot";
 import { BOT_ROLES, roleProfilePatch } from "@/lib/bot-roles";
@@ -122,7 +123,8 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: 
       else if (!event.shiftKey && (document.activeElement === last || document.activeElement === root)) { event.preventDefault(); first.focus(); }
     };
     window.addEventListener("keydown", onKey);
-    return () => { window.removeEventListener("keydown", onKey); if (previous?.isConnected) previous.focus(); };
+    const closed = addPhoneWindow(() => closeRef.current());
+    return () => { closed(); window.removeEventListener("keydown", onKey); if (previous?.isConnected) previous.focus(); };
   }, [isTop]);
   /** The group the bot will be made in: its defaults show in the draft, to be kept or changed before creating. */
   const chooseGroup = async (unitId: string | null) => {
