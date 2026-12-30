@@ -28,15 +28,17 @@ function Page({ bot, what, view, config, render, shown, onLeft }: { bot: string;
   useLanding(config.asks, { bot, what }, scroller, content);
   const bring = useCallback((element: HTMLElement) => element.scrollIntoView({ block: "nearest" }), []);
   const hold = useMemo(() => ({ slot, side: undefined, config, bring }), [slot, config, bring]);
-  const name = view.nodes.find(({ id }) => id === bot)?.name ?? "";
+  const name = view.nodes.find(({ id }) => id === bot)?.name ?? (what === "unit" ? t("studio.organization") : "");
+  // A group and the company have no card: their node is the whole page.
+  const inCard = what !== "card" && what !== "unit";
   const leave = () => {
     config.nodes.close(bot);
     if (!config.nodes.all().size) onLeft?.();
   };
-  const back = () => (what === "card" ? leave() : config.nodes.open(bot, "card"));
+  const back = () => (inCard ? config.nodes.open(bot, "card") : leave());
   const reading = useSyncExternalStore(config.reading.subscribe, config.reading.close);
   usePhoneLayer(0, shown, leave);
-  usePhoneLayer(1, shown && what !== "card", back);
+  usePhoneLayer(1, shown && inCard, back);
   usePhoneLayer(2, shown && reading !== undefined, () => reading?.());
   return <section data-bot-page={bot} aria-label={name} className="absolute inset-0 z-30 flex flex-col bg-app text-ink">
     <div className="flex shrink-0 items-center gap-1 border-b border-hairline py-1 pe-3 ps-1">
@@ -46,7 +48,7 @@ function Page({ bot, what, view, config, render, shown, onLeft }: { bot: string;
     <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
       <div ref={content} className="flow-root">
         <OpenNodeContext value={hold}>
-          <CardPageContext value={{ open: what, inside: (family) => render({ bot, what: family }) }}>{render({ bot, what: "card" })}</CardPageContext>
+          {what === "unit" ? render({ bot, what }) : <CardPageContext value={{ open: what, inside: (family) => render({ bot, what: family }) }}>{render({ bot, what: "card" })}</CardPageContext>}
         </OpenNodeContext>
       </div>
     </div>

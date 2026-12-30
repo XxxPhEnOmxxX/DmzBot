@@ -164,7 +164,8 @@ function StudioMap({ view, scope, choice, choose, shown, chatOpen, onRetry, hold
   const show = (list: boolean) => { point(null); setGoTo(list || mapSeen.current || kept ? undefined : { all: true }); setListed(list); };
 
   const onGroup = useCallback((unit: string, block: GroupRequest["block"]) => dispatch(openGroup(unit, block)), [dispatch]);
-  const moves = useStudioMoves({ view, hold, onGroup });
+  const openUnit = useCallback((id: string) => config.nodes.open(id, "unit"), [config]);
+  const moves = useStudioMoves({ view, hold, onGroup, onResource: openUnit });
   const [happenings] = useState(createHappenings);
   useEffect(() => { happenings.connected(connected); }, [happenings, connected]);
   const [states, setStates] = useState<ReadonlyMap<string, BotState>>(new Map());
@@ -207,7 +208,6 @@ function StudioMap({ view, scope, choice, choose, shown, chatOpen, onRetry, hold
       },
     };
   }, [view, tree, team, select]);
-  const openUnit = useCallback((id: string) => config.nodes.open(id, "unit"), [config]);
   const { actionsOf, dialogs } = useNodeActions(extras.dressed, extras.manageLinks, moves.activating, people, openUnit);
 
   useConfigAsk({ view, places: tree.places, reload: onRetry, take: (bot, target) => {
