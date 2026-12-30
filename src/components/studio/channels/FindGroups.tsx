@@ -4,8 +4,9 @@ import { api } from "@/state/api";
 import { LoadFailed, Loading } from "../../LoadFailed";
 import { NodeModal } from "../open/NodeModal";
 import { useChannelChanges } from "./use-channel-changes";
+import type { MessengerFoundGroups } from "../../../../shared/messengers";
 
-interface Found { found: string; name: string | null }
+type Found = MessengerFoundGroups["groups"][number];
 
 /** Groups the number is already in. The list lives only while the window is open: nothing is kept of what is not added. */
 export function FindGroups({ channel, hold, changed, onClose }: { channel: string; hold: () => () => void; changed: () => void; onClose: () => void }) {
@@ -14,7 +15,7 @@ export function FindGroups({ channel, hold, changed, onClose }: { channel: strin
   useEffect(() => {
     let left = false;
     setFailed(null);
-    api<{ groups: Found[] }>(`/api/messengers/${channel}/groups`).then((read) => { if (!left) setGroups(read.groups); }, (error: Error) => { if (!left) setFailed(error.message); });
+    api<MessengerFoundGroups>(`/api/messengers/${channel}/groups`).then((read) => { if (!left) setGroups(read.groups); }, (error: Error) => { if (!left) setFailed(error.message); });
     return () => { left = true; };
   }, [channel, tries]);
   const at = `find/${channel}`;

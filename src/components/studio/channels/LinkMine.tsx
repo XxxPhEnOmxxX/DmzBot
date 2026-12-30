@@ -6,15 +6,9 @@ import { t } from "@/lib/i18n";
 import { codeUntil } from "@/lib/pairing-time";
 import { LoadFailed, Loading } from "../../LoadFailed";
 import { TextField } from "../../TextField";
+import type { MyMessengers } from "../../../../shared/messengers";
 
-/** As `GET /api/me/messengers` answers. */
-interface Waiting {
-  id: string; channel: string; name: string | null; until: number; how: "code" | "invite" | "again"; by?: string;
-  /** Who sent it; null while nobody has. */
-  from: { name: string | null; phoneEnd: string | null } | null;
-}
-interface Offered { id: string; name: string; linked: boolean; again?: true; /** Asked for when the person was invited to the server. */ asked?: true }
-interface Mine { codes: Waiting[]; channels: Offered[] }
+type Mine = Pick<MyMessengers, "codes" | "channels">;
 interface Issued { id: string; code: string; link: string | null; until: number }
 
 const BASE = "/api/me/messengers";

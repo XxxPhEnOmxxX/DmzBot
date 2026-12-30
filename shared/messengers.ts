@@ -195,3 +195,44 @@ export interface MessengerTemplateView {
   name: string; language: string; category: string; text: string; fields: readonly string[]; state: string; usable: true | "state" | "unsupported";
   mark: string; on: boolean; reminder: boolean; changed: boolean; saysStop: boolean;
 }
+
+/** The kinds a screen tells apart, by the name each connection gives itself. */
+export const MESSENGER_KIND = { telegram: "telegram", whatsappQr: "whatsapp-qr", whatsappOfficial: "whatsapp-official" } as const;
+
+/** As `GET /api/messengers/kinds` answers, of what a screen uses. */
+export interface MessengerKindView {
+  kind: string;
+  fields: readonly { name: string; secret: boolean; optional?: true }[];
+  simulated: boolean;
+  can?: { groups?: string };
+  gaps?: PermissionGaps;
+}
+
+/** As `GET /api/messengers/<id>/pairing` answers: how the connection is doing, and what the person does to pair it. Why it
+ * was refused comes with the channel. */
+export interface MessengerPairing {
+  state: "off" | "connecting" | "pairing" | "down" | "on" | "refused";
+  step: { show: "qr" | "code"; value: string; until: number } | null;
+}
+
+/** As `GET /api/messengers/<id>/contacts` answers: who wrote, never what. */
+export interface MessengerContactView {
+  id: string; name: string | null; phoneEnd: string | null; firstAt: number; lastAt: number | null; linked: boolean;
+  person: { id: string; name: string } | null; blocked: ("admin" | "asked")[]; barredBy?: "phone";
+}
+export interface MessengerContactsPage { contacts: MessengerContactView[]; next: string | null }
+
+/** As `GET /api/messengers/<id>/groups` answers: the groups the account is in and nothing is kept of. */
+export interface MessengerFoundGroups { groups: { found: string; name: string | null }[] }
+
+/** As `GET /api/me/messengers` answers, before what each account asked to stop. */
+export type LinkedHow = "code" | "invite" | "hand";
+export interface MyMessengers {
+  linked: { id: string; name: string | null; how: LinkedHow; at: number; channels: string[] }[];
+  /** The codes still open, the invitations someone opened, and the accounts to confirm again. `from` is who sent it, for the person to say whether it
+   * was them; `by` who invited them; `at` when it was asked for or opened; `kind` and `name` of the channel. */
+  codes: { id: string; channel: string; kind: string | null; name: string | null; at: number; until: number; how: "code" | "invite" | "again"; by?: string; from: { name: string | null; phoneEnd: string | null } | null }[];
+  /** `again`: linked, and to be confirmed again by every account of theirs there. `asked`: whoever invited them to the
+   * server asked for it, and it is not linked. */
+  channels: { id: string; name: string; kind: string; linked: boolean; again?: true; asked?: true }[];
+}

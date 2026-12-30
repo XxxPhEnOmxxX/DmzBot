@@ -6,11 +6,12 @@ import { setLocale } from "@/lib/i18n";
 
 vi.hoisted(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
 import { LinkMine } from "./LinkMine";
+import type { MyMessengers } from "../../../../shared/messengers";
 
-const code = (id: string, more: object = {}) => ({ id, channel: "tg", kind: "telegram", name: "Front desk", at: 1, until: Date.now() + 600_000, how: "code", from: null, ...more });
-const channel = (id: string, name: string, more: object = {}) => ({ id, name, kind: "telegram", linked: false, ...more });
+const code = (id: string, more: Partial<MyMessengers["codes"][number]> = {}): MyMessengers["codes"][number] => ({ id, channel: "tg", kind: "telegram", name: "Front desk", at: 1, until: Date.now() + 600_000, how: "code", from: null, ...more });
+const channel = (id: string, name: string, more: Partial<MyMessengers["channels"][number]> = {}): MyMessengers["channels"][number] => ({ id, name, kind: "telegram", linked: false, ...more });
 
-let root: Root, mine: { linked: object[]; codes: any[]; channels: object[] }, answers: { status: number; body: object }[], sent: { method: string; path: string; body: any }[], reads: number, broken: boolean;
+let root: Root, mine: MyMessengers, answers: { status: number; body: object }[], sent: { method: string; path: string; body: any }[], reads: number, broken: boolean;
 const settle = () => act(async () => { for (let turn = 0; turn < 40; turn += 1) await Promise.resolve(); await new Promise((go) => setTimeout(go, 0)); });
 const draw = async (props: Partial<Parameters<typeof LinkMine>[0]> = {}) => { await act(async () => root.render(h(LinkMine, props))); await settle(); };
 const text = () => document.body.textContent ?? "";

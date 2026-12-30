@@ -6,6 +6,7 @@ import { setLocale } from "@/lib/i18n";
 
 vi.hoisted(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
 import { NewChannel } from "./NewChannel";
+import { MESSENGER_KIND, type MessengerKindView } from "../../../../shared/messengers";
 
 let root: Root, operations: any[], channels: any[], refused: string | null, changed: ReturnType<typeof vi.fn<() => void>>;
 const settle = () => act(async () => { for (let turn = 0; turn < 60; turn += 1) await Promise.resolve(); await new Promise((go) => setTimeout(go, 0)); });
@@ -24,7 +25,7 @@ beforeEach(() => {
   setLocale("en"); operations = []; channels = []; refused = null; changed = vi.fn<() => void>();
   vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => {
     const reply = (body: object, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-    if (path === "/api/messengers/kinds") return reply({ kinds: [{ kind: "telegram", fields: [{ name: "token", secret: true }], simulated: false }, { kind: "invented", fields: [], simulated: true }] });
+    if (path === "/api/messengers/kinds") return reply({ kinds: [{ kind: MESSENGER_KIND.telegram, fields: [{ name: "token", secret: true }], simulated: false }, { kind: "invented", fields: [], simulated: true }, { kind: MESSENGER_KIND.whatsappQr, fields: [], simulated: false }] satisfies MessengerKindView[] });
     if (path === "/api/messengers") return reply({ channels, policy: "allow" });
     const operation = JSON.parse(String(init!.body)).operations[0];
     operations.push(operation);
@@ -46,6 +47,11 @@ describe("a new channel", () => {
     expect(changed).toHaveBeenCalled();
     expect(dialog()).toContain("Connect Purchasing");
     expect(dialog()).toContain("Token");
+  });
+
+  it("calls each service by its own name", async () => {
+    await draw();
+    expect([...document.querySelectorAll("option")].map((one) => one.textContent)).toEqual(["Telegram", "invented", "WhatsApp"]);
   });
 
   it("says why it was not made, keeping what was typed", async () => {

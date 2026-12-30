@@ -6,10 +6,11 @@ import { setLocale } from "@/lib/i18n";
 
 vi.hoisted(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
 import { ContactsModal } from "./ContactsModal";
+import type { MessengerContactsPage, MessengerContactView } from "../../../../shared/messengers";
 
-const contact = (id: string, name: string | null, more: object = {}) => ({ id, name, phoneEnd: "4321", firstAt: 1, lastAt: Date.now() - 60_000, linked: false, person: null, blocked: [], ...more });
+const contact = (id: string, name: string | null, more: Partial<MessengerContactView> = {}): MessengerContactView => ({ id, name, phoneEnd: "4321", firstAt: 1, lastAt: Date.now() - 60_000, linked: false, person: null, blocked: [], ...more });
 
-let root: Root, pages: { contacts: any[]; next: string | null }[], sent: { method: string; path: string }[], read: string[], answer: { status: number; body: object } | null, broken: boolean, onClose: ReturnType<typeof vi.fn<() => void>>;
+let root: Root, pages: MessengerContactsPage[], sent: { method: string; path: string }[], read: string[], answer: { status: number; body: object } | null, broken: boolean, onClose: ReturnType<typeof vi.fn<() => void>>;
 const settle = () => act(async () => { for (let turn = 0; turn < 40; turn += 1) await Promise.resolve(); await new Promise((go) => setTimeout(go, 0)); });
 const draw = async (manages = true) => { await act(async () => root.render(h(ContactsModal, { channel: { id: "tg", name: "Front desk", manages }, onClose }))); await settle(); };
 const dialog = () => document.querySelector("[data-studio-modal]")!.textContent ?? "";

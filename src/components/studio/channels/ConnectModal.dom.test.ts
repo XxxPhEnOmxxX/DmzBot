@@ -3,7 +3,7 @@ import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "@/lib/i18n";
-import type { MessengerView } from "../../../../shared/messengers";
+import { MESSENGER_KIND, type MessengerKindView, type MessengerPairing, type MessengerView } from "../../../../shared/messengers";
 
 vi.hoisted(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
 import { ConnectModal } from "./ConnectModal";
@@ -13,7 +13,7 @@ const channel = (more: Partial<MessengerView> = {}): MessengerView => ({
   id: "c1", kind: "invented", name: "Front desk", place: { at: "company" }, own: false, on: false, state: "off", revision: 7, manages: true, settings: {}, gaps: {}, links: [], hidden: false, ...more,
 });
 
-let root: Root, fields: { name: string; secret: boolean; optional?: true }[], pairing: { state: string; step: null | { show: "qr" | "code"; value: string; until: number } };
+let root: Root, fields: MessengerKindView["fields"][number][], pairing: MessengerPairing;
 let sent: { path: string; body: any }[], refuse: { status: number; body: object } | null, unread: boolean, changed: ReturnType<typeof vi.fn<() => void>>, logged: unknown[];
 const settle = () => act(async () => { for (let turn = 0; turn < 40; turn += 1) await Promise.resolve(); await new Promise((go) => setTimeout(go, 0)); });
 const draw = async (of = channel()) => { await act(async () => root.render(h(ConnectModal, { channel: of, onClose: () => {}, changed, every: 5 }))); await settle(); };
@@ -38,7 +38,7 @@ beforeEach(() => {
   for (const level of ["log", "warn", "error", "info", "debug"] as const) vi.spyOn(console, level).mockImplementation((...args) => { logged.push(args); });
   vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => {
     const reply = (body: object, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-    if (path === "/api/messengers/kinds") return reply({ kinds: ["invented", "whatsapp-qr"].map((kind) => ({ kind, fields, simulated: false })) });
+    if (path === "/api/messengers/kinds") return reply({ kinds: ["invented", MESSENGER_KIND.whatsappQr].map((kind): MessengerKindView => ({ kind, fields, simulated: false })) });
     if (path.endsWith("/pairing")) return unread ? reply({ error: "no" }, 500) : reply(pairing);
     sent.push({ path, body: JSON.parse(String(init!.body)) });
     return refuse ? reply(refuse.body, refuse.status) : reply(channel({ on: true, state: "connecting", revision: 8 }));
@@ -111,9 +111,10 @@ describe("the connection of a channel", () => {
   it("says where to read the code in the application of the number", async () => {
     pairing = { state: "pairing", step: { show: "qr", value: "made-up", until: Date.now() + 60_000 } };
     fields = [];
-    await draw(channel({ kind: "whatsapp-qr" }));
+    await draw(channel({ kind: MESSENGER_KIND.whatsappQr }));
     await press("Connect");
     expect(dialog()).toContain("open WhatsApp, Linked devices");
+    expect(dialog()).toMatch(/\d(?: [AP]M)?\. Whoever reads this code/);
   });
 
   it("shows the pairing code to type, and then the end of it", async () => {

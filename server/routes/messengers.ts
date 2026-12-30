@@ -20,7 +20,7 @@
 // is answered like one that is not there; no answer has a credential, and only the contacts have a name or a phone's end.
 import { z } from "zod";
 
-import { presetOf, type GroupBot, type LinkTarget, type MessengerGroupView, type MessengerStartView, type MessengerTriggerView, type MessengerView } from "../../shared/messengers.ts";
+import { presetOf, type GroupBot, type LinkTarget, type MessengerGroupView, type MessengerStartView, type MessengerTriggerView, type MessengerView, type MessengerContactsPage, type MessengerFoundGroups, type MessengerKindView, type MessengerPairing } from "../../shared/messengers.ts";
 import type { MessengerPeople } from "../identity/messenger-people.ts";
 import { MessengerError, type MessengerChannel, type Messengers } from "../identity/messengers.ts";
 import { permissionGaps } from "../messengers/abilities.ts";
@@ -139,7 +139,7 @@ export function createMessengerRoutes(deps: MessengerRouteDeps): RouteHandler {
     };
   }
 
-  function contactsOf(channel: MessengerChannel, manages: boolean, after: string | null) {
+  function contactsOf(channel: MessengerChannel, manages: boolean, after: string | null): MessengerContactsPage {
     const from = after === null ? null : CURSOR.exec(after);
     if (after !== null && !from) throw invalid();
     const at = from ? Number(from[1]) : Number.MAX_SAFE_INTEGER;
@@ -153,7 +153,7 @@ export function createMessengerRoutes(deps: MessengerRouteDeps): RouteHandler {
         return {
           id: String(row.id), name: sender?.name ?? null, phoneEnd: sender?.phone?.slice(-4) ?? null, firstAt: Number(row.first_at), lastAt: row.last_at as number | null, linked: person !== null,
           // Who answers for a group is not told of people outside it.
-          person: person !== null && manages ? { id: person, name: names.person(person) ?? "" } : null, blocked: [...(admin ? ["admin"] : []), ...(asked === null ? [] : ["asked"])], ...(byPhone ? { barredBy: "phone" as const } : {}),
+          person: person !== null && manages ? { id: person, name: names.person(person) ?? "" } : null, blocked: [...(admin ? ["admin" as const] : []), ...(asked === null ? [] : ["asked" as const])], ...(byPhone ? { barredBy: "phone" as const } : {}),
         };
       }),
       next: rows.length > PAGE && last ? `${Number(last.seen)}.${String(last.id)}` : null,
@@ -193,7 +193,7 @@ export function createMessengerRoutes(deps: MessengerRouteDeps): RouteHandler {
     const ok = (body: unknown, status = 200) => ({ status, body });
     if ("list" in asked) return ok({ channels: messengers.channels().filter((one) => messengers.maySee(me, one.id)).map((one) => viewOf(auth, me, one)), policy: messengers.policy(), ...(messengers.administers(me) ? { startsHeld: deps.starting.heldAfterRestore() } : {}) });
     if ("kinds" in asked) {
-      return ok({ kinds: registry.kinds.map((kind) => { const driver = registry.driverOf(kind)!; return { kind, can: driver.can, gaps: permissionGaps(driver.can), fields: driver.setup, simulated: isSimulated(driver) }; }) });
+      return ok({ kinds: registry.kinds.map((kind) => { const driver = registry.driverOf(kind)!; return { kind, can: driver.can, gaps: permissionGaps(driver.can), fields: driver.setup, simulated: isSimulated(driver) } satisfies MessengerKindView; }) });
     }
     // Not by the channel being in sight first: who only answers for its group is told the same as anyone.
     if ("unlink" in asked) {
@@ -213,7 +213,7 @@ export function createMessengerRoutes(deps: MessengerRouteDeps): RouteHandler {
       return ok({ revision: messengers.channel(id)!.revision, templates: viewOfTemplates(list, messengers.templatesOf(id)) });
     }
     if (!manages) throw new MessengerError("denied");
-    if (part === "groups") return ok({ groups: (await deps.groups.listed(id)).map(({ found, name }) => ({ found, name: groupTitle(name ?? null) })) });
+    if (part === "groups") return ok({ groups: (await deps.groups.listed(id)).map(({ found, name }) => ({ found, name: groupTitle(name ?? null) })) } satisfies MessengerFoundGroups);
     if (part === "starts") {
       const botOfLink = (link: string) => { const to = messengers.linksOf(id).find((one) => one.id === link)?.to; return to && "bot" in to ? to.bot : null; };
       const listed = listStarts(store.db, id, url.searchParams.get("after"), { now: Date.now(), botOfLink });
@@ -222,7 +222,7 @@ export function createMessengerRoutes(deps: MessengerRouteDeps): RouteHandler {
         ...one, bot: one.bot !== null && deps.seesBot(auth, one.bot) ? { id: one.bot, name: names.bot(one.bot) ?? "" } : null, by: one.by === null ? null : names.byKey(one.by),
       })) });
     }
-    if (part === "pairing") return ok({ state: connections.stateOf(id).is, step: connections.pairingOf(id, me) });
+    if (part === "pairing") return ok({ state: connections.stateOf(id).is, step: connections.pairingOf(id, me) } satisfies MessengerPairing);
 
     if (contact !== undefined) {
       if (!store.db.prepare("SELECT 1 FROM contacts WHERE id = ? AND channel = ?").get(contact, id)) throw new MessengerError("missing");

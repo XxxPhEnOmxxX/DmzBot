@@ -4,14 +4,11 @@ import { t } from "@/lib/i18n";
 import { codeUntil } from "@/lib/pairing-time";
 import type { LocaleKey } from "@/locales";
 import { api } from "@/state/api";
-import type { MessengerView } from "../../../../shared/messengers";
+import { MESSENGER_KIND, type MessengerPairing, type MessengerView } from "../../../../shared/messengers";
 import { LoadFailed, Loading } from "../../LoadFailed";
 import { TextField } from "../../TextField";
 import { NodeModal } from "../open/NodeModal";
 import { useKinds, type ChannelSetup } from "./use-channels";
-
-/** As `GET /api/messengers/<id>/pairing` answers. */
-interface Pairing { state: string; step: { show: "qr" | "code"; value: string; until: number } | null }
 
 const NOTE = "text-[13px] leading-[18px] text-ink-secondary";
 const BUTTON = "ui-button touch:min-h-11";
@@ -45,7 +42,7 @@ function Steps({ channel, setup, changed, onClose, every }: { channel: Messenger
   const [asking, setAsking] = useState(!channel.on), [revision, setRevision] = useState(channel.revision);
   const [typed, setTyped] = useState<Record<string, string>>(() => ({ ...channel.settings }));
   const [refused, setRefused] = useState<string | null>(null), [busy, setBusy] = useState(false);
-  const [pairing, setPairing] = useState<Pairing | null>(null), [unread, setUnread] = useState(false), [tries, setTries] = useState(0);
+  const [pairing, setPairing] = useState<MessengerPairing | null>(null), [unread, setUnread] = useState(false), [tries, setTries] = useState(0);
   const shown = useRef<string | null>(null), [renewed, setRenewed] = useState(false), running = useRef(false);
   const told = useRef(changed);
   told.current = changed;
@@ -53,7 +50,7 @@ function Steps({ channel, setup, changed, onClose, every }: { channel: Messenger
   useEffect(() => {
     if (asking) return;
     let left = false, timer = 0;
-    const read = () => api<Pairing>(`${base}/pairing`, { background: true }).then((now) => {
+    const read = () => api<MessengerPairing>(`${base}/pairing`, { background: true }).then((now) => {
       if (left) return;
       const value = now.step?.value ?? null;
       if (value && shown.current && value !== shown.current) setRenewed(true);
@@ -119,13 +116,13 @@ function Steps({ channel, setup, changed, onClose, every }: { channel: Messenger
       <p>{t("studio.connect.unread")}</p>
       <div className="flex justify-end"><button type="button" className={BUTTON} onClick={() => { setUnread(false); setTries((count) => count + 1); }}>{t("common.tryAgain")}</button></div>
     </> : step ? <div className="flex flex-col items-center gap-3 text-center">
-      <p>{t(channel.kind === "whatsapp-qr" ? "studio.connect.where.whatsapp" : "studio.connect.where.other")}</p>
+      <p>{t(channel.kind === MESSENGER_KIND.whatsappQr ? "studio.connect.where.whatsapp" : "studio.connect.where.other")}</p>
       {step.show === "qr" ? <>
         {renewed && <p className="font-medium">{t("studio.connect.renewed")}</p>}
         {/* Black on white in every theme: a phone reads it that way. */}
         <div role="img" aria-label={t("studio.connect.qrLabel", { channel: channel.name })} className="rounded-lg bg-white p-4"><QRCodeSVG value={step.value} size={232} level="M" aria-hidden /></div>
       </> : <code dir="ltr" aria-label={t("studio.connect.codeLabel", { code: step.value.split("").join(" ") })} className="select-all text-[28px] tracking-[0.2em]">{step.value}</code>}
-      <p className={NOTE}>{codeUntil(step.until)} {t(step.show === "qr" ? "studio.connect.keepQr" : "studio.connect.keepCode")}</p>
+      <p className={NOTE}>{codeUntil(step.until)}. {t(step.show === "qr" ? "studio.connect.keepQr" : "studio.connect.keepCode")}</p>
       {step.show === "qr" && camera && <button type="button" className={BUTTON} onClick={() => setAsking(true)}>{t("studio.connect.noCamera")}</button>}
     </div> : is === "on" ? <>
       <p className="py-6 text-center">{t("studio.connect.done")}</p>

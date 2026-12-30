@@ -4,10 +4,7 @@ import { lastSeen } from "@/lib/pairing-time";
 import { api } from "@/state/api";
 import { LoadFailed, Loading } from "../../LoadFailed";
 import { NodeModal, type ModalStep } from "../open/NodeModal";
-
-/** As `GET /api/messengers/<id>/contacts` answers: who wrote, never what. */
-interface Contact { id: string; name: string | null; phoneEnd: string | null; lastAt: number | null; linked: boolean; person: { name: string } | null; blocked: ("admin" | "asked")[]; barredBy?: "phone" }
-interface Page { contacts: Contact[]; next: string | null }
+import type { MessengerContactsPage, MessengerContactView } from "../../../../shared/messengers";
 
 const NOTE = "text-[12px] leading-4 text-ink-secondary";
 const BUTTON = "ui-button ui-button-sm touch:min-h-11";
@@ -15,15 +12,15 @@ const BUTTON = "ui-button ui-button-sm touch:min-h-11";
 /** The people who wrote to a channel, and what who manages it may do with each. */
 export function ContactsModal({ channel, onClose }: { channel: { id: string; name: string; manages: boolean }; onClose: () => void }) {
   const base = `/api/messengers/${channel.id}/contacts`;
-  const [list, setList] = useState<Page | null>(null), [failed, setFailed] = useState(false), [refused, setRefused] = useState<string | null>(null);
-  const [deleting, setDeleting] = useState<Contact | null>(null), [busy, setBusy] = useState(false);
+  const [list, setList] = useState<MessengerContactsPage | null>(null), [failed, setFailed] = useState(false), [refused, setRefused] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<MessengerContactView | null>(null), [busy, setBusy] = useState(false);
   const running = useRef(false), turn = useRef(0);
 
   /** `after`: the page that follows what is there; without it, from the start. */
   const load = useCallback(async (after?: string) => {
     const mine = (turn.current += 1);
     try {
-      const read = await api<Page>(after ? `${base}?after=${after}` : base);
+      const read = await api<MessengerContactsPage>(after ? `${base}?after=${after}` : base);
       if (mine !== turn.current) return;
       setFailed(false);
       setList((held) => (after && held ? { contacts: [...held.contacts, ...read.contacts], next: read.next } : read));
@@ -48,10 +45,10 @@ export function ContactsModal({ channel, onClose }: { channel: { id: string; nam
     running.current = false;
     setBusy(false);
   }
-  const nameOf = (one: Contact) => one.name ?? t("studio.contacts.unnamed");
+  const nameOf = (one: MessengerContactView) => one.name ?? t("studio.contacts.unnamed");
   const alert = refused && <p role="alert" className="pb-2 text-[13px] text-danger">{refused}</p>;
 
-  const row = (one: Contact) => {
+  const row = (one: MessengerContactView) => {
     const admin = one.blocked.includes("admin");
     const said = [
       one.phoneEnd && t("studio.contacts.phone", { phone: one.phoneEnd }),

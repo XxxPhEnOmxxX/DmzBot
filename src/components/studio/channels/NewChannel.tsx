@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { t } from "@/lib/i18n";
 import { applyChange } from "@/lib/studio/change-api";
 import { api } from "@/state/api";
-import type { MessengerView, Place } from "../../../../shared/messengers";
+import { MESSENGER_KIND, type MessengerView, type Place } from "../../../../shared/messengers";
 import { LoadFailed, Loading } from "../../LoadFailed";
 import { Select } from "../../Select";
 import { TextField } from "../../TextField";
@@ -11,7 +11,7 @@ import { ConnectModal } from "./ConnectModal";
 import { useKinds } from "./use-channels";
 
 /** A kind's own name, as the service is called: a proper name, never translated. */
-const NAMES: Readonly<Record<string, string>> = { telegram: "Telegram", whatsapp: "WhatsApp", "whatsapp-official": "WhatsApp Business" };
+const NAMES: Readonly<Record<string, string>> = { [MESSENGER_KIND.telegram]: "Telegram", [MESSENGER_KIND.whatsappQr]: "WhatsApp", [MESSENGER_KIND.whatsappOfficial]: "WhatsApp Business" };
 
 /** A new channel: its kind and name, made where `place` says, and then connected in the same window. */
 export function NewChannel({ place, hold, changed, onClose }: { place: Place; hold: () => () => void; changed: () => void; onClose: () => void }) {

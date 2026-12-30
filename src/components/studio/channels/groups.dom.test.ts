@@ -8,18 +8,20 @@ import type { StudioView } from "../../../../shared/studio";
 
 const fixture = vi.hoisted(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  return { bots: [{ id: "quotes", name: "Quotes" }, { id: "sales", name: "Sales" }], servers: [{ name: "erp", enabled: true }] };
+  return { bots: [{ id: "quotes", name: "Quotes" }, { id: "sales", name: "Sales" }], servers: [{ name: "erp", enabled: true }] satisfies McpServerSummary[] };
 });
 vi.mock("@/state/store-select", async (original) => ({ ...await original<typeof import("@/state/store-select")>(), useStoreSelector: (pick: (state: unknown) => unknown) => pick({ bots: fixture.bots }) }));
 vi.mock("@/lib/mcp-servers", async (original) => ({ ...await original<typeof import("@/lib/mcp-servers")>(), useMcpServers: () => ({ servers: fixture.servers, error: false, refresh: async () => fixture.servers }) }));
 
 import { ChannelNode } from "./ChannelNode";
+import { MESSENGER_KIND, type MessengerFoundGroups, type MessengerKindView } from "../../../../shared/messengers";
+import type { McpServerSummary } from "@/lib/mcp-servers";
 
 const HOSTILE = "<img src=x onerror=alert(1)> Tower B";
 const group = (more: Partial<MessengerGroupView & { hidden: true }> = {}) => ({
   id: "g1", name: "Suppliers", state: "active" as const, mode: "called" as const, bots: ["quotes"], tools: [], responsible: "Ana", lastAt: Date.now() - 60_000, initiativePaused: false, batch: { size: 50, minutes: 30 }, revision: 3, ...more,
 });
-let root: Root, groups: ReturnType<typeof group>[], manages: boolean, kind: string, leaked: boolean, state: string, found: { found: string; name: string | null }[], refused: string | null, confirm: boolean;
+let root: Root, groups: ReturnType<typeof group>[], manages: boolean, kind: string, leaked: boolean, state: string, found: MessengerFoundGroups["groups"], refused: string | null, confirm: boolean;
 let calls: { method: string; path: string; body?: any }[];
 const channel = (): MessengerView => ({
   id: "c1", kind, name: "Front desk", place: { at: "company" }, own: false, on: state === "on", state, revision: 7, manages, gaps: {}, hidden: false,
@@ -47,9 +49,9 @@ beforeEach(() => {
     const method = init?.method ?? "GET", body = init?.body ? JSON.parse(String(init.body)) : undefined;
     calls.push({ method, path, ...(body ? { body } : {}) });
     if (path === "/api/messengers") return reply({ channels: [channel()], policy: "allow" });
-    if (path === "/api/messengers/kinds") return reply({ kinds: [{ kind: "telegram", fields: [], simulated: false, can: { groups: "existing" } }] });
+    if (path === "/api/messengers/kinds") return reply({ kinds: [{ kind: MESSENGER_KIND.telegram, fields: [], simulated: false, can: { groups: "existing" } }] satisfies MessengerKindView[] });
     if (path === "/api/me/messengers") return reply({ linked: [], codes: [], channels: [] });
-    if (path === "/api/messengers/c1/groups") return reply({ groups: found });
+    if (path === "/api/messengers/c1/groups") return reply({ groups: found } satisfies MessengerFoundGroups);
     if (refused && body) return reply({ error: refused }, 409);
     const shown = { mark: "m1", confirm, lines: ["Server says what changes"], shown: [], gains: [], losses: [], hidden: false, undoable: false };
     if (path === "/api/studio/preview") return reply(shown);

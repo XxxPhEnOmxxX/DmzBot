@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { t } from "@/lib/i18n";
 import { api, ApiError } from "@/state/api";
-import type { MessengerLinkView, MessengerTriggerView, MessengerView } from "../../../../shared/messengers";
+import { MESSENGER_KIND, type MessengerLinkView, type MessengerTriggerView, type MessengerView } from "../../../../shared/messengers";
 import type { TriggerKind } from "../../../../shared/messenger-triggers";
 import { parseNodeId, type StudioPreview, type StudioView } from "../../../../shared/studio";
 import { matches } from "../../../../shared/trigger-words";
@@ -128,7 +128,7 @@ export function TriggerForm({ channel, link, view, editing, onClose, onDone }: T
       {!groups.length && <p className={QUIET}>{t("studio.channels.trigger.noGroupsYet")}</p>}
       {at("groups")}
     </fieldset>}
-    {kind === "newcomer" && channel.kind === "telegram" && <p className={`mt-2 ${QUIET}`}>{t("studio.channels.trigger.telegramAdmin")}</p>}
+    {kind === "newcomer" && channel.kind === MESSENGER_KIND.telegram && <p className={`mt-2 ${QUIET}`}>{t("studio.channels.trigger.telegramAdmin")}</p>}
     {kind === "word" && <>
       {text(t("studio.channels.trigger.words"), words, setWords, words && !wordsRight ? t("studio.channels.trigger.wordsRule") : "")}
       <p className={`mt-1 ${QUIET}`}>{t("studio.channels.trigger.wordsHint")}</p>

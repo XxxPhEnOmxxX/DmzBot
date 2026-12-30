@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { listenLiveFrames } from "@/lib/live-events";
 import { api } from "@/state/api";
-import type { MessengerView, PersonalPolicy } from "../../../../shared/messengers";
+import type { MessengerKindView, MessengerView, PersonalPolicy } from "../../../../shared/messengers";
 
 export interface ChannelList {
   channels: MessengerView[];
@@ -24,9 +24,8 @@ export function useChannels(enabled = true) {
   return { list, failed, again };
 }
 
-export interface ChannelSetup { name: string; secret: boolean; optional?: true }
-/** As `GET /api/messengers/kinds` answers, of what the screen uses. */
-export interface ChannelKind { kind: string; fields: readonly ChannelSetup[]; simulated: boolean; can?: { groups?: string } }
+export type ChannelKind = MessengerKindView;
+export type ChannelSetup = MessengerKindView["fields"][number];
 
 export function useKinds(enabled: boolean) {
   const [kinds, setKinds] = useState<ChannelKind[] | null>(null), [failed, setFailed] = useState(false), [tries, setTries] = useState(0);
