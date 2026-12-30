@@ -672,10 +672,10 @@ describe("X research tools", () => {
     const result = await callTool("x_search", { query: "maus" }, context({
       client: {
         api: async () => ({}),
-        apiResponse: async () => ({ ok: false, status: 403, body: { error: "X research is off for this bot. Turn it on in this bot's settings under Access." } }),
+        apiResponse: async () => ({ ok: false, status: 403, body: { error: "X research is off for this bot. Turn it on in this bot's settings under Capabilities." } }),
       },
     }));
-    expect(result).toEqual({ text: "X research is off for this bot. Turn it on in this bot's settings under Access.", isError: true });
+    expect(result).toEqual({ text: "X research is off for this bot. Turn it on in this bot's settings under Capabilities.", isError: true });
   });
 });
 

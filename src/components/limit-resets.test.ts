@@ -295,7 +295,7 @@ describe("the bars", () => {
     const alert = mount(createElement(UsageAlert, { engine: "claude" })).querySelector<HTMLButtonElement>("[data-usage-alert]")!;
     expect(alert.getAttribute("aria-label")).toBe("Claude: 92% used, resets 3:40 PM");
     flushSync(() => alert.click());
-    expect(fixture.dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: "toggleSettings", open: true, section: "model" }));
+    expect(fixture.dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: "configure", section: "model" }));
     root!.unmount();
     serve([claude(60)]);
     expect(mount(createElement(UsageAlert, { engine: "claude" })).innerHTML).toBe("");

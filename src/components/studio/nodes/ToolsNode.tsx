@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 import { Ban, Plus } from "lucide-react";
 import type { StudioItem, StudioPreview } from "../../../../shared/studio";
 import { appSwitchPatch, botAppScope } from "@/lib/bot-app-access";
@@ -21,6 +21,7 @@ import { LoadFailed, Loading } from "../../LoadFailed";
 import { WithheldHint } from "../../release/WithheldHint";
 import { Switch } from "../../SettingsPrimitives";
 import { InlinePreview } from "../open/InlinePreview";
+import { GiveContext } from "../open/give";
 import { ItemRow } from "../open/ItemRow";
 import { isOut } from "../open/item-words";
 import { useBotField } from "../open/use-bot-field";
@@ -41,6 +42,7 @@ export function ToolsNode(props: NodeBody) {
 
 function Tools({ bot: node, view, hold, stale, reload, own: bot }: NodeBody & { own: Bot }) {
   const ended = useTurnsEnded(Boolean(bot.busy), reload), dispatch = useStoreDispatch();
+  const give = useContext(GiveContext);
   const apps = useBotApps(bot, true, ended), { servers: every } = useMcpServers(), withheld = useBotResources(bot.id);
   const { answer: use } = useBotCapabilities(bot.id), { canUseConnectedApps, connectedAppsConfigured, connectedAppsEnabled } = useBotSettingsDerived(bot);
   const field = useBotField(bot.id), adds = useCan("connectors.manage") !== false, edits = !configHidden(bot), opens = useOpensConnections(bot);
@@ -125,9 +127,10 @@ function Tools({ bot: node, view, hold, stale, reload, own: bot }: NodeBody & { 
     {!waiting && <ul className="divide-y divide-hairline">
       {items.map((item) => {
         const { onBlock, busy, below } = changes(item), slug = item.family === "app" ? appOf(item.name).slug : null, at = `accounts:${slug}`;
-        return <ItemRow key={item.id} item={slug === null ? item : { ...item, name: nameOf(item) }} from={view.nodes.find(({ id }) => id === item.origin.from)?.name} note={noteOf(item)} busy={busy}
+        const place = give?.keyOf(item.id);
+        return <ItemRow key={item.id} tool={place} item={slug === null ? item : { ...item, name: nameOf(item) }} from={view.nodes.find(({ id }) => id === item.origin.from)?.name} note={noteOf(item)} busy={busy}
           onBlock={item.state === "disabled" || !onBlock ? undefined : (blocked) => { field.clear(at); onBlock(blocked); }} onOpen={edits && slug !== null && !isOut(item) && connectedAppsEnabled ? () => setOpened(slug) : undefined}
-          below={<>{field.below(at) ?? below}{accountsOf(item)}</>} />;
+          below={<>{field.below(at) ?? below}{accountsOf(item)}{place && <button type="button" data-studio-give="" aria-haspopup="menu" className={`${small} mt-2`} onClick={(event) => give!.open(place, event.currentTarget)}>{t("studio.release.menu")}</button>}</>} />;
       })}
       {kept.map((name) => <li key={`kept:${name}`} data-studio-withheld className="flex min-h-12 items-center gap-3 px-3 py-2 text-[13px] text-ink-secondary">
         <span title={name} className="min-w-0 flex-1 truncate"><bdi>{name}</bdi></span><span className="shrink-0 text-[12px]"><WithheldHint /></span>

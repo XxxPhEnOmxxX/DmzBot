@@ -54,6 +54,21 @@ describe("where what is open goes in the tree", () => {
     expect(show(base, opens(["bot:sec", "card"])).at.size).toBe(1);
   });
 
+  it("is the memory alone for such a bot: there the person has their own notes", () => {
+    const { tree, at } = show(base, opens(["bot:sec", "memory"])), key = [...at.keys()][0]!;
+    expect(at.get(key)).toEqual({ bot: "bot:sec", what: "memory" });
+    expect(tree.nodes.get("company/unit:pay/bot:sec")!.children.map((one) => tree.nodes.get(one)!.kind)).toEqual(["family", "withheld"]);
+    for (const what of ["tools", "folders", "skills", "routines", "links"] as const) expect(show(base, opens(["bot:sec", what])).at.size, what).toBe(0);
+  });
+
+  it("is the node of a group or of the company itself, which keeps what hangs from it", () => {
+    for (const [node, key] of [["unit:pay", "company/unit:pay"], ["company", "company"]] as const) {
+      const before = show(base, new Map(), { detail: 4 }).tree.nodes.get(key)!.children, { tree, at } = show(base, opens([node, "unit"]), { detail: 4 });
+      expect([...at.keys()]).toEqual([key]);
+      expect(tree.nodes.get(key)!.children).toEqual(before);
+    }
+  });
+
   it("changes nothing with nothing open", () => {
     const whole = buildTree(base), found = openPlaces(whole, base, new Map()), opened = new Set<string>();
     expect(found.tree).toBe(whole);
@@ -125,4 +140,15 @@ it("tells all that is open, the last one last, in the same map until it changes"
   open.close("bot:b");
   expect([...open.all()]).toEqual([["bot:a", "tools"]]);
   expect(all.size).toBe(2);
+});
+
+it("leaves a margin around the node it goes to, also when that way it would only just fit", () => {
+  const size = { width: 1440, height: 900 }, box = { x: 500, y: 200, width: 440 / 0.78, height: 300 };
+  // At life size its left edge falls one pixel into the screen.
+  const from = { x: 1 - 500 * 0.6, y: 0, scale: 0.6 }, next = viewToOpen(from, box, "right", size);
+  expect(next.scale).toBe(1);
+  expect(next.x + box.x).toBeGreaterThanOrEqual(12);
+  // One that is there already stays, margin or not.
+  const there = { x: 1 - 500, y: 0, scale: 1 };
+  expect(viewToOpen(there, box, "right", size)).toBe(there);
 });

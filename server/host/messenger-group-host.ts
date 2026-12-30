@@ -1,6 +1,7 @@
 // The groups of the messengers put together: what the way in, the way out and the turns ask of them (spec 2026-12-27-96).
 // Security invariants: a call in a group goes to the group's own conversation as words from outside, with nobody as its
 // sender, so its turn acts for nobody; whose the call was is kept here, by the server, and is never in what the model reads.
+import { WHOLE_READS } from "../../shared/messengers.ts";
 import type { Standing } from "../messengers/group-intake.ts";
 import { createGroupPresentation, type GroupPresentationDeps } from "../messengers/group-presentation.ts";
 import type { DirectSendInput, DirectSendReceipt } from "../direct-send.ts";
@@ -46,6 +47,10 @@ export interface MessengerGroupHostDeps extends Pick<MessengerGroupDeps, "lines"
   lists(channel: string): Promise<readonly { id: string; name?: string }[]>;
   /** Has the account leave, by the service's own id of the group. */
   leaves(channel: string, id: string): Promise<boolean>;
+  /** Whether the channel has a connection that is on. */
+  connected(channel: string): boolean;
+  /** Writes down that the account is to leave once the channel is back. */
+  leavesLater(channel: string, id: string): void;
   /** Whether an operator took this conversation over from its bot. */
   taken(threadId: string): boolean;
   /** Ends the turn that runs in this conversation, and what waits behind it. */
@@ -97,7 +102,7 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
   groups.judgeWith({
     channelOf, confines: deps.confines, connects: deps.connects, lapsed: (group) => { notices.tell(group, "lapsed"); },
     // Until there is a term for what is kept, and the group is told (P8, P9).
-    wholeReads: () => false,
+    wholeReads: () => WHOLE_READS,
   });
 
   const readsOf = (group: string): unknown => db.prepare("SELECT reads FROM group_reads WHERE conversation = ?").get(group)?.reads;
@@ -198,6 +203,10 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
     }
     deps.changed(channelOf(group) ?? undefined);
   }
+  function offline(group: string): boolean {
+    const from = channelOf(group);
+    return from !== null && !deps.connected(from);
+  }
   const unstopped = (error: unknown) => { console.error(`messengers: the work in a group the bot is out of did not stop (${error instanceof Error ? error.name : "unknown"})`); };
   /** Told before it is written: the service tells it again when the server stops in between, and the notice is one. */
   function outOf(group: string, what: "out" | "joined"): void {
@@ -251,6 +260,15 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
       if (typeof id !== "string") return false;
       leaving.add(group);
       try { return await deps.leaves(from!, id); } finally { leaving.delete(group); }
+    },
+    /** Whether the group's channel is down, so that leaving it waits. */
+    offline,
+    /** Has the bot leave once the channel is back; false while the channel is up. */
+    later(group: string): boolean {
+      const from = channelOf(group), id = from === null ? undefined : kept(group)?.id;
+      if (typeof id !== "string" || !offline(group)) return false;
+      deps.leavesLater(from!, id);
+      return true;
     },
     /** The channel has another account, which is in none of the groups of the one before: those that are now out. */
     accountChanged(id: string): string[] {

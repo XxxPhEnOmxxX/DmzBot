@@ -16,6 +16,8 @@ vi.mock("@/lib/use-permission", async (original) => ({ ...await original<typeof 
 vi.mock("@/state/team-people", async (original) => ({ ...await original<typeof import("@/state/team-people")>(), useYourBot: () => fixture.mine }));
 
 import { forgetConnectedApps } from "@/lib/connected-apps";
+import { CONFIG_MATRIX, PROFILES } from "@/testing/bot-config-matrix";
+import { GiveContext, type Give } from "../open/give";
 import { ToolsNode } from "./ToolsNode";
 
 const may = (op: string): StudioAction[] => [{ op, allowed: true }];
@@ -24,13 +26,13 @@ const item = (family: "mcp" | "app", name: string, more: Partial<StudioItem> = {
 const account = (id: string, alias: string) => ({ id, alias, status: "ACTIVE" });
 const OFF = { origin: { kind: "blocked" as const, from: "unit:buy" } };
 
-let host: HTMLDivElement, root: Root, items: StudioItem[], unavailable: string[], has: StudioNode["has"], stale: boolean, services: Record<string, unknown>, servers: unknown[], released: { mcp: unknown[]; apps: unknown[]; personApps?: string[] }, personApps: string[], email: unknown;
+let gives: Give | null, host: HTMLDivElement, root: Root, items: StudioItem[], unavailable: string[], has: StudioNode["has"], stale: boolean, services: Record<string, unknown>, servers: unknown[], released: { mcp: unknown[]; apps: unknown[]; personApps?: string[] }, personApps: string[], email: unknown;
 let calls: { method: string; path: string; body?: any }[], reload: ReturnType<typeof vi.fn<() => void>>, refuse: string | null;
 
 const settle = () => act(async () => { for (let turn = 0; turn < 60; turn += 1) await Promise.resolve(); await new Promise((go) => setTimeout(go, 0)); });
 const draw = async () => {
   const view: StudioView = { version: "1", root: "company", places: [], links: [], unavailable, items, nodes: [{ id: "bot:led", kind: "bot", name: "Cotações", can: [], ...(has && { has }) }, { id: "unit:buy", kind: "unit", name: "Compras", can: [] }] };
-  await act(async () => root.render(h(ToolsNode, { bot: "bot:led", view, hold: () => () => {}, stale, reload })));
+  await act(async () => root.render(h(GiveContext.Provider, { value: gives }, h(ToolsNode, { bot: "bot:led", view, hold: () => () => {}, stale, reload }))));
   await settle();
 };
 const row = (id: string) => host.querySelector<HTMLElement>(`[data-studio-item="bot:led/${id}"]`)!;
@@ -41,6 +43,7 @@ const wrote = () => calls.filter(({ method }) => method !== "GET");
 
 beforeEach(() => {
   setLocale("en");
+  gives = null;
   resetGrants(); forgetConnectedApps();
   fixture.manages = true; fixture.mine = false; fixture.configured = true;
   fixture.dispatch = vi.fn();
@@ -99,6 +102,24 @@ describe("what the bot has", () => {
     expect(row("app/slack").textContent).toContain("It goes back only reading");
   });
 
+  it("leaves a server out by the Studio's operation, and asks to give it back with the same one reversed", async () => {
+    await draw();
+    await press(toggle("mcp/estoque"));
+    expect(wrote()).toEqual([{ method: "POST", path: "/api/studio/apply", body: { operations: [{ op: "set_bot_servers", bot: "led", server: "estoque", blocked: true }] } }]);
+    items = [item("mcp", "estoque", OFF), item("app", "slack")];
+    await draw();
+    calls = [];
+    await press(toggle("mcp/estoque"));
+    expect(wrote()).toEqual([{ method: "POST", path: "/api/studio/preview", body: expect.objectContaining({ operations: [{ op: "set_bot_servers", bot: "led", server: "estoque", blocked: false }] }) }]);
+  });
+
+  it("says a server is off for this bot, since it doesn't start for them", async () => {
+    servers = [{ name: "estoque", enabled: true, offFor: ["led"] }];
+    await draw();
+    expect(row("mcp/estoque").textContent).toContain("Off for Cotações, because it doesn't start for them.");
+    expect(toggle("mcp/estoque")).not.toBeNull();
+  });
+
   it("says why, in place of the switch, for who may not use it", async () => {
     items = [item("mcp", "estoque", { can: [{ op: "set_bot_servers", allowed: false, reason: "manages-bot" }] })];
     await draw();
@@ -128,6 +149,14 @@ describe("what the bot has", () => {
     await draw();
     expect(toggle("mcp/estoque")).toBeNull();
     expect(row("mcp/estoque").textContent).toContain(t("botAccess.mcpDisabled"));
+  });
+
+  it("says when the bot's model cannot use connected apps", async () => {
+    await draw();
+    expect(host.textContent).not.toContain("This model cannot use connected apps");
+    fixture.bot = { ...fixture.bot, modelSelection: { instanceId: "other", model: "m" } };
+    await draw();
+    expect(host.textContent).toContain("This model cannot use connected apps");
   });
 
   it("does not tell what did not load as nothing", async () => {
@@ -206,7 +235,10 @@ describe("over all of them", () => {
 
   it("offers to connect more only to who manages connections", async () => {
     await draw();
-    expect(button("Connect an app…")).toBeDefined();
+    await press(button("Connect an app…"));
+    expect(fixture.dispatch).toHaveBeenLastCalledWith(expect.objectContaining({ type: "togglePlugins", open: true, surface: "apps" }));
+    await press(button("Add an MCP server…"));
+    expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "togglePlugins", open: true, surface: "mcp" });
     fixture.manages = false;
     await draw();
     expect([button("Connect an app…"), button("Add an MCP server…")]).toEqual([undefined, undefined]);
@@ -223,6 +255,17 @@ describe("one app", () => {
     await press(slack.querySelectorAll<HTMLElement>("input[type=checkbox]")[1]);
     await press(button("Use these accounts", row("app/slack")));
     expect(wrote().at(-1)!.body).toEqual({ connectorScopes: { apps: { slack: "read" }, accounts: { slack: ["ca_2"] } } });
+  });
+
+  it("says why the bot is left without an app whose account was signed in again, and lets another be picked at the same level", async () => {
+    fixture.bot = { ...fixture.bot, connectorScopes: { apps: { slack: "read" }, accounts: { slack: ["ca_old"] } } };
+    await draw();
+    const slack = row("app/slack");
+    expect(slack.textContent).toContain("Cotações can't use this app now");
+    expect(slack.textContent).not.toContain("ca_old");
+    await press(slack.querySelectorAll<HTMLElement>("input[type=checkbox]")[0]);
+    await press(button("Use these accounts", row("app/slack")));
+    expect(wrote().at(-1)!.body).toEqual({ connectorScopes: { apps: { slack: "read" }, accounts: { slack: ["ca_1"] } } });
   });
 
   it("says of an item only the last thing done to it", async () => {
@@ -452,4 +495,34 @@ it("asks again when a turn of the bot ends, as an app may have lost its connecti
   expect(asked()).toBe(before + 1);
   expect(reload).toHaveBeenCalledTimes(1);
   expect(row("app/slack")).toBeNull();
+});
+
+describe("giving a tool to a group", () => {
+  it("is offered under the rows the map lets this person give, apart from the switch, and opens its menu", async () => {
+    const open = vi.fn<Give["open"]>();
+    gives = { keyOf: (id) => (id === "bot:led/mcp/estoque" ? "company/bot:led/family/item" : undefined), open };
+    await draw();
+    const give = button("Give to…", row("mcp/estoque"))!;
+    expect(row("mcp/estoque").dataset.studioTool).toBe("company/bot:led/family/item");
+    // On a line of its own: a finger that misses it does not switch the tool.
+    expect(toggle("mcp/estoque")!.parentElement!.contains(give)).toBe(false);
+    await press(give);
+    expect(open).toHaveBeenCalledExactlyOnceWith("company/bot:led/family/item", give);
+    expect(button("Give to…", row("app/slack"))).toBeUndefined();
+    expect(row("app/slack").dataset.studioTool).toBeUndefined();
+    gives = null;
+    await draw();
+    expect(button("Give to…")).toBeUndefined();
+  });
+});
+
+it("offers to connect an app and add a server only to the profiles that hold connectors.manage", async () => {
+  for (const id of ["access.mcp-add", "access.app-release"]) expect(CONFIG_MATRIX.find((one) => one.id === id)!.needs, id).toBe("connectors.manage");
+  for (const who of PROFILES) {
+    const holds = who === "connectors" || who === "manager";
+    fixture.manages = holds;
+    await act(async () => root.render(null));
+    await draw();
+    expect([button("Connect an app…", host) !== undefined, button("Add an MCP server…", host) !== undefined], `access.mcp-add ${who}`).toEqual([holds, holds]);
+  }
 });

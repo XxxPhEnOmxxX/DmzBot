@@ -59,9 +59,9 @@ describe("Simple as the only mode", () => {
     expect(readAdvancedMode()).toBe(false);
   });
 
-  it("leaves the chat menu and the other-activity picker out of the Simple chat", async () => {
+  it("has the chat menu and leaves the other-activity picker out of the Simple chat", async () => {
     await draw();
-    expect(head().querySelector('[data-testid="chat-more"]')).toBeNull();
+    expect(head().querySelector('[data-testid="chat-more"]')).not.toBeNull();
     expect(document.querySelector("[data-background-activity]")).toBeNull();
   });
 

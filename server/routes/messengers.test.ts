@@ -41,7 +41,7 @@ function fixture() {
   const bots: Record<string, { name: string; owner: string | null; own: boolean }> = { quotes: { name: "Quotes", owner: null, own: false }, deliveries: { name: "Deliveries", owner: null, own: false }, "of-lia": { name: "Lia's", owner: lia, own: true } };
   const messengers = createMessengers(db, org.read), hidden = new Set<string>(), linked = new Map<string, string>(), started = new Map<string, number>();
   messengers.judgeWith({ bot: (id) => bots[id] ?? null, ownBotOf: () => null, gaps: (kind) => { const driver = registry.driverOf(kind); return driver && permissionGaps(driver.can); } });
-  const connections = createSupervisor({ store, channels: messengers, driverOf: registry.driverOf, receive: async () => undefined, callAt: () => null, notDelivered: () => {}, mayResend: () => false, out: () => undefined, over: () => undefined, accountChanged: () => undefined, bannedSessionEnded: () => undefined });
+  const connections = createSupervisor({ store, channels: messengers, driverOf: registry.driverOf, connected: (channel, by) => messengers.connected(by, channel), receive: async () => undefined, callAt: () => null, notDelivered: () => {}, mayResend: () => false, out: () => undefined, over: () => undefined, accountChanged: () => undefined, bannedSessionEnded: () => undefined });
   closes.push(() => connections.stop());
   const changed = vi.fn(), groupBots: GroupBot[] = [], asked: unknown[] = [];
   const deps: MessengerRouteDeps = {
@@ -49,8 +49,9 @@ function fixture() {
     triggers: (link, reader) => { asked.push([link, reader]); return []; }, messengers, connections, registry, store, changed, blocks: createBlocks(store, () => "org/one"), transaction: (work) => withTransaction(db, work),
     templates: { read: async () => [{ name: "order", language: "pt_BR", category: "utility", text: "Ready.", fields: [], usable: true, state: "APPROVED" }] },
     starting: { limits: { today: (link) => started.get(link) ?? 0, held: (link) => (started.has(link) ? "same-text" : null) }, heldAfterRestore: () => started.has("backup") },
-    people: { unlinkFrom: vi.fn((_by, _channel, person) => { if (person === "p1") throw new MessengerError("missing"); }), invite: vi.fn(async () => ({ until: 9 })), personOf: (space, ref) => linked.get(`${space}/${ref}`) ?? null },
+    people: { unlinkFrom: vi.fn((by, _channel, person) => { if (person === "p1" || by !== admin) throw new MessengerError("missing"); }), invite: vi.fn(async () => ({ until: 9 })), personOf: (space, ref) => linked.get(`${space}/${ref}`) ?? null },
     bindByHand: vi.fn(), block: vi.fn(), unblock: vi.fn(), forgetContact: vi.fn(),
+    personByKey: vi.fn((_auth, _me, key) => (key === "p_lia" ? lia : null)),
     names: { bot: (id) => bots[id]?.name ?? null, byKey: (key) => (key === "p_lia" ? "Lia" : null), person: (id) => ({ [admin]: "Admin", [lia]: "Lia" })[id] ?? null }, seesBot: (_auth, id) => !hidden.has(id), language: () => undefined,
   };
   const route = createMessengerRoutes(deps);
@@ -71,7 +72,7 @@ function fixture() {
   return { db, store, admin, gina, lia, bo, desk, simulated, messengers, connections, deps, hidden, started, linked, changed, groupBots, asked, call, shared, personal, wrote, on };
 }
 const ROUTES = [["GET", ""], ["GET", "/kinds"], ["GET", "/c1"], ["POST", "/c1/connect"], ["POST", "/c1/disconnect"], ["GET", "/c1/pairing"], ["GET", "/c1/contacts"], ["GET", "/c1/starts"], ["GET", "/c1/templates"], ["GET", "/c1/groups"], ["POST", "/c1/contacts/k1/block"], ["POST", "/c1/contacts/k1/unblock"],
-  ["POST", "/c1/contacts/k1/bind"], ["DELETE", "/c1/contacts/k1"], ["DELETE", "/c1/people/p1"], ["POST", "/c1/invites"], ["POST", "/c1/simulate"]] as const;
+  ["POST", "/c1/contacts/k1/bind"], ["DELETE", "/c1/contacts/k1"], ["DELETE", "/c1/people/p1"], ["DELETE", "/c1/people/p_lia"], ["POST", "/c1/invites"], ["POST", "/c1/simulate"]] as const;
 
 describe("/api/messengers", () => {
   it("is for a person's own session: a script token and a bot's turn are refused, and the table has every route", async () => {
@@ -235,6 +236,21 @@ describe("connecting", () => {
     expect(store.db.prepare("SELECT count(*) AS n FROM secrets").get()).toEqual({ n: 1 });
   });
 
+  it("says who connected it last, and who made it until then, only to who manages it", async () => {
+    const { call, admin, gina, shared, desk, connections } = fixture(), { id } = shared("simulated", { at: "unit", id: desk });
+    const view = async (who: string) => (await call(who, "GET", `/${id}`)).body;
+    expect(await view(admin)).toMatchObject({ createdBy: "Admin" });
+    expect(await view(admin)).not.toHaveProperty("connectedBy");
+    await call(admin, "POST", `/${id}/connect`, { revision: 1, fields: {} });
+    await vi.waitFor(() => expect(connections.stateOf(id).is).toBe("on"));
+    const after = await view(admin);
+    expect(after).toMatchObject({ connectedBy: "Admin", revision: 2 });
+    expect(after).not.toHaveProperty("createdBy");
+    const seen = await view(gina);
+    expect(seen).toMatchObject({ manages: false });
+    expect(seen).not.toHaveProperty("connectedBy"); expect(seen).not.toHaveProperty("createdBy");
+  });
+
   it("shows the pairing step while it waits", async () => {
     const { call, admin, simulated, shared, connections } = fixture(), { id } = shared(), until = Date.now() + 60_000;
     simulated.service(id).askToPair({ show: "code", value: "ABCD", until });
@@ -342,6 +358,31 @@ describe("an invitation", () => {
     expect(await call(admin, "POST", `/${id}/invites`, { person: lia, bot: "quotes" })).toMatchObject({ status: 400, body: { code: "target" } });
     vi.mocked(deps.people.invite).mockRejectedValueOnce(new MessengerError("mail"));
     expect(await call(admin, "POST", `/${id}/invites`, { person: lia })).toMatchObject({ status: 502, body: { code: "mail", error: expect.stringContaining("e-mail") } });
+  });
+});
+
+describe("a person named by the key the map carries", () => {
+  it("is who that key is, to whom the reader sees, for undoing and inviting", async () => {
+    const { call, admin, lia, shared, deps } = fixture(), { id } = shared();
+    expect((await call(admin, "DELETE", `/${id}/people/p_lia`)).status).toBe(200);
+    expect((await call(admin, "POST", `/${id}/invites`, { person: "p_lia" })).status).toBe(201);
+    expect(vi.mocked(deps.people.unlinkFrom).mock.calls).toEqual([[admin, id, lia]]);
+    expect(vi.mocked(deps.people.invite).mock.calls).toEqual([[admin, lia, id, undefined]]);
+  });
+
+  it("goes on as written when nobody answers to it, so that it is refused like anyone who is not there", async () => {
+    const { call, admin, shared, deps } = fixture(), { id } = shared();
+    await call(admin, "DELETE", `/${id}/people/p_hidden`);
+    await call(admin, "POST", `/${id}/invites`, { person: "p_hidden" });
+    expect(vi.mocked(deps.people.unlinkFrom).mock.calls).toEqual([[admin, id, "p_hidden"]]);
+    expect(vi.mocked(deps.people.invite).mock.calls).toEqual([[admin, "p_hidden", id, undefined]]);
+  });
+
+  it("is not looked up for an invitation by who may not ask", async () => {
+    const { call, bo, gina, desk, shared, deps } = fixture(), { id } = shared("simulated", { at: "unit", id: desk });
+    expect((await call(gina, "POST", `/${id}/invites`, { person: "p_lia" })).status).toBe(403);
+    expect((await call(bo, "POST", `/${id}/invites`, { person: "p_lia" })).status).toBe(404);
+    expect(deps.personByKey).not.toHaveBeenCalled();
   });
 });
 

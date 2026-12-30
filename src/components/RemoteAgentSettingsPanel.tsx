@@ -16,9 +16,10 @@ type RemoteProfilePatch = Partial<
   Pick<Bot, "name" | "title" | "description" | "avatarUrl" | "avatarCrop" | "voice" | "speakReplies" | "notifications">
 >;
 
-export function RemoteAgentSettingsPanel({ bot, overlay = false }: {
+export function RemoteAgentSettingsPanel({ bot, overlay = false, onClose = () => {} }: {
   bot: Bot;
   overlay?: boolean;
+  onClose?: () => void;
 }) {
   const dispatch = useStoreDispatch();
   const [saving, setSaving] = useState(false);
@@ -28,7 +29,6 @@ export function RemoteAgentSettingsPanel({ bot, overlay = false }: {
   const pendingPatch = useRef<RemoteProfilePatch | null>(null);
   const patchQueue = useRef<Promise<void> | null>(null);
 
-  const close = () => dispatch({ type: "toggleSettings", open: false });
   const patch = (next: RemoteProfilePatch): Promise<void> => {
     pendingPatch.current = { ...pendingPatch.current, ...next };
     if (patchQueue.current) return patchQueue.current;
@@ -81,7 +81,7 @@ export function RemoteAgentSettingsPanel({ bot, overlay = false }: {
     )}>
       <div className="flex items-center justify-between px-4 py-3">
         <button
-          onClick={close}
+          onClick={onClose}
           aria-label={t("remoteAgent.collapse")}
           className="flex size-10 items-center justify-center rounded-md text-ink-secondary hover:bg-control hover:text-ink"
         >
@@ -89,7 +89,7 @@ export function RemoteAgentSettingsPanel({ bot, overlay = false }: {
         </button>
         <span className="text-[15px] font-semibold text-ink">{t("remoteAgent.title")}</span>
         <button
-          onClick={close}
+          onClick={onClose}
           aria-label={t("remoteAgent.close")}
           className="flex size-10 items-center justify-center rounded-md text-ink-secondary hover:bg-control hover:text-ink"
         >

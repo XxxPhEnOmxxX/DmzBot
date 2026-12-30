@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, ChevronRight, MoreHorizontal, Users } from "lucide-react";
+import { ChevronDown, ChevronRight, MoreHorizontal, Settings, Users } from "lucide-react";
 import { BotAvatar, InitialsAvatar } from "@/components/Avatar";
 import { botShowsUnread } from "@/lib/bot-unread";
 import { cn } from "@/lib/cn";
@@ -15,6 +15,7 @@ import type { StudioView } from "../../../shared/studio";
 import type { BotShow } from "./BotNode";
 import { BotStateMark } from "./BotStateMark";
 import { BranchNote } from "./BranchNote";
+import { channelState } from "./channels/channel-words";
 import { NodeMenu } from "./NodeMenu";
 import { linkChoices } from "./use-link-drag";
 import { linksFrom } from "@/lib/studio/link-drag";
@@ -32,7 +33,7 @@ function Unread() {
 
 /** The organisation as a list by team: the same tree, choices and words as the map, for a narrow screen, for reading in
  * order and for a screen reader. What a bot has stays on the map. */
-export function StudioList({ view, tree: whole, bots, person, choice, onChoice, chosen, goTo, activating, moves, onChoose }: {
+export function StudioList({ view, tree: whole, bots, person, choice, onChoice, chosen, goTo, activating, moves, onChoose, onConfigure }: {
   view: StudioView;
   /** The whole tree. */
   tree: StudioTree;
@@ -50,6 +51,8 @@ export function StudioList({ view, tree: whole, bots, person, choice, onChoice, 
   moves?: StudioMoves;
   /** A press on a bot. */
   onChoose: (node: TreeNode) => void;
+  /** Asked from a bot's row menu; left out, the row offers no such thing. */
+  onConfigure?: (node: TreeNode) => void;
 }) {
   const advanced = useAdvancedMode(), list = useRef<HTMLUListElement>(null);
   const tree = useMemo(() => structureOf(whole, advanced), [whole, advanced]);
@@ -83,8 +86,10 @@ export function StudioList({ view, tree: whole, bots, person, choice, onChoice, 
   /** Who may do something on a node has its menu here too: the list has no line to pull. */
   const able = useMemo(() => new Set(view.nodes.flatMap(({ id, can }) => (can.some(({ allowed }) => allowed) ? [id] : []))), [view]);
   const [menu, setMenu] = useState<{ node: TreeNode; at: { left: number; top: number } } | null>(null);
-  const actions = ({ id, name }: TreeNode) => moves && linksFrom(view, id) && able.has(id) && <button type="button" aria-haspopup="menu" aria-label={t("studio.actionsOf", { name })} title={t("studio.actionsOf", { name })}
-    onClick={(event) => { const { left, bottom } = event.currentTarget.getBoundingClientRect(); setMenu({ node: tree.nodes.get(tree.places.get(id)![0]!)!, at: { left, top: bottom + 4 } }); }}
+  const links = (id: string) => moves !== undefined && linksFrom(view, id) && able.has(id);
+  const configures = ({ id, kind }: TreeNode) => kind === "bot" && onConfigure !== undefined && bots.has(id);
+  const actions = (node: TreeNode) => (links(node.id) || configures(node)) && <button type="button" aria-haspopup="menu" aria-label={t("studio.actionsOf", { name: node.name })} title={t("studio.actionsOf", { name: node.name })}
+    onClick={(event) => { const { left, bottom } = event.currentTarget.getBoundingClientRect(); setMenu({ node: tree.nodes.get(tree.places.get(node.id)![0]!)!, at: { left, top: bottom + 4 } }); }}
     className="ui-button ui-button-sm shrink-0 touch:min-h-10"><MoreHorizontal size={16} aria-hidden /></button>;
 
   const unread = (id: string) => { const bot = bots.get(id)?.bot; return bot !== undefined && botShowsUnread(bot); };
@@ -100,24 +105,30 @@ export function StudioList({ view, tree: whole, bots, person, choice, onChoice, 
       </span>
     </button>;
   };
-  const branchRow = ({ key, id, kind, name, role, children }: TreeNode) => {
+  const branchRow = (node: TreeNode) => {
+    const { key, id, kind, name, role, children } = node;
     const open = opened.has(key), within = [...inside.get(key) ?? []], Arrow = open ? ChevronDown : ChevronRight;
     const part = kind === "people" ? howManyPeople(children.length) : personNote(states.get(id), role);
     const face = <>
-      <Arrow size={16} aria-hidden className={cn("shrink-0 text-ink-secondary", !open && "rtl:-scale-x-100", !children.length && "invisible")} />
+      <Arrow size={16} aria-hidden className={cn("shrink-0 text-ink-secondary", !open && "rtl:-scale-x-100", (!children.length || kind === "channel") && "invisible")} />
       {kind === "person" && <InitialsAvatar initials={profileInitials({ name })} size={28} fontSize={12} className="bg-control text-[12px]" />}
       {kind === "people" && <Users size={20} aria-hidden className="mx-1 shrink-0 text-ink-secondary" />}
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-2"><span title={name} className={cn(NAME, kind === "unit" && "font-semibold")}><bdi>{name}</bdi></span>{!open && within.some(unread) && <Unread />}</span>
         {kind === "person" || kind === "people" ? part && <span className={cn("block truncate text-ink-secondary", NODE_NOTE)}>{part}</span>
+          : kind === "channel" ? <span className={cn("block truncate text-ink-secondary", NODE_NOTE)}>{channelState({ state: view.nodes.find((one) => one.id === id)?.state ?? "", why: undefined })}</span>
           : <BranchNote bots={within.length} needing={within.filter((bot) => bots.get(bot)?.state === "needs-you").length} held={held.get(id)} />}
       </span>
     </>;
     const activate = kind === "unit" ? activating?.(id) : undefined;
-    const row = children.length ? <button type="button" data-studio-row data-key={key} aria-expanded={open} onClick={() => onChoice(new Map(choice).set(key, !open))} className={cn(ROW, "hover:bg-ink/[0.06]")}>{face}</button>
+    // A channel opens from its row, so what is under it has a button of its own.
+    const channel = kind === "channel";
+    const row = channel ? <button type="button" data-studio-row data-key={key} aria-current={chosen.includes(key) || undefined} onClick={() => onChoose(node)} className={cn(ROW, "hover:bg-ink/[0.06]")}>{face}</button>
+      : children.length ? <button type="button" data-studio-row data-key={key} aria-expanded={open} onClick={() => onChoice(new Map(choice).set(key, !open))} className={cn(ROW, "hover:bg-ink/[0.06]")}>{face}</button>
       : <div data-studio-row data-key={key} tabIndex={-1} className={ROW}>{face}</div>;
-    const more = actions(tree.nodes.get(key)!);
-    return activate || more ? <div className="flex items-center gap-2 pe-2">{row}{activate && <button type="button" onClick={activate} aria-label={t("studio.assembly.activateNamed", { name })} className="ui-button ui-button-sm shrink-0 touch:min-h-10">{t("studio.assembly.activate")}</button>}{more}</div> : row;
+    const more = actions(node), under = channel && children.length > 0 && <button type="button" aria-expanded={open} aria-label={`${t("studio.groups.title")} · ${name}`} onClick={() => onChoice(new Map(choice).set(key, !open))}
+      className="ui-button ui-button-sm shrink-0 touch:min-h-10"><Arrow size={16} aria-hidden className={cn(!open && "rtl:-scale-x-100")} /></button>;
+    return activate || more || under ? <div className="flex items-center gap-2 pe-2">{row}{activate && <button type="button" onClick={activate} aria-label={t("studio.assembly.activateNamed", { name })} className="ui-button ui-button-sm shrink-0 touch:min-h-10">{t("studio.assembly.activate")}</button>}{under}{more}</div> : row;
   };
   const rows = (keys: readonly string[]) => keys.map((key) => {
     const node = tree.nodes.get(key)!, { kind, name, children } = node;
@@ -129,6 +140,7 @@ export function StudioList({ view, tree: whole, bots, person, choice, onChoice, 
   return <div data-studio-list className="size-full overflow-y-auto overscroll-contain">
     {/* The room at the end is for the button that writes to a bot, which floats over it. */}
     <ul ref={list} aria-label={t("studio.list.label")} className="mx-auto w-full max-w-[720px] px-2 pb-24 pt-2">{rows(tree.nodes.get(tree.root)!.children)}</ul>
-    {menu && moves && <NodeMenu at={menu.at} name={menu.node.name} links={() => linkChoices(whole, moves, menu.node.id)} across={null} destinations={[]} onDrop={() => {}} onClose={() => setMenu(null)} />}
+    {menu && <NodeMenu at={menu.at} name={menu.node.name} actions={configures(menu.node) ? [{ icon: Settings, label: t("studio.configure"), onClick: () => onConfigure!(menu.node) }] : []}
+      links={links(menu.node.id) ? () => linkChoices(whole, moves!, menu.node.id) : undefined} across={null} destinations={[]} onDrop={() => {}} onClose={() => setMenu(null)} />}
   </div>;
 }

@@ -160,10 +160,10 @@ describe("setupSystemPrompt connected apps", () => {
 
   it("names the one switch the person flips when connected apps are off for this bot", () => {
     expect(prompt({ state: "off", noTools: false })).toContain(
-      "ask the user to turn on Connected apps in your settings under Access, then tell you to go on",
+      "ask the user to turn on Connected apps in your settings under Tools, then tell you to go on",
     );
     expect(prompt({ state: "off", noTools: true })).toContain(
-      "ask the user to open your settings → Access → Connected apps, turn it on, connect the app with Connect an app…, and give you its tools",
+      "ask the user to open your settings → Tools, turn on Connected apps, connect the app with Connect an app…, and give you its tools",
     );
   });
 

@@ -26,8 +26,8 @@ function Header({ bot }: { bot: Bot }) {
   useThreadCycleKeys();
   return createElement(ChatHeadPill, { bot, state: "idle", onToggle, switcher: true });
 }
-const render = (bot: Bot, settingsOpen = false) => {
-  store.state = { settingsOpen, pendingQueued: {}, bots: [bot], selectedId: bot.id, activeView: "chat", shortcutsOpen: false, newChat: null };
+const render = (bot: Bot) => {
+  store.state = { pendingQueued: {}, bots: [bot], selectedId: bot.id, activeView: "chat", shortcutsOpen: false, newChat: null };
   if (!root) root = createRoot(document.body.appendChild(document.createElement("div")));
   act(() => root!.render(createElement(Header, { bot })));
 };
@@ -45,6 +45,7 @@ describe("the pill's thread switcher", () => {
   it("names the open thread beside the bot, and the bot's name still opens its panel", () => {
     render(pepper(THREADS, "launch"));
     expect(q("[data-chathead-conversation]")?.textContent).toBe("Launch plan");
+    expect(q("[data-chathead-pill]")!.hasAttribute("aria-expanded"), "it goes to the map: nothing opens here").toBe(false);
     act(() => q("[data-chathead-pill]")!.click());
     expect(onToggle).toHaveBeenCalledOnce();
     expect(q("[role=menu]")).toBeNull();
@@ -121,25 +122,20 @@ describe("the pill's thread switcher", () => {
     expect(sent()).toEqual([]);
   });
 
+  it("has no switcher with one thread, and a click on the pill still asks for the bot", () => {
+    onToggle.mockClear();
+    render(pepper([THREADS[0]!], "sales"));
+    expect(q("[data-chathead-threads]")).toBeNull();
+    act(() => q<HTMLButtonElement>("[data-chathead-pill]")!.click());
+    expect(onToggle).toHaveBeenCalledTimes(1);
+  });
+
   it("steps from the pill into a menu the mouse opened, at the open thread", () => {
     render(pepper(THREADS, "sales"));
     act(() => trigger().focus());
     act(() => { trigger().dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 })); });
     expect(document.activeElement).toBe(trigger());
     press("ArrowDown");
-    expect(document.activeElement).toBe(rows()[1]);
-  });
-
-  it("steps out of reach while the bot panel is open, whose Threads list stands in, and finds the open thread again once it closes", async () => {
-    render(pepper(THREADS, "sales"), true);
-    const slot = q("[data-chathead-pill-slot]")!;
-    expect([slot.dataset.chatheadPillSlot, slot.hasAttribute("inert")]).toEqual(["covered", true]);
-    expect(slot.contains(trigger())).toBe(true);
-    render(pepper(THREADS, "sales"));
-    expect([slot.dataset.chatheadPillSlot, slot.hasAttribute("inert")]).toEqual(["shown", false]);
-    act(() => trigger().focus());
-    act(() => trigger().click());
-    await nextFrame();
     expect(document.activeElement).toBe(rows()[1]);
   });
 

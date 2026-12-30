@@ -12,6 +12,7 @@ import { createMessengers } from "./identity/messengers.ts";
 import { readSeal } from "./messengers/seal.ts";
 import { sealSender } from "./messengers/sender.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
+import { personKeyOf } from "./person-key.ts";
 
 type Line = { role: string; kind: string; text?: string; turnSucceeded?: boolean; tool?: { name: string } };
 const WAIT = { timeout: 40_000, interval: 150 }, TOKEN = "invitationTokenOf22chr";
@@ -232,4 +233,18 @@ describe("a person's conversation by a messenger", () => {
     writesAs("good morning");
     await vi.waitFor(() => { expect(out("guest-phone").slice(had + 1)).toEqual(["Morning, Ana."]); }, WAIT);
   }, 150_000);
+
+  it("names a person by their key to who sees them, and answers one out of sight as one that does not exist", async () => {
+    const ids = server.database((db) => [3, 4].map((n) => String(db.prepare("SELECT id FROM people WHERE email = ?").get(`person${n}@example.test`)!.id)));
+    const [linkedKey, guestKey] = ids.map(personKeyOf), nobody = `p_${"x".repeat(22)}`, owner = server.ownerCookie();
+    const invite = async (who: string, person: string) => { const { status, body } = await server.answer("POST", `/api/messengers/${channel}/invites`, who, {}, { person }); return { status, body }; };
+    const undo = async (who: string, person: string) => { const { status, body } = await server.answer("DELETE", `/api/messengers/${channel}/people/${person}`, who); return { status, body }; };
+    // Ana runs the channel and shares no group with them.
+    expect(await invite(ana, linkedKey!)).toEqual(await invite(ana, nobody));
+    expect(await undo(ana, guestKey!)).toEqual(await undo(ana, nobody));
+    const [byKey, byId] = [await invite(owner, linkedKey!), await invite(owner, ids[0]!)];
+    expect(byKey).toEqual(byId);
+    expect(byKey).not.toEqual(await invite(owner, nobody));
+    expect((await undo(owner, guestKey!)).status).toBe(200);
+  }, 90_000);
 });

@@ -11,7 +11,7 @@ import { offersOwnDelete, useTeamPeople } from "@/state/team-people";
 import { BotAvatar } from "../../Avatar";
 import { AvatarEditorCard } from "../../bot-panel/AvatarEditorCard";
 import { useBotActions } from "../../bot-panel/bot-actions";
-import { ManageConfirm } from "../../bot-panel/SettingsPage";
+import { ManageConfirm } from "../../bot-panel/ManageConfirm";
 import { showDefaultBot } from "../../DefaultBotControls";
 import { SidebarPopoverMenu, type SidebarMenuItem } from "../../SidebarPopoverMenu";
 import { BotStateMark } from "../BotStateMark";

@@ -84,3 +84,20 @@ it("asks nothing of the server's own e-mail, of an app each person connects, nor
   expect((await patch(editor, { connectorScopes: null })).status).toBe(200);
   expect((await patch(editor, { connectorScopes: { apps: { notion: "write", slack: "read" } } })).status).toBe(200);
 });
+
+// 2026-12-27-87: the card of the map draws no more for who only edits a bot than their routes answer: the folder their
+// copy of the bot carries, and nothing of its resources.
+it("who only edits reads the folder in their copy of the bot, and no resource of it", async () => {
+  const helper = server.cookieFor([]), talker = server.cookieFor([]);
+  const { people } = await ok(server.ownerCookie(), "GET", "/api/team/people");
+  const key = async (who: string) => { const { email } = (await ok(who, "GET", "/api/identity/me")).person; return people.find((one: Any) => one.email === email).key as string; };
+  await ok(server.ownerCookie(), "PATCH", `/api/bots/${bot}`, { cwd: process.cwd() });
+  await ok(server.ownerCookie(), "PUT", `/api/bots/${bot}/access`, { everyone: "none", people: { [await key(helper)]: "edit", [await key(talker)]: "chat" } });
+  const copy = async (who: string) => (await ok(who, "GET", "/api/bots?messages=0")).bots.find((one: Any) => one.id === bot);
+  expect((await copy(helper)).cwd).toBe(process.cwd());
+  expect((await copy(talker)).cwd).toBeUndefined();
+  for (const path of ["resources", "skills", "memory", "capabilities"]) expect([path, (await call(helper, "GET", `/api/bots/${bot}/${path}`)).status]).toEqual([path, 403]);
+  const reading = await ok(helper, "GET", "/api/studio");
+  expect(reading.nodes.find((one: Any) => one.id === `bot:${bot}`).items).toBe("withheld");
+  expect(reading.items.filter((one: Any) => one.holder === `bot:${bot}`)).toEqual([]);
+});

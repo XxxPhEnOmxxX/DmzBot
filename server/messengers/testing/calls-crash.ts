@@ -63,7 +63,7 @@ const supervisor = createSupervisor({
     await intake.receive(...asked);
     if (dies === "half" && (taken += 1) === 1) die();
   },
-  out: () => {}, over: () => {}, accountChanged: () => {}, bannedSessionEnded: () => {},
+  out: () => {}, over: () => {}, connected: () => {}, accountChanged: () => {}, bannedSessionEnded: () => {},
 });
 const { baseUrl } = await listenWebhookIngress(new WebhookManager({ file: join(dir, "webhooks.json"), botState: () => "ready", enqueue: () => ({ id: "run" }) }), { port: 0, door: calls.door });
 fake.serve(async (url, { method, query }) => {

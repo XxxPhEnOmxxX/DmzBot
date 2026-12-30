@@ -63,9 +63,9 @@ it("is refused to who did not take the line, and tells who no longer operates th
   expect(reply("p-1", LINE.id, "x", ONE)).toEqual({ ok: false, why: "taken", by: "p-2" });
   keeper = "p-1"; open = [];
   expect(reply("p-1", LINE.id, "x", ONE)).toEqual({ ok: false, why: "no-session" });
-  for (const why of ["asked", "blocked"] as const) {
-    barred = why;
-    expect(reply("p-1", LINE.id, "x", ONE), "and why there is none to write in").toEqual({ ok: false, why });
+  for (const [why, sessions] of [["asked", ["t"]], ["blocked", ["t"]], ["asked", []]] as const) {
+    barred = why; open = [...sessions];
+    expect(reply("p-1", LINE.id, "x", ONE), "and nothing is kept").toEqual({ ok: false, why });
   }
   barred = null; open = ["t"]; recorded = false;
   expect(reply("p-1", LINE.id, "x", ONE), "what could not go on record did not happen").toEqual({ ok: false, why: "missing" });

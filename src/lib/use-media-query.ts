@@ -21,9 +21,6 @@ export const SIDEBAR_AND_PANEL_FIT = "(min-width: 1280px)";
 /** The rail (56), the open bot list (280), a chat of at least 440 and a side panel of 320 or less (sidebar-fold.ts). */
 export const SIDEBAR_AND_NARROW_PANEL_FIT = "(min-width: 1096px)";
 
-/** The rail (56), the open bot list (280), a chat of at least 320 and Simple's bot panel (370); narrower, that panel floats over the
- * chat instead of folding the sidebar (sidebar-fold.ts). */
-export const SIDEBAR_AND_BOT_PANEL_FIT = "(min-width: 1026px)";
 
 /** Tailwind's md breakpoint. */
 export const SIDEBAR_INLINE = "(min-width: 768px)";

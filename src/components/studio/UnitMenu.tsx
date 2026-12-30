@@ -27,17 +27,17 @@ type Editing = { what: "context" | "memory" | "person" | "bot"; unit: string | n
 export interface PeopleActions { invites: (id: string) => boolean; personOf: (email: string) => (() => void) | undefined }
 
 /** What a node's menu has besides putting it elsewhere, for what this person may do; and the dialogs it opens. */
-export function useNodeActions(bots: ReadonlyMap<string, BotShow>, manageLinks?: () => void, activating?: (id: string) => (() => void) | undefined, people?: PeopleActions): { actionsOf: (node: TreeNode) => readonly NodeAction[]; dialogs: ReactNode } {
-  const dispatch = useStoreDispatch(), manages = useCan("bots.manage") === true, units = useOrgView()?.units, { showNewBot } = useNewBotMenus();
+export function useNodeActions(bots: ReadonlyMap<string, BotShow>, manageLinks?: () => void, activating?: (id: string) => (() => void) | undefined, people?: PeopleActions, configure?: (id: string) => void): { actionsOf: (node: TreeNode) => readonly NodeAction[]; dialogs: ReactNode } {
+  const dispatch = useStoreDispatch(), manages = useCan("bots.manage") === true, serves = useCan("server.manage") === true, connects = useCan("connectors.manage") === true, org = useOrgView(), units = org?.units, { showNewBot } = useNewBotMenus();
   const [editing, setEditing] = useState<Editing | null>(null), close = useCallback(() => setEditing(null), []);
   const actionsOf = useCallback(({ id, kind, name }: TreeNode): NodeAction[] => {
     const links = manageLinks ? [{ icon: Link2, label: t("studio.manageLinks"), onClick: manageLinks }] : [];
     if (kind === "bot") {
       const { bot, computer, browsing } = bots.get(id) ?? {};
       if (!bot) return [];
-      const settings = (section: "identity" | "model") => () => openBotSettings(dispatch, section, { botId: bot.id });
+      const settings = (section: "overview" | "model") => () => openBotSettings(dispatch, section, { botId: bot.id });
       return [
-        { icon: Settings, label: t("studio.configure"), onClick: settings("identity") },
+        { icon: Settings, label: t("studio.configure"), onClick: settings("overview") },
         { icon: Cpu, label: t("canvas.defaultModel"), onClick: settings("model") },
         ...(computer ? [{ icon: Monitor, label: t("studio.openScreen"), onClick: computer.onOpen }] : []),
         ...(browsing ? [{ icon: Globe, label: t("studio.openBrowser"), onClick: (opener: HTMLElement) => browsing.onOpen(opener, true) }] : []),
@@ -50,16 +50,20 @@ export function useNodeActions(bots: ReadonlyMap<string, BotShow>, manageLinks?:
     const unit = kind === "unit" ? parseNodeId(id)?.id ?? null : null, edit = (what: Editing["what"]) => () => setEditing({ what, unit, name });
     const activate = activating?.(id);
     const instructs = unit === null ? manages : units?.some((one) => one.id === unit && one.manages);
+    // Only to who has something to change there: the group's own, the structure's, or on the company the new bot
+    // defaults and the channels policy.
+    const configures = configure && (instructs || org?.structure === true || (unit === null && (serves || connects)));
     const newBot = unit !== null && showNewBot ? [{ icon: NewBotIcon, label: t("studio.newBot.here"), onClick: () => setEditing({ what: "bot", unit, name }) }] : [];
     return [
       ...newBot,
+      ...(configures ? [{ icon: Settings, label: t("studio.configure"), onClick: () => configure(id) }] : []),
       ...(activate ? [{ icon: Play, label: t("studio.assembly.activate"), onClick: activate }] : []),
       ...invite,
       ...(instructs ? [{ icon: BookOpen, label: t("team.instructions"), onClick: edit("context") }] : []),
       ...(manages ? [{ icon: Brain, label: t("team.memory"), onClick: edit("memory") }] : []),
       ...(unit === null ? links : []),
     ];
-  }, [activating, bots, dispatch, manageLinks, manages, people, showNewBot, units]);
+  }, [activating, bots, configure, connects, dispatch, manageLinks, manages, org, people, serves, showNewBot, units]);
   return { actionsOf, dialogs: editing && (editing.what === "bot" ? <NewBotModal unitId={editing.unit!} unitName={editing.name} onClose={close} /> : editing.what === "person" ? <NewPersonModal unit={editing.unit ?? undefined} personOf={people?.personOf} onClose={close} /> : <Editor {...editing} onClose={close} />) };
 }
 

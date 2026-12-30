@@ -33,7 +33,6 @@ export function McpServersCard({ bot, patch }: { bot: Bot; patch: (patch: { mcpS
     patch({ mcpServers: mcpSwitch(servers, bot.mcpServers, name) });
   };
   const openPlugins = () => {
-    dispatch({ type: "toggleSettings", open: false });
     dispatch({ type: "togglePlugins", open: true, surface: "mcp" });
   };
 

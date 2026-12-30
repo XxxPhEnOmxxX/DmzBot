@@ -36,7 +36,7 @@ export interface StudioMoves {
 }
 
 /** Arranging and moving on the map, whole: what it returns goes to StudioTreeView. */
-export function useStudioMoves({ view, hold, onGroup }: { view: StudioView; hold: () => () => void; /** Opens a unit where what it lacks is put right. */ onGroup?: (unit: string, block: GroupRequest["block"]) => void }): StudioMoves {
+export function useStudioMoves({ view, hold, onGroup, onResource }: { view: StudioView; hold: () => () => void; /** Opens a unit where what it lacks is put right. */ onGroup?: (unit: string, block: GroupRequest["block"]) => void; /** Opens the group's node, by its node id: its resource bot is chosen there. */ onResource?: (node: string) => void }): StudioMoves {
   const { asking, notice, drop, link, revise, activate, apply, cancel, undo, dismiss, change } = useStudioChanges({ hold });
   const [picking, setPicking] = useState<{ from: string; to: string } | null>(null);
   const activating = useCallback((id: string) => {
@@ -65,12 +65,12 @@ export function useStudioMoves({ view, hold, onGroup }: { view: StudioView; hold
         ? <MovePreview title={t("studio.channels.event.changing", { channel: name(asking.node) })} name={name(asking.node)} to={null} preview={asking.preview} error={asking.error} sending={asking.sending} onApply={apply} onCancel={cancel} />
         : asking.activated !== undefined
         ? <MovePreview title={t("studio.assembly.ask", { name: name(asking.node) })} applyLabel={t("studio.assembly.activate")} name={name(asking.node)} to={null} preview={asking.preview} error={asking.error} sending={asking.sending} onApply={apply} onCancel={cancel}>
-          {onGroup && <AssemblyNote told missing={asking.preview?.warnings?.map(({ code }) => code) ?? []} onGo={(block) => { cancel(); onGroup(parseNodeId(asking.node)!.id, block); }} />}
+          {onGroup && <AssemblyNote told missing={asking.preview?.warnings?.map(({ code }) => code) ?? []} onGo={(block) => { cancel(); onGroup(parseNodeId(asking.node)!.id, block); }} onResource={onResource && (() => { cancel(); onResource(asking.node); })} />}
         </MovePreview>
         : <MovePreview title={asking.release && (asking.unit === null ? t("studio.release.askAll", { name: name(asking.node) }) : t("studio.release.ask", { name: name(asking.node), unit: name(asking.unit) }))} name={name(asking.node)} to={asking.unit === null ? null : name(asking.unit)} preview={asking.preview} error={asking.error} sending={asking.sending} onApply={apply} onCancel={cancel} />),
       over: !asking && notice && <UndoNotice key={notice.key} text={notice.text} node={notice.node} change={notice.change} failed={notice.failed} stays={notice.stays} sending={notice.sending} onUndo={undo} onDone={dismiss} />,
     };
-  }, [view, hold, activating, onGroup, picking, change, asking, notice, drop, link, revise, apply, cancel, undo, dismiss]);
+  }, [view, hold, activating, onGroup, onResource, picking, change, asking, notice, drop, link, revise, apply, cancel, undo, dismiss]);
 }
 
 /** What letting go here would do, in words; nothing for an order, which the map shows. */

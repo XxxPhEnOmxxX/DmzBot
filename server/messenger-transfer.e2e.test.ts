@@ -134,6 +134,10 @@ describe("a conversation passed to another bot", () => {
     letGo();
     await vi.waitFor(() => { expect(out("zoe"), server.output().slice(-2_500)).toEqual([HELLO, "**stock**\nThe other bot found out."]); }, WAIT);
     expect(told()).toContain("Forty kilos, says the scale.");
+    // Whoever operates reads what came of it as a bot's work, without the note the bot got with it.
+    const read = (await Promise.all((await lines(bots.stock)).map(({ id }) => detail(id, bots.stock)))).flatMap(({ messages }) => messages);
+    expect(read.filter(({ work }) => work).map(({ text }) => text)).toEqual(["Forty kilos, says the scale."]);
+    expect(read.filter(({ text }) => text?.includes("had this conversation before you"))).toEqual([]);
   }, 240_000);
 
   it.each([["the colleague is stopped", "scale"], ["the first is stopped, and nobody reads what came of it", "sales"]] as const)("hears that what the first had handed on failed, when %s", async (_how, stopped) => {

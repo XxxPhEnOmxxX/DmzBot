@@ -1,13 +1,14 @@
-// Actual settings, store and HTTP persistence in the owned browser fixture.
+// The tool selection on the bot's card in the Studio, with the real app, store and HTTP persistence in the owned browser fixture.
 import { spawn, type ChildProcess } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlDmz } from "../control-dmz.ts";
-import { UI_TOOLS_DIR } from "./control-dmz-ui.ts";
+import { ENABLE_ADVANCED_UI, UI_TOOLS_DIR } from "./control-dmz-ui.ts";
 import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
-import { asOwner } from "./ui-owner.ts";
+import { studioMenu, studioMenuItem } from "./studio-page.ts";
+import { asOwner, ownerRequest } from "./ui-owner.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const enabled = Boolean(resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env })) || process.env.DMZ_UI_E2E === "1";
@@ -18,12 +19,12 @@ interface SavedBot { id: string; name: string; toolScope?: { allow?: string[]; d
   let child: ChildProcess | undefined;
   try {
     let stdout = "", stderr = "";
-    let info: { ui: string; url: string };
+    let info: { ui: string; url: string; botId: string };
     const launcher = new URL("./control-dmz-ui.ts", import.meta.url).href;
     child = spawn(process.execPath, ["--experimental-strip-types", "--input-type=module", "-e", `
       import { launchUi } from ${JSON.stringify(launcher)};
       process.on('message', message => { if (message === 'stop') process.emit('SIGINT'); });
-      try { await launchUi(["--server-mode", '--entry', 'settings', '--mode', 'hang']); } finally { process.disconnect(); }
+      try { await launchUi(["--server-mode", '--mode', 'hang']); } finally { process.disconnect(); }
     `], { cwd: ROOT, env: process.env, stdio: ["ignore", "pipe", "pipe", "ipc"] });
     child.stdout!.on("data", chunk => { stdout += String(chunk); });
     child.stderr!.on("data", chunk => { stderr += String(chunk); });
@@ -36,14 +37,36 @@ interface SavedBot { id: string; name: string; toolScope?: { allow?: string[]; d
     const click = (name: string) => ui("click", "--name", name);
     const snapshot = async () => (await ui("snapshot")).snapshot as string;
     const bots = async (): Promise<SavedBot[]> => (await fixtureFetch(`${info.url}/api/bots?messages=0`, {}, asOwner(info)).then(response => response.json())).bots;
-    const initial = await bots();
-    const first = initial.find(bot => bot.name === "Pepper")!;
-    // The other bot the owner can change: their own DmzBot (the list also holds a starter they can only chat with).
-    const second = initial.find(bot => bot.id !== first.id && (bot as SavedBot & { defaultBot?: object }).defaultBot)!;
-    const selectBot = (name: string) => evaluate(`(() => {
-      const button = [...document.querySelectorAll('main > div button')].find(button => button.textContent.trim().endsWith(': ' + ${JSON.stringify(name)}));
-      if (!button) throw new Error('Missing fixture bot'); button.click(); return true;
-    })()`);
+    const first = (await bots()).find(bot => bot.name === "Pepper")!;
+    // The other bot: a second one the owner can change. Their own DmzBot's card offers no tool selection.
+    const second: SavedBot = (await ownerRequest(info!, "/api/bots", { method: "POST", body: JSON.stringify({ name: "Atlas" }) })).bot;
+    const until = (js: string) => expect.poll(() => evaluate(js), { timeout: 30_000, message: js }).toBe(true);
+    const has = (selector: string) => `Boolean(document.querySelector(${JSON.stringify(selector)}))`;
+    const card = (id: string) => `[data-studio-open="bot:${id}"][data-studio-what=card]`;
+    const SELECT = 'select[aria-label="Tool selection"]';
+    const closeModal = async () => {
+      await evaluate(`(() => { document.querySelector('[role=dialog] button[aria-label="Close"]')?.click(); return true; })()`);
+      await until(`!${has(SELECT)}`);
+    };
+    /** Opens the bot's card on the map and, from its "Can do" row, the window that holds the tool selection. */
+    const openSelection = async (id: string) => {
+      if (!(await evaluate(has(card(id))))) {
+        // A bot out of sight is not drawn: the search takes the map to it.
+        const name = JSON.stringify((await bots()).find(bot => bot.id === id)!.name);
+        await until(`(() => { const input = document.querySelector('input[aria-label="Find on the map"]'); if (!input) return false; input.focus(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${name}); input.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+        await ui("press", "--keys", "Enter");
+      }
+      await until(studioMenu(`bot:${id}`));
+      await until(studioMenuItem("Configure"));
+      await until(has(card(id)));
+      await until(`(() => { const one = document.querySelector(${JSON.stringify(`${card(id)} [data-card-row=capabilities] button`)}); one?.click(); return Boolean(one); })()`);
+      await until(has(SELECT));
+    };
+    await evaluate(ENABLE_ADVANCED_UI);
+    // Its name in the chat takes the person to the map; the search then brings the bot into sight.
+    await until(has('textarea[aria-label="Message Pepper"]'));
+    await until(`(() => { const one = document.querySelector("[data-chathead-pill], [data-thread-tabs-bot]"); one?.click(); return Boolean(one); })()`);
+    await until(has('input[aria-label="Find on the map"]'));
     const mode = (value: "all" | "custom") => evaluate(`(() => {
       const select = document.querySelector('select[aria-label="Tool selection"]');
       if (!select || select.disabled) throw new Error('Selection is unavailable');
@@ -60,7 +83,7 @@ interface SavedBot { id: string; name: string; toolScope?: { allow?: string[]; d
       })()`);
     };
     const scope = async (id = first.id) => (await bots()).find(bot => bot.id === id)?.toolScope;
-    await selectBot(first.name); await click("Open settings"); await click("Access");
+    await openSelection(first.id);
     expect(await snapshot()).toContain("All current tools");
     await mode("custom");
     await fill("Allow (one per line)", "native:*\nmcp:mail:read_notes");
@@ -121,15 +144,17 @@ interface SavedBot { id: string; name: string; toolScope?: { allow?: string[]; d
     })()`);
     await fill("Allow (one per line)", ""); await click("Save tool selection");
     await expect.poll(snapshot).toContain("Saving tool selection…");
-    await selectBot(second.name);
-    await click("Open settings"); await click("Access");
+    await closeModal();
+    await openSelection(second.id);
     await expect.poll(snapshot).toContain("All current tools");
     await evaluate("window.rejectSelection(); true");
     expect(await snapshot()).not.toContain("Late first-bot error");
     expect(await scope(second.id)).toBeUndefined();
     expect(await scope()).toEqual({ allow: ["native:*"], deny: [] });
 
-    await selectBot(first.name);
+    await closeModal();
+    await openSelection(first.id);
+    await closeModal();
     await evaluate(`(() => {
       const fetch = window.fetch.bind(window);
       window.fetch = (input, init) => {
@@ -142,13 +167,16 @@ interface SavedBot { id: string; name: string; toolScope?: { allow?: string[]; d
         } return fetch(input, init);
       }; return true;
     })()`);
-    await click("Duplicate selected bot");
+    // The card's menu, from the keyboard: it opens on a real key, not on a scripted click.
+    await evaluate(`(() => { document.querySelector(${JSON.stringify(`${card(first.id)} [aria-haspopup=menu]`)}).focus(); return true; })()`);
+    await ui("press", "--keys", "Enter");
+    await until(studioMenuItem("Duplicate"));
     await expect.poll(() => evaluate("window.scopeAtCreation"), { timeout: 10_000 }).toEqual({ allow: ["native:*"], deny: [] });
     // One request, and the server copies the limits: patched in afterwards, the copy would be open until then.
     expect(await evaluate("window.duplicateCreation")).toEqual({ copyOf: first.id });
     await expect.poll(async () => (await bots()).find(bot => bot.name === `${first.name} copy`)?.toolScope, { timeout: 10_000 }).toEqual({ allow: ["native:*"], deny: [] });
 
-    await selectBot(first.name); await click("Open settings"); await click("Access");
+    await openSelection(first.id);
     await runControlDmz(["send", "--bot", first.id, "--text", "Stay active for the settings test.", "--url", info.url], { env: asOwner(info).env });
     await expect.poll(async () => (await bots()).find(bot => bot.id === first.id)?.busy).toBe(true);
     await expect.poll(async () => await snapshot()).toContain("Added access applies from its next turn");

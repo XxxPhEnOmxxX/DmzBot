@@ -9,7 +9,7 @@ import type { Message } from "@/state/store";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const fixture = vi.hoisted(() => ({
-  state: { computerOpen: false, settingsOpen: false, inspectorOpen: false, activityOpen: false, activeView: "chat" },
+  state: { computerOpen: false, inspectorOpen: false, activityOpen: false, activeView: "chat" },
   framing: "allowed",
   listed: [] as unknown[],
   api: vi.fn(),

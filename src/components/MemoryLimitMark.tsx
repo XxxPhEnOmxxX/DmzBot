@@ -5,7 +5,7 @@ import { isPlaceId } from "../../shared/place-ids";
 import { fetchMemoryCapacity, memoryLimitLabel, readMemoryCapacityLoad, subscribeMemoryCapacity, type MemoryCapacityLoad } from "@/lib/memory";
 import { useActiveLocale } from "@/lib/use-active-locale";
 
-export function useMemoryLimitLabel(botId: string, busy: boolean, settingsOpen: boolean): string | null {
+export function useMemoryLimitLabel(botId: string, busy: boolean, mapOver: boolean): string | null {
   const [forBot, setForBot] = useState(botId);
   useActiveLocale();
   const [index, setIndex] = useState<MemoryCapacityLoad | null>(null);
@@ -32,7 +32,7 @@ export function useMemoryLimitLabel(botId: string, busy: boolean, settingsOpen: 
       live = false;
       unsubscribe();
     };
-  }, [botId, busy, settingsOpen]);
+  }, [botId, busy, mapOver]);
   return index ? memoryLimitLabel(index) : null;
 }
 

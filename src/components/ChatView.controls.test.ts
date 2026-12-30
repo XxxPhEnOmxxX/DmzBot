@@ -73,7 +73,7 @@ describe("the header's right side", () => {
     return { markup, controls: markup.slice(markup.indexOf("data-chathead-controls"), markup.indexOf("role=\"log\"")) };
   };
 
-  it("keeps the model picker and the bot's computer in view in Simple mode, with ⋯ left to the bot panel", () => {
+  it("keeps the model picker and the bot's computer and ⋯ in view in Simple mode", () => {
     fixture.advanced = false;
     try {
       const { markup, controls } = header();
@@ -81,8 +81,9 @@ describe("the header's right side", () => {
       expect(fixture.model).toMatchObject({ threadId: "selected" });
       const computer = controls.match(/<button[^>]*data-tour="computer"[^>]*>/)?.[0] ?? "";
       expect(computer.split(" ")).toEqual(expect.arrayContaining(["rounded-full", "size-9", "shadow-(--shadow-float)"]));
-      expect(markup).not.toContain('data-testid="chat-more"');
-      expect(fixture.menus.find((menu) => menu.ariaLabel === "More")).toBeUndefined();
+      // What is done to the conversation has no other place: its bot's configuration is on the map, not over the chat.
+      expect(controls).toContain('data-testid="chat-more"');
+      expect(fixture.menus.find((menu) => menu.ariaLabel === "More")!.items.map((item) => item.key)).toEqual(expect.arrayContaining(["find", "new-thread", "copy", "download", "activity"]));
       expect(markup).toContain("data-chathead-pill");
     } finally {
       fixture.advanced = true;
@@ -157,7 +158,7 @@ describe("the Simple header", () => {
       const switcher = fixture.menus.find((menu) => menu.ariaLabel === "Pepper threads")!;
       expect(switcher.items.map((item) => item.key)).toEqual(busyElsewhere.tasks!.map((task) => `thread:${task.threadId}`).concat("archive-thread", "new-thread"));
       expect(identity.replace(pill[0], "")).not.toMatch(/<(button|a)[\s>]/);
-      for (const gone of ["data-chathead-role", "data-background-activity", "data-chathead-back", 'data-testid="chat-more"']) {
+      for (const gone of ["data-chathead-role", "data-background-activity", "data-chathead-back"]) {
         expect(simple, gone).not.toContain(gone);
       }
     } finally {
@@ -342,7 +343,7 @@ describe("thread control placement", () => {
     fixture.advanced = advanced;
     const markup = renderToStaticMarkup(createElement(ChatView, { bot }));
     expect(markup).not.toContain('aria-label="All threads"');
-    expect(markup.includes('data-testid="chat-more"')).toBe(advanced);
+    expect(markup).toContain('data-testid="chat-more"');
     fixture.advanced = true;
   });
 

@@ -20,7 +20,7 @@ pnpm exec vitest run server/team-memory-search-cost.test.ts server/team-memory.t
 node scripts/bench-team-memory-search.ts
 pnpm exec vitest run server/memory-entries.test.ts server/recall.test.ts server/memory-upkeep.test.ts server/workspace.test.ts
 pnpm exec vitest run server/side-jobs.test.ts server/helper-model.e2e.test.ts
-pnpm exec vitest run src/components/bot-settings/MemorySection.test.ts src/lib/memory.test.ts server/drivers/agents-catalog-wire.test.ts
+pnpm exec vitest run src/components/bot-settings/memory-pieces.test.ts src/components/studio/nodes/MemoryNode.dom.test.ts src/lib/memory.test.ts server/drivers/agents-catalog-wire.test.ts
 ```
 
 The API fixture launches the shared isolated server with the fake engine. The
