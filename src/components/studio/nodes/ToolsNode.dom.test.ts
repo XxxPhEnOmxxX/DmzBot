@@ -16,6 +16,7 @@ vi.mock("@/lib/use-permission", async (original) => ({ ...await original<typeof 
 vi.mock("@/state/team-people", async (original) => ({ ...await original<typeof import("@/state/team-people")>(), useYourBot: () => fixture.mine }));
 
 import { forgetConnectedApps } from "@/lib/connected-apps";
+import { CONFIG_MATRIX, PROFILES } from "@/testing/bot-config-matrix";
 import { GiveContext, type Give } from "../open/give";
 import { ToolsNode } from "./ToolsNode";
 
@@ -473,4 +474,15 @@ describe("giving a tool to a group", () => {
     await draw();
     expect(button("Give to…")).toBeUndefined();
   });
+});
+
+it("offers to connect an app and add a server only to the profiles that hold connectors.manage", async () => {
+  for (const id of ["access.mcp-add", "access.app-release"]) expect(CONFIG_MATRIX.find((one) => one.id === id)!.needs, id).toBe("connectors.manage");
+  for (const who of PROFILES) {
+    const holds = who === "connectors" || who === "manager";
+    fixture.manages = holds;
+    await act(async () => root.render(null));
+    await draw();
+    expect([button("Connect an app…", host) !== undefined, button("Add an MCP server…", host) !== undefined], `access.mcp-add ${who}`).toEqual([holds, holds]);
+  }
 });

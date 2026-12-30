@@ -5,7 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import type { StudioNode, StudioView } from "../../../shared/studio";
 import { forgetIdentity, reloadIdentity } from "@/identity/use-identity";
-import { setLocale } from "@/lib/i18n";
+import { setLocale, t } from "@/lib/i18n";
 import { setAdvancedMode } from "@/lib/interface-mode";
 import { EMPTY_TEAM_MAP_SNAPSHOT } from "@/lib/team-map";
 import { PHONE_LAYOUT } from "@/lib/use-media-query";
@@ -156,6 +156,17 @@ describe("a bot", () => {
     draw({ chatOpen: false });
     expect(document.activeElement).toBe(field);
     field.remove();
+  });
+});
+
+describe("a channel", () => {
+  it("opens in its own place with one click, and no conversation with it", async () => {
+    setAdvancedMode(true);
+    await open({ view: { ...view, nodes: [...view.nodes, node("channel:tg", "Portaria", { state: "on" })], places: [...view.places, { node: "channel:tg", parent: "company" }] } });
+    flushSync(() => [...item("channel:tg")!.querySelectorAll("button")].find((found) => found.textContent?.includes("Portaria"))!.click());
+    await settle();
+    expect(container.querySelector("[data-inside]")?.getAttribute("data-inside")).toBe("channel channel:tg");
+    expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: "select" }));
   });
 });
 
@@ -406,6 +417,31 @@ describe("the list", () => {
     expect(row("bot:led")).toBeDefined();
   });
 
+  it("goes to the map for a channel chosen on a wide screen, where its node opens", async () => {
+    setAdvancedMode(true);
+    phone(false);
+    await open({ view: { ...view, nodes: [...view.nodes, node("channel:tg", "Portaria", { state: "on" })], places: [...view.places, { node: "channel:tg", parent: "company" }] } });
+    await swap();
+    flushSync(() => row("channel:tg")!.click());
+    await settle();
+    expect(row("channel:tg")).toBeUndefined();
+    expect(container.querySelector("[data-inside]")?.getAttribute("data-inside")).toBe("channel channel:tg");
+    setAdvancedMode(false);
+  });
+
+  it("turns a channel chosen in a phone's list into a page of its own", async () => {
+    setAdvancedMode(true);
+    phone(true);
+    await open({ view: { ...view, nodes: [...view.nodes, node("channel:tg", "Portaria", { state: "on" })], places: [...view.places, { node: "channel:tg", parent: "company" }] } });
+    flushSync(() => row("channel:tg")!.click());
+    await settle();
+    const page = find("[data-bot-page]")!;
+    expect(page.getAttribute("data-bot-page")).toBe("channel:tg");
+    expect(page.querySelector("[data-inside]")?.getAttribute("data-inside")).toBe("channel channel:tg");
+    expect(row("channel:tg"), "the list stays under the page").toBeDefined();
+    setAdvancedMode(false);
+  });
+
   it("opens a conversation and has the focus back on its bot after", async () => {
     phone(true);
     await open();
@@ -543,6 +579,23 @@ describe("the configuration", () => {
     expect(inside()).toEqual(["card bot:led"]);
   });
 
+  it("offers in the search only what opens for this person where what the bot has is not shown to them", async () => {
+    await open({ view: { ...view, nodes: view.nodes.map((one) => (one.id === "bot:led" ? { ...one, items: "withheld" as const, can: [{ op: "rename", allowed: true }] } : one)) } });
+    flushSync(() => item("bot:led")!.focus());
+    flushSync(() => { item("bot:led")!.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true })); });
+    await settle();
+    const input = container.querySelector<HTMLInputElement>("[role=combobox]")!;
+    const search = async (text: string) => {
+      flushSync(() => input.focus());
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, text);
+      flushSync(() => { input.dispatchEvent(new Event("input", { bubbles: true })); });
+      await settle();
+      return [...container.querySelectorAll("[role=option]")].map((one) => one.textContent);
+    };
+    expect(await search("voice")).toContain("VoiceSetting of Conciliador");
+    expect(await search("routines")).not.toContain("RoutinesSetting of Conciliador");
+  });
+
   it("opens with F2 on the bot, and Escape closes it", async () => {
     await open();
     flushSync(() => item("bot:led")!.focus());
@@ -627,6 +680,19 @@ describe("a group being put together", () => {
     expect(calls).toHaveLength(1);
   });
 
+  // A node that opens is drawn on the map: asked for from the list, the map comes back with it.
+  it("opens the group's node on the map from the warning of no resource bot, the list included", async () => {
+    preview.warnings.push({ code: "no-resource", group: "pay" });
+    try {
+      await open({ view: assembled });
+      flushSync(() => container.querySelector<HTMLButtonElement>("button[data-studio-swap]")!.click());
+      await settle();
+      await press("Activate the group Contas a pagar");
+      await press("Choose resource bot");
+      expect(container.querySelector('[data-studio-open="unit:pay"]')).not.toBeNull();
+    } finally { preview.warnings.pop(); }
+  });
+
   it("offers no activation to who may not", async () => {
     await open({ view: { ...assembled, nodes: assembled.nodes.map((one) => ({ ...one, can: [] })) } });
     item("unit:pay")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));
@@ -686,6 +752,16 @@ describe("configuring a bot on a phone", () => {
     await open();
   };
   const find = <T extends HTMLElement>(selector: string) => container.querySelector<T>(selector);
+
+  it("offers to configure a bot from its row in the list", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === PHONE_LAYOUT, addEventListener() {}, removeEventListener() {} }));
+    await open();
+    const more = find<HTMLButtonElement>(`[data-studio-list] button[aria-label="${t("studio.actionsOf", { name: "Conciliador" })}"]`);
+    expect(more).not.toBeNull();
+    flushSync(() => more!.click());
+    flushSync(() => [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find((one) => one.textContent === t("studio.configure"))!.click());
+    expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: "configure", botId: "led", section: "overview" }));
+  });
 
   it("opens a whole page over the list, and back returns to it", async () => {
     await asks();

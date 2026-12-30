@@ -526,7 +526,7 @@ Já existia e não foi mexido: essa pessoa consegue `PATCH mcpServers: []` (200)
 - `lib/phone-layers.ts`: o voltar do aparelho fecha um nível por vez (janela, cartão de leitura, família, página) e só então sai da tela; quem veio da conversa volta a ela.
 - A janela do nó (`NodeModal`) já era de tela cheia abaixo de 640 px; o cartão de leitura ocupa a página.
 - A lista (`StudioList`) não mudou: a página vai por cima da lista e do mapa.
-- **Falta provar:** Chrome a 390 px, só por teclado e com movimento reduzido; teclado virtual sobre o campo em edição.
+- **Provado no Chrome a 390 px** (`studio-config-ui`): a ficha só por teclado, com movimento reduzido e sem nada além da borda; o voltar por nível. Não provado: teclado virtual sobre o campo em edição e girar o aparelho.
 
 ## T19 — nó de canal e ligação (exec-86b, 2026-12-29)
 
@@ -535,3 +535,69 @@ Já existia e não foi mexido: essa pessoa consegue `PATCH mcpServers: []` (200)
 - **Vermelho antes:** não foi lido; o teste foi escrito antes e rodou só depois do código.
 - **Não cumprido:** a spec pede “quem conectou” no nó, e a leitura não diz.
 - **Espera:** T13 para abrir os nós; a conferência no Chrome vem com ela.
+
+## T20 — conexão, contatos e conversa de teste (exec-86b, 2026-12-29, em parte)
+
+- Componentes em `src/components/studio/channels/`: `LinkMine`, `ContactsModal`, `ConnectModal`, `TestChat`, abertos pelo `ChannelNode`.
+- **Vermelho antes:** em `ConnectModal`, `TestChat` e na ligação ao nó não foi lido; teste e código nasceram juntos. A prova é por retirada: segredo não esvaziado, segredo como texto, campos para quem não administra, recomeçar conta banida, teste em serviço real, botões de conectar e de teste para todos; as sete caíram.
+- **Falta:** criar canal pelo modal (tipo e lugar; sem quem o abra até a T15), desconectar, capturas no Chrome contra Telegram e WhatsApp falsos.
+
+## T20b — o grupo do mensageiro no mapa (exec-86b, 2026-12-30)
+
+- Protótipo liberado pelo Chefe (6c9b4725a0). `channels/{GroupNode,GroupDecisionModal,FindGroups}.tsx`; a lista de grupos fica dentro do nó do canal, e o grupo aberto toma o lugar do nó, como a ligação bot × canal. `families.ts` e `StudioTreeView` não mudam.
+- `WHOLE_READS` em `shared/messengers.ts` diz a servidor e tela que Acompanha e Atua ainda não existem.
+- **Vermelho antes:** `groups.dom.test.ts` rodou vermelho (11 de 12) antes dos componentes. Por retirada: ver só quem administra, procurar sem conexão, parar sem o sim, tirar com o canal caído, listas com bots fora de vista, modo indisponível, bot barrado, nome como marcação; todas caíram.
+- **Pergunta aberta ao usuário:** a spec da 96 diz que o responsável do setor vê os grupos; o servidor só os manda a quem administra, e vale o que mostra menos.
+- **Falta:** a tela não sabe se o serviço lista grupos (mostra a recusa do servidor); capturas na tela real.
+
+## Acertos depois da T20 (exec-86b, 2026-12-30)
+
+- `NewChannel` (tipo e nome, cria onde quem abre disser e segue para conectar); quem o monta é o nó da empresa e do setor (T15).
+- `LinkMine`: o canal pedido no convite vem primeiro, com "Vincular agora"; a pendência avisa que as mensagens passam pela empresa do mensageiro.
+- Na lista, o nó de canal diz o estado, e não "0 bots".
+- **Vermelho antes:** os três testes rodaram vermelhos antes do código.
+## T14, fecho (30/12)
+- Junção com a main até o #1223: StudioTreeView usa `pulls()` (sai `LINK_ENDS`); pedir configuração fecha a visão Histórico, pelo chat e pela busca; `studio-config-ui` divide a linha do `studio-ui` em `scripts/ci-scope.mjs` (limite de 1.000 linhas).
+- Prova a 390 px no Chrome, só por teclado e com movimento reduzido: achou a página do bot sem cobrir a barra do mapa (`absolute`); agora cobre a tela inteira, e o roteiro cai sem o conserto.
+- A linha do bot na lista do celular oferece "Configurar".
+- `studio-config-ui`: uma queda em três, linha da habilidade do setor lida antes do interruptor; o roteiro passou a esperá-lo. A main não rodava esse roteiro no CI.
+- Verdes em 90383c5501: studio-config-ui e studio-ui; em 859b4bc707: studio-people-ui e usage-details-ui. bot-tools-ui e control-dmz-ui falham e passam sob carga, na T14 e na base.
+- Falta, prova do usuário: o teclado virtual de um celular real não cobre o campo em edição.
+
+## T15 — setor, empresa e fechamento (exec-87c, 2026-12-30)
+
+- Nó aberto do setor (nome, pessoas, responsáveis, coordenação, bot de recurso, instruções e padrões) e da empresa (instruções gerais, padrões para novos bots, ligações, alcance entre grupos, política de canais). “Configurar” no menu dos dois, e página no celular.
+- **“Padrões gerais” da empresa (spec, “Setor e empresa”) = “Padrões para novos bots” de hoje** (`newBotDefaults`, `server.manage`), pelo mesmo diálogo e a mesma gravação (decisão do Chefe de 2026-12-30). Barreira provada por retirada dos dois lados: sem a condição o botão aparece e três testes caem; sem a permissão na rota, `config-permissions.test.ts` cai.
+- Travas de setor e empresa provadas por retirada, uma a uma (8); a das ações em “Pessoas” só caiu depois de o teste ser reforçado.
+- Aviso “Sem bot de recurso” (pendência acima) ganhou destino na pergunta do mapa: abre o nó do setor. Em Ajustes → Grupos segue só com as palavras, porque a página não leva ao mapa.
+- Lacunas de paridade achadas e fechadas: “procurar skills” com a biblioteca ligada não abria onde o painel abria.
+- Paridade (`config-parity.dom.test.ts`): cada linha da matriz tem caso de tela ou motivo declarado; as sem caso por perfil são provadas nas rotas (aceito pelo Chefe). Ficam em Ajustes → Grupos: pausa, memória, computador, skills, modelo de equipe, ajustes dos bots, ligações, recursos, mover pela lista e arquivar (a T16 não retira a página).
+- “Criar canal” no nó: PARCIAL, entra com a T19b/T20.
+- Perda de função contra o diálogo antigo (pedida pela revisão do PR 1), por dois caminhos: componentes que só a janela antiga alcança (memória, visão geral, linhas de resumo) e chaves de texto que só ela usa, cada candidata conferida no nó ou na ficha. Saem só “abrir no Obsidian” e “abrir na pasta” (emenda da spec de 2026-12-29). “Aprovação desta conversa” fica no compositor. A visão geral vira os blocos da ficha (tabela da spec). Sem teste novo: é leitura, a matriz segue em `config-parity.dom.test.ts`.
+
+### Medições da T15 (exec-87m, 2026-12-30, árvore ac9eea74bf)
+
+- VM de desenvolvimento (16 núcleos, sem placa de vídeo, Chrome 153 sem tela), build de produção da prévia, 300 nós, **sob carga de 12 a 18**: não é a medição na máquina livre que `docs/verification/studio.md` pede.
+- **Abrir um nó (alvo: 200 ms): ABAIXO.** Do clique em “Configurar” ao cartão pintado, abertura fria: mediana 423 e 444 ms em duas séries de três rodadas, pior 590 ms. Segunda e terceira aberturas na mesma página: 197 a 408 ms. 30 nós dão o mesmo que 300: o custo é desenhar o cartão, não a árvore. Só o nó de cartão foi medido.
+- **Navegar com dez abertos (alvo: 50 quadros/s): ABAIXO quando os dez estão no mesmo setor**, 36 a 46 q/s a 1440×900 e 44 a 50 a 3840×2160. Dez espalhados (0 ou 1 na tela): 50 a 59. Nenhum aberto: 48 a 58.
+- Não medido: máquina livre, placa de vídeo, tela real e toque. O Chefe foi avisado; os números completos estão em `orquestracao/medicoes-87-t15.md`, fora do repositório.
+
+### Nota visual
+
+- No celular, “Pessoas” e “Coordenação” do setor mostram fundo de cartão; no mapa, não.
+- Perfil da abertura (mesmas medições, build sem minificação): não há `import()` preguiçoso nem rede no caminho. A abertura fria paga ~100 a 120 ms de compilação do código do cartão pelo V8; o cartão é o grosso do commit de montagem e redesenha cerca de cinco vezes por abertura (`Body` em `OpenNode.tsx` não é memorizado). Nada foi mudado por isso.
+
+### Consertos da revisão da T15 (2026-12-30)
+
+- 1 a 5 de `revisao-87-pr1-t15.md` feitos, cada um com o teste vermelho lido antes: Configurar na empresa para quem só tem `server.manage` ou `connectors.manage`; aviso de versão mais nova e normalização no nó do setor (hook comum com a página de Grupos); voltar do celular nas instruções gerais e nos padrões (“Gerenciar ligações” já estava coberto); escritas pelo nó; falha de leitura dos grupos com “tentar de novo”.
+- `work` fora da linha única: teste de servidor, que cai sem a condição em `org-setup-host.ts`.
+- Perda de função desde a T13, achada pela exec-81b: as notas da própria pessoa sobre o bot (`/memory/mine`) só se editavam na página antiga, já sem porta. Entraram no nó Memória (“Suas notas sobre este bot”), com linha `memory.mine` na matriz de paridade. Quem não vê os recursos do bot ganha na ficha só o chip “Memória”, que abre as notas (decisão do Chefe por delegação, a ir ao usuário no relatório).
+
+### Medições finais do PR 1 (exec-87m, 2026-12-30; `orquestracao/medicoes-87-t15.md`)
+
+- **Linha de base em máquina livre** (06:44–06:47 UTC, carga 3,4 a 6,9, ac9eea74bf): abrir mediana 498 ms, pior 905; dez no mesmo setor 38–41 q/s a 1440×900 e 35–41 a 3840×2160; nenhum aberto 48–52. Menos carga não melhorou: a carga não explica o resultado.
+- **Depois do desempenho (a)** (corpo do nó memorizado; 2077299ab6 × c0e4889ba1, intercalado, carga 7–20): abrir ~470 → ~420 ms, dentro de ruído grande; navegar sem ganho demonstrado. O cartão desenha 2 vezes por abertura em vez de 5.
+- **Contra a janela antiga** (07:25–07:45 UTC, carga 7–14, ficha em 5fff080181): janela antiga 60–138 ms; ficha 387–490 na abertura fria, 204–325 nas seguintes, 321–387 no segundo bot. A ficha é 3 a 5 vezes mais lenta que o que substitui, com o dobro dos elementos (440 contra 216); a janela antiga foi medida no melhor caso dela (sem a conversa e com o código já carregado). O alvo de 200 ms é alcançável nesta VM.
+- A medida da altura do nó voltou a ser feita no desenho na primeira abertura (74df1eed45, depois destas medições): sem isso a câmera pousava no lugar errado.
+- Segue para o PR 1b (exec-86a): montagem do cartão em duas etapas.
+- A primeira ponta do PR 1 (run 52706498447) e as rodadas locais travaram no `studio-config-ui`: o passo de giro deixava um rascunho em Pastas, e a guarda de rascunho abria o `beforeunload` na navegação seguinte. Era o roteiro, não o produto; o passo devolve o campo ao salvo e o roteiro passou em 221 s. O CSS dos alvos de 40 px foi visto no celular só em Midnight.

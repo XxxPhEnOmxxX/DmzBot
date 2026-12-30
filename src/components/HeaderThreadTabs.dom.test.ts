@@ -7,7 +7,7 @@ import { newChatThreadId } from "@/state/new-chat";
 
 const feature = vi.hoisted(() => ({ on: true }));
 const dispatch = vi.hoisted(() => vi.fn());
-const store = vi.hoisted(() => ({ state: { bots: [] as unknown[], newChat: null } }));
+const store = vi.hoisted(() => ({ state: { bots: [] as unknown[], newChat: null, settingsOpen: false } }));
 vi.mock("@/lib/use-feature", () => ({ useFeature: (name: string) => name === "threadTabs" && feature.on }));
 vi.mock("@/state/store-select", () => ({ useStoreDispatch: () => dispatch, useStoreSelector: (select: (state: unknown) => unknown) => select(store.state) }));
 
@@ -89,7 +89,7 @@ describe("thread tab strip", () => {
   });
 
   it("closes the blank New thread tab by going back to the thread open before it, archiving nothing", () => {
-    store.state = { bots: [{ id: "kiwi", threadId: "launch" }], newChat: null };
+    store.state = { bots: [{ id: "kiwi", threadId: "launch" }], newChat: null, settingsOpen: false };
     render(kiwi(FIVE, newChatThreadId("kiwi")));
     expect(tab("New thread").getAttribute("aria-selected")).toBe("true");
     act(() => closeOf("New thread").click());
@@ -106,6 +106,7 @@ describe("thread tab strip", () => {
     render(kiwi(FIVE, "launch"));
     const chip = document.querySelector<HTMLButtonElement>("[data-thread-tabs-bot]")!;
     expect(chip.textContent).toBe("Kiwi");
+    expect(chip.hasAttribute("aria-expanded"), "it goes to the map: nothing opens here").toBe(false);
     act(() => chip.click());
     expect(sent()).toEqual([{ type: "configure", section: "overview" }]);
   });
@@ -131,7 +132,7 @@ describe("thread tab strip", () => {
 describe("whether the header shows tabs", () => {
   const Probe = () => createElement("output", { "data-tabs": String(useThreadTabsShown()) });
   const shown = (bot: Bot) => {
-    store.state = { bots: [bot], newChat: null };
+    store.state = { bots: [bot], newChat: null, settingsOpen: false };
     root = createRoot(document.body.appendChild(document.createElement("div")));
     act(() => root!.render(createElement(Probe)));
     return document.querySelector("output")!.dataset.tabs;

@@ -10,7 +10,6 @@ import { awayFromMainThread } from "@/state/thread-navigation";
 import { BotAvatar } from "./Avatar";
 import { ELEVATED_FLOAT, ELEVATED_HOVER } from "./elevated";
 import { sidebarBotActivityTasks } from "./SidebarBotActivity";
-import { BOT_PANEL_ID } from "./bot-panel/side-panel";
 import { showsTabs, threadTabs } from "./thread-tabs";
 import { ThreadSwitcherPill } from "./ThreadSwitcherPill";
 import { UndoToast, useUndoToast } from "./UndoToast";
@@ -62,7 +61,7 @@ export function ChatHeadPill({ bot, state, onToggle, switcher = false, memoryAle
       {limitMark}
       {elsewhere > 0 && <span role="img" data-chathead-elsewhere aria-label={t("task.otherActivity", { count: elsewhere })} className="size-1.5 shrink-0 rounded-full bg-accent" />}
     </>;
-    return <><PanelCovers open={open}><ThreadSwitcherPill bot={bot} tabs={tabs} head={<span className="flex min-w-0 items-center gap-2 pe-1">{head}</span>} label={withAlert} title={memoryAlert ?? undefined} panelOpen={open} onToggle={onToggle} onArchive={archive} /></PanelCovers>{toastView}</>;
+    return <><PanelCovers open={open}><ThreadSwitcherPill bot={bot} tabs={tabs} head={<span className="flex min-w-0 items-center gap-2 pe-1">{head}</span>} label={withAlert} title={memoryAlert ?? undefined} onToggle={onToggle} onArchive={archive} /></PanelCovers>{toastView}</>;
   }
   return (
     <>
@@ -74,8 +73,6 @@ export function ChatHeadPill({ bot, state, onToggle, switcher = false, memoryAle
       onClick={onToggle}
       title={memoryAlert ?? t("chat.openBotPanel")}
       aria-label={spoken}
-      aria-expanded={open}
-      aria-controls={open ? BOT_PANEL_ID : undefined}
       className={cn("group flex min-w-0 max-w-full items-center gap-2 rounded-full py-[5.5px] pl-[5.5px] pr-[13.5px] text-ink", ELEVATED_FLOAT, ELEVATED_HOVER)}
     >
       <BotAvatar bot={bot} size={28} state={state} surface="full" />

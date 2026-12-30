@@ -8,10 +8,16 @@ import { LoadFailed, Loading } from "../../LoadFailed";
 import { NodeRow } from "../open/NodeRow";
 import { reasonText } from "../use-studio-changes";
 import { ChannelLink } from "./ChannelLink";
+import { ConnectModal } from "./ConnectModal";
+import { ContactsModal } from "./ContactsModal";
+import { FindGroups } from "./FindGroups";
+import { GroupList, GroupNode } from "./GroupNode";
+import { LinkMine } from "./LinkMine";
+import { TestChat } from "./TestChat";
 import { EventChannelNode } from "./EventChannelNode";
 import { channelState, linkName } from "./channel-words";
 import { useChannelChanges } from "./use-channel-changes";
-import { useChannels } from "./use-channels";
+import { useChannels, useKinds } from "./use-channels";
 
 const FIELD = "min-w-0 flex-1 rounded-md border border-hairline bg-inset px-2 py-1 text-[13px] text-ink";
 
@@ -39,10 +45,20 @@ function Messenger({ node, view, hold, reload, id }: ChannelNodeProps & { id: st
   const { change, under } = useChannelChanges({ hold, changed });
   const [open, setOpen] = useState<string | null>(null), [naming, setNaming] = useState<string | null>(null), [linking, setLinking] = useState<string | null>(null);
   const seen = view.nodes.find((one) => one.id === node), channel = seen && list?.channels.find((one) => one.id === id);
+  const [modal, setModal] = useState<"connect" | "contacts" | "test" | "find" | null>(null), close = () => setModal(null);
+  const [group, setGroup] = useState<string | null>(null);
+  // Only who manages a channel may write a test into it, and only into a simulated one.
+  const { kinds } = useKinds(Boolean(channel?.manages));
+  const kind = kinds?.find((one) => one.kind === channel?.kind);
+  const simulated = Boolean(kind?.simulated), takesGroups = Boolean(kind?.can?.groups) && kind?.can?.groups !== "none";
 
   if (!channel) return failed ? <LoadFailed onRetry={again} className="p-3" /> : !list ? <Loading className="p-3" /> : <p className="p-3 text-[13px] text-ink-secondary">{t("studio.channels.gone")}</p>;
   const link = channel.links.find((one) => one.id === open);
   if (link) return <ChannelLink channel={channel} link={link} view={view} hold={hold} changed={changed} onBack={() => setOpen(null)} />;
+  // What the server sends of a group goes to who manages the channel; nobody else is shown one, or how many there are.
+  const groups = channel.manages ? channel.groups : undefined, connected = channel.state === "on";
+  const opened = groups?.find((one) => one.id === group);
+  if (opened) return <GroupNode key={opened.id} channel={channel} group={opened} can={view.nodes.find((one) => one.id === `channel-group:${opened.id}`)?.can ?? []} connected={connected} hold={hold} changed={changed} onBack={() => setGroup(null)} />;
 
   const may = (op: string) => seen!.can.some((one) => one.op === op && one.allowed);
   const why = seen!.can.find((one) => !one.allowed)?.reason, of = { channel: channel.id, revision: channel.revision };
@@ -55,7 +71,12 @@ function Messenger({ node, view, hold, reload, id }: ChannelNodeProps & { id: st
     <ul className="divide-y divide-hairline border-t border-hairline">{channel.links.map((one) => <NodeRow key={one.id} data-studio-row={one.id} name={linkName(one)} out={!one.serves} note={one.default ? t("studio.channels.default") : undefined} onOpen={() => setOpen(one.id)} />)}</ul>
     {channel.hidden && <p className="px-3 py-2 text-[12px] leading-4 text-ink-secondary">{t("studio.channels.hidden")}</p>}
     {why && <p className="border-t border-hairline px-3 py-2 text-[12px] leading-4 text-ink-secondary">{reasonText(why)}</p>}
-    <div className="flex flex-wrap gap-2 border-t border-hairline p-3 empty:hidden">
+    {groups && (groups.length > 0 || takesGroups) && <GroupList channel={channel} groups={groups} connected={connected} onOpen={setGroup} onFind={takesGroups && connected ? () => setModal("find") : undefined} />}
+    <LinkMine channel={channel.id} embedded />
+    <div className="flex flex-wrap gap-2 border-t border-hairline p-3">
+      {channel.manages && <button type="button" className="ui-button ui-button-sm touch:min-h-11" onClick={() => setModal("connect")}>{t("studio.channels.connect")}</button>}
+      <button type="button" className="ui-button ui-button-sm touch:min-h-11" onClick={() => setModal("contacts")}>{t("studio.channels.contacts")}</button>
+      {channel.manages && simulated && channel.state === "on" && <button type="button" className="ui-button ui-button-sm touch:min-h-11" onClick={() => setModal("test")}>{t("studio.channels.test")}</button>}
       {may("link_bot") && linking === null && <button type="button" className="ui-button ui-button-sm" onClick={() => setLinking("")}><Plus size={14} aria-hidden />{t("studio.channels.link")}</button>}
       {may("change_channel") && naming === null && <button type="button" className="ui-button ui-button-sm" onClick={() => setNaming(channel.name)}>{t("studio.channels.rename")}</button>}
       {may("remove_channel") && <button type="button" className="ui-button ui-button-sm" onClick={() => change(`${node}/remove`, { op: "remove_channel", ...of })}>{t("studio.channels.remove")}</button>}
@@ -76,5 +97,9 @@ function Messenger({ node, view, hold, reload, id }: ChannelNodeProps & { id: st
       </form>}
       {under(`${node}/link`, title)}{under(`${node}/name`, title)}{under(`${node}/remove`, title)}
     </div>
+    {modal === "connect" && <ConnectModal channel={channel} onClose={close} changed={changed} />}
+    {modal === "contacts" && <ContactsModal channel={channel} onClose={close} />}
+    {modal === "find" && <FindGroups channel={channel.id} hold={hold} changed={changed} onClose={close} />}
+    {modal === "test" && <TestChat channel={{ id: channel.id, name: channel.name, simulated }} onClose={close} />}
   </>;
 }

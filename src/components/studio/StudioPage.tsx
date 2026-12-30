@@ -168,7 +168,9 @@ function StudioMap({ view, scope, choice, choose, shown, chatOpen, onRetry, hold
   const show = (list: boolean) => { point(null); setGoTo(list || mapSeen.current || kept ? undefined : { all: true }); setListed(list); };
 
   const onGroup = useCallback((unit: string, block: GroupRequest["block"]) => dispatch(openGroup(unit, block)), [dispatch]);
-  const moves = useStudioMoves({ view, hold, onGroup });
+  // Its node is on the map: neither the history nor the list has room for one that opens.
+  const openUnit = useCallback((id: string) => { toMap(); if (listed && !onPhone) show(false); config.nodes.open(id, "unit"); }, [config, history.toggle, listed, onPhone, show]);
+  const moves = useStudioMoves({ view, hold, onGroup, onResource: openUnit });
   const [happenings] = useState(createHappenings);
   useEffect(() => { happenings.connected(connected); }, [happenings, connected]);
   const [states, setStates] = useState<ReadonlyMap<string, BotState>>(new Map());
@@ -211,7 +213,9 @@ function StudioMap({ view, scope, choice, choose, shown, chatOpen, onRetry, hold
       },
     };
   }, [view, tree, team, select]);
-  const { actionsOf, dialogs } = useNodeActions(extras.dressed, extras.manageLinks, moves.activating, people);
+  const { actionsOf, dialogs } = useNodeActions(extras.dressed, extras.manageLinks, moves.activating, people, openUnit);
+
+  const configure = ({ id }: { id: string }) => openBotSettings(dispatch, "overview", { botId: parseNodeId(id)!.id });
 
   useConfigAsk({ view, places: tree.places, reload: onRetry, take: (bot, target) => {
     // Its words are for the map: the list has no room for a node that opens either.
@@ -249,20 +253,28 @@ function StudioMap({ view, scope, choice, choose, shown, chatOpen, onRetry, hold
     (itemOf(selectedId) ?? page.current!.querySelector<HTMLElement>("[role=treeitem][tabindex='0'], button[data-studio-row]"))?.focus({ preventScroll: true });
   }, [chatOpen, selectedId]);
 
-  const open = ({ kind, id }: TreeNode) => { if (kind === "bot") openTreeBot(parseNodeId(id)?.id ?? ""); };
+  const open = ({ kind, id }: TreeNode) => {
+    if (kind === "bot") openTreeBot(parseNodeId(id)?.id ?? "");
+    else if (kind === "channel") {
+      // The list has no nodes: a wide screen goes to the map, where the channel opens.
+      if (listed && !onPhone) show(false);
+      config.nodes.open(id, "channel");
+    }
+  };
   return <div ref={page} className="flex size-full flex-col">
     {watched.map(({ bot, held }) => {
       const handed = handedTo(activity, bot.id, bots);
       return <BotWatch key={bot.id} bot={bot} held={held} handed={handed.length ? handed : NOBODY} open={chatOpen && selectedId === bot.id} happenings={happenings} onState={onState} />;
     })}
-    <div className="shrink-0 border-b border-hairline max-md:ps-12"><StudioTopBar listed={listed} onListed={show} history={history.toggle} tree={tree} look={look} onLook={setLook} advanced={advanced} focus={focus} bots={shows} links={view.links} work={work} choice={choice} onChoice={choose} onSelect={select} onGo={setGoTo} workLooks={works.looks} settingsOf={settingsOf} onSetting={(botId, target) => { toMap(); if (listed && !onPhone) show(false); goToConfig(config, nodeId("bot", botId), target); }}>{extras.controls}</StudioTopBar></div>
+    <div className="shrink-0 border-b border-hairline max-md:ps-12"><StudioTopBar listed={listed} onListed={show} history={history.toggle} tree={tree} look={look} onLook={setLook} advanced={advanced} focus={focus} bots={shows} links={view.links} work={work} choice={choice} onChoice={choose} onSelect={select} onGo={setGoTo} workLooks={works.looks} settingsOf={settingsOf} withheld={view.nodes.some(({ id, items }) => id === inFocus && items === "withheld")} onSetting={(botId, target) => { toMap(); if (listed && !onPhone) show(false); goToConfig(config, nodeId("bot", botId), target); }}>{extras.controls}</StudioTopBar></div>
     <div className="relative flex min-h-0 flex-1">
       {/* A desktop dragged from its panel may be let go on the company: CanvasComputers looks for these two marks. */}
       <div data-team-canvas className="relative min-w-0 flex-1">
-      {history.view ?? <WorkViews works={works} chatOpen={chatOpen}>{listed ? <><StudioList view={view} tree={tree} bots={talk.bots} person={person} choice={choice} onChoice={choose} chosen={chosen} goTo={goTo} activating={moves.activating} moves={moves} onChoose={(node) => { select(node.key); open(node); }} />{moves.over}</>
+      {history.view ?? <WorkViews works={works} chatOpen={chatOpen}>{listed ? <><StudioList view={view} tree={tree} bots={talk.bots} person={person} choice={choice} onChoice={choose} chosen={chosen} goTo={goTo} activating={moves.activating} moves={moves} onConfigure={onPhone ? configure : undefined} onChoose={(node) => { select(node.key); open(node); }} />{moves.over}</>
       : <div {...picking} className="size-full"><StudioTreeView view={view} camera={camera} look={look} bots={extras.dressed} screens={extras.screens} actionsOf={actionsOf} happenings={happenings} work={work} focus={focus} chosen={chosen} onPoint={point} person={person} choice={choice} onChoice={choose}
-        onChoose={(node) => { select(node.key); open(node); }} onSelect={({ key }, adds) => (adds ? toggle : select)(key)} onOpen={(node) => { select(node.key); open(node); }} onConfigure={({ id }) => openBotSettings(dispatch, "overview", { botId: parseNodeId(id)!.id })} config={onPhone ? undefined : config} renderOpen={renderOpen} onRetry={onRetry} goTo={goTo} moves={moves} onBackgroundClick={() => { if (!talk.open) select(null); }} /></div>}
-      </WorkViews>}{talk.element}
+        onChoose={(node) => { select(node.key); open(node); }} onSelect={({ key }, adds) => (adds ? toggle : select)(key)} onOpen={(node) => { select(node.key); open(node); }} onConfigure={configure} config={onPhone ? undefined : config} renderOpen={renderOpen} onRetry={onRetry} goTo={goTo} moves={moves} onBackgroundClick={() => { if (!talk.open) select(null); }} /></div>}
+      </WorkViews>}
+      {talk.element}
       </div>
       {extras.panel}
       {onPhone && <BotCardPage view={view} config={config} render={renderOpen} shown={shown} onLeft={() => { if (mapOver) dispatch({ type: "showChat" }); }} />}

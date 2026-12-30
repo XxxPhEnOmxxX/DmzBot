@@ -33,6 +33,14 @@ const PAGE: Readonly<Record<PageId, ConfigTarget>> = {
 
 const ANCHOR: ReadonlyMap<string, ConfigTarget> = new Map([["conversations", within("threads")], ["logins", within("logins")]]);
 
+/** Where `target` lands for someone who is not shown what the bot has: their own notes for the memory, and otherwise its
+ * card, on the row that says the folder there. */
+export function landing(target: ConfigTarget, withheld: boolean): ConfigTarget {
+  if (!withheld || target.open === "card") return target;
+  if (target.open === "memory") return { open: "memory", row: "mine" };
+  return target.open === "folders" ? row("folder") : CARD;
+}
+
 /** The closest place the link names: its page, then its card, then its section. */
 export function configTarget(section: BotSettingsSection, { page, anchor }: { page?: PageId; anchor?: string } = {}): ConfigTarget {
   return (page && PAGE[page]) ?? (anchor === undefined ? undefined : ANCHOR.get(anchor)) ?? SECTION[section];

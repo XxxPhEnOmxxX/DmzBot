@@ -26,7 +26,7 @@ import { patchGroupTask } from "./thread-edits"; import { unreadBeyondFrame, who
 import type { EngineInstall } from "./engine-install"; import { holdRestoredUnread, launchNavigation } from "./read-visible";
 import { leafAfterOptimisticRollback, optimisticMessageId, optimisticUserMessage, sendArrived, sendReconciled } from "./optimistic-send";
 import { patchedGroups, roomAnswers, snapshotPatch } from "./room-frames";
-import { savedStateAction, type SavedOwner, type SavedSnapshot } from "./saved-state";
+import { savedStateAction, type SavedOwner, type SavedSnapshot } from "./saved-state"; import { isPlaceId } from "../../shared/place-ids";
 import { hydratedSelectedId, keepBotNavigation, keepGroupNavigation, navigatedSince, botBranchLeaf, setBotBranchLeaf, switchBotBranch, visibleMessages } from "./snapshot-navigation";
 export { visibleMessages } from "./snapshot-navigation";
 export { awayFromMainThread, botOpensTo, markedThread, openBot, openBotRow, openBotThread, openRoomThread, openThread, visibleNotificationThread, type ThreadTarget } from "./thread-navigation";
@@ -939,6 +939,7 @@ function reduceApp(state: AppState, action: Action): AppState {
       return state.activeView === "chat" && !state.mapOver ? state : { ...state, activeView: "chat", mapOver: false };
     case "configure": {
       const { type: _type, botId = state.selectedId, ...ask } = action;
+      if (isPlaceId(botId)) return state;
       return { ...state, configAsk: { ...ask, botId }, mapOver: true, activeView: placeBehind(state), settingsOpen: false, appSettingsOpen: false, pluginsOpen: false, shortcutsOpen: false };
     }
     case "configured":

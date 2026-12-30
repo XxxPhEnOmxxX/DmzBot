@@ -3,7 +3,6 @@ import { createPortal } from "react-dom";
 import { ArrowLeft, X } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { useKeepFocusInside, useModalDialog } from "@/hooks/use-modal-dialog";
-import { usePhoneLayer } from "@/lib/phone-layers";
 
 export interface ModalStep { title: string; body: ReactNode; /** Its buttons. */ foot?: ReactNode }
 
@@ -20,7 +19,6 @@ export function NodeModal({ steps, onBack, onClose }: { steps: readonly ModalSte
     return from ? { x: from.left + from.width / 2 - innerWidth / 2, y: from.top + from.height / 2 - innerHeight / 2 } : { x: 0, y: 0 };
   });
   useModalDialog(own, back ?? onClose);
-  usePhoneLayer(3, true, back ?? onClose);
   useKeepFocusInside(own);
 
   const focused = useRef<(HTMLElement | null)[]>([]), before = useRef(last);

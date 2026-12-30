@@ -26,6 +26,9 @@ draft; F2 opens the card from the keyboard; a skill is imported by address and t
 of a skill offers its own actions; someone who edits the bot but does not manage connections turns a tool off and can
 not turn it back on; and the Tools, Folders and Skills nodes at 390px.
 
+`src/components/studio/config-parity.dom.test.ts` holds what the card and the nodes offer of each line of the matrix of a bot's configuration
+(`src/testing/bot-config-matrix.ts`), or says why no screen test walks it, and what stays in Settings → Groups.
+
 `DMZ_STUDIO_SHOTS=<folder>` keeps a screenshot of each step.
 
 `studio-people-ui` runs the app over a real server with two simulated messengers and a loopback mail server: from a group's

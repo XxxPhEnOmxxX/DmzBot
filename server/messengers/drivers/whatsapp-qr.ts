@@ -1,5 +1,6 @@
 // The connection to WhatsApp by a paired phone, as the core sees it. The library runs in a thread of its own
 // (whatsapp-qr-line.ts); here are the account, the state and what goes on from the journal.
+import { MESSENGER_KIND } from "../../../shared/messengers.ts";
 import type { ConnectionState, DriverContext, Incoming, MediaLimits, MessengerAbilities, MessengerConnection, MessengerDriver, RefusedBecause } from "../driver.ts";
 import { createIncomingFiles } from "./whatsapp-qr-files.ts";
 import { createGroupKeys } from "./whatsapp-qr-group-keys.ts";
@@ -9,7 +10,7 @@ import { isGroupAddress, readNews } from "./whatsapp-qr-news.ts";
 import { createSending, type Sending } from "./whatsapp-qr-send.ts";
 import { createUnopened } from "./whatsapp-qr-unopened.ts";
 
-const KIND = "whatsapp-qr";
+const KIND = MESSENGER_KIND.whatsappQr;
 const FILE = 16e6, DOCUMENT = 100e6;
 const MEDIA: MediaLimits = { image: FILE, audio: FILE, voice: FILE, document: DOCUMENT };
 const can: MessengerAbilities = {

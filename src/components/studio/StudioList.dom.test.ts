@@ -11,6 +11,7 @@ import { buildTree } from "@/lib/studio/tree";
 import type { Bot } from "@/state/store";
 import type { BotShow } from "./BotNode";
 import { StudioList } from "./StudioList";
+import { setAdvancedMode } from "@/lib/interface-mode";
 
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 const node = (id: string, name: string, more: Partial<StudioNode> = {}): StudioNode => ({ id, kind: id.split(":")[0]!, name, can: [], ...more });
@@ -120,4 +121,32 @@ it("says that a team is being put together, and activates it from its own button
   act(() => buttons[0]!.click());
   expect(activated).toEqual(["unit:pay"]);
   expect(row("unit:pay")!.getAttribute("aria-expanded")).toBe("true");
+});
+
+it("says how a messenger channel is doing, and counts no bots on it", () => {
+  setAdvancedMode(true);
+  draw({ of: { ...view, nodes: [...view.nodes, node("channel:tg", "Portaria", { state: "down" })], places: [...view.places, { node: "channel:tg", parent: "company" }] } });
+  expect(row("channel:tg")!.textContent).toContain("Not answering");
+  expect(row("channel:tg")!.textContent).not.toContain("bots");
+  setAdvancedMode(false);
+});
+
+it("says in words that a service refused the channel, though the reading does not say why", () => {
+  setAdvancedMode(true);
+  draw({ of: { ...view, nodes: [...view.nodes, node("channel:tg", "Portaria", { state: "refused" })], places: [...view.places, { node: "channel:tg", parent: "company" }] } });
+  expect(row("channel:tg")!.textContent).toContain("Refused by the service");
+  setAdvancedMode(false);
+});
+
+it("opens a channel from its row, and shows or hides its groups from a button beside it", () => {
+  setAdvancedMode(true);
+  const places = [...view.places, { node: "channel:tg", parent: "company" }];
+  draw({ of: { ...view, nodes: [...view.nodes, node("channel:tg", "Portaria", { state: "on" }), node("channel-group:g1", "Suppliers", { state: "active" })], places: [...places, { node: "channel-group:g1", parent: "channel:tg" }] } });
+  press("channel:tg");
+  expect(chosen).toEqual(["channel:tg"]);
+  expect(row("channel-group:g1")).toBeUndefined();
+  act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Groups · Portaria"]')!.click());
+  expect(row("channel-group:g1")).toBeDefined();
+  expect(chosen).toEqual(["channel:tg"]);
+  setAdvancedMode(false);
 });

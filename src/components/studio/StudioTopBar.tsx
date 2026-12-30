@@ -31,7 +31,7 @@ function Tool({ icon: Icon, label, onClick }: { icon: LucideIcon; label: string;
 const NO_WORK: readonly WorkLook[] = [];
 
 /** Over the map: how to look at it, the search, what is open, and the way to the place looked at. */
-export function StudioTopBar({ listed = false, onListed, history, tree, look, onLook, advanced, focus, bots, links, work, choice, onChoice, onSelect, onGo, settingsOf, onSetting, workLooks = NO_WORK, children }: {
+export function StudioTopBar({ listed = false, onListed, history, tree, look, onLook, advanced, focus, bots, links, work, choice, onChoice, onSelect, onGo, settingsOf, withheld, onSetting, workLooks = NO_WORK, children }: {
   /** The list is what shows below, not the map. */
   listed?: boolean;
   /** Left out, there is no list to go to. */
@@ -54,6 +54,7 @@ export function StudioTopBar({ listed = false, onListed, history, tree, look, on
   onGo: (target: StudioTarget) => void;
   /** The bot in focus, whose settings the search finds too. */
   settingsOf?: Bot;
+  withheld?: boolean;
   onSetting?: (bot: string, target: ConfigTarget) => void;
   /** The work views offered now; none with the single line off. */
   workLooks?: readonly WorkLook[];
@@ -75,7 +76,7 @@ export function StudioTopBar({ listed = false, onListed, history, tree, look, on
       </div>}
       {history && <button type="button" data-studio-history-tab aria-pressed={history.on} onClick={() => history.set(!history.on)}
         className={cn("h-8 shrink-0 whitespace-nowrap rounded-full border border-hairline px-3 text-[13px] touch:h-10", history.on ? "bg-ink/[0.14] text-ink" : "text-ink-secondary hover:text-ink")}>{t("studio.history.tab")}</button>}
-      <StudioSearch tree={reachable} listed={listed} onFind={go} bot={settingsOf} onSetting={onSetting} />
+      <StudioSearch tree={reachable} listed={listed} onFind={go} bot={settingsOf} withheld={withheld} onSetting={onSetting} />
       <div className="flex items-center gap-1 max-md:order-first">
         {!listed && !isWorkLook(look) && <Tool icon={Maximize2} label={t("studio.seeAll")} onClick={() => onGo({ all: true })} />}
         {!isWorkLook(look) && <><Tool icon={ChevronsUpDown} label={t("studio.expandAll")} onClick={() => onChoice(expandAll(tree))} />

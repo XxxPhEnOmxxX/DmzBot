@@ -113,9 +113,56 @@ describe("the page of a bot on a phone", () => {
     expect(phoneLayerCount()).toBe(0);
   });
 
+  it("shows a channel as a page of its own, which back closes", () => {
+    const nodes = [{ id: "channel:tg", kind: "channel", name: "Front desk", can: [] }];
+    config.nodes.open("channel:tg", "channel");
+    flushSync(() => root.render(h(BotCardPage, { view: { ...view, nodes } as unknown as StudioView, config, render: ({ what }) => h("p", { "data-inside": what }, what) })));
+    expect($("[data-bot-page]")!.querySelector("h2")!.textContent).toBe("Front desk");
+    expect($("[data-inside]")!.dataset.inside).toBe("channel");
+    expect(phoneLayerCount()).toBe(1);
+    press($("[data-bot-page-back]"));
+    expect(config.nodes.of("channel:tg")).toBeNull();
+    expect($("[data-bot-page]")).toBeNull();
+  });
+
+  it.each([["unit:buy", "Purchasing"], ["company", "Organization"]])("shows %s as a page of its own, which back closes", (node, name) => {
+    const nodes = [{ id: "unit:buy", kind: "unit", name: "Purchasing", can: [] }];
+    config.nodes.open(node, "unit");
+    flushSync(() => root.render(h(BotCardPage, { view: { ...view, nodes } as unknown as StudioView, config, render: ({ what }) => h("p", { "data-inside": what }, what) })));
+    expect($("[data-bot-page]")!.querySelector("h2")!.textContent).toBe(name);
+    expect($("[data-inside]")!.dataset.inside).toBe("unit");
+    expect(phoneLayerCount()).toBe(1);
+    press($("[data-bot-page-back]"));
+    expect(config.nodes.of(node)).toBeNull();
+    expect($("[data-bot-page]")).toBeNull();
+  });
+
   it("gives the back nothing while the screen is not the one shown", () => {
     config.nodes.open(NODE, "card");
     flushSync(() => root.render(h(BotCardPage, { view, config, shown: false, render: () => null })));
     expect(phoneLayerCount()).toBe(0);
+  });
+
+  it("leaves what it covers out of the keyboard and the reader, takes the focus, and gives both back when it closes", () => {
+    const beside = document.body.appendChild(document.createElement("button")), toast = document.body.appendChild(document.createElement("p"));
+    toast.setAttribute("data-notice-toast", "");
+    const opener = container.appendChild(document.createElement("button")), mount = container.appendChild(document.createElement("div"));
+    const page = createRoot(mount);
+    opener.focus();
+    config.nodes.open(NODE, "card");
+    flushSync(() => page.render(h(BotCardPage, { view, config, render: () => null })));
+    expect(document.activeElement).toBe(mount.querySelector("[data-bot-page-back]"));
+    expect([beside.inert, opener.inert, toast.inert, mount.inert, container.inert]).toEqual([true, true, false, false, false]);
+    press(mount.querySelector<HTMLElement>("[data-bot-page-back]"));
+    expect([beside.inert, opener.inert]).toEqual([false, false]);
+    expect(document.activeElement).toBe(opener);
+    flushSync(() => page.unmount());
+  });
+
+  it("covers nothing while the screen is not the one shown", () => {
+    const beside = document.body.appendChild(document.createElement("button"));
+    config.nodes.open(NODE, "card");
+    flushSync(() => root.render(h(BotCardPage, { view, config, shown: false, render: () => null })));
+    expect(beside.inert).toBeFalsy();
   });
 });

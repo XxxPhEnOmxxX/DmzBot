@@ -1,0 +1,234 @@
+// @vitest-environment happy-dom
+import { act, createElement as h } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setLocale } from "@/lib/i18n";
+import { phoneLayerBack, phoneLayerCount } from "@/lib/phone-layers";
+import type { MessengerGroupView, MessengerView } from "../../../../shared/messengers";
+import type { StudioView } from "../../../../shared/studio";
+
+const fixture = vi.hoisted(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  return { bots: [{ id: "quotes", name: "Quotes" }, { id: "sales", name: "Sales" }], servers: [{ name: "erp", enabled: true }] satisfies McpServerSummary[] };
+});
+vi.mock("@/state/store-select", async (original) => ({ ...await original<typeof import("@/state/store-select")>(), useStoreSelector: (pick: (state: unknown) => unknown) => pick({ bots: fixture.bots }) }));
+vi.mock("@/lib/mcp-servers", async (original) => ({ ...await original<typeof import("@/lib/mcp-servers")>(), useMcpServers: () => ({ servers: fixture.servers, error: false, refresh: async () => fixture.servers }) }));
+
+import { ChannelNode } from "./ChannelNode";
+import { MESSENGER_KIND, type MessengerFoundGroups, type MessengerKindView } from "../../../../shared/messengers";
+import type { McpServerSummary } from "@/lib/mcp-servers";
+
+const HOSTILE = "<img src=x onerror=alert(1)> Tower B";
+const group = (more: Partial<MessengerGroupView & { hidden: true }> = {}) => ({
+  id: "g1", name: "Suppliers", state: "active" as const, mode: "called" as const, bots: ["quotes"], tools: [], responsible: "Ana", lastAt: Date.now() - 60_000, initiativePaused: false, batch: { size: 50, minutes: 30 }, revision: 3, ...more,
+});
+let root: Root, groups: ReturnType<typeof group>[], manages: boolean, kind: string, leaked: boolean, state: MessengerView["state"], found: MessengerFoundGroups["groups"], refused: string | null, confirm: boolean;
+let calls: { method: string; path: string; body?: any }[];
+const channel = (): MessengerView => ({
+  id: "c1", kind, name: "Front desk", place: { at: "company" }, own: false, on: state === "on", state, revision: 7, manages, gaps: {}, hidden: false,
+  links: [{ id: "l1", to: { bot: "quotes", name: "Quotes" }, permissions: ["groups"], preset: null, strangers: false, mandate: null, mandateBy: null, start: null, startedToday: 0, startsHeld: null, default: true, idleHours: null, serves: true, triggers: [] }],
+  // The server sends them to who manages alone; the screen does not count on it.
+  ...(manages || leaked ? { groups, groupBots: [{ bot: "quotes" }, { bot: "sales", why: "permission" as const }] } : {}),
+});
+/** What the reading offers for a group, by where it stands (server/studio/channels.ts). */
+const OFFERED: Record<MessengerGroupView["state"], readonly string[]> = {
+  pending: ["activate_messenger_group", "refuse_messenger_group"], active: ["change_messenger_group", "stop_messenger_group", "take_out_messenger_group", "refuse_messenger_group"],
+  stopped: ["activate_messenger_group", "take_out_messenger_group", "refuse_messenger_group"], refused: ["activate_messenger_group"], out: [],
+};
+const offered = (one: { state: MessengerGroupView["state"]; initiativePaused: boolean }) => [...OFFERED[one.state], ...(one.state === "active" && one.initiativePaused ? ["resume_messenger_initiative"] : [])];
+let allowed: (op: string) => boolean;
+const view = (): StudioView => ({ version: "1", root: "company", places: [], unavailable: [], links: [], items: [], nodes: [{ id: "channel:c1", kind: "channel", name: "Front desk", can: [] },
+  ...groups.map((one) => ({ id: `channel-group:${one.id}`, kind: "channel-group" as const, name: one.name ?? "", can: offered(one).map((op) => ({ op, allowed: allowed(op) })) }))] });
+const settle = () => act(async () => { for (let turn = 0; turn < 60; turn += 1) await Promise.resolve(); await new Promise((go) => setTimeout(go, 0)); });
+const draw = async () => { await act(async () => root.render(h(ChannelNode, { node: "channel:c1", view: view(), hold: () => () => {}, reload: () => {} }))); await settle(); };
+const text = () => document.body.textContent ?? "";
+const button = (name: string) => [...document.querySelectorAll<HTMLButtonElement>("button")].find((one) => !one.closest("[hidden]") && (one.getAttribute("aria-label") ?? one.textContent) === name);
+const press = async (name: string) => { expect(button(name), name).toBeTruthy(); await act(async () => button(name)!.click()); await settle(); };
+const open = async (name = "Suppliers") => { const row = [...document.querySelectorAll<HTMLButtonElement>("[data-group] button")].find((one) => one.textContent?.includes(name))!; await act(async () => row.click()); await settle(); };
+const radio = (label: string) => [...document.querySelectorAll("label")].find((one) => !one.closest("[hidden]") && one.textContent?.startsWith(label))!.querySelector("input")!;
+const operations = () => calls.filter(({ path }) => path === "/api/studio/apply" || path === "/api/studio/preview").map(({ path, body }) => ({ path: path.slice("/api/studio/".length), ...body.operations[0] }));
+/** Those that took effect: an apply that was turned back for a yes is not one. */
+const applied = () => calls.filter(({ path, body }) => path === "/api/studio/apply" && (body.mark !== undefined || !confirm || /stop_/.test(body.operations[0].op))).map(({ body }) => body.operations[0]);
+
+beforeEach(() => {
+  setLocale("en");
+  allowed = () => true;
+  groups = [group()]; leaked = false; manages = true; kind = "telegram"; state = "on"; found = []; refused = null; confirm = true; calls = [];
+  vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => {
+    const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+    const method = init?.method ?? "GET", body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    calls.push({ method, path, ...(body ? { body } : {}) });
+    if (path === "/api/messengers") return reply({ channels: [channel()], policy: "allow" });
+    if (path === "/api/messengers/kinds") return reply({ kinds: [{ kind: MESSENGER_KIND.telegram, fields: [], simulated: false, can: { groups: "existing" } }] satisfies MessengerKindView[] });
+    if (path === "/api/me/messengers") return reply({ linked: [], codes: [], channels: [] });
+    if (path === "/api/messengers/c1/groups") return reply({ groups: found } satisfies MessengerFoundGroups);
+    if (refused && body) return reply({ error: refused }, 409);
+    const shown = { mark: "m1", confirm, lines: ["Server says what changes"], shown: [], gains: [], losses: [], hidden: false, undoable: false };
+    if (path === "/api/studio/preview") return reply(shown);
+    // An order that asks for a yes is turned back with what it would do.
+    if (path === "/api/studio/apply" && confirm && body.mark === undefined && !/stop_/.test(body.operations[0].op)) return reply({ error: "needs a yes", preview: shown }, 409);
+    return reply({ change: "x1", undoable: false });
+  }));
+  root = createRoot(document.body.appendChild(document.createElement("div")));
+});
+afterEach(async () => { await act(async () => root.unmount()); document.body.innerHTML = ""; vi.unstubAllGlobals(); });
+
+describe("the groups of a channel", () => {
+  it("lists each with its state, and an outsider's name only as text", async () => {
+    groups = [group({ name: HOSTILE, state: "pending" as never, mode: null as never, responsible: null as never, revision: 0 })];
+    await draw();
+    expect(text()).toContain("Groups · 1");
+    expect(text()).toContain(HOSTILE);
+    expect(text()).toContain("Waiting for a decision");
+    expect(document.querySelector("img")).toBeNull();
+  });
+
+  it("shows who does not manage the channel no group, no count and no search", async () => {
+    manages = false; leaked = true;
+    await draw();
+    expect(text()).not.toContain("Groups");
+    expect(button("Find groups")).toBeUndefined();
+  });
+
+  it("opens one with what is known of it", async () => {
+    groups = [group({ mode: "follows" as never, readsAll: false, writes: false, waiting: 17, initiativePaused: true })];
+    await draw();
+    await open();
+    for (const said of ["Ana", "Quotes", "17", "Follows", "Make the bot an administrator", "asked for quiet"]) expect(text(), said).toContain(said);
+  });
+
+  it("says what deleting a message takes back, where the service tells of it", async () => {
+    await draw();
+    await open();
+    expect(text()).not.toContain("takes it out of the line");
+    await act(async () => root.unmount());
+    root = createRoot(document.body.appendChild(document.createElement("div")));
+    kind = "whatsapp";
+    await draw();
+    await open();
+    expect(text()).toContain("takes it out of the line");
+  });
+
+  it("says others are there when the reader does not see every bot", async () => {
+    groups = [group({ hidden: true })];
+    await draw();
+    await open();
+    expect(text()).toContain("and others you cannot see");
+  });
+
+  it("offers nothing that needs the connection while it is down", async () => {
+    state = "down";
+    await draw();
+    await open();
+    expect(button("Change…")).toBeTruthy();
+    expect(button("Take the bot out…")).toBeUndefined();
+    expect(button("Send introduction again")).toBeUndefined();
+    await press("Back");
+    expect(button("Find groups")).toBeUndefined();
+  });
+
+  it("stops only after the yes", async () => {
+    await draw();
+    await open();
+    await press("Stop…");
+    expect(operations()).toEqual([]);
+    await press("Stop");
+    expect(applied()).toMatchObject([{ op: "stop_messenger_group", group: "g1", revision: 3 }]);
+  });
+
+  it.each([["Delete group…", "forget_messenger_group"], ["Take the bot out…", "take_out_messenger_group"]])("%s shows the server's words before the yes", async (name, op) => {
+    await draw();
+    await open();
+    await press(name);
+    expect(text()).toContain("Server says what changes");
+    expect(applied()).toEqual([]);
+    await press("Apply");
+    expect(applied()).toMatchObject([{ op, group: "g1", revision: 3 }]);
+  });
+
+  it("decides on a pending group in two steps, sending nothing on before the yes", async () => {
+    groups = [group({ state: "pending" as never, mode: null as never, responsible: null as never, revision: 0 })];
+    await draw();
+    await open();
+    await press("Authorize…");
+    expect(radio("Follows").disabled).toBe(true);
+    expect(radio("Acts").disabled).toBe(true);
+    expect(text()).toContain("Not available yet");
+    expect(radio("Sales").disabled).toBe(true);
+    await act(async () => radio("erp · Only acts").click());
+    await press("See what changes");
+    expect(text()).toContain("Server says what changes");
+    expect(applied()).toEqual([]);
+    await press("Authorize");
+    expect(applied()).toMatchObject([{ op: "activate_messenger_group", group: "g1", revision: 0, mode: "called", bots: ["quotes"], tools: [{ bot: "quotes", connection: "erp", mark: "act" }] }]);
+  });
+
+  it("says nothing was applied when the server refuses", async () => {
+    groups = [group({ state: "pending" as never, revision: 0 })];
+    await draw();
+    await open();
+    await press("Authorize…");
+    refused = "Someone changed this group.";
+    await press("See what changes");
+    expect(text()).toContain("Someone changed this group.");
+    expect(text()).toContain("Nothing was applied");
+    expect(button("Authorize")).toBeUndefined();
+  });
+
+  it("changes only the mode and the batch of a group with bots out of sight", async () => {
+    groups = [group({ hidden: true })];
+    await draw();
+    await open();
+    await press("Change…");
+    expect(document.querySelector('input[type="checkbox"]')).toBeNull();
+    await press("See what changes");
+    const [asked] = operations();
+    expect(asked).not.toHaveProperty("bots");
+    expect(asked).not.toHaveProperty("tools");
+  });
+
+  it("finds groups and adds one, keeping nothing of the list after closing", async () => {
+    found = [{ found: "f1", name: HOSTILE }];
+    confirm = false;
+    await draw();
+    await press("Find groups");
+    expect(text()).toContain(HOSTILE);
+    expect(document.querySelector("img")).toBeNull();
+    await press("Add");
+    expect(applied()).toMatchObject([{ op: "add_messenger_group", channel: "c1", found: "f1" }]);
+    expect(text()).not.toContain(HOSTILE);
+  });
+
+  it.each(["active", "stopped"] as const)("may be refused while %s", async (of) => {
+    groups = [group({ state: of as never })];
+    await draw(); await open();
+    await press("Refuse…");
+    expect(operations()).toContainEqual(expect.objectContaining({ op: "refuse_messenger_group", group: "g1", revision: 3 }));
+  });
+
+  it("offers only what the reading allows", async () => {
+    allowed = (op) => op !== "refuse_messenger_group" && op !== "stop_messenger_group";
+    await draw(); await open();
+    expect(button("Change…")).toBeTruthy();
+    expect(button("Refuse…")).toBeUndefined();
+    expect(button("Stop…")).toBeUndefined();
+  });
+
+  it("says that a group has no bot", async () => {
+    groups = [group({ bots: [] })];
+    await draw(); await open();
+    expect([...document.querySelectorAll("dl > div")].find((one) => one.querySelector("dt")!.textContent === "Bot")!.querySelector("dd")!.textContent).toBe("None");
+  });
+
+  it("is closed by the phone's back before the channel is, and so is a link", async () => {
+    await draw(); await open();
+    expect(phoneLayerCount()).toBe(1);
+    await act(async () => phoneLayerBack()); await settle();
+    expect(document.querySelector("[data-group]")).toBeTruthy();
+    expect(phoneLayerCount()).toBe(0);
+    await act(async () => document.querySelector<HTMLButtonElement>('[data-studio-row="l1"] button, button[data-studio-row="l1"]')!.click()); await settle();
+    expect(document.querySelector("[data-channel-link]")).toBeTruthy();
+    await act(async () => phoneLayerBack()); await settle();
+    expect(document.querySelector("[data-channel-link]")).toBeNull();
+  });
+});

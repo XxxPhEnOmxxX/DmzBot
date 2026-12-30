@@ -16,6 +16,9 @@ export const phoneLayerCount = (): number => layers.length;
 export const phoneLayerBack = (): void => { layers.reduce<(typeof layers)[number] | undefined>((top, one) => (top && top.level > one.level ? top : one), undefined)?.back(); };
 export const subscribePhoneLayers = (listener: () => void): (() => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
 
+/** A window over the screen, which a phone's back closes before any level of it; of two, the one opened last. */
+export const addPhoneWindow = (close: () => void): (() => void) => addPhoneLayer(3, close);
+
 /** A level of the screen for as long as `open`. */
 export function usePhoneLayer(level: number, open: boolean, back: () => void): void {
   const latest = useRef(back);

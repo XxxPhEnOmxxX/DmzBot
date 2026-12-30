@@ -26,12 +26,14 @@ function LearnAsker({ bot, asked, onAsker }: { bot: Bot; asked: boolean; onAsker
 
 /** Finds a place by name, and a setting of the bot in focus. `tree` is what the current look can show at its closest; `onFind`
  * gets the place's key. */
-export function StudioSearch({ tree, listed = false, onFind, bot, onSetting }: {
+export function StudioSearch({ tree, listed = false, onFind, bot, withheld = false, onSetting }: {
   tree: StudioTree;
   listed?: boolean;
   onFind: (key: string) => void;
   /** The bot in focus. */
   bot?: Bot;
+  /** What that bot has is not shown to this person. */
+  withheld?: boolean;
   onSetting?: (bot: string, target: ConfigTarget) => void;
 }) {
   const label = t(listed ? "studio.search.listLabel" : "studio.search.label");
@@ -39,8 +41,8 @@ export function StudioSearch({ tree, listed = false, onFind, bot, onSetting }: {
   const listId = useId(), list = useRef<HTMLUListElement>(null);
   const [known, setKnown] = useState<Known | null>(null), asker = known && known.bot === bot?.id ? known.asker : null;
   const found = useMemo((): Found[] => [
-    ...(asker ? findSettings(text, asker).slice(0, SETTINGS_LISTED).map((setting) => ({ setting })) : []), ...findNodes(tree, text).map((place) => ({ place })),
-  ], [tree, text, asker]);
+    ...(asker ? findSettings(text, { ...asker, withheld, memoryOff: bot?.memoryEnabled === false }).slice(0, SETTINGS_LISTED).map((setting) => ({ setting })) : []), ...findNodes(tree, text).map((place) => ({ place })),
+  ], [tree, text, asker, withheld, bot?.memoryEnabled]);
   const shown = found.slice(0, LISTED), current = Math.min(active, shown.length - 1);
   const asked = open && text.trim() !== "", listing = asked && shown.length > 0;
   useEffect(() => { list.current?.children[current]?.scrollIntoView({ block: "nearest" }); }, [current, listing]);

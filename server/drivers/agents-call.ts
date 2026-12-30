@@ -185,6 +185,9 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
   const { botId: BOT_ID, threadId: THREAD_ID } = context;
   const { api, apiResponse } = context.client;
   /** `create_bot`, and `group_setup`'s create_bot, which names the group the bot is made in. */
+  /** What the new bot was asked to have and was not born with, so the creator can ask or say so. */
+  const lacking = (missing: unknown): string => (Array.isArray(missing) && missing.length
+    ? ` Not connected: ${(missing as Array<{ item: string; who: string }>).map((one) => `${one.item} (ask ${one.who === "bots.trust" ? "who may trust bots" : "who manages it"})`).join(", ")}.` : "");
   async function createBot(args: Json, group?: string): Promise<ToolCallResult> {
     const botName = String(args.name ?? "").trim();
     const role = String(args.role ?? "").trim();
@@ -204,6 +207,8 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
         ...(copyFrom ? { copyFromBotId: copyFrom } : {}),
         ...(args.modelSelection !== undefined ? { modelSelection: args.modelSelection } : {}),
         ...(typeof args.cwd === "string" ? { cwd: args.cwd.trim() } : {}),
+        ...(Array.isArray(args.connections) ? { connections: args.connections } : {}),
+        ...(typeof args.model === "string" ? { model: args.model.trim() } : {}),
         ...(group ? { group } : {}),
       }),
     });
@@ -214,7 +219,7 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
     const created = r.name ?? botName;
     const noComputer = r.noCloudComputerYet === true ? noCloudComputerNote(String(created)) : "";
     return {
-      text: `Created @${created} [id: ${r.id}].${r.modelSelection ? ` Model: ${JSON.stringify(r.modelSelection)}.` : ""} Assign work with coordinate_bots.${noComputer}`,
+      text: `Created @${created} [id: ${r.id}].${r.modelSelection ? ` Model: ${JSON.stringify(r.modelSelection)}.` : ""} Assign work with coordinate_bots.${noComputer}${lacking(r.missing)}`,
     };
   }
   if (name === "vm_exec") {
