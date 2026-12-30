@@ -248,7 +248,8 @@ export function createStudioHost({ store, identity, visible, resources, computer
     operations, viewer, viewerOf,
     routes: createStudioRoutes({ studio, operations, marks, history, language, linkTargets: createLinkTargets({ nodes: async (viewer) => (await studioView(viewer, studio, new Set())).nodes, personalOwner: links.personalOwner, personId, preview: operations.preview, language }), viewer }),
     /** What the tool of a bot's turn takes (studio-tool-host.ts). */
-    tool: { operations: markingApply(operations, identity.studio.changes, marks), viewer: viewerOf, read: (viewer: StudioViewer) => studioView(viewer, studio) },
+    tool: { operations: markingApply(operations, identity.studio.changes, marks), viewer: viewerOf, read: (viewer: StudioViewer) => studioView(viewer, studio),
+      history, changes: identity.studio.changes },
     /** What a message's selection is read by (studio-focus-host.ts). */
     focus: { viewer: viewerOf, read: (viewer: StudioViewer) => studioViewNow(viewer, studio) },
   };
