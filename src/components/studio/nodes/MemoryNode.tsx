@@ -20,11 +20,18 @@ import { MemoryChanges } from "./MemoryChanges";
 import { MemoryCard, MemoryEditor } from "./MemoryEditor";
 import { draftedThreads, draftedTopics, indexFile, keptField, logFile, threadFile, topicFile, typedField, useMemoryFiles, useThreadNotes, type MemoryFile } from "./memory-files";
 import { MemorySwitch, MemoryUpkeep } from "./MemoryUpkeep";
+import { OwnNotes } from "./OwnNotes";
 
 /** What a bot remembers: whether it does, how that is kept in order, and every file of it. */
 export function MemoryNode(props: NodeBody) {
   const bot = useNodeBot(props.bot);
+  // What the bot has is not told to this person: nothing of its memory is drawn or asked for, only their own notes.
+  if (bot && props.view.nodes.some(({ id, items }) => id === props.bot && items)) return <Theirs key={bot.id} bot={bot} />;
   return bot ? <Memory key={bot.id} {...props} own={bot} /> : <p className="p-3 text-[13px] text-ink-secondary">{t("studio.field.gone")}</p>;
+}
+
+function Theirs({ bot }: { bot: Bot }) {
+  return bot.memoryEnabled === false ? <p className="p-3 text-[13px] text-ink-secondary">{t("studio.memory.off")}</p> : <OwnNotes bot={bot} alone />;
 }
 
 function Memory({ bot: node, view, hold, reload, chatOpen = false, own: bot }: NodeBody & { own: Bot }) {
@@ -94,6 +101,7 @@ function Memory({ bot: node, view, hold, reload, chatOpen = false, own: bot }: N
       <div data-memory-part="changes" className="border-t border-hairline p-3"><button type="button" className="ui-button ui-button-sm" onClick={() => setChanges(true)}>{t("memory.changes")}</button></div>
       <Place path={overview.workspacePath} />
     </>}
+    {on && <OwnNotes bot={bot} />}
     {reading && <MemoryCard key={reading.path} bot={bot} file={reading} stamp={stamp} onEdit={reading.kind === "log" ? undefined : () => setEditing(reading)} onClose={() => setReading((now) => (now === reading ? null : now))} />}
     {editing && <MemoryEditor key={editing.path} bot={bot} node={node} file={editing} stamp={stamp} onClose={() => setEditing(null)} onSaved={() => { setSaid({ at: editing.path, text: t("common.saved") }); changed(); }} />}
     {changes && <MemoryChanges bot={bot} onChanged={changed} onClose={() => setChanges(false)} />}

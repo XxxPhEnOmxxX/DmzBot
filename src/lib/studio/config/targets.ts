@@ -33,9 +33,11 @@ const PAGE: Readonly<Record<PageId, ConfigTarget>> = {
 
 const ANCHOR: ReadonlyMap<string, ConfigTarget> = new Map([["conversations", within("threads")], ["logins", within("logins")]]);
 
-/** Where `target` lands for someone who is not shown what the bot has: its card, on the row that says the folder there. */
+/** Where `target` lands for someone who is not shown what the bot has: their own notes for the memory, and otherwise its
+ * card, on the row that says the folder there. */
 export function landing(target: ConfigTarget, withheld: boolean): ConfigTarget {
   if (!withheld || target.open === "card") return target;
+  if (target.open === "memory") return { open: "memory", row: "mine" };
   return target.open === "folders" ? row("folder") : CARD;
 }
 

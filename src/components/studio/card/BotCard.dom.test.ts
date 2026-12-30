@@ -371,6 +371,22 @@ describe("what it has", () => {
     expect(config.nodes.of(NODE)).toBe("memory");
   });
 
+  it.each(["chatter", "viewer"] as const)("offers %s the Memory alone, for their own notes, where what the bot has is not told", async (who) => {
+    reading = WITHHELD;
+    await as(who);
+    const line = $("[data-card-families]")!;
+    expect([...line.querySelectorAll("button")].map((one) => one.textContent)).toEqual(["Memory"]);
+    expect($("[data-bot-card]")!.textContent).toContain("You can't see this bot's resources");
+    await press(line.querySelector("button"));
+    expect(config.nodes.of(NODE)).toBe("memory");
+  });
+
+  it("offers no Memory there with the memory off", async () => {
+    reading = WITHHELD;
+    await as("chatter", { memoryEnabled: false });
+    expect($("[data-card-families]")?.querySelector("button") ?? null).toBeNull();
+  });
+
   it("counts what it has before the items come", async () => {
     const { items, nodes } = VIEW;
     try {

@@ -18,13 +18,13 @@ type OpenAt = ReadonlyMap<string, OpenPlace>;
 const NOWHERE: OpenAt = new Map();
 
 /** The place of each thing that is open, by key, and the tree with a node for a family the bot has nothing of. What a
- * person may not see of a bot does not open. A bot drawn in several places opens in the first. */
+ * person may not see of a bot does not open; the memory does, for the notes there that are the person's own. A bot drawn in several places opens in the first. */
 export function openPlaces(whole: StudioTree, view: StudioView, open: ReadonlyMap<string, OpenWhat>): { tree: StudioTree; at: OpenAt } {
   if (!open.size) return { tree: whole, at: NOWHERE };
   const withheld = new Set(view.nodes.flatMap(({ id, items }) => (items ? [id] : []))), at = new Map<string, OpenPlace>(), added = new Map<string, TreeNode>();
   for (const [bot, what] of open) {
     const key = whole.places.get(bot)?.[0], node = key === undefined ? undefined : whole.nodes.get(key)!;
-    if (!node || (what !== "card" && withheld.has(bot))) continue;
+    if (!node || (what !== "card" && what !== "memory" && withheld.has(bot))) continue;
     if (what === "card" || what === "unit") { at.set(node.key, { bot, what }); continue; }
     const code = CODES[what][0]!, own = node.children.find((child) => isOf(whole.nodes.get(child)!, what)), made = own ?? familyKey(node.key, bot, code);
     if (own === undefined) added.set(node.key, { key: made, id: familyId(bot, code), kind: FAMILY, name: code, parent: node.key, children: [], level: node.level + 1, ...(node.side && { side: node.side }) });
