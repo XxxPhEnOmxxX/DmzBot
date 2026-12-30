@@ -680,6 +680,19 @@ describe("a group being put together", () => {
     expect(calls).toHaveLength(1);
   });
 
+  // A node that opens is drawn on the map: asked for from the list, the map comes back with it.
+  it("opens the group's node on the map from the warning of no resource bot, the list included", async () => {
+    preview.warnings.push({ code: "no-resource", group: "pay" });
+    try {
+      await open({ view: assembled });
+      flushSync(() => container.querySelector<HTMLButtonElement>("button[data-studio-swap]")!.click());
+      await settle();
+      await press("Activate the group Contas a pagar");
+      await press("Choose resource bot");
+      expect(container.querySelector('[data-studio-open="unit:pay"]')).not.toBeNull();
+    } finally { preview.warnings.pop(); }
+  });
+
   it("offers no activation to who may not", async () => {
     await open({ view: { ...assembled, nodes: assembled.nodes.map((one) => ({ ...one, can: [] })) } });
     item("unit:pay")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));

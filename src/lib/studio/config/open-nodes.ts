@@ -5,7 +5,8 @@ import type { Size } from "../layout";
 export const FAMILIES = ["tools", "folders", "memory", "skills", "routines", "links", "channels"] as const;
 export type Family = (typeof FAMILIES)[number];
 /** `channel`: a channel's own node, opened where it is. */
-export type OpenWhat = "card" | "channel" | Family;
+/** `unit`: the node of a group or of the company, which keeps what hangs from it. */
+export type OpenWhat = "card" | "channel" | "unit" | Family;
 
 export interface OpenNodes {
   /** In place of whatever was open on that bot. */

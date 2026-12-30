@@ -41,8 +41,8 @@ export function StudioSearch({ tree, listed = false, onFind, bot, withheld = fal
   const listId = useId(), list = useRef<HTMLUListElement>(null);
   const [known, setKnown] = useState<Known | null>(null), asker = known && known.bot === bot?.id ? known.asker : null;
   const found = useMemo((): Found[] => [
-    ...(asker ? findSettings(text, { ...asker, withheld }).slice(0, SETTINGS_LISTED).map((setting) => ({ setting })) : []), ...findNodes(tree, text).map((place) => ({ place })),
-  ], [tree, text, asker, withheld]);
+    ...(asker ? findSettings(text, { ...asker, withheld, memoryOff: bot?.memoryEnabled === false }).slice(0, SETTINGS_LISTED).map((setting) => ({ setting })) : []), ...findNodes(tree, text).map((place) => ({ place })),
+  ], [tree, text, asker, withheld, bot?.memoryEnabled]);
   const shown = found.slice(0, LISTED), current = Math.min(active, shown.length - 1);
   const asked = open && text.trim() !== "", listing = asked && shown.length > 0;
   useEffect(() => { list.current?.children[current]?.scrollIntoView({ block: "nearest" }); }, [current, listing]);

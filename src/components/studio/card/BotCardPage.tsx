@@ -61,13 +61,13 @@ function Page({ bot, what, view, config, render, shown, onLeft }: { bot: string;
   useLanding(config.asks, { bot, what }, scroller, content);
   const bring = useCallback((element: HTMLElement) => element.scrollIntoView({ block: "nearest" }), []);
   const hold = useMemo(() => ({ slot, side: undefined, config, bring }), [slot, config, bring]);
-  const name = view.nodes.find(({ id }) => id === bot)?.name ?? "";
+  const name = view.nodes.find(({ id }) => id === bot)?.name ?? (what === "unit" ? t("studio.organization") : "");
+  // A group, the company and a channel have no card: their node is the whole page.
+  const inCard = what !== "card" && what !== "unit" && what !== "channel";
   const leave = () => {
     config.nodes.close(bot);
     if (!config.nodes.all().size) onLeft?.();
   };
-  // A channel has no card: its node is the whole page.
-  const inCard = what !== "card" && what !== "channel";
   const back = () => (inCard ? config.nodes.open(bot, "card") : leave());
   const reading = useSyncExternalStore(config.reading.subscribe, config.reading.close);
   usePhoneLayer(0, shown, leave);
@@ -81,7 +81,7 @@ function Page({ bot, what, view, config, render, shown, onLeft }: { bot: string;
     <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
       <div ref={content} className="flow-root">
         <OpenNodeContext value={hold}>
-          {what === "channel" ? render({ bot, what }) : <CardPageContext value={{ open: what, inside: (family) => render({ bot, what: family }) }}>{render({ bot, what: "card" })}</CardPageContext>}
+          {what === "unit" || what === "channel" ? render({ bot, what }) : <CardPageContext value={{ open: what, inside: (family) => render({ bot, what: family }) }}>{render({ bot, what: "card" })}</CardPageContext>}
         </OpenNodeContext>
       </div>
     </div>

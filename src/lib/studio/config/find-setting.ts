@@ -19,6 +19,8 @@ export interface Asker {
   apps: readonly { slug: string; label: string }[];
   /** What the bot has is not shown to this person. */
   withheld?: boolean;
+  /** With its memory off the node has no notes of the person to go to. */
+  memoryOff?: boolean;
 }
 export interface ConfigRow { id: string; label: string; target: ConfigTarget }
 
@@ -63,6 +65,7 @@ const SETTINGS: readonly Setting[] = [
   { id: "mcp", label: "connectors.tab.mcp", words: "mcp servers", target: { open: "tools" }, shown: edits },
   { id: "folder", label: "botAccess.folder.title", words: "workspace directory", target: { open: "folders" }, shown: edits },
   { id: "memory", label: "studio.family.memory", words: "memory notes remember topics", target: { open: "memory" }, shown: setsUp },
+  { id: "my-notes", label: "studio.memory.yours", words: "memory notes about me everywhere", target: { open: "memory", row: "mine", modal: "mine" } },
   { id: "skills", label: "studio.family.skill", words: "skills learned procedures teach", target: { open: "skills" }, shown: setsUp },
   { id: "routines", label: "studio.family.routine", words: "schedule routines cron tasks", target: { open: "routines" } },
   { id: "links", label: "agentLinks.title", words: "links agents who can ask ligações pedir", target: { open: "links" }, shown: setsUp },
@@ -73,9 +76,9 @@ const appsOf = ({ edits, apps }: Asker): (ConfigRow & { words: string })[] => (e
 /** The settings this person is shown, and the apps of the bot. What is only in a node is left out where the nodes are not
  * shown to them; the folder is also a row of the card. */
 export function settingsFor(who: Asker): (ConfigRow & { words: string })[] {
-  const rows = [...SETTINGS.filter(({ shown }) => !shown || shown(who)).map(({ id, label, words, target }) => ({ id, label: t(label), words, target })), ...appsOf(who)];
+  const rows = [...SETTINGS.filter(({ id, shown }) => (!shown || shown(who)) && !(who.memoryOff && id === "my-notes")).map(({ id, label, words, target }) => ({ id, label: t(label), words, target })), ...appsOf(who)];
   if (!who.withheld) return rows;
-  return rows.filter(({ target }) => target.open === "card" || target.open === "folders").map((one) => ({ ...one, target: landing(one.target, true) }));
+  return rows.filter(({ id, target }) => id === "my-notes" || target.open === "card" || target.open === "folders").map((one) => ({ ...one, target: landing(one.target, true) }));
 }
 
 /** Those that answer to `text`: by name before by another word, the closest first. */

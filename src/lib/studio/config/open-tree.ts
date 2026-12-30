@@ -18,14 +18,14 @@ type OpenAt = ReadonlyMap<string, OpenPlace>;
 const NOWHERE: OpenAt = new Map();
 
 /** The place of each thing that is open, by key, and the tree with a node for a family the bot has nothing of. What a
- * person may not see of a bot does not open. A bot drawn in several places opens in the first. */
+ * person may not see of a bot does not open; the memory does, for the notes there that are the person's own. A bot drawn in several places opens in the first. */
 export function openPlaces(whole: StudioTree, view: StudioView, open: ReadonlyMap<string, OpenWhat>): { tree: StudioTree; at: OpenAt } {
   if (!open.size) return { tree: whole, at: NOWHERE };
   const withheld = new Set(view.nodes.flatMap(({ id, items }) => (items ? [id] : []))), at = new Map<string, OpenPlace>(), added = new Map<string, TreeNode>();
   for (const [bot, what] of open) {
     const key = whole.places.get(bot)?.[0], node = key === undefined ? undefined : whole.nodes.get(key)!;
-    if (!node || (what !== "card" && withheld.has(bot))) continue;
-    if (what === "card" || what === "channel") { at.set(node.key, { bot, what }); continue; }
+    if (!node || (what !== "card" && what !== "memory" && withheld.has(bot))) continue;
+    if (what === "card" || what === "channel" || what === "unit") { at.set(node.key, { bot, what }); continue; }
     const code = CODES[what][0]!, own = node.children.find((child) => isOf(whole.nodes.get(child)!, what)), made = own ?? familyKey(node.key, bot, code);
     if (own === undefined) added.set(node.key, { key: made, id: familyId(bot, code), kind: FAMILY, name: code, parent: node.key, children: [], level: node.level + 1, ...(node.side && { side: node.side }) });
     at.set(made, { bot, what });
@@ -49,7 +49,7 @@ const isOf = ({ kind, name }: TreeNode, family: Family) => kind === FAMILY && CO
 export function arrangeOpen(whole: StudioTree, shown: StudioTree, opened: ReadonlySet<string>, at: OpenAt, near: boolean): { tree: StudioTree; opened: ReadonlySet<string> } {
   const of = new Map<string, { key: string; what: OpenWhat }>();
   for (const [key, { what }] of at) {
-    const own = what === "card" || what === "channel", bot = own ? key : whole.nodes.get(key)!.parent!;
+    const own = what === "card" || what === "channel" || what === "unit", bot = own ? key : whole.nodes.get(key)!.parent!;
     if (shown.nodes.has(bot) && (near || !own)) of.set(bot, { key, what });
   }
   if (!of.size) return { tree: shown, opened };
@@ -58,8 +58,8 @@ export function arrangeOpen(whole: StudioTree, shown: StudioTree, opened: Readon
     const open = of.get(node.key);
     let { children } = node;
     if (open?.what === "card") { children = []; now.delete(node.key); }
-    // A channel keeps what is under it: its groups.
-    else if (open && open.what !== "channel") {
+    // A channel keeps what is under it, its groups; a group and the company, what hangs from them.
+    else if (open && open.what !== "channel" && open.what !== "unit") {
       const { key, what } = open, before = new Set(children);
       children = whole.nodes.get(node.key)!.children.filter((one) => one === key || (before.has(one) && !isOf(whole.nodes.get(one)!, what as Family)));
       now.add(node.key);

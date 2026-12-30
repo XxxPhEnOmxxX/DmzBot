@@ -7,7 +7,7 @@ import { newChatThreadId } from "@/state/new-chat";
 
 const feature = vi.hoisted(() => ({ on: true }));
 const dispatch = vi.hoisted(() => vi.fn());
-const store = vi.hoisted(() => ({ state: { bots: [] as unknown[], newChat: null } }));
+const store = vi.hoisted(() => ({ state: { bots: [] as unknown[], newChat: null, settingsOpen: false } }));
 vi.mock("@/lib/use-feature", () => ({ useFeature: (name: string) => name === "threadTabs" && feature.on }));
 vi.mock("@/state/store-select", () => ({ useStoreDispatch: () => dispatch, useStoreSelector: (select: (state: unknown) => unknown) => select(store.state) }));
 

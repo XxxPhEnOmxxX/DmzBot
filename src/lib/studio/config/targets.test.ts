@@ -50,6 +50,8 @@ describe("where a link to a bot's settings lands", () => {
     expect(landing({ open: "tools", row: "github" }, true)).toEqual({ open: "card" });
     expect(landing({ open: "folders" }, true)).toEqual({ open: "card", row: "folder" });
     expect(landing({ open: "card", row: "voice" }, true)).toEqual({ open: "card", row: "voice" });
+    expect(landing({ open: "memory" }, true)).toEqual({ open: "memory", row: "mine" });
+    expect(landing({ open: "memory", row: "mine", modal: "mine" }, true)).toEqual({ open: "memory", row: "mine" });
     expect(landing({ open: "routines" }, false)).toEqual({ open: "routines" });
   });
 });

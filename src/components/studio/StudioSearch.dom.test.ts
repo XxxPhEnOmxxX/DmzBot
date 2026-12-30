@@ -136,3 +136,13 @@ it("finds no setting this person is not shown, nor any with no bot in focus", ()
   flushSync(() => root.render(createElement(StudioSearch, { tree, onFind: found })));
   expect(options()).toHaveLength(0);
 });
+
+it("finds no notes of one's own for a bot whose memory is off", () => {
+  known.asker = ASKER;
+  const found = vi.fn();
+  for (const [memoryEnabled, listed] of [[true, true], [false, false]] as const) {
+    flushSync(() => root.render(createElement(StudioSearch, { key: String(memoryEnabled), tree, onFind: found, bot: { ...BOT, memoryEnabled }, onSetting: vi.fn() })));
+    type("about me");
+    expect(options().some((option) => option.textContent!.includes("Your notes about this bot"))).toBe(listed);
+  }
+});
