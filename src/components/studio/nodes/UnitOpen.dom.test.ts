@@ -5,6 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { setLocale } from "@/lib/i18n";
 import type { OrgUnitView, OrgView } from "../../../../shared/org";
+import type { StudioView } from "../../../../shared/studio";
 
 const live = vi.hoisted(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -12,6 +13,8 @@ const live = vi.hoisted(() => {
 });
 vi.mock("@/lib/use-org-view", () => ({ useOrgView: () => live.org, useOrgRead: () => ({ view: live.org, failed: live.failed, again: () => { live.again += 1; } }) }));
 import { UnitOpen } from "./UnitOpen";
+
+const studio: StudioView = { version: "1", root: "company", places: [], links: [], unavailable: [], items: [], nodes: [] };
 
 let host: HTMLDivElement, root: Root, writes: { path: string; method: string; body: unknown }[];
 const settle = () => act(async () => { for (let turn = 0; turn < 40; turn += 1) await Promise.resolve(); });
@@ -34,7 +37,7 @@ const org = (profile: Profile): OrgView => {
 };
 const draw = async (profile: Profile) => {
   live.org = org(profile);
-  await act(async () => root.render(h(UnitOpen, { node: "unit:buy", hold: () => () => {}, reload: () => {} })));
+  await act(async () => root.render(h(UnitOpen, { node: "unit:buy", view: studio, hold: () => () => {}, reload: () => {} })));
   await settle();
 };
 const buttons = () => [...host.querySelectorAll("button")].map((one) => one.textContent);
@@ -108,7 +111,7 @@ const press = async (name: string, from: ParentNode = host) => {
   await act(async () => [...from.querySelectorAll("button")].find((one) => one.textContent === name)!.click());
   await settle();
 };
-const rename = async (name: string) => { live.org = { ...org("manager"), units: [{ ...org("manager").units[0]!, name }] }; await act(async () => root.render(h(UnitOpen, { node: "unit:buy", hold: () => () => {}, reload: () => {} }))); await settle(); };
+const rename = async (name: string) => { live.org = { ...org("manager"), units: [{ ...org("manager").units[0]!, name }] }; await act(async () => root.render(h(UnitOpen, { node: "unit:buy", view: studio, hold: () => () => {}, reload: () => {} }))); await settle(); };
 const warned = () => [...host.querySelectorAll('[role="status"]')].some((one) => one.textContent?.startsWith("This changed while you were editing"));
 const saveButton = () => host.querySelector<HTMLButtonElement>('button[type="submit"]')!;
 
@@ -141,7 +144,7 @@ it("counts a name the server trims as saved", async () => {
 it("shows the failure and tries again when the groups cannot be read", async () => {
   live.org = null;
   live.failed = true;
-  await act(async () => root.render(h(UnitOpen, { node: "unit:buy", hold: () => () => {}, reload: () => {} })));
+  await act(async () => root.render(h(UnitOpen, { node: "unit:buy", view: studio, hold: () => () => {}, reload: () => {} })));
   await press("Try again");
   expect(live.again).toBe(1);
 });

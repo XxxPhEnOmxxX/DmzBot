@@ -403,6 +403,52 @@ const skill = (name: string) => `---\nname: ${name}\ndescription: Does ${name}.\
     await until(has(`[data-bot-page="${group}"]`), 20_000);
     await expect.poll(() => fits(`[data-bot-page="${group}"]`), { timeout: 10_000, message: "the group on a phone" }).toBe(true);
     await shot("17-group-phone");
+
+    // A new channel, against the real server: from the group's node, on the map and on a phone, and from one's own bot.
+    const channels = async () => (await ok("GET", "/api/messengers")).channels as { name: string; place: { at: string }; links: { default: boolean; to: { bot?: string } }[] }[];
+    const themes = async (name: string) => {
+      for (const skin of ["midnight", "daylight"]) {
+        await evaluate(`document.documentElement.dataset.skin = ${JSON.stringify(skin)}; true`);
+        // The colours take a moment to cross over.
+        if (process.env.DMZ_STUDIO_SHOTS) await new Promise((done) => setTimeout(done, 800));
+        await shot(`${name}-${skin}`);
+      }
+    };
+    const create = async (holder: string, name: string, answers: string | null, capture: string) => {
+      await until(press(holder, "New channel"), 30_000);
+      const field = "[data-studio-modal] input";
+      await until(has(field), 20_000);
+      await click(field);
+      await type(name);
+      if (answers) await evaluate(`(() => { const list = document.querySelector('[data-studio-modal] select[aria-label="Answers when no other does"]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(list, ${JSON.stringify(answers)}); list.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`);
+      await themes(`${capture}-window`);
+      expect.soft(await evaluate(`innerWidth < 768 ? [...document.querySelectorAll("[data-studio-modal] :is(select, input, button[type=submit])")].map((one) => Math.round(one.getBoundingClientRect().height)).filter((height) => height < 40) : []`), `${name}: targets under 40px`).toEqual([]);
+      await until(press("[data-studio-modal]", "Create channel"), 10_000);
+      await until(`document.querySelector("[data-studio-modal]")?.innerText.includes(${JSON.stringify(`Connect ${name}`)})`, 20_000);
+      await themes(`${capture}-connect`);
+      await key("Escape", 27);
+      await until(`!${has("[data-studio-modal]")}`, 10_000);
+      return (await channels()).find((one) => one.name === name)!;
+    };
+    const made = await create(`[data-bot-page="${group}"]`, "Front desk", purchasing.id, "18-phone-group");
+    expect(made).toMatchObject({ place: { at: "unit" }, links: [{ default: true, to: { bot: purchasing.id } }] });
+    const wide = await configureBox(mine, group, "Purchasing");
+    expect(await create(wide, "Back office", purchasing.id, "19-map-group")).toMatchObject({ place: { at: "unit" } });
+
+    const own = ((await ok("GET", "/api/bots?messages=0")).bots as { id: string; name: string; defaultBot?: object }[]).find((one) => one.defaultBot)!;
+    await open(mine, 1440, 900);
+    await find(own.name, studioNode(`bot:${own.id}`));
+    await until(studioMenu(`bot:${own.id}`), 20_000);
+    await until(studioMenuItem("Configure"), 10_000);
+    const card = opened(`bot:${own.id}`, "card"), ownChannels = opened(`bot:${own.id}`, "channels");
+    await until(press(`${card} [data-card-families]`, "Channels"), 30_000);
+    await until(has(ownChannels), 20_000);
+    expect(await create(ownChannels, "Mine", null, "20-map-own")).toMatchObject({ place: { at: "bot" }, links: [{ default: true, to: { bot: own.id } }] });
+    // Turned narrow, what was open is a page.
+    await size(390, 844);
+    await until(has(`[data-bot-page="bot:${own.id}"] [data-card-family=channels]`), 30_000);
+    await themes("21-phone-own");
+    expect(await create(`[data-bot-page] [data-card-family=channels]`, "Mine too", null, "22-phone-own")).toMatchObject({ place: { at: "bot" } });
   } catch (error) {
     if (page) {
       const file = join(process.env.DMZ_STUDIO_SHOTS ?? tmpdir(), "studio-config-failure.png");

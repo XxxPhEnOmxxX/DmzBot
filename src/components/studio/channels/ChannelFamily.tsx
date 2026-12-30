@@ -3,6 +3,7 @@ import type { StudioView } from "../../../../shared/studio";
 import { t } from "@/lib/i18n";
 import { LoadFailed, Loading } from "../../LoadFailed";
 import { NodeRow } from "../open/NodeRow";
+import { AddChannel } from "./AddChannel";
 import { ChannelLink } from "./ChannelLink";
 import { channelState } from "./channel-words";
 import { useChannels } from "./use-channels";
@@ -19,5 +20,6 @@ export function ChannelFamily({ bot, view, hold, reload }: { /** The id of the b
     {!list && !failed && <Loading className="p-3" />}
     <ul className="divide-y divide-hairline">{mine.map(({ channel, link }) => <NodeRow key={link.id} data-studio-row={link.id} name={channel.name} out={!link.serves} note={channelState(channel)} onOpen={() => setOpen(link.id)} />)}</ul>
     {list && !mine.length && <p className="p-3 text-[13px] text-ink-secondary">{t("studio.channels.none")}</p>}
+    <AddChannel view={view} node={bot} hold={hold} reload={() => { again(); reload(); }} />
   </>;
 }
