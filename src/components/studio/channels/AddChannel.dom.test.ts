@@ -11,6 +11,7 @@ import { MESSENGER_KIND, type MessengerKindView } from "../../../../shared/messe
 
 const live = vi.hoisted(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; return { org: null as unknown }; });
 vi.mock("@/lib/use-org-view", () => ({ useOrgView: () => live.org, useOrgRead: () => ({ view: live.org, failed: false, again: () => {} }) }));
+vi.mock("@/state/store-select", async (original) => ({ ...await original<typeof import("@/state/store-select")>(), useStoreSelector: (pick: (state: unknown) => unknown) => pick({ bots: [{ id: "led", name: "Ledger" }, { id: "mine", name: "DmzBot", defaultBot: { person: "p1" } }] }) }));
 import { CompanyOpen } from "../nodes/CompanyOpen";
 import { UnitOpen } from "../nodes/UnitOpen";
 import { ChannelFamily } from "./ChannelFamily";
@@ -57,8 +58,11 @@ for (const [at, place] of [["unit", { at: "unit", id: "buy" }], ["company", { at
     await draw(at);
     await press("New channel");
     await type("Purchasing");
+    const answers = document.querySelector<HTMLSelectElement>('[data-studio-modal] select[aria-label="Answers when no other does"]');
+    if (answers) await act(async () => { Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(answers, "led"); answers.dispatchEvent(new Event("change", { bubbles: true })); });
     await press("Create channel");
-    expect(operations).toEqual([{ op: "add_channel", kind: MESSENGER_KIND.telegram, name: "Purchasing", place }]);
+    expect(operations).toEqual([{ op: "add_channel", kind: MESSENGER_KIND.telegram, name: "Purchasing", place, ...(answers ? { bot: { bot: "led" } } : {}) }]);
+    expect(Boolean(answers)).toBe(place.at !== "bot");
     expect(reload).toHaveBeenCalled();
     expect(dialog()).toContain("Connect Purchasing");
     expect(dialog()).toContain("Token");

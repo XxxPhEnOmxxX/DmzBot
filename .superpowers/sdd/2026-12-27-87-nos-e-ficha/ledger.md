@@ -583,4 +583,5 @@ Já existia e não foi mexido: essa pessoa consegue `PATCH mcpServers: []` (200)
 
 - Fecha o PARCIAL da T15: `channels/AddChannel.tsx` abre o `NewChannel` nos dois nós, só com `add_channel` permitido pela leitura; o mapa e a página do celular usam o mesmo corpo, e a janela fecha no voltar do celular.
 - **Vermelho antes:** `AddChannel.dom.test.ts`, 3 de 5 falharam sem o botão. A barreira do `can` é provada por retirada.
-- **Falta:** canal do bot da própria pessoa (a leitura manda `add_channel` no bot dela); o plano não diz onde fica a entrada. Proposto ao Chefe.
+- **Canal do próprio bot** (sim do Chefe): o mesmo botão no nó “Canais” do bot, e o chip “Canais · 0” na ficha de quem a leitura deixa criar nele. Barreiras provadas por retirada no botão e no chip. O de outra pessoa nunca: a leitura só manda `add_channel` ao dono.
+- **Defeito achado:** criar pelo setor ou pela empresa sempre recusava (`refused.default`), porque a janela não mandava o bot que responde quando nenhum outro responde. Os testes de tela usavam um servidor falso que aceitava sem ele. A janela passa a pedir a escolha; no bot próprio não há o que escolher. O passo novo do `studio-config-ui` prova contra o servidor real.
