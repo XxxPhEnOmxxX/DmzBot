@@ -277,6 +277,15 @@ Sem efeito: a resposta continua "tudo", numa linha só de `server/connections.ts
 - **Voz:** “vem com o motor” virou “vem com a IA”, e a falha de leitura dos pedidos passou a dizer o que fazer.
 - **Skills embutidas, na mesma entrega** (Chefe, com os ids da exec-89s na branch): linhas com chave na ficha; no “Novo bot” elas aparecem quando o modelo as traz (a janela não tem chave: o bot ainda não existe, e a decisão de 29/12 é não tirar conexão antes de criar). Sem piso do gerente: ele pediria um limite novo persistido; vai a frase “o dono do bot pode religar”.
 - **Dois defeitos da junção, com teste:** a leitura das conexões quebrava com os ids de skill (`leavesOut` sem capacidade), e o nó Ferramentas mandava o nome traduzido como id ao desligar.
+
+## T15 — Achados da revisão (exec-81b, 2026-12-30)
+
+- **Selo de pedidos no mapa** segue a mesma regra da ficha (quem configura o bot), com teste que cai na retirada da barreira.
+- **Memória no nó Ferramentas** diz o estado real.
+- **“Mais opções”** do “+” do setor oferece cada conexão que o bot teria, para tirar antes de criar; o que falta continua pedido.
+- **A 390**, no app real, a ficha é a página do bot e não corta; o corte era da prévia. Teclado refeito ali (chave, prévia, “Conectar”) com um roteiro que não entra no repositório.
+- **Achado nas capturas:** a ficha mostrava o nome que o servidor usa em frase (“the built-in browser”, em inglês em tela pt-br); passou aos rótulos da tela.
+
 ## Grupo D — script da T2, roteiro da T1 e casos da T16 (2026-12-30)
 
 Só motor falso. Nenhum provedor real foi chamado.

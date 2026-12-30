@@ -28,11 +28,14 @@ export interface BotConnectionsDeps {
   language(person: string): string | undefined;
 }
 
+/** Security: who configures the bot, the only ones told of its connections and of what was asked for it. */
+export const configuresBot = ({ person, auth, visible }: StudioViewer, bot: BotRecord): boolean =>
+  visible.level(bot.id) === "edit" || mayManageBot(auth, bot.id) || botOwner(bot) === person;
+
 export function createBotConnections({ bot: botOf, requests, profileOff, responds, engineOf, may, language }: BotConnectionsDeps) {
   return (viewer: StudioViewer, botId: string): BotConnectionsView => {
     const { person, auth, visible } = viewer, bot = botOf(botId);
-    const configures = () => visible.level(botId) === "edit" || mayManageBot(auth, botId) || botOwner(bot!) === person;
-    if (!bot || !visible.bot(botId) || !configures()) throw new StudioRefusal(404, "missing", "server.studio.refused.missing");
+    if (!bot || !visible.bot(botId) || !configuresBot(viewer, bot)) throw new StudioRefusal(404, "missing", "server.studio.refused.missing");
     const who: Connecting = { person, holds: (permission) => holds(auth, permission), edits: visible.level(botId) === "edit", responds: responds(person, botId) };
     const driver = engineOf(bot.modelSelection?.instanceId), connected = connectionsOf(bot), say = (id: ConnectionId) => serverLine(language(person), ITEM_NAME[id]);
 

@@ -21,6 +21,9 @@ export const CONNECTION_WORDS: Readonly<Record<ConnectionId, LocaleKey>> = {
   "dmzbot-docs": "server.studio.connection.item.dmzbot-docs", "social-posts": "server.studio.connection.item.social-posts",
 };
 
+/** A connection by its name on a screen: the server's is how a sentence says it. */
+export const connectionWord = (id: ConnectionId): string => t(CONNECTIONS[id]);
+
 export function inWords(view: StudioView): StudioView {
   const word = ({ id, family, name }: StudioItem): LocaleKey | undefined =>
     (family === PERSON_CHANNEL && id.endsWith(`/${PERSON_CHANNEL}/${WEB}`) ? "studio.channel.web"

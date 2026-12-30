@@ -16,6 +16,7 @@ import { useAdvancedMode } from "@/lib/interface-mode";
 import { announceNewBot, startingTemplate, type BotDefaultsAnswer } from "@/lib/new-bot";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { NewBotGroup } from "@/identity/BotGroups";
+import { BornWith } from "./studio/BornWith";
 import { loadDefaults } from "@/lib/org-api";
 import type { Routine } from "@/lib/routines";
 import { IdentitySection } from "./bot-settings/IdentitySection";
@@ -184,6 +185,7 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId, un
       </div>
         {ready && checkerModel !== undefined && <CheckerModelLine bot={bot} {...checkerModel} instances={parent.state.instances} />}
         {!defaultsMode && <NewBotGroup name={bot.name.trim() || title} initial={unitId} onChange={chooseGroup} />}
+        {unitId && ready && !draft.preset && <BornWith draft={draft} unitId={groupRef.current} />}
       <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
         <nav aria-label={t("newBot.sections")} className="flex shrink-0 gap-1 overflow-x-auto border-b border-hairline/40 p-2 sm:w-40 sm:flex-col sm:border-b-0 sm:border-r">
           {sections.map(label => <button key={label} type="button" onClick={() => setActive(label)} aria-current={shownSection === label ? "page" : undefined}

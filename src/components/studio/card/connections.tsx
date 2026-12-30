@@ -3,9 +3,10 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
 import type { BotConnection, BotConnectionRequest } from "../../../../shared/bot-connections";
 import type { CapabilityId } from "../../../../shared/capabilities";
-import { isConnectableSkill } from "../../../../shared/connections";
+import { isConnectableSkill, isConnectionId } from "../../../../shared/connections";
 import { nodeId } from "../../../../shared/studio";
 import { t } from "@/lib/i18n";
+import { connectionWord } from "@/lib/studio/in-words";
 import { readyBot } from "@/lib/ready-bots";
 import { useBotConnections, type BotConnectionsRead } from "@/lib/studio/use-bot-connections";
 import { api, ApiError } from "@/state/api";
@@ -38,7 +39,7 @@ export function ConnectionsHolder({ bot, hold, children }: { bot: Bot; hold: () 
   return <Held.Provider value={{ answer, reload, changes, refused, refuse }}>{children}</Held.Provider>;
 }
 
-export const connectionName = ({ id, name }: Pick<BotConnection, "id" | "name">): string => name ?? t(`botAccess.capabilities.${id as CapabilityId}`);
+export const connectionName = ({ id, name }: Pick<BotConnection, "id" | "name">): string => isConnectionId(id) ? connectionWord(id) : name ?? t(`botAccess.capabilities.${id as CapabilityId}`);
 const rowNode = (botId: string, item: string) => `${nodeId("bot", botId)}/${item}`;
 const small = "ui-button ui-button-sm";
 
@@ -110,7 +111,7 @@ export function ConnectionRequestRows() {
     {refused && <p role="status" className="px-3 py-1.5 text-[12px] leading-4 text-ink-secondary">{refused}</p>}
     {requests === null && <p role="alert" className="px-3 py-1.5 text-[12px] leading-4 text-danger">{t("studio.card.requests.unreadable")}</p>}
     <ul className="divide-y divide-hairline">
-      {requests?.map((request) => <li key={request.item} data-connection-request={request.item} className="px-3 py-2 text-[13px] leading-[18px]">
+      {requests?.map((request) => ({ ...request, name: isConnectionId(request.item) ? connectionWord(request.item) : request.name })).map((request) => <li key={request.item} data-connection-request={request.item} className="px-3 py-2 text-[13px] leading-[18px]">
         <span className="block font-medium">{request.name}</span>
         <span className="block text-ink-secondary">{why(request, bot.name)}</span>
         {request.may ? <div className="mt-1.5 flex gap-2">
