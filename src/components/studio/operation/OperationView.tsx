@@ -69,7 +69,7 @@ function Row({ line, onOpen }: { line: LineView; onOpen: () => void }) {
     line.taken && (line.taken.mine ? t("studio.operation.takenByYou") : t("studio.operation.takenBy", { name: line.taken.by })),
     new Date(line.since).toLocaleString(intlLocale()),
   ];
-  return <li data-line={line.id} className="rounded-xl border border-hairline bg-surface">
+  return <li data-line={line.id} className="rounded-xl border border-hairline bg-card">
     <button type="button" onClick={onOpen} className="flex w-full flex-col gap-0.5 rounded-xl p-2.5 text-start hover:bg-ink/[0.04]">
       <span className="break-words text-[13px] font-medium text-ink"><bdi>{title}</bdi></span>
       <span className="text-[12px] text-ink-secondary">{facts.filter(Boolean).join(" · ")}</span>

@@ -111,7 +111,7 @@ it("keeps the card open, its refusal and what was typed when it moves to another
   flushSync(() => field().dispatchEvent(new Event("input", { bubbles: true })));
   acted = () => { open = [row("a", "waiting", { version: 4 }), row("s", "stalled")]; opened = detail("a", "waiting", { version: 4 }); throw new ApiError("It changed meanwhile.", 409); };
   await press("Finish");
-  expect(column("waiting").contains(card("a"))).toBe(true);
+  await vi.waitFor(() => expect(column("waiting").contains(card("a"))).toBe(true));
   expect(card("a").getAttribute("aria-expanded")).toBe("true");
   expect(column("waiting").textContent).toContain("It changed meanwhile.");
   expect(field().value).toBe("Half written");
@@ -128,7 +128,8 @@ it("opens what ended when a refused one went there, so the refusal is read", asy
   await settle();
   acted = () => { open = [row("s", "stalled")]; closed = [row("a", "done", { version: 4 })]; opened = detail("a", "done", { version: 4 }); can = []; throw new ApiError("It changed meanwhile.", 409); };
   await press("Finish");
-  expect(card("a").getAttribute("aria-expanded")).toBe("true");
+  // The ended ones are asked for only now: two readings stand between the click and the card.
+  await vi.waitFor(() => expect(card("a")?.getAttribute("aria-expanded")).toBe("true"));
   expect(document.body.textContent).toContain("It changed meanwhile.");
 });
 
