@@ -35,6 +35,8 @@ export interface InternalTurnGateDeps {
   givesOut?(threadId: string): boolean;
   /** Whether this conversation is of a messenger's group, where only what is on a closed list is reached (messenger-group-reach.ts). */
   inGroup?(threadId: string): boolean;
+  /** Whether it is the work of a trigger of a group, which may also ask to speak there (spec 2026-12-27-99, section 5). */
+  speaks?(threadId: string): boolean;
   /** Keeps what a trigger's line is about to see (messenger-trigger-speech.ts); false: it could not, and the call does not go. */
   lineReach?(turn: BodyTurn & { generation?: string }, method: string, path: string, readBody: () => Promise<unknown>): Promise<boolean>;
   /** Whether it is of someone outside answered only about a matter, where less still is reached. */
@@ -48,7 +50,7 @@ export function agentPermissionRefusal(permission: Permission) {
   return { ...userError("serverError.agents.permission", { permission }), code: "agent_permission" as const, permission };
 }
 
-export function createInternalTurnGate({ people, bot, body, limits, readsRoom, web, givesOut, inGroup, apart, lineReach, onRefused }: InternalTurnGateDeps) {
+export function createInternalTurnGate({ people, bot, body, limits, readsRoom, web, givesOut, inGroup, speaks, apart, lineReach, onRefused }: InternalTurnGateDeps) {
   const turns = createTurnAuthority({
     permissionsOf: (key) => people.permissionsOf(key),
     ownerOf: (id) => { const found = bot(id); return found ? botOwner(found) : null; },
@@ -61,13 +63,16 @@ export function createInternalTurnGate({ people, bot, body, limits, readsRoom, w
   const ofMatter = (threadId: string): boolean => { try { return apart?.(threadId) === true; } catch { return true; } };
   const onlyOnWeb = (actor: string | undefined, permission: Permission): boolean =>
     actor !== undefined && narrowedHere(actor) && withWholeAuthority(() => people.permissionsOf(actor))?.has(permission) === true;
+  async function speaking(threadId: string, path: string, readBody: () => Promise<unknown>): Promise<boolean> {
+    try { return path === "/api/internal/messenger" && speaks?.(threadId) === true && (await readBody() as { action?: unknown } | null)?.action === "speak"; } catch { return false; }
+  }
   async function judge(capability: BodyTurn, method: string, path: string, readBody: () => Promise<unknown>) {
     const line = internalRuleOf(method, path);
     const undeclared = { error: `no route: ${method} ${path}`, code: "route_undeclared" as const };
     // The gate (route-gate.ts) has already refused these; said again, so no caller of this passes one by.
     if (!line || line.turn === "off") return undeclared;
     // Security: anyone in the group writes to the model. The answer names no permission, so it says nothing of who asked.
-    if (ofMatter(capability.threadId) ? !routeInMatter(method, path) : routeInGroup(method, path) !== "open" && ofGroup(capability.threadId)) return { error: NOT_IN_GROUP, code: "not_in_group" as const };
+    if (ofMatter(capability.threadId) ? !routeInMatter(method, path) : routeInGroup(method, path) !== "open" && ofGroup(capability.threadId) && !(method === "POST" && await speaking(capability.threadId, path, readBody))) return { error: NOT_IN_GROUP, code: "not_in_group" as const };
     // Security: its group knows only the kind and the state of that, so its words reach no room, bot or memory by a tool.
     if (method !== "GET" && !CARRIES.test(path) && givesOut?.(capability.threadId) && !(path === "/api/internal/demands" && GIVES.has((await readBody() as { action?: unknown } | null)?.action))) {
       return { error: "Not done: this conversation only says who in your group does it. Call demands with action assign, its id and to.", code: "gives_out" as const };

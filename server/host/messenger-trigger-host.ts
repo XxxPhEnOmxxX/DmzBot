@@ -1,5 +1,7 @@
 // What wakes a bot from a channel, put together: who answers for each trigger, what waits, the work it becomes, the channel
 // that falls, and what each screen reads of it (2026-12-27-99). It lives with the messengers and closes with them.
+import type { ActionClass } from "../../shared/action-class.ts";
+import type { ActionAsk, MandateAnswer } from "../../shared/mandate.ts";
 import type { MessengerTriggerView } from "../../shared/messengers.ts";
 import type { MessengerTriggers } from "../identity/messenger-triggers.ts";
 import type { Messengers } from "../identity/messengers.ts";
@@ -22,6 +24,10 @@ export interface TriggerHostDeps {
   mandates: TriggerFamilyDeps["mandates"];
   /** Whether this person may edit the bot. */
   edits(person: string, bot: string): boolean;
+  /** Whether this bot's engine runs a turn with nothing of its own (messenger-group-turn.ts). */
+  confines(bot: string): boolean;
+  /** What the mandate of the automation behind a turn says of one action. */
+  mandate?(action: ActionAsk): MandateAnswer;
   work: Pick<TriggerWorkDeps, "runs" | "lines" | "store" | "kept">;
   notice: TriggerOutageDeps["notice"];
   news: TriggerNewsDeps;
@@ -29,13 +35,14 @@ export interface TriggerHostDeps {
   people: Pick<TriggerHeardDeps, "spaceOf" | "personOf" | "uses" | "ours">;
   personName(id: string): string | null;
   groupName(id: string): string | null;
+  groupMode?(id: string): string | undefined;
   /** For what the work of a trigger says in its group. What it is not given answers no. */
   speech?: Partial<Pick<LineReachDeps, "marks" | "connects" | "classOf" | "ownTools"> & Pick<TriggerSpeechDeps, "speak">>;
 }
 
-export function createTriggerHost({ store, triggers, messengers, authority, audit, mandates, edits, work: works, notice, news, people, personName, groupName, speech = {} }: TriggerHostDeps) {
+export function createTriggerHost({ store, triggers, messengers, authority, audit, mandates, edits, work: works, notice, news, people, personName, groupName, groupMode, confines, mandate, speech = {} }: TriggerHostDeps) {
   // Security: until deleting a group reaches the work of its triggers, nothing said in one wakes a bot.
-  triggers.judgeWith({ edits, expires: () => false });
+  triggers.judgeWith({ edits, expires: () => false, confines });
   const events = createTriggerEvents({ store, ruleOf: triggers.byId });
   const held = createMessengerTriggerAuthority({ triggers, messengers, authority, audit, mandateOf: (id) => mandates.get(id), cancelQueued: (id) => { work.cancelQueued(id); } });
   const work = createTriggerWork({ ...works, events, triggers, refOf: store.refOf, channelName: (id) => messengers.channel(id)?.name ?? null, check: held.check, tell: createTriggerNews(news) });
@@ -45,8 +52,10 @@ export function createTriggerHost({ store, triggers, messengers, authority, audi
 
   const lineOf = ({ threadId }: TriggerTurn) => work.lineOf(threadId), triggerOf = (turn: TriggerTurn): string => lineOf(turn)?.trigger ?? "";
   const reach = createLineReach({
-    store, lineOf, marks: speech.marks ?? (() => []), connects: speech.connects ?? (() => false), classOf: speech.classOf ?? (() => "write"), ownTools: speech.ownTools ?? (() => true),
-    commands: (turn) => mandates.get(triggerOf(turn))?.native === "free",
+    store, lineOf, marks: speech.marks ?? (() => []), connects: speech.connects ?? (() => false), classOf: speech.classOf ?? (() => "write"),
+    // Confined, the engine has nothing of its own, whatever the bot has elsewhere, and the mandate's commands do nothing.
+    ownTools: (turn) => (work.confinedOf(turn.threadId) ? !confines(turn.botId) : (speech.ownTools ?? (() => true))(turn)),
+    commands: (turn) => !work.confinedOf(turn.threadId) && mandates.get(triggerOf(turn))?.native === "free",
   });
   const { say } = createTriggerSpeech({ lineOf, reach, mandated: (turn) => mandates.get(triggerOf(turn))?.classes.includes("send-pay") === true, speak: speech.speak ?? (() => ({ ok: false, why: "unknown", afterMs: null })) });
 
@@ -63,8 +72,22 @@ export function createTriggerHost({ store, triggers, messengers, authority, audi
     return { silent: { ...newest, all: marks.length === lines.length } };
   }
 
+  /** The group whose marked connections the work of a trigger reaches, for who answers for it while they still may. */
+  const groupWork = {
+    of(threadId: string): { group: string; person: string } | null {
+      const at = work.lineOf(threadId), trigger = at && triggers.byId(at.trigger);
+      if (!at || !trigger || at.group === null || !work.confinedOf(threadId) || held.check(trigger.id) !== undefined) return null;
+      return { group: at.group, person: trigger.responsible };
+    },
+    /** Nothing of the group's words goes to whoever answers for it: the connection names what waits. */
+    mandate(turn: TriggerTurn, { connection, tool, cls, args }: { connection: string; tool: string; cls: ActionClass; args: Record<string, unknown> }): MandateAnswer {
+      return mandate?.({ ...turn, cls, tool, server: connection, target: connection, args }) ?? { kind: "not-unattended" };
+    },
+  };
+
   return {
-    say, lineReach: reach.before,
+    say, lineReach: reach.before, groupWork,
+    confinedOf: work.confinedOf,
     /** Whether this conversation works for a trigger. */
     worksThere: (threadId: string): boolean => work.lineOf(threadId) !== null,
     /** For the way in, as it keeps what was said in a group. */
@@ -72,7 +95,10 @@ export function createTriggerHost({ store, triggers, messengers, authority, audi
     out, over, start: work.start, stop: work.stop,
     /** For the automations' queue, which asks here before it asks the entry channels: null, or false, for a run of theirs. */
     runs: { threadOf: work.threadOf, prompt, runChanged: work.runChanged, whereTo: work.whereTo, authorOf: work.authorOf },
-    family: { triggers, followed: held.followed, mandates },
+    family: {
+      triggers, followed: held.followed, mandates,
+      group: (id: string, bot: string) => ({ name: groupName(id), marked: (speech.marks?.(id) ?? []).some((one) => one.bot === bot), speaks: groupMode?.(id) === "acts" }),
+    },
     /** Security: the words, what it is told to do and the names of its groups go to who manages the channel alone. */
     viewsOf(link: string, reader: { id: string; manages: boolean }): MessengerTriggerView[] {
       return triggers.of(link).map((one) => {

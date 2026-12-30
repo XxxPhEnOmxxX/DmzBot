@@ -16,6 +16,11 @@ describe("what a bot has in a messenger's group", () => {
     expect(names({ ...all, DMZ_MEMORY_ENABLED: "0" })).not.toContain("memory_update");
   });
 
+  it("has the messenger too in the work of a trigger of the group, which may ask to speak there", () => {
+    const work = { DMZ_MESSENGER_GROUP: "trigger", DMZ_MESSENGER: "1", DMZ_MEMORY_ENABLED: "1", DMZ_SKILL_AUTHORING_ENABLED: "1" };
+    expect(names(work).sort()).toEqual([MESSENGER_GROUP_TOOL, "messenger", "memory_update", "skill_read", "skills_list"].sort());
+  });
+
   it("is nowhere else, and changes no other list", () => {
     expect(names()).not.toContain(MESSENGER_GROUP_TOOL);
     expect(names({ DMZ_MESSENGER_GROUP: "0" })).toEqual(names());

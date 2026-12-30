@@ -24,6 +24,12 @@ const nameOf = (error: unknown): string => (error instanceof Error ? error.name 
 /** Security: of a trigger, and not of the group it is about, whose origin it shares with other lines. */
 export const isTriggerLine = (line: Pick<Line, "origin" | "source"> | null | undefined): boolean => line?.origin === "group" && line.source.startsWith(SOURCE);
 
+/** Whether a trigger opened this conversation, as the conversation itself says. */
+export function openedByTrigger(store: Pick<Store, "botByThread" | "taskByThread">, threadId: string): boolean {
+  const bot = store.botByThread(threadId);
+  return bot !== undefined && bot !== null && store.taskByThread(bot.id, threadId)?.creationKey?.startsWith(SOURCE) === true;
+}
+
 /** What who answers for a trigger is to hear. */
 export interface TriggerNotice { type: "failed" | "dropped"; trigger: string; name: string; bot: string; person: string }
 type Run = Pick<RoutineRun, "id" | "botId" | "webhookId" | "batchRef" | "threadId" | "status">;
@@ -36,7 +42,7 @@ export interface TriggerWorkDeps {
   check(trigger: string): AutomationPause | undefined;
   runs: { enqueueWebhook(input: EventRunInput): { id: string }; cancelRun(id: string, reason: string): Promise<unknown>; runById(id: string): Run | undefined };
   lines: Pick<WorkLinesHost, "registry" | "refusal">;
-  store: Pick<Store, "bot" | "tasks" | "createTask" | "taskByThread" | "setTaskClosedBy" | "activePath">;
+  store: Pick<Store, "bot" | "botByThread" | "tasks" | "createTask" | "taskByThread" | "setTaskClosedBy" | "activePath">;
   refOf(space: string, id: string): string;
   /** Someone took this conversation over: its work ending does not close it. */
   kept(threadId: string): boolean;
@@ -192,6 +198,16 @@ export function createTriggerWork({ events, triggers, channelName, check, runs, 
       if (run.threadId) return { thread: run.threadId };
       const batch = batchOf(run), trigger = batch && triggers.byId(batch.trigger);
       return batch && trigger ? { key: keyOf(trigger, batch.place) } : null;
+    },
+    /** Whether this conversation is of the work of a trigger of a group, which runs as a turn of that group does (spec
+     * 2026-12-27-99, section 5). Security: what cannot be read is held to that. Its own conversation says it is a
+     * trigger's, so one that cannot be read elsewhere is not taken for someone's. */
+    confinedOf(threadId: string): boolean {
+      try {
+        if (!openedByTrigger(store, threadId)) return false;
+        const line = lines.registry()?.lineOfThread(threadId);
+        return !line || !isTriggerLine(line) || triggers.byId(line.source.slice(SOURCE.length))?.kind !== "down";
+      } catch { return true; }
     },
     /** The line a conversation of a trigger works in, and the group it is about, while the trigger still watches it; null
      * for a conversation of no trigger. */
