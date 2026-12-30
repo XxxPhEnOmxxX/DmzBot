@@ -4,7 +4,7 @@
 import type { BotConnection, BotConnectionRequest, BotConnectionsView, MinimumId } from "../../shared/bot-connections.ts";
 import { botOwner } from "../../shared/bot-owner.ts";
 import { leavesOut, type CapabilityId } from "../../shared/capabilities.ts";
-import { CONNECTION_IDS, connectionsOf, isConnectionId, type ConnectionId } from "../../shared/connections.ts";
+import { CONNECTION_IDS, connectionsOf, isConnectableSkill, isConnectionId, type ConnectionId } from "../../shared/connections.ts";
 import type { ConnectionRequest, ConnectionRequests } from "../connection-requests.ts";
 import type { ProfileOff } from "../never-wider.ts";
 import { may as holds } from "../request-auth.ts";
@@ -39,7 +39,8 @@ export function createBotConnections({ bot: botOf, requests, profileOff, respond
     const minimum = (id: MinimumId, on: boolean, can: boolean): BotConnection => ({ id, origin: "minimum", on, can });
     const one = (id: ConnectionId): BotConnection => {
       const has = connected.includes(id), on = has && !stillOff(bot, id, profileOff), name = say(id);
-      if (!has && id !== "browser" && id !== "computer" && !leavesOut(driver, id as CapabilityId)) return { id, name, origin: "engine", on: true, can: false };
+      /** A built-in skill is text the app hands over, so no engine brings one by itself. */
+      if (!has && id !== "browser" && id !== "computer" && !isConnectableSkill(id) && !leavesOut(driver, id as CapabilityId)) return { id, name, origin: "engine", on: true, can: false };
       const allowed = mayConnect(who, bot, id, profileOff).ok;
       const origin = !on && closedByManager(bot, id, profileOff).length ? "blocked" : has ? "own" : "none";
       return { id, name, origin, on, can: allowed || (on && who.edits) };

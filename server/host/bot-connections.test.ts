@@ -47,6 +47,13 @@ describe("what a bot has, for who configures it", () => {
     expect(row(world({}, [], "codex")(viewer("boss"), "till"), "subagents")).toMatchObject({ origin: "engine", on: true, can: false });
   });
 
+  it("says a built-in skill is off until it is connected, whatever the engine", () => {
+    for (const driver of ["claudeAgent", "codex"]) {
+      for (const id of ["dmzbot-docs", "social-posts"]) expect(row(world({}, [], driver)(viewer("boss"), "till"), id)).toMatchObject({ origin: "none", on: false, can: true });
+    }
+    expect(row(world({ connections: ["social-posts"] })(viewer("owner"), "till"), "social-posts")).toMatchObject({ origin: "own", on: true });
+  });
+
   it("memory off by its own switch is said as off", () => {
     expect(row(world({ memoryEnabled: false })(viewer("owner"), "till"), "memory")).toMatchObject({ on: false, can: true });
   });

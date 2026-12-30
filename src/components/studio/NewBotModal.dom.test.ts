@@ -13,7 +13,7 @@ vi.mock("@/lib/thread-preferences", () => ({ useShowThreads: () => true }));
 vi.mock("@/lib/use-permission", () => ({ useCanCustomizeNewBot: () => false }));
 vi.mock("@/state/api", () => ({ api: async (path: string) => path === "/api/bot-models"
   ? { models: [{ id: "new", kind: "plain" }, { id: "inbox", kind: "ready" }] }
-  : { apps: [], mcp: [], born: { connected: [], missing: [] } } }));
+  : { apps: [], mcp: [], born: { connected: ["web", "dmzbot-docs"], missing: [] } } }));
 import { NewBotModal } from "./NewBotModal";
 
 let host: HTMLDivElement, root: Root;
@@ -37,6 +37,13 @@ it("opens the whole editor on the model chosen in the window", async () => {
   await act(async () => document.querySelector<HTMLInputElement>('input[value="inbox"]')!.click());
   await settle();
   expect(await more()).toBe("buy inbox");
+});
+
+it("names a built-in skill the model brings, and says under it who may switch it back on", () => {
+  const rowOf = (id: string) => document.querySelector(`[data-new-bot-uses="${id}"]`)!.textContent;
+  expect(rowOf("dmzbot-docs")).toContain("DmzBot docs skill");
+  expect(rowOf("dmzbot-docs")).toContain("the bot's owner can switch it back on");
+  expect(rowOf("web")).not.toContain("switch it back on");
 });
 
 it("opens it blank when no model was chosen", async () => {

@@ -3,6 +3,7 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
 import type { BotConnection, BotConnectionRequest } from "../../../../shared/bot-connections";
 import type { CapabilityId } from "../../../../shared/capabilities";
+import { isConnectableSkill } from "../../../../shared/connections";
 import { nodeId } from "../../../../shared/studio";
 import { t } from "@/lib/i18n";
 import { readyBot } from "@/lib/ready-bots";
@@ -79,6 +80,7 @@ export function ConnectionRows({ connected = false }: { connected?: boolean }) {
           <div className="min-w-0 flex-1">
             <span className="block text-[13px] leading-[18px]">{name}</span>
             <span className="block text-[12px] leading-4 text-ink-secondary">{t(`studio.card.connections.origin.${row.origin}`)}</span>
+            {isConnectableSkill(row.id) && <span className="block text-[12px] leading-4 text-ink-secondary">{t("studio.card.connections.ownerReopens")}</span>}
           </div>
           {row.can ? <Switch compact checked={row.on} aria-label={name} aria-disabled={saving("capabilities") || undefined} className="touch:before:absolute touch:before:-inset-3" onClick={() => flip(row)} />
             : <span className="shrink-0 text-[12px] leading-4 text-ink-secondary">{t(row.on ? "botPanel.on" : "botPanel.off")}</span>}

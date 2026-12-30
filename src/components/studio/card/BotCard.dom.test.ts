@@ -950,6 +950,13 @@ describe("what the bot has connected", () => {
     expect([rowOf("web").querySelector('[role="switch"]')?.getAttribute("aria-checked"), rowOf("computer").querySelector('[role="switch"]'), rowOf("cards").querySelector('[role="switch"]')]).toEqual(["true", null, null]);
   });
 
+  it("says under the built-in skills, and only them, that the owner may switch them back on", async () => {
+    connections = { items: [...items, { id: "dmzbot-docs", name: "DmzBot docs skill", origin: "none", on: false, can: true }, { id: "social-posts", name: "Social post previews skill", origin: "own", on: true, can: true }], requests: [] };
+    await as("owner");
+    const said = [...document.querySelectorAll("[data-connection]")].filter((one) => one.textContent!.includes("the bot's owner can switch it back on"));
+    expect(said.map((one) => one.getAttribute("data-connection"))).toEqual(["dmzbot-docs", "social-posts"]);
+  });
+
   it("disconnects at once, and connects only after the preview and its yes", async () => {
     connections = { items, requests: [] };
     await as("owner");

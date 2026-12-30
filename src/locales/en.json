@@ -13050,6 +13050,7 @@
   "studio.card.connections.failed": "It didn’t load. No connection changed.",
   "studio.card.connections.origin.minimum": "from the minimum",
   "studio.card.connections.origin.own": "its own",
+  "studio.card.connections.ownerReopens": "Text only. If a manager switches it off, the bot's owner can switch it back on.",
   "studio.card.connections.origin.engine": "comes with the AI",
   "studio.card.connections.origin.blocked": "blocked by whoever manages it",
   "studio.card.connections.origin.none": "not connected",

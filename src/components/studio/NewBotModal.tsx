@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import { Shuffle } from "lucide-react";
 import type { BotModel } from "../../../shared/bot-models";
 import type { CapabilityId } from "../../../shared/capabilities";
+import { isConnectableSkill } from "../../../shared/connections";
 import type { NewBotDefaults } from "../../../shared/new-bot-defaults";
 import { BotCreationDraft, EMPTY_BOT_DEFAULTS } from "@/lib/bot-creation-draft";
 import { createConfiguredBot } from "@/lib/create-configured-bot";
@@ -29,6 +30,7 @@ interface Born {
 
 const MINIMUM = ["memory", "conversations", "cards"] as const;
 export const itemLabel = (item: string): string => item === "browser" || item === "computer" ? t(`studio.newBot.item.${item}`)
+  : isConnectableSkill(item) ? t(`server.studio.connection.item.${item}`)
   : item.includes(":") ? item.slice(item.indexOf(":") + 1) : t(`botAccess.capabilities.${item as CapabilityId}`);
 const whyMissing = (item: string): string => t(item === "computer" ? "studio.newBot.missing.trust" : item.includes(":") ? "studio.newBot.missing.connectors" : "studio.newBot.missing.manages");
 
@@ -108,7 +110,7 @@ export function NewBotModal({ unitId, unitName, onClose }: { unitId: string; uni
           <h3 id="new-bot-uses" className="text-[13px] font-semibold">{t("studio.newBot.uses")}</h3>
           <ul className="divide-y divide-hairline">
             {rows.map((row) => <li key={row.id} data-new-bot-uses={row.id} className="flex items-baseline justify-between gap-3 py-1.5">
-              <bdi className="min-w-0 break-words">{row.label}</bdi><span className="shrink-0 text-[12px] text-ink-secondary">{row.origin}</span>
+              <span className="min-w-0"><bdi className="block break-words">{row.label}</bdi>{isConnectableSkill(row.id) && <span className="block text-[12px] leading-4 text-ink-secondary">{t("studio.card.connections.ownerReopens")}</span>}</span><span className="shrink-0 text-[12px] text-ink-secondary">{row.origin}</span>
             </li>)}
           </ul>
         </section>

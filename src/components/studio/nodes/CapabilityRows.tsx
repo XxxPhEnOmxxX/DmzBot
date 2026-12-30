@@ -11,8 +11,7 @@ const MINIMUM = ["memory", "conversations", "cards"] as const;
 export function CapabilityRows({ bot, node, view, hold }: { /** The id of the bot, and of its node. */ bot: string; node: string; view: StudioView; hold: () => () => void }) {
   const { notice, change, undo } = useStudioChanges({ hold });
   const connected = view.items.filter((item) => item.holder === node && item.family === "capability");
-  const row = (id: string, origin: "minimum" | "own", on: boolean, can: boolean) => {
-    const name = itemLabel(id);
+  const row = (id: string, name: string, origin: "minimum" | "own", on: boolean, can: boolean) => {
     return <li key={id} data-capability={id} className="flex min-h-12 items-center gap-3 px-3 py-1.5">
       <div className="min-w-0 flex-1">
         <span className="block text-[13px] leading-[18px]">{name}</span>
@@ -28,8 +27,9 @@ export function CapabilityRows({ bot, node, view, hold }: { /** The id of the bo
       {notice.change !== undefined && <button type="button" className="ui-button ui-button-sm" onClick={undo}>{t("common.undo")}</button>}
     </p>}
     <ul className="divide-y divide-hairline border-b border-hairline">
-      {MINIMUM.map((id) => row(id, "minimum", true, false))}
-      {connected.map((item) => row(item.name, "own", item.state !== "off", item.state !== "off" && item.can.some((one) => one.op === "disconnect_bot" && one.allowed)))}
+      {MINIMUM.map((id) => row(id, itemLabel(id), "minimum", true, false))}
+      {/* The name arrives in the reader's words (in-words.ts); the id of the connection ends the item's. */}
+      {connected.map((item) => row(item.id.slice(item.id.lastIndexOf("/") + 1), item.name, "own", item.state !== "off", item.state !== "off" && item.can.some((one) => one.op === "disconnect_bot" && one.allowed)))}
     </ul>
   </>;
 }
