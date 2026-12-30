@@ -348,14 +348,14 @@ function runImport(source: ImportSource, options: PackageImportOptions, deps: Pa
         ...(agent?.connections ? { mcpServers: agent.connections.flatMap((key) => serverForKey.has(key) ? [serverForKey.get(key)!] : []) } : {}),
         ...avatar,
       });
-      // Security: the file's list is third-party data and gives nothing by itself. Without the yes, or brought in by a bot, all of it is missing.
-      if (agent?.needs?.length) {
-        const who = options.agreed && !deps.maker && deps.connect ? deps.connect.who(created.id) : null;
-        const start = connectOrClose(who, store.bot(created.id)!, agent.needs, deps.connect?.profileOff ?? (() => []));
-        store.patchBot(created.id, start.patch);
-        const lacking = agent.needs.filter((id) => !start.connected.includes(id));
-        if (lacking.length) deps.missing?.(created.id, lacking);
-      }
+      // Security: the file's list is third-party data and gives nothing by itself. Without the yes, or brought in by a bot, all of
+      // it is missing. Asked for nothing still goes through: what is not connected is closed by connectOrClose's reading.
+      const needs = agent?.needs ?? [];
+      const who = options.agreed && !deps.maker && deps.connect ? deps.connect.who(created.id) : null;
+      const start = connectOrClose(who, store.bot(created.id)!, needs, deps.connect?.profileOff ?? (() => []));
+      store.patchBot(created.id, start.patch);
+      const lacking = needs.filter((id) => !start.connected.includes(id));
+      if (lacking.length) deps.missing?.(created.id, lacking);
       // Again, over what the file and the yes put on it since: its servers, its browser and its computer.
       hold(created);
       for (const skillName of agent?.skills ?? []) {
