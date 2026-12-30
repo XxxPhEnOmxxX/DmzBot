@@ -19,7 +19,7 @@ const document = () => {
   file.package.agents[0].needs = WANTED;
   return file;
 };
-const LIMITS = { browser: false, composio: false, computer: "off", toolScope: { deny: ["native:bash"] } };
+const LIMITS = { browser: false, composio: false, mcpServers: [], computer: "off", toolScope: { deny: ["native:bash"] } };
 
 beforeAll(async () => {
   server = await startIdentityServer();
@@ -43,6 +43,7 @@ describe("the yes of who does not manage bots", () => {
     expect(answer.status, JSON.stringify(answer.body).slice(0, 400)).toBe(201);
     const all = await bots(), brought = all.find((bot) => !before.has(bot.id) && bot.installedPackage?.agentKey === file.package.agents[0].key), own = all.find((bot) => bot.id === made.body.bot.id);
     expect(own).toMatchObject({ connections: ["web"], browser: false, composio: false, computer: "off" });
+    expect(brought.mcpServers, "nor a server the file brings").toEqual([]);
     expect(brought).toMatchObject({ connections: ["web"], browser: false, composio: false, computer: "off", toolScope: { deny: expect.arrayContaining(["native:bash"]) }, managerLimits: own.managerLimits });
     expect(brought.approvalMode === "full").toBe(false);
     expect(requested().filter((one) => one.bot === brought.id).map((one) => [one.item, one.origin])).toEqual([["browser", "package"], ["computer", "package"]]);
