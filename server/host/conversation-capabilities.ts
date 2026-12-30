@@ -15,7 +15,7 @@ import { CACHE_TTL_MS } from "../cache-keepwarm.ts";
 import type { Store, StoreChange } from "../store.ts";
 import { capabilitiesOff } from "../tool-groups.ts";
 
-export interface SwitchedBot { id: string; toolsOff?: readonly string[]; memoryEnabled?: boolean; capabilityProfile?: string; toolsOn?: readonly string[]; connections?: readonly ConnectionId[] }
+export interface SwitchedBot { id: string; toolsOff?: readonly string[]; memoryEnabled?: boolean; capabilityProfile?: string; toolsOn?: readonly string[]; connections?: readonly ConnectionId[]; notConnected?: readonly ConnectionId[] }
 
 export interface ConversationCapabilitiesDeps {
   file: string;
@@ -134,9 +134,10 @@ export function createConversationCapabilities({ file, now = Date.now, originOf,
     /** A copy of `bot` with the switches this turn goes by. It keeps nothing: `sent` does. Privacy: the bot's box reads
      * Memory's switch as it is, so its prompt never disagrees with it. */
     forTurn<T extends SwitchedBot>(bot: T, threadId: string, { reset = false }: { reset?: boolean } = {}): T {
-      const profile = profileFor(bot, threadId, reset), own = capabilitiesOff(connected(bot));
+      const profile = profileFor(bot, threadId, reset), linked = connected(bot), own = capabilitiesOff(linked);
       const toolsOff = CAPABILITY_IDS.filter((id) => id !== "memory" && (own.includes(id) || (profile.includes(id) && !bot.toolsOn?.includes(id))));
-      const asked = { ...bot, toolsOff: toolsOff.length ? toolsOff : undefined, memoryEnabled: bot.memoryEnabled !== false };
+      const asked = { ...bot, toolsOff: toolsOff.length ? toolsOff : undefined, memoryEnabled: bot.memoryEnabled !== false,
+        ...(linked.notConnected ? { notConnected: linked.notConnected.filter((id) => !(profile as readonly string[]).includes(id) || bot.toolsOn?.includes(id)) } : {}) };
       prepared.set(asked, profile);
       return asked;
     },

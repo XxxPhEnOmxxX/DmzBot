@@ -87,6 +87,13 @@ describe("a contact's conversation", () => {
     expect(lines.lineOfThread(talk)).toMatchObject({ bot: "a", origin: "contact", source: "office", ref: LIA });
   });
 
+  it("is held by whoever took its line, also once its session ended", () => {
+    const talk = contacts.contactThread("office", "a", "lia"), takenAt = (_bot: string, thread: string) => (thread === talk ? "rui" : null);
+    expect([contacts.held("office", "a", "lia", takenAt), contacts.held("office", "a", "rui", takenAt)]).toEqual([true, false]);
+    lines.endSession(talk, "done");
+    expect([contacts.openThread("office", "a", "lia"), contacts.held("office", "a", "lia", takenAt)]).toEqual([null, true]);
+  });
+
   describe("of someone the service named only later", () => {
     const DAY = "d".repeat(43);
     /** Their contact of before is now the one of who they turned out to be. */

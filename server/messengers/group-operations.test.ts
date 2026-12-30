@@ -40,11 +40,12 @@ function fixture({ language, whole = false }: { language?: string; whole?: boole
   const listed = vi.fn(async (bot: string) => connections[bot] ?? []);
   const present = vi.fn();
   const forget = vi.fn(async (_group: string, _by: string): Promise<void> => {}), regrouped = vi.fn();
+  const channelDown = { is: false };
   const list = vi.fn(async (_channel: string) => [{ found: "f1", id: "-200", name: "Obra\nnova" }]), keep = vi.fn((_channel: string, _group: { id: string }) => "new");
   const hidden = new Set<string>(), leave = vi.fn(async (_group: string): Promise<boolean> => true), changed = vi.fn(), title = { of: TITLE as string | null };
   const service = createStudioOperations({
     families: [messengerGroupFamily({
-      groups, leave, present, forget, regrouped, changed, list, keep, transaction: (work) => withTransaction(db, work), personId: (key) => ids.get(key)!, language: () => language,
+      groups, leave, present, forget, offline: () => channelDown.is, regrouped, changed, list, keep, transaction: (work) => withTransaction(db, work), personId: (key) => ids.get(key)!, language: () => language,
       connectionView: createConnectionView(listed), names: { bot: (id) => names[id] ?? null, group: () => title.of },
     })],
     asNow: (who) => who, nodeName: () => null, changes, version: () => 1, personId: (key) => ids.get(key)!,
@@ -54,7 +55,7 @@ function fixture({ language, whole = false }: { language?: string; whole?: boole
   });
   const boss = caller(admin), yes = async (operation: object, who = boss) => service.apply(who, [operation], (await service.preview(who, [operation])).mark);
   const stored = () => ["messenger_groups", "messenger_group_bots", "messenger_group_tools", "org_changes", "audit"].map((table) => JSON.stringify(db.prepare(`SELECT * FROM ${table}`).all()));
-  return { list, keep, present, db, admin, boss, responsible: caller(gina), nobody: caller(bo), messengers, groups, channel, service, yes, stored, hidden, leave, forget, regrouped, changed, connections, listed, title };
+  return { list, keep, present, db, admin, boss, responsible: caller(gina), nobody: caller(bo), messengers, groups, channel, service, yes, stored, hidden, leave, forget, regrouped, channelDown, changed, connections, listed, title };
 }
 const refused = async (work: Promise<unknown>) => {
   try { await work; } catch (error) { if (error instanceof StudioRefusal) return { status: error.status, code: error.code }; throw error; }
@@ -302,6 +303,13 @@ describe("deleting a group", () => {
     expect(forget).not.toHaveBeenCalled();
     expect((await yes(FORGET)).undoable).toBe(false);
     expect(forget.mock.calls).toEqual([["g", admin]]);
+  });
+
+  it("says before the yes that the bot leaves later, while the channel is down", async () => {
+    const { service, boss, channelDown } = fixture();
+    expect((await service.preview(boss, [FORGET])).lines.join(" ")).not.toMatch(/channel is back/);
+    channelDown.is = true;
+    expect((await service.preview(boss, [FORGET])).lines.join(" ")).toMatch(/channel is back/);
   });
 
   it("records nothing as done when it fails", async () => {
