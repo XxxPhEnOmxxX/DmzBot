@@ -5,7 +5,6 @@ import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Shuffle } from "lucide-react";
 import type { BotModel } from "../../../shared/bot-models";
-import type { CapabilityId } from "../../../shared/capabilities";
 import { isConnectableSkill } from "../../../shared/connections";
 import type { NewBotDefaults } from "../../../shared/new-bot-defaults";
 import { BotCreationDraft, EMPTY_BOT_DEFAULTS } from "@/lib/bot-creation-draft";
@@ -20,6 +19,7 @@ import { useStoreDispatch } from "@/state/store-select";
 import { LoadFailed, Loading } from "../LoadFailed";
 import { inputCls } from "../bot-settings/field";
 import { NewBotDialog } from "../NewBotDialog";
+import { itemLabel } from "./item-label";
 import { NodeModal } from "./open/NodeModal";
 
 interface Born {
@@ -29,9 +29,6 @@ interface Born {
 }
 
 const MINIMUM = ["memory", "conversations", "cards"] as const;
-export const itemLabel = (item: string): string => item === "browser" || item === "computer" ? t(`studio.newBot.item.${item}`)
-  : isConnectableSkill(item) ? t(`server.studio.connection.item.${item}`)
-  : item.includes(":") ? item.slice(item.indexOf(":") + 1) : t(`botAccess.capabilities.${item as CapabilityId}`);
 const whyMissing = (item: string): string => t(item === "computer" ? "studio.newBot.missing.trust" : item.includes(":") ? "studio.newBot.missing.connectors" : "studio.newBot.missing.manages");
 
 export function NewBotModal({ unitId, unitName, onClose }: { unitId: string; unitName: string; onClose: () => void }) {

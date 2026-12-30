@@ -2,14 +2,16 @@
 // that disconnects it. Turning one on again is done in the bot's card, where what it gives is shown first.
 import type { StudioView } from "../../../../shared/studio";
 import { t } from "@/lib/i18n";
+import { useStoreSelector } from "@/state/store-select";
 import { Switch } from "../../SettingsPrimitives";
-import { itemLabel } from "../NewBotModal";
+import { itemLabel } from "../item-label";
 import { useStudioChanges } from "../use-studio-changes";
 
 const MINIMUM = ["memory", "conversations", "cards"] as const;
 
 export function CapabilityRows({ bot, node, view, hold }: { /** The id of the bot, and of its node. */ bot: string; node: string; view: StudioView; hold: () => () => void }) {
   const { notice, change, undo } = useStudioChanges({ hold });
+  const memoryOn = useStoreSelector((state) => state.bots.find((one) => one.id === bot)?.memoryEnabled !== false);
   const connected = view.items.filter((item) => item.holder === node && item.family === "capability");
   const row = (id: string, name: string, origin: "minimum" | "own", on: boolean, can: boolean) => {
     return <li key={id} data-capability={id} className="flex min-h-12 items-center gap-3 px-3 py-1.5">
@@ -27,7 +29,7 @@ export function CapabilityRows({ bot, node, view, hold }: { /** The id of the bo
       {notice.change !== undefined && <button type="button" className="ui-button ui-button-sm" onClick={undo}>{t("common.undo")}</button>}
     </p>}
     <ul className="divide-y divide-hairline border-b border-hairline">
-      {MINIMUM.map((id) => row(id, itemLabel(id), "minimum", true, false))}
+      {MINIMUM.map((id) => row(id, itemLabel(id), "minimum", id !== "memory" || memoryOn, false))}
       {/* The name arrives in the reader's words (in-words.ts); the id of the connection ends the item's. */}
       {connected.map((item) => row(item.id.slice(item.id.lastIndexOf("/") + 1), item.name, "own", item.state !== "off", item.state !== "off" && item.can.some((one) => one.op === "disconnect_bot" && one.allowed)))}
     </ul>
