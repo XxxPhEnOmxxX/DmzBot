@@ -16,7 +16,7 @@ import { KeyRow } from "./keys/KeyRow"; import { openKeySettings } from "./keys/
 import { cn } from "@/lib/cn";
 import { usePageVisible } from "@/lib/page-visible";
 import { listenLiveFrames } from "@/lib/live-events";
-import { CloudScreenPreview } from "./CloudScreenPreview"; import { ResetCloudComputerButton } from "./ResetCloudComputerButton"; import { CloudComputerRecoveryRow } from "./CloudComputerRecovery";
+import { ComputerNotConnected } from "./ComputerNotConnected"; import { CloudScreenPreview } from "./CloudScreenPreview"; import { ResetCloudComputerButton } from "./ResetCloudComputerButton"; import { CloudComputerRecoveryRow } from "./CloudComputerRecovery";
 import { isActiveTurnRefusal, isRemoteScreenshotContention } from "@/lib/remote-desktop";
 import { CloudBackendPicker } from "./CloudBackendPicker";
 import { SimpleVpsChoices } from "./SimpleVpsChoices";
@@ -60,6 +60,7 @@ interface VpsComputerStatus {
 
 type Phase =
   | "checking"
+  | "not-connected"
   | "unconfigured"
   | "starting"
   | "busy-boat"
@@ -113,6 +114,8 @@ export function ComputerPanel({
     `/api/bots/${profileBot.id}/${suffix}?threadId=${encodeURIComponent(profileBot.threadId)}`,
   [profileBot.id, profileBot.threadId]);
   const canManageCloud = profileBot.computer === "cloud" && livePlace === "cloud";
+  // Its group's computer comes with the group, which only the status read below tells.
+  const connected = profileBot.connections?.includes("computer") === true;
   const placeSeat = usePlaceSeat();
   const [phase, setPhase] = useState<Phase>("checking");
   const [persistedComputerSelection, setPersistedComputerSelection] = useState<{
@@ -335,6 +338,10 @@ export function ComputerPanel({
             computer: bot.computer,
             cloudBackend,
           });
+          if (!connected) {
+            setPhase("not-connected");
+            return;
+          }
           if (!status.configured) {
             setError(new LocalizedPanelError("computer.err.vpsAlias"));
             setPhase("vps-unconfigured");
@@ -405,6 +412,10 @@ export function ComputerPanel({
           computer: bot.computer,
           cloudBackend,
         });
+        if (!connected && !status.teamComputer) {
+          setPhase("not-connected");
+          return;
+        }
         if (!status.configured && bot.computer === "cloud" && !status.teamComputer) {
           setPhase("unconfigured");
           return;
@@ -448,6 +459,7 @@ export function ComputerPanel({
     computerSelectionPersisted,
     surfaceReady,
     canManageCloud,
+    connected,
     livePlace,
     threadPath,
   ]);
@@ -846,7 +858,7 @@ export function ComputerPanel({
   const panelOffers = (id: PlaceActionId | undefined): id is PlaceActionId => Boolean(id) && id !== "watch" && id !== "open-computer-panel"
     && ((id !== "start" && id !== "wake") || (canManageCloud && !profileBot.busy));
   const placeActionButton = (view: PlaceView, className = "mt-1 rounded-lg bg-control px-3 py-1.5 text-[12px] text-ink hover:bg-raised-hover") =>
-    view.action && panelOffers(view.action.id) ? (
+    phase !== "not-connected" && view.action && panelOffers(view.action.id) ? (
       <button type="button" data-testid="place-action" onClick={() => runPlaceAction(view.action!.id)} className={className}>
         {view.action.label}
       </button>
@@ -877,6 +889,7 @@ export function ComputerPanel({
 
   const emptyState = {
     checking: t("computer.phase.checking"),
+    "not-connected": t("serverError.computer.connectFirst"),
     starting: cloudBackend === "vps" ? t("computer.phase.starting") : cloudView.line,
     "busy-boat": cloudView.line,
     unconfigured: cloudView.line,
@@ -1077,7 +1090,7 @@ export function ComputerPanel({
               </span>
               {currentTeamComputer && placeActionButton(autoView)}
               {bot.computer === "cloud" && (phase === "unconfigured" || phase === "error") && cloudView.action?.id !== "add-boat-key" && placeActionButton(cloudView)}
-              <ResetCloudComputerButton botId={bot.id} botName={bot.name} onReset={() => { setError(null); setRetry((n) => n + 1); }} view={{ computer: bot.computer, cloudBackend, canManage: canManageCloud, busy: profileBot.busy === true, pending: pending !== null, phase, boatState, refusal: cloudRefused?.state }} />
+              {phase === "not-connected" ? <ComputerNotConnected botId={bot.id} /> : <ResetCloudComputerButton botId={bot.id} botName={bot.name} onReset={() => { setError(null); setRetry((n) => n + 1); }} view={{ computer: bot.computer, cloudBackend, canManage: canManageCloud, busy: profileBot.busy === true, pending: pending !== null, phase, boatState, refusal: cloudRefused?.state }} />}
               {phase === "browser" && browserEnabled && (
                 <button
                   onClick={() => selectPanelView("browser")}
@@ -1246,7 +1259,7 @@ export function ComputerPanel({
             )}
           </div>
         )}
-        {canManageCloud && cloudBackend !== "vps" && phase !== "unconfigured" && phase !== "team-boat" && teamComputer?.botId !== bot.id && <CloudComputerRecoveryRow botId={bot.id} name={bot.name} always={advanced} />}
+        {canManageCloud && cloudBackend !== "vps" && phase !== "unconfigured" && phase !== "not-connected" && phase !== "team-boat" && teamComputer?.botId !== bot.id && <CloudComputerRecoveryRow botId={bot.id} name={bot.name} always={advanced} />}
         {advanced ? <>
           <div className="mt-4 rounded-xl bg-card p-4">
             <div className="text-[15px] font-medium text-ink">{t("computer.worksOn")}</div>

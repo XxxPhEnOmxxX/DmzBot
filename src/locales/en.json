@@ -4378,6 +4378,8 @@
   "botPanel.skills.browse": "Browse skills",
   "botPanel.folder.private": "Private",
   "botPanel.tryAsking": "Try asking",
+  "computer.connect.open": "Connect it on the bot's card",
+  "computer.connect.who": "Only who manages this bot, with the trust permission, can connect it.",
   "computer.simple.dest.letItChoose": "Let it choose",
   "botSettings.visibility.title": "Who can see it",
   "botSettings.sections.overview": "Overview",
