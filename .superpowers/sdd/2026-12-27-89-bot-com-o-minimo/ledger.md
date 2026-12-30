@@ -259,3 +259,21 @@ Sem efeito: a resposta continua "tudo", numa linha só de `server/connections.ts
 - **Orçamento do catálogo:** linha de base subida de propósito nos perfis que passaram dos 2% com os dois parâmetros.
 - **Fica com a T14:** a frase “It starts with your connected apps” da descrição do `create_bot`.
 - **Pendências sem dono:** (a) tela de restaurar com o resumo (U1 da 2026-12-29-10); (b) navegador e computador fechados em bot restaurado antes da virada: caso de teste obrigatório da T14.
+
+## T15 — Ficha, “+” do setor e mapa (exec-81b, 2026-12-29)
+
+- **Feito:** `GET /api/bots/:id/connections` (`server/host/bot-connections.ts`); `GET /api/new-bot?model=` diz o que será conectado e o que ficará em falta; na ficha, a chave de cada conexão com a origem em palavras e os pedidos em “O que falta”; no mapa, o aviso de pedido no nó do bot (só a quem configura) e as capacidades na família Ferramentas; o “+” do setor é a ação “Novo bot aqui” do menu do grupo, com a janela curta e “Mais opções”.
+- **Decisões do usuário (29/12):** janela curta, sem tirar conexão antes de criar; chave só na Memória entre as do mínimo; “Conectar” num pedido abre a prévia na linha da capacidade.
+- **Ruling: quem só edita o bot vê a ficha com as chaves**, porque pode desligar e conectar capacidades (tabela “quem pode”). O aviso no mapa segue quem recebe os itens do bot: dono, gestor e responsável.
+- **Ruling: a ligar do interruptor vai com `opens`**, para o item ficar mesmo ligado; o pedido em “O que falta” só abre o que o próprio pedido pede.
+- **Limite:** “Mais opções” abre o editor completo com o grupo escolhido; o modelo escolhido na janela curta não vai junto.
+- **Vai à main junto com a T14:** antes da virada todo bot ainda tem tudo, e as chaves não refletiriam o que ele usa.
+
+- **T13, sobra até a T14 (dita ao Chefe, 30/12):** quem passar `connections` ou `model` ao `create_bot` antes da virada pode receber "Not connected: X" na resposta, embora o bot novo ainda tenha tudo; o pedido que falta é só gravado, sem aviso.
+
+## T15 — Junção com a branch da mudança e decisão 6 (exec-81b, 2026-12-30)
+
+- **“Mais opções” leva o modelo escolhido** (resolve o limite acima). Vale também para quem só cria bots: o editor ignorava o modelo nesse caso, e o bot nascia sem o pedido dele.
+- **Voz:** “vem com o motor” virou “vem com a IA”, e a falha de leitura dos pedidos passou a dizer o que fazer.
+- **Skills embutidas, na mesma entrega** (Chefe, com os ids da exec-89s na branch): linhas com chave na ficha; no “Novo bot” elas aparecem quando o modelo as traz (a janela não tem chave: o bot ainda não existe, e a decisão de 29/12 é não tirar conexão antes de criar). Sem piso do gerente: ele pediria um limite novo persistido; vai a frase “o dono do bot pode religar”.
+- **Dois defeitos da junção, com teste:** a leitura das conexões quebrava com os ids de skill (`leavesOut` sem capacidade), e o nó Ferramentas mandava o nome traduzido como id ao desligar.

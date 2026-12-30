@@ -77,7 +77,7 @@ export interface StudioHostDeps extends Pick<StudioDeps, "company" | "holds">, P
   messengers?: Pick<MessengerFamilyDeps, "messengers" | "held" | "disconnect" | "starting" | "offered"> & Pick<ChannelsDeps, "stateOf" | "gaps" | "ownerOf" | "groups">
     & Pick<PersonChannelsDeps, "accounts"> & { grouped: Pick<MessengerGroupFamilyDeps, "groups" | "connectionView" | "leave" | "forget" | "offline" | "present" | "regrouped" | "list" | "keep"> & { group: MessengerGroupFamilyDeps["names"]["group"] }; triggers: Pick<TriggerFamilyDeps, "triggers" | "followed" | "mandates"> & NonNullable<ChannelsDeps["triggers"]> };
   /** What bots are missing: what is connected no longer is. */
-  connectionRequests: Pick<ConnectionRequests, "close">;
+  connectionRequests: Pick<ConnectionRequests, "close" | "openFor">;
   /** The pauses as their own route makes them. */
   pauses: Pick<BotHoldRouteDeps, "holds" | "groups" | "stop" | "audit">;
   /** A row of the admin activity log. */
@@ -97,6 +97,7 @@ export function createStudioHost({ store, identity, visible, resources, computer
     people: identity.people,
     bots: () => store.bots,
     apps: release.companyApps,
+    asks: (id) => connectionRequests.openFor(id)?.length ?? 0,
     items: {
       profileOff: store.profileOff ?? (() => []), servers: release.servers, grants: resources.grants, appReleased: resources.appReleased,
       lineOf: (botId) => unitLine(identity.org.read().units, store.bot(botId)?.unitId),

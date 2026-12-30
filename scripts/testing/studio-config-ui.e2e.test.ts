@@ -309,14 +309,19 @@ const skill = (name: string) => `---\nname: ${name}\ndescription: Does ${name}.\
     await until(press(`${opened(toolsOf, "card")} [data-card-families]`, "Tools"), 20_000);
     await until(has(`${stock} [role=switch][aria-checked=true]`), 30_000);
     expect(await read(stock)).toContain("Inherited from Purchasing");
+    // Under the bot's capabilities the node scrolls, as a person would, down to the servers.
+    const toStock = () => evaluate(`(document.querySelector(${JSON.stringify(`${stock} [role=switch]`)})?.scrollIntoView({ block: "nearest" }), true)`);
+    await toStock();
     await click(`${stock} [role=switch]`);
     await until(has(`${stock} [role=switch][aria-checked=false]`), 20_000);
     expect(await read(stock)).toContain("Blocked here");
     await shot("9-purchasing-blocked");
     await until(press("body", "Undo"), 10_000);
     await until(has(`${stock} [role=switch][aria-checked=true]`), 20_000);
+    await toStock();
     await click(`${stock} [role=switch]`);
     await until(has(`${stock} [role=switch][aria-checked=false]`), 20_000);
+    await toStock();
     await click(`${stock} [role=switch]`);
     await until(has("[data-studio-inline-preview]"), 20_000);
     expect(await serversOf(purchasing.id), "nothing before the yes").not.toContain("stock");
