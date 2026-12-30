@@ -145,3 +145,39 @@ it("shows the failure and tries again when the groups cannot be read", async () 
   await press("Try again");
   expect(live.again).toBe(1);
 });
+
+it("picks the coordinator through the group's route, offered to who manages it and to nobody else", async () => {
+  for (const [profile, offered] of [["manager", true], ["responsible", true], ["member", false], ["outsider", false]] as const) {
+    await draw(profile);
+    expect(selects().includes("Coordinator"), profile).toBe(offered);
+  }
+  await draw("manager");
+  await choose("Coordinator", "led");
+  expect(writes).toEqual([{ path: "/api/org/units/buy/coordinator", method: "PUT", body: { botId: "led" } }]);
+});
+
+it("puts a person in, changes their role and takes them out", async () => {
+  await draw("manager");
+  await choose("Add a person", "p2");
+  await press("Add");
+  await choose("Role of Ana", "responsible");
+  await press("Remove Ana");
+  expect(writes).toEqual([
+    { path: "/api/org/units/buy/people/p2", method: "PUT", body: { role: "member" } },
+    { path: "/api/org/units/buy/people/p1", method: "PUT", body: { role: "responsible" } },
+    { path: "/api/org/units/buy/people/p1", method: "DELETE", body: undefined },
+  ]);
+});
+
+it("saves the context and the new bot defaults in the node's window", async () => {
+  await draw("manager");
+  await press("Shared instructions");
+  await type(document.querySelector("textarea")!, "Comprar até sexta.");
+  await press("Save", document.querySelector('[role="dialog"]')!);
+  await press("", document.querySelector('[role="dialog"]')!);
+  await press("New bot defaults");
+  await choose("Capability profile", document.querySelector<HTMLSelectElement>('select[aria-label="Capability profile"]')!.options[1]!.value, document);
+  await press("Save defaults", document.querySelector('[role="dialog"]')!);
+  expect(writes.map(({ path, method }) => `${method} ${path}`)).toEqual(["PUT /api/org/units/buy/context", "PUT /api/org/units/buy/defaults"]);
+  expect(writes[0]!.body).toEqual({ text: "Comprar até sexta." });
+});
