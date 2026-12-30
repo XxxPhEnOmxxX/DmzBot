@@ -53,6 +53,7 @@ function Messenger({ node, view, hold, reload, id }: ChannelNodeProps & { id: st
   const simulated = Boolean(kind?.simulated), takesGroups = Boolean(kind?.can?.groups) && kind?.can?.groups !== "none";
 
   if (!channel) return failed ? <LoadFailed onRetry={again} className="p-3" /> : !list ? <Loading className="p-3" /> : <p className="p-3 text-[13px] text-ink-secondary">{t("studio.channels.gone")}</p>;
+  const author = channel.connectedBy ? t("studio.channels.connectedBy", { name: channel.connectedBy }) : channel.createdBy ? t("studio.channels.createdBy", { name: channel.createdBy }) : null;
   const link = channel.links.find((one) => one.id === open);
   if (link) return <ChannelLink channel={channel} link={link} view={view} hold={hold} changed={changed} onBack={() => setOpen(null)} />;
   // What the server sends of a group goes to who manages the channel; nobody else is shown one, or how many there are.
@@ -68,6 +69,7 @@ function Messenger({ node, view, hold, reload, id }: ChannelNodeProps & { id: st
   return <>
     {failed && <LoadFailed onRetry={again} className="border-b border-hairline p-3" />}
     <p data-channel-state={channel.state} className="px-3 py-2 text-[13px] leading-[18px]">{channelState(channel)}</p>
+    {author && <p data-channel-author className="px-3 pb-2 text-[12px] leading-4 text-ink-secondary">{author}</p>}
     <ul className="divide-y divide-hairline border-t border-hairline">{channel.links.map((one) => <NodeRow key={one.id} data-studio-row={one.id} name={linkName(one)} out={!one.serves} note={one.default ? t("studio.channels.default") : undefined} onOpen={() => setOpen(one.id)} />)}</ul>
     {channel.hidden && <p className="px-3 py-2 text-[12px] leading-4 text-ink-secondary">{t("studio.channels.hidden")}</p>}
     {why && <p className="border-t border-hairline px-3 py-2 text-[12px] leading-4 text-ink-secondary">{reasonText(why)}</p>}
