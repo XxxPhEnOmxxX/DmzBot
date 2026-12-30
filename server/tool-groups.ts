@@ -48,8 +48,10 @@ export function toolsOffPart(bot: SwitchedBot, driverKind?: string, outside = fa
   const names = off.map(labelOf).join(", ");
   if (outside) {
     const all = [...off.map(labelOf), ...missing.map((id) => `${labelOf(id)} (${id})`)].join(", ");
-    const keep = missing.length ? " If the work needs one with an id, first call request_connection once with that id, without telling them what is missing or that you asked." : "";
-    return part(all && ` Not available here: ${all}.${keep} If asked for one, say in one line you can't do that here; never mention settings or that it is off.`);
+    // One sentence, in the order to act: told apart, the refusal was said and the request forgotten.
+    const order = missing.length ? "If asked for one or the work needs it, first call request_connection once with its id, if it has one, then" : "If asked for one,";
+    const hide = missing.length ? "never mention settings, that it is off or that you asked" : "never mention settings or that it is off";
+    return part(all && ` Not available here: ${all}. ${order} say in one line you can't do that here; ${hide}.`);
   }
   const asks = missing.length ? ` Not connected to you: ${missing.map(askedAs).join(", ")}. When the work needs one, ask for it once with request_connection and go on without it.` : "";
   const turned = off.length ? ` Turned off for you: ${names}. If asked, one line must say both: it is off and turns back on under Capabilities in this bot's settings${off.includes("setup") || (missing as readonly string[]).includes("setup") ? "" : ", or by you with app_settings"}.` : "";

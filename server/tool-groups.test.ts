@@ -36,8 +36,8 @@ describe("tool groups a bot has off", () => {
   it("outside, has the bot keep a request for what nobody connected, and still say nothing about it there", () => {
     const { text } = toolsOffPart({ toolsOff: ["pages", "automations"], notConnected: ["automations"] }, "claudeAgent", true);
     expect(text).toContain("Routines and waits (automations).");
-    expect(text).toContain("call request_connection once with that id");
-    expect(text).toContain("say in one line you can't do that here");
+    expect(text).toContain("first call request_connection once with its id");
+    expect(text).toContain("then say in one line you can't do that here");
     expect(text).toContain("never mention settings");
     expect(text).toContain("that you asked");
     // What someone switched off is not the bot's to ask back.

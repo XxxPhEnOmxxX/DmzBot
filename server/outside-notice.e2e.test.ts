@@ -69,7 +69,7 @@ it("keeps one notice for a conversation a webhook opened, whoever writes in it",
   const asked = played();
   expect((await cli("wait", "--bot", plain.id, "--task", asked.threadId, "--timeout", "30")).status).toBe("settled");
   expect(asked.stable).toContain("Routines and waits (automations)");
-  expect(asked.stable).toContain("call request_connection once with that id");
+  expect(asked.stable).toContain("first call request_connection once with its id");
   // The turn's own call was kept, as somebody outside's.
   expect(readFileSync(join(session.info.dataDir, "connection-requests.json"), "utf8")).toMatch(/"automations"[^}]*"asked":\s*"outside"/);
 }, 180_000);
