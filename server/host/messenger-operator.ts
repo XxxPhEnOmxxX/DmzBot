@@ -6,6 +6,7 @@ import { contactBy } from "../messengers/contact-refs.ts";
 import type { Blocks } from "../messengers/blocks.ts";
 import type { MessengerDb } from "../messengers/db.ts";
 import type { Gate } from "../messengers/gate.ts";
+import type { OutItem } from "../messengers/outbox.ts";
 import { permits, ruleOf } from "../messengers/start-rule.ts";
 import type { StartLimits, Starts } from "../messengers/starts.ts";
 import { messengerKeyOf } from "../messenger-lines.ts";
@@ -42,7 +43,7 @@ const LIMITS: ReadonlySet<string> = new Set(["reminder", "insisting", "hours", "
 
 export function createOperatorStart({ store: { db }, gate, blocks, enqueue, limits, start, contactThread, language }: OperatorStartDeps) {
   return function begin({ bot, source, ref }: { bot: string; source: string; ref: string | null }, person: string): OperatorStart {
-    const no = (why: string) => ({ ok: false as const, why: why === "asked" || why === "blocked" ? why : LIMITS.has(why) ? "limit" as const : "not-allowed" as const });
+    const no = (why: string): Extract<OperatorStart, { ok: false }> => ({ ok: false, why: why === "asked" || why === "blocked" ? why : LIMITS.has(why) ? "limit" as const : "not-allowed" as const });
     const contact = ref === null ? null : contactBy(db, source, ref);
     const conversation = contact === null ? undefined : db.prepare("SELECT id FROM conversations WHERE contact = ? AND channel = ? AND kind = 'direct' ORDER BY last_at DESC LIMIT 1").get(contact, source)?.id;
     if (contact === null || typeof conversation !== "string") return no("no-permission");
@@ -55,7 +56,7 @@ export function createOperatorStart({ store: { db }, gate, blocks, enqueue, limi
       const leave = gate.mayLeave({ conversation, purpose: "reply", bot });
       if (!leave.ok && leave.why !== "asked") return no(leave.why);
       const thread = contactThread(source, bot, contact);
-      return { ok: true, thread, send(message) { enqueue({ conversation, purpose: "reply", bot, answering: key, signed: under(message), text: message.text, from: { thread, message: message.id } }); } };
+      return { ok: true, thread, send(message) { enqueue({ conversation, purpose: "reply", bot, answering: key, signed: under(message), text: message.text ?? "", from: { thread, message: message.id } }); } };
     }
     const leave = gate.mayLeave({ conversation, purpose: "to-contact", bot, way: "order" });
     if (!leave.ok) return no(leave.why);
@@ -68,7 +69,7 @@ export function createOperatorStart({ store: { db }, gate, blocks, enqueue, limi
     return {
       ok: true, thread,
       send(message) {
-        const { id, text } = message;
+        const { id, text = "" } = message;
         const started = start({ conversation, purpose: "to-contact", bot, origin, text, signed: under(message), from: { thread, message: id }, again: true });
         if (!started.ok) console.warn(`messengers: what an operator wrote first did not start (${started.why})`);
       },
