@@ -271,3 +271,24 @@ describe("disconnecting", () => {
     expect(await refused(service.undo(viewer("owner"), change!))).toMatchObject({ status: 409, code: "stale" });
   });
 });
+
+// A built-in skill is connected like a capability (2026-12-27-89), but it is only text: who manages a bot sets no floor on it.
+describe("a built-in skill", () => {
+  it("is connected by its name, and disconnected", async () => {
+    const service = make(), owner = viewer("owner"), preview = await service.preview(owner, connect("social-posts"));
+    expect(preview.gains).toEqual([{ family: "capability", meaning: "assigned", text: expect.stringContaining("Social post previews") }]);
+    await service.apply(owner, connect("social-posts"), preview.mark);
+    expect(bot.connections).toEqual(["social-posts"]);
+    await yes(service, owner, disconnect("social-posts"));
+    expect(bot.connections).toEqual([]);
+  });
+
+  it("taken by who manages the bot leaves no limit, so its owner connects it again", async () => {
+    const service = make();
+    bot.connections = ["dmzbot-docs", "images"];
+    await yes(service, viewer("boss", "bots.manage"), disconnect("dmzbot-docs", "images"));
+    expect(bot).toMatchObject({ connections: [], toolsOff: ["images"] });
+    await yes(service, viewer("owner"), connect("dmzbot-docs"));
+    expect(bot.connections).toEqual(["dmzbot-docs"]);
+  });
+});

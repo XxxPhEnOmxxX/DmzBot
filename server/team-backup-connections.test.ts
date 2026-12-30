@@ -45,6 +45,12 @@ describe("a restored bot's connections", () => {
     expect(asked).toEqual([]);
   });
 
+  it("bring the built-in skills back with the rest", () => {
+    const here = world(), { restoring } = by([]);
+    here.store.patchBot(here.bot.id, { connections: ["dmzbot-docs", "social-posts"] });
+    expect(restore(here, here.file(), restoring).bot.connections).toEqual(["dmzbot-docs", "social-posts"]);
+  });
+
   it("come back in part for who may connect part, and the rest is asked for", () => {
     const here = world(), { restoring, asked } = by([]);
     here.store.patchBot(here.bot.id, { connections: ["images", "computer"] });

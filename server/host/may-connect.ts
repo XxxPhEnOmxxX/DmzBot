@@ -2,7 +2,7 @@
 // and nothing else puts an id in `connections`. Security invariant: connecting never goes past what who manages the bot
 // closed, and what cannot be told is a no.
 import { botOwner } from "../../shared/bot-owner.ts";
-import { CONNECTION_IDS, type ConnectionId } from "../../shared/connections.ts";
+import { CONNECTION_IDS, isConnectableSkill, type ConnectionId } from "../../shared/connections.ts";
 import type { Permission } from "../../shared/identity/permissions.ts";
 import type { ProfileOff } from "../never-wider.ts";
 import type { BotRecord } from "../store.ts";
@@ -37,7 +37,7 @@ export const setsItsFloor = (who: Connecting, bot: BotRecord): boolean =>
 /** By which limits who manages the bot closed it: the switch in the bot, or the profile they chose for it. */
 export function closedByManager(bot: BotRecord, item: ConnectionId, profileOff: ProfileOff): ("switch" | "profile")[] {
   const floor = bot.managerLimits;
-  if (!floor || item === "computer") return [];
+  if (!floor || item === "computer" || isConnectableSkill(item)) return [];
   if (item === "browser") return floor.browser === false ? ["switch"] : [];
   return [
     ...((floor.toolsOff as readonly string[] | undefined)?.includes(item) ? ["switch" as const] : []),
