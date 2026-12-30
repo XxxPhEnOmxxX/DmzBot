@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent as Pointer } from "react";
 import type { Camera } from "@/lib/studio/camera";
 import type { StudioLayout } from "@/lib/studio/layout";
-import { nodeUnder } from "@/lib/studio/link-drag";
+import { isEventSource, nodeUnder } from "@/lib/studio/link-drag";
 import type { StudioTree } from "@/lib/studio/tree";
 import type { StudioLinkTarget } from "../../../shared/studio-link-targets";
 import type { LinkChoice } from "./NodeMenu";
@@ -24,7 +24,7 @@ export async function linkChoices(tree: StudioTree, moves: StudioMoves, from: st
   const targets = await moves.targets(from);
   return targets && targets.flatMap(({ node, allowed, reason, operation }) => {
     const place = tree.places.get(node)?.[0];
-    return place === undefined ? [] : [{ key: node, name: tree.nodes.get(place)!.name, off: !allowed, reason, onClick: () => { if (operation) moves.onLink(from, node, operation); } }];
+    return place === undefined ? [] : [{ key: node, name: tree.nodes.get(place)!.name, off: !allowed, reason, onClick: () => moves.onLink(from, node, operation) }];
   });
 }
 
@@ -76,7 +76,7 @@ export function useLinkDrag({ camera, tree, layout, moves }: { camera: Camera; t
       if (now.pointerId !== pointerId) return;
       const { target } = held;
       // Asked before the reading is let go, so that nothing changes between the two.
-      if (target?.operation) latest.current.moves?.onLink(id, target.node, target.operation);
+      if (target?.operation || (target?.allowed && isEventSource(id))) latest.current.moves?.onLink(id, target.node, target.operation);
       end();
     };
     const onKey = (now: KeyboardEvent) => {
