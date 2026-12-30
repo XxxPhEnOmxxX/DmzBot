@@ -15,7 +15,6 @@ export interface CloudComputerRecoveryRouteDeps {
   computerProviderConfigTransitions: Pick<Set<RemoteComputerProvider>, "has">;
   providerTransitionMessage(provider: RemoteComputerProvider): string;
   computerOn(bot: BotRecord): boolean;
-  computerOn(bot: BotRecord): boolean;
   botHasActiveTurn(botId: string): boolean;
   botComputerControlKey(bot: BotRecord): string;
   claimBotComputerLifecycle(botId: string, allowPreview?: boolean): () => void;
