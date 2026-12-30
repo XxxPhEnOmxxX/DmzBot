@@ -508,3 +508,11 @@ Já existia e não foi mexido: essa pessoa consegue `PATCH mcpServers: []` (200)
 - Componentes em `src/components/studio/channels/`: `LinkMine`, `ContactsModal`, `ConnectModal`, `TestChat`, abertos pelo `ChannelNode`.
 - **Vermelho antes:** em `ConnectModal`, `TestChat` e na ligação ao nó não foi lido; teste e código nasceram juntos. A prova é por retirada: segredo não esvaziado, segredo como texto, campos para quem não administra, recomeçar conta banida, teste em serviço real, botões de conectar e de teste para todos; as sete caíram.
 - **Falta:** criar canal pelo modal (tipo e lugar; sem quem o abra até a T15), desconectar, capturas no Chrome contra Telegram e WhatsApp falsos.
+
+## T20b — o grupo do mensageiro no mapa (exec-86b, 2026-12-30)
+
+- Protótipo liberado pelo Chefe (6c9b4725a0). `channels/{GroupNode,GroupDecisionModal,FindGroups}.tsx`; a lista de grupos fica dentro do nó do canal, e o grupo aberto toma o lugar do nó, como a ligação bot × canal. `families.ts` e `StudioTreeView` não mudam.
+- `WHOLE_READS` em `shared/messengers.ts` diz a servidor e tela que Acompanha e Atua ainda não existem.
+- **Vermelho antes:** `groups.dom.test.ts` rodou vermelho (11 de 12) antes dos componentes. Por retirada: ver só quem administra, procurar sem conexão, parar sem o sim, tirar com o canal caído, listas com bots fora de vista, modo indisponível, bot barrado, nome como marcação; todas caíram.
+- **Pergunta aberta ao usuário:** a spec da 96 diz que o responsável do setor vê os grupos; o servidor só os manda a quem administra, e vale o que mostra menos.
+- **Falta:** a tela não sabe se o serviço lista grupos (mostra a recusa do servidor); capturas na tela real.

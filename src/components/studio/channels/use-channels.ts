@@ -26,7 +26,7 @@ export function useChannels(enabled = true) {
 
 export interface ChannelSetup { name: string; secret: boolean; optional?: true }
 /** As `GET /api/messengers/kinds` answers, of what the screen uses. */
-export interface ChannelKind { kind: string; fields: readonly ChannelSetup[]; simulated: boolean }
+export interface ChannelKind { kind: string; fields: readonly ChannelSetup[]; simulated: boolean; can?: { groups?: string } }
 
 export function useKinds(enabled: boolean) {
   const [kinds, setKinds] = useState<ChannelKind[] | null>(null), [failed, setFailed] = useState(false), [tries, setTries] = useState(0);

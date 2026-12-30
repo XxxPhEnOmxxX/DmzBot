@@ -1,6 +1,7 @@
 // The groups of the messengers put together: what the way in, the way out and the turns ask of them (spec 2026-12-27-96).
 // Security invariants: a call in a group goes to the group's own conversation as words from outside, with nobody as its
 // sender, so its turn acts for nobody; whose the call was is kept here, by the server, and is never in what the model reads.
+import { WHOLE_READS } from "../../shared/messengers.ts";
 import type { Standing } from "../messengers/group-intake.ts";
 import { createGroupPresentation, type GroupPresentationDeps } from "../messengers/group-presentation.ts";
 import type { DirectSendInput, DirectSendReceipt } from "../direct-send.ts";
@@ -93,7 +94,7 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
   groups.judgeWith({
     channelOf, confines: deps.confines, connects: deps.connects, lapsed: (group) => { notices.tell(group, "lapsed"); },
     // Until there is a term for what is kept, and the group is told (P8, P9).
-    wholeReads: () => false,
+    wholeReads: () => WHOLE_READS,
   });
 
   const readsOf = (group: string): unknown => db.prepare("SELECT reads FROM group_reads WHERE conversation = ?").get(group)?.reads;

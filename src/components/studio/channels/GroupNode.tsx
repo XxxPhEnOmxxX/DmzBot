@@ -1,0 +1,94 @@
+import { useState } from "react";
+import { ArrowLeft } from "lucide-react";
+import { t } from "@/lib/i18n";
+import { lastSeen } from "@/lib/pairing-time";
+import type { GroupOperation } from "@/lib/studio/change-api";
+import { useStoreSelector } from "@/state/store-select";
+import type { MessengerGroupView, MessengerView } from "../../../../shared/messengers";
+import { NodeModal } from "../open/NodeModal";
+import { GroupDecisionModal } from "./GroupDecisionModal";
+import { useChannelChanges } from "./use-channel-changes";
+
+type Group = MessengerGroupView & { hidden?: true };
+const BUTTON = "ui-button ui-button-sm touch:min-h-11";
+const NOTE = "text-[12px] leading-4 text-ink-secondary";
+/** A group as named by whoever made it: text from outside, never markup. */
+const nameOf = (group: Group) => group.name ?? t("studio.groups.unnamed");
+const stateOf = (group: Group) => t(`studio.groups.state.${group.state}`);
+const troubleOf = (group: Group) => {
+  if (group.state !== "active") return null;
+  if (group.readsAll === false && group.mode !== "called") return t("studio.groups.notAll");
+  if (group.writes === false) return t("studio.groups.adminsWrite");
+  return group.initiativePaused ? t("studio.groups.paused") : null;
+};
+
+/** The groups of a channel, one row each, and the search for those the number is already in. */
+export function GroupList({ channel, groups, connected, onOpen, onFind }: { channel: MessengerView; groups: readonly Group[]; connected: boolean; onOpen: (id: string) => void; onFind?: () => void }) {
+  return <section aria-labelledby={`groups-${channel.id}`} className="border-t border-hairline">
+    <h3 id={`groups-${channel.id}`} className="px-3 pt-2 text-[11px] font-semibold uppercase tracking-wide text-ink-secondary">{t("studio.groups.title")} · {groups.length}</h3>
+    {!connected && <p className={`px-3 pb-1 ${NOTE}`}>{t("studio.groups.offline")}</p>}
+    {groups.length === 0 ? <p className="px-3 py-2 text-[13px] text-ink-secondary">{t("studio.groups.none")}</p>
+      : <ul className="max-h-[50dvh] divide-y divide-hairline overflow-y-auto">{groups.map((group) => <li key={group.id} data-group={group.id}>
+        <button type="button" onClick={() => onOpen(group.id)} className="block w-full px-3 py-1.5 text-start hover:bg-ink/[0.04] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus touch:py-3">
+          <span className="block truncate text-[13px] leading-[18px]"><bdi>{nameOf(group)}</bdi></span>
+          <span className={`block truncate text-[12px] leading-4 ${group.state === "pending" ? "text-warning" : "text-ink-secondary"}`}>{[stateOf(group), group.mode && group.state !== "pending" ? t(`studio.groups.mode.${group.mode}`) : null].filter(Boolean).join(" · ")}</span>
+          {troubleOf(group) && <span className="block text-[12px] leading-4 text-warning">{troubleOf(group)}</span>}
+          <span className={`block ${NOTE}`}>{[group.waiting ? t("studio.groups.waiting", { count: group.waiting }) : null, lastSeen(group.lastAt)].filter(Boolean).join(" · ")}</span>
+        </button>
+      </li>)}</ul>}
+    {onFind && <div className="border-t border-hairline p-3"><button type="button" className={BUTTON} onClick={onFind}>{t("studio.groups.find")}</button></div>}
+  </section>;
+}
+
+/** One group open: what is known of it, and what may be decided. Never a word of what was written there. */
+export function GroupNode({ channel, group, connected, hold, changed, onBack }: { channel: MessengerView; group: Group; connected: boolean; hold: () => () => void; changed: () => void; onBack: () => void }) {
+  const bots = useStoreSelector((state) => state.bots);
+  const { change, under, busy } = useChannelChanges({ hold, changed });
+  const [deciding, setDeciding] = useState(false), [stopping, setStopping] = useState(false);
+  const botName = (id: string) => bots.find((bot) => bot.id === id)?.name ?? channel.links.flatMap(({ to }) => ("bot" in to && to.bot === id ? [to.name] : []))[0] ?? id;
+  const title = t("studio.groups.changing", { group: nameOf(group) }), at = `group/${group.id}`;
+  const run = (op: Extract<GroupOperation, { group: string }>["op"]) => change(at, { op, group: group.id, revision: group.revision } as GroupOperation);
+  const action = (label: string, onClick: () => void) => <button type="button" className={BUTTON} disabled={busy} onClick={onClick}>{label}</button>;
+  const fact = (term: string, value: string) => <div className="flex justify-between gap-3 px-3 py-1"><dt className="text-ink-secondary">{term}</dt><dd className="min-w-0 break-words text-end"><bdi>{value}</bdi></dd></div>;
+  const decidable = group.state === "pending" || group.state === "refused" || group.state === "stopped";
+
+  return <>
+    <div className="flex items-center gap-2 border-b border-hairline px-3 py-2">
+      <button type="button" className="ui-icon-button touch:size-11" aria-label={t("studio.step.back")} onClick={onBack}><ArrowLeft size={16} aria-hidden className="rtl:-scale-x-100" /></button>
+      <h3 className="min-w-0 flex-1 truncate text-[13px] font-semibold"><bdi>{nameOf(group)}</bdi></h3>
+    </div>
+    <p data-group-state={group.state} className="px-3 py-2 text-[13px]">{stateOf(group)}</p>
+    {group.initiativePaused && <p className="px-3 text-[12px] leading-4 text-warning">{t("studio.groups.pausedLong")}</p>}
+    {group.state === "active" && group.mode !== "called" && group.readsAll === false && <ul className="mx-3 list-disc ps-4 text-[12px] leading-4 text-ink-secondary">
+      <li>{t("studio.groups.makeAdmin")}</li><li>{t("studio.groups.privacyOff")}</li>
+    </ul>}
+    <dl className="mt-1 text-[12px] leading-4">
+      {group.mode && group.state !== "pending" && fact(t("studio.groups.fact.mode"), t(`studio.groups.mode.${group.mode}`))}
+      {fact(t("studio.groups.fact.bots"), [group.bots.map(botName).join(", "), group.hidden ? t("studio.groups.others") : null].filter(Boolean).join(" "))}
+      {fact(t("studio.groups.fact.responsible"), group.responsible ?? t("studio.groups.nobody"))}
+      {group.readsAll !== undefined && fact(t("studio.groups.fact.readsAll"), t(group.readsAll ? "studio.groups.yes" : "studio.groups.no"))}
+      {group.writes !== undefined && fact(t("studio.groups.fact.writes"), t(group.writes ? "studio.groups.yes" : "studio.groups.adminsOnly"))}
+      {group.waiting !== undefined && fact(t("studio.groups.fact.waiting"), String(group.waiting))}
+      {fact(t("studio.groups.fact.lastAt"), lastSeen(group.lastAt))}
+    </dl>
+    <div className="flex flex-wrap gap-2 p-3">
+      {decidable && connected && action(t(group.state === "stopped" ? "studio.groups.authorizeAgain" : "studio.groups.authorize"), () => setDeciding(true))}
+      {group.state === "active" && action(t("studio.groups.change"), () => setDeciding(true))}
+      {group.state === "active" && action(t("studio.groups.stop"), () => setStopping(true))}
+      {group.state === "pending" && action(t("studio.groups.refuse"), () => run("refuse_messenger_group"))}
+      {(group.state === "active" || group.state === "stopped") && connected && action(t("studio.groups.takeOut"), () => run("take_out_messenger_group"))}
+      {group.initiativePaused && action(t("studio.groups.resume"), () => run("resume_messenger_initiative"))}
+      {group.state === "active" && group.mode !== "called" && connected && action(t("studio.groups.resend"), () => run("resend_messenger_presentation"))}
+      {action(t("studio.groups.forget"), () => run("forget_messenger_group"))}
+    </div>
+    <div className="px-3 pb-3 empty:hidden">{under(at, title)}</div>
+    {stopping && <NodeModal onClose={() => setStopping(false)} steps={[{
+      title: t("studio.groups.stopTitle"), body: <p>{t("studio.groups.stopBody")}</p>,
+      foot: <>
+        <button type="button" className={BUTTON} onClick={() => setStopping(false)}>{t("common.cancel")}</button>
+        <button type="button" className={`${BUTTON} ui-button-primary`} onClick={() => { setStopping(false); run("stop_messenger_group"); }}>{t("studio.groups.stopYes")}</button>
+      </>,
+    }]} />}
+    {deciding && <GroupDecisionModal channel={channel} group={group} botName={botName} changed={changed} onClose={() => setDeciding(false)} />}
+  </>;
+}

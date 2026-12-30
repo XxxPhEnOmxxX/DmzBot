@@ -10,6 +10,8 @@ import { reasonText } from "../use-studio-changes";
 import { ChannelLink } from "./ChannelLink";
 import { ConnectModal } from "./ConnectModal";
 import { ContactsModal } from "./ContactsModal";
+import { FindGroups } from "./FindGroups";
+import { GroupList, GroupNode } from "./GroupNode";
 import { LinkMine } from "./LinkMine";
 import { TestChat } from "./TestChat";
 import { EventChannelNode } from "./EventChannelNode";
@@ -43,14 +45,20 @@ function Messenger({ node, view, hold, reload, id }: ChannelNodeProps & { id: st
   const { change, under } = useChannelChanges({ hold, changed });
   const [open, setOpen] = useState<string | null>(null), [naming, setNaming] = useState<string | null>(null), [linking, setLinking] = useState<string | null>(null);
   const seen = view.nodes.find((one) => one.id === node), channel = seen && list?.channels.find((one) => one.id === id);
-  const [window, setWindow] = useState<"connect" | "contacts" | "test" | null>(null), close = () => setWindow(null);
+  const [window, setWindow] = useState<"connect" | "contacts" | "test" | "find" | null>(null), close = () => setWindow(null);
+  const [group, setGroup] = useState<string | null>(null);
   // Only who manages a channel may write a test into it, and only into a simulated one.
   const { kinds } = useKinds(Boolean(channel?.manages));
-  const simulated = Boolean(kinds?.find((one) => one.kind === channel?.kind)?.simulated);
+  const kind = kinds?.find((one) => one.kind === channel?.kind);
+  const simulated = Boolean(kind?.simulated), takesGroups = Boolean(kind?.can?.groups) && kind?.can?.groups !== "none";
 
   if (!channel) return failed ? <LoadFailed onRetry={again} className="p-3" /> : !list ? <Loading className="p-3" /> : <p className="p-3 text-[13px] text-ink-secondary">{t("studio.channels.gone")}</p>;
   const link = channel.links.find((one) => one.id === open);
   if (link) return <ChannelLink channel={channel} link={link} view={view} hold={hold} changed={changed} onBack={() => setOpen(null)} />;
+  // What the server sends of a group goes to who manages the channel; nobody else is shown one, or how many there are.
+  const groups = channel.manages ? channel.groups : undefined, connected = channel.state === "on";
+  const opened = groups?.find((one) => one.id === group);
+  if (opened) return <GroupNode key={opened.id} channel={channel} group={opened} connected={connected} hold={hold} changed={changed} onBack={() => setGroup(null)} />;
 
   const may = (op: string) => seen!.can.some((one) => one.op === op && one.allowed);
   const why = seen!.can.find((one) => !one.allowed)?.reason, of = { channel: channel.id, revision: channel.revision };
@@ -63,6 +71,7 @@ function Messenger({ node, view, hold, reload, id }: ChannelNodeProps & { id: st
     <ul className="divide-y divide-hairline border-t border-hairline">{channel.links.map((one) => <NodeRow key={one.id} data-studio-row={one.id} name={linkName(one)} out={!one.serves} note={one.default ? t("studio.channels.default") : undefined} onOpen={() => setOpen(one.id)} />)}</ul>
     {channel.hidden && <p className="px-3 py-2 text-[12px] leading-4 text-ink-secondary">{t("studio.channels.hidden")}</p>}
     {why && <p className="border-t border-hairline px-3 py-2 text-[12px] leading-4 text-ink-secondary">{reasonText(why)}</p>}
+    {groups && (groups.length > 0 || takesGroups) && <GroupList channel={channel} groups={groups} connected={connected} onOpen={setGroup} onFind={takesGroups && connected ? () => setWindow("find") : undefined} />}
     <LinkMine channel={channel.id} embedded />
     <div className="flex flex-wrap gap-2 border-t border-hairline p-3">
       {channel.manages && <button type="button" className="ui-button ui-button-sm touch:min-h-11" onClick={() => setWindow("connect")}>{t("studio.channels.connect")}</button>}
@@ -90,6 +99,7 @@ function Messenger({ node, view, hold, reload, id }: ChannelNodeProps & { id: st
     </div>
     {window === "connect" && <ConnectModal channel={channel} onClose={close} changed={changed} />}
     {window === "contacts" && <ContactsModal channel={channel} onClose={close} />}
+    {window === "find" && <FindGroups channel={channel.id} hold={hold} changed={changed} onClose={close} />}
     {window === "test" && <TestChat channel={{ id: channel.id, name: channel.name, simulated }} onClose={close} />}
   </>;
 }
