@@ -12,14 +12,14 @@ const say = (key: Parameters<typeof serverLine>[1], vars?: Record<string, string
 const GAVE = say("server.messengers.orderGaveContact"), DEALT = say("server.messengers.orderDealt"), STRANGER = say("server.messengers.orderStranger");
 
 let lines: Message[], origin: StartOrigin | null, links: ReturnType<MessengerOrderDeps["ways"]>, read: { kind: "connector"; name?: string }[];
-let started: Parameters<MessengerOrderDeps["start"]>[0][], reached: Reached, reachedFor: object[], told: object[], person: string, named: ReturnType<MessengerOrderDeps["named"]>, open: string | null, mine: { id: string; name: string }[], ended: string[], result: ReturnType<MessengerOrderDeps["start"]>;
+let started: Parameters<MessengerOrderDeps["start"]>[0][], reached: Reached, reachedFor: object[], told: object[], person: string, named: ReturnType<MessengerOrderDeps["named"]>, open: string | null, needed: string | null, mine: { id: string; name: string }[], ended: string[], result: ReturnType<MessengerOrderDeps["start"]>;
 
 beforeEach(() => {
   vi.useFakeTimers({ now: 1_800_000_000_000 });
   lines = [{ id: "m1", role: "user", kind: "text", text: `Ask Rui, ${PHONE}, whether the part arrived`, sender: { id: "p_ana" } } as Message];
   origin = { way: "order", person: "p_ana" };
   links = [{ channel: "c", name: "Front desk", finds: true }];
-  mine = []; ended = []; read = []; started = []; reachedFor = []; told = []; person = "p_ana"; named = []; open = null;
+  needed = null; mine = []; ended = []; read = []; started = []; reachedFor = []; told = []; person = "p_ana"; named = []; open = null;
   reached = { is: "contact", conversation: "talk", contact: "k", fresh: true };
   result = { ok: true, id: "out" };
   return () => { vi.useRealTimers(); };
@@ -36,6 +36,7 @@ const order = () => createMessengerOrder({
   start: (asked) => { started.push(asked); return result; },
   toUser: (asked) => { told.push(asked); return true; },
   personOf: () => person, language: () => "en",
+  introduce: ({ text }) => `INTRO\n\n${text}\n\nSTOPLINE`, introductionNeeded: () => needed,
 });
 const ask = (over: object = {}) => order().ask(TURN, { to: `Rui ${PHONE}`, text: "Did the part arrive?", matter: "The part", ...over });
 const card = () => lines.findLast(({ card: one }) => one)!.card!;
@@ -238,5 +239,20 @@ describe("who had it written says it is enough", () => {
     origin = { way: "order", person: "p_bia" };
     expect(end()).toMatchObject({ ok: false });
     expect(ended).toEqual([]);
+  });
+});
+
+describe("what goes around what they approve", () => {
+  it("is on the card as it will leave, and leaves as shown", async () => {
+    ask();
+    expect(card().subtitle).toContain("INTRO\n\nDid the part arrive?\n\nSTOPLINE");
+    await answer(DEALT);
+    expect(started.at(-1)).toMatchObject({ text: "Did the part arrive?", sends: "INTRO\n\nDid the part arrive?\n\nSTOPLINE" });
+  });
+
+  it("has the owner of their own bot asked how it introduces itself, before anything is shown", () => {
+    needed = "Ana";
+    expect(ask()).toMatchObject({ ok: false, text: expect.stringMatching(/profile\.introduction.*Ana/s) });
+    expect(lines).toHaveLength(1);
   });
 });

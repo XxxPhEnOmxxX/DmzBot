@@ -30,7 +30,7 @@ afterEach(() => { for (const end of ends.splice(0)) end(); vi.useRealTimers(); }
 function fixture({ perDay = 1_000, can = PROFILES.free as MessengerAbilities } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "dmz-starts-"));
   let store = openMessengers(dir), messages = 0;
-  const now = { linked: new Set<string>(), restored: false, keeps: true, uses: true, audit: true, crash: "" };
+  const now = { linked: new Set<string>(), restored: false, keeps: true, uses: true, audit: true, crash: "", intro: (text: string) => text };
   const link = testLink({ id: "l1", permissions: ["reply-direct", "start-user", "write-contact"], start: { ...ALL, perDay } });
   const audit: object[] = [], told: string[] = [], sent: Outgoing[] = [], answers: Sent[] = [], outcomes: Outcome[] = [];
   const connection = { send: async (message: Outgoing) => { sent.push(message); return answers.shift() ?? { is: "sent", id: `s${++messages}` }; } } as unknown as MessengerConnection;
@@ -42,7 +42,7 @@ function fixture({ perDay = 1_000, can = PROFILES.free as MessengerAbilities } =
     const outbox = createOutbox({ store, gate, service, connectionOf: () => connection, signatureOf: () => null, webOf: () => null, language: () => "en", fileOf: () => null, log: () => {} });
     outbox.onOutcome((one) => { outcomes.push(one); });
     const starts = createStarts({
-      store, limits, gate, service, enqueue: outbox.enqueue, join: outbox.join, onOutcome: outbox.onOutcome, keeps: () => now.keeps,
+      store, limits, gate, service, enqueue: outbox.enqueue, join: outbox.join, onOutcome: outbox.onOutcome, keeps: () => now.keeps, introduce: ({ text }) => now.intro(text),
       record: (entry) => { if (!now.audit) throw new Error("no audit"); audit.push(entry); }, stopped: (one) => { told.push(one.id); },
     });
     return { limits, outbox, starts };
@@ -494,5 +494,26 @@ describe("what tells a user, in their quiet hours", () => {
     f.now.linked.delete("ana");
     await vi.advanceTimersByTimeAsync(2 * HOUR);
     expect([f.sent, f.outcomes.map(({ why }) => why)]).toEqual([[], ["not-linked"]]);
+  });
+});
+
+describe("what goes around a message to someone outside", () => {
+  const texts = (box: ReturnType<typeof fixture>) => box.store.db.prepare("SELECT id, sealed FROM outbox ORDER BY number").all().map((row) => JSON.parse(box.store.open("outgoing", String(row.id), row.sealed as Uint8Array)!.toString("utf8")).text);
+
+  it("is put there by whoever introduces, and the text a person approved goes as it was shown", () => {
+    const box = fixture();
+    box.known("a", "b");
+    box.now.intro = (text) => `HELLO\n\n${text}`;
+    expect(box.ask("a", { text: "one" })).toMatchObject({ ok: true });
+    expect(box.ask("b", { text: "two", sends: "SHOWN two" })).toMatchObject({ ok: true });
+    expect(texts(box)).toEqual(["HELLO\n\none", "SHOWN two"]);
+  });
+
+  it("does not make two messages to two strangers differ: what is compared is the bot's own words", () => {
+    const box = fixture();
+    let many = 0;
+    box.now.intro = (text) => `I am ${"abcdefg".charAt(many++)} of the desk ${text}`;
+    for (const to of ["a", "b", "c", "d", "e"]) expect(box.ask(to, { text: "same words" }), to).toMatchObject({ ok: true });
+    expect(box.ask("f", { text: "same words" })).toMatchObject({ ok: false, why: "same-text" });
   });
 });

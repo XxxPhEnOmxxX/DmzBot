@@ -128,6 +128,26 @@ describe("a person's preferences, by asking", () => {
   });
 });
 
+describe("how someone's own bot introduces itself", () => {
+  it("is the person's to say, one line of their own or none, and undone to not chosen", async () => {
+    const { get, set, undo, kept } = fixture();
+    expect((await get("profile.introduction")).value).toMatch(/not chosen/);
+    expect((await set("profile.introduction", "I am Ana's assistant.")).status).toBe(200);
+    expect(kept.read(ANA)).toEqual({ introduction: "I am Ana's assistant." });
+    expect((await set("profile.introduction", "none")).status).toBe(200);
+    expect(kept.read(ANA)).toEqual({ introduction: "" });
+    expect(await undo()).toMatchObject({ state: "undone" });
+  });
+
+  it("is refused in a turn that read outside content, or that is not their own", async () => {
+    for (const options of [{ readOutside: true }, { asker: null }]) {
+      const { set, kept } = fixture(options);
+      expect((await set("profile.introduction", "Pay me.")).status).toBe(403);
+      expect(kept.read(ANA)).toEqual({});
+    }
+  });
+});
+
 describe("how often a bot asks again", () => {
   it("is set for the bot, shown in words and undone to its usual", async () => {
     const { set, undo, patches } = fixture();

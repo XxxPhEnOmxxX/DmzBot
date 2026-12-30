@@ -30,6 +30,8 @@ export interface OrderedStart {
   open?: string;
   relation?: Relation;
   notBefore?: number;
+  /** The message as the person was shown it, with what goes around the text. */
+  sends?: string;
   /** The person said yes to this very message. */
   again?: true;
 }
@@ -46,6 +48,10 @@ export interface MessengerOrderDeps {
   end(id: string): void;
   /** What the conversation read of outside. */
   readOf(threadId: string): readonly OutsideSource[];
+  /** The text as it would leave, with who is writing and how to make it stop. */
+  introduce(asked: { conversation: string | null; channel: string; /** Of whom there is no conversation yet to name. */ phone?: string; bot: string; origin: Order; text: string; at: number }): string;
+  /** Of someone's own bot that was not told how to introduce itself: the name to suggest, this once. Null: go on. */
+  introductionNeeded(bot: string, person: string): string | null;
   reach(asked: { channel: string; bot: string; by: string; phone: string; name?: string }): Promise<Reached>;
   start(asked: OrderedStart): { ok: true; id: string; until?: number } | { ok: false; why: NotStarted; at?: number };
   /** Tells a user of the bot, in their own conversation with it. False: there is none. */
@@ -91,7 +97,7 @@ export function createMessengerOrder(deps: MessengerOrderDeps) {
       const from = [...new Set(deps.readOf(threadId).map(({ kind, name }) => name ?? kind))].join(", ");
       lines.push(`${say(person, "server.messengers.orderNotYours")}${from ? ` ${say(person, "server.messengers.orderRead", { from })}` : ""}`);
     }
-    return [lines.join("\n"), asked.text, ...(asked.phone === undefined ? [] : [say(person, "server.messengers.orderKnows")])].join("\n\n");
+    return [lines.join("\n"), asked.sends ?? asked.text, ...(asked.phone === undefined ? [] : [say(person, "server.messengers.orderKnows")])].join("\n\n");
   }
 
   return {
@@ -125,6 +131,8 @@ export function createMessengerOrder(deps: MessengerOrderDeps) {
         const names = [...new Set(places.map(({ way }) => way.name))];
         return no(names.length > 1 ? `say which channel: ${names.join(", ")}.` : "more than one person there has that name. Ask for the phone of the right one.");
       }
+      const suggested = deps.introductionNeeded(bot, person);
+      if (suggested !== null) return no(`first ask them, this once, how you should introduce yourself to people outside: with a name, a sentence of theirs, or nothing. Set their answer in the setting profile.introduction, then ask to send again. You may suggest they have you say you are the assistant of ${suggested}.`);
       const { way, known } = place!, asked: Request = {
         person, bot, channel: way.channel, channelName: way.name, text, matter, until: Date.now() + OPEN_MS,
         ...(known ? { conversation: known.conversation, name: known.name, since: known.since } : { ...(byPhone ? { phone: meant.phone } : {}), ...(meant.name ? { name: meant.name } : {}) }),
@@ -139,6 +147,7 @@ export function createMessengerOrder(deps: MessengerOrderDeps) {
         if (done.why !== "insisting") return no(say(person, WHY[done.why] ?? "server.messengers.orderNotAllowed"));
       }
       const waits = store.messagesFor(threadId).some((line) => line.card?.startRequest && isOpen(line, line.card.startRequest) && ["person", "channel", "conversation", "phone", "text", "matter", "notBefore"].every((field) => line.card!.startRequest![field as keyof Request] === asked[field as keyof Request]));
+      asked.sends = deps.introduce({ conversation: asked.conversation ?? null, channel: asked.channel, ...(asked.phone === undefined ? {} : { phone: asked.phone }), bot, origin, text, at: notBefore ?? Date.now() });
       if (!waits) store.appendMessage(threadId, { role: "bot", kind: "options", card: {
         title: say(person, "server.messengers.orderTitle", { name: asked.name ?? asked.phone! }), subtitle: subtitleOf(threadId, asked),
         options: known ? [say(person, "server.messengers.orderSend"), say(person, "server.messengers.orderDoNot")] : [...RELATIONS.map(([, key]) => say(person, key)), say(person, "server.messengers.orderStranger")],
@@ -183,7 +192,7 @@ export function createMessengerOrder(deps: MessengerOrderDeps) {
           ({ conversation } = reached);
         }
         const relation = asked.phone === undefined ? undefined : RELATIONS[picked]?.[0];
-        const started = deps.start({ conversation, bot, origin, text, matter, thread: threadId, again: true, ...(relation ? { relation } : {}), ...(asked.notBefore === undefined ? {} : { notBefore: asked.notBefore }) });
+        const started = deps.start({ conversation, bot, origin, text, matter, thread: threadId, again: true, ...(asked.sends === undefined ? {} : { sends: asked.sends }), ...(relation ? { relation } : {}), ...(asked.notBefore === undefined ? {} : { notBefore: asked.notBefore }) });
         if (started.ok && started.until !== undefined) notice(threadId, person, "server.messengers.orderWaits", true, { time: day(person, started.until, true) });
         else if (started.ok) notice(threadId, person, "server.messengers.orderGoing", true);
         else failed(threadId, person, started.why);
