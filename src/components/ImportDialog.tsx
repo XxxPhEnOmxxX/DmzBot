@@ -42,7 +42,7 @@ export function NeedsChoice({ needs, agreed, onChange, disabled }: { needs: Impo
       <ul aria-labelledby={title} className="mt-1.5 space-y-2">
         {needs.map((bot) => <li key={bot.agent} className="text-[13px] leading-snug">
           <span dir="auto" className="block break-words text-ink">{t("templateImport.needs.named", { name: bot.name.slice(0, 80) })}</span>
-          <ul className="text-ink-secondary">{bot.needs.map((item) => <li key={item}>{t(CONNECTION_WORDS[item])}</li>)}</ul>
+          <ul className="pl-3 text-ink-secondary">{bot.needs.map((item) => <li key={item}>{t(CONNECTION_WORDS[item])}</li>)}</ul>
         </li>)}
       </ul>
       <label className="mt-2 flex items-start gap-2 text-[13px] leading-snug text-ink">
