@@ -12298,6 +12298,7 @@
   "studio.assembly.noCoordinator": "Sem coordenador",
   "studio.assembly.chooseCoordinator": "Escolher coordenador",
   "studio.assembly.noResource": "Sem bot de recurso",
+  "studio.assembly.chooseResource": "Escolher bot de recurso",
   "studio.assembly.hint": "Os bots dele não recebem trabalho até a ativação. O que falta não impede você de ativar.",
   "studio.state.off": "Desligado",
   "studio.origin.own": "Próprio",

@@ -12298,6 +12298,7 @@
   "studio.assembly.noCoordinator": "No coordinator",
   "studio.assembly.chooseCoordinator": "Choose coordinator",
   "studio.assembly.noResource": "No resource bot",
+  "studio.assembly.chooseResource": "Choose resource bot",
   "studio.assembly.hint": "Its bots take no work until it is activated. What is missing does not stop you.",
   "studio.state.off": "Off",
   "studio.origin.own": "Own",
