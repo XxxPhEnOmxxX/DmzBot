@@ -333,3 +333,34 @@ Os cinco passos do plano continuam certos, com estes acertos:
 - **Onde o “sim” viaja:** em `/api/teams/import`, na query `needs`, porque o corpo é o próprio arquivo.
 - **Depois da revisão:** o bot que um pacote traz passa pelos mesmos limites do padrão do administrador que um criado pela mesma pessoa (`heldTo`), inclusive nível, ferramentas e servidores MCP; o “Add” da biblioteca confere a lista contra a versão que vai importar.
 - **Não coberto:** o padrão do grupo não entra, como na restauração: o import não coloca o bot num grupo ao nascer.
+
+## Skills embutidas como conexões (exec-89s, 2026-12-30)
+
+- `dmzbot-docs` e `social-posts` são ids de `connections`, sem campo nem esquema novo. Sem a conexão saem do índice, do texto injetado e da prévia, e `skill_read` as recusa.
+- Depois da revisão, as quatro ligações em `server/index.ts` estão feitas, com teste de servidor (`server/skill-connections.e2e.test.ts`); retirada cada uma, cai o seu caso. A da medida de capacidades não tem prova por retirada: skill sem requisito se cancela na diferença.
+- A autoajuda segue entregando o guia do `dmzbot-docs`, e o padrão do administrador não alcança as duas.
+
+## Decisão 3 — computador pede conexão (exec-89s, 2026-12-30)
+
+- `provision`, `join`, `exec`, `screenshot` e `recovery` respondem 409 sem computador (próprio ou do grupo); `sleep` e `remove` seguem. O pedido de reset de alvo sem computador diz que falta conectar.
+- Depois da revisão: caso do bot de grupo, ramo VPS do painel, visor VPS aberto que se fecha no disconnect e leitura que falhou sem afirmar quem pode. Cada barreira provada retirando-a.
+
+## T14 — A virada (exec-89v, 2026-12-30)
+
+- **Efeito:** uma linha em `server/connections.ts`; o gancho de teste `connections-effect-hooks.mjs` saiu. Ferramentas de computador seguem `computer`; `toolScopePrompt` passou a pedir os três argumentos.
+- **Provas:** `server/born-tools.e2e.test.ts` lê a lista inteira que o motor falso recebeu, por caminho de criação (criado sem nada, por bot, por pacote com e sem o sim, com tudo); sem o efeito, quatro casos caem, e os quatro das skills também. As rotas internas `computer/select` e `mcp-servers` respondem 403 `bot_limit` sem conexão. Bot restaurado antes da virada continua fechado depois de conectar (`team-backup-connections.test.ts`).
+- **Defeitos achados e consertados:** pacote com o sim só para navegador nascia sem navegador; bot importado sem o sim não podia ser conectado depois; a junção da T12 com a T15 quebrava a ficha; visor VPS continuava abrindo depois do disconnect.
+- **Ensaio com o efeito ligado** (494 arquivos, sobre 783aba2971): 493 com resultado, 18 vermelhos, 1 sem resultado, 6 verdes com recusa dentro. Nenhum vermelho era defeito da virada. Os 18 e três testes novos rodaram depois juntos: 21 arquivos, 471 verdes. O ensaio não foi repetido sobre o SHA final.
+- **Verificação:** 36 arquivos de teste mudados (539 verdes), conjunto fixo (68 arquivos, 607 verdes), catracas (29), tipos (servidor 577, web 1402, 0 erros), oxlint, `check-context`, `i18n:check`, `check:contrast`.
+
+## Consertos das revisões
+
+- Lote 4: os dois testes que ficariam verdes sem provar nada e o corpo do PR; lugar aposentado e nota na sala (com a T14).
+- T12: o sim de um membro abria o navegador que o padrão do administrador fechava; `teams.test.ts`; a lista conferida contra a versão importada no Add; teste do 409 do Add.
+- Grupo D: três checks que passavam sem a capacidade, caso de bot que cria bot e casos das conexões sem pedido.
+- T15: selo de pedidos no mapa, memória no nó Ferramentas, prova a 390 e teclado.
+- **Defeito de segurança que já estava na `main`:** importar um bot furava o padrão do administrador (`toolScope`, `mcpServers`, piso). Consertado pela T12.
+
+## T17 — Fecho (exec-89v, 2026-12-30)
+
+- Charters de Provedores, Servidor e conversas, Interface e Integrações; ajuda em `apps/docs/`; nota na tabela da 2026-12-28-04; registro (`entregue`), ledger e [relatório](report.md). Só documentos.

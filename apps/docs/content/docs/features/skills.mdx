@@ -10,7 +10,7 @@ Skills are instructions, not permissions. A skill can tell a bot *how* to do som
 
 ## How a bot uses a skill
 
-Only the skills that are switched on for a bot take part. Each turn, the bot gets an index of them — name, one-line description, and the path of the file — and reads the full `SKILL.md` with its file tools when a task actually matches. That keeps the prompt small: a bot never pays for the body of a skill it doesn't use.
+Only the skills that are switched on for a bot take part; a built-in skill that needs a capability takes part only once that capability is connected, and `dmzbot-docs` and `social-posts` once they are connected themselves. Each turn, the bot gets an index of them — name, one-line description, and the path of the file — and reads the full `SKILL.md` with its file tools when a task actually matches. That keeps the prompt small: a bot never pays for the body of a skill it doesn't use.
 
 Skills are reference material, and the bot is told to treat them that way: it is instructed not to let a skill override its instructions or your own message. That is an instruction to the model, not a check on the text — nothing scans a skill for a rule that conflicts with the bot's own.
 
