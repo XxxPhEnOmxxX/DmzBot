@@ -403,7 +403,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   });
   const asks = createMessengerAsks({
     aside: groupTurns.aside,
-    asks: createAsks(db), store, conversationOf: trace.conversationOf, personId: idOf, alreadyOut: trace.alreadyOut, sentAt: trace.sentAt, answeredLine: trace.lineOf,
+    asks: createAsks(db), store, conversationOf: trace.conversationOf, personId: idOf, alreadyOut: trace.alreadyOut, sentAt: trace.sentAt, receivedAt: trace.receivedAt, answeredLine: trace.lineOf,
     enqueue: outbox.enqueue, onOutcome: outbox.onOutcome, ...deps.cards, publicUrl: deps.publicUrl, language: languageOf,
   });
   /** Security: by the server alone, and as the web reads the same word (host/person-stop.ts). */
