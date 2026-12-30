@@ -4,12 +4,14 @@
 import { useEffect, useRef, useState } from "react";
 import { RotateCw, X } from "lucide-react";
 
-import type { LineDetail, LineMessage, LineView } from "../../../../shared/work-lines";
+import type { LineDetail, LineMessage, LineOut, LineView } from "../../../../shared/work-lines";
 import { Select } from "@/components/Select";
 import { intlLocale, t } from "@/lib/i18n";
-import { actOnLine, openLine, readListed } from "@/lib/studio/lines-view";
+import { actOnLine, openLine, readListed, replyOnLine } from "@/lib/studio/lines-view";
+import { randomUuid } from "@/lib/random-uuid";
 import { ApiError } from "@/state/api";
 import { LineActions, type ActionBody } from "./LineActions";
+import { LineReply } from "./LineReply";
 import { TakenBar } from "./TakenBar";
 
 const REFRESH_MS = 10_000;
@@ -24,6 +26,9 @@ export function LinePane(props: Props) {
 function Pane({ botId, lineId, onClose }: Props) {
   const [detail, setDetail] = useState<LineDetail | null>(null), [listed, setListed] = useState<LineView | null>(null), [gone, setGone] = useState(false);
   const [refused, setRefused] = useState<string | null>(null), [pending, setPending] = useState(false);
+  const [words, setWords] = useState("");
+  // Kept until the server answers for these words, so that sending them again cannot send them twice.
+  const sending = useRef<{ text: string; sendId: string } | null>(null);
   const close = useRef(onClose);
   close.current = onClose;
   // Not after the pane is gone: it would close the line opened in its place.
@@ -61,6 +66,23 @@ function Pane({ botId, lineId, onClose }: Props) {
     setPending(false);
   };
 
+  const reply = async () => {
+    const text = words.trim();
+    if (sending.current?.text !== text) sending.current = { text, sendId: randomUuid() };
+    setPending(true);
+    setRefused(null);
+    let session = detail?.session ?? undefined;
+    try {
+      session = (await replyOnLine(botId, lineId, sending.current)).session;
+      sending.current = null;
+      setWords((now) => (now.trim() === text ? "" : now));
+    } catch (error) {
+      setRefused(said(error));
+    }
+    await read(session ? { session } : {});
+    setPending(false);
+  };
+
   if (gone) return null;
   const line = listed ?? detail?.line;
   return <aside data-line-pane aria-label={line?.name ?? t("studio.operation.line")} className="flex size-full min-h-0 flex-col">
@@ -84,18 +106,28 @@ function Pane({ botId, lineId, onClose }: Props) {
     </div>
     <div className="flex flex-col gap-2 border-t border-hairline p-3 empty:hidden">
       {refused && <p role="alert" className="text-[13px] text-danger">{refused}</p>}
+      {detail && line?.taken?.mine && <LineReply words={words} onWords={setWords} pending={pending} onSend={() => void reply()} />}
       {detail && line && <LineActions line={line} can={detail.can} session={detail.session} pending={pending} onAct={(body) => void act(body)} />}
     </div>
   </aside>;
 }
 
+/** Why it did not reach them, told apart only where what they or an administrator did stopped it (spec 84, section 12). */
+function outSaid(out: LineOut): string {
+  if (out.is !== "failed") return t("studio.operation.out.going");
+  if (out.why === "blocked") return t("studio.operation.out.blocked");
+  if (out.why === "asked") return t("studio.operation.out.asked");
+  return out.why === "blocked-by-them" ? t("studio.operation.out.blockedByThem") : t("studio.operation.out.failed");
+}
+
 /** Of a tool only its name and whether it worked, of a file only its name: what the server sends. */
-function Message({ message: { role, by, operator, text, tool, card, files } }: { message: LineMessage }) {
+function Message({ message: { role, by, operator, text, tool, card, files, out } }: { message: LineMessage }) {
   return <li className="flex flex-col gap-0.5 text-[13px]">
-    <span className="text-[12px] font-medium text-ink-secondary"><bdi>{by ?? t(role === "bot" ? "studio.operation.bot" : "studio.operation.them")}</bdi>{operator && ` · ${t("studio.operation.operator")}`}</span>
+    <span className="text-[12px] font-medium text-ink-secondary"><bdi>{by ?? t(role === "bot" ? "studio.operation.bot" : operator ? "studio.operation.unnamed" : "studio.operation.them")}</bdi>{operator && by && ` · ${t("studio.operation.operator")}`}</span>
     {text && <p className="whitespace-pre-wrap break-words text-ink">{text}</p>}
     {tool && <p className="text-ink-secondary">{tool.name}{tool.ok === false && ` · ${t("studio.line.status.failed")}`}</p>}
     {card && <p className="break-words text-ink-secondary">{[card.title, card.subtitle].filter(Boolean).join(" · ")}</p>}
     {files?.map((name) => <p key={name} className="break-all text-ink-secondary">{name}</p>)}
+    {(out?.is === "going" || out?.is === "failed") && <p data-line-out className={out.is === "failed" ? "text-danger" : "text-ink-secondary"}>{outSaid(out)}</p>}
   </li>;
 }

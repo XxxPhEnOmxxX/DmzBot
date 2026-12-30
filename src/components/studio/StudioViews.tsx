@@ -66,6 +66,7 @@ export function WorkViews({ works: { work, focus, bots, inFocus }, chatOpen, chi
   if (work === "demands") return <DemandBoard focus={focus} bots={bots} />;
   return <div className="flex size-full min-h-0">
     <div className={`min-w-0 flex-1${line ? " max-md:hidden" : ""}`}><OperationView bots={inFocus} onOpen={(botId, lineId) => { if (chatOpen) dispatch({ type: "showStudio" }); setLine({ botId, lineId }); }} /></div>
-    {line && <div className="h-full min-w-0 shrink-0 border-s border-hairline max-md:flex-1" style={{ width: `min(100%, ${CHAT_WIDTH}px)` }}><LinePane botId={line.botId} lineId={line.lineId} onClose={() => setLine(null)} /></div>}
+    {/* Narrower than this, what floats at the foot of the Studio would lie over the pane's actions. */}
+    {line && <div className="h-full min-w-0 shrink-0 border-s border-hairline max-xl:pb-16 max-md:flex-1" style={{ width: `min(100%, ${CHAT_WIDTH}px)` }}><LinePane botId={line.botId} lineId={line.lineId} onClose={() => setLine(null)} /></div>}
   </div>;
 }

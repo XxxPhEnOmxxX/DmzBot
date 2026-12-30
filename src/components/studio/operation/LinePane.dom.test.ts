@@ -4,7 +4,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import type { LineView } from "../../../../shared/work-lines";
+import type { LineDetail, LineMessage, LineReplySent, LineView } from "../../../../shared/work-lines";
 import { setLocale } from "@/lib/i18n";
 import { ApiError } from "@/state/api";
 
@@ -118,4 +118,113 @@ it("writes its dates in the app's language: who took it, and the sessions", asyn
   await draw();
   expect(container.querySelector('[role="status"]')!.textContent).toContain("29/12/2026");
   expect(container.querySelector("option")!.textContent).toContain("29/12/2026");
+});
+
+const mine = { by: "Ana", mine: true, at: 5 };
+const posted = () => api.mock.calls.filter(([path, init]) => String(path).endsWith("/reply") && init?.method === "POST").map(([, init]) => JSON.parse(init.body) as { text: string; sendId: string });
+const reply = () => container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Write to them"]');
+const write = async (text: string) => {
+  flushSync(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(reply(), text);
+    reply()!.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await settle();
+};
+/** The server of a taken line: `answer` says what the reply route does. */
+const taken = (answer: (body: { text: string; sendId: string }) => LineReplySent, messages: LineMessage[] = []) => {
+  listed = [view({ taken: mine })];
+  api.mockImplementation(async (path: string, init?: { method?: string; body?: string }) => {
+    if (path.includes("lines?page=")) return { lines: listed, total: listed.length };
+    if (path.endsWith("/reply")) return answer(JSON.parse(init!.body!));
+    if (init?.method === "POST") { listed = [view()]; return { changed: true, line: listed[0] }; }
+    return { line: listed[0]!, sessions: [], notes: "", session: "t", messages, earlier: null, can: ["return"] } satisfies LineDetail;
+  });
+};
+const sentBack = ({ text }: { text: string }): LineReplySent => ({ repeated: false, session: "t", message: { id: "r", at: 2, role: "user", kind: "text", text, operator: true } });
+
+it("offers the field to write to them to who took the line over alone", async () => {
+  await draw();
+  expect(reply()).toBeNull();
+  flushSync(() => root.render(null));
+  taken(sentBack);
+  listed = [view({ taken: { ...mine, mine: false } })];
+  await draw();
+  expect(reply()).toBeNull();
+  flushSync(() => root.render(null));
+  taken(sentBack);
+  await draw();
+  expect(reply()).not.toBeNull();
+  expect(button("Send")!.disabled).toBe(true);
+  await write("   ");
+  expect(button("Send")!.disabled).toBe(true);
+});
+
+it("sends what was written by the reply route, empties the field and reads the line again", async () => {
+  taken(sentBack);
+  await draw();
+  await write("  It left today. ");
+  await press("Send");
+  await write("Anything else?");
+  await press("Send");
+  const [first, second] = posted();
+  expect(api.mock.calls.find(([path]) => String(path).endsWith("/reply"))![0]).toBe("/api/bots/b/lines/l/reply");
+  expect(first!.text).toBe("It left today.");
+  expect(first!.sendId).toMatch(/^[A-Za-z0-9_-]{16,80}$/);
+  expect(second!.sendId).not.toBe(first!.sendId);
+  expect(reply()!.value).toBe("");
+});
+
+it("sends the same words under the same id until the server answers for them, and other words under another", async () => {
+  let fails = true;
+  taken((body) => { if (fails) throw new TypeError("offline"); return sentBack(body); });
+  await draw();
+  await write("It left today.");
+  await press("Send");
+  expect(reply()!.value).toBe("It left today.");
+  await press("Send");
+  await write("It left yesterday.");
+  await press("Send");
+  fails = false;
+  await press("Send");
+  const ids = posted().map(({ sendId }) => sendId);
+  expect([ids[1], ids[3]]).toEqual([ids[0], ids[2]]);
+  expect(ids[2]).not.toBe(ids[0]);
+});
+
+it.each([
+  [409, "An admin blocked this contact, and nothing can be sent to them."],
+  [409, "Take over this conversation before answering in it."],
+  [404, "That bot is gone."],
+])("says why the server refused it (%i), and keeps what was written", async (status, words) => {
+  taken(() => { throw new ApiError(words, status); });
+  await draw();
+  await write("It left today.");
+  await press("Send");
+  expect(container.querySelector('[role="alert"]')!.textContent).toBe(words);
+  expect(reply()!.value).toBe("It left today.");
+});
+
+it("takes the field away once the line is given back", async () => {
+  taken(sentBack);
+  await draw();
+  expect(reply()).not.toBeNull();
+  await press("Give back");
+  expect(reply()).toBeNull();
+});
+
+it("says what became of what did not reach them", async () => {
+  const message = (id: string, out: LineMessage["out"]): LineMessage => ({ id, at: 1, role: "user", kind: "text", text: id, operator: true, out });
+  taken(sentBack, [message("a", { is: "going" }), message("b", { is: "failed", why: "blocked" }), message("c", { is: "failed", why: "asked" }),
+    message("d", { is: "failed", why: "blocked-by-them" }), message("e", { is: "failed", why: "window" }), message("f", { is: "sent" }), message("g", { is: "web" })]);
+  await draw();
+  expect([...container.querySelectorAll("li")].map((row) => row.querySelector("[data-line-out]")?.textContent ?? null)).toEqual([
+    "Sending…", "Not sent: an admin blocked this contact.", "Not sent: they asked for no more messages.", "Not sent: they blocked this channel.", "Not sent.", null, null,
+  ]);
+});
+
+it("never passes a reply of an operator with no name for something the other side said", async () => {
+  const message = (id: string, more: Partial<LineMessage>): LineMessage => ({ id, at: 1, role: "user", kind: "text", text: id, ...more });
+  taken(sentBack, [message("a", { operator: true }), message("b", { operator: true, by: "Olga" }), message("c", {})]);
+  await draw();
+  expect([...container.querySelectorAll("li > span")].map((who) => who.textContent)).toEqual(["Someone from the team", "Olga · operator", "Who the line is with"]);
 });

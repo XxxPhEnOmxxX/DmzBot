@@ -1,6 +1,6 @@
 // The operation view of the Studio (2026-12-27-87): the lines of work the server lists for whoever asks, and nothing else.
 // Security: opening someone else's line is written down (ADR 0034), so only the list is read here. Never one line's detail.
-import type { LineActed, LineActionName, LineCounts, LineDetail, LineOperationView, LinesPage } from "../../../shared/work-lines";
+import type { LineActed, LineActionName, LineCounts, LineDetail, LineOperationView, LineReplySent, LinesPage } from "../../../shared/work-lines";
 import { api, ApiError } from "@/state/api";
 
 /** Each page from the first, as many as were asked for. Empty for a bot with nothing to show this reader. */
@@ -50,3 +50,7 @@ export function openLine(botId: string, lineId: string, ask: { session?: string;
 
 export const actOnLine = (botId: string, lineId: string, body: { action: LineActionName; text?: string; session?: string }) =>
   api<LineActed>(`/api/bots/${encodeURIComponent(botId)}/lines/${encodeURIComponent(lineId)}/actions`, { method: "POST", body: JSON.stringify(body) });
+
+/** What whoever took the line over writes to who it is with. The same `sendId` again is the same message. */
+export const replyOnLine = (botId: string, lineId: string, body: { text: string; sendId: string }) =>
+  api<LineReplySent>(`/api/bots/${encodeURIComponent(botId)}/lines/${encodeURIComponent(lineId)}/reply`, { method: "POST", body: JSON.stringify(body) });
