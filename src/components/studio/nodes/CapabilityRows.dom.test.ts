@@ -2,7 +2,7 @@
 // The Tools node reads the connections already in the reader's words, and still disconnects them by their ids.
 import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { setLocale } from "@/lib/i18n";
 import { inWords } from "@/lib/studio/in-words";
 import type { StudioView } from "../../../../shared/studio";
