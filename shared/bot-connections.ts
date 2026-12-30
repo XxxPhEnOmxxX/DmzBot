@@ -20,7 +20,7 @@ export interface BotConnection {
 export interface BotConnectionRequest {
   item: string;
   name: string;
-  origin: "model" | "backup" | "bot";
+  origin: "model" | "backup" | "bot" | "package";
   model?: string;
   reason?: string;
   /** Its conversation was deleted, and the reason with it. */

@@ -265,3 +265,73 @@ describe("importing past five bots, and the workspace's ceiling", () => {
     expect(presets.register).toHaveBeenCalledOnce();
   });
 });
+
+// 2026-12-27-89, T12: a package's list is third-party data. It never connects anything by itself.
+describe("what a package asks to have connected", () => {
+  async function add(options: { agreed?: boolean; holds?: boolean; maker?: boolean; needs?: unknown } = {}) {
+    const app = await installation(), source = fixture("full-team.v2.json") as any;
+    source.package.agents[0].needs = options.needs ?? ["web", "browser", "computer"];
+    const missing: Array<[string, readonly string[]]> = [];
+    const connect = { who: () => ({ person: "p1", holds: () => options.holds ?? false, edits: true, responds: true }), held: null, floor: undefined, profileOff: () => [] };
+    const maker = options.maker ? app.store.createBot({ name: "Maker" }) : undefined;
+    const result = app.importer.importPackageDocument(app.parsePackageDocument(source), { trust: "file", mode: "add", ...(options.agreed ? { agreed: true } : {}) },
+      { ...app.deps, connect, missing: (bot: string, items: readonly string[]) => void missing.push([bot, items]), ...(maker ? { maker } : {}) });
+    if (result.alreadyAdded) throw new Error("unexpected");
+    const [first] = result.bots.map(({ id }) => app.store.bot(id)!);
+    return { first: first!, missing };
+  }
+
+  it("connects nothing without the person's yes, closes browser and computer, and writes all of it down", async () => {
+    const { first, missing } = await add();
+    expect(first.connections).toBeUndefined();
+    expect(first).toMatchObject({ browser: false, computer: "off" });
+    expect(missing).toEqual([[first.id, ["web", "browser", "computer"]]]);
+  });
+
+  it("connects, of what was agreed to, only what the person may, and writes down the rest", async () => {
+    const { first, missing } = await add({ agreed: true });
+    expect(first.connections).toEqual(["web", "browser"]);
+    expect(first.computer).toBe("off");
+    expect(first.browser).not.toBe(false);
+    expect(missing).toEqual([[first.id, ["computer"]]]);
+  });
+
+  it("connects nothing for a bot that brings a package in, agreed or not", async () => {
+    const { first, missing } = await add({ agreed: true, holds: true, maker: true });
+    expect(first.connections).toBeUndefined();
+    expect(missing).toEqual([[first.id, ["web", "browser", "computer"]]]);
+  });
+});
+
+// The person's yes is for the list they read: another list, or a file that changed since, is a 409 and nothing is made.
+describe("the yes to what a package asks for", () => {
+  async function folder() {
+    const app = await installation(), source = fixture("full-team.v2.json") as any;
+    source.package.agents[0].needs = ["web"];
+    const { addTemplate, needsShown, confirmedOf } = await import("./routes/share.ts");
+    const missing: string[][] = [];
+    const deps = { ...app.deps, connect: { who: () => ({ person: "p1", holds: () => false, edits: true, responds: true }), held: null, floor: undefined, profileOff: () => [] }, missing: (_bot: string, items: readonly string[]) => void missing.push([...items]) };
+    const view = { publicBot: (bot: any) => bot, publicGroup: (group: any) => group, broadcast: () => {} };
+    const file = { kind: "package" as const, scope: "team" as const, document: app.parsePackageDocument(source) };
+    return { app, file, shown: needsShown(file as never), add: (body: unknown) => addTemplate(file as never, deps, view, undefined, confirmedOf(body)), missing };
+  }
+
+  it("shows it bot by bot", async () => {
+    const { shown, file } = await folder();
+    expect(shown).toEqual([{ agent: "lead", name: file.document.package.agents[0]!.name, needs: ["web"] }]);
+  });
+
+  it("connects with the yes to that list", async () => {
+    const { app, add, missing } = await folder();
+    add({ needs: { lead: ["web"] } });
+    expect(app.store.bots.find((bot) => bot.installedPackage?.agentKey === "lead")!.connections).toEqual(["web"]);
+    expect(missing).toEqual([]);
+  });
+
+  it.each([["another list", { lead: ["web", "browser"] }], ["another bot", { scout: ["web"] }], ["less than what was shown", {}]])("refuses a yes to %s, and makes nothing", async (_name, needs) => {
+    const { app, add } = await folder();
+    const before = app.snapshot();
+    expect(() => add({ needs })).toThrowError(expect.objectContaining({ status: 409 }));
+    expect(app.snapshot()).toBe(before);
+  });
+});

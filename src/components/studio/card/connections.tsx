@@ -127,5 +127,6 @@ function why({ forgotten, reason, origin, model }: BotConnectionRequest, bot: st
   if (forgotten) return t("studio.card.requests.forgotten");
   if (reason) return t("studio.card.requests.wrote", { bot, reason });
   if (origin === "backup") return t("studio.card.requests.backup");
+  if (origin === "package") return t("studio.card.requests.package");
   return t("studio.card.requests.model", { model: model === "new" || !model ? t("sidebar.newBot") : readyBot(model)?.name ?? model });
 }
