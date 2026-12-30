@@ -72,7 +72,8 @@ export function StudioList({ view, tree: whole, bots, person, choice, onChoice, 
     return place && <span className={cn("block font-semibold text-accent-text", NODE_NOTE)}>{changedWord(place)}</span>;
   };
   const changed = (key: string) => { const place = places.get(key); return place && (place.own ? "own" : "inside"); };
-  const ringed = (key: string) => places.has(key) && "ring-2 ring-inset ring-accent";
+  // Not a ring: the project has a colour named `inset`, which `ring-inset` would paint it with.
+  const ringed = (key: string) => places.has(key) && "outline-2 -outline-offset-2 outline-accent";
 
   const wanted = useRef<string | null>(null);
   useEffect(() => {

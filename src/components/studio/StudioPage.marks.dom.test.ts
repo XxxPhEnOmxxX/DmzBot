@@ -20,7 +20,6 @@ vi.mock("@/lib/live-events", async (original) => ({ ...await original<typeof imp
 let state: AppState, dispatch: Mock<(action: Action) => void>;
 vi.mock("@/state/store", async (original) => ({ ...await original<typeof import("@/state/store")>(), useStore: () => ({ state, dispatch }) }));
 const { StudioPage } = await import("./StudioPage");
-const { askStudioNode } = await import("@/lib/studio/asked");
 
 const node = (id: string, name: string, more: Partial<StudioNode> = {}): StudioNode => ({ id, kind: id.split(":")[0]!, name, can: [], ...more });
 const view: StudioView = {
@@ -37,8 +36,6 @@ const draw = (more: Partial<typeof props> = {}) => { props = { ...props, ...more
 const open = async (reading: Partial<StudioReading> = {}) => { live.reading = { view, status: "ready", ...reading }; draw(); await settle(); };
 const item = (id: string) => [...container.querySelectorAll<HTMLElement>("[role=treeitem]")].find(({ dataset }) => dataset.key?.endsWith(`/${id}`));
 const world = () => container.querySelector<HTMLElement>("[data-studio-world]")!.style.transform;
-const alertText = () => container.querySelector("[role=alert]")?.textContent;
-const wheel = (deltaX: number) => container.querySelector("[data-studio-canvas]")!.dispatchEvent(new WheelEvent("wheel", { deltaX, deltaY: 0, bubbles: true, cancelable: true }));
 
 beforeEach(async () => {
   setLocale("en");
