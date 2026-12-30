@@ -1,7 +1,10 @@
 // What a bot starts with for who makes it (2026-12-28-04): the limits the creation holds it to, and the same told before it
 // is made (GET /api/new-bot).
+import type { BotModel } from "../shared/bot-models.ts";
 import type { UnitDefaults } from "../shared/org.ts";
 import { appResource, mcpResource, type ResourceKey } from "../shared/resource-grants.ts";
+import { modelResources, resourcesLacked, type ResourceReach } from "./bot-models.ts";
+import { connectAllowed, type Connecting } from "./host/may-connect.ts";
 import { mergeBotCreationDefaults } from "./bot-creation-defaults.ts";
 import { CONNECTION_LIMITS } from "./manager-limits.ts";
 import { mcpServerServes } from "./mcp-registry.ts";
@@ -47,11 +50,13 @@ export interface NewBotAnswer {
   personApps: readonly string[];
   /** What it would run on, which decides the levels it can be given. */
   engine?: string;
+  /** Asked with a model: what it would be born connected to, and what it would be missing. */
+  born?: ReturnType<typeof newBotBorn>;
 }
 
 /** Security: who does not manage connections is named only what a bot made there would be given, and never a server another
  * bot keeps for itself. What the default gives (words, folder, commands always allowed) is not told: it is an admin's. */
-export async function newBotAnswer(auth: RequestAuth, start: NewBotStart, group: UnitDefaults | undefined, unitId: string | undefined, company: NewBotCompany, profileOff: ProfileOff, engine?: string): Promise<NewBotAnswer> {
+export async function newBotAnswer(auth: RequestAuth, start: NewBotStart, group: UnitDefaults | undefined, unitId: string | undefined, company: NewBotCompany, profileOff: ProfileOff, engine?: string, asked?: { model: BotModel; who: Connecting; draft: BotRecord }): Promise<NewBotAnswer> {
   const { autoApprove: _twin, ...limits } = neverWiderThan({}, { ...start.limits, ...(group?.capabilityProfile ? { capabilityProfile: group.capabilityProfile } : {}) }, profileOff);
   const release = createResourceRelease(company.resources), line = new Set(unitLine(company.units(), unitId)), all = may(auth, "connectors.manage");
   const released = (resource: ResourceKey) => { const state = release.state(resource); return state.all || Boolean(state.groups?.some((id) => line.has(id))); };
@@ -66,5 +71,14 @@ export async function newBotAnswer(auth: RequestAuth, start: NewBotStart, group:
       name, enabled: server.enabled, on: server.enabled && (!limits.mcpServers || limits.mcpServers.includes(name)), released: released(mcpResource(name)),
     })).filter((one) => all || one.released),
     personApps: company.resources.personApps(), ...(engine ? { engine } : {}),
+    ...(asked ? { born: newBotBorn(asked.model, asked.who, asked.draft, { granted: released, personApps: company.resources.personApps }, profileOff) } : {}),
   };
+}
+
+/** What a bot made from `model` would be born with, and what it would be missing: the creation's own rule, asked of a bot
+ * that is not there yet. `granted`: whether a resource already reaches a bot made there. */
+export function newBotBorn(model: BotModel, who: Connecting, draft: BotRecord, reach: { granted(resource: ResourceKey): boolean; personApps: ResourceReach["personApps"] }, profileOff: ProfileOff) {
+  const { connected, missing } = connectAllowed(who, draft, model.connections, profileOff);
+  const lacked = resourcesLacked(modelResources(model), draft.id, who.person ?? undefined, { granted: (_bot, resource) => reach.granted(resource), personApps: reach.personApps, ownAppsServe: () => true });
+  return { connected, missing: [...missing, ...lacked] };
 }

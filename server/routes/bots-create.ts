@@ -20,7 +20,7 @@ import { botModel, modelResources, resourcesLacked } from "../bot-models.ts";
 import { NEW_BOT_MODEL } from "../../shared/bot-models.ts";
 import { floorOf } from "../manager-limits.ts";
 import { isConnectionId, type ConnectionId } from "../../shared/connections.ts";
-import { respondsForBot } from "../bot-responsibility.ts";
+import { respondsForBot, respondsForUnit } from "../bot-responsibility.ts";
 import type { ConnectionRequests } from "../connection-requests.ts";
 import { connectAllowed } from "../host/may-connect.ts";
 import { ASKED_CLOSED, neverWiderThan, onlyNarrows } from "../never-wider.ts";
@@ -153,7 +153,13 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
       // The default's own AI goes only to who may take the defaults whole.
       const named = may(auth, "bots.manage") ? mergeBotCreationDefaults(cfg.newBotDefaults, group)?.profile.modelSelection : undefined;
       const engine = deps.engineOf((named?.instanceId ? named : await defaultSelection()).instanceId);
-      return json(res, 200, await newBotAnswer(auth, newBotStart(auth, cfg.newBotDefaults, group), group, unitId, deps.company(), store.profileOff ?? (() => []), engine));
+      const start = newBotStart(auth, cfg.newBotDefaults, group), asked = url.searchParams.get("model"), model = asked === null ? undefined : botModel(cfg, asked);
+      if (asked !== null && (!model || model.kind === "personal")) return json(res, 400, userError("serverError.bot.noModel"));
+      const person = auth.kind === "session" ? personKey(auth.session) : null;
+      // The bot as the creation would hold it, before it has a name or an id.
+      const draft = { id: "", ...(person ? { createdBy: person } : {}), ...(unitId ? { unitId } : {}), ...(may(auth, "bots.manage") ? {} : { managerLimits: floorOf({ ...start.limits, ...(group?.capabilityProfile ? { capabilityProfile: group.capabilityProfile } : {}) }) }) } as BotRecord;
+      const who = { person, holds: (permission: Permission) => may(auth, permission), edits: person !== null, responds: unitId !== undefined && respondsForUnit(person ?? undefined, unitId) };
+      return json(res, 200, await newBotAnswer(auth, start, group, unitId, deps.company(), store.profileOff ?? (() => []), engine, model && { model, who, draft }));
     }
     if (method === "POST" && path === "/api/bots") {
       let body = await readBody(req);

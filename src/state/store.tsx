@@ -330,7 +330,7 @@ export interface Bot extends DefaultBotFields, Pick<WireBot, "avatarId" | "lastI
   approvalMode?: ApprovalMode;
   alwaysAllow?: string[];
   speakReplies?: boolean;
-  replyStyle?: import("../../shared/wire").WireBot["replyStyle"]; lightPeerTurns?: boolean;
+  replyStyle?: import("../../shared/wire").WireBot["replyStyle"]; lightPeerTurns?: boolean; connections?: import("../../shared/wire").WireBot["connections"];
   voice?: string; liveVoice?: string; // liveVoice: the bot's own Live call voice; "" or absent: the app's
   voiceNotes?: boolean; xResearch?: boolean; teamFilesEdit?: boolean; toolsOff?: import("../../shared/tool-groups").ToolGroup[]; toolsOn?: import("../../shared/wire").WireBot["toolsOn"]; capabilityProfile?: import("../../shared/wire").WireBot["capabilityProfile"]; voiceNoteEveryReply?: boolean | null; // null or absent: follows the Voice setting
   memoryEnabled?: boolean;
