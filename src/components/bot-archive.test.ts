@@ -104,7 +104,6 @@ describe("archiving from the bot panel", () => {
     const stop = onArchiveNotice(sidebar);
     await confirmArchive();
     stop();
-    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "toggleSettings", open: false });
     expect(fixture.dispatch).toHaveBeenCalledWith({ type: "select", id: "nova" });
     expect(sidebar).toHaveBeenLastCalledWith({ error: false, text: "Scout archived", restoreBot: { id: "scout", name: "Scout" } });
   });

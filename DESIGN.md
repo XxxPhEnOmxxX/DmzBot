@@ -268,10 +268,6 @@ a pixel value:
 - **The rail is 56px.** The bot list opens beside it at 280px and stays until
   closed. The chat keeps 440px and the map 480px; when both don't fit, the chat
   takes the map's place.
-- **Simple's bot panel never moves the sidebar.** Opening or closing it leaves
-  the sidebar's width and its pinned bots exactly as they were. The chat makes
-  the room; under 970px, where the chat would get less than 320px beside the
-  panel's 370px, the panel floats over the chat's edge instead.
 - **Simple's chat header floats over the transcript** (see [section 8](#8-surfaces-and-depth)):
   the first message rests just below it at the top of the history, and only its
   controls take clicks.
@@ -382,7 +378,7 @@ and use it everywhere, rather than styling a one-off.
 | Closing on Escape or outside click | `usePopoverDismiss` |
 | A switch | `Switch` from `src/components/SettingsPrimitives.tsx`; off, it has an outline and a knob in ink, both at 3:1 on any surface |
 | Settings rows | `SettingsGroup`, `SettingRow`, `SettingsDisclosureRow` |
-| Bot panel rows | `src/components/bot-panel/rows.tsx` (`NavRow`, `SwitchRow`, `Segmented`, `ItemRow` and more) |
+| Bot rows | `src/components/bot-panel/rows.tsx` (`NavRow`, `SwitchRow`, `Segmented`, `ItemRow` and more) |
 | A keyboard shortcut hint | `ShortcutHint` |
 | Copy to clipboard | `copyText` from `src/lib/copy-text.ts` |
 | A text field with a label | `TextField` from `src/components/TextField.tsx`: a visible label, help and an error tied to the input, and the `password` (show or hide) and `code` (six digits, one-time) variants. Never a bare `<input>` with a placeholder as its label |

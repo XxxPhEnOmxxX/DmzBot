@@ -22,7 +22,7 @@ const ME = "p_aaaaaaaaaaaaaaaaaaaaaa", OTHER = "p_bbbbbbbbbbbbbbbbbbbbbb", ANA =
 const SETS_UP: readonly Profile[] = ["owner", "manager", "responsible", "personal-owner"];
 const LEVEL: Partial<Record<Profile, "chat" | "view">> = { chatter: "chat", viewer: "view", connectors: "view", operator: "view" };
 
-let container: HTMLDivElement, root: Root, config: StudioConfig, state: AppState, saved: Record<string, unknown>, writes: [string, unknown][], refused: string[], refuse: string | null, unread = 0, oneLine = false, engine: object = {}, setup: object = {}, vault: object = {}, webhooks: object[] = [], attempts: object[] = [], library: object = {}, operators: { key: string; name: string }[] = [], botApi: Record<string, unknown> = {}, profile: Profile, dispatched: { type: string }[];
+let container: HTMLDivElement, root: Root, config: StudioConfig, state: AppState, saved: Record<string, unknown>, writes: [string, unknown][], refused: string[], refuse: string | null, unread = 0, oneLine = false, engine: object = {}, setup: object = {}, vault: object = {}, webhooks: object[] = [], attempts: object[] = [], library: object = {}, driver = "claudeAgent", operators: { key: string; name: string }[] = [], botApi: Record<string, unknown> = {}, profile: Profile, dispatched: { type: string }[];
 
 function botOf(over: Partial<Bot> = {}): Bot {
   const level = LEVEL[profile] ?? "edit", personal = profile === "personal-owner";
@@ -44,7 +44,7 @@ const WITHHELD = { ...VIEW, items: [], nodes: VIEW.nodes.map((one) => (one.id ==
 const settle = async () => { for (let round = 0; round < 4; round++) { for (let turn = 0; turn < 40; turn++) await Promise.resolve(); await vi.advanceTimersByTimeAsync(round ? 0 : 20); flushSync(() => {}); } };
 const draw = async (over: Partial<Bot> = {}, wait = true) => {
   const bot = botOf(over);
-  state = { ...initialState, webhooks: ["manager", "responsible", "editor", "personal-owner"].includes(profile) ? webhooks : [], webhookAttempts: attempts, webhooksLoadState: "ready", bots: [bot, { ...bot, id: "other", name: "Other" }], instances: [{ instanceId: "claude", driverKind: "claudeAgent", displayName: "Claude", lightModel: "haiku", snapshot: { state: "available" }, capabilities: { agentsMcp: true, browserMcp: true, ...engine }, models: { default: "opus", options: [{ id: "opus", label: "Opus" }, { id: "haiku", label: "Haiku" }] } }], config: { cacheKeepWarm: { enabled: false }, features: { singleLine: oneLine, browser: true }, team: { id: "t" }, tts: { provider: "openai", configured: true }, live: { configured: true, provider: "openai" }, browserEngine: { kind: "engine" }, toolGroups: ["images", "pages"], treg: { configured: true }, ...setup } } as unknown as AppState;
+  state = { ...initialState, webhooks: ["manager", "responsible", "editor", "personal-owner"].includes(profile) ? webhooks : [], webhookAttempts: attempts, webhooksLoadState: "ready", bots: [bot, { ...bot, id: "other", name: "Other" }], instances: [{ instanceId: "claude", driverKind: driver, displayName: "Claude", lightModel: "haiku", snapshot: { state: "available" }, capabilities: { agentsMcp: true, browserMcp: true, ...engine }, models: { default: "opus", options: [{ id: "opus", label: "Opus" }, { id: "haiku", label: "Haiku" }] } }], config: { cacheKeepWarm: { enabled: false }, features: { singleLine: oneLine, browser: true }, team: { id: "t" }, tts: { provider: "openai", configured: true }, live: { configured: true, provider: "openai" }, browserEngine: { kind: "engine" }, toolGroups: ["images", "pages"], treg: { configured: true }, ...setup } } as unknown as AppState;
   const value = { state, dispatch: (action: { type: string }) => { dispatched.push(action); }, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
   saved = { ...bot };
   flushSync(() => root.render(h(StoreContext.Provider, { value: value as never }, h(OpenNodeContext.Provider, { value: { slot: null, side: undefined, config, bring: () => {} } }, h(BotCard, { node: NODE, view: reading, config, hold: () => () => {} })))));
@@ -71,7 +71,7 @@ beforeEach(() => {
   reading = VIEW;
   setLocale("en");
   may.advanced = true;
-  config = createStudioConfig(); writes = []; refused = []; dispatched = []; refuse = null; unread = 0; oneLine = false; engine = {}; setup = {}; vault = { logins: [{ id: "l1", site: "bank.com", hosts: ["bank.com"], exactHost: false, username: "lia", password: "hunter2", hasTotp: false, source: "settings", bots: ["led"], createdAt: 1 }], secrets: [{ id: "s1", name: "Stripe key", value: "hunter2", source: "settings", bots: "all", createdAt: 1, updatedAt: 1 }, { id: "s2", name: "Not its own", source: "settings", bots: ["other"], createdAt: 1, updatedAt: 1 }] };
+  config = createStudioConfig(); writes = []; refused = []; dispatched = []; refuse = null; unread = 0; oneLine = false; engine = {}; driver = "claudeAgent"; setup = {}; vault = { logins: [{ id: "l1", site: "bank.com", hosts: ["bank.com"], exactHost: false, username: "lia", password: "hunter2", hasTotp: false, source: "settings", bots: ["led"], createdAt: 1 }], secrets: [{ id: "s1", name: "Stripe key", value: "hunter2", source: "settings", bots: "all", createdAt: 1, updatedAt: 1 }, { id: "s2", name: "Not its own", source: "settings", bots: ["other"], createdAt: 1, updatedAt: 1 }] };
   webhooks = [{ id: "w1", botId: "led", name: "New order", enabled: true, deliveryCount: 2, prompt: "", createdAt: 1, updatedAt: 1 }, { id: "w2", botId: "other", name: "Not its own", enabled: true, deliveryCount: 0, createdAt: 1, updatedAt: 1 }];
   attempts = [{ id: "a1", webhookId: "w1", receivedAt: 5, outcome: "accepted", statusCode: 202, preview: "order 42" }];
   library = { pages: [{ threadId: "t1", messageId: "m1", at: 5, title: "Price page", url: "https://x/p" }], apps: [{ threadId: "t1", messageId: "m2", at: 4, title: "Calculator" }], files: [{ threadId: "t1", messageId: "m3", at: 3, attachments: [{ path: "/w/report.csv", kind: "file" }], links: [] }, { threadId: "t1", messageId: "m4", at: 1, attachments: [{ path: "/w/old.csv", kind: "file" }], links: [] }], folderFiles: [{ threadId: "t1", path: "/w/draft.txt", at: 9 }] };
@@ -284,6 +284,18 @@ describe("the bot as a whole", () => {
     flushSync(() => menu.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 })));
     await press(menu);
     expect([...document.querySelectorAll("[role^=menuitem]")].some((one) => one.textContent!.includes("Hide"))).toBe(offered);
+  });
+
+  it.each(["owner", "responsible"] as const)("asks before deleting the bot, and deletes on the yes (%s)", async (who) => {
+    await as(who);
+    const menu = $("[data-bot-card] [aria-haspopup=menu]")!;
+    flushSync(() => menu.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 })));
+    await press(menu);
+    await press([...document.querySelectorAll<HTMLElement>("[role^=menuitem]")].find((one) => one.textContent!.trim() === "Delete")!);
+    expect(document.body.textContent).toContain("Delete Ledger?");
+    expect(dispatched).toEqual([]);
+    await press([...document.querySelectorAll<HTMLElement>("[role=alertdialog] button, [role=dialog] button")].find((one) => one.textContent!.trim() === "Delete")!);
+    expect(dispatched).toContainEqual({ type: "deleteBot", botId: "led" });
   });
 
   it("leads to what waits for a yes, and only who may answer it", async () => {
@@ -516,8 +528,16 @@ describe("where it works", () => {
     expect(modal()!.textContent).toContain("while the bot is working");
   });
 
+  it("says where the bot works right now when that is not the place chosen", async () => {
+    await as("owner", { computer: "cloud", tasks: [{ threadId: "t1", title: "Main", createdAt: 1, surface: "browser" }] } as never);
+    expect(row("computer").textContent).toContain("Right now: Browser");
+  });
+
   it("opens this bot's screen", async () => {
+    await as("owner", { busy: true });
+    expect(row("computer").textContent).toContain("Working");
     await as("owner");
+    expect(row("computer").textContent).toContain("Asleep");
     await press(row("computer").querySelector("button"));
     expect(dispatched).toContainEqual({ type: "toggleComputer", open: true, botId: "led" });
   });
@@ -542,6 +562,13 @@ describe("what it may do alone", () => {
     // Another person's conversation may have been stricter all along: an undo opens none.
     await press(button("Undo", row("approval")));
     expect(last()).toEqual({ approvalMode: "auto" });
+  });
+
+  it("shows a saved Antigravity Auto as Ask, and saves nothing by showing it", async () => {
+    driver = "antigravityAgent";
+    await as("manager", { approvalMode: "auto" });
+    expect(row("approval").querySelector("select")!.value).toBe("ask");
+    expect(writes).toEqual([]);
   });
 
   it("offers the free levels only to who is trusted with them, and leaves a custom one alone", async () => {
@@ -948,6 +975,8 @@ it.each(PROFILES)("offers %s the actions on the bot that the matrix gives them",
   expect(has("Copy"), "panel.menu sees").toBe(rowOf("panel.menu").sees!.includes(who));
   expect(has("Pin"), "panel.menu changes").toBe(rowOf("panel.menu").changes!.includes(who));
   expect(has("Delete"), "panel.remove").toBe(rowOf("panel.remove").changes!.includes(who));
+  // The matrix has no row for it: whoever manages archives, and nobody a person's own DmzBot.
+  expect(has("Archive"), "archive").toBe(who === "manager" || who === "responsible");
   expect(has("Hide"), "identity.hide-own").toBe(rowOf("identity.hide-own").changes!.includes(who));
 });
 
@@ -962,4 +991,88 @@ it("reads the changes of the instructions only for who the matrix gives them, am
     flushSync(() => root.unmount());
     root = createRoot(container);
   }
+});
+
+describe("what the old window proved of this card", () => {
+  const save = (id: string) => button("Save", row(id))!;
+  const edit = (id: string) => press(row(id).querySelector("button"));
+  const enter = async (field: HTMLElement, init: KeyboardEventInit = {}) => {
+    flushSync(() => field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, ...init })));
+    await settle();
+  };
+
+  it("saves no blank name, saves a name without its spaces, and lets the title be emptied", async () => {
+    await as("editor");
+    await edit("name");
+    type(row("name").querySelector("input")!, "   ");
+    expect(save("name").disabled).toBe(true);
+    await enter(row("name").querySelector("input")!);
+    expect(writes).toEqual([]);
+    type(row("name").querySelector("input")!, "  Nova ");
+    await enter(row("name").querySelector("input")!);
+    expect(last()).toEqual({ name: "Nova" });
+    await edit("title");
+    type(row("title").querySelector("input")!, "");
+    await press(save("title"));
+    expect(last()).toEqual({ title: "" });
+  });
+
+  it.each(["name", "title"])("leaves Enter to the input method while the %s is being composed", async (id) => {
+    await as("editor");
+    await edit(id);
+    const field = row(id).querySelector("input")!;
+    type(field, "Ni");
+    await enter(field, { isComposing: true });
+    await enter(field, { keyCode: 229 });
+    expect(writes).toEqual([]);
+    expect(row(id).querySelector("input")!.value).toBe("Ni");
+  });
+
+  it.each(["整理文件。", "整理檔案。"])("moves a long description into the instructions, keeping %s as the description", async (first) => {
+    const description = `${first}${"遵守安全要求。".repeat(80)}`;
+    await as("owner", { description, soul: "" });
+    await edit("instructions");
+    await press(button("Move instructions into SOUL.md", modal()!));
+    expect(writes.map(([, body]) => body)).toEqual([{ soul: description, description: first }]);
+  });
+
+  it("asks the system for permission only when the notices are turned on", async () => {
+    const notify = await import("@/lib/notify");
+    const permission = vi.spyOn(notify, "requestNotificationPermission").mockResolvedValue("granted");
+    try {
+      await as("manager");
+      await press(row("notifications").querySelector("[role=switch]"));
+      expect(last()).toEqual({ notifications: false });
+      expect(permission).not.toHaveBeenCalled();
+      await as("manager", { notifications: false });
+      await press(row("notifications").querySelector("[role=switch]"));
+      expect(last()).toEqual({ notifications: true });
+      expect(permission).toHaveBeenCalledOnce();
+    } finally { permission.mockRestore(); }
+  });
+
+  it("writes the reply style, with its undo", async () => {
+    await as("editor");
+    await choose(row("style"), "conversational");
+    expect(last()).toEqual({ replyStyle: "conversational" });
+    await press(button("Undo", row("style")));
+    expect(last()).toEqual({ replyStyle: "default" });
+  });
+
+  it("lets the approval level change during a turn, and says from when", async () => {
+    await as("manager", { busy: true, approvalMode: "auto" });
+    expect(row("approval").querySelector("select")!.disabled).toBe(false);
+    expect(row("approval").textContent).toContain("A change applies from its next step");
+    await as("manager", { approvalMode: "auto" });
+    expect(row("approval").textContent).not.toContain("A change applies from its next step");
+  });
+
+  it.each([["cloud", true], [undefined, true], ["local", false], ["browser", false], ["vm", false], ["off", false]] as const)("offers the hosted desktop's server to a bot kept on %s: %s", async (computer, offered) => {
+    await as("manager", { computer, cloudBackend: "box" });
+    expect(row("cloud") !== null).toBe(offered);
+    if (!offered) return;
+    await edit("cloud");
+    await press(button("Self-hosted VPS", modal()!));
+    expect(last()).toEqual({ cloudBackend: "vps" });
+  });
 });

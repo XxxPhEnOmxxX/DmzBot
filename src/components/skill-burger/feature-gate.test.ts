@@ -53,9 +53,10 @@ describe("the Skill Burger switch", () => {
     expect(source("../ChatView.tsx")).toMatch(/\{skillBurger && <SkillBurgerSlot /);
     expect(source("../../App.tsx")).toContain('activeView === "skill-burgers" && skillBurger ? <SkillBurgersPage />');
     expect(source("../SidebarProfileMenu.tsx")).toContain('onSkillBurgers: skillBurger ? () => dispatch({ type: "showSkillBurgers" }) : undefined,');
-    expect(source("../bot-panel/pages.tsx")).toMatch(/\{skillBurger && <SavedWorkflowsCard /);
-    for (const path of ["../ChatView.tsx", "../../App.tsx", "../SidebarProfileMenu.tsx", "../bot-panel/pages.tsx"]) {
+    expect(source("../studio/nodes/SkillsNode.tsx")).toMatch(/\{burgers && <div[^>]*><SavedWorkflowsCard /);
+    for (const path of ["../ChatView.tsx", "../../App.tsx", "../SidebarProfileMenu.tsx"]) {
       expect(source(path), path).toContain('skillBurger = useFeature("skillBurger")');
     }
+    expect(source("../studio/nodes/SkillsNode.tsx")).toContain('burgers = useFeature("skillBurger")');
   });
 });

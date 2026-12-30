@@ -1,50 +1,20 @@
+// Pieces of the memory screen that stay when its old section goes (2026-12-27-87): the Studio's Memory node draws them.
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
-import type { MemoryCapacity, MemoryFileInfo, MemoryJournalRow } from "@/lib/memory";
+import type { MemoryFileInfo, MemoryJournalRow } from "@/lib/memory";
 
 const { LendingReviewNotice } = await import("./LendingReviewNotice");
-const { MemoryGauge } = await import("./MemorySection");
 const { ConflictNotice } = await import("./MemoryEditor");
-const { MemoryFileRows } = await import("./MemoryFileRows");
 const { MemoryJournalList } = await import("./MemoryJournalList");
+const { MemoryFileRows } = await import("./MemoryFileRows");
 const { MemoryUpkeepCard } = await import("./MemoryUpkeepCard");
 
 // renderToStaticMarkup HTML-escapes quotes and apostrophes; decode before comparing against plain-text fixtures.
 function render(element: Parameters<typeof renderToStaticMarkup>[0]): string {
   return renderToStaticMarkup(element).replace(/&#x27;/g, "'").replace(/&quot;/g, '"');
 }
-
-const index = (overrides: Partial<MemoryCapacity> = {}): MemoryCapacity => ({
-  lines: 40,
-  bytes: 2_000,
-  maxLines: 200,
-  maxBytes: 24_000,
-  loadedLines: 40,
-  loadedBytes: 2_000,
-  truncated: false,
-  hash: "h",
-  ...overrides,
-});
-
-describe("MemoryGauge", () => {
-  it("always carries the plain sentence about what loads", () => {
-    const markup = render(createElement(MemoryGauge, { index: index() }));
-    expect(markup).toContain("Only the first 200 lines load each turn");
-    expect(markup).toContain('aria-valuenow="20"');
-    expect(markup).toContain("bg-accent");
-    expect(markup).not.toContain("bg-danger");
-  });
-
-  it("turns red and says how many lines are not being loaded", () => {
-    const markup = render(createElement(MemoryGauge, { index: index({ lines: 260, loadedLines: 200, truncated: true }) }));
-    expect(markup).toContain("60 lines are not being loaded");
-    expect(markup).toContain("Only the first 200 lines load each turn");
-    expect(markup).toContain("bg-danger");
-    expect(markup).toContain('aria-valuenow="100"');
-  });
-});
 
 describe("ConflictNotice", () => {
   it("names the bot, promises nothing was saved, and offers both ways out", () => {
@@ -53,24 +23,6 @@ describe("ConflictNotice", () => {
     expect(markup).toContain("Nothing has been saved.");
     expect(markup).toContain(">Reload<");
     expect(markup).toContain(">Overwrite with mine<");
-  });
-});
-
-describe("MemoryFileRows", () => {
-  const files: MemoryFileInfo[] = [
-    { path: "memory/clients.md", name: "clients.md", bytes: 120, modifiedAt: Date.now() - 3 * 60_000 },
-  ];
-
-  it("lists files with size and age, and a delete control per row", () => {
-    const markup = render(createElement(MemoryFileRows, { title: "Topic files", hint: "hint", files, onOpen: vi.fn(), onDelete: vi.fn() }));
-    expect(markup).toContain("clients.md");
-    expect(markup).toContain("120 B");
-    expect(markup).toContain("3 minutes ago");
-    expect(markup).toContain('aria-label="Delete clients.md"');
-  });
-
-  it("says None yet for an empty list", () => {
-    expect(render(createElement(MemoryFileRows, { title: "Daily logs", hint: "", files: [], onOpen: vi.fn(), onDelete: vi.fn() }))).toContain("None yet.");
   });
 });
 
@@ -146,6 +98,43 @@ describe("MemoryJournalList", () => {
   });
 });
 
+describe("LendingReviewNotice", () => {
+  const changed = ["MEMORY.md", "/srv/projects/site/CLAUDE.md"];
+  it("says plainly why the bot cannot use the Mac, names what changed, and marks it reviewed in one click", () => {
+    const onReviewed = vi.fn();
+    const markup = render(createElement(LendingReviewNotice, { changed, stale: false, busy: false, onReviewed }));
+    expect(markup).toContain("This bot's memory was changed in a conversation you didn't write, so it can't use your computer.");
+    expect(markup).toContain("Changed:");
+    for (const file of changed) expect(markup).toContain(`>${file}<`);
+    expect(markup).toContain(">Mark reviewed<");
+    const tree = LendingReviewNotice({ changed, stale: false, busy: false, onReviewed }) as { props: { children: Array<{ type: string; props: { onClick?: () => void } }> } };
+    tree.props.children.find((child) => child.type === "button")!.props.onClick!();
+    expect(onReviewed).toHaveBeenCalledOnce();
+  });
+  it("says so when the memory changed again after the owner looked", () => {
+    const markup = render(createElement(LendingReviewNotice, { changed, stale: true, busy: false, onReviewed: vi.fn() }));
+    expect(markup).toContain("The memory changed again after you looked");
+  });
+});
+
+describe("MemoryFileRows", () => {
+  const files: MemoryFileInfo[] = [
+    { path: "memory/clients.md", name: "clients.md", bytes: 120, modifiedAt: Date.now() - 3 * 60_000 },
+  ];
+
+  it("lists files with size and age, and a delete control per row", () => {
+    const markup = render(createElement(MemoryFileRows, { title: "Topic files", hint: "hint", files, onOpen: vi.fn(), onDelete: vi.fn() }));
+    expect(markup).toContain("clients.md");
+    expect(markup).toContain("120 B");
+    expect(markup).toContain("3 minutes ago");
+    expect(markup).toContain('aria-label="Delete clients.md"');
+  });
+
+  it("says None yet for an empty list", () => {
+    expect(render(createElement(MemoryFileRows, { title: "Daily logs", hint: "", files: [], onOpen: vi.fn(), onDelete: vi.fn() }))).toContain("None yet.");
+  });
+});
+
 describe("MemoryUpkeepCard", () => {
   const noop = () => undefined;
   it("explains the switch and hides the tidy button while off", () => {
@@ -207,24 +196,5 @@ describe("MemoryUpkeepCard", () => {
     expect(can).not.toContain("can't make the quick background model call");
     const off = render(createElement(MemoryUpkeepCard, { enabled: true, status: { enabled: true, modelSteps: false }, tidying: false, onToggle: noop, onTidy: noop, rooms: { ...rooms, enabled: false } }));
     expect(off).toContain(line);
-  });
-});
-
-describe("LendingReviewNotice", () => {
-  const changed = ["MEMORY.md", "/srv/projects/site/CLAUDE.md"];
-  it("says plainly why the bot cannot use the Mac, names what changed, and marks it reviewed in one click", () => {
-    const onReviewed = vi.fn();
-    const markup = render(createElement(LendingReviewNotice, { changed, stale: false, busy: false, onReviewed }));
-    expect(markup).toContain("This bot's memory was changed in a conversation you didn't write, so it can't use your computer.");
-    expect(markup).toContain("Changed:");
-    for (const file of changed) expect(markup).toContain(`>${file}<`);
-    expect(markup).toContain(">Mark reviewed<");
-    const tree = LendingReviewNotice({ changed, stale: false, busy: false, onReviewed }) as { props: { children: Array<{ type: string; props: { onClick?: () => void } }> } };
-    tree.props.children.find((child) => child.type === "button")!.props.onClick!();
-    expect(onReviewed).toHaveBeenCalledOnce();
-  });
-  it("says so when the memory changed again after the owner looked", () => {
-    const markup = render(createElement(LendingReviewNotice, { changed, stale: true, busy: false, onReviewed: vi.fn() }));
-    expect(markup).toContain("The memory changed again after you looked");
   });
 });

@@ -102,6 +102,24 @@ describe("what the bot has", () => {
     expect(row("app/slack").textContent).toContain("It goes back only reading");
   });
 
+  it("leaves a server out by the Studio's operation, and asks to give it back with the same one reversed", async () => {
+    await draw();
+    await press(toggle("mcp/estoque"));
+    expect(wrote()).toEqual([{ method: "POST", path: "/api/studio/apply", body: { operations: [{ op: "set_bot_servers", bot: "led", server: "estoque", blocked: true }] } }]);
+    items = [item("mcp", "estoque", OFF), item("app", "slack")];
+    await draw();
+    calls = [];
+    await press(toggle("mcp/estoque"));
+    expect(wrote()).toEqual([{ method: "POST", path: "/api/studio/preview", body: expect.objectContaining({ operations: [{ op: "set_bot_servers", bot: "led", server: "estoque", blocked: false }] }) }]);
+  });
+
+  it("says a server is off for this bot, since it doesn't start for them", async () => {
+    servers = [{ name: "estoque", enabled: true, offFor: ["led"] }];
+    await draw();
+    expect(row("mcp/estoque").textContent).toContain("Off for Cotações, because it doesn't start for them.");
+    expect(toggle("mcp/estoque")).not.toBeNull();
+  });
+
   it("says why, in place of the switch, for who may not use it", async () => {
     items = [item("mcp", "estoque", { can: [{ op: "set_bot_servers", allowed: false, reason: "manages-bot" }] })];
     await draw();
@@ -131,6 +149,14 @@ describe("what the bot has", () => {
     await draw();
     expect(toggle("mcp/estoque")).toBeNull();
     expect(row("mcp/estoque").textContent).toContain(t("botAccess.mcpDisabled"));
+  });
+
+  it("says when the bot's model cannot use connected apps", async () => {
+    await draw();
+    expect(host.textContent).not.toContain("This model cannot use connected apps");
+    fixture.bot = { ...fixture.bot, modelSelection: { instanceId: "other", model: "m" } };
+    await draw();
+    expect(host.textContent).toContain("This model cannot use connected apps");
   });
 
   it("does not tell what did not load as nothing", async () => {
@@ -209,7 +235,10 @@ describe("over all of them", () => {
 
   it("offers to connect more only to who manages connections", async () => {
     await draw();
-    expect(button("Connect an app…")).toBeDefined();
+    await press(button("Connect an app…"));
+    expect(fixture.dispatch).toHaveBeenLastCalledWith(expect.objectContaining({ type: "togglePlugins", open: true, surface: "apps" }));
+    await press(button("Add an MCP server…"));
+    expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "togglePlugins", open: true, surface: "mcp" });
     fixture.manages = false;
     await draw();
     expect([button("Connect an app…"), button("Add an MCP server…")]).toEqual([undefined, undefined]);
@@ -226,6 +255,17 @@ describe("one app", () => {
     await press(slack.querySelectorAll<HTMLElement>("input[type=checkbox]")[1]);
     await press(button("Use these accounts", row("app/slack")));
     expect(wrote().at(-1)!.body).toEqual({ connectorScopes: { apps: { slack: "read" }, accounts: { slack: ["ca_2"] } } });
+  });
+
+  it("says why the bot is left without an app whose account was signed in again, and lets another be picked at the same level", async () => {
+    fixture.bot = { ...fixture.bot, connectorScopes: { apps: { slack: "read" }, accounts: { slack: ["ca_old"] } } };
+    await draw();
+    const slack = row("app/slack");
+    expect(slack.textContent).toContain("Cotações can't use this app now");
+    expect(slack.textContent).not.toContain("ca_old");
+    await press(slack.querySelectorAll<HTMLElement>("input[type=checkbox]")[0]);
+    await press(button("Use these accounts", row("app/slack")));
+    expect(wrote().at(-1)!.body).toEqual({ connectorScopes: { apps: { slack: "read" }, accounts: { slack: ["ca_1"] } } });
   });
 
   it("says of an item only the last thing done to it", async () => {

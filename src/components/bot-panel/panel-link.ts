@@ -1,23 +1,12 @@
-import { useSyncExternalStore } from "react";
-
 import type { Action, BotSettingsSection } from "@/state/store";
-import { isSimplePage, PAGES, sectionTarget, type PageId, type PanelTarget, type SettingPopupId, type SimplePageId } from "./page-registry";
 
-/**
- * A named open of a bot's settings. The store keeps only the section, which the Simple bot panel maps to one tab or
- * page; a link may name a closer page (Access spans the Computer tab and several pages), and every link is a new
- * object, so following the same one again lands there again after the panel has moved on.
- */
-export interface PanelLink {
-  section: BotSettingsSection;
-  page?: PageId;
-  /** A card on the section's tab to scroll to, such as "conversations". */
-  anchor?: string;
-  nonce: number;
-}
-
-let latest: PanelLink | null = null;
-const watchers = new Set<() => void>();
+/** The places of a bot's configuration that a link may name, closer than its section. */
+export const PAGE_IDS = [
+  "settings", "where", "setup", "model", "instructions", "approvals", "always", "routines", "threads",
+  "apps", "memory", "skills", "links", "browser", "folder", "android", "voice", "blurb", "team", "mcp",
+  "tools", "webhooks", "visibility", "overview", "prompt", "history", "vault",
+] as const;
+export type PageId = (typeof PAGE_IDS)[number];
 
 /**
  * The one way into a bot's configuration: takes the person to it on the map (`configTarget`). `page`, when given, is
@@ -29,40 +18,5 @@ export function openBotSettings(
   section: BotSettingsSection,
   options: { botId?: string; page?: PageId; anchor?: string } = {},
 ): void {
-  latest = { section, ...(options.page ? { page: options.page } : {}), ...(options.anchor ? { anchor: options.anchor } : {}), nonce: (latest?.nonce ?? 0) + 1 };
   dispatch({ type: "configure", section, ...options });
-  for (const watch of Array.from(watchers)) watch();
-}
-
-function subscribe(watch: () => void) {
-  watchers.add(watch);
-  return () => {
-    watchers.delete(watch);
-  };
-}
-
-const snapshot = () => latest;
-
-/** The latest named open, for the panel to follow (and follow again when the same link comes twice). */
-export function usePanelLink(): PanelLink | null {
-  return useSyncExternalStore(subscribe, snapshot, snapshot);
-}
-
-/** Pages Advanced mode has that Simple mode folds into another page. */
-const SIMPLE_ALIAS: Partial<Record<PageId, SimplePageId>> = { mcp: "apps" };
-
-/** Pages Simple mode folds into a pop-up on Bot settings. */
-const FOLDED_INTO: Partial<Record<PageId, SettingPopupId>> = { where: "where", browser: "apps", visibility: "access", vault: "vault" };
-
-/** Where a named open of `section` lands: the link's page when it came with one for that section and Simple mode draws
- * that page or the pop-up holding it, else the section's place, at the link's card when it named one. */
-export function linkTarget(section: BotSettingsSection, link: PanelLink | null): PanelTarget {
-  const ours = link?.section === section ? link : null;
-  const popup = ours?.page && FOLDED_INTO[ours.page];
-  if (popup) return { tab: "details", page: "settings", popup };
-  const page = ours?.page && (SIMPLE_ALIAS[ours.page] ?? ours.page);
-  if (page && isSimplePage(page)) return { tab: PAGES[page].home, page };
-  if (!ours?.anchor) return sectionTarget(section);
-  const { tab, page: home } = sectionTarget(section);
-  return { tab, page: home, anchor: ours.anchor };
 }

@@ -1,6 +1,6 @@
 import { localizedTaskTitle } from "@/lib/task-title";
 import { ChevronRight } from "lucide-react";
-import { useMemo, type ReactNode } from "react";
+import { useMemo } from "react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -30,7 +30,7 @@ export function ChatHeadPill({ bot, state, onToggle, switcher = false, memoryAle
   onToggle: () => void;
   memoryAlert?: string | null;
 }) {
-  const open = useStoreSelector((state) => state.settingsOpen), pendingQueued = useStoreSelector((state) => state.pendingQueued);
+  const pendingQueued = useStoreSelector((state) => state.pendingQueued);
   const elsewhere = sidebarBotActivityTasks(bot, pendingQueued).filter((task) => task.threadId !== bot.threadId).length;
   const title = bot.tasks?.find((task) => task.threadId === bot.threadId)?.title;
   // Simple mode calls an untitled conversation what it is, never a "thread".
@@ -61,11 +61,11 @@ export function ChatHeadPill({ bot, state, onToggle, switcher = false, memoryAle
       {limitMark}
       {elsewhere > 0 && <span role="img" data-chathead-elsewhere aria-label={t("task.otherActivity", { count: elsewhere })} className="size-1.5 shrink-0 rounded-full bg-accent" />}
     </>;
-    return <><PanelCovers open={open}><ThreadSwitcherPill bot={bot} tabs={tabs} head={<span className="flex min-w-0 items-center gap-2 pe-1">{head}</span>} label={withAlert} title={memoryAlert ?? undefined} onToggle={onToggle} onArchive={archive} /></PanelCovers>{toastView}</>;
+    return <><div className="flex min-w-0 max-w-full"><ThreadSwitcherPill bot={bot} tabs={tabs} head={<span className="flex min-w-0 items-center gap-2 pe-1">{head}</span>} label={withAlert} title={memoryAlert ?? undefined} onToggle={onToggle} onArchive={archive} /></div>{toastView}</>;
   }
   return (
     <>
-    <PanelCovers open={open}>
+    <div className="flex min-w-0 max-w-full">
     <button
       type="button"
       data-chathead-pill
@@ -87,30 +87,15 @@ export function ChatHeadPill({ bot, state, onToggle, switcher = false, memoryAle
       {elsewhere > 0 && (
         <span role="img" data-chathead-elsewhere aria-label={t("task.otherActivity", { count: elsewhere })} className="size-1.5 shrink-0 rounded-full bg-accent" />
       )}
-      {!open && !conversation && (
+      {!conversation && (
         // Hidden at rest and folded into the gap, so the pill stays tight; it slides in on hover or keyboard focus.
         <span aria-hidden="true" data-chathead-chevron className={cn("-ml-2 flex w-0 shrink-0 overflow-hidden opacity-0 transition-[width,margin,opacity] group-hover:-ml-0.5 group-hover:w-3 group-hover:opacity-100 group-focus-visible:-ml-0.5 group-focus-visible:w-3 group-focus-visible:opacity-100", CHEVRON_MOTION)}>
           <ChevronRight size={12} className="shrink-0 text-ink-tertiary" />
         </span>
       )}
     </button>
-    </PanelCovers>
+    </div>
     {toastView}
     </>
-  );
-}
-
-function PanelCovers({ open, children }: { open: boolean; children: ReactNode }) {
-  return (
-    <div
-      data-chathead-pill-slot={open ? "covered" : "shown"}
-      inert={open}
-      className={cn(
-        "flex min-w-0 max-w-full transition-[opacity,scale] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
-        open && "pointer-events-none scale-[0.96] opacity-0",
-      )}
-    >
-      {children}
-    </div>
   );
 }

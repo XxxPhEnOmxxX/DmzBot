@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
-// Server mode (2026-12-17-29): Delete is offered to the bot's owner without bots.manage, in both sidebar menus and in the
-// bot's panel, and asks to confirm as always. Nobody else gains it, and a Team Cloud and local mode are as before.
+// Server mode (2026-12-17-29): Delete is offered to the bot's owner without bots.manage, in both sidebar menus, and asks to confirm as always. Nobody else gains it, and a Team Cloud and local mode are as before.
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
@@ -25,8 +24,6 @@ vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOrig
 vi.mock("./Avatar", () => ({ BotAvatar: () => null, MascotAvatar: () => null }));
 
 const { BotContextMenu } = await import("./SidebarBotMenu");
-const { SettingsPage } = await import("./bot-panel/SettingsPage");
-const { useBotSettingsDerived } = await import("./bot-settings/useBotSettingsDerived");
 
 const bot = (owner: string, extra: Partial<Bot> = {}): Bot => ({
   id: "scout", threadId: "thread-scout", name: "Scout", title: "", description: "", soul: "", createdBy: owner,
@@ -79,22 +76,6 @@ describe.each([["simple", false], ["advanced", true]])("Delete in a bot's %s men
   });
 });
 
-describe("Delete in a bot's panel", () => {
-  const row = (shown: Bot) => {
-    fixture.bots = [shown];
-    const Panel = () => createElement(SettingsPage, { bot: shown, derived: useBotSettingsDerived(shown) });
-    flushSync(() => root.render(createElement(Panel)));
-    return { delete: host.querySelector('[data-panel-row="delete"]'), archive: host.querySelector('[data-panel-row="archive"]') };
-  };
-
-  it("is offered to the owner alone, with no Archive, which stays for who manages bots", () => {
-    setTeamPeople(server);
-    expect(row(bot("p_ana")).delete).not.toBeNull();
-    expect(row(bot("p_ana")).archive).toBeNull();
-    expect(row(bot("p_bia")).delete).toBeNull();
-  });
-});
-
 // ADR 0014: whoever answers for the bot's group is told so on the bot's own copy (yourManage).
 describe.each([["simple", false], ["advanced", true]])("the responsible of a bot's group, %s", (_name, advanced) => {
   beforeEach(() => { fixture.advanced = advanced as boolean; });
@@ -103,16 +84,5 @@ describe.each([["simple", false], ["advanced", true]])("the responsible of a bot
     setTeamPeople(server);
     expect(deleteRow(bot("p_bia", { yourManage: true }))).toBeDefined();
     expect(deleteRow(bot("p_bia"))).toBeUndefined();
-  });
-
-  it("is offered Archive and Delete in the bot's panel", () => {
-    setTeamPeople(server);
-    const shown = bot("p_bia", { yourManage: true });
-    fixture.bots = [shown];
-    function Panel() {
-      return createElement(SettingsPage, { bot: shown, derived: useBotSettingsDerived(shown) });
-    }
-    flushSync(() => root.render(createElement(Panel)));
-    expect(["archive", "delete"].filter((row) => host.querySelector(`[data-panel-row="${row}"]`))).toEqual(["archive", "delete"]);
   });
 });

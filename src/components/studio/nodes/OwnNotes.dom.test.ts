@@ -1,3 +1,4 @@
+// The person's own notes about a bot, in the Memory node (2026-12-27-87): they save as the person types.
 // @vitest-environment happy-dom
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -10,13 +11,15 @@ vi.mock("@/state/store", async (importOriginal) => {
   return { ...original, useStore: () => ({ state: { ...original.initialState, config: {} }, dispatch: vi.fn() }) };
 });
 
-const { MemoryPage } = await import("./pages");
-const { AUTOSAVE_MS } = await import("./MemoryText");
+const { OwnNotes } = await import("./OwnNotes");
+const { AUTOSAVE_MS } = await import("../../bot-panel/MemoryText");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const bot = (threadId: string, extra: Partial<Bot> = {}) => ({ id: "counsel", threadId, name: "Counsel", title: "", description: "", notifications: true, color: "green",
   unread: false, messages: [], modelSelection: { instanceId: "x", model: "x" }, ...extra }) as unknown as Bot;
 const files: Record<string, string> = {};
+let topics: { path: string }[] = [];
+const asked: string[] = [];
 const puts: Array<{ url: string; text: string; expectedHash?: string }> = [];
 const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const hash = (text: string) => `h${text.length}:${text.split("\n").length}`;
@@ -26,12 +29,15 @@ let root: Root;
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   puts.length = 0;
+  asked.length = 0;
+  topics = [];
   for (const key of Object.keys(files)) delete files[key];
   files["MEMORY.md"] = "- Prefers short replies.\n";
   // The memory routes with their hash check: a save against a stale hash is a 409 with the file as it is now.
   vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => {
     const url = new URL(input, "http://x");
     const path = url.searchParams.get("path") ?? "MEMORY.md";
+    asked.push(url.pathname);
     if (init?.method === "PUT") {
       const body = JSON.parse(String(init.body)) as { path?: string; text: string; expectedHash?: string };
       const target = body.path ?? path;
@@ -41,7 +47,7 @@ beforeEach(() => {
       files[target] = body.text;
       return reply(200, { path: target, text: body.text, hash: hash(body.text), exists: true, overview: {} });
     }
-    if (url.pathname.endsWith("/memory/mine")) return reply(200, { topics: [], logs: [] });
+    if (url.pathname.endsWith("/memory/mine")) return reply(200, { topics, logs: [] });
     const text = files[path] ?? "";
     return reply(200, { path, text, hash: hash(text), exists: path in files });
   }));
@@ -58,7 +64,7 @@ afterEach(() => {
 
 const settle = () => act(async () => { for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setTimeout(resolve, 0)); });
 const show = async (shown: Bot) => {
-  await act(async () => root.render(createElement(MemoryPage, { bot: shown, derived: {} as never })));
+  await act(async () => root.render(createElement(OwnNotes, { bot: shown, alone: true })));
   await settle();
 };
 const field = (scope: string) => host.querySelector<HTMLTextAreaElement>(`[data-memory-scope="${scope}"] textarea`);
@@ -74,8 +80,8 @@ const autosave = async () => {
 
 it("shows Everywhere as plain text that saves itself", async () => {
   await show(bot("main"));
-  expect(field("everywhere")?.value).toBe("- Prefers short replies.\n");
-  await type("everywhere", "- Prefers short replies.\n- Works from Pune.\n");
+  expect(field("mine-counsel-0")?.value).toBe("- Prefers short replies.\n");
+  await type("mine-counsel-0", "- Prefers short replies.\n- Works from Pune.\n");
   expect(puts).toEqual([]);
   await autosave();
   expect(puts).toEqual([{ url: "/api/bots/counsel/memory/mine/file", text: "- Prefers short replies.\n- Works from Pune.\n", expectedHash: hash("- Prefers short replies.\n") }]);
@@ -85,15 +91,37 @@ it("shows Everywhere as plain text that saves itself", async () => {
 it("lets what is on disk win when the bot wrote meanwhile", async () => {
   await show(bot("main"));
   files["MEMORY.md"] = "- Counterparty is Supermouse Ltd\n";
-  await type("everywhere", "- Signing on Friday\n");
+  await type("mine-counsel-0", "- Signing on Friday\n");
   await autosave();
   expect(puts).toHaveLength(1);
-  expect(field("everywhere")?.value).toBe("- Counterparty is Supermouse Ltd\n");
+  expect(field("mine-counsel-0")?.value).toBe("- Counterparty is Supermouse Ltd\n");
   expect(files["MEMORY.md"]).toBe("- Counterparty is Supermouse Ltd\n");
 });
 
-it("says memory is off and nothing else when it is off", async () => {
-  await show(bot("main", { memoryEnabled: false }));
-  expect(host.textContent).toBe("Memory is off for Counsel. Turn it back on under Capabilities.");
-  expect(host.querySelector("textarea")).toBeNull();
+it("says in the field that nothing is remembered yet", async () => {
+  files["MEMORY.md"] = "";
+  await show(bot("main"));
+  expect(field("mine-counsel-0")?.placeholder).toBe("Nothing remembered here yet. Write anything you want it to know.");
+});
+
+it("says the notes did not load, and reads them again on request", async () => {
+  const served = globalThis.fetch;
+  let down = true;
+  vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => (down ? reply(500, { error: "no" }) : served(input, init))));
+  await show(bot("main"));
+  expect(field("mine-counsel-0")).toBeNull();
+  down = false;
+  await act(async () => host.querySelector("button[type=button]:not([aria-expanded])")!.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+  await settle();
+  expect(field("mine-counsel-0")?.value).toBe("- Prefers short replies.\n");
+});
+
+it("saves an emptied topic as empty, and never touches the notes of a conversation", async () => {
+  files["memory/food.md"] = "- Durian\n";
+  topics = [{ path: "memory/food.md" }];
+  await show(bot("main"));
+  await type("mine-counsel-1", "");
+  await autosave();
+  expect(puts).toEqual([{ url: "/api/bots/counsel/memory/mine/file", text: "", expectedHash: hash("- Durian\n") }]);
+  expect(asked.some((path) => path.includes("/memory/thread/"))).toBe(false);
 });

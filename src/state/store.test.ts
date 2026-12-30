@@ -34,7 +34,6 @@ import {
 } from "./store";
 import { LAST_CONVERSATION_KEY } from "@/lib/last-conversation";
 import { rememberPlace } from "@/lib/studio/place";
-import { LAST_BOT_SECTION_KEY } from "@/lib/last-bot-section";
 import { NOTIFICATION_TRAY_PINNED_KEY } from "@/lib/notification-preferences";
 import { transcriptLookups } from "@/lib/transcript-derivations";
 import { openLiveEvents, type LiveEventSourceLike, type LiveEventsPlatform } from "../lib/live-events";
@@ -420,17 +419,12 @@ describe("independent bot threads", () => {
 });
 
 describe("keyboard shortcuts dialog state", () => {
-  it("opens and closes without replacing bot settings navigation", () => {
+  it("opens and closes", () => {
     expect(initialState.shortcutsOpen).toBe(false);
-    expect(initialState.botSettingsSection).toBe("overview");
-    expect(initialState.botSettingsExpandAccordion).toBe(false);
-    const state = { ...initialState, botSettingsSection: "soul" as const };
-    const opened = reducer(state, { type: "toggleShortcuts", open: true });
+    const opened = reducer(initialState, { type: "toggleShortcuts", open: true });
     expect(opened.shortcutsOpen).toBe(true);
-    expect(opened.botSettingsSection).toBe("soul");
     const closed = reducer(opened, { type: "toggleShortcuts" });
     expect(closed.shortcutsOpen).toBe(false);
-    expect(closed.botSettingsSection).toBe("soul");
   });
 });
 
@@ -2136,217 +2130,6 @@ describe("thread ordering stamps", () => {
   });
 });
 
-describe("bot settings section", () => {
-  const bot = {
-    id: "test-bot",
-    threadId: "test-thread",
-    name: "Test",
-    title: "",
-    description: "",
-    notifications: true,
-    color: "green",
-    unread: false,
-    modelSelection: { instanceId: "x", model: "y" },
-    messages: [],
-  } as never as Bot;
-
-  it("toggleSettings with a section sets it and opens", () => {
-    const next = reducer(initialState, {
-      type: "toggleSettings",
-      open: true,
-      section: "identity",
-    });
-    expect(next.settingsOpen).toBe(true);
-    expect(next.botSettingsSection).toBe("identity");
-    expect(next.botSettingsExpandAccordion).toBe(true);
-  });
-
-  it("toggleSettings leaves the computer panel and inspector open, closes app settings", () => {
-    const withPanels = { ...initialState, computerOpen: true, inspectorOpen: true, appSettingsOpen: true };
-    const next = reducer(withPanels, { type: "toggleSettings", open: true });
-    expect(next.settingsOpen).toBe(true);
-    expect(next.computerOpen).toBe(true);
-    expect(next.inspectorOpen).toBe(true);
-    expect(next.appSettingsOpen).toBe(false);
-  });
-
-  it("reopens the same section after a collapse without remounting settings", () => {
-    const opened = reducer(initialState, { type: "toggleSettings", open: true, section: "usage" });
-    const collapsed = reducer(opened, { type: "toggleSettings", open: true });
-    expect(collapsed.settingsOpen).toBe(true);
-    expect(collapsed.botSettingsExpandAccordion).toBe(false);
-    const reopened = reducer(collapsed, { type: "toggleSettings", open: true, section: "usage" });
-    expect(reopened.botSettingsSection).toBe("usage");
-    expect(reopened.botSettingsExpandAccordion).toBe(true);
-  });
-
-  it("toggleSettings without a section keeps it", () => {
-    const state = reducer(initialState, {
-      type: "toggleSettings",
-      open: true,
-      section: "soul",
-    });
-    expect(state.botSettingsExpandAccordion).toBe(true);
-    const next = reducer(state, {
-      type: "toggleSettings",
-      open: true,
-    });
-    expect(next.botSettingsSection).toBe("soul");
-    expect(next.botSettingsExpandAccordion).toBe(false);
-  });
-
-  it.each(["identity", "model"] as const)("opens a bot's %s settings without leaving the team map or reading its conversations", (section) => {
-    const state = {
-      ...initialState,
-      activeView: "studio" as const,
-      selectedId: "room",
-      bots: [{ ...bot, unread: true }],
-      groups: [{ id: "room", unread: true } as Group],
-    };
-    const next = reducer(state, { type: "toggleSettings", botId: bot.id, section });
-    expect(next.selectedId).toBe(bot.id);
-    expect(next.activeView).toBe("studio");
-    expect(next.settingsOpen).toBe(true);
-    expect(next.botSettingsSection).toBe(section);
-    expect(next.botSettingsExpandAccordion).toBe(true);
-    expect(next.bots).toBe(state.bots);
-    expect(next.groups).toBe(state.groups);
-  });
-
-  it("switches an open settings panel to another bot without toggling it closed", () => {
-    const other = { ...bot, id: "other-bot" };
-    const state = {
-      ...initialState,
-      activeView: "studio" as const,
-      selectedId: bot.id,
-      bots: [bot, other],
-      settingsOpen: true,
-      botSettingsSection: "soul" as const,
-      botSettingsExpandAccordion: true,
-    };
-    const next = reducer(state, { type: "toggleSettings", botId: other.id });
-    expect(next.selectedId).toBe(other.id);
-    expect(next.activeView).toBe("studio");
-    expect(next.settingsOpen).toBe(true);
-    expect(next.botSettingsSection).toBe("soul");
-    expect(next.botSettingsExpandAccordion).toBe(false);
-
-    const model = reducer(next, { type: "toggleSettings", botId: bot.id, section: "model" });
-    expect(model.settingsOpen).toBe(true);
-    expect(model.botSettingsSection).toBe("model");
-    expect(model.botSettingsExpandAccordion).toBe(true);
-    expect(reducer(model, { type: "toggleSettings", botId: bot.id }).settingsOpen).toBe(true);
-    expect(reducer(model, { type: "toggleSettings", botId: bot.id, open: false }).settingsOpen).toBe(false);
-    expect(reducer(model, { type: "toggleSettings" }).settingsOpen).toBe(false);
-  });
-
-  it.each(["missing-bot", "hidden-bot", "room"])("ignores unavailable settings target %s", (botId) => {
-    const state = {
-      ...initialState,
-      activeView: "studio" as const,
-      selectedId: bot.id,
-      bots: [bot, { ...bot, id: "hidden-bot", hidden: true }],
-      groups: [{ id: "room" } as Group],
-      settingsOpen: true,
-    };
-    expect(reducer(state, { type: "toggleSettings", botId, section: "identity" })).toBe(state);
-  });
-
-  it("an open that names a section marks a choice stored", () => {
-    const next = reducer(initialState, { type: "toggleSettings", open: true, section: "identity" });
-    expect(next.botSettingsSectionStored).toBe(true);
-    expect(next.botSettingsExpandAccordion).toBe(true);
-    expect(next.botSettingsExpandRemembered).toBe(false);
-  });
-
-  it("a fresh bare open with a stored choice expands the remembered section", () => {
-    const stored = { ...initialState, botSettingsSection: "model" as const, botSettingsSectionStored: true };
-    const next = reducer(stored, { type: "toggleSettings", open: true });
-    expect(next.settingsOpen).toBe(true);
-    expect(next.botSettingsSection).toBe("model");
-    expect(next.botSettingsExpandAccordion).toBe(true);
-    expect(next.botSettingsExpandRemembered).toBe(true);
-  });
-
-  it("a bare open while the panel is open collapses the rail", () => {
-    const remembered = {
-      ...initialState,
-      settingsOpen: true,
-      botSettingsSection: "model" as const,
-      botSettingsExpandAccordion: true,
-      botSettingsExpandRemembered: true,
-      botSettingsSectionStored: true,
-    };
-    const collapsed = reducer(remembered, { type: "toggleSettings", open: true });
-    expect(collapsed.settingsOpen).toBe(true);
-    expect(collapsed.botSettingsSection).toBe("model");
-    expect(collapsed.botSettingsExpandAccordion).toBe(false);
-    expect(collapsed.botSettingsExpandRemembered).toBe(false);
-    expect(collapsed.botSettingsSectionStored).toBe(true);
-  });
-
-  it("a bare open with nothing stored keeps the rail collapsed", () => {
-    expect(initialState.botSettingsSection).toBe("overview");
-    expect(initialState.botSettingsExpandAccordion).toBe(false);
-    expect(initialState.botSettingsExpandRemembered).toBe(false);
-    expect(initialState.botSettingsSectionStored).toBe(false);
-    const next = reducer(initialState, { type: "toggleSettings", open: true });
-    expect(next.settingsOpen).toBe(true);
-    expect(next.botSettingsSection).toBe("overview");
-    expect(next.botSettingsExpandAccordion).toBe(false);
-    expect(next.botSettingsExpandRemembered).toBe(false);
-    expect(next.botSettingsSectionStored).toBe(false);
-  });
-
-  it("opening another bot's profile keeps the current section", () => {
-    const other = { ...bot, id: "other-bot" };
-    const state = {
-      ...initialState,
-      selectedId: bot.id,
-      bots: [bot, other],
-      settingsOpen: true,
-      botSettingsSection: "soul" as const,
-      botSettingsExpandAccordion: true,
-      botSettingsSectionStored: true,
-    };
-    const next = reducer(state, { type: "toggleSettings", botId: other.id });
-    expect(next.settingsOpen).toBe(true);
-    expect(next.botSettingsSection).toBe("soul");
-  });
-
-  it("selecting a different bot or room keeps the section pointer", () => {
-    let state = reducer(initialState, {
-      type: "botAdded",
-      bot: { ...bot, id: "bot-a", threadId: "thread-a" },
-    });
-    state = reducer(state, {
-      type: "botAdded",
-      bot: { ...bot, id: "bot-b", threadId: "thread-b" },
-    });
-    const room = {
-      id: "room-1", name: "Room", threadId: "room-thread", memberIds: [], createdAt: 1,
-      defaultResponder: { kind: "everyone" }, bulletin: "", unread: false, messages: [],
-    } as Group;
-    state = {
-      ...state,
-      groups: [room],
-      settingsOpen: true,
-      botSettingsSection: "model" as const,
-      botSettingsExpandAccordion: true,
-      botSettingsExpandRemembered: true,
-      botSettingsSectionStored: true,
-    };
-    const kept = {
-      botSettingsSection: "model",
-      botSettingsExpandAccordion: true,
-      botSettingsExpandRemembered: true,
-      botSettingsSectionStored: true,
-    };
-    expect(reducer(state, { type: "select", id: "bot-a" })).toMatchObject(kept);
-    expect(reducer(state, { type: "select", id: room.id })).toMatchObject(kept);
-  });
-});
-
 describe("activity panel", () => {
   it("starts closed", () => {
     expect(initialState.activityOpen).toBe(false);
@@ -2368,13 +2151,6 @@ describe("activity panel", () => {
     expect(reducer(open, { type: "toggleComputer", open: true }).activityOpen).toBe(false);
   });
 
-  it("opening bot settings closes activity without changing the other panels", () => {
-    const open = { ...initialState, activityOpen: true, computerOpen: true };
-    const next = reducer(open, { type: "toggleSettings", open: true });
-    expect(next.activityOpen).toBe(false);
-    expect(next.computerOpen).toBe(true);
-  });
-
   it("switching to routines or the team map closes the activity panel", () => {
     const open = { ...initialState, activityOpen: true };
     expect(reducer(open, { type: "showRoutines" }).activityOpen).toBe(false);
@@ -2382,9 +2158,9 @@ describe("activity panel", () => {
   });
 
   it("a pinned web panel replaces the main view like the team map, and chat comes back", () => {
-    const open = { ...initialState, activityOpen: true, computerOpen: true, settingsOpen: true };
+    const open = { ...initialState, activityOpen: true, computerOpen: true };
     const panel = reducer(open, { type: "showWebPanel", id: "panel-1" });
-    expect(panel).toMatchObject({ activeView: "web-panel", webPanelId: "panel-1", activityOpen: false, computerOpen: false, settingsOpen: false });
+    expect(panel).toMatchObject({ activeView: "web-panel", webPanelId: "panel-1", activityOpen: false, computerOpen: false });
     expect(reducer(panel, { type: "showStudio" })).toMatchObject({ activeView: "studio", webPanelId: "panel-1" });
     expect(reducer(panel, { type: "showChat" }).activeView).toBe("chat");
   });
@@ -3021,51 +2797,6 @@ describe("restoring the open conversation", () => {
       expect(seen.notificationsPinned).toBe(true);
     });
 
-    it("the provider remembers a section only while it is expanded", async () => {
-      const { stored, stream } = await boot({ [LAST_BOT_SECTION_KEY]: "model" });
-      stream.send(hello());
-      await settle();
-      expect(seen.botSettingsSection).toBe("model");
-      expect(seen.botSettingsSectionStored).toBe(true);
-      expect(stored.get(LAST_BOT_SECTION_KEY)).toBe("model");
-
-      flushSync(() => dispatch({ type: "toggleSettings", open: true }));
-      await settle();
-      expect(seen.botSettingsExpandRemembered).toBe(true);
-      expect(stored.get(LAST_BOT_SECTION_KEY)).toBe("model");
-
-      flushSync(() => dispatch({ type: "toggleSettings", open: true }));
-      await settle();
-      expect(seen.botSettingsExpandAccordion).toBe(false);
-      expect(stored.get(LAST_BOT_SECTION_KEY)).toBe("model");
-
-      flushSync(() => dispatch({ type: "toggleSettings", open: true, section: "usage" }));
-      await settle();
-      expect(stored.get(LAST_BOT_SECTION_KEY)).toBe("usage");
-
-      flushSync(() => dispatch({ type: "toggleSettings", open: false }));
-      await settle();
-      expect(stored.get(LAST_BOT_SECTION_KEY)).toBe("usage");
-    });
-
-    it("the provider remembers Overview like any other section", async () => {
-      const { stored, stream } = await boot();
-      stream.send(hello());
-      await settle();
-
-      flushSync(() => dispatch({ type: "toggleSettings", open: true, section: "overview" }));
-      await settle();
-      expect(stored.get(LAST_BOT_SECTION_KEY)).toBe("overview");
-
-      flushSync(() => dispatch({ type: "toggleSettings", open: false }));
-      await settle();
-      flushSync(() => dispatch({ type: "toggleSettings", open: true }));
-      await settle();
-      expect(seen.botSettingsSection).toBe("overview");
-      expect(seen.botSettingsExpandAccordion).toBe(true);
-      expect(seen.botSettingsExpandRemembered).toBe(true);
-    });
-
     it("a throwing storage surface boots as if nothing were stored", async () => {
       const { stream } = await boot({}, {
         getItem: () => {
@@ -3077,16 +2808,7 @@ describe("restoring the open conversation", () => {
       });
       stream.send(hello());
       await settle();
-      expect(seen.botSettingsSection).toBe("overview");
-      expect(seen.botSettingsSectionStored).toBe(false);
-      expect(seen.botSettingsExpandRemembered).toBe(false);
-
-      flushSync(() => dispatch({ type: "toggleSettings", open: true }));
-      await settle();
-      expect(seen.settingsOpen).toBe(true);
-      expect(seen.botSettingsSection).toBe("overview");
-      expect(seen.botSettingsExpandAccordion).toBe(false);
-      expect(seen.botSettingsExpandRemembered).toBe(false);
+      expect(seen.hydrated).toBe(true);
     });
   });
 });
