@@ -29,11 +29,13 @@ const rect = HTMLElement.prototype.getBoundingClientRect, offset = Object.getOwn
 const NOTHING: never[] = [];
 const happenings = { get: () => NOTHING, subscribe: () => () => {} };
 
+/** One function for as long as the page, as the screen's own is. */
+const renderBody = (place: OpenPlace) => body(place);
 function Page() {
   const [now, setNow] = useState<OpenedChoice>(choice);
   useEscapeLayers(useConfigLayers(config));
   useUnsavedGuard(config.drafts);
-  return h(StudioTreeView, { view, camera, look: "structure", bots: new Map(), happenings, choice: now, onChoice: setNow, onChoose: () => {}, onOpen: () => {}, onRetry: () => {}, config, renderOpen: (place: OpenPlace) => body(place) });
+  return h(StudioTreeView, { view, camera, look: "structure", bots: new Map(), happenings, choice: now, onChoice: setNow, onChoose: () => {}, onOpen: () => {}, onRetry: () => {}, config, renderOpen: renderBody });
 }
 const draw = () => flushSync(() => root.render(h(Page)));
 const settle = async () => { for (let turn = 0; turn < 4; turn++) { await new Promise((resolve) => setTimeout(resolve, 0)); flushSync(() => {}); } };
@@ -254,4 +256,33 @@ it("Escape closes the reading card, then the node, one at a time", async () => {
   press("Escape");
   await settle();
   expect(config.nodes.of("bot:law")).toBeNull();
+});
+
+// The card of a bot is some thirty rows: each drawing of it costs a frame (2026-12-27-87, T15).
+describe("what draws what is inside", () => {
+  let drawn: Record<string, number>;
+  function Inside({ bot }: { bot: string }) {
+    drawn[bot] = (drawn[bot] ?? 0) + 1;
+    return h("p", null, bot);
+  }
+  beforeEach(() => { drawn = {}; body = ({ bot }) => h(Inside, { bot }); });
+
+  it("is drawn once when it opens, however many times the node is placed and measured", async () => {
+    await open("bot:led", "card");
+    expect(drawn).toEqual({ "bot:led": 1 });
+  });
+
+  it("is not drawn again when another opens or closes, nor while the map is moved and zoomed", async () => {
+    await open("bot:led", "card");
+    drawn = {};
+    await open("bot:law", "card");
+    expect(drawn).toEqual({ "bot:law": 1 });
+    drawn = {};
+    for (let step = 0; step < 4; step++) flushSync(() => camera.shift({ x: -40, y: -25 }));
+    await zoom(0.9);
+    await zoom(1);
+    flushSync(() => config.nodes.close("bot:law"));
+    await settle();
+    expect(drawn["bot:led"] ?? 0).toBe(0);
+  });
 });
