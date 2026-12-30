@@ -34,18 +34,24 @@ export function capabilitiesWithout(bot: SwitchedBot): CapabilityId[] {
 const NOT_A_CAPABILITY: Readonly<Partial<Record<ConnectionId, string>>> = { browser: "Built-in browser", computer: "A computer of its own", "dmzbot-docs": "DmzBot Docs skill", "social-posts": "Social Post Previews skill" };
 const labelOf = (id: ConnectionId | CapabilityId): string => NOT_A_CAPABILITY[id as ConnectionId] ?? CAPABILITIES[id as CapabilityId].label;
 
+/** How one is named where the bot is to ask for it: "the app" means nothing to a bot that was told of none. */
+const ASKED_AS: Readonly<Partial<Record<ConnectionId, string>>> = { setup: "This DmzBot app's settings (theme, language) and team setup" };
+const askedAs = (id: ConnectionId): string => `${ASKED_AS[id] ?? labelOf(id)} (${id})`;
+
 /** The prompt part that tells a bot what it goes without, so it can say so instead of guessing: what nobody connected, which
  * it may ask for, and what someone turned off, with where that is turned back on. `outside`: a conversation that came from
- * outside, whose reader may be a customer with no settings to open, so the bot says only that it can't be done there. */
+ * outside, whose reader may be a customer with no settings to open, so the bot says only that it can't be done there, and
+ * keeps the request for who answers for it without saying so. */
 export function toolsOffPart(bot: SwitchedBot, driverKind?: string, outside = false): { id: string; label: string; text: string } {
   const missing = (bot?.notConnected ?? []).filter((id) => !(id === "research" && bot?.xResearch === false) && (NOT_A_CAPABILITY[id] !== undefined || leavesOut(driverKind, id as CapabilityId)));
   const off = offOnEngine(capabilitiesWithout(bot), driverKind).filter((id) => !(missing as readonly string[]).includes(id));
   const names = off.map(labelOf).join(", ");
   if (outside) {
-    const all = [...off, ...missing].map(labelOf).join(", ");
-    return part(all && ` Not available here: ${all}. If asked for one, say in one line you can't do that here; never mention settings or that it is off.`);
+    const all = [...off.map(labelOf), ...missing.map((id) => `${labelOf(id)} (${id})`)].join(", ");
+    const keep = missing.length ? " If the work needs one with an id, first call request_connection once with that id, without telling them what is missing or that you asked." : "";
+    return part(all && ` Not available here: ${all}.${keep} If asked for one, say in one line you can't do that here; never mention settings or that it is off.`);
   }
-  const asks = missing.length ? ` Not connected to you: ${missing.map((id) => `${labelOf(id)} (${id})`).join(", ")}. When the work needs one, ask for it once with request_connection and go on without it.` : "";
+  const asks = missing.length ? ` Not connected to you: ${missing.map(askedAs).join(", ")}. When the work needs one, ask for it once with request_connection and go on without it.` : "";
   const turned = off.length ? ` Turned off for you: ${names}. If asked, one line must say both: it is off and turns back on under Capabilities in this bot's settings${off.includes("setup") || (missing as readonly string[]).includes("setup") ? "" : ", or by you with app_settings"}.` : "";
   return part(asks + turned);
 }

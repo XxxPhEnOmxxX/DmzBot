@@ -1,6 +1,7 @@
 // The agents tool catalog and which tools a turn sees: definitions only, no environment, no calls.
 import { GROUP_SETUP_TOOL } from "./agents-group-tool.ts";
 import { STUDIO_TOOL } from "./agents-studio-tool.ts";
+import { CONNECTION_IDS } from "../../shared/connections.ts";
 import { CREDENTIAL_TARGETS } from "../../shared/credential-request.ts";
 import { EMAIL_CREDENTIAL } from "../../shared/email.ts";
 import { OPTIONS_CARD_LIMITS, WATCHER_OPTIONS_CARD_BOT_ID } from "../../shared/options-card.ts";
@@ -362,7 +363,7 @@ const TOOL_DEFINITIONS = [
           instanceId: { type: "string" }, model: { type: "string" },
           effort: { type: "string" }, variant: { type: "string" },
         }, required: ["instanceId", "model"] },
-        connections: { type: "array", items: { type: "string" }, description: "Born connected to, e.g. email, browser; reply names what it lacks." },
+        connections: { type: "array", items: { type: "string", enum: [...CONNECTION_IDS] }, description: "Only what the job needs. web: search and read pages; browser: operate a site; automations: schedules; setup: app settings. Reply names what it lacks." },
         model: { type: "string", description: "Bot template, e.g. new or research; not the AI model." },
         cwd: {
           type: "string",
