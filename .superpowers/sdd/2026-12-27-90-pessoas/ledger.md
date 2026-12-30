@@ -4,10 +4,10 @@
 Mudança: 2026-12-27-90
 Responsável: exec-85b; server/identity/arrivals.ts, server/studio/people.ts e person-channels.ts, server/host/arrival-host.ts, src/components/studio/people/
 Base: 2026-12-29, branch dev/2026-12-29-90-nova-pessoa, sobre a T4, a T7, a T6, a T8 e a main
-Autorização: spec e plano aprovados pelo Chefe em 2026-12-28 por delegação do usuário; ordem, níveis D e emenda da leitura por ramo aprovados pelo Chefe em 2026-12-29; U1, U2 e U3 esperam o usuário, com o padrão de cada uma valendo
+Autorização: spec e plano aprovados pelo Chefe em 2026-12-28 por delegação do usuário; ordem, níveis D e emenda da leitura por ramo aprovados pelo Chefe em 2026-12-29; U1, U2 e U3 decididas pelo usuário em 2026-12-29 pela recomendação (“Prossiga com as recomendações das decisões pendentes”, relatado pelo Chefe)
 Progresso: T5, T1, T2, T3, T8, T6 e T7 na main (#1088, #1095, #1096, #1097, #1141); T4 e T9 na main (#1161); da T11, o roteiro de navegador sem o nó aberto, o roteiro de verificação e os charters
 Evidência: T6: fluxo em servidor real com mensageiro e e-mail de teste; 17 regras retiradas uma a uma, cada uma com ao menos um teste falhando
-Bloqueios: T10 espera a T20 da 87 e o protótipo D3; o fecho da T11 (celular com o nó aberto, DESIGN.md, relatório) espera a T10; T4b só com sim à U3
+Bloqueios: T10 espera a T20 da 87 e o protótipo D3; o fecho da T11 (celular com o nó aberto, DESIGN.md, relatório) espera a T10
 Próxima ação: a T10, quando a T20 da 87 entrar e o protótipo for aprovado
 ```
 
@@ -63,3 +63,4 @@ GitHub: branch local; push, pull request e merge são do Chefe.
   - falta na `LinkMine`: o canal pedido na criação primeiro, com “Vincular agora”, e o aviso de que a mensagem passa pela empresa do mensageiro;
   - o protótipo mostra o prazo do convite da conta (“vale até”); a lista de pessoas não o traz, e ficou só o estado;
   - ficam para a ligação: a montagem na moldura e a página no celular, `open-nodes`/`open-tree`, `StudioTreeView` e o endereço da pessoa na tela Pessoas.
+- **2026-12-29, T4b.** `messenger_people.kind_ref` (`identity.db` 19) e a recusa em `bind`. O plano não dizia: a linha anterior à coluna ganha a referência quando a própria pessoa a confirma de novo, mesmo que já exista duplicata antiga, que fica; o convite aberto pela conta de outra pessoa do mesmo tipo responde “aguarda o sim”, e a recusa vem no sim.
