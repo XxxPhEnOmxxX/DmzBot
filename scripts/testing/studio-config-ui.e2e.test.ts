@@ -109,12 +109,17 @@ const skill = (name: string) => `---\nname: ${name}\ndescription: Does ${name}.\
     await type("half a message");
     await size(900, 800);
     await until(`!${has("[data-studio-map]:not([hidden])")}`, 10_000);
+    // A new bot's conversation has nothing to scroll: room is put above it, and the person reads partway up.
+    const scrolled = `document.querySelector("[data-studio-chat] [role=log]").closest(".overflow-y-auto")`;
+    await evaluate(`(() => { const room = document.createElement("div"); room.style.cssText = "height:3000px;flex:none"; document.querySelector("[data-studio-chat] [role=log]").prepend(room); ${scrolled}.dispatchEvent(new WheelEvent("wheel", { deltaY: -100, bubbles: true })); ${scrolled}.scrollTop = 1200; return true; })()`);
+    await expect.poll(() => evaluate(`${scrolled}.scrollTop`), { timeout: 10_000, message: "read partway up" }).toBe(1200);
     await click("[data-chathead-pill], [data-thread-tabs-bot]");
     await until(`${has("[data-studio-back-to-chat]")} && ${has(inside("card"))}`, 20_000);
     await shot("2-card-over-chat");
     await click("[data-studio-back-to-chat]");
     await until(`document.querySelector(${JSON.stringify(MESSAGE)})?.closest("[inert]") === null`, 10_000);
     expect(await evaluate(`document.querySelector(${JSON.stringify(MESSAGE)}).value`)).toBe("half a message");
+    expect(await evaluate(`${scrolled}.scrollTop`), "the conversation is where it was read").toBe(1200);
 
     // F2 on the bot, and Escape puts it away.
     await size(1440, 900);
@@ -207,6 +212,27 @@ const skill = (name: string) => `---\nname: ${name}\ndescription: Does ${name}.\
       await expect.poll(() => evaluate(`(() => { const box = document.querySelector(${JSON.stringify(body)}).getBoundingClientRect(); return box.width > 0 && box.left >= 0 && box.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth; })()`), { timeout: 10_000, message: `${name} on a phone` }).toBe(true);
       expect(await evaluate(`[...document.querySelectorAll(${JSON.stringify(`${body} *`)})].filter((one) => { const box = one.getBoundingClientRect(); return box.width > 0 && box.right > innerWidth + 1; }).length`), `${name}: cut at the side`).toBe(0);
       await shot(`8-phone-${what}`);
+    }
+    // Turning the screen keeps what was open and what was typed and not saved.
+    const folder = "[data-card-family=folders] input";
+    await until(press("[data-bot-page] [data-card-families]", "Folders"), 20_000);
+    await until(has(`[data-bot-page] ${folder}`), 20_000);
+    await evaluate(`(() => { const field = document.querySelector("[data-bot-page] ${folder}"); field.focus(); field.select(); return true; })()`);
+    await type("/srv/half-typed");
+    await size(1440, 900);
+    await until(`!${has("[data-bot-page]")} && ${has(`${inside("folders")} input`)}`, 20_000);
+    expect(await evaluate(`document.querySelector(${JSON.stringify(`${inside("folders")} input`)}).value`), "the draft on the wide screen").toBe("/srv/half-typed");
+    await size(390, 844);
+    await until(has(`[data-bot-page] ${folder}`), 20_000);
+    expect(await evaluate(`document.querySelector("[data-bot-page] ${folder}").value`), "the draft back on the phone").toBe("/srv/half-typed");
+    // A finger's targets, on a screen that is touched.
+    await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+    await expect.poll(() => evaluate(`matchMedia("(pointer: coarse)").matches`), { timeout: 10_000 }).toBe(true);
+    const small = () => evaluate(`[...document.querySelectorAll("[data-bot-page] :is(button, input, select, textarea, [role=switch], a[href])")].flatMap((one) => { const box = one.getBoundingClientRect(); if (!box.height) return []; const around = getComputedStyle(one, "::before"), reach = around.content !== "none" && around.position === "absolute" ? -2 * Math.min(0, parseFloat(around.top) || 0) : 0; return box.height + reach < 39.5 ? [(one.getAttribute("aria-label") ?? one.textContent.trim() ?? one.tagName).slice(0, 40) + " " + Math.round(box.height + reach)] : []; })`);
+    for (const name of ["Tools", "Folders", "Skills"]) {
+      await until(press("[data-bot-page] [data-card-families]", name), 20_000);
+      await until(has(`[data-bot-page] [data-card-family=${name.toLowerCase()}]`), 20_000);
+      expect.soft(await small(), `${name}: targets under 40px`).toEqual([]);
     }
     // With the keyboard alone and no motion: each family line is reached by Tab, opens and closes by Enter, and every
     // back button and the family lines are a finger wide.
