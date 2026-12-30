@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { removeTempDir } from "../testing/cleanup.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
 import { studioToolBench } from "../testing/studio-tool.ts";
 
@@ -87,7 +88,7 @@ it("does for each person what the screen does, and tells them no more", async ()
 }, 90_000);
 
 it("asks of the bot's owner too: who manages bots alone lends no pause to an administrator", async () => {
-  const keeper = server.cookieFor(["bots.create", "bots.manage"]), theirs = (await ok(keeper, "POST", "/api/bots", { name: "Do gerente" })).bot.id as string;
+  const keeper = server.cookieFor(["bots.create", "bots.manage"]), theirs = (await ok(keeper, "POST", "/api/bots", withOnly({ name: "Do gerente" }, "setup"))).bot.id as string;
   await ok(owner, "PATCH", `/api/bots/${theirs}`, { visibility: "everyone" });
   expect((await (await turnOf(keeper, "mine to stop")).change(pause(`bot:${till}`))).status).toBe(403);
   const refused = await (await turnOf(owner, "stop it from here", theirs)).change(pause(`bot:${till}`));
