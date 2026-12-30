@@ -108,3 +108,9 @@ Aprovado pelo Chefe no que não aguarda o usuário. Nenhum código começado: es
   - “Ligar a…” fica no fim do menu do nó, para não deslocar “Mover para”. O nome e o lugar são os do protótipo do P18 da 99.
   - **Novidades em relação ao protótipo, para o usuário:** o ponto de puxar também em grupo e pessoa; os termos na prévia (o que pode, rodadas, dias, todos os bots, nos dois sentidos); o motivo sob cada destino recusado no menu; os textos de carregando, falha e sem destino; o botão “⋯” nas linhas da lista (a lista não tinha menu).
   - **Limite:** os destinos custam uma prévia por nó. Com centenas de bots, a resposta demora.
+
+- **T15 — ler o histórico (2026-12-29, exec-85b).** Impacto visual **D0**: nenhuma tela. `GET /api/studio/changes?node=&before=`, 30 linhas por página, pela ordem em que as mudanças foram gravadas.
+  - **Quem vê (decisão do Chefe por delegação, sobre a U6):** cada operação só é contada se a pessoa vê hoje todos os nós que ela nomeia e pode ler aquele tipo de mudança; mudança sem operação assim não sai, nem autor, nem hora, nem contagem. “Algo que você não vê” nunca é emitido aqui. Nó que sumiu de vez (“um bot apagado”) só para quem fez a mudança ou tem `org.manage`.
+  - **De onde sai o que a pessoa vê:** da própria leitura do Studio (`server/studio/history-reader.ts`): nós, linhas e itens. Pessoas de um grupo, só a quem o gerencia; concessões de recurso, só com `connectors.manage`, também ao autor; configuração de bot, mapa, canais e gatilhos, só ao autor.
+  - **Limites:** ligação encerrada aparece só a quem a mudou ou tem `bots.manage`, não ao dono de uma ponta; mudança em grupo ou bot que a pessoa deixou de ver some também para quem a fez; `undoable` não confere se algo mudou depois, o que a prévia do desfazer diz.
+  - Vermelho lido antes do código: o leitor e a rota. Barreiras provadas por retirada: nó não visto, mudança sem operação visível, nó apagado.

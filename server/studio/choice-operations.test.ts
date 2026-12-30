@@ -25,12 +25,15 @@ const viewer = (...permissions: string[]): StudioViewer => ({
 let actor: string | null, later: number;
 /** What happens between looking at a change and making it, and what each person may do by then. */
 let between: () => void, asNow: (viewer: StudioViewer) => StudioViewer | null;
+/** Whether the floor of the bot lets who asks give it back. */
+let opens: boolean, askedToOpen: object[];
 const interrupted = (family: OperationFamily): OperationFamily => ({ ...family, rehearse: async (...args) => { const seen = await family.rehearse(...args); between(); return seen; } });
 const make = () => {
   const changes = createChanges(identity.db);
   return createStudioOperations({
     families: [interrupted(choiceFamily({
       bots: () => bots as unknown as BotRecord[],
+      opens: (_viewer, _bot, patch) => { askedToOpen.push(patch); return opens; },
       apps: {
         connected: () => connected(), released: (_bot, app) => !held.has(app), eachPersons: (app) => app === "calendar",
         // As the store saves it, which gives tools to every app that has a level.
@@ -58,7 +61,7 @@ beforeEach(() => {
   identity = temporaryIdentity(); actor = null; later = 0; between = () => {}; asNow = (who) => who;
   bossId = activePerson(identity.db, "admin@x.test", "admin").id;
   bots = [{ id: "till", name: "Caixa", createdBy: "person:other" }];
-  unseen = new Set(); editable = new Set(["till"]); held = new Set(); connected = async () => ["gmail", "slack"]; saves = 0;
+  unseen = new Set(); opens = true; askedToOpen = []; editable = new Set(["till"]); held = new Set(); connected = async () => ["gmail", "slack"]; saves = 0;
   skills = {
     notes: { name: "notes", kind: "own", blocked: true, stamp: "one", text: "# Notes\nThe whole text" },
     passed: { name: "passed", kind: "library", blocked: false, stamp: "", text: "" },
@@ -302,4 +305,26 @@ it("a bot leaves out an app and a skill at once, and waits for the yes to take t
     expect(await service.apply(who, asked(true), undefined, byBot)).toEqual({ change: expect.any(String), undoable: true });
     expect(await refused(service.apply(who, asked(false), undefined, byBot))).toEqual({ status: 409, code: "confirm" });
   }
+});
+
+describe("giving an app back through a bot", () => {
+  it("is refused in the preview by the floor of the bot, which the screen keeps asking as it saves", async () => {
+    const who = viewer("connectors.manage"), service = make();
+    await service.apply(who, app(true));
+    opens = false;
+    expect(await refused(service.preview(who, app(false), "bot"))).toEqual({ status: 403, code: "denied" });
+    expect(askedToOpen.at(-1)).toHaveProperty("connectorScopes");
+    askedToOpen = [];
+    expect(await service.preview(who, app(false))).toMatchObject({ confirm: true });
+    await service.preview(who, app(true), "bot");
+    expect(askedToOpen).toEqual([]);
+  });
+});
+
+describe("a change by a bot whose owner is not who asks", () => {
+  it("asks the owner of a skill change too, and lets one who may", async () => {
+    const who = viewer("connectors.manage", "bots.manage"), owner = viewer("connectors.manage", "bots.manage");
+    expect(await make().apply(who, skill(true, "passed"), undefined, { via: "bot", botId: "main", owner })).toMatchObject({ change: expect.any(String) });
+    expect(skills.passed!.blocked).toBe(true);
+  });
 });
