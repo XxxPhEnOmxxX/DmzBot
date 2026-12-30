@@ -201,7 +201,7 @@ export function createMessengerGroups(db: DatabaseSync, messengers: Messengers, 
         return { is: "stopped" };
       }
       if (found.state !== "active") return { is: found.state };
-      return found.mode === null ? null : { is: "active", mode: found.mode, bots: found.bots.filter((bot) => barred(at.id, bot) === undefined), readsSince: found.readsSince };
+      return found.mode === null ? null : { is: "active", mode: found.mode, bots: found.bots.filter((bot) => barred(at.id, bot) === undefined), readsSince: found.readsSince, batch: found.batch };
     },
 
     /** Whoever lets a bot in answers for it from then on. */
