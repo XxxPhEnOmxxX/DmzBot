@@ -36,18 +36,18 @@ Telas conferidas a 390, 1024 e 1440 px, em pt-br e en, com dados de teste: ficha
 - Codex real (T1 e a parte do Codex na T2): prova do usuário. Até lá o Codex não declara o que sabe tirar.
 - Teclado virtual de um celular real.
 - O ensaio de 494 arquivos não foi repetido sobre o SHA final.
-- A lista inteira recebida pelo motor falso para restauração, cópia, bot pessoal, criação em grupo e “Novo bot” com modelo (revisão da T14, item 2): @@BORN@@
+- A lista inteira recebida pelo motor falso para restauração, cópia, bot pessoal, criação em grupo e “Novo bot” com modelo, e a lista inteira no pacote com o sim e no bot com tudo, hoje conferidos só em parte (revisão da T14, item 2): @@BORN@@
 - Modelo real: pendente da T16.
 - A rodada da T16 não mede e-mail, voz, computador, navegador em uso, geração de imagem, apps da empresa nem a skill `social-posts`.
 
 ## Um pacote de terceiro pode ganhar uma máquina compartilhada
 
-**Um bot importado de um pacote, sem o sim de quem importa, usa o computador do grupo em que for posto ou o computador geral, como qualquer bot do grupo**, com os arquivos e os logins de navegador que estiverem nessa máquina. É um pacote de terceiro ganhando máquina compartilhada sem ninguém ter dito sim a isso. Vale a spec (o concedido ao grupo ou a todos já é concessão), o padrão do administrador segue por cima, e a decisão é do Chefe, por delegação, revisável.
+**Um bot importado de um pacote, sem o sim de quem importa, usa o computador do grupo em que for posto ou, sem grupo, o computador geral, como qualquer bot**, com os arquivos e os logins de navegador que estiverem nessa máquina. É um pacote de terceiro ganhando máquina compartilhada sem ninguém ter dito sim a isso. Vale a spec (o concedido ao grupo ou a todos já é concessão), o padrão do administrador segue por cima, e a decisão é do Chefe, por delegação, revisável.
 
 ## Limites declarados
 
 - Bot sem computador ainda mostra “Auto” no seletor de lugar da conversa.
-- Bot restaurado antes da virada mantém “Off” no lugar: conectar o computador não o tira; a pessoa troca em “Funciona em”.
+- Bot restaurado ou importado antes da virada tem o navegador desligado e “Off” no lugar gravados: conectar não abre o navegador (é um limite, que se liga na ficha por quem pode) nem tira o Off (a pessoa troca em “Funciona em”).
 - O painel de um bot sem computador não oferece dormir nem apagar uma máquina que sobrou (que pode cobrar); isso fica em Configurações › Computadores.
 - Um link de desktop da Boat aberto antes do disconnect não é recolhido.
 - Para quem não configura o bot, a leitura das conexões é recusada (403), e a tela não diz quem pode conectar.
@@ -91,12 +91,22 @@ Um bot que precisa de algo diz o que falta e registra o pedido em “O que falta
 
 Cenários são os critérios de sucesso da spec. “Teste” cita o arquivo que o prova.
 
-| Requisito | Aceite | Tarefa | Teste e resultado observado | Revisão | Evidência |
+| Requisito | Aceite | Tarefa | Teste e resultado observado | SHA | Evidência |
 | --- | --- | --- | --- | --- | --- |
 | 1 | bot sem modelo recebe só o mínimo e o concedido, na lista que foi ao motor | T14 | `server/born-tools.e2e.test.ts`, verde | b73b59e629 | ledger, T14 |
 | 2 | capacidade nova não aparece em bot que já existia | T3, T14 | `shared/connections.ts` não compila sem dizer como o bot a tem; a lista gravada não muda | b73b59e629 | ledger, T3 |
 | 3 | nenhum caminho conecta mais que a tabela | T7 a T13 | testes de `connect_bot`, `may-connect`, restauração, pacote e bot que cria bot, verdes nas entregas; não há um teste por célula conferido aqui | b73b59e629 | ledger |
 | 4 | vale no turno seguinte, sem perder a conversa | T6 | testes da T6; verdes na entrega dela, não rodados de novo no fecho | b73b59e629 | ledger, T6 |
 | 5 | trabalho sem pessoa nunca espera por capacidade | T10 | testes da T10; verdes na entrega dela, não rodados de novo no fecho | b73b59e629 | ledger, T10 |
-| 6 | testes da 2026-12-28-04 sem mudança de expectativa | T14 | mudaram de expectativa onde a virada deixou de gravar o fechamento na restauração e na importação (`team-backup-config.e2e`, `team-backup.test`) | b73b59e629 | ledger, T14 |
+| 6 | testes da 2026-12-28-04 sem mudança de expectativa, salvo onde a P8 diz | T14 | **não atendido como escrito** (ver abaixo) | be39c78ebf | ledger, T14 |
 | 7 | modelo declarado faz o mesmo que o bot com tudo, com modelo real | T16 | @@T16@@ | — | — |
+
+**Critério 6.** A virada deixou de gravar o fechamento de navegador e computador na restauração e na importação: sem conexão o bot já não tem nenhum dos dois, o que os testes passaram a provar por `hasBrowser`, `hasComputer` e `connections`. Por isso mudaram de expectativa, fora do que a P8 diz:
+
+- `server/identity/team-backup-config.e2e.test.ts`
+- `server/team-backup.test.ts`
+- `server/identity/template-limits.e2e.test.ts` (`CLOSED`)
+- `server/package-import.test.ts`
+- `server/team-backup-connections.test.ts` (o que o bot de um pacote nasce com)
+
+Pela P8, mudaram `server/inherited-apps.test.ts` e `server/store.test.ts`.
