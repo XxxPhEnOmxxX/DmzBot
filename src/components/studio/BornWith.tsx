@@ -23,13 +23,14 @@ export function BornWith({ draft, unitId }: { draft: BotCreationDraft; unitId: s
   if (read?.model !== model || !read.born.length) return null;
   const left = draft.left?.model === model ? draft.left.connections : read.all;
   const flip = (id: ConnectionId) => draft.leave(model, read.all.filter((one) => (one === id ? !left.includes(id) : left.includes(one))));
-  return <fieldset className="px-5 pt-3 text-[13px]">
+  // The space is around the fieldset: its own padding would go under the legend, not over it.
+  return <div className="px-5 pt-3"><fieldset className="text-[13px]">
     <legend className="text-ink-secondary">{t("studio.newBot.uses")}</legend>
     <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
       {read.born.map((id) => <label key={id} className="flex min-h-8 items-center gap-1.5 touch:min-h-10">
-        <input type="checkbox" data-born-with={id} checked={left.includes(id)} onChange={() => flip(id)} />
+        <input type="checkbox" className="shrink-0 accent-accent" data-born-with={id} checked={left.includes(id)} onChange={() => flip(id)} />
         {itemLabel(id)}
       </label>)}
     </div>
-  </fieldset>;
+  </fieldset></div>;
 }
