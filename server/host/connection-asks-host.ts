@@ -24,6 +24,7 @@ import { capabilitiesOff } from "../tool-groups.ts";
 import { audienceOf } from "../unit-audience.ts";
 import { unitName, unitPeople } from "../unit-access.ts";
 import { unitLine } from "../unit-grants.ts";
+import { createBotConnections } from "./bot-connections.ts";
 import { createConnectFirst } from "./connect-first.ts";
 import { createConnectionAsks, mayConnectItem, type AskingTurn, type ConnectionAsksDeps } from "./connection-asks.ts";
 import { audienceLine, createConnectionNotice, type ConnectionNoticeDeps } from "./connection-notice.ts";
@@ -38,13 +39,14 @@ export interface ConnectionAsksHostDeps extends Pick<ConnectionAsksDeps, "from" 
   /** The accounts behind each of the company's apps. */
   accounts(): Promise<Record<string, readonly { alias?: string; email?: string }[]>>;
   approval(bot: BotRecord): ApprovalMode;
+  engineOf(instanceId: string | undefined): string | undefined;
   publicUrl(): string | null;
   inbox: ConnectionNoticeDeps["inbox"];
   /** A row of the admin activity log. */
   record(auth: RequestAuth, row: { category: "bot"; action: string; target: { kind: "bot"; id: string; name: string }; changed: string[] }): void;
 }
 
-export function createConnectionAsksHost({ store, requests, studio, identity, resources, accounts, approval, publicUrl, inbox, record, ...asking }: ConnectionAsksHostDeps) {
+export function createConnectionAsksHost({ store, requests, studio, identity, resources, accounts, approval, publicUrl, inbox, record, engineOf, ...asking }: ConnectionAsksHostDeps) {
   const release = createResourceRelease(resources), profileOff = store.profileOff ?? (() => []), { people } = identity;
   const keyOf = (entry: string) => (isPersonKey(entry) ? entry : people.everyone().find((one) => one.email.toLowerCase() === entry.toLowerCase())?.key ?? entry);
   const ownerOf = (bot: BotRecord) => { const owner = botOwner(bot); return owner ? keyOf(owner) : null; };
@@ -94,6 +96,11 @@ export function createConnectionAsksHost({ store, requests, studio, identity, re
     notify: notice.tell, denied: recorded("bot.connect-denied"), refused: recorded("bot.connect-refused"),
   });
 
+  const connections = createBotConnections({
+    bot: (id) => store.bot(id), requests, profileOff, responds: respondsForBot, engineOf, language: asking.language,
+    may: (viewer, bot, item) => mayConnectItem({ profileOff, responds: respondsForBot }, viewer, bot, item),
+  });
+
   // A server or an app reaches a bot by its group or by everyone's too: whoever has it now waits for it no more.
   resources.grants.subscribe(() => {
     for (const bot of store.bots) {
@@ -108,7 +115,7 @@ export function createConnectionAsksHost({ store, requests, studio, identity, re
     connectFirst: createConnectFirst({ bots: () => store.bots, sees: (person, botId) => Boolean(person && studio.viewerOf(person)?.visible.bot(botId)), ask: asks.ask }),
     /** The request was answered or went with its bot. */
     closed: notice.over,
-    routes: createConnectionAskRoutes({ asks, viewer: studio.viewer, language: asking.language }),
+    routes: createConnectionAskRoutes({ asks, connections, viewer: studio.viewer, language: asking.language }),
     /** Only dispatch inside the internal capability gate. */
     internal: ({ readBody, unattended, ...turn }: Omit<AskingTurn, "unattended"> & { unattended(): boolean; readBody(): Promise<unknown> }): RouteHandler => async ({ res, path, method, json }) => {
       if (method !== "POST" || path !== "/api/internal/connection-requests") return PASS;

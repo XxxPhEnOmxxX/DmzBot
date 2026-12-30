@@ -51,9 +51,11 @@ interface NewBotDialogProps {
   defaultsMode?: boolean; onClose: () => void; onCreated?: (bot: Bot) => void | Promise<void>;
   /** A ready-made bot from the Templates gallery, filled in over the person's New bot defaults. */
   readyBotId?: string;
+  /** The group it starts chosen in. */
+  unitId?: string;
 }
 
-function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: NewBotDialogProps) {
+function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId, unitId }: NewBotDialogProps) {
   const isTop = useIsTopLayer();
   const parent = useStore();
   const [, render] = useState(0);
@@ -63,7 +65,7 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: 
   const [localSaving, setSaving] = useState(false);
   const saving = localSaving || parent.state.botCreationPending;
   const savingRef = useRef(false);
-  const groupRef = useRef<string | null>(null);
+  const groupRef = useRef<string | null>(unitId ?? null);
   const alive = useRef(true);
   const [error, setError] = useState("");
   const showThreads = useShowThreads();
@@ -78,7 +80,11 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: 
   const [checkerModel, setCheckerModel] = useState<{ other: ModelSelection | null; start: ModelSelection } | undefined>(undefined);
   useEffect(() => {
     if (!canCustomize) {
-      setDraft(new BotCreationDraft(EMPTY_BOT_DEFAULTS, () => render(value => value + 1)));
+      // What the short window of a group's "+" chose holds here too.
+      const chosen = readyBotId ? readyBot(readyBotId) : undefined;
+      const next = new BotCreationDraft(chosen ? readyBotTemplate(EMPTY_BOT_DEFAULTS, chosen) : EMPTY_BOT_DEFAULTS, () => render(value => value + 1));
+      if (chosen) next.role = chosen.id;
+      setDraft(next);
       setCheckerModel(undefined);
       setError("");
       setReady(true);
@@ -177,7 +183,7 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: 
           className="flex size-8 shrink-0 items-center justify-center rounded-lg text-ink-secondary hover:bg-control hover:text-ink disabled:opacity-40"><X size={18} className="pointer-events-none" /></button>
       </div>
         {ready && checkerModel !== undefined && <CheckerModelLine bot={bot} {...checkerModel} instances={parent.state.instances} />}
-        {!defaultsMode && <NewBotGroup name={bot.name.trim() || title} onChange={chooseGroup} />}
+        {!defaultsMode && <NewBotGroup name={bot.name.trim() || title} initial={unitId} onChange={chooseGroup} />}
       <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
         <nav aria-label={t("newBot.sections")} className="flex shrink-0 gap-1 overflow-x-auto border-b border-hairline/40 p-2 sm:w-40 sm:flex-col sm:border-b-0 sm:border-r">
           {sections.map(label => <button key={label} type="button" onClick={() => setActive(label)} aria-current={shownSection === label ? "page" : undefined}

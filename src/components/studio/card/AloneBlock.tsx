@@ -12,6 +12,7 @@ import { CommandAllowlistDialog } from "../../CommandAllowlistDialog";
 import { NodeModal } from "../open/NodeModal";
 import { ApprovalRow, SendsRow } from "./ApprovalRows";
 import { CardBlock, CardRow, CardSwitch } from "./CardRow";
+import { ConnectionRows } from "./connections";
 import { useCard } from "./card-hold";
 import { VaultRow } from "./VaultRow";
 
@@ -24,6 +25,7 @@ export function AloneBlock({ overview }: { overview: BotOverview | null }) {
   const none = <span className="text-ink-tertiary">{t("studio.card.none")}</span>, close = () => setOpened(null), off = capabilitiesOffCount(bot, [], driver);
   return <>
     <CardBlock id="alone" title={t("studio.card.alone")} rows={[
+      (who.edits || who.setsUp) && <ConnectionRows key="connections" />,
       <ApprovalRow key="approval" />,
       <SendsRow key="sends" />,
       trusted && <CardRow key="commands" id="commands" label={t("commandAllowlist.title")} value={t("studio.card.commands")} {...(who.edits ? { onEdit: () => setOpened("commands") } : { onRead: () => setOpened("commands") })} />,

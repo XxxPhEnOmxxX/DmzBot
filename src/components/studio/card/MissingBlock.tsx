@@ -8,12 +8,14 @@ import { openBotRow } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { CardBlock } from "./CardRow";
 import { useCard } from "./card-hold";
+import { ConnectionRequestRows, useHasRequests } from "./connections";
 
 /** Where each step that is missing is done: a node, or a field of the card. */
 const NODE: Partial<Record<SetupStep["id"], Family>> = { folder: "folders", apps: "tools", schedule: "routines" };
 
 export function MissingBlock({ waiting, overview, onField }: { waiting: boolean; overview: BotOverview | null; onField: (field: "description" | "instructions") => void }) {
   const { bot, node, config, who } = useCard(), dispatch = useStoreDispatch(), threads = useShowThreads();
+  const requests = useHasRequests();
   const coordinates = useStoreSelector((state) => state.instances.find(({ instanceId }) => instanceId === bot.modelSelection.instanceId)?.capabilities?.agentsMcp === true);
   const missing = overview?.setup?.filter(({ done }) => !done) ?? [];
   const go = ({ id }: SetupStep) => {
@@ -21,6 +23,7 @@ export function MissingBlock({ waiting, overview, onField }: { waiting: boolean;
     if (family) config.nodes.open(node, family); else onField(id === "soul" ? "instructions" : "description");
   };
   return <CardBlock id="missing" title={t("studio.card.missing")} rows={[
+    requests && <ConnectionRequestRows key="requests" />,
     waiting && who.talks && <ul key="waiting" data-card-row="waiting" className="px-1.5 py-1"><Step onClick={() => openBotRow(dispatch, bot, threads, false)}>{t("studio.card.waiting")}</Step></ul>,
     missing.length > 0 && <div key="missing" data-card-row="missing" className="px-1.5 py-1">
       <ul>{missing.map((step) => <Step key={step.id} onClick={() => go(step)}>{t(`botOverview.setup.${step.id}`)}</Step>)}</ul>
