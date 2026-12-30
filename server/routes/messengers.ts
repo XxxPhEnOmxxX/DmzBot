@@ -13,8 +13,8 @@
 //   POST   /api/messengers/<id>/contacts/<c>/block|unblock
 //   POST   /api/messengers/<id>/contacts/<c>/bind         { person }
 //   DELETE /api/messengers/<id>/contacts/<c>
-//   DELETE /api/messengers/<id>/people/<person>           the person is linked there no more
-//   POST   /api/messengers/<id>/invites                   { person, bot? } → { until }
+//   DELETE /api/messengers/<id>/people/<person>           the person is linked there no more; by id or by key
+//   POST   /api/messengers/<id>/invites                   { person, bot? } → { until }; by id or by key
 //   POST   /api/messengers/<id>/simulate                  { as: "me" | "contact", name?, text } → { id, from }
 // Security invariants: only a person's own session, never a script token or a turn; a channel out of the person's sight
 // is answered like one that is not there; no answer has a credential, and only the contacts have a name or a phone's end.
@@ -65,6 +65,8 @@ export interface MessengerRouteDeps {
   forgetContact(by: string, contact: string): Promise<void> | void;
   names: { bot(id: string): string | null; person(id: string): string | null; /** By the key of the person. */ byKey(key: string): string | null };
   seesBot(auth: RequestAuth, botId: string): boolean;
+  /** Who has this key, when the reader finds them on the map; null for anyone else and for a key of nobody. */
+  personByKey(auth: RequestAuth, reader: string, key: string): string | null;
   language(person: string): string | undefined;
   /** The Studio's reading changed. */
   changed(): void;
@@ -118,6 +120,9 @@ const isSimulated = (driver: MessengerDriver | null): driver is SimulatedDriver 
 
 export function createMessengerRoutes(deps: MessengerRouteDeps): RouteHandler {
   const { messengers, connections, registry, store, blocks, people, names } = deps;
+  /** A person is named by id or by the key the map carries. A key that resolves to nobody goes on as written, and so is
+   * refused as anyone who is not there. */
+  const named = (auth: RequestAuth, me: string, asked: string): string => (asked.startsWith("p_") ? deps.personByKey(auth, me, asked) ?? asked : asked);
 
   function viewOf(auth: RequestAuth, me: string, channel: MessengerChannel): MessengerView {
     const all = messengers.linksOf(channel.id), links = all.filter(({ to }) => !("bot" in to) || deps.seesBot(auth, to.bot));
@@ -197,7 +202,7 @@ export function createMessengerRoutes(deps: MessengerRouteDeps): RouteHandler {
     }
     // Not by the channel being in sight first: who only answers for its group is told the same as anyone.
     if ("unlink" in asked) {
-      people.unlinkFrom(me, asked.id, asked.unlink);
+      people.unlinkFrom(me, asked.id, named(auth, me, asked.unlink));
       return ok({ ok: true });
     }
 
@@ -244,7 +249,7 @@ export function createMessengerRoutes(deps: MessengerRouteDeps): RouteHandler {
       if (!wanted.success) throw invalid();
       const { person, bot } = wanted.data;
       if (bot !== undefined && !deps.seesBot(auth, bot)) throw new MessengerError("target");
-      return ok(await people.invite(me, person, id, bot), 201);
+      return ok(await people.invite(me, named(auth, me, person), id, bot), 201);
     }
     if (part === "connect") await connect(me, channel, body);
     else {
