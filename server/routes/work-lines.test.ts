@@ -43,7 +43,7 @@ function world() {
     registry: () => (broken ? null : registry), bot: (id) => id === "orders", sees: (auth) => auth.kind === "session" && auth.session.id !== "bo", person: (auth) => (auth.kind === "session" ? auth.session.id : null),
     linesOf: (bot) => registry.linesOf(bot), sessionsOf: (line) => registry.sessionsOf(line.id), stateOf: (_line, thread) => { const state = registry.stateOf(thread); return queued.has(thread) ? { ...state!, status: "queued" as const, at: 1 } : state; },
     shows: (person, line) => person === "op" || (person === "ana" && (line.id === ids.ana || line.id === ids.item)), reachLine: reached,
-    reply: answered, outOf: (_thread, { id }) => (outs.has(id) ? { is: "failed", why: "blocked" } : null), transfer: passed as never, mayTransfer: (person) => person === "op", act: acted, holdOf: (line) => ({ paused: line.id === ids.contact, takenBy: line.id === ids.item ? { person: "op", at: 7 } : null }), personName: (key) => (key === "op" ? "Olga" : key),
+    reply: answered, outOf: (_thread, { id }) => (outs.has(id) ? { is: "failed", why: "blocked" } : null), transfer: passed as never, mayTransfer: (person) => person === "op", act: acted, can: () => ["pause"], holdOf: (line) => ({ paused: line.id === ids.contact, takenBy: line.id === ids.item ? { person: "op", at: 7 } : null }), personName: (key) => (key === "op" ? "Olga" : key),
     handedOn: (_person, line) => (line.id === ids.item ? [{ bot: "Scale", room: null }, { bot: "Packer", room: "Yard" }] : []),
     nameOf: (line) => (line.origin === "person" ? "Ana" : null), notes: (line) => (line.id === ids.item ? "- Fragile" : ""),
     page: (thread, before, limit) => (thread === "t-item-2" ? { messages: messages.filter(({ id }) => !before || id < before).slice(-limit) as never, hasMore: before === undefined && limit < 3 } : { messages: [], hasMore: false }),
@@ -118,7 +118,7 @@ it("opens one line: its sessions' states, its notes and a page of messages, with
   const { status, body } = await get(as("op"), `/${ids.item}`);
   expect(status).toBe(200);
   expect(reached).toHaveBeenCalledWith({ person: "op" }, ids.item, "read");
-  expect(body).toMatchObject({ line: { id: ids.item, status: "waiting" }, notes: "- Fragile", session: "t-item-2", earlier: null });
+  expect(body).toMatchObject({ line: { id: ids.item, status: "waiting" }, notes: "- Fragile", session: "t-item-2", earlier: null, can: ["pause"] });
   expect(body.sessions).toMatchObject([{ thread: "t-item-2", endedAt: null, state: { status: "waiting", blocked: "question" } }, { thread: "t-item", outcome: "done", state: { goal: "Ship it", done: ["Packed"], status: "done" } }]);
   expect(body.messages).toEqual([
     { id: "m1", at: 1, role: "user", kind: "text", text: "Where is it?" }, { id: "m2", at: 2, role: "bot", kind: "activity", tool: { name: "Read", ok: true } }, { id: "m3", at: 3, role: "bot", kind: "text", text: "On its way", card: { title: "Learned", requestId: "r1", answered: "allow", autoApplied: true } },
