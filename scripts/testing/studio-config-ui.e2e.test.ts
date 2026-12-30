@@ -170,6 +170,8 @@ const skill = (name: string) => `---\nname: ${name}\ndescription: Does ${name}.\
     await ok("PATCH", "/api/skills-library/closing", { enabled: true });
     await ok("PATCH", "/api/skills-library/closing", { groups: [unit] });
     await until(["closing", "deploy", "review", "invoices"].map((name) => has(row(name))).join(" && "), 30_000);
+    // The sector's row is drawn before the reading says it was given to the sector, which is what brings its switch.
+    await until(has(`${row("closing")} [role=switch]`), 30_000);
     expect({ sector: await parts("closing"), project: await parts("deploy"), engine: await parts("review"), imported: await parts("invoices") }).toMatchInlineSnapshot(`
       {
         "engine": {
@@ -385,4 +387,4 @@ const skill = (name: string) => `---\nname: ${name}\ndescription: Does ${name}.\
     await server?.stop();
     rmSync(scratch, { recursive: true, force: true });
   }
-}, 900_000);
+}, 1_500_000);

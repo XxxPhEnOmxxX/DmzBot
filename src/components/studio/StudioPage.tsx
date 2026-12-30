@@ -213,6 +213,8 @@ function StudioMap({ view, scope, choice, choose, shown, chatOpen, onRetry, hold
   }, [view, tree, team, select]);
   const { actionsOf, dialogs } = useNodeActions(extras.dressed, extras.manageLinks, moves.activating, people, openUnit);
 
+  const configure = ({ id }: { id: string }) => openBotSettings(dispatch, "overview", { botId: parseNodeId(id)!.id });
+
   useConfigAsk({ view, places: tree.places, reload: onRetry, take: (bot, target) => {
     // Its words are for the map: neither the history nor the list has room for a node that opens.
     history.toggle.set(false);
@@ -259,9 +261,9 @@ function StudioMap({ view, scope, choice, choose, shown, chatOpen, onRetry, hold
     <div className="relative flex min-h-0 flex-1">
       {/* A desktop dragged from its panel may be let go on the company: CanvasComputers looks for these two marks. */}
       <div data-team-canvas className="relative min-w-0 flex-1">
-      {history.view ?? (listed ? <><StudioList view={view} tree={tree} bots={talk.bots} person={person} choice={choice} onChoice={choose} chosen={chosen} goTo={goTo} activating={moves.activating} moves={moves} onChoose={(node) => { select(node.key); open(node); }} />{moves.over}</>
+      {history.view ?? (listed ? <><StudioList view={view} tree={tree} bots={talk.bots} person={person} choice={choice} onChoice={choose} chosen={chosen} goTo={goTo} activating={moves.activating} moves={moves} onConfigure={onPhone ? configure : undefined} onChoose={(node) => { select(node.key); open(node); }} />{moves.over}</>
       : <div {...picking} className="size-full"><StudioTreeView view={view} camera={camera} look={look} bots={extras.dressed} screens={extras.screens} actionsOf={actionsOf} happenings={happenings} work={work} focus={focus} chosen={chosen} onPoint={point} person={person} choice={choice} onChoice={choose}
-        onChoose={(node) => { select(node.key); open(node); }} onSelect={({ key }, adds) => (adds ? toggle : select)(key)} onOpen={(node) => { select(node.key); open(node); }} onConfigure={({ id }) => openBotSettings(dispatch, "overview", { botId: parseNodeId(id)!.id })} config={onPhone ? undefined : config} renderOpen={renderOpen} onRetry={onRetry} goTo={goTo} moves={moves} onBackgroundClick={() => { if (!talk.open) select(null); }} /></div>)}
+        onChoose={(node) => { select(node.key); open(node); }} onSelect={({ key }, adds) => (adds ? toggle : select)(key)} onOpen={(node) => { select(node.key); open(node); }} onConfigure={configure} config={onPhone ? undefined : config} renderOpen={renderOpen} onRetry={onRetry} goTo={goTo} moves={moves} onBackgroundClick={() => { if (!talk.open) select(null); }} /></div>)}
       {talk.element}
       </div>
       {extras.panel}

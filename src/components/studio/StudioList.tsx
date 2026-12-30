@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, ChevronRight, MoreHorizontal, Users } from "lucide-react";
+import { ChevronDown, ChevronRight, MoreHorizontal, Settings, Users } from "lucide-react";
 import { BotAvatar, InitialsAvatar } from "@/components/Avatar";
 import { botShowsUnread } from "@/lib/bot-unread";
 import { cn } from "@/lib/cn";
@@ -32,7 +32,7 @@ function Unread() {
 
 /** The organisation as a list by team: the same tree, choices and words as the map, for a narrow screen, for reading in
  * order and for a screen reader. What a bot has stays on the map. */
-export function StudioList({ view, tree: whole, bots, person, choice, onChoice, chosen, goTo, activating, moves, onChoose }: {
+export function StudioList({ view, tree: whole, bots, person, choice, onChoice, chosen, goTo, activating, moves, onChoose, onConfigure }: {
   view: StudioView;
   /** The whole tree. */
   tree: StudioTree;
@@ -50,6 +50,8 @@ export function StudioList({ view, tree: whole, bots, person, choice, onChoice, 
   moves?: StudioMoves;
   /** A press on a bot. */
   onChoose: (node: TreeNode) => void;
+  /** Asked from a bot's row menu; left out, the row offers no such thing. */
+  onConfigure?: (node: TreeNode) => void;
 }) {
   const advanced = useAdvancedMode(), list = useRef<HTMLUListElement>(null);
   const tree = useMemo(() => structureOf(whole, advanced), [whole, advanced]);
@@ -83,8 +85,10 @@ export function StudioList({ view, tree: whole, bots, person, choice, onChoice, 
   /** Who may do something on a node has its menu here too: the list has no line to pull. */
   const able = useMemo(() => new Set(view.nodes.flatMap(({ id, can }) => (can.some(({ allowed }) => allowed) ? [id] : []))), [view]);
   const [menu, setMenu] = useState<{ node: TreeNode; at: { left: number; top: number } } | null>(null);
-  const actions = ({ id, name }: TreeNode) => moves && linksFrom(view, id) && able.has(id) && <button type="button" aria-haspopup="menu" aria-label={t("studio.actionsOf", { name })} title={t("studio.actionsOf", { name })}
-    onClick={(event) => { const { left, bottom } = event.currentTarget.getBoundingClientRect(); setMenu({ node: tree.nodes.get(tree.places.get(id)![0]!)!, at: { left, top: bottom + 4 } }); }}
+  const links = (id: string) => moves !== undefined && linksFrom(view, id) && able.has(id);
+  const configures = ({ id, kind }: TreeNode) => kind === "bot" && onConfigure !== undefined && bots.has(id);
+  const actions = (node: TreeNode) => (links(node.id) || configures(node)) && <button type="button" aria-haspopup="menu" aria-label={t("studio.actionsOf", { name: node.name })} title={t("studio.actionsOf", { name: node.name })}
+    onClick={(event) => { const { left, bottom } = event.currentTarget.getBoundingClientRect(); setMenu({ node: tree.nodes.get(tree.places.get(node.id)![0]!)!, at: { left, top: bottom + 4 } }); }}
     className="ui-button ui-button-sm shrink-0 touch:min-h-10"><MoreHorizontal size={16} aria-hidden /></button>;
 
   const unread = (id: string) => { const bot = bots.get(id)?.bot; return bot !== undefined && botShowsUnread(bot); };
@@ -129,6 +133,7 @@ export function StudioList({ view, tree: whole, bots, person, choice, onChoice, 
   return <div data-studio-list className="size-full overflow-y-auto overscroll-contain">
     {/* The room at the end is for the button that writes to a bot, which floats over it. */}
     <ul ref={list} aria-label={t("studio.list.label")} className="mx-auto w-full max-w-[720px] px-2 pb-24 pt-2">{rows(tree.nodes.get(tree.root)!.children)}</ul>
-    {menu && moves && <NodeMenu at={menu.at} name={menu.node.name} links={() => linkChoices(whole, moves, menu.node.id)} across={null} destinations={[]} onDrop={() => {}} onClose={() => setMenu(null)} />}
+    {menu && <NodeMenu at={menu.at} name={menu.node.name} actions={configures(menu.node) ? [{ icon: Settings, label: t("studio.configure"), onClick: () => onConfigure!(menu.node) }] : []}
+      links={links(menu.node.id) ? () => linkChoices(whole, moves!, menu.node.id) : undefined} across={null} destinations={[]} onDrop={() => {}} onClose={() => setMenu(null)} />}
   </div>;
 }
