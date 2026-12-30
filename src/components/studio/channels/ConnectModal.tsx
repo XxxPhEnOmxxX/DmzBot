@@ -118,7 +118,7 @@ function Steps({ channel, setup, changed, onClose, every }: { channel: Messenger
       <p>{t("studio.connect.unread")}</p>
       <div className="flex justify-end"><button type="button" className={BUTTON} onClick={() => { setUnread(false); setTries((count) => count + 1); }}>{t("common.tryAgain")}</button></div>
     </> : step ? <div className="flex flex-col items-center gap-3 text-center">
-      <p>{t(channel.kind === "whatsapp" ? "studio.connect.where.whatsapp" : "studio.connect.where.other")}</p>
+      <p>{t(channel.kind === "whatsapp-qr" ? "studio.connect.where.whatsapp" : "studio.connect.where.other")}</p>
       {step.show === "qr" ? <>
         {renewed && <p className="font-medium">{t("studio.connect.renewed")}</p>}
         {/* Black on white in every theme: a phone reads it that way. */}

@@ -38,7 +38,7 @@ beforeEach(() => {
   for (const level of ["log", "warn", "error", "info", "debug"] as const) vi.spyOn(console, level).mockImplementation((...args) => { logged.push(args); });
   vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => {
     const reply = (body: object, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-    if (path === "/api/messengers/kinds") return reply({ kinds: [{ kind: "invented", fields, simulated: false }] });
+    if (path === "/api/messengers/kinds") return reply({ kinds: ["invented", "whatsapp-qr"].map((kind) => ({ kind, fields, simulated: false })) });
     if (path.endsWith("/pairing")) return unread ? reply({ error: "no" }, 500) : reply(pairing);
     sent.push({ path, body: JSON.parse(String(init!.body)) });
     return refuse ? reply(refuse.body, refuse.status) : reply(channel({ on: true, state: "connecting", revision: 8 }));
@@ -106,6 +106,14 @@ describe("the connection of a channel", () => {
     expect(dialog()).toContain("The code changed");
     await press("I can't use the camera");
     expect(input("Phone number")).toBeTruthy();
+  });
+
+  it("says where to read the code in the application of the number", async () => {
+    pairing = { state: { is: "pairing" }, step: { show: "qr", value: "made-up", until: Date.now() + 60_000 } };
+    fields = [];
+    await draw(channel({ kind: "whatsapp-qr" }));
+    await press("Connect");
+    expect(dialog()).toContain("open WhatsApp, Linked devices");
   });
 
   it("shows the pairing code to type, and then the end of it", async () => {
