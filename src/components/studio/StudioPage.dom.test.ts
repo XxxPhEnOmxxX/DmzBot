@@ -544,3 +544,25 @@ describe("a new person", () => {
     expect(document.querySelector("[data-studio-modal] h2")?.textContent).toBe("New person");
   });
 });
+
+describe("the history view", () => {
+  const tab = () => container.querySelector<HTMLButtonElement>("button[data-studio-history-tab]")!;
+
+  it("takes the place of the map from the top bar, and a look brings the map back", async () => {
+    await open();
+    expect(tab().getAttribute("aria-pressed")).toBe("false");
+    flushSync(() => tab().click());
+    await settle();
+    expect(tab().getAttribute("aria-pressed")).toBe("true");
+    expect(container.querySelector("[data-studio-history]")).not.toBeNull();
+    expect(container.querySelector("[data-studio-canvas]")).toBeNull();
+    flushSync(() => container.querySelector<HTMLButtonElement>("[data-studio-look='structure']")!.click());
+    await settle();
+    expect(container.querySelector("[data-studio-history]")).toBeNull();
+    expect(container.querySelector("[data-studio-canvas]")).not.toBeNull();
+    flushSync(() => tab().click());
+    flushSync(() => container.querySelector<HTMLButtonElement>("button[data-studio-swap]")!.click());
+    await settle();
+    expect(container.querySelector("[data-studio-history]"), "asking for the list leaves the history").toBeNull();
+  });
+});
