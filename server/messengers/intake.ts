@@ -6,7 +6,7 @@ import type { OutsideSource } from "../turn-taint.ts";
 import type { Attend } from "./attend.ts";
 import { type Blocks, wishOf } from "./blocks.ts";
 import type { MessengerDb } from "./db.ts";
-import type { Incoming, IncomingMedia, Sender } from "./driver.ts";
+import type { Incoming, IncomingMedia, MessengerAbilities, Sender } from "./driver.ts";
 import { isWritten, keepsOf, keptOf, type Keep, type Standing, type Written } from "./group-intake.ts";
 import { createGroupMoves, groupBy, numberingOf } from "./group-moves.ts";
 import { createGroupRounds, type GroupHooks } from "./group-rounds.ts";
@@ -62,7 +62,7 @@ export type IntakeNotice = "stopped" | "returned" | "chosen" | "offered" | "invi
 export interface IntakeDeps {
   store: Pick<MessengerDb, "db" | "transaction" | "seal" | "open" | "refOf">;
   blocks: Pick<Blocks, "standing" | "about" | "block" | "unblock" | "seen">;
-  service(channel: string): { space: string };
+  service(channel: string): { space: string; can?: Pick<MessengerAbilities, "groups"> };
   personOf(channel: string, space: string, ref: string): string | null;
   attends(conversation: { channel: string; owner: string | null; id?: string }, person: string | null, text: string): Attend;
   /** An invitation or a code in the message (invites.ts). */
@@ -484,6 +484,8 @@ export function createIntake(deps: IntakeDeps) {
   return {
     /** Resolves once it is stored, and rejects when it was not. */
     async receive(channel: string, message: Incoming, { missed = false }: { missed?: boolean } = {}): Promise<void> {
+      // Security: a connection that takes part in no group leaves nothing of one, not even that it is there.
+      if (message.conversation.kind === "group" && deps.service(channel).can?.groups === "none") return;
       if (message.conversation.kind === "group") return message.is === "left" || message.is === "moved" || message.is === "group" ? heardOf(channel, message) : receiveInGroup(channel, message, missed);
       if (message.is === "renamed") return deps.renamed?.(channel, message.from.id, message.to);
       if (!isWritten(message) || (message.is === "message" && message.ownNumber)) return;
