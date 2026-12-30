@@ -159,7 +159,7 @@ describe("a bot resetting its stuck cloud computer", () => {
     expect(noOwnCloudComputer(named("cloud", "vps"), true, false)).toBe(none);
     expect(noOwnCloudComputer(named("local"), true, false)).toBe(none);
     // Nobody connected a computer to it: a reset would promise a fresh one it does not get (2026-12-27-89).
-    expect(noOwnCloudComputer({ ...named(undefined), connections: [] }, true, false)).toBe(none);
+    expect(noOwnCloudComputer({ ...named(undefined), connections: [] }, true, false)).toBe("Ada has no computer connected. Who manages it has to connect the computer to Ada first.");
   });
 
   it("needs a reason, and posts nothing without one", async () => {

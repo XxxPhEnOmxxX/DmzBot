@@ -34,8 +34,10 @@ export interface CloudComputerResetAsksDeps {
 /** Why `target` has no cloud computer of its own to reset here, null when it may have one. Auto (no computer
  *  setting) counts: a bot on Auto can run on its own cloud computer, unless it uses its group's or nobody connected one. */
 export function noOwnCloudComputer(target: Pick<BotRecord, "name" | "computer" | "cloudBackend" | "connections">, cloudOn: boolean, inherited: boolean): string | null {
-  const own = cloudOn && hasComputer(target) && (target.computer === undefined || target.computer === "cloud") && target.cloudBackend !== "vps" && !inherited;
-  return own ? null : `${target.name} has no cloud computer of its own to reset here.`;
+  const own = cloudOn && (target.computer === undefined || target.computer === "cloud") && target.cloudBackend !== "vps" && !inherited;
+  if (!own) return `${target.name} has no cloud computer of its own to reset here.`;
+  // A reset would promise a fresh one it does not get: what is missing is the connection.
+  return hasComputer(target) ? null : `${target.name} has no computer connected. Who manages it has to connect the computer to ${target.name} first.`;
 }
 
 const inUse = (error: unknown) =>
