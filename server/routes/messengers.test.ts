@@ -47,6 +47,7 @@ function fixture() {
   const deps: MessengerRouteDeps = {
     groups: { botsFor: () => groupBots, listed: async () => [{ found: "f1", id: "-200", name: "Obra\nnova" }, { found: "f2", id: "-300" }], views: () => (groupBots.length ? [{ id: "g", name: "Site", state: "active", mode: "called", bots: ["quotes", "deliveries"], tools: [{ bot: "deliveries", connection: "crm", mark: "act" }], responsible: "Admin", lastAt: 1, initiativePaused: false, batch: { size: 20, minutes: 10 }, revision: 2 }] : []) },
     triggers: (link, reader) => { asked.push([link, reader]); return []; }, messengers, connections, registry, store, changed, blocks: createBlocks(store, () => "org/one"), transaction: (work) => withTransaction(db, work),
+    templates: { read: async () => [{ name: "order", language: "pt_BR", category: "utility", text: "Ready.", fields: [], usable: true, state: "APPROVED" }] },
     starting: { limits: { today: (link) => started.get(link) ?? 0, held: (link) => (started.has(link) ? "same-text" : null) }, heldAfterRestore: () => started.has("backup") },
     people: { unlinkFrom: vi.fn((_by, _channel, person) => { if (person === "p1") throw new MessengerError("missing"); }), invite: vi.fn(async () => ({ until: 9 })), personOf: (space, ref) => linked.get(`${space}/${ref}`) ?? null },
     bindByHand: vi.fn(), block: vi.fn(), unblock: vi.fn(), forgetContact: vi.fn(),
@@ -69,7 +70,7 @@ function fixture() {
   };
   return { db, store, admin, gina, lia, bo, desk, simulated, messengers, connections, deps, hidden, started, linked, changed, groupBots, asked, call, shared, personal, wrote, on };
 }
-const ROUTES = [["GET", ""], ["GET", "/kinds"], ["GET", "/c1"], ["POST", "/c1/connect"], ["POST", "/c1/disconnect"], ["GET", "/c1/pairing"], ["GET", "/c1/contacts"], ["GET", "/c1/starts"], ["GET", "/c1/groups"], ["POST", "/c1/contacts/k1/block"], ["POST", "/c1/contacts/k1/unblock"],
+const ROUTES = [["GET", ""], ["GET", "/kinds"], ["GET", "/c1"], ["POST", "/c1/connect"], ["POST", "/c1/disconnect"], ["GET", "/c1/pairing"], ["GET", "/c1/contacts"], ["GET", "/c1/starts"], ["GET", "/c1/templates"], ["GET", "/c1/groups"], ["POST", "/c1/contacts/k1/block"], ["POST", "/c1/contacts/k1/unblock"],
   ["POST", "/c1/contacts/k1/bind"], ["DELETE", "/c1/contacts/k1"], ["DELETE", "/c1/people/p1"], ["POST", "/c1/invites"], ["POST", "/c1/simulate"]] as const;
 
 describe("/api/messengers", () => {
@@ -374,4 +375,11 @@ describe("the simulated channel", () => {
     const { call, admin, on } = fixture(), id = await on("wired");
     expect(await call(admin, "POST", `/${id}/simulate`, { as: "me", text: "hi" })).toMatchObject({ status: 400, body: { code: "simulated" } });
   });
+});
+
+it("shows the templates to who manages the channel, and to who only sees it how many are on", async () => {
+  const { call, admin, gina, desk, shared, messengers } = fixture(), { id } = shared("simulated", { at: "unit", id: desk });
+  expect((await call(admin, "GET", `/${id}/templates`)).body).toEqual({ revision: 1, templates: [expect.objectContaining({ name: "order", text: "Ready.", on: false, changed: false, mark: expect.any(String) })] });
+  messengers.setTemplates(admin, id, 1, [{ name: "order", language: "pt_BR", mark: "m", category: "utility", reminder: false }]);
+  expect((await call(gina, "GET", `/${id}/templates`)).body).toEqual({ count: 1 });
 });

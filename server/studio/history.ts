@@ -142,6 +142,7 @@ const TABLE: Readonly<Record<string, Describe>> = {
   unlink_bot: ofChannel("server.studio.history.channelBotUnlinked"),
   resume_link_starts: ofChannel("server.studio.history.channelStartsResumed"),
   set_channel_policy: own("server.studio.history.channelPolicy"),
+  set_channel_templates: ofChannel("server.studio.history.channelTemplates"),
   release_starts: own("server.studio.history.startsReleased"),
   add_messenger_group: ofChannel("server.studio.history.channelGroupAdded"),
   activate_messenger_group: ofChannelGroup("server.studio.history.channelGroupChanged"),

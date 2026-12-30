@@ -9,11 +9,13 @@
 //   POST /api/studio/changes/:id/preview → StudioPreview of undoing it; writes nothing
 //   POST /api/studio/changes/:id/undo  { mark? } → { notice? }: what it could not put back, shown in place of a plain
 //                                      "undone"; 409 as `apply`, or naming what changed since
+//   GET  /api/studio/marks/:id         → StudioMark: what a bot just changed for this person, with only the nodes they see
 // For a signed-in person in their own browser: a script token is refused. A refusal says its `code`, and `error` in the
 // person's language.
 import { z } from "zod";
 
-import { studioView, type StudioDeps } from "../studio/view.ts";
+import type { StudioMarks } from "../studio/marks.ts";
+import { studioView, studioViewNow, type StudioDeps } from "../studio/view.ts";
 import { StudioRefusal, type StudioOperations } from "../studio/apply.ts";
 import type { StudioViewer } from "../studio/structure.ts";
 import type { createStudioHistory } from "../studio/history-reader.ts";
@@ -26,6 +28,7 @@ import { PASS, type RouteContext, type RouteHandler } from "./pass.ts";
 export interface StudioRouteDeps {
   studio: StudioDeps;
   operations: StudioOperations;
+  marks: Pick<StudioMarks, "get">;
   linkTargets: ReturnType<typeof createLinkTargets>;
   history: ReturnType<typeof createStudioHistory>;
   viewer(auth: Extract<RequestAuth, { kind: "session" }>): StudioViewer;
@@ -33,11 +36,12 @@ export interface StudioRouteDeps {
 }
 
 const CHANGE = /^\/api\/studio\/changes\/([\w-]{1,64})\/(preview|undo)$/;
+const MARK = /^\/api\/studio\/marks\/([\w-]{1,64})$/;
 const undoBody = z.object({ mark: z.string().max(128).optional() }).strict();
 // The operations are read by their families (server/studio/apply.ts).
 const applyBody = z.object({ operations: z.unknown(), mark: z.string().max(128).optional() }).strict();
 
-export function createStudioRoutes({ studio, operations, linkTargets, history, viewer, language }: StudioRouteDeps): RouteHandler {
+export function createStudioRoutes({ studio, operations, marks, linkTargets, history, viewer, language }: StudioRouteDeps): RouteHandler {
   const read = async ({ req, res, url, json }: RouteContext, who: StudioViewer) => {
     const open = url.searchParams.get("open");
     const view = await studioView(who, studio, open === null ? undefined : new Set(open.split(",")));
@@ -56,10 +60,17 @@ export function createStudioRoutes({ studio, operations, linkTargets, history, v
     const past = method === "GET" && path === "/api/studio/changes";
     const asks = method === "POST" && (path === "/api/studio/preview" || path === "/api/studio/apply");
     const [, change, doing] = (method === "POST" && CHANGE.exec(path)) || [];
-    if (!reads && !pulls && !past && !asks && !change) return PASS;
+    const marked = method === "GET" ? MARK.exec(path)?.[1] : undefined;
+    if (!reads && !pulls && !past && !asks && !change && !marked) return PASS;
     if (auth.kind !== "session" || auth.session.token || !auth.session.userId) return json(res, 403, userError("serverError.identity.forbidden"));
     const who = viewer(auth);
     if (reads) return read(ctx, who);
+    if (marked) {
+      const found = marks.get(who.person, marked);
+      if (!found) return json(res, 404, { error: serverLine(language?.(who.person), "server.studio.refused.missing"), code: "missing" });
+      const view = studioViewNow(who, studio), seen = new Set([view.root, ...view.nodes.map(({ id }) => id)]);
+      return json(res, 200, { ...found, nodes: found.nodes.filter((id) => seen.has(id)) });
+    }
     if (past) {
       const asked = ctx.url.searchParams;
       return json(res, 200, await history(who, { node: asked.get("node") ?? undefined, before: asked.get("before") ?? undefined }));

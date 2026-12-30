@@ -9,7 +9,7 @@ export const HELD = { groups: 64, "sender-key": 256, "message-secret": 64 };
 type Kind = "sender-key" | "message-secret";
 const KINDS: readonly Kind[] = ["sender-key", "message-secret"];
 
-function groupOf(name: string): { kind: Kind; jid: string } | null {
+export function groupOf(name: string): { kind: Kind; jid: string } | null {
   const found = /^(sender-key|message-secret)\/(\d[\d-]*@g\.us)/.exec(name.replace(/%([0-9a-f]{2})/gi, (_all, code: string) => String.fromCharCode(Number.parseInt(code, 16))));
   return found ? { kind: found[1] as Kind, jid: found[2]! } : null;
 }

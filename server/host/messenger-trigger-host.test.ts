@@ -15,7 +15,7 @@ import { createTriggerHost } from "./messenger-trigger-host.ts";
 const closes: (() => void)[] = [];
 afterEach(() => { for (const close of closes.splice(0).toReversed()) close(); });
 
-function fixture() {
+function fixture({ speech, mandate }: { speech?: Parameters<typeof createTriggerHost>[0]["speech"]; mandate?: { classes: string[]; native: string } } = {}) {
   const { db, close } = temporaryIdentity(), dir = mkdtempSync(join(tmpdir(), "dmz-trigger-host-")), store = openMessengers(dir);
   closes.push(close, () => { rmSync(dir, { recursive: true, force: true }); }, () => { store.db.close(); });
   const [ana, rui] = ["ana@acme.test", "rui@acme.test"].map((email) => activePerson(db, email, "admin").id) as [string, string];
@@ -26,11 +26,12 @@ function fixture() {
   messengers.change(ana, id, messengers.channel(id)!.revision, { on: true });
   groups.judgeWith({ channelOf: () => id, wholeReads: () => true, confines: () => true, connects: () => false, lapsed: () => undefined });
   groups.activate(ana, "g", groups.group("g")?.revision ?? 0, { mode: "follows", bots: ["quotes"], tools: [] });
+  const line = { id: "line-1", origin: "group" as const, source: "", ref: "" };
   const host = createTriggerHost({
-    store, triggers, messengers, authority: { register() {}, check: () => undefined, claim: () => undefined, removed() {} } as never, audit() {}, mandates: { get: () => undefined, check() {}, give() {} },
-    edits: (person) => person === ana, work: {} as never, notice: { out() {}, over() {} }, news: {} as never, people: {} as never, personName: (person) => (person === ana ? "Ana" : null), groupName: () => "The site",
+    store, triggers, messengers, authority: { register() {}, check: () => undefined, claim: () => undefined, removed() {} } as never, audit() {}, mandates: { get: () => mandate as never, check() {}, give() {} },
+    edits: (person) => person === ana, work: { lines: { registry: () => ({ lineOfThread: () => line }) } } as never, speech, notice: { out() {}, over() {} }, news: {} as never, people: {} as never, personName: (person) => (person === ana ? "Ana" : null), groupName: () => "The site",
   });
-  return { ana, rui, id, link, store, triggers, host };
+  return { ana, rui, id, link, store, triggers, host, line };
 }
 
 describe("what is read of a trigger", () => {
@@ -59,5 +60,31 @@ describe("what is read of a trigger", () => {
     now = Date.now();
     expect([add("one"), add("two")]).toEqual(["kept", "dropped"]);
     expect(host.viewsOf(link, { id: ana, manages: true })).toMatchObject([{ day: 1, dropped: 1 }]);
+  });
+});
+
+describe("what the work of a trigger says in its group", () => {
+  function worked(speech: Parameters<typeof createTriggerHost>[0]["speech"], mandate?: { classes: string[]; native: string }) {
+    const made = fixture({ speech, mandate }), { ana, link, triggers, store, host } = made;
+    const { id } = triggers.add(ana, link, { kind: "newcomer", name: "Hello", groups: ["g"], instructions: "Note who came." });
+    made.line.source = `messenger-trigger:${id}`;
+    made.line.ref = store.refOf("trigger-line", "g");
+    const turn = { botId: "quotes", threadId: "t", generation: "g1" }, saw = () => store.db.prepare("SELECT saw FROM trigger_lines").get()?.saw ?? null;
+    return { say: () => host.say(turn, "Welcome."), sees: () => host.lineReach(turn, "POST", "/api/internal/coordinate-bots", async () => ({})), saw };
+  }
+  const QUIET = { classes: ["send-pay"], native: "refused" };
+
+  it("goes to nobody while its trigger does not fire", () => {
+    expect(worked({ ownTools: () => false }, QUIET).say()).toEqual({ ok: false, why: "mode" });
+  });
+
+  it("is marked by commands in the mandate and by an engine nobody said has nothing of its own, and by a closed route", async () => {
+    for (const [speech, mandate, mark] of [[{ ownTools: () => false }, { ...QUIET, native: "free" }, "command"], [undefined, QUIET, "engine"]] as const) {
+      const made = worked(speech, mandate);
+      made.say();
+      expect(made.saw()).toBe(mark);
+    }
+    const made = worked({ ownTools: () => false }, QUIET);
+    expect([await made.sees(), made.saw()]).toEqual([true, "route"]);
   });
 });

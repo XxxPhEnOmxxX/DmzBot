@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest";
 
 import type { Transferred } from "../host/messenger-transfer.ts";
+import type { TriggerSaid } from "../host/messenger-trigger-speech.ts";
 import { callRoute } from "./call-route.ts";
 import { createInternalMessengerRoutes } from "./internal-messenger.ts";
 
@@ -44,6 +45,19 @@ it("does nothing for a turn that is over, and is no other route", async () => {
   over();
   expect((await post({ action: "transfer", to: "Stock" })).status).toBe(401);
   expect(transfer).not.toHaveBeenCalled();
+});
+
+it("speaks in the group of the turn's trigger, never one the call names, and says why not", async () => {
+  const say = vi.fn((_turn: unknown, _text: string): TriggerSaid => ({ ok: true }));
+  const post = (body: unknown, deps: { say?: typeof say } = { say }) => callRoute(createInternalMessengerRoutes({ transfer: vi.fn(), stop: vi.fn(), matter: vi.fn(), ...deps })({ botId: "sales", threadId: "t", generation: "g", active: () => true, readBody: async () => body }), { method: "POST", path: "/api/internal/messenger", auth: { kind: "turn" } as never });
+  expect((await post({ action: "speak", text: " On it. " })).status).toBe(200);
+  expect(say).toHaveBeenCalledWith({ botId: "sales", threadId: "t", generation: "g" }, "On it.");
+  for (const body of [{ action: "speak" }, { action: "speak", text: "" }, { action: "speak", text: "x", to: "conversation-2" }, { action: "speak", text: "x", group: "g2" }]) expect((await post(body)).status, JSON.stringify(body)).toBe(400);
+  for (const why of ["mode", "quiet", "mandate", "limit", "saw-more", "unknown"] as const) {
+    say.mockReturnValue({ ok: false, why });
+    expect(await post({ action: "speak", text: "x" }), why).toMatchObject({ status: 409, body: { error: expect.stringContaining("Not sent") } });
+  }
+  expect((await post({ action: "speak", text: "x" }, {})).status).toBe(409);
 });
 
 it("hands a report, or that the message is of something else, to what holds the matter", async () => {
