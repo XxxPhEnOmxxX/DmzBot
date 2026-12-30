@@ -13,7 +13,7 @@ const channel = (more: Partial<MessengerView> = {}): MessengerView => ({
   id: "c1", kind: "invented", name: "Front desk", place: { at: "company" }, own: false, on: false, state: "off", revision: 7, manages: true, settings: {}, gaps: {}, links: [], hidden: false, ...more,
 });
 
-let root: Root, fields: { name: string; secret: boolean; optional?: true }[], pairing: { state: { is: string; why?: string }; step: null | { show: "qr" | "code"; value: string; until: number } };
+let root: Root, fields: { name: string; secret: boolean; optional?: true }[], pairing: { state: string; step: null | { show: "qr" | "code"; value: string; until: number } };
 let sent: { path: string; body: any }[], refuse: { status: number; body: object } | null, unread: boolean, changed: ReturnType<typeof vi.fn<() => void>>, logged: unknown[];
 const settle = () => act(async () => { for (let turn = 0; turn < 40; turn += 1) await Promise.resolve(); await new Promise((go) => setTimeout(go, 0)); });
 const draw = async (of = channel()) => { await act(async () => root.render(h(ConnectModal, { channel: of, onClose: () => {}, changed, every: 5 }))); await settle(); };
@@ -34,7 +34,7 @@ const inDom = (value: string) => document.body.innerHTML.includes(value) || [...
 beforeEach(() => {
   setLocale("en");
   fields = [{ name: "token", secret: true }, { name: "favouriteColour", secret: false }, { name: "pin", secret: true, optional: true }];
-  pairing = { state: { is: "on" }, step: null }; sent = []; refuse = null; unread = false; changed = vi.fn<() => void>(); logged = [];
+  pairing = { state: "on", step: null }; sent = []; refuse = null; unread = false; changed = vi.fn<() => void>(); logged = [];
   for (const level of ["log", "warn", "error", "info", "debug"] as const) vi.spyOn(console, level).mockImplementation((...args) => { logged.push(args); });
   vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => {
     const reply = (body: object, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -86,7 +86,7 @@ describe("the connection of a channel", () => {
     expect(button("Connect")!.disabled).toBe(true);
     await act(async () => root.unmount());
     root = createRoot(document.body.appendChild(document.createElement("div")));
-    pairing = { state: { is: "refused", why: "credentials" }, step: null };
+    pairing = { state: "refused", step: null };
     await draw(channel({ on: true, state: "refused", why: "credentials", settings: { favouriteColour: "teal" } }));
     await press("Start over");
     expect(input("favouriteColour").value).toBe("teal");
@@ -95,13 +95,13 @@ describe("the connection of a channel", () => {
 
   it("shows the QR to read, says when it changed, and offers the fields again", async () => {
     fields = [{ name: "phone", secret: true, optional: true }];
-    pairing = { state: { is: "pairing" }, step: { show: "qr", value: "first-made-up", until: Date.now() + 60_000 } };
+    pairing = { state: "pairing", step: { show: "qr", value: "first-made-up", until: Date.now() + 60_000 } };
     await draw();
     await press("Connect");
     expect(document.querySelector("[role=img] svg")).toBeTruthy();
     expect(dialog()).not.toContain("first-made-up");
     expect(dialog()).not.toContain("The code changed");
-    pairing = { state: { is: "pairing" }, step: { show: "qr", value: "second-made-up", until: Date.now() + 60_000 } };
+    pairing = { state: "pairing", step: { show: "qr", value: "second-made-up", until: Date.now() + 60_000 } };
     await later();
     expect(dialog()).toContain("The code changed");
     await press("I can't use the camera");
@@ -109,7 +109,7 @@ describe("the connection of a channel", () => {
   });
 
   it("says where to read the code in the application of the number", async () => {
-    pairing = { state: { is: "pairing" }, step: { show: "qr", value: "made-up", until: Date.now() + 60_000 } };
+    pairing = { state: "pairing", step: { show: "qr", value: "made-up", until: Date.now() + 60_000 } };
     fields = [];
     await draw(channel({ kind: "whatsapp-qr" }));
     await press("Connect");
@@ -117,10 +117,10 @@ describe("the connection of a channel", () => {
   });
 
   it("shows the pairing code to type, and then the end of it", async () => {
-    pairing = { state: { is: "pairing" }, step: { show: "code", value: "K7QF-2MXA", until: Date.now() + 60_000 } };
+    pairing = { state: "pairing", step: { show: "code", value: "K7QF-2MXA", until: Date.now() + 60_000 } };
     await draw(channel({ on: true, state: "pairing" }));
     expect(dialog()).toContain("K7QF-2MXA");
-    pairing = { state: { is: "on" }, step: null };
+    pairing = { state: "on", step: null };
     await later();
     expect(dialog()).not.toContain("K7QF-2MXA");
     expect(dialog()).toContain("Connected.");
@@ -128,17 +128,17 @@ describe("the connection of a channel", () => {
   });
 
   it("offers to start over when nobody paired in time", async () => {
-    pairing = { state: { is: "refused", why: "unpaired" }, step: null };
+    pairing = { state: "refused", step: null };
     await draw(channel({ on: true, state: "refused", why: "unpaired" }));
     expect(dialog()).toContain("Nobody paired in time");
-    pairing = { state: { is: "connecting" }, step: null };
+    pairing = { state: "connecting", step: null };
     await press("Start over");
     expect(sent).toEqual([{ path: "/api/messengers/c1/connect", body: { revision: 7, fields: {} } }]);
     expect(dialog()).toContain("Opening the connection");
   });
 
   it("offers nothing that would get a banned account refused again", async () => {
-    pairing = { state: { is: "refused", why: "banned" }, step: null };
+    pairing = { state: "refused", step: null };
     await draw(channel({ on: true, state: "refused", why: "banned" }));
     expect(button("Start over")).toBeUndefined();
   });

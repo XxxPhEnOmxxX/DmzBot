@@ -11,7 +11,7 @@ import { NodeModal } from "../open/NodeModal";
 import { useKinds, type ChannelSetup } from "./use-channels";
 
 /** As `GET /api/messengers/<id>/pairing` answers. */
-interface Pairing { state: { is: string; why?: string }; step: { show: "qr" | "code"; value: string; until: number } | null }
+interface Pairing { state: string; step: { show: "qr" | "code"; value: string; until: number } | null }
 
 const NOTE = "text-[13px] leading-[18px] text-ink-secondary";
 const BUTTON = "ui-button touch:min-h-11";
@@ -59,7 +59,7 @@ function Steps({ channel, setup, changed, onClose, every }: { channel: Messenger
       if (value && shown.current && value !== shown.current) setRenewed(true);
       shown.current = value;
       setPairing(now); setUnread(false);
-      if (now.state.is === "on" || now.state.is === "refused" || now.state.is === "off") told.current();
+      if (now.state === "on" || now.state === "refused" || now.state === "off") told.current();
       else timer = window.setTimeout(read, every);
     }, () => { if (!left) setUnread(true); });
     void read();
@@ -106,7 +106,8 @@ function Steps({ channel, setup, changed, onClose, every }: { channel: Messenger
     </form>;
   }
 
-  const is = pairing?.state.is, step = is === "pairing" ? pairing!.step : null, why = pairing?.state.why;
+  // The pairing says how the connection is doing; why it was refused comes with the channel, read again by then.
+  const is = pairing?.state, step = is === "pairing" ? pairing!.step : null, why = channel.why;
   const spoken = unread ? "studio.connect.unread" : step ? (step.show === "qr" ? "studio.connect.spokenQr" : "studio.connect.spokenCode") : is === "on" ? "studio.connect.done" : is === "refused" ? (ENDED[why ?? ""] ?? "studio.connect.ended.other") : is === "down" ? "studio.channels.state.down" : "studio.connect.opening";
   const camera = setup.some((field) => field.name === "phone");
 
