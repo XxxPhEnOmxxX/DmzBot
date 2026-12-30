@@ -10,6 +10,7 @@ pnpm exec vitest run src/lib/studio src/components/studio src/App.studio.dom.tes
 DMZ_UI_E2E=1 pnpm exec vitest run scripts/testing/studio-ui.e2e.test.ts --maxWorkers=1
 DMZ_UI_E2E=1 pnpm exec vitest run scripts/testing/studio-config-ui.e2e.test.ts --maxWorkers=1
 DMZ_UI_E2E=1 pnpm exec vitest run scripts/testing/studio-people-ui.e2e.test.ts --maxWorkers=1
+DMZ_UI_E2E=1 pnpm exec vitest run scripts/testing/studio-channels-ui.e2e.test.ts --maxWorkers=1
 DMZ_UI_E2E=1 pnpm exec vitest run scripts/testing/team-canvas-ui.e2e.test.ts scripts/testing/team-map-everyone-ui.e2e.test.ts scripts/testing/team-map-computers-ui.e2e.test.ts --maxWorkers=1
 ```
 
@@ -25,6 +26,9 @@ the conversation where it was; where both do not fit the map comes over the chat
 draft; F2 opens the card from the keyboard; a skill is imported by address and turned on after it is read; each origin
 of a skill offers its own actions; someone who edits the bot but does not manage connections turns a tool off and can
 not turn it back on; and the Tools, Folders and Skills nodes at 390px.
+
+`studio-channels-ui` runs the app over a real server with a simulated messenger: a channel is connected and a bot linked,
+a contact writes, someone takes the line, answers through the channel and gives it back, down to the pane at 390px.
 
 `src/components/studio/config-parity.dom.test.ts` holds what the card and the nodes offer of each line of the matrix of a bot's configuration
 (`src/testing/bot-config-matrix.ts`), or says why no screen test walks it, and what stays in Settings → Groups.
@@ -63,6 +67,8 @@ then moves the map with none and with ten cards open. It asserts nothing and is 
 `DMZ_BROWSER_SANDBOX=0`. It runs on Linux only. A card opens in 200ms or less with 300 nodes, and ten open move at 50
 frames a second or more. Read the load it prints, and the cards it says are on screen: a camera over an empty part of the
 map gives frames a second that say nothing. To compare two builds, run them alternately.
+A card comes in two stages and the script does not tell them apart: its opening time falls between the first stage and
+the whole card (mark the frame where the card is `aria-busy` to separate them), and it measures no reopening.
 
 Measure a production build of the preview, not `pnpm dev`. Move the map along a fixed path, a set number of frames:
 one that lasts a set time goes further when it is faster, and compares two different parts of the map. When the machine
@@ -79,3 +85,8 @@ an opening now instead of five times, which brought the median near 420ms, withi
 opened in 60 to 138ms on the same machine. Not measured: a graphics card, a real screen, touch.
 
 Not covered: touch on a real device, other browsers, a real screen reader.
+
+2026-12-30, the card in two stages, same machine, load 5 to 26: its top showed in 194ms at the median on a cold opening
+and the whole card in 410ms (212 to 262ms reopened or a second bot); ten open in one sector moved at 52 to 58 frames a
+second at 1440 × 900, and ten spread apart at 48. The top meets the opening target; the whole card does not.
+

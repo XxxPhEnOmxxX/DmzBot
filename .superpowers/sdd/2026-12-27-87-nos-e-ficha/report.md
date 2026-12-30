@@ -1,21 +1,95 @@
 # 2026-12-27-87 — relatório
 
-Relatório PARCIAL: cobre o primeiro pull request (T13, T14 e T15). A mudança segue em andamento; o detalhe está no `ledger.md`.
+Studio S3: os nós abrem no próprio mapa e a ficha do bot substitui a janela de configuração. O detalhe de cada passo, com o que ficou vermelho antes e o que foi provado retirando, está no `ledger.md`.
 
-## Alvos de desempenho do plano (T15): ABAIXO
+## O que foi entregue
 
-| alvo | medido |
-|---|---|
-| abrir um nó em até 200 ms com 300 nós, sem a rede | ficha: 387 a 490 ms na abertura fria, 204 a 325 nas seguintes (carga 7 a 14); linha de base em máquina livre: mediana 498 |
-| 50 quadros/s ou mais com dez nós abertos (no mesmo setor) | 38 a 41 em máquina livre (antes dos consertos); 43 a 49 depois do desempenho (a), sem ganho demonstrado (carga 7 a 20) |
+| Entrega | O que ficou | Pull request |
+| --- | --- | --- |
+| Matriz e servidor (T1 a T3) | a configuração do bot conferida nas rotas por nove perfis; quem não edita deixa de receber instruções, pasta, comandos e ferramentas; bloquear e desbloquear app e skill pelo Studio | #898, #901, #906, #908, #920 |
+| Peças dos nós e da ficha (T4 a T12, T19) | moldura, nós Ferramentas, Pastas, Skills, Memória, Rotinas, Ligações e Canais; a ficha inteira; destinos, busca e “Conversas” | #965, #985, #991, #996, #1022, #1058, #1081, #1090, #1107, #1186 |
+| Correções achadas no caminho | limites de conta de apps, cópia de bot, `team apply`, religar app, app sem lembrança, desfazer do Studio, restringir sim e ampliar não, “Novo bot com limites…” | #924, #930, #946, #947, #948, #958, #968, #973, #1003, #1115, #1169 |
+| Troca de tela (T13 a T15) | “Configurar” abre no mapa; celular em página inteira; nós de setor e empresa; notas da própria pessoa no nó Memória | #1225 |
+| Canais, conexão e grupos (T19b, T20, T20b) | conectar, parear, contatos, conversa de teste, vincular a própria conta, grupos do mensageiro e criar canal pelo setor, pela empresa e pelo bot | #1226, #1230 |
+| Desempenho (PR 1b) | a ficha chega em duas etapas | #1228 |
+| Demandas e Operação (T17, T18) | as duas visões no seletor do topo, com a linha única ligada | #1229 |
+| Quem conectou | o nó de canal diz “Conectado por” a quem o administra | #1231 |
+| Retirada (T16) | saem a janela e o painel antigos do bot; o que só os testes deles provavam passou aos testes dos nós | branch da mudança |
+| Responder pelo canal (T21) | quem assumiu a linha escreve e a mensagem sai pelo canal | branch da mudança |
 
-A janela antiga, na mesma VM, abre em 60 a 138 ms: a ficha é 3 a 5 vezes mais lenta que o que substitui. O conserto seguinte é o PR 1b (montagem em duas etapas). Máquina sem placa de vídeo; tela real e toque não medidos.
+## Alvos de desempenho do plano: cumpridos em parte
 
-## Decisão a levar ao usuário
+Medido na `main` com o #1231, produção, 300 nós, VM de 16 núcleos sem placa de vídeo, carga de 5 a 26 (`orquestracao/medicoes-87-t15.md`, “Final na main #1231”). Abrir, do clique em “Configurar” ao quadro pintado, mediana / pior em ms:
 
-- Tomada pelo Chefe por delegação: quem não vê os recursos do bot ganha na ficha o chip “Memória”, só com as próprias notas sobre ele (texto, tópicos, histórico e “Organizar agora”); quem só vê o bot lê as notas e o servidor recusa gravar, como na página antiga.
+| | topo da ficha (primeiro quadro) | ficha inteira |
+| --- | --- | --- |
+| fria | 194 / 309 | 410 / 565 |
+| reaberta | 126 / 240 | 236 / 563 |
+| terceira | 118 / 300 | 212 / 496 |
+| segundo bot | 164 / 459 | 262 / 516 |
 
-## Falta
+- **Abrir em até 200 ms:** o primeiro quadro cumpre na mediana. A ficha inteira não cumpre em nenhum caso. A janela substituída abria em 60 a 138 ms na mesma máquina.
+- **50 quadros/s com dez abertos:** no mesmo setor, 52 a 58 a 1440×900 e 52 a 55 a 3840×2160; espalhados, 48, abaixo do alvo.
+- O `studio-frames.measure.ts` do repositório não separa as duas etapas na abertura (dá um número entre o topo e a ficha inteira) e não mede reaberta nem segundo bot. A navegação dele concorda com a outra medição.
+- Não medido: máquina livre depois do PR 1b, placa de vídeo, tela real e toque.
 
-- Desempenho: PR 1b.
-- Prova do usuário: teclado virtual de um celular real sobre o campo em edição; girar o aparelho.
+## Pendências com o usuário
+
+### O alvo de 200 ms
+
+Vale para o primeiro quadro ou para a ficha inteira? Recomendação: para o primeiro quadro, que é o que a pessoa vê e já cumpre. Levar a ficha inteira a 200 ms pede montar só ao rolar o que fica abaixo da dobra, o que é decisão de desenho.
+
+### Código morto, fora da lista aprovada (U1)
+
+A retirada apagou só o que a lista nomeava. Ficam sem uso no produto, à espera do sim:
+
+- Arquivos: `bot-panel/{HeavyBotRow,Keeps,memory-notes}`, `bot-settings/{MemoryFileRows,MemoryUpkeepCard,sections}`, `lib/bot-overview-text`.
+- Exportações: `BotConversations`, `RoutinesCard`, `NewRoutineButton` (só as prévias), `DefaultBotHideNavRow`, `BotKeeps`, `PanelMoreMenu`, `preloadOverNetwork`; o ramo fora de janela de `AvatarEditorCard`.
+- `src/testing/bot-settings.tsx`, `scripts/verify-bot-settings.ts` e a superfície `settings` de `control-dmz-ui.ts`, que não abrem mais janela nenhuma. Recomendação: aposentar.
+- Os textos que só esses nomes usam, e os hashes das 77 chaves retiradas em `source-hashes.json`.
+
+### Provas do usuário
+
+- Teclado virtual de um celular real não cobre o campo em edição; girar o aparelho.
+- Pareamento real do WhatsApp e Telegram com bot real, pelo modal.
+- Resposta pelo canal chegando a um contato real.
+- Capturas das telas novas, em Midnight e Daylight.
+
+### Decisões tomadas por delegação, a confirmar
+
+- Quem não vê os recursos do bot ganha na ficha o chip “Memória”, só com as próprias notas sobre ele.
+- Quem edita o bot sem ser dono, sem gerir e sem `bots.manage` vê na ficha a pasta só para ler, e não os apps e servidores (spec emendada).
+- Cada linha do nó Ferramentas oferece “Conceder a…” e pode ser arrastada, sem protótipo.
+- “Padrões gerais” da empresa é o “Padrões para novos bots” de sempre.
+- A demanda e a linha abrem dentro da página do Studio; a leitura da linha diz o que a pessoa pode fazer nela.
+- A leitura da linha entrega a mensagem do contato sem o invólucro que o bot lê e, do trabalho repassado, só o que saiu dele, marcado como resultado de um bot.
+
+### Perguntas abertas
+
+- Avisar o dono quando a conta conectada troca de id e o bot fica sem o app. Recomendação: avisar pela caixa pessoal. Hoje o app fica fora em silêncio.
+- A spec da 2026-12-27-96 diz que o responsável do setor vê os grupos do canal; o servidor só os manda a quem administra o canal, e vale o que mostra menos.
+
+## Limites conhecidos
+
+- A lista do celular só oferece “Configurar” na linha do bot.
+- A paridade por teste prova que cada linha da matriz existe na tela; o que cada perfil pode nas linhas sem caso de tela é provado nas rotas.
+- Os diálogos da empresa perdem o texto se o nó for desmontado.
+- O nó de canal não desconecta. A tela não sabe se o serviço lista grupos e mostra a recusa do servidor. Acompanha e Atua aparecem desligados.
+- Quem conectou se perde se o servidor reinicia no meio do pareamento.
+- Responder pelo canal: o que não saiu só muda na tela quando a linha é relida, e o reenvio de uma resposta não enviada não tem botão. Se o servidor cair entre gravar e mandar, a tela não reenvia depois que a mensagem aparece.
+- A conversa de uma linha aberta pelo chat (`/api/threads/:id/messages`) segue mostrando o invólucro.
+- O app não mostra “carregando” enquanto o código de uma tela ainda não chegou.
+
+## Sobras, fora desta mudança
+
+- `set_bot_app` e `set_bot_skill` pedidos ao bot em conversa (fatia própria).
+- A tela de Skills mostra a chave da biblioteca a quem a rota recusa.
+- O responsável do setor troca o perfil de capacidades sem receber a lista.
+- “Rever memória emprestada” não tem rota; `botAccess.cardRefusal` não tem chamador.
+- Abrir o computador e a última tela, conectar um app e a chamada ao vivo com provedor real não foram exercitados.
+
+## Verificação
+
+O que cada entrega rodou e não rodou está no `ledger.md` e no corpo do pull request dela. A T16 e a T21 entraram na branch da mudança sem execução no Actions; o gate abaixo é a delas. Roteiros de navegador da mudança: `studio-config-ui` e `studio-channels-ui`. O `studio-config-ui` é instável num ponto (linha 163, interruptor de uma habilidade ainda não desenhado depois do Escape) e passou na repetição.
+
+**Gate completo, sobre a ponta da branch (749cf38e16):** run @@GATE@@.
