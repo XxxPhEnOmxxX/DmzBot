@@ -54,6 +54,8 @@ const STARTS_BY: Record<Exclude<StartWay, "order">, ServerLineKey> = { automatio
 
 export interface MessengerFamilyDeps {
   messengers: Messengers;
+  /** Whether the service of this kind would have to call this server, and could not. */
+  unreachable(kind: string): boolean;
   /** How many conversations of the channel each bot has. */
   held(channel: string): ReadonlyMap<string, number>;
   /** Closes the connection of a channel turned off or gone; the credential of one gone goes too. `stays`: its device may still
@@ -94,7 +96,7 @@ type Done = Pick<FamilyOutcome, "lines" | "confirm"> & {
 
 const same = (one: unknown, other: unknown) => JSON.stringify(one) === JSON.stringify(other);
 
-export function messengerFamily({ messengers, held, disconnect, starting, transaction, offered, personId, names, language, changed }: MessengerFamilyDeps): OperationFamily {
+export function messengerFamily({ messengers, unreachable, held, disconnect, starting, transaction, offered, personId, names, language, changed }: MessengerFamilyDeps): OperationFamily {
   /** Does one operation, inside a transaction. */
   function perform(viewer: StudioViewer, by: string, asked: ChannelOperation): Done {
     const say = (key: ServerLineKey, params?: Record<string, string | number>) => serverLine(language?.(viewer.person), key, params);
@@ -152,6 +154,8 @@ export function messengerFamily({ messengers, held, disconnect, starting, transa
         const first = at.at === "bot" ? { bot: at.id } : bot;
         if (first && !seesTarget(first)) throw new MessengerError("target");
         const made = messengers.add(by, { kind, name: called, place: at, ...(bot ? { default: bot } : {}) });
+        // After the rights are checked; the transaction takes the channel back.
+        if (unreachable(kind)) throw new MessengerError("address");
         return {
           lines: [say("server.messengers.change.added", { channel: made.name, place: placeNamed(at), bot: botNamed(first) })], confirm: false,
           kept: [{ op: "add_channel", channel: made.id, kind, name: made.name, place: at }], undo: [{ op: "remove_channel", channel: made.id, revision: made.revision }],

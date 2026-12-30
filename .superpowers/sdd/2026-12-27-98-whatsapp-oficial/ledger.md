@@ -17,7 +17,7 @@ Próxima ação: P13, P14 (componentes primeiro), P16; P15 e P17 com o usuário
 | P8 | feito na branch `dev/2026-12-27-98-inicio`; sem a automação |
 | U3 | feita na branch `dev/2026-12-27-98-janela-7-dias` |
 | P9 a P12 | na `main` |
-| P13 | a fazer |
+| P13 | rotas na branch `dev/2026-12-27-98-rotas`; falta o ponta a ponta |
 | P14 | a fazer; protótipo liberado pelo usuário (leitura do Chefe) |
 | P15 e P16 | com o usuário presente |
 | P17 | liberado pela U4; com o usuário |
@@ -183,3 +183,8 @@ Próxima ação: P13, P14 (componentes primeiro), P16; P15 e P17 com o usuário
 
 - O que perdeu a janela falha como `window` aos 7 dias, e não mais às 24 horas, pela resposta do usuário de 2026-12-29. Vermelho lido antes do código.
 - Ruling: ao ficar retida pela janela, a mensagem perde a marca de quando começou a esperar a vez. Sem isso, um aviso com horário, solto dias depois, falhava como `paced` na primeira espera. **Custo se errado:** quem já esperou quase um dia pela vez ganha mais um dia depois de a pessoa escrever.
+
+## P13 — rotas
+
+- `kinds` diz `available` e, sem endereço público, `why: "public-address"`; o cadastro recusa (`address`); `GET /api/messengers/:id/call-address` dá endereço e código só a quem administra o canal. Vermelho lido antes do código; a trava de permissão, retirada, derrubou o teste.
+- Falta: o ponta a ponta contra o serviço falso, com os três exemplos, o servidor morto e a varredura de segredos.

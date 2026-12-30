@@ -9694,6 +9694,7 @@
   "server.messengers.refused.linked": "This bot is already linked to the channel.",
   "server.messengers.refused.policy": "Channels of people's own, of this kind, are not allowed here.",
   "server.messengers.refused.kind": "This server has no such kind of channel.",
+  "server.messengers.refused.address": "This kind of channel is called from outside and needs a public HTTPS address, which this server does not have. Whoever installs it sets one.",
   "server.messengers.refused.name": "Give the channel a name of up to 80 characters.",
   "server.messengers.refused.place": "The channel can't be there.",
   "server.messengers.refused.target": "This bot can't be linked to this channel.",
