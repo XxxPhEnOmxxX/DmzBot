@@ -1,5 +1,6 @@
 // What an administrator manages: the people, the server's rules and its mail server. The owner is out of reach of all
 // of it. The caller has already asked for the reauthentication an action needs.
+import { personKeyOf } from "../person-key.ts";
 import type { AuditPage, AuditQuery, PersonInfo, PersonPatch, PolicyPatch, PolicyResponse, ProfileInfo, ProfileInputRequest, ProfilePatchRequest, SmtpResponse, SmtpSettingsInput } from "../../shared/identity/types.ts";
 import { loadConfig } from "../config.ts";
 import { appendAudit, readAudit, type AuditEntry } from "./audit.ts";
@@ -62,7 +63,7 @@ export function createAdministration(context: IdentityContext, env: NodeJS.Proce
   const otherManagers = (actorId: string) => peopleWith(db, "security.manage", actorId);
 
   return {
-    people: (viewer: string): PersonInfo[] => db.prepare("SELECT id FROM people ORDER BY rowid").all().map((row) => info(String(row.id), viewer)),
+    people: (viewer: string): PersonInfo[] => db.prepare("SELECT id FROM people ORDER BY rowid").all().map((row) => ({ ...info(String(row.id), viewer), key: personKeyOf(String(row.id)) })),
 
     /** The profiles to give, edit or read; the Owner's is not among them. */
     profiles: (viewer: string): ProfileInfo[] => listProfiles(db).filter((profile) => profile.kind !== "owner").map((profile) => profileInfo(profile, profile.people, viewer)),

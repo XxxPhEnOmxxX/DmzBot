@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { readAudit, verifyAudit } from "./audit.ts";
 import { withTransaction } from "./db.ts";
@@ -273,4 +273,46 @@ it("reads in a transaction what it wrote by then, and nothing of one that was ta
     attempt("A"); attempt("B");
     expect(names()).toEqual([]);
   } finally { identity.close(); }
+});
+
+describe("one reading of many questions (2026-12-27-85)", () => {
+  /** How many times `work` asks the database the structure's version. */
+  const asked = (work: () => void) => {
+    const spy = vi.spyOn(db, "prepare");
+    try { work(); return spy.mock.calls.filter(([sql]) => String(sql).includes("org_version")).length; } finally { spy.mockRestore(); }
+  };
+  /** A change by another process: only the database knows of it. */
+  const elsewhere = (id: string, name: string) => {
+    db.prepare("UPDATE org_units SET name = ? WHERE id = ?").run(name, id);
+    db.prepare("UPDATE org_version SET version = version + 1 WHERE id = 1").run();
+  };
+
+  it("asks the version once, also of a reading inside another", () => {
+    make("A");
+    expect(asked(() => org.reading(() => { org.read(); org.reading(() => org.read()); org.read(); }))).toBe(1);
+  });
+
+  it("holds nothing after it ends: the next reader sees what changed, also after one that failed or that waits", async () => {
+    const a = make("A"), name = () => org.read().units.get(a)!.name;
+    expect(org.reading(name)).toBe("A");
+    elsewhere(a, "B");
+    expect(org.reading(name)).toBe("B");
+    expect(() => org.reading(() => { throw new Error("no"); })).toThrow("no");
+    elsewhere(a, "C");
+    expect(name()).toBe("C");
+    let wake = () => {};
+    const waiting = org.reading(async () => { await new Promise<void>((done) => { wake = done; }); });
+    elsewhere(a, "D");
+    expect(name()).toBe("D");
+    wake();
+    await waiting;
+  });
+
+  it("shows a write made inside it, after the write", () => {
+    const a = make("A");
+    org.reading(() => {
+      org.changeUnit("cli", a, { name: "B" });
+      expect(org.read().units.get(a)!.name).toBe("B");
+    });
+  });
 });

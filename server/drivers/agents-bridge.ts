@@ -58,7 +58,7 @@ export const FIND_MATCHES_MAX = 3;
 const FIND_CHARS_MAX = 20_000;
 const QUERY_CHARS = 1_000;
 /** Extra words find_tool's ranking reads for a hidden tool, so a request in a person's words finds it. Not in any tool text. */
-const SEARCH_ALSO: Readonly<Record<string, string>> = { session_search: "message old past earlier conversation history" };
+const SEARCH_ALSO: Readonly<Record<string, string>> = { session_search: "message old past earlier conversation history", request_connection: "connect missing capability access not connected" };
 
 /** Room for the hidden tools' names in find_tool's own description. */
 export const BRIDGE_NAMES_MAX_CHARS = 1_200;

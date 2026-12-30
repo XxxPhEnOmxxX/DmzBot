@@ -21,6 +21,9 @@ const STOP: ReadonlySet<string> = new Set([
 ]);
 const RETURN: ReadonlySet<string> = new Set(["voltar", "start"]);
 
+/** How long writing again after a "stop" lets a person answer. */
+export const CONSENT_MS = 86_400_000;
+
 const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, " ").replace(/^[\s"“”'*]+|[\s"“”'*.!]+$/gu, "");
 export const asksToStop = (text: string): boolean => STOP.has(plain(text));
 export const asksToReturn = (text: string): boolean => RETURN.has(plain(text));
@@ -78,7 +81,21 @@ export function createBlocks(store: Pick<MessengerDb, "db" | "open" | "refOf">, 
     return passing && isBlocked(channel, phone) ? { asked, admin: true, byPhone: true } : { asked, admin: false };
   };
 
+  /** When the last thing they wrote was received, on the clock a "stop" is kept by. */
+  const lastWrote = (contact: string): number | null =>
+    db.prepare("SELECT max(i.received_at) AS at FROM inbox i JOIN conversations v ON v.id = i.conversation WHERE v.contact = ?").get(contact)!.at as number | null;
+
   return {
+    /** What keeps a person at the keyboard from writing to them (spec 2026-12-27-97, section 6): an admin's block, or their
+     * own "stop" unless they wrote after it, and then for a day from their last message. */
+    keptFromPeople(channel: string, contact: string, now = Date.now()): "blocked" | "asked" | null {
+      const who = known(channel, contact), { asked, admin } = who ? standingOf(channel, who) : { asked: null, admin: false };
+      if (admin) return "blocked";
+      if (asked === null) return null;
+      const wrote = lastWrote(contact);
+      return wrote !== null && wrote > asked && now - wrote <= CONSENT_MS ? null : "asked";
+    },
+
     standing(channel: string, contact: string): Standing {
       const who = known(channel, contact);
       return who ? standingOf(channel, who) : { asked: null, admin: false };

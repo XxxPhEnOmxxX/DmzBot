@@ -194,6 +194,8 @@ export interface CreateTokenResponse {
 }
 export interface PersonInfo {
   id: string;
+  /** What the map knows them by. */
+  key?: string;
   email: string;
   name: string;
   profile: ProfileRef | null;

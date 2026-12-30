@@ -103,9 +103,11 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   // group's people is the structure's own answer.
   base(["GET"], "/api/org"),
   base(["GET"], "/api/studio"),
-  // Any person may ask; each operation asks what its own effect needs (server/studio/apply.ts).
+  base(["GET"], "/api/studio/marks/:id"),
   // Only nodes of the person's own reading, each with what the preview of its link says (server/studio/link-targets.ts).
   base(["GET"], "/api/studio/link-targets"),
+  base(["GET"], "/api/studio/changes"),
+  // Any person may ask; each operation asks what its own effect needs (server/studio/apply.ts).
   base(["POST"], "/api/studio/preview"),
   base(["POST"], "/api/studio/apply"),
   // Who may see what undoing would do is who may undo; to anyone else it is as if there were no such change.
@@ -188,6 +190,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   base(["POST"], "/api/bots/:id/connector-cards/:id/dismiss"),
   base(["POST"], "/api/bots/:id/connector-cards/:id/resume"),
   base(["GET"], "/api/bots/:id/connector-cards/:id/status"),
+  base(["GET", "POST"], "/api/bots/:id/connection-requests/:id"),
   base(["POST"], "/api/bots/:id/context"),
   // The route opens only the data of a conversation the person can see (data/routes.ts), whatever they manage.
   base(["GET"], "/api/bots/:id/data"),

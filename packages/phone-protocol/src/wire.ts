@@ -1,7 +1,7 @@
 /** The client-visible wire model for tasks, bots, messages and rooms. A field
  * here is one the server emits in every response and SSE frame that carries
  * the shape. */
-import type { AvatarId } from "./ipe-avatar.ts";
+import type { AvatarId } from "./ipe-avatar.ts"; import type { ConnectionAskField } from "./connection-ask.ts";
 import type { PresenceFrame } from "./team-presence.ts"; import type { DefaultGroupKind } from "./bot-units.ts"; import type { BoardItemFrame } from "./board.ts"; import type { HandoffCardFields } from "./sign-in-request.ts";
 import type { DataBroadcast } from "./data-surface.ts"; import type { DemandsFrame } from "./demands.ts";
 import type { ApprovalMode } from "./approval-mode.ts";
@@ -447,7 +447,7 @@ export type CardAnswerer = (
 export const EXCERPT_SUMMARY_HEADER = "Historical excerpts in chronological order; newer corrections override older requests. These excerpts may omit earlier details.";
 
 /** One transcript line, serialized as stored. */
-export interface WireMessage extends ServerTextLine, HelperIntroField, SetupCardFields, WaitLineField, CheckBackLineField, HandoffStatusField, EmailDraftField, DraftBlockField {
+export interface WireMessage extends ServerTextLine, HelperIntroField, SetupCardFields, WaitLineField, CheckBackLineField, HandoffStatusField, EmailDraftField, DraftBlockField, ConnectionAskField {
   roomRequest?: { id: string; phase: "request" | "result" };
   id: string;
   role: "bot" | "user";
@@ -631,7 +631,7 @@ export interface OptionCardData extends WaitCardField, ComputerAskField, AccessR
   /** `revision`: the entry as it applied without a person, so Undo can tell it changed since (or as a waiting card shows it). `forget`: a removal. */
   teamMemoryRequest?: { section: string; entryId: string; kind: string; revision?: string; forget?: true };
   /** heldAction: a lasting call refused until the yes (server/host/held-actions.ts). outsideSources: kinds read (server/turn-taint.ts). groupRequest: asked for in a messenger's group, for who asked alone to answer; `web`: only there. */
-  heldAction?: { tool: string; result?: "allowed" | "denied" | "expired"; resumed?: true }; outsideSources?: string[]; groupRequest?: { tool: string; web?: true; result?: "allowed" | "denied" | "expired" }; /** A person has a bot write first to someone outside, once they say yes (server/host/messenger-order.ts). `phone`: of who is not known yet; `conversation`: of who the bot talks with. */ startRequest?: { person: string; bot: string; channel: string; channelName: string; phone?: string; conversation?: string; name?: string; since?: number; text: string; matter: string; notBefore?: number; until: number };
+  heldAction?: { tool: string; result?: "allowed" | "denied" | "expired"; resumed?: true }; outsideSources?: string[]; groupRequest?: { tool: string; web?: true; result?: "allowed" | "denied" | "expired" }; /** A person has a bot write first to someone outside, once they say yes (server/host/messenger-order.ts). `phone`: of who is not known yet; `conversation`: of who the bot talks with. */ startRequest?: { person: string; bot: string; channel: string; channelName: string; phone?: string; conversation?: string; name?: string; since?: number; text: string; matter: string; notBefore?: number; until: number; template?: { name: string; language: string; values: Record<string, string> } };
   title: string;
   subtitle: string;
   /** Fixed `chat.notice.*` words for `subtitle`; the English fallback stays stored in `subtitle`. */

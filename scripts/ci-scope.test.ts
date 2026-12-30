@@ -258,7 +258,7 @@ describe("CI outputs", () => {
       "scripts/testing/key-readback.e2e.test.ts",
       "scripts/testing/secret-card-descriptions.test.ts",
       "scripts/testing/upstream-ref-ratchet.test.ts",
-      "server/host/brief-words.test.ts",
+      "server/host/brief-words.test.ts", "server/host/connection-asks.test.ts", "server/host/connection-notice.test.ts",
       "server/host/commitments-host.test.ts",
       "server/email/send-hold.test.ts",
       "server/host/messenger-group-asks.test.ts",
@@ -315,6 +315,7 @@ describe("CI outputs", () => {
       "server/studio/changes.test.ts",
       "server/studio/choice-operations.test.ts",
       "server/studio/connection-operations.test.ts",
+      "server/studio/history.test.ts",
       "server/studio/impact.test.ts",
       "server/studio/resource-operations.test.ts",
     ]);
