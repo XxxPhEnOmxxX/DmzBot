@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import type { DemandAction, DemandOpened } from "../../../../shared/demands";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { Select } from "@/components/Select";
 import { t } from "@/lib/i18n";
 
 export interface Assignee { id: string; name: string }
@@ -35,11 +36,11 @@ export function DemandActions({ demand, can, bots, pending, onAct }: {
       <textarea className={FIELD} rows={2} maxLength={400} value={words} onChange={(event) => setWords(event.target.value)} aria-label={t("studio.demands.answerLabel")} placeholder={t("studio.demands.answerLabel")} />
       <div>{button(t("studio.demands.answer"), () => act("answer", { text: words.trim() }), !words.trim())}</div>
     </div>}
-    {may("assign") && bots.length > 0 && <select className={FIELD} disabled={pending} value="" aria-label={t("studio.demands.assign")}
+    {may("assign") && bots.length > 0 && <Select className="w-full" disabled={pending} value="" aria-label={t("studio.demands.assign")}
       onChange={(event) => { if (event.target.value) act("assign", { to: event.target.value }); }}>
       <option value="">{t("studio.demands.assign")}</option>
       {bots.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-    </select>}
+    </Select>}
     <div className="flex flex-wrap gap-1.5 empty:hidden">
       {may("take") && button(t("studio.demands.take"), () => act("take"))}
       {may("close") && button(t("studio.demands.finish"), () => act("close"))}
