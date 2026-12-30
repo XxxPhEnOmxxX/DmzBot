@@ -77,7 +77,7 @@ import { createMessengerContact, isContactThread, type MessengerContactDeps } fr
 import { createMessengerMandate } from "./messenger-mandate.ts";
 import { createMessengerOutage } from "./messenger-outage.ts";
 import { isReply } from "./line-reply.ts";
-import { createMessengerOperator } from "./messenger-operator.ts";
+import { createMessengerOperator, createOperatorStart } from "./messenger-operator.ts";
 import { createMessengerPerson } from "./messenger-person.ts";
 import { createMessengerReply, outFiles, type SettledReply } from "./messenger-reply.ts";
 import { createMessengerStarts } from "./messenger-starts.ts";
@@ -533,7 +533,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   const ordered = createOrderHost({
     store, db, messengers, service, findIn: finderOf(supervisor.connectionOf), templatesOn: templates.usableOn, blocks, limits: starting.limits, start: starts.start, onOutcome: outbox.onOutcome, originOf: deps.originOf, readOf: deps.readOf, language: deps.personLanguage,
     personAt: personOf, idOf: (key) => (people.byKey(key)?.state === "active" ? idOf(key) : null), uses: (key, bot) => atLeast(deps.level(key, bot), "chat"), keeps,
-    taken(channel, bot, contact) { const thread = contacts.openThread(channel, bot, contact); return thread !== null && deps.heldBy(bot, thread) !== null; },
+    taken: (channel, bot, contact) => contacts.held(channel, bot, contact, deps.heldBy),
     personOf: (auth) => (auth.kind === "session" ? personKey(auth.session) : null),
     toUser({ person: id, bot: botId, text, origin }) {
       const bot = store.bot(botId), threadId = bot && uses(id, botId) ? deps.conversation(personKeyOf(id), bot) : null;
@@ -543,6 +543,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     },
   });
   const operator = createMessengerOperator({ store, conversationOf: trace.conversationOf, personId: idOf, contact: contacts.has, groupOf: groups.groupOf, enqueue: outbox.enqueue, language: languageOf, leftAs: trace.leftAs });
+  const begin = createOperatorStart({ store: db, gate, blocks, enqueue: outbox.enqueue, limits: starting.limits, start: starts.start, contactThread: contacts.contactThread, language: languageOf });
   const deaf = [onWorkWaiting(({ thread }) => { person.workWaits(thread); groups.workWaits(thread); }), store.onChange(asks.changed)];
 
   return {
@@ -642,11 +643,10 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       return link && strangers.standing(link.id) ? { person: strangers.responsible(link.id), item: link.id } : { person: null };
     },
     ways: {
-      routes: ROUTES, outOf: operator.outOf, isOut: trace.alreadyOut,
+      routes: ROUTES, outOf: operator.outOf, isOut: trace.alreadyOut, begin,
       barred({ origin, source, ref }) {
         const contact = origin === "contact" ? contactBy(db.db, source, ref) : null;
-        const { asked, admin } = contact === null ? { asked: null, admin: false } : blocks.standing(source, contact);
-        return admin ? "blocked" : asked === null ? null : "asked";
+        return contact === null ? null : blocks.keptFromPeople(source, contact);
       },
       files(botId, threadId) {
         const line = store.activePath(threadId).findLast((one) => one.role === "user" && messengerKeyOf(one.sendId) !== null), key = line && messengerKeyOf(line.sendId), channel = key ? trace.channelOf(key) : null;

@@ -9326,6 +9326,8 @@
   "serverError.lines.notTaken": "Take over this conversation before answering in it.",
   "serverError.lines.ended": "This conversation has ended. When they write again, another one opens.",
   "serverError.lines.askedForNoMore": "This person asked not to receive messages. You can answer if they write.",
+  "serverError.lines.startNotAllowed": "The conversation ended, and this channel does not allow writing first here.",
+  "serverError.lines.startLimit": "The conversation ended, and no new message can be started with this person now. Try again later.",
   "serverError.lines.blockedByAdmin": "An administrator blocked this contact, so nothing can be sent to them.",
   "serverError.lines.noSession": "This work has ended, so there is no conversation to guide the bot in. What arrives next opens another.",
   "serverError.lines.room": "In a room, write to the bot in the room itself.",
