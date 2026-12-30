@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { CapabilityId } from "../shared/capabilities.ts";
+import { CONNECTABLE_SKILL_IDS } from "../shared/connections.ts";
 import { readBundledSkill } from "./bundled-skill-read.ts";
 import { bundledSkillParts, loadBundledSkills, type BundledSkill } from "./skill-library.ts";
 import { buildSystemPrompt } from "./system-prompt.ts";
@@ -111,5 +112,32 @@ describe("built-in skills loaded on demand", () => {
     expect(readBundledSkill([own], "mine", "leak.txt", [])).toMatchObject({ ok: false });
     expect((readBundledSkill([own], "mine", undefined, []) as { text: string }).text).not.toContain("leak.txt");
     rmSync(root, { recursive: true, force: true });
+  });
+});
+
+// The two built-in skills that need no capability are connected to a bot like one (2026-12-27-89).
+describe("a built-in skill nobody connected", () => {
+  const BOTH = ["dmzbot-docs", "social-posts"] as const;
+  const whole = (over: Partial<Parameters<typeof bundledSkillParts>[0]>) => parts({ texts: ["dmzbot settings: write a linkedin post"], ...over }).map((part) => part.text).join("\n");
+
+  it("is every skill that asks for nothing, so a new one has to be decided", () => {
+    const free = skills.filter(({ manifest }) => !manifest.requiredCapabilities.length && !manifest.needs?.length).map(({ manifest }) => manifest.id);
+    expect(free).toEqual([...CONNECTABLE_SKILL_IDS]);
+  });
+
+  it.each(BOTH)("leaves %s out of the index, of what is injected and of skill_read", (id) => {
+    const body = skills.find(({ manifest }) => manifest.id === id)!.instructions;
+    for (const agents of [true, false]) {
+      expect(whole({ agents, notConnected: [id] })).not.toContain(id);
+      expect(whole({ agents, notConnected: [id] })).not.toContain(body);
+      expect(whole({ agents })).toContain(agents ? `- ${id}:` : body);
+    }
+    for (const file of [undefined, "SKILL.md"]) {
+      const answer = readBundledSkill(skills, id, file, [], [], [id]);
+      expect(answer).toEqual({ ok: false, error: expect.stringContaining("request_connection") });
+      expect(JSON.stringify(answer)).not.toContain(body.slice(-80));
+    }
+    const other = readBundledSkill(skills, "nope", undefined, [], [], [id]) as { error: string };
+    expect(other.error).not.toContain(id);
   });
 });
