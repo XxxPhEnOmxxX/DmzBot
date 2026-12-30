@@ -27,7 +27,7 @@ export interface PeopleActions { invites: (id: string) => boolean; personOf: (em
 
 /** What a node's menu has besides putting it elsewhere, for what this person may do; and the dialogs it opens. */
 export function useNodeActions(bots: ReadonlyMap<string, BotShow>, manageLinks?: () => void, activating?: (id: string) => (() => void) | undefined, people?: PeopleActions, configure?: (id: string) => void): { actionsOf: (node: TreeNode) => readonly NodeAction[]; dialogs: ReactNode } {
-  const dispatch = useStoreDispatch(), manages = useCan("bots.manage") === true, org = useOrgView(), units = org?.units;
+  const dispatch = useStoreDispatch(), manages = useCan("bots.manage") === true, serves = useCan("server.manage") === true, connects = useCan("connectors.manage") === true, org = useOrgView(), units = org?.units;
   const [editing, setEditing] = useState<Editing | null>(null), close = useCallback(() => setEditing(null), []);
   const actionsOf = useCallback(({ id, kind, name }: TreeNode): NodeAction[] => {
     const links = manageLinks ? [{ icon: Link2, label: t("studio.manageLinks"), onClick: manageLinks }] : [];
@@ -49,8 +49,9 @@ export function useNodeActions(bots: ReadonlyMap<string, BotShow>, manageLinks?:
     const unit = kind === "unit" ? parseNodeId(id)?.id ?? null : null, edit = (what: Editing["what"]) => () => setEditing({ what, unit, name });
     const activate = activating?.(id);
     const instructs = unit === null ? manages : units?.some((one) => one.id === unit && one.manages);
-    // Only to who has something to change there: the group's own, or the structure's.
-    const configures = configure && (instructs || org?.structure === true);
+    // Only to who has something to change there: the group's own, the structure's, or on the company the new bot
+    // defaults and the channels policy.
+    const configures = configure && (instructs || org?.structure === true || (unit === null && (serves || connects)));
     return [
       ...(configures ? [{ icon: Settings, label: t("studio.configure"), onClick: () => configure(id) }] : []),
       ...(activate ? [{ icon: Play, label: t("studio.assembly.activate"), onClick: activate }] : []),
@@ -59,7 +60,7 @@ export function useNodeActions(bots: ReadonlyMap<string, BotShow>, manageLinks?:
       ...(manages ? [{ icon: Brain, label: t("team.memory"), onClick: edit("memory") }] : []),
       ...(unit === null ? links : []),
     ];
-  }, [activating, bots, configure, dispatch, manageLinks, manages, org, people, units]);
+  }, [activating, bots, configure, connects, dispatch, manageLinks, manages, org, people, serves, units]);
   return { actionsOf, dialogs: editing && (editing.what === "person" ? <NewPersonModal unit={editing.unit ?? undefined} personOf={people?.personOf} onClose={close} /> : <Editor {...editing} onClose={close} />) };
 }
 
