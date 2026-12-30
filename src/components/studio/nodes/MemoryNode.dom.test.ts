@@ -449,6 +449,16 @@ describe("switches", () => {
     for (const name of ["upkeep", "about-me", "rooms", "model", "thread"]) expect(part(name), name).toBeNull();
   });
 
+  it("with the upkeep off leaves out the tidy-up, its last run, the model and what it learns from", async () => {
+    await as("owner");
+    calls = [];
+    await draw({ memoryUpkeep: false } as Partial<Bot>);
+    expect(toggle("upkeep")!.getAttribute("aria-checked")).toBe("false");
+    expect(button("Tidy up now", part("upkeep")!)).toBeUndefined();
+    expect(part("upkeep")!.textContent).not.toContain("Archived 2 expired notes".toLowerCase());
+    for (const name of ["about-me", "rooms", "model"]) expect(part(name), name).toBeNull();
+  });
+
   it("switches the upkeep and what it learns about the person", async () => {
     await as("owner");
     await press(toggle("about-me"));
