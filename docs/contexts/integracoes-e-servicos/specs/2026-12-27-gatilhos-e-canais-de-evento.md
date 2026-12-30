@@ -14,6 +14,8 @@ O código foi lido na `main`, commit `d8b4c0c271`, e na branch da 96 (`dev/2026-
 
 O grilling não respondeu a estas quatro.
 
+**Respondidas em 2026-12-29:** valem as recomendações, U1 a U5. **Citação:** “Prossiga com as recomendações das decisões pendentes” (usuário). A última coluna fica como registro. A U4 continua dependendo do usuário presente, por ser serviço real.
+
 | Nº | Pergunta | Recomendação | O que vale até a resposta |
 | --- | --- | --- | --- |
 | U1 | A regra “canal se configura só pela web” (N3) passa a valer também para o canal de evento? Hoje um bot monta e altera um canal de evento pela conversa, com a sua aprovação em cinco casos (ADR 0020, item 10). A N3 foi decidida falando de mensageiros. | **Manter como hoje no canal de evento.** O que dá acesso já pede o sim de uma pessoa, e retirar acabaria com uma função entregue: descrever um sistema e o bot montar o canal. Tudo o que esta mudança cria, inclusive os gatilhos, é só pela web. | O bot continua fazendo o que faz hoje, e nada novo entra pela conversa. |
@@ -45,7 +47,7 @@ O grilling não respondeu a estas quatro.
 | T2 | Precisa de uma sétima permissão na ligação? | **Não.** Palavra e pessoa nova exigem a permissão `groups` da ligação. Canal que caiu não envia nem lê nada, e basta a ligação existir. |
 | T3 | O gatilho de palavra vale para qual bot do grupo? | **Só para o que acompanha o grupo.** Os outros estão lá em Chamado (G6 da 96), e um gatilho deles leria o que não podem ler. |
 | T4 | O de pessoa nova vale em Chamado? | **Não.** Só em Acompanha e Atua. Em Chamado, o que não chama o bot não chega a nenhum arquivo do servidor (critério 3 da 96). |
-| T5 | O trabalho do gatilho pode falar no grupo? | **Só em Atua**, no mesmo teto de 4 falas por hora, com “Enviar e pagar” no mandato, **e só se nem ele nem um trabalho anterior da mesma linha leu algo que o grupo não possa ver** (seção 5). |
+| T5 | O trabalho do gatilho pode falar no grupo? | **Só em Atua**, no mesmo teto de 4 falas por hora, com “Enviar e pagar” no mandato. **Emenda de 2026-12-29:** o trabalho de gatilho de grupo é confinado como o turno de grupo (seção 5). |
 | T6 | Mensagem que tem a palavra **e** chama o bot? | **As duas coisas acontecem.** A conversa responde a quem chamou; o gatilho faz o trabalho à parte. O texto final do gatilho não vai ao grupo, então não há resposta dobrada. |
 | T7 | “Voltou” também é gatilho? | **Não.** O grilling diz “canal que caiu”. Se ele volta antes de o trabalho começar, o trabalho é cancelado. |
 | T8 | Webhook simples de um bot e evento de aplicativo entram na família? | **Não agora.** O pedido fala de canal de evento. Os dois continuam como itens do bot. |
@@ -177,24 +179,42 @@ Se o servidor cai entre pôr na fila e anotar que pôs, ele põe de novo com a m
 - **Não carrega o resto do grupo.** O trabalho recebe só as mensagens que dispararam. Quem lê o grupo é a linha do grupo.
 - **Linha.** Uma por gatilho e grupo, separada da linha do grupo, com uma sessão por trabalho. Usa a origem `group` com fonte própria, `messenger-trigger:<id>`. Essa origem já tem três fontes: a demanda, o canal de evento cujo assunto é um grupo e o grupo de mensageiro. Quem precisa saber se é grupo de mensageiro pergunta a `groups.of(threadId)`, da 96, que olha a fonte. A linha só é lida pelo operador. As anotações dela servem ao trabalho seguinte, e por isso contam na seção 5.
 - **Bot pessoal.** O gatilho do canal pessoal só acorda o bot do dono. Como a linha é de fora, a memória e as conversas do dono não entram.
-- **Repasse.** Trabalho passado a outro bot carrega a automação de origem, pela regra da 2026-12-28-08. A conversa de quem recebe também guarda o texto do grupo, e segue o mesmo prazo (seção “Dados”).
+- **Repasse.** Gatilho de grupo não repassa (seção 5). O de canal que caiu repassa e carrega a automação de origem, pela regra da 2026-12-28-08.
 - **Pergunta sem ninguém.** Nunca abre cartão para o grupo. O que sai do mandato é recusado ou espera o responsável, como ele escolheu.
 - **Fim.** O texto final fica na conversa do trabalho. Falha avisa o responsável, como nas outras automações.
 
 **Quem vê.** O responsável e quem vê as automações daquele bot veem nome, estado, hora e resultado (ADR 0027). O texto, só o operador do bot; em bot pessoal, o dono.
 
-### 5. Falar no grupo a partir do gatilho
+### 5. O trabalho de um gatilho de grupo é confinado, e é assim que ele fala
 
-O trabalho não fala sozinho: ele pede ao servidor, por ferramenta, sem dizer o grupo. O servidor sabe qual é. Sai só se **tudo** isto valer:
+**Emenda de 2026-12-29**, aprovada pelo Chefe em 29/12. Substitui a seção 5 anterior, em que o trabalho rodava solto e a linha deixava de falar ao ver algo que o grupo não pudesse ver. Pela regra anterior, um bot comum marcava a linha já no primeiro trabalho, porque o motor tem arquivos, busca e ajudantes, e nunca falava. **Citação:** “Prossiga com as recomendações das decisões pendentes” (usuário, 2026-12-29), com a fala confinada entre as recomendações.
 
-1. o grupo está em Atua, ativo, com a iniciativa não pausada por um pedido de silêncio (G11 da 96);
-2. o mandato inclui “Enviar e pagar”;
-3. cabe no teto de 4 falas por hora, que é o mesmo da iniciativa, e não um segundo;
-4. **a linha nunca tocou em nada que o grupo não possa ver.** Vale o que as rotas da 96 deixam abertas a qualquer turno de grupo, mais as conexões marcadas “consultar e agir” para aquele grupo. Qualquer outra coisa conta como “viu mais”: conexão sem marca ou marcada “só agir”, porque aqui o bot lê a resposta inteira dela; comando, arquivo, navegador ou busca; e repasse a outro bot.
+**Quais trabalhos.** Os de palavra e de pessoa nova, em Acompanha e em Atua. O de canal que caiu não tem grupo e não muda.
 
-**“Viu mais” marca a linha, e não só o trabalho.** O trabalho pode anotar o que leu, e o seguinte leria a anotação. A marca é gravada **antes** de a chamada seguir; se não dá para gravar, a chamada é recusada. Ela não sai com reinício, com o tempo nem com trabalho novo. Uma linha marcada não fala mais no grupo. A tela diz isso no gatilho, com a hora e o tipo do que foi lido. Para voltar a falar, cria-se outro gatilho, que tem linha nova e sem anotações.
+**Como roda.** Como o turno de grupo da 96 (seção 5 da spec dela):
 
-A quarta regra existe porque um membro escolhe parte do texto que o bot lê, e todos do grupo leem a resposta. Sem ela, bastaria escrever a palavra e pedir um dado interno para ele aparecer no grupo. Se a marca não se lê, a resposta é não. Se o mandato libera comandos ou o motor usa ferramenta própria, que não passa pelo servidor, a linha é marcada já no começo do trabalho.
+- o motor não tem nada seu: sem comando, arquivo, navegador, busca, imagem, ajudante nem servidor configurado na máquina;
+- das rotas internas, só as que um turno de grupo tem; sem repasse, outras conversas, pessoas, rotinas ou configuração;
+- conexões, só as marcadas para aquele grupo, chamadas pelo servidor. Em “consultar e agir”, as leituras listadas e as ações; em “só agir”, a ação, e o bot lê apenas se foi feita ou não;
+- do que o bot sabe, só o que é comum, como no turno de grupo; nada de pessoa, de outra conversa ou de outro trabalho;
+- o motor não pergunta nada a ninguém: pedido dele é recusado na hora.
+
+**O que muda em relação ao turno de grupo é a autoridade.** Ninguém do grupo pede: quem responde é o responsável, pelo mandato, relido a cada chamada. A marca da conexão diz o que o grupo alcança; o mandato diz o que o gatilho faz. **Valem os dois.** Ação de classe que o mandato cobre é feita na hora; a que ele não cobre é recusada ou espera o responsável, fora do grupo, como ele escolheu. “Comandos” no mandato não tem efeito em gatilho de grupo.
+
+**Motor que não confina** (os mesmos que a 96 não aceita em grupo): o trabalho não começa, o texto selado some, e o gatilho aparece “esperando”, com o motivo. Se não se sabe se confina, é não.
+
+**Falar.** O trabalho não fala sozinho: pede ao servidor, por ferramenta, sem dizer o grupo. Sai só se: o grupo está em Atua, ativo, sem pedido de silêncio em vigor (G11 da 96); o mandato inclui “Enviar e pagar”; cabe no teto de 4 falas por hora, o mesmo da iniciativa; e a linha está limpa.
+
+**O que “confinado” garante.** A linha do gatilho não recebe nada que um turno daquele grupo não pudesse receber: o que foi escrito no grupo, o que as conexões marcadas respondem e o que o bot sabe em comum. A marca de “viu mais” continua como segunda barreira: se algo escapar da cerca, a linha é marcada **antes** de a chamada seguir, não fala mais, e a tela diz quando e por quê. Marca que não se grava recusa a chamada; marca que não se lê recusa a fala.
+
+**O que não garante.** A instrução que o responsável escreveu é lida pelo trabalho e pode aparecer no grupo, inclusive porque um membro a pediu. O mesmo vale para as instruções do bot e o que ele sabe em comum, como em qualquer turno de grupo.
+
+**Ao ligar**, a confirmação diz, antes do primeiro disparo:
+
+1. que nesses grupos o bot trabalha sem arquivos, comandos, navegador, busca e repasse, e só alcança as conexões marcadas para o grupo;
+2. o nome dos grupos em que nenhuma conexão está marcada, onde ele não alcança sistema nenhum;
+3. quando o mandato inclui “Enviar e pagar” e há grupo em Atua: que ele pode falar no grupo, e que o que está na instrução pode aparecer ali;
+4. quando o mandato libera comandos: que em grupo eles não valem.
 
 ### 6. Canal de evento como nó
 
@@ -287,7 +307,7 @@ Só tabelas novas. As versões são as próximas livres no dia, conferidas no pl
 | --- | --- |
 | membro escreve a palavra e uma ordem | é dado; a instrução é do responsável, e o mandato limita a ação |
 | membro repete a palavra sem parar | 3 por pessoa e 20 por grupo a cada dez minutos; o resto é descartado e contado |
-| membro usa o gatilho para tirar dado interno, no mesmo trabalho ou no seguinte | seção 5: a linha que viu mais não fala |
+| membro usa o gatilho para tirar dado interno, no mesmo trabalho ou no seguinte | seção 5: o trabalho é confinado e não alcança o dado; se algo escapar, a linha marcada não fala |
 | dois bots se provocam | o próprio número e outro bot da casa não disparam; robô de fora não é vinculado; a fala tem teto |
 | gatilho criado por bot | recusado por qualquer caminho, com qualquer mandato |
 | responsável sai da empresa | pausa antes do próximo trabalho |
@@ -303,7 +323,7 @@ Só tabelas novas. As versões são as próximas livres no dia, conferidas no pl
 - Leitura em bruto dos bancos, do WAL e do log: sem disparo, nenhum rastro.
 - Queda forçada em cada um dos passos da seção 3.
 - Mandato: cada classe, dentro e fora, com quem perdeu a permissão no meio.
-- Fala no grupo: cada uma das quatro regras quebrada sozinha; dois trabalhos em sequência, em que o primeiro lê e anota e o segundo tenta falar, com e sem reinício no meio.
+- Fala no grupo: cada condição quebrada sozinha. Confinamento: cada rota fechada, cada ferramenta do motor e cada conexão sem marca, recusadas no trabalho de um gatilho de grupo; a cerca retirada é pega. Segunda barreira: dois trabalhos em sequência, em que o primeiro escapa e anota e o segundo tenta falar, com e sem reinício no meio.
 - Leitura do Studio com quem administra, quem só vê e quem não vê; o segredo plantado não aparece em nenhuma resposta.
 - Os três exemplos de ponta a ponta. Telas no Chrome, nos dois idiomas, a 390, 1024 e 1440 px.
 
@@ -332,5 +352,5 @@ Só tabelas novas. As versões são as próximas livres no dia, conferidas no pl
 - **O WhatsApp pode informar a mesma pessoa por dois ids.** Se a conexão não os juntar, uma entrada conta duas vezes no mesmo trabalho. O custo é uma linha repetida. Se outro número da casa aparecer só pelo telefone, a entrada dele pode contar como a de uma pessoa; por palavra ele não dispara, porque não é vinculado. A prova do P13 mede os dois casos.
 - **Escrita sem espaço entre palavras.** A palavra só conta inteira, sem letra encostada. Em japonês ou chinês ela só é achada isolada ou junto de pontuação. Limite conhecido.
 - **Palavra comum demais** gera muito trabalho. A tela mostra quantas vezes o gatilho disparou nas últimas 24 horas.
-- **A regra 4 da seção 5 é estrita.** Basta uma consulta a sistema não marcado para o gatilho não falar mais no grupo. É de propósito: não há como saber o que ficou anotado. Quem quer que ele fale marca as conexões antes, como na 96.
+- **Confinar tira capacidade.** O trabalho de um gatilho de grupo não lê arquivo, não navega, não busca e não repassa, também em Acompanha. O que ele precisa de um sistema vem de conexão marcada para o grupo.
 - **O repasse precisa dizer de onde veio.** O prazo só alcança os repasses se a linha própria deles, em obra na 81, guardar a linha de origem. Sem isso, o P10 não fecha.
