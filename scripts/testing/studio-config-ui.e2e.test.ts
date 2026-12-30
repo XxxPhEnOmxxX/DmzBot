@@ -422,6 +422,7 @@ const skill = (name: string) => `---\nname: ${name}\ndescription: Does ${name}.\
       await type(name);
       if (answers) await evaluate(`(() => { const list = document.querySelector('[data-studio-modal] select[aria-label="Answers when no other does"]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(list, ${JSON.stringify(answers)}); list.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`);
       await themes(`${capture}-window`);
+      expect.soft(await evaluate(`innerWidth < 768 ? [...document.querySelectorAll("[data-studio-modal] :is(select, input, button[type=submit])")].map((one) => Math.round(one.getBoundingClientRect().height)).filter((height) => height < 40) : []`), `${name}: targets under 40px`).toEqual([]);
       await until(press("[data-studio-modal]", "Create channel"), 10_000);
       await until(`document.querySelector("[data-studio-modal]")?.innerText.includes(${JSON.stringify(`Connect ${name}`)})`, 20_000);
       await themes(`${capture}-connect`);
