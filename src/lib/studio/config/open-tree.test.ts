@@ -54,6 +54,14 @@ describe("where what is open goes in the tree", () => {
     expect(show(base, opens(["bot:sec", "card"])).at.size).toBe(1);
   });
 
+  it("is the node of a group or of the company itself, which keeps what hangs from it", () => {
+    for (const [node, key] of [["unit:pay", "company/unit:pay"], ["company", "company"]] as const) {
+      const before = show(base, new Map(), { detail: 4 }).tree.nodes.get(key)!.children, { tree, at } = show(base, opens([node, "unit"]), { detail: 4 });
+      expect([...at.keys()]).toEqual([key]);
+      expect(tree.nodes.get(key)!.children).toEqual(before);
+    }
+  });
+
   it("changes nothing with nothing open", () => {
     const whole = buildTree(base), found = openPlaces(whole, base, new Map()), opened = new Set<string>();
     expect(found.tree).toBe(whole);

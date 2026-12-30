@@ -4,7 +4,8 @@ import type { Size } from "../layout";
 
 export const FAMILIES = ["tools", "folders", "memory", "skills", "routines", "links"] as const;
 export type Family = (typeof FAMILIES)[number];
-export type OpenWhat = "card" | Family;
+/** `unit`: the node of a group or of the company, which keeps what hangs from it. */
+export type OpenWhat = "card" | "unit" | Family;
 
 export interface OpenNodes {
   /** In place of whatever was open on that bot. */

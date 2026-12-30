@@ -204,7 +204,8 @@ function StudioMap({ view, scope, choice, choose, shown, chatOpen, onRetry, hold
       },
     };
   }, [view, tree, team, select]);
-  const { actionsOf, dialogs } = useNodeActions(extras.dressed, extras.manageLinks, moves.activating, people);
+  const openUnit = useCallback((id: string) => config.nodes.open(id, "unit"), [config]);
+  const { actionsOf, dialogs } = useNodeActions(extras.dressed, extras.manageLinks, moves.activating, people, openUnit);
 
   useConfigAsk({ view, places: tree.places, reload: onRetry, take: (bot, target) => {
     // Its words are for the map: the list has no room for a node that opens.

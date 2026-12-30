@@ -7,14 +7,14 @@ import { GroupLinks } from "@/components/agent-links/GroupLinks";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { DataList, type DataListRow } from "@/components/DataList";
 import { Select } from "@/components/Select";
-import { Segmented, SettingsEmptyRow, SettingsGroup, SettingsRows } from "@/components/SettingsPrimitives";
+import { Segmented, SettingsGroup, SettingsRows } from "@/components/SettingsPrimitives";
 import { TextField } from "@/components/TextField";
 import { t } from "@/lib/i18n";
 import { useCan } from "@/lib/use-permission";
 import { finishGroupRequest, useGroupRequest, type GroupRequest } from "@/lib/open-group";
 import { useOrgChanges } from "@/lib/org-events";
-import { archiveUnit, changeUnit, createUnit, loadGroupGains, loadOrg, orgErrorText, removePerson, setPerson, setReach, type UnitDraft } from "@/lib/org-api";
-import type { OrgReach, OrgRole, OrgUnitView, OrgView } from "../../shared/org";
+import { archiveUnit, changeUnit, createUnit, loadGroupGains, loadOrg, orgErrorText, setReach, type UnitDraft } from "@/lib/org-api";
+import type { OrgReach, OrgUnitView, OrgView } from "../../shared/org";
 import { GroupBots, GroupCoordinator } from "./BotGroups";
 import { GroupAssembly } from "./GroupAssembly";
 import { GroupBotSettings } from "./GroupBotSettings";
@@ -22,6 +22,7 @@ import { GroupComputer } from "./GroupComputer";
 import { GroupContext } from "./GroupContext";
 import { GroupMemory } from "./GroupMemory";
 import { GroupPause } from "./GroupPause";
+import { GroupPeople } from "./GroupPeople";
 import { GroupResources } from "./GroupResources";
 import { GroupSkills } from "./GroupSkills";
 import { GroupTemplate } from "./GroupTemplate";
@@ -115,7 +116,7 @@ export function GroupsPage() {
 }
 
 /** What bots of different groups may do, the installation's one setting about them. */
-function ReachSetting({ reach, onChanged }: { reach: OrgReach; onChanged: () => Promise<void> }) {
+export function ReachSetting({ reach, onChanged }: { reach: OrgReach; onChanged: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const choose = async (next: OrgReach) => {
@@ -164,7 +165,6 @@ function Group({ view, unit, onBack, onChanged, onGone }: {
     setBase(saved);
     setDraft(next);
   }
-  const [adding, setAdding] = useState("");
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -191,29 +191,6 @@ function Group({ view, unit, onBack, onChanged, onGone }: {
     if (result.data.gains.length || result.data.hidden) setGaining(result.data); else await save();
   };
   const away = unit ? below(view.units, unit.id) : new Set<string>();
-  const people = unit?.people;
-  const inside = new Set(people?.map((person) => person.id));
-  const free = view.candidates?.filter((person) => !inside.has(person.id)) ?? [];
-  const roles: Array<{ value: OrgRole; label: string }> = [{ value: "member", label: t("org.role.member") }, { value: "responsible", label: t("org.role.responsible") }];
-  const rows: DataListRow[] | undefined = people?.map((person) => ({
-    id: person.id,
-    title: person.name,
-    meta: [view.structure ? "" : t(`org.role.${person.role}`), person.active ? "" : t("org.personOff")].filter(Boolean).join(" · "),
-    actions: unit!.manages && <>
-      {view.structure && (
-        <Select size="sm" aria-label={t("org.roleOf", { name: person.name })} value={person.role} disabled={busy}
-          onChange={(event) => void run(() => setPerson(unit!.id, person.id, event.target.value as OrgRole))}>
-          {roles.map((role) => <option key={role.value} value={role.value}>{role.label}</option>)}
-        </Select>
-      )}
-      {(view.structure || person.role === "member") && (
-        <button type="button" className={button} disabled={busy} onClick={() => void run(() => removePerson(unit!.id, person.id))}>
-          {t("org.remove", { name: person.name })}
-        </button>
-      )}
-    </>,
-  }));
-
   return <>
     <div className="flex flex-col gap-2 px-4">
       <button type="button" className="flex min-h-11 w-fit cursor-pointer items-center gap-1 text-[13px] text-ink-secondary hover:text-ink sm:min-h-7" onClick={onBack}>
@@ -259,28 +236,7 @@ function Group({ view, unit, onBack, onChanged, onGone }: {
       </SettingsGroup>
     )}
 
-    {unit && (
-      <SettingsGroup label={t("org.peopleTitle")} block="group-people"
-        footnote={unit.manages && unit.defaultLevel === "chat" ? t("org.chatWarning") : undefined}>
-        <SettingsRows>
-          {people
-            ? <DataList flush label={t("org.peopleTitle")} rows={rows} empty={t("org.nobody")} />
-            : <SettingsEmptyRow>{t("org.hidden")}</SettingsEmptyRow>}
-          {unit.manages && free.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2 px-4 py-3">
-              <Select aria-label={t("org.addPerson")} value={adding} onChange={(event) => setAdding(event.target.value)}>
-                <option value="">{t("org.addPerson")}</option>
-                {free.map((person) => <option key={person.id} value={person.id}>{`${person.name} (${person.email})`}</option>)}
-              </Select>
-              <button type="button" className={button} disabled={busy || !adding}
-                onClick={() => void run(() => setPerson(unit.id, adding, "member"), async () => { setAdding(""); await onChanged(); })}>
-                {t("org.add")}
-              </button>
-            </div>
-          )}
-        </SettingsRows>
-      </SettingsGroup>
-    )}
+    {unit && <GroupPeople view={view} unit={unit} busy={busy} run={run} onChanged={onChanged} />}
 
     {unit && <GroupBots view={view} unit={unit} onChanged={onChanged} />}
 
