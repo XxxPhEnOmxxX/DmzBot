@@ -7,6 +7,7 @@ import {
   openSync,
   readFileSync,
 } from "node:fs";
+import type { ConnectionId } from "../shared/connections.ts";
 import { join } from "node:path";
 import { z } from "zod";
 
@@ -237,6 +238,8 @@ function noteRemovedParts(install: OrgInstall, next: Pick<LiveRecords, "bots" | 
 
 
 export interface OrgLibraryDeps {
+  /** Writes down what a newer release asks to have connected to a bot. */
+  missing?(bot: string, items: readonly ConnectionId[]): void;
   dataDir: string;
   store: Store;
   routines: Pick<RoutineManager, "packageStamps" | "update" | "listRoutines" | "remove"> & Partial<Pick<RoutineManager, "stampInstalledPackage">>;
