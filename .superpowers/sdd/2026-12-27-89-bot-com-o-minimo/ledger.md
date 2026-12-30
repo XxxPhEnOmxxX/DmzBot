@@ -314,3 +314,11 @@ Os cinco passos do plano continuam certos, com estes acertos:
 - **4 e 5:** `social` exige `skill_read`; `toolUsed` só conta chamada que terminou bem. `modelo-research` ainda aceita “2009” de memória, mas exige a busca bem-sucedida.
 - **6 e 7:** dito no README; o cliente por webhook não pode ler configuração nem conexão na resposta.
 - **8:** o bench para no turno seguinte ao que passou do teto. O turno que passa inteiro só se evita não rodando.
+
+## T12 — Pacote de terceiro (exec-82d, 2026-12-30)
+
+- **Feito:** `agents[].needs` no pacote (ids de lista fechada; id desconhecido recusa o arquivo); a exportação leva a lista, também no modelo publicado; as três entradas (modelo, equipe, biblioteca da organização) mostram a lista e o “sim” a repete (409 se mudou); sem “sim”, ou trazido por um bot, nada conecta e tudo vira pedido com origem `package`; versão nova que pede mais só gera pedidos.
+- **Decisões do preparo:** 4 (exportação incluída) e 5 (sem fonte `package` no turn-taint; teste de que o rótulo e o motivo do pacote não chegam ao motor).
+- **Desvio da spec:** a fonte `package` do ADR 0022 não foi criada: nenhuma ferramenta lê pedido nem texto de pacote.
+- **Decisões do Chefe:** as três entradas com o mesmo contrato; a tela da lista é da exec-89s.
+- **Onde o “sim” viaja:** em `/api/teams/import`, na query `needs`, porque o corpo é o próprio arquivo.
