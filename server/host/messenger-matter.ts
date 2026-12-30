@@ -7,20 +7,24 @@ import type { Received, ReceivedMessage } from "../messengers/intake.ts";
 import type { Message } from "../store.ts";
 import type { ServerLineKey } from "../server-lines.ts";
 import { defuse } from "../records-block.ts";
+import { saysLiterally } from "../demands/quoted.ts";
 
 /** How many answers leave for a conversation held to a matter, in a day. */
 const DAY = 86_400_000, PER_DAY = 20, HELD = 10, REPORT_BYTES = 1_200, QUOTE_BYTES = 400;
 
 export interface MatterReport { person: string; thread: string; bot: string; contact: string; title: string; text: string; quote?: string }
-export type MatterAsk = { action: "report"; text: string; quote?: string; matter?: string } | { action: "off_matter" };
+/** `done`: what they answered concludes it, and `quote` is the evidence; `owes`: the bot promised them something there. */
+export type MatterAsk = { action: "report"; text: string; quote?: string; matter?: string; done?: boolean; owes?: boolean } | { action: "off_matter" };
 
 export interface MessengerMatterDeps {
-  matters: Pick<Matters, "openOf" | "scope" | "spoke" | "offOnce" | "of" | "pick" | "held" | "hold" | "unhold">;
+  matters: Pick<Matters, "openOf" | "scope" | "spoke" | "close" | "promise" | "offOnce" | "of" | "pick" | "held" | "hold" | "unhold">;
   /** Asks them there, with numbered choices, which matter their words are of. `answering`: the key of the message. */
   ask(question: { conversation: string; bot: string; answering: string; choices: string[] }): void;
   /** The conversation this turn answers; null when it answers none. */
   conversationOf(threadId: string): string | null;
   lines(threadId: string): readonly Pick<Message, "role" | "tool">[];
+  /** What they wrote in the message being answered, and nothing of what the server put around it. */
+  words(threadId: string): string;
   /** Writes a line there that only the company reads. */
   mark(threadId: string, name: string): void;
   repliesSince(conversation: string, botId: string, since: number): number;
@@ -39,7 +43,7 @@ export interface MessengerMatterDeps {
 const cut = (text: string, bytes: number) => Buffer.from(text).subarray(0, bytes).toString("utf8").replace(/\uFFFD+$/, "");
 const plain = (title: string) => title.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
 
-export function createMessengerMatter({ matters, of, linkFor, takes, conversationOf, lines, mark, repliesSince, tell, ask, say, contactName }: MessengerMatterDeps) {
+export function createMessengerMatter({ matters, of, linkFor, takes, conversationOf, lines, words, mark, repliesSince, tell, ask, say, contactName }: MessengerMatterDeps) {
   const off = (key: ServerLineKey) => `notice: ${say(null, key)}`;
   const only = (threadId: string): boolean => {
     const at = of(threadId), link = at && linkFor(at.channel, at.bot);
@@ -97,9 +101,14 @@ export function createMessengerMatter({ matters, of, linkFor, takes, conversatio
       if (!named) return { ok: false, text: `Not done: say which matter (matter): ${open.map(({ title }) => JSON.stringify(title)).join(", ")}.` };
       const text = cut(wanted.text.trim(), REPORT_BYTES), quote = cut(wanted.quote?.trim() ?? "", QUOTE_BYTES);
       if (!text) return { ok: false, text: "Not done: write what they answered (text)." };
+      if (wanted.done && wanted.owes) return { ok: false, text: "Not done: it is concluded (done) or you still owe them something (owes), not both." };
+      if (wanted.done && !saysLiterally(words(threadId), quote)) return { ok: false, text: "Not done: to conclude it, copy into quote, exactly, their own words in the message you are answering." };
       if (!named.person || !named.thread || !tell({ person: named.person, thread: named.thread, bot: botId, contact: contactName(conversation), title: named.title, text, ...(quote ? { quote } : {}) })) return { ok: false, text: "Not done: who asked can no longer be told." };
       matters.spoke(named.id);
-      return { ok: true, text: "Done: who asked was told. Answer this person as usual." };
+      if (wanted.owes !== undefined) matters.promise(named.id, wanted.owes);
+      // Security invariant: of the evidence nothing is kept here; who asked has it in the report.
+      if (wanted.done) matters.close(named.id, "done");
+      return { ok: true, text: `Done: who asked was told${wanted.done ? ", and this matter is closed" : ""}. Answer this person as usual.` };
     },
 
     /** What leaves in place of what the model wrote: undefined, its words; null, nothing. */
