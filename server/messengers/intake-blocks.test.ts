@@ -31,7 +31,7 @@ function fixture(more: Partial<IntakeDeps> = {}) {
   ends.push(() => { intake.close(); store.close(); rmSync(dir, { recursive: true, force: true }); });
   const contactOf = (from: Sender, channel = "c") => String(store.db.prepare("SELECT id FROM contacts WHERE channel = ? AND ref = ?").get(channel, store.refOf("one", from.id))!.id);
   return {
-    store, blocks, notices, ended, unwanted, brought, delivered, contactOf,
+    store, blocks, intake, notices, ended, unwanted, brought, delivered, contactOf,
     async writes(text: string | undefined, { from = EVE, channel = "c", missed = false, ...rest }: Partial<Text> & { channel?: string; missed?: boolean } = {}) {
       await intake.receive(channel, { is: "message", id: `m${++ids}`, at: Date.now() - 7_000, conversation: { id: `v-${from.id}`, kind: "direct" }, from, text, forwarded: false, mentioned: false, ownNumber: false, ...rest }, { missed });
       await goBy();
@@ -182,5 +182,40 @@ describe("someone an admin blocked", () => {
     await box.writes("parar");
     box.blocks.unblock("c", box.contactOf(EVE), "admin");
     expect(box.standing()).toEqual({ asked: Date.now(), admin: false });
+  });
+});
+
+describe("someone who blocks the bot on the service", () => {
+  const blocked = (from: Sender = EVE, channel = "c") => ({ channel, news: { is: "blocked" as const, id: `b${++ids}`, at: Date.now() - 7_000, conversation: { id: `v-${from.id}`, kind: "direct" as const }, from } });
+
+  it("asked for no more, on every channel of the organization there, with their work ended and nothing said to them", async () => {
+    const box = fixture(), now = Date.now();
+    await box.writes("hello");
+    await box.writes("hello", { channel: "d" });
+    const { channel, news } = blocked();
+    await box.intake.receive(channel, news);
+    expect([box.standing(), box.standing(EVE, "d")]).toEqual([{ asked: now, admin: false }, { asked: now, admin: false }]);
+    expect([box.ended, box.notices, box.waiting()]).toEqual([[["c", box.contactOf(EVE)]], [], 0]);
+  });
+
+  it("is answered when they write again, and is written to only after \"return\"", async () => {
+    const box = fixture();
+    await box.writes("hello");
+    await box.intake.receive("c", blocked().news);
+    await box.settle(5_000);
+    await box.writes("I unblocked you");
+    expect([box.texts(), box.standing().asked !== null]).toEqual([["hello", "I unblocked you"], true]);
+    await box.writes("voltar");
+    expect(box.standing().asked).toBeNull();
+  });
+
+  it("leaves nothing where they never wrote, and has no work ended where an admin had blocked them", async () => {
+    const box = fixture();
+    await box.intake.receive("c", blocked().news);
+    expect(box.store.db.prepare("SELECT count(*) AS n FROM conversations").get()!.n).toBe(0);
+    await box.writes("hello");
+    box.blocks.block("c", box.contactOf(EVE), "admin", "boss");
+    await box.intake.receive("c", blocked().news);
+    expect([box.ended, box.standing().asked !== null]).toEqual([[], true]);
   });
 });

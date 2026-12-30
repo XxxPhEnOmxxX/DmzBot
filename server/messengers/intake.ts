@@ -484,6 +484,17 @@ export function createIntake(deps: IntakeDeps) {
     void Promise.resolve().then(() => run(conversation));
   };
 
+  /** They blocked the bot on the service, which asks for no more as "stop" does, with nothing to tell them. Who never
+   * wrote there has no conversation, and none is made. */
+  async function blockedBy(channel: string, talk: string): Promise<void> {
+    const place = db.prepare("SELECT contact FROM conversations WHERE channel = ? AND ref = ? AND kind = 'direct'").get(channel, refOf(`conversation/${channel}`, talk));
+    if (!place) return;
+    const contact = String(place.contact), { admin } = blocks.standing(channel, contact);
+    // By the clock of this server, as what they write afterwards is.
+    blocks.block(channel, contact, "asked", null, Date.now());
+    if (!admin) await deps.ended(channel, contact);
+  }
+
   return {
     /** Resolves once it is stored, and rejects when it was not. */
     async receive(channel: string, message: Incoming, { missed = false }: { missed?: boolean } = {}): Promise<void> {
@@ -493,6 +504,7 @@ export function createIntake(deps: IntakeDeps) {
       if (message.conversation.kind === "group" && deps.leaves?.heard(channel, message)) return;
       if (message.conversation.kind === "group") return message.is === "left" || message.is === "moved" || message.is === "group" ? heardOf(channel, message) : receiveInGroup(channel, message, missed);
       if (message.is === "renamed") return deps.renamed?.(channel, message.from.id, message.to);
+      if (message.is === "blocked") return blockedBy(channel, message.conversation.id);
       if (!isWritten(message) || (message.is === "message" && message.ownNumber)) return;
       const conversation = transaction(() => {
         const id = who.conversationOf(channel, message);
