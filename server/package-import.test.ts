@@ -265,3 +265,40 @@ describe("importing past five bots, and the workspace's ceiling", () => {
     expect(presets.register).toHaveBeenCalledOnce();
   });
 });
+
+// 2026-12-27-89, T12: a package's list is third-party data. It never connects anything by itself.
+describe("what a package asks to have connected", () => {
+  async function add(options: { agreed?: boolean; holds?: boolean; maker?: boolean; needs?: unknown } = {}) {
+    const app = await installation(), source = fixture("full-team.v2.json") as any;
+    source.package.agents[0].needs = options.needs ?? ["web", "browser", "computer"];
+    const missing: Array<[string, readonly string[]]> = [];
+    const connect = { who: () => ({ person: "p1", holds: () => options.holds ?? false, edits: true, responds: true }), profileOff: () => [] };
+    const maker = options.maker ? app.store.createBot({ name: "Maker" }) : undefined;
+    const result = app.importer.importPackageDocument(app.parsePackageDocument(source), { trust: "file", mode: "add", ...(options.agreed ? { agreed: true } : {}) },
+      { ...app.deps, connect, missing: (bot: string, items: readonly string[]) => void missing.push([bot, items]), ...(maker ? { maker } : {}) });
+    if (result.alreadyAdded) throw new Error("unexpected");
+    const [first] = result.bots.map(({ id }) => app.store.bot(id)!);
+    return { first: first!, missing };
+  }
+
+  it("connects nothing without the person's yes, closes browser and computer, and writes all of it down", async () => {
+    const { first, missing } = await add();
+    expect(first.connections).toBeUndefined();
+    expect(first).toMatchObject({ browser: false, computer: "off" });
+    expect(missing).toEqual([[first.id, ["web", "browser", "computer"]]]);
+  });
+
+  it("connects, of what was agreed to, only what the person may, and writes down the rest", async () => {
+    const { first, missing } = await add({ agreed: true });
+    expect(first.connections).toEqual(["web", "browser"]);
+    expect(first.computer).toBe("off");
+    expect(first.browser).not.toBe(false);
+    expect(missing).toEqual([[first.id, ["computer"]]]);
+  });
+
+  it("connects nothing for a bot that brings a package in, agreed or not", async () => {
+    const { first, missing } = await add({ agreed: true, holds: true, maker: true });
+    expect(first.connections).toBeUndefined();
+    expect(missing).toEqual([[first.id, ["web", "browser", "computer"]]]);
+  });
+});
