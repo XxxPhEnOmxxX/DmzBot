@@ -19,6 +19,8 @@ import { readStructure, type StructureDeps, type StudioViewer } from "./structur
 export interface StudioDeps extends Omit<StructureDeps, "bots"> {
   bots(): readonly BotRecord[];
   people: PeopleDeps;
+  /** How many connections a bot waits for. */
+  asks?(botId: string): number;
   /** The apps the company connected, asked of the service that holds them. */
   apps(): Promise<readonly string[]>;
   items: Omit<ItemsDeps, "bots" | "apps" | "open">;
@@ -101,7 +103,7 @@ export function studioViewNow(viewer: StudioViewer, deps: StudioDeps, { apps, li
     return from === undefined || present.has(from) ? item : { ...item, origin };
   });
   const nodes = [
-    ...tree.map((node) => ({ ...node, ...(node.kind === "bot" && withheld.has(node.id.slice("bot:".length)) ? { items: "withheld" as const } : {}), can: [...node.can, ...channels.actions.get(node.id) ?? [], ...own.actions.get(node.id) ?? []] })),
+    ...tree.map((node) => ({ ...node, ...(node.kind === "bot" && withheld.has(node.id.slice("bot:".length)) ? { items: "withheld" as const } : node.kind === "bot" && deps.asks?.(node.id.slice("bot:".length)) ? { asks: deps.asks(node.id.slice("bot:".length)) } : {}), can: [...node.can, ...channels.actions.get(node.id) ?? [], ...own.actions.get(node.id) ?? []] })),
     ...events.nodes, ...channels.nodes,
   ];
   const every = [...shown, ...events.items, ...channels.items, ...own.items], told = open ? foldBranches(nodes, every, new Set([...open, nodeId("person", viewer.person)])) : { nodes, items: every };

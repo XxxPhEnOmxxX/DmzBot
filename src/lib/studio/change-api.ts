@@ -15,9 +15,12 @@ export type StudioOperation =
   | { op: "change_group"; group: string; parent: string }
   | { op: "release_resource"; family: "mcp" | "app"; name: string; node: string }
   | { op: "activate_unit"; group: string }
+  | ConnectionOperation
   | ChannelOperation
   | TriggerOperation
   | ItemOperation;
+/** What a bot's connections are changed by; `opens` switches the item on in the bot as well (server/studio/connection-operations.ts). */
+export type ConnectionOperation = { bot: string; items: string[] } & ({ op: "connect_bot"; opens?: true } | { op: "disconnect_bot" });
 type OfChannel = { channel: string; revision: number };
 /** What is changed on the channels people talk to bots through (server/messengers/operations.ts). */
 export type ChannelOperation =

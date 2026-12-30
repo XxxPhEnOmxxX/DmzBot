@@ -27,6 +27,7 @@ import { useBotField } from "../open/use-bot-field";
 import { useItemChanges } from "../open/use-item-changes";
 import { reasonText } from "../use-studio-changes";
 import { AppModal } from "./AppModal";
+import { CapabilityRows } from "./CapabilityRows";
 import { itemsOf, missingOf, useNodeBot, useTurnsEnded, waitingOf, type NodeBody } from "./body";
 
 const small = "ui-button ui-button-sm";
@@ -118,6 +119,7 @@ function Tools({ bot: node, view, hold, stale, reload, own: bot }: NodeBody & { 
       <ToolBudgetLine botId={bot.id} busy={Boolean(bot.busy)} />
       {bot.busy && <p className="mt-2 text-[12px] leading-4 text-ink-secondary">{t("botAccess.nextTurn")}</p>}
     </div>
+    <CapabilityRows bot={bot.id} node={node} view={view} hold={hold} />
     {missing && <LoadFailed text={t("studio.missing")} onRetry={reload} className="border-b border-hairline p-3" />}
     {waiting && !missing && <Loading data-studio-waiting="" className="p-3" />}
     {!waiting && <ul className="divide-y divide-hairline">
