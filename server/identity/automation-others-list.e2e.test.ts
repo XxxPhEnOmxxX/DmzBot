@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "dmz-others-list-"));
 const dump = join(folder, "spawn.json");
@@ -44,7 +45,7 @@ beforeAll(async () => {
   bia = server.cookieFor(["routines.create", "webhooks.create", "bots.manage"]); // without bots.manage, webhooks.create counts for nothing yet
   boss = server.cookieFor(["routines.create", "webhooks.create", "bots.manage"]);
   carla = server.cookieFor(["routines.create"]);
-  bot = ((await server.answer("POST", "/api/bots", admin, {}, { name: "Shared", modelSelection: MODEL })).body.bot as { id: string }).id;
+  bot = ((await server.answer("POST", "/api/bots", admin, {}, withOnly({ name: "Shared", modelSelection: MODEL }, "automations"))).body.bot as { id: string }).id;
   expect((await server.answer("PUT", `/api/bots/${bot}/access`, admin, {}, { everyone: "chat", people: {} })).status).toBe(200);
   const biaKey = await keyOf(bia), now = Date.now();
   const trigger = {

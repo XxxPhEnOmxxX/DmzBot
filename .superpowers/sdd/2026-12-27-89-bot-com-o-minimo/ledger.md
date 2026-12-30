@@ -240,6 +240,12 @@ Sem efeito: a resposta continua "tudo", numa linha só de `server/connections.ts
 - **Rota retida:** `connection-requests` é `own` em `held-actions.ts`: turno retido ou sem pessoa pede, porque pedir não conecta nada; conectar segue retido na rota dele. Aprovado pelo Chefe.
 - **Um cartão por conversa enquanto o pedido está aberto** (Chefe): o registro já era um por bot e item (spec, “O registro”), mas cada turno postava outro cartão. O cartão é lido como as coisas estão, então o que já está na conversa responde ao pedido.
 
+## T4, lote 4 — lugar aposentado (2026-12-29)
+
+- **Feito:** os testes que sobravam dizem o que o bot tem. Com o efeito ligado em `server/connections.ts`, 146 arquivos (a lista do lote, os `index-*`, `retired-place` e `surface`) verdes; com o efeito desligado, os 125 arquivos de teste tocados, catracas e preflight verdes (157 arquivos, 1361 testes). O efeito não entra: é da T14.
+
+- **Decisão do Chefe, por delegação (revisável):** bot salvo em `local`/`vm`, com o navegador conectado e desligado no App, ouve a mesma nota de Works on Off; a de "nada conectado" fica para o que não está conectado. Com Auto ou `cloud` no mesmo estado, a nota segue dizendo "não conectado": ficou fora da decisão.
+
 ## T13 — Bot que cria bot (exec-81b, 2026-12-29)
 
 `create_bot`, `group_setup` e `propose_team_setup` ganham `connections` e `model`. O bot novo nasce com o pedido (e o que o modelo pede) que o criador tem e que a pessoa do turno pode conectar; app e servidor do modelo que ele não tem ficam em falta. A regra está em `server/host/born-{connections,host}.ts`. **Vale na virada (T14).**

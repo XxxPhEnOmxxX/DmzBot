@@ -3,6 +3,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../../scripts/control-dmz.ts";
 import type { DataHistogram } from "../../shared/data-surface.ts";
 import { fixtureFetch } from "../testing/fixture-fetch.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 const key = "data-histogram-grouping-fixture";
 let fixture: Awaited<ReturnType<typeof launchVerificationServer>>;
@@ -25,7 +26,7 @@ async function api(method: string, path: string, body?: unknown, headers: Record
 beforeAll(async () => {
   fixture = await launchVerificationServer({ DMZ_TEST_INTERNAL_CAPABILITY_KEY: key });
   expect(await runControlDmz(["doctor"], { env: fixture.auth!.env })).toMatchObject({ ok: true });
-  const { bot } = await api("POST", "/api/bots", { name: "Histogram grouping" });
+  const { bot } = await api("POST", "/api/bots", withOnly({ name: "Histogram grouping" }, "data"));
   botId = bot.id;
   threadId = bot.threadId;
   ({ token } = await api("POST", "/api/testing/internal-capability", { botId, threadId: bot.threadId, kind: "data" }, { "x-dmzbot-test-capability": key }));

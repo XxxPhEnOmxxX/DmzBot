@@ -7,6 +7,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { removeTempDir } from "../testing/cleanup.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 type Launch = { pid: number; url: string; token: string };
 
@@ -21,7 +22,7 @@ beforeAll(async () => {
   // A room keeps its engine between turns only on a Claude Code that resumes strictly (room sessions).
   server = await startIdentityServer({ FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_RELEASE: release, FAKE_CLAUDE_VERSION: "2.1.270" });
   [owner, ana, beto] = [server.ownerCookie(), server.cookieFor([]), server.cookieFor([])];
-  const bot = (await server.answer("POST", "/api/bots", owner, {}, { name: "Nova", visibility: "everyone" })).body.bot as { id: string };
+  const bot = (await server.answer("POST", "/api/bots", owner, {}, withOnly({ name: "Nova", visibility: "everyone" }, "teamwork"))).body.bot as { id: string };
   expect((await server.answer("PUT", `/api/bots/${bot.id}/access`, owner, {}, { everyone: "chat", people: {} })).status).toBe(200);
   const made = await server.answer("POST", "/api/groups", owner, {}, { name: "Hall", memberIds: [bot.id] });
   expect(made.status, JSON.stringify(made.body)).toBeLessThan(300);

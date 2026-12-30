@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { launchVerificationServer, verificationServerEnvironment, type VerificationServer } from "../scripts/control-dmz.ts";
 import { antigravityTokenPath } from "./drivers/antigravity-acp.ts";
 import { waitForExit } from "./testing/cleanup.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const CAPABILITY_KEY = "approval-modes-e2e-capability";
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
@@ -54,7 +55,7 @@ describe("approval levels in server mode", () => {
   };
 
   const newBot = async (name: string, instanceId: string, model: string) => {
-    const created = await ok("POST", "/api/bots", { name, modelSelection: { instanceId, model } });
+    const created = await ok("POST", "/api/bots", withOnly({ name, modelSelection: { instanceId, model } }, "teamwork"));
     return { id: created.bot.id as string, threadId: (created.bot.activeTaskId ?? created.bot.threadId) as string };
   };
   const setMode = (botId: string, threadId: string, approvalMode: string) =>

@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { removeTempDir } from "../testing/cleanup.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 type Json = Record<string, any>;
 const folder = mkdtempSync(join(tmpdir(), "dmz-group-pause-"));
@@ -43,7 +44,7 @@ beforeAll(async () => {
   await ok(owner, "PUT", `/api/org/units/${north}/people/${(await me(rui)).id}`, { role: "responsible" });
   await ok(owner, "PUT", `/api/org/units/${desk}/people/${(await me(plain)).id}`, { role: "member" });
   const bot = async (name: string, unitId: string) => {
-    const made = (await ok(owner, "POST", "/api/bots", { name, modelSelection: MODEL })).bot as Json;
+    const made = (await ok(owner, "POST", "/api/bots", withOnly({ name, modelSelection: MODEL }, "teamwork"))).bot as Json;
     await ok(owner, "PUT", `/api/bots/${made.id}/unit`, { unitId });
     return made;
   };
@@ -112,7 +113,7 @@ describe("pausing a group", () => {
     // Groups reach each other here, so what refuses the hand-off is the pause and not the rule between groups.
     await ok(owner, "PUT", "/api/org/reach", { reach: "open" });
     // In the group above and open to the people below, so both bots are used by the same people.
-    const above = (await ok(owner, "POST", "/api/bots", { name: "Vizinho", modelSelection: MODEL })).bot as Json;
+    const above = (await ok(owner, "POST", "/api/bots", withOnly({ name: "Vizinho", modelSelection: MODEL }, "teamwork"))).bot as Json;
     await ok(owner, "PUT", `/api/bots/${above.id}/unit`, { unitId: south, subgroups: true });
     expect((await ok(gina, "PUT", `/api/org/units/${desk}/pause`, { paused: true })).heldBots).toEqual([filial.id]);
     rmSync(dump, { force: true });

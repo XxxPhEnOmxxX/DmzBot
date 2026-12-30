@@ -7,6 +7,7 @@ import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "dmz-coordinator-tools-"));
 const dump = join(folder, "spawn.json");
@@ -41,7 +42,7 @@ beforeAll(async () => {
   server = await startIdentityServer();
   owner = server.ownerCookie();
   ok(await server.answer("PATCH", "/api/instances/claude", owner, {}, { cli: wrapper }));
-  const make = async (name: string) => (await server.answer("POST", "/api/bots", owner, {}, { name, modelSelection: { instanceId: "claude", model: "claude-sonnet-5-5" } })).body.bot as Made;
+  const make = async (name: string) => (await server.answer("POST", "/api/bots", owner, {}, withOnly({ name, modelSelection: { instanceId: "claude", model: "claude-sonnet-5-5" } }, "automations", "setup", "teamwork", "computer"))).body.bot as Made;
   const group = async (name: string) => ((await server.answer("POST", "/api/org/units", owner, {}, { name })).body.unit as { id: string }).id;
   [lead, clerk, outsider] = [await make("Lead"), await make("Clerk"), await make("Outsider")];
   const sales = await group("Sales"), ops = await group("Ops");

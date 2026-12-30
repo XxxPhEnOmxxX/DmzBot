@@ -12,6 +12,7 @@ import { agentsToolList } from "./drivers/agents-mcp.ts";
 import { createPeopleDirectory } from "./identity/people-directory.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 type Dump = { prompt: unknown; systemPrompt?: string; mcpConfig: { mcpServers: Record<string, { env: Record<string, string> }> } | null };
 const folder = mkdtempSync(join(tmpdir(), "dmz-line-front-e2e-")), gate = join(folder, "finish"), dump = join(folder, "spawn.json");
@@ -60,7 +61,7 @@ beforeAll(async () => {
   writeFileSync(wrapper, ["#!/usr/bin/env node", `process.env.FAKE_CLAUDE_DUMP = ${JSON.stringify(dump)} + "." + process.pid;`, `await import(${JSON.stringify(pathToFileURL(join(process.cwd(), "server/testing/fake-claude-cli.ts")).href)});`].join("\n"), { mode: 0o700 });
   await ok(owner, "PATCH", "/api/instances/claude", { cli: wrapper });
   [ana, op] = [server.cookieFor([]), server.cookieFor(["bots.create", "rooms.create", "bots.manage"])];
-  bot = (await ok(owner, "POST", "/api/bots", { name: "Orders", visibility: "everyone" })).bot.id;
+  bot = (await ok(owner, "POST", "/api/bots", withOnly({ name: "Orders", visibility: "everyone" }, "teamwork", "skill-authoring"))).bot.id;
   far = server.cookieFor([]);
   const personOf = async (cookie: string) => { const { email } = (await ok(cookie, "GET", "/api/identity/me")).person; return server.database((db) => createPeopleDirectory(db).everyone().find((one) => one.email === email)!); };
   [opKey, farId] = [(await personOf(op)).key, (await personOf(far)).id];
