@@ -119,7 +119,7 @@ export function ComputerCard({ bot }: { bot: Bot }) {
         data-panel-action="open-computer"
         aria-label={`${t("place.action.watch")}: ${screenOf}`}
         onClick={() => openComputer()}
-        className={cn(rowCls, "w-full text-start hover:bg-ink/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-border")}
+        className={cn(rowCls, "w-full text-start hover:bg-ink/[0.03] focus-visible:outline-none focus-visible:inset-ring-2 focus-visible:inset-ring-accent-border")}
       >
         <RowText title={t("remoteDesktop.title", { name: bot.name })} hint={state} />
         <span className="relative flex h-10 w-16 shrink-0 items-center justify-center overflow-hidden rounded-md bg-inset ring-1 ring-inset ring-ink/[0.06]">
