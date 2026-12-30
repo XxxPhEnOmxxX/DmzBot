@@ -90,6 +90,7 @@ const bots = new Map(view.nodes.filter(({ kind }) => kind === "bot").map(({ id, 
   const [state, line] = STATES[at % STATES.length]!;
   return [id, { bot: { id, name, color: MASCOT_COLOR_NAMES[at % MASCOT_COLOR_NAMES.length]!, threadId: id, messages: [], unread: false } as unknown as Bot, state, line }];
 }));
+const named = () => [...bots.values()].flatMap(({ bot }) => (bot ? [{ id: bot.id.replace("bot:", ""), name: bot.name }] : []));
 
 const HAPPENED: Partial<Record<BotState, Happening["kind"]>> = { "needs-you": "needs-you", failed: "failed", writing: "writing", done: "done", ready: "reply" };
 let happened: readonly Happening[] = [];
@@ -140,7 +141,7 @@ function Preview() {
       <output className="py-3 text-[12px]">{said}</output>
     </div>
     <div className="relative min-h-0 flex-1">
-      {isWorkLook(look) ? <PreviewStore><WorkViews chatOpen={false} works={{ looks: [], work: look, focus: null, bots: [...bots.values()].map(({ bot }) => ({ id: bot.id.replace("bot:", ""), name: bot.name })), inFocus: [...bots.values()].map(({ bot }) => ({ id: bot.id.replace("bot:", ""), name: bot.name })).slice(0, 2) }}>{null}</WorkViews></PreviewStore> : params.get("list") === "1" ? <StudioList view={view} tree={tree} bots={bots} goTo={goTo} choice={choice} onChoice={setChoice} chosen={chosen} onChoose={({ key }) => select(key)} /> : <StudioTreeView view={view} camera={camera} look={look} bots={bots} happenings={happenings} work={WORK} focus={focus} chosen={chosen} onPoint={point} choice={choice} onChoice={setChoice} onChoose={({ key }) => select(key)} onOpen={({ name }) => setSaid(`chat: ${name}`)} goTo={goTo} moves={moves} config={config} renderOpen={renderOpen} actionsOf={actionsOf} onRetry={() => setSaid("retry")} onBackgroundClick={() => select(null)} />}
+      {isWorkLook(look) ? <PreviewStore><WorkViews chatOpen={false} works={{ looks: [], work: look, focus: null, bots: named(), inFocus: named().slice(0, 2) }}>{null}</WorkViews></PreviewStore> : params.get("list") === "1" ? <StudioList view={view} tree={tree} bots={bots} goTo={goTo} choice={choice} onChoice={setChoice} chosen={chosen} onChoose={({ key }) => select(key)} /> : <StudioTreeView view={view} camera={camera} look={look} bots={bots} happenings={happenings} work={WORK} focus={focus} chosen={chosen} onPoint={point} choice={choice} onChoice={setChoice} onChoose={({ key }) => select(key)} onOpen={({ name }) => setSaid(`chat: ${name}`)} goTo={goTo} moves={moves} config={config} renderOpen={renderOpen} actionsOf={actionsOf} onRetry={() => setSaid("retry")} onBackgroundClick={() => select(null)} />}
       <div className="pointer-events-none absolute inset-x-3.5 bottom-[18px] top-3 z-20 flex flex-col items-center justify-end *:pointer-events-auto">{moves.question}</div>
     </div>
     {adding && <NewPersonModal unit="desk" personOf={() => () => {}} onClose={() => setSaid("closed")} />}

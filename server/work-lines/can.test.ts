@@ -35,7 +35,7 @@ function world(state: (typeof STATES)[number]) {
     // Handed on from a line that is gone: nobody reads it on the web.
     roots: () => (state === "closed to them" ? ["gone"] : []),
   });
-  const holds = createLineHolds({ registry: () => registry, lineOf: (thread) => registry.lineOfThread(thread)?.id ?? null, roomHeld: () => false, anyRoomHeld: () => false, operates: () => true, personName: () => "Olga", busy: () => false });
+  const holds = createLineHolds({ registry: () => registry, lineOf: (thread) => registry.lineOfThread(thread)?.id ?? null, roomHeld: () => false, anyRoomHeld: () => false, operates: () => true, released: () => {} });
   if (state === "paused") for (const id of Object.values(ids)) holds.pause(id);
   if (state === "taken by another") for (const id of Object.values(ids)) holds.take(id, "someone-else");
   if (state === "ended") for (const name of Object.keys(ids)) registry.endSession(`t-${name}`, "done");
