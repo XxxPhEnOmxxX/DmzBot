@@ -106,6 +106,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   base(["GET"], "/api/studio/marks/:id"),
   // Only nodes of the person's own reading, each with what the preview of its link says (server/studio/link-targets.ts).
   base(["GET"], "/api/studio/link-targets"),
+  base(["GET"], "/api/studio/changes"),
   // Any person may ask; each operation asks what its own effect needs (server/studio/apply.ts).
   base(["POST"], "/api/studio/preview"),
   base(["POST"], "/api/studio/apply"),
