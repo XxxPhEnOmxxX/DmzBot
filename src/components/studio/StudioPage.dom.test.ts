@@ -429,6 +429,19 @@ describe("the list", () => {
     setAdvancedMode(false);
   });
 
+  it("turns a channel chosen in a phone's list into a page of its own", async () => {
+    setAdvancedMode(true);
+    phone(true);
+    await open({ view: { ...view, nodes: [...view.nodes, node("channel:tg", "Portaria", { state: "on" })], places: [...view.places, { node: "channel:tg", parent: "company" }] } });
+    flushSync(() => row("channel:tg")!.click());
+    await settle();
+    const page = find("[data-bot-page]")!;
+    expect(page.getAttribute("data-bot-page")).toBe("channel:tg");
+    expect(page.querySelector("[data-inside]")?.getAttribute("data-inside")).toBe("channel channel:tg");
+    expect(row("channel:tg"), "the list stays under the page").toBeDefined();
+    setAdvancedMode(false);
+  });
+
   it("opens a conversation and has the focus back on its bot after", async () => {
     phone(true);
     await open();
