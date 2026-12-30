@@ -449,7 +449,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   const invites = createInvites({ store: db, people: accounts });
   const triggers = createTriggerHost({
     store: db, triggers: messengerTriggers, messengers, authority: deps.authority, audit: identity.recordAudit, mandates: deps.mandates, edits: (personId, bot) => deps.level(personKeyOf(personId), bot) === "edit",
-    work: { runs: deps.runs, lines: deps.lines, store, kept: deps.kept }, notice: outage, personName: (id) => people.byKey(personKeyOf(id))?.name ?? null, groupName: groups.nameOf, groupMode: (id) => messengerGroups.group(id)?.mode,
+    work: { runs: deps.runs, lines: deps.lines, store, kept: deps.kept }, notice: outage, personName: (id) => people.byKey(personKeyOf(id))?.name ?? null, groupName: groups.nameOf, groupMode: (id) => messengerGroups.group(id)?.mode ?? undefined,
     people: { spaceOf: (channel) => service(channel).space, personOf, uses: usesInGroup, ours: signedIn.ours },
     news: { deliver: (to, item) => deps.inbox().deliver(to, item), language: deps.personLanguage, isActive: (key) => people.byKey(key)?.state === "active", botName: nameOf },
     confines: deps.confines, mandate: deps.mandate,
