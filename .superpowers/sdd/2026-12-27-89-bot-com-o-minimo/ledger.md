@@ -288,7 +288,7 @@ Os cinco passos do plano continuam certos, com estes acertos:
 - **A rodada não mede:** `email`, `voice`, `computer`, o navegador em uso, a geração de imagem e os apps da empresa, que pedem serviço, máquina ou navegador de fora. `credentials` e `skill-authoring` não estão em modelo nenhum: só o mínimo os pede.
 - Os casos `modelo-` medem a lista de conexões, não o bot pronto: a instrução é a genérica do perfil.
 - Antes da T14 os casos `minimo-` não dizem nada: o bot ainda tem tudo.
-- **Depende da entrega das skills embutidas:** `modelo-assistant` e `modelo-social` exigem a leitura da skill (`skill_read`) e o que só ela dá.
+- **Skills embutidas na branch:** `assistant` leva `dmzbot-docs` e `social` leva `social-posts`; os dois casos exigem a leitura da skill (`skill_read`).
 
 #### Revisão do grupo D (2026-12-30)
 
