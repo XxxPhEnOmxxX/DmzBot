@@ -531,3 +531,14 @@ Já existia e não foi mexido: essa pessoa consegue `PATCH mcpServers: []` (200)
 - Paridade (`config-parity.dom.test.ts`): cada linha da matriz tem caso de tela ou motivo declarado; as sem caso por perfil são provadas nas rotas (aceito pelo Chefe). Ficam em Ajustes → Grupos: pausa, memória, computador, skills, modelo de equipe, ajustes dos bots, ligações, recursos, mover pela lista e arquivar (a T16 não retira a página).
 - “Criar canal” no nó: PARCIAL, entra com a T19b/T20.
 - Perda de função contra o diálogo antigo (pedida pela revisão do PR 1), por dois caminhos: componentes que só a janela antiga alcança (memória, visão geral, linhas de resumo) e chaves de texto que só ela usa, cada candidata conferida no nó ou na ficha. Saem só “abrir no Obsidian” e “abrir na pasta” (emenda da spec de 2026-12-29). “Aprovação desta conversa” fica no compositor. A visão geral vira os blocos da ficha (tabela da spec). Sem teste novo: é leitura, a matriz segue em `config-parity.dom.test.ts`.
+
+### Medições da T15 (exec-87m, 2026-12-30, árvore ac9eea74bf)
+
+- VM de desenvolvimento (16 núcleos, sem placa de vídeo, Chrome 153 sem tela), build de produção da prévia, 300 nós, **sob carga de 12 a 18**: não é a medição na máquina livre que `docs/verification/studio.md` pede.
+- **Abrir um nó (alvo: 200 ms): ABAIXO.** Do clique em “Configurar” ao cartão pintado, abertura fria: mediana 423 e 444 ms em duas séries de três rodadas, pior 590 ms. Segunda e terceira aberturas na mesma página: 197 a 408 ms. 30 nós dão o mesmo que 300: o custo é desenhar o cartão, não a árvore. Só o nó de cartão foi medido.
+- **Navegar com dez abertos (alvo: 50 quadros/s): ABAIXO quando os dez estão no mesmo setor**, 36 a 46 q/s a 1440×900 e 44 a 50 a 3840×2160. Dez espalhados (0 ou 1 na tela): 50 a 59. Nenhum aberto: 48 a 58.
+- Não medido: máquina livre, placa de vídeo, tela real e toque. O Chefe foi avisado; os números completos estão em `orquestracao/medicoes-87-t15.md`, fora do repositório.
+
+### Nota visual
+
+- No celular, “Pessoas” e “Coordenação” do setor mostram fundo de cartão; no mapa, não.
