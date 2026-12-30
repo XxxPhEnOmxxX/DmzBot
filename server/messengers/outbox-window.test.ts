@@ -29,7 +29,7 @@ function fixture({ can = PROFILES.templates as MessengerAbilities, permissions =
   const wrote = (id: string, at = Date.now()) => createWho({ store, spaceOf: () => "one", personOf: () => null }).conversationOf("c", { is: "message", id: `in${++ids}`, at, conversation: { id: `v-${id}`, kind: "direct" }, from: { id }, text: "hi", forwarded: false, mentioned: false, ownNumber: false });
   const lia = wrote("lia");
   store.db.prepare("UPDATE conversations SET owner = 'orders' WHERE id = ?").run(lia);
-  const now = { reminder: REMINDER as typeof REMINDER | null, uses: true };
+  const now = { reminder: REMINDER as typeof REMINDER | null, uses: true, off: [] as string[] };
   const link: MessengerLink = testLink({ id: "orders", to: { bot: "orders" }, permissions, default: true, strangers: true });
   const sent: Outgoing[] = [], answers: Sent[] = [], outcomes: Outcome[] = [];
   const connection = { send: async (message: Outgoing) => { sent.push(message); return answers.shift() ?? { is: "sent", id: `s${++ids}` }; } } as unknown as MessengerConnection;
@@ -38,7 +38,7 @@ function fixture({ can = PROFILES.templates as MessengerAbilities, permissions =
   const make = () => {
     blocks = createBlocks(store, () => "org/one");
     const service = () => ({ space: "one", can }), gate = createGate({ startWaits: () => null, uses: () => now.uses, store, blocks, messengers, service, personOf: (_c, _s, ref) => (ref === store.refOf("one", "lia") ? "lia" : null), accountBefore: () => false });
-    const outbox = createOutbox({ store, gate, service, connectionOf: () => connection, signatureOf: () => "Orders", webOf: () => null, language: () => "en", log: () => {}, fileOf: () => null, reminderOf: async () => now.reminder });
+    const outbox = createOutbox({ store, gate, service, connectionOf: () => connection, signatureOf: () => "Orders", webOf: () => null, language: () => "en", log: () => {}, fileOf: () => null, reminderOf: async () => now.reminder, mayUse: async (_channel, { name }) => !now.off.includes(name) });
     outbox.onOutcome((one) => { outcomes.push(one); });
     return outbox;
   };
@@ -100,15 +100,27 @@ describe("an answer past the time the service takes free words", () => {
     expect(box.sealed()).toBe(0);
   });
 
-  it("fails after a day with nothing from them, and its content is gone", async () => {
+  it("fails after seven days with nothing from them, and its content is gone", async () => {
     const box = fixture();
     await box.settle(DAY);
     box.send("one");
-    await box.settle(DAY - 1);
+    await box.settle(7 * DAY - 1);
     expect(box.whys()).toEqual(["sent"]);
     await box.settle(1);
     expect(box.whys()).toEqual(["sent", "window"]);
     expect(box.sealed()).toBe(0);
+  });
+
+  it("waits its turn again from when they write, not from before the days it was held", async () => {
+    const box = fixture();
+    await box.settle(DAY);
+    box.send("one", { waitsUntil: Date.now() });
+    await box.settle(3 * DAY);
+    box.answers.push({ is: "later", paced: true, afterMs: MINUTE });
+    box.write();
+    await box.settle(2 * MINUTE);
+    expect(box.whys()).toEqual(["sent", "sent"]);
+    expect(box.texts().at(-1)).toContain("one");
   });
 
   it("reminds again only of a window that closed after they wrote again", async () => {
@@ -211,5 +223,32 @@ describe("an answer past the time the service takes free words", () => {
     box.send("one");
     await box.settle();
     expect([box.templates(), box.sent.length]).toEqual([[], 1]);
+  });
+});
+
+describe("what a bot starts from a template", () => {
+  const TEMPLATE = { name: "visit", language: "en", values: { when: "Monday" } };
+
+  it("leaves past the window with exactly its text, without the signature that would change it", async () => {
+    const box = fixture();
+    await box.settle(DAY);
+    box.outbox.enqueue({ conversation: box.lia, purpose: "reply", bot: "orders", person: "lia", text: "We come on Monday." }, TEMPLATE);
+    await box.settle();
+    expect(box.sent).toHaveLength(1);
+    expect(box.sent[0]).toMatchObject({ text: "We come on Monday.", template: TEMPLATE });
+  });
+
+  it("takes no more words into it", async () => {
+    const box = fixture();
+    const id = box.outbox.enqueue({ conversation: box.lia, purpose: "reply", bot: "orders", person: "lia", text: "We come on Monday.", waitsUntil: NOON + HOUR }, TEMPLATE);
+    expect(box.outbox.join(id, "And on Tuesday.")).toBe(false);
+  });
+
+  it("does not leave once that template was turned off", async () => {
+    const box = fixture();
+    box.now.off.push("visit");
+    box.outbox.enqueue({ conversation: box.lia, purpose: "reply", bot: "orders", person: "lia", text: "We come on Monday." }, TEMPLATE);
+    await box.settle(DAY);
+    expect([box.sent, box.whys()]).toEqual([[], ["template"]]);
   });
 });

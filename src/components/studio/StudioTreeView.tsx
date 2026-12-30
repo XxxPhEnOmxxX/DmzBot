@@ -41,7 +41,7 @@ import { StudioMinimap } from "./StudioMinimap";
 import { dropText, type StudioMoves } from "./StudioMoves";
 import type { NodeAction } from "./UnitMenu";
 import { UnitNode } from "./UnitNode";
-import { litForLinking } from "@/lib/studio/link-drag";
+import { litForLinking, linksFrom } from "@/lib/studio/link-drag";
 import { litFor, useNodeDrag, type NodeDrag } from "./use-node-drag";
 import { reasonText } from "./use-studio-changes";
 import { useTreeKeys, type StudioTarget } from "./use-tree-keys";
@@ -108,8 +108,6 @@ function Ground({ camera, ...lines }: Omit<Parameters<typeof StudioLines>[0], "s
 
 const NO_WORK: readonly Handed[] = [], NO_WORK_DRAWN: ReturnType<typeof drawnWork> = { lines: [], over: new Set() }, NO_WAY: ReadonlySet<string> = new Set();
 const NO_BOTS: ReadonlySet<string> = new Set(), NOTHING: readonly string[] = [];
-/** The kinds of node a link leaves. */
-const LINK_ENDS: ReadonlySet<string> = new Set(["unit", "bot", "person"]);
 const NO_ACTIONS = (): readonly NodeAction[] => [];
 
 /** The organisation as a tree on the map, with the detail the zoom allows. */
@@ -205,10 +203,12 @@ export function StudioTreeView({ view, camera, look, bots, happenings, work = NO
 
   const { drag, ghost, props: dragging } = useNodeDrag({ camera, view, tree: whole, layout, moves });
   const movable = useMemo<ReadonlySet<string>>(() => new Set(moves ? [...layout.boxes.keys()].filter((key) => movingOf(view, whole, key)) : []), [moves === undefined, layout, view, whole]);
-  const hasMenu = (key: string) => movable.has(key) || actionsOf(whole.nodes.get(key)!).length > 0;
+  /** An entry channel has no other action: who may link it has the menu for that. */
+  const pulls = (id: string) => moves !== undefined && linksFrom(view, id);
+  const hasMenu = (key: string) => movable.has(key) || actionsOf(whole.nodes.get(key)!).length > 0 || (whole.nodes.get(key)!.kind === "event-channel" && pulls(whole.nodes.get(key)!.id));
   const { pull, start } = useLinkDrag({ camera, tree: whole, layout, moves });
   const spread = useMemo(() => (pull ? litForLinking(whole, pull.from, pull.targets) : drag ? litFor(whole, drag.moving) : undefined), [whole, pull?.from, pull?.targets, drag?.moving]);
-  const linkable = (key: string) => moves !== undefined && LINK_ENDS.has(whole.nodes.get(key)!.kind) && hasMenu(key);
+  const linkable = (key: string) => pulls(whole.nodes.get(key)!.id) && hasMenu(key);
   const [menu, setMenu] = useState<{ key: string; at: { left: number; top: number } } | null>(null);
   const openMenu = useCallback(({ key }: TreeNode, button: HTMLElement) => { const { left, bottom } = button.getBoundingClientRect(); setMenu({ key, at: { left, top: bottom + 4 } }); }, []);
   const onContextMenu = (event: MouseEvent) => {
@@ -295,8 +295,8 @@ function DragGhost({ element, tree, drag: { moving, drop } }: { element: RefObje
 function OpenMenu({ tree, view, menu: { key, at }, actionsOf, onDrop, moves, onClose }: { tree: StudioTree; view: StudioView; menu: { key: string; at: { left: number; top: number } }; actionsOf: (node: TreeNode) => readonly NodeAction[]; onDrop?: StudioMoves["onDrop"]; moves?: StudioMoves; onClose: () => void }) {
   const node = tree.nodes.get(key), moving = node && onDrop && movingOf(view, tree, key);
   const actions = node ? actionsOf(node) : [], name = node?.name || t("studio.organization");
-  const links = node && moves && LINK_ENDS.has(node.kind) ? () => linkChoices(tree, moves, node.id) : undefined;
-  if (!moving) return actions.length > 0 && <NodeMenu at={at} name={name} actions={actions} links={links} across={null} destinations={[]} onDrop={() => {}} onClose={onClose} />;
+  const links = node && moves && linksFrom(view, node.id) ? () => linkChoices(tree, moves, node.id) : undefined;
+  if (!moving) return (actions.length > 0 || links) && <NodeMenu at={at} name={name} actions={actions} links={links} across={null} destinations={[]} onDrop={() => {}} onClose={onClose} />;
   const none = moving.tool ? t("studio.release.all") : t("studio.noUnit");
   return <NodeMenu at={at} name={name} listTitle={moving.tool ? t("studio.release.menu") : undefined} actions={actions} links={links} up={moving.arranges ? stepOf(tree, moving, -1) : undefined} down={moving.arranges ? stepOf(tree, moving, 1) : undefined} across={acrossOf(tree, moving)}
     destinations={destinationsOf(tree, moving).map(({ key: to, drop }) => { const unit = tree.nodes.get(to)!; return { name: to === tree.root ? none : unit.name, level: to === tree.root ? 1 : unit.level - 1, drop }; })}

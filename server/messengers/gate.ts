@@ -104,7 +104,8 @@ export function createGate({ store: { db }, blocks, messengers, service, personO
       const inside = direct ? null : letIn(conversation);
       if (inside && !(bot === undefined ? inside.length : inside.includes(bot))) return no("no-permission");
       // What says that the bot reads all of a group no longer holds once it answers only who calls.
-      if (inside && leaving.message === PRESENTATION && groups?.standing(conversation)?.mode === "called") return no("no-permission");
+      const stands = inside && leaving.message === PRESENTATION ? groups?.standing(conversation) : null;
+      if (stands?.is === "active" && stands.mode === "called") return no("no-permission");
 
       let link: MessengerLink | null = null;
       if (bot !== undefined) {
