@@ -1,0 +1,64 @@
+import { afterEach, expect, it, vi } from "vitest";
+
+import { createStudioMarks, MARK_TTL_MS, markingApply } from "./marks.ts";
+
+afterEach(() => { vi.restoreAllMocks(); });
+
+function setup(tell = vi.fn<(person: string, id: string) => void>()) {
+  let at = 1_000;
+  const marks = createStudioMarks({ tell, now: () => at });
+  return { marks, tell, later: (ms: number) => { at += ms; } };
+}
+const mine = { person: "p_ana", nodes: ["bot:a"], undo: { change: "c1" } };
+const applyOf = (done: object) => ({ apply: vi.fn(async () => done) });
+const changes = { find: () => ({ operations: [{ op: "pause", node: "bot:a", paused: true }, { op: "pause", node: "bot:a", paused: true }] }) } as never;
+const viewer = { person: "p_ana" } as never;
+
+it("keeps a mark for who asked alone, and tells them its id and nothing else", () => {
+  const { marks, tell } = setup();
+  marks.add(mine);
+  const [person, id] = tell.mock.calls[0]!;
+  expect(person).toBe("p_ana");
+  expect(marks.get("p_ana", id)).toEqual({ id, nodes: ["bot:a"], undo: { change: "c1" } });
+  expect(marks.get("p_rui", id)).toBeNull();
+  expect(marks.get("p_ana", "nowhere")).toBeNull();
+});
+
+it("is gone after ten minutes", () => {
+  const { marks, tell, later } = setup();
+  marks.add(mine);
+  const id = tell.mock.calls[0]![1];
+  later(MARK_TTL_MS - 1);
+  expect(marks.get("p_ana", id)).not.toBeNull();
+  later(1);
+  expect(marks.get("p_ana", id)).toBeNull();
+  expect(MARK_TTL_MS).toBe(600_000);
+});
+
+it("marks nothing that touched no node", () => {
+  const { marks, tell } = setup();
+  marks.add({ ...mine, nodes: [] });
+  expect(tell).not.toHaveBeenCalled();
+});
+
+it("marks what a bot did, each node once, and nothing done on the screen or already so", async () => {
+  const { marks, tell } = setup(), add = vi.spyOn(marks, "add");
+  const done = { change: "c1", undoable: true };
+  for (const [result, via] of [[done, "screen"], [done, undefined], [{ change: null, undoable: false }, "bot"]] as const) {
+    await markingApply(applyOf(result) as never, changes, marks).apply(viewer, [], undefined, via ? { via } : undefined);
+  }
+  expect(add).not.toHaveBeenCalled();
+  expect(await markingApply(applyOf(done) as never, changes, marks).apply(viewer, [], undefined, { via: "bot" })).toBe(done);
+  expect(add.mock.calls).toEqual([[{ person: "p_ana", nodes: ["bot:a"], undo: { change: "c1" } }]]);
+  expect(tell).toHaveBeenCalledTimes(1);
+  add.mockClear();
+  await markingApply(applyOf({ change: "c1", undoable: false }) as never, changes, marks).apply(viewer, [], undefined, { via: "bot" });
+  expect(add.mock.calls[0]![0].undo).toBeNull();
+});
+
+it("keeps the change done when the screen cannot be told", async () => {
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  const { marks } = setup(vi.fn(() => { throw new Error("no stream"); })), done = { change: "c1", undoable: true };
+  await expect(markingApply(applyOf(done) as never, changes, marks).apply(viewer, [], undefined, { via: "bot" })).resolves.toBe(done);
+  expect(logged).toHaveBeenCalled();
+});
