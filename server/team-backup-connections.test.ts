@@ -149,7 +149,7 @@ describe("where a restored bot works", () => {
   });
 
   it("does not change what a package's bot starts with", () => {
-    expect(importedLimits({ name: "Pacote" })).toEqual({ approvalMode: "ask", autoApprove: false, composio: false, connectorTools: {}, mcpServers: [], computer: "off", browser: false });
+    expect(importedLimits({ name: "Pacote" })).toEqual({ approvalMode: "ask", autoApprove: false, composio: false, connectorTools: {}, mcpServers: [] });
   });
 });
 

@@ -91,7 +91,8 @@ describe("importing a whole team", () => {
     expect(lead.avatarId).toBe("estacao-ipe.lupi.neve");
     expect(lead.avatarUrl).toMatch(/^\/api\/attachments\/[\w-]+\.png$/);
     // The file says nothing of limits: the bot asks, and the level its author suggests stays a suggestion.
-    expect(lead).toMatchObject({ approvalMode: "ask", autoApprove: false, computer: "off", browser: false });
+    expect(lead).toMatchObject({ approvalMode: "ask", autoApprove: false });
+    expect([hasBrowser(lead), hasComputer(lead)]).toEqual([false, false]);
     expect(lead.installedPackage?.installId).toMatch(/^[0-9a-f-]{36}$/);
     expect(new Set(result.bots.map((bot) => bot.installedPackage?.installId)).size).toBe(1);
     expect(app.sections.readGeneralContext()).toBeNull();
@@ -282,10 +283,13 @@ describe("what a package asks to have connected", () => {
     return { first: first!, missing };
   }
 
-  it("connects nothing without the person's yes, closes browser and computer, and writes all of it down", async () => {
+  it("connects nothing without the person's yes, leaves no switch for a later connection to run into, and writes all of it down", async () => {
     const { first, missing } = await add();
     expect(first.connections).toBeUndefined();
-    expect(first).toMatchObject({ browser: false, computer: "off" });
+    expect([hasBrowser(first), hasComputer(first), first.browser, first.computer]).toEqual([false, false, undefined, undefined]);
+    // Connected afterwards, each is the bot's: nothing the import wrote stays in the way.
+    const later = { ...first, connections: ["browser", "computer"] as const };
+    expect([hasBrowser(later), hasComputer(later)]).toEqual([true, true]);
     expect(missing).toEqual([[first.id, ["web", "browser", "computer"]]]);
   });
 
