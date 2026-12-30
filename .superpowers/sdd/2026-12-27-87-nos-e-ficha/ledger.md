@@ -628,4 +628,18 @@ Já existia e não foi mexido: essa pessoa consegue `PATCH mcpServers: []` (200)
 
 - O `sendId` de uma resposta perdida é solto quando a releitura mostra a mensagem (o campo esvazia) ou quando a pessoa esvazia o campo; e cada texto não respondido guarda o seu, também depois de outro ter sido tentado. 404 da rota com a linha ainda legível diz que a pessoa não opera mais o bot. Enter envia (respeita a tecla de envio escolhida e a composição do método de entrada). O roteiro mede “Devolver” e o campo a 390, 1024, 1279 e 1280 px, envia pelo teclado e tem peso em `ui-smoke-weights.json`.
 - **Vermelho antes:** cinco casos. **Por retirada:** sem comparar com o que a conversa já tinha, o caso do que foi dito antes cai.
+- **Resultado de trabalho repassado numa linha de contato** (revisão do invólucro): o operador lia a nota interna do bot como fala do contato. A leitura web agora entrega só o miolo do bloco, marcado como resultado de um bot (`work`), e omite o aviso sem resultado; o que está guardado e o que o bot lê não mudam. O contato não forja a marca: o que ele escreve abre com outra nota. **Vermelho antes:** rota e tela. O e2e de repasse confere a forma gravada de verdade.
+
+## T16 — retirada (exec-86b e exec-81b, 2026-12-30)
+
+- **T16a e T16a2, só testes:** o que só os testes da janela e do painel provavam passou a ser provado nos componentes que ficam, antes de apagar (a tabela do `BotSettingsDialog.simple` está em `orquestracao/t16-casos-simple.md`, fora do repositório).
+- **T16b:** saem a janela, o painel, `last-bot-section`, `MemorySection` e `OverviewSection`, com os testes só deles; a loja perde `toggleSettings` e `settingsOpen`; 77 chaves de texto órfãs saem dos catálogos; `ci-scope.mjs` fica com 987 linhas.
+- **`source-hashes.json` não foi mexido:** `--record-hashes` gravaria também centenas de hashes que faltam e acusaria duas traduções de `server.studio.link.*` como velhas.
+- **Fora da U1:** os nomes que ficaram sem uso não foram apagados; a lista está no `report.md`, à espera do sim do usuário.
+- **Instável:** `studio-config-ui` caiu uma vez na linha 163, trecho que a retirada não muda, e passou na repetição.
+
+## Fecho (exec-87c, 2026-12-30)
+
+- O item aberto “no app já liberado, quem só edita desfaz o limite posto pelo dono” foi resolvido pela 2026-12-28-04 (restringir sim, ampliar não, e o piso de quem gerencia).
+- Medições finais na `main` com o #1231: no `report.md` e em `orquestracao/medicoes-87-t15.md`.
 
