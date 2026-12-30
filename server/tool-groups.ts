@@ -31,7 +31,7 @@ export function capabilitiesWithout(bot: SwitchedBot): CapabilityId[] {
   return bot?.xResearch === false ? CAPABILITY_IDS.filter((id) => id === "research" || off.includes(id)) : off;
 }
 
-const NOT_A_CAPABILITY: Readonly<Partial<Record<ConnectionId, string>>> = { browser: "Built-in browser", computer: "A computer of its own" };
+const NOT_A_CAPABILITY: Readonly<Partial<Record<ConnectionId, string>>> = { browser: "Built-in browser", computer: "A computer of its own", "dmzbot-docs": "DmzBot Docs skill", "social-posts": "Social Post Previews skill" };
 const labelOf = (id: ConnectionId | CapabilityId): string => NOT_A_CAPABILITY[id as ConnectionId] ?? CAPABILITIES[id as CapabilityId].label;
 
 /** The prompt part that tells a bot what it goes without, so it can say so instead of guessing: what nobody connected, which

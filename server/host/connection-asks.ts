@@ -61,6 +61,8 @@ const BRINGS = {
   subagents: "server.connection.brings.subagents",
   browser: "server.connection.brings.browser",
   computer: "server.connection.brings.computer",
+  "dmzbot-docs": "server.connection.brings.dmzbot-docs",
+  "social-posts": "server.connection.brings.social-posts",
 } as const satisfies Record<ConnectionId, string>;
 const APPROVAL = {
   ask: "server.connection.approval.ask",

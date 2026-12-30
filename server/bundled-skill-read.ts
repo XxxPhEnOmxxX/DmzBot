@@ -2,6 +2,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { CapabilityId } from "../shared/capabilities.ts";
+import { isConnectableSkill } from "../shared/connections.ts";
 import { turnedOffText } from "./drivers/agents-tool-groups.ts";
 import { missingNeeds, offeredSkills, type BundledSkill } from "./skill-library.ts";
 
@@ -19,8 +20,11 @@ export function readBundledSkill(
   file: string | undefined,
   capabilities: Iterable<string>,
   off: readonly CapabilityId[] = [],
+  notConnected: readonly string[] = [],
 ): { ok: true; text: string } | { ok: false; error: string } {
-  const known = offeredSkills(skills, capabilities), offered = known.filter((skill) => !missingNeeds(skill, off).length);
+  // Security: the index leaving it out is not enough, a bot can ask by name.
+  if (notConnected.includes(name) && isConnectableSkill(name)) return { ok: false, error: `Skill ${name} is not connected to you. Ask for it once with request_connection (item ${name}) and go on without it.` };
+  const known = offeredSkills(skills.filter(({ manifest }) => !notConnected.includes(manifest.id)), capabilities), offered = known.filter((skill) => !missingNeeds(skill, off).length);
   const turnedOff = known.find((skill) => skill.manifest.id === name && !offered.includes(skill));
   if (turnedOff) return { ok: false, error: turnedOffText(`Skill ${name}`, missingNeeds(turnedOff, off)) };
   const skill = offered.find(({ manifest }) => manifest.id === name);

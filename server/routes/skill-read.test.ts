@@ -46,6 +46,13 @@ describe("GET /api/internal/skill-read", () => {
     expect((await ask("name=nobodys"))[1].error).toContain("No built-in skill");
   });
 
+  it("refuses a skill nobody connected to the bot", async () => {
+    const handler = createInternalSkillReadRoutes({ skills: () => skills, capabilities: [], off: [], notConnected: ["social-posts"] });
+    let status = 0, body: any;
+    await handler({ method: "GET", path: "/api/internal/skill-read", url: new URL("http://x/?name=social-posts"), res: {} as never, json: (_res: unknown, code: number, value: unknown) => { status = code; body = value; } } as never);
+    expect([status, body]).toEqual([404, { error: expect.stringContaining("request_connection") }]);
+  });
+
   it("passes on another route", async () => {
     expect((await call("", [], "POST")).answer).toBe(PASS);
   });
