@@ -155,6 +155,13 @@ describe("GET /api/studio/marks/:id", () => {
     expect(await ask("m1")).toMatchObject({ status: 200, body: { id: "m1", nodes: ["bot:a", STUDIO_ROOT], undo: { change: "c1" } } });
   });
 
+  it("lets nothing of a node the person does not see out of the answer: no name, kind or id", async () => {
+    const hidden = { id: "m2", nodes: ["bot:gone", "unit:gone"], undo: { change: "c2" } };
+    const answer = await setup({}, {}, { get: () => hidden }).get(session(), {}, "/api/studio/marks/m2");
+    expect(answer.body).toEqual({ id: "m2", nodes: [], undo: { change: "c2" } });
+    expect(JSON.stringify(answer.body)).not.toContain("gone");
+  });
+
   it("answers 404 to a mark that is not theirs or is gone, and 403 to a script", async () => {
     expect(await ask("other")).toMatchObject({ status: 404, body: { code: "missing" } });
     expect((await ask("m1", session({ token: true }))).status).toBe(403);
