@@ -71,6 +71,8 @@ export function GroupNode({ channel, group, connected, hold, changed, onBack }: 
       {group.waiting !== undefined && fact(t("studio.groups.fact.waiting"), String(group.waiting))}
       {fact(t("studio.groups.fact.lastAt"), lastSeen(group.lastAt))}
     </dl>
+    {/* Telegram tells of no deletion, so nothing is promised of it there. */}
+    {group.state === "active" && channel.kind !== "telegram" && <p className={`px-3 pt-2 ${NOTE}`}>{t("studio.groups.deletedLimit")}</p>}
     <div className="flex flex-wrap gap-2 p-3">
       {decidable && connected && action(t(group.state === "stopped" ? "studio.groups.authorizeAgain" : "studio.groups.authorize"), () => setDeciding(true))}
       {group.state === "active" && action(t("studio.groups.change"), () => setDeciding(true))}

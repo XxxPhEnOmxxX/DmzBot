@@ -19,10 +19,10 @@ const HOSTILE = "<img src=x onerror=alert(1)> Tower B";
 const group = (more: Partial<MessengerGroupView & { hidden: true }> = {}) => ({
   id: "g1", name: "Suppliers", state: "active" as const, mode: "called" as const, bots: ["quotes"], tools: [], responsible: "Ana", lastAt: Date.now() - 60_000, initiativePaused: false, batch: { size: 50, minutes: 30 }, revision: 3, ...more,
 });
-let root: Root, groups: ReturnType<typeof group>[], manages: boolean, leaked: boolean, state: string, found: { found: string; name: string | null }[], refused: string | null, confirm: boolean;
+let root: Root, groups: ReturnType<typeof group>[], manages: boolean, kind: string, leaked: boolean, state: string, found: { found: string; name: string | null }[], refused: string | null, confirm: boolean;
 let calls: { method: string; path: string; body?: any }[];
 const channel = (): MessengerView => ({
-  id: "c1", kind: "telegram", name: "Front desk", place: { at: "company" }, own: false, on: state === "on", state, revision: 7, manages, gaps: {}, hidden: false,
+  id: "c1", kind, name: "Front desk", place: { at: "company" }, own: false, on: state === "on", state, revision: 7, manages, gaps: {}, hidden: false,
   links: [{ id: "l1", to: { bot: "quotes", name: "Quotes" }, permissions: ["groups"], preset: null, strangers: false, mandate: null, mandateBy: null, start: null, startedToday: 0, startsHeld: null, default: true, idleHours: null, serves: true, triggers: [] }],
   // The server sends them to who manages alone; the screen does not count on it.
   ...(manages || leaked ? { groups, groupBots: [{ bot: "quotes" }, { bot: "sales", why: "permission" as const }] } : {}),
@@ -41,7 +41,7 @@ const applied = () => calls.filter(({ path, body }) => path === "/api/studio/app
 
 beforeEach(() => {
   setLocale("en");
-  groups = [group()]; leaked = false; manages = true; state = "on"; found = []; refused = null; confirm = true; calls = [];
+  groups = [group()]; leaked = false; manages = true; kind = "telegram"; state = "on"; found = []; refused = null; confirm = true; calls = [];
   vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => {
     const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
     const method = init?.method ?? "GET", body = init?.body ? JSON.parse(String(init.body)) : undefined;
@@ -83,6 +83,18 @@ describe("the groups of a channel", () => {
     await draw();
     await open();
     for (const said of ["Ana", "Quotes", "17", "Follows", "Make the bot an administrator", "asked for quiet"]) expect(text(), said).toContain(said);
+  });
+
+  it("says what deleting a message takes back, where the service tells of it", async () => {
+    await draw();
+    await open();
+    expect(text()).not.toContain("takes it out of the line");
+    await act(async () => root.unmount());
+    root = createRoot(document.body.appendChild(document.createElement("div")));
+    kind = "whatsapp";
+    await draw();
+    await open();
+    expect(text()).toContain("takes it out of the line");
   });
 
   it("says others are there when the reader does not see every bot", async () => {

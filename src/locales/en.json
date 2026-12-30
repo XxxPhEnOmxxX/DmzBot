@@ -12382,6 +12382,7 @@
   "studio.groups.authorizeYes": "Authorize",
   "studio.groups.changeYes": "Change",
   "studio.groups.nothingApplied": "Nothing was applied.",
+  "studio.groups.deletedLimit": "Deleting a message the bot already read takes it out of the line. What the bot already answered or noted from it is not taken back; the engine's history is kept for up to 30 days.",
   "studio.channels.connect": "Connect",
   "studio.channels.contacts": "Contacts",
   "studio.channels.test": "Test conversation",
