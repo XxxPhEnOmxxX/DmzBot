@@ -11,17 +11,21 @@ import { changeUnit, orgErrorText } from "@/lib/org-api";
 import { useOrgRead } from "@/lib/use-org-view";
 import type { Result } from "@/identity/identity-api";
 import type { OrgUnitView, OrgView } from "../../../../shared/org";
-import { parseNodeId } from "../../../../shared/studio";
+import { parseNodeId, type StudioView } from "../../../../shared/studio";
+import { AddChannel } from "../channels/AddChannel";
 import { TextField } from "../../TextField";
 import { Segmented } from "../../SettingsPrimitives";
 import { LoadFailed, Loading } from "../../LoadFailed";
 import { NodeModal } from "../open/NodeModal";
 import { ResourceBotRows } from "./ResourceBotRows";
 
-export function UnitOpen({ node, hold, reload }: { node: string; hold: () => () => void; reload: () => void }) {
+export function UnitOpen({ node, view: studio, hold, reload }: { node: string; view: StudioView; hold: () => () => void; reload: () => void }) {
   const { view, failed, again } = useOrgRead(), unit = view?.units.find((one) => one.id === parseNodeId(node)?.id);
   if (!view) return failed ? <LoadFailed onRetry={again} className="p-3" /> : <Loading className="p-3" />;
-  return unit ? <Unit key={unit.id} view={view} unit={unit} hold={hold} reload={reload} /> : null;
+  return unit ? <>
+    <Unit key={unit.id} view={view} unit={unit} hold={hold} reload={reload} />
+    <AddChannel view={studio} node={node} hold={hold} reload={reload} />
+  </> : null;
 }
 
 function Unit({ view, unit, hold, reload }: { view: OrgView; unit: OrgUnitView; hold: () => () => void; reload: () => void }) {

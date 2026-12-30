@@ -17,6 +17,5 @@ A janela antiga, na mesma VM, abre em 60 a 138 ms: a ficha é 3 a 5 vezes mais l
 
 ## Falta
 
-- “Criar canal” no nó do setor (PR 2, T19b/T20).
 - Desempenho: PR 1b.
 - Prova do usuário: teclado virtual de um celular real sobre o campo em edição; girar o aparelho.
