@@ -697,7 +697,11 @@ describe("a newer release of an added team", () => {
       app.writeBlob(first.bytes);
       library.applyRelay(relay(catalog([entry(TEAM_ID, first)])));
       await library.settled();
-      library.add(TEAM_ID, { ...app.importDeps, connect: { who: () => ({ person: "p1", holds: () => false, edits: true, responds: true }), profileOff: () => [] }, missing: (_bot: string, items: readonly string[]) => void asked.push([...items]) }, agreed);
+      const deps = { ...app.importDeps, connect: { who: () => ({ person: "p1", holds: () => false, edits: true, responds: true }), held: null, floor: undefined, profileOff: () => [] }, missing: (_bot: string, items: readonly string[]) => void asked.push([...items]) };
+      // A yes to another list than the release about to be imported asks for: nothing is made.
+      expect(library.add(TEAM_ID, deps, { lead: ["web", "browser"] })).toMatchObject({ ok: false, status: 409, code: "changed" });
+      expect(app.store.bots.some((bot) => bot.installedPackage)).toBe(false);
+      library.add(TEAM_ID, deps, agreed ? { lead: ["web"] } : undefined);
       const lead = app.store.bots.find((bot) => bot.installedPackage?.agentKey === "lead")!;
       expect([lead.connections, asked]).toEqual(agreed ? [["web"], []] : [undefined, [["web"]]]);
     }

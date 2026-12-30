@@ -36,7 +36,8 @@ import { requireSender, type RequestAuth } from "../request-auth.ts";
 import { may } from "../request-auth.ts";
 import { mayRunCommands, permissionRefusal } from "../identity/trust-fields.ts";
 import { PASS, type RouteHandler } from "./table.ts";
-import { checkConfirmed, checkNeeds, needsOf, confirmedOf, intoGroup, type ShareRouteDeps } from "./share.ts";
+import { checkConfirmed, checkNeeds, confirmedOf, intoGroup, type ShareRouteDeps } from "./share.ts";
+import { needsOf } from "../package-needs.ts";
 import { ShareError } from "../share.ts";
 import { refusalBody, userError } from "../user-errors.ts";
 import { asFile } from "../harness/http.ts";
@@ -179,7 +180,7 @@ export function createTeamRoutes(deps: TeamRouteDeps): RouteHandler {
         if (error instanceof ShareError) return json(res, error.status, { error: error.message });
         throw error;
       }
-      const outcome = orgLibrary.add(packageId, { ...packageImportDeps(await defaultSelection()), ...teamCreator(auth), author: editorOf(auth), connect: restoring(auth) }, confirmed.needs !== undefined);
+      const outcome = orgLibrary.add(packageId, { ...packageImportDeps(await defaultSelection()), ...teamCreator(auth), author: editorOf(auth), connect: restoring(auth) }, confirmed.needs);
       if (!outcome.ok) return json(res, outcome.status, { error: outcome.error, code: outcome.code });
       if (outcome.value.alreadyAdded) return json(res, 200, outcome.value);
       const imported = outcome.value.result;

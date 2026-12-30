@@ -7,6 +7,7 @@ import {
   openSync,
   readFileSync,
 } from "node:fs";
+import { NEEDS_CHANGED_MESSAGE, needsOf, sameNeeds, type Needs } from "./package-needs.ts";
 import type { ConnectionId } from "../shared/connections.ts";
 import { join } from "node:path";
 import { z } from "zod";
@@ -786,7 +787,7 @@ export class OrgLibrary {
   }
 
   /** `agreed`: the person said yes to what the preview showed the package asks for. */
-  add(packageId: string, importDeps: PackageImportDeps, agreed?: boolean):
+  add(packageId: string, importDeps: PackageImportDeps, agreed?: Needs):
     OrgLibraryOutcome<{ alreadyAdded: true; installId: string } | { alreadyAdded: false; result: PackageImportResult }> {
     const library = this.library;
     const entry = this.visibleEntry(packageId);
@@ -808,6 +809,8 @@ export class OrgLibrary {
       if (document.code === "no_release") return document;
       return fail(document, document.code === "blob_unavailable" ? "blob_unavailable" : document.code === "newer_app_required" ? "newer_app_required" : "invalid_package");
     }
+    // Security: asked of the document that is about to be imported; a release may have arrived since the person read one.
+    if (agreed && !sameNeeds(agreed, needsOf(document.value))) return refusal(409, "changed", NEEDS_CHANGED_MESSAGE);
     const release = entry.release!;
     const [slug] = entry.ref.split("/");
     const publisher = { organizationId: entry.publisher.organizationId, slug: slug!, name: entry.publisher.name };

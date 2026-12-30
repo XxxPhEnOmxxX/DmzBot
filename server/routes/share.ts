@@ -1,4 +1,5 @@
 // Templates over HTTP (the group Share modal, the chat card, Import) and behind the bots' `share` tool.
+import { NEEDS_CHANGED_MESSAGE, needsOf, sameNeeds, type Needs } from "../package-needs.ts";
 import { unitStructure, unitName } from "../unit-access.ts";
 import { botEditor, editorOf } from "../host/automation-authority.ts";
 import type { ServerResponse } from "node:http";
@@ -48,10 +49,7 @@ export interface ShareRouteDeps {
 /** What the person read in the preview and agreed to have written (ADR 0033): the brief as shown, the leader's key. */
 /** `needs`: the yes to what the package asks to have connected, bot by bot, as the preview showed it. */
 export interface Confirmed { brief?: string; leader?: string; needs?: Needs }
-type Needs = Record<string, readonly string[]>;
 
-/** What each bot of the file asks to have connected: ids of our list, never text of the file's (package-format.ts). */
-export const needsOf = (document: PackageDocument) => document.package.agents.flatMap((agent) => agent.needs?.length ? [{ agent: agent.key, name: agent.name, needs: agent.needs }] : []);
 export const needsShown = (folder: ShareFolder) => folder.kind === "package" ? needsOf(folder.document) : [];
 
 /** A team template's brief and leader, whole, for the person to read before importing. */
@@ -150,8 +148,7 @@ export function checkConfirmed(confirmed: Confirmed, team: { brief?: string; lea
 
 /** Security: the yes is for the list that was read, whole. */
 export function checkNeeds(agreed: Needs | undefined, shown: ReturnType<typeof needsOf>): void {
-  const whole = (needs: Needs) => JSON.stringify(Object.keys(needs).sort().map((key) => [key, [...needs[key]!].sort()]));
-  if (agreed && whole(agreed) !== whole(Object.fromEntries(shown.map((one) => [one.agent, one.needs])))) throw new ShareError("This template changed since you read it. Open it again.", 409);
+  if (agreed && !sameNeeds(agreed, shown)) throw new ShareError(NEEDS_CHANGED_MESSAGE, 409);
 }
 
 /** Puts a team's imported bots in its new group, with what the person confirmed. */

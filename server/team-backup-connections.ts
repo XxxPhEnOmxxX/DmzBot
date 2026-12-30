@@ -27,13 +27,18 @@ export interface Reconnected { name: string; connected: ConnectionId[]; missing:
 type Source = Pick<BackupBot, "name" | "connections" | "browser" | "computer" | "managerLimits"> & Parameters<typeof restoredLimits>[0];
 type Has = Pick<typeof connections, "hasBrowser" | "hasComputer">;
 
+/** Security: what `bot` takes to be held as one made by whoever brings it is (routes/bots-create.ts): the administrator's
+ * default and, under it, the floor. */
+export const heldTo = (bot: Partial<BotRecord>, { held, floor, profileOff }: Pick<Restoring, "held" | "floor" | "profileOff">): Partial<BotRecord> =>
+  (held ? neverWiderThan(bot, { ...held, ...(floor ? { managerLimits: floor } : {}) }, profileOff) : {});
+
 /** `bot`: what its record already says, its owner above all. */
 export function restoredStart(source: Source, bot: Partial<BotRecord>, restoring: Restoring | undefined, has: Has = connections): { patch: Partial<BotRecord>; connected: ConnectionId[]; missing: MissingConnection[] } {
   const patch: Partial<BotRecord> = {
     ...restoredLimits(source), browser: source.browser ? undefined : source.browser, computer: source.computer === "off" ? "off" : undefined,
     ...(source.managerLimits ? { managerLimits: source.managerLimits } : {}),
   };
-  if (restoring?.held) Object.assign(patch, neverWiderThan(patch, { ...restoring.held, ...(restoring.floor ? { managerLimits: restoring.floor } : {}) }, restoring.profileOff));
+  if (restoring) Object.assign(patch, heldTo(patch, restoring));
   // A computer that was off comes back off, with nothing to connect.
   const wanted = connectionsOf(source).filter((id) => id !== "computer" || source.computer !== "off");
   const start = connectOrClose(restoring?.who(bot.id ?? null) ?? null, { ...bot, ...patch } as BotRecord, wanted, restoring?.profileOff ?? (() => []), has);

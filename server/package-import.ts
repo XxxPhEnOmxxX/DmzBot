@@ -13,7 +13,7 @@ import type { PresetRegistry } from "./presets.ts";
 import type { Routine, RoutineInput, RoutineManager } from "./routines.ts";
 import type { SkillListing, SkillPackageStamp } from "./skills.ts";
 import { neverWiderThan } from "./never-wider.ts";
-import { connectOrClose, type Restoring } from "./team-backup-connections.ts";
+import { connectOrClose, heldTo, type Restoring } from "./team-backup-connections.ts";
 import type { ConnectionId } from "../shared/connections.ts";
 import type { BotRecord, GroupRecord, InstalledPackageMetadata, Store } from "./store.ts";
 import { importedLimits } from "./team-backup-fields.ts";
@@ -75,7 +75,7 @@ export interface PackageImportDeps {
   /** Server mode: whose the routines it brings are. */
   author?: Editor;
   /** Whoever adds the package, to connect what they agreed to. */
-  connect?: Pick<Restoring, "who" | "profileOff">;
+  connect?: Pick<Restoring, "who" | "profileOff" | "held" | "floor">;
   /** Writes down what a bot is missing of what the file asks for. */
   missing?(bot: string, items: readonly ConnectionId[]): void;
 }
@@ -290,6 +290,12 @@ function runImport(source: ImportSource, options: PackageImportOptions, deps: Pa
 
     const playbookByKey = new Map((pkg?.playbooks ?? []).map((playbook) => [playbook.key, playbook]));
     const skillByName = new Map((pkg?.skills?.entries ?? []).map((skill) => [skill.name, skill]));
+    // Security: no bot is brought in wider than the same person could make one. What is connected is decided apart.
+    const hold = (bot: BotRecord) => {
+      if (!deps.connect) return;
+      const { connections: _connections, ...limits } = heldTo(store.bot(bot.id) ?? bot, deps.connect);
+      store.patchBot(bot.id, limits);
+    };
     for (const { member, agent } of members) {
       // importedMemberProfile is the authority boundary: persona fields only.
       const created = store.createBot(
@@ -303,6 +309,7 @@ function runImport(source: ImportSource, options: PackageImportOptions, deps: Pa
         { seedMessages: false, settle: (made) => {
           store.patchBot(made.id, importedLimits(agent ?? { name: member.name }));
           if (deps.maker) store.patchBot(made.id, neverWiderThan(store.bot(made.id) ?? made, deps.maker, store.profileOff));
+          hold(made);
         } },
       );
       importedBots.push(created);
@@ -350,6 +357,8 @@ function runImport(source: ImportSource, options: PackageImportOptions, deps: Pa
         const lacking = agent.needs.filter((id) => !start.connected.includes(id));
         if (lacking.length) deps.missing?.(created.id, lacking);
       }
+      // Again, over what the file and the yes put on it since: its servers, its browser and its computer.
+      hold(created);
       for (const skillName of agent?.skills ?? []) {
         const skill = skillByName.get(skillName);
         if (!skill) throw shownError(`Package skill "${skillName}" is unavailable`);
