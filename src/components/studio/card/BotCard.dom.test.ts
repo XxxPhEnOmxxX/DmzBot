@@ -164,6 +164,17 @@ describe("the card in two steps", () => {
     for (const row of first) expect(rows().indexOf(row), row).toBeLessThan(rows().indexOf("model"));
   });
 
+  // The chip is how the person gets to their own notes where the bot's resources are not told.
+  it("offers the memory of a withheld bot from the first step, and keeps it", async () => {
+    reading = WITHHELD;
+    profile = "chatter"; may.holds = new Set(NEEDS); await draw({}, false);
+    const chip = () => [...$("[data-card-families]")!.querySelectorAll("button")].map((one) => one.textContent);
+    expect(card().getAttribute("aria-busy")).toBe("true");
+    expect(chip()).toEqual(["Memory"]);
+    await settle();
+    expect(chip()).toEqual(["Memory"]);
+  });
+
   it("keeps room for the rest, down to where the person had read", async () => {
     config.seen.set("card:led", { height: 900, top: 640 });
     await opened();
