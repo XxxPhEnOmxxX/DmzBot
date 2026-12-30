@@ -67,7 +67,6 @@ function App() {
   const { state, dispatch: storeDispatch } = useStore();
   dispatch = storeDispatch;
   usePageLanguage(effectiveLanguage(useLanguageChoice(), state.config?.language));
-  const bot = state.bots.find((candidate) => candidate.id === state.selectedId);
   if (surface === "settings") return createElement(SettingsModal);
   if (surface === "calendar") return createElement(TriggersPage, { onBack, onOpenRoom });
   if (surface === "palette") return createElement(CommandPalette, { onOpenChange });

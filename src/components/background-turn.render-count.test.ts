@@ -6,6 +6,7 @@ import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Action, AppSettingsSection, BotAnnouncement, InstanceInfo } from "@/state/store";
 
 const mode = vi.hoisted(() => ({ advanced: true }));
 vi.mock("@/lib/interface-mode", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/interface-mode")>(), useAdvancedMode: () => mode.advanced }));
@@ -67,9 +68,8 @@ let surface: Surface = "none";
 let dispatch!: (action: Action) => void;
 const onBack = () => {}, onOpenRoom = () => {}, onOpenChange = () => {};
 function App() {
-  const { state, dispatch: storeDispatch } = useStore();
+  const { dispatch: storeDispatch } = useStore();
   dispatch = storeDispatch;
-  const bot = state.bots.find((candidate) => candidate.id === state.selectedId);
   if (surface === "settings") return createElement(SettingsModal);
   if (surface === "calendar") return createElement(TriggersPage, { onBack, onOpenRoom });
   if (surface === "palette") return createElement(CommandPalette, { onOpenChange });
@@ -138,6 +138,30 @@ beforeEach(async () => {
 });
 
 describe("another bot's turn", () => {
+  for (const advanced of [true, false]) for (const section of ["overview", "ai", "bots", "general"] as AppSettingsSection[]) {
+    it(`draws nothing in Settings → ${section}${advanced ? "" : " (Simple)"}`, async () => {
+      mode.advanced = advanced;
+      if (section === "bots") { answers["/api/identity/me"] = manager; await reloadIdentity(); }
+      await show("settings", () => dispatch({ type: "toggleAppSettings", open: true, section }));
+      expect(document.querySelector("[data-settings-page-body]")).not.toBeNull();
+      if (section === "bots") {
+        const choose = document.querySelector<HTMLButtonElement>('[data-profile="support"] button');
+        expect(choose, "the capability profiles are on the page").not.toBeNull();
+        flushSync(() => choose!.click());
+        expect(document.querySelectorAll('[data-profile="support"] [role="checkbox"]').length, "with the bots to choose from").toBeGreaterThan(1);
+      }
+      expect(await drawnByAnotherBotsTurn()).toEqual([]);
+      flushSync(() => dispatch({ type: "toggleAppSettings", open: false }));
+    });
+  }
+
+  it("draws nothing on the routines calendar, its cards included", async () => {
+    mode.advanced = true;
+    await show("calendar", () => dispatch({ type: "showRoutines", view: "calendar" }));
+    expect(document.querySelectorAll("[data-event-card]").length).toBeGreaterThan(0);
+    expect(await drawnByAnotherBotsTurn()).toEqual([]);
+  });
+
   it("draws nothing in the command palette, closed or open", async () => {
     await show("palette");
     expect(await drawnByAnotherBotsTurn()).toEqual([]);
