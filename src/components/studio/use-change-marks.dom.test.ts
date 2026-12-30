@@ -46,11 +46,20 @@ it("says what the bot changed, by name for one and by count for more", async () 
   expect([...seen.nodes].sort()).toEqual(["bot:a", "bot:b"]);
 });
 
-it("says nothing of a node the person does not see, and nothing for a mark that is not theirs", async () => {
+it("says nothing at all of a change the person sees no node of, nor counts it, nor offers to undo it", async () => {
   await frame({ kind: "studio-mark", id: "nowhere" });
-  expect(seen.notice).toBeNull();
   await mark("1", []);
-  expect(seen.notice).toMatchObject({ text: "Your DmzBot changed something you don't see.", canSee: null, canUndo: true });
+  expect(seen.notice).toBeNull();
+  await mark("2", ["bot:a"]);
+  expect(seen.notice?.text).toBe("Your DmzBot changed Cobrança.");
+  await act(async () => seen.undo());
+  await settle();
+  expect(calls).toEqual([["/api/studio/changes/c-2/undo", {}]]);
+});
+
+it("waits for the reading to have the node before it says its name", async () => {
+  await mark("1", ["bot:new"]);
+  expect(seen.notice).toBeNull();
 });
 
 it("takes back from the last to the first, by the card when the mark has one", async () => {

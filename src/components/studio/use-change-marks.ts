@@ -41,7 +41,7 @@ export function useChangeMarks(view: StudioView) {
         const { id } = frame as { kind: string; id?: string };
         // In the order they were told, whichever is answered first. One that is gone is only not shown.
         const read = api<ChangeMarkRead>(`/api/studio/marks/${encodeURIComponent(id ?? "")}`);
-        last = last.then(() => read).then((mark) => { if (here) setHeld((now) => ({ marks: [...(now.after ? [] : now.marks), mark] })); }, () => {});
+        last = last.then(() => read).then((mark) => { if (here && mark.nodes.length) setHeld((now) => ({ marks: [...(now.after ? [] : now.marks), mark] })); }, () => {});
         return;
       }
       const card = frame.kind === "message.patch" ? (frame as UndoneFrame).message?.card : undefined;
@@ -82,10 +82,11 @@ export function useChangeMarks(view: StudioView) {
   let notice: MarkNotice | null = null;
   if (held.after) notice = { ...held.after, canSee: null, canUndo: false, sending: false };
   else if (held.marks.length) {
+    // The mark can come before the reading has a node that was just made: the name is waited for.
     const first = held.marks[0]!.nodes[0], name = view.nodes.find(({ id }) => id === first)?.name;
-    notice = {
-      text: held.marks.length > 1 ? t("studio.mark.many", { count: held.marks.length }) : name === undefined ? t("studio.mark.hidden") : t("studio.mark.one", { name }),
-      canSee: held.marks.findLast((mark) => mark.nodes.length)?.nodes[0] ?? null,
+    if (held.marks.length > 1 || name !== undefined) notice = {
+      text: held.marks.length > 1 ? t("studio.mark.many", { count: held.marks.length }) : t("studio.mark.one", { name: name! }),
+      canSee: held.marks.at(-1)!.nodes[0]!,
       canUndo: held.marks.some((mark) => mark.undo), stays: false, sending: Boolean(held.sending),
     };
   }

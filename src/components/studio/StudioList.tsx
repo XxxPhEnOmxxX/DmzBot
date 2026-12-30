@@ -19,6 +19,7 @@ import { BranchNote } from "./BranchNote";
 import { changedWord } from "./ChangeMark";
 import { NodeMenu } from "./NodeMenu";
 import { linkChoices } from "./use-link-drag";
+import { linksFrom } from "@/lib/studio/link-drag";
 import type { StudioMoves } from "./StudioMoves";
 import { howManyPeople, personNote } from "./person-words";
 import { NODE_NOTE } from "./StudioNodeFrame";
@@ -95,7 +96,7 @@ export function StudioList({ view, tree: whole, bots, person, choice, onChoice, 
   /** Who may do something on a node has its menu here too: the list has no line to pull. */
   const able = useMemo(() => new Set(view.nodes.flatMap(({ id, can }) => (can.some(({ allowed }) => allowed) ? [id] : []))), [view]);
   const [menu, setMenu] = useState<{ node: TreeNode; at: { left: number; top: number } } | null>(null);
-  const actions = ({ id, kind, name }: TreeNode) => moves && (kind === "unit" || kind === "bot" || kind === "person") && able.has(id) && <button type="button" aria-haspopup="menu" aria-label={t("studio.actionsOf", { name })} title={t("studio.actionsOf", { name })}
+  const actions = ({ id, name }: TreeNode) => moves && linksFrom(view, id) && able.has(id) && <button type="button" aria-haspopup="menu" aria-label={t("studio.actionsOf", { name })} title={t("studio.actionsOf", { name })}
     onClick={(event) => { const { left, bottom } = event.currentTarget.getBoundingClientRect(); setMenu({ node: tree.nodes.get(tree.places.get(id)![0]!)!, at: { left, top: bottom + 4 } }); }}
     className="ui-button ui-button-sm shrink-0 touch:min-h-10"><MoreHorizontal size={16} aria-hidden /></button>;
 
