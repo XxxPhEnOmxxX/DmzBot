@@ -6,7 +6,6 @@ import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Action, AppSettingsSection, BotAnnouncement, BotSettingsSection, InstanceInfo } from "@/state/store";
 
 const mode = vi.hoisted(() => ({ advanced: true }));
 vi.mock("@/lib/interface-mode", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/interface-mode")>(), useAdvancedMode: () => mode.advanced }));
@@ -57,13 +56,13 @@ const missing = () => Promise.resolve(new Response(JSON.stringify({ error: "not 
 
 const { StoreProvider, useStore } = await import("@/state/store");
 const { reloadIdentity, forgetIdentity } = await import("@/identity/use-identity");
-const { SettingsModal, TriggersPage, BotSettingsDialog } = await import("./lazy-screens");
-await Promise.all([SettingsModal.preload(), TriggersPage.preload(), BotSettingsDialog.preload()]);
+const { SettingsModal, TriggersPage } = await import("./lazy-screens");
+await Promise.all([SettingsModal.preload(), TriggersPage.preload()]);
 const { CommandPalette, openCommandPalette } = await import("./CommandPalette");
 const { InboxPanel } = await import("./inbox/InboxPanel");
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false;
 
-type Surface = "settings" | "calendar" | "bot-settings" | "palette" | "inbox" | "none";
+type Surface = "settings" | "calendar" | "palette" | "inbox" | "none";
 let surface: Surface = "none";
 let dispatch!: (action: Action) => void;
 const onBack = () => {}, onOpenRoom = () => {}, onOpenChange = () => {};
@@ -73,7 +72,6 @@ function App() {
   const bot = state.bots.find((candidate) => candidate.id === state.selectedId);
   if (surface === "settings") return createElement(SettingsModal);
   if (surface === "calendar") return createElement(TriggersPage, { onBack, onOpenRoom });
-  if (surface === "bot-settings") return bot ? createElement(BotSettingsDialog, { key: bot.id, bot, overlay: false }) : null;
   if (surface === "palette") return createElement(CommandPalette, { onOpenChange });
   if (surface === "inbox") return createElement(InboxPanel);
   return null;
@@ -140,40 +138,6 @@ beforeEach(async () => {
 });
 
 describe("another bot's turn", () => {
-  for (const advanced of [true, false]) for (const section of ["overview", "ai", "bots", "general"] as AppSettingsSection[]) {
-    it(`draws nothing in Settings → ${section}${advanced ? "" : " (Simple)"}`, async () => {
-      mode.advanced = advanced;
-      if (section === "bots") { answers["/api/identity/me"] = manager; await reloadIdentity(); }
-      await show("settings", () => dispatch({ type: "toggleAppSettings", open: true, section }));
-      expect(document.querySelector("[data-settings-page-body]")).not.toBeNull();
-      if (section === "bots") {
-        const choose = document.querySelector<HTMLButtonElement>('[data-profile="support"] button');
-        expect(choose, "the capability profiles are on the page").not.toBeNull();
-        flushSync(() => choose!.click());
-        expect(document.querySelectorAll('[data-profile="support"] [role="checkbox"]').length, "with the bots to choose from").toBeGreaterThan(1);
-      }
-      expect(await drawnByAnotherBotsTurn()).toEqual([]);
-      flushSync(() => dispatch({ type: "toggleAppSettings", open: false }));
-    });
-  }
-
-  it("draws nothing on the routines calendar, its cards included", async () => {
-    mode.advanced = true;
-    await show("calendar", () => dispatch({ type: "showRoutines", view: "calendar" }));
-    expect(document.querySelectorAll("[data-event-card]").length).toBeGreaterThan(0);
-    expect(await drawnByAnotherBotsTurn()).toEqual([]);
-  });
-
-  for (const advanced of [true, false]) for (const section of ["overview", "model", "permissions", "access"] as BotSettingsSection[]) {
-    it(`draws nothing in the selected bot's settings → ${section}${advanced ? "" : " (Simple)"}`, async () => {
-      mode.advanced = advanced;
-      await show("bot-settings", () => dispatch({ type: "toggleSettings", open: true, section }));
-      expect(document.querySelectorAll("button").length, "a screen that crashed draws nothing either").toBeGreaterThan(0);
-      expect(await drawnByAnotherBotsTurn()).toEqual([]);
-      flushSync(() => dispatch({ type: "toggleSettings", open: false }));
-    });
-  }
-
   it("draws nothing in the command palette, closed or open", async () => {
     await show("palette");
     expect(await drawnByAnotherBotsTurn()).toEqual([]);

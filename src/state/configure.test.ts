@@ -7,7 +7,7 @@ const at = (more: Partial<AppState> = {}): AppState => ({ ...initialState, bots:
 describe("asking for a bot's configuration (2026-12-27-87)", () => {
   it("keeps the conversation that is open, and asks for the bot in it when none is named", () => {
     const other = reducer(at(), { type: "configure", section: "voice", botId: "law" });
-    expect(other).toMatchObject({ selectedId: "led", activeView: "chat", mapOver: true, configAsk: { section: "voice", botId: "law" }, settingsOpen: false });
+    expect(other).toMatchObject({ selectedId: "led", activeView: "chat", mapOver: true, configAsk: { section: "voice", botId: "law" } });
     expect(reducer(at(), { type: "configure", section: "access", page: "apps" }).configAsk).toMatchObject({ botId: "led", section: "access", page: "apps" });
   });
 

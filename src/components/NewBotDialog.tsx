@@ -163,7 +163,7 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: 
         draft.setModel(action.selection);
         if (action.resetApprovalToAsk) draft.patch({ approvalMode: "ask" });
       } else if (action.type === "routinePatched") {}
-      else if (action.type === "toggleSettings" || action.type === "configure") {}
+      else if (action.type === "configure") {}
       else parent.dispatch(action);
     },
   };

@@ -1,5 +1,5 @@
 // Where a link to a bot's settings lands in the Studio (2026-12-27-87): one of its nodes, or a row of its card.
-import type { PageId } from "@/components/bot-panel/page-registry";
+import type { PageId } from "@/components/bot-panel/panel-link";
 import type { BotSettingsSection } from "@/state/store";
 import type { OpenWhat } from "./open-nodes";
 

@@ -54,13 +54,13 @@ const missing = () => Promise.resolve(new Response(JSON.stringify({ error: "not 
 const { StoreProvider, useStore } = await import("@/state/store");
 const { effectiveLanguage, useLanguageChoice, usePageLanguage, setLanguageChoice } = await import("@/lib/language-preference");
 const { activeLocale, t } = await import("@/lib/i18n");
-const { SettingsModal, TriggersPage, BotSettingsDialog } = await import("./lazy-screens");
-await Promise.all([SettingsModal.preload(), TriggersPage.preload(), BotSettingsDialog.preload()]);
+const { SettingsModal, TriggersPage } = await import("./lazy-screens");
+await Promise.all([SettingsModal.preload(), TriggersPage.preload()]);
 const { CommandPalette, openCommandPalette } = await import("./CommandPalette");
 const { InboxPanel } = await import("./inbox/InboxPanel");
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false;
 
-let surface: "settings" | "calendar" | "bot-settings" | "palette" | "inbox" | "none" = "none";
+let surface: "settings" | "calendar" | "palette" | "inbox" | "none" = "none";
 let dispatch!: (action: Action) => void;
 const onBack = () => {}, onOpenRoom = () => {}, onOpenChange = () => {};
 function App() {
@@ -70,7 +70,6 @@ function App() {
   const bot = state.bots.find((candidate) => candidate.id === state.selectedId);
   if (surface === "settings") return createElement(SettingsModal);
   if (surface === "calendar") return createElement(TriggersPage, { onBack, onOpenRoom });
-  if (surface === "bot-settings") return bot ? createElement(BotSettingsDialog, { key: bot.id, bot, overlay: false }) : null;
   if (surface === "palette") return createElement(CommandPalette, { onOpenChange });
   if (surface === "inbox") return createElement(InboxPanel);
   return null;
@@ -143,15 +142,6 @@ describe("a language switch", () => {
     expect(text()).toContain(t("routines.sidebar.myBots"));
     expect(cards()).not.toEqual(before);
     surface = "none";
-  });
-
-  it("draws a bot's settings again in the new language", async () => {
-    mode.advanced = true;
-    await open("bot-settings", { type: "toggleSettings", open: true, section: "overview" });
-    expect(text()).toContain("Overview");
-    await speak("pt-br");
-    expect(text()).toContain(t("botSettings.sections.overview"));
-    flushSync(() => dispatch({ type: "toggleSettings", open: false }));
   });
 
   it("draws the open command palette again in the new language", async () => {

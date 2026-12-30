@@ -25,7 +25,7 @@ export function FilePreviewPanel({ threadId }: { threadId: string | undefined })
   const roomPanel = useRoomPanel();
   const inboxOpen = useInboxPanel().open;
   const { otherOpen, sideChat, activeView } = useStoreSelector((s) => ({
-    otherOpen: s.computerOpen || s.settingsOpen || s.inspectorOpen || s.activityOpen || s.notificationsOpen,
+    otherOpen: s.computerOpen || s.inspectorOpen || s.activityOpen || s.notificationsOpen,
     sideChat: Boolean(s.forkPanel),
     activeView: s.activeView,
   }), sameFields);

@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const fixture = vi.hoisted(() => ({
-  state: { computerOpen: false, settingsOpen: false, inspectorOpen: false, activityOpen: false, activeView: "chat" },
+  state: { computerOpen: false, inspectorOpen: false, activityOpen: false, activeView: "chat" },
   api: vi.fn(async (_path: string, _init?: unknown): Promise<unknown> => ({ framing: "allowed" })),
   opened: [] as string[],
 }));
@@ -30,7 +30,7 @@ beforeEach(() => {
   fixture.api.mockReset();
   fixture.api.mockResolvedValue({ framing: "allowed" });
   fixture.opened.length = 0;
-  Object.assign(fixture.state, { computerOpen: false, settingsOpen: false, inspectorOpen: false, activityOpen: false, activeView: "chat" });
+  Object.assign(fixture.state, { computerOpen: false, inspectorOpen: false, activityOpen: false, activeView: "chat" });
   // happy-dom's observer never reports, so every card counts as on screen.
   vi.stubGlobal("IntersectionObserver", undefined);
   host = document.createElement("div");

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PAGE_IDS } from "@/components/bot-panel/page-registry";
+import { PAGE_IDS } from "@/components/bot-panel/panel-link";
 import { BOT_SECTIONS } from "@/components/bot-settings/sections";
 import { configTarget, landing } from "./targets";
 

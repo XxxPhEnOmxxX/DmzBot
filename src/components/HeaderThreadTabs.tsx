@@ -53,7 +53,7 @@ const sameStrip = (a: StripProps, b: StripProps) => a.active === b.active && sam
 const Strip = memo(function Strip({ bot, tabs, active }: StripProps) {
   useActiveLocale();
   const dispatch = useStoreDispatch();
-  const panelBeside = useStoreSelector((state) => state.settingsOpen || state.computerOpen || state.inspectorOpen);
+  const panelBeside = useStoreSelector((state) => state.computerOpen || state.inspectorOpen);
   const scroller = useRef<HTMLDivElement>(null);
   const { shown, entering } = useTabMotion(tabs, scroller);
   const indicator = useSlidingIndicator(scroller, active);

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { PAGE_IDS } from "@/components/bot-panel/page-registry";
+import { PAGE_IDS } from "@/components/bot-panel/panel-link";
 import { BOT_SECTIONS } from "@/components/bot-settings/sections";
 import { setLocale } from "@/lib/i18n";
 import { findSettings, type Asker } from "./find-setting";
