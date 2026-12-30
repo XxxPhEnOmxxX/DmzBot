@@ -4,25 +4,22 @@ Mudança: 2026-12-27-98
 Responsável: exec-98; `server/messengers/drivers/whatsapp-official*`, `server/messengers/testing/fake-whatsapp-official.ts` e, no núcleo de canais, só o que cada passo do plano nomeia
 Base: 2026-12-29, branch `dev/2026-12-27-98-contrato`, sobre a `origin/main` com o #1099
 Autorização: spec e plano aprovados pelo Chefe em 2026-12-28, por [delegação do usuário](../../../docs/changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md); goal de 2026-12-29. P1 a P14 só contra o serviço falso; nenhuma chamada à Meta
-Progresso: P1 feito
-Evidência: ver “P1”
-Bloqueios: P2 espera a 96 e o P6 da 97 na `main` (`supervisor.ts`, `messenger-host.ts`, `webhook-ingress.ts`, `server/index.ts`, Caddyfile); as migrações esperam `identity.db` 17 e `messengers.db` 10, da 99; P8 espera P7 e P12 da 97; P14 espera T19 e T20 da 87; P15 e P17 aguardam o usuário
-Próxima ação: P9, na parte que só depende do contrato do P1; P2 quando as duas mudanças entrarem
+Progresso: P1 a P7 e P9 a P12 na `main` (#1152 e #1191); P8 feito na branch `dev/2026-12-27-98-inicio`, à espera da ponta
+Evidência: ver a seção de cada passo
+Bloqueios: a parte de automação do P8 espera o P12 da 97; o nó de canal do P14 espera a T13 e a T19b da 87; P15 espera o usuário presente
+Próxima ação: U3 (espera de 7 dias), P17, P14 (componentes primeiro), P13, P15
 
 [Spec](../../../docs/contexts/integracoes-e-servicos/specs/2026-12-27-canal-do-whatsapp-api-oficial.md) · [plano](../../../docs/contexts/integracoes-e-servicos/plans/2026-12-27-canal-do-whatsapp-api-oficial.md) · [ADR 0035](../../../docs/architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md)
 
 | Passo | Estado |
 | --- | --- |
-| P1 | feito na branch `dev/2026-12-27-98-contrato` |
-| P2 | espera a 96 e o P6 da 97 |
-| P4, P5 e P6 | uma entrega só; esperam as versões 17 e 10 |
-| P9 | feito na branch `dev/2026-12-27-98-conexao`, sobre o P1 |
-| P10 | feito na branch `dev/2026-12-27-98-receber`, sobre o P9; a bateria comum fica para o P11 |
-| P11 | feito na branch `dev/2026-12-27-98-enviar`, sobre o P10 |
-| P12 | feito na branch `dev/2026-12-27-98-modelos`, sobre o P11; a bateria comum passa, menos os seis casos de grupo, que não se aplicam |
-| P3 e P7 | a fazer |
-| P8, P13, P14 | esperam outras mudanças |
-| P15, P16, P17 | aguardam o usuário |
+| P1 a P7 | na `main` |
+| P8 | feito na branch `dev/2026-12-27-98-inicio`; sem a automação |
+| P9 a P12 | na `main` |
+| P13 | a fazer |
+| P14 | a fazer; protótipo liberado pelo usuário (leitura do Chefe) |
+| P15 e P16 | com o usuário presente |
+| P17 | liberado pela U4; a fazer |
 
 ## Decisões do Chefe em 2026-12-29
 
@@ -121,6 +118,40 @@ Próxima ação: P9, na parte que só depende do contrato do P1; P2 quando as du
 - Ruling: “voltar” dito num modo libera ali e pelo telefone, mas não a marca feita no outro modo pelo identificador de lá. O plano dizia “voltar também”; a regra de segurança da 97 não deixa o telefone, que pode ser hoje de outra pessoa, desfazer o pedido de quem parou. **Custo se errado:** a pessoa precisa dizer “voltar” também onde parou.
 - Marcas de “parar” já gravadas sob o tipo `whatsapp-qr` deixam de valer. Aceito porque essa conexão ainda não é oferecida e não há instalação em produção.
 
+## P5 e P6 — as regras sem banco (adiantadas, decisão do Chefe em 2026-12-29)
+
+- Feito: até quando se responde em texto livre (`reply-window.ts`), e, dos modelos, o texto com os campos, o que pode ser ligado e se o próprio texto diz como parar (`templates.ts`). Ninguém chama ainda. Falta o que depende das versões 18 e 11 dos bancos: o que se liga por canal, a fila retida e a pendência.
+- Vermelho lido antes do código. Quatorze trechos retirados; dois só foram pegos depois de um caso a mais.
+- Ruling: “diz como parar” pede o verbo (responda, envie, digite, escreva, reply, send, text, type) seguido da palavra que o servidor aceita como “parar”. Só ter a palavra no texto não conta. **Custo se errado:** um modelo com outra redação não serve ao primeiro contato; a tela mostra o texto pronto para copiar.
+- Ruling: quem nunca escreveu tem a janela fechada.
+- Ruling: valor de campo sem tabulação nem quebra de linha, e nenhum valor além dos campos do modelo. Os 200 caracteres contam como se leem.
+
+## P4 — identidade renomeada e fila retida
+
+- Feito: bancos `identity.db` 18 e `messengers.db` 11, `identity/messenger-people.ts`, `messengers/{rename,held}.ts`, a fila retida na saída, o aviso no recebimento e o término das trocas na partida. Vermelho lido antes do código; proteções retiradas uma a uma, todas pegas.
+- Ruling: `messenger_renames` tem também `channel` e `sealed` (o novo identificador): sem eles a partida não termina a troca cortada. **Custo se errado:** duas colunas a mais.
+- Ruling: depois do não, ou de um dia, a fila retida é só solta, e a saída a recusa por não haver vínculo. Uma recusa própria ali não mudava nada.
+- Ruling: quem escreve pelo identificador novo com a pergunta por fazer a faz sair, e é atendido como desconhecido.
+- Ruling: o processo cortado é provado por falha em cada etapa e reabertura dos bancos, em `rename.test.ts`, e não por um processo morto em `rename-crash.test.ts`: cada etapa é uma transação inteira. **Custo se errado:** um teste a mais.
+- Ruling: a pergunta na web usa o texto de “confirme de novo”, que já existe.
+
+## P5 — modelos do canal
+
+- Feito: operação `set_channel_templates` (a lista inteira que fica ligada), `GET …/templates`, `messengers/templates.ts` (catálogo, o que vai à tela e o que um bot pode usar), auditoria e desfazer. Vermelho lido antes; proteções retiradas, todas pegas.
+- Ruling: a operação leva a marca do texto e a categoria que a pessoa viu, e o servidor confere com a lista lida por último. Sem lista lida (servidor reiniciado, ou desfazer depois disso), recusa como desatualizado e a tela lê de novo. O que já estava ligado fica sem a lista.
+- Ruling: “mudou o texto ou a categoria, desliga” é calculado na leitura, sem escrita: voltando ao que foi visto, volta a valer.
+- Ruling: a lista não tem relógio de hora em hora: é lida ao abrir a tela e, com mais de uma hora, na hora em que algo vai sair. **Custo se errado:** uma leitura na frente de um envio.
+- Ruling: quem só vê o canal recebe o número de ligados, sem consultar o serviço.
+
+## P6 — janela e pendência
+
+- Feito: na saída, fechada a janela (ou quando o serviço diz que fechou), a linha fica retida; sai a mensagem de pendência, uma por janela fechada; a chegada de algo da pessoa solta a fila antes da resposta nova; vencidas 24 h, falha como `window`.
+- Ruling: a pendência é uma linha da fila com o motivo `reminder`: o portão pede a permissão de escrever àquele tipo de pessoa, respeita bloqueio e “parar”, e exige que a pessoa ainda use o bot. Não pede um modo de início da 97 (não é ordem nem automação) e não conta no limite do dia.
+- Ruling: “horário” vale para quem é de fora (8h às 20h). Para usuário vinculado, sai na hora.
+- Ruling: a insistência é a própria regra de uma por janela fechada.
+- Ruling: a pendência ainda na fila é apagada quando a pessoa escreve.
+- Os textos dos motivos na web ficam para o P14.
+
 ## P7 — falha depois do aceite
 
 - A mensagem que o serviço aceitou e depois não entregou passa de enviada para falha, com o motivo, uma vez, e não é enviada de novo. Quem ouve o resultado é avisado. Conta com problema de pagamento gera um aviso próprio a quem administra o canal.
@@ -137,3 +168,13 @@ Próxima ação: P9, na parte que só depende do contrato do P1; P2 quando as du
 - Além disso, `outOf` só devolve o resultado do que uma pessoa escreveu, não o da resposta do bot.
 - Ruling: os textos de `template`, `held-back` e `payment` saem do P7 e vão para o P14, com a tela que os mostra, para não haver chave sem uso. O P14 ganhou o critério “a pessoa vê por que a mensagem não saiu, nos dois idiomas”, e cobre todos os motivos. **Decisão do Chefe em 2026-12-29.** O P17 não serve, porque só existe com o sim à U4. **Custo se errado:** até o P14, a falha tardia só se vê no dado e na auditoria dos inícios.
 - O aviso de problema de pagamento da conta fica no P7, com texto nos dois idiomas.
+
+## P8 — o bot escreve primeiro com modelo
+
+- Feito: onde o serviço só aceita modelo de quem nunca escreveu, o início por ordem pede um modelo ligado; o cartão mostra o texto final e pede a declaração de que a pessoa concordou em receber; no sim o modelo é relido e o texto conferido; na saída, confere-se que segue ligado. Marketing e categoria desconhecida contam como texto igual pelo nome; utilidade não. Vermelho lido antes do código.
+- **Automação fica de fora:** o início de automação a gente de fora é o P12 da 97, que não está na `main`. A declaração na autorização dela entra junto dele. O usuário já aceitou a automação (U2 da 97).
+- Ruling: os modelos não vão na definição da ferramenta, que só ganha o campo `template` onde há canal com modelos (até 400 bytes a mais; sem canal assim, o catálogo é idêntico). Quais há é dito quando um falta. **Custo se errado:** uma chamada a mais do bot.
+- Ruling: `ask` passou a ser assíncrona, porque ler os modelos consulta o serviço; a rota confere o turno de novo depois.
+- Ruling: com texto livre a quem já escreveu e janela fechada, vale a pendência do P6; o modelo é opção, não obrigação.
+- Emenda da E8 escrita na spec da 97.
+

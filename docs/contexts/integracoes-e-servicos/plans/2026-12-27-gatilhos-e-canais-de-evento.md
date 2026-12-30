@@ -218,9 +218,21 @@ P2 e P3 conferem de novo e pedem o número ao Chefe antes de começar.
 - **Teste vermelho, o resto:** com tudo certo, uma mensagem sai, pela fila de sempre e contada no teto da 96; cada regra quebrada sozinha recusa com o motivo; “só agir” marca; leitura fora da lista marcada marca; falha ao gravar a marca recusa a chamada, e o motor falso não recebe a resposta; conexão pessoal com nome igual ao da marcada marca; id de grupo mandado pelo modelo, recusado; duas falas ao mesmo tempo na última vaga, sai uma; grupo mudou para Acompanha entre o pedido e a saída, não sai.
 - **Commit:** `feat(integracoes-e-servicos): trabalho de gatilho fala no grupo só com o que o grupo pode ver (2026-12-27-99)`.
 
+### P9b — Fala confinada (emenda de 2026-12-29, seção 5 da spec)
+
+- **Espera:** P9 na `main` (entrou no #1188). A fala de verdade espera o `speak()` do P11 da 96; o resto, não.
+- **Arquivos:** `server/host/{messenger-trigger,messenger-trigger-host,messenger-trigger-speech}.ts`; da 96, com aviso à dona: `server/host/{messenger-group-call,messenger-group-turns,internal-turn-gate}.ts`; `server/messengers/trigger-operations.ts` (confirmação); disputados, com aviso às donas: `server/index.ts` e `server/host/messenger-host.ts`; `en.json`, `pt-br.json` e linhas de servidor.
+- **Produz:**
+  - `confinedOf(threadId): boolean`, do trabalho de gatilho de grupo; o que não se lê conta como confinado. `index.ts` o soma a `inGroup` para rotas, ferramentas, partes do prompt, seleção do motor (`groupTurn`) e pedidos do motor. Não soma ao que é de conversa com alguém de fora (resposta, recibo, assunto);
+  - `group-connections` atende o trabalho do gatilho: marcas do grupo da linha; quem responde é o responsável, se a autoridade ainda vale; `covered(turn, cls, tool)` dispensa o sim quando o mandato cobre; o que não cobre segue a escolha do mandato, com a pergunta ao responsável fora do grupo;
+  - motor que não confina (`confinesGroups`): o trabalho não começa, e o estado é “esperando” com motivo próprio;
+  - a confirmação de ligar e de criar ligado, com os quatro avisos da spec; os textos de `automations.channel.saw.engine` e `.command` passam a dizer que a cerca falhou.
+- **Teste vermelho:** em trabalho de palavra e de pessoa nova, cada rota fechada responde 403, o motor falso recebe a seleção sem arquivos, web e ajudantes e sem os servidores da máquina, e as partes do prompt são as de grupo; canal que caiu continua como antes; conexão sem marca ou de pessoa não é listada nem chamada; “só agir” devolve só feito ou não feito; ação coberta é feita uma vez, sem cartão; não coberta é recusada ou espera o responsável, e nada sai no grupo; responsável sem permissão no meio do trabalho não chama; motor que não confina não começa; a linha fica limpa depois de um trabalho normal e a fala sai; cada barreira retirada é pega; a confirmação, um caso por aviso.
+- **Commit:** `feat(integracoes-e-servicos): trabalho de gatilho em grupo roda confinado (2026-12-27-99)`.
+
 ### P10 — Prazo e apagar grupo (U3)
 
-- **Espera:** P9 e P10 da 96, e a linha própria do repasse, da 81, na `main`.
+- **Espera:** P9 e P10 da 96 e o P9b na `main`. **Emenda de 2026-12-29:** gatilho de grupo não repassa (P9b), então não há linha de repasse a percorrer: saem daqui a espera pela 81, o que se consome dela e os itens sobre repasses e demandas. Fica um teste de que o repasse é recusado.
 - **Arquivos:** `server/host/messenger-group-expiry.ts` e `server/messengers/{contacts,group-operations}.ts` (`forget_group`), da 96; novo `server/host/messenger-trigger-lines.ts` e teste; `server/messengers/trigger-events.ts`. Aqui o cadastro deixa de recusar ligar `word` e `newcomer`, **menos com `features.singleLine` desligada**: aí a recusa fica, com motivo próprio.
 - **Produz:** `linesOfGroup(conversation): { bot: string; thread: string; line: string | null; work: string | null }[]`, uma entrada por **conversa**, com as das linhas dos gatilhos daquele grupo e **todas as de repasse que descendem delas**, em qualquer profundidade. `expireGroups` e `forget_group` passam a percorrê-la.
 - **Consome da 81:** a linha do repasse guarda a linha de origem. Se o contrato dela não trouxer isso, parar e voltar ao Chefe: sem origem não há como cumprir o prazo.
