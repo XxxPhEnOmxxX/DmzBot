@@ -16,5 +16,5 @@ export function takesWholeFrame(client: StreamAuthority, kind: string, permissio
 /** The groups are read by a signed-in person only (GET /api/org, GET /api/studio), so their changes are told to nobody else: a script's
  * stream gets not even the version. */
 export function receivesFrame(client: { person?: { token?: true } }, kind: string): boolean {
-  return (kind !== "org" && kind !== "studio" && kind !== "demands") || (client.person !== undefined && !client.person.token);
+  return (kind !== "org" && kind !== "studio" && kind !== "studio-mark" && kind !== "demands") || (client.person !== undefined && !client.person.token);
 }

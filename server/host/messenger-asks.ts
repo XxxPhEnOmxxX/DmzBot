@@ -27,6 +27,8 @@ export interface MessengerAsksDeps {
   alreadyOut(thread: string, message: string): boolean;
   /** When that line of the web had left whole; null while it has not. */
   sentAt(thread: string, message: string): number | null;
+  /** When the server took that message in, by its own clock; null when it has no trace of it. */
+  receivedAt(key: string): number | null;
   /** The line of the web that a message of the bot in the messenger is. */
   answeredLine(conversation: string, key: string): string | null;
   enqueue(item: OutItem): string;
@@ -112,10 +114,14 @@ export function createMessengerAsks(deps: MessengerAsksDeps) {
     advance(from.conversation);
   }
   /** Whether `message` is said to this question, and not to another or before it was there. */
-  function saidTo(ask: Ask, { replyTo, at }: ReceivedMessage): boolean {
+  function saidTo(ask: Ask, { key, replyTo, at }: ReceivedMessage): boolean {
     if (replyTo !== undefined) return deps.answeredLine(ask.conversation, replyTo) === ask.message;
     const sent = deps.sentAt(ask.thread, ask.message);
-    return sent !== null && at >= sent;
+    if (sent === null) return false;
+    // A service may date to the second. Security: the answer may be an authorisation, so what was already here before the
+    // question left is never one, by our own clock and not the service's.
+    const came = deps.receivedAt(key);
+    return at >= sent - sent % 1000 && came !== null && came >= sent;
   }
 
   /** Null when it is no answer, and goes on as a message. */

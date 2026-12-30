@@ -96,6 +96,9 @@ export function AutomationPanel({ automation, sentence, onClose, onEdit, onDelet
           <button type="button" onClick={() => { askStudioNode(nodeId("channel", trigger.channelId)); dispatch({ type: "showStudio" }); }} className="ui-button ui-button-sm">{t("automations.channel.openStudio")}</button>
           {trigger.view.state === "paused" && trigger.view.can.change && <button type="button" disabled={Boolean(actions.busy)} onClick={() => void actions.take(automation)} className="ui-button ui-button-sm">{t("automations.take.button")}</button>}
         </div>}
+        {trigger?.view.silent && <p className="rounded-xl border border-warning/40 bg-warning/10 p-3 text-[13px] text-ink">
+          {t(trigger.view.silent.all ? "automations.channel.silent" : "automations.channel.silentSome", { when: lastWhen(trigger.view.silent.at), why: codeText("automations.channel.saw", trigger.view.silent.saw) ?? "" })}
+        </p>}
         {/* The follow-up says it too, but who manages the channel may not be let to follow the trigger. */}
         {trigger && !follow.followUp && automation.pausedReason && AUTHORITY_PAUSES.has(automation.pausedReason) && <p className="rounded-xl border border-warning/40 bg-warning/10 p-3 text-[13px] text-ink">{codeText("automations.pausedReason", automation.pausedReason)}</p>}
         <FollowUp key={automation.id} automation={automation} followUp={follow.followUp} reload={follow.reload} />

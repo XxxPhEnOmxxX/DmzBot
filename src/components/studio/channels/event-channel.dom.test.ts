@@ -15,6 +15,7 @@ vi.mock("@/state/store-select", async (original) => ({ ...await original<typeof 
 vi.mock("@/components/mandate/MandateDialog", () => ({ askMandate: async (id: string) => { fixture.asked.push(id); return true; } }));
 
 import { ChannelNode } from "./ChannelNode";
+import { EventChannelPull, EventChannelSlot, eventLinkTargets } from "./EventChannelSlot";
 
 const RULES = [[{ field: "status", is: "equals", value: "paid" }]];
 let host: HTMLDivElement, root: Root, changes: boolean, lines: { slot: string; bot: string; filter?: StudioItem["filter"] }[], state: string, opened: string[];
@@ -192,5 +193,72 @@ describe("an event channel's node", () => {
     await open();
     await press(button(t("studio.channels.openEvent")));
     expect(opened).toEqual(["e1"]);
+  });
+});
+
+describe("a line pulled from an event channel", () => {
+  const SLOTS = [{ id: "new", name: "New order" }];
+  const pull = async (slots: typeof SLOTS) => {
+    const chosen: unknown[] = [];
+    let closed = 0;
+    await act(async () => root.render(h(EventChannelSlot, { id: "e1", view: view(), revision: 9, slots, to: "bot:ana", onChoose: (one: unknown) => chosen.push(one), onClose: () => { closed += 1; } })));
+    await settle();
+    return { chosen, closed: () => closed };
+  };
+
+  it("asks nothing when the only slot is free", async () => {
+    lines = [];
+    const { chosen, closed } = await pull(SLOTS);
+    expect(chosen).toEqual([{ op: "link_event_channel", channel: "e1", revision: 9, slot: "new", to: { bot: "ana" }, mode: "replace" }]);
+    expect(closed()).toBe(1);
+    expect(document.querySelector("[role=dialog]")).toBeNull();
+  });
+
+  it("asks swap or share at once when the only slot is taken", async () => {
+    lines = [{ slot: "new", bot: "rui" }];
+    const { chosen } = await pull(SLOTS);
+    expect(chosen).toEqual([]);
+    await press(button(t("studio.channels.event.replace")));
+    expect(chosen).toEqual([{ op: "link_event_channel", channel: "e1", revision: 9, slot: "new", to: { bot: "ana" }, mode: "replace" }]);
+  });
+
+  it("asks which slot, and not who, when there are more", async () => {
+    lines = [];
+    const { chosen } = await pull([...SLOTS, { id: "paid", name: "Paid order" }]);
+    expect(button("Rui")).toBeUndefined();
+    await press(button("Paid order"));
+    expect(chosen).toHaveLength(1);
+  });
+
+  it("lands on the bots the reader sees, and only for who may link", () => {
+    expect(eventLinkTargets(view(), "event-channel:e1")).toEqual([{ node: "bot:ana", allowed: true }, { node: "bot:rui", allowed: true }]);
+    changes = false;
+    expect(eventLinkTargets(view(), "event-channel:e1").every((one) => one.allowed)).toBe(false);
+  });
+});
+
+describe("the one piece the map mounts", () => {
+  const mount = async () => {
+    const chosen: unknown[] = [];
+    await act(async () => root.render(h(EventChannelPull, { id: "e1", view: view(), to: "bot:ana", onChoose: (one: unknown) => chosen.push(one), onClose: () => {} })));
+    await settle();
+    return chosen;
+  };
+
+  it("reads the revision and the slots itself", async () => {
+    lines = []; single = true;
+    expect(await mount()).toEqual([{ op: "link_event_channel", channel: "e1", revision: 9, slot: "new", to: { bot: "ana" }, mode: "replace" }]);
+  });
+
+  it("reads nothing and chooses nothing for who may not link", async () => {
+    changes = false;
+    expect(await mount()).toEqual([]);
+    expect(paths()).toEqual([]);
+  });
+
+  it("says so when the channel cannot be read, and chooses nothing", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 500 })));
+    expect(await mount()).toEqual([]);
+    expect(document.querySelector("[role=dialog]")?.textContent).toContain(t("studio.channels.event.changing", { channel: "Orders" }));
   });
 });

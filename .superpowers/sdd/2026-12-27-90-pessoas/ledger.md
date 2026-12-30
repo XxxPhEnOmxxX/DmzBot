@@ -57,4 +57,11 @@ GitHub: branch local; push, pull request e merge são do Chefe.
   - sem setor nem canal, o pedido vai como `null`, para não ficar valendo o de um convite anterior;
   - “Abrir esta pessoa” só aparece quando ela está no mapa de quem convida;
   - a lista, usada no celular, não tem menu de nó; ali a pessoa continua sendo convidada pela tela Pessoas.
+- **2026-12-30, T10 (PARCIAL: componentes).** `PersonOpen` e `PersonChannels` prontos e testados, sem ligação no mapa. D3 pelo protótipo da exec-81a (`b0e27ef92f`), liberado em 29/12. Sete barreiras de leitura provadas por retirada. O plano não dizia:
+  - os componentes recebem em `person` o id que as rotas de canal e de conta entendem; o nó do mapa traz só a chave, e a ligação precisa dessa resolução (proposta ao Chefe). Sem o id, nada se administra dali;
+  - a `LinkMine` da 87 não desfaz vínculo nem volta a receber: os dois ficaram em “Contas vinculadas”, abaixo dela;
+  - falta na `LinkMine`: o canal pedido na criação primeiro, com “Vincular agora”, e o aviso de que a mensagem passa pela empresa do mensageiro;
+  - o protótipo mostra o prazo do convite da conta (“vale até”); a lista de pessoas não o traz, e ficou só o estado;
+  - ficam para a ligação: a montagem na moldura e a página no celular, `open-nodes`/`open-tree`, `StudioTreeView` e o endereço da pessoa na tela Pessoas.
 - **2026-12-29, T4b.** `messenger_people.kind_ref` (`identity.db` 19) e a recusa em `bind`. O plano não dizia: a linha anterior à coluna ganha a referência quando a própria pessoa a confirma de novo, mesmo que já exista duplicata antiga, que fica; o convite aberto pela conta de outra pessoa do mesmo tipo responde “aguarda o sim”, e a recusa vem no sim.
+- **2026-12-30, T10 (a pessoa pela chave).** Proposta aprovada pelo Chefe: desfazer e convidar aceitam também a chave que o mapa traz, e `GET /api/identity/people` devolve `key`. A chave só vale para quem vê a pessoa no mapa (`server/identity/person-sight.ts`); fora disso segue como escrita e é recusada como quem não existe. O id continua valendo como antes. `GET /api/team/people` já lista chave e e-mail a quem está conectado: a restrição é a do mapa, mais estreita que a dessa rota.

@@ -5,12 +5,13 @@ import { randomUUID } from "node:crypto";
 
 import type { MessengerLink } from "../identity/messengers.ts";
 import type { MessengerDb } from "./db.ts";
-import type { MessengerAbilities } from "./driver.ts";
+import type { MessageTemplate, MessengerAbilities } from "./driver.ts";
 import type { Gate, Kept } from "./gate.ts";
 import type { Outbox, OutItem, Undelivered } from "./outbox.ts";
 import { sameTextOf } from "./same-text.ts";
 import { openSender } from "./sender.ts";
 import { permits, ruleOf, type StartOrigin } from "./start-rule.ts";
+import { rendered, saysHowToStop } from "./templates.ts";
 
 const DAY = 86_400_000, MONTH = 30 * DAY;
 /** Numbers of ours: no service says how much is too much. */
@@ -103,8 +104,9 @@ export function createStartLimits({ store: { db }, restored }: StartLimitDeps) {
 }
 export type StartLimits = ReturnType<typeof createStartLimits>;
 
-/** How who ordered it says they know them. */
-export type Relation = "gave" | "dealt";
+/** How who ordered it says they know them; `agreed`: they declare the person agreed to get messages, as a service with
+ * templates asks. */
+export type Relation = "gave" | "dealt" | "agreed";
 
 /** What the audit keeps of a start: who, by which bot and where, and never whom it was to nor what it said. */
 export type StartRecord =
@@ -112,7 +114,7 @@ export type StartRecord =
   | { event: "settled"; channel: string; bot: string; start: string; state: "sent" | "failed"; why?: Undelivered }
   | { event: "stopped"; channel: string; bot: string; link: string };
 
-export interface StartRequest extends Pick<OutItem, "conversation" | "files" | "from"> {
+export interface StartRequest extends Pick<OutItem, "conversation" | "files" | "from" | "signed"> {
   purpose: "notify-user" | "to-contact";
   bot: string;
   /** The user it is for. */
@@ -123,13 +125,17 @@ export interface StartRequest extends Pick<OutItem, "conversation" | "files" | "
   matter?: string;
   text: string;
   relation?: Relation;
+  /** An approved template that is on for the channel, filled: what it says is what leaves, and `text` is left aside. */
+  template?: MessageTemplate & { values: Readonly<Record<string, string>> };
   /** The person said yes to one more, to someone who did not answer. */
   again?: true;
   /** To a user, the end of their quiet hours: what waits for it goes as one message. To a contact, the hour whoever ordered it chose. */
   notBefore?: number;
 }
 /** `never-wrote`: only who wrote once may be written to. */
-export type NotStarted = Kept | StartWait | "never-wrote";
+/** `needs-template`: the service takes no free words from who never heard from them. `template`: it cannot be sent as it
+ * is. `no-stop`: the first words to someone have to say how to stop, and it does not. */
+export type NotStarted = Kept | StartWait | "never-wrote" | "needs-template" | "template" | "no-stop";
 
 export interface StartDeps {
   store: Pick<MessengerDb, "db" | "transaction" | "open" | "refOf">;
@@ -156,22 +162,32 @@ export function createStarts({ store, limits, gate, service, enqueue, join, onOu
 
   return {
     /** Has a bot write first. `until`: when what waits is due to leave; `at`: when it could be asked for again. */
-    start({ conversation, purpose, bot, person, origin, matter: about, text, files, from, again, relation, notBefore }: StartRequest): { ok: true; id: string; until?: number } | { ok: false; why: NotStarted; at?: number } {
+    start({ conversation, purpose, bot, person, origin, matter: about, text, files, from, signed, again, relation, notBefore, template }: StartRequest): { ok: true; id: string; until?: number } | { ok: false; why: NotStarted; at?: number } {
       const now = Date.now(), matter = about ?? null, no = (why: NotStarted, at?: number) => ({ ok: false as const, why, ...(at === undefined ? {} : { at }) });
       const place = db.prepare("SELECT k.id, k.sealed, k.last_at FROM conversations v JOIN contacts k ON k.id = v.contact WHERE v.id = ?").get(conversation);
       if (!place || origin === null) return no("no-permission");
       if (purpose === "notify-user" && person === undefined) return no("not-linked");
       const leave = gate.mayLeave({ conversation, purpose, bot, ...(person === undefined ? {} : { person }), way: origin.way });
-      if (!leave.ok) return no(leave.why);
+      if (!leave.ok) return no(leave.why === "paced" ? "no-permission" : leave.why);
       const { channel } = leave, link = leave.link!, rule = ruleOf(link), contact = String(place.id), fresh = place.last_at === null;
       if (!permits(rule, origin, (one) => keeps(one, bot))) return no("no-permission");
-      if (fresh && (origin.way === "own" || service(channel).can.starts === "never")) return no("never-wrote");
+      const { starts } = service(channel).can;
+      if (fresh && (origin.way === "own" || starts === "never")) return no("never-wrote");
+      let words = text;
+      if (template) {
+        const filled = starts === "template" && template.usable === true ? rendered(template, template.values) : null;
+        if (filled === null) return no("template");
+        if (fresh && !saysHowToStop(template.text)) return no("no-stop");
+        words = filled;
+      } else if (fresh && starts === "template") return no("needs-template");
 
       const askedFor = purpose === "to-contact" && notBefore !== undefined && notBefore > now ? notBefore : undefined, when = askedFor ?? now;
       const may = limits.mayStart({ contact, outside: purpose !== "notify-user", link: link.id, matter, way: origin.way, again: again === true, perDay: rule.perDay }, when);
       if (!may.go && (may.at === undefined || may.at > when + DAY)) return no(may.why, may.at);
 
-      const counts = fresh && purpose === "to-contact", mark = counts ? store.refOf("same-text", sameTextOf(text, openSender(store, "contact", contact, place.sealed as Uint8Array)?.name)) : null;
+      // A utility template answers what the person asked for; any other, marketing or unknown, is one text by its name.
+      const counts = fresh && purpose === "to-contact" && template?.category.toLowerCase() !== "utility";
+      const mark = counts ? store.refOf("same-text", template ? `template:${template.name}` : sameTextOf(words, openSender(store, "contact", contact, place.sealed as Uint8Array)?.name)) : null;
       if (mark !== null) {
         db.prepare("DELETE FROM same_texts WHERE at <= ?").run(now - DAY);
         const others = Number(db.prepare("SELECT count(DISTINCT ifnull(s.contact, t.start)) AS n FROM same_texts t LEFT JOIN starts s ON s.id = t.start WHERE t.link = ? AND t.ref = ? AND s.contact IS NOT ?").get(link.id, mark, contact)!.n);
@@ -187,10 +203,10 @@ export function createStarts({ store, limits, gate, service, enqueue, join, onOu
       record({ event: "started", origin, channel, bot, start: id, contact, fresh, ...(relation ? { relation } : {}) });
       return store.transaction(() => {
         // Of the same way, which is asked about again as it leaves.
-        const waiting = notBefore === undefined || files?.length ? undefined : db.prepare(`SELECT o.id FROM outbox o JOIN starts s ON s.out = o.id
+        const waiting = notBefore === undefined || files?.length || template ? undefined : db.prepare(`SELECT o.id FROM outbox o JOIN starts s ON s.out = o.id
           WHERE o.conversation = ? AND o.bot = ? AND o.person IS ? AND o.purpose = 'notify-user' AND o.state = 'waiting' AND o.due_at > ? AND s.way = ? ORDER BY o.number DESC LIMIT 1`).get(conversation, bot, person ?? null, now, origin.way);
         const waitsUntil = Math.max(may.go ? 0 : may.at!, notBefore ?? 0);
-        const out = waiting && join(String(waiting.id), text) ? String(waiting.id) : enqueue({ conversation, purpose, bot, text, ...(person === undefined ? {} : { person }), ...(files ? { files } : {}), ...(from ? { from } : {}), ...(waitsUntil > now ? { waitsUntil } : {}), ...(askedFor === undefined ? {} : { askedFor }) });
+        const out = waiting && join(String(waiting.id), words) ? String(waiting.id) : enqueue({ conversation, purpose, bot, text: words, ...(person === undefined ? {} : { person }), ...(files ? { files } : {}), ...(from ? { from } : {}), ...(signed === undefined ? {} : { signed }), ...(waitsUntil > now ? { waitsUntil } : {}), ...(askedFor === undefined ? {} : { askedFor }) }, template && { name: template.name, language: template.language, values: template.values });
         db.prepare("INSERT INTO starts (id, channel, link, contact, matter, way, by, out, fresh, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
           .run(id, channel, link.id, contact, matter, origin.way, origin.way === "own" ? origin.demand : origin.way === "automation" ? origin.automation : origin.person, out, fresh ? 1 : 0, now);
         if (mark !== null) db.prepare("INSERT INTO same_texts (link, ref, start, at) VALUES (?, ?, ?, ?)").run(link.id, mark, id, now);

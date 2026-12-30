@@ -201,6 +201,11 @@ export function createTriggerWork({ events, triggers, channelName, check, runs, 
       const trigger = line.source.slice(SOURCE.length), group = triggers.byId(trigger)?.groups.find((one) => refOf("trigger-line", one) === line.ref);
       return { line: line.id, trigger, group: group !== undefined && triggers.firesAt(trigger, group) ? group : null };
     },
+    /** The line of each group a trigger watches; null where no work of it was done. */
+    linesOf(id: string): (string | null)[] {
+      const trigger = triggers.byId(id), registry = lines.registry();
+      return trigger && registry ? trigger.groups.map((group) => registry.lineAt(keyOf(trigger, group))?.id ?? null) : [];
+    },
     /** The person key of whom this conversation's asks are for; null when no trigger opened it. */
     authorOf(threadId: string): string | null {
       const line = lines.registry()?.lineOfThread(threadId), trigger = line && isTriggerLine(line) ? triggers.byId(line.source.slice(SOURCE.length)) : null;

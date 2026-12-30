@@ -18,8 +18,10 @@ import { applyPause, type BotHoldRouteDeps } from "../routes/bot-holds.ts";
 import { refusedSkills, shownSkills, type BotSkillsRouteDeps } from "../routes/bot-skills.ts";
 import { createStudioRoutes } from "../routes/studio.ts";
 import { createLinkTargets } from "../studio/link-targets.ts";
+import { createStudioHistory } from "../studio/history-reader.ts";
 import type { Store } from "../store.ts";
 import { createStudioOperations, StudioRefusal } from "../studio/apply.ts";
+import { createStudioMarks, markingApply } from "../studio/marks.ts";
 import type { BotRecord } from "../store.ts";
 import { respondsForBot } from "../bot-responsibility.ts";
 import { heldToFloor } from "./bot-floor.ts";
@@ -59,7 +61,7 @@ const OF_CONFIG = ["mcpServers", "features", "computerName"] as const;
 
 export interface StudioHostDeps extends Pick<StudioDeps, "company" | "holds">, Pick<BotSkillsRouteDeps, "cfg" | "listBotSkills" | "readBotSkillFile"> {
   store: Pick<Store, "bot" | "bots" | "patchBot" | "profileOff">;
-  identity: { org: Pick<Org, "read">; people: Pick<PeopleDirectory, "byKey" | "permissionsOf" | "everyone" | "nameOf">; manages: Pick<ReturnType<typeof createManages>, "managesUnit">; studio: { layout: Layout; changes: Changes } };
+  identity: { org: Pick<Org, "read" | "reading">; people: Pick<PeopleDirectory, "byKey" | "permissionsOf" | "everyone" | "nameOf">; manages: Pick<ReturnType<typeof createManages>, "managesUnit">; studio: { layout: Layout; changes: Changes } };
   org: Pick<ReturnType<typeof createOrgSetupHost>, "view" | "studio">;
   visible(auth: RequestAuth): VisibleSet;
   resources: ResourceReleaseDeps & { grants: Pick<ResourceGrants, "list" | "granted" | "atOnce" | "gains" | "losses">; appReleased(botId: string, slug: string, granted?: ResourceGrants["granted"]): boolean };
@@ -68,10 +70,12 @@ export interface StudioHostDeps extends Pick<StudioDeps, "company" | "holds">, P
   channels: Pick<EventChannelHost, "channels" | "views" | "changes">;
   /** The mandates of the automations: each is read while whoever gave it is still its author. */
   mandates: EventChannelFamilyDeps["mandates"];
+  /** Tells that person's own screens that there is a mark of what a bot did for them (studio/marks.ts). */
+  marked(person: string, id: string): void;
   automations: AutomationsDeps;
   /** The channels people talk to bots through. Absent: the reading has none, and their operations do not exist. */
   messengers?: Pick<MessengerFamilyDeps, "messengers" | "held" | "disconnect" | "starting" | "offered"> & Pick<ChannelsDeps, "stateOf" | "gaps" | "ownerOf" | "groups">
-    & Pick<PersonChannelsDeps, "accounts"> & { grouped: Pick<MessengerGroupFamilyDeps, "groups" | "connectionView" | "leave" | "forget" | "present" | "regrouped" | "list" | "keep"> & { group: MessengerGroupFamilyDeps["names"]["group"] }; triggers: Pick<TriggerFamilyDeps, "triggers" | "followed" | "mandates"> & NonNullable<ChannelsDeps["triggers"]> };
+    & Pick<PersonChannelsDeps, "accounts"> & { grouped: Pick<MessengerGroupFamilyDeps, "groups" | "connectionView" | "leave" | "forget" | "offline" | "present" | "regrouped" | "list" | "keep"> & { group: MessengerGroupFamilyDeps["names"]["group"] }; triggers: Pick<TriggerFamilyDeps, "triggers" | "followed" | "mandates"> & NonNullable<ChannelsDeps["triggers"]> };
   /** What bots are missing: what is connected no longer is. */
   connectionRequests: Pick<ConnectionRequests, "close">;
   /** The pauses as their own route makes them. */
@@ -80,7 +84,7 @@ export interface StudioHostDeps extends Pick<StudioDeps, "company" | "holds">, P
   record(auth: RequestAuth, row: ReturnType<typeof botChangeRows>[number]): void;
 }
 
-export function createStudioHost({ store, identity, visible, resources, computers, links, channels, mandates, automations, cfg, listBotSkills, readBotSkillFile, company, org, holds, pauses, record, messengers, connectionRequests }: StudioHostDeps) {
+export function createStudioHost({ store, identity, visible, resources, computers, links, channels, mandates, marked, automations, cfg, listBotSkills, readBotSkillFile, company, org, holds, pauses, record, messengers, connectionRequests }: StudioHostDeps) {
   const release = createResourceRelease(resources);
   onConfigSaved((before, after) => {
     if (OF_CONFIG.some((key) => JSON.stringify(before[key]) !== JSON.stringify(after[key]))) studioChanged();
@@ -88,7 +92,7 @@ export function createStudioHost({ store, identity, visible, resources, computer
   const person = (auth: RequestAuth) => (auth.kind === "session" ? personKey(auth.session) : null);
   const personId = (key: string) => identity.people.byKey(key)!.id;
   const studio: StudioDeps = {
-    company, org, holds, layout: identity.studio.layout,
+    company, org, holds, layout: identity.studio.layout, reading: identity.org.reading,
     person: (key) => identity.people.byKey(key),
     people: identity.people,
     bots: () => store.bots,
@@ -148,6 +152,7 @@ export function createStudioHost({ store, identity, visible, resources, computer
     return held.patch;
   };
   const botName = (id: string) => store.bot(id)?.name ?? null;
+  const opens = ({ auth }: StudioViewer, { id }: { id: string }, next: Partial<BotRecord>) => { const bot = store.bot(id); return !bot || "patch" in heldToFloor({ people: identity.people, profileOff: store.profileOff ?? (() => []) }, auth, bot, next); };
   const operations = createStudioOperations({
     families: [
       groupFamily({ operations: createOperations({ org: host, bots, language }), impact, changed, heldBots: holds.heldBots, stop: pauses.stop }),
@@ -171,7 +176,7 @@ export function createStudioHost({ store, identity, visible, resources, computer
         },
       }),
       choiceFamily({
-        bots: () => store.bots, language,
+        bots: () => store.bots, language, opens,
         apps: {
           connected: async () => [...await resources.connectedApps(), ...resources.personApps()], released: resources.appReleased, eachPersons: (app) => resources.personApps().includes(app),
           save({ auth }, { id, connectorScopes, connectorTools }, next, back) {
@@ -202,7 +207,7 @@ export function createStudioHost({ store, identity, visible, resources, computer
         },
       }),
       resourceFamily({
-        release, bots: () => store.bots, units: () => identity.org.read().units, cutTakesEffect: resources.cutTakesEffect, language,
+        release, bots: () => store.bots, units: () => identity.org.read().units, cutTakesEffect: resources.cutTakesEffect, language, opens,
         saveServers({ auth }, { id, mcpServers }, next, back) {
           const before = structuredClone(store.bot(id)?.managerLimits), saved = store.patchBot(id, withFloor(auth, id, { mcpServers: next }, back));
           // A person's own bot is not the team's: what they do with it is never an admin's to read.
@@ -225,10 +230,22 @@ export function createStudioHost({ store, identity, visible, resources, computer
       return { person: key, auth: now, visible: visible(now) };
     },
   });
+  const marks = createStudioMarks({ tell: marked });
+  /** Whether the node is nowhere any more; of a kind not asked here, it is taken to be there, and so is left out. */
+  const gone = (node: string): boolean => {
+    const at = node.indexOf(":"), kind = node.slice(0, at), id = node.slice(at + 1);
+    if (kind === "bot") return !store.bot(id);
+    if (kind === "unit") return identity.org.read().units.get(id)?.archived !== false;
+    return kind === "channel" && messengers !== undefined && !messengers.messengers.channels().some((one) => one.id === id);
+  };
+  const history = createStudioHistory({
+    changes: identity.studio.changes, view: (viewer) => studioView(viewer, studio), groups: (key) => org.view(key).units,
+    linkEnded: (id) => links.studio.store.get(id)?.state === "ended", gone, personName: identity.people.nameOf, personId, language,
+  });
   return {
-    routes: createStudioRoutes({ studio, operations, language, linkTargets: createLinkTargets({ nodes: async (viewer) => (await studioView(viewer, studio, new Set())).nodes, personalOwner: links.personalOwner, personId, preview: operations.preview, language }), viewer: (auth) => ({ person: personKey(auth.session), auth, visible: visible(auth) }) }),
+    routes: createStudioRoutes({ studio, operations, marks, history, language, linkTargets: createLinkTargets({ nodes: async (viewer) => (await studioView(viewer, studio, new Set())).nodes, personalOwner: links.personalOwner, personId, preview: operations.preview, language }), viewer: (auth) => ({ person: personKey(auth.session), auth, visible: visible(auth) }) }),
     /** What the tool of a bot's turn takes (studio-tool-host.ts). */
-    tool: { operations, viewer: viewerOf, read: (viewer: StudioViewer) => studioView(viewer, studio) },
+    tool: { operations: markingApply(operations, identity.studio.changes, marks), viewer: viewerOf, read: (viewer: StudioViewer) => studioView(viewer, studio) },
     /** What a message's selection is read by (studio-focus-host.ts). */
     focus: { viewer: viewerOf, read: (viewer: StudioViewer) => studioViewNow(viewer, studio) },
   };

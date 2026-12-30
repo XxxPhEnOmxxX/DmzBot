@@ -4,7 +4,7 @@ import type { ToolCallContext, ToolCallResult } from "./agents-call.ts";
 import type { Json } from "./agents-client.ts";
 
 export const WRITE_FIRST_TOOL = "write_first";
-const FIELDS = ["to", "text", "matter", "channel", "at", "close"] as const;
+const FIELDS = ["to", "text", "matter", "channel", "at", "template", "close"] as const;
 
 export async function callWriteFirstTool(args: Json, { client }: ToolCallContext): Promise<ToolCallResult> {
   const asked = Object.fromEntries(FIELDS.flatMap((field) => (args[field] === undefined || args[field] === null ? [] : [[field, args[field]]])));
@@ -25,6 +25,25 @@ export const WRITE_FIRST_TOOL_DEFINITION = {
       channel: { type: "string", description: "Only when told there is more than one" },
       at: { type: "string", description: "ISO 8601 with offset, to send later" },
       close: { type: "boolean" },
+    },
+    required: ["matter"],
+  },
+};
+
+const { inputSchema } = WRITE_FIRST_TOOL_DEFINITION;
+/** Where a channel takes approved templates. Which there are is said when one is needed, so the list here never changes. */
+export const WRITE_FIRST_TEMPLATE_DEFINITION = {
+  ...WRITE_FIRST_TOOL_DEFINITION,
+  inputSchema: {
+    ...inputSchema,
+    properties: {
+      ...inputSchema.properties,
+      template: {
+        type: "object",
+        description: "Instead of text, where only an approved template reaches them: you are told which",
+        properties: { name: { type: "string" }, language: { type: "string" }, fields: { type: "object", additionalProperties: { type: "string" } } },
+        required: ["name"],
+      },
     },
     required: ["matter"],
   },
