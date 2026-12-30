@@ -578,3 +578,9 @@ Já existia e não foi mexido: essa pessoa consegue `PATCH mcpServers: []` (200)
 - A medida da altura do nó voltou a ser feita no desenho na primeira abertura (74df1eed45, depois destas medições): sem isso a câmera pousava no lugar errado.
 - Segue para o PR 1b (exec-86a): montagem do cartão em duas etapas.
 - A primeira ponta do PR 1 (run 52706498447) e as rodadas locais travaram no `studio-config-ui`: o passo de giro deixava um rascunho em Pastas, e a guarda de rascunho abria o `beforeunload` na navegação seguinte. Era o roteiro, não o produto; o passo devolve o campo ao salvo e o roteiro passou em 221 s. O CSS dos alvos de 40 px foi visto no celular só em Midnight.
+
+## PR 2b — “Novo canal” no nó do setor e da empresa (exec-86b, 2026-12-30)
+
+- Fecha o PARCIAL da T15: `channels/AddChannel.tsx` abre o `NewChannel` nos dois nós, só com `add_channel` permitido pela leitura; o mapa e a página do celular usam o mesmo corpo, e a janela fecha no voltar do celular.
+- **Vermelho antes:** `AddChannel.dom.test.ts`, 3 de 5 falharam sem o botão. A barreira do `can` é provada por retirada.
+- **Falta:** canal do bot da própria pessoa (a leitura manda `add_channel` no bot dela); o plano não diz onde fica a entrada. Proposto ao Chefe.
