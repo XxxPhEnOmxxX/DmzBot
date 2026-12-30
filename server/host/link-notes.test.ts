@@ -31,7 +31,7 @@ function host(over: Partial<LinkNotesHostDeps> = {}) {
       deliver: (_person, delivery) => {
         const made = { id: `m${++next}`, at: clock, role: "bot", kind: delivery.card ? "options" : "text", text: delivery.text, inbox: { kind: delivery.kind, from: delivery.from }, ...(delivery.card ? { card: delivery.card } : {}) } as Message;
         lines.push(made);
-        return { id: made.id, threadId: "inbox", botId: "bruno-bot" };
+        return { id: made.id, threadId: "inbox", botId: "bruno-bot" } as never;
       },
       personOf: () => "p_bruno",
       done: (_person, id) => done.has(id),

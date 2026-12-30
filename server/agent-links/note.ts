@@ -60,7 +60,7 @@ export function createLinkNotes(deps: LinkNotesDeps) {
           ? serverLine(language, "server.links.note", { name, text: said })
           : serverLine(language, "server.links.note.due", { name, text: said, time: new Intl.DateTimeFormat(language ?? "en", { dateStyle: "medium", timeStyle: "short" }).format(at) }),
         ...(offer ? { card: {
-          title: serverLine(language, "server.links.note.offer"), requestType: "question" as const, requestId: `${NOTE_CARD}${randomUUID()}`, fixedOptions: true,
+          title: serverLine(language, "server.links.note.offer"), subtitle: "", requestType: "question" as const, requestId: `${NOTE_CARD}${randomUUID()}`, fixedOptions: true,
           options: [serverLine(language, "server.links.note.open"), serverLine(language, "server.links.note.later")],
         } } : {}),
       });
