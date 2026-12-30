@@ -14,6 +14,7 @@ import { z } from "zod";
 import { boundRetentionDays } from "../decision-log.ts";
 import type { LineReply } from "../host/line-reply.ts";
 import { pageSize } from "../host/message-pages.ts";
+import { unframedContact } from "../host/messenger-contact.ts";
 import type { Transferred } from "../host/messenger-transfer.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { sendIdSchema } from "../send-idempotency.ts";
@@ -150,7 +151,8 @@ export function createWorkLinesRoutes(deps: WorkLinesRouteDeps): RouteHandler {
     return json(res, 200, {
       line: view(line, sessions), notes: session === null ? "" : deps.notes(line, session, person), session,
       sessions: latest.slice(0, SESSIONS).map(({ thread, openedAt, endedAt, outcome }) => ({ thread, openedAt, endedAt, outcome, state: deps.stateOf(line, thread) })),
-      messages: page.messages.map((message) => told(session ?? "", message)), can: deps.can({ person }, line.id), earlier: page.hasMore ? page.messages[0]?.id ?? null : null,
+      // What a contact wrote is kept as the bot reads it, inside its block; a person reads their words alone.
+      messages: page.messages.map((message) => told(session ?? "", line.origin === "contact" && message.role === "user" && !message.operator && message.text ? { ...message, text: unframedContact(message.text) } : message)), can: deps.can({ person }, line.id), earlier: page.hasMore ? page.messages[0]?.id ?? null : null,
     } satisfies LineDetail);
   };
 }
