@@ -12989,6 +12989,7 @@
   "studio.demands.reopen": "Reopen",
   "studio.demands.cancel": "Cancel demand",
   "studio.demands.cancelBody": "The bot stops working on it. You can reopen it afterwards.",
+  "studio.demands.changed": "This demand changed.",
   "studio.demands.keep": "Keep it",
   "studio.demands.showEnded": "Show ended",
   "studio.demands.hideEnded": "Hide ended",

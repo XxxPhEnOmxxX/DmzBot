@@ -12989,6 +12989,7 @@
   "studio.demands.reopen": "Reabrir",
   "studio.demands.cancel": "Cancelar demanda",
   "studio.demands.cancelBody": "O bot para de trabalhar nela. Dá para reabrir depois.",
+  "studio.demands.changed": "Esta demanda mudou.",
   "studio.demands.keep": "Manter",
   "studio.demands.showEnded": "Mostrar concluídas",
   "studio.demands.hideEnded": "Esconder concluídas",

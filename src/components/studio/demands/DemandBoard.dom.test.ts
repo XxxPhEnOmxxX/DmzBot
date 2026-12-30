@@ -166,6 +166,27 @@ it("takes what it had read off the screen when reading it again fails", async ()
   expect(button("Finish")).toBeUndefined();
 });
 
+it("does not read an open one again by itself: it says it changed, and reads on the click", async () => {
+  await draw();
+  flushSync(() => card("a").click());
+  await settle();
+  expect(document.body.textContent).not.toContain("This demand changed.");
+  const read = () => paths().filter((path) => path === "/api/demands/a").length;
+  expect(read()).toBe(1);
+  open = [row("a", "active", { version: 4 })];
+  opened = detail("a", "active", { version: 4, evidence: "Forty units" });
+  live({ kind: "demands" });
+  await settle();
+  // Reading someone else's is written down under the reader's name: only what they ask for.
+  expect(read()).toBe(1);
+  expect(document.body.textContent).toContain("This demand changed.");
+  expect(document.body.textContent).not.toContain("Forty units");
+  await press("Refresh");
+  expect(read()).toBe(2);
+  expect(document.body.textContent).toContain("Forty units");
+  expect(document.body.textContent).not.toContain("This demand changed.");
+});
+
 it("reads the board again when the server says demands changed", async () => {
   await draw();
   open = [row("n", "waiting")];

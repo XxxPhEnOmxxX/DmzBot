@@ -23,9 +23,8 @@ export function DemandCard({ demand, bots, held, keep, onChanged }: { demand: De
   const reply = lost ? null : held.reply;
   useEffect(() => { if (lost) setReply(null); }, [lost]); // eslint-disable-line react-hooks/exhaustive-deps
   const load = () => openDemand(demand.id).then(setReply, (error: unknown) => keep({ reply: null, refused: said(error) }));
-  // What is open follows the board: read again once someone else changed it.
+  // Security: reading someone else's is written down under the reader's name, so what is open is not read again by itself.
   const behind = open && reply?.demand != null && reply.demand.version < demand.version;
-  useEffect(() => { if (behind) void load(); }, [behind]); // eslint-disable-line react-hooks/exhaustive-deps
   const toggle = () => {
     keep({ open: !open, refused: null, ...(open ? { reply: null } : {}) });
     if (!open) void load();
@@ -54,6 +53,10 @@ export function DemandCard({ demand, bots, held, keep, onChanged }: { demand: De
     {open && <div className="flex flex-col gap-2 border-t border-hairline p-2.5">
       {full?.quote && <p className="break-words text-[13px] text-ink-secondary">“{full.quote}”</p>}
       {full?.evidence && <p className="break-words text-[13px] text-ink">{full.evidence}</p>}
+      {behind && <div className="flex flex-wrap items-center gap-2">
+        <p role="status" className="text-[13px] text-ink-secondary">{t("studio.demands.changed")}</p>
+        <button type="button" className="rounded-full border border-hairline px-3 py-1.5 text-[13px] text-ink hover:bg-ink/[0.06] touch:py-2.5" onClick={() => { setRefused(null); void load(); }}>{t("studio.operation.refresh")}</button>
+      </div>}
       {refused && <p role="alert" className="text-[13px] text-danger">{refused}</p>}
       {reply?.demand && <DemandActions demand={reply.demand} can={reply.can} bots={bots.filter(({ id }) => id !== demand.owner?.id)} pending={pending} words={words} onWords={(next) => keep({ words: next })} onAct={(body) => void act(body)} />}
     </div>}
