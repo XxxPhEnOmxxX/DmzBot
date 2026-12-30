@@ -1,6 +1,7 @@
 // The client of the Studio's operations (2026-12-27-86): asked for a preview, applied with its mark, and undone.
 import type { IdleHours } from "../../../shared/idle-hours";
 import type { Mandate } from "../../../shared/mandate";
+import type { OrgOperation } from "../../../shared/org";
 import type { MessengerPermission, PersonalPolicy, StartRule } from "../../../shared/messengers";
 import { parseNodeId, STUDIO_ROOT, type StudioApplied, type StudioItem, type StudioPreview } from "../../../shared/studio";
 import { t } from "@/lib/i18n";
@@ -19,7 +20,10 @@ export type StudioOperation =
   | LinkOperation
   | ChannelOperation
   | TriggerOperation
-  | ItemOperation;
+  | ItemOperation
+  | WorkOperation;
+/** Who a group turns to and how it gives out demands (2026-12-27-81). */
+export type WorkOperation = Extract<OrgOperation, { op: "set_group_work" }>;
 type OfChannel = { channel: string; revision: number };
 /** What is changed on the channels people talk to bots through (server/messengers/operations.ts). */
 export type ChannelOperation =
