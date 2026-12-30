@@ -18,6 +18,7 @@ vi.mock("../skills.ts", async (importOriginal) => ({
 }));
 
 import { createSkillSwitchHost } from "./skill-switch-host.ts";
+import { watchCards } from "../studio/card-marks.ts";
 
 const skillMd = (key: string) => `---\nname: lookup\ndescription: Looks things up\n---\nkey: sk-ant-api03-${key.repeat(40)}\n`;
 const dirs: string[] = [];
@@ -103,6 +104,7 @@ describe("skill switch cards", () => {
 
   it("turns off an imported skill at once where the bot's own changes apply directly, and undoes it from the receipt", () => {
     const { bot, host, card, undo, pins, setEnabled } = setup();
+    const noted = vi.fn(), unwatch = watchCards(noted);
     expect(host.stage(bot, "t1", "disable", { skill_name: "lookup" }, "full-access")).toMatchObject({
       status: 201, body: { state: "applied", name: "lookup", action: "disable", summary: "Skill \"lookup\" turned off." },
     });
@@ -110,6 +112,8 @@ describe("skill switch cards", () => {
     expect(card()).toMatchObject({ answered: "allow", autoApplied: true, options: [], title: "Skill \"lookup\" turned off" });
     expect(card().skillRequest?.preview).not.toContain("AAAA");
     expect(pins()).toHaveLength(0);
+    expect(noted.mock.calls).toEqual([[{ threadId: "t1", requestId: card().requestId, botIds: ["b1"], undoable: true }]]);
+    unwatch();
 
     setEnabled(false);
     expect(undo()).toEqual({ claimed: true, state: "undone" });

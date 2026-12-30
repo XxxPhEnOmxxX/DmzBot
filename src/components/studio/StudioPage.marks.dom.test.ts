@@ -90,6 +90,15 @@ describe("what the bot just changed", () => {
     expect(document.activeElement).toBe(item("bot:far"));
   });
 
+  it("makes room inside the marked node for the words, and gives it back", async () => {
+    await open();
+    await tell(["bot:far"]);
+    const room = () => [...container.querySelectorAll("[data-studio-room]")].map((one) => one.closest<HTMLElement>("[data-studio-node]")!.dataset.key!.split("/").at(-1));
+    expect(room()).toEqual(["bot:far"]);
+    await press("Close");
+    expect(room()).toEqual([]);
+  });
+
   it("goes with the notice", async () => {
     await open();
     await tell(["bot:led"]);

@@ -7,7 +7,7 @@ export interface ChangeMarkRead {
   /** Only those the person sees. */
   nodes: string[];
   /** By the receipt in the conversation when there is one, which then shows as undone too. */
-  undo: { change: string; threadId?: string; requestId?: string } | null;
+  undo: { change?: string; threadId?: string; requestId?: string } | null;
 }
 
 export interface MarkedPlace {
