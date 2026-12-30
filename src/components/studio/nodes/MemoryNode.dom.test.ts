@@ -91,7 +91,8 @@ beforeEach(() => {
         return reply({ ...own(body.path), overview: overview() });
       }
       if (rest === "/memory/mine/journal") return reply({ entries: [{ ...journal[0], id: "o1", path: "MEMORY.md", diff: "+Call me Lia." }] });
-      if (rest === "/memory/mine/upkeep") return reply({ enabled: false });
+      if (rest === "/memory/mine/upkeep") return reply({ enabled: true });
+      if (rest === "/memory/mine/tidy") { mine["MEMORY.md"] = "Tidied."; return reply({ report: { expired: 0, duplicates: 1, superseded: 0, organized: 0 } }); }
       mine["MEMORY.md"] = "Before.";
       return reply(own("MEMORY.md"));
     }
@@ -525,6 +526,49 @@ describe("your notes about this bot", () => {
     await press(button("Undo", notes()));
     expect(wrote()).toEqual([["POST", "/api/bots/led/memory/mine/journal/o1/revert"]]);
     expect(field("Everywhere").value).toBe("Before.");
+  });
+
+  it("are tidied from there", async () => {
+    await as("chatter");
+    await show();
+    await press(button("Tidy up now: your notes", notes()));
+    expect(wrote()).toEqual([["POST", "/api/bots/led/memory/mine/tidy"]]);
+    expect(field("Everywhere").value).toBe("Tidied.");
+  });
+
+  it("names its changes and its tidy-up apart from the bot's", async () => {
+    await as("owner");
+    await show();
+    expect(notes().textContent).toContain("Changes in your notes");
+    expect(button("Changes", notes())).toBeUndefined();
+    expect(button("Tidy up now: your notes", notes())?.textContent).toBe("Tidy up now");
+  });
+
+  it("cannot be changed by who only sees the bot, who is told so instead of being offered what the server refuses", async () => {
+    await as("viewer");
+    await show();
+    expect([field("Everywhere").readOnly, field("reports").readOnly]).toEqual([true, true]);
+    expect([button("Undo", notes()), button("Tidy up now: your notes", notes())]).toEqual([undefined, undefined]);
+    expect(notes().textContent).toContain("You can only see this bot, so your notes can't be changed here.");
+    expect(wrote()).toEqual([]);
+  });
+
+  it("stay the person's to write when managing the bot opens no conversation", async () => {
+    await as("manager");
+    await show();
+    expect(field("Everywhere").readOnly).toBe(false);
+    expect(button("Undo", notes())).toBeDefined();
+  });
+
+  it("says a save failed as a save, not as a reading", async () => {
+    await as("chatter");
+    await show();
+    refuse["PUT /api/bots/led/memory/mine/file"] = [500, { error: "down" }];
+    await type(field("Everywhere"), "Call me Ana.");
+    await act(async () => { field("Everywhere").focus(); field("Everywhere").blur(); });
+    await settle();
+    expect(notes().textContent).toContain("Couldn't save the memory file just now.");
+    expect(notes().textContent).not.toContain("Couldn't read the memory file");
   });
 
   it.each(["chatter", "viewer"] as const)("is all the node has, and all it asks for, for %s of a bot whose resources are not told", async (who) => {

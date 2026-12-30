@@ -33,6 +33,11 @@ describe("finding a setting of a bot", () => {
     expect(findSettings("memory", { ...OWNER, setsUp: false, withheld: true })).toEqual([expect.objectContaining({ id: "my-notes", target: { open: "memory", row: "mine" } })]);
   });
 
+  it("does not offer those notes with the bot's memory off, where the node has none", () => {
+    expect(findSettings("about me", { ...OWNER, memoryOff: true })).not.toContainEqual(expect.objectContaining({ id: "my-notes" }));
+    expect(findSettings("memory", { ...OWNER, memoryOff: true })).toContainEqual(expect.objectContaining({ id: "memory" }));
+  });
+
   it("puts what is called that before what only has to do with it", () => {
     expect(found("model")[0]).toBe("model");
     expect(found("browser")[0]).toBe("browser");
