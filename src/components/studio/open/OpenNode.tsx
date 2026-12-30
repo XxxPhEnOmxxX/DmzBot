@@ -60,9 +60,8 @@ export const OpenNode = memo(function OpenNode({ place, title, camera, config, r
   }, []);
 
   useLayoutEffect(() => {
-    const measure = () => onMeasure(place, head.current!.offsetHeight + content.current!.offsetHeight + EDGES);
-    measure();
-    const observer = new ResizeObserver(measure);
+    // The observer's first report is the measure of what was just drawn, read when the browser has laid it out anyway.
+    const observer = new ResizeObserver(() => onMeasure(place, head.current!.offsetHeight + content.current!.offsetHeight + EDGES));
     observer.observe(content.current!);
     return () => observer.disconnect();
   }, [place, onMeasure]);
