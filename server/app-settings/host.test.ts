@@ -14,6 +14,7 @@ import { createSidebarFolders } from "../sidebar-folders.ts";
 import type { FolderSettingDeps } from "./registry-folders.ts";
 import { createAppSettings, WRITE_BUDGET, type TurnOwnerRefusal } from "./host.ts";
 import { createSettingsRegistry } from "./registry.ts";
+import { watchCards } from "../studio/card-marks.ts";
 import { suggestedAddresses } from "../address-suggestions.ts";
 
 const OPENAI_KEY = "sk-live-9f8e7d6c5b4a3210";
@@ -221,8 +222,12 @@ describe("reads", () => {
 describe("safe tier", () => {
   it("applies at once, posts an applied card with Undo, and logs a decision", async () => {
     const { set, saved, cards, dataDir } = fixture();
+    const noted = vi.fn(), unwatch = watchCards(noted);
     const result = await set("rooms.turnTimeoutMinutes", 45);
     expect(result.status).toBe(200);
+    // Not a bot's setting: nothing on the map changed.
+    expect(noted).not.toHaveBeenCalled();
+    unwatch();
     expect(result.body.text).toContain("Changed Room turn timeout from 30 to 45");
     expect(saved).toEqual([{ rooms: { turnTimeoutMinutes: 45 } }]);
     expect(cards()[0]!.card).toMatchObject({ autoApplied: true, answered: "allow", options: [], tool: "app_settings", appSettingRequest: { settingId: "rooms.turnTimeoutMinutes", before: "30", after: "45", tier: "safe" } });
@@ -813,8 +818,11 @@ describe("bulk bot settings (botIds)", () => {
         browser: i % 2 === 1, modelSelection: { instanceId: "claude", model: "sonnet" },
       } as unknown as BotRecord);
     }
+    const noted = vi.fn(), unwatch = watchCards(noted);
     const result = await fx.set("bots.settings", JSON.stringify({ botIds: "all", browser: true }));
     expect(result.status).toBe(200);
+    expect(noted.mock.calls).toEqual([[{ threadId: expect.any(String), requestId: fx.cards()[0]!.card!.requestId, botIds: fx.botPatches.map((patch) => patch.botId), undoable: true }]]);
+    unwatch();
     expect(result.body.text).toContain("Built-in browser on for 12 bots");
     expect(fx.botPatches).toHaveLength(12);
     expect(fx.botPatches.every((patch) => !("botIds" in patch.body) && patch.body.browser === true)).toBe(true);

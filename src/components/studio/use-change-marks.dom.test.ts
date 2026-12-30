@@ -81,3 +81,13 @@ it("drops a mark that was undone on its card", async () => {
   await frame({ kind: "message.patch", threadId: "t", message: { card: { undone: true, requestId: "r", studioRequest: { change: "c-1" } } } });
   expect(seen.notice).toBeNull();
 });
+
+it("takes back a card's mark by its receipt alone, and drops only the one undone on its card", async () => {
+  await mark("1", ["bot:a"], { threadId: "t", requestId: "r1" });
+  await mark("2", ["bot:b"], { threadId: "t", requestId: "r2" });
+  await frame({ kind: "message.patch", threadId: "t", message: { card: { undone: true, requestId: "r1" } } });
+  expect([...seen.nodes]).toEqual(["bot:b"]);
+  await act(async () => seen.undo());
+  await settle();
+  expect(calls).toEqual([["/api/threads/t/undo", { requestId: "r2" }]]);
+});

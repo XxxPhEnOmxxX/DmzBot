@@ -38,3 +38,14 @@ it("tells only who asked, by an id with no name, and only of what a bot did", as
   expect((await call(other, "GET", path)).status).toBe(404);
   mine.close(); theirs.close();
 }, 90_000);
+
+it("marks what a card applied at once too, undone by the card itself", async () => {
+  const turn = await turnOf(owner, "give the till a title"), mine = server.stream(owner);
+  const set = await turn.internal("POST", "app-settings", { action: "set", id: "bots.settings", value: JSON.stringify({ botId: till, title: "Till" }) });
+  expect(set.status, JSON.stringify(set.body)).toBe(200);
+  const frame = await mine.waitFor(({ event }) => event === "studio-mark");
+  const mark = await ok(owner, "GET", `/api/studio/marks/${frame.data.id as string}`);
+  expect(mark).toMatchObject({ nodes: [`bot:${till}`], undo: { threadId: turn.threadId, requestId: expect.any(String) } });
+  await ok(owner, "POST", `/api/threads/${turn.threadId}/undo`, { requestId: mark.undo.requestId });
+  mine.close();
+}, 90_000);

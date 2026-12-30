@@ -13,7 +13,7 @@ export interface StudioMark {
   id: string;
   nodes: string[];
   /** What the screen takes it back by; null when nothing does. */
-  undo: { change: string } | null;
+  undo: { change: string } | { threadId: string; requestId: string } | null;
 }
 
 export function createStudioMarks({ tell, now = Date.now }: { tell(person: string, id: string): void; now?(): number }) {

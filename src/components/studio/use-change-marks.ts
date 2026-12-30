@@ -47,7 +47,8 @@ export function useChangeMarks(view: StudioView) {
       const card = frame.kind === "message.patch" ? (frame as UndoneFrame).message?.card : undefined;
       if (!card?.undone || latest.current.sending) return;
       setHeld((now) => {
-        const marks = now.marks.filter(({ undo }) => !undo || (undo.change !== card.studioRequest?.change && (undo.requestId === undefined || undo.requestId !== card.requestId)));
+        const of = (undo: NonNullable<ChangeMarkRead["undo"]>) => (undo.change !== undefined && undo.change === card.studioRequest?.change) || (undo.requestId !== undefined && undo.requestId === card.requestId);
+        const marks = now.marks.filter(({ undo }) => !undo || !of(undo));
         return marks.length === now.marks.length ? now : { ...now, marks };
       });
     } });
@@ -65,7 +66,7 @@ export function useChangeMarks(view: StudioView) {
       let reason = "";
       for (const mark of marks.toReversed()) {
         const answer = !mark.undo ? null : mark.undo.threadId !== undefined && mark.undo.requestId !== undefined
-          ? await undoReceipt(mark.undo.threadId, mark.undo.requestId) : await undoChange(mark.undo.change);
+          ? await undoReceipt(mark.undo.threadId, mark.undo.requestId) : mark.undo.change !== undefined ? await undoChange(mark.undo.change) : null;
         if (answer?.ok) continue;
         left.unshift(mark);
         reason ||= answer?.message ?? "";

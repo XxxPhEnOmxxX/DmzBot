@@ -11,6 +11,7 @@ import { isPersonKey } from "../../shared/bot-access.ts";
 import { createInternalStudioRoutes } from "../routes/internal-studio.ts";
 import type { RouteHandler } from "../routes/pass.ts";
 import type { Store } from "../store.ts";
+import { cardMarks, watchCards } from "../studio/card-marks.ts";
 import { createStudioRequests, type StudioTurn } from "../studio/requests.ts";
 import { createThreadReaders } from "../studio/thread-readers.ts";
 import { unitLine } from "../unit-grants.ts";
@@ -24,7 +25,7 @@ export interface StudioToolHostDeps {
   studio: StudioHost["tool"];
   store: Pick<Store, "bot" | "botByThread" | "groupByThread" | "messagesFor" | "appendMessage" | "patchMessage">;
   identity: { org: Pick<Org, "read">; people: Pick<PeopleDirectory, "everyone" | "isActive">; botOperators: Pick<BotOperators, "list"> };
-  turns: Pick<ReturnType<typeof createTurnActors>, "beganBy">;
+  turns: Pick<ReturnType<typeof createTurnActors>, "beganBy" | "latestTurn">;
   /** Whether the conversation holds content from outside (host/turn-taint.ts). */
   readOutside(threadId: string): boolean;
   denials: Pick<AgentDenials, "deny">;
@@ -43,6 +44,8 @@ export interface StudioCall {
 }
 
 export function createStudioToolHost({ dataDir, studio, store, identity, turns, readOutside, denials, language }: StudioToolHostDeps) {
+  // The cards a turn applies at once, outside the executor.
+  watchCards(cardMarks({ marks: studio.marks, latestTurn: turns.latestTurn }));
   const readersOf = createThreadReaders({
     people: () => identity.people.everyone().filter(({ state }) => state === "active").map(({ key }) => key),
     reads: (person, threadId) => studio.viewer(person)?.visible.thread(threadId) === true,
