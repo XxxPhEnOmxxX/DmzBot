@@ -74,6 +74,7 @@ it("lists the people to who is sent them, and says they are hidden to who is not
   await draw("member");
   expect(host.textContent).toContain("Ana");
   expect(selects()).toEqual([]);
+  expect(buttons(), "nothing to take anyone out with").toEqual([]);
   await draw("outsider");
   expect(host.textContent).not.toContain("Ana");
 });
