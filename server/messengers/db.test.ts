@@ -118,7 +118,7 @@ describe("the database of the messengers", () => {
   });
 });
 
-const TRIGGERS = ["trigger_events", "trigger_overflow", "trigger_lines", "trigger_outages"], noTriggers = TRIGGERS.map((name) => `DROP TABLE ${name};`).join(" ");
+const TRIGGERS = ["trigger_events", "trigger_overflow", "trigger_lines", "trigger_outages", "held", "reminders"], noTriggers = TRIGGERS.map((name) => `DROP TABLE ${name};`).join(" ");
 
 describe.each([1, 2, 3, 4, 5])("a database of the messengers of version %i", (from) => {
   const tables = (db: DatabaseSync) => db.prepare("SELECT type, name, sql FROM sqlite_master ORDER BY type, name").all().map((row) => ({ ...row }));
@@ -156,7 +156,7 @@ describe.each([1, 2, 3, 4, 5])("a database of the messengers of version %i", (fr
     expect(asked, "who asked for no more is still not written to there").toEqual({ scope: "channel/ch_1", ref: blocks![0]!.ref, at: 5 });
     expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
     expect(had.refusals).toEqual([{ channel: "ch_2", why: "banned", at: 7 }]);
-    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 10 });
+    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 11 });
     expect(db.prepare("SELECT channel, ref, conversation FROM group_ids").all(), "a group is found by the id it had").toEqual(db.prepare("SELECT channel, ref, id AS conversation FROM conversations WHERE kind = 'group'").all());
     expect(db.prepare("SELECT id, pending FROM conversations WHERE kind = 'group'").all()).toEqual([{ id: "g1", pending: 1 }]);
     db.exec("INSERT INTO refusals VALUES ('ch_3', 'in-use', 8), ('ch_4', 'unpaired', 9)");
@@ -211,7 +211,7 @@ it("a database of the messengers of version 8 gets whose each turn in a group is
   const { db } = open(dir), sql = (from: DatabaseSync) => from.prepare("SELECT name, sql FROM sqlite_master ORDER BY name").all();
   expect(rows(db)).toEqual(had);
   expect(sql(db)).toEqual(sql(open(folder()).db));
-  expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 10 });
+  expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 11 });
 });
 
 it("a database of the messengers of version 9 gets what wakes a bot from a channel, and keeps the rest", () => {
@@ -223,6 +223,29 @@ it("a database of the messengers of version 9 gets what wakes a bot from a chann
   const { db } = open(dir), sql = (from: DatabaseSync) => from.prepare("SELECT name, sql FROM sqlite_master ORDER BY name").all();
   expect(rows(db)).toEqual(had);
   expect(sql(db)).toEqual(sql(open(folder()).db));
+});
+
+it("a database of the messengers of version 10 gets what waits for someone to write again, and keeps the rest", () => {
+  const dir = folder(), one = openMessengers(dir);
+  fill(one);
+  const rows = (db: DatabaseSync) => ["contacts", "conversations", "outbox", "trigger_events"].map((table) => db.prepare(`SELECT * FROM ${table}`).all()), had = rows(one.db);
+  one.db.exec("DROP TABLE held; DROP TABLE reminders; PRAGMA user_version = 10");
+  one.close();
+  const { db } = open(dir), sql = (from: DatabaseSync) => from.prepare("SELECT name, sql FROM sqlite_master ORDER BY name").all();
+  expect(rows(db)).toEqual(had);
+  expect(sql(db)).toEqual(sql(open(folder()).db));
+});
+
+it("what is held goes with its row in the queue, and the reminder of a conversation with the conversation", () => {
+  const { db, seal } = (() => { const one = open(folder()); fill(one); return one; })();
+  db.prepare("INSERT INTO outbox (id, conversation, purpose, created_at, due_at, sealed) VALUES ('o9', 'v1', 'reply', 1, 1, ?)").run(seal("outgoing", "o9", "x"));
+  db.exec("INSERT INTO held (out, why, until) VALUES ('o9', 'window', 5); INSERT INTO reminders (conversation, at) VALUES ('v1', 1)");
+  expect(() => db.exec("INSERT INTO held (out, why, until) VALUES ('o8', 'window', 5)")).toThrow(/FOREIGN KEY/);
+  expect(() => db.exec("UPDATE held SET why = 'later'")).toThrow(/CHECK/);
+  db.exec("DELETE FROM outbox WHERE id = 'o9'");
+  expect(db.prepare("SELECT count(*) AS n FROM held").get()!.n).toBe(0);
+  db.exec("DELETE FROM conversations WHERE id = 'v1'");
+  expect(db.prepare("SELECT count(*) AS n FROM reminders").get()!.n).toBe(0);
 });
 
 describe("someone who never wrote", () => {
