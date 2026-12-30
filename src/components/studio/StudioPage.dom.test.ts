@@ -721,6 +721,19 @@ describe("the history view", () => {
     expect(container.querySelector("[data-studio-canvas]")).not.toBeNull();
   });
 
+  it("gives the map back from a work view too", async () => {
+    state = { ...state, config: { features: { singleLine: true } } as AppState["config"] };
+    await open();
+    flushSync(() => container.querySelector<HTMLButtonElement>("[data-studio-look='demands']")!.click());
+    await settle();
+    expect(container.querySelector("[data-studio-canvas]")).toBeNull();
+    state = { ...state, configAsk: { botId: "led", section: "overview" } };
+    draw();
+    await settle();
+    expect(container.querySelector("[data-studio-canvas]")).not.toBeNull();
+    expect(container.querySelector("[data-studio-look='structure']")!.getAttribute("aria-pressed")).toBe("true");
+  });
+
   it("takes the place of the map from the top bar, and a look brings the map back", async () => {
     await open();
     expect(tab().getAttribute("aria-pressed")).toBe("false");
