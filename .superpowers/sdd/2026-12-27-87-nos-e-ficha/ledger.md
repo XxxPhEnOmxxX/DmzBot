@@ -614,3 +614,18 @@ Já existia e não foi mexido: essa pessoa consegue `PATCH mcpServers: []` (200)
 - A leitura manda só a quem administra o canal o nome em `connectedBy`; enquanto ninguém conectou, `createdBy`. O nó diz “Conectado por” ou “Criado por”.
 - **Vermelho antes:** 19 casos (supervisão, rota, migração e tela). **Por retirada:** com o nome mandado a quem só vê, o caso da rota cai.
 - **Limites:** se o servidor reinicia com o pareamento ainda em curso, quem pediu se perde (só está na memória) e vale o que havia. Uma credencial nova que não abre deixa o nome anterior. A quando fica guardada e não é mostrada. Sem conferência no Chrome: é uma linha de texto no nó.
+
+## T21 — responder pelo canal (exec-87c, 2026-12-30; o fecho vai à parte)
+
+- `LinePane`: quem assumiu escreve em `LineReply`, por `POST …/reply`; o `sendId` é o mesmo para o mesmo texto até o servidor responder. Recusa (404 ou 409) dita com as palavras do servidor, com o texto mantido. Resposta que ainda vai ou não saiu é dita (`out`): bloqueio do administrador, pedido de parar e bloqueio pela pessoa à parte das demais falhas. Resposta de operador sem nome aparece como “Alguém da equipe”, e não como dita pelo outro lado.
+- Sob 1280 px o painel deixa o pé livre: o botão flutuante de conversa cobria “Devolver”.
+- `studio-channels-ui` (novo): conectar, ligar um bot, receber, assumir, responder, devolver, e o painel a 390 px.
+- **Vermelho antes:** 8 casos da tela, o do nome e o do botão coberto. **Por retirada:** campo para quem não assumiu e `sendId` novo a cada envio; os dois casos caem.
+- **Limites:** o que não saiu só muda na tela quando a linha é relida; o reenvio de `not-sent` com o mesmo `sendId` não tem botão. O roteiro não prova teclado nem direita para a esquerda no painel.
+- **Invólucro do contato** (visto no roteiro, desde o #1229): a leitura web da linha entrega só o que o contato escreveu (`unframedContact`), a quem quer que leia pela web; o que está guardado e o que um bot lê não mudam. Uma marca escrita pelo contato não esconde nada. O resumo de repasse, que vinha dentro do invólucro, também sai dessa leitura.
+
+### Consertos da revisão da T21 (2026-12-30)
+
+- O `sendId` de uma resposta perdida é solto quando a releitura mostra a mensagem (o campo esvazia) ou quando a pessoa esvazia o campo; e cada texto não respondido guarda o seu, também depois de outro ter sido tentado. 404 da rota com a linha ainda legível diz que a pessoa não opera mais o bot. Enter envia (respeita a tecla de envio escolhida e a composição do método de entrada). O roteiro mede “Devolver” e o campo a 390, 1024, 1279 e 1280 px, envia pelo teclado e tem peso em `ui-smoke-weights.json`.
+- **Vermelho antes:** cinco casos. **Por retirada:** sem comparar com o que a conversa já tinha, o caso do que foi dito antes cai.
+
