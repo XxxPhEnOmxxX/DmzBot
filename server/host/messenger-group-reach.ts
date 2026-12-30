@@ -38,7 +38,7 @@ export const GROUP_ROUTES: Readonly<Record<string, GroupRoute>> = {
   ...all("closed", "POST", "apps/publish", "connectors/find", "connectors/request", "data/mcp", "email/mcp", "helpers/decide", "helpers/extract", "images/edit", "images/generate", "page-links", "pages/publish",
     "pages/unpublish", "research/call", "research/endpoint", "research/search", "share", "speech/generate", "videos/generate", "voice-note", "write-first", "x/post", "x/profile", "x/search", "x/user-posts"),
   // What only a person at the web answers.
-  ...all("closed", "POST", "options-card", "request-credential", "request-sign-in"),
+  ...all("closed", "POST", "connection-requests", "options-card", "request-credential", "request-sign-in"),
 };
 
 /** In a conversation with someone outside who is answered only about a matter (spec 2026-12-27-97, section 4): what carries

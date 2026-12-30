@@ -2,16 +2,17 @@
 
 Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canais-em-grupo.md`.
 
-| Passo | Estado |
+| Passo | Estado (2026-12-29, sobre a main do #1194) |
 | --- | --- |
-| P1 | feito nesta branch; **a primeira prova passou** |
-| P2 | feito nesta branch |
-| P3 | feito nesta branch, sem ligação ao produto |
-| P4 | feito, sem quem o use ainda |
-| P12 | feito na conexão, contra o Telegram falso; a prova com o núcleo espera o P7 |
-| P5 | em andamento: peças prontas sem ligação (`group-calls.ts`, `messenger-group.ts`, avisos de pendentes); a ligação espera o P5 da 97 e as correções da transferência |
-| P6 | não começou; sai junto do P5 |
-| P8, P9 e P11 | esperam U1 |
+| P1 a P7 | na `main`; **a primeira prova (P1) passou** |
+| P8, Acompanha | na `main`, **não liberado** (`wholeReads: () => false` em `server/host/messenger-group-host.ts`) |
+| P9, prazo | na `main` (#1172) |
+| P10, apagar grupo | na `main` (#1184) |
+| P11, Atua | escrito, em entrega; desligado pelo mesmo `wholeReads` |
+| P12, Telegram | na `main` |
+| P13 e P13b, WhatsApp | na `main` (#1171, #1190) |
+| "procurar grupos" | na `main` (#1165) |
+| P14, prova real e fechamento | só o roteiro na `main` (#1179) |
 
 ## Resultado do P1
 
@@ -366,8 +367,22 @@ Toca `server/messengers/drivers/whatsapp-qr*.ts`, o falso, e, por decisão do Ch
   `keeps` lê; e a conexão tira do disco as chaves do grupo que deixou de ser aceito (`whatsapp-qr-groups.test.ts`, P13,
   lendo os nomes no cofre aberto). Não há prova única de ponta a ponta com o WhatsApp falso. Canal desligado com o
   bot já fora: a chave fica até reabrir.
-- Alternativa para o canal desconectado (não implementada, vai ao usuário): apagar já o que é local (conversas, diário,
-  membros, chaves), marcar o grupo “apagado, sair ao reconectar” e, na volta, sair antes de ler, com ele não autorizado.
-  Custa estado novo em banco e guardar o id do grupo no serviço (a identificação não some de todo) até a saída. Arrisca:
-  o que chega entre reconectar e sair é recebido pela conta, ainda que não gravado; se o canal não voltar, ou o serviço
-  recusar a saída, a marca fica para sempre e a pessoa já leu “apagado” com o bot ainda no grupo.
+- **Canal desconectado (feito, decisão do usuário relatada pelo Chefe: “apaga o local e sai ao reconectar”).** Apaga na
+  hora o que é local; `group_leaves` (`messengers.db` 12) guarda canal, referência e o id do grupo no serviço, selado, sem
+  nome nem membros. Até sair, o que o serviço conta do grupo é descartado; a saída é pedida quando o canal volta, e de
+  novo ao se ouvir o grupo. Depois de sair, a linha fica um dia com a hora, para descartar o que foi escrito antes e chega
+  atrasado. Canal removido, ou com outra conta, leva a pendência. A confirmação avisa antes do sim.
+  Limite: se o canal não voltar, ou o serviço recusar sempre, a linha fica até o canal ser removido, e o bot continua no
+  grupo; entre reconectar e sair, a conta recebe o que for escrito, sem gravar.
+
+## P11 — Atua (2026-12-29, exec-84b)
+
+- Ruling: o que o bot fala por iniciativa sai num bloco `[SAY TO THE GROUP]` do texto final do turno de leitura (não numa ferramenta: o turno segue sem porta nenhuma e vale em qualquer motor). Custo se errado: ferramenta própria e uma linha em GROUP_ROUTES.
+- Ruling: o pedido de silêncio é reconhecido pelo modelo, que escreve `[SILENCE ASKED]` numa linha, no turno de leitura ou na resposta a uma chamada; o servidor tira a linha, pausa só onde o grupo está em Atua e avisa uma vez. Qualquer membro pode pedir (G11), e a marca só cala.
+- Ruling: o teto conta por `due_at` as mensagens `to-group` (apresentação e iniciativa) da última hora que saíram ou podem sair. `say` da 99 recebe `limit`; a fala do turno de leitura espera a vaga. Vence 1 h depois de posta na fila.
+- A barreira de saída (`gate.initiative`) pergunta de novo: modo, pausa, hora e canal limitado. Sem ela, nada de iniciativa sai.
+- `speak(group, bot, text)` é a assinatura que a 99 (P9) usa; a leitura continua desligada em produto (`wholeReads` falso) até a liberação.
+
+Mutantes (retirada de cada barreira, uma por vez, 2026-12-29): 10 de 10 mortos — no ritmo, modo, silêncio pedido, limite por hora, permissão na saída e validade de 1 h; no gate, a recusa antecipada e o fechado quando a dependência falta; no host, fala só de turno silencioso e a linha de silêncio só em conversa de grupo; na identidade, silêncio só em grupo que atua.
+
+Junção com a 99 P9 (#1188): o `speak` do grupo foi ligado nos gatilhos (`speech.speak` em `messenger-host.ts`). Só o typecheck confere essa linha: com `wholeReads` falso nenhum grupo entra em Atua, então não há teste que a atravesse; o e2e da liberação deve cobrir um gatilho que fala.

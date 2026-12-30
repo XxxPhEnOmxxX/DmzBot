@@ -33,7 +33,7 @@ export function speakerOf(name: PersonName, line: Pick<Message, "sender">): stri
 }
 
 /** A card the app posted, not the bot: a server-built widget, or the add-a-key suggestion or a settings control (plain text rows). */
-const appCard = (message: Pick<Message, "serverCard" | "setupSuggestion" | "settingsCard">): boolean => message.serverCard === true || message.setupSuggestion !== undefined || message.settingsCard !== undefined;
+const appCard = (message: Pick<Message, "serverCard" | "setupSuggestion" | "settingsCard" | "connectionAsk">): boolean => message.serverCard === true || message.setupSuggestion !== undefined || message.settingsCard !== undefined || message.connectionAsk !== undefined;
 /** An app card's records block: the add-a-key suggestion is the app's own fixed text, not built from mail, calendar or bots. */
 const appCardRecords = (card: Pick<Message, "setupSuggestion" | "settingsCard">, text: string): string =>
   cardRecords(text, card.settingsCard ? SETTINGS_CARD_RECORDS_SOURCE : card.setupSuggestion ? SETUP_RECORDS_SOURCE : CARD_RECORDS_SOURCE);

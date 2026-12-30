@@ -28,11 +28,13 @@ function Tool({ icon: Icon, label, onClick }: { icon: LucideIcon; label: string;
 }
 
 /** Over the map: how to look at it, the search, what is open, and the way to the place looked at. */
-export function StudioTopBar({ listed = false, onListed, tree, look, onLook, advanced, focus, bots, links, work, choice, onChoice, onSelect, onGo, settingsOf, onSetting, children }: {
+export function StudioTopBar({ listed = false, onListed, history, tree, look, onLook, advanced, focus, bots, links, work, choice, onChoice, onSelect, onGo, settingsOf, onSetting, children }: {
   /** The list is what shows below, not the map. */
   listed?: boolean;
   /** Left out, there is no list to go to. */
   onListed?: (listed: boolean) => void;
+  /** The history view, over the map and the list. */
+  history?: { on: boolean; set: (on: boolean) => void };
   /** The whole tree. */
   tree: StudioTree;
   look: StudioLook;
@@ -58,14 +60,16 @@ export function StudioTopBar({ listed = false, onListed, tree, look, onLook, adv
   const go = (key: string) => { onSelect(key); onGo({ key }); };
   return <div className="flex flex-col gap-1.5 px-3 py-2">
     <div className="flex flex-wrap items-center gap-2">
-      {onListed && <button type="button" data-studio-swap onClick={() => onListed(!listed)}
+      {onListed && <button type="button" data-studio-swap onClick={() => { history?.set(false); onListed(!listed); }}
         className="flex h-8 shrink-0 max-md:order-first items-center gap-1.5 whitespace-nowrap rounded-full border border-hairline px-3 text-[13px] text-ink hover:bg-ink/[0.06] touch:h-10">
         {listed ? <MapIcon size={14} aria-hidden /> : <List size={14} aria-hidden />}{t(listed ? "studio.seeMap" : "studio.seeList")}
       </button>}
       {!listed && <div role="group" aria-label={t("studio.look.label")} className="flex max-w-full overflow-x-auto rounded-full bg-ink/[0.05] p-[3px]">
-        {LOOKS.filter((one) => advanced || !one.advanced).map((one) => <button key={one.look} type="button" data-studio-look={one.look} aria-pressed={one.look === look} onClick={() => onLook(one.look)}
-          className={cn("whitespace-nowrap rounded-full px-3 py-1 text-[13px] leading-[18px] touch:py-[11px]", one.look === look ? "bg-ink/[0.14] text-ink" : "text-ink-secondary hover:text-ink")}>{t(one.label)}</button>)}
+        {LOOKS.filter((one) => advanced || !one.advanced).map((one) => <button key={one.look} type="button" data-studio-look={one.look} aria-pressed={!history?.on && one.look === look} onClick={() => { history?.set(false); onLook(one.look); }}
+          className={cn("whitespace-nowrap rounded-full px-3 py-1 text-[13px] leading-[18px] touch:py-[11px]", !history?.on && one.look === look ? "bg-ink/[0.14] text-ink" : "text-ink-secondary hover:text-ink")}>{t(one.label)}</button>)}
       </div>}
+      {history && <button type="button" data-studio-history-tab aria-pressed={history.on} onClick={() => history.set(!history.on)}
+        className={cn("h-8 shrink-0 whitespace-nowrap rounded-full border border-hairline px-3 text-[13px] touch:h-10", history.on ? "bg-ink/[0.14] text-ink" : "text-ink-secondary hover:text-ink")}>{t("studio.history.tab")}</button>}
       <StudioSearch tree={reachable} listed={listed} onFind={go} bot={settingsOf} onSetting={onSetting} />
       <div className="flex items-center gap-1 max-md:order-first">
         {!listed && <Tool icon={Maximize2} label={t("studio.seeAll")} onClick={() => onGo({ all: true })} />}

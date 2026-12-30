@@ -5,6 +5,7 @@ import type { SafeFetch } from "../../safe-fetch.ts";
 import type { ConnectionState, DriverContext, MessengerConnection, MessengerDriver, RefusedBecause } from "../driver.ts";
 import { pause } from "./network.ts";
 import { createTelegramApi, type Answer, type TelegramApi } from "./telegram-api.ts";
+import { createReach, type Reach } from "./telegram-reach.ts";
 import { createSending, SEND_TIMES, TELEGRAM, unknownToken } from "./telegram-send.ts";
 import { movedNews, readUpdate, UPDATE_TYPES, type Bot, type Tap } from "./telegram-updates.ts";
 
@@ -26,17 +27,21 @@ const pointOf = (kept: string | null, bot: Bot, now: number): number | null => {
   return Number(whose) === bot.id && age <= POINT_MS && age >= -CLOCK_MS && Number.isSafeInteger(Number(next)) ? Number(next) : null;
 };
 
-interface Reading { api: TelegramApi; bot: Bot; context: DriverContext; stop: AbortSignal; now(): number; times: Times; tapped(tap: Tap): void }
+interface Reading { api: TelegramApi; bot: Bot; context: DriverContext; stop: AbortSignal; now(): number; times: Times; reach: Reach; tapped(tap: Tap): void }
 
 /** Brings what comes, one at a time and in order, until it is stopped or cannot go on: then it says how it ended. */
-async function read({ api, bot, context, stop, now, times, tapped }: Reading): Promise<ConnectionState | null> {
+async function read({ api, bot, context, stop, now, times, reach, tapped }: Reading): Promise<ConnectionState | null> {
   /** False when it could not be stored, or this is over. */
   async function store(update: { update_id: number }): Promise<boolean> {
     const got = readUpdate(update, bot);
     if (got.is === "unreadable") console.warn(`channels: an update of Telegram could not be read (${context.channel.id}): ${got.type}`);
     for (let tries = 1; !stop.aborted; tries += 1) {
       try {
-        if (got.is === "news") for (const one of [got.message, ...got.besides ?? []]) await context.receive(one);
+        if (got.is === "news") for (const one of [got.message, ...got.besides ?? []]) {
+          // Before the core has it: an answer to it may leave at once.
+          if (one.conversation.kind === "direct") reach.heard(one.conversation.id);
+          await context.receive(one);
+        }
         context.cursor.write(`${bot.id}:${update.update_id + 1}:${now()}`);
         if ("tap" in got && got.tap) tapped(got.tap);
         return true;
@@ -121,16 +126,16 @@ export function createTelegram({ fetch, now = Date.now, times: given, groups = t
       finish();
       context.state(end);
     };
-    const self = bot;
+    const self = bot, reach = createReach(context.session, () => { console.warn(`channels: that someone of Telegram is out of reach was not stored (${context.channel.id})`); });
     const sending = createSending({
-      api, sends, bot, stop: stop.signal, times, unknownToken: () => ended({ is: "refused", why: "credentials" }),
+      api, sends, bot, stop: stop.signal, times, reach, unknownToken: () => ended({ is: "refused", why: "credentials" }),
       // Not stored, it is told again by the next message to the old group, which waits meanwhile.
       async moved(chat, to) {
         const news = movedNews(self, { id: chat, type: "group" }, to, now());
         try { if (news) await context.receive(news); } catch { console.warn(`channels: that a group of Telegram has another id was not stored (${context.channel.id})`); }
       },
     });
-    const bringing = read({ api, bot, context, stop: stop.signal, now, times, tapped: sending.answer }).catch((): ConnectionState => ({ is: "down" })).then((end) => { if (end) ended(end); });
+    const bringing = read({ api, bot, context, stop: stop.signal, now, times, reach, tapped: sending.answer }).catch((): ConnectionState => ({ is: "down" })).then((end) => { if (end) ended(end); });
     return {
       send: sending.send, show: sending.show, media: sending.media, ...(groups ? { leave: sending.leave } : {}),
       async close() { finish(); await Promise.all([bringing, sending.settled()]); },

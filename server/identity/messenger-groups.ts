@@ -201,7 +201,7 @@ export function createMessengerGroups(db: DatabaseSync, messengers: Messengers, 
         return { is: "stopped" };
       }
       if (found.state !== "active") return { is: found.state };
-      return found.mode === null ? null : { is: "active", mode: found.mode, bots: found.bots.filter((bot) => barred(at.id, bot) === undefined), readsSince: found.readsSince };
+      return found.mode === null ? null : { is: "active", mode: found.mode, bots: found.bots.filter((bot) => barred(at.id, bot) === undefined), readsSince: found.readsSince, batch: found.batch };
     },
 
     /** Whoever lets a bot in answers for it from then on. */
@@ -285,6 +285,15 @@ export function createMessengerGroups(db: DatabaseSync, messengers: Messengers, 
     left: (id: string): void => moved(id, "agents.messenger-group-out", ({ state }) => (state === "refused" ? null : "out")),
     /** The bot was put in it. Whoever is there may be others now, so it is asked again, whatever was decided before. */
     back: (id: string): void => moved(id, "agents.messenger-group-back", ({ state }) => (state === "refused" ? null : "pending")),
+
+    /** Someone there asked it to speak only when called (G11). The new revision, the first time; else null. */
+    quiet: (id: string): number | null => withTransaction(db, () => {
+      const at = channelOf(id), was = at && stored(id, at.id);
+      if (!was || was.state !== "active" || was.mode !== "acts" || was.initiativePausedAt !== null) return null;
+      record("system", "agents.messenger-group-changed", at, { group: id, changed: "initiative" });
+      put({ ...was, initiativePausedAt: now(), revision: was.revision + 1 });
+      return was.revision + 1;
+    }),
 
     responsibleOf: (id: string): string | null => group(id)?.responsible ?? null,
 

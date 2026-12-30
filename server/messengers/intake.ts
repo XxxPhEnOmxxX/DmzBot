@@ -8,6 +8,7 @@ import { type Blocks, wishOf } from "./blocks.ts";
 import type { MessengerDb } from "./db.ts";
 import type { Incoming, IncomingMedia, MessengerAbilities, Sender } from "./driver.ts";
 import { isWritten, keepsOf, keptOf, type Keep, type Standing, type Written } from "./group-intake.ts";
+import type { GroupLeaves } from "./group-leaves.ts";
 import { createGroupMoves, groupBy, numberingOf } from "./group-moves.ts";
 import { createGroupRounds, type GroupHooks } from "./group-rounds.ts";
 import type { Brought } from "./invites.ts";
@@ -60,6 +61,8 @@ export type Deliver = (item: Received) => Promise<void>;
 export type IntakeNotice = "stopped" | "returned" | "chosen" | "offered" | "invited" | "again" | "linked" | "taken" | "limit" | "refused" | "unsupported";
 
 export interface IntakeDeps {
+  /** The groups deleted and still to be left; without it none is. */
+  leaves?: Pick<GroupLeaves, "heard">;
   store: Pick<MessengerDb, "db" | "transaction" | "seal" | "open" | "refOf">;
   blocks: Pick<Blocks, "standing" | "about" | "block" | "unblock" | "seen">;
   service(channel: string): { space: string; can?: Pick<MessengerAbilities, "groups"> };
@@ -486,6 +489,8 @@ export function createIntake(deps: IntakeDeps) {
     async receive(channel: string, message: Incoming, { missed = false }: { missed?: boolean } = {}): Promise<void> {
       // Security: a connection that takes part in no group leaves nothing of one, not even that it is there.
       if (message.conversation.kind === "group" && deps.service(channel).can?.groups === "none") return;
+      // Security: of a group that was deleted and is still to be left nothing is written.
+      if (message.conversation.kind === "group" && deps.leaves?.heard(channel, message)) return;
       if (message.conversation.kind === "group") return message.is === "left" || message.is === "moved" || message.is === "group" ? heardOf(channel, message) : receiveInGroup(channel, message, missed);
       if (message.is === "renamed") return deps.renamed?.(channel, message.from.id, message.to);
       if (!isWritten(message) || (message.is === "message" && message.ownNumber)) return;

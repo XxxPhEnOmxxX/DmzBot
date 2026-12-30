@@ -70,6 +70,8 @@ const skill = (name: string) => `---\nname: ${name}\ndescription: Does ${name}.\
     const open = async (url: string, width: number, height: number) => { await size(width, height); await send("Page.navigate", { url }); };
     const key = async (name: string, code: number) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: name, code: name, windowsVirtualKeyCode: code }); };
     const type = (text: string) => send("Input.insertText", { text });
+    // Enter needs its character for a button to be pressed by it.
+    const enter = async () => { await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" }); await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 }); };
     const node = studioNode(`bot:${bot}`), inside = (what: string) => `[data-studio-open="bot:${bot}"][data-studio-what=${what}]`;
     const row = (name: string) => `[data-studio-item$="/${name}"]`;
     const press = (selector: string, label: string) => `(() => { const one = [...document.querySelectorAll(${JSON.stringify(`${selector} button`)})].find((button) => (button.getAttribute("aria-label") ?? button.textContent).trim().startsWith(${JSON.stringify(label)})); if (!one || one.disabled) return false; one.click(); return true; })()`;
@@ -149,6 +151,8 @@ const skill = (name: string) => `---\nname: ${name}\ndescription: Does ${name}.\
     await ok("PATCH", "/api/skills-library/closing", { enabled: true });
     await ok("PATCH", "/api/skills-library/closing", { groups: [unit] });
     await until(["closing", "deploy", "review", "invoices"].map((name) => has(row(name))).join(" && "), 30_000);
+    // The sector's row is drawn before the reading says it was given to the sector, which is what brings its switch.
+    await until(has(`${row("closing")} [role=switch]`), 30_000);
     expect({ sector: await parts("closing"), project: await parts("deploy"), engine: await parts("review"), imported: await parts("invoices") }).toMatchInlineSnapshot(`
       {
         "engine": {
@@ -187,18 +191,47 @@ const skill = (name: string) => `---\nname: ${name}\ndescription: Does ${name}.\
     expect((await saved()).mcpServers).toEqual(["board"]);
     await shot("7-tools-taken");
 
-    // A phone: the three nodes fit it.
+    // A phone: the card is a page, and each family opens inside it.
     await open(mine, 390, 844);
     await until(has("[data-studio-list] [data-studio-row]"), 60_000);
     await until(`(() => { document.querySelector("[data-studio-swap]").click(); return true; })()`);
     await map();
+    await until(studioMenu(`bot:${bot}`), 20_000);
+    await until(studioMenuItem("Configure"), 10_000);
+    await until(has(`[data-bot-page="bot:${bot}"]`), 20_000);
+    expect(await evaluate(has("[data-studio-open]")), "no node floats on a phone").toBe(false);
     for (const [name, what] of [["Tools", "tools"], ["Folders", "folders"], ["Skills", "skills"]] as const) {
-      await configure();
-      await family(name, what);
-      await expect.poll(() => evaluate(`(() => { const box = document.querySelector(${JSON.stringify(inside(what))}).getBoundingClientRect(); return box.left >= 0 && box.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth; })()`), { timeout: 10_000, message: `${name} on a phone` }).toBe(true);
-      expect(await evaluate(`[...document.querySelectorAll(${JSON.stringify(`${inside(what)} [data-studio-open-content] *`)})].filter((one) => { const box = one.getBoundingClientRect(); return box.width > 0 && box.right > innerWidth + 1; }).length`), `${name}: cut at the side`).toBe(0);
+      const body = `[data-bot-page] [data-card-family=${what}]`;
+      await until(press("[data-bot-page] [data-card-families]", name), 20_000);
+      await until(has(body), 20_000);
+      await expect.poll(() => evaluate(`(() => { const box = document.querySelector(${JSON.stringify(body)}).getBoundingClientRect(); return box.width > 0 && box.left >= 0 && box.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth; })()`), { timeout: 10_000, message: `${name} on a phone` }).toBe(true);
+      expect(await evaluate(`[...document.querySelectorAll(${JSON.stringify(`${body} *`)})].filter((one) => { const box = one.getBoundingClientRect(); return box.width > 0 && box.right > innerWidth + 1; }).length`), `${name}: cut at the side`).toBe(0);
       await shot(`8-phone-${what}`);
     }
+    // With the keyboard alone and no motion: each family line is reached by Tab, opens and closes by Enter, and every
+    // back button and the family lines are a finger wide.
+    await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+    const focused = (name: string) => evaluate(`(document.activeElement?.closest("[data-card-families]") && document.activeElement.textContent.trim().startsWith(${JSON.stringify(name)})) || false`);
+    for (const name of ["Tools", "Folders", "Skills"]) {
+      await evaluate(`document.querySelector("[data-bot-page-back]").focus()`);
+      let reached = false;
+      for (let presses = 0; presses < 120 && !(reached = await focused(name) as boolean); presses += 1) await key("Tab", 9);
+      expect(reached, `${name} by Tab`).toBe(true);
+      const open = () => evaluate("document.activeElement.getAttribute('aria-expanded')"), was = await open();
+      await enter();
+      await expect.poll(open, { timeout: 10_000, message: `${name} by Enter` }).toBe(was === "true" ? "false" : "true");
+    }
+    expect(await evaluate(`[...document.querySelectorAll("[data-bot-page-back], [data-bot-page] [data-card-families] > button")].filter((one) => one.getBoundingClientRect().height < 40).length`), "targets under 40px").toBe(0);
+    expect(await evaluate("document.documentElement.scrollWidth <= innerWidth"), "nothing past the edge").toBe(true);
+    await shot("8-phone-keyboard");
+    expect(await evaluate(`[[4, 4], [innerWidth - 4, 4], [30, 30], [innerWidth / 2, innerHeight - 4]].every(([x, y]) => Boolean(document.elementFromPoint(x, y)?.closest("[data-bot-page]")))`), "the page is the whole screen").toBe(true);
+    if (!(await evaluate(has("[data-bot-page] [data-card-family]")))) await until(press("[data-bot-page] [data-card-families]", "Tools"), 10_000);
+    await until(has("[data-bot-page] [data-card-family]"), 10_000);
+    // The phone's back closes one level at a time: the family, then the page.
+    await evaluate("history.back()");
+    await until(`!${has("[data-bot-page] [data-card-family]")} && ${has("[data-bot-page]")}`, 10_000);
+    await evaluate("history.back()");
+    await until(`!${has("[data-bot-page]")}`, 10_000);
   } catch (error) {
     if (page) {
       const file = join(process.env.DMZ_STUDIO_SHOTS ?? tmpdir(), "studio-config-failure.png");

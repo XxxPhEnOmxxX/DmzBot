@@ -186,6 +186,45 @@ describe("who manages the bot connecting what was closed on it", () => {
   });
 });
 
+describe("connecting what was also switched off, when that is what was asked", () => {
+  const open = (...items: string[]) => [{ op: "connect_bot", bot: "till", items, opens: true }];
+
+  it("switches it on too, says so before the yes, and is undone whole", async () => {
+    const service = make(), owner = viewer("owner");
+    Object.assign(bot, { toolsOff: ["images", "voice"], browser: false });
+    const { lines } = await service.preview(owner, open("images", "browser"));
+    expect(lines.filter((line) => /switches it on again/u.test(line))).toEqual([expect.stringContaining("Images and video"), expect.stringContaining("the built-in browser")]);
+    expect(lines.join()).not.toMatch(/stays off|whoever manages/u);
+    const { change } = await yes(service, owner, open("images", "browser"));
+    expect([bot.connections, bot.toolsOff, bot.browser]).toEqual([["images", "browser"], ["voice"], undefined]);
+    await service.undo(owner, change!);
+    expect([bot.connections ?? [], bot.toolsOff, bot.browser]).toEqual([[], ["images", "voice"], false]);
+  });
+
+  it("opens the bot's profile for that item alone", async () => {
+    const service = make(), owner = viewer("owner");
+    bot.capabilityProfile = "support";
+    expect((await service.preview(owner, open("images"))).lines.join()).toMatch(/profile.*this alone/u);
+    await yes(service, owner, open("images"));
+    expect([bot.toolsOn, bot.capabilityProfile]).toEqual([["images"], "support"]);
+  });
+
+  it("switches on one already connected, and changes nothing when it is on", async () => {
+    const service = make(), owner = viewer("owner");
+    Object.assign(bot, { connections: ["images"], toolsOff: ["images"] });
+    await yes(service, owner, open("images"));
+    expect([bot.toolsOff, saves]).toEqual([[], 1]);
+    expect(await service.preview(owner, open("images"))).toMatchObject({ confirm: false, gains: [] });
+  });
+
+  it("never goes past what who manages the bot closed", async () => {
+    const service = make();
+    Object.assign(bot, { toolsOff: ["images"], managerLimits: { toolsOff: ["images"] } });
+    expect(await refused(service.preview(viewer("owner"), open("images")))).toMatchObject({ status: 403 });
+    expect(saves).toBe(0);
+  });
+});
+
 describe("disconnecting", () => {
   beforeEach(() => { bot.connections = ["images", "browser", "computer"]; });
 

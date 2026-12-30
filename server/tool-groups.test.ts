@@ -19,6 +19,26 @@ describe("tool groups a bot has off", () => {
     expect(toolsOffPart(undefined).text).toBe("");
   });
 
+  it("says apart what nobody connected, by the name request_connection takes, and what someone turned off", () => {
+    const bot = { toolsOff: ["pages", "images", "voice"], notConnected: ["images", "voice", "browser"] as const };
+    const { text } = toolsOffPart(bot, "claudeAgent");
+    expect(text).toContain("Not connected to you: Images and video (images), Voice (voice), Built-in browser (browser).");
+    expect(text).toContain("request_connection");
+    expect(text).toContain("Turned off for you: Pages and apps.");
+    expect(toolsOffPart({ notConnected: ["browser"] }).text).not.toContain("Turned off");
+    expect(toolsOffPart({ toolsOff: ["research"], notConnected: ["research"], xResearch: false }).text, "a permission taken away is not asked back").toContain("Turned off for you: Research.");
+    // To somebody outside it is all one: what can't be done there.
+    const there = toolsOffPart(bot, "claudeAgent", true).text;
+    expect(there).toContain("Not available here: Pages and apps, Images and video, Voice, Built-in browser.");
+    expect(there).not.toMatch(/connect|request_connection/u);
+  });
+
+  it("does not say that an AI goes without tools of its own that it cannot leave out", () => {
+    const bot = { toolsOff: ["files", "images"], notConnected: ["files", "images"] as const };
+    expect(toolsOffPart(bot, "codex").text).not.toContain("Terminal and files");
+    expect(toolsOffPart(bot, "claudeAgent").text).toContain("Terminal and files (files)");
+  });
+
   it("makes the bot say both that it is off and where it turns back on, in no more bytes than before", () => {
     // Asked only to "say it is off and turns back on", a bot that serves customers left the second half out (F9).
     const text = toolsOffPart({ toolsOff: ["pages", "setup"] }).text;

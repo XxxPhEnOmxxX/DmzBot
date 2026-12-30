@@ -15,11 +15,11 @@ import { inHours, type StartWait } from "./starts.ts";
 import { numberingOf } from "./group-moves.ts";
 import { createHeld, type HeldWhy } from "./held.ts";
 
-export interface OutItem extends Omit<Leaving, "answering" | "written"> {
+export interface OutItem extends Omit<Leaving, "answering" | "written" | "message"> {
   /** The key of the message it answers; null: of none. A notice that does not say is about the last one received. */
   answering?: string | null;
   /** What a message of the server itself is, so that how it ended is known for what it was. */
-  about?: "presentation";
+  about?: "presentation" | "initiative";
   text?: string;
   files?: readonly OutFile[];
   choices?: readonly string[];
@@ -68,7 +68,7 @@ const TRIES = 6, FIRST_WAIT_MS = 2_000, WAIT_GROWS = 3, LONGEST_WAIT_MS = 5 * 60
 /** The longest a message waits its turn. */
 const PACED_MS = DAY;
 /** How long what came past the window waits for them to write (U3). */
-const WINDOW_HELD_MS = DAY;
+const WINDOW_HELD_MS = 7 * DAY;
 
 const WORDS = {
   tableInFile: "server.messengers.tableInFile", tableOnWeb: "server.messengers.tableOnWeb", tableName: "server.messengers.tableName",
@@ -222,6 +222,9 @@ export function createOutbox(deps: OutboxDeps) {
     const now = Date.now();
     store.transaction(() => {
       kept.hold(row.id, "window", now + WINDOW_HELD_MS);
+      // Its wait for a turn starts over once they write.
+      const { paced: _turn, ...rest } = row.held!;
+      db.prepare("UPDATE outbox SET sealed = ? WHERE id = ?").run(sealed(row.id, rest), row.id);
       const told = db.prepare("SELECT 1 FROM reminders r JOIN conversations v ON v.id = r.conversation WHERE r.conversation = ? AND r.at >= ifnull(v.last_at, 0)").get(conversation);
       if (told) return;
       db.prepare("INSERT INTO reminders (conversation, at) VALUES (?, ?) ON CONFLICT (conversation) DO UPDATE SET at = excluded.at").run(conversation, now);
@@ -239,7 +242,7 @@ export function createOutbox(deps: OutboxDeps) {
     if (!row.held) { settle(row, "failed", "unreadable"); return true; }
     // One of which something may have left goes on to its end.
     const held = row.held, whole = row.state === "waiting" && !held.next && !held.doubted;
-    const leave = gate.mayLeave({ ...row, ...(whole && !answers(row.purpose) ? { start: row.id } : {}) });
+    const leave = gate.mayLeave({ ...row, ...(held.signed === undefined ? {} : { byPerson: true }), ...(whole && !answers(row.purpose) ? { start: row.id } : {}) });
     if (!leave.ok && "at" in leave && leave.at !== null) {
       if (row.due > Date.now()) await sleep(until - Date.now(), conversation);
       else hold(row, held, leave.at - Date.now(), leave.why, row.attempts);

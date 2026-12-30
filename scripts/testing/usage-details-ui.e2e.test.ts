@@ -121,6 +121,8 @@ if (!enabled) console.log("skipping usage details UI: set DMZ_UI_E2E=1 to instal
     // Beside each other, there is nothing to go back to.
     await agentBrowser(browser.binary, sessionEnv(browser), ["set", "viewport", "1600", "900"]);
     await expect.poll(() => evaluate("innerWidth")).toBe(1600);
+    // The pointer was left where the wider header puts "More", which opens under it.
+    await agentBrowser(browser.binary, sessionEnv(browser), ["mouse", "move", "1", "1"]);
     await openUsage();
     await expect.poll(() => evaluate("!document.querySelector('[data-studio-map]').hidden && document.querySelector('[data-studio-chat]').dataset.studioChat === 'beside'")).toBe(true);
     expect(await evaluate("Boolean(document.querySelector('[data-studio-back-to-chat]'))")).toBe(false);
