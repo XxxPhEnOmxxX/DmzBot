@@ -150,7 +150,7 @@ describe("a bot resetting its stuck cloud computer", () => {
   });
 
   it("counts a bot on Auto as having a cloud computer of its own, unless it uses its department's", () => {
-    const named = (computer: BotRecord["computer"], cloudBackend?: BotRecord["cloudBackend"]) => ({ name: "Ada", computer, cloudBackend }) as Pick<BotRecord, "name" | "computer" | "cloudBackend">;
+    const named = (computer: BotRecord["computer"], cloudBackend?: BotRecord["cloudBackend"]) => ({ name: "Ada", computer, cloudBackend, connections: ["computer"] }) as Pick<BotRecord, "name" | "computer" | "cloudBackend" | "connections">;
     const none = "Ada has no cloud computer of its own to reset here.";
     expect(noOwnCloudComputer(named(undefined), true, false)).toBeNull();
     expect(noOwnCloudComputer(named("cloud"), true, false)).toBeNull();
@@ -158,6 +158,8 @@ describe("a bot resetting its stuck cloud computer", () => {
     expect(noOwnCloudComputer(named(undefined), false, false)).toBe(none);
     expect(noOwnCloudComputer(named("cloud", "vps"), true, false)).toBe(none);
     expect(noOwnCloudComputer(named("local"), true, false)).toBe(none);
+    // Nobody connected a computer to it: a reset would promise a fresh one it does not get (2026-12-27-89).
+    expect(noOwnCloudComputer({ ...named(undefined), connections: [] }, true, false)).toBe(none);
   });
 
   it("needs a reason, and posts nothing without one", async () => {
