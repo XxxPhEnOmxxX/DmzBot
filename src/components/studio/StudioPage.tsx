@@ -255,7 +255,7 @@ function StudioMap({ view, scope, choice, choose, shown, chatOpen, onRetry, hold
       const handed = handedTo(activity, bot.id, bots);
       return <BotWatch key={bot.id} bot={bot} held={held} handed={handed.length ? handed : NOBODY} open={chatOpen && selectedId === bot.id} happenings={happenings} onState={onState} />;
     })}
-    <div className="shrink-0 border-b border-hairline max-md:ps-12"><StudioTopBar listed={listed} onListed={show} history={history.toggle} tree={tree} look={look} onLook={setLook} advanced={advanced} focus={focus} bots={shows} links={view.links} work={work} choice={choice} onChoice={choose} onSelect={select} onGo={setGoTo} settingsOf={settingsOf} onSetting={(botId, target) => { history.toggle.set(false); if (listed && !onPhone) show(false); goToConfig(config, nodeId("bot", botId), target); }}>{extras.controls}</StudioTopBar></div>
+    <div className="shrink-0 border-b border-hairline max-md:ps-12"><StudioTopBar listed={listed} onListed={show} history={history.toggle} tree={tree} look={look} onLook={setLook} advanced={advanced} focus={focus} bots={shows} links={view.links} work={work} choice={choice} onChoice={choose} onSelect={select} onGo={setGoTo} settingsOf={settingsOf} withheld={view.nodes.some(({ id, items }) => id === inFocus && items === "withheld")} onSetting={(botId, target) => { history.toggle.set(false); if (listed && !onPhone) show(false); goToConfig(config, nodeId("bot", botId), target); }}>{extras.controls}</StudioTopBar></div>
     <div className="relative flex min-h-0 flex-1">
       {/* A desktop dragged from its panel may be let go on the company: CanvasComputers looks for these two marks. */}
       <div data-team-canvas className="relative min-w-0 flex-1">
