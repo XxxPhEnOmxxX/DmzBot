@@ -497,6 +497,14 @@ Já existia e não foi mexido: essa pessoa consegue `PATCH mcpServers: []` (200)
 
 - **Ponta t87t13b vermelha em um caso** (`studio-ui`): a linha do servidor “agenda” não apareceu no nó Ferramentas aberto em 15 s. Não reproduzido na VM; a causa na ponta segue sem prova. O roteiro girava a roda enquanto a linha não existia, o que corta a animação do nó: agora espera a linha até 60 s sem tocar no mapa e, se faltar, imprime o conteúdo do nó. A 1440 o setor de destino fica acima do mapa assentado, e o roteiro o traz pela roda antes de arrastar. Três rodadas verdes.
 
+## T14 — celular (exec-86a, 2026-12-30)
+
+- `card/BotCardPage.tsx`: abaixo de 768 px, o que está aberto no mapa vira página cheia; no mapa não há nó flutuante, e o pedido de configurar não troca a lista pelo mapa. A família é uma linha que abre na própria página, uma por vez.
+- `lib/phone-layers.ts`: o voltar do aparelho fecha um nível por vez (janela, cartão de leitura, família, página) e só então sai da tela; quem veio da conversa volta a ela.
+- A janela do nó (`NodeModal`) já era de tela cheia abaixo de 640 px; o cartão de leitura ocupa a página.
+- A lista (`StudioList`) não mudou: a página vai por cima da lista e do mapa.
+- **Falta provar:** Chrome a 390 px, só por teclado e com movimento reduzido; teclado virtual sobre o campo em edição.
+
 ## T19 — nó de canal e ligação (exec-86b, 2026-12-29)
 
 - Componentes novos em `src/components/studio/channels/`; `ChannelOperation` em `src/lib/studio/change-api.ts`; 34 testes em `channels.dom.test.ts`.
