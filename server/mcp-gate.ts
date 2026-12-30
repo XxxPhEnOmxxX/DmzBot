@@ -304,6 +304,13 @@ child.on("error", (error) => {
   process.exit(1);
 });
 child.stderr.pipe(process.stderr);
+// A server that stopped reading takes nothing more. One that is exiting says so with its own code first.
+child.stdin.on("error", () => setTimeout(() => {
+  if (stopping) return;
+  process.stderr.write(`mcp-gate(${NAME}): the server closed its input\n`);
+  front.ended();
+  leave(1);
+}, 500));
 
 type Pending =
   | { kind: "call"; tool: string; trim: boolean; params?: Json }
