@@ -149,3 +149,12 @@ describe("toolScopePrompt", () => {
     expect(toolScopePrompt({ allow: [] }).cues(env)).toBe("");
   });
 });
+
+describe("a bot with no computer", () => {
+  it("is told nothing about choosing one", () => {
+    const parts = [{ id: "computer-selection", label: "Choosing a computer", text: computerSelectionPrompt() }];
+    expect(toolScopePrompt(undefined, [], true).parts(parts)[0]!.text).toBe("");
+    expect(toolScopePrompt(undefined, [], true).allows("select_computer")).toBe(false);
+    expect(toolScopePrompt(undefined).parts(parts)[0]!.text).toBe(computerSelectionPrompt());
+  });
+});

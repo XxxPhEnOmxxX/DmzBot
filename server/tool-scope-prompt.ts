@@ -5,7 +5,7 @@ import type { CapabilityId } from "../shared/capabilities.ts";
 import { allowsTool, canUseMcpServer, type ToolScope } from "../shared/tool-scope.ts";
 import { availableTools, catalogProfileFromEnv } from "./drivers/agents-catalog.ts";
 import { toolCues } from "./drivers/agents-tool-cues.ts";
-import { AGENTS_TOOLS, toolsOffNames } from "./drivers/agents-tool-groups.ts";
+import { AGENTS_TOOLS, COMPUTER_TOOLS, toolsOffNames } from "./drivers/agents-tool-groups.ts";
 import { HANDOFF_BROWSER_NOTE } from "./host/handoff-browser.ts";
 import { PROVENANCE_PROMPT } from "./provenance-label.ts";
 import { RECENT_WORK_INTRO } from "./recent-work.ts";
@@ -51,9 +51,9 @@ const TEAM_PARTS = new Set(["roster", "availability", "mentions"]);
 const FILE_PARTS = new Set(["files", "shell"]);
 const SERVER_PARTS: Readonly<Record<string, string>> = { composio: "composio", browser: "browser", data: "data" };
 
-export function toolScopePrompt(scope: ToolScope | undefined, off: readonly CapabilityId[] = []) {
-  const offNames = toolsOffNames(off), untouched = scope === undefined && off.length === 0;
-  const allows = (name: string) => !offNames.has(name) && allowsTool(scope, { kind: "mcp", server: "agents", name });
+export function toolScopePrompt(scope: ToolScope | undefined, off: readonly CapabilityId[] = [], noComputer = false) {
+  const offNames = toolsOffNames(off), untouched = scope === undefined && off.length === 0 && !noComputer;
+  const allows = (name: string) => !offNames.has(name) && !(noComputer && COMPUTER_TOOLS.has(name)) && allowsTool(scope, { kind: "mcp", server: "agents", name });
   const opensFiles = !off.includes("files");
   const uses = (server: string) => canUseMcpServer(scope, server);
   const denied = untouched ? [] : [

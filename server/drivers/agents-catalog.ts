@@ -28,7 +28,7 @@ import { PERSON_TOOL_DEFINITIONS, PERSON_TOOL_NAMES } from "./agents-person-tool
 import { RESEARCH_TOOL_DEFINITIONS, RESEARCH_TOOL_NAMES, X_TOOL_NAMES } from "./agents-research-tools.ts";
 import { SHARE_TOOL_DEFINITIONS } from "./agents-share-tool.ts";
 import type { CatalogProfile } from "./agents-catalog-profile.ts";
-import { advertisedSchema } from "./agents-schema.ts"; import { withoutToolsOff } from "./agents-tool-groups.ts";
+import { advertisedSchema } from "./agents-schema.ts"; import { COMPUTER_TOOLS, withoutToolsOff } from "./agents-tool-groups.ts";
 export { catalogProfileFromEnv, type CatalogProfile } from "./agents-catalog-profile.ts";
 
 export const WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] as const;
@@ -900,7 +900,8 @@ const ROOM_REFUSED_TOOL_NAMES = new Set([...WAIT_TOOL_NAMES, ...CHECK_BACK_TOOL_
 export function availableTools(profile: CatalogProfile) {
   const tools = withoutToolsOff(catalogTools(profile), profile.toolsOff ?? []);
   // A model shown a tool it cannot use spends turns finding out: with no VPS desktop there is nothing for vm_exec to run in.
-  const placed = profile.localVm === false ? tools.filter(tool => !LOCAL_VM_TOOL_NAMES.has(tool.name)) : tools;
+  const local = profile.localVm === false ? tools.filter(tool => !LOCAL_VM_TOOL_NAMES.has(tool.name)) : tools;
+  const placed = profile.noComputer ? local.filter(tool => !COMPUTER_TOOLS.has(tool.name)) : local;
   const owned = profile.ownMcp === true ? placed : placed.map(withoutClassify);
   const offered = profile.coordinator && !profile.deferred ? owned.filter((tool) => !COORDINATOR_UNDEFERRED_OMITS.has(tool.name)) : owned;
   const watched = profile.appEvents === false ? offered.map(withoutAppEvents) : offered;
