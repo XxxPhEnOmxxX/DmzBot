@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { activeLocale, t } from "@/lib/i18n";
+import { activeLocale, t, type LocaleKey } from "@/lib/i18n";
 import { fetchLayerHistory, revertLayerChange, tidyLayer } from "@/lib/memory";
 import { localizedRelativeTime } from "@/lib/relative-time";
 import { localizedTidySummary, MemoryJournalList } from "../bot-settings/MemoryJournalList";
@@ -8,7 +8,7 @@ import { buttonCls, Card } from "./rows";
 
 /** The changes to one memory layer, with undo and tidy-up for whoever may change it: a person's own, or a room's.
  * `onChanged` reloads what is shown of the notes themselves. */
-export function MemoryHistory({ base, botName, label, canChange, onChanged }: { base: string; botName: string; label: string; canChange: boolean; onChanged?: () => void }) {
+export function MemoryHistory({ base, botName, label, canChange, why = "memory.history.readOnly", onChanged }: { base: string; botName: string; label: string; canChange: boolean; why?: LocaleKey; onChanged?: () => void }) {
   const [history, setHistory] = useState<(Awaited<ReturnType<typeof fetchLayerHistory>> & { base: string }) | null>(null);
   const [reverting, setReverting] = useState<string | null>(null);
   const [tidying, setTidying] = useState(false);
@@ -59,7 +59,7 @@ export function MemoryHistory({ base, botName, label, canChange, onChanged }: { 
         )}
         {notice && <p role="status" className="text-[13px] text-ink-secondary">{notice}</p>}
         {error && <p role="alert" className="text-[13px] text-danger">{error}</p>}
-        {!canChange && <p className="text-[13px] text-ink-secondary">{t("memory.history.readOnly")}</p>}
+        {!canChange && <p className="text-[13px] text-ink-secondary">{t(why)}</p>}
         {(shown || !error) && (
           <MemoryJournalList rows={shown?.rows ?? null} botName={botName} reverting={reverting} onRevert={canChange ? (row) => {
             setReverting(row.id);

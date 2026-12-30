@@ -12,12 +12,14 @@ type Status = "idle" | "saving" | "saved" | "error";
 
 /** One notes file as plain text, saved as the person types. A save carries the hash it was read at; when the file
  * changed underneath (the bot wrote meanwhile), what is on disk wins and replaces the text here. */
-export function MemoryText({ label, doc, placeholder, save, attr }: {
+export function MemoryText({ label, doc, placeholder, save, attr, readOnly = false }: {
   label: string;
   doc: MemoryDoc;
   placeholder: string;
   save: (text: string, expectedHash: string) => Promise<TextSaveResult<MemoryDoc>>;
   attr: string;
+  /** Read, never written: nothing typed is kept. */
+  readOnly?: boolean;
 }) {
   const [text, setText] = useState(doc.text);
   const [status, setStatus] = useState<Status>("idle");
@@ -76,7 +78,7 @@ export function MemoryText({ label, doc, placeholder, save, attr }: {
   persistRef.current = persist;
   useEffect(() => () => void persistRef.current(), []);
 
-  const hint = status === "saving" ? t("common.saving") : status === "saved" ? t("common.saved") : status === "error" ? t("botPanel.library.memoryError") : "";
+  const hint = status === "saving" ? t("common.saving") : status === "saved" ? t("common.saved") : status === "error" ? t("botPanel.library.memorySaveError") : "";
   return (
     <section data-memory-scope={attr} className="group/memory flex flex-col gap-1">
       <div className="flex min-h-4 items-baseline gap-2 px-3.5">
@@ -88,6 +90,7 @@ export function MemoryText({ label, doc, placeholder, save, attr }: {
         dir="auto"
         rows={1}
         spellCheck
+        readOnly={readOnly}
         aria-labelledby={`memory-${attr}`}
         className="chat-text block w-full resize-none overflow-hidden rounded-[8px] bg-transparent px-3.5 py-1.5 text-[15px] font-normal text-ink caret-accent outline-none [overflow-wrap:anywhere] whitespace-pre-wrap placeholder:text-ink-tertiary hover:bg-ink/[0.02] focus:bg-ink/[0.03] transition-colors duration-[120ms] motion-reduce:transition-none"
         value={text}
