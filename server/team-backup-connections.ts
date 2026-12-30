@@ -44,7 +44,8 @@ export function restoredStart(source: Source, bot: Partial<BotRecord>, restoring
 /** Connects what `who` may of a list somebody else brought, and nothing when there is nobody. */
 export function connectOrClose(who: Connecting | null, bot: BotRecord, wanted: readonly ConnectionId[], profileOff: ProfileOff, has: Has = connections): { patch: Partial<BotRecord>; connected: ConnectionId[]; missing: MissingConnection[] } {
   const { connected, missing } = who && wanted.length ? connectAllowed(who, bot, wanted, profileOff) : { connected: [], missing: [] };
-  const patch: Partial<BotRecord> = connected.length ? { connections: connected } : {};
+  const patch: Partial<BotRecord> = {};
+  if (connected.length) patch.connections = connected;
   // Until connections have effect, a bot with none is read as one with them all: what is not connected is closed by itself.
   if (!connected.includes("browser") && has.hasBrowser({})) patch.browser = false;
   if (!connected.includes("computer") && has.hasComputer({})) patch.computer = "off";

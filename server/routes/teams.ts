@@ -307,8 +307,8 @@ export function createTeamRoutes(deps: TeamRouteDeps): RouteHandler {
         agreed = said === null ? undefined : confirmedOf({ needs: JSON.parse(said) }).needs;
         checkNeeds(agreed, needs);
       } catch (error) {
-        if (error instanceof ShareError) return json(res, error.status, { error: error.message });
-        return json(res, 400, { error: "needs is the list the preview showed." });
+        if (!(error instanceof ShareError) && !(error instanceof SyntaxError)) throw error;
+        return json(res, error instanceof ShareError ? error.status : 400, { error: error.message });
       }
       const deps = { ...packageImportDeps(await defaultSelection()), ...teamCreator(auth), author: editorOf(auth), connect: restoring(requireSender(req, auth)) };
       const options = {
