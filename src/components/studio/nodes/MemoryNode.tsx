@@ -25,7 +25,13 @@ import { OwnNotes } from "./OwnNotes";
 /** What a bot remembers: whether it does, how that is kept in order, and every file of it. */
 export function MemoryNode(props: NodeBody) {
   const bot = useNodeBot(props.bot);
+  // What the bot has is not told to this person: nothing of its memory is drawn or asked for, only their own notes.
+  if (bot && props.view.nodes.some(({ id, items }) => id === props.bot && items)) return <Theirs key={bot.id} bot={bot} />;
   return bot ? <Memory key={bot.id} {...props} own={bot} /> : <p className="p-3 text-[13px] text-ink-secondary">{t("studio.field.gone")}</p>;
+}
+
+function Theirs({ bot }: { bot: Bot }) {
+  return bot.memoryEnabled === false ? <p className="p-3 text-[13px] text-ink-secondary">{t("studio.memory.off")}</p> : <OwnNotes bot={bot} alone />;
 }
 
 function Memory({ bot: node, view, hold, reload, chatOpen = false, own: bot }: NodeBody & { own: Bot }) {

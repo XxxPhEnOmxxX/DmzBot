@@ -8,10 +8,11 @@ import { MemoryHistory } from "../../bot-panel/MemoryHistory";
 import { MemoryText } from "../../bot-panel/MemoryText";
 import { useMemoryDoc } from "../../bot-panel/use-memory-doc";
 
-/** The person's own layer of the bot's memory, which only they read and write. Nothing is asked for until it is opened. */
-export function OwnNotes({ bot }: { bot: Bot }) {
-  const [open, setOpen] = useState(false), Arrow = open ? ChevronDown : ChevronRight;
-  return <div data-memory-part="mine" data-card-row="mine" className="border-t border-hairline">
+/** The person's own layer of the bot's memory, which only they read and write. Nothing is asked for until it is opened;
+ * `alone`, where it is all the node has, it starts open. */
+export function OwnNotes({ bot, alone = false }: { bot: Bot; alone?: boolean }) {
+  const [open, setOpen] = useState(alone), Arrow = open ? ChevronDown : ChevronRight;
+  return <div data-memory-part="mine" data-card-row="mine" className={alone ? undefined : "border-t border-hairline"}>
     <button type="button" aria-expanded={open} data-card-window={open ? undefined : ""} onClick={() => setOpen(!open)} className="flex w-full items-center gap-2 px-3 py-2 text-start text-[13px] leading-[18px] touch:py-3">
       <Arrow size={14} aria-hidden className={`shrink-0 text-ink-secondary ${open ? "" : "rtl:-scale-x-100"}`} />{t("studio.memory.yours")}
     </button>

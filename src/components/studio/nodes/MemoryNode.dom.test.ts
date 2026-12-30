@@ -18,7 +18,7 @@ const ME = "p_aaaaaaaaaaaaaaaaaaaaaa", OTHER = "p_bbbbbbbbbbbbbbbbbbbbbb", NODE 
 const SETS_UP: readonly Profile[] = ["owner", "manager", "responsible", "personal-owner"];
 const LEVEL: Partial<Record<Profile, "chat" | "view">> = { chatter: "chat", viewer: "view", connectors: "view", operator: "view" };
 
-let host: HTMLDivElement, slot: HTMLDivElement, root: Root, config: StudioConfig, state: AppState, profile: Profile, bot: Bot, chatOpen: boolean;
+let hidden = false, host: HTMLDivElement, slot: HTMLDivElement, root: Root, config: StudioConfig, state: AppState, profile: Profile, bot: Bot, chatOpen: boolean;
 let mine: Record<string, string>, files: Record<string, string>, thread: { text: string; scoped: boolean }, rooms: boolean, heavy: boolean, journal: object[], lending: object | undefined, refuse: Record<string, [number, object]>, slow: Promise<void> | null, late: Promise<void> | null;
 let calls: { method: string; path: string; body?: any }[], denied: string[], held: number, reload: ReturnType<typeof vi.fn<() => void>>;
 
@@ -27,7 +27,7 @@ const settle = () => act(async () => { for (let turn = 0; turn < 60; turn += 1) 
 const draw = async (over: Partial<Bot> = {}) => {
   bot = { ...bot, ...over };
   state = { ...state, bots: [bot], config: { ...state.config, features: { roomMemoryCapture: rooms } } } as AppState;
-  const view = { version: "1", root: "company", places: [], links: [], unavailable: [], items: [], nodes: [{ id: NODE, kind: "bot", name: "Ledger", can: [] }] } as StudioView;
+  const view = { version: "1", root: "company", places: [], links: [], unavailable: [], items: [], nodes: [{ id: NODE, kind: "bot", name: "Ledger", can: [], ...(hidden && { items: "withheld" }) }] } as StudioView;
   const store = { state, dispatch: (action: { type: string; config?: { features?: object } }) => { if (action.type === "configStatus") state = { ...state, config: { ...state.config, ...action.config } } as AppState; }, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
   await act(async () => root.render(h(StoreContext.Provider, { value: store as never }, h(OpenNodeContext.Provider, { value: { slot, side: undefined, config, bring: () => {} } },
     h(MemoryNode, { bot: NODE, view, hold: () => { held += 1; return () => { held -= 1; }; }, reload, chatOpen })))));
@@ -61,6 +61,7 @@ const wrote = () => calls.filter(({ method }) => method !== "GET").map(({ method
 beforeEach(() => {
   setLocale("en");
   may.advanced = true;
+  hidden = false;
   config = createStudioConfig(); chatOpen = true; rooms = false; heavy = false; lending = undefined; refuse = {}; slow = null; late = null; calls = []; denied = []; held = 0; reload = vi.fn<() => void>();
   files = { "MEMORY.md": "Pay on Fridays.", "memory/prazos.md": "Five days.", "memory/log/2026-12-27.md": "Checked three invoices." };
   thread = { text: "Waits for the quote.", scoped: true };
@@ -524,6 +525,27 @@ describe("your notes about this bot", () => {
     await press(button("Undo", notes()));
     expect(wrote()).toEqual([["POST", "/api/bots/led/memory/mine/journal/o1/revert"]]);
     expect(field("Everywhere").value).toBe("Before.");
+  });
+
+  it.each(["chatter", "viewer"] as const)("is all the node has, and all it asks for, for %s of a bot whose resources are not told", async (who) => {
+    hidden = true;
+    await as(who);
+    expect([...host.querySelectorAll<HTMLElement>("[data-memory-part]")].map((one) => one.dataset.memoryPart)).toEqual(["mine"]);
+    expect(host.querySelector("[role=switch]")).toBeNull();
+    expect(field("Everywhere").value).toBe("Call me Lia.");
+    await draw({ busy: true });
+    await draw({ busy: false });
+    expect(calls.length).toBeGreaterThan(0);
+    expect(calls.filter(({ path }) => !path.startsWith("/api/bots/led/memory/mine"))).toEqual([]);
+  });
+
+  it("says there the memory is off, and asks for nothing", async () => {
+    hidden = true;
+    await as("chatter");
+    calls = [];
+    await draw({ memoryEnabled: false } as Partial<Bot>);
+    expect(host.textContent).toContain("It keeps nothing new");
+    expect(calls).toEqual([]);
   });
 
   it("is not there with the memory off", async () => {
