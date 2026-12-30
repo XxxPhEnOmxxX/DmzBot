@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { addPhoneWindow } from "@/lib/phone-layers";
 import { createPortal } from "react-dom";
 import { Lock, Users } from "lucide-react";
 
@@ -28,7 +29,7 @@ export function ShareBotDialog({ bot, teamName, onClose, onChanged, headerMenu }
 }) {
   const team = useTeamPeople();
   const dispatch = useStoreDispatch();
-  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null), closing = useRef(onClose);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [newOwner, setNewOwner] = useState<TeamPerson | null>(null);
@@ -44,7 +45,8 @@ export function ShareBotDialog({ bot, teamName, onClose, onChanged, headerMenu }
   useEffect(() => {
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     dialogRef.current?.focus();
-    return () => { if (opener?.isConnected) opener.focus(); };
+    const closed = addPhoneWindow(() => closing.current());
+    return () => { closed(); if (opener?.isConnected) opener.focus(); };
   }, []);
   useEffect(() => {
     if (document.activeElement === document.body) dialogRef.current?.focus();
@@ -73,6 +75,8 @@ export function ShareBotDialog({ bot, teamName, onClose, onChanged, headerMenu }
     setError("");
     setNewOwner(null);
   };
+  // What Escape and a phone's back do: a step back where there is one.
+  closing.current = () => { if (newOwner) keepOwner(); else onClose(); };
 
   const yourRow = !editable && team?.me && bot.yourAccess && bot.yourAccess !== "none"
     ? <PersonRow person={team.me} you data-share-yours trailing={null} /> : null;
@@ -86,7 +90,7 @@ export function ShareBotDialog({ bot, teamName, onClose, onChanged, headerMenu }
         onKeyDown={(event) => {
           event.stopPropagation();
           if (event.key === "Escape" && !event.defaultPrevented) {
-            if (newOwner) keepOwner(); else onClose();
+            closing.current();
           }
           if (event.key === "Tab") trapTab(event, dialogRef.current);
         }}>

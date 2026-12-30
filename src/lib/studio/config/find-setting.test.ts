@@ -49,6 +49,15 @@ describe("finding a setting of a bot", () => {
     expect(findSettings("github", { ...OWNER, ...viewer, apps: [{ slug: "github", label: "GitHub" }] })).toEqual([]);
   });
 
+  it("keeps to the card where what the bot has is not shown to this person, with the folder it says there", () => {
+    const apps = [{ slug: "github", label: "GitHub" }], who = { ...OWNER, apps, withheld: true };
+    for (const text of ["routines", "memory", "skills", "mcp", "tools", "connect", "links", "github"]) {
+      for (const { target } of findSettings(text, who)) expect(target.open, text).toBe("card");
+    }
+    expect(found("routines", { withheld: true })).not.toContain("routines");
+    expect(findSettings("folder", who)).toEqual([expect.objectContaining({ id: "folder", target: { open: "card", row: "folder" } })]);
+  });
+
   it("says nothing for an empty text", () => {
     expect(found("  ")).toEqual([]);
   });

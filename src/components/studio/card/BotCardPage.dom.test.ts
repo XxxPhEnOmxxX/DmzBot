@@ -130,4 +130,27 @@ describe("the page of a bot on a phone", () => {
     flushSync(() => root.render(h(BotCardPage, { view, config, shown: false, render: () => null })));
     expect(phoneLayerCount()).toBe(0);
   });
+
+  it("leaves what it covers out of the keyboard and the reader, takes the focus, and gives both back when it closes", () => {
+    const beside = document.body.appendChild(document.createElement("button")), toast = document.body.appendChild(document.createElement("p"));
+    toast.setAttribute("data-notice-toast", "");
+    const opener = container.appendChild(document.createElement("button")), mount = container.appendChild(document.createElement("div"));
+    const page = createRoot(mount);
+    opener.focus();
+    config.nodes.open(NODE, "card");
+    flushSync(() => page.render(h(BotCardPage, { view, config, render: () => null })));
+    expect(document.activeElement).toBe(mount.querySelector("[data-bot-page-back]"));
+    expect([beside.inert, opener.inert, toast.inert, mount.inert, container.inert]).toEqual([true, true, false, false, false]);
+    press(mount.querySelector<HTMLElement>("[data-bot-page-back]"));
+    expect([beside.inert, opener.inert]).toEqual([false, false]);
+    expect(document.activeElement).toBe(opener);
+    flushSync(() => page.unmount());
+  });
+
+  it("covers nothing while the screen is not the one shown", () => {
+    const beside = document.body.appendChild(document.createElement("button"));
+    config.nodes.open(NODE, "card");
+    flushSync(() => root.render(h(BotCardPage, { view, config, shown: false, render: () => null })));
+    expect(beside.inert).toBeFalsy();
+  });
 });

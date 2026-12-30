@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { t } from "@/lib/i18n";
-import { configTarget, type ConfigTarget } from "@/lib/studio/config/targets";
+import { configTarget, landing, type ConfigTarget } from "@/lib/studio/config/targets";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { nodeId, type StudioView } from "../../../shared/studio";
 
@@ -24,8 +24,8 @@ export function useConfigAsk({ view, places, reload, take }: {
     const bot = nodeId("bot", ask.botId), done = () => { dispatch({ type: "configured", ask }); };
     const refuse = () => { dispatch({ type: "error", message: t("studio.config.notSeen") }); done(); };
     if (places.has(bot)) {
-      const { section: asked } = ask, target = configTarget(asked, ask), withheld = view.nodes.some(({ id, items }) => id === bot && items === "withheld");
-      latest.current(bot, withheld && target.open !== "card" ? { open: "card" } : target);
+      const withheld = view.nodes.some(({ id, items }) => id === bot && items === "withheld");
+      latest.current(bot, landing(configTarget(ask.section, ask), withheld));
       done();
       return;
     }
