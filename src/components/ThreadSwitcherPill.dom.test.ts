@@ -122,6 +122,14 @@ describe("the pill's thread switcher", () => {
     expect(sent()).toEqual([]);
   });
 
+  it("has no switcher with one thread, and a click on the pill still asks for the bot", () => {
+    onToggle.mockClear();
+    render(pepper([THREADS[0]!], "sales"));
+    expect(q("[data-chathead-threads]")).toBeNull();
+    act(() => q<HTMLButtonElement>("[data-chathead-pill]")!.click());
+    expect(onToggle).toHaveBeenCalledTimes(1);
+  });
+
   it("steps from the pill into a menu the mouse opened, at the open thread", () => {
     render(pepper(THREADS, "sales"));
     act(() => trigger().focus());
