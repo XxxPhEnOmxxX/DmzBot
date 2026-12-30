@@ -13,6 +13,7 @@ import type { BotRecord } from "../store.ts";
 import { StudioRefusal } from "../studio/apply.ts";
 import { ITEM_NAME, stillOff } from "../studio/connection-operations.ts";
 import type { StudioViewer } from "../studio/structure.ts";
+import { mayManageBot } from "./bot-manages.ts";
 import { closedByManager, mayConnect, type Connecting } from "./may-connect.ts";
 
 export interface BotConnectionsDeps {
@@ -30,7 +31,7 @@ export interface BotConnectionsDeps {
 export function createBotConnections({ bot: botOf, requests, profileOff, responds, engineOf, may, language }: BotConnectionsDeps) {
   return (viewer: StudioViewer, botId: string): BotConnectionsView => {
     const { person, auth, visible } = viewer, bot = botOf(botId);
-    const configures = () => visible.level(botId) === "edit" || holds(auth, "bots.manage") || visible.responsibleFor(botId) || botOwner(bot!) === person;
+    const configures = () => visible.level(botId) === "edit" || mayManageBot(auth, botId) || botOwner(bot!) === person;
     if (!bot || !visible.bot(botId) || !configures()) throw new StudioRefusal(404, "missing", "server.studio.refused.missing");
     const who: Connecting = { person, holds: (permission) => holds(auth, permission), edits: visible.level(botId) === "edit", responds: responds(person, botId) };
     const driver = engineOf(bot.modelSelection?.instanceId), connected = connectionsOf(bot), say = (id: ConnectionId) => serverLine(language(person), ITEM_NAME[id]);
