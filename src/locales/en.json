@@ -12539,6 +12539,8 @@
   "studio.links.askersFailed": "Couldn't load who may be chosen.",
   "studio.memory.thread": "Notes of this conversation",
   "studio.memory.yours": "Your notes about this bot",
+  "studio.memory.yoursChanges": "Changes in your notes",
+  "studio.memory.yoursTidy": "Tidy up now: your notes",
   "studio.memory.yoursReadOnly": "You can only see this bot, so your notes can't be changed here.",
   "studio.memory.threadOf": "Notes of {title}",
   "studio.memory.otherThread": "another conversation",

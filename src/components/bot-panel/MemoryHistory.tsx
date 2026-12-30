@@ -8,7 +8,7 @@ import { buttonCls, Card } from "./rows";
 
 /** The changes to one memory layer, with undo and tidy-up for whoever may change it: a person's own, or a room's.
  * `onChanged` reloads what is shown of the notes themselves. */
-export function MemoryHistory({ base, botName, label, canChange, why = "memory.history.readOnly", onChanged }: { base: string; botName: string; label: string; canChange: boolean; why?: LocaleKey; onChanged?: () => void }) {
+export function MemoryHistory({ base, botName, label, canChange, why = "memory.history.readOnly", tidyName, onChanged }: { base: string; botName: string; label: string; canChange: boolean; why?: LocaleKey; /** Where another tidy-up is on the same screen, this one's name for who does not see it. */ tidyName?: string; onChanged?: () => void }) {
   const [history, setHistory] = useState<(Awaited<ReturnType<typeof fetchLayerHistory>> & { base: string }) | null>(null);
   const [reverting, setReverting] = useState<string | null>(null);
   const [tidying, setTidying] = useState(false);
@@ -43,7 +43,7 @@ export function MemoryHistory({ base, botName, label, canChange, why = "memory.h
       <div data-memory-history="" className="flex flex-col gap-3 px-3.5 py-3">
         {canChange && shown?.upkeep.enabled && (
           <div className="flex flex-wrap items-center gap-3">
-            <button type="button" className={buttonCls} disabled={tidying} onClick={() => {
+            <button type="button" className={buttonCls} disabled={tidying} aria-label={tidyName} onClick={() => {
               setTidying(true);
               void change(async () => {
                 const { report } = await tidyLayer(base);

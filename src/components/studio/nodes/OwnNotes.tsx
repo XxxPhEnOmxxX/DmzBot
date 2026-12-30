@@ -32,6 +32,6 @@ function Notes({ bot }: { bot: Bot }) {
       <MemoryText key={doc.path} attr={`mine-${bot.id}-${at}`} label={doc === index ? t("memoryPage.everywhere") : doc.path.replace(/^memory\//, "").replace(/\.md$/, "")} doc={doc} readOnly={!uses} placeholder={t("memoryPage.empty")}
         save={(text, hash) => saveMemoryDoc(bot.id, doc.path, text, hash, true)} />
     ))}
-    <MemoryHistory base={ownMemoryHistory(bot.id)} botName={bot.name} label={t("memory.changes")} canChange={uses} why="studio.memory.yoursReadOnly" onChanged={() => void memory.reload()} />
+    <MemoryHistory base={ownMemoryHistory(bot.id)} botName={bot.name} label={t("studio.memory.yoursChanges")} tidyName={t("studio.memory.yoursTidy")} canChange={uses} why="studio.memory.yoursReadOnly" onChanged={() => void memory.reload()} />
   </div>;
 }

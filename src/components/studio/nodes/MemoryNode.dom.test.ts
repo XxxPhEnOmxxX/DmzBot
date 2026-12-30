@@ -531,16 +531,24 @@ describe("your notes about this bot", () => {
   it("are tidied from there", async () => {
     await as("chatter");
     await show();
-    await press(button("Tidy up now", notes()));
+    await press(button("Tidy up now: your notes", notes()));
     expect(wrote()).toEqual([["POST", "/api/bots/led/memory/mine/tidy"]]);
     expect(field("Everywhere").value).toBe("Tidied.");
+  });
+
+  it("names its changes and its tidy-up apart from the bot's", async () => {
+    await as("owner");
+    await show();
+    expect(notes().textContent).toContain("Changes in your notes");
+    expect(button("Changes", notes())).toBeUndefined();
+    expect(button("Tidy up now: your notes", notes())?.textContent).toBe("Tidy up now");
   });
 
   it("cannot be changed by who only sees the bot, who is told so instead of being offered what the server refuses", async () => {
     await as("viewer");
     await show();
     expect([field("Everywhere").readOnly, field("reports").readOnly]).toEqual([true, true]);
-    expect([button("Undo", notes()), button("Tidy up now", notes())]).toEqual([undefined, undefined]);
+    expect([button("Undo", notes()), button("Tidy up now: your notes", notes())]).toEqual([undefined, undefined]);
     expect(notes().textContent).toContain("You can only see this bot, so your notes can't be changed here.");
     expect(wrote()).toEqual([]);
   });
