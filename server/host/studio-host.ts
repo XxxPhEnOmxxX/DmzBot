@@ -61,7 +61,7 @@ const OF_CONFIG = ["mcpServers", "features", "computerName"] as const;
 
 export interface StudioHostDeps extends Pick<StudioDeps, "company" | "holds">, Pick<BotSkillsRouteDeps, "cfg" | "listBotSkills" | "readBotSkillFile"> {
   store: Pick<Store, "bot" | "bots" | "patchBot" | "profileOff">;
-  identity: { org: Pick<Org, "read">; people: Pick<PeopleDirectory, "byKey" | "permissionsOf" | "everyone" | "nameOf">; manages: Pick<ReturnType<typeof createManages>, "managesUnit">; studio: { layout: Layout; changes: Changes } };
+  identity: { org: Pick<Org, "read" | "reading">; people: Pick<PeopleDirectory, "byKey" | "permissionsOf" | "everyone" | "nameOf">; manages: Pick<ReturnType<typeof createManages>, "managesUnit">; studio: { layout: Layout; changes: Changes } };
   org: Pick<ReturnType<typeof createOrgSetupHost>, "view" | "studio">;
   visible(auth: RequestAuth): VisibleSet;
   resources: ResourceReleaseDeps & { grants: Pick<ResourceGrants, "list" | "granted" | "atOnce" | "gains" | "losses">; appReleased(botId: string, slug: string, granted?: ResourceGrants["granted"]): boolean };
@@ -92,7 +92,7 @@ export function createStudioHost({ store, identity, visible, resources, computer
   const person = (auth: RequestAuth) => (auth.kind === "session" ? personKey(auth.session) : null);
   const personId = (key: string) => identity.people.byKey(key)!.id;
   const studio: StudioDeps = {
-    company, org, holds, layout: identity.studio.layout,
+    company, org, holds, layout: identity.studio.layout, reading: identity.org.reading,
     person: (key) => identity.people.byKey(key),
     people: identity.people,
     bots: () => store.bots,
@@ -152,6 +152,7 @@ export function createStudioHost({ store, identity, visible, resources, computer
     return held.patch;
   };
   const botName = (id: string) => store.bot(id)?.name ?? null;
+  const opens = ({ auth }: StudioViewer, { id }: { id: string }, next: Partial<BotRecord>) => { const bot = store.bot(id); return !bot || "patch" in heldToFloor({ people: identity.people, profileOff: store.profileOff ?? (() => []) }, auth, bot, next); };
   const operations = createStudioOperations({
     families: [
       groupFamily({ operations: createOperations({ org: host, bots, language }), impact, changed, heldBots: holds.heldBots, stop: pauses.stop }),
@@ -175,7 +176,7 @@ export function createStudioHost({ store, identity, visible, resources, computer
         },
       }),
       choiceFamily({
-        bots: () => store.bots, language,
+        bots: () => store.bots, language, opens,
         apps: {
           connected: async () => [...await resources.connectedApps(), ...resources.personApps()], released: resources.appReleased, eachPersons: (app) => resources.personApps().includes(app),
           save({ auth }, { id, connectorScopes, connectorTools }, next, back) {
@@ -206,7 +207,7 @@ export function createStudioHost({ store, identity, visible, resources, computer
         },
       }),
       resourceFamily({
-        release, bots: () => store.bots, units: () => identity.org.read().units, cutTakesEffect: resources.cutTakesEffect, language,
+        release, bots: () => store.bots, units: () => identity.org.read().units, cutTakesEffect: resources.cutTakesEffect, language, opens,
         saveServers({ auth }, { id, mcpServers }, next, back) {
           const before = structuredClone(store.bot(id)?.managerLimits), saved = store.patchBot(id, withFloor(auth, id, { mcpServers: next }, back));
           // A person's own bot is not the team's: what they do with it is never an admin's to read.

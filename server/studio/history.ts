@@ -83,7 +83,8 @@ const link = (line: ServerLineKey): Describe => ({ op, reader, mine }) => {
 };
 const resource = (one: ServerLineKey, every: ServerLineKey): Describe => ({ op, reader }) => {
   const target = text(op.node), everyone = !target.includes(":");
-  return { line: everyone ? every : one, nodes: everyone ? {} : { to: target }, words: { what: text(op.name) }, may: reader.may("connectors.manage") };
+  const nodes: Named = everyone ? {} : { to: target };
+  return { line: everyone ? every : one, nodes, words: { what: text(op.name) }, may: reader.may("connectors.manage") };
 };
 
 const TABLE: Readonly<Record<string, Describe>> = {
