@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { factsOf, linkRecord, world } from "./fixtures.ts";
 import { createLinkNotes, NOTE_MAX, type LinkNotesDeps, type NoteReminder } from "./note.ts";
