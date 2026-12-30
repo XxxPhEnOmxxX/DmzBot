@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Permission } from "../../shared/identity/permissions.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
 import { startMailbox } from "../testing/mailbox.ts";
+import { personKeyOf } from "../person-key.ts";
 
 // One route of each area, picked so that no other permission opens it.
 const AREA: ReadonlyArray<readonly [Permission, string, string]> = [
@@ -50,6 +51,13 @@ describe("one permission, one area", () => {
     expect(people[0]!.key).toMatch(/^p_[\w-]{22}$/);
     const picture = await server.answer("GET", `/api/team/people/${String(people[0]!.key)}/picture`, cookie);
     expect([picture.status, picture.body.code]).toEqual([404, "server_mode"]);
+  });
+
+  it("tells who administers people the key the map knows each one by, and nobody else the list", async () => {
+    const listed = (await server.answer("GET", "/api/identity/people", server.cookieFor(["people.manage"]))).body.people as { id: string; key: string }[];
+    expect(listed.length).toBeGreaterThan(0);
+    expect(listed.map(({ key }) => key)).toEqual(listed.map(({ id }) => personKeyOf(id)));
+    expect((await server.answer("GET", "/api/identity/people", server.cookieFor(["connectors.manage"]))).status).toBe(403);
   });
 
   it("keeps the owner's own pages out of a script token's reach, and answers a stranger 401", async () => {
