@@ -43,13 +43,13 @@ function fixture({ setup = [], can, ...more }: { setup?: SetupField[]; can?: Mes
       } catch (error) { left(); throw error; }
     },
   };
-  const got: { channel: string; message: Incoming; missed: boolean }[] = [], states: string[] = [], told: string[] = [], over: string[] = [], moved: string[] = [], wiped: string[] = [];
+  const got: { channel: string; message: Incoming; missed: boolean }[] = [], states: string[] = [], told: string[] = [], over: string[] = [], moved: string[] = [], wiped: string[] = [], connected: string[] = [];
   const io = { call: null as DriverContext["call"] | null, undelivered: (_channel: string, _id: string, _why: string): void => {}, wiped: (channel: string): void => { wiped.push(channel); }, mayResend: (_channel: string, _id: string): boolean => true, receive: async (channel: string, message: Incoming, { missed }: { missed: boolean }) => { got.push({ channel, message, missed }); } };
   const make = (): Supervisor => {
     const made = createSupervisor({
       store, driverOf: (kind) => (kind === "simulated" ? driver : null),
       channels: { channel: (id) => channels.get(id) ?? null, channels: () => [...channels.values()], mayManage: (person) => person === "admin" },
-      receive: (channel, message, how) => io.receive(channel, message, how), mayResend: (channel, id) => io.mayResend(channel, id), notDelivered: (channel, id, why) => { io.undelivered(channel, id, why); }, callAt: (id) => io.call && { ...io.call, url: `${io.call.url}${id}` },
+      receive: (channel, message, how) => io.receive(channel, message, how), connected: (channel, by) => { connected.push(`${channel} ${by}`); }, mayResend: (channel, id) => io.mayResend(channel, id), notDelivered: (channel, id, why) => { io.undelivered(channel, id, why); }, callAt: (id) => io.call && { ...io.call, url: `${io.call.url}${id}` },
       changed: (channel, state) => { states.push(`${channel} ${state.is}`); },
       out: (channel, why) => { told.push(`${channel} ${why}`); }, over: (channel) => { over.push(channel); },
       accountChanged: (channel, by) => { moved.push(`${channel} ${by}`); }, bannedSessionEnded: (channel) => { io.wiped(channel); },
@@ -60,7 +60,7 @@ function fixture({ setup = [], can, ...more }: { setup?: SetupField[]; can?: Mes
   ends.push(() => { store.close(); rmSync(dir, { recursive: true, force: true }); });
   const say = (text: string, conversation = "c1", channel = "one") => service.service(channel).write({ is: "message", text, conversation: { id: conversation, kind: "direct" }, from: { id: `of-${conversation}` } });
   const texts = (channel = "one") => got.filter((one) => one.channel === channel).map(({ message }) => (message.is === "message" ? message.text : message.is));
-  return { store, channels, service, opens, contexts, got, states, told, over, moved, wiped, io, make, say, texts, most: () => most, live: (channel: string) => live.get(channel) ?? 0 };
+  return { store, channels, service, opens, contexts, got, states, told, over, moved, wiped, connected, io, make, say, texts, most: () => most, live: (channel: string) => live.get(channel) ?? 0 };
 }
 const refusal = (work: () => unknown) => { try { work(); } catch (error) { if (error instanceof ConnectError || error instanceof FieldError) return error.code; throw error; } return "done"; };
 
@@ -114,6 +114,30 @@ describe("the connections of the channels", () => {
     await pass();
     expect(supervisor.stateOf("three")).toEqual({ is: "down" });
     expect(supervisor.stateOf("one")).toEqual({ is: "on" });
+  });
+
+  it("say who connected a channel once it is on, and not before, nor when nobody asked", async () => {
+    const held = gate(), f = fixture({ open: async (context, usual) => { if (context.channel.id === "two") await held.promise; return usual(); } }), supervisor = f.make();
+    supervisor.start();
+    await pass();
+    expect(f.connected, "the server opening it is nobody asking").toEqual([]);
+    void supervisor.connect("two", {}, "lia");
+    await pass();
+    expect(f.connected, "still opening").toEqual([]);
+    held.open();
+    await pass();
+    expect(f.connected).toEqual(["two lia"]);
+    f.service.service("two").fall();
+    await pass(20 * MINUTE);
+    expect([supervisor.stateOf("two"), f.connected], "opened again by itself").toEqual([{ is: "on" }, ["two lia"]]);
+  });
+
+  it("say nobody connected a channel that did not open", async () => {
+    const f = fixture({ open: async () => { throw new Error("no"); } }), supervisor = f.make();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    await supervisor.connect("one", {}, "admin");
+    await pass();
+    expect([supervisor.stateOf("one"), f.connected]).toEqual([{ is: "down" }, []]);
   });
 
   it("close when asked, and stay closed", async () => {

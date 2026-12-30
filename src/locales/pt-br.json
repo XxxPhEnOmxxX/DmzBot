@@ -12743,6 +12743,8 @@
   "studio.channels.gone": "Este canal não está mais aqui",
   "studio.channels.none": "Este bot não está em nenhum canal",
   "studio.channels.openEvent": "Abrir o editor",
+  "studio.channels.connectedBy": "Conectado por {name}",
+  "studio.channels.createdBy": "Criado por {name}",
   "studio.channels.default": "Responde quando nenhum outro responde",
   "studio.channels.hidden": "Há também bots que você não vê",
   "studio.channels.name": "Nome do canal",

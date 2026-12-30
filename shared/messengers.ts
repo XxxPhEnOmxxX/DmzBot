@@ -184,6 +184,9 @@ export interface MessengerView {
   manages: boolean;
   /** The setup fields that are not secret, for who manages it. */
   settings?: Record<string, string>;
+  /** The name of who last connected it, for who manages it; `createdBy` instead, until someone did. */
+  connectedBy?: string;
+  createdBy?: string;
   gaps: PermissionGaps;
   links: MessengerLinkView[];
   /** It has links to bots the reader does not see. */

@@ -471,6 +471,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   const calls = createCalls({ store: db, channel: (id) => messengers.channel(id), kinds, driverOf, connectionOf: (id) => supervisor.connectionOf(id), receiver: deps.receiver });
   const supervisor = createSupervisor({
     store: db, channels: messengers, driverOf, receive: intake.receive, keeps: intake.keeps, callAt: calls.addressOf, mayResend: gate.mayResend, notDelivered: outbox.notDelivered, changed: (channel) => { outbox.changed(channel); studioChanged(); void groupLeaves.settle(channel); }, out: triggers.out, over: triggers.over,
+    connected: (channel, by) => messengers.connected(by, channel),
     accountChanged(id, actor) {
       identity.recordAudit({ actor, event: "agents.messenger-account-changed", details: channelNamed(messengers.channel(id) ?? { id, name: "" }) });
       // It is said inside a transaction, which the emptying has of its own.

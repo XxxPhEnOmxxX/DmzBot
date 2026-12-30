@@ -33,7 +33,7 @@ export async function fixture({ refs, qrMs, wrong, unopenedMs, settleMs, ackMs, 
   const supervisor = createSupervisor({
     store, channels: { channel: (id) => channels.get(id) ?? null, channels: () => [...channels.values()], mayManage: () => true }, driverOf: () => driver,
     receive: async (channel, message) => { if (delay) await new Promise((done) => { setTimeout(done, delay); }); if (broken?.(message)) throw new Error("disk full"); received.push({ channel, message }); }, callAt: () => null, notDelivered: () => {}, mayResend: (_channel, id) => { resends.push(id); return true; }, keeps: (_channel, conversation) => allowed.has(conversation),
-    changed: (id, state) => { (states[id] ??= []).push(state); }, out: () => {}, over: () => {}, accountChanged: changed, bannedSessionEnded: wiped,
+    changed: (id, state) => { (states[id] ??= []).push(state); }, out: () => {}, over: () => {}, connected: () => {}, accountChanged: changed, bannedSessionEnded: wiped,
   });
   clean.push(() => supervisor.stop());
   const step = (id = "one") => supervisor.pairingOf(id, "admin"), state = (id = "one") => supervisor.stateOf(id);

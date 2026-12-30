@@ -510,7 +510,7 @@ Já existia e não foi mexido: essa pessoa consegue `PATCH mcpServers: []` (200)
 - Componentes novos em `src/components/studio/channels/`; `ChannelOperation` em `src/lib/studio/change-api.ts`; 34 testes em `channels.dom.test.ts`.
 - **Provado retirando:** 19 proteções (permissões todas enviadas, aviso da regra de início, sem chave no que o tipo não cumpre e para quem só vê, mandato obrigatório, canal próprio sem desconhecidos, horas fora do limite, quem assume, ações só a quem pode, leitura que não tem o canal, família e regra só do que a leitura traz).
 - **Vermelho antes:** não foi lido; o teste foi escrito antes e rodou só depois do código.
-- **Não cumprido:** a spec pede “quem conectou” no nó, e a leitura não diz.
+- **“Quem conectou”** (a spec pede): não saiu na T19; entregue à parte, na seção “Quem conectou” abaixo.
 - **Espera:** T13 para abrir os nós; a conferência no Chrome vem com ela.
 
 ## T20 — conexão, contatos e conversa de teste (exec-86b, 2026-12-29, em parte)
@@ -578,3 +578,10 @@ Já existia e não foi mexido: essa pessoa consegue `PATCH mcpServers: []` (200)
 - A medida da altura do nó voltou a ser feita no desenho na primeira abertura (74df1eed45, depois destas medições): sem isso a câmera pousava no lugar errado.
 - Segue para o PR 1b (exec-86a): montagem do cartão em duas etapas.
 - A primeira ponta do PR 1 (run 52706498447) e as rodadas locais travaram no `studio-config-ui`: o passo de giro deixava um rascunho em Pastas, e a guarda de rascunho abria o `beforeunload` na navegação seguinte. Era o roteiro, não o produto; o passo devolve o campo ao salvo e o roteiro passou em 221 s. O CSS dos alvos de 40 px foi visto no celular só em Midnight.
+
+## Quem conectou, no nó de canal (exec-87c, 2026-12-30)
+
+- `identity.db` na versão 20, aditiva: `messenger_channels.connected_by` e `connected_at`. A supervisão grava quando abre com sucesso uma conexão que alguém pediu (pareamento incluído), antes de o canal ser dito ligado. A revisão do canal não muda.
+- A leitura manda só a quem administra o canal o nome em `connectedBy`; enquanto ninguém conectou, `createdBy`. O nó diz “Conectado por” ou “Criado por”.
+- **Vermelho antes:** 19 casos (supervisão, rota, migração e tela). **Por retirada:** com o nome mandado a quem só vê, o caso da rota cai.
+- **Limites:** se o servidor reinicia com o pareamento ainda em curso, quem pediu se perde (só está na memória) e vale o que havia. Uma credencial nova que não abre deixa o nome anterior. A quando fica guardada e não é mostrada. Sem conferência no Chrome: é uma linha de texto no nó.
