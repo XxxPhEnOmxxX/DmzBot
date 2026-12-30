@@ -308,6 +308,34 @@ describe("what a package asks to have connected", () => {
   });
 });
 
+// Undoing the line that put connections in effect (connections.ts) must give an imported bot nothing it did not have.
+describe("an imported bot under the reading from before connections", () => {
+  async function underTheOldReading() {
+    vi.doMock("./connections.ts", async () => {
+      const actual = await vi.importActual<typeof import("./connections.ts")>("./connections.ts");
+      return { ...actual, ...actual.readBy(() => true) };
+    });
+    return installation();
+  }
+  afterEach(() => void vi.doUnmock("./connections.ts"));
+
+  it("is written without a browser or a computer when its package asks for nothing", async () => {
+    const app = await underTheOldReading();
+    const result = app.importer.importPackageDocument(app.parsePackageDocument(fixture("full-team.v2.json")), { trust: "file", mode: "add" }, app.deps);
+    if (result.alreadyAdded) throw new Error("unexpected");
+    for (const { id } of result.bots) expect(app.store.bot(id)).toMatchObject({ browser: false, computer: "off" });
+  });
+
+  it("is written so too when it comes from a team manifest", async () => {
+    const app = await underTheOldReading();
+    const { parseTeamManifest } = await import("./team-manifest.ts");
+    const manifest = parseTeamManifest({ format: "dmzbot.team", version: 2, team: { name: "Desk", members: [{ key: "helper", name: "Helper", appearance: { color: "blue" } }] } });
+    app.importer.importTeamManifest(manifest, { mode: "add", cwd: null }, app.deps);
+    expect(app.store.bots.length).toBeGreaterThan(0);
+    for (const bot of app.store.bots) expect(bot).toMatchObject({ browser: false, computer: "off" });
+  });
+});
+
 // The person's yes is for the list they read: another list, or a file that changed since, is a 409 and nothing is made.
 describe("the yes to what a package asks for", () => {
   async function folder() {
