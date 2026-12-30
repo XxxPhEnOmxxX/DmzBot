@@ -137,6 +137,18 @@ describe("mcp-gate", () => {
     await nextLine();
   };
 
+  it("leaves, saying why, when the server closed its input and stays up", async () => {
+    start({}, {}, 'require("node:fs").closeSync(0); process.stdout.write(JSON.stringify({ jsonrpc: "2.0", method: "ready" }) + "\\n"); setInterval(() => {}, 1000);');
+    let said = "";
+    gate!.stderr.on("data", (chunk) => { said += String(chunk); });
+    await nextLine();
+    const left = once(gate!, "exit");
+    send({ jsonrpc: "2.0", id: 1, method: "ping" });
+    expect((await left)[0]).toBe(1);
+    expect(said).toContain("mcp-gate(shop): the server closed its input");
+    expect(said).not.toContain("EPIPE");
+  }, 30_000);
+
   describe("its own tool search over a command server", () => {
     const listed = async () => {
       send({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} });

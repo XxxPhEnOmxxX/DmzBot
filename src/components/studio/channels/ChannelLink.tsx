@@ -10,6 +10,7 @@ import { Switch } from "../../SettingsPrimitives";
 import { NodeModal } from "../open/NodeModal";
 import { reasonText } from "../use-studio-changes";
 import { gapText, linkName, permissionName } from "./channel-words";
+import { TriggerList } from "./TriggerList";
 import { useChannelChanges } from "./use-channel-changes";
 
 const HEADING = "text-[12px] font-semibold leading-4 text-ink-secondary", SECTION = "border-t border-hairline px-3 py-2", QUIET = "text-[12px] leading-4 text-ink-secondary";
@@ -78,6 +79,7 @@ export function ChannelLink({ channel, link, view, hold, changed, onBack }: Chan
       </div>}
       {under(`${node}/permissions`, title)}
     </section>
+    <TriggerList channel={channel} link={link} view={view} hold={hold} changed={changed} />
 
     {!channel.own && "bot" in link.to && <section className={SECTION}>
       {link.strangers && <p className={QUIET}>{t("studio.channels.strangersBy", { name: link.mandateBy ?? "" })}</p>}
