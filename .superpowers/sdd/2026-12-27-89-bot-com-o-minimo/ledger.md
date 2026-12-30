@@ -275,4 +275,5 @@ Sem efeito: a resposta continua "tudo", numa linha só de `server/connections.ts
 
 - **“Mais opções” leva o modelo escolhido** (resolve o limite acima). Vale também para quem só cria bots: o editor ignorava o modelo nesse caso, e o bot nascia sem o pedido dele.
 - **Voz:** “vem com o motor” virou “vem com a IA”, e a falha de leitura dos pedidos passou a dizer o que fazer.
-- **Fica para uma entrega própria:** `dmzbot-docs` e `social-posts` como linhas com chave na ficha e no “Novo bot”, depois que os ids do servidor entrarem na branch.
+- **Skills embutidas, na mesma entrega** (Chefe, com os ids da exec-89s na branch): linhas com chave na ficha; no “Novo bot” elas aparecem quando o modelo as traz (a janela não tem chave: o bot ainda não existe, e a decisão de 29/12 é não tirar conexão antes de criar). Sem piso do gerente: ele pediria um limite novo persistido; vai a frase “o dono do bot pode religar”.
+- **Dois defeitos da junção, com teste:** a leitura das conexões quebrava com os ids de skill (`leavesOut` sem capacidade), e o nó Ferramentas mandava o nome traduzido como id ao desligar.
