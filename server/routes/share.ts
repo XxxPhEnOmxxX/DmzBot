@@ -46,7 +46,15 @@ export interface ShareRouteDeps {
 }
 
 /** What the person read in the preview and agreed to have written (ADR 0033): the brief as shown, the leader's key. */
-export interface Confirmed { brief?: string; leader?: string }
+/** `needs`: the yes to what the package asks to have connected, bot by bot, as the preview showed it. */
+export interface Confirmed { brief?: string; leader?: string; needs?: Needs }
+type Needs = Record<string, readonly string[]>;
+
+/** What each bot of the file asks to have connected: ids of our list, never text of the file's (package-format.ts). */
+export function needsShown(folder: ShareFolder): Needs {
+  if (folder.kind !== "package") return {};
+  return Object.fromEntries(folder.document.package.agents.flatMap((agent) => agent.needs?.length ? [[agent.key, agent.needs]] : []));
+}
 
 /** A team template's brief and leader, whole, for the person to read before importing. */
 export function teamShown(folder: ShareFolder, creates: boolean) {
@@ -57,9 +65,11 @@ export function teamShown(folder: ShareFolder, creates: boolean) {
 }
 
 export function confirmedOf(body: unknown): Confirmed {
-  const { brief, leader } = (body ?? {}) as Record<string, unknown>;
+  const { brief, leader, needs } = (body ?? {}) as Record<string, unknown>;
   if ((brief !== undefined && typeof brief !== "string") || (leader !== undefined && typeof leader !== "string")) throw new ShareError("brief and leader are the texts the preview showed.");
-  return { ...(brief !== undefined ? { brief } : {}), ...(leader !== undefined ? { leader } : {}) };
+  const lists = needs === undefined || (needs && typeof needs === "object" && Object.values(needs).every((one) => Array.isArray(one) && one.every((id) => typeof id === "string")));
+  if (!lists) throw new ShareError("needs is the list the preview showed.");
+  return { ...(brief !== undefined ? { brief } : {}), ...(leader !== undefined ? { leader } : {}), ...(needs !== undefined ? { needs: needs as Needs } : {}) };
 }
 
 export interface TemplateGroup {
@@ -140,6 +150,12 @@ export function checkConfirmed(confirmed: Confirmed, team: { brief?: string; lea
   }
 }
 
+/** Security: the yes is for the list that was read, whole. */
+function checkNeeds(agreed: Needs | undefined, shown: Needs): void {
+  const whole = (needs: Needs) => JSON.stringify(Object.keys(needs).sort().map((key) => [key, [...needs[key]!].sort()]));
+  if (agreed && whole(agreed) !== whole(shown)) throw new ShareError("This template changed since you read it. Open it again.", 409);
+}
+
 /** Puts a team's imported bots in its new group, with what the person confirmed. */
 export function intoGroup(group: TemplateGroup, bots: readonly BotRecord[], confirmed: Confirmed): void {
   const coordinator = confirmed.leader === undefined ? undefined : bots.find((bot) => bot.installedPackage?.agentKey === confirmed.leader)?.id;
@@ -153,6 +169,7 @@ export function addTemplate(folder: ShareFolder, deps: PackageImportDeps, view: 
   let group: TemplateGroup | undefined;
   const team = folder.kind === "package" && folder.scope !== "bot" ? folder.document.package.team : undefined;
   checkConfirmed(confirmed, team, Boolean(inGroup));
+  checkNeeds(confirmed.needs, needsShown(folder));
   /** A team import: in a new group when there is one for it, and never in a group. */
   const run = (name: string, work: (options: { mode: "add" }) => PackageImportResult): PackageImportResult => {
     group = inGroup?.(name);
@@ -163,7 +180,7 @@ export function addTemplate(folder: ShareFolder, deps: PackageImportDeps, view: 
   let apps = 0;
   if (folder.kind === "package") {
     const add = (options: { mode: "add" }) => {
-      const result = importPackageDocument(folder.document, { trust: "file", ...options }, deps);
+      const result = importPackageDocument(folder.document, { trust: "file", ...options, ...(confirmed.needs ? { agreed: true } : {}) }, deps);
       if (result.alreadyAdded) throw new ShareError("This template is already added.", 409);
       return result;
     };
@@ -260,7 +277,7 @@ export function createShareRoutes(deps: ShareRouteDeps): RouteHandler {
         const folder = await readImport(source, readers(auth));
         const person = deps.personOf?.(auth);
         const inGroup = person ? deps.templateGroup?.(person) ?? undefined : undefined;
-        if (url.searchParams.get("preview") === "1") return json(res, 200, { details: host.preview(folder), team: teamShown(folder, Boolean(inGroup)) });
+        if (url.searchParams.get("preview") === "1") return json(res, 200, { details: host.preview(folder), team: teamShown(folder, Boolean(inGroup)), ...(Object.keys(needsShown(folder)).length ? { needs: needsShown(folder) } : {}) });
         return json(res, 201, addTemplate(folder, { ...await deps.importDeps(auth), author: editorOf(auth) }, deps, inGroup, confirmed));
       } catch (error) {
         return answer(res, json, error);

@@ -302,3 +302,36 @@ describe("what a package asks to have connected", () => {
     expect(missing).toEqual([[first.id, ["web", "browser", "computer"]]]);
   });
 });
+
+// The person's yes is for the list they read: another list, or a file that changed since, is a 409 and nothing is made.
+describe("the yes to what a package asks for", () => {
+  async function folder() {
+    const app = await installation(), source = fixture("full-team.v2.json") as any;
+    source.package.agents[0].needs = ["web"];
+    const { addTemplate, needsShown, confirmedOf } = await import("./routes/share.ts");
+    const missing: string[][] = [];
+    const deps = { ...app.deps, connect: { who: () => ({ person: "p1", holds: () => false, edits: true, responds: true }), profileOff: () => [] }, missing: (_bot: string, items: readonly string[]) => void missing.push([...items]) };
+    const view = { publicBot: (bot: any) => bot, publicGroup: (group: any) => group, broadcast: () => {} };
+    const file = { kind: "package" as const, scope: "team" as const, document: app.parsePackageDocument(source) };
+    return { app, file, shown: needsShown(file as never), add: (body: unknown) => addTemplate(file as never, deps, view, undefined, confirmedOf(body)), missing };
+  }
+
+  it("shows it bot by bot", async () => {
+    const { shown } = await folder();
+    expect(shown).toEqual({ lead: ["web"] });
+  });
+
+  it("connects with the yes to that list", async () => {
+    const { app, add, missing } = await folder();
+    add({ needs: { lead: ["web"] } });
+    expect(app.store.bots.find((bot) => bot.installedPackage?.agentKey === "lead")!.connections).toEqual(["web"]);
+    expect(missing).toEqual([]);
+  });
+
+  it.each([["another list", { lead: ["web", "browser"] }], ["another bot", { scout: ["web"] }], ["less than what was shown", {}]])("refuses a yes to %s, and makes nothing", async (_name, needs) => {
+    const { app, add } = await folder();
+    const before = app.snapshot();
+    expect(() => add({ needs })).toThrowError(expect.objectContaining({ status: 409 }));
+    expect(app.snapshot()).toBe(before);
+  });
+});
