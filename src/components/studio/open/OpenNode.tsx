@@ -60,11 +60,14 @@ export const OpenNode = memo(function OpenNode({ place, title, camera, config, r
   }, []);
 
   useLayoutEffect(() => {
-    // The observer's first report is the measure of what was just drawn, read when the browser has laid it out anyway.
-    const observer = new ResizeObserver(() => onMeasure(place, head.current!.offsetHeight + content.current!.offsetHeight + EDGES));
+    const measure = () => onMeasure(place, head.current!.offsetHeight + content.current!.offsetHeight + EDGES);
+    // The first time it is read before the painting, though it lays the map out in the click: the camera is placed with
+    // this height. What is drawn again takes the one it had, and the observer tells what changes.
+    if (!config.seen.has(name)) measure();
+    const observer = new ResizeObserver(measure);
     observer.observe(content.current!);
     return () => observer.disconnect();
-  }, [place, onMeasure]);
+  }, [place, onMeasure, config, name]);
 
   // Drawn again after it was out of the screen or too far, it is where it was read.
   useLayoutEffect(() => {
