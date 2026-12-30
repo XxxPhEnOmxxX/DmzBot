@@ -12,6 +12,7 @@ import { ConnectModal } from "./ConnectModal";
 import { ContactsModal } from "./ContactsModal";
 import { LinkMine } from "./LinkMine";
 import { TestChat } from "./TestChat";
+import { EventChannelNode } from "./EventChannelNode";
 import { channelState, linkName } from "./channel-words";
 import { useChannelChanges } from "./use-channel-changes";
 import { useChannels, useKinds } from "./use-channels";
@@ -32,7 +33,7 @@ export interface ChannelNodeProps {
 /** An open channel: how it is doing and which bots answer on it. */
 export function ChannelNode(props: ChannelNodeProps) {
   const parsed = parseNodeId(props.node);
-  if (parsed?.kind === "event-channel") return <div className="p-3"><button type="button" className="ui-button ui-button-sm" onClick={() => props.onOpenEvent?.(parsed.id)}>{t("studio.channels.openEvent")}</button></div>;
+  if (parsed?.kind === "event-channel") return <EventChannelNode {...props} id={parsed.id} />;
   return <Messenger {...props} id={parsed?.id ?? ""} />;
 }
 

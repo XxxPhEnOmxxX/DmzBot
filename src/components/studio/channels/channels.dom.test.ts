@@ -97,7 +97,7 @@ describe("a channel's node", () => {
 
   it("opens today's editor for an entry channel", async () => {
     const opened: string[] = [];
-    await draw((props) => h(ChannelNode, { ...props, node: "event-channel:e9", onOpenEvent: (id: string) => opened.push(id) }));
+    await draw((props) => h(ChannelNode, { ...props, view: { ...props.view, nodes: [{ id: "event-channel:e9", kind: "event-channel", name: "Orders", state: "on", can: [] }] }, node: "event-channel:e9", onOpenEvent: (id: string) => opened.push(id) }));
     await press(button(t("studio.channels.openEvent")));
     expect(opened).toEqual(["e9"]);
     expect(calls).toEqual([]);

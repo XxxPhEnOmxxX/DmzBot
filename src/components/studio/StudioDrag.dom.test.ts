@@ -265,7 +265,7 @@ describe("the menu of a node", () => {
   const open = (key: string) => flushSync(() => { one(key).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 50, clientY: 50 })); });
   it("opens by the context menu and by its button, with the same ways", async () => {
     open(A);
-    expect(menuItems().map((one) => one.textContent)).toEqual(["Move to…", "Move up", "Move down"]);
+    expect(menuItems().map((one) => one.textContent)).toEqual(["Move to…", "Move up", "Move down", "Link to…"]);
     flushSync(() => menuItems()[0]!.click());
     expect(menuItems().map((one) => one.textContent)).toEqual(["Fiscal", "EnsaiosYou don't manage this group", "No group"]);
     flushSync(() => menuItems()[0]!.click());
@@ -274,7 +274,7 @@ describe("the menu of a node", () => {
     const button = one(PAY).querySelector<HTMLElement>("[data-studio-more]")!;
     expect(button.tabIndex).toBe(-1);
     flushSync(() => button.click());
-    expect(menuItems().map((one) => one.textContent)).toEqual(["Move up", "Move down", "Move to the other side"]);
+    expect(menuItems().map((one) => one.textContent)).toEqual(["Move up", "Move down", "Move to the other side", "Link to…"]);
   });
   it("is not there for who can do nothing with the node", () => {
     open(`${PAY}/person:rui`);

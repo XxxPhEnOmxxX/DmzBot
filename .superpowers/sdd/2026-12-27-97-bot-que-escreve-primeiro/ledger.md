@@ -149,10 +149,21 @@ Provado num servidor inteiro com motor falso (`server/handed-work-restart.e2e.te
 - **O assunto fecha só aos 7 dias sem o bot falar.** O resto do fechamento é o P8b.
 - **Sem prova no servidor:** a 21ª resposta (provada na unidade), o fechado que volta a ser desconhecido e quem se vincula no meio.
 
-## P8b — Fechar o assunto (pendente; era do P8)
+## P8b — Fechar o assunto (2026-12-29)
 
-A spec, seção 4, diz que o assunto fecha quando quem pediu diz que basta, quando o bot o conclui com evidência ou aos 7 dias, e que uma promessa (“eu aviso quando chegar”) o mantém aberto até ser cumprida ou cancelada. Só os 7 dias existem.
+**Feito.** O assunto fecha a pedido de quem mandou (`write_first` com `close`), quando o bot o conclui (`report` com `done`) e, como antes, aos 7 dias. Uma promessa (`report` com `owes`) o mantém aberto até o bot escrever ali de novo, desfazer a promessa ou o assunto ser fechado.
 
-- **Falta:** a ação de fechar no turno de quem pediu; o `report` que conclui com a frase citada como evidência; marcar e desmarcar a promessa (`matters.owes` é lido e nunca escrito).
-- **Custo:** ação nova na ferramenta, com o catálogo medido, e testes; sem mudança de esquema (`owes` e `why` já existem). De 2 a 3 horas de executora, boa parte em fila e verificação.
-- **Depende:** de ninguém. Toca o catálogo da ferramenta `messenger`.
+**Quem pode fechar.** Só quem teve o assunto aberto, num turno de ordem dele, com o mesmo bot; e o próprio bot, no turno de quem respondeu, com um trecho copiado exatamente do que a pessoa escreveu naquela mensagem. Provado retirando cada trava.
+
+**O que se guarda da evidência: nada.** Ficam a hora e o motivo do fechamento (`done`, `asked`, `idle`). A frase vai a quem mandou, no retorno.
+
+**Decisões de detalhe.**
+
+- **A resposta do turno que concluiu ainda sai.** O portão de saída responde por 10 minutos depois do fechamento por conclusão; fechado a pedido de quem mandou, não.
+- **Sem esquema novo:** `owes`, `why` e `closed_at` já existiam.
+
+**Limites.**
+
+- Fechar não tira da fila uma mensagem marcada para depois: ela ainda sai.
+- A ação de fechar só aparece onde `write_first` aparece. Sem a permissão de escrever a contato, o assunto fecha aos 7 dias.
+- A promessa não cumprida segura o assunto sem prazo; quem mandou pode fechá-lo.
