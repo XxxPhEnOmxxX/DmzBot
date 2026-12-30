@@ -101,9 +101,12 @@ describe("a group that is deleted", () => {
     await vi.waitFor(() => { for (const word of [THERE, THERE_ANSWER, OTHER.title]) expect(holding(word), `${word}\n${tail()}`).toEqual([]); }, WAIT);
     // It survives the server starting again.
     await server.restart();
-    says(OTHER, `${LATE} still there?`);
+    const meanwhile = now() - 1;
     for (const method of ["getUpdates", "getMe"] as const) telegram.fake.usual(method);
-    await vi.waitFor(() => { expect(leaves(), tail()).toBeGreaterThan(0); expect(telegram.fake.waiting()).toBe(0); }, WAIT);
+    // With nothing heard from the group: being back is enough.
+    await vi.waitFor(() => { expect(leaves(), tail()).toBeGreaterThan(0); }, WAIT);
+    telegram.fake.tell({ message: { message_id: number += 1, date: meanwhile, chat: OTHER, from: EVE, text: `@caixa_bot ${LATE} still there?`, entities: [{ type: "mention", offset: 0, length: 10 }] } });
+    await vi.waitFor(() => { expect(telegram.fake.waiting()).toBe(0); }, WAIT);
     expect((await groups()).map(({ name }) => name)).not.toContain(OTHER.title);
     expect(holding(LATE)).toEqual([]);
     expect(holding(OTHER.title)).toEqual([]);

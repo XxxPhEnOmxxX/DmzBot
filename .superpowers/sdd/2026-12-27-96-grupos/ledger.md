@@ -366,8 +366,10 @@ Toca `server/messengers/drivers/whatsapp-qr*.ts`, o falso, e, por decisão do Ch
   `keeps` lê; e a conexão tira do disco as chaves do grupo que deixou de ser aceito (`whatsapp-qr-groups.test.ts`, P13,
   lendo os nomes no cofre aberto). Não há prova única de ponta a ponta com o WhatsApp falso. Canal desligado com o
   bot já fora: a chave fica até reabrir.
-- Alternativa para o canal desconectado (não implementada, vai ao usuário): apagar já o que é local (conversas, diário,
-  membros, chaves), marcar o grupo “apagado, sair ao reconectar” e, na volta, sair antes de ler, com ele não autorizado.
-  Custa estado novo em banco e guardar o id do grupo no serviço (a identificação não some de todo) até a saída. Arrisca:
-  o que chega entre reconectar e sair é recebido pela conta, ainda que não gravado; se o canal não voltar, ou o serviço
-  recusar a saída, a marca fica para sempre e a pessoa já leu “apagado” com o bot ainda no grupo.
+- **Canal desconectado (feito, decisão do usuário relatada pelo Chefe: “apaga o local e sai ao reconectar”).** Apaga na
+  hora o que é local; `group_leaves` (`messengers.db` 12) guarda canal, referência e o id do grupo no serviço, selado, sem
+  nome nem membros. Até sair, o que o serviço conta do grupo é descartado; a saída é pedida quando o canal volta, e de
+  novo ao se ouvir o grupo. Depois de sair, a linha fica um dia com a hora, para descartar o que foi escrito antes e chega
+  atrasado. Canal removido, ou com outra conta, leva a pendência. A confirmação avisa antes do sim.
+  Limite: se o canal não voltar, ou o serviço recusar sempre, a linha fica até o canal ser removido, e o bot continua no
+  grupo; entre reconectar e sair, a conta recebe o que for escrito, sem gravar.
