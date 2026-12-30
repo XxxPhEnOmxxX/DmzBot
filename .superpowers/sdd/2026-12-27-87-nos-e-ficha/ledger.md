@@ -512,3 +512,11 @@ Já existia e não foi mexido: essa pessoa consegue `PATCH mcpServers: []` (200)
 - **Vermelho antes:** não foi lido; o teste foi escrito antes e rodou só depois do código.
 - **Não cumprido:** a spec pede “quem conectou” no nó, e a leitura não diz.
 - **Espera:** T13 para abrir os nós; a conferência no Chrome vem com ela.
+
+## T14, fecho (30/12)
+- Junção com a main até o #1223: StudioTreeView usa `pulls()` (sai `LINK_ENDS`); pedir configuração fecha a visão Histórico, pelo chat e pela busca; `studio-config-ui` divide a linha do `studio-ui` em `scripts/ci-scope.mjs` (limite de 1.000 linhas).
+- Prova a 390 px no Chrome, só por teclado e com movimento reduzido: achou a página do bot sem cobrir a barra do mapa (`absolute`); agora cobre a tela inteira, e o roteiro cai sem o conserto.
+- A linha do bot na lista do celular oferece "Configurar".
+- `studio-config-ui`: uma queda em três, linha da habilidade do setor lida antes do interruptor; o roteiro passou a esperá-lo. A main não rodava esse roteiro no CI.
+- Verdes em 90383c5501: studio-config-ui e studio-ui; em 859b4bc707: studio-people-ui e usage-details-ui. bot-tools-ui e control-dmz-ui falham e passam sob carga, na T14 e na base.
+- Falta, prova do usuário: o teclado virtual de um celular real não cobre o campo em edição.
