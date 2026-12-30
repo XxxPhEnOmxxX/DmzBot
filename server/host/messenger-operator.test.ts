@@ -4,7 +4,7 @@ import { messengerSendId } from "../messenger-lines.ts";
 import type { OutItem } from "../messengers/outbox.ts";
 import { personKeyOf } from "../person-key.ts";
 import type { Message } from "../store.ts";
-import { createMessengerOperator } from "./messenger-operator.ts";
+import { createMessengerOperator, createOperatorStart } from "./messenger-operator.ts";
 
 const LIA = personKeyOf("lia"), KEY = "a".repeat(43), LATER = "b".repeat(43);
 const line = (id: string, more: Partial<Message>): Message => ({ id, at: 0, role: "user", kind: "text", text: id, ...more }) as Message;
@@ -88,5 +88,26 @@ describe("whether what an operator wrote to them left", () => {
   it("is not said of what guided the bot, nor once it is no longer remembered", () => {
     path = [far(), said("guided", { at: Date.now() }), reply("old", { at: Date.now() - 31 * 86_400_000 })];
     expect([outOf("t", path[1]!), outOf("t", path[2]!)]).toEqual([null, null]);
+  });
+});
+
+describe("what an operator writes first", () => {
+  const asked = (may: { go: boolean; why?: string; at?: number }, leave: object = { ok: true, link: { id: "l", permissions: ["write-contact"] } }) => {
+    const opened: string[] = [];
+    const db = { prepare: (sql: string) => ({ get: () => (sql.includes("FROM conversations") ? { id: "talk" } : { id: "lia" }), all: () => [] }) };
+    const begin = createOperatorStart({
+      store: { db } as never, gate: { mayLeave: () => leave as never }, blocks: { standing: () => ({ asked: null, admin: false }) }, enqueue: () => "out", language: () => "en",
+      limits: { mayStart: () => may as never }, start: () => ({ ok: true, id: "s" }), contactThread: () => { opened.push("opened"); return "t"; },
+    });
+    return { result: begin({ bot: "sales", source: "c", ref: KEY }, "rui"), opened };
+  };
+
+  it("holds the channel's rule and limits, and opens no session where it is refused", () => {
+    const soon = Date.now() + 3_600_000;
+    expect(asked({ go: true })).toMatchObject({ result: { ok: true, thread: "t" }, opened: ["opened"] });
+    expect(asked({ go: false, why: "day-limit", at: soon }).result, "it waits its turn").toMatchObject({ ok: true });
+    for (const may of [{ go: false, why: "day-limit", at: soon + 2 * 86_400_000 }, { go: false, why: "insisting" }]) expect(asked(may)).toEqual({ result: { ok: false, why: "limit" }, opened: [] });
+    expect(asked({ go: true }, { ok: false, why: "blocked" })).toEqual({ result: { ok: false, why: "blocked" }, opened: [] });
+    expect(asked({ go: true }, { ok: true, link: { id: "l", permissions: ["reply-direct"] } })).toEqual({ result: { ok: false, why: "not-allowed" }, opened: [] });
   });
 });

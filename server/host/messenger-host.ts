@@ -541,7 +541,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     },
   });
   const operator = createMessengerOperator({ store, conversationOf: trace.conversationOf, personId: idOf, contact: contacts.has, groupOf: groups.groupOf, enqueue: outbox.enqueue, language: languageOf, leftAs: trace.leftAs });
-  const begin = createOperatorStart({ store: db, gate, limits: starting.limits, start: starts.start, contactThread: contacts.contactThread, language: languageOf });
+  const begin = createOperatorStart({ store: db, gate, blocks, enqueue: outbox.enqueue, limits: starting.limits, start: starts.start, contactThread: contacts.contactThread, language: languageOf });
   const deaf = [onWorkWaiting(({ thread }) => { person.workWaits(thread); groups.workWaits(thread); }), store.onChange(asks.changed)];
 
   return {

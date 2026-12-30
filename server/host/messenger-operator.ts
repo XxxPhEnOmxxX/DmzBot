@@ -3,6 +3,7 @@
 // Security invariant: whether it may leave the way out checks as it goes (messengers/gate.ts), as for a bot's answer.
 import type { LineOut } from "../../shared/work-lines.ts";
 import { contactBy } from "../messengers/contact-refs.ts";
+import type { Blocks } from "../messengers/blocks.ts";
 import type { MessengerDb } from "../messengers/db.ts";
 import type { Gate } from "../messengers/gate.ts";
 import { permits, ruleOf } from "../messengers/start-rule.ts";
@@ -27,6 +28,8 @@ export type OperatorStart = { ok: true; thread: string; send(message: Message): 
 export interface OperatorStartDeps {
   store: Pick<MessengerDb, "db">;
   gate: Pick<Gate, "mayLeave">;
+  blocks: Pick<Blocks, "standing">;
+  enqueue(item: OutItem): string;
   limits: Pick<StartLimits, "mayStart">;
   start: Starts["start"];
   /** Where the contact talks with the bot, opened when there is none. */
@@ -37,12 +40,23 @@ export interface OperatorStartDeps {
 const DAY = 86_400_000;
 const LIMITS: ReadonlySet<string> = new Set(["reminder", "insisting", "hours", "day-limit", "same-text", "restored"]);
 
-export function createOperatorStart({ store: { db }, gate, limits, start, contactThread, language }: OperatorStartDeps) {
+export function createOperatorStart({ store: { db }, gate, blocks, enqueue, limits, start, contactThread, language }: OperatorStartDeps) {
   return function begin({ bot, source, ref }: { bot: string; source: string; ref: string | null }, person: string): OperatorStart {
     const no = (why: string) => ({ ok: false as const, why: why === "asked" || why === "blocked" ? why : LIMITS.has(why) ? "limit" as const : "not-allowed" as const });
     const contact = ref === null ? null : contactBy(db, source, ref);
     const conversation = contact === null ? undefined : db.prepare("SELECT id FROM conversations WHERE contact = ? AND channel = ? AND kind = 'direct' ORDER BY last_at DESC LIMIT 1").get(contact, source)?.id;
     if (contact === null || typeof conversation !== "string") return no("no-permission");
+    const under = ({ sender }: Message) => signedAs(sender?.name ?? "") ?? serverLine(language(undefined), "server.messengers.someone");
+    // They asked for no more and wrote since, within the day that gives (the caller refused it otherwise): an answer to
+    // that, not a start.
+    if (blocks.standing(source, contact).asked !== null) {
+      const key = db.prepare("SELECT ref FROM inbox WHERE conversation = ? ORDER BY received_at DESC LIMIT 1").get(conversation)?.ref;
+      if (typeof key !== "string") return no("asked");
+      const leave = gate.mayLeave({ conversation, purpose: "reply", bot });
+      if (!leave.ok && leave.why !== "asked") return no(leave.why);
+      const thread = contactThread(source, bot, contact);
+      return { ok: true, thread, send(message) { enqueue({ conversation, purpose: "reply", bot, answering: key, signed: under(message), text: message.text, from: { thread, message: message.id } }); } };
+    }
     const leave = gate.mayLeave({ conversation, purpose: "to-contact", bot, way: "order" });
     if (!leave.ok) return no(leave.why);
     const link = leave.link!, rule = ruleOf(link), origin = { way: "order" as const, person };
@@ -53,9 +67,9 @@ export function createOperatorStart({ store: { db }, gate, limits, start, contac
     const thread = contactThread(source, bot, contact);
     return {
       ok: true, thread,
-      send({ id, text, sender }) {
-        const signed = signedAs(sender?.name ?? "") ?? serverLine(language(undefined), "server.messengers.someone");
-        const started = start({ conversation, purpose: "to-contact", bot, origin, text, signed, from: { thread, message: id }, again: true });
+      send(message) {
+        const { id, text } = message;
+        const started = start({ conversation, purpose: "to-contact", bot, origin, text, signed: under(message), from: { thread, message: id }, again: true });
         if (!started.ok) console.warn(`messengers: what an operator wrote first did not start (${started.why})`);
       },
     };

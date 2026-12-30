@@ -135,6 +135,11 @@ describe("an operator who answers in place of the bot", () => {
 
   it("writes first where the session ended only as the channel allows a start, and keeps nothing where it does not", async () => {
     await act("take");
+    // Never asked for no more: with the session open a reply leaves however long ago they wrote, and starts nothing.
+    sql("UPDATE inbox SET received_at = received_at - ?", [3 * 86_400_000]);
+    const before = out().length;
+    expect((await say("Still with you.", sendId())).status).toBe(200);
+    await vi.waitFor(() => { expect(out().length).toBe(before + 1); }, WAIT);
     const endSession = () => sql("UPDATE sessions SET ended_at = ?, outcome = 'done' WHERE ended_at IS NULL", [Date.now()], "work-lines.db");
     const starts = () => sql("SELECT way, by FROM starts");
     endSession();
@@ -148,7 +153,18 @@ describe("an operator who answers in place of the bot", () => {
     await vi.waitFor(() => { expect(out().slice(had)).toEqual([expect.stringMatching(/\nStarting over\.$/)]); }, WAIT);
     expect(starts()).toEqual([{ way: "order", by: people.owner }]);
     expect((await messages()).at(-1)).toMatchObject({ text: "Starting over.", operator: true });
+    // They asked and wrote since: an answer, also where the session ended, and no start.
+    sql("DELETE FROM starts");
+    sql("INSERT INTO stops (scope, ref, at) SELECT 'org/simulated', ref, ? FROM contacts", [Date.now() - 60_000]);
+    sql("UPDATE inbox SET received_at = ?", [Date.now()]);
     await links(["reply-direct"]);
+    endSession();
+    const sent = out().length;
+    const answered = await say("I saw you wrote.", sendId());
+    expect(answered, JSON.stringify(answered.body)).toMatchObject({ status: 200 });
+    await vi.waitFor(() => { expect(out().slice(sent)).toEqual([expect.stringMatching(/\nI saw you wrote\.$/)]); }, WAIT);
+    expect(starts()).toEqual([]);
+    sql("DELETE FROM stops");
     await act("return");
   }, 240_000);
 
