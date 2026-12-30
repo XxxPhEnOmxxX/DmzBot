@@ -137,3 +137,16 @@ it("says in words that a service refused the channel, though the reading does no
   expect(row("channel:tg")!.textContent).toContain("Refused by the service");
   setAdvancedMode(false);
 });
+
+it("opens a channel from its row, and shows or hides its groups from a button beside it", () => {
+  setAdvancedMode(true);
+  const places = [...view.places, { node: "channel:tg", parent: "company" }];
+  draw({ of: { ...view, nodes: [...view.nodes, node("channel:tg", "Portaria", { state: "on" }), node("channel-group:g1", "Suppliers", { state: "active" })], places: [...places, { node: "channel-group:g1", parent: "channel:tg" }] } });
+  press("channel:tg");
+  expect(chosen).toEqual(["channel:tg"]);
+  expect(row("channel-group:g1")).toBeUndefined();
+  act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Groups · Portaria"]')!.click());
+  expect(row("channel-group:g1")).toBeDefined();
+  expect(chosen).toEqual(["channel:tg"]);
+  setAdvancedMode(false);
+});

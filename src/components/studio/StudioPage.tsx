@@ -251,7 +251,11 @@ function StudioMap({ view, scope, choice, choose, shown, chatOpen, onRetry, hold
 
   const open = ({ kind, id }: TreeNode) => {
     if (kind === "bot") openTreeBot(parseNodeId(id)?.id ?? "");
-    else if (kind === "channel") config.nodes.open(id, "channel");
+    else if (kind === "channel") {
+      // The list has no nodes: a wide screen goes to the map, where the channel opens.
+      if (listed && !onPhone) show(false);
+      config.nodes.open(id, "channel");
+    }
   };
   return <div ref={page} className="flex size-full flex-col">
     {watched.map(({ bot, held }) => {

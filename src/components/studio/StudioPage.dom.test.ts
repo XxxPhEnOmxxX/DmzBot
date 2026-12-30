@@ -417,6 +417,18 @@ describe("the list", () => {
     expect(row("bot:led")).toBeDefined();
   });
 
+  it("goes to the map for a channel chosen on a wide screen, where its node opens", async () => {
+    setAdvancedMode(true);
+    phone(false);
+    await open({ view: { ...view, nodes: [...view.nodes, node("channel:tg", "Portaria", { state: "on" })], places: [...view.places, { node: "channel:tg", parent: "company" }] } });
+    await swap();
+    flushSync(() => row("channel:tg")!.click());
+    await settle();
+    expect(row("channel:tg")).toBeUndefined();
+    expect(container.querySelector("[data-inside]")?.getAttribute("data-inside")).toBe("channel channel:tg");
+    setAdvancedMode(false);
+  });
+
   it("opens a conversation and has the focus back on its bot after", async () => {
     phone(true);
     await open();
