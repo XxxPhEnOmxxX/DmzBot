@@ -17,6 +17,7 @@ import type { RequestAuth } from "../request-auth.ts";
 import { applyPause, type BotHoldRouteDeps } from "../routes/bot-holds.ts";
 import { refusedSkills, shownSkills, type BotSkillsRouteDeps } from "../routes/bot-skills.ts";
 import { createStudioRoutes } from "../routes/studio.ts";
+import { createLinkTargets } from "../studio/link-targets.ts";
 import type { Store } from "../store.ts";
 import { createStudioOperations, StudioRefusal } from "../studio/apply.ts";
 import type { BotRecord } from "../store.ts";
@@ -227,7 +228,7 @@ export function createStudioHost({ store, identity, visible, resources, computer
   const viewer = (auth: Extract<RequestAuth, { kind: "session" }>): StudioViewer => ({ person: personKey(auth.session), auth, visible: visible(auth) });
   return {
     operations, viewer, viewerOf,
-    routes: createStudioRoutes({ studio, operations, language, viewer }),
+    routes: createStudioRoutes({ studio, operations, language, linkTargets: createLinkTargets({ nodes: async (viewer) => (await studioView(viewer, studio, new Set())).nodes, personalOwner: links.personalOwner, personId, preview: operations.preview, language }), viewer }),
     /** What the tool of a bot's turn takes (studio-tool-host.ts). */
     tool: { operations, viewer: viewerOf, read: (viewer: StudioViewer) => studioView(viewer, studio) },
     /** What a message's selection is read by (studio-focus-host.ts). */
