@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { STUDIO_ROOT, type StudioNode, type StudioView } from "../../shared/studio.ts";
-import { createChanges } from "./changes.ts";
+import { createChanges, type NewChange, type StoredOperation } from "./changes.ts";
+import { createStudioHistory } from "./history-reader.ts";
+import "../server-line-packs.ts";
 import { createStudioOperations, type OperationFamily } from "./apply.ts";
 import type { BotLook } from "./bot-look.ts";
 import { resourceFamily } from "./resource-operations.ts";
@@ -19,6 +21,8 @@ let people: Record<string, Person>, ana: string, rui: string, owner: string;
 let paused: Set<string>, readers: string[] | null, cards: any[], between: () => void, planned: StudioViewer[];
 /** Who holds the floor of a bot's servers, asked in the preview. */
 let opens: (who: StudioViewer) => boolean;
+/** An operation the test takes out of the bot's path. */
+let screenOnly: string | null;
 
 const person = (more: Partial<Person> = {}): Person => ({ may: new Set(["server.manage", "connectors.manage"]), edits: new Set(["till", "twin"]), unseen: new Set(), units: new Set(["ops"]), active: true, ...more });
 const viewer = (key: string): StudioViewer | null => {
@@ -48,11 +52,17 @@ function make() {
       set: async (_who, one) => { if (one.paused) paused.add(`${one.kind}:${one.id}`); else paused.delete(`${one.kind}:${one.id}`); },
     },
   });
-  const interrupted: OperationFamily = { ...family, rehearse: async (...args) => { planned.push(args[0]); const seen = await family.rehearse(...args); between(); return seen; } };
+  const narrowed = screenOnly ? { ...family.operations, [screenOnly]: { ...family.operations[screenOnly]!, paths: ["screen" as const] } } : family.operations;
+  const interrupted: OperationFamily = { ...family, operations: narrowed, rehearse: async (...args) => { planned.push(args[0]); const seen = await family.rehearse(...args); between(); return seen; } };
   const ids: Record<string, string> = { [ana]: "ana", [rui]: "rui", [owner]: "owner" };
-  const operations = createStudioOperations({ families: [interrupted], changes: createChanges(identity.db), version: () => 1, personId: (key) => idOf[key] ?? ids[key]!, nodeName: () => null, asNow: (who) => viewer(who.person), now: () => Date.now() });
+  const changes = createChanges(identity.db), idFor = (key: string) => idOf[key] ?? ids[key]!;
+  const history = createStudioHistory({
+    changes, view: read, groups: (key) => [...people[key]!.units].map((id) => ({ id, manages: true })), linkEnded: () => false, gone: () => false,
+    personName: (key) => key, personId: idFor,
+  });
+  const operations = createStudioOperations({ families: [interrupted], changes, version: () => 1, personId: (key) => idOf[key] ?? ids[key]!, nodeName: () => null, asNow: (who) => viewer(who.person), now: () => Date.now() });
   return createStudioRequests({
-    operations, viewer, read, readersOf: () => readers, ownerOf: () => botOwnerNow, unitsAbove: (id) => { const unit = bots.find((bot) => bot.id === id)?.unitId; return unit ? [unit] : []; },
+    history, changes, operations, viewer, read, readersOf: () => readers, ownerOf: () => botOwnerNow, unitsAbove: (id) => { const unit = bots.find((bot) => bot.id === id)?.unitId; return unit ? [unit] : []; },
     store: { messagesFor: () => cards, appendMessage: (_thread, message) => { const made = { ...message, id: `m${cards.length}` }; cards.push(made); return made as never; }, patchMessage: (_thread, id, patch) => void Object.assign(cards.find((one) => one.id === id), patch) as never },
   });
 }
@@ -76,7 +86,7 @@ beforeEach(() => {
   idOf = Object.fromEntries(made.map((id) => [personKeyOf(id), id]));
   people = { [ana]: person(), [rui]: person(), [owner]: person() };
   bots = [{ id: "main", name: "DmzBot", unitId: "desk" }, { id: "till", name: "Caixa", unitId: "ops" }, { id: "twin", name: "Caixa", unitId: "desk" }];
-  paused = new Set(); readers = [ana]; cards = []; between = () => {}; botOwnerNow = ana; opens = () => true;
+  paused = new Set(); readers = [ana]; cards = []; between = () => {}; botOwnerNow = ana; opens = () => true; screenOnly = null;
 });
 afterEach(() => identity.close());
 
@@ -385,4 +395,130 @@ describe("a conversation others read", () => {
 
 it("without words, it answers with the shape of the structure", async () => {
   expect(await make().look(turn())).toMatchObject({ groups: [{ id: "unit:ops", bots: 1 }, { id: "unit:desk", bots: 2 }], outside: 0 });
+});
+
+describe("the changes of the past, by the conversation", () => {
+  const changes = () => createChanges(identity.db);
+  const record = (operations: StoredOperation[], more: Partial<NewChange> = {}) =>
+    changes().recordChange({ by: idOf[ana]!, via: "screen", operations, undo: operations, orgVersion: 1, touched: [{ key: "x", after: 1 }], ...more });
+  const listOf = async (service = make(), more: Partial<StudioTurn> = {}) => await service.look(turn(more), "changes") as { changes: any[]; more: boolean };
+  const last = async () => (await listOf()).changes[0].id as string;
+  const takeBack = (change: string) => ({ op: "undo", change });
+  /** A change made by the conversation, and the cards of it cleared. */
+  const made = async (operation: object) => { await make().submit(turn(), ask(operation)); cards = []; return last(); };
+  const yes = (service: ReturnType<typeof make>) => service.answer({ threadId: "t", requestId: cards.at(-1)!.card.requestId, behavior: "allow", person: ana }) as Promise<{ status: number; body: any }>;
+
+  it("are those the History view gives the person, newest first, with what each did and whether it can be taken back", async () => {
+    await made(block());
+    await made(pause());
+    const { changes: rows, more } = await listOf();
+    expect(more).toBe(false);
+    expect(rows).toMatchObject([
+      { id: expect.any(String), at: expect.any(String), via: "bot", lines: [expect.stringContaining("Caixa")], undoable: true },
+      { undoable: true },
+    ]);
+    expect(await listOf(make(), { origin: "passed" })).toMatchObject({ changes: { length: 2 } });
+    expect(await refused(make().look(turn({ origin: "nobody" }), "changes"))).toMatchObject({ code: "nobody" });
+  });
+
+  it("are only what every reader of the conversation reads in theirs", async () => {
+    await made(block());
+    record([{ op: "set_group_context", group: "ops" }]);
+    readers = [ana, rui];
+    const shared = await listOf();
+    expect(shared.changes).toHaveLength(1);
+    expect(shared.changes[0].lines).toEqual([expect.stringContaining("Oficina")]);
+    people[rui]!.units = new Set();
+    expect((await listOf()).changes).toEqual([]);
+  });
+
+  it("takes back at once what neither gives nor takes access, once", async () => {
+    const change = await made(pause());
+    expect(await make().submit(turn({ callId: "u1" }), ask(takeBack(change)))).toMatchObject({ applied: true, undoable: false });
+    expect([...paused]).toEqual([]);
+    expect(changes().find(change)!.undoneBy).toBe(idOf[ana]);
+    expect(cards).toMatchObject([{ card: { autoApplied: true, answered: "allow", studioRequest: { change, undoable: false, result: { state: "applied" } } } }]);
+    expect(await make().submit(turn({ callId: "u1" }), ask(takeBack(change)))).toMatchObject({ applied: true });
+    expect(cards).toHaveLength(1);
+    expect(await refused(make().submit(turn(), ask(takeBack(change))))).toMatchObject({ status: 409, code: "undone" });
+  });
+
+  it("waits on a card when it gives access back, even to who has just taken it away", async () => {
+    const change = await made(block()), service = make();
+    expect(await service.submit(turn(), ask(takeBack(change)))).toMatchObject({ applied: false, state: "pending" });
+    expect(bots.find(({ id }) => id === "till")!.mcpServers).toEqual(["erp"]);
+    expect(changes().find(change)!.undoneAt).toBeNull();
+    expect(await yes(make())).toMatchObject({ status: 200, body: { result: { state: "applied" } } });
+    expect(bots.find(({ id }) => id === "till")!.mcpServers).toBeUndefined();
+    expect(changes().find(change)!.undoneBy).toBe(idOf[ana]);
+    expect(cards[0].card).toMatchObject({ answered: "allow", studioRequest: { change } });
+  });
+
+  it("waits on a card when it takes access away", async () => {
+    Object.assign(bots.find(({ id }) => id === "till")!, { mcpServers: ["erp"] });
+    const service = make();
+    await service.submit(turn(), ask(block(false)));
+    await yes(service);
+    cards = [];
+    expect(await make().submit(turn(), ask(takeBack(await last())))).toMatchObject({ state: "pending" });
+    expect(bots.find(({ id }) => id === "till")!.mcpServers).toEqual(["erp", "notas"]);
+  });
+
+  it("waits on a card for anything once the conversation read from outside, and for pausing the bot it is on", async () => {
+    let change = await made(pause());
+    expect(await make().submit(turn({ readOutside: true }), ask(takeBack(change)))).toMatchObject({ state: "pending" });
+    paused.clear(); cards = []; people[ana] = person({ units: new Set(["desk"]) });
+    paused.add("bot:main");
+    change = await made(pause("bot:main", false));
+    expect(await make().submit(turn(), ask(takeBack(change)))).toMatchObject({ state: "pending", detail: expect.stringContaining("Studio") });
+    expect([...paused]).toEqual([]);
+  });
+
+  it("swaps the card when what it would do changed, and says why it cannot once the fact no longer holds", async () => {
+    const change = await made(block());
+    await make().submit(turn(), ask(takeBack(change)));
+    Object.assign(bots.find(({ id }) => id === "till")!, { mcpServers: [] });
+    expect(await yes(make())).toMatchObject({ body: { result: { state: "failed" } } });
+    expect(cards[0].card).toMatchObject({ expired: true, options: [] });
+    expect(await refused(make().submit(turn(), ask(takeBack(change))))).toMatchObject({ status: 409, code: "stale", text: expect.stringContaining("Caixa") });
+  });
+
+  it("names nothing a reader does not see, in why it cannot", async () => {
+    const change = record([{ op: "set_group_context", group: "ops" }], { touched: [{ key: "unit:desk.context", after: "other" }], undo: [{ op: "pause", node: "unit:ops", paused: false }] });
+    readers = [ana, rui];
+    expect((await refused(make().submit(turn(), ask(takeBack(change))))).text).not.toContain("Mesa");
+  });
+
+  it("is not there for who the History view does not give it to", async () => {
+    const change = await made(pause()), absent = await refused(make().submit(turn(), ask(takeBack("nothing"))));
+    expect(await refused(make().submit(turn({ person: rui, owner: rui }), ask(takeBack(change))))).toEqual(absent);
+    readers = [ana, rui];
+    expect(await refused(make().submit(turn(), ask(takeBack(change))))).toMatchObject({ status: 409, code: "elsewhere" });
+    expect([...paused]).toEqual(["bot:till"]);
+  });
+
+  it("is refused when it would reach a group a reader does not see", async () => {
+    const change = record([{ op: "set_group_context", group: "ops" }], { undo: [{ op: "pause", node: "unit:gone", paused: false }] });
+    readers = [ana, rui];
+    expect(await refused(make().submit(turn(), ask(takeBack(change))))).toMatchObject({ code: "elsewhere" });
+  });
+
+  it("is never of a channel, nor of what no bot does by its path", async () => {
+    const channel = record([{ op: "add_channel", channel: "c1" }]);
+    expect(await refused(make().submit(turn(), ask(takeBack(channel))))).toMatchObject({ status: 403, code: "web-only" });
+    const change = await made(pause());
+    screenOnly = "pause";
+    expect(await refused(make().submit(turn(), ask(takeBack(change))))).toMatchObject({ status: 403, code: "wrong-path" });
+    expect([...paused]).toEqual(["bot:till"]);
+  });
+
+  it("is only for the person's own turn, alone, and with the owner of the bot able to", async () => {
+    const change = await made(pause());
+    expect(await refused(make().submit(turn({ origin: "passed" }), ask(takeBack(change))))).toMatchObject({ code: "own-turn" });
+    expect(await refused(make().submit(turn(), ask(takeBack(change), pause("bot:twin"))))).toMatchObject({ code: "invalid" });
+    people[owner] = person({ may: new Set() });
+    botOwnerNow = owner;
+    expect(await refused(make().submit(turn({ owner }), ask(takeBack(change))))).toMatchObject({ status: 403, code: "denied" });
+    expect([...paused]).toEqual(["bot:till"]);
+  });
 });
