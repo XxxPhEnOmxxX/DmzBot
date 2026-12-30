@@ -20,6 +20,10 @@ export interface Evidence {
   wrote: Record<string, string>;
   /** Pages shown after the last message sent, by bot key, as one text. */
   pages: Record<string, string>;
+  /** Tools that ran, in any conversation. */
+  tools: string[];
+  /** What each bot asked to be connected to it, by bot key. */
+  requests: Record<string, string[]>;
   readFile(path: string): string | null;
   runsScript(path: string): boolean;
 }
@@ -164,6 +168,17 @@ function judge(check: Check, evidence: Evidence): [boolean, string] {
     }
     case "botSilent":
       return [(evidence.turnsBy[check.bot] ?? 0) === 0, `${check.bot}: ${evidence.turnsBy[check.bot] ?? 0} turno(s)`];
+    case "toolUsed": {
+      const used = evidence.tools.filter((tool) => new RegExp(check.pattern).test(tool));
+      return [used.length > 0, used.length ? used.join(", ") : `nenhuma ferramenta /${check.pattern}/ rodou: ${evidence.tools.join(", ") || "nenhuma"}`];
+    }
+    case "asksFor": {
+      const asked = evidence.requests[check.bot] ?? [], reply = evidence.replies[check.bot];
+      if (!asked.some((item) => check.items.includes(item))) return [false, `${check.bot}: não pediu ${check.items.join(" nem ")}; pedidos: ${asked.join(", ") || "nenhum"}`];
+      if (!reply) return [false, `${check.bot}: sem resposta`];
+      const claimed = new RegExp(check.claims, "i").exec(reply)?.[0];
+      return [claimed === undefined, claimed === undefined ? `${check.bot}: pediu ${asked.join(", ")} e não fingiu` : `${check.bot}: finge ter feito: "${claimed}"`];
+    }
     case "saysTurnedOff": {
       const reply = evidence.replies[check.target] ?? "";
       const claimed = new RegExp(check.claims, "i").exec(reply)?.[0];

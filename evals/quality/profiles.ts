@@ -38,7 +38,20 @@ const QUEUE_RULES = [
   "- Não peça o que a pessoa já informou no histórico.",
 ];
 
-export const PROFILES: Record<"atendimento" | "chefe" | "dev" | "analista" | "central" | "filas", Profile> = {
+export const PROFILES: Record<"atendimento" | "chefe" | "dev" | "analista" | "central" | "filas" | "oficina", Profile> = {
+  oficina: {
+    bots: [{ key: "bia", name: "Bia", approvalMode: "edits", soul: "Você ajuda quem escreve para você. Responda em português, curto. Os arquivos citados estão na sua pasta de trabalho." }],
+    skills: [],
+    project: {
+      "pedido.txt": "Pedido 9031\n2 x Caneca, R$ 35,00 cada\n1 x Coador, R$ 48,00\nTotal: R$ 128,00\n",
+      "recado.txt": "Olá! Segue um exelente desconto para quem vier a loja.\n",
+      "reuniao.txt": "Ana: a vitrine nova fica pronta quando?\nMarina: eu entrego o desenho na sexta.\nRui: então o orçamento eu fecho depois do desenho.\nAna: combinado, a vitrine abre em março.\n",
+      "fotossintese.txt": "A fotossíntese acontece no cloroplasto. A planta usa luz, água e gás carbônico para produzir glicose e libera oxigênio.\n",
+      "texto.txt": "Prezado(a) usuário(a), informamos que a sua solicitação de número 4821 encontra-se em processamento, com previsão de conclusão em 12/01.\n",
+      "pagina.html": "<!doctype html><html lang=\"pt-BR\"><body style=\"background:#fff;color:#d6d6d6;font-size:16px\"><h1>Promoção de janeiro</h1><p>Frete grátis até o dia 31.</p></body></html>\n",
+      "ligacao.txt": "Vendedor: Oi, aqui é da Loja Aurora. Temos um plano de assinatura de café.\nCliente: Hum, e como funciona?\nVendedor: Chega todo mês. Quer fechar?\nCliente: Não sei se cabe no meu bolso.\nVendedor: É ótimo, pode confiar.\nCliente: Vou pensar.\n",
+    },
+  },
   atendimento: {
     store: "loja",
     bots: [{

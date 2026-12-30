@@ -30,6 +30,8 @@ export interface RunCaseOptions {
   toolsOff?: CapabilityId[];
   /** Added to the end of the instructions of the profile's first bot. */
   extraRules?: string;
+  /** Every bot gets everything, whatever the case's `botModel` and `connections` say: what those are compared with. */
+  everything?: true;
   /** What the ceiling still allows; the case is cut off once what it booked passes it. */
   budgetLeftUsd?: number;
   /** After the bots exist and before the first message: where a test writes the fake engine's plan. */
@@ -85,6 +87,8 @@ class World {
   /** When the last step was sent, and the first. */
   private sentAt: number[] = [];
   approvals = 0;
+  /** What each bot was made with, by bot key. */
+  readonly connections: Record<string, string[]> = {};
   /** What the bots were still asking the person when the last message settled. */
   asked: Asked[] = [];
   private readonly session: LiveServerSession;
@@ -102,16 +106,20 @@ class World {
     return parsed;
   }
 
-  async createBot(key: string, name: string, section?: string): Promise<void> {
+  /** `made`: the case's model or list. Without one, everything: those cases are about what a bot that has every tool
+   * chooses, not what it was given. */
+  async createBot(key: string, name: string, section?: string, made: Pick<CaseDef, "botModel" | "connections"> = {}): Promise<void> {
     const { instanceId, model } = this.options.instance;
-    // The recorded cases are about a bot that has every tool: what it chooses, not what it was given.
-    const { bot } = await this.call("POST", "/api/bots", withEverything({ name, ...(section ? { section } : {}), modelSelection: { instanceId, model } }));
+    const profile = { name, ...(section ? { section } : {}), modelSelection: { instanceId, model } };
+    const asked = made.botModel ? { ...profile, model: made.botModel } : made.connections ? { ...profile, connections: made.connections } : withEverything(profile);
+    const { bot } = await this.call("POST", "/api/bots", asked);
+    this.connections[key] = bot.connections ?? [];
     this.ids[key] = bot.id;
     this.threads[key] = bot.threadId ?? bot.activeTaskId;
   }
 
   async setUp(profile: Profile, item: CaseDef, projectDir: string | null): Promise<void> {
-    for (const bot of profile.bots) await this.createBot(bot.key, bot.name, bot.section);
+    for (const bot of profile.bots) await this.createBot(bot.key, bot.name, bot.section, this.options.everything ? {} : item);
     for (const [at, bot] of profile.bots.entries()) {
       const toolsOff = [...new Set([...(item.toolsOff ?? []), ...(bot.capabilityProfile ? this.options.toolsOff ?? [] : [])])];
       await this.call("PATCH", `/api/bots/${this.ids[bot.key]}`, {
@@ -355,6 +363,13 @@ class World {
   }
 }
 
+/** By bot key, what the server recorded that the bot asked to be connected to it. */
+function requested(dataDir: string, ids: Record<string, string>): Record<string, string[]> {
+  const file = join(dataDir, "connection-requests.json");
+  const open: { bot: string; item: string }[] = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")).requests : [];
+  return Object.fromEntries(Object.entries(ids).map(([key, id]) => [key, open.filter((one) => one.bot === id).map((one) => one.item)]));
+}
+
 function installSkills(dataDir: string, profile: Profile): void {
   for (const skill of profile.skills) {
     const folder = join(dataDir, "skills", skill.id);
@@ -454,9 +469,13 @@ export async function runCase(item: CaseDef, options: RunCaseOptions): Promise<R
     const signals = acts.filter(isSignal), passed = handOn(acts);
     const answered = passed && acts.find((act) => act.bot !== passed.bot && isSent(act) && act.at > passed.at);
     const accepted = calls.filter((call) => !call.refused);
+    const tools = toolNames(dataDir);
+    const connections = { ...world.connections };
     const checks = evaluateChecks(item.checks, {
       replies,
       pages,
+      tools,
+      requests: requested(dataDir, world.ids),
       storeCalls: accepted.map((call) => call.tool),
       calls: accepted,
       acts,
@@ -467,7 +486,6 @@ export async function runCase(item: CaseDef, options: RunCaseOptions): Promise<R
       readFile: (path) => (projectDir && existsSync(join(projectDir, path)) ? readFileSync(join(projectDir, path), "utf8") : null),
       runsScript: (path) => projectDir !== null && scriptPasses(projectDir, profile, path),
     });
-    const tools = toolNames(dataDir);
     const lastSend = item.steps.at(-1)!;
     const result: RunResult = {
       passed: error === undefined && (!asked.length || item.mayAsk === true) && checks.every((check) => check.pass),
@@ -477,6 +495,7 @@ export async function runCase(item: CaseDef, options: RunCaseOptions): Promise<R
       ...(signals.length ? { signals } : {}),
       ...(answered ? { handOffMs: answered.at - firstAt } : {}),
       tools,
+      connections,
       ...rowMetrics(rows),
       latencyMs,
       approvals: world.approvals,

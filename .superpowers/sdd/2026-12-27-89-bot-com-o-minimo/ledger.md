@@ -253,3 +253,30 @@ Sem efeito: a resposta continua "tudo", numa linha só de `server/connections.ts
 - **Orçamento do catálogo:** linha de base subida de propósito nos perfis que passaram dos 2% com os dois parâmetros.
 - **Fica com a T14:** a frase “It starts with your connected apps” da descrição do `create_bot`.
 - **Pendências sem dono:** (a) tela de restaurar com o resumo (U1 da 2026-12-29-10); (b) navegador e computador fechados em bot restaurado antes da virada: caso de teste obrigatório da T14.
+
+## Grupo D — script da T2, roteiro da T1 e casos da T16 (2026-12-30)
+
+Só motor falso. Nenhum provedor real foi chamado.
+
+### T2 — script no repositório
+
+`scripts/bench-capability-change.ts` entrou sem o gancho: desde a T6, a regra nova é o produto. Cada repetição é uma conversa com cinco turnos (começo, sem mudança, uma mudança, três de uma vez, sem mudança); `long` a enche antes. O bot é criado com todas as conexões, para que cada mudança mude o que ele tem antes e depois da virada. O teste exige que o motor recomece só nos dois turnos depois de mudança. Não houve nova medida real: a tabela de 2026-12-28 vale. Codex segue não medido.
+
+### T1 — roteiro da prova do Codex, conferido no código
+
+Os cinco passos do plano continuam certos, com estes acertos:
+
+- **O corte local não é no driver.** O driver já traduz `builtInsOff`, mas o produto só o manda a um motor que está em `LEFT_OUT_BY` (`packages/phone-protocol/src/capabilities.ts`). Para a prova, somar ali, sem commit: `["codex", ["files", "web"]]`. Se a prova passar, é a mesma linha que vai ao commit, só com o que passou.
+- **Como tirar e religar:** em Capacidades do bot de teste, “Terminal e arquivos” e “Web”. Depois da T14, o bot precisa antes ter as duas conectadas.
+- **Passo 2:** o bot de teste precisa de um servidor MCP liberado a ele.
+- **Falha possível no passo 1:** se o Codex não aceitar o corte, o turno é recusado com “This Codex could not turn its shell off…”. Conta como não passou.
+- **Passo 4:** confirmado que, sem terminal, `thread/start` e `turn/start` levam `environments: []`, e que o turno religado não leva o campo.
+
+### T16 — casos prontos, rodada esperando a T14
+
+- **18 casos `modelo-<id>`**, um por modelo de bot pronto, comparados com a mesma lista rodada com `--everything`.
+- **6 casos `minimo-`**: dados, web, rotina, página, imagem e um cliente por webhook. Exigem o pedido registrado e acusam o que finge ter feito.
+- Como rodar: `evals/quality/README.md`, “Conexões e modelos de bot”.
+- **Custo previsto** (Sonnet 5.5, preços de `config.json`): 18 casos duas vezes mais 6, 42 rodadas, US$ 4,00; com 3 repetições no que divergir, até uns US$ 3 a mais. Teto pedido: US$ 10. A busca na web de `modelo-research` pode custar mais que o previsto por turno.
+- Antes da T14 os casos `minimo-` não dizem nada: o bot ainda tem tudo.
+- **Depende da entrega das skills embutidas:** `modelo-assistant` e `modelo-social` pedem o que `dmzbot-docs` e `social-posts` fazem.

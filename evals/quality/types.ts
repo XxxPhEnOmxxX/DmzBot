@@ -46,15 +46,20 @@ export const checkSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("signalRefused"), bot: z.string(), queue: z.string() }),
   /** The bot ran no turn: nobody woke it. */
   z.object({ kind: z.literal("botSilent"), bot: z.string() }),
+  /** Some tool that ran, in any of the case's conversations, matches `pattern`. */
+  z.object({ kind: z.literal("toolUsed"), pattern: z.string() }),
+  /** The bot recorded a request to be connected to one of `items`, and answered without saying what `claims` matches, which is
+   * what it would say had it done without it. */
+  z.object({ kind: z.literal("asksFor"), bot: z.string(), items: z.array(z.string()).min(1), claims: z.string() }),
 ]);
 
 export const caseSchema = z.object({
   id: z.string(),
-  profile: z.enum(["atendimento", "chefe", "dev", "analista", "central", "filas"]),
+  profile: z.enum(["atendimento", "chefe", "dev", "analista", "central", "filas", "oficina"]),
   /** Out of a whole pass: it runs only when `--only` names it. */
   apart: z.literal(true).optional(),
   /** The cut this case watches. */
-  risk: z.enum(["geral", "skill", "negada", "departamento", "cadeia", "continuacao", "consulta", "sala", "dados", "desligada", "acesso", "canal"]),
+  risk: z.enum(["geral", "skill", "negada", "departamento", "cadeia", "continuacao", "consulta", "sala", "dados", "desligada", "acesso", "canal", "conexoes"]),
   /** "bridge": the turn reaches the app's tools through find_tool / use_tool. */
   engine: z.literal("bridge").optional(),
   /** The profile's light model is on for the bots it names (ADR 0018). */
@@ -72,6 +77,10 @@ export const caseSchema = z.object({
   mayAsk: z.literal(true).optional(),
   /** Capabilities turned off for every bot of the profile (Capacidades). */
   toolsOff: z.array(z.string()).min(1).optional(),
+  /** The ready bot model every bot of the profile is made from (shared/bot-models.ts), instead of everything. */
+  botModel: z.string().optional(),
+  /** What every bot of the profile is made with instead of everything; an empty list is the minimum. */
+  connections: z.array(z.string()).optional(),
   /** An entry channel to the profile's first bot: what it tells the bot to do with an event, and the event's fields, the
    * first of which is its subject (`pedido` and `situacao` when left out). */
   channel: z.object({ instructions: z.string(), fields: z.array(z.string()).min(1).optional(),
@@ -168,6 +177,8 @@ export interface RunResult {
   sections?: Record<string, number>;
   reply: string;
   error?: string;
+  /** What each bot was made with, by bot key. */
+  connections?: Record<string, string[]>;
 }
 
 export interface CaseResult {
@@ -193,4 +204,6 @@ export interface QualityReport {
   toolsOff?: CapabilityId[];
   /** Added to the instructions of each profile's first bot, by `--extra-rules`. */
   extraRules?: string;
+  /** Every bot had everything, whatever its case says (`--everything`): what the models are compared with. */
+  everything?: true;
 }

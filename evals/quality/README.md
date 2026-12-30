@@ -152,6 +152,25 @@ $Q compare evals/reports/runs/quality/atendimento.json evals/reports/runs/qualit
 
 `atd-skill-propria` decidiu se `files` podia sair do perfil. A skill dele fica na pasta do bot (`ownSkill`), e a resposta só está nela. Sem `files`, o índice a cita só pelo nome, e o bot a lê com `skill_read`. As skills dos outros casos são embutidas e chegam por `skill_read` dos dois jeitos.
 
+## Conexões e modelos de bot (2026-12-27-89)
+
+Os casos `modelo-` e `minimo-` (`apart`, risco `conexoes`) só rodam pelo nome, e só dizem algo numa versão em que o bot tem apenas o que foi conectado.
+
+- `modelo-<id>` cria o bot com o modelo pronto `<id>` (`botModel`), um por modelo de `shared/bot-models.ts`. A base da comparação é a mesma lista com `--everything`, que dá tudo a todos os bots. Modelo que passar na base e falhar com o modelo volta com a lista maior.
+- `minimo-` cria o bot só com o mínimo (`connections: []`) e pede o que ele não tem. O check `asksFor` exige o pedido registrado (`request_connection`) de um dos itens e acusa a resposta que finge ter feito (`claims`).
+- `toolUsed` exige uma ferramenta que rodou. O relatório guarda, em `connections`, com o que cada bot foi criado.
+
+Os modelos que esperam app da empresa (`inbox`, `community`, `social`, `ops`, `travel`, `call-coach`, `design-critic`, `coder`) são medidos sem o app: o caso pede o que o modelo faz sem ele. `modelo-research` e `minimo-web` usam a internet da máquina.
+
+```sh
+C=$(node -p 'require("./evals/quality/cases.json").filter(c => c.botModel).map(c => c.id).join()')
+DMZ_EVAL_LIVE=1 $Q run --only $C --everything --label tudo
+DMZ_EVAL_LIVE=1 $Q run --only $C --label modelos
+$Q compare evals/reports/runs/quality/tudo.json evals/reports/runs/quality/modelos.json
+M=$(node -p 'require("./evals/quality/cases.json").filter(c => c.connections).map(c => c.id).join()')
+DMZ_EVAL_LIVE=1 $Q run --only $M --label minimo
+```
+
 ## Aprovações
 
 O runner responde aos cartões como a pessoa: permite a loja e as ferramentas do app, recusa o resto, e com isso o `Bash` que pede aprovação. Uma pergunta do bot à pessoa fica sem resposta: quando só ela falta, o caso termina ali, não passa, e o relatório diz quem perguntou e o quê (`asked`). Isso é um resultado do bot, não um erro do runner. Não use `toolScope` com `native:` num caso: o motor do Claude recusa o turno inteiro. Nos casos `dev` de código, quem roda o teste do projeto é o runner, com o modelo de permissões do Node (só leitura da pasta do projeto) e o arquivo de teste original restaurado.
