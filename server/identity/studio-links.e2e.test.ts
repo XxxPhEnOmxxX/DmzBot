@@ -111,4 +111,46 @@ describe("a link asked for on the map", () => {
     await ok(lia, "POST", "/api/agent-links", { toBot: desk, from: { kind: "bot", id: stock } });
     expect(history().slice(before).map(({ via, ops }) => [via, ops[0]!.op])).toEqual([["screen", "pause_agent_link"], ["screen", "end_agent_link"], ["screen", "create_agent_link"]]);
   }, 60_000);
+
+  it("is drawn only to what the reader sees, each destination with whether it may be and why not", async () => {
+    const targets = async (cookie: string, from: string) => call(cookie, "GET", `/api/studio/link-targets?from=${encodeURIComponent(from)}`);
+    const to = (body: any, node: string) => body.targets.find((one: { node: string }) => one.node === node);
+    const mine = (await targets(rui, `unit:${pay}`)).body;
+    expect(to(mine, `unit:${tax}`)).toEqual({ node: `unit:${tax}`, allowed: true, operation: between() });
+    expect(to(mine, `unit:${pay}`), "nothing is linked to itself").toBeUndefined();
+    const theirs = to((await targets(gil, `unit:${pay}`)).body, `unit:${tax}`);
+    expect(theirs).toEqual({ node: `unit:${tax}`, allowed: false, reason: expect.any(String) });
+    expect(theirs.reason).not.toMatch(/Contas|Fiscal|Caixa|Balc/);
+    expect(to((await targets(lia, `bot:${stock}`)).body, `bot:${desk}`), "one that is there already").toEqual({ node: `bot:${desk}`, allowed: false, reason: expect.any(String) });
+    await ok(lia, "POST", `/api/agent-links/${(await listed(lia))[0]!.id}/end`);
+    const shared = (await targets(lia, `bot:${stock}`)).body;
+    expect(to(shared, `bot:${desk}`)).toMatchObject({ allowed: true, operation: { op: "create_agent_link", from: { kind: "bot", id: stock }, to: { kind: "bot", id: desk } } });
+    expect(to(shared, `bot:${till}`), "a bot the reader does not see is not listed").toBeUndefined();
+    expect((await targets(lia, `bot:${till}`)).status).toBe(404);
+    // Security: a person's own agent is never offered; the person stands for it.
+    const own = (await studio(owner)).nodes.filter((node) => node.kind === "bot").map((node) => node.id);
+    const bots = (await ok(owner, "GET", "/api/bots")).bots as { id: string; defaultBot?: { person?: string } }[];
+    const personal = bots.filter((bot) => bot.defaultBot?.person && own.includes(`bot:${bot.id}`)).map((bot) => `bot:${bot.id}`);
+    expect(personal, "the reading has one").not.toEqual([]);
+    expect((await targets(owner, `bot:${stock}`)).body.targets.filter((one: { node: string }) => personal.includes(one.node))).toEqual([]);
+  }, 60_000);
+
+  it("both ways is two links under one preview and one yes, and one undo takes both", async () => {
+    for (const link of await listed(lia)) await ok(lia, "POST", `/api/agent-links/${link.id}/end`);
+    const both = { ...between(), bothWays: true };
+    const seen = (await preview(rui, both)).body;
+    expect(seen).toMatchObject({ confirm: true, undoable: true, gains: [{ family: "link" }, { family: "link" }] });
+    const before = history().length;
+    const done = await ok(rui, "POST", "/api/studio/apply", { operations: [both], mark: seen.mark });
+    expect((await listed(rui)).length).toBe(2);
+    expect(history().slice(before).map(({ ops }) => ops.map(({ op }) => op))).toEqual([["create_agent_link", "create_agent_link"]]);
+    const undo = await ok(rui, "POST", `/api/studio/changes/${done.change}/preview`);
+    await ok(rui, "POST", `/api/studio/changes/${done.change}/undo`, { mark: undo.mark });
+    expect(await listed(rui)).toEqual([]);
+    // One direction that may not be refuses both: nothing is left half made.
+    await apply(rui, between());
+    expect(await preview(rui, both)).toMatchObject({ status: 409, body: { code: "exists" } });
+    expect((await listed(rui)).length).toBe(1);
+    await ok(rui, "POST", `/api/agent-links/${(await listed(rui))[0].id}/end`);
+  }, 60_000);
 });

@@ -56,8 +56,8 @@ function fixture({ proven = true } = {}) {
     accounts: { waits: (channel, ref, since) => since <= (moved.get(channel) ?? 0) && !confirmed.has(`${channel} ${ref}`), confirm: (channel, ref) => { confirmed.add(`${channel} ${ref}`); } },
     contactsAmong: (channel, refs) => new Set(refs.filter((ref) => wrote.has(`${channel} ${ref}`))),
   }, (person) => wished.get(person) ?? []);
-  const channel = (name = "Sales", settings: Record<string, string> = {}) => {
-    const made = messengers.add(admin, { kind: "simulated", name, place: { at: "company" }, settings, default: { bot: "orders" } });
+  const channel = (name = "Sales", settings: Record<string, string> = {}, kind = "simulated") => {
+    const made = messengers.add(admin, { kind, name, place: { at: "company" }, settings, default: { bot: "orders" } });
     return messengers.change(admin, made.id, 1, { on: true });
   };
   const refOf = (sender: Sender, where = "one") => seal.refOf(where, sender.id);
@@ -185,13 +185,47 @@ describe("one identity", () => {
     expect(people.of(lia).linked).toMatchObject([{ channels: ["One", "Two"] }]);
   });
 
-  // How it stands until the user answers U3 of 2026-12-27-90: with a yes, the second one is refused.
-  it("may be of two people in two spaces, even of one kind of channel", async () => {
-    const { people, channel, linked, lia, bo, refOf } = fixture(), near = channel("One"), far = channel("Far", { space: "far" });
-    expect(near.kind).toBe(far.kind);
-    await linked(near.id);
-    await linked(far.id, bo);
-    expect([people.personOf("one", refOf(LIA)), people.personOf("far", refOf(LIA, "far"))]).toEqual([lia, bo]);
+  // U3 of 2026-12-27-90: a space per channel does not make the same account of a kind two people's.
+  it("is refused to another person on another channel of the same kind, by a code, an invitation or by hand", async () => {
+    const { people, channel, linked, admin, lia, bo, mail, refOf } = fixture(), near = channel("One").id, far = channel("Far", { space: "far" }).id;
+    await linked(near);
+    const { id, code } = people.startCode(bo, far);
+    people.offerCode(far, LIA, code);
+    expect(await refusal(() => people.confirmCode(bo, id))).toBe("taken");
+    expect(await refusal(() => people.bindByHand(admin, far, LIA, bo))).toBe("taken");
+    await people.invite(admin, bo, far);
+    expect(people.acceptInvite(far, LIA, tokenOf(mail))).toEqual({ is: "invited" });
+    const open = people.of(bo).codes.find(({ how }) => how === "invite")!;
+    expect(await refusal(() => people.confirmCode(bo, open.id))).toBe("taken");
+    expect(people.personOf("far", refOf(LIA, "far"))).toBeNull();
+    await linked(far);
+    expect([people.personOf("one", refOf(LIA)), people.personOf("far", refOf(LIA, "far"))]).toEqual([lia, lia]);
+  });
+
+  it("is another account where the kind of channel is another, though the number is the same", async () => {
+    const { people, channel, linked, lia, bo, refOf } = fixture(), near = channel("One").id, other = channel("Other", { space: "other" }, "another").id;
+    await linked(near);
+    await linked(other, bo);
+    expect([people.personOf("one", refOf(LIA)), people.personOf("other", refOf(LIA, "other"))]).toEqual([lia, bo]);
+  });
+
+  it("may be linked to another once the first one's link is undone", async () => {
+    const { people, channel, linked, lia, bo, refOf } = fixture(), near = channel("One").id, far = channel("Far", { space: "far" }).id;
+    await linked(near);
+    people.unbind(lia, people.of(lia).linked[0]!.id);
+    await linked(far, bo);
+    expect(people.personOf("far", refOf(LIA, "far"))).toBe(bo);
+  });
+
+  // A link kept before the column has nothing to compare by until its account is confirmed again.
+  it("holds a link made before this to its kind from the next time its person confirms it", async () => {
+    const { db, people, channel, linked, bo } = fixture(), near = channel("One").id, far = channel("Far", { space: "far" }).id;
+    await linked(near);
+    db.exec("UPDATE messenger_people SET kind_ref = NULL");
+    await linked(near);
+    const { id, code } = people.startCode(bo, far);
+    people.offerCode(far, LIA, code);
+    expect(await refusal(() => people.confirmCode(bo, id))).toBe("taken");
   });
 
   it("is found by its person on each channel it speaks for them on, and no longer once it does not", async () => {
