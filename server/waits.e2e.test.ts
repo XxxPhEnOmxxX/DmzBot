@@ -7,6 +7,7 @@ import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.
 import { WAIT_MESSAGES } from "./routes/waits.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 async function scout(name: string) {
   const folder = mkdtempSync(join(tmpdir(), `dmz-waits-${name}-`));
@@ -43,7 +44,7 @@ async function scout(name: string) {
     await fixture.close();
     await removeTempDir(folder);
   };
-  const bot = await api("POST", "/api/bots", { name: "Scout" }, 201).then((made) => made.bot, async (error: unknown) => { await close(); throw error; });
+  const bot = await api("POST", "/api/bots", withOnly({ name: "Scout" }, "automations"), 201).then((made) => made.bot, async (error: unknown) => { await close(); throw error; });
   const busy = async () => (await api("GET", "/api/bots?messages=0")).bots.find((candidate: any) => candidate.id === bot.id).busy;
   const settledTurn = () => expect.poll(busy, { timeout: 15_000 }).toBe(false);
   const transcript = async (): Promise<any[]> => (await api("GET", `/api/threads/${bot.threadId}/messages?limit=100`)).messages;

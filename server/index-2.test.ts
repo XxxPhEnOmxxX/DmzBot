@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { api, asPerson, BASE, chiefRoomRequest, delayedJsonBody, drainSharedServer, fakeClaudeDump, fakeClaudeRelease, home, mintTestCapability, oneShotTextDump, oneShotTextFile, ownerAsks, readJsonFileWhenReady, releaseTurn, serverFetch, storedTitle, useIndexServer } from "./testing/index-fixture.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 describe("harness HTTP API", () => {
   useIndexServer();
@@ -24,7 +25,7 @@ describe("harness HTTP API", () => {
 
   it("only updates a generated title on follow-up when enabled, and keeps a manual rename", async () => {
     writeFileSync(oneShotTextFile, "Login | timeout fix\n");
-    const created = await api("POST", "/api/bots", { modelSelection: { instanceId: "claude", model: "claude-sonnet-5" }, requireAvailableModel: true });
+    const created = await api("POST", "/api/bots", withOnly({ modelSelection: { instanceId: "claude", model: "claude-sonnet-5" }, requireAvailableModel: true }, "setup", "teamwork"));
     expect(created.status).toBe(201);
     const bot = created.body.bot;
     const title = async () => storedTitle(bot.id, bot.threadId);
@@ -64,10 +65,10 @@ describe("harness HTTP API", () => {
 
   it("keeps the snippet title when the one-shot fails", async () => {
     rmSync(oneShotTextFile, { force: true });
-    const created = await api("POST", "/api/bots", {
+    const created = await api("POST", "/api/bots", withOnly({
       modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },
       requireAvailableModel: true,
-    });
+    }, "setup", "teamwork"));
     expect(created.status).toBe(201);
     const bot = created.body.bot;
     try {
@@ -91,10 +92,10 @@ describe("harness HTTP API", () => {
 
   it("replaces a channel task's first-message snippet with a generated title", async () => {
     writeFileSync(oneShotTextFile, "Fix login timeout\n");
-    const created = await api("POST", "/api/bots", {
+    const created = await api("POST", "/api/bots", withOnly({
       modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },
       requireAvailableModel: true,
-    });
+    }, "setup", "teamwork"));
     expect(created.status).toBe(201);
     const member = created.body.bot;
     const room = (await api("POST", "/api/groups", {
@@ -125,7 +126,7 @@ describe("harness HTTP API", () => {
 
   it("keeps a room's manual title when follow-up renames are enabled", async () => {
     writeFileSync(oneShotTextFile, "Login | timeout fix\n");
-    const created = await api("POST", "/api/bots", { modelSelection: { instanceId: "claude", model: "claude-sonnet-5" }, requireAvailableModel: true });
+    const created = await api("POST", "/api/bots", withOnly({ modelSelection: { instanceId: "claude", model: "claude-sonnet-5" }, requireAvailableModel: true }, "setup", "teamwork"));
     expect(created.status).toBe(201);
     const member = created.body.bot;
     const room = (await api("POST", "/api/groups", { name: "Titles", memberIds: [member.id], setup: { bulletin: "", defaultResponder: { kind: "member", botId: member.id } } })).body.group;
@@ -165,10 +166,10 @@ describe("harness HTTP API", () => {
 
   it("keeps a channel task's snippet title when the one-shot fails", async () => {
     rmSync(oneShotTextFile, { force: true });
-    const created = await api("POST", "/api/bots", {
+    const created = await api("POST", "/api/bots", withOnly({
       modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },
       requireAvailableModel: true,
-    });
+    }, "setup", "teamwork"));
     expect(created.status).toBe(201);
     const member = created.body.bot;
     const room = (await api("POST", "/api/groups", {
@@ -273,7 +274,7 @@ describe("harness HTTP API", () => {
   });
 
   it("creates, switches, renames and deletes independent channel tasks", async () => {
-    const bot = (await api("POST", "/api/bots")).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "setup", "teamwork"))).body.bot;
     const room = (await api("POST", "/api/groups", { name: "Parallel work", memberIds: [bot.id] })).body.group;
     try {
       expect(room.tasks).toHaveLength(1);
@@ -319,7 +320,7 @@ describe("harness HTTP API", () => {
   });
 
   it.each([true, false])("sets a room thread's pinned state to %s and renames it in the same PATCH", async (pinned) => {
-    const bot = (await api("POST", "/api/bots")).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "setup", "teamwork"))).body.bot;
     const room = (await api("POST", "/api/groups", { name: "Room", memberIds: [bot.id] })).body.group;
     const path = `/api/groups/${room.id}/tasks/${room.threadId}`;
     try {
@@ -335,7 +336,7 @@ describe("harness HTTP API", () => {
   });
 
   it("saves how many turns each room member takes, from 1 to 5, and refuses it on a direct-message channel", async () => {
-    const bot = (await api("POST", "/api/bots")).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "setup", "teamwork"))).body.bot;
     const room = (await api("POST", "/api/groups", { name: "Rounds", memberIds: [bot.id] })).body.group;
     try {
       expect(room.turnsPerMember).toBeUndefined();
@@ -356,7 +357,7 @@ describe("harness HTTP API", () => {
   });
 
   it("saves a longer turn limit on one conversation and leaves the others at the group default", async () => {
-    const bot = (await api("POST", "/api/bots")).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "setup", "teamwork"))).body.bot;
     const room = (await api("POST", "/api/groups", { name: "Long runs", memberIds: [bot.id] })).body.group;
     try {
       const sibling = await api("POST", `/api/groups/${room.id}/tasks`, { title: "Short" });
@@ -390,8 +391,8 @@ describe("harness HTTP API", () => {
   });
 
   it("lets a Chief create operators from its direct and channel tasks but not from channels it cannot access", async () => {
-    const chief = (await api("POST", "/api/bots")).body.bot;
-    const outsider = (await api("POST", "/api/bots")).body.bot;
+    const chief = (await api("POST", "/api/bots", withOnly({}, "setup", "teamwork"))).body.bot;
+    const outsider = (await api("POST", "/api/bots", withOnly({}, "setup", "teamwork"))).body.bot;
     let channel: any;
     let outsiderChannel: any;
     const createdBotIds: string[] = [];
@@ -490,7 +491,7 @@ describe("harness HTTP API", () => {
 
   it("scopes Chief room management to its own rooms and explicit room fields", async () => {
     const bots = await Promise.all(["Chief", "Peer", "Second", "Excluded", "Foreign"].map(async (name) => {
-      const created = await api("POST", "/api/bots", { name });
+      const created = await api("POST", "/api/bots", withOnly({ name }, "setup", "teamwork"));
       expect(created.status).toBe(201);
       return created.body.bot as { id: string; threadId: string };
     }));
@@ -578,8 +579,8 @@ describe("harness HTTP API", () => {
   });
 
   it("binds Chief room management to the bearer and rechecks it after a slow body", async () => {
-    const chief = (await api("POST", "/api/bots")).body.bot;
-    const peer = (await api("POST", "/api/bots")).body.bot;
+    const chief = (await api("POST", "/api/bots", withOnly({}, "setup", "teamwork"))).body.bot;
+    const peer = (await api("POST", "/api/bots", withOnly({}, "setup", "teamwork"))).body.bot;
     const room = (await api("POST", "/api/groups", { name: "Guarded room", memberIds: [chief.id, peer.id] })).body.group;
     let held: Awaited<ReturnType<typeof delayedJsonBody>> | undefined;
     try {
@@ -626,7 +627,7 @@ describe("harness HTTP API", () => {
   });
 
   it("rejects a slow internal mutation when its bot is deleted before the body arrives", async () => {
-    const chief = (await api("POST", "/api/bots")).body.bot;
+    const chief = (await api("POST", "/api/bots", withOnly({}, "setup", "teamwork"))).body.bot;
     const lateName = `Late operator ${chief.id}`;
     let held: Awaited<ReturnType<typeof delayedJsonBody>> | undefined;
     let deleted = false;
@@ -668,7 +669,7 @@ describe("harness HTTP API", () => {
   });
 
   it("lands a created operator in a requested working folder or refuses it with the profile copy", async () => {
-    const chief = (await api("POST", "/api/bots")).body.bot;
+    const chief = (await api("POST", "/api/bots", withOnly({}, "setup", "teamwork"))).body.bot;
     let createdId: string | undefined;
     try {
       expect((await api("PATCH", `/api/bots/${chief.id}`, { approvalMode: "ask" })).status).toBe(200);
@@ -702,7 +703,7 @@ describe("harness HTTP API", () => {
   });
 
   it("takes a created operator's role description up to 4000 characters, and says what to do with a longer one", async () => {
-    const chief = (await api("POST", "/api/bots")).body.bot;
+    const chief = (await api("POST", "/api/bots", withOnly({}, "setup", "teamwork"))).body.bot;
     let createdId: string | undefined;
     try {
       expect((await api("PATCH", `/api/bots/${chief.id}`, { approvalMode: "ask" })).status).toBe(200);
@@ -732,7 +733,7 @@ describe("harness HTTP API", () => {
   });
 
   it("adds a specialist the Chief chose itself at once, at Ask too, with an Undo and no card, up to four a turn", async () => {
-    const chief = (await api("POST", "/api/bots")).body.bot;
+    const chief = (await api("POST", "/api/bots", withOnly({}, "setup", "teamwork"))).body.bot;
     const created: string[] = [];
     try {
       expect((await api("PATCH", `/api/bots/${chief.id}`, { approvalMode: "ask" })).status).toBe(200);
@@ -771,7 +772,7 @@ describe("harness HTTP API", () => {
   });
 
   it("lets only a Chief read the team library from its turn", async () => {
-    const helper = (await api("POST", "/api/bots")).body.bot;
+    const helper = (await api("POST", "/api/bots", withOnly({}, "setup", "teamwork"))).body.bot;
     try {
       const token = await mintTestCapability(BASE, helper.id, helper.threadId);
       const response = await serverFetch(`/api/internal/team-library`, { headers: { authorization: `Bearer ${token}` } });
@@ -783,7 +784,7 @@ describe("harness HTTP API", () => {
   });
 
   it("rejects null and array task, channel, and bot mutation bodies", async () => {
-    const bot = (await api("POST", "/api/bots")).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "setup", "teamwork"))).body.bot;
     const room = (await api("POST", "/api/groups", { name: "Object bodies", memberIds: [bot.id] })).body.group;
     try {
       const routes = [
@@ -876,7 +877,7 @@ describe("harness HTTP API", () => {
   });
 
   it("renames rooms through a bounded non-empty name", async () => {
-    const bot = (await api("POST", "/api/bots")).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "setup", "teamwork"))).body.bot;
     const room = (await api("POST", "/api/groups", { name: "Old room", memberIds: [bot.id] })).body.group;
     try {
       const renamed = await api("PATCH", `/api/groups/${room.id}`, { name: "  Project Atlas  " });
@@ -916,7 +917,7 @@ describe("harness HTTP API", () => {
   // Finding D6 (2026-12-14-26) is closed: server mode reads the people of the server (identity.people.activeByChosenName), so the
   // warning names the person who has an account, not a Settings profile of this machine.
   it("tells the Chief, and the bot in its own chat, when a bot it adds takes the person's own name", async () => {
-    const chief = (await api("POST", "/api/bots")).body.bot;
+    const chief = (await api("POST", "/api/bots", withOnly({}, "setup", "teamwork"))).body.bot;
     const own = "Dana Reyes";
     asPerson({ name: own });
     let createdId: string | undefined;

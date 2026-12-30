@@ -11,6 +11,7 @@ import { createPeopleDirectory } from "../identity/people-directory.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
 import { linkRecord } from "./fixtures.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "dmz-link-automations-"));
 const dump = join(folder, "spawn.json");
@@ -54,7 +55,7 @@ beforeAll(async () => {
   server = await startIdentityServer({ FAKE_CLAUDE_DUMP: dump, FAKE_CLAUDE_MODE: "hang" });
   owner = server.ownerCookie();
   const make = async (name: string, visibility: unknown) =>
-    ((await server.answer("POST", "/api/bots", owner, {}, { name, visibility })).body.bot as { id: string }).id;
+    ((await server.answer("POST", "/api/bots", owner, {}, withOnly({ name, visibility }, "teamwork"))).body.bot as { id: string }).id;
   purchases = await make("Purchases", "everyone");
   stock = await make("Stock", { people: [] });
   ownerId = server.database((db) => createPeopleDirectory(db).everyone()[0]!.id);

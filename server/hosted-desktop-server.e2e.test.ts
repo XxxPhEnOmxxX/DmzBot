@@ -1,3 +1,4 @@
+import { withOnly } from "./testing/bot-with-everything.ts";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { createServer } from "node:http";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -161,18 +162,18 @@ it("on a server, keeps the bot's own engine on the cloud computer, and a failed 
   };
 
   try {
-    const { bot } = await control(["new-bot", "--connect", "computer", "--name", "Hosted fixture"]);
+    const { bot } = await apiOk("POST", "/api/bots", withOnly({ name: "Hosted fixture" }, "computer"));
     const model = (await apiOk("GET", "/api/bots")).bots.find((entry: any) => entry.id === bot.id).modelSelection.model as string;
     expect(model).not.toBe("claude-fable-5");
 
     await apiOk("PATCH", `/api/bots/${bot.id}`, { computer: "cloud" });
-    await hostedTurn(bot.id, bot.activeTaskId, model);
+    await hostedTurn(bot.id, bot.threadId, model);
     expect(boxesCreated).toBe(1);
     const fresh = (await apiOk("POST", `/api/bots/${bot.id}/tasks`, {})).task.threadId as string;
     await hostedTurn(bot.id, fresh, model);
     await apiOk("PATCH", `/api/bots/${bot.id}`, { computer: null });
-    await apiOk("PATCH", `/api/bots/${bot.id}/tasks/${bot.activeTaskId}`, { surface: "cloud" });
-    await hostedTurn(bot.id, bot.activeTaskId, model);
+    await apiOk("PATCH", `/api/bots/${bot.id}/tasks/${bot.threadId}`, { surface: "cloud" });
+    await hostedTurn(bot.id, bot.threadId, model);
     expect(boxesCreated).toBe(1);
 
     const autoThread = (await apiOk("POST", `/api/bots/${bot.id}/tasks`, {})).task.threadId as string;
@@ -191,35 +192,35 @@ it("on a server, keeps the bot's own engine on the cloud computer, and a failed 
     expect(boatCalls - callsBeforeAuto).toBe(0);
 
     failNewBoat = true;
-    const { bot: fenced } = await control(["new-bot", "--connect", "computer", "--name", "Fenced fixture"]);
+    const { bot: fenced } = await apiOk("POST", "/api/bots", withOnly({ name: "Fenced fixture" }, "computer"));
     await apiOk("PATCH", `/api/bots/${fenced.id}`, { computer: "cloud" });
-    await control(["send", "--bot", fenced.id, "--task", fenced.activeTaskId, "--text", "Use the hosted desktop."]);
-    expect((await control(["wait", "--bot", fenced.id, "--task", fenced.activeTaskId, "--timeout", "30"])).status).toBe("failed");
-    expect((await lastRows(fenced.activeTaskId)).at(-1)).toBe("error: Fenced fixture's cloud desktop didn't start. Try again.");
-    const failedRow = (await apiOk("GET", `/api/threads/${fenced.activeTaskId}/messages?limit=30`)).messages
+    await control(["send", "--bot", fenced.id, "--task", fenced.threadId, "--text", "Use the hosted desktop."]);
+    expect((await control(["wait", "--bot", fenced.id, "--task", fenced.threadId, "--timeout", "30"])).status).toBe("failed");
+    expect((await lastRows(fenced.threadId)).at(-1)).toBe("error: Fenced fixture's cloud desktop didn't start. Try again.");
+    const failedRow = (await apiOk("GET", `/api/threads/${fenced.threadId}/messages?limit=30`)).messages
       .filter((message: any) => message.kind !== "digest").at(-1);
     expect(failedRow.tool.place).toEqual({ state: "cc-no-start", params: { bot: "Fenced fixture" }, source: "works-on" });
-    await control(["send", "--bot", fenced.id, "--task", fenced.activeTaskId, "--text", "Try the hosted desktop again."]);
-    expect((await control(["wait", "--bot", fenced.id, "--task", fenced.activeTaskId, "--timeout", "30"])).status).toBe("failed");
-    expect((await lastRows(fenced.activeTaskId)).at(-1)).toBe("error: Fenced fixture's previous cloud desktop is still being removed. Try again.");
+    await control(["send", "--bot", fenced.id, "--task", fenced.threadId, "--text", "Try the hosted desktop again."]);
+    expect((await control(["wait", "--bot", fenced.id, "--task", fenced.threadId, "--timeout", "30"])).status).toBe("failed");
+    expect((await lastRows(fenced.threadId)).at(-1)).toBe("error: Fenced fixture's previous cloud desktop is still being removed. Try again.");
     await apiOk("PATCH", `/api/bots/${fenced.id}`, { computer: null });
     const callsBeforeFencedAuto = boatCalls;
-    await control(["send", "--bot", fenced.id, "--task", fenced.activeTaskId, "--text", "what is 2+2?"]);
-    await finish(fenced.id, fenced.activeTaskId);
+    await control(["send", "--bot", fenced.id, "--task", fenced.threadId, "--text", "what is 2+2?"]);
+    await finish(fenced.id, fenced.threadId);
     expect(boatCalls).toBe(callsBeforeFencedAuto);
     failNewBoat = false;
     expect(boxesCreated).toBe(2);
 
     await apiOk("PUT", "/api/config", { openaiCompat: { url: `${origin}/v1`, key: "synthetic-fixture-key", model: "tools-off-model" } });
     await apiOk("PATCH", "/api/instances/openaiCompat", { tools: false });
-    const { bot: plain } = await control(["new-bot", "--connect", "computer", "--name", "Tools-off fixture"]);
+    const { bot: plain } = await apiOk("POST", "/api/bots", withOnly({ name: "Tools-off fixture" }, "computer"));
     await control(["set-model", "--bot", plain.id, "--instance", "openaiCompat", "--model", "tools-off-model"]);
     await apiOk("PATCH", `/api/bots/${plain.id}`, { computer: "cloud" });
-    await control(["send", "--bot", plain.id, "--task", plain.activeTaskId, "--text", "hello"]);
-    expect((await control(["wait", "--bot", plain.id, "--task", plain.activeTaskId, "--timeout", "30"])).status).toBe("failed");
-    expect((await lastRows(plain.activeTaskId)).at(-1)).toBe("error: tools-off-model can't use a desktop. Choose a model that can, such as Claude or ChatGPT. Choose another model in Tools-off fixture's settings.");
+    await control(["send", "--bot", plain.id, "--task", plain.threadId, "--text", "hello"]);
+    expect((await control(["wait", "--bot", plain.id, "--task", plain.threadId, "--timeout", "30"])).status).toBe("failed");
+    expect((await lastRows(plain.threadId)).at(-1)).toBe("error: tools-off-model can't use a desktop. Choose a model that can, such as Claude or ChatGPT. Choose another model in Tools-off fixture's settings.");
     expect(boxesCreated).toBe(2);
-    expect((await task(plain.id, plain.activeTaskId)).busy).toBe(false);
+    expect((await task(plain.id, plain.threadId)).busy).toBe(false);
     const { routine } = await apiOk("POST", "/api/routines", { name: "Tools-off cloud", botId: plain.id,
       prompt: "Inspect the cloud desktop.", runOn: "cloud", enabled: false,
       schedule: { type: "interval", everyMinutes: 60, anchorAt: Date.now() + 3_600_000 } });
@@ -233,8 +234,8 @@ it("on a server, keeps the bot's own engine on the cloud computer, and a failed 
     expect((await lastRows(routineThread)).at(-1)).toBe("error: tools-off-model can't use a desktop. Choose a model that can, such as Claude or ChatGPT. Choose another model in Tools-off fixture's settings.");
     expect(boxesCreated).toBe(2);
     await apiOk("PATCH", `/api/bots/${plain.id}`, { computer: null });
-    await control(["send", "--bot", plain.id, "--task", plain.activeTaskId, "--text", "hello again"]);
-    expect((await control(["wait", "--bot", plain.id, "--task", plain.activeTaskId, "--timeout", "30"])).status).toBe("settled");
+    await control(["send", "--bot", plain.id, "--task", plain.threadId, "--text", "hello again"]);
+    expect((await control(["wait", "--bot", plain.id, "--task", plain.threadId, "--timeout", "30"])).status).toBe("settled");
     expect(prompts).toBe(0);
   } finally {
     rmSync(gate, { force: true });

@@ -101,7 +101,7 @@ describe.skipIf(process.platform === "win32")("Codex browser turns with a minima
     const created = await api("POST", "/api/bots", withOnly({
       name: `Browser PATH ${instanceId}`, browser: true,
       modelSelection: { instanceId, model: "gpt-fake-default" },
-    }, "browser"));
+    }, "browser", "data"));
     expect(created.status).toBe(201);
     const botId = created.body.bot.id;
     const since = events.frames.length;

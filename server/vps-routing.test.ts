@@ -309,7 +309,7 @@ global.setTimeout = (fn, ms, ...args) => schedule(fn, ms === ${TEST_IDLE_MINUTES
     try {
       expect((await api("PUT", "/api/config", { vps: { sshAlias: "production-vps" } })).status).toBe(200);
       expect((await api("PATCH", "/api/config", { vpsIdle: { timeoutMinutes: TEST_IDLE_MINUTES } })).status).toBe(200);
-      const { bot } = (await api("POST", "/api/bots", withOnly({}, "computer"))).body;
+      const { bot } = (await api("POST", "/api/bots", withOnly({}, "computer", "teamwork"))).body;
       const path = `/api/bots/${bot.id}`;
       expect((await api("PATCH", path, { computer: "cloud", cloudBackend: "vps" })).status).toBe(200);
       const waitStoppedOnB = async (since: number, label: string) => {
@@ -376,7 +376,7 @@ global.setTimeout = (fn, ms, ...args) => schedule(fn, ms === ${TEST_IDLE_MINUTES
 
   it("recovers a transient VPS inspection failure through the real status route without provisioning", async () => {
     expect((await api("PUT", "/api/config", { vps: { sshAlias: "production-vps" } })).status).toBe(200);
-    const bot = (await api("POST", "/api/bots", withOnly({}, "computer"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "computer", "teamwork"))).body.bot;
     await api("PATCH", `/api/bots/${bot.id}`, { computer: "cloud", cloudBackend: "vps" });
     const marker = join(dirname(dockerLog), "fail-inspect-once");
     const offset = readFileSync(dockerLog, "utf8").length;
@@ -411,7 +411,7 @@ global.setTimeout = (fn, ms, ...args) => schedule(fn, ms === ${TEST_IDLE_MINUTES
     },
   ])("reuses the existing VPS with $settings through status and turn routing", async ({ computer, hostConfig }) => {
     expect((await api("PUT", "/api/config", { vps: { sshAlias: "production-vps" } })).status).toBe(200);
-    const bot = (await api("POST", "/api/bots", withOnly({}, "computer"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "computer", "teamwork"))).body.bot;
     const template = join(dirname(dockerLog), "container.json.tpl");
     const original = readFileSync(template, "utf8");
     const container = JSON.parse(original);
@@ -447,7 +447,7 @@ global.setTimeout = (fn, ms, ...args) => schedule(fn, ms === ${TEST_IDLE_MINUTES
 
   it.each(["cloud", null] as const)("starts a %s turn after a slow preview without reporting preparation failure", async computer => {
     expect((await api("PUT", "/api/config", { vps: { sshAlias: "production-vps" } })).status).toBe(200);
-    const bot = (await api("POST", "/api/bots", withOnly({}, "computer"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "computer", "teamwork"))).body.bot;
     await api("PATCH", `/api/bots/${bot.id}`, {
       computer, cloudBackend: "vps", modelSelection: { instanceId: "vps", model: "fake-model" },
     });
@@ -485,7 +485,7 @@ global.setTimeout = (fn, ms, ...args) => schedule(fn, ms === ${TEST_IDLE_MINUTES
 
   it("tells a Boat bot without Boat that the saved VPS is not chosen for it, instead of only asking for Boat", async () => {
     await api("PUT", "/api/config", { vps: { sshAlias: "production-vps" } });
-    const bot = (await api("POST", "/api/bots", withOnly({}, "computer"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "computer", "teamwork"))).body.bot;
     try {
       rmSync(gateFile, { force: true }); rmSync(`${acpDump}.mcp.json`, { force: true });
       await api("PATCH", `/api/bots/${bot.id}`, { browser: false, computer: null, modelSelection: { instanceId: "vps", model: "fake-model" } });
@@ -508,7 +508,7 @@ global.setTimeout = (fn, ms, ...args) => schedule(fn, ms === ${TEST_IDLE_MINUTES
     "lets Auto discover a %s VPS and start or create it through its chat tool",
     async state => {
       await api("PUT", "/api/config", { vps: { sshAlias: "production-vps" } });
-      const bot = (await api("POST", "/api/bots", withOnly({}, "computer"))).body.bot;
+      const bot = (await api("POST", "/api/bots", withOnly({}, "computer", "teamwork"))).body.bot;
       const template = join(dirname(dockerLog), "container.json.tpl");
       const missing = join(dirname(dockerLog), "container-missing");
       const original = readFileSync(template, "utf8");
@@ -563,7 +563,7 @@ global.setTimeout = (fn, ms, ...args) => schedule(fn, ms === ${TEST_IDLE_MINUTES
       rmSync(gateFile, { force: true });
       expect((await api("PUT", "/api/config", { vps: { sshAlias: "production-vps" } })).status).toBe(200);
 
-      const bot = (await api("POST", "/api/bots", withOnly({}, "computer"))).body.bot;
+      const bot = (await api("POST", "/api/bots", withOnly({}, "computer", "teamwork"))).body.bot;
       writeFileSync(join(dirname(dockerLog), "container.name"), vpsContainerName(bot.id));
       await api("PATCH", `/api/bots/${bot.id}`, {
         name: "Remote hand",
@@ -706,7 +706,7 @@ global.setTimeout = (fn, ms, ...args) => schedule(fn, ms === ${TEST_IDLE_MINUTES
       rmSync(gateFile, { force: true });
       rmSync(`${acpDump}.mcp.json`, { force: true });
       expect((await api("PUT", "/api/config", { vps: { sshAlias: "production-vps" } })).status).toBe(200);
-      const bot = (await api("POST", "/api/bots", withOnly({}, "computer"))).body.bot;
+      const bot = (await api("POST", "/api/bots", withOnly({}, "computer", "teamwork"))).body.bot;
       writeFileSync(join(dirname(dockerLog), "container.name"), vpsContainerName(bot.id));
       await api("PATCH", `/api/bots/${bot.id}`, { name: "TCPR operator", modelSelection: { instanceId: "vps", model: "fake-model" } });
       expect((await api("PATCH", `/api/bots/${bot.id}`, { cloudBackend: "vps" })).status).toBe(200);
@@ -772,9 +772,9 @@ global.setTimeout = (fn, ms, ...args) => schedule(fn, ms === ${TEST_IDLE_MINUTES
 
   it("runs a teammate turn whose Auto VPS is unavailable, telling the model why instead of failing it", async () => {
     expect((await api("PUT", "/api/config", { vps: { sshAlias: "production-vps" } })).status).toBe(200);
-    const asker = (await api("POST", "/api/bots", withOnly({}, "computer"))).body.bot;
+    const asker = (await api("POST", "/api/bots", withOnly({}, "computer", "teamwork"))).body.bot;
     await api("PATCH", `/api/bots/${asker.id}`, { name: "Asker", browser: false, modelSelection: { instanceId: "asker", model: "fake-model" } });
-    const teammate = (await api("POST", "/api/bots", withOnly({}, "computer"))).body.bot;
+    const teammate = (await api("POST", "/api/bots", withOnly({}, "computer", "teamwork"))).body.bot;
     await api("PATCH", `/api/bots/${teammate.id}`, { name: "VPS teammate", browser: false, cloudBackend: "vps", computer: null,
       modelSelection: { instanceId: "vps", model: "fake-model" } });
     writeFileSync(join(dirname(dockerLog), "container.name"), vpsContainerName(teammate.id));
@@ -820,9 +820,9 @@ global.setTimeout = (fn, ms, ...args) => schedule(fn, ms === ${TEST_IDLE_MINUTES
       rmSync(join(dirname(dockerLog), "inventory-empty"), { force: true });
       writeFileSync(gateFile, "open");
       expect((await api("PUT", "/api/config", { vps: { sshAlias: "production-vps" } })).status).toBe(200);
-      const alpha = (await api("POST", "/api/bots", withOnly({}, "computer"))).body.bot;
-      const beta = (await api("POST", "/api/bots", withOnly({}, "computer"))).body.bot;
-      const free = (await api("POST", "/api/bots", withOnly({}, "computer"))).body.bot;
+      const alpha = (await api("POST", "/api/bots", withOnly({}, "computer", "teamwork"))).body.bot;
+      const beta = (await api("POST", "/api/bots", withOnly({}, "computer", "teamwork"))).body.bot;
+      const free = (await api("POST", "/api/bots", withOnly({}, "computer", "teamwork"))).body.bot;
       const alphaName = vpsContainerName(alpha.id);
       const betaName = vpsContainerName(beta.id);
       writeFileSync(join(dirname(dockerLog), "container.name.alpha-vps"), alphaName);
@@ -910,8 +910,8 @@ global.setTimeout = (fn, ms, ...args) => schedule(fn, ms === ${TEST_IDLE_MINUTES
 
   it("never keeps a bot on a server that is gone: it moves off, switches computer and is deleted", async () => {
     expect((await api("PUT", "/api/config", { vps: { sshAlias: "production-vps" } })).status).toBe(200);
-    const leaving = (await api("POST", "/api/bots", withOnly({}, "computer"))).body.bot;
-    const switching = (await api("POST", "/api/bots", withOnly({}, "computer"))).body.bot;
+    const leaving = (await api("POST", "/api/bots", withOnly({}, "computer", "teamwork"))).body.bot;
+    const switching = (await api("POST", "/api/bots", withOnly({}, "computer", "teamwork"))).body.bot;
     for (const bot of [leaving, switching]) {
       expect((await api("PATCH", `/api/bots/${bot.id}`, { cloudBackend: "vps" })).status).toBe(200);
       expect((await api("PATCH", `/api/bots/${bot.id}`, { vpsAlias: "gone-vps" })).status).toBe(200);
@@ -940,7 +940,7 @@ global.setTimeout = (fn, ms, ...args) => schedule(fn, ms === ${TEST_IDLE_MINUTES
 
   it("shares a canceled preview with retries and opens control without racing destructive actions", async () => {
     expect((await api("PUT", "/api/config", { vps: { sshAlias: "production-vps" } })).status).toBe(200);
-    const bot = (await api("POST", "/api/bots", withOnly({}, "computer"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "computer", "teamwork"))).body.bot;
     await api("PATCH", `/api/bots/${bot.id}`, { computer: "cloud", cloudBackend: "vps" });
     const fixtureDir = dirname(dockerLog);
     const hold = join(fixtureDir, "hold-capture");

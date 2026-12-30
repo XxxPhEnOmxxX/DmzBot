@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { startFakeComposioProject, type FakeComposioProject } from "../testing/fake-composio-project.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 type Bot = { id: string; threadId: string; defaultBot?: { person?: string } };
 type Run = { id: string; routineId: string; status: string; threadId?: string; output?: string; outputCode?: string };
@@ -111,7 +112,7 @@ describe("a routine's connections", () => {
   }, 240_000);
 
   it("is not run by someone who only sees its summary, so nothing of the author's is read", async () => {
-    const office = ((await ok(server.ownerCookie(), "POST", "/api/bots", { name: "Office", visibility: "everyone" })) as { bot: Bot }).bot;
+    const office = ((await ok(server.ownerCookie(), "POST", "/api/bots", withOnly({ name: "Office", visibility: "everyone" }, "teamwork"))) as { bot: Bot }).bot;
     expect((await server.answer("PUT", `/api/bots/${office.id}/access`, server.ownerCookie(), {}, { everyone: "chat", people: {} })).status).toBe(200);
     const id = await make(ana, office.id, "Shared mail", { checks: ["mail"] });
     const from = fake.toolCalls.length;
@@ -123,7 +124,7 @@ describe("a routine's connections", () => {
 
   it("serves work its turn handed on, and still does after a restart in the middle of it", async () => {
     // Two bots of hers alone: her DmzBot does not hand work on from a routine, and a bot of the place is no chat of hers.
-    const mine = async (name: string) => ((await ok(ana, "POST", "/api/bots", { name })) as { bot: Bot }).bot;
+    const mine = async (name: string) => ((await ok(ana, "POST", "/api/bots", withOnly({ name }, "teamwork"))) as { bot: Bot }).bot;
     const source = await mine("Desk"), peer = await mine("Helper");
     const id = await make(ana, source.id, "Delegating");
     rmSync(gate, { force: true });
@@ -149,7 +150,7 @@ describe("a routine's connections", () => {
   it("hands work from her DmzBot's routine to a bot she may chat with, in a chat private to her, and not to one she only views", async () => {
     const owner = server.ownerCookie();
     const shared = async (name: string, level: "chat" | "view") => {
-      const bot = ((await ok(owner, "POST", "/api/bots", { name, visibility: "everyone" })) as { bot: Bot }).bot;
+      const bot = ((await ok(owner, "POST", "/api/bots", withOnly({ name, visibility: "everyone" }, "teamwork"))) as { bot: Bot }).bot;
       expect((await server.answer("PUT", `/api/bots/${bot.id}/access`, owner, {}, { everyone: level, people: {} })).status).toBe(200);
       return bot;
     };

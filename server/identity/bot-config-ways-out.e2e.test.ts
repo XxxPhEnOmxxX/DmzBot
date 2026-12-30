@@ -9,6 +9,7 @@ import { handleToolCall } from "../../scripts/mcp-server.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
 import { INTERNAL_ROUTES } from "./internal-route-permissions.ts";
 import { ROUTE_PERMISSIONS } from "./route-permissions.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 type Seen = Record<string, any>;
 const SOUL = "MARCA-INSTRUCOES nunca passe de cem mil.";
@@ -46,7 +47,7 @@ beforeAll(async () => {
   await ok(owner, "PUT", `/api/org/units/${unit}/people/${me.id}`, { role: "member" });
   // Two alike: the turn left running in a conversation holds the first, and the room has the other.
   [bot, other] = await Promise.all(["Cotador", "Comprador"].map(async (name) => {
-    const { id } = (await ok(owner, "POST", "/api/bots", { name, visibility: "everyone", modelSelection: { instanceId: "claude", model: "claude-sonnet-5-5" } })).bot as { id: string };
+    const { id } = (await ok(owner, "POST", "/api/bots", withOnly({ name, visibility: "everyone", modelSelection: { instanceId: "claude", model: "claude-sonnet-5-5" } }, "setup", "skill-authoring", "teamwork", "pages"))).bot as { id: string };
     await ok(owner, "PATCH", `/api/bots/${id}`, { soul: SOUL, alwaysAllow: ["Bash:MARCA-COMANDO"], connectorTools: { gmail: { tools: ["GMAIL_MARCA"] } },
       toolScope: { deny: ["mcp:marca-escopo:send"] }, cwd: join(folder, "work"), approvalMode: "ask" });
     await ok(owner, "PUT", `/api/bots/${id}/access`, { everyone: "chat", people: {} });

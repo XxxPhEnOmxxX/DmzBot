@@ -6,6 +6,7 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 type Json = Record<string, any>;
 let server: IdentityServer;
@@ -25,7 +26,7 @@ const send = async (cookie: string, method: string, path: string, body?: unknown
 
 /** A new room with one bot of `maker`'s, which everyone may talk to. */
 async function place(maker = owner, more: Json = {}) {
-  const { bot } = await send(maker, "POST", "/api/bots", { name: `Nova ${randomUUID().slice(0, 6)}`, modelSelection: { instanceId: "claude", model: "claude-sonnet-5-5" } });
+  const { bot } = await send(maker, "POST", "/api/bots", withOnly({ name: `Nova ${randomUUID().slice(0, 6)}`, modelSelection: { instanceId: "claude", model: "claude-sonnet-5-5" } }, "setup", "teamwork"));
   await send(owner, "PUT", `/api/bots/${bot.id}/access`, { everyone: "chat", people: {} });
   if (Object.keys(more).length) await send(owner, "PATCH", `/api/bots/${bot.id}`, more);
   const { group } = await send(owner, "POST", "/api/groups", { name: "Office", memberIds: [bot.id] });

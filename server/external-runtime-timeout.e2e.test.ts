@@ -26,8 +26,8 @@ it("answers an external caller's long ask at once and lets it poll the slow peer
       expect(response.ok, `${method} ${path}: ${JSON.stringify(value)}`).toBe(true);
       return value;
     };
-    const source = (await control("new-bot", "--name", "External gateway")).bot;
-    const peer = (await control("new-bot", "--name", "Slow peer")).bot;
+    const source = (await control("new-bot", "--connect", "teamwork", "--name", "External gateway")).bot;
+    const peer = (await control("new-bot", "--connect", "teamwork", "--name", "Slow peer")).bot;
     const sourceThread = source.activeTaskId;
     writeFileSync(join(session.info.dataDir, "external-runtimes.json"), JSON.stringify({ [source.id]: { token: TOKEN, threadId: sourceThread } }), { mode: 0o600 });
 
