@@ -1,0 +1,121 @@
+// @vitest-environment happy-dom
+// The card of a bot as a whole page on a phone (2026-12-27-87, T14): what is open on the map is what the page shows, a
+// family is a line of the page that opens in place, and back closes one level at a time.
+import { createElement as h } from "react";
+import { flushSync } from "react-dom";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { nodeId, type StudioView } from "../../../../shared/studio";
+import { setLocale } from "@/lib/i18n";
+import { phoneLayerBack, phoneLayerCount } from "@/lib/phone-layers";
+import { createStudioConfig, useOpenNode, type StudioConfig } from "../open/studio-config";
+
+const card = vi.hoisted(() => ({ config: undefined as unknown }));
+vi.mock("./card-hold", () => ({ useCard: () => ({ node: "bot:led", config: card.config, who: { edits: false } }) }));
+
+import { BotCardPage } from "./BotCardPage";
+import { FamiliesLine } from "./FamiliesLine";
+
+const NODE = nodeId("bot", "led");
+function Probe() {
+  const hold = useOpenNode();
+  return h("div", { "data-card-row": "voice" }, h("button", { type: "button", "data-probe": hold.config === card.config, "data-slot": hold.slot?.dataset.botPageSlot !== undefined }, "Edit voice"));
+}
+const view = {
+  nodes: [{ id: NODE, kind: "bot", name: "Ledger", can: [] }], links: [], places: [],
+  items: [["mcp", "stock"], ["memory", "notes.md"]].map(([family, name]) => ({ id: `${family}:${name}`, holder: NODE, family, name, origin: { kind: "own" }, can: [] })),
+} as unknown as StudioView;
+
+let root: Root, container: HTMLDivElement, config: StudioConfig;
+const draw = () => flushSync(() => root.render(h(BotCardPage, { view, config, render: ({ what }) => (what === "card" ? h(FamiliesLine, { view }) : h("p", { "data-inside": what }, what)) })));
+const $ = (selector: string) => container.querySelector<HTMLElement>(selector);
+const press = (element: HTMLElement | null) => flushSync(() => element!.click());
+const line = (name: string) => [...container.querySelectorAll<HTMLButtonElement>("[data-card-families] button")].find((one) => one.textContent!.startsWith(name))!;
+
+beforeEach(() => {
+  setLocale("en");
+  config = createStudioConfig();
+  card.config = config;
+  container = document.body.appendChild(document.createElement("div"));
+  root = createRoot(container);
+});
+afterEach(() => { flushSync(() => root.unmount()); document.body.innerHTML = ""; });
+
+describe("the page of a bot on a phone", () => {
+  it("is not there with nothing open", () => {
+    draw();
+    expect($("[data-bot-page]")).toBeNull();
+  });
+
+  it("shows the card of what is open, under the bot's name", () => {
+    config.nodes.open(NODE, "card");
+    draw();
+    expect($("[data-bot-page]")!.querySelector("h2")!.textContent).toBe("Ledger");
+    expect(line("Tools").getAttribute("aria-expanded")).toBe("false");
+    expect($("[data-bot-page-back]")!.getAttribute("aria-label")).toBe("Back");
+  });
+
+  it("opens one family at a time in the page itself, and the same line closes it", () => {
+    config.nodes.open(NODE, "card");
+    draw();
+    press(line("Tools"));
+    expect($("[data-inside]")!.dataset.inside).toBe("tools");
+    expect(line("Tools").getAttribute("aria-expanded")).toBe("true");
+    press(line("Memory"));
+    expect([...container.querySelectorAll<HTMLElement>("[data-inside]")].map((one) => one.dataset.inside)).toEqual(["memory"]);
+    press(line("Memory"));
+    expect($("[data-inside]")).toBeNull();
+    expect($("[data-bot-page]")).not.toBeNull();
+  });
+
+  it("goes back one level at a time: the family, then the page", () => {
+    config.nodes.open(NODE, "tools");
+    draw();
+    expect($("[data-inside]")!.dataset.inside).toBe("tools");
+    press($("[data-bot-page-back]"));
+    expect(config.nodes.of(NODE)).toBe("card");
+    expect($("[data-inside]")).toBeNull();
+    press($("[data-bot-page-back]"));
+    expect(config.nodes.of(NODE)).toBeNull();
+    expect($("[data-bot-page]")).toBeNull();
+  });
+
+  it("gives the blocks what an open node gives them, with the reading card over the whole page", () => {
+    config.nodes.open(NODE, "card");
+    flushSync(() => root.render(h(BotCardPage, { view, config, render: () => h(Probe) })));
+    expect($("[data-probe]")!.dataset).toMatchObject({ probe: "true", slot: "true" });
+  });
+
+  it("takes the person to the row a link names", () => {
+    config.nodes.open(NODE, "card");
+    config.asks.ask(NODE, { open: "card", row: "voice" });
+    flushSync(() => root.render(h(BotCardPage, { view, config, render: () => h(Probe) })));
+    expect(document.activeElement).toBe($("[data-probe]"));
+  });
+
+  it("gives the phone's back one level at a time, and says when the last one is gone", () => {
+    const left = vi.fn(), back = () => flushSync(() => phoneLayerBack());
+    config.nodes.open(NODE, "tools");
+    flushSync(() => root.render(h(BotCardPage, { view, config, onLeft: left, render: () => null })));
+    expect(phoneLayerCount()).toBe(2);
+    let closed = false;
+    flushSync(() => { config.reading.take(() => { closed = true; }); });
+    expect(phoneLayerCount()).toBe(3);
+    back();
+    expect(closed).toBe(true);
+    flushSync(() => { config.reading.take(() => {})(); });
+    back();
+    expect(config.nodes.of(NODE)).toBe("card");
+    expect(left).not.toHaveBeenCalled();
+    back();
+    expect(config.nodes.of(NODE)).toBeNull();
+    expect(left).toHaveBeenCalledTimes(1);
+    expect(phoneLayerCount()).toBe(0);
+  });
+
+  it("gives the back nothing while the screen is not the one shown", () => {
+    config.nodes.open(NODE, "card");
+    flushSync(() => root.render(h(BotCardPage, { view, config, shown: false, render: () => null })));
+    expect(phoneLayerCount()).toBe(0);
+  });
+});

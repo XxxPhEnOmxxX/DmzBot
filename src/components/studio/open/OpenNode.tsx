@@ -10,8 +10,8 @@ import { ViewerBoundary } from "../../file-viewers/ViewerBoundary";
 import { LoadFailed } from "../../LoadFailed";
 import type { PlacedNode } from "../StudioNodeFrame";
 import { OpenNodeContext, placeName, type StudioConfig } from "./studio-config";
-import { useActiveLocale } from "@/lib/use-active-locale";
 import { useLanding } from "./use-landing";
+import { useActiveLocale } from "@/lib/use-active-locale";
 
 const READING_WIDTH = 360, BESIDE = 12, EDGES = 2;
 

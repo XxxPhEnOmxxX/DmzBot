@@ -1122,6 +1122,28 @@
       }
     },
     {
+      "name": "request_connection",
+      "description": "Ask for something not connected to you that the work needs. It only leaves the request for someone who can connect it: go on without it, and don't wait.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "item": {
+            "type": "string",
+            "description": "The id in parentheses in \"Not connected to you\", or the exact name of a company server or app."
+          },
+          "reason": {
+            "type": "string",
+            "description": "What for, in one line the person reads."
+          }
+        },
+        "required": [
+          "item",
+          "reason"
+        ]
+      }
+    },
+    {
       "name": "request_sign_in",
       "description": "Hand one step to the person where you work: a sign-in you have no login for, a CAPTCHA, passkey, code you cannot read, payment details or approval only they can give. Ask only when really blocked, for the smallest step; they type any password, code or payment details themselves, never in chat. It returns at once: say you are waiting, then stop or do other work. It expires in 30 minutes; you are resumed with done, skipped or expired and their note. Done is unverified: re-read the page.",
       "inputSchema": {

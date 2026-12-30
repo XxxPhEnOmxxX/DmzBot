@@ -68,7 +68,7 @@ describe("bot setup and tools in the real renderer", () => {
         else if (!document.querySelector('[data-studio-what=card]')) document.querySelector('[data-chathead-pill]')?.click();
         return false;
       })()`), { timeout: 60_000, interval: 500 }).toBe(true);
-      await expect.poll(snapshot, { timeout: 10_000 }).toContain("Add MCP server");
+      await expect.poll(snapshot, { timeout: 10_000 }).toContain("Add an MCP server…");
     };
     const reviewReadyBot = async (name: string, title: string) => {
       await expect.poll(() => evaluate(OPEN_BOT_LIST), { timeout: 10_000 }).toBe(true);
@@ -160,7 +160,7 @@ describe("bot setup and tools in the real renderer", () => {
 
     // Add the server where every app is added, from the node's own button.
     await openTools();
-    await evaluate("[...document.querySelectorAll('[data-studio-what=tools] button')].find((button) => button.textContent.trim() === 'Add MCP server').click(); true");
+    await evaluate("[...document.querySelectorAll('[data-studio-what=tools] button')].find((button) => button.textContent.trim() === 'Add an MCP server…').click(); true");
     // The registry loads on mount; Add MCP server is disabled until it finishes.
     await expect.poll(() => evaluate("[...document.querySelectorAll('button')].findLast(b => b.textContent.trim() === 'Add MCP server')?.disabled"), { timeout: 10_000 }).toBe(false);
     await evaluate("[...document.querySelectorAll('button')].findLast(b => b.textContent.trim() === 'Add MCP server').click(); true"); // the node under it has one too

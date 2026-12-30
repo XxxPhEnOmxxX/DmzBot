@@ -29,12 +29,14 @@ import { DropMarks, Landing } from "./MoveMarks";
 import { LinkGhost, LinkHandle } from "./LinkGhost";
 import { linkChoices, useLinkDrag } from "./use-link-drag";
 import { NodeMenu } from "./NodeMenu";
+import { GiveContext, type Give } from "./open/give";
 import { OpenNode, type RenderOpen } from "./open/OpenNode";
 import type { StudioConfig } from "./open/studio-config";
 import { useOpening, useOpenPlaces } from "./open/use-open-places";
 import { PeopleNode } from "./PeopleNode";
 import { PersonNode } from "./PersonNode";
 import { PlainNode } from "./PlainNode";
+import { useActiveLocale } from "@/lib/use-active-locale";
 import { StudioCanvas } from "./StudioCanvas";
 import { isOf, isWorkOf, StudioLines, StudioLinks } from "./StudioLines";
 import { StudioMinimap } from "./StudioMinimap";
@@ -75,6 +77,7 @@ interface Drawn {
 
 /** One node, drawn again only when something of its own changed. */
 const DrawnNode = memo(function DrawnNode({ onChoose, onRetry, state, item, from, show, balloon, gesture, bots, needing, ...placed }: Drawn) {
+  useActiveLocale();
   const choose = () => onChoose(placed.node);
   switch (placed.node.kind) {
     case STUDIO_ROOT: return <CompanyNode {...placed} bots={bots} needing={needing} onChoose={choose} />;
@@ -91,6 +94,7 @@ const DrawnNode = memo(function DrawnNode({ onChoose, onRetry, state, item, from
 
 /** The units' areas that come near the screen. */
 const Areas = memo(function Areas({ tree, layout, seen }: { tree: StudioTree; layout: StudioLayout; seen: Box }) {
+  useActiveLocale();
   const areas = useMemo(() => areasOf(tree, layout), [tree, layout]);
   return areas.filter(({ box }) => touches(box, seen)).map(({ key, box }) => <div key={key} aria-hidden data-studio-area={key}
     className="pointer-events-none absolute bg-ink/[0.04]" style={{ left: box.x, top: box.y, width: box.width, height: box.height, borderRadius: layout.boxes.get(key)!.height * 0.3 }} />);
@@ -214,6 +218,10 @@ export function StudioTreeView({ view, camera, look, bots, happenings, work = NO
   const linkable = (key: string) => pulls(whole.nodes.get(key)!.id) && hasMenu(key);
   const [menu, setMenu] = useState<{ key: string; at: { left: number; top: number } } | null>(null);
   const openMenu = useCallback(({ key }: TreeNode, button: HTMLElement) => { const { left, bottom } = button.getBoundingClientRect(); setMenu({ key, at: { left, top: bottom + 4 } }); }, []);
+  const give = useMemo<Give | null>(() => moves ? {
+    keyOf: (item) => whole.places.get(item)?.find((key) => movingOf(view, whole, key)?.tool),
+    open: (key, button) => openMenu(whole.nodes.get(key)!, button),
+  } : null, [moves === undefined, view, whole, openMenu]);
   const onContextMenu = (event: MouseEvent) => {
     const item = (event.target as Element).closest<HTMLElement>("[data-studio-node]"), key = item?.dataset.key;
     if (key === undefined || !hasMenu(key) || (event.target as Element).closest("[data-studio-open]")) return;
@@ -266,7 +274,7 @@ export function StudioTreeView({ view, camera, look, bots, happenings, work = NO
 
   return <div ref={own} className="relative size-full" onPointerDownCapture={opening.stop} onWheelCapture={opening.stop} onKeyDownCapture={opening.stop} onPointerOver={(event) => { if (event.pointerType !== "touch" && !event.buttons && !(event.target as Element).closest("[data-studio-linker]")) pointAt(event.target); }} onPointerLeave={() => onPoint?.(null)}
     onFocusCapture={(event) => { if (event.target.matches(":focus-visible")) pointAt(event.target); }}>
-    <div {...keyboard.props} className="size-full"><div {...dragging} onContextMenu={onContextMenu} className={cn("size-full", drag && "cursor-grabbing [&_*]:cursor-grabbing!")}><StudioCanvas camera={camera} layout={layout} kept={keyboard.stop} onBackgroundClick={onBackgroundClick}>
+    <GiveContext.Provider value={give}><div {...keyboard.props} className="size-full"><div {...dragging} onContextMenu={onContextMenu} className={cn("size-full", drag && "cursor-grabbing [&_*]:cursor-grabbing!")}><StudioCanvas camera={camera} layout={layout} kept={keyboard.stop} onBackgroundClick={onBackgroundClick}>
     {(keys) => <>
       <Ground tree={whole} shown={tree} layout={layout} camera={camera} detail={detail} links={links} work={working} over={over} focus={looked?.id ?? null} lit={lit} way={way} />
       <Life camera={camera} layout={layout} tree={tree} keys={keys} detail={detail} bots={bots} happenings={happenings}>
@@ -289,7 +297,7 @@ export function StudioTreeView({ view, camera, look, bots, happenings, work = NO
       {moves?.landing && <Landing tree={whole} layout={layout} camera={camera} detail={detail} {...moves.landing} />}
       <Ceiling reached={keys.length >= MAX_DRAWN} detail={detail} onReached={store.crowded} />
     </>}
-  </StudioCanvas></div></div>
+  </StudioCanvas></div></div></GiveContext.Provider>
     {drag && <DragGhost element={ghost} tree={whole} drag={drag} />}
     {menu && <OpenMenu key={menu.key} tree={whole} view={view} menu={menu} actionsOf={actionsOf} onDrop={moves?.onDrop} moves={moves} onClose={() => setMenu(null)} />}
     {moves?.over}

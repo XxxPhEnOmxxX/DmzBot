@@ -491,3 +491,47 @@ Com a VM carregada (40–48), só para comparar depois: rota com 5 bots, mediana
 - **Configurar antes de o mapa carregar** mostrava o mapa inteiro: a chegada pendente do “ver tudo” cancelava a viagem até a ficha. Quem abre algo agora desiste da chegada anterior (`giveUp`, em `use-tree-keys`). Teste vermelho antes.
 - **Conversa usada ao lado do mapa** continuava marcada como coberta depois de configurar: ao estreitar a janela, o mapa a tapava. Ponteiro ou tecla na conversa a devolve; foco movido por programa não conta. Teste vermelho antes.
 - **Ordem do Chefe (2026-12-29):** o typecheck inteiro não roda mais na VM; roda na ponta do Actions.
+
+## T13 — quem só edita e os recursos retidos (2026-12-29, decisão do Chefe, revisável)
+
+Achado da T13: a ficha e os nós retêm os recursos do bot de quem tem acesso "edit" sem ser dono, sem gerir e sem `bots.manage`.
+Sonda em servidor real (essa pessoa): 403 em `/api/bots/:id/resources`, `/skills`, `/memory`, `/capabilities`, `/overview` (`bots.manage`), `/api/connectors` e `/api/mcp/servers` (`connectors.manage`); `/api/config` sem `mcpServers`. O registro do bot lhe entrega `cwd`, `mcpServers`, `connectorScopes`; a tela anterior só mostrava a pasta.
+Ruling: a opção (a) (abrir os itens no Studio) fica sem efeito; `items.ts` e as rotas não mudam; a ficha ganha a linha da pasta, só de leitura, quando os recursos estão retidos — daria mais do que antes em qualquer outra família — custo se errado: quem só edita não vê apps nem servidores que a matriz (linhas 313-314) prometia; spec emendada.
+Já existia e não foi mexido: essa pessoa consegue `PATCH mcpServers: []` (200) — restringir sim.
+## “Novo bot com limites…” (2026-12-29, exec-86b)
+
+- **Ruling: a entrada aparece a quem tem `bots.create` e não tem `bots.manage`.** Quem gerencia bots muda tudo depois, e o aviso da janela seria falso para essa pessoa. Custo se errado: uma condição em `NewBotItems.tsx` e outro aviso.
+- **Contrato:** `GET /api/new-bot` passa a dizer `personApps` (só nomes) e `engine`. Sem o primeiro, limitar um app tiraria o Gmail, como na 2026-12-29-02; sem o segundo, a janela ofereceria um nível que o motor não tem.
+- **Ruling: a lista enviada tem só o que a janela mostra.** App ou servidor do padrão que a pessoa não pode ver sai quando ela limita algum. Fica mais fechado, nunca mais aberto. Custo se errado: um administrador religa.
+- **Ruling: app pessoal e Email aparecem mesmo sem conta conectada.** A conta pode vir depois, e aí só um administrador mudaria o limite.
+- **Ruling: contas de um app não se escolhem aqui;** as que o padrão limita são mantidas. Depois de criado, o nó Ferramentas as restringe. Custo se errado: um campo a mais por app.
+- **Recusa:** a janela fica aberta com o motivo, relê o padrão e mantém as escolhas. Enquanto cria, não fecha. O limite de bots tem aviso próprio.
+- **Sem lugar para perguntar, nenhum bot:** nunca um aberto no lugar do pedido.
+- **Testes:** vermelho antes no servidor real (2), na tela (24) e no Chrome (nomes de app cortados a 390 px em português). 28 proteções retiradas uma a uma: 26 pegas de início; as outras duas se cobriam, e o teste passou a separá-las.
+
+## T13 — a ponta t87t13 e a porta direta de conceder ferramenta (2026-12-29, exec-86a)
+
+- **Ponta vermelha em oito casos.** Causas: a janela antiga saiu da varredura de pré-carga com a chamada esquecida no `ChatHeadPill`; testes e roteiros ainda procuravam a janela e o painel antigos; a guarda de idioma listava como pendente o `StudioTreeView`, que a branch já tinha consertado.
+- **Perda que o roteiro do Studio acusou:** com o nó Ferramentas abrindo no lugar, o item do bot deixou de ser desenhado, e com ele o “Conceder a…” e o arrasto da 88. A busca ainda chegava ao item, mas não é porta direta.
+- **Ruling do Chefe:** cada linha do nó ganha “Conceder a…” (mesmo menu e mesma prévia do item no mapa) e é arrastável dali; mesma permissão; botão em linha própria, longe do interruptor. Sem protótipo: interação já aprovada em lugar novo; capturas vão ao usuário no lote.
+- **Como:** `open/give.ts` leva do mapa ao nó o lugar do item (`movingOf`) e o menu; soltar sobre o nó aberto não concede nada.
+- **Reservas na ficha:** o editor é o do painel simples (`BackupAis`); o texto do editor antigo (“Work that may have run is not replayed… charges may apply”) não aparece na ficha. Para a T16, antes de apagar o `FallbackChain`: confirmar que o texto pode sair.
+- **Para a T16:** `preloadOverNetwork` e a exportação `BotSettingsDialog` de `lazy-screens` ficaram sem uso no produto.
+
+- **Ponta t87t13b vermelha em um caso** (`studio-ui`): a linha do servidor “agenda” não apareceu no nó Ferramentas aberto em 15 s. Não reproduzido na VM; a causa na ponta segue sem prova. O roteiro girava a roda enquanto a linha não existia, o que corta a animação do nó: agora espera a linha até 60 s sem tocar no mapa e, se faltar, imprime o conteúdo do nó. A 1440 o setor de destino fica acima do mapa assentado, e o roteiro o traz pela roda antes de arrastar. Três rodadas verdes.
+
+## T14 — celular (exec-86a, 2026-12-30)
+
+- `card/BotCardPage.tsx`: abaixo de 768 px, o que está aberto no mapa vira página cheia; no mapa não há nó flutuante, e o pedido de configurar não troca a lista pelo mapa. A família é uma linha que abre na própria página, uma por vez.
+- `lib/phone-layers.ts`: o voltar do aparelho fecha um nível por vez (janela, cartão de leitura, família, página) e só então sai da tela; quem veio da conversa volta a ela.
+- A janela do nó (`NodeModal`) já era de tela cheia abaixo de 640 px; o cartão de leitura ocupa a página.
+- A lista (`StudioList`) não mudou: a página vai por cima da lista e do mapa.
+- **Falta provar:** Chrome a 390 px, só por teclado e com movimento reduzido; teclado virtual sobre o campo em edição.
+
+## T19 — nó de canal e ligação (exec-86b, 2026-12-29)
+
+- Componentes novos em `src/components/studio/channels/`; `ChannelOperation` em `src/lib/studio/change-api.ts`; 34 testes em `channels.dom.test.ts`.
+- **Provado retirando:** 19 proteções (permissões todas enviadas, aviso da regra de início, sem chave no que o tipo não cumpre e para quem só vê, mandato obrigatório, canal próprio sem desconhecidos, horas fora do limite, quem assume, ações só a quem pode, leitura que não tem o canal, família e regra só do que a leitura traz).
+- **Vermelho antes:** não foi lido; o teste foi escrito antes e rodou só depois do código.
+- **Não cumprido:** a spec pede “quem conectou” no nó, e a leitura não diz.
+- **Espera:** T13 para abrir os nós; a conferência no Chrome vem com ela.

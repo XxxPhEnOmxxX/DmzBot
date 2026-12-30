@@ -23,7 +23,7 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
-function fixture(options: { profileOff?: string[]; owner?: boolean; ownerRefusal?: TurnOwnerRefusal; group?: boolean; window?: boolean; pictureRefusal?: string; patchRefusal?: string; patchRefusalFor?: (botId: string) => string | null; emptyRegistryBots?: boolean; tts?: AppConfig["tts"]; server?: { refusal: string | null; asker: string | null; person?: string }; readOutside?: boolean; folders?: FolderSettingDeps } = {}) {
+function fixture(options: { profileOff?: string[]; owner?: boolean; ownerRefusal?: TurnOwnerRefusal; group?: boolean; window?: boolean; pictureRefusal?: string; patchRefusal?: string; patchRefusalFor?: (botId: string) => string | null; emptyRegistryBots?: boolean; tts?: AppConfig["tts"]; server?: { refusal: string | null; asker: string | null; person?: string }; readOutside?: boolean; folders?: FolderSettingDeps; connectFirst?: Parameters<typeof createAppSettings>[0]["connectFirst"] } = {}) {
   const dataDir = mkdtempSync(join(tmpdir(), "app-settings-"));
   dirs.push(dataDir);
   const bots: BotRecord[] = [
@@ -93,6 +93,7 @@ function fixture(options: { profileOff?: string[]; owner?: boolean; ownerRefusal
     store: store as never, dataDir, entries,
     turnOwner: () => (options.owner === false ? null : "owner"),
     ownerRefusal: () => (options.owner === false ? (options.ownerRefusal ?? null) : null),
+    ...(options.connectFirst ? { connectFirst: options.connectFirst } : {}),
     ...(options.server ? { server: { refusal: () => options.server!.refusal, asker: () => options.server!.asker, shows: () => true, decidedBy: () => undefined, ownBot: () => null, person: () => options.server!.person ?? options.server!.asker } as never } : {}),
     requestCredential: async (_bot, _threadId, body) => { credentialCards.push(body); return { status: 201, body: { messageId: "secret-1", label: "OpenAI API key" } }; },
     connectorThread: () => ({ group: options.group ? { id: "g", name: "Room" } as never : undefined }),
@@ -113,6 +114,22 @@ function fixture(options: { profileOff?: string[]; owner?: boolean; ownerRefusal
   const undo = () => host.undo({ threadId: turn.threadId, requestId: String(cards().at(-1)!.card.requestId) });
   return { host, cfg, saved, messages, cards, credentialCards, windowValues, bots, turn, set, undo, dataDir, engineCalls, botPatches, routeCalls, engines, pictureFiles };
 }
+
+describe("a change that switches on what nobody connected", () => {
+  it("is answered by the connection's card: nothing is written, and there is nothing to undo", async () => {
+    const asked: unknown[] = [];
+    const fx = fixture({ connectFirst: async (turn, setting, value) => { asked.push([turn.botId, setting, value]); return { status: 200, body: { ok: true, text: "Nothing changed yet." } }; } });
+    expect(await fx.set("bots.tools", JSON.stringify({ botId: "kiwi", turnOn: ["images"] }))).toEqual({ status: 200, body: { ok: true, text: "Nothing changed yet." } });
+    expect(asked).toEqual([["kiwi", "bots.tools", { botId: "kiwi", turnOn: ["images"] }]]);
+    expect([fx.botPatches, fx.cards()]).toEqual([[], []]);
+  });
+
+  it("is made as ever when there is nothing to connect", async () => {
+    const fx = fixture({ connectFirst: async () => null });
+    expect((await fx.set("bots.tools", JSON.stringify({ botId: "kiwi", turnOn: ["images"] }))).status).toBe(200);
+    expect(fx.cards()).toHaveLength(1);
+  });
+});
 
 describe("reads", () => {
   it("find lists matches with tier, value and where; get adds help and allowed values", async () => {

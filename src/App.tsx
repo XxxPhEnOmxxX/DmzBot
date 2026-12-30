@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ChevronLeft, Loader2, Menu } from "lucide-react";
 import { openBot, StoreProvider } from "@/state/store";
 import { useStoreRef } from "@/state/store-ref";
@@ -63,6 +63,7 @@ import { usePhoneBack } from "@/hooks/use-phone-back";
 import { useRememberedSidePanel } from "@/hooks/use-remembered-side-panel";
 import { closeSidePanels } from "@/lib/page-open";
 import { phoneBackStep, phoneBackSteps, stepsHome } from "@/lib/phone-back";
+import { phoneLayerBack, phoneLayerCount, subscribePhoneLayers } from "@/lib/phone-layers";
 import { homeFor } from "@/lib/studio/home";
 import { useViewerEmail } from "@/lib/default-bot";
 import { useBotListOpen } from "@/lib/studio/bot-list-open";
@@ -185,7 +186,8 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const [studioSeen, setStudioSeen] = useState(false);
   if (!studioSeen && hydrated && activeView === "studio") setStudioSeen(true);
   const opensOnChat = !studioSeen && homeFor(bots, viewerEmail, null).view === "chat";
-  const backPlace = { calendar: calendarFocus, drawerOpen, panelOpen, preview, appsPage: pluginsOpen, drawerSteps: drawerBackSteps, home: stepsHome({ activeView, behind }, opensOnChat) };
+  const layers = useSyncExternalStore(subscribePhoneLayers, phoneLayerCount);
+  const backPlace = { layers, calendar: calendarFocus, drawerOpen, panelOpen, preview, appsPage: pluginsOpen, drawerSteps: drawerBackSteps, home: stepsHome({ activeView, behind }, opensOnChat) };
   /** Automations opened from a web panel go back to it. */
   const toWebPanel = useCallback(() => {
     if (activeView !== "routines" || calendarOriginRef.current !== "web-panel" || !webPanelId) return false;
@@ -196,6 +198,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
     const step = phoneBackStep(backPlace);
     if (step === "calendar") return dispatch({ type: "showRoutines", view: "list", botId: routinesFocus.botId });
     if (step === "home") return toWebPanel() || dispatch({ type: activeView === "chat" ? "showStudio" : "leavePage" });
+    if (step === "layer") return phoneLayerBack();
     if (step === "apps-page") dispatch({ type: "togglePlugins", open: false });
     if (step !== "panels") return drawerBack();
     closeSidePanels(dispatch);
