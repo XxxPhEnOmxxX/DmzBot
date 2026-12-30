@@ -19,7 +19,7 @@ export const STUDIO_OPERATIONS_SCHEMA = { type: "array", minItems: 1, maxItems: 
   bot: { type: "string", description: "set_bot_*: the bot's id." }, server: { type: "string" }, app: { type: "string" }, skill: { type: "string" },
   blocked: { type: "boolean", description: "set_bot_*: true takes it from this bot alone." },
 }, required: ["op"] } };
-const HOW = "look finds by name or by id, several apart by commas, and says what each has, what is above it and which tool does each change. Then send reason and one operation, always by id, never by name: when a name may be more than one, ask the person which. What takes away applies at once and the person can undo it; what gives back, or the server says needs a yes, the person does on the Studio page.";
+const HOW = "look finds by name or by id, several apart by commas, and says what each has, what is above it and which tool does each change. Then send reason and one operation, always by id, never by name: when a name may be more than one, ask the person which. What takes away applies at once and the person can undo it; what gives back, or the server says needs a yes, waits on a card for the person.";
 
 export async function callStudio(args: Json, { botId, threadId, client, callId }: Pick<ToolCallContext, "botId" | "threadId" | "client"> & { callId?: string }): Promise<ToolCallResult> {
   const operations = Array.isArray(args.operations) ? args.operations : [], look = typeof args.look === "string" ? args.look.trim() : "";
@@ -28,6 +28,7 @@ export async function callStudio(args: Json, { botId, threadId, client, callId }
     : await client.apiResponse("/api/internal/studio" + (look ? `?look=${encodeURIComponent(look)}` : ""));
   if (!ok) return { text: `${String(body.error)}${body.candidates ? `\n\nIt may be: ${JSON.stringify(body.candidates)}` : ""}`, isError: true };
   if (!operations.length) return { text: JSON.stringify(look ? body : { how: HOW, operations: STUDIO_OPERATIONS_SCHEMA, ...body }) };
+  if (body.state === "pending") return { text: `A confirmation card is visible. Nothing has been applied. The person confirms there; you are not resumed. Say what is waiting and end this turn.\n${String(body.detail)}` };
   if (body.already) return { text: `It was already so; nothing changed. ${String(body.detail)}` };
   return { text: `Done: ${String(body.detail)}${body.undoable ? " The person can undo it on the card in this conversation." : ""}` };
 }
