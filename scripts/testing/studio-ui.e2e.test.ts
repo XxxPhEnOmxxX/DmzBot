@@ -268,8 +268,22 @@ const MESSAGE = 'textarea[aria-label="Message to bots"]';
       }, { timeout: 15_000, interval: 150, message: `${selector} on the screen` }).toBe(true);
       await slideTo(tools);
       await click(`${tools} button`);
-      await slideTo(tool);
+      // Opening brings the node into view by itself, and a wheel before its rows arrive would cut that short.
+      await until(has(tool), 60_000).catch(async (error: Error) => {
+        throw new Error(`${error.message}; the tools node holds: ${await evaluate(`document.querySelector("[data-studio-what=tools]")?.innerHTML.slice(0, 3000) ?? "no open node"`)}`);
+      });
       await evaluate(`document.querySelector(${JSON.stringify(tool)}).scrollIntoView({ block: "nearest" })`);
+      await middle(tool);
+      // At this size the group the tool goes to is over the top of the map: the wheel brings it down, clear of the open node.
+      if (width === 1440) await expect.poll(async () => {
+        const at = await evaluate(`(() => {
+          const canvas = document.querySelector("[data-studio-canvas]").getBoundingClientRect(), group = document.querySelector(${JSON.stringify(unitOf(fresh))}).getBoundingClientRect();
+          return { x: canvas.left + 40, y: canvas.top + canvas.height / 2, over: canvas.top + 24 - group.top };
+        })()`) as Point & { over: number };
+        if (at.over <= 0) return true;
+        await send("Input.dispatchMouseEvent", { type: "mouseWheel", x: at.x, y: at.y, deltaX: 0, deltaY: -80 });
+        return false;
+      }, { timeout: 15_000, interval: 150, message: "the group on the screen" }).toBe(true);
       // Where the tool and the group do not fit on the screen together, the menu gives it as the drag does.
       if (width === 1440) await drag(tool, unitOf(fresh), async () => {
         expect(await evaluate(says("[data-studio-ghost]", "Give to Contracts"))).toBe(true);

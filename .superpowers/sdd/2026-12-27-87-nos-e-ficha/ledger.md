@@ -495,6 +495,8 @@ Já existia e não foi mexido: essa pessoa consegue `PATCH mcpServers: []` (200)
 - **Reservas na ficha:** o editor é o do painel simples (`BackupAis`); o texto do editor antigo (“Work that may have run is not replayed… charges may apply”) não aparece na ficha. Para a T16, antes de apagar o `FallbackChain`: confirmar que o texto pode sair.
 - **Para a T16:** `preloadOverNetwork` e a exportação `BotSettingsDialog` de `lazy-screens` ficaram sem uso no produto.
 
+- **Ponta t87t13b vermelha em um caso** (`studio-ui`): a linha do servidor “agenda” não apareceu no nó Ferramentas aberto em 15 s. Não reproduzido na VM; a causa na ponta segue sem prova. O roteiro girava a roda enquanto a linha não existia, o que corta a animação do nó: agora espera a linha até 60 s sem tocar no mapa e, se faltar, imprime o conteúdo do nó. A 1440 o setor de destino fica acima do mapa assentado, e o roteiro o traz pela roda antes de arrastar. Três rodadas verdes.
+
 ## T19 — nó de canal e ligação (exec-86b, 2026-12-29)
 
 - Componentes novos em `src/components/studio/channels/`; `ChannelOperation` em `src/lib/studio/change-api.ts`; 34 testes em `channels.dom.test.ts`.
