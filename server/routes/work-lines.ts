@@ -31,7 +31,7 @@ const LINES = /^\/api\/bots\/([\w-]{1,128})\/lines(?:\/(counts|[\w-]{1,128})(?:\
 const BODY = z.object({ action: z.enum(["guide", "pause", "resume", "cancel", "take", "return"]), text: z.string().max(20_000).optional(), session: z.string().max(128).optional() }).strict();
 const TRANSFER = z.object({ to: z.string().min(1).max(200), summary: z.boolean().optional() }).strict();
 const REPLY = z.object({ text: z.string().max(20_000), sendId: sendIdSchema }).strict();
-const NOT_SAID = { "not-taken": "serverError.lines.notTaken", "no-session": "serverError.lines.ended", conflict: "serverError.send.idReused", asked: "serverError.lines.askedForNoMore", blocked: "serverError.lines.blockedByAdmin" } as const;
+const NOT_SAID = { "not-taken": "serverError.lines.notTaken", "no-session": "serverError.lines.ended", conflict: "serverError.send.idReused", asked: "serverError.lines.askedForNoMore", blocked: "serverError.lines.blockedByAdmin", "not-allowed": "serverError.lines.startNotAllowed", limit: "serverError.lines.startLimit" } as const;
 const NOT_PASSED = { "no-bot": "serverError.messengers.transferNoBot", "not-here": "serverError.messengers.transferNotHere", "not-owner": "serverError.messengers.transferNotOwner", "back-and-forth": "serverError.messengers.transferNotOwner" } as const;
 const REFUSED = { here: [409, "serverError.lines.badAction"], "no-words": [400, "serverError.lines.noWords"], "no-session": [409, "serverError.lines.noSession"], room: [409, "serverError.lines.room"] } as const;
 const DAY_MS = 24 * 60 * 60_000, WINDOW_MS = 30 * DAY_MS, EVENTS_MAX = 200;

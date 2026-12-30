@@ -113,6 +113,13 @@ export function createMessengerContact({ db, store, lines, channelName, endSessi
       return line?.origin === "contact" ? { channel: line.source, bot: line.bot } : null;
     },
 
+    /** Whether someone holds their line with the bot: asked of the last session, ended or not, since the hold is the line's. */
+    held(channel: string, botId: string, contact: string, heldBy: (bot: string, threadId: string) => unknown): boolean {
+      const ref = refOf(channel, contact), registry = lines.registry(), line = ref === null || !registry ? null : lineWith(registry, channel, botId, ref);
+      const last = line ? registry!.sessionsOf(line.id).at(-1)?.thread : undefined;
+      return last !== undefined && heldBy(botId, last) !== null;
+    },
+
     /** Where this contact talks with the bot now, if anywhere. */
     openThread(channel: string, botId: string, contact: string): string | null {
       const ref = refOf(channel, contact), registry = lines.registry(), line = ref === null || !registry ? null : lineWith(registry, channel, botId, ref);

@@ -55,7 +55,7 @@ export function createVault({ db, transaction, seal, open, refOf }: MessengerDb,
 
   const gone = (channel: string): void => {
     wipe(channel);
-    for (const table of ["accounts", "reconfirmed"]) db.prepare(`DELETE FROM ${table} WHERE channel = ?`).run(channel);
+    for (const table of ["accounts", "reconfirmed", "group_leaves"]) db.prepare(`DELETE FROM ${table} WHERE channel = ?`).run(channel);
   };
 
   const partRef = (channel: string, name: string) => refOf(`session/${channel}`, name), kindRef = (channel: string, kind: string) => refOf(`session-kind/${channel}`, kind);
@@ -153,7 +153,7 @@ export function createVault({ db, transaction, seal, open, refOf }: MessengerDb,
     /** A channel removed while the server was going down leaves nothing here. */
     keepOnly(channels: readonly string[]): void {
       transaction(() => {
-        for (const { channel } of db.prepare("SELECT channel FROM secrets UNION SELECT channel FROM sessions UNION SELECT channel FROM cursors UNION SELECT channel FROM refusals UNION SELECT channel FROM addresses UNION SELECT channel FROM accounts UNION SELECT channel FROM reconfirmed").all()) {
+        for (const { channel } of db.prepare("SELECT channel FROM secrets UNION SELECT channel FROM sessions UNION SELECT channel FROM cursors UNION SELECT channel FROM refusals UNION SELECT channel FROM addresses UNION SELECT channel FROM accounts UNION SELECT channel FROM reconfirmed UNION SELECT channel FROM group_leaves").all()) {
           if (!channels.includes(String(channel))) gone(String(channel));
         }
       });

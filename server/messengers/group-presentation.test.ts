@@ -56,6 +56,13 @@ describe("the presentation", () => {
     expect([told, failed]).toEqual([[], ["sales"]]);
   });
 
+  it("tells nobody that it did not go where it was since told to answer only who calls", () => {
+    make().present("sales");
+    group.mode = "called";
+    ended("failed");
+    expect([told, failed]).toEqual([[], []]);
+  });
+
   it("is not said where nothing is read without a call, nor where the service does not show all", () => {
     for (const change of [{ mode: "called" as const }, { state: "stopped" as const }, { bots: [] }, { readsSince: 1 }]) {
       group = { state: "active", mode: "follows", bots: ["orders"], readsSince: null, ...change };
