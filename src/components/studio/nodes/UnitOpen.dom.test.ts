@@ -137,3 +137,11 @@ it("counts a name the server trims as saved", async () => {
   expect(saveButton().disabled).toBe(true);
   expect(warned()).toBe(false);
 });
+
+it("shows the failure and tries again when the groups cannot be read", async () => {
+  live.org = null;
+  live.failed = true;
+  await act(async () => root.render(h(UnitOpen, { node: "unit:buy", hold: () => () => {}, reload: () => {} })));
+  await press("Try again");
+  expect(live.again).toBe(1);
+});

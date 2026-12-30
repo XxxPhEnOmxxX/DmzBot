@@ -8,19 +8,19 @@ import { GroupPeople } from "@/identity/GroupPeople";
 import { t } from "@/lib/i18n";
 import { same, useFollowedDraft } from "@/identity/use-followed-draft";
 import { changeUnit, orgErrorText } from "@/lib/org-api";
-import { useOrgView } from "@/lib/use-org-view";
+import { useOrgRead } from "@/lib/use-org-view";
 import type { Result } from "@/identity/identity-api";
 import type { OrgUnitView, OrgView } from "../../../../shared/org";
 import { parseNodeId } from "../../../../shared/studio";
 import { TextField } from "../../TextField";
 import { Segmented } from "../../SettingsPrimitives";
-import { Loading } from "../../LoadFailed";
+import { LoadFailed, Loading } from "../../LoadFailed";
 import { NodeModal } from "../open/NodeModal";
 import { ResourceBotRows } from "./ResourceBotRows";
 
 export function UnitOpen({ node, hold, reload }: { node: string; hold: () => () => void; reload: () => void }) {
-  const view = useOrgView(), unit = view?.units.find((one) => one.id === parseNodeId(node)?.id);
-  if (!view) return <Loading className="p-3" />;
+  const { view, failed, again } = useOrgRead(), unit = view?.units.find((one) => one.id === parseNodeId(node)?.id);
+  if (!view) return failed ? <LoadFailed onRetry={again} className="p-3" /> : <Loading className="p-3" />;
   return unit ? <Unit key={unit.id} view={view} unit={unit} hold={hold} reload={reload} /> : null;
 }
 
