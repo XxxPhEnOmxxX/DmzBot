@@ -163,7 +163,7 @@ describe("setupSystemPrompt connected apps", () => {
       "ask the user to turn on Connected apps in your settings under Tools, then tell you to go on",
     );
     expect(prompt({ state: "off", noTools: true })).toContain(
-      "ask the user to open your settings → Access → Connected apps, turn it on, connect the app with Connect an app…, and give you its tools",
+      "ask the user to open your settings → Tools, turn on Connected apps, connect the app with Connect an app…, and give you its tools",
     );
   });
 

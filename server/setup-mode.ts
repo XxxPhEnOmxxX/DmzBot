@@ -61,7 +61,7 @@ function connectedAppsClause(apps: SetupConnectedApps): string {
       return " Connect each app or account the job needs, such as Gmail, Slack or Notion, yourself rather than sending the user to settings: in this same turn, even with questions still open, make COMPOSIO_MANAGE_CONNECTIONS for its toolkit (for example gmail) your last tool call. The user gets a Connect card in this chat; end the turn there, and you continue automatically once it is connected.";
     case "off":
       return apps.noTools
-        ? ` You have no connected-app tools, ${NO_APP} ask the user to open your settings → Access → Connected apps, turn it on, connect the app with Connect an app…, and give you its tools.`
+        ? ` You have no connected-app tools, ${NO_APP} ask the user to open your settings → Tools, turn on Connected apps, connect the app with Connect an app…, and give you its tools.`
         : ` Connected apps are switched off for you, ${NO_APP} ask the user to turn on Connected apps in your settings under Tools, then tell you to go on; you can start the connection after that.`;
     case "not-configured":
       if (apps.host === "desktop") return ` Connected apps are not answering right now, ${NO_APP} say so in one sentence: restarting DmzBot usually brings them back, or they can add their own ${KEY_PLACE}.`;
