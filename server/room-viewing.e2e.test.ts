@@ -29,9 +29,9 @@ it("hands the viewed result to the turn of the bot that owns it, and to no one e
     return { status: response.status, body: await response.json() as any };
   };
   const planPath = join(fixture.info.dataDir, "room-plan.json");
-  const owner = (await cli("new-bot", "--name", "Sales")).bot;
-  const other = (await cli("new-bot", "--name", "Stock")).bot;
-  const outside = (await cli("new-bot", "--name", "Outside")).bot;
+  const owner = (await cli("new-bot", "--connect", "data", "--name", "Sales")).bot;
+  const other = (await cli("new-bot", "--connect", "data", "--name", "Stock")).bot;
+  const outside = (await cli("new-bot", "--connect", "data", "--name", "Outside")).bot;
   const turns = (botId: string) => (existsSync(`${planPath}.evidence.jsonl`) ? readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").filter(Boolean) : [])
     .map((line) => JSON.parse(line)).filter((entry: any) => entry.botId === botId && entry.prompt !== undefined).map((entry: any) => JSON.stringify(entry.prompt));
   const plan = (gate?: { readyFile: string; gateFile: string }) =>

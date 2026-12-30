@@ -8,6 +8,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { removeTempDir } from "./testing/cleanup.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 let server: IdentityServer;
 let folder: string, release: string;
@@ -27,7 +28,7 @@ afterAll(async () => {
 
 it("answers a turn's internal calls unnarrowed, and refuses what its asker may not do", async () => {
   const make = async (name: string) => {
-    const bot = (await server.answer("POST", "/api/bots", owner, {}, { name, visibility: "everyone" })).body.bot as { id: string; threadId: string };
+    const bot = (await server.answer("POST", "/api/bots", owner, {}, withOnly({ name, visibility: "everyone" }, "teamwork", "setup"))).body.bot as { id: string; threadId: string };
     expect((await server.answer("PUT", `/api/bots/${bot.id}/access`, owner, {}, { everyone: "chat", people: {} })).status).toBe(200);
     return bot;
   };

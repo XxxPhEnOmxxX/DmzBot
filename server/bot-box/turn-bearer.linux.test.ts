@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
 import { realBox } from "../testing/real-box.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 const box = realBox(import.meta.url);
 
@@ -49,7 +50,7 @@ describe.skipIf(box.skip)(`the turn's bearer and the bot's shell, in a real box 
 
   it("cannot do by a route what was turned off for the bot", async () => {
     const owner = server.ownerCookie();
-    const made = await server.answer("POST", "/api/bots", owner, {}, { name: "Shell" });
+    const made = await server.answer("POST", "/api/bots", owner, {}, withOnly({ name: "Shell" }, "setup", "teamwork", "files"));
     const bot = made.body.bot as { id: string; threadId: string };
     expect((await server.answer("PATCH", `/api/bots/${bot.id}`, owner, {}, { toolsOff: ["setup"] })).status).toBe(200);
     const { task } = (await server.answer("POST", `/api/bots/${bot.id}/tasks`, owner, {}, {})).body as { task: { threadId: string } };

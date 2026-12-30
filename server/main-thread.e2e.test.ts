@@ -58,7 +58,7 @@ it("stamps askedAt where a person writes, never for a routine, a webhook, start_
     // One turn at a time per bot, each step settling first, so every turn meets its own scripted entry.
     await api("PUT", "/api/config", { threads: { maxConcurrentPerBot: 1 } });
     const { bot } = await cli("new-bot", "--name", "Asker");
-    const { bot: teammate } = await cli("new-bot", "--name", "Teammate");
+    const { bot: teammate } = await cli("new-bot", "--name", "Teammate", "--connect", "teamwork");
     writeFileSync(join(dataDir, "room-plan.json"), JSON.stringify({
       [bot.id]: { turns: [
         { steps: [{ tool: "start_thread", arguments: { title: "Side job", message: "Check the side job." } }], reply: "Opened a side job." },

@@ -85,6 +85,9 @@ describe("templates on a throwaway server", () => {
     });
     expect(seeded.status, JSON.stringify(seeded.body)).toBe(201);
     const bot = seeded.body.bots[0];
+    // A bot from a package has nothing connected, and it takes Pages to share itself.
+    const operations = [{ op: "connect_bot", bot: bot.id, items: ["pages"] }], { mark } = (await api("POST", "/api/studio/preview", { operations })).body;
+    expect((await api("POST", "/api/studio/apply", { operations, mark })).status).toBe(200);
     // Skills from a template arrive switched off, and a template carries only switched-on ones.
     expect((await api("PATCH", `/api/bots/${bot.id}/skills/pricing`, { enabled: true })).status).toBe(200);
     expect((await api("PATCH", `/api/bots/${bot.id}`, { soul: `Quote from the list. The billing key is ${KEY}.\n${PRIVATE_LINE}\n` })).status).toBe(200);

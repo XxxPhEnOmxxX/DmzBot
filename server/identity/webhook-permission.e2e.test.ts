@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { Permission } from "../../shared/identity/permissions.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "dmz-webhook-permission-"));
 const dump = join(folder, "spawn.json");
@@ -48,7 +49,7 @@ beforeAll(async () => {
   const seeded = server.database((db) => db.prepare("SELECT permission FROM profile_permissions WHERE profile_id = 'member'").all().map((row) => row.permission as Permission));
   expect(seeded).not.toContain("webhooks.create");
   member = server.cookieFor(seeded);
-  const bot = async (name: string) => ((await server.answer("POST", "/api/bots", owner, {}, { name, modelSelection: MODEL })).body.bot as { id: string }).id;
+  const bot = async (name: string) => ((await server.answer("POST", "/api/bots", owner, {}, withOnly({ name, modelSelection: MODEL }, "automations"))).body.bot as { id: string }).id;
   [mine, chatted, hidden] = [await bot("Mine"), await bot("Chatted"), await bot("Hidden")];
   const makerKey = await keyOf(maker), memberKey = await keyOf(member);
   const access = async (botId: string, people: Record<string, string>) =>

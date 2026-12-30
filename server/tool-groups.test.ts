@@ -108,3 +108,9 @@ describe("tool groups a bot has off", () => {
     expect(availableToolGroups({ data: true, images: true, email: true })).toEqual(["data", "pages", "images", "email"]);
   });
 });
+
+describe("a built-in skill nobody connected", () => {
+  it("is named among what the bot may ask for, on every AI", () => {
+    for (const driver of ["claudeAgent", "codex"]) expect(toolsOffPart({ notConnected: ["dmzbot-docs", "social-posts"] }, driver).text).toContain("DmzBot Docs skill (dmzbot-docs), Social Post Previews skill (social-posts)");
+  });
+});

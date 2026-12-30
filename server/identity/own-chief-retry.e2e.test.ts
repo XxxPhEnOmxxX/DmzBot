@@ -7,6 +7,7 @@ import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "dmz-own-chief-retry-"));
 const dump = join(folder, "spawn.json");
@@ -53,7 +54,7 @@ beforeAll(async () => {
   owner = server.ownerCookie();
   bia = server.cookieFor([]);
   ok(await server.answer("PATCH", "/api/instances/claude", owner, {}, { cli: wrapper }));
-  const make = async (name: string, model = MODEL.model) => (await server.answer("POST", "/api/bots", owner, {}, { name, modelSelection: { ...MODEL, model } })).body.bot as { id: string; threadId: string };
+  const make = async (name: string, model = MODEL.model) => (await server.answer("POST", "/api/bots", owner, {}, withOnly({ name, modelSelection: { ...MODEL, model } }, "automations"))).body.bot as { id: string; threadId: string };
   bot = await make("Ledger");
   // Another model, so the script below fails the Ledger's runs and never the coordinator's.
   const boss = await make("Boss", "claude-opus-5-5");

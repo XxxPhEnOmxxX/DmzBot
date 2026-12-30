@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "dmz-trigger-target-"));
 const dump = join(folder, "spawn.json");
@@ -45,7 +46,7 @@ beforeAll(async () => {
   server = await startIdentityServer({ FAKE_CLAUDE_DUMP: dump, FAKE_CLAUDE_MODE: "hang" });
   owner = server.ownerCookie();
   maker = server.cookieFor(["routines.create", "webhooks.create"]);
-  const bot = async (name: string) => ((await server.answer("POST", "/api/bots", owner, {}, { name, modelSelection: MODEL })).body.bot as { id: string }).id;
+  const bot = async (name: string) => ((await server.answer("POST", "/api/bots", owner, {}, withOnly({ name, modelSelection: MODEL }, "automations"))).body.bot as { id: string }).id;
   [mine, chatted, apart, unshared] = [await bot("Mine"), await bot("Chatted"), await bot("Apart"), await bot("Unshared")];
   // "Apart" sits in a group of its own: the asking bot has no authority over it.
   const unit = ((await server.answer("POST", "/api/org/units", owner, {}, { name: "Elsewhere" })).body.unit as { id: string }).id;
@@ -91,7 +92,7 @@ describe("an automation a bot's tool asks for on another bot", () => {
 
   it("lets a person's DmzBot manage their bot, and still refuses what the person may not do", async () => {
     const limited = server.cookieFor(["routines.create", "bots.create"]);
-    const theirs = ((await server.answer("POST", "/api/bots", limited, {}, { name: "Theirs", modelSelection: MODEL })).body.bot as { id: string }).id;
+    const theirs = ((await server.answer("POST", "/api/bots", limited, {}, withOnly({ name: "Theirs", modelSelection: MODEL }, "automations"))).body.bot as { id: string }).id;
     const own = ((await server.answer("GET", "/api/bots?messages=0", limited)).body.bots as { id: string; defaultBot?: object }[]).find((one) => one.defaultBot)!.id;
     const turn = await turnOf(limited, own, "ask as my DmzBot");
     const answers = [await turn.schedule("dmz-time", theirs), await turn.webhook("dmz-hook", theirs)];

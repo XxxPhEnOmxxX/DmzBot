@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Permission } from "../../shared/identity/permissions.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "dmz-agent-authority-"));
 const dump = join(folder, "spawn.json");
@@ -80,7 +81,7 @@ beforeAll(async () => {
   owner = server.ownerCookie();
   marta = server.cookieFor(TRUSTED);
   ana = server.cookieFor(["routines.create", "bots.create"]);
-  shared = ((await server.answer("POST", "/api/bots", owner, {}, { name: "Nova", visibility: "everyone" })).body.bot as { id: string }).id;
+  shared = ((await server.answer("POST", "/api/bots", owner, {}, withOnly({ name: "Nova", visibility: "everyone" }, "automations"))).body.bot as { id: string }).id;
   expect((await server.answer("PUT", `/api/bots/${shared}/access`, owner, {}, { everyone: "chat", people: {} })).status).toBe(200);
   hers = ((await server.answer("GET", "/api/bots", ana)).body.bots as { id: string; defaultBot?: object }[]).find((one) => one.defaultBot)!.id;
 }, 180_000);
