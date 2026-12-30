@@ -43,6 +43,9 @@ them. The window is checked in Midnight and right to left, and the list at 360px
 `src/components/studio/parity.dom.test.ts` has a case for each thing the old team map did. `src/lib/studio/scale.test.ts`
 holds the ceiling of nodes on the page for 30, 300 and 1,200 nodes, in every look.
 
+The real proof, with Telegram and WhatsApp and e-mail that arrives, is run with the user present: the steps are in
+[the script of 2026-12-27-90](../contexts/identidade-e-acesso/plans/2026-12-30-prova-real-das-pessoas-e-seus-canais.md).
+
 ## By eye
 
 `pnpm dev`, then `/studio-preview.html`, with made-up organisations: `?size=30|300|1200`, `&skin=midnight|daylight`,
