@@ -68,9 +68,9 @@ export function createSending({ api, sends = api, bot, stop, times, reach, ...de
     const [, whose, chat] = /^(\d+):(-?\d+)$/.exec(conversation) ?? [];
     return Number(whose) === bot.id && Number.isSafeInteger(Number(chat)) ? Number(chat) : null;
   };
-  const later = (afterMs = RETRY_MS): Sent => ({ is: "later", afterMs });
+  const later = (afterMs = RETRY_MS) => ({ is: "later" as const, afterMs });
   /** What a message to them ends as, with nothing asked of Telegram; null when it may be tried. */
-  function unreached(chat: number, conversation: string): Sent | null {
+  function unreached(conversation: string): Sent | null {
     try {
       const why = reach?.of(conversation);
       return why ? { is: "refused", why } : null;
@@ -103,7 +103,7 @@ export function createSending({ api, sends = api, bot, stop, times, reach, ...de
       await turn(conversation);
       if (stop.aborted) return later();
       // Asked at its turn: what was ahead of it may have just found out.
-      const shut = unreached(chat, conversation);
+      const shut = unreached(conversation);
       if (shut) return shut;
       const { method, field } = media ? methodOf(media, asFile) : { method: "sendMessage", field: "" };
       const answer = await sends.call<{ message_id?: unknown } | null>(method, {
@@ -126,7 +126,7 @@ export function createSending({ api, sends = api, bot, stop, times, reach, ...de
       if (answer.code === 429) {
         const wait = later("retryAfterMs" in answer ? answer.retryAfterMs : times.laterMs);
         // What the bot starts waits aside, so that an answer goes ahead of it.
-        return message.reply ? wait : { ...wait, is: "later", paced: true };
+        return message.reply ? wait : { ...wait, paced: true };
       }
       if (unknownToken(answer)) { deps.unknownToken(); return later(); }
       if (answer.code === 403) return lose(chat, conversation, "blocked-by-them");
@@ -165,7 +165,7 @@ export function createSending({ api, sends = api, bot, stop, times, reach, ...de
     leave: (conversation) => tracked(leave(conversation)),
     async show(conversation, what) {
       const chat = chatOf(conversation);
-      if (what !== "typing" || chat === null || stop.aborted || performance.now() < hushed || unreached(chat, conversation)) return;
+      if (what !== "typing" || chat === null || stop.aborted || performance.now() < hushed || unreached(conversation)) return;
       // Telegram does not say whether a signal counts among what a group takes in a minute.
       if (chat < 0 && recently(chat).length >= GROUP_MOST) return;
       const answer = await api.call("sendChatAction", { chat_id: chat, action: "typing" });
