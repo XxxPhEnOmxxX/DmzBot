@@ -262,3 +262,5 @@ Sem efeito: a resposta continua "tudo", numa linha só de `server/connections.ts
 - **Ruling: a ligar do interruptor vai com `opens`**, para o item ficar mesmo ligado; o pedido em “O que falta” só abre o que o próprio pedido pede.
 - **Limite:** “Mais opções” abre o editor completo com o grupo escolhido; o modelo escolhido na janela curta não vai junto.
 - **Vai à main junto com a T14:** antes da virada todo bot ainda tem tudo, e as chaves não refletiriam o que ele usa.
+
+- **T13, sobra até a T14 (dita ao Chefe, 30/12):** quem passar `connections` ou `model` ao `create_bot` antes da virada pode receber "Not connected: X" na resposta, embora o bot novo ainda tenha tudo; o pedido que falta é só gravado, sem aviso.
