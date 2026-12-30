@@ -15,11 +15,11 @@ import { inHours, type StartWait } from "./starts.ts";
 import { numberingOf } from "./group-moves.ts";
 import { createHeld, type HeldWhy } from "./held.ts";
 
-export interface OutItem extends Omit<Leaving, "answering" | "written"> {
+export interface OutItem extends Omit<Leaving, "answering" | "written" | "message"> {
   /** The key of the message it answers; null: of none. A notice that does not say is about the last one received. */
   answering?: string | null;
   /** What a message of the server itself is, so that how it ended is known for what it was. */
-  about?: "presentation";
+  about?: "presentation" | "initiative";
   text?: string;
   files?: readonly OutFile[];
   choices?: readonly string[];
@@ -56,6 +56,8 @@ export interface OutboxDeps {
   /** The approved message turned on to say that something waits, on a channel whose service takes free words only for a
    * while (templates.ts). Without it what comes late fails. */
   reminderOf?(channel: string): Promise<{ name: string; language: string; text: string } | null>;
+  /** Whether that template is still on for the channel: it may have been turned off while the message waited. */
+  mayUse?(channel: string, template: { name: string; language: string }): Promise<boolean>;
   log?(line: string): void;
 }
 
@@ -66,7 +68,7 @@ const TRIES = 6, FIRST_WAIT_MS = 2_000, WAIT_GROWS = 3, LONGEST_WAIT_MS = 5 * 60
 /** The longest a message waits its turn. */
 const PACED_MS = DAY;
 /** How long what came past the window waits for them to write (U3). */
-const WINDOW_HELD_MS = DAY;
+const WINDOW_HELD_MS = 7 * DAY;
 
 const WORDS = {
   tableInFile: "server.messengers.tableInFile", tableOnWeb: "server.messengers.tableOnWeb", tableName: "server.messengers.tableName",
@@ -220,6 +222,9 @@ export function createOutbox(deps: OutboxDeps) {
     const now = Date.now();
     store.transaction(() => {
       kept.hold(row.id, "window", now + WINDOW_HELD_MS);
+      // Its wait for a turn starts over once they write.
+      const { paced: _turn, ...rest } = row.held!;
+      db.prepare("UPDATE outbox SET sealed = ? WHERE id = ?").run(sealed(row.id, rest), row.id);
       const told = db.prepare("SELECT 1 FROM reminders r JOIN conversations v ON v.id = r.conversation WHERE r.conversation = ? AND r.at >= ifnull(v.last_at, 0)").get(conversation);
       if (told) return;
       db.prepare("INSERT INTO reminders (conversation, at) VALUES (?, ?) ON CONFLICT (conversation) DO UPDATE SET at = excluded.at").run(conversation, now);
@@ -253,6 +258,7 @@ export function createOutbox(deps: OutboxDeps) {
     const connection = deps.connectionOf(leave.channel);
     if (!connection) return false;
     if (!held.template && shut(conversation, can)) { await holdForThem(row, leave.channel); return true; }
+    if (held.template && deps.mayUse && !(await deps.mayUse(leave.channel, held.template))) { settle(row, "failed", "template"); return true; }
     if (leave.media && can.media.out.voice > 0 && !held.voices && held.files?.some(({ kind }) => kind === "audio")) {
       const made = await withVoices(held, can.media.out.voice);
       if (stop.signal.aborted) return false;
@@ -266,7 +272,8 @@ export function createOutbox(deps: OutboxDeps) {
     // Anyone in a group could tap a choice.
     const pieces = held.pieces ?? convert(held, place?.kind === "group" ? { ...can, choices: 0 } : can, {
       link: person === undefined ? null : deps.webOf({ conversation, purpose: row.purpose, person, ...(bot === undefined ? {} : { bot }), ...(row.thread && row.message ? { from: { thread: row.thread, message: row.message } } : {}) }),
-      media: leave.media, signature: held.signed !== undefined ? held.signed : bot === undefined || row.purpose === "notice" || row.purpose === "reminder" ? null : deps.signatureOf(leave.channel, bot),
+      media: leave.media, // A template's text is the service's: nothing is added to it.
+      signature: held.template ? null : held.signed !== undefined ? held.signed : bot === undefined || row.purpose === "notice" || row.purpose === "reminder" ? null : deps.signatureOf(leave.channel, bot),
       say: (line, params) => serverLine(words, WORDS[line], params),
     });
     const next = held.next ?? 0, piece = pieces[next]!, media = piece.file && mediaOf(piece.file, bot, held.voices);
@@ -349,7 +356,7 @@ export function createOutbox(deps: OutboxDeps) {
     const text = item.text?.trim() ? tidy(item.text) : undefined, files = item.files?.map((file) => ({ ...file, name: tidy(file.name) }));
     if (text === undefined && !files?.length) throw new Error("There is nothing to send.");
     const id = randomUUID(), now = Date.now();
-    const held: Held = { ...(template ? { template } : {}), ...(item.signed === undefined ? {} : { signed: item.signed }), ...(item.quotes === undefined ? {} : { quotes: item.quotes, quotedIn: String(place.ref) }), ...(text === undefined ? {} : { text }), ...(files?.length ? { files } : {}), ...(item.choices?.length ? { choices: item.choices.map(tidy) } : {}), ...(item.waitsUntil === undefined ? {} : { paced: Math.max(now, item.askedFor ?? 0) }) };
+    const held: Held = { ...(template ? { template: { ...template, values: Object.fromEntries(Object.entries(template.values).map(([field, value]) => [field, tidy(value)])) } } : {}), ...(item.signed === undefined ? {} : { signed: item.signed }), ...(item.quotes === undefined ? {} : { quotes: item.quotes, quotedIn: String(place.ref) }), ...(text === undefined ? {} : { text }), ...(files?.length ? { files } : {}), ...(item.choices?.length ? { choices: item.choices.map(tidy) } : {}), ...(item.waitsUntil === undefined ? {} : { paced: Math.max(now, item.askedFor ?? 0) }) };
     db.prepare("INSERT INTO outbox (id, conversation, purpose, bot, person, thread, message, answering, created_at, due_at, sealed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
       .run(id, conversation, purpose, bot ?? null, person ?? null, from?.thread ?? null, from?.message ?? item.about ?? null, receivedAt(conversation, item), now, item.waitsUntil ?? now, sealed(id, held));
     clean();
@@ -359,14 +366,14 @@ export function createOutbox(deps: OutboxDeps) {
 
   return {
     /** Kept until it leaves or cannot. Says its id, which `onOutcome` gives back. */
-    enqueue: (item: OutItem): string => put(item),
+    enqueue: (item: OutItem, template?: Outgoing["template"]): string => put(item, template),
 
     /** Puts more words in a message that waits and none of which began to leave. False when it is not one. */
     join(id: string, text: string): boolean {
       const row = db.prepare("SELECT bot, sealed FROM outbox WHERE id = ? AND state = 'waiting' AND attempts = 0").get(id), opened = row?.sealed ? store.open("outgoing", id, row.sealed as Uint8Array) : null;
       if (!row || opened === null) return false;
       const held = JSON.parse(opened.toString()) as Held;
-      if (held.text === undefined || held.pieces || held.files?.length) return false;
+      if (held.text === undefined || held.pieces || held.files?.length || held.template) return false;
       db.prepare("UPDATE outbox SET sealed = ? WHERE id = ?").run(sealed(id, { ...held, text: `${held.text}\n\n${redactSecretsInText(text.trim(), row.bot === null ? undefined : String(row.bot))}` }), id);
       return true;
     },

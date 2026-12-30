@@ -192,6 +192,9 @@ describe("work handed on into a room", () => {
     expect(await stop(room, bia)).toMatchObject(NOT_YOURS);
     expect((await stop(room, ana)).status).toBe(200);
     expect((await stop(asked, owner)).status).toBe(200);
+    // Her waiting line runs after her Stop: its turn has to be in before the next one, or its prompt lands over that one's.
+    await turnWith("and the door");
+    expect((await stop(room, ana)).status).toBe(200);
 
     const hall = await newRoom([nova, mira]), yard = await newRoom([nova, mira]);
     expect((await say(hall, ana, "@Nova have Mira mop the hall")).status).toBeLessThan(300);

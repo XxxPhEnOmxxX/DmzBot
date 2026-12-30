@@ -72,6 +72,12 @@ it("asks the database little for one more bot", () => {
   expect(perBot("sql"), growing("sql")).toBeLessThanOrEqual(MOST.sql);
 });
 
+it("asks the structure's version no more times for one more bot", () => {
+  const asked = (work: Work) => Object.entries(work.sql).filter(([key]) => key.includes("org_version")).reduce((sum, [, times]) => sum + times, 0);
+  expect(asked(few)).toBeGreaterThan(0);
+  expect(asked(many), growing("sql")).toBe(asked(few));
+});
+
 it("touches the disk little for one more bot", () => {
   expect(total(few.disk)).toBeGreaterThan(0);
   expect(perBot("disk"), growing("disk")).toBeLessThanOrEqual(MOST.disk);

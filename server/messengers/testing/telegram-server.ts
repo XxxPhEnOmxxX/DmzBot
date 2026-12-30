@@ -19,9 +19,10 @@ export interface TelegramServer {
   close(): Promise<void>;
 }
 
-/** `groups`: the connection takes part in groups, which it does not as it ships. */
-export async function startTelegram(token: string, { groups = false }: { groups?: boolean } = {}): Promise<TelegramServer> {
-  const fake = createFakeTelegram({ token, pollMs: 300 });
+/** `groups`: the connection takes part in groups, which it does not as it ships. `readsAll`: the bot's privacy mode is
+ * off. */
+export async function startTelegram(token: string, { groups = false, readsAll = false }: { groups?: boolean; readsAll?: boolean } = {}): Promise<TelegramServer> {
+  const fake = createFakeTelegram({ token, pollMs: 300, readsAll });
   let trap: { at: Death; method: string; when(asked: Record<string, unknown>, answered: unknown): boolean; sprung(): void } | null = null, dead = false;
   const server = createServer((req, res) => void (async () => {
     const parts: Buffer[] = [];
