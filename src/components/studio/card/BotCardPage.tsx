@@ -66,10 +66,12 @@ function Page({ bot, what, view, config, render, shown, onLeft }: { bot: string;
     config.nodes.close(bot);
     if (!config.nodes.all().size) onLeft?.();
   };
-  const back = () => (what === "card" ? leave() : config.nodes.open(bot, "card"));
+  // A channel has no card: its node is the whole page.
+  const inCard = what !== "card" && what !== "channel";
+  const back = () => (inCard ? config.nodes.open(bot, "card") : leave());
   const reading = useSyncExternalStore(config.reading.subscribe, config.reading.close);
   usePhoneLayer(0, shown, leave);
-  usePhoneLayer(1, shown && what !== "card", back);
+  usePhoneLayer(1, shown && inCard, back);
   usePhoneLayer(2, shown && reading !== undefined, () => reading?.());
   return <section ref={page} data-bot-page={bot} aria-label={name} className="fixed inset-0 z-40 flex flex-col bg-app text-ink">
     <div className="flex shrink-0 items-center gap-1 border-b border-hairline py-1 pe-3 ps-1">
@@ -79,7 +81,7 @@ function Page({ bot, what, view, config, render, shown, onLeft }: { bot: string;
     <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
       <div ref={content} className="flow-root">
         <OpenNodeContext value={hold}>
-          <CardPageContext value={{ open: what, inside: (family) => render({ bot, what: family }) }}>{render({ bot, what: "card" })}</CardPageContext>
+          {what === "channel" ? render({ bot, what }) : <CardPageContext value={{ open: what, inside: (family) => render({ bot, what: family }) }}>{render({ bot, what: "card" })}</CardPageContext>}
         </OpenNodeContext>
       </div>
     </div>
