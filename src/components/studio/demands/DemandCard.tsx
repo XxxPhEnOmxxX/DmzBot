@@ -15,9 +15,14 @@ export interface Held { open: boolean; reply: DemandReply | null; pending: boole
 export const UNTOUCHED: Held = { open: false, reply: null, pending: false, refused: null, words: "" };
 
 export function DemandCard({ demand, bots, held, keep, onChanged }: { demand: DemandSeen; bots: readonly Assignee[]; held: Held; keep: (patch: Partial<Held>) => void; onChanged: () => void }) {
-  const { open, reply, pending, refused, words } = held;
+  const { open, pending, refused, words } = held;
   const setReply = (next: DemandReply | null) => keep({ reply: next }), setRefused = (next: string | null) => keep({ refused: next });
-  const load = () => openDemand(demand.id).then(setReply, (error: unknown) => setRefused(said(error)));
+  // Security: all of it stays on screen only while the reader may have it. A reading that fails takes the last one
+  // with it, and so does a board that now tells them only that the demand is there.
+  const lost = demand.view === "outline" && !demand.opens && held.reply?.demand?.view === "all";
+  const reply = lost ? null : held.reply;
+  useEffect(() => { if (lost) setReply(null); }, [lost]); // eslint-disable-line react-hooks/exhaustive-deps
+  const load = () => openDemand(demand.id).then(setReply, (error: unknown) => keep({ reply: null, refused: said(error) }));
   // What is open follows the board: read again once someone else changed it.
   const behind = open && reply?.demand != null && reply.demand.version < demand.version;
   useEffect(() => { if (behind) void load(); }, [behind]); // eslint-disable-line react-hooks/exhaustive-deps

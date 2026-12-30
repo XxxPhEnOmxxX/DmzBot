@@ -131,6 +131,41 @@ it("opens what ended when a refused one went there, so the refusal is read", asy
   expect(document.body.textContent).toContain("It changed meanwhile.");
 });
 
+it("takes what it had read off the screen once the board says the person may only know of it", async () => {
+  open = [row("a", "active")];
+  opened = detail("a", "active", { evidence: "Forty units" });
+  can = ["close"];
+  await draw();
+  flushSync(() => card("a").click());
+  await settle();
+  expect(document.body.textContent).toContain("Forty units");
+  open = [outline("a", { status: "active", version: 3 })];
+  live({ kind: "demands" });
+  await settle();
+  expect(document.body.textContent).not.toContain("Count the lot");
+  expect(document.body.textContent).not.toContain("Forty units");
+  expect(button("Finish")).toBeUndefined();
+  // Not held either: it does not come back with the row.
+  open = [row("a", "active")];
+  live({ kind: "demands" });
+  await settle();
+  expect(document.body.textContent).not.toContain("Forty units");
+});
+
+it("takes what it had read off the screen when reading it again fails", async () => {
+  opened = detail("a", "active", { evidence: "Forty units" });
+  can = ["close"];
+  await draw();
+  flushSync(() => card("a").click());
+  await settle();
+  acted = () => { api.mockImplementationOnce(async () => { throw new ApiError("Not there.", 404); }); throw new ApiError("Not yours.", 403); };
+  await press("Finish");
+  expect(document.body.textContent).toContain("Not there.");
+  expect(document.body.textContent).not.toContain("Count the lot");
+  expect(document.body.textContent).not.toContain("Forty units");
+  expect(button("Finish")).toBeUndefined();
+});
+
 it("reads the board again when the server says demands changed", async () => {
   await draw();
   open = [row("n", "waiting")];
