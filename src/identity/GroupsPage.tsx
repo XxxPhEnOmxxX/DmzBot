@@ -30,15 +30,13 @@ import { GroupDefaults } from "./GroupDefaults";
 import { OpenRoom } from "./GroupRoom";
 import { UngroupedBots } from "./UngroupedBots";
 import type { Result } from "./identity-api";
+import { useFollowedDraft } from "./use-followed-draft";
 
 /** The `open` value for a group that does not exist yet. */
 const NEW = "new";
 const button = "ui-button ui-button-md rounded-full";
 
 const keys = (draft: UnitDraft) => Object.keys(draft) as Array<keyof UnitDraft>;
-/** As the server stores a name or label: trimmed, composed. */
-const same = (a: unknown, b: unknown) => (typeof a === "string" && typeof b === "string" ? a.trim().normalize("NFC") === b.trim().normalize("NFC") : a === b);
-
 /** Parents before their children, siblings by name. */
 function inTreeOrder(units: readonly OrgUnitView[], parentId: string | null = null): OrgUnitView[] {
   return units.filter((unit) => unit.parentId === parentId).sort((a, b) => a.name.localeCompare(b.name))
@@ -152,19 +150,7 @@ function Group({ view, unit, onBack, onChanged, onGone }: {
   onGone: () => Promise<void>;
 }) {
   const saved: UnitDraft = { name: unit?.name ?? "", label: unit?.label ?? "", parentId: unit?.parentId ?? null, defaultLevel: unit?.defaultLevel ?? "chat" };
-  const [draft, setDraft] = useState(saved);
-  const [base, setBase] = useState(saved);
-  const [overtaken, setOvertaken] = useState(false);
-  // A newer group arrived: a field nobody touched follows it, one being typed stays, and the page says so.
-  if (keys(saved).some((key) => saved[key] !== base[key])) {
-    const next = { ...draft };
-    for (const key of keys(saved)) {
-      if (same(draft[key], base[key])) Object.assign(next, { [key]: saved[key] });
-      else if (!same(base[key], saved[key]) && !same(draft[key], saved[key])) setOvertaken(true);
-    }
-    setBase(saved);
-    setDraft(next);
-  }
+  const { draft, setDraft, overtaken } = useFollowedDraft(saved);
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

@@ -6,6 +6,7 @@ import { GroupCoordinator } from "@/identity/BotGroups";
 import { GroupDefaults } from "@/identity/GroupDefaults";
 import { GroupPeople } from "@/identity/GroupPeople";
 import { t } from "@/lib/i18n";
+import { same, useFollowedDraft } from "@/identity/use-followed-draft";
 import { changeUnit, orgErrorText } from "@/lib/org-api";
 import { useOrgView } from "@/lib/use-org-view";
 import type { Result } from "@/identity/identity-api";
@@ -54,14 +55,10 @@ function Unit({ view, unit, hold, reload }: { view: OrgView; unit: OrgUnitView; 
 
 function NameForm({ unit, busy, save }: { unit: OrgUnitView; busy: boolean; save: (draft: { name: string; label: string; defaultLevel: OrgUnitView["defaultLevel"] }) => void }) {
   const saved = { name: unit.name, label: unit.label, defaultLevel: unit.defaultLevel };
-  const [draft, setDraft] = useState(saved), [base, setBase] = useState(saved);
-  // A newer group arrived: a field nobody touched follows it, and one being typed stays.
-  if (base.name !== saved.name || base.label !== saved.label || base.defaultLevel !== saved.defaultLevel) {
-    setBase(saved);
-    setDraft({ name: draft.name === base.name ? saved.name : draft.name, label: draft.label === base.label ? saved.label : draft.label, defaultLevel: draft.defaultLevel === base.defaultLevel ? saved.defaultLevel : draft.defaultLevel });
-  }
-  const same = draft.name === unit.name && draft.label === unit.label && draft.defaultLevel === unit.defaultLevel;
+  const { draft, setDraft, overtaken } = useFollowedDraft(saved);
+  const changed = draft.defaultLevel !== saved.defaultLevel || !same(draft.name, saved.name) || !same(draft.label, saved.label);
   return <form className="flex flex-col gap-3 p-3" onSubmit={(event) => { event.preventDefault(); if (draft.name.trim() && !busy) save(draft); }}>
+    {overtaken && changed && <p role="status" className="text-[13px] text-warning">{t("org.newerVersion")}</p>}
     <TextField label={t("org.name")} value={draft.name} onChange={(name) => setDraft({ ...draft, name })} maxLength={80} required />
     <TextField label={t("org.label")} help={t("org.labelHelp")} value={draft.label} onChange={(label) => setDraft({ ...draft, label })} maxLength={40} />
     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -69,6 +66,6 @@ function NameForm({ unit, busy, save }: { unit: OrgUnitView; busy: boolean; save
       <Segmented label={t("org.defaultLevel")} value={draft.defaultLevel} onChange={(defaultLevel) => setDraft({ ...draft, defaultLevel })}
         options={[{ value: "view", label: t("org.level.view") }, { value: "chat", label: t("org.level.chat") }]} />
     </div>
-    <button type="submit" className="ui-button ui-button-sm ui-button-primary w-fit" disabled={busy || same || !draft.name.trim()}>{t("common.save")}</button>
+    <button type="submit" className="ui-button ui-button-sm ui-button-primary w-fit" disabled={busy || !changed || !draft.name.trim()}>{t("common.save")}</button>
   </form>;
 }

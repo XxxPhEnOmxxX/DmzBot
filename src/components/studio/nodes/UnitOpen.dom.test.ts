@@ -8,9 +8,9 @@ import type { OrgUnitView, OrgView } from "../../../../shared/org";
 
 const live = vi.hoisted(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  return { org: null as unknown };
+  return { org: null as unknown, failed: false, again: 0 };
 });
-vi.mock("@/lib/use-org-view", () => ({ useOrgView: () => live.org }));
+vi.mock("@/lib/use-org-view", () => ({ useOrgView: () => live.org, useOrgRead: () => ({ view: live.org, failed: live.failed, again: () => { live.again += 1; } }) }));
 import { UnitOpen } from "./UnitOpen";
 
 let host: HTMLDivElement, root: Root, writes: { path: string; method: string; body: unknown }[];
@@ -44,9 +44,11 @@ const input = (label: string) => [...host.querySelectorAll("label")].find((one) 
 beforeEach(() => {
   setLocale("en");
   writes = [];
+  Object.assign(live, { failed: false, again: 0 });
   vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => {
     if (init?.method && init.method !== "GET") writes.push({ path, method: init.method, body: init.body ? JSON.parse(String(init.body)) : undefined });
-    return new Response("{}", { status: 200, headers: { "content-type": "application/json" } });
+    const body = path.endsWith("/context") ? { text: "", updatedAt: null, previous: null, inheritedBytes: 0, maxBytes: 1000 } : path.endsWith("/defaults") ? { own: {}, effective: {} } : {};
+    return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
   }));
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
@@ -92,4 +94,46 @@ it("saves the name through the group's route, keeping where it is", async () => 
   await act(async () => host.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
   await settle();
   expect(writes).toEqual([{ path: "/api/org/units/buy", method: "PATCH", body: { name: "Compras e afins", label: "", defaultLevel: "chat", parentId: null } }]);
+});
+
+const type = (field: HTMLInputElement | HTMLTextAreaElement, value: string) => act(async () => {
+  Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value")!.set!.call(field, value);
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+});
+const choose = async (label: string, value: string, from: ParentNode = host) => {
+  await act(async () => { const select = from.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!; select.value = value; select.dispatchEvent(new Event("change", { bubbles: true })); });
+  await settle();
+};
+const press = async (name: string, from: ParentNode = host) => {
+  await act(async () => [...from.querySelectorAll("button")].find((one) => one.textContent === name)!.click());
+  await settle();
+};
+const rename = async (name: string) => { live.org = { ...org("manager"), units: [{ ...org("manager").units[0]!, name }] }; await act(async () => root.render(h(UnitOpen, { node: "unit:buy", hold: () => () => {}, reload: () => {} }))); await settle(); };
+const warned = () => [...host.querySelectorAll('[role="status"]')].some((one) => one.textContent?.startsWith("This changed while you were editing"));
+const saveButton = () => host.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+
+it("says so when another person changes the field being typed, and keeps what was typed", async () => {
+  await draw("manager");
+  await type(input("Name")!, "Suprimentos");
+  await rename("Aquisições");
+  expect(input("Name")!.value).toBe("Suprimentos");
+  expect(warned()).toBe(true);
+});
+
+it("says nothing when only an untouched name changes", async () => {
+  await draw("manager");
+  await rename("Aquisições");
+  expect(input("Name")!.value).toBe("Aquisições");
+  expect(warned()).toBe(false);
+});
+
+it("counts a name the server trims as saved", async () => {
+  await draw("manager");
+  await type(input("Name")!, "Compras ");
+  expect(saveButton().disabled, "only a space more").toBe(true);
+  await type(input("Name")!, "Vendas ");
+  expect(saveButton().disabled).toBe(false);
+  await rename("Vendas");
+  expect(saveButton().disabled).toBe(true);
+  expect(warned()).toBe(false);
 });
