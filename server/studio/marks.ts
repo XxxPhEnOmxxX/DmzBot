@@ -13,7 +13,7 @@ export interface StudioMark {
   id: string;
   nodes: string[];
   /** What the screen takes it back by; null when nothing does. */
-  undo: { change: string } | { threadId: string; requestId: string } | null;
+  undo: { change: string; threadId?: string; requestId?: string } | { threadId: string; requestId: string } | null;
 }
 
 export function createStudioMarks({ tell, now = Date.now }: { tell(person: string, id: string): void; now?(): number }) {
@@ -29,6 +29,10 @@ export function createStudioMarks({ tell, now = Date.now }: { tell(person: strin
       const id = randomUUID();
       kept.set(id, { person, at: now(), mark: { id, nodes, undo } });
       tell(person, id);
+    },
+    /** The conversation now has a receipt for that change: taken back by it, the card shows as undone too. */
+    carded(receipt: { change: string; threadId: string; requestId: string }): void {
+      for (const { mark } of kept.values()) if (mark.undo && "change" in mark.undo && mark.undo.change === receipt.change) mark.undo = receipt;
     },
     get(person: string, id: string): StudioMark | null {
       forget();

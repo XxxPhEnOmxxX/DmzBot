@@ -15,7 +15,7 @@ export function ChangeMarks({ tree, layout, detail, nodes }: { tree: StudioTree;
     const { x, y, width, height } = layout.boxes.get(key)!, out = 3 * larger;
     return <div key={key} aria-hidden data-studio-changed={place.own ? "own" : "inside"} className="pointer-events-none absolute rounded-2xl border-accent motion-safe:animate-fade-in"
       style={{ left: x - out, top: y - out, width: width + 2 * out, height: height + 2 * out, borderWidth: 2 * larger }}>
-      <span className="absolute start-2 top-full -translate-y-1/2 whitespace-nowrap rounded-full bg-menu px-1.5 font-semibold text-accent-text" style={{ fontSize: 11 * larger, lineHeight: `${15 * larger}px` }}>{changedWord(place)}</span>
+      <span className="absolute whitespace-nowrap font-semibold text-accent-text" style={{ insetInlineStart: 11 * larger, bottom: larger, fontSize: 12 * larger, lineHeight: `${14 * larger}px` }}>{changedWord(place)}</span>
     </div>;
   });
 }

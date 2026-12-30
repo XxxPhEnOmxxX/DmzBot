@@ -49,3 +49,15 @@ it("marks what a card applied at once too, undone by the card itself", async () 
   await ok(owner, "POST", `/api/threads/${turn.threadId}/undo`, { requestId: mark.undo.requestId });
   mine.close();
 }, 90_000);
+
+it("shows on the card what was taken back from the map", async () => {
+  const turn = await turnOf(owner, "stop the till again"), mine = server.stream(owner);
+  const done = await turn.change(pause(true));
+  expect(done.status, JSON.stringify(done.body)).toBe(201);
+  const frame = await mine.waitFor(({ event }) => event === "studio-mark");
+  const { undo } = await ok(owner, "GET", `/api/studio/marks/${frame.data.id as string}`);
+  expect(undo).toEqual({ change: expect.any(String), threadId: turn.threadId, requestId: done.body.requestId });
+  await ok(owner, "POST", `/api/threads/${undo.threadId}/undo`, { requestId: undo.requestId });
+  expect((await turn.card(undo.requestId)).undone).toBe(true);
+  mine.close();
+}, 90_000);

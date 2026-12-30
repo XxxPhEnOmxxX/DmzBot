@@ -59,7 +59,7 @@ export function createStudioToolHost({ dataDir, studio, store, identity, turns, 
     const bot = store.bot(botId), owner = bot && botOwner(bot);
     return owner && isPersonKey(owner) ? owner : null;
   };
-  const requests = createStudioRequests({ ownerOf,  operations: studio.operations, viewer: studio.viewer, read: studio.read, readersOf, unitsAbove: (botId) => unitLine(identity.org.read().units, store.bot(botId)?.unitId), store, language });
+  const requests = createStudioRequests({ ownerOf,  operations: studio.operations, viewer: studio.viewer, read: studio.read, readersOf, unitsAbove: (botId) => unitLine(identity.org.read().units, store.bot(botId)?.unitId), store, carded: studio.marks.carded, language });
 
   return {
     undo: requests.undo,
