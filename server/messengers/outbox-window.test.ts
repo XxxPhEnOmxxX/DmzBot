@@ -100,15 +100,27 @@ describe("an answer past the time the service takes free words", () => {
     expect(box.sealed()).toBe(0);
   });
 
-  it("fails after a day with nothing from them, and its content is gone", async () => {
+  it("fails after seven days with nothing from them, and its content is gone", async () => {
     const box = fixture();
     await box.settle(DAY);
     box.send("one");
-    await box.settle(DAY - 1);
+    await box.settle(7 * DAY - 1);
     expect(box.whys()).toEqual(["sent"]);
     await box.settle(1);
     expect(box.whys()).toEqual(["sent", "window"]);
     expect(box.sealed()).toBe(0);
+  });
+
+  it("waits its turn again from when they write, not from before the days it was held", async () => {
+    const box = fixture();
+    await box.settle(DAY);
+    box.send("one", { waitsUntil: Date.now() });
+    await box.settle(3 * DAY);
+    box.answers.push({ is: "later", paced: true, afterMs: MINUTE });
+    box.write();
+    await box.settle(2 * MINUTE);
+    expect(box.whys()).toEqual(["sent", "sent"]);
+    expect(box.texts().at(-1)).toContain("one");
   });
 
   it("reminds again only of a window that closed after they wrote again", async () => {
