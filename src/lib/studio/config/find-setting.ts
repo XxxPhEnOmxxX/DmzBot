@@ -19,6 +19,8 @@ export interface Asker {
   apps: readonly { slug: string; label: string }[];
   /** What the bot has is not shown to this person. */
   withheld?: boolean;
+  /** With its memory off the node has no notes of the person to go to. */
+  memoryOff?: boolean;
 }
 export interface ConfigRow { id: string; label: string; target: ConfigTarget }
 
@@ -74,7 +76,7 @@ const appsOf = ({ edits, apps }: Asker): (ConfigRow & { words: string })[] => (e
 /** The settings this person is shown, and the apps of the bot. What is only in a node is left out where the nodes are not
  * shown to them; the folder is also a row of the card. */
 export function settingsFor(who: Asker): (ConfigRow & { words: string })[] {
-  const rows = [...SETTINGS.filter(({ shown }) => !shown || shown(who)).map(({ id, label, words, target }) => ({ id, label: t(label), words, target })), ...appsOf(who)];
+  const rows = [...SETTINGS.filter(({ id, shown }) => (!shown || shown(who)) && !(who.memoryOff && id === "my-notes")).map(({ id, label, words, target }) => ({ id, label: t(label), words, target })), ...appsOf(who)];
   if (!who.withheld) return rows;
   return rows.filter(({ id, target }) => id === "my-notes" || target.open === "card" || target.open === "folders").map((one) => ({ ...one, target: landing(one.target, true) }));
 }
