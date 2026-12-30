@@ -44,7 +44,7 @@ const terms = {
   days: z.number().int().min(1).max(3650).optional(),
 };
 const link = z.string().min(1).max(64);
-const createSchema = z.object({ op: z.literal("create_agent_link"), from: end, to: end, allBots: z.boolean().optional(), ...terms }).strict();
+const createSchema = z.object({ op: z.literal("create_agent_link"), from: end, to: end, allBots: z.boolean().optional(), bothWays: z.boolean().optional(), ...terms }).strict();
 const changeSchema = z.object({ op: z.literal("change_agent_link"), link, ...terms }).strict()
   .refine(({ can, rounds, days }) => can !== undefined || rounds !== undefined || days !== undefined);
 const toggle = <O extends "pause_agent_link" | "resume_agent_link" | "end_agent_link">(op: O) => z.object({ op: z.literal(op), link }).strict();
@@ -147,10 +147,20 @@ export function linkFamily({ store, facts, proposal, offered, names, told, langu
     };
   }
 
-  const plan = (viewer: StudioViewer, asked: Asked) => {
-    const links = rehearsalOf(store), done = act(viewer, asked, links);
-    return outcomeOf(viewer, asked, done, links);
-  };
+  /** "Both ways" is two links asked together, each by the rules of one. */
+  const each = (asked: Asked): Asked[] => asked.op === "create_agent_link" && "bothWays" in asked && asked.bothWays
+    ? [{ ...asked, bothWays: undefined }, { ...asked, bothWays: undefined, from: asked.to, to: asked.from }] : [asked];
+  /** Several are one preview, one row of history and one undo. */
+  const together = ([first, ...more]: FamilyOutcome[]): FamilyOutcome => more.reduce((all, one) => ({
+    ...all, lines: [...new Set([...all.lines, ...one.lines])], gains: [...all.gains!, ...one.gains!], losses: [...all.losses!, ...one.losses!],
+    confirm: all.confirm || one.confirm, undoable: all.undoable && one.undoable, undo: [...all.undo, ...one.undo], kept: [...all.kept, ...one.kept],
+  }), first!);
+  /** Each is run over `links` in turn, so the second is judged with the first in place. */
+  const acts = (viewer: StudioViewer, asked: readonly Asked[], links: AgentLinkStore) => asked.flatMap(each).map((one) => {
+    const done = act(viewer, one, links);
+    return { asked: one, done, outcome: outcomeOf(viewer, one, done, links) };
+  });
+  const plan = (viewer: StudioViewer, asked: readonly Asked[]) => together(acts(viewer, asked, rehearsalOf(store)).map(({ outcome }) => outcome));
   const rules = { paths: ["screen"], alone: true, touches: ({ link: id }: StoredOperation) => [linkFactKey(String(id))] } as const;
   return {
     name: "agent-links",
@@ -159,15 +169,20 @@ export function linkFamily({ store, facts, proposal, offered, names, told, langu
       pause_agent_link: { ...rules, input: toggle("pause_agent_link") }, resume_agent_link: { ...rules, input: toggle("resume_agent_link") }, end_agent_link: { ...rules, input: toggle("end_agent_link") },
     },
     valueOf: (key) => linkTermsNow(store.get(key.slice("link:".length, -".terms".length))),
-    rehearse: (viewer, [one]) => plan(viewer, one as Asked),
-    run(viewer, [one], { expect, record }) {
-      const asked = one as Asked;
+    rehearse: (viewer, asked) => plan(viewer, asked as Asked[]),
+    run(viewer, operations, { expect, record }) {
+      const asked = operations as Asked[];
       expect(plan(viewer, asked));
-      const done = act(viewer, asked, store);
-      record(outcomeOf(viewer, asked, done, store));
-      const added = done.before === null && done.after.from.kind === "person" && done.after.from.id !== done.who;
-      told(done.who, done.after, asked.op === "create_agent_link" ? (done.after.grantedBy === null ? "invited" : added ? "added" : "accepted")
-        : asked.op === "change_agent_link" ? "changed" : asked.op === "pause_agent_link" ? "paused" : asked.op === "resume_agent_link" ? "resumed" : "ended");
+      const made = store.transaction(() => {
+        const made = acts(viewer, asked, store);
+        record(together(made.map(({ outcome }) => outcome)));
+        return made;
+      });
+      for (const { asked: one, done } of made) {
+        const added = done.before === null && done.after.from.kind === "person" && done.after.from.id !== done.who;
+        told(done.who, done.after, one.op === "create_agent_link" ? (done.after.grantedBy === null ? "invited" : added ? "added" : "accepted")
+          : one.op === "change_agent_link" ? "changed" : one.op === "pause_agent_link" ? "paused" : one.op === "resume_agent_link" ? "resumed" : "ended");
+      }
     },
   };
 }
