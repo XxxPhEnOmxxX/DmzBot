@@ -95,6 +95,19 @@ describe("configured bot creation", () => {
     expect([plain, ready, packaged].map((one) => (one.bodies[0] as { model?: string }).model)).toEqual(["new", "inbox", undefined]);
   });
 
+  it("sends the list left after a connection was taken out, for that model only", async () => {
+    const sent = (one: ReturnType<typeof fixture>) => one.bodies[0] as { model?: string; connections?: string[] };
+    const left = fixture("ask");
+    left.draft.leave("inbox", ["email"]);
+    left.draft.chooseRole("inbox");
+    await createConfiguredBot(left.draft, left.request, persistBotUpdate);
+    expect(sent(left)).toMatchObject({ model: "inbox", connections: ["email"] });
+    const changed = fixture("ask");
+    changed.draft.leave("inbox", ["email"]);
+    await createConfiguredBot(changed.draft, changed.request, persistBotUpdate);
+    expect(sent(changed)).not.toHaveProperty("connections");
+  });
+
   it("sets the chosen audience in the first creation request", async () => {
     const f = fixture("ask");
     await createConfiguredBot(f.draft, f.request, persistBotUpdate, "admins");

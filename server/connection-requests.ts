@@ -20,8 +20,8 @@ const requestSchema = z.object({
   bot: z.string().min(1),
   /** The id of what can be connected. */
   item: z.string().min(1),
-  /** Where it was asked: the list the bot was made with, the backup it came back from, or the bot itself. */
-  origin: z.enum(["model", "backup", "bot"]),
+  /** Where it was asked: the list the bot was made with, the backup or package it came from, or the bot itself. */
+  origin: z.enum(["model", "backup", "bot", "package"]),
   /** The model that brought it (bot-models.ts). */
   model: z.string().min(1).optional(),
   /** The bot's own words, of the last time it asked, and where. */
@@ -50,10 +50,12 @@ export interface ConnectionRequestsDeps {
   file: string;
   /** What nobody waits for any more: connected, refused, or gone with its bot. */
   closed?(bot: string, items: readonly string[]): void;
+  /** The list was written. */
+  changed?(): void;
   now?(): number;
 }
 
-export function createConnectionRequests({ file, closed, now = Date.now }: ConnectionRequestsDeps) {
+export function createConnectionRequests({ file, closed, changed, now = Date.now }: ConnectionRequestsDeps) {
   /** Null when the file cannot be read: it is left as it is, for whoever repairs it. */
   let requests: readonly Stored[] | null = [];
   let refused: readonly Refused[] = [];
@@ -71,6 +73,7 @@ export function createConnectionRequests({ file, closed, now = Date.now }: Conne
     writeFileAtomic(file, `${JSON.stringify({ version: 1, requests: next, ...(recent.length ? { refused: recent } : {}) }, null, 2)}\n`, { mode: 0o600 });
     requests = next;
     refused = recent;
+    changed?.();
   }
   /** Security: connecting to a bot, or deleting it, is never held up by this list. */
   function drop(gone: (one: { bot: string; item: string }) => boolean): void {

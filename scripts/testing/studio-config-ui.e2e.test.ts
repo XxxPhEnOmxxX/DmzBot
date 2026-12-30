@@ -118,7 +118,7 @@ const skill = (name: string) => `---\nname: ${name}\ndescription: Does ${name}.\
     await open(onChat(mine, bot), 1440, 900);
     const MESSAGE = '[data-studio-chat] textarea[aria-label="Message Ledger"]';
     await until(has(MESSAGE), 300_000);
-    await click("[data-chathead-pill], [data-thread-tabs-bot]");
+    await click("button[data-chathead-pill], [data-thread-tabs-bot]");
     await until(has(inside("card")), 20_000);
     expect(await evaluate(`${has("[data-studio-chat=beside]")} && !document.querySelector("[aria-labelledby=bot-settings-title]")`)).toBe(true);
     await shot("1-card-beside-chat");
@@ -133,7 +133,7 @@ const skill = (name: string) => `---\nname: ${name}\ndescription: Does ${name}.\
       await send("Input.dispatchKeyEvent", { type: "keyUp", key: "-", code: "Minus", windowsVirtualKeyCode: 189 });
       return evaluate(has(node));
     }, { timeout: 20_000, interval: 400, message: "only the company is drawn" }).toBe(false);
-    await click("[data-chathead-pill], [data-thread-tabs-bot]");
+    await click("button[data-chathead-pill], [data-thread-tabs-bot]");
     await until(has(inside("card")), 20_000);
     await shot("1b-card-from-far-off");
     await size(1440, 900);
@@ -147,7 +147,7 @@ const skill = (name: string) => `---\nname: ${name}\ndescription: Does ${name}.\
     const scrolled = `document.querySelector("[data-studio-chat] [role=log]").closest(".overflow-y-auto")`;
     await evaluate(`(() => { const room = document.createElement("div"); room.style.cssText = "height:3000px;flex:none"; document.querySelector("[data-studio-chat] [role=log]").prepend(room); ${scrolled}.dispatchEvent(new WheelEvent("wheel", { deltaY: -100, bubbles: true })); ${scrolled}.scrollTop = 1200; return true; })()`);
     await expect.poll(() => evaluate(`${scrolled}.scrollTop`), { timeout: 10_000, message: "read partway up" }).toBe(1200);
-    await click("[data-chathead-pill], [data-thread-tabs-bot]");
+    await click("button[data-chathead-pill], [data-thread-tabs-bot]");
     await until(`${has("[data-studio-back-to-chat]")} && ${has(inside("card"))}`, 20_000);
     await shot("2-card-over-chat");
     await click("[data-studio-back-to-chat]");
@@ -309,14 +309,19 @@ const skill = (name: string) => `---\nname: ${name}\ndescription: Does ${name}.\
     await until(press(`${opened(toolsOf, "card")} [data-card-families]`, "Tools"), 20_000);
     await until(has(`${stock} [role=switch][aria-checked=true]`), 30_000);
     expect(await read(stock)).toContain("Inherited from Purchasing");
+    // Under the bot's capabilities the node scrolls, as a person would, down to the servers.
+    const toStock = () => evaluate(`(document.querySelector(${JSON.stringify(`${stock} [role=switch]`)})?.scrollIntoView({ block: "nearest" }), true)`);
+    await toStock();
     await click(`${stock} [role=switch]`);
     await until(has(`${stock} [role=switch][aria-checked=false]`), 20_000);
     expect(await read(stock)).toContain("Blocked here");
     await shot("9-purchasing-blocked");
     await until(press("body", "Undo"), 10_000);
     await until(has(`${stock} [role=switch][aria-checked=true]`), 20_000);
+    await toStock();
     await click(`${stock} [role=switch]`);
     await until(has(`${stock} [role=switch][aria-checked=false]`), 20_000);
+    await toStock();
     await click(`${stock} [role=switch]`);
     await until(has("[data-studio-inline-preview]"), 20_000);
     expect(await serversOf(purchasing.id), "nothing before the yes").not.toContain("stock");

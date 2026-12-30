@@ -1,10 +1,10 @@
 import { useCallback, useState, type ReactNode } from "react";
-import { BookOpen, Brain, Cpu, Globe, Link2, Monitor, Play, Settings, UserPlus, type LucideIcon } from "lucide-react";
+import { BookOpen, Bot as NewBotIcon, Brain, Cpu, Globe, Link2, Monitor, Play, Settings, UserPlus, type LucideIcon } from "lucide-react";
 import { GroupContext } from "@/identity/GroupContext";
 import { t } from "@/lib/i18n";
 import type { TreeNode } from "@/lib/studio/tree";
 import { useOrgView } from "@/lib/use-org-view";
-import { useCan } from "@/lib/use-permission";
+import { useCan, useNewBotMenus } from "@/lib/use-permission";
 import { useStoreDispatch } from "@/state/store-select";
 import { parseNodeId, STUDIO_ROOT } from "../../../shared/studio";
 import { openBotSettings } from "../bot-panel/panel-link";
@@ -12,6 +12,7 @@ import { GeneralContextDialog } from "../GeneralContextDialog";
 import { SettingsDialog } from "../settings/SettingsDialog";
 import { TeamMemoryDialog } from "../TeamMemoryDialog";
 import type { BotShow } from "./BotNode";
+import { NewBotModal } from "./NewBotModal";
 import { NewPersonModal } from "./people/NewPersonModal";
 
 export interface NodeAction {
@@ -21,13 +22,13 @@ export interface NodeAction {
   onClick: (opener: HTMLElement) => void;
 }
 
-type Editing = { what: "context" | "memory" | "person"; unit: string | null; name: string };
+type Editing = { what: "context" | "memory" | "person" | "bot"; unit: string | null; name: string };
 /** Whether this person may invite somebody from that node, and the way to whoever already has an e-mail. */
 export interface PeopleActions { invites: (id: string) => boolean; personOf: (email: string) => (() => void) | undefined }
 
 /** What a node's menu has besides putting it elsewhere, for what this person may do; and the dialogs it opens. */
 export function useNodeActions(bots: ReadonlyMap<string, BotShow>, manageLinks?: () => void, activating?: (id: string) => (() => void) | undefined, people?: PeopleActions, configure?: (id: string) => void): { actionsOf: (node: TreeNode) => readonly NodeAction[]; dialogs: ReactNode } {
-  const dispatch = useStoreDispatch(), manages = useCan("bots.manage") === true, serves = useCan("server.manage") === true, connects = useCan("connectors.manage") === true, org = useOrgView(), units = org?.units;
+  const dispatch = useStoreDispatch(), manages = useCan("bots.manage") === true, serves = useCan("server.manage") === true, connects = useCan("connectors.manage") === true, org = useOrgView(), units = org?.units, { showNewBot } = useNewBotMenus();
   const [editing, setEditing] = useState<Editing | null>(null), close = useCallback(() => setEditing(null), []);
   const actionsOf = useCallback(({ id, kind, name }: TreeNode): NodeAction[] => {
     const links = manageLinks ? [{ icon: Link2, label: t("studio.manageLinks"), onClick: manageLinks }] : [];
@@ -52,7 +53,9 @@ export function useNodeActions(bots: ReadonlyMap<string, BotShow>, manageLinks?:
     // Only to who has something to change there: the group's own, the structure's, or on the company the new bot
     // defaults and the channels policy.
     const configures = configure && (instructs || org?.structure === true || (unit === null && (serves || connects)));
+    const newBot = unit !== null && showNewBot ? [{ icon: NewBotIcon, label: t("studio.newBot.here"), onClick: () => setEditing({ what: "bot", unit, name }) }] : [];
     return [
+      ...newBot,
       ...(configures ? [{ icon: Settings, label: t("studio.configure"), onClick: () => configure(id) }] : []),
       ...(activate ? [{ icon: Play, label: t("studio.assembly.activate"), onClick: activate }] : []),
       ...invite,
@@ -60,8 +63,8 @@ export function useNodeActions(bots: ReadonlyMap<string, BotShow>, manageLinks?:
       ...(manages ? [{ icon: Brain, label: t("team.memory"), onClick: edit("memory") }] : []),
       ...(unit === null ? links : []),
     ];
-  }, [activating, bots, configure, connects, dispatch, manageLinks, manages, org, people, serves, units]);
-  return { actionsOf, dialogs: editing && (editing.what === "person" ? <NewPersonModal unit={editing.unit ?? undefined} personOf={people?.personOf} onClose={close} /> : <Editor {...editing} onClose={close} />) };
+  }, [activating, bots, configure, connects, dispatch, manageLinks, manages, org, people, serves, showNewBot, units]);
+  return { actionsOf, dialogs: editing && (editing.what === "bot" ? <NewBotModal unitId={editing.unit!} unitName={editing.name} onClose={close} /> : editing.what === "person" ? <NewPersonModal unit={editing.unit ?? undefined} personOf={people?.personOf} onClose={close} /> : <Editor {...editing} onClose={close} />) };
 }
 
 function Editor({ what, unit, name, onClose }: Editing & { onClose: () => void }) {

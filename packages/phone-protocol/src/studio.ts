@@ -19,6 +19,8 @@ export interface StudioNode {
   warnings?: string[];
   /** The reader sees the bot and not what it has. */
   items?: "withheld";
+  /** How many connections a bot is missing and waits for, for who configures it (2026-12-27-89). */
+  asks?: number;
   /** What a bot has, when its items did not come because its branch was not asked for: by family, each one's name, with
    * the end of its id where that is another (`studioItemId`). */
   has?: Record<string, (string | [name: string, key: string])[]>;

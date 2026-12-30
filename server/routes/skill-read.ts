@@ -6,7 +6,7 @@ import type { SkillReadAnswer } from "../own-skill-read.ts";
 import type { BundledSkill } from "../skill-library.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
-export function createInternalSkillReadRoutes(deps: { skills(): readonly BundledSkill[]; capabilities: readonly string[]; off: readonly CapabilityId[]; notConnected?: readonly string[]; own?(name: string, file?: string): SkillReadAnswer | null }): RouteHandler {
+export function createInternalSkillReadRoutes(deps: { skills(): readonly BundledSkill[]; capabilities: readonly string[]; off: readonly CapabilityId[]; notConnected: readonly string[] | undefined; own?(name: string, file?: string): SkillReadAnswer | null }): RouteHandler {
   return async ({ method, path, url, res, json }) => {
     if (method !== "GET" || path !== "/api/internal/skill-read") return PASS;
     const name = url.searchParams.get("name") ?? "", file = url.searchParams.get("file") || undefined;

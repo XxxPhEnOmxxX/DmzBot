@@ -635,5 +635,11 @@ The organisation as a tree on a canvas, and the app's first page (change 2026-12
 - **What wakes a bot stands on the line to it.** A trigger is a row of the link between a channel and a bot: what wakes
   it in a sentence, its state in words and who answers for it. Turning one on asks what it may do alone; who may not
   change it gets the sentence without the words or the names of the groups, and no control.
+- **A group's "+" is a short window** (change 2026-12-27-89): name, model and group, then each thing the bot will be born
+  with beside where it comes from, and what will stay under "What's missing" with why. It is one request; everything
+  else opens from "More options".
+- **A connection is a row with its origin in words** and a switch only for who may flip it; who may not reads On or Off.
+  Off holds at once, with Undo; on, or a yes to a request, is shown under the row first and then applied. A request says
+  whose words the reason is, and a bot's node says in words that it has requests, only to who configures it.
 - **One node open per bot.** A switch or a short choice is changed in place, reading opens a card beside it, and long
   text, many fields or long lists open a modal born from the node. A modal never opens another modal.
