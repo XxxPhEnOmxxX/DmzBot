@@ -118,3 +118,12 @@ Aprovado pelo Chefe no que não aguarda o usuário. Nenhum código começado: es
   - A ligação feita pela conversa entre bots pessoais nasce com `notify` (antes `ask`).
   - **A prévia do mapa** ainda oferece as três capacidades nos termos; escolher uma que não vale responde com a frase da recusa. Hoje o mapa não cria ligação entre pessoas (chega na T12).
   - **Função que sai, testes que mudaram de expectativa:** `links.test.ts` (quem não detém o app, alargar o que se pode), `tool.test.ts` (as seções que liberavam apps, escrita, exclusão, eventos e arquivos passam ao par bot compartilhado → pessoa). Nos de ponta a ponta (`agent-links`, `-apps`, `-story-a`), quem pede onde há liberação passa a ser um bot compartilhado; o convite entre pessoas que pergunta diz `can: ["ask"]`.
+
+## T12a — regras do servidor da ligação da administração (2026-12-30, exec-85b)
+
+- **Como se pede:** `agentLinks().request` com `administration: true`. Só vale quando quem pede não concede pelo destino; sem o campo, ser administrador não basta (U1).
+- **O que grava:** `origin: administration`, `madeBy` e `readerId`. O esquema exige `granted_by` em ligação ativa, então `grantedBy` guarda o administrador; todo leitor de conversa, ferramenta recusada e responsável passou a usar `linkReader`.
+- **Quem age:** só quem tem `bots.manage` pausa, retoma, muda, assume e encerra; dono recusa com `administration` (U4). Nada se libera, nem ao ampliar.
+- **Setor como destino** — decisão do Chefe por delegação, revisável pelo usuário. Base: spec, seção “Ligação da administração” (a conversa que atende é do dono do destino; o administrador nunca lê pedido, resposta nem ferramenta recusada). Emenda escrita na mesma seção.
+- **Pergunta aberta ao usuário (vai no relatório):** a leitura da ligação da administração entre setores é a dos responsáveis, como fixado acima?
+
