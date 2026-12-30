@@ -30,7 +30,9 @@ async function turnOf(botId: string, computer: string) {
 describe("a bot saved on a place no server has", () => {
   it.each([true, false])("gets the turn of its effective place, built-in browser on: %s", async (browserOn) => {
     expect((await api("PATCH", "/api/config", { features: { browser: browserOn } })).status).toBe(200);
-    const bot = (await api("POST", "/api/bots", withOnly({ name: browserOn ? "Retired on" : "Retired off" }, "browser"))).body.bot as { id: string };
+    const bot = (await api("POST", "/api/bots", withOnly({ name: browserOn ? "Retired on" : "Retired off" }, "browser", "computer"))).body.bot as { id: string; connections?: string[] };
+    // The retired places were computers: without one connected, a saved one is also told that no computer is connected.
+    expect(bot.connections).toEqual(["browser", "computer"]);
     try {
       expect((await api("PATCH", `/api/bots/${bot.id}`, { modelSelection: { instanceId: "claude", model: "claude-sonnet-5" } })).status).toBe(200);
       const effective = await turnOf(bot.id, browserOn ? "browser" : "off");
