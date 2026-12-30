@@ -96,7 +96,7 @@ export async function addImport(source: ImportSource, dispatch: (action: Action)
 
 /** What a bot brought by a file starts without, and where to give it back. */
 export const closedLine = (networkClosed: readonly string[] = []): string => [
-  t("templateImport.arrivedClosed"), ...(networkClosed.length ? [t("templateImport.networkClosed", { names: networkClosed.join(", ") })] : []),
+  t("templateImport.arrivedConnected"), ...(networkClosed.length ? [t("templateImport.networkClosed", { names: networkClosed.join(", ") })] : []),
 ].join(" ");
 
 export function addedLine(added: Pick<ImportedTemplate, "appsToConnect" | "networkClosed"> & { loose?: true }): string {

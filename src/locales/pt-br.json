@@ -10551,7 +10551,7 @@
   "templateImport.briefLeftOut": "O texto fica de fora: só quem gerencia grupos pode incluí-lo.",
   "templateImport.makeCoordinator": "Fazer de {name} o coordenador do grupo",
   "templateImport.addedLoose": "ainda sem grupo",
-  "templateImport.arrivedClosed": "Bots de um arquivo chegam só com o que você aceitou conectar. O que faltar fica em “O que falta” na ficha de cada um.",
+  "templateImport.arrivedConnected": "Bots de um arquivo chegam só com o que você aceitou conectar. O que faltar fica em “O que falta” na ficha de cada um.",
   "templateImport.networkClosed": "Os destinos de rede destes bots não vieram no arquivo, então por enquanto eles não alcançam nenhum: {names}.",
   "templateImport.needs.title": "Conexões que isto pede",
   "templateImport.needs.connect": "Conectar o que está na lista",

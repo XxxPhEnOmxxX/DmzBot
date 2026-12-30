@@ -11043,7 +11043,7 @@
   "templateImport.briefLeftOut": "The brief is left out: only someone who manages groups can add it.",
   "templateImport.makeCoordinator": "Make {name} the group’s coordinator",
   "templateImport.addedLoose": "in no group yet",
-  "templateImport.arrivedClosed": "Bots from a file arrive with only what you agreed to connect. Anything missing is listed on each bot’s card.",
+  "templateImport.arrivedConnected": "Bots from a file arrive with only what you agreed to connect. Anything missing is listed on each bot’s card.",
   "templateImport.networkClosed": "The places these bots could reach on the network did not come along, so they reach none for now: {names}.",
   "templateImport.needs.title": "Connections this asks for",
   "templateImport.needs.connect": "Connect what is listed",
