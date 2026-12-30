@@ -11,7 +11,7 @@ const fixture = vi.hoisted(() => {
   return { bots: [{ id: "quotes", name: "Quotes" }, { id: "sales", name: "Sales" }], servers: [{ name: "erp", enabled: true }] };
 });
 vi.mock("@/state/store-select", async (original) => ({ ...await original<typeof import("@/state/store-select")>(), useStoreSelector: (pick: (state: unknown) => unknown) => pick({ bots: fixture.bots }) }));
-vi.mock("@/lib/mcp-servers", async (original) => ({ ...await original<typeof import("@/lib/mcp-servers")>(), useMcpServers: () => fixture.servers }));
+vi.mock("@/lib/mcp-servers", async (original) => ({ ...await original<typeof import("@/lib/mcp-servers")>(), useMcpServers: () => ({ servers: fixture.servers, error: false, refresh: async () => fixture.servers }) }));
 
 import { ChannelNode } from "./ChannelNode";
 

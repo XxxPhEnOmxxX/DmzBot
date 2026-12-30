@@ -19,7 +19,7 @@ const keyOf = (bot: string, connection: string) => JSON.stringify([bot, connecti
 export function GroupDecisionModal({ channel, group, botName, changed, onClose }: {
   channel: MessengerView; group: MessengerGroupView & { hidden?: true }; botName: (id: string) => string; changed: () => void; onClose: () => void;
 }) {
-  const stored = useStoreSelector((state) => state.bots), servers = useMcpServers();
+  const stored = useStoreSelector((state) => state.bots), { servers } = useMcpServers();
   const linked = channel.groupBots ?? [];
   const [chosen, setChosen] = useState<string[]>(() => (group.bots.length ? group.bots : linked.filter((one) => !one.why).slice(0, 1).map((one) => one.bot)));
   const [mode, setMode] = useState<GroupMode>(group.mode ?? "called");
