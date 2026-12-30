@@ -1,5 +1,6 @@
 // A bot saved on the Local VM or This computer, places no server has, is given exactly the turn of a bot set to the
-// built-in browser when that is on, and of an Off bot when it is off: prompt, preview, tools and note.
+// built-in browser when that is on. When it is off, it is given that of a bot with no computer set to the cloud:
+// its connected browser is not available, which is not the person's Off. Prompt, preview, tools and note.
 import { rmSync } from "node:fs";
 import { afterAll, describe, expect, it } from "vitest";
 
@@ -33,10 +34,11 @@ describe("a bot saved on a place no server has", () => {
     const bot = (await api("POST", "/api/bots", withOnly({ name: browserOn ? "Retired on" : "Retired off" }, "browser"))).body.bot as { id: string };
     try {
       expect((await api("PATCH", `/api/bots/${bot.id}`, { modelSelection: { instanceId: "claude", model: "claude-sonnet-5" } })).status).toBe(200);
-      const effective = await turnOf(bot.id, browserOn ? "browser" : "off");
+      const effective = await turnOf(bot.id, browserOn ? "browser" : "cloud");
       const other = await turnOf(bot.id, browserOn ? "off" : "browser");
       for (const saved of ["local", "vm"]) expect(await turnOf(bot.id, saved), saved).toEqual(effective);
       expect(effective).not.toEqual(other);
+      if (!browserOn) for (const text of [effective.systemPrompt, effective.preview]) expect(text).toContain("connected to you but is not available this turn");
     } finally {
       await api("DELETE", `/api/bots/${bot.id}`).catch(() => undefined);
     }
