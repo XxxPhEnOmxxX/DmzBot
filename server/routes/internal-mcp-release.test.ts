@@ -408,7 +408,7 @@ describe("by the Studio's executor", () => {
   it("takes from none when one of them is refused", async () => {
     const t = fixture(manager);
     t.grants.setTargets(mcpResource("erp"), [botTarget("b-kiwi"), botTarget("b-fig")], "cli");
-    t.unseen.add("b-fig");
+    t.unseen.add("b-kiwi");
     await expect(t.share.act("withdraw", { name: "erp", bots: ["Kiwi", "Fig"] })).resolves.toMatchObject({ status: 404 });
     expect(targets(t)).toEqual(["bot:b-fig", "bot:b-kiwi"]);
     expect(t.history()).toEqual([]);
