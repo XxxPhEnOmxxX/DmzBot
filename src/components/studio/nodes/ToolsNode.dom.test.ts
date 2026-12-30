@@ -217,7 +217,10 @@ describe("over all of them", () => {
 
   it("offers to connect more only to who manages connections", async () => {
     await draw();
-    expect(button("Connect an app…")).toBeDefined();
+    await press(button("Connect an app…"));
+    expect(fixture.dispatch).toHaveBeenLastCalledWith(expect.objectContaining({ type: "togglePlugins", open: true, surface: "apps" }));
+    await press(button("Add an MCP server…"));
+    expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "togglePlugins", open: true, surface: "mcp" });
     fixture.manages = false;
     await draw();
     expect([button("Connect an app…"), button("Add an MCP server…")]).toEqual([undefined, undefined]);
