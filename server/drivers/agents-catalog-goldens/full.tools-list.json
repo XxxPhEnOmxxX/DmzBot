@@ -858,6 +858,17 @@
               "model"
             ]
           },
+          "connections": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Born connected to, e.g. email, browser; reply names what it lacks."
+          },
+          "model": {
+            "type": "string",
+            "description": "Bot template, e.g. new or research; not the AI model."
+          },
           "cwd": {
             "type": "string",
             "description": "Absolute path of the folder this specialist's tools read and write in (for example /Users/me/Projects/site). It must already exist. Leave it out for the specialist's private workspace."
@@ -977,6 +988,17 @@
                         "type": "string"
                       },
                       "description": "update: the bot's full MCP server list by name."
+                    },
+                    "connections": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "create: as in create_bot."
+                    },
+                    "model": {
+                      "type": "string",
+                      "description": "create: bot template; not the AI model."
                     }
                   }
                 }

@@ -1,6 +1,7 @@
 // The groups (ADR 0014, item 4.2) behind one small tool, so no turn carries their schema (Q835): a call without
 // operations answers with it and with the groups; a call with them is the plan the server already takes, so the card,
 // the authority and the refusals are those of routes/internal-org.ts.
+import { CONNECTION_IDS } from "../../shared/connections.ts";
 import type { Json } from "./agents-client.ts";
 import { completedProposalResult } from "./agents-proposal-result.ts";
 import type { ToolCallContext } from "./agents-call.ts";
@@ -30,6 +31,8 @@ export const GROUP_OPERATIONS_SCHEMA = { type: "array", minItems: 1, maxItems: 4
   side: { type: "string", enum: ["left", "right"], description: "arrange: side of the map, only directly under company." },
   title: { type: "string", description: "create_bot: its role." }, instructions: { type: "string", description: "create_bot: becomes its soul." },
   modelSelection: { type: "object", description: "create_bot: omit for the group's or the workspace default." },
+  connections: { type: "array", items: { type: "string", enum: [...CONNECTION_IDS] }, description: "create_bot: what it is born connected to." },
+  model: { type: "string", description: "create_bot: a bot template (new, or a ready bot's id), not the AI model." },
 }, required: ["op"] } };
 const HOW = "Send reason and operations, applied together. Giving access, archiving or activating waits for the person's yes. A new group is assembling: its bots take no work until activate_unit, so once it is ready propose that. A group's context is read by every bot in it and below: get_group_context first, then set_group_context; undo_group_context goes back to the text the last change replaced. Each goes alone in its call; the person confirms the whole text. Defaults work the same way: get_group_defaults, then set_group_defaults. create_bot (leads only; name, title, instructions, group) makes one bot in a group with its defaults, alone in its call, four a turn at most. arrange sets the order everyone sees on the map, moves nothing between groups, and goes alone in its call.";
 
@@ -56,7 +59,7 @@ export async function callGroupSetup(args: Json, context: Pick<ToolCallContext, 
   if ((operations as Array<{ op?: unknown } | null>).some((one) => one?.op === "create_bot")) {
     const one = first as Json;
     if (operations.length !== 1 || !String(one.group ?? "").trim()) return { text: "create_bot goes alone in its call and needs the group.", isError: true };
-    return createBot({ name: one.name, role: one.title, instructions: one.instructions, modelSelection: one.modelSelection }, String(one.group));
+    return createBot({ name: one.name, role: one.title, instructions: one.instructions, modelSelection: one.modelSelection, connections: one.connections, model: one.model }, String(one.group));
   }
   const reads = operations.length === 1 ? ({ get_group_context: "context_of", get_group_defaults: "defaults_of" } as Record<string, string>)[String(first?.op)] : undefined;
   if (reads) {

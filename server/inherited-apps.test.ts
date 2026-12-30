@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { appsFromCreator, type AppGrants } from "./inherited-apps.ts";
+import { connectionsOf } from "../shared/connections.ts";
+import { readBy } from "./connections.ts";
+import { appsComeByGrant, appsFromCreator, type AppGrants } from "./inherited-apps.ts";
 
 const ADA = "ada@acme.test";
 const OFF = { composio: false, connectorTools: {}, mcpServers: [] };
@@ -30,5 +32,20 @@ describe("the connected apps a bot a Chief creates starts with", () => {
     expect(appsFromCreator(chief, { createdBy: ADA, visibility: "admins" })).toEqual(OFF);
     expect(appsFromCreator(chief, { createdBy: ADA, visibility: { people: [ADA, "cleo@acme.test"] } })).toEqual(OFF);
     expect(appsFromCreator({ ...chief, createdBy: undefined, visibility: "everyone" }, {})).toEqual(grants(chief));
+  });
+});
+
+describe("once connections take effect", () => {
+  const taken = readBy((bot, id) => connectionsOf(bot).includes(id));
+
+  it("is told by the one switch", () => {
+    expect(appsComeByGrant(readBy(() => true))).toBe(false);
+    expect(appsComeByGrant(taken)).toBe(true);
+  });
+
+  it("copies none of the creator's apps and closes none: what is granted reaches the new bot by itself", () => {
+    for (const created of [{ createdBy: ADA, visibility: { people: [ADA] } }, { createdBy: "cleo@acme.test" }]) {
+      expect(appsFromCreator(chief, created, true)).toEqual({});
+    }
   });
 });

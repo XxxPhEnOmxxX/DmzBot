@@ -143,6 +143,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/identity/automation-others-webhooks.e2e.test.ts",
   "server/identity/first-message.e2e.test.ts",
   "server/identity/coordinator-tools.e2e.test.ts",
+  "server/identity/born-connections.e2e.test.ts",
   "server/identity/connection-asks.e2e.test.ts",
   "server/identity/own-chief-retry.e2e.test.ts",
   "server/identity/own-dmzbot-acted.e2e.test.ts",
@@ -954,8 +955,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       console.warn(`CI scope: using all checks because the pull request diff is unavailable: ${error.message}`);
     }
   } else if (process.env.GITHUB_EVENT_NAME === "push") {
-    // A push to main is scoped by its own commits; the release gate counts only
-    // a run of every platform's shards as tested.
+    // A push to main is scoped by its own commits; the release gate counts only a run of every platform's shards as tested.
     try {
       const { before, after } = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, "utf8"));
       if (![before, after].every((sha) => typeof sha === "string" && SHA.test(sha)) || /^0+$/.test(before)) {

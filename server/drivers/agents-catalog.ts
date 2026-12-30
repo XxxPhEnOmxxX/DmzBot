@@ -362,6 +362,8 @@ const TOOL_DEFINITIONS = [
           instanceId: { type: "string" }, model: { type: "string" },
           effort: { type: "string" }, variant: { type: "string" },
         }, required: ["instanceId", "model"] },
+        connections: { type: "array", items: { type: "string" }, description: "Born connected to, e.g. email, browser; reply names what it lacks." },
+        model: { type: "string", description: "Bot template, e.g. new or research; not the AI model." },
         cwd: {
           type: "string",
           maxLength: 1024,
@@ -405,6 +407,8 @@ const TOOL_DEFINITIONS = [
                 instanceId: { type: "string" }, model: { type: "string" }, effort: { type: "string" }, variant: { type: "string" },
               }, required: ["instanceId", "model"] },
               mcpServers: { type: "array", maxItems: MAX_MCP_SERVERS_TOTAL, items: { type: "string" }, description: "update: the bot's full MCP server list by name." },
+              connections: { type: "array", items: { type: "string" }, description: "create: as in create_bot." },
+              model: { type: "string", description: "create: bot template; not the AI model." },
             } },
           }, required: ["action", "fields"],
         } },
