@@ -26,7 +26,9 @@ function Pane({ botId, lineId, onClose }: Props) {
   const [refused, setRefused] = useState<string | null>(null), [pending, setPending] = useState(false);
   const close = useRef(onClose);
   close.current = onClose;
-  const leave = () => { setGone(true); setDetail(null); close.current(); };
+  // Not after the pane is gone: it would close the line opened in its place.
+  const shown = useRef(true);
+  const leave = () => { if (!shown.current) return; setGone(true); setDetail(null); close.current(); };
 
   const read = (ask: { session?: string; before?: string } = {}) => openLine(botId, lineId, ask).then((next) => {
     setDetail((held) => (ask.before && held ? { ...next, messages: [...next.messages, ...held.messages] } : next));
@@ -35,6 +37,7 @@ function Pane({ botId, lineId, onClose }: Props) {
 
   useEffect(() => {
     const left = new AbortController();
+    shown.current = true;
     void read();
     const timer = setInterval(() => {
       readListed(botId, lineId, left.signal).then((now) => {
@@ -42,7 +45,7 @@ function Pane({ botId, lineId, onClose }: Props) {
         if (now) setListed(now); else leave();
       }, () => {});
     }, REFRESH_MS);
-    return () => { left.abort(); clearInterval(timer); };
+    return () => { shown.current = false; left.abort(); clearInterval(timer); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const act = async (body: ActionBody) => {

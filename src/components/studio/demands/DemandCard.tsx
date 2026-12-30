@@ -1,5 +1,5 @@
 // One demand on a board (2026-12-27-87): what the server sent this reader, and, once clicked, all they may have of it.
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 
 import type { DemandReply, DemandSeen } from "../../../../shared/demands";
 import { cn } from "@/lib/cn";

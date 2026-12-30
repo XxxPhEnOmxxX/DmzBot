@@ -4,6 +4,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import type { DemandAsk, DemandDetail, DemandOutline, DemandRow, DemandStatus } from "../../../../shared/demands";
 import { setLocale } from "@/lib/i18n";
 import { ApiError } from "@/state/api";
 
@@ -13,9 +14,9 @@ let live: (frame: { kind: string }) => void = () => {};
 vi.mock("@/lib/live-events", () => ({ listenLiveFrames: (on: { onFrame: typeof live }) => { live = on.onFrame; return () => {}; } }));
 const { DemandBoard } = await import("./DemandBoard");
 
-const row = (id: string, status: string, more: object = {}) => ({ view: "all", id, label: "", status, owner: { id: "b1", name: "Stock" }, version: 3, title: `Title ${id}`, need: "", owes: "bot", reason: null, urgent: false, dueAt: null, nextCheckAt: null, createdAt: 1, updatedAt: 1, ...more });
-const outline = (id: string, more: object = {}) => ({ view: "outline", id, label: "Refund", status: "waiting", owner: { id: "b1", name: "Stock" }, version: 1, ...more });
-const detail = (id: string, status: string, more: object = {}) => ({ ...row(id, status), quote: "Count the lot", evidence: "", answer: null, requester: { kind: "person", name: "Ana" }, person: "Ana", parts: { open: 0, total: 0 }, links: [], events: [], ...more });
+const row = (id: string, status: DemandStatus, more: Partial<DemandRow> = {}): DemandRow => ({ view: "all", id, label: "", status, owner: { id: "b1", name: "Stock" }, version: 3, title: `Title ${id}`, need: "", owes: "bot", reason: null, urgent: false, dueAt: null, nextCheckAt: null, createdAt: 1, updatedAt: 1, ...more });
+const outline = (id: string, more: Partial<DemandOutline> & { status?: DemandStatus; title?: string; need?: string } = {}) => ({ view: "outline", id, label: "Refund", status: "waiting", owner: { id: "b1", name: "Stock" }, version: 1, ...more }) satisfies DemandOutline;
+const detail = (id: string, status: DemandStatus, more: Partial<DemandDetail> & { asks?: DemandAsk[] } = {}): DemandDetail => ({ ...row(id, status), quote: "Count the lot", evidence: "", answer: null, requester: { kind: "person", name: "Ana" }, person: "Ana", parts: { open: 0, total: 0 }, links: [], events: [], ...more });
 
 let container: HTMLDivElement, root: Root;
 let open: unknown[], closed: unknown[], can: string[], opened: object | null, acted: (body: unknown) => unknown;

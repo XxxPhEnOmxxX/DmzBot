@@ -4,6 +4,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import type { LineView } from "../../../../shared/work-lines";
 import { setLocale } from "@/lib/i18n";
 import { ApiError } from "@/state/api";
 
@@ -11,7 +12,7 @@ const api = vi.hoisted(() => vi.fn());
 vi.mock("@/state/api", async (original) => ({ ...await original<typeof import("@/state/api")>(), api }));
 const { LinePane } = await import("./LinePane");
 
-const view = (more: object = {}) => ({ id: "l", origin: "contact", label: null, name: "Carla", mine: false, sessions: 1, status: "waiting", blocked: null, paused: false, taken: null, handedOn: [], since: 1, ...more });
+const view = (more: Partial<LineView> = {}): LineView => ({ id: "l", origin: "contact", label: null, name: "Carla", mine: false, sessions: 1, status: "waiting", blocked: null, paused: false, taken: null, handedOn: [], since: 1, ...more });
 let container: HTMLDivElement, root: Root, listed: ReturnType<typeof view>[], can: string[], closed: number, sent: unknown[], acted: () => unknown;
 const settle = async () => { for (let i = 0; i < 6; i++) await vi.advanceTimersByTimeAsync(0); flushSync(() => {}); };
 const draw = async () => { flushSync(() => root.render(h(LinePane, { botId: "b", lineId: "l", onClose: () => closed++ }))); await settle(); };
@@ -87,6 +88,16 @@ it("closes and takes its text off the screen once the line is not theirs any mor
   expect(closed).toBe(1);
   expect(container.textContent).not.toContain("Where is it?");
   expect(container.textContent).not.toContain("Fragile");
+});
+
+it("closes nothing when a reading still on its way fails after the pane is gone", async () => {
+  let fail = (_error: unknown) => {};
+  api.mockImplementation(() => new Promise((_resolve, reject) => { fail = reject; }));
+  await draw();
+  flushSync(() => root.render(null));
+  fail(new ApiError("Not there.", 404));
+  await settle();
+  expect(closed).toBe(0);
 });
 
 it("says why one was refused, reads again and does not repeat it", async () => {
