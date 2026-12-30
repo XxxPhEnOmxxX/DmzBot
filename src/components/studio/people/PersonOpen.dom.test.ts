@@ -16,7 +16,7 @@ const channel = (id: string, name: string, more: object = {}) => ({ id, name, ki
 let root: Root, sent: { method: string; path: string; body?: unknown }[], gets: string[], answers: { status: number; body: object }[], people: object[], channels: object[], mine: object, broken: Set<string>;
 const settle = () => act(async () => { for (let turn = 0; turn < 40; turn += 1) await Promise.resolve(); await new Promise((go) => setTimeout(go, 0)); });
 const draw = async (props: Partial<Parameters<typeof PersonOpen>[0]> = {}) => {
-  await act(async () => root.render(h(PersonOpen, { note: "Member · Buying", items: ITEMS, self: false, advanced: true, invite: false, people: false, person: "id-lia", ...props })));
+  await act(async () => root.render(h(PersonOpen, { note: "Member · Buying", items: ITEMS, self: false, advanced: true, invite: false, people: false, person: "k-lia", ...props })));
   await settle();
 };
 const text = () => document.body.textContent ?? "";
@@ -29,7 +29,7 @@ beforeEach(() => {
   setLocale("en");
   sent = []; gets = []; answers = []; broken = new Set();
   channels = [channel("tg", "Front desk"), channel("wa", "Sales", { kind: "whatsapp" }), channel("off", "Stopped", { on: false }), channel("seen", "Only seen", { manages: false }), channel("own", "Hers", { own: true })];
-  people = [{ id: "id-ana", email: "ana@acme.test", state: "active" }, { id: "id-lia", email: "lia@acme.test", state: "active" }];
+  people = [{ id: "id-ana", key: "k-ana", email: "ana@acme.test", state: "active" }, { id: "id-lia", key: "k-lia", email: "lia@acme.test", state: "active" }];
   mine = { linked: [], codes: [], channels: [] };
   vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => {
     const reply = (body: object, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -87,7 +87,7 @@ describe("an open person", () => {
     expect(dialog()!.textContent).toContain("every Telegram channel of this installation, also the ones the person connected");
     expect(sent).toEqual([]);
     await press("Undo link");
-    expect(sent).toEqual([{ method: "DELETE", path: "/api/messengers/tg/people/id-lia" }]);
+    expect(sent).toEqual([{ method: "DELETE", path: "/api/messengers/tg/people/k-lia" }]);
     expect(dialog()).toBeNull();
     expect(text()).toContain("Link undone on Front desk.");
   });
@@ -108,7 +108,7 @@ describe("an open person", () => {
     await press("Sales");
     expect(dialog()!.textContent).toContain("A new invitation cancels this person's earlier one on this channel, if there is one.");
     await press("Send invitation");
-    expect(sent).toEqual([{ method: "POST", path: "/api/messengers/wa/invites", body: { person: "id-lia" } }]);
+    expect(sent).toEqual([{ method: "POST", path: "/api/messengers/wa/invites", body: { person: "k-lia" } }]);
     expect(dialog()!.textContent).toContain("Invitation sent");
   });
 
@@ -146,7 +146,7 @@ describe("an open person", () => {
   });
 
   it("resends and, after asking, cancels an invitation", async () => {
-    people = [{ id: "id-lia", email: "lia@acme.test", state: "invited" }];
+    people = [{ id: "id-lia", key: "k-lia", email: "lia@acme.test", state: "invited" }];
     answers = [{ status: 200, body: { id: "id-lia" } }, { status: 200, body: { ok: true } }];
     await draw({ items: [], people: true });
     await press("Resend");

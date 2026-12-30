@@ -29,7 +29,7 @@ export function PersonOpen({ note, items, self, advanced, invite, people, person
   invite: boolean;
   /** The reader administers people. */
   people: boolean;
-  /** What the routes of channels and accounts know them by. Without it nothing is administered from here. */
+  /** The key the map knows them by. Without it nothing is administered from here. */
   person?: string;
   /** The reader's own channels. Mounted on their own node alone: it is always of whoever is signed in. */
   mine?: ReactNode;
@@ -58,10 +58,10 @@ function Account({ person, onOpenPeople }: { person: string; onOpenPeople?: () =
   }, []);
   useEffect(() => { void load(); }, [load]);
   if (!list) return failed ? <LoadFailed onRetry={() => void load()} className="p-3" /> : <Loading className="p-3" />;
-  const found = list.find((one) => one.id === person);
+  const found = list.find((one) => one.key === person);
   if (!found) return null;
 
-  const path = `/api/identity/invites/${encodeURIComponent(person)}`;
+  const path = `/api/identity/invites/${encodeURIComponent(found.id)}`;
   const send = async (run: () => Promise<Awaited<ReturnType<typeof identityPost<{ link?: string }>>>>, done: (data: { link?: string }) => void) => {
     if (busy) return;
     setBusy(true); setRefused(null); setSaid("");
