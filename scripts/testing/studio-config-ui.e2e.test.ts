@@ -236,6 +236,7 @@ const skill = (name: string) => `---\nname: ${name}\ndescription: Does ${name}.\
     const folder = "[data-card-family=folders] input";
     await until(press("[data-bot-page] [data-card-families]", "Folders"), 20_000);
     await until(has(`[data-bot-page] ${folder}`), 20_000);
+    const savedFolder = await evaluate(`document.querySelector("[data-bot-page] ${folder}").value`);
     await evaluate(`(() => { const field = document.querySelector("[data-bot-page] ${folder}"); field.focus(); field.select(); return true; })()`);
     await type("/srv/half-typed");
     await size(1440, 900);
@@ -244,6 +245,8 @@ const skill = (name: string) => `---\nname: ${name}\ndescription: Does ${name}.\
     await size(390, 844);
     await until(has(`[data-bot-page] ${folder}`), 20_000);
     expect(await evaluate(`document.querySelector("[data-bot-page] ${folder}").value`), "the draft back on the phone").toBe("/srv/half-typed");
+    // Put back as saved: a draft left behind makes the browser ask before the next page is loaded.
+    await evaluate(`(() => { const field = document.querySelector("[data-bot-page] ${folder}"); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(field, ${JSON.stringify(savedFolder)}); field.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
     // A finger's targets, on a screen that is touched.
     await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
     await expect.poll(() => evaluate(`matchMedia("(pointer: coarse)").matches`), { timeout: 10_000 }).toBe(true);
