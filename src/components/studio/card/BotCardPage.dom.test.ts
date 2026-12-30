@@ -7,6 +7,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nodeId, type StudioView } from "../../../../shared/studio";
 import { setLocale } from "@/lib/i18n";
+import { phoneLayerBack, phoneLayerCount } from "@/lib/phone-layers";
 import { createStudioConfig, useOpenNode, type StudioConfig } from "../open/studio-config";
 
 const card = vi.hoisted(() => ({ config: undefined as unknown }));
@@ -90,5 +91,31 @@ describe("the page of a bot on a phone", () => {
     config.asks.ask(NODE, { open: "card", row: "voice" });
     flushSync(() => root.render(h(BotCardPage, { view, config, render: () => h(Probe) })));
     expect(document.activeElement).toBe($("[data-probe]"));
+  });
+
+  it("gives the phone's back one level at a time, and says when the last one is gone", () => {
+    const left = vi.fn(), back = () => flushSync(() => phoneLayerBack());
+    config.nodes.open(NODE, "tools");
+    flushSync(() => root.render(h(BotCardPage, { view, config, onLeft: left, render: () => null })));
+    expect(phoneLayerCount()).toBe(2);
+    let closed = false;
+    flushSync(() => { config.reading.take(() => { closed = true; }); });
+    expect(phoneLayerCount()).toBe(3);
+    back();
+    expect(closed).toBe(true);
+    flushSync(() => { config.reading.take(() => {})(); });
+    back();
+    expect(config.nodes.of(NODE)).toBe("card");
+    expect(left).not.toHaveBeenCalled();
+    back();
+    expect(config.nodes.of(NODE)).toBeNull();
+    expect(left).toHaveBeenCalledTimes(1);
+    expect(phoneLayerCount()).toBe(0);
+  });
+
+  it("gives the back nothing while the screen is not the one shown", () => {
+    config.nodes.open(NODE, "card");
+    flushSync(() => root.render(h(BotCardPage, { view, config, shown: false, render: () => null })));
+    expect(phoneLayerCount()).toBe(0);
   });
 });

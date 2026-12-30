@@ -111,6 +111,7 @@ function NoBots() {
 function StudioMap({ view, scope, choice, choose, shown, chatOpen, onRetry, hold, config, stale }: { view: StudioView; scope: OpenedScope | null; choice: OpenedChoice; choose: (next: OpenedChoice) => void; shown: boolean; chatOpen: boolean; onRetry: () => void; hold: () => () => void; config: StudioConfig; stale: boolean }) {
   const dispatch = useStoreDispatch(), advanced = useAdvancedMode(), me = useViewerEmail(), person = me === undefined ? undefined : nodeId("person", me);
   const { bots, selectedId, connected } = useStoreSelector((state) => ({ bots: state.bots, selectedId: state.selectedId, connected: state.connected }), sameFields);
+  const mapOver = useStoreSelector((state) => state.mapOver);
   const openTreeBot = useOpenTreeBot(), activity = useMapActivity(shown);
   const [kept] = useState(() => scope && loadArea(scope));
   const [camera] = useState(() => createCamera({ x: 0, y: 0, scale: kept?.scale ?? 1 }));
@@ -259,7 +260,7 @@ function StudioMap({ view, scope, choice, choose, shown, chatOpen, onRetry, hold
       {talk.element}
       </div>
       {extras.panel}
-      {onPhone && <BotCardPage view={view} config={config} render={renderOpen} />}
+      {onPhone && <BotCardPage view={view} config={config} render={renderOpen} shown={shown} onLeft={() => { if (mapOver) dispatch({ type: "showChat" }); }} />}
     </div>
     {dialogs}
   </div>;
