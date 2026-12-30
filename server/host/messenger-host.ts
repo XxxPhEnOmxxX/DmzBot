@@ -70,6 +70,7 @@ import { createMessengerAsks, waitsNow, type MessengerAsksDeps } from "./messeng
 import { keepIncoming, voiceNoteOf } from "./messenger-files.ts";
 import { createLineEnding } from "./line-ending.ts";
 import { createGroupForget } from "./messenger-group-forget.ts";
+import { createGroupLeaves } from "../messengers/group-leaves.ts";
 import { createMessengerGroupHost, type MessengerGroupHostDeps } from "./messenger-group-host.ts";
 import { createGroupTurns, type GroupTurns, type GroupTurnsDeps } from "./messenger-group-turns.ts";
 import { createMessengerContact, isContactThread, type MessengerContactDeps } from "./messenger-contact.ts";
@@ -347,9 +348,10 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     tell: (conversation, bot) => { if (!trace.isGroup(conversation)) notices.work(conversation, bot, "noFiles"); },
   });
   const callers = createGroupCallers(db);
+  const groupLeaves = createGroupLeaves({ store: db, leave: (channel, id) => supervisor.leave(channel, id) });
   const groups = createMessengerGroupHost({
     store: db, callers, enqueue: outbox.enqueue, onOutcome: outbox.onOutcome, talks: store, lines: deps.lines, busy: deps.busy, groups: messengerGroups, channel: messengers.channel, nameOf, confines: deps.confines, connects: deps.connects,
-    uses: usesInGroup, leaves: (channel, id) => supervisor.leave(channel, id),
+    uses: usesInGroup, leaves: (channel, id) => supervisor.leave(channel, id), connected: (channel) => supervisor.connectionOf(channel) !== null, leavesLater: (channel, id) => { groupLeaves.add(channel, id); },
     async lists(channel) {
       const connection = supervisor.connectionOf(channel);
       if (!connection) throw new MessengerError("off");
@@ -452,6 +454,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     },
   });
   const intake = createIntake({
+    leaves: groupLeaves,
     store: db, blocks, service, personOf, brought: invites.brought, waitsForYes: accounts.waitsForYes, askAgain: accounts.askAgain, renamed: (channel, from, to) => { rename.renamed(channel, from, to); }, deliver, wrote: (conversation) => { outbox.release(conversation, "window"); }, notice: notices.say, unwanted: media.drop, meant,
     untold: (bot, channel) => identity.recordAudit({ actor: "system", event: "agents.messenger-result-untold", details: { ...channelNamed(messengers.channel(channel) ?? { id: channel, name: "" }), bot: nameOf(bot) ?? bot, botId: bot } }),
     ended: (channel, contact) => contacts.end(channel, contact, null), groups: groups.hooks, triggers: triggers.heard,
@@ -465,10 +468,11 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   const rename = createRename({ store: db, spaceOf: (channel) => service(channel).space, people: accounts, outbox, wake: intake.wake });
   const calls = createCalls({ store: db, channel: (id) => messengers.channel(id), kinds, driverOf, connectionOf: (id) => supervisor.connectionOf(id), receiver: deps.receiver });
   const supervisor = createSupervisor({
-    store: db, channels: messengers, driverOf, receive: intake.receive, keeps: intake.keeps, callAt: calls.addressOf, mayResend: gate.mayResend, notDelivered: outbox.notDelivered, changed: (channel) => { outbox.changed(channel); studioChanged(); }, out: triggers.out, over: triggers.over,
+    store: db, channels: messengers, driverOf, receive: intake.receive, keeps: intake.keeps, callAt: calls.addressOf, mayResend: gate.mayResend, notDelivered: outbox.notDelivered, changed: (channel) => { outbox.changed(channel); studioChanged(); void groupLeaves.settle(channel); }, out: triggers.out, over: triggers.over,
     accountChanged(id, actor) {
       identity.recordAudit({ actor, event: "agents.messenger-account-changed", details: channelNamed(messengers.channel(id) ?? { id, name: "" }) });
       // It is said inside a transaction, which the emptying has of its own.
+      groupLeaves.clear(id);
       for (const group of groups.accountChanged(id)) queueMicrotask(() => { intake.empty(group); });
     },
     bannedSessionEnded: (id) => identity.recordAudit({ actor: "system", event: "agents.messenger-banned", details: channelNamed(messengers.channel(id) ?? { id, name: "" }) }),
@@ -551,7 +555,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       return answered === PASS ? shared(context) : answered;
     },
     studio: {
-      triggers: { ...triggers.family, viewsOf: triggers.viewsOf }, groups: viewsOf, grouped: { groups: messengerGroups, connectionView: deps.connectionView, leave: groups.leave, forget: createGroupForget({ store: db, groups: messengerGroups, leave: groups.leave, out: groups.gone, empty: intake.empty, erase: async (group, by) => { const found = groups.linesOf(group); await createLineEnding(deps).erase(deps.lines.registry()!, found, personKeyOf(by)); } }), present: groups.present, regrouped: supervisor.regroup, list: groups.listed, keep: groups.meet, group: groups.nameOf },
+      triggers: { ...triggers.family, viewsOf: triggers.viewsOf }, groups: viewsOf, grouped: { groups: messengerGroups, connectionView: deps.connectionView, leave: groups.leave, offline: groups.offline, forget: createGroupForget({ store: db, groups: messengerGroups, leave: groups.leave, later: groups.later, out: groups.gone, empty: intake.empty, erase: async (group, by) => { const found = groups.linesOf(group); await createLineEnding(deps).erase(deps.lines.registry()!, found, personKeyOf(by)); } }), present: groups.present, regrouped: supervisor.regroup, list: groups.listed, keep: groups.meet, group: groups.nameOf },
       accounts,
       messengers, offered: templates.listed, held: heldBy(db), disconnect: supervisor.disconnect, starting: { ...starting, held: starting.limits.held }, stateOf: (channel) => supervisor.stateOf(channel).is,
       gaps(kind) { const driver = driverOf(kind); return driver ? permissionGaps(driver.can) : {}; },

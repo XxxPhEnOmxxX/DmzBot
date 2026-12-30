@@ -85,4 +85,29 @@ describe("a group that is deleted", () => {
     telegram.fake.tell({ my_chat_member: { chat: GROUP, from: EVE, date: now(), old_chat_member: { user: BOT, status: "left" }, new_chat_member: { user: BOT, status: "member" } } });
     await vi.waitFor(async () => { expect(await named(GROUP.title), tail()).toMatchObject({ state: "pending", revision: 0 }); }, WAIT);
   }, 240_000);
+
+  // Telegram answers nothing but errors, so the channel is down, until `back`.
+  it("goes at once while the channel is down, and the bot leaves when it is back, keeping nothing said meanwhile", async () => {
+    const LATE = "zzatraso4417", leaves = () => telegram.fake.calls.filter(({ method, params }) => method === "leaveChat" && Number(params.chat_id) === OTHER.id).length;
+    const broken = () => ({ code: 500, description: "Internal Server Error" });
+    for (const method of ["getUpdates", "getMe"] as const) telegram.fake.on(method, broken);
+    await vi.waitFor(async () => { expect((await ok("GET", `/api/messengers/${channel}`) as Any).state, tail()).not.toBe("on"); }, WAIT);
+    const { id, revision } = (await named(OTHER.title))!;
+    const preview = await ok("POST", "/api/studio/preview", { operations: [{ op: "forget_messenger_group", group: id, revision }] });
+    expect(JSON.stringify(preview)).toContain("when the channel is back");
+    await studio({ op: "forget_messenger_group", group: id, revision });
+    expect((await groups()).map(({ name }) => name)).not.toContain(OTHER.title);
+    expect(leaves()).toBe(0);
+    await vi.waitFor(() => { for (const word of [THERE, THERE_ANSWER, OTHER.title]) expect(holding(word), `${word}\n${tail()}`).toEqual([]); }, WAIT);
+    // It survives the server starting again.
+    await server.restart();
+    says(OTHER, `${LATE} still there?`);
+    for (const method of ["getUpdates", "getMe"] as const) telegram.fake.usual(method);
+    await vi.waitFor(() => { expect(leaves(), tail()).toBeGreaterThan(0); expect(telegram.fake.waiting()).toBe(0); }, WAIT);
+    expect((await groups()).map(({ name }) => name)).not.toContain(OTHER.title);
+    expect(holding(LATE)).toEqual([]);
+    expect(holding(OTHER.title)).toEqual([]);
+    const count = () => { const db = new DatabaseSync(join(data, "messengers.db"), { readOnly: true }); try { return Number(db.prepare("SELECT count(*) AS n FROM group_leaves WHERE left_at IS NULL").get()!.n); } finally { db.close(); } };
+    await vi.waitFor(() => { expect(count(), tail()).toBe(0); }, WAIT);
+  }, 280_000);
 });

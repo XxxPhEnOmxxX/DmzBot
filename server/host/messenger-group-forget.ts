@@ -9,6 +9,8 @@ export interface GroupForgetDeps {
   groups: Pick<MessengerGroups, "group" | "forget">;
   /** Has the bot leave; false when the service did not let it. */
   leave(group: string): Promise<boolean>;
+  /** Writes down that it is to leave once its channel is back; false while the channel is up, where it was to leave now. */
+  later(group: string): boolean;
   /** Ends what is under way there, so that nothing more leaves or is called. */
   out(group: string): void;
   /** What waits to be read there, and what was fetched for it. */
@@ -18,10 +20,11 @@ export interface GroupForgetDeps {
   erase(group: string, by: string): Promise<void>;
 }
 
-export const createGroupForget = ({ store: { db }, groups, leave, out, empty, erase }: GroupForgetDeps) => async (group: string, by: string): Promise<void> => {
+export const createGroupForget = ({ store: { db }, groups, leave, later, out, empty, erase }: GroupForgetDeps) => async (group: string, by: string): Promise<void> => {
   if (groups.group(group)?.state !== "out") {
-    // Security: nothing goes while the bot would go on hearing it.
-    if (!await leave(group)) throw new MessengerError("leave");
+    // Security: nothing goes while the bot would go on hearing it. With the channel down it hears nothing, and what is
+    // told of the group when it is back is let go until it has left (messengers/group-leaves.ts).
+    if (!await leave(group) && !later(group)) throw new MessengerError("leave");
     out(group);
   }
   empty(group);
