@@ -5,6 +5,7 @@ import { createAgentCard } from "./chat-widgets.ts";
 import { DATA_DIR } from "./config.ts";
 import { Store, UNTITLED_TASK } from "./store.ts";
 import { RoutineManager } from "./routines.ts";
+import { hasBrowser, hasComputer } from "./connections.ts";
 import { createTeamBackup, importTeamBackup } from "./team-backup.ts";
 import { parseTeamBackup } from "../shared/team-backup.ts";
 import { AFTER_RESET_MS } from "../shared/limit-reset.ts";
@@ -12,6 +13,14 @@ import { approvalModeFor } from "../shared/approval-mode.ts";
 import { WIDGET_SAMPLES } from "../shared/widget-samples.ts";
 import { soulFile, soulHash } from "./bot-folder.ts";
 import { appendMemoryLog, readMemoryFile, readMemoryLog, readMemoryTopic, searchMemoryFiles, updateMemory, workspaceDir, writeMemoryTopic } from "./workspace.ts";
+
+// A restore gives no computer and no browser. Before connections have effect it closes them on the bot itself; with them,
+// the bot just has nothing connected.
+const shut = { computer: { computer: hasComputer({}) ? "off" : undefined }, browser: { browser: hasBrowser({}) ? false : undefined } };
+const expectNothingGiven = (bot: Parameters<typeof hasBrowser>[0] & Parameters<typeof hasComputer>[0] & { computer?: string }) => {
+  expect(bot).not.toHaveProperty("connections");
+  expect([hasBrowser(bot), hasComputer(bot) && bot.computer !== "off"]).toEqual([false, false]);
+};
 
 const selection = () => ({ instanceId: "fixture", model: "fixture-model" });
 const KNOWN_RESET_AT = Date.parse("2026-11-26T12:00:00.000Z");
@@ -141,7 +150,8 @@ describe("additive portable team backups", () => {
     const backup = createTeamBackup(store, routines.listRoutines(), "Selected tools");
     expect(backup.bots.find((bot) => bot.key === chief.id)).toHaveProperty("toolScope", scope);
     const restored = importTeamBackup(store, routines, backup, selection());
-    expect(restored.bots.find((bot) => bot.name === "Mira 2")).toMatchObject({ toolScope: scope, computer: "off", composio: false, connectorTools: {}, mcpServers: [] });
+    expect(restored.bots.find((bot) => bot.name === "Mira 2")).toMatchObject({ toolScope: scope, ...shut.computer, composio: false, connectorTools: {}, mcpServers: [] });
+    expectNothingGiven(restored.bots.find((bot) => bot.name === "Mira 2")!);
     expect(approvalModeFor(restored.bots.find((bot) => bot.name === "Mira 2")!)).toBe("full");
     expect(restored.bots.find((bot) => bot.name === "Scout 2")).toHaveProperty("toolScope", { allow: [] });
     const invalid = structuredClone(backup) as unknown as { bots: Array<{ toolScope: unknown }> };
@@ -435,7 +445,8 @@ describe("additive portable team backups", () => {
     expect(importedChief.soul).toBe(chief.soul);
     expect(importedChief.soulHash).toBe(soulHash(chief.soul!));
     expect(readFileSync(soulFile(importedChief.id), "utf8")).toBe(chief.soul);
-    expect(importedChief).toMatchObject({ description: chief.description, computer: "off", composio: false, browser: false, resumeCursors: {}, playbooks: chief.playbooks });
+    expect(importedChief).toMatchObject({ description: chief.description, ...shut.computer, composio: false, ...shut.browser, resumeCursors: {}, playbooks: chief.playbooks });
+    expectNothingGiven(importedChief);
     expect(approvalModeFor(importedChief)).toBe("full");
     expect(result.bots.find((bot) => bot.name === "Archived 2")).toMatchObject({ hidden: true });
     expect(importedChief).not.toHaveProperty("cwd");
