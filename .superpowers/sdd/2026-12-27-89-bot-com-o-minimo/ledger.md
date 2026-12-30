@@ -322,3 +322,5 @@ Os cinco passos do plano continuam certos, com estes acertos:
 - **Desvio da spec:** a fonte `package` do ADR 0022 não foi criada: nenhuma ferramenta lê pedido nem texto de pacote.
 - **Decisões do Chefe:** as três entradas com o mesmo contrato; a tela da lista é da exec-89s.
 - **Onde o “sim” viaja:** em `/api/teams/import`, na query `needs`, porque o corpo é o próprio arquivo.
+- **Depois da revisão:** o bot que um pacote traz passa pelos mesmos limites do padrão do administrador que um criado pela mesma pessoa (`heldTo`), inclusive nível, ferramentas e servidores MCP; o “Add” da biblioteca confere a lista contra a versão que vai importar.
+- **Não coberto:** o padrão do grupo não entra, como na restauração: o import não coloca o bot num grupo ao nascer.
