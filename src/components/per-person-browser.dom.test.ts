@@ -66,4 +66,16 @@ describe("the bot's browser in server mode", () => {
     expect(html).toContain('data-panel-action="add-login"');
     expect(html).not.toContain("import-login");
   });
+
+  it("opens the browser from Add login, and says the browser is off in its place", () => {
+    const onOpenBrowser = vi.fn(), host = document.body.appendChild(document.createElement("div"));
+    root = createRoot(host);
+    flushSync(() => root!.render(createElement(BrowserLogins, { bot, browserEnabled: true, onOpenBrowser })));
+    flushSync(() => host.querySelector<HTMLElement>('[data-panel-action="add-login"]')!.click());
+    expect(onOpenBrowser).toHaveBeenCalledOnce();
+    flushSync(() => root!.render(createElement(BrowserLogins, { bot, browserEnabled: false, onOpenBrowser })));
+    expect(host.textContent).toContain("Scout's browser is off.");
+    expect(host.querySelector('[data-panel-action="add-login"]')).toBeNull();
+    host.remove();
+  });
 });

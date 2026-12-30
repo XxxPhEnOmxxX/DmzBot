@@ -19,7 +19,7 @@ const SETS_UP: readonly Profile[] = ["owner", "manager", "responsible", "persona
 const LEVEL: Partial<Record<Profile, "chat" | "view">> = { chatter: "chat", viewer: "view", connectors: "view", operator: "view" };
 
 let hidden = false, host: HTMLDivElement, slot: HTMLDivElement, root: Root, config: StudioConfig, state: AppState, profile: Profile, bot: Bot, chatOpen: boolean;
-let mine: Record<string, string>, files: Record<string, string>, thread: { text: string; scoped: boolean }, rooms: boolean, heavy: boolean, journal: object[], lending: object | undefined, refuse: Record<string, [number, object]>, slow: Promise<void> | null, late: Promise<void> | null;
+let mine: Record<string, string>, files: Record<string, string>, thread: { text: string; scoped: boolean }, rooms: boolean, modelSteps: boolean, heavy: boolean, over: boolean, journal: object[], lending: object | undefined, refuse: Record<string, [number, object]>, slow: Promise<void> | null, late: Promise<void> | null;
 let calls: { method: string; path: string; body?: any }[], denied: string[], held: number, reload: ReturnType<typeof vi.fn<() => void>>;
 
 const hash = (text: string) => `h(${text})`;
@@ -62,7 +62,7 @@ beforeEach(() => {
   setLocale("en");
   may.advanced = true;
   hidden = false;
-  config = createStudioConfig(); chatOpen = true; rooms = false; heavy = false; lending = undefined; refuse = {}; slow = null; late = null; calls = []; denied = []; held = 0; reload = vi.fn<() => void>();
+  config = createStudioConfig(); chatOpen = true; modelSteps = true; rooms = false; heavy = false; over = false; lending = undefined; refuse = {}; slow = null; late = null; calls = []; denied = []; held = 0; reload = vi.fn<() => void>();
   files = { "MEMORY.md": "Pay on Fridays.", "memory/prazos.md": "Five days.", "memory/log/2026-12-27.md": "Checked three invoices." };
   thread = { text: "Waits for the quote.", scoped: true };
   mine = { "MEMORY.md": "Call me Lia.", "memory/reports.md": "Short ones." };
@@ -78,7 +78,7 @@ beforeEach(() => {
     if (no) return reply(no[1], no[0]);
     const overview = () => {
       const listed = (log: boolean) => Object.keys(files).filter((one) => one !== "MEMORY.md" && one.startsWith("memory/log/") === log).map((one) => ({ path: one, name: one.split("/").at(-1), bytes: files[one]!.length, modifiedAt: 1 }));
-      return { botId: "led", workspacePath: "/data/bots/led", index: { lines: 40, bytes: 2_000, maxLines: 200, maxBytes: 24_000, loadedLines: 40, loadedBytes: 2_000, truncated: false, hash: "h" }, topics: listed(false), logs: listed(true), ...(lending && { lendingReview: lending }) };
+      return { botId: "led", workspacePath: "/data/bots/led", index: { lines: over ? 260 : 40, bytes: 2_000, maxLines: 200, maxBytes: 24_000, loadedLines: over ? 200 : 40, loadedBytes: 2_000, truncated: over, hash: "h" }, topics: listed(false), logs: listed(true), ...(lending && { lendingReview: lending }) };
     };
     const doc = (one: string) => ({ path: one, text: files[one] ?? "", hash: hash(files[one] ?? ""), exists: one in files });
     if (rest.startsWith("/memory/mine")) {
@@ -113,7 +113,7 @@ beforeEach(() => {
     }
     if (rest === "/memory/journal") return reply({ entries: journal });
     if (rest.endsWith("/revert")) { files["memory/prazos.md"] = "Four days."; return reply({ ok: true, ...doc("memory/prazos.md"), overview: overview() }); }
-    if (rest === "/memory/upkeep") return reply({ enabled: true, modelSteps: true, memoryModel: { instanceId: "claude" }, lastTidy: { at: 1, expired: 2, duplicates: 0, superseded: 0, deferred: 0, contradictionsChecked: true } });
+    if (rest === "/memory/upkeep") return reply({ enabled: true, modelSteps, memoryModel: { instanceId: "claude" }, lastTidy: { at: 1, expired: 2, duplicates: 0, superseded: 0, deferred: 0, contradictionsChecked: true } });
     if (rest === "/memory/tidy") return reply({ report: { at: 2, expired: 0, duplicates: 3, superseded: 0, deferred: 0, contradictionsChecked: true }, overview: overview() });
     if (rest === "/memory/reviewed") { lending = undefined; return reply({ ok: true, lendingReview: false }); }
     if (rest === "/system-prompt") return reply({ sections: [], heavy });
@@ -482,6 +482,20 @@ describe("switches", () => {
     expect(part("upkeep")!.textContent).toContain("Merged 3 duplicates.");
     expect(file("memory/novo.md")).not.toBeNull();
     expect(part("heavy")).toBeNull();
+  });
+
+  it("says when this bot's engine can't make the background call, of the upkeep and of the group chats", async () => {
+    modelSteps = false;
+    await as("owner");
+    expect(part("upkeep")!.textContent).toContain("can't make the quick background model call upkeep uses");
+    expect(part("rooms")!.textContent).toContain("can't make the background model call this needs");
+  });
+
+  it("says how many lines of MEMORY.md are not loaded once it is past its limit", async () => {
+    over = true;
+    await as("owner");
+    expect(part("capacity")!.textContent).toContain("60 lines are not being loaded");
+    expect(part("capacity")!.className).toContain("text-danger");
   });
 
   it("shows a memory to be reviewed, and what to do when it changed again", async () => {

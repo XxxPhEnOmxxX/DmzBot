@@ -335,6 +335,22 @@ it("brings one in by its address, and says it comes turned off", async () => {
   expect(reload).toHaveBeenCalled();
 });
 
+it("offers the organization's skills where one is added, and reads the list again after", async () => {
+  const served = globalThis.fetch;
+  let added = false;
+  vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => {
+    if (!path.startsWith("/api/org-library/skills")) return served(path, init);
+    added ||= init?.method === "POST";
+    return new Response(JSON.stringify({ organization: { name: "Acme" }, skills: [{ installId: "i1", name: "triage", description: "Sorts", packageName: "Kit", release: "1.0.0", publisher: "Acme", added }] }), { status: 200, headers: { "content-type": "application/json" } });
+  }));
+  await draw();
+  await press(named("Add a skill…"));
+  const modal = document.querySelector("[data-studio-modal]")!;
+  await press(named("Add triage to this bot", modal));
+  expect(added).toBe(true);
+  expect(reload).toHaveBeenCalled();
+});
+
 it("goes to the library to look for one, as the panel does, where there is a library", async () => {
   await draw();
   await press(named("Add a skill…"));
