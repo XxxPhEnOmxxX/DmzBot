@@ -6,7 +6,6 @@ import { isForgotten } from "../profile-learned.ts";
 import { MEMORY_MAX_LINES, readMemoryFile, readMemoryTopic, writeMemoryFile, writeMemoryTopic } from "../workspace.ts";
 import { callTool, type ToolCallContext } from "./agents-call.ts";
 import { availableTools, catalogProfileFromEnv, fullInputSchema } from "./agents-catalog.ts";
-import { CONNECTION_IDS } from "../../shared/connections.ts";
 import { GROUP_OPERATIONS_SCHEMA, GROUP_SETUP_TOOL } from "./agents-group-tool.ts";
 
 function context(overrides: Partial<ToolCallContext> = {}): ToolCallContext {
@@ -120,9 +119,10 @@ describe("create_bot connections", () => {
     for (const connections of [null, "", undefined]) expect(await sent("create_bot", { ...scout, connections })).toBeUndefined();
   });
 
-  it("names what can be asked for in both tools' schemas", () => {
-    const create = (fullInputSchema("create_bot") as { properties: object }).properties as Record<string, { items?: { enum?: string[] } }>;
-    expect(create.connections?.items?.enum).toEqual([...CONNECTION_IDS]);
+  // The ids are not listed: they cost the tight CLI budget a cut in every tool's words. The server's refusal names them.
+  it("takes connections in both tools' schemas", () => {
+    const create = (fullInputSchema("create_bot") as { properties: object }).properties as Record<string, { items?: { type?: string } }>;
+    expect(create.connections?.items?.type).toBe("string");
     expect(Object.keys(GROUP_OPERATIONS_SCHEMA.items.properties)).toContain("connections");
   });
 });

@@ -163,7 +163,7 @@ describe("reviewed Chief team setup", () => {
     await h.resolve(request.requestId);
     expect(h.apply.mock.calls[0]![0].operations[0]!.fields.connections ?? []).toEqual([]);
     expect(() => h.propose([{ action: "update", botId: h.peer.id, fields: { connections: ["browser"] } }])).toThrow(/connect_bot/);
-    expect(() => h.propose([{ ...mira, fields: { ...mira.fields, connections: ["everything"] } }])).toThrow(/connections/);
+    expect(() => h.propose([{ ...mira, fields: { ...mira.fields, connections: ["everything"] } }])).toThrow(/connections.*expected one of "data"\|"pages"/);
   });
   it("accepts a working folder on create only, with the profile path's exact validation copy", () => {
     const h = harness();
