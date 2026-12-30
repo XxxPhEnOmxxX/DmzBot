@@ -14,12 +14,13 @@ export const STUDIO_TOOL = {
 
 /** Answered, not listed: what a call with nothing hands over. */
 export const STUDIO_OPERATIONS_SCHEMA = { type: "array", minItems: 1, maxItems: 1, items: { type: "object", additionalProperties: false, properties: {
-  op: { type: "string", enum: ["pause", "set_bot_servers", "set_bot_app", "set_bot_skill"] },
+  op: { type: "string", enum: ["pause", "set_bot_servers", "set_bot_app", "set_bot_skill", "undo"] },
   node: { type: "string", description: "pause: the id of a bot or a group." }, paused: { type: "boolean" },
   bot: { type: "string", description: "set_bot_*: the bot's id." }, server: { type: "string" }, app: { type: "string" }, skill: { type: "string" },
   blocked: { type: "boolean", description: "set_bot_*: true takes it from this bot alone." },
+  change: { type: "string", description: "undo: the id of a change, from look \"changes\"." },
 }, required: ["op"] } };
-const HOW = "look finds by name or by id, several apart by commas, and says what each has, what is above it and which tool does each change. Then send reason and one operation, always by id, never by name: when a name may be more than one, ask the person which. What takes away applies at once and the person can undo it; what gives back, or the server says needs a yes, waits on a card for the person.";
+const HOW = "look finds by name or by id, several apart by commas, and says what each has, what is above it and which tool does each change. Then send reason and one operation, always by id, never by name: when a name may be more than one, ask the person which. What takes away applies at once and the person can undo it; what gives back, or the server says needs a yes, waits on a card for the person. look \"changes\" lists the last changes of the structure, newest first; {op:\"undo\", change} takes one back, and waits on a card when it gives or takes access.";
 
 export async function callStudio(args: Json, { botId, threadId, client, callId }: Pick<ToolCallContext, "botId" | "threadId" | "client"> & { callId?: string }): Promise<ToolCallResult> {
   const operations = Array.isArray(args.operations) ? args.operations : [], look = typeof args.look === "string" ? args.look.trim() : "";
