@@ -6,7 +6,7 @@ import type { ServerResponse } from "node:http";
 import { realpathSync } from "node:fs";
 import { isAbsolute, relative, resolve } from "node:path";
 
-import { PackageFormatError, type PackageDocument } from "../../shared/package-format.ts";
+import { PackageFormatError } from "../../shared/package-format.ts";
 import type { TemplateCard } from "../../shared/share-card.ts";
 import { readShareFolder, SHARE_FOLDER_MAX_BYTES, type ShareFolder, type ShareFolderFiles } from "../../shared/share-folder.ts";
 import type { WireBot, WireGroup } from "../../shared/wire.ts";

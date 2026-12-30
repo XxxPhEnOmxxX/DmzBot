@@ -272,7 +272,7 @@ describe("what a package asks to have connected", () => {
     const app = await installation(), source = fixture("full-team.v2.json") as any;
     source.package.agents[0].needs = options.needs ?? ["web", "browser", "computer"];
     const missing: Array<[string, readonly string[]]> = [];
-    const connect = { who: () => ({ person: "p1", holds: () => options.holds ?? false, edits: true, responds: true }), profileOff: () => [] };
+    const connect = { who: () => ({ person: "p1", holds: () => options.holds ?? false, edits: true, responds: true }), held: null, floor: undefined, profileOff: () => [] };
     const maker = options.maker ? app.store.createBot({ name: "Maker" }) : undefined;
     const result = app.importer.importPackageDocument(app.parsePackageDocument(source), { trust: "file", mode: "add", ...(options.agreed ? { agreed: true } : {}) },
       { ...app.deps, connect, missing: (bot: string, items: readonly string[]) => void missing.push([bot, items]), ...(maker ? { maker } : {}) });
@@ -310,7 +310,7 @@ describe("the yes to what a package asks for", () => {
     source.package.agents[0].needs = ["web"];
     const { addTemplate, needsShown, confirmedOf } = await import("./routes/share.ts");
     const missing: string[][] = [];
-    const deps = { ...app.deps, connect: { who: () => ({ person: "p1", holds: () => false, edits: true, responds: true }), profileOff: () => [] }, missing: (_bot: string, items: readonly string[]) => void missing.push([...items]) };
+    const deps = { ...app.deps, connect: { who: () => ({ person: "p1", holds: () => false, edits: true, responds: true }), held: null, floor: undefined, profileOff: () => [] }, missing: (_bot: string, items: readonly string[]) => void missing.push([...items]) };
     const view = { publicBot: (bot: any) => bot, publicGroup: (group: any) => group, broadcast: () => {} };
     const file = { kind: "package" as const, scope: "team" as const, document: app.parsePackageDocument(source) };
     return { app, file, shown: needsShown(file as never), add: (body: unknown) => addTemplate(file as never, deps, view, undefined, confirmedOf(body)), missing };

@@ -33,7 +33,7 @@ export interface ShareWiringDeps extends Pick<ShareHostDeps, "dataDir" | "groups
   patchMessage(threadId: string, messageId: string, patch: { text: string; template: TemplateCard }): void;
   importDeps(): Promise<PackageImportDeps>;
   /** Whoever adds a package, to connect what they agreed to. */
-  restoring(auth: RequestAuth): Pick<Restoring, "who" | "profileOff">;
+  restoring(auth: RequestAuth): Pick<Restoring, "who" | "profileOff" | "held" | "floor">;
   publicBot(bot: BotRecord): WireBot;
   publicGroup(group: GroupRecord): WireGroup;
   broadcast(payload: Record<string, unknown>): void;
