@@ -29,6 +29,7 @@ async function serve(deps: Partial<CloudComputerRecoveryRouteDeps> = {}, actions
     computerProviderConfigTransitions: new Set(),
     providerTransitionMessage: () => "changing",
     botHasActiveTurn: () => false,
+    computerOn: () => true,
     botComputerControlKey: (record) => record.id,
     claimBotComputerLifecycle: (botId) => { claimed.push(botId); return () => claimed.push(`released ${botId}`); },
     cloudComputerUsed: () => {},

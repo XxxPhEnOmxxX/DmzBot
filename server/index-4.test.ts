@@ -21,7 +21,7 @@ describe("harness HTTP API", () => {
     let botId = "";
     try {
       expect((await api("PUT", "/api/config", { box: { token: "box_route" } })).status).toBe(200);
-      const bot = (await api("POST", "/api/bots", withOnly({}, "setup"))).body.bot;
+      const bot = (await api("POST", "/api/bots", withOnly({}, "setup", "computer"))).body.bot;
       botId = bot.id;
       expect((await api("PATCH", `/api/bots/${bot.id}`, {
         computer: "off",
@@ -85,7 +85,7 @@ describe("harness HTTP API", () => {
     let roomId = "";
     try {
       expect((await api("PUT", "/api/config", { box: { token: "box_route" } })).status).toBe(200);
-      const bot = (await api("POST", "/api/bots", withOnly({}, "setup"))).body.bot;
+      const bot = (await api("POST", "/api/bots", withOnly({}, "setup", "computer"))).body.bot;
       botId = bot.id;
       expect((await api("PATCH", `/api/bots/${bot.id}`, {
         computer: "off",
@@ -404,7 +404,7 @@ describe("harness HTTP API", () => {
     let botId = "";
     try {
       expect((await api("PUT", "/api/config", { box: { token: "box_route" } })).status).toBe(200);
-      const bot = (await api("POST", "/api/bots", withOnly({}, "setup"))).body.bot;
+      const bot = (await api("POST", "/api/bots", withOnly({}, "setup", "computer"))).body.bot;
       botId = bot.id;
       const managedName = managedBoatNameForFixture(bot.id);
       expect((await api("PATCH", `/api/bots/${bot.id}`, {
@@ -540,7 +540,7 @@ describe("harness HTTP API", () => {
     try {
       expect((await api("PUT", "/api/config", { box: { token: "box_route" } })).status).toBe(200);
 
-      const ambiguousBot = (await api("POST", "/api/bots", withOnly({}, "setup"))).body.bot;
+      const ambiguousBot = (await api("POST", "/api/bots", withOnly({}, "setup", "computer"))).body.bot;
       ambiguousBotId = ambiguousBot.id;
       expect((await api("PATCH", `/api/bots/${ambiguousBot.id}`, {
         computer: "cloud",
@@ -564,7 +564,7 @@ describe("harness HTTP API", () => {
       expect((await api("DELETE", `/api/bots/${ambiguousBot.id}`)).status).toBe(200);
       ambiguousBotId = "";
 
-      const rememberedBot = (await api("POST", "/api/bots", withOnly({}, "setup"))).body.bot;
+      const rememberedBot = (await api("POST", "/api/bots", withOnly({}, "setup", "computer"))).body.bot;
       rememberedBotId = rememberedBot.id;
       expect((await api("PATCH", `/api/bots/${rememberedBot.id}`, {
         computer: "cloud",
@@ -615,7 +615,7 @@ describe("harness HTTP API", () => {
     try {
       fx.managedBoatRows = [];
       expect((await api("PUT", "/api/config", { box: { token: "box_route" } })).status).toBe(200);
-      const bot = (await api("POST", "/api/bots", withOnly({}, "setup"))).body.bot;
+      const bot = (await api("POST", "/api/bots", withOnly({}, "setup", "computer"))).body.bot;
       botId = bot.id;
       expect((await api("PATCH", `/api/bots/${bot.id}`, { computer: "cloud", cloudBackend: "box" })).status).toBe(200);
       fx.managedBoatCreateMode = "success";
