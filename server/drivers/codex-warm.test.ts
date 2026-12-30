@@ -355,3 +355,30 @@ describe("a kept app-server lent for work of its own", () => {
     expect(warm.has("thread-2")).toBe(false);
   });
 });
+
+describe("an app-server that closed its input and stays up", () => {
+  /** Without the pipe it is written to: the next write breaks. */
+  const deafConnection = async () => {
+    const child = spawn(process.execPath, ["-e", "require('node:fs').closeSync(0); process.stdout.write('ready\\n'); setInterval(() => {}, 1000);"], { stdio: ["pipe", "pipe", "pipe"] });
+    children.push(child);
+    const connection = new CodexConnection(child);
+    await once(child.stdout, "data");
+    return connection;
+  };
+
+  it("ends the turn that was attached, and is kept by nobody", async () => {
+    const connection = await deafConnection(), close = vi.fn();
+    connection.attach({ message: () => {}, error: () => {}, close });
+    connection.write({ jsonrpc: "2.0", id: 1, method: "turn/start" });
+    await vi.waitFor(() => { expect(close).toHaveBeenCalledOnce(); });
+    expect(connection.alive).toBe(false);
+  });
+
+  it("left idle, is told to whoever keeps it", async () => {
+    const connection = await deafConnection(), exited = vi.fn();
+    connection.exitedIdle = exited;
+    connection.write({ jsonrpc: "2.0", id: 1, method: "config/read" });
+    await vi.waitFor(() => { expect(exited).toHaveBeenCalledOnce(); });
+    expect(connection.alive).toBe(false);
+  });
+});

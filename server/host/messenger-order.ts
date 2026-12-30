@@ -12,23 +12,26 @@ import { serverLine, type ServerLineKey } from "../server-lines.ts";
 import type { Message, Store } from "../store.ts";
 import type { OutsideSource } from "../turn-taint.ts";
 import { userError } from "../user-errors.ts";
-import type { NotStarted, Relation } from "../messengers/starts.ts";
+import type { MessageTemplate } from "../messengers/driver.ts";
+import type { NotStarted, Relation, StartRequest } from "../messengers/starts.ts";
+import { rendered, saysHowToStop } from "../messengers/templates.ts";
 import type { StartOrigin } from "../messengers/start-rule.ts";
 import { readRecipient, type Reached } from "./messenger-recipient.ts";
 
 type Order = Extract<StartOrigin, { way: "order" }>;
 type Request = NonNullable<OptionCardData["startRequest"]>;
 export interface OrderTurn extends TurnRef { botId: string }
-export interface OrderAsk { to: string; text: string; matter: string; channel?: string; at?: string }
+export interface OrderAsk { to: string; /** One of the two: free words, or an approved template with its fields. */ text?: string; template?: { name: string; language?: string; fields?: Readonly<Record<string, string>> }; matter: string; channel?: string; at?: string }
 /** Who had a matter opened says it is enough; `to`: of whom, when more than one has that title. */
 export interface OrderEnd { close: true; matter: string; to?: string }
 /** A channel where this person may have the bot write to people outside now. `finds`: it tells who has a phone. */
-export interface Way { channel: string; name: string; finds: boolean }
+export interface Way { channel: string; name: string; finds: boolean; /** Only an approved template reaches who never wrote. */ templates?: boolean }
 export interface OrderedStart {
   conversation: string; bot: string; origin: Order; text: string; matter: string; thread: string;
   /** The matter it goes on with; none: a new one. */
   open?: string;
   relation?: Relation;
+  template?: StartRequest["template"];
   notBefore?: number;
   /** The message as the person was shown it, with what goes around the text. */
   sends?: string;
@@ -40,6 +43,8 @@ export interface MessengerOrderDeps {
   store: Pick<Store, "messagesFor" | "appendMessage" | "patchMessage">;
   originOf(turn: TurnRef): StartOrigin | null;
   ways(bot: string, person: string): Way[];
+  /** The templates turned on for the channel, as the service lists them now. */
+  templatesOn(channel: string): Promise<readonly MessageTemplate[]>;
   named(channel: string, bot: string, name: string): { conversation: string; name: string; since: number }[];
   /** A matter still open that this person had the bot open there. */
   openMatter(asked: { conversation: string; bot: string; person: string; matter: string }): string | null;
@@ -70,12 +75,16 @@ const WHY: Partial<Record<Why, ServerLineKey>> = {
   "not-found": "server.messengers.orderNotFound", unreachable: "server.messengers.orderUnreachable", asked: "server.messengers.orderAsked", blocked: "server.messengers.orderAsked",
   "not-owner": "server.messengers.orderOtherBot", taken: "server.messengers.orderTaken", "day-limit": "server.messengers.orderDayLimit", insisting: "server.messengers.orderInsisting", "same-text": "server.messengers.orderHeld",
   "no-user": "server.messengers.orderNoUser",
+  "needs-template": "server.messengers.orderNeedsTemplate", template: "server.messengers.orderTemplate", "no-stop": "server.messengers.orderTemplate",
 };
 
 const digitsOf = (text: string): string => text.replace(/\D/g, "");
 /** What the person typed: a line quoted there is of someone else, and so is a file. */
 const typedBy = (person: string, lines: readonly Message[]): string[] =>
   lines.filter((line) => line.role === "user" && !line.relayed && !line.peerAsk && line.sender?.id === person).flatMap(({ text = "" }) => text.replace(/<attached-[^>]*>/g, "").split("\n").filter((one) => !/^\s*>/.test(one)));
+
+const listed = (all: readonly MessageTemplate[]): string =>
+  all.map(({ name, language, text, fields }) => `${name} (${language}): ${JSON.stringify(text)}${fields.length ? `; fields: ${fields.join(", ")}` : ""}`).join("\n");
 
 export function createMessengerOrder(deps: MessengerOrderDeps) {
   const { store } = deps;
@@ -92,17 +101,19 @@ export function createMessengerOrder(deps: MessengerOrderDeps) {
     const { person } = asked, lines = [say(person, "server.messengers.orderTo", { to: [asked.name, asked.phone].filter(Boolean).join(" ") })];
     if (asked.since !== undefined) lines.push(say(person, "server.messengers.orderSince", { date: day(person, asked.since) }));
     lines.push(say(person, "server.messengers.orderBy", { channel: asked.channelName }), say(person, "server.messengers.orderAbout", { matter: asked.matter }));
+    if (asked.template) lines.push(say(person, "server.messengers.orderByTemplate", { name: asked.template.name }));
     if (asked.notBefore !== undefined) lines.push(say(person, "server.messengers.orderAt", { time: day(person, asked.notBefore, true) }));
     if (asked.phone !== undefined && !typedBy(person, store.messagesFor(threadId)).some((text) => digitsOf(text).includes(digitsOf(asked.phone!).slice(-8)))) {
       const from = [...new Set(deps.readOf(threadId).map(({ kind, name }) => name ?? kind))].join(", ");
       lines.push(`${say(person, "server.messengers.orderNotYours")}${from ? ` ${say(person, "server.messengers.orderRead", { from })}` : ""}`);
     }
-    return [lines.join("\n"), asked.sends ?? asked.text, ...(asked.phone === undefined ? [] : [say(person, "server.messengers.orderKnows")])].join("\n\n");
+    const question = asked.template ? "server.messengers.orderConsent" : asked.phone === undefined ? null : "server.messengers.orderKnows";
+    return [lines.join("\n"), asked.sends ?? asked.text, ...(question ? [say(person, question)] : [])].join("\n\n");
   }
 
   return {
     /** What the model is told. */
-    ask(turn: OrderTurn, asking: OrderAsk | OrderEnd): Told {
+    async ask(turn: OrderTurn, asking: OrderAsk | OrderEnd): Promise<Told> {
       const no = (text: string): Told => ({ ok: false, text: `Not done: ${text}` });
       const { botId: bot, threadId } = turn, origin = deps.originOf(turn);
       if (origin?.way !== "order") return no("only a person, asking you in this conversation, can have you write first to someone outside, or close what they had you write about.");
@@ -114,10 +125,11 @@ export function createMessengerOrder(deps: MessengerOrderDeps) {
         deps.end(found[0]!.id);
         return { ok: true, text: "Closed: what they write from now on is not answered as part of it." };
       }
-      const { to, text: given, matter: about, channel: wanted, at } = asking;
-      const { person } = origin, meant = readRecipient(to), text = redactSecretsInText(given.trim()), matter = about.replace(/\s+/g, " ").trim();
+      const { to, text: given, template: chosen, matter: about, channel: wanted, at } = asking;
+      const { person } = origin, meant = readRecipient(to), free = redactSecretsInText(given?.trim() ?? ""), matter = about.replace(/\s+/g, " ").trim();
       if (!meant) return no("give one person: their phone with + and the country, or the name of someone who already talks with you. Never a list.");
-      if (!text || text.length > TEXT_MAX) return no(`the message has to have from 1 to ${TEXT_MAX} characters.`);
+      if (chosen && free) return no("give either text or a template, not both.");
+      if (!chosen && (!free || free.length > TEXT_MAX)) return no(`the message has to have from 1 to ${TEXT_MAX} characters.`);
       if (!matter || matter.length > MATTER_MAX) return no(`the matter has to have from 1 to ${MATTER_MAX} characters.`);
       const notBefore = at === undefined ? undefined : /^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:\d{2})$/.test(at) ? Date.parse(at) : Number.NaN;
       if (notBefore !== undefined && !(notBefore > Date.now() && notBefore <= Date.now() + AHEAD_MS)) return no("at is a time to come within 30 days, in ISO 8601 with its offset.");
@@ -131,15 +143,31 @@ export function createMessengerOrder(deps: MessengerOrderDeps) {
         const names = [...new Set(places.map(({ way }) => way.name))];
         return no(names.length > 1 ? `say which channel: ${names.join(", ")}.` : "more than one person there has that name. Ask for the phone of the right one.");
       }
-      const suggested = deps.introductionNeeded(bot, person);
+      const { way, known } = place!;
+      let text = free, template: Request["template"];
+      if (chosen && !way.templates) return no("that channel has no templates: give text.");
+      if (way.templates && (chosen || !known)) {
+        const all = await deps.templatesOn(way.channel), usable = known ? all : all.filter((one) => saysHowToStop(one.text));
+        const help = usable.length ? `Approved there:\n${listed(usable)}` : "No approved template on that channel may be sent to them.";
+        if (!chosen) return no(`that service takes only an approved template for someone who never wrote. Call again with template {name, language, fields}, without text. ${help}`);
+        const found = all.filter((one) => one.name === chosen.name && (chosen.language === undefined || one.language === chosen.language));
+        if (found.length !== 1) return no(`${found.length ? "that template is in more than one language: give the language." : "there is no such template on there."} ${help}`);
+        const values = Object.fromEntries(Object.entries(chosen.fields ?? {}).map(([field, value]) => [field, redactSecretsInText(value.trim())])), filled = rendered(found[0]!, values);
+        if (filled === null) return no(`give each field of the template, one line of up to 200 characters, and no other. ${help}`);
+        if (!known && !saysHowToStop(found[0]!.text)) return no(`that template does not say how to stop, so it cannot be the first message. ${help}`);
+        text = filled;
+        template = { name: found[0]!.name, language: found[0]!.language, values };
+      }
+      // An approved template goes as it is, so there is nothing of theirs to put before it.
+      const suggested = template ? null : deps.introductionNeeded(bot, person);
       if (suggested !== null) return no(`first ask them, this once, how you should introduce yourself to people outside: with a name, a sentence of theirs, or nothing. Set their answer in the setting profile.introduction, then ask to send again. You may suggest they have you say you are the assistant of ${suggested}.`);
-      const { way, known } = place!, asked: Request = {
-        person, bot, channel: way.channel, channelName: way.name, text, matter, until: Date.now() + OPEN_MS,
+      const asked: Request = {
+        person, bot, channel: way.channel, channelName: way.name, text, matter, until: Date.now() + OPEN_MS, ...(template ? { template } : {}),
         ...(known ? { conversation: known.conversation, name: known.name, since: known.since } : { ...(byPhone ? { phone: meant.phone } : {}), ...(meant.name ? { name: meant.name } : {}) }),
         ...(notBefore === undefined ? {} : { notBefore }),
       };
 
-      const open = known && deps.readOf(threadId).length === 0 ? deps.openMatter({ conversation: known.conversation, bot, person, matter }) : null;
+      const open = known && !template && deps.readOf(threadId).length === 0 ? deps.openMatter({ conversation: known.conversation, bot, person, matter }) : null;
       if (known && open !== null) {
         const done = deps.start({ conversation: known.conversation, bot, origin, text, matter, thread: threadId, open, ...(notBefore === undefined ? {} : { notBefore }) });
         if (done.ok) return { ok: true, text: `It ${done.until === undefined ? "is on its way" : `goes at ${new Date(done.until).toISOString()}`}, as part of the matter they opened. They are told here what came of it.` };
@@ -147,10 +175,11 @@ export function createMessengerOrder(deps: MessengerOrderDeps) {
         if (done.why !== "insisting") return no(say(person, WHY[done.why] ?? "server.messengers.orderNotAllowed"));
       }
       const waits = store.messagesFor(threadId).some((line) => line.card?.startRequest && isOpen(line, line.card.startRequest) && ["person", "channel", "conversation", "phone", "text", "matter", "notBefore"].every((field) => line.card!.startRequest![field as keyof Request] === asked[field as keyof Request]));
-      asked.sends = deps.introduce({ conversation: asked.conversation ?? null, channel: asked.channel, ...(asked.phone === undefined ? {} : { phone: asked.phone }), bot, origin, text, at: notBefore ?? Date.now() });
+      if (!template) asked.sends = deps.introduce({ conversation: asked.conversation ?? null, channel: asked.channel, ...(asked.phone === undefined ? {} : { phone: asked.phone }), bot, origin, text, at: notBefore ?? Date.now() });
       if (!waits) store.appendMessage(threadId, { role: "bot", kind: "options", card: {
         title: say(person, "server.messengers.orderTitle", { name: asked.name ?? asked.phone! }), subtitle: subtitleOf(threadId, asked),
-        options: known ? [say(person, "server.messengers.orderSend"), say(person, "server.messengers.orderDoNot")] : [...RELATIONS.map(([, key]) => say(person, key)), say(person, "server.messengers.orderStranger")],
+        options: template ? [say(person, "server.messengers.orderAgreed"), say(person, "server.messengers.orderDoNot")]
+          : known ? [say(person, "server.messengers.orderSend"), say(person, "server.messengers.orderDoNot")] : [...RELATIONS.map(([, key]) => say(person, key)), say(person, "server.messengers.orderStranger")],
         requestType: "question", requestId: `${CARD}${randomUUID()}`, fixedOptions: true, startRequest: asked,
       } });
       return { ok: true, text: "Nothing was sent. The person sees whom it is for and the exact words, and it goes only with their yes. End your turn without repeating the question; they are told here what came of it." };
@@ -180,6 +209,13 @@ export function createMessengerOrder(deps: MessengerOrderDeps) {
       const done = { status: 200, body: { ok: true, outcome: "answered" } }, origin: Order = { way: "order", person };
       try {
         if (!deps.ways(bot, person).some(({ channel }) => channel === asked.channel)) { failed(threadId, person, "no-permission"); return done; }
+        // It may have been turned off or edited since the card.
+        let template: StartRequest["template"];
+        if (asked.template) {
+          const { name, language, values } = asked.template, now = (await deps.templatesOn(asked.channel)).find((one) => one.name === name && one.language === language);
+          if (!now || rendered(now, values) !== text) { failed(threadId, person, "template"); return done; }
+          template = { ...now, values };
+        }
         let conversation = asked.conversation;
         if (conversation === undefined) {
           const reached = await deps.reach({ channel: asked.channel, bot, by: person, phone: asked.phone!, ...(asked.name === undefined ? {} : { name: asked.name }) });
@@ -191,8 +227,8 @@ export function createMessengerOrder(deps: MessengerOrderDeps) {
           }
           ({ conversation } = reached);
         }
-        const relation = asked.phone === undefined ? undefined : RELATIONS[picked]?.[0];
-        const started = deps.start({ conversation, bot, origin, text, matter, thread: threadId, again: true, ...(asked.sends === undefined ? {} : { sends: asked.sends }), ...(relation ? { relation } : {}), ...(asked.notBefore === undefined ? {} : { notBefore: asked.notBefore }) });
+        const relation: Relation | undefined = template ? "agreed" : asked.phone === undefined ? undefined : RELATIONS[picked]?.[0];
+        const started = deps.start({ conversation, bot, origin, text, matter, thread: threadId, again: true, ...(relation ? { relation } : {}), ...(template ? { template } : {}), ...(asked.sends === undefined ? {} : { sends: asked.sends }), ...(asked.notBefore === undefined ? {} : { notBefore: asked.notBefore }) });
         if (started.ok && started.until !== undefined) notice(threadId, person, "server.messengers.orderWaits", true, { time: day(person, started.until, true) });
         else if (started.ok) notice(threadId, person, "server.messengers.orderGoing", true);
         else failed(threadId, person, started.why);

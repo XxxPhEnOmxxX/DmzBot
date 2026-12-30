@@ -246,9 +246,12 @@ export function createStudioOperations({ families, changes, version, personId, n
   };
 
   return {
-    preview: (viewer: StudioViewer, raw: unknown, via: OperationPath = "screen", { readOutside }: Pick<AskedBy, "readOutside"> = {}): Promise<StudioPreview> => told(async () => {
+    /** `owner`: refuses too what the bot's owner may not do, for a yes asked now and given later. */
+    preview: (viewer: StudioViewer, raw: unknown, via: OperationPath = "screen", { readOutside, owner }: Pick<AskedBy, "readOutside"> & { owner?: StudioViewer } = {}): Promise<StudioPreview> => told(async () => {
       const { family, operations } = read(raw, via);
-      return previewOf(operations, await family.rehearse(viewer, operations, via), { via, readOutside });
+      const outcome = await family.rehearse(viewer, operations, via);
+      if (owner) boundBy(owner, family, operations, via);
+      return previewOf(operations, outcome, { via, readOutside });
     }),
 
     /** `mark` is the preview's: the yes to what it showed, and to nothing else. `owner`: the bot's, when it is not who asks. */

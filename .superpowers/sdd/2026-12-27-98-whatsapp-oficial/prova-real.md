@@ -17,14 +17,16 @@ Estado em 2026-12-29, quando este roteiro foi escrito. Cada item se confere de n
 
 Como na [prova do Telegram](../2026-12-27-94-telegram/prova-real.md), a linha no registro vale só na versão da prova e vai à `main` depois dela.
 
-### O que o usuário decide antes
+### O que já está decidido
 
-| Pergunta | O que é | Sem resposta |
-| --- | --- | --- |
-| U1 | se os bots cabem na regra da Meta para “provedores de IA”, em vigor desde 15/01/2026. O texto original não abriu na conferência de 2026-12-28: o usuário o lê | nenhum número real é conectado |
-| U2 | se a prova usa um número real na Meta, com ele presente, em hora combinada | a prova não começa |
+Em 2026-12-29 o usuário mandou seguir a recomendação da spec em cada pergunta pendente.
 
-A U4 (escrever a um telefone que nunca escreveu) não trava esta prova. A resposta à espera guarda o que perdeu a janela por 24 horas.
+| Pergunta | O que vale |
+| --- | --- |
+| U1, regra da Meta para “provedores de IA” | o modo é usado nos bots da organização, cada um com uma função definida; “o bot pessoal de quem escreve” não se liga nele. Na dúvida, pergunta-se à Meta antes de conectar um número de trabalho |
+| U2, número real | a prova usa um, no fim, com o usuário presente e só com o celular dele. A hora ainda se combina |
+| U3, resposta que perdeu a janela | espera 7 dias (a troca das 24 horas entra com o P8) |
+| U4, telefone que nunca escreveu | pode, por modelo aprovado e a contato cadastrado; é o P17, que não trava esta prova |
 
 ### O que o usuário traz
 
