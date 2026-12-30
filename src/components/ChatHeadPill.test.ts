@@ -52,3 +52,9 @@ it("says of the bot's name nothing about a panel that opens here: it goes to the
   expect(button).not.toContain("aria-expanded=");
   expect(button).not.toContain("aria-controls=");
 });
+
+it("dots another conversation that needs a look, and says how many", () => {
+  const busy = { ...bot("main"), tasks: [{ threadId: "main", title: "Shared chat", createdAt: 1 }, { threadId: "own", title: "Older notes", createdAt: 0, unread: true }] } as Bot;
+  expect(pill(busy)).toMatch(/<span[^>]*data-chathead-elsewhere[^>]*aria-label="Other activity \(1\)"/);
+  expect(pill(bot("main"))).not.toContain("data-chathead-elsewhere");
+});
