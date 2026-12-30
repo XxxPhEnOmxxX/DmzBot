@@ -40,14 +40,15 @@ const VIEW = {
 let reading = VIEW;
 /** The reading of who only edits the bot: its items are not told, only that they are withheld. */
 const WITHHELD = { ...VIEW, items: [], nodes: VIEW.nodes.map((one) => (one.id === NODE ? { ...one, items: "withheld" as const } : one)) } as StudioView;
-const settle = async () => { for (let round = 0; round < 4; round++) { for (let turn = 0; turn < 40; turn++) await Promise.resolve(); await vi.advanceTimersByTimeAsync(0); flushSync(() => {}); } };
-const draw = async (over: Partial<Bot> = {}) => {
+// The first round goes past a frame, which is when the card's second step comes.
+const settle = async () => { for (let round = 0; round < 4; round++) { for (let turn = 0; turn < 40; turn++) await Promise.resolve(); await vi.advanceTimersByTimeAsync(round ? 0 : 20); flushSync(() => {}); } };
+const draw = async (over: Partial<Bot> = {}, wait = true) => {
   const bot = botOf(over);
   state = { ...initialState, webhooks: ["manager", "responsible", "editor", "personal-owner"].includes(profile) ? webhooks : [], webhookAttempts: attempts, webhooksLoadState: "ready", bots: [bot, { ...bot, id: "other", name: "Other" }], instances: [{ instanceId: "claude", driverKind: "claudeAgent", displayName: "Claude", lightModel: "haiku", snapshot: { state: "available" }, capabilities: { agentsMcp: true, browserMcp: true, ...engine }, models: { default: "opus", options: [{ id: "opus", label: "Opus" }, { id: "haiku", label: "Haiku" }] } }], config: { cacheKeepWarm: { enabled: false }, features: { singleLine: oneLine, browser: true }, team: { id: "t" }, tts: { provider: "openai", configured: true }, live: { configured: true, provider: "openai" }, browserEngine: { kind: "engine" }, toolGroups: ["images", "pages"], treg: { configured: true }, ...setup } } as unknown as AppState;
   const value = { state, dispatch: (action: { type: string }) => { dispatched.push(action); }, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
   saved = { ...bot };
   flushSync(() => root.render(h(StoreContext.Provider, { value: value as never }, h(OpenNodeContext.Provider, { value: { slot: null, side: undefined, config, bring: () => {} } }, h(BotCard, { node: NODE, view: reading, config, hold: () => () => {} })))));
-  await settle();
+  if (wait) await settle();
 };
 /** What the matrix asks besides being who they are; connectors.manage is what makes that person who they are. */
 const NEEDS = ["bots.trust", "providers.manage", "server.manage", "webhooks.create"];
@@ -144,6 +145,42 @@ const DRAWN: Record<string, string> = {
   "library.items": "library", "library.message": "library", "library.every-bot": "library", "overview.recent": "history", "records.history": "history", "records.usage": "usage",
   "panel.threads": "threads",
 };
+
+// The card comes in two steps: what is at its top in the frame of the click, the blocks below in the next one (T15).
+describe("the card in two steps", () => {
+  const card = () => $("[data-bot-card]")!;
+  const opened = async () => { profile = "owner"; may.holds = new Set(NEEDS); await draw({}, false); };
+
+  it("draws the top at once, says it is busy, and the rest after the next frame, in the same order", async () => {
+    await opened();
+    expect(card().getAttribute("aria-busy")).toBe("true");
+    expect(rows()).toContain("name");
+    expect(rows()).not.toContain("model");
+    const first = rows();
+    await settle();
+    expect(card().hasAttribute("aria-busy")).toBe(false);
+    expect(rows()).toContain("model");
+    expect(rows().filter((row) => first.includes(row))).toEqual(first);
+    for (const row of first) expect(rows().indexOf(row), row).toBeLessThan(rows().indexOf("model"));
+  });
+
+  it("keeps room for the rest, down to where the person had read", async () => {
+    config.seen.set("card:led", { height: 900, top: 640 });
+    await opened();
+    expect($("[data-card-pending]")!.style.height).toBe("calc(640px + 100vh)");
+    await settle();
+    expect($("[data-card-pending]")).toBeNull();
+  });
+
+  it("comes whole in a tab in the background, where no frame is drawn", async () => {
+    vi.stubGlobal("requestAnimationFrame", () => 0);
+    await opened();
+    await vi.advanceTimersByTimeAsync(100);
+    flushSync(() => {});
+    expect(card().hasAttribute("aria-busy")).toBe(false);
+    expect(rows()).toContain("model");
+  });
+});
 
 describe("who sees what", () => {
   it.each(PROFILES.flatMap((who) => [[who, "advanced"], [who, "simple"]] as const))("draws for %s, in %s, the rows of the matrix, no empty block, and asks for nothing it is refused", async (who, mode) => {
