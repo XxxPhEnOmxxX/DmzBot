@@ -1,6 +1,7 @@
 // Pulling a line from one node to another (2026-12-27-88). The server says where it may land; this only reads it on
 // the map, and keeps the terms of the link that is being asked for.
 import { api } from "@/state/api";
+import type { StudioView } from "../../../shared/studio";
 import type { StudioLinkTarget } from "../../../shared/studio-link-targets";
 import type { Box, StudioLayout } from "./layout";
 import type { StudioTree } from "./tree";
@@ -13,6 +14,16 @@ export type LinkOperation = NonNullable<StudioLinkTarget["operation"]> & {
   bothWays?: boolean;
 };
 export type LinkTerms = Pick<LinkOperation, "can" | "rounds" | "days" | "allBots" | "bothWays">;
+
+/** An entry channel is pulled too: its line fills a slot, asked for where it lands (2026-12-27-99). */
+export const isEventSource = (id: string): boolean => id.startsWith("event-channel:");
+
+/** Whether a line may be pulled from this node. An entry channel's only for who the reading says may link it. */
+export function linksFrom(view: StudioView, id: string): boolean {
+  const node = view.nodes.find((one) => one.id === id);
+  if (node?.kind === "unit" || node?.kind === "bot" || node?.kind === "person") return true;
+  return node?.kind === "event-channel" && node.can.some(({ op, allowed }) => op === "link_event_channel" && allowed);
+}
 
 /** Null where they could not be read. */
 export async function fetchLinkTargets(from: string): Promise<StudioLinkTarget[] | null> {
