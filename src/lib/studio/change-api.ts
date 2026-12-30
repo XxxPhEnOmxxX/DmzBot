@@ -88,4 +88,5 @@ async function send<T>(path: string, body: object): Promise<ChangeAnswer<T>> {
 export const previewChange = (operation: StudioOperation) => send<StudioPreview>("/api/studio/preview", { operations: [operation] });
 export const applyChange = (operation: StudioOperation, mark?: string) => send<StudioApplied>("/api/studio/apply", { operations: [operation], ...(mark !== undefined && { mark }) });
 /** `notice` is what it could not put back, in the person's language. */
-export const undoChange = (change: string) => send<{ notice?: string }>(`/api/studio/changes/${encodeURIComponent(change)}/undo`, {});
+export const previewUndo = (change: string) => send<StudioPreview>(`/api/studio/changes/${encodeURIComponent(change)}/preview`, {});
+export const undoChange = (change: string, mark?: string) => send<{ notice?: string }>(`/api/studio/changes/${encodeURIComponent(change)}/undo`, mark === undefined ? {} : { mark });
