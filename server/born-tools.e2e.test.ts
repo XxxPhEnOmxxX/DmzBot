@@ -132,14 +132,16 @@ describe("a bot nothing was connected to", () => {
   }, 120_000);
 });
 
-describe("a computer's tools", () => {
-  it("are refused to a bot with no computer when it calls one by name", async () => {
-    let answer: { status: number; body: any } | undefined;
+describe("a tool nobody connected", () => {
+  it("is refused when the bot calls its route by name, the computer's among them", async () => {
+    const answers: unknown[] = [];
     await handed(await born(() => api("POST", "/api/bots", { name: "Caller", ...model })), async (token) => {
-      const res = await serverFetch("/api/internal/computer/select", { headers: { authorization: `Bearer ${token}` } });
-      answer = { status: res.status, body: await res.json() };
+      for (const [method, path, body] of [["GET", "computer/select"], ["POST", "mcp-servers", { action: "list" }]] as const) {
+        const res = await serverFetch(`/api/internal/${path}`, { method, headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, ...(body ? { body: JSON.stringify(body) } : {}) });
+        answers.push([path, res.status, ((await res.json()) as { code?: string }).code]);
+      }
     });
-    expect([answer!.status, answer!.body.code]).toEqual([403, "bot_limit"]);
+    expect(answers).toEqual([["computer/select", 403, "bot_limit"], ["mcp-servers", 403, "bot_limit"]]);
   }, 120_000);
 });
 
