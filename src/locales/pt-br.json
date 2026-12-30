@@ -8815,6 +8815,8 @@
   "serverError.lines.notTaken": "Assuma esta conversa antes de responder nela.",
   "serverError.lines.ended": "Esta conversa terminou. Quando a pessoa escrever de novo, outra se abre.",
   "serverError.lines.askedForNoMore": "Esta pessoa pediu para não receber mensagens. Você pode responder se ela escrever.",
+  "serverError.lines.startNotAllowed": "A conversa terminou, e este canal não permite escrever primeiro aqui.",
+  "serverError.lines.startLimit": "A conversa terminou, e não dá para iniciar uma mensagem com essa pessoa agora. Tente mais tarde.",
   "serverError.lines.blockedByAdmin": "Um administrador bloqueou este contato, e nada pode ser enviado a ele.",
   "serverError.lines.noSession": "Este trabalho terminou e não há conversa em que orientar o bot. O próximo acontecimento abre outra.",
   "serverError.lines.room": "Em uma sala, escreva para o bot na própria sala.",
