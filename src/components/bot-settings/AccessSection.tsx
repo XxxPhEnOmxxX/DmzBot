@@ -177,7 +177,6 @@ export function AccessSection({
           <button
             type="button"
             onClick={() => {
-              dispatch({ type: "toggleSettings", open: false });
               dispatch({ type: "toggleComputer", open: true });
             }}
             className="mt-3 rounded-lg bg-control px-3 py-1.5 text-[13px] text-ink hover:bg-raised-hover"

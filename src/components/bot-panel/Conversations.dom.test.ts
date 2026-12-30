@@ -340,17 +340,16 @@ describe("a bot's conversations in its panel", () => {
     expect(fixture.dispatch.mock.calls).toEqual([[{ type: "switchTask", botId: "research", threadId: "pricing" }]]);
   });
 
-  it("closes the panel after opening or starting a conversation at phone width", () => {
+  it("opens and starts a conversation at phone width", () => {
     fixture.wide = false;
     render(research());
     click(row("launch"));
     expect(fixture.dispatch.mock.calls).toEqual([
       [{ type: "switchTask", botId: "research", threadId: "launch" }],
-      [{ type: "toggleSettings", open: false }],
     ]);
     fixture.dispatch.mockReset();
     click(host.querySelector("[data-conversations-new]"));
-    expect(fixture.dispatch.mock.calls).toEqual([[{ type: "newTask", botId: "research" }], [{ type: "toggleSettings", open: false }]]);
+    expect(fixture.dispatch.mock.calls).toEqual([[{ type: "newTask", botId: "research" }]]);
   });
 
   it("starts a new thread from its button, keeping the panel open on a wide window", () => {

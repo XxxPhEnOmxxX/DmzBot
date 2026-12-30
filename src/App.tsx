@@ -26,7 +26,7 @@ import { StudioShell } from "@/components/studio/StudioShell";
 import { useRoomFeed } from "@/components/room-feed/use-room-feed";
 import { useFeedThreadFull } from "@/components/room-feed/feed-fit";
 import { PHONE_LAYOUT, SIDEBAR_AND_NARROW_PANEL_FIT, SIDEBAR_AND_PANEL_FIT, SIDEBAR_INLINE, TWO_SIDE_PANELS_FIT, useMediaQuery } from "@/lib/use-media-query";
-import { anySidePanel, panelsMovingSidebar, sidebarFoldsForPanel, type OpenSidePanels } from "@/lib/sidebar-fold";
+import { anySidePanel, sidebarFoldsForPanel, type OpenSidePanels } from "@/lib/sidebar-fold";
 import { preloadConnectedApps } from "@/lib/connected-apps";
 import {
   ActivityPanel, AnnouncementsPage, ComputerPanel, InboxPanel, InspectorPanel, KeyboardShortcutsModal,
@@ -87,7 +87,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const dispatch = store.dispatch;
   const {
     config, bots, groups, notifications, forkPanel, hydrated, connected,
-    activeView, behind, selectedId, newChat, pluginsOpen, settingsOpen, configAsk, mapOver, notificationsOpen,
+    activeView, behind, selectedId, newChat, pluginsOpen, configAsk, mapOver, notificationsOpen,
     computerOpen, inspectorOpen, activityOpen, routinesFocus, instances,
     shortcutsOpen, webPanelId, appSettingsOpen, notice, error,
   } = useStoreSelector((s) => ({
@@ -103,7 +103,6 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
     selectedId: s.selectedId,
     newChat: s.newChat,
     pluginsOpen: s.pluginsOpen,
-    settingsOpen: s.settingsOpen,
     configAsk: s.configAsk,
     mapOver: s.mapOver,
     notificationsOpen: s.notificationsOpen,
@@ -166,13 +165,13 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const advanced = useAdvancedMode(), skillBurger = useFeature("skillBurger"), roomFeed = useRoomFeed(group);
   // A thread opened from a room's feed sits beside it while both fit, and takes the feed's place when they don't.
   const feedThreadFull = useFeedThreadFull(group && roomFeed && sidebarInline && forkPanel?.kind === "group" && forkPanel.ownerId === group.id ? forkPanel.threadId : null);
-  const roomPanelOpen = useRoomPanelShown({ group, state: { selectedId, activeView, settingsOpen }, simple: !advanced });
+  const roomPanelOpen = useRoomPanelShown({ group, state: { selectedId, activeView }, simple: !advanced });
   const roomData = useRoomData();
   const appPreview = useAppPreview();
   const filePreview = useFilePreview();
   const previewBeside = previewHoldsChatSide(activeView, appPreview, filePreview);
   const sidePanels: OpenSidePanels = {
-    simple: !advanced, bot: Boolean(bot) && settingsOpen, room: roomPanelOpen, inbox: inboxShown, inboxWide: inboxPanel.wide === true,
+    simple: !advanced, room: roomPanelOpen, inbox: inboxShown, inboxWide: inboxPanel.wide === true,
     notifications: notificationFeed && notificationsOpen,
     wide: (Boolean(bot) && (computerOpen || inspectorOpen || activityOpen)) || Boolean(forkPanel) || previewBeside,
   };
@@ -215,7 +214,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   // A 320 panel leaves room for the open sidebar from 1096 up; a wider one from 1280. Narrower, the sidebar folds.
   const collapseSidebar = sidebarFoldsForPanel(sidePanels, { wide: sidebarAndPanelFit, narrow: sidebarAndNarrowPanelFit });
   // Open beside a panel below 1280, the sidebar keeps to 280 so the chat keeps its 440; Simple's bot panel never moves it.
-  const sidebarBesidePanel = anySidePanel(panelsMovingSidebar(sidePanels)) && !sidebarAndPanelFit;
+  const sidebarBesidePanel = anySidePanel(sidePanels) && !sidebarAndPanelFit;
   const notificationTray = notificationFeed && !calendarFocus;
 
   // Only engines truly absent, never status checks that could not finish on a busy machine (onboarding.ts).
@@ -372,7 +371,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       <div className="contents">
       <div className="contents">
       {page ?? (mapAlone || (activeView !== "studio" && conversation) ? (
-        <StudioShell chat={mapAlone ? null : conversation} sidePanel={sidePanels.bot || sidePanels.room || sidePanels.wide} onCloseChat={closeChat} mapOver={mapOver} onBackToChat={backToChat} />
+        <StudioShell chat={mapAlone ? null : conversation} sidePanel={sidePanels.room || sidePanels.wide} onCloseChat={closeChat} mapOver={mapOver} onBackToChat={backToChat} />
       ) : noEngines ? (
         <NoEngines />
       ) : (

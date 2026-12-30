@@ -32,7 +32,6 @@ function subscribe(watch: () => void) {
 export function connectAppFromBot(dispatch: (action: Action) => void, botId: string) {
   connectingFromBot = botId;
   tell();
-  dispatch({ type: "toggleSettings", open: false });
   dispatch({ type: "togglePlugins", open: true, surface: "apps" });
 }
 

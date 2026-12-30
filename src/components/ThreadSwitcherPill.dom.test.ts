@@ -26,8 +26,8 @@ function Header({ bot }: { bot: Bot }) {
   useThreadCycleKeys();
   return createElement(ChatHeadPill, { bot, state: "idle", onToggle, switcher: true });
 }
-const render = (bot: Bot, settingsOpen = false) => {
-  store.state = { settingsOpen, pendingQueued: {}, bots: [bot], selectedId: bot.id, activeView: "chat", shortcutsOpen: false, newChat: null };
+const render = (bot: Bot) => {
+  store.state = { pendingQueued: {}, bots: [bot], selectedId: bot.id, activeView: "chat", shortcutsOpen: false, newChat: null };
   if (!root) root = createRoot(document.body.appendChild(document.createElement("div")));
   act(() => root!.render(createElement(Header, { bot })));
 };
@@ -128,19 +128,6 @@ describe("the pill's thread switcher", () => {
     act(() => { trigger().dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 })); });
     expect(document.activeElement).toBe(trigger());
     press("ArrowDown");
-    expect(document.activeElement).toBe(rows()[1]);
-  });
-
-  it("steps out of reach while the bot panel is open, whose Threads list stands in, and finds the open thread again once it closes", async () => {
-    render(pepper(THREADS, "sales"), true);
-    const slot = q("[data-chathead-pill-slot]")!;
-    expect([slot.dataset.chatheadPillSlot, slot.hasAttribute("inert")]).toEqual(["covered", true]);
-    expect(slot.contains(trigger())).toBe(true);
-    render(pepper(THREADS, "sales"));
-    expect([slot.dataset.chatheadPillSlot, slot.hasAttribute("inert")]).toEqual(["shown", false]);
-    act(() => trigger().focus());
-    act(() => trigger().click());
-    await nextFrame();
     expect(document.activeElement).toBe(rows()[1]);
   });
 

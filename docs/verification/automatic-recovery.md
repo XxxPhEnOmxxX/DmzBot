@@ -65,13 +65,13 @@ provider's availability, model quality, or a general cure for idle timeouts.
 
 ## Simple mode
 
-Simple's Bot settings (the gear on the bot panel) shows the same list as
+The bot's card in the Studio shows the same list as
 **Backup AIs**: Add and change open the Simple model menu without the bot's own
 AI or ones already listed, the bin removes one, and the list keeps its order (up
 to five). There is no switch; the card says when a backup is used.
 
 ```sh
-pnpm exec vitest run src/components/bot-panel/BackupAis.dom.test.ts src/components/BotSettingsDialog.simple.test.ts src/components/bot-settings/ModelSection.test.ts
+pnpm exec vitest run src/components/bot-panel/BackupAis.dom.test.ts src/components/studio/card/BotCard.dom.test.ts src/components/bot-settings/ModelSection.test.ts
 ```
 
 The pictures come from `control-dmz ui launch --engine codex` (fake Claude and

@@ -4,7 +4,7 @@ import { globSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { configTarget, type ConfigTarget } from "@/lib/studio/config/targets";
 import type { BotSettingsSection } from "@/state/store";
-import type { PageId } from "./page-registry";
+import type { PageId } from "./panel-link";
 
 type Lands = readonly [section: BotSettingsSection, page: PageId | undefined, target: ConfigTarget];
 const card = (row?: string, modal?: string): ConfigTarget => ({ open: "card", ...(row && { row }), ...(modal && { modal }) });
@@ -35,7 +35,6 @@ const DOORS: readonly (readonly [file: string, call: string, lands: readonly Lan
   ["components/SidebarThreadLabels.tsx", "openBotSettings(dispatch, \"overview\", { botId: bot.id, page: \"threads\" })", [THREADS]],
   ["components/SidebarThreadRow.tsx", "openBotSettings(dispatch, \"memory\", { botId })", [MEMORY]],
   ["components/VoiceSetupDialog.tsx", "openBotSettings(dispatch, \"voice\", { botId: bot.id })", [["voice", undefined, card("voice")]]],
-  ["components/bot-panel/AdvancedSettingsRow.tsx", "openBotSettings(dispatch, \"permissions\")", [["permissions", undefined, card("approval")]]],
   ["components/studio/StudioPage.tsx", "openBotSettings(dispatch, \"overview\", { botId: parseNodeId(id)!.id })", [OVERVIEW]],
   ["components/studio/UnitMenu.tsx", "openBotSettings(dispatch, section, { botId: bot.id })", [OVERVIEW, MODEL]],
 ];

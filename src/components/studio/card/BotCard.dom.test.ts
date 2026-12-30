@@ -286,6 +286,18 @@ describe("the bot as a whole", () => {
     expect([...document.querySelectorAll("[role^=menuitem]")].some((one) => one.textContent!.includes("Hide"))).toBe(offered);
   });
 
+  it.each(["owner", "responsible"] as const)("asks before deleting the bot, and deletes on the yes (%s)", async (who) => {
+    await as(who);
+    const menu = $("[data-bot-card] [aria-haspopup=menu]")!;
+    flushSync(() => menu.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 })));
+    await press(menu);
+    await press([...document.querySelectorAll<HTMLElement>("[role^=menuitem]")].find((one) => one.textContent!.trim() === "Delete")!);
+    expect(document.body.textContent).toContain("Delete Ledger?");
+    expect(dispatched).toEqual([]);
+    await press([...document.querySelectorAll<HTMLElement>("[role=alertdialog] button, [role=dialog] button")].find((one) => one.textContent!.trim() === "Delete")!);
+    expect(dispatched).toContainEqual({ type: "deleteBot", botId: "led" });
+  });
+
   it("leads to what waits for a yes, and only who may answer it", async () => {
     const asked = { activity: "waiting-on-you", tasks: [{ threadId: "t1", title: "Main", createdAt: 1, activity: "waiting-on-you" }] };
     await as("chatter", asked as never);
