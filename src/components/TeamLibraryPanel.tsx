@@ -1,7 +1,8 @@
 import { track } from "@/lib/analytics";
 import { useStoreDispatch } from "@/state/store-select";
 import { t } from "@/lib/i18n";
-import { addImport, agreedOf, NOTHING_AGREED, olderTeamSource, previewImport, teamOfPackage, type Agreed, type ImportSource, type ImportTeam } from "@/lib/template-share";
+import { addImport, agreedOf, NOTHING_AGREED, olderTeamSource, previewImport, teamOfPackage, type Agreed, type ImportNeed, type ImportSource, type ImportTeam } from "@/lib/template-share";
+import { ApiError } from "@/state/api";
 import { orgCardAction, orgPackagePreview, type OrgLibraryListing, type OrgLibraryPackage } from "@/lib/org-library";
 import type { PackageDocument } from "../../shared/package-format";
 import type { TemplateDetails } from "../../shared/share-card";
@@ -16,7 +17,7 @@ import { catalogFolderLink, catalogMatches, type TeamCatalog, type TeamCatalogEn
 import { ReadyBotGallery } from "./ReadyBotGallery";
 import { TeamCatalogCard } from "./TeamCatalogCard";
 import { OrgLibraryTab } from "./TeamLibraryPanelOrg";
-import { TeamChoice } from "./ImportDialog";
+import { NeedsChoice, TeamChoice } from "./ImportDialog";
 import { TemplateDetailsBody } from "./TemplateCard";
 
 export interface TeamImportResult {
@@ -31,8 +32,8 @@ export interface TeamImportResult {
 /** What the preview is of: a community template folder (added through Import, as its link), an older community team
  * (its file, added as a file) or a package from the organization's library. */
 type Pending =
-  | { details: TemplateDetails; source: ImportSource; team?: ImportTeam; org?: undefined }
-  | { details: TemplateDetails; team?: ImportTeam; source?: undefined; org: OrgLibraryPackage };
+  | { details: TemplateDetails; source: ImportSource; team?: ImportTeam; needs?: ImportNeed[]; org?: undefined }
+  | { details: TemplateDetails; team?: ImportTeam; needs?: ImportNeed[]; source?: undefined; org: OrgLibraryPackage };
 
 /** Templates: one gallery of ready-made bots, the organization's library and the community teams. Import and Share
  * live elsewhere ("+" → Import…, a group's Share). */
@@ -144,7 +145,7 @@ export function TeamLibraryPanel({
       const source = link ? { url: link } : olderTeamSource(await api(`/api/team-library/teams/${entry.slug}`));
       const read = await previewImport(source);
       setAgreed(NOTHING_AGREED);
-      setPending({ details: read.details, source, team: read.team });
+      setPending({ details: read.details, source, team: read.team, needs: read.needs });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
@@ -156,7 +157,7 @@ export function TeamLibraryPanel({
     setImporting(true);
     setError("");
     try {
-      const added = await addImport(from, dispatch, agreedOf(pending?.team, agreed));
+      const added = await addImport(from, dispatch, agreedOf(pending?.team, agreed, pending?.needs));
       const connections = added.appsToConnect ?? 0;
       track("team_imported", { members: added.bots.length, source: "library", mode: "add", format: "package" });
       onImported({
@@ -166,6 +167,12 @@ export function TeamLibraryPanel({
         networkClosed: added.networkClosed,
       });
     } catch (cause) {
+      // What was read is no longer what would be written: it is read again, with nothing ticked.
+      if (cause instanceof ApiError && cause.status === 409) {
+        const read = await previewImport(from).catch(() => null);
+        setAgreed(NOTHING_AGREED);
+        setPending(read && { details: read.details, source: from, team: read.team, needs: read.needs });
+      }
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
       setImporting(false);
@@ -177,9 +184,9 @@ export function TeamLibraryPanel({
     setOrgError("");
     try {
       // SAFETY: this endpoint is owned by the app and returns the verified release.
-      const preview = (await api(`/api/org-library/packages/${entry.packageId}`)) as { document: PackageDocument; creates: boolean };
+      const preview = (await api(`/api/org-library/packages/${entry.packageId}`)) as { document: PackageDocument; creates: boolean; needs?: ImportNeed[] };
       setAgreed(NOTHING_AGREED);
-      setPending({ details: orgPackagePreview(preview.document), org: entry, team: teamOfPackage(preview.document, preview.creates) });
+      setPending({ details: orgPackagePreview(preview.document), org: entry, team: teamOfPackage(preview.document, preview.creates), needs: preview.needs });
       setError("");
     } catch (cause) {
       setOrgError(cause instanceof Error ? cause.message : String(cause));
@@ -198,7 +205,7 @@ export function TeamLibraryPanel({
       // SAFETY: this endpoint is owned by the app and returns the added records.
       const response = (await api("/api/org-library/add", {
         method: "POST",
-        body: JSON.stringify({ packageId: entry.packageId, ...agreedOf(pending?.team, agreed) }),
+        body: JSON.stringify({ packageId: entry.packageId, ...agreedOf(pending?.team, agreed, pending?.needs) }),
       })) as { alreadyAdded: boolean; bots?: Bot[]; groups?: Group[]; routines?: Routine[]; connections?: unknown[]; networkClosed?: string[] };
       for (const bot of response.bots ?? []) dispatch({ type: "botAdded", bot });
       for (const group of response.groups ?? []) dispatch({ type: "groupPatched", group });
@@ -220,6 +227,7 @@ export function TeamLibraryPanel({
       await loadOrgLibrary();
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : String(cause);
+      if (cause instanceof ApiError && cause.status === 409 && pending?.org) await loadOrgDetails(pending.org);
       if (pending?.org) setError(message);
       else setOrgError(message);
       await loadOrgLibrary();
@@ -295,6 +303,7 @@ export function TeamLibraryPanel({
             <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6 pt-4 sm:px-8">
               <div className="max-w-2xl">
               {pending.team && <TeamChoice team={pending.team} agreed={agreed} onChange={setAgreed} disabled={importing} />}
+              {pending.needs && <NeedsChoice needs={pending.needs} agreed={agreed} onChange={setAgreed} disabled={importing} />}
               <TemplateDetailsBody details={pending.details} />
             </div>
               {error && <div role="alert" className="mt-4 rounded-lg bg-danger/10 px-3 py-2 text-[13px] text-danger">{error}</div>}
