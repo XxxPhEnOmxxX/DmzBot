@@ -15,6 +15,7 @@ import { handedNow } from "@/lib/studio/lines";
 import { loadOpened, openBots, saveOpened, type OpenedChoice, type OpenedScope } from "@/lib/studio/opened";
 import { useListShown } from "@/lib/studio/list-shown";
 import { PHONE_LAYOUT, useMediaQuery } from "@/lib/use-media-query";
+import { warmWhenLabels } from "@/lib/schedule-label";
 import { BotCardPage } from "./card/BotCardPage";
 import { buildTree, type StudioTree, type TreeNode } from "@/lib/studio/tree";
 import { useMapActivity } from "@/lib/studio/use-map-activity";
@@ -81,6 +82,7 @@ function botAt(tree: StudioTree, key: string | null): string | undefined {
 
 /** The organisation, and what its bots are doing. `shown`: the map is on the screen, not under the conversation. */
 export function StudioPage({ shown, chatOpen }: { shown: boolean; chatOpen: boolean }) {
+  useEffect(warmWhenLabels, []);
   const scope = useScope(), kept = useMemo(() => (scope === undefined ? undefined : scope ? loadOpened(scope) : NOTHING), [scope]);
   const [chosen, setChosen] = useState<{ of: typeof scope; choice: OpenedChoice }>();
   const choice = chosen?.of === scope && chosen ? chosen.choice : kept;

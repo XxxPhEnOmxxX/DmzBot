@@ -32,6 +32,16 @@ export function whenLabel(at: number): string {
   return sameDay ? niceTime(at) : date.toLocaleDateString(intlLocale(), { month: "short", day: "numeric" });
 }
 
+/** The browser builds its date and time words on first use, which the first list of dates on screen would pay for: made
+ * ahead, when nothing else is waiting. Returns how to call it off. */
+export function warmWhenLabels(): () => void {
+  const make = () => { niceTime(0); whenLabel(0); };
+  // Safari has no requestIdleCallback.
+  if (typeof requestIdleCallback !== "function") { const timer = setTimeout(make, 1_000); return () => clearTimeout(timer); }
+  const handle = requestIdleCallback(make);
+  return () => cancelIdleCallback(handle);
+}
+
 export function durationLabel(minutes: number): string {
   if (minutes < 60) return t("routines.duration.minutes", { minutes });
   if (minutes % 60 === 0) return t("routines.duration.hours", { hours: minutes / 60 });
