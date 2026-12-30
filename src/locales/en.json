@@ -12706,7 +12706,6 @@
   "studio.meaning.routed": "Routed: comes with the work the bot takes on",
   "studio.meaning.assigned": "Assigned: only this bot, not inherited",
   "studio.move.hidden": "There are other effects you can't see.",
-  "studio.mark.hidden": "Your DmzBot changed something you don't see.",
   "studio.mark.inside": "Changed now, inside",
   "studio.mark.many": "Your DmzBot made {count} changes.",
   "studio.mark.now": "Changed now",
