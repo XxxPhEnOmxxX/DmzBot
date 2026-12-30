@@ -60,9 +60,8 @@ export const OpenNode = memo(function OpenNode({ place, title, camera, config, r
   }, []);
 
   useLayoutEffect(() => {
-    const measure = () => onMeasure(place, head.current!.offsetHeight + content.current!.offsetHeight + EDGES);
-    measure();
-    const observer = new ResizeObserver(measure);
+    // The observer's first report is the measure of what was just drawn, read when the browser has laid it out anyway.
+    const observer = new ResizeObserver(() => onMeasure(place, head.current!.offsetHeight + content.current!.offsetHeight + EDGES));
     observer.observe(content.current!);
     return () => observer.disconnect();
   }, [place, onMeasure]);
@@ -110,6 +109,8 @@ export const OpenNode = memo(function OpenNode({ place, title, camera, config, r
   </div>;
 });
 
-function Body({ render, place }: { render: RenderOpen; place: OpenPlace }) {
+/** Drawn again only when what is inside changes: the node around it is placed and measured several times, and what is
+ * open on another bot makes a new `place` for this one, saying the same. */
+const Body = memo(function Body({ render, place }: { render: RenderOpen; place: OpenPlace }) {
   return render(place);
-}
+}, (one, other) => one.render === other.render && one.place.bot === other.place.bot && one.place.what === other.place.what);
