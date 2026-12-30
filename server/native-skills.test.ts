@@ -1,12 +1,15 @@
 import { randomUUID } from "node:crypto";
-import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import fs, { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DATA_DIR, type AppConfig } from "./config.ts";
 import { createSkillsLibraryHost } from "./host/skills-library.ts";
 import { setNativeSkillEnabled } from "./native-skill-choices.ts";
+import { nativeSkills, projectSkills } from "./native-skills.ts";
+import type { Asked } from "./reading-memo.ts";
 import { skillExport } from "./skill-export.ts";
 import { installSkill, setSkillEnabled } from "./skills.ts";
 import type { BotRecord, Store } from "./store.ts";
@@ -345,5 +348,44 @@ describe("skills a project ships for any agent", () => {
     const team = skillExport(exported.host).collectTeamSkills([exported.bot], "all");
     expect(team.ok && [...team.skillsByBot.values()].flat()).toEqual([]);
     expect(skillExport(exported.host).checkedExportSkillNames(["agents-skill"], [exported.bot])).toMatchObject({ ok: false });
+  });
+});
+
+describe("one reading of many bots over folders that are not there (2026-12-27-85)", () => {
+  const PROBES = ["existsSync", "lstatSync", "readdirSync", "realpathSync", "statSync"] as const;
+  /** What `work` asked the disk about paths under `under`, by call. */
+  const probes = (under: string, work: () => void): string[] => {
+    const spies = PROBES.map((name) => [name, vi.spyOn(fs, name)] as const);
+    syncBuiltinESMExports();
+    try {
+      work();
+      return spies.flatMap(([name, spy]) => (spy.mock.calls as unknown[][]).filter(([path]) => String(path).startsWith(under)).map(() => name));
+    } finally {
+      for (const [, spy] of spies) spy.mockRestore();
+      syncBuiltinESMExports();
+    }
+  };
+  const read = (cwd: string, asked: Asked) => ({
+    native: nativeSkills({ driverKind: "claudeAgent" }, { claudeUserSkills: false, cwd, asked }),
+    project: projectSkills({ driverKind: "claudeAgent" }, { cwd, dataDir: DATA_DIR, asked }),
+  });
+
+  it("asks of a missing folder only whether it is there, and finds what is above it", () => {
+    plant(join(PROJECTS, "shop", ".claude", "skills"), "above");
+    mkdirSync(join(PROJECTS, "shop", ".git"), { recursive: true });
+    const gone = join(PROJECTS, "shop", "gone"), deeper = join(gone, "deeper");
+    let found: ReturnType<typeof read> | undefined;
+    expect(new Set(probes(gone, () => { found = read(deeper, new Map()); }))).toEqual(new Set(["existsSync"]));
+    expect(found!.native.map((skill) => skill.name)).toEqual(["above"]);
+    expect(found!.project).toEqual([]);
+  });
+
+  it("finds in the next reading the folder made since", () => {
+    const cwd = join(PROJECTS, "later");
+    expect(read(cwd, new Map())).toEqual({ native: [], project: [] });
+    plant(join(cwd, ".claude", "skills"), "engine-skill");
+    plant(join(cwd, "agents", "skills"), "project-skill");
+    const next = read(cwd, new Map());
+    expect([next.native, next.project].map((found) => found.map((skill) => skill.name))).toEqual([["engine-skill"], ["project-skill"]]);
   });
 });

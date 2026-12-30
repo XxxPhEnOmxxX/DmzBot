@@ -9199,7 +9199,7 @@
   "server.messengers.refused.mandate": "Para responder a quem o servidor não conhece, diga antes o que o bot pode fazer por essas pessoas.",
   "server.messengers.refused.start": "Para dizer quem pode fazer o bot iniciar conversas, permita antes que ele as inicie e dê um limite de 1 a 1.000 por dia.",
   "server.messengers.refused.off": "O canal não está conectado. Conecte-o e tente de novo.",
-  "server.messengers.refused.person": "Não há uma pessoa ativa assim que este canal atenda.",
+  "server.messengers.refused.person": "Não há uma pessoa ativa assim que este canal atenda. Quem nunca abriu a web ainda não tem o próprio DmzBot: peça que entre uma vez.",
   "server.messengers.refused.neverIn": "Esta pessoa ainda não entrou no DmzBot. Peça que ela entre uma vez e envie o convite de novo.",
   "server.messengers.refused.passing": "O serviço de mensagens ainda não informou quem é este contato. Por enquanto, não dá para vincular.",
   "server.messengers.refused.taken": "Esta conta de mensageiro já está vinculada a outra pessoa.",

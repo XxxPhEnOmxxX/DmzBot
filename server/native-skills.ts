@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
-import { lstatSync, readdirSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 
 import { DESCRIPTION_MAX, isSkillName, readSkillFrontmatter, SKILL_FILE_MAX_BYTES } from "../shared/skill-md.ts";
 import { nativeSkillFolders, readFileNoFollow, skillIndexBlock, type ImportedSkillView, type SkillTurnEngine } from "./imported-skills.ts";
@@ -18,9 +18,17 @@ export interface NativeSkill extends ImportedSkillView {
   modelOnly?: true;
 }
 
-const realPath = (path: string, asked?: Asked): string => once(asked, `real\0${path}`, () => resolveThroughLinks(path));
+/** Whether anything can be under `path`: false too for a dangling link or a folder that may not be entered. Asked first,
+ * since a probe of what is not there costs an exception, and most bots' task folders are not there. */
+const isThere = (path: string, asked?: Asked): boolean => once(asked, `there\0${path}`, () => existsSync(path));
+/** Links followed, as resolveThroughLinks; what is not there is its parent's real path and its own name, so bots whose
+ * folders share a parent ask of it once. */
+const realPath = (path: string, asked?: Asked): string => once(asked, `real\0${path}`, () => {
+  const full = resolve(path), parent = dirname(full);
+  return parent === full || isThere(full, asked) ? resolveThroughLinks(full) : join(realPath(parent, asked), basename(full));
+});
 const isRepoRoot = (level: string, asked?: Asked): boolean =>
-  once(asked, `git\0${level}`, () => entryExistsWithoutFollowing(join(level, ".git")));
+  once(asked, `git\0${level}`, () => isThere(level, asked) && entryExistsWithoutFollowing(join(level, ".git")));
 
 /** A turn's folder and each folder above it, up to the nearest git root, never the home folder, which holds the person's
  * own skills: where Claude Code (2.1.304) looks for `.claude/skills`. */
@@ -66,7 +74,7 @@ function skillsIn(roots: readonly string[], options: { modelOnly?: boolean; outs
   return roots.flatMap((root) => {
     const names = once(asked, `list\0${root}`, () => {
       try {
-        return readdirSync(root).filter(isSkillName).sort();
+        return isThere(root, asked) ? readdirSync(root).filter(isSkillName).sort() : [];
       } catch {
         return [];
       }
@@ -97,7 +105,7 @@ export function nativeSkills(
 ): NativeSkill[] {
   const dir = ENGINE_PROJECT_DIRS[engine.driverKind];
   const { asked } = options;
-  const project = dir && options.cwd ? projectLevels(options.cwd, options.home ?? homedir(), asked).map((level) => join(level, dir)) : [];
+  const project = dir && options.cwd ? projectLevels(options.cwd, options.home ?? homedir(), asked).filter((level) => isThere(level, asked)).map((level) => join(level, dir)) : [];
   const own = once(asked, `folders\0${JSON.stringify(engine)}`, () => nativeSkillFolders(engine, options));
   return skillsIn([...own, ...project], { asked });
 }
@@ -118,7 +126,7 @@ export function projectSkills(engine: SkillTurnEngine, options: { cwd: string; d
   const used = inRepo ? levels : levels.slice(0, 1);
   const top = used.at(-1);
   if (!top) return [];
-  return skillsIn(used.flatMap((level) => dirs.map((dir) => join(level, dir))), { modelOnly: true, outside: dataDir, within: realPath(top, asked), asked });
+  return skillsIn(used.filter((level) => isThere(level, asked)).flatMap((level) => dirs.map((dir) => join(level, dir))), { modelOnly: true, outside: dataDir, within: realPath(top, asked), asked });
 }
 
 /** After the skills from this computer, in a turn's skills index. */
