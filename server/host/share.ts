@@ -1,4 +1,5 @@
 // Templates' wiring: the share host, its HTTP routes and the share tool's internal route, from index.ts's records.
+import type { Restoring } from "../team-backup-connections.ts";
 import { userInfo } from "node:os";
 
 import { botAvatarUrlFromStoredPath } from "../../shared/bot-avatar.ts";
@@ -31,6 +32,8 @@ export interface ShareWiringDeps extends Pick<ShareHostDeps, "dataDir" | "groups
   routinesShownTo(person: string): (routine: Routine) => RoutineCarry;
   patchMessage(threadId: string, messageId: string, patch: { text: string; template: TemplateCard }): void;
   importDeps(): Promise<PackageImportDeps>;
+  /** Whoever adds a package, to connect what they agreed to. */
+  restoring(auth: RequestAuth): Pick<Restoring, "who" | "profileOff">;
   publicBot(bot: BotRecord): WireBot;
   publicGroup(group: GroupRecord): WireGroup;
   broadcast(payload: Record<string, unknown>): void;
@@ -78,7 +81,7 @@ export function createShareWiring(deps: ShareWiringDeps) {
     host, localFolders: deps.localFolders, ...view, github, personOf: deps.personOf, who: deps.who, templateGroup: deps.templateGroup,
     bots: (auth) => { const shown = deps.visibleBot?.(auth); return shown ? deps.bots().filter((bot) => shown(bot.id)) : deps.bots(); },
     routines: (auth) => carried(auth, "whole"), leftOut: (auth) => carried(auth, "left-out"),
-    importDeps: async (auth) => ({ ...await deps.importDeps(), ...(auth ? teamCreator(auth) : {}) }),
+    importDeps: async (auth) => ({ ...await deps.importDeps(), ...(auth ? { ...teamCreator(auth), connect: deps.restoring(auth) } : {}) }),
   });
   const tool = createShareToolRoute({ host, localFolders: deps.localFolders, ...view, github, bots: deps.bots, importDeps: () => deps.importDeps(),
     // Security: the tool takes what the page would for whoever asked the turn; with nobody behind it, no routine.

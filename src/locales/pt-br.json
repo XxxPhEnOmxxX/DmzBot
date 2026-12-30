@@ -13057,6 +13057,7 @@
   "studio.card.requests.wrote": "{bot} escreveu: “{reason}”",
   "studio.card.requests.forgotten": "motivo apagado com a conversa",
   "studio.card.requests.backup": "veio de um backup",
+  "studio.card.requests.package": "pedido por um pacote",
   "studio.card.requests.model": "pedido pelo modelo {model}",
   "studio.card.requests.refuse": "Recusar",
   "studio.card.requests.connectNamed": "Conectar {name}",

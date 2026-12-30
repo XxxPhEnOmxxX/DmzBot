@@ -20,8 +20,8 @@ const requestSchema = z.object({
   bot: z.string().min(1),
   /** The id of what can be connected. */
   item: z.string().min(1),
-  /** Where it was asked: the list the bot was made with, the backup it came back from, or the bot itself. */
-  origin: z.enum(["model", "backup", "bot"]),
+  /** Where it was asked: the list the bot was made with, the backup or package it came from, or the bot itself. */
+  origin: z.enum(["model", "backup", "bot", "package"]),
   /** The model that brought it (bot-models.ts). */
   model: z.string().min(1).optional(),
   /** The bot's own words, of the last time it asked, and where. */

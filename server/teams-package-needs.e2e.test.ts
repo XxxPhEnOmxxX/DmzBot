@@ -26,6 +26,17 @@ it("previews the list, refuses another one, and connects what was agreed to", as
     await expect.poll(leads, { timeout: 15_000, message: "a yes inside the file is nobody's" }).toEqual([[]]);
     expect((await call(query({ lead: ["web"] }), file)).status).toBe(201);
     await expect.poll(leads, { timeout: 15_000 }).toEqual([["web"], []]);
+    // What was not said yes to is written down for each of its bots, as asked by a package; the yes left nothing missing.
+    const written = () => (JSON.parse(readFileSync(join(fixture.info.dataDir, "connection-requests.json"), "utf8")).requests as any[])
+      .map((one) => [bots().find((bot: any) => bot.id === one.bot)?.installedPackage?.agentKey, one.item, one.origin]);
+    expect(written()).toEqual([["lead", "web", "package"]]);
+    // The template import keeps the same contract, through its own wiring.
+    const source = { files: { "team.dmzbot.json": JSON.stringify(file) } };
+    expect((await call("/api/share/import", source)).status).toBe(201);
+    expect(written()).toEqual([["lead", "web", "package"], ["lead", "web", "package"]]);
+    expect((await call("/api/share/import", { ...source, needs: { lead: ["web"] } })).status).toBe(201);
+    await expect.poll(leads, { timeout: 15_000 }).toEqual([["web"], [], ["web"], []]);
+    expect(written()).toHaveLength(2);
   } finally {
     await fixture.close();
   }
