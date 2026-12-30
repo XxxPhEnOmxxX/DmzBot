@@ -1,15 +1,14 @@
-// The two built-in skills a bot has only by a connection (2026-12-27-89), on the whole server with connections in effect:
+// The two built-in skills a bot has only by a connection (2026-12-27-89), on the whole server:
 // what the engine is given, what the preview shows and what skill_read answers.
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { api, BASE, drainSharedServer, fakeClaudeDump, mintTestCapability, readJsonFileWhenReady, serverFetch, SERVER_DIR, useIndexServer } from "./testing/index-fixture.ts";
 import { withOnly } from "./testing/bot-with-everything.ts";
 import { loadBundledSkills } from "./skill-library.ts";
 
-useIndexServer({ env: { NODE_OPTIONS: `--import ${pathToFileURL(join(SERVER_DIR, "testing", "connections-effect-hooks.mjs")).href}` } });
+useIndexServer();
 
 const SKILLS = ["dmzbot-docs", "social-posts"] as const;
 const bodies = loadBundledSkills(join(SERVER_DIR, "..", "skills")).filter(({ manifest }) => (SKILLS as readonly string[]).includes(manifest.id));

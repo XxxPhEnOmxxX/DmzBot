@@ -430,6 +430,7 @@ export const USER_ERROR = {
   "serverError.bot.badConnections": "connections must be a list of things a bot can be connected to, each once",
   "serverError.bot.previewNotBackup": "Only a backup has a summary to read before it is restored.",
   "serverError.bot.pickAccounts": "Nothing changed: choose which accounts of {app} this bot uses before turning it on.",
+  "serverError.computer.connectFirst": "Connect the computer to this bot first.",
   "serverError.computer.boatUpdating": "Boat account settings are being updated — wait for them to finish",
   "serverError.computer.vpsUpdating": "VPS connection settings are being updated — wait for them to finish",
   "serverError.model.askFirst": "Confirm switching this model with Ask permissions first (resetApprovalToAsk)",

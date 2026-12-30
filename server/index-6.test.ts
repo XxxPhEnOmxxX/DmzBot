@@ -542,7 +542,9 @@ describe("harness HTTP API", () => {
     expect(impostor.alwaysAllow).toBeUndefined();
     expect(impostor.chiefOfStaff).toBeUndefined();
     expect(impostor.composio).toBe(false);
-    expect(impostor.computer).toBe("off");
+    // The file's place gives no computer: only a connection does.
+    expect(impostor.computer).toBeUndefined();
+    expect(impostor.connections).toBeUndefined();
     expect(impostor.cloudBackend).toBeUndefined();
     expect(impostor.cwd).toBeUndefined();
 

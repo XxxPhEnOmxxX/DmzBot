@@ -30,7 +30,10 @@ const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env 
 const script = (botId: string, turn: Record<string, unknown> = { reply: "Done." }) => { plan[botId] = turn; writeFileSync(planPath, JSON.stringify(plan)); };
 
 async function newBot(name: string, approvalMode: "full" | "auto", computer?: "off") {
-  const bot = (await cli("new-bot", "--connect", "computer,teamwork,browser", "--name", name)).bot;
+  const bot = (await cli("new-bot", "--connect", "teamwork,browser", "--name", name)).bot;
+  // A computer takes bots.trust, which the fixture's command line does not hold: the person connects it.
+  const operations = [{ op: "connect_bot", bot: bot.id, items: ["computer"] }];
+  await api("/api/studio/apply", { operations, mark: (await api("/api/studio/preview", { operations })).mark });
   await api(`/api/bots/${bot.id}`, { ...(computer ? { computer } : {}), approvalMode }, "PATCH");
   script(bot.id);
   return bot;

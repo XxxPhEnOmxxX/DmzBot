@@ -47,6 +47,7 @@ const SETTINGS: readonly Setting[] = [
   card("cache", "bot.keepWarm.title", "cache", (who) => who.advanced),
   card("where", "computer.worksOn", "computer vm cloud vps"), card("cloud", "botAccess.cloud.provider", "server", shared), card("computer", "studio.card.screen", "watch", (who) => who.talks),
   card("browser", "botAccess.browser.title", "chrome record steps"), card("logins", "settings.sites.title", "sign in sites", (who) => !who.advanced && who.can("connectors.manage"), true),
+  card("connections", "studio.card.connections.label", "connect computer browser tools", (who) => who.edits || who.setsUp),
   card("approval", "permissions.approval.title", "auto mode approve auto approve approvals review routine approvals permissions"), card("sends", "permissions.outbound.title", "outbound send"),
   card("commands", "commandAllowlist.title", "allowlist terminal", (who) => who.can("bots.trust")), card("always", "botAccess.always.title", "always allow grants", (who) => who.shared && who.edits, true),
   card("capabilities", "botAccess.capabilities.title", "tool selection tools web research won't allow exclude", edits, true), card("team-files", "botAccess.teamFiles.title", "team files", shared),

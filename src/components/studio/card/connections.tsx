@@ -73,7 +73,7 @@ export function ConnectionRows({ connected = false }: { connected?: boolean }) {
     if (row.on) changes.change({ op: "disconnect_bot", bot: bot.id, items: [row.id] }, { node: at, text: t("studio.card.connections.disconnected", { name }) });
     else changes.change({ op: "connect_bot", bot: bot.id, items: [row.id], opens: true }, { node: at, text: "" });
   };
-  return <ul data-connection-rows>
+  const list = <ul data-connection-rows>
     {rows.map((row) => {
       const name = connectionName(row), at = rowNode(bot.id, row.id);
       return <li key={row.id} data-connection={row.id} className="px-3 py-1.5">
@@ -91,6 +91,8 @@ export function ConnectionRows({ connected = false }: { connected?: boolean }) {
     })}
     {busy && <li className="px-3 py-1 text-[12px] leading-4 text-ink-secondary">{t("botAccess.nextTurn")}</li>}
   </ul>;
+  // The row a link to the connections lands on; the map's node, which shows only what is connected, has none.
+  return connected ? list : <div data-card-row="connections">{list}</div>;
 }
 
 /** Whether there is a request to show, for the block that holds them to be drawn. */

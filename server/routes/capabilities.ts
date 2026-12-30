@@ -37,7 +37,8 @@ export function capabilityPromptBytes(parts: readonly PromptPart[], scope: ToolS
   const plain = parts.filter(({ id }) => !SKILL_PARTS.has(id));
   const bytes = (off: readonly CapabilityId[]) => {
     const gone = new Set(off.flatMap((id) => OWN_PARTS[id] ?? []));
-    const left = toolScopePrompt(scope, off).parts([...plain.filter(({ id }) => !gone.has(id)), ...skillParts(off).filter(({ id }) => SKILL_PARTS.has(id))]);
+    // What the computer adds to the prompt is no capability, so each one costs the same with or without it.
+    const left = toolScopePrompt(scope, off, false).parts([...plain.filter(({ id }) => !gone.has(id)), ...skillParts(off).filter(({ id }) => SKILL_PARTS.has(id))]);
     return left.reduce((sum, { text }) => sum + Buffer.byteLength(text), 0);
   };
   const whole = bytes([]), lost = new Map(CAPABILITY_IDS.map((id) => [id, Math.max(0, whole - bytes([id]))]));

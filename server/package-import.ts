@@ -352,8 +352,7 @@ function runImport(source: ImportSource, options: PackageImportOptions, deps: Pa
       if (agent?.needs?.length) {
         const who = options.agreed && !deps.maker && deps.connect ? deps.connect.who(created.id) : null;
         const start = connectOrClose(who, store.bot(created.id)!, agent.needs, deps.connect?.profileOff ?? (() => []));
-        // An imported bot starts with browser and computer closed (importedLimits): what was connected opens.
-        store.patchBot(created.id, { ...start.patch, ...(start.connected.includes("browser") ? { browser: undefined } : {}), ...(start.connected.includes("computer") ? { computer: undefined } : {}) });
+        store.patchBot(created.id, start.patch);
         const lacking = agent.needs.filter((id) => !start.connected.includes(id));
         if (lacking.length) deps.missing?.(created.id, lacking);
       }
