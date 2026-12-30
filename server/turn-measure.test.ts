@@ -8,7 +8,7 @@ const skill = { manifest: { id: "dashboards", version: "1", defaultEnabled: true
 const prompt = () => buildSystemPrompt("You are Ana. PRIVATE PERSONA", "PRIVATE SOUL ção", [
   { id: "memory", label: "Memory", text: "\nPRIVATE MEMORY" },
   { id: "empty", label: "Empty", text: "" },
-  ...bundledSkillParts({ agents: false, toolScope: undefined, skills: [skill], capabilities: [], texts: ["a dashboard"], botNames: [], includeRoot: false }),
+  ...bundledSkillParts({ agents: false, toolScope: undefined, skills: [skill], capabilities: [], notConnected: undefined, texts: ["a dashboard"], botNames: [], includeRoot: false }),
 ], undefined, {});
 
 describe("turn measures", () => {

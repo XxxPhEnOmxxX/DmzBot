@@ -115,6 +115,8 @@ export function useTreeKeys({ camera, whole, tree, opened, layout, showing, pers
     if (!item) return;
     asked.current = false;
     if (lost) reveal(stop);
+    // What followed a link may have put the focus on a row inside the node while it was being drawn: it stays there.
+    if (item.querySelector(OPEN)?.contains(document.activeElement)) return;
     moving.current = true;
     item.focus({ preventScroll: true });
     moving.current = false;

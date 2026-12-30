@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { removeTempDir } from "../testing/cleanup.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 type Launch = { url: string; token: string };
 
@@ -22,7 +23,7 @@ beforeAll(async () => {
   server = await startIdentityServer({ FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_RELEASE: release });
   owner = server.ownerCookie();
   ana = server.cookieFor(["bots.create"]);
-  bot = (await server.answer("POST", "/api/bots", owner, {}, { name: "Nova", visibility: "everyone" })).body.bot as { id: string };
+  bot = (await server.answer("POST", "/api/bots", owner, {}, withOnly({ name: "Nova", visibility: "everyone" }, "setup"))).body.bot as { id: string };
   expect((await server.answer("PUT", `/api/bots/${bot.id}/access`, owner, {}, { everyone: "chat", people: {} })).status).toBe(200);
 }, 120_000);
 afterAll(async () => { await server?.stop(); await removeTempDir(folder); });
@@ -99,7 +100,7 @@ describe("a person's preferences asked for through a bot on a server", () => {
   }, 150_000);
 
   it("lets the owner of a bot say how often it asks again, and nobody else", async () => {
-    const hers = (await server.answer("POST", "/api/bots", ana, {}, { name: "Hers" })).body.bot as { id: string };
+    const hers = (await server.answer("POST", "/api/bots", ana, {}, withOnly({ name: "Hers" }, "setup"))).body.bot as { id: string };
     const followUps = { max: 2, days: [2, 5] };
     expect((await server.answer("PATCH", `/api/bots/${hers.id}`, ana, {}, { followUps })).status).toBe(200);
     expect((await server.answer("PATCH", `/api/bots/${bot.id}`, ana, {}, { followUps })).status).toBeGreaterThanOrEqual(400);

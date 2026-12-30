@@ -11,6 +11,7 @@ import { launchVerificationServer, type VerificationServer } from "../scripts/co
 import { removeTempDir } from "./testing/cleanup.ts";
 import { openSse } from "./testing/sse.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 describe("per-bot thread capacity through an isolated HTTP fixture", () => {
   let fixture: VerificationServer;
@@ -56,7 +57,7 @@ describe("per-bot thread capacity through an isolated HTTP fixture", () => {
     return result;
   };
   const botWithThreads = async (count: number) => {
-    const created = await api("POST", "/api/bots", { name: "Capacity fixture", modelSelection: { instanceId: "claude", model } });
+    const created = await api("POST", "/api/bots", withOnly({ name: "Capacity fixture", modelSelection: { instanceId: "claude", model } }, "teamwork", "files"));
     expect(created.status).toBe(201);
     const bot = created.body.bot;
     // The first conversation is the person's main chat, which takes no slot: the work runs in the others.

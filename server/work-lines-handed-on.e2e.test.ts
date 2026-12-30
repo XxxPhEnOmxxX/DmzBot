@@ -18,6 +18,7 @@ import { createOrg } from "./identity/org.ts";
 import { openRuntimeStore } from "./runtime/store.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
 import { WORK_LINES_DB_FILE } from "./work-lines/db.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const WAIT = { timeout: 90_000, interval: 150 };
 const note = (text: string) => ({ server: "agents", name: "memory_update", input: { scope: "thread", action: "append", text } });
@@ -55,7 +56,7 @@ beforeAll(async () => {
   }, { features: { singleLine: true } });
   owner = server.ownerCookie();
   [op, both] = [server.cookieFor([]), server.cookieFor([])];
-  for (const name of ["Sales", "Stock", "Clerk"]) bots[name] = (await ok(owner, "POST", "/api/bots", { name, visibility: "everyone" })).bot.id;
+  for (const name of ["Sales", "Stock", "Clerk"]) bots[name] = (await ok(owner, "POST", "/api/bots", withOnly({ name, visibility: "everyone" }, "teamwork"))).bot.id;
   const room = (await ok(owner, "POST", "/api/groups", { name: "Depot", memberIds: [bots.Sales, bots.Stock], setup: { bulletin: "", defaultResponder: { kind: "member", botId: bots.Stock } } })).group;
   bots.room = room.threadId;
   writeFileSync(at("replies.json"), JSON.stringify({ "ask-stock": "STOCK-ANSWER" }));

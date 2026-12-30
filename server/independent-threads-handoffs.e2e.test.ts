@@ -7,6 +7,7 @@ import { expect, it } from "vitest";
 
 import { ask, claudeModels, internal, launched, launchGated, modelFile, ok, release, type Session } from "./testing/independent-fixture.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const tokenOf = async (session: Session, model: string): Promise<string> => (await launched(session, model)).mcpConfig.mcpServers.agents.env.DMZ_COMMS_TOKEN;
@@ -19,8 +20,8 @@ async function pair(session: Session, chiefName: string, peerName: string) {
   const models = await claudeModels(session);
   expect(models.length).toBeGreaterThanOrEqual(2);
   const api = session.api!;
-  const chief = (await ok(api, "POST", "/api/bots", { name: chiefName, modelSelection: { instanceId: "claude", model: models[0] } })).bot;
-  const peer = (await ok(api, "POST", "/api/bots", { name: peerName, modelSelection: { instanceId: "claude", model: models[1] } })).bot;
+  const chief = (await ok(api, "POST", "/api/bots", withOnly({ name: chiefName, modelSelection: { instanceId: "claude", model: models[0] } }, "teamwork"))).bot;
+  const peer = (await ok(api, "POST", "/api/bots", withOnly({ name: peerName, modelSelection: { instanceId: "claude", model: models[1] } }, "teamwork"))).bot;
   return { api, models, chief, peer };
 }
 const send = (api: NonNullable<Session["api"]>, botId: string, threadId: string, text: string) =>

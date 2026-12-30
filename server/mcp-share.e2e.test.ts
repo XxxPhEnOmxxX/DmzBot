@@ -7,6 +7,7 @@ import { expect, it } from "vitest";
 
 import { launchVerificationServer } from "../scripts/control-dmz.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 it("releases a server and opens an address only after the person answers their cards", async () => {
   const scratch = mkdtempSync(join(tmpdir(), "dmz-mcp-share-"));
@@ -24,8 +25,8 @@ it("releases a server and opens an address only after the person answers their c
   const dump = () => { try { return JSON.parse(readFileSync(fixture.fixtureDumpPath, "utf8")); } catch { return null; } };
   try {
     await api("POST", "/api/mcp/servers", { name: "notes", command: process.execPath, args: ["--version"] }, 201);
-    const iris = (await api("POST", "/api/bots", { name: "Iris" }, 201)).bot;
-    const marketing = (await api("POST", "/api/bots", { name: "Marketing" }, 201)).bot;
+    const iris = (await api("POST", "/api/bots", withOnly({ name: "Iris" }, "setup"), 201)).bot;
+    const marketing = (await api("POST", "/api/bots", withOnly({ name: "Marketing" }, "setup"), 201)).bot;
     const sales = (await api("POST", "/api/org/units", { name: "Sales" })).unit.id as string;
     await api("POST", `/api/bots/${iris.id}/messages`, { threadId: iris.threadId, text: "Share the notes server", sendId: "mcp-share-e2e-send-001" }, 202);
     let first: any;

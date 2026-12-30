@@ -30,7 +30,7 @@ const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env 
 const script = (botId: string, turn: Record<string, unknown> = { reply: "Done." }) => { plan[botId] = turn; writeFileSync(planPath, JSON.stringify(plan)); };
 
 async function newBot(name: string, approvalMode: "full" | "auto", computer?: "off") {
-  const bot = (await cli("new-bot", "--connect", "computer,teamwork", "--name", name)).bot;
+  const bot = (await cli("new-bot", "--connect", "computer,teamwork,browser", "--name", name)).bot;
   await api(`/api/bots/${bot.id}`, { ...(computer ? { computer } : {}), approvalMode }, "PATCH");
   script(bot.id);
   return bot;

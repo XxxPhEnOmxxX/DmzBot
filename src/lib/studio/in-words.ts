@@ -18,6 +18,7 @@ const CONNECTIONS: Readonly<Record<ConnectionId, LocaleKey>> = {
   "skill-authoring": "botAccess.capabilities.skill-authoring", setup: "botAccess.capabilities.setup", credentials: "botAccess.capabilities.credentials", images: "botAccess.capabilities.images",
   voice: "botAccess.capabilities.voice", email: "botAccess.capabilities.email", research: "botAccess.capabilities.research", files: "botAccess.capabilities.files",
   web: "botAccess.capabilities.web", subagents: "botAccess.capabilities.subagents", browser: "botAccess.browser.title", computer: "routines.computer.label",
+  "dmzbot-docs": "server.studio.connection.item.dmzbot-docs", "social-posts": "server.studio.connection.item.social-posts",
 };
 
 export function inWords(view: StudioView): StudioView {

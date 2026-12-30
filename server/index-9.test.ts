@@ -17,7 +17,7 @@ describe("harness HTTP API", () => {
     try {
       fx.managedBoatRows = [];
       expect((await api("PUT", "/api/config", { box: { token: "box_route" } })).status).toBe(200);
-      const bot = (await api("POST", "/api/bots", withOnly({}, "computer"))).body.bot;
+      const bot = (await api("POST", "/api/bots", withOnly({}, "computer", "setup"))).body.bot;
       botId = bot.id;
       if (provisioned) {
         await api("PATCH", `/api/bots/${bot.id}`, { computer: "cloud", cloudBackend: "box" });
@@ -57,7 +57,7 @@ describe("harness HTTP API", () => {
     try {
       fx.managedBoatRows = [];
       expect((await api("PUT", "/api/config", { box: { token: "box_route" } })).status).toBe(200);
-      const bot = (await api("POST", "/api/bots", withOnly({}, "computer"))).body.bot;
+      const bot = (await api("POST", "/api/bots", withOnly({}, "computer", "setup"))).body.bot;
       botId = bot.id;
       expect((await api("PATCH", `/api/bots/${bot.id}`, { computer: "cloud", cloudBackend: "box" })).status).toBe(200);
       fx.managedBoatCreateMode = "success";
@@ -91,7 +91,7 @@ describe("harness HTTP API", () => {
     const created = await api("POST", "/api/bots", withOnly({
       modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },
       requireAvailableModel: true,
-    }, "computer"));
+    }, "computer", "setup"));
     expect(created.status).toBe(201);
     const bot = created.body.bot;
     const pinned = await api("PATCH", `/api/bots/${bot.id}/tasks/${bot.threadId}`, { surface: "browser" });
@@ -112,7 +112,7 @@ describe("harness HTTP API", () => {
   it("dispatches the conversation's pinned computer on the bot's own engine, and previews that same surface", async () => {
     const bot = (await api("POST", "/api/bots", withOnly({
       name: "Surface routing fixture", modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },
-    }, "computer"))).body.bot;
+    }, "computer", "setup"))).body.bot;
     const idle = () => expect.poll(async () =>
       (await api("GET", "/api/bots?messages=0")).body.bots.find((b: { id: string }) => b.id === bot.id)?.busy,
     { timeout: 10_000 }).toBe(false);
@@ -178,7 +178,7 @@ describe("harness HTTP API", () => {
     fx.boatSlowHold = new Promise<void>((resolve) => { release = resolve; });
     try {
       expect((await api("PUT", "/api/config", { box: { token: "" } })).status).toBe(200);
-      const bot = (await api("POST", "/api/bots", withOnly({}, "computer"))).body.bot;
+      const bot = (await api("POST", "/api/bots", withOnly({}, "computer", "setup"))).body.bot;
       botId = bot.id;
       expect((await api("PATCH", `/api/bots/${bot.id}`, { computer: "cloud", cloudBackend: "box" })).status).toBe(200);
 
@@ -210,7 +210,7 @@ describe("harness HTTP API", () => {
     try {
       fx.managedBoatRows = [];
       expect((await api("PUT", "/api/config", { box: { token: "box_route" } })).status).toBe(200);
-      const bot = (await api("POST", "/api/bots", withOnly({}, "computer"))).body.bot;
+      const bot = (await api("POST", "/api/bots", withOnly({}, "computer", "setup"))).body.bot;
       botId = bot.id;
       expect((await api("PATCH", `/api/bots/${bot.id}`, { computer: "cloud", cloudBackend: "box" })).status).toBe(200);
       fx.managedBoatCreateMode = "success";
@@ -294,7 +294,7 @@ describe("harness HTTP API", () => {
   });
 
   it("lets a bot below Full access file a command server or a URL on the person's network only as a disabled row", async () => {
-    const bot = (await api("POST", "/api/bots", withOnly({}, "computer"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "computer", "setup"))).body.bot;
     expect((await api("PATCH", `/api/bots/${bot.id}`, { approvalMode: "ask" })).status).toBe(200);
     await ownerAsks({ botId: bot.id }, bot.threadId);
     const token = await mintTestCapability(BASE, bot.id, bot.threadId);
@@ -379,7 +379,7 @@ describe("harness HTTP API", () => {
     const bot = (await api("POST", "/api/bots", withOnly({
       modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },
       requireAvailableModel: true,
-    }, "computer"))).body.bot;
+    }, "computer", "setup"))).body.bot;
     try {
       rmSync(fakeClaudeDump, { force: true });
       expect((await api("POST", `/api/bots/${bot.id}/messages`, { text: "stay active" })).status).toBe(202);
@@ -433,7 +433,7 @@ describe("harness HTTP API", () => {
 
   it("cards asks when Claude's reviewer never started and remembers exact non-send MCP tools", async () => {
     // Haiku 4.5: the CLI takes `auto` but runs Manual and asks about everything.
-    const bot = (await api("POST", "/api/bots", withOnly({ name: "Quill" }, "computer"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({ name: "Quill" }, "computer", "setup"))).body.bot;
     const conns: Socket[] = [];
     try {
       expect((await api("POST", "/api/mcp/servers", {

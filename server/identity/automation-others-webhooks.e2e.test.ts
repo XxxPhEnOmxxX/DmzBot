@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "dmz-others-hooks-"));
 const dump = join(folder, "spawn.json");
@@ -65,7 +66,7 @@ beforeAll(async () => {
   mallory = server.cookieFor(["routines.create", "webhooks.create"]); // an ordinary person
   carla = server.cookieFor([]); // only uses bots
   dana = server.cookieFor(["routines.create"]); // makes routines, no webhooks
-  const bot = async (name: string) => ((await server.answer("POST", "/api/bots", owner, {}, { name, modelSelection: MODEL })).body.bot as { id: string }).id;
+  const bot = async (name: string) => ((await server.answer("POST", "/api/bots", owner, {}, withOnly({ name, modelSelection: MODEL }, "automations"))).body.bot as { id: string }).id;
   shared = await bot("Shared");
   hidden = await bot("Hidden");
   expect((await server.answer("PUT", `/api/bots/${shared}/access`, owner, {}, { everyone: "chat", people: {} })).status).toBe(200);
