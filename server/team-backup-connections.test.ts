@@ -5,7 +5,7 @@ import { rmSync } from "node:fs";
 import type { ConnectionId } from "../shared/connections.ts";
 import type { Permission } from "../shared/identity/permissions.ts";
 import { DATA_DIR } from "./config.ts";
-import { readBy } from "./connections.ts";
+import { hasBrowser, readBy, withConnections } from "./connections.ts";
 import type { Connecting } from "./host/may-connect.ts";
 import { RoutineManager } from "./routines.ts";
 import { Store } from "./store.ts";
@@ -123,6 +123,18 @@ describe("where a restored bot works", () => {
     expect(started({}, ALL, allOpen)).toMatchObject({ browser: false, computer: "off" });
     expect(started({ connections: ["browser", "computer"] }, [], allOpen)).toMatchObject({ browser: undefined, computer: "off" });
     expect(started({ connections: ["browser", "computer"] }, ALL, allOpen)).toMatchObject({ browser: undefined, computer: undefined });
+  });
+
+  it("stays closed on a bot restored before connections took effect, whatever is connected to it afterwards", () => {
+    // The record as that restore wrote it, then read by the server as it reads now.
+    const record = { name: "Caixa", ...started({}, ALL, () => true) };
+    for (const connections of [[], ["browser", "computer"]] as ConnectionId[][]) {
+      expect(hasBrowser({ ...record, connections })).toBe(false);
+      expect(record.computer).toBe("off");
+    }
+    // Someone turned it off, so it is not the bot's to ask for; only who may reopen it does, by saying so.
+    expect(withConnections(record).notConnected).not.toContain("browser");
+    expect(withConnections(record).notConnected).toContain("computer");
   });
 
   it("goes in the file as a limit and never by its name", () => {
