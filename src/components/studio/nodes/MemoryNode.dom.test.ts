@@ -92,6 +92,7 @@ beforeEach(() => {
       }
       if (rest === "/memory/mine/journal") return reply({ entries: [{ ...journal[0], id: "o1", path: "MEMORY.md", diff: "+Call me Lia." }] });
       if (rest === "/memory/mine/upkeep") return reply({ enabled: true });
+      if (rest === "/memory/mine/tidy") { mine["MEMORY.md"] = "Tidied."; return reply({ report: { expired: 0, duplicates: 1, superseded: 0, organized: 0 } }); }
       mine["MEMORY.md"] = "Before.";
       return reply(own("MEMORY.md"));
     }
@@ -525,6 +526,14 @@ describe("your notes about this bot", () => {
     await press(button("Undo", notes()));
     expect(wrote()).toEqual([["POST", "/api/bots/led/memory/mine/journal/o1/revert"]]);
     expect(field("Everywhere").value).toBe("Before.");
+  });
+
+  it("are tidied from there", async () => {
+    await as("chatter");
+    await show();
+    await press(button("Tidy up now", notes()));
+    expect(wrote()).toEqual([["POST", "/api/bots/led/memory/mine/tidy"]]);
+    expect(field("Everywhere").value).toBe("Tidied.");
   });
 
   it("cannot be changed by who only sees the bot, who is told so instead of being offered what the server refuses", async () => {

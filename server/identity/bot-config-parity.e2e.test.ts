@@ -57,6 +57,11 @@ async function make(what: string, profile: Profile): Promise<Record<string, stri
     const { entry } = await ok(by, "PUT", `/api/bots/${bot}/memory/file`, { path, text: `Assunto ${n}.` });
     return what === "topic" ? { topic: encodeURIComponent(path) } : { entry: entry.id };
   }
+  if (what === "ownEntry") {
+    // A note of their own to take back; who may not write one is refused before any entry is looked for.
+    const { body } = await send(who[profile], "PUT", `/api/bots/${bot}/memory/mine/file`, { path: `memory/meu-${n}.md`, text: `Meu ${n}.` });
+    return { ownEntry: (body as { entry?: { id: string } }).entry?.id ?? "nenhuma" };
+  }
   if (what === "command") return { command: `comando-${n}` };
   if (what === "spare") return { spare: (await ok(root, "POST", "/api/bots", { name: `Pedinte ${n}`, visibility: "everyone" })).bot.id };
   if (what === "workflow") {
