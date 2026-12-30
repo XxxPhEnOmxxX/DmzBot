@@ -5,7 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import type { StudioNode, StudioView } from "../../../shared/studio";
 import { forgetIdentity, reloadIdentity } from "@/identity/use-identity";
-import { setLocale } from "@/lib/i18n";
+import { setLocale, t } from "@/lib/i18n";
 import { setAdvancedMode } from "@/lib/interface-mode";
 import { EMPTY_TEAM_MAP_SNAPSHOT } from "@/lib/team-map";
 import { PHONE_LAYOUT } from "@/lib/use-media-query";
@@ -686,6 +686,16 @@ describe("configuring a bot on a phone", () => {
     await open();
   };
   const find = <T extends HTMLElement>(selector: string) => container.querySelector<T>(selector);
+
+  it("offers to configure a bot from its row in the list", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === PHONE_LAYOUT, addEventListener() {}, removeEventListener() {} }));
+    await open();
+    const more = find<HTMLButtonElement>(`[data-studio-list] button[aria-label="${t("studio.actionsOf", { name: "Conciliador" })}"]`);
+    expect(more).not.toBeNull();
+    flushSync(() => more!.click());
+    flushSync(() => [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find((one) => one.textContent === t("studio.configure"))!.click());
+    expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: "configure", botId: "led", section: "overview" }));
+  });
 
   it("opens a whole page over the list, and back returns to it", async () => {
     await asks();
