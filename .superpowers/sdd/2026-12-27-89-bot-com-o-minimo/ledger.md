@@ -264,3 +264,9 @@ Sem efeito: a resposta continua "tudo", numa linha só de `server/connections.ts
 - **Vai à main junto com a T14:** antes da virada todo bot ainda tem tudo, e as chaves não refletiriam o que ele usa.
 
 - **T13, sobra até a T14 (dita ao Chefe, 30/12):** quem passar `connections` ou `model` ao `create_bot` antes da virada pode receber "Not connected: X" na resposta, embora o bot novo ainda tenha tudo; o pedido que falta é só gravado, sem aviso.
+
+## T15 — Junção com a branch da mudança e decisão 6 (exec-81b, 2026-12-30)
+
+- **“Mais opções” leva o modelo escolhido** (resolve o limite acima). Vale também para quem só cria bots: o editor ignorava o modelo nesse caso, e o bot nascia sem o pedido dele.
+- **Voz:** “vem com o motor” virou “vem com a IA”, e a falha de leitura dos pedidos passou a dizer o que fazer.
+- **Fica para uma entrega própria:** `dmzbot-docs` e `social-posts` como linhas com chave na ficha e no “Novo bot”, depois que os ids do servidor entrarem na branch.
