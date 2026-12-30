@@ -17,6 +17,7 @@ import { serverLine, type ServerLineKey } from "../server-lines.ts";
 import { unitLine } from "../unit-grants.ts";
 import { StudioRefusal, type FamilyOutcome, type OperationFamily } from "./apply.ts";
 import type { StoredOperation } from "./changes.ts";
+import type { OperationPath } from "./operations.ts";
 import { namesOf } from "./impact.ts";
 import { leavesOut, type ToolChoice } from "./items.ts";
 import type { StudioViewer } from "./structure.ts";
@@ -30,6 +31,9 @@ export interface ResourceFamilyDeps {
   bots(): readonly ResourceBot[];
   units(): ReadonlyMap<string, { name: string; parentId: string | null; archived: boolean }>;
   cutTakesEffect(server: string): "now" | "next-turn";
+  /** Whether who asks may leave the bot with what `patch` gives back: its floor and managing connections (host/bot-floor.ts).
+   * The screen is told as it saves; a change by a bot is asked while it is planned, so that the bot's owner is asked too. */
+  opens(viewer: StudioViewer, bot: ResourceBot, patch: { mcpServers: string[] }): boolean;
   /** Saves and records which servers the bot uses; undefined is every one. `back`: its author puts back a change just made. */
   saveServers(viewer: StudioViewer, bot: ResourceBot, servers: string[] | undefined, back?: boolean): void;
   pauses: {
@@ -147,7 +151,7 @@ export function resourceFamily(deps: ResourceFamilyDeps): OperationFamily {
   }
   const put = (key: ResourceKey, { all, bots, groups }: Targets, by: string) => release.set(key, all ? "all" : bots, by, groups);
 
-  function choosing(viewer: StudioViewer, { bot: id, server: name, blocked }: z.infer<typeof serversSchema>): Planned {
+  function choosing(viewer: StudioViewer, { bot: id, server: name, blocked }: z.infer<typeof serversSchema>, via: OperationPath): Planned {
     const say = sayTo(viewer), bot = botSeen(viewer, id);
     if (viewer.visible.level(id) !== "edit") throw denied();
     const servers = release.servers().filter(({ server }) => mcpServerServes(server, id)), server = servers.find((one) => one.name === name)?.server;
@@ -157,6 +161,7 @@ export function resourceFamily(deps: ResourceFamilyDeps): OperationFamily {
     if (leavesOut(bot, "mcp", name) === blocked) return plan({ lines: [line] }, () => {});
     // No list is every server. The first one left out makes it a list, and one that is off now stays as it is.
     const to = blocked ? (now ?? servers.map((one) => one.name)).filter((one) => one !== name) : [...(now ?? []), name];
+    if (!blocked && via === "bot" && !deps.opens(viewer, bot, { mcpServers: to })) throw denied();
     const told = [impact(viewer, !blocked, "mcp", name, bot.name)];
     const undo: PutBack = { op: "set_bot_servers", bot: id, to: now && [...now], now: to };
     return plan({
@@ -218,9 +223,9 @@ export function resourceFamily(deps: ResourceFamilyDeps): OperationFamily {
     found.set(asked, key);
     return key;
   }
-  function planned(viewer: StudioViewer, asked: Asked, key: ResourceKey | null): Planned {
+  function planned(viewer: StudioViewer, asked: Asked, key: ResourceKey | null, via: OperationPath): Planned {
     if ("to" in asked) return puttingBack(viewer, asked, key);
-    if (asked.op === "set_bot_servers") return choosing(viewer, asked);
+    if (asked.op === "set_bot_servers") return choosing(viewer, asked, via);
     return asked.op === "pause" ? pausing(viewer, asked) : targeting(viewer, asked, key!);
   }
 
@@ -244,13 +249,13 @@ export function resourceFamily(deps: ResourceFamilyDeps): OperationFamily {
       // Apart from a bot that is gone.
       return bot ? { list: bot.mcpServers ?? null } : null;
     },
-    async rehearse(viewer, [one]) {
+    async rehearse(viewer, [one], via) {
       const asked = one as Asked;
-      return planned(viewer, asked, "family" in asked ? await resourceOf(viewer, asked) : null).outcome;
+      return planned(viewer, asked, "family" in asked ? await resourceOf(viewer, asked) : null, via).outcome;
     },
-    async run(viewer, [one], { expect, record, back }, _via, by) {
+    async run(viewer, [one], { expect, record, back }, via, by) {
       const asked = one as Asked;
-      const { outcome, write } = planned(viewer, asked, "family" in asked ? found.get(asked) ?? await resourceOf(viewer, asked) : null);
+      const { outcome, write } = planned(viewer, asked, "family" in asked ? found.get(asked) ?? await resourceOf(viewer, asked) : null, via);
       // It was found by who asked first, and is given by who asks now.
       if ("family" in asked && !may(viewer.auth, "connectors.manage")) throw denied();
       expect(outcome);

@@ -7,6 +7,7 @@ import type { Blocks } from "./blocks.ts";
 import type { MessengerDb } from "./db.ts";
 import type { MessengerAbilities } from "./driver.ts";
 import type { Standing } from "./group-intake.ts";
+import { INITIATIVE, type GroupPace } from "./group-pace.ts";
 import { ruleOf } from "./start-rule.ts";
 import type { StartLimits, StartWait } from "./starts.ts";
 
@@ -24,10 +25,12 @@ export interface Leaving { conversation: string; purpose: Purpose; /** None: the
   start?: string;
   /** When it was written. */
   written?: number;
+  /** The message it is of the web, or what the server's own is (outbox.ts). */
+  message?: string;
 }
 /** `blocked`: by an admin; `asked`: they asked for no more. */
 export type Kept = "channel-off" | "no-link" | "no-permission" | "blocked" | "asked" | "not-owner" | "not-linked" | "other-account";
-export type Leave = { ok: true; channel: string; link: MessengerLink | null; media: boolean } | { ok: false; why: Kept } | { ok: false; why: StartWait; /** When to ask again; null: it never may. */ at: number | null };
+export type Leave = { ok: true; channel: string; link: MessengerLink | null; media: boolean } | { ok: false; why: Kept } | { ok: false; why: StartWait | "paced"; /** When to ask again; null: it never may. */ at: number | null };
 
 export interface GateDeps {
   store: Pick<MessengerDb, "db">;
@@ -41,6 +44,8 @@ export interface GateDeps {
   startWaits: StartLimits["waits"];
   /** Which bots are let into a group now. Without it none is. */
   groups?: { standing(conversation: string): Standing | null };
+  /** Whether what a bot said first in a group may still leave (group-pace.ts). Without it none does. */
+  initiative?: GroupPace["mayLeave"];
   /** Whether this person may use the bot now. */
   uses(person: string, bot: string): boolean;
   /** Whether this bot has a matter open there, which is answered also where the link takes nobody unknown (matters.ts). */
@@ -56,7 +61,7 @@ const PERMISSION: Record<Exclude<Purpose, "to-group" | "reminder">, MessengerPer
 const answersAfter = (stopped: number, { purpose, bot, answering }: Leaving): boolean =>
   answers(purpose) && typeof answering === "number" && (answering > stopped || (answering === stopped && bot === undefined));
 
-export function createGate({ store: { db }, blocks, messengers, service, personOf, accountBefore, startWaits, groups, uses, matter }: GateDeps) {
+export function createGate({ store: { db }, blocks, messengers, service, personOf, accountBefore, startWaits, groups, initiative, uses, matter }: GateDeps) {
   const no = (why: Kept): Leave => ({ ok: false, why });
   const placeOf = (conversation: string) => db.prepare("SELECT v.channel, v.kind, v.owner, v.contact, k.ref FROM conversations v LEFT JOIN contacts k ON k.id = v.contact WHERE v.id = ?").get(conversation);
 
@@ -120,6 +125,8 @@ export function createGate({ store: { db }, blocks, messengers, service, personO
         if (asked !== null && !answersAfter(asked, leaving)) return no("asked");
       }
       if (direct && bot !== undefined && place.owner !== bot && !(place.owner === null && !answers(purpose))) return no("not-owner");
+      const early = purpose === "to-group" && leaving.message === INITIATIVE ? initiative ? initiative(conversation, leaving.written ?? 0) : { why: "no-permission" as const, at: null } : null;
+      if (early) return early.why === "paced" ? { ok: false, ...early } : no(early.why);
       const waits = leaving.start !== undefined && link ? startWaits(leaving.start, link) : null;
       if (waits) return { ok: false, ...waits };
       return { ok: true, channel: channel.id, link, media: link?.permissions.includes("media") ?? false };

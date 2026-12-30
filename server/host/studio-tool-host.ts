@@ -8,6 +8,7 @@ import type { BotOperators } from "../identity/bot-operators.ts";
 import type { Org } from "../identity/org.ts";
 import type { PeopleDirectory } from "../identity/people-directory.ts";
 import { isPersonKey } from "../../shared/bot-access.ts";
+import type { RequestAuth } from "../request-auth.ts";
 import { createInternalStudioRoutes } from "../routes/internal-studio.ts";
 import type { RouteHandler } from "../routes/pass.ts";
 import type { Store } from "../store.ts";
@@ -16,6 +17,7 @@ import { createThreadReaders } from "../studio/thread-readers.ts";
 import { unitLine } from "../unit-grants.ts";
 import type { UserError } from "../user-errors.ts";
 import type { AgentDenials, DeniedTurn } from "./agent-denials.ts";
+import { askerOf } from "./event-channel-view.ts";
 import type { StudioHost } from "./studio-host.ts";
 import type { createTurnActors } from "./turn-actor.ts";
 
@@ -50,17 +52,23 @@ export function createStudioToolHost({ dataDir, studio, store, identity, turns, 
     operators: identity.botOperators.list,
     seesBot: (person, botId) => studio.viewer(person)?.visible.bot(botId) === true,
   });
-  const requests = createStudioRequests({ operations: studio.operations, viewer: studio.viewer, read: studio.read, readersOf, unitsAbove: (botId) => unitLine(identity.org.read().units, store.bot(botId)?.unitId), store, language });
+  const ownerOf = (botId: string): string | null => {
+    const bot = store.bot(botId), owner = bot && botOwner(bot);
+    return owner && isPersonKey(owner) ? owner : null;
+  };
+  const requests = createStudioRequests({ ownerOf,  operations: studio.operations, viewer: studio.viewer, read: studio.read, readersOf, unitsAbove: (botId) => unitLine(identity.org.read().units, store.bot(botId)?.unitId), store, language });
 
   return {
     undo: requests.undo,
+    /** Null when the card is not of this tool, and only then: the next host is asked. */
+    answer: ({ auth, ...args }: { threadId: string; requestId: string; behavior: string; auth: RequestAuth }) => requests.answer({ ...args, person: askerOf(auth) }),
     internal(call: StudioCall): RouteHandler {
       const { botId, threadId, generation, actor } = call.capability;
       const turn = (): StudioTurn => {
         call.requireActive();
-        const bot = store.bot(botId)!, owner = botOwner(bot), person = actor && identity.people.isActive(actor) ? actor : null;
+        const bot = store.bot(botId)!, person = actor && identity.people.isActive(actor) ? actor : null;
         return {
-          botId, threadId, person, owner: owner && isPersonKey(owner) ? owner : null, origin: call.owns(botId, threadId) ? turns.beganBy(threadId, generation) : "nobody", readOutside: readOutside(threadId),
+          botId, threadId, person, owner: ownerOf(botId), origin: call.owns(botId, threadId) ? turns.beganBy(threadId, generation) : "nobody", readOutside: readOutside(threadId),
           ...(store.groupByThread(threadId) ? { from: { botId, name: bot.name, color: bot.color } } : {}),
         };
       };
@@ -72,7 +80,7 @@ export function createStudioToolHost({ dataDir, studio, store, identity, turns, 
         },
         turn, readBody: call.readBody, closed: call.closed,
         deny: () => denials.deny(call.capability, "org.manage", "actor-lacks", "POST /api/internal/studio"),
-        decided: (_turn, done) => { if ("requestId" in done) appendDecision(dataDir, { threadId, requestId: done.requestId, botId, tool: "studio", summary: done.detail, decision: "auto-approved", source: "profile" }); },
+        decided: (_turn, done) => { if ("requestId" in done) appendDecision(dataDir, { threadId, requestId: done.requestId, botId, tool: "studio", summary: done.detail, ...(done.applied ? { decision: "auto-approved" as const, source: "profile" as const } : { decision: "card-shown" as const, source: "no-grant" as const }) }); },
       });
     },
   };
