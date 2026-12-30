@@ -112,5 +112,6 @@ export const OpenNode = memo(function OpenNode({ place, title, camera, config, r
 /** Drawn again only when what is inside changes: the node around it is placed and measured several times, and what is
  * open on another bot makes a new `place` for this one, saying the same. */
 const Body = memo(function Body({ render, place }: { render: RenderOpen; place: OpenPlace }) {
+  useActiveLocale();
   return render(place);
 }, (one, other) => one.render === other.render && one.place.bot === other.place.bot && one.place.what === other.place.what);
