@@ -687,6 +687,22 @@ describe("a newer release of an added team", () => {
       helperModel: true, voiceNotes: false, networkAllow: ["example.com"] });
   });
 
+  // 2026-12-27-89, T12: the organization's package is third-party data too.
+  it("connects what a package asks only with the person's yes", async () => {
+    for (const agreed of [false, true]) {
+      const app = await installation();
+      const asked: string[][] = [];
+      const library = app.open();
+      const first = release("full-team.v2.json", (document) => { document.package.agents[0].needs = ["web"]; });
+      app.writeBlob(first.bytes);
+      library.applyRelay(relay(catalog([entry(TEAM_ID, first)])));
+      await library.settled();
+      library.add(TEAM_ID, { ...app.importDeps, connect: { who: () => ({ person: "p1", holds: () => false, edits: true, responds: true }), profileOff: () => [] }, missing: (_bot: string, items: readonly string[]) => void asked.push([...items]) }, agreed);
+      const lead = app.store.bots.find((bot) => bot.installedPackage?.agentKey === "lead")!;
+      expect([lead.connections, asked]).toEqual(agreed ? [["web"], []] : [undefined, [["web"]]]);
+    }
+  });
+
   // 2026-12-27-89, T12: a newer release that asks for more never connects it; it asks.
   it("writes down what a newer release asks for and was not asked before, and connects nothing", async () => {
     const asked: Array<[string, readonly string[]]> = [];

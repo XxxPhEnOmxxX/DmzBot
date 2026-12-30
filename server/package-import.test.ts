@@ -317,8 +317,8 @@ describe("the yes to what a package asks for", () => {
   }
 
   it("shows it bot by bot", async () => {
-    const { shown } = await folder();
-    expect(shown).toEqual({ lead: ["web"] });
+    const { shown, file } = await folder();
+    expect(shown).toEqual([{ agent: "lead", name: file.document.package.agents[0]!.name, needs: ["web"] }]);
   });
 
   it("connects with the yes to that list", async () => {

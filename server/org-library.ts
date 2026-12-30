@@ -785,7 +785,8 @@ export class OrgLibrary {
     return { ok: true, status: 200, value: { package: this.listEntry(entry), document: document.value } };
   }
 
-  add(packageId: string, importDeps: PackageImportDeps):
+  /** `agreed`: the person said yes to what the preview showed the package asks for. */
+  add(packageId: string, importDeps: PackageImportDeps, agreed?: boolean):
     OrgLibraryOutcome<{ alreadyAdded: true; installId: string } | { alreadyAdded: false; result: PackageImportResult }> {
     const library = this.library;
     const entry = this.visibleEntry(packageId);
@@ -842,6 +843,7 @@ export class OrgLibrary {
       const imported = importPackageDocument(document.value, {
         trust: "org",
         mode: "add",
+        ...(agreed ? { agreed: true } : {}),
         org: { installId, ref: entry.ref, packageId, sha256: release.sha256, publisher, adminOrigin: library.adminOrigin, organizationId: library.organizationId },
       }, importDeps);
       if (imported.alreadyAdded) {
