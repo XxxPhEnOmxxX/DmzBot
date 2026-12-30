@@ -2,11 +2,11 @@
 // test reaches (messengers/testing/whatsapp-qr-server.ts). The connection is in no server's registry yet
 // (messengers/registry.ts). The examples are those of the spec of 2026-12-27-95; the screens are not here.
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { connect, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { FakePerson, FakePhone, FakeSent } from "./messengers/testing/fake-whatsapp.ts";
@@ -112,8 +112,12 @@ describe("WhatsApp by QR code", () => {
       "move the visit": "Moved to three.", "leaking roof": "Report noted.", "write it all off": "I heard: write it all off. What should I do?", "is this my own bot": "Yours alone.", "after the new number": "Still here.",
     }));
     writeFileSync(at("calls.json"), JSON.stringify({ "move the visit": [{ name: "Bash", input: { command: "sleep" }, hold: true }], "leaking roof": [{ name: "Bash", input: { command: "sleep" }, hold: true }] }));
+    // A voice note goes out through ffmpeg, which not every machine has: this one answers with a short Ogg of its own.
+    // What the real one makes is proven in messengers/audio.test.ts.
+    mkdirSync(at("bin"));
+    writeFileSync(at("bin/ffmpeg"), `#!${process.execPath}\nrequire("node:fs").writeFileSync(process.argv.at(-1), Buffer.from("${oggBytes(1).toString("base64")}", "base64"));\n`, { mode: 0o755 });
     server = await startIdentityServer({
-      ...whatsapp.env, DMZ_SIGNIN_SMTP_URL: mailbox.url,
+      ...whatsapp.env, PATH: `${at("bin")}${delimiter}${process.env.PATH}`, DMZ_SIGNIN_SMTP_URL: mailbox.url,
       DMZ_FISH_AUDIO_API: `http://127.0.0.1:${(transcriber.address() as AddressInfo).port}`, DMZ_FISH_AUDIO_API_KEY: "fish-synthetic",
       FAKE_CLAUDE_MARKERS_LATEST: "1", FAKE_CLAUDE_MARKER_REPLIES: at("replies.json"), FAKE_CLAUDE_TOOL_CALLS_FILE: at("calls.json"), FAKE_CLAUDE_RELEASE: at("release"),
     }, { features: { singleLine: true } });
