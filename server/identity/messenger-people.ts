@@ -151,10 +151,17 @@ export function createMessengerPeople(context: IdentityContext, deps: MessengerP
     // Security: tomorrow the id is nobody's, and what the service tells of them may be of someone else.
     if (sender.passing) refuse("passing");
     const ref = refOf(space, sender.id), had = db.prepare("SELECT id, person_id FROM messenger_people WHERE space = ? AND ref = ?").get(space, ref);
-    if (had) return had.person_id === personId ? { id: String(had.id), tell: () => undefined } : refuse("taken");
+    const kindRef = refOf(`kind/${channel.kind}`, sender.id);
+    if (had) {
+      if (had.person_id !== personId) return refuse("taken");
+      db.prepare("UPDATE messenger_people SET kind_ref = ? WHERE id = ? AND kind_ref IS NULL").run(kindRef, String(had.id));
+      return { id: String(had.id), tell: () => undefined };
+    }
+    // Security: a channel may have a space of its own, and the account is still one person's across its kind.
+    if (db.prepare("SELECT 1 FROM messenger_people WHERE kind_ref = ? AND person_id <> ?").get(kindRef, personId)) refuse("taken");
     const id = randomUUID();
-    db.prepare("INSERT INTO messenger_people (id, space, ref, person_id, sealed, how, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-      .run(id, space, ref, personId, sealSender(deps, "person", id, sender), how, by, now());
+    db.prepare("INSERT INTO messenger_people (id, space, ref, person_id, sealed, how, created_by, created_at, kind_ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(id, space, ref, personId, sealSender(deps, "person", id, sender), how, by, now(), kindRef);
     deps.accounts.confirm(channel.id, ref);
     appendAudit(db, { actor: by, event: "agents.messenger-person-linked", target: personId, details: { ...channelNamed(channel), how } }, now());
     return {

@@ -101,3 +101,10 @@ Aprovado pelo Chefe no que não aguarda o usuário. Nenhum código começado: es
   - A família roda as regras de `server/agent-links/` sobre uma cópia da loja para a prévia, e pede o sim só quando dá (criar, ampliar, retomar).
   - O que as rotas e a conversa fazem entra no histórico. Aceite, aprovação e o que deixou de estar liberado ficam sem desfazer.
   - Como a web: quem pede a um bot compartilhado precisa administrar o destino e ver o bot que pede.
+
+- **T11 — puxar a linha (2026-12-29).** Impacto visual **D3 já prototipado e aprovado** (protótipo do Studio de 27/12, D7 do [grilling](../2026-12-27-85-studio/grilling.md)), conferido pelo Chefe. Servidor com teste vermelho antes; os testes de DOM da tela vieram depois do código e foram provados retirando o gesto e o botão da lista.
+  - `GET /api/studio/link-targets?from=` (`server/studio/link-targets.ts`): cada destino é a prévia da própria ligação, sem regra repetida; só nós da leitura de quem pede. Bot pessoal nunca é destino. As duas barreiras foram provadas por retirada.
+  - “Nos dois sentidos” é o campo `bothWays` de `create_agent_link`: duas ligações, uma prévia, uma linha do histórico e um desfazer. Se um sentido não pode, nenhum vale.
+  - “Ligar a…” fica no fim do menu do nó, para não deslocar “Mover para”. O nome e o lugar são os do protótipo do P18 da 99.
+  - **Novidades em relação ao protótipo, para o usuário:** o ponto de puxar também em grupo e pessoa; os termos na prévia (o que pode, rodadas, dias, todos os bots, nos dois sentidos); o motivo sob cada destino recusado no menu; os textos de carregando, falha e sem destino; o botão “⋯” nas linhas da lista (a lista não tinha menu).
+  - **Limite:** os destinos custam uma prévia por nó. Com centenas de bots, a resposta demora.
