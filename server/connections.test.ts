@@ -20,9 +20,10 @@ describe("what a bot has", () => {
     }
   });
 
-  it("has what it has today until connections take effect", () => {
-    expect([hasBrowser(bot), hasComputer(bot), hasBrowser({ ...bot, browser: true })]).toEqual([true, true, true]);
-    expect(withConnections(bot)).toBe(bot);
+  it("is read from its connections by the server itself", () => {
+    expect([hasBrowser(bot), hasComputer(bot), hasBrowser({ ...bot, browser: true })]).toEqual([false, false, false]);
+    expect([hasBrowser(withOnly(bot, "browser")), hasComputer(withOnly(bot, "computer"))]).toEqual([true, true]);
+    expect(withConnections(bot).notConnected).toEqual(CONNECTION_IDS);
   });
 
   it("then has only what someone connected, each apart", () => {
@@ -41,7 +42,6 @@ describe("what a bot has", () => {
     expect(later.withConnections({ ...bot, connections: ["pages", "images"], toolsOff: ["voice", "images"], browser: false }).notConnected)
       .toEqual(CONNECTION_IDS.filter((id) => !["pages", "images", "voice", "browser"].includes(id)));
     expect(later.withConnections(withOnly(bot, ...CONNECTION_IDS.filter((id) => id !== "computer"))).notConnected).toEqual(["computer"]);
-    expect(withConnections(bot).notConnected).toBeUndefined();
   });
 
   it("then still goes without what someone turned off, item by item", () => {
