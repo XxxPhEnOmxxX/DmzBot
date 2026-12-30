@@ -36,8 +36,13 @@ Telas conferidas a 390, 1024 e 1440 px, em pt-br e en, com dados de teste: ficha
 - Codex real (T1 e a parte do Codex na T2): prova do usuário. Até lá o Codex não declara o que sabe tirar.
 - Teclado virtual de um celular real.
 - O ensaio de 494 arquivos não foi repetido sobre o SHA final.
+- A lista inteira recebida pelo motor falso para restauração, cópia, bot pessoal, criação em grupo e “Novo bot” com modelo (revisão da T14, item 2): @@BORN@@
 - Modelo real: pendente da T16.
 - A rodada da T16 não mede e-mail, voz, computador, navegador em uso, geração de imagem, apps da empresa nem a skill `social-posts`.
+
+## Um pacote de terceiro pode ganhar uma máquina compartilhada
+
+**Um bot importado de um pacote, sem o sim de quem importa, usa o computador do grupo em que for posto ou o computador geral, como qualquer bot do grupo**, com os arquivos e os logins de navegador que estiverem nessa máquina. É um pacote de terceiro ganhando máquina compartilhada sem ninguém ter dito sim a isso. Vale a spec (o concedido ao grupo ou a todos já é concessão), o padrão do administrador segue por cima, e a decisão é do Chefe, por delegação, revisável.
 
 ## Limites declarados
 
@@ -56,6 +61,7 @@ Telas conferidas a 390, 1024 e 1440 px, em pt-br e en, com dados de teste: ficha
 - Bot importado sem o sim não podia ser conectado depois.
 - Junção anterior quebrava a ficha (`CONNECTIONS is not defined`).
 - Visor VPS continuava abrindo depois do disconnect.
+- Desfazer a linha da virada abria navegador e computador em bot importado sem pedidos; o importador passou a fechar pela leitura em vigor, como a restauração.
 - **Segurança, já estava na `main`:** importar um bot furava o padrão do administrador (`toolScope`, `mcpServers` e piso). O conserto entra com esta mudança.
 
 ## Anotado, sem conserto aqui
@@ -64,6 +70,11 @@ Telas conferidas a 390, 1024 e 1440 px, em pt-br e en, com dados de teste: ficha
 - O 409 do modelo da comunidade na galeria não tem teste.
 - `scripts/testing/cloud-preview.tsx` está fora de todo tsconfig.
 - `server/room-bot-close.e2e.test.ts`, linha 61: nega uma ferramenta que não existe.
+- O seletor de lugar mostra “Auto” para bot sem computador (só o rótulo: o servidor não monta nada e avisa no turno).
+- “Capacidade fictícia no catálogo não aparece em bot nenhum” não tem caso de execução; quem garante é o tipo de `HOW_A_BOT_HAS_IT` e `shared/connections.test.ts`.
+- `turnProvider` responde `box` para `runOn: "cloud"` de bot sem computador; nada é montado.
+- Os dois casos “com conexões” de `born-tools.e2e` aceitam uma ferramenta a mais.
+- `scripts/` fica fora de todo tsconfig.
 
 ## Aviso ao usuário: o ambiente de testes
 
