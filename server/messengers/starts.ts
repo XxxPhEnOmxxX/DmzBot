@@ -168,7 +168,7 @@ export function createStarts({ store, limits, gate, service, enqueue, join, onOu
       if (!place || origin === null) return no("no-permission");
       if (purpose === "notify-user" && person === undefined) return no("not-linked");
       const leave = gate.mayLeave({ conversation, purpose, bot, ...(person === undefined ? {} : { person }), way: origin.way });
-      if (!leave.ok) return no(leave.why);
+      if (!leave.ok) return no(leave.why === "paced" ? "no-permission" : leave.why);
       const { channel } = leave, link = leave.link!, rule = ruleOf(link), contact = String(place.id), fresh = place.last_at === null;
       if (!permits(rule, origin, (one) => keeps(one, bot))) return no("no-permission");
       const { starts } = service(channel).can;

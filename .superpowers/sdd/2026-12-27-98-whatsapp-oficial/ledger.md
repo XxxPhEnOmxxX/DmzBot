@@ -4,10 +4,10 @@ Mudança: 2026-12-27-98
 Responsável: exec-98; `server/messengers/drivers/whatsapp-official*`, `server/messengers/testing/fake-whatsapp-official.ts` e, no núcleo de canais, só o que cada passo do plano nomeia
 Base: 2026-12-29, branch `dev/2026-12-27-98-contrato`, sobre a `origin/main` com o #1099
 Autorização: spec e plano aprovados pelo Chefe em 2026-12-28, por [delegação do usuário](../../../docs/changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md); goal de 2026-12-29. P1 a P14 só contra o serviço falso; nenhuma chamada à Meta
-Progresso: P1 a P7 e P9 a P12 na `main` (#1152 e #1191); P8 feito na branch `dev/2026-12-27-98-inicio`, à espera da ponta
+Progresso: P1 a P7 e P9 a P12 na `main` (#1152 e #1191); P8 feito na branch `dev/2026-12-27-98-inicio`, à espera da ponta; U3 (7 dias) feita na branch `dev/2026-12-27-98-janela-7-dias`, empilhada sobre o P8
 Evidência: ver a seção de cada passo
 Bloqueios: a parte de automação do P8 espera o P12 da 97; o nó de canal do P14 espera a T13 e a T19b da 87; P15 espera o usuário presente
-Próxima ação: U3 (espera de 7 dias), P17, P14 (componentes primeiro), P13, P15
+Próxima ação: P13, P14 (componentes primeiro), P16; P15 e P17 com o usuário
 
 [Spec](../../../docs/contexts/integracoes-e-servicos/specs/2026-12-27-canal-do-whatsapp-api-oficial.md) · [plano](../../../docs/contexts/integracoes-e-servicos/plans/2026-12-27-canal-do-whatsapp-api-oficial.md) · [ADR 0035](../../../docs/architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md)
 
@@ -15,11 +15,12 @@ Próxima ação: U3 (espera de 7 dias), P17, P14 (componentes primeiro), P13, P1
 | --- | --- |
 | P1 a P7 | na `main` |
 | P8 | feito na branch `dev/2026-12-27-98-inicio`; sem a automação |
+| U3 | feita na branch `dev/2026-12-27-98-janela-7-dias` |
 | P9 a P12 | na `main` |
 | P13 | a fazer |
 | P14 | a fazer; protótipo liberado pelo usuário (leitura do Chefe) |
 | P15 e P16 | com o usuário presente |
-| P17 | liberado pela U4; a fazer |
+| P17 | liberado pela U4; com o usuário |
 
 ## Decisões do Chefe em 2026-12-29
 
@@ -178,3 +179,7 @@ Próxima ação: U3 (espera de 7 dias), P17, P14 (componentes primeiro), P13, P1
 - Ruling: com texto livre a quem já escreveu e janela fechada, vale a pendência do P6; o modelo é opção, não obrigação.
 - Emenda da E8 escrita na spec da 97.
 
+## U3 — o que perdeu a janela espera 7 dias
+
+- O que perdeu a janela falha como `window` aos 7 dias, e não mais às 24 horas, pela resposta do usuário de 2026-12-29. Vermelho lido antes do código.
+- Ruling: ao ficar retida pela janela, a mensagem perde a marca de quando começou a esperar a vez. Sem isso, um aviso com horário, solto dias depois, falhava como `paced` na primeira espera. **Custo se errado:** quem já esperou quase um dia pela vez ganha mais um dia depois de a pessoa escrever.

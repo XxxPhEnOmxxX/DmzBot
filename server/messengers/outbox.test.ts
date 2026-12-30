@@ -34,13 +34,13 @@ function fixture({ can = PROFILES.replies as MessengerAbilities, permissions = [
   };
   const lia = conversationWith("lia"), eve = conversationWith("eve");
   const link = (bot: string): MessengerLink => testLink({ id: bot, to: { bot }, permissions, default: bot === "orders" });
-  const now = { changed: 0, on: true, up: true, links: [link("orders")], files: { f1: "bytes" } as Record<string, string>, voice: null as (() => Promise<{ bytes: Buffer; mime: string } | null>) | null };
+  const now = { changed: 0, on: true, up: true, links: [link("orders")], files: { f1: "bytes" } as Record<string, string>, first: null as { why: "no-permission"; at: null } | { why: "paced"; at: number } | null, voice: null as (() => Promise<{ bytes: Buffer; mime: string } | null>) | null };
   const converted: number[] = [];
   const sent: Outgoing[] = [], answers: (Sent | Promise<Sent>)[] = [], outcomes: Outcome[] = [], logged: string[] = [];
   const connection = { send: async (message: Outgoing) => { sent.push(message); return answers.shift() ?? { is: "sent", id: `s${++ids}` }; } } as unknown as MessengerConnection;
   const messengers = { channel: () => ({ id: "c", on: now.on } as MessengerChannel), linksOf: () => now.links, linkFor: (_channel: string, bot: string) => now.links.find((one) => "bot" in one.to && one.to.bot === bot) ?? null };
   const make = () => {
-    const service = () => ({ space: "one", can }), gate = createGate({ startWaits: () => null, groups: { standing: () => ({ is: "active", mode: "called", bots: ["orders"], readsSince: 1 }) }, uses: () => true, store, blocks: createBlocks(store, () => "org/one"), service, messengers, accountBefore: (_channel, at) => at <= now.changed, personOf: (_channel, _space, ref) => ref === store.refOf("one", "lia") ? "lia" : null });
+    const service = () => ({ space: "one", can }), gate = createGate({ startWaits: () => null, groups: { standing: () => ({ is: "active", mode: "called", bots: ["orders"], readsSince: 1 }) }, uses: () => true, store, blocks: createBlocks(store, () => "org/one"), service, messengers, initiative: () => now.first, accountBefore: (_channel, at) => at <= now.changed, personOf: (_channel, _space, ref) => ref === store.refOf("one", "lia") ? "lia" : null });
     const outbox = createOutbox({
       store, gate, service, connectionOf: () => now.up ? connection : null, signatureOf: (channel, bot) => signatureOf({ messengers, nameOf: (one) => `Bot ${one}` }, channel, bot),
       webOf: () => WEB, language: () => "en", log: (line) => { logged.push(line); },
@@ -202,6 +202,19 @@ describe("in a group", () => {
     const group = createWho({ store: box.store, spaceOf: () => "one", personOf: () => null }).conversationOf("c", { is: "delete", of: "x", id: "n", at: 1, conversation: { id: "g", kind: "group" }, from: { id: "eve" } });
     return { ...box, say: (text: string, more: Partial<OutItem> = {}) => box.outbox.enqueue({ conversation: group, purpose: "reply", bot: "orders", text, ...more }) };
   }
+
+  it("has an answer go ahead of what the bot says first, which is held while the pace says so and cancelled when it may no more", async () => {
+    const box = inGroup();
+    box.now.first = { why: "paced", at: Date.now() + MINUTE };
+    box.say("first", { purpose: "to-group", about: "initiative", waitsUntil: Date.now() + 1_000 });
+    await box.settle(2_000);
+    box.say("answer");
+    await box.settle();
+    expect(box.sent.map(({ text }) => text)).toEqual(["answer"]);
+    box.now.first = { why: "no-permission", at: null };
+    await box.settle(2 * MINUTE);
+    expect([box.sent.length, box.whys()]).toEqual([1, ["sent", "no-permission"]]);
+  });
 
   it("quotes the message it answers, in the first of its parts, and says it again after a restart", async () => {
     const box = inGroup(), max = PROFILES.replies.text.max;
