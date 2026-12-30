@@ -131,7 +131,7 @@ const step = (id: string, done = false) => ({ id, label: id, done, section: "ide
 const network = window.fetch.bind(window);
 /** What a bot has connected and what it is missing, as GET /api/bots/:id/connections answers. */
 const connected = () => ({
-  items: ([["memory", "minimum"], ["conversations", "minimum"], ["cards", "minimum"], ["web", "own", "Web"], ["email", "none", "E-mail"], ["browser", "none", "Navegador"], ["subagents", "engine", "Subagentes"], ["voice", "blocked", "Voz"], ["computer", "none", "Computador"]] as const).map(([id, origin, name]) =>
+  items: ([["memory", "minimum"], ["conversations", "minimum"], ["cards", "minimum"], ["web", "own", "Web"], ["email", "none", "E-mail"], ["browser", "none", "Navegador"], ["subagents", "engine", "Subagentes"], ["voice", "blocked", "Voz"], ["computer", "none", "Computador"], ["dmzbot-docs", "none", "Habilidade de documentação do DmzBot"], ["social-posts", "own", "Habilidade de prévia de posts"]] as const).map(([id, origin, name]) =>
     ({ id, origin, ...(name && { name }), on: origin === "minimum" || origin === "own" || origin === "engine", can: as !== "viewer" && (id === "memory" || origin === "own" || (origin === "none" && id !== "computer") || (origin === "blocked" && as === "manager")) })),
   requests: [
     { item: "email", name: "E-mail", origin: "bot", reason: "preciso mandar o pedido de cotação aos três fornecedores", may: true },
@@ -153,7 +153,7 @@ window.fetch = async (input, init) => {
   if (/^\/api\/bots\/[^/]+\/connections$/.test(path)) return Response.json(connected());
   if (path.includes("/connection-requests/")) return Response.json({});
   if (path === "/api/bot-models") return Response.json({ models: [{ id: "new", kind: "new" }, { id: "inbox", kind: "ready" }] });
-  if (path.startsWith("/api/new-bot?")) return Response.json({ apps: [], mcp: [{ name: "Planilha de fornecedores", on: true, released: true }], born: path.endsWith("inbox") ? { connected: ["email", "web"], missing: [{ item: "computer", because: "computer", who: "bots.trust" }, { item: "app:gmail", because: "resource", who: "connectors.manage" }] } : { connected: [], missing: [] } });
+  if (path.startsWith("/api/new-bot?")) return Response.json({ apps: [], mcp: [{ name: "Planilha de fornecedores", on: true, released: true }], born: path.endsWith("inbox") ? { connected: ["email", "web", "social-posts"], missing: [{ item: "computer", because: "computer", who: "bots.trust" }, { item: "app:gmail", because: "resource", who: "connectors.manage" }] } : { connected: [], missing: [] } });
   if (path === "/api/bot-defaults") return Response.json({ defaults: { profile: {}, memory: {}, skills: [], routines: [] }, modelSelection: { instanceId: "claude", model: "opus" }, suggestedName: "Cotações" });
   if (path === "/api/studio/preview") return Response.json({ mark: "m", confirm: true, lines: ["Financeiro passa a ter isto. Vale a partir da próxima mensagem, em todas as conversas dele."], shown: [], gains: [], losses: [], hidden: false, undoable: true });
   if (path.startsWith("/api/vault/") && init?.method === "DELETE") { vault.secrets = []; return Response.json({}); }
