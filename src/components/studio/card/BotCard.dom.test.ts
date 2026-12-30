@@ -957,6 +957,15 @@ describe("what the bot has connected", () => {
     expect(said.map((one) => one.getAttribute("data-connection"))).toEqual(["dmzbot-docs", "social-posts"]);
   });
 
+  it("names each connection in the screen's own words, not in the sentence the server says it by", async () => {
+    connections = { items: [{ id: "browser", name: "the built-in browser", origin: "none", on: false, can: true }], requests: [{ item: "computer", name: "a computer of its own", origin: "bot", may: true }] };
+    await as("owner");
+    const said = `${$('[data-connection="browser"]')!.textContent} ${$("[data-connection-request]")!.textContent}`;
+    expect(said).not.toContain("the built-in browser");
+    expect(said).not.toContain("a computer of its own");
+    expect(said).toContain("Computer");
+  });
+
   it("disconnects at once, and connects only after the preview and its yes", async () => {
     connections = { items, requests: [] };
     await as("owner");
