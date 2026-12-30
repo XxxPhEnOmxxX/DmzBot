@@ -132,6 +132,17 @@ describe("a bot nothing was connected to", () => {
   }, 120_000);
 });
 
+describe("a computer's tools", () => {
+  it("are refused to a bot with no computer when it calls one by name", async () => {
+    let answer: { status: number; body: any } | undefined;
+    await handed(await born(() => api("POST", "/api/bots", { name: "Caller", ...model })), async (token) => {
+      const res = await serverFetch("/api/internal/computer/select", { headers: { authorization: `Bearer ${token}` } });
+      answer = { status: res.status, body: await res.json() };
+    });
+    expect([answer!.status, answer!.body.code]).toEqual([403, "bot_limit"]);
+  }, 120_000);
+});
+
 describe("a bot with connections", () => {
   it("is handed more for what a package asks and someone said yes to, and never the computer unless connected", async () => {
     const got = await handed(await imported(["web", "browser"], true));
