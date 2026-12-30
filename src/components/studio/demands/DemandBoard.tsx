@@ -9,7 +9,7 @@ import { listenLiveFrames } from "@/lib/live-events";
 import { boardPath, COLUMNS, readBoard, type Column } from "@/lib/studio/demands";
 import { ApiError } from "@/state/api";
 import type { Assignee } from "./DemandActions";
-import { DemandCard } from "./DemandCard";
+import { DemandCard, UNTOUCHED, type Held } from "./DemandCard";
 
 /** The board of what `path` reads, again each time the server says demands changed. Null until read. */
 function useBoard(path: string, pages: number, closed: boolean, wanted: boolean) {
@@ -48,12 +48,24 @@ function Board({ path, bots }: { path: string; bots: readonly Assignee[] }) {
     return listenLiveFrames({ onFrame: (frame) => { if (frame.kind === "demands") read(); }, onMissedFrames: read });
   }, []);
   const demands = open.board?.demands ?? [];
-  const picked = shown ?? COLUMNS.find((status) => demands.some((one) => one.status === status)) ?? "active";
-  const cards = (list: DemandsPage["demands"]) => list.map((demand) => <DemandCard key={demand.id} demand={demand} bots={bots} onChanged={() => changed.current()} />);
+  const [held, setHeld] = useState<Record<string, Held>>({});
+  const keep = (id: string) => (patch: Partial<Held>) => setHeld((all) => ({ ...all, [id]: { ...(all[id] ?? UNTOUCHED), ...patch } }));
+  // The card last touched: a narrow screen goes where it goes, and a refusal of one that ended is still read.
+  const [touched, setTouched] = useState<string | null>(null);
+  const moved = demands.find(({ id }) => id === touched)?.status;
+  const picked = COLUMNS.find((status) => status === moved) ?? shown ?? COLUMNS.find((status) => demands.some((one) => one.status === status)) ?? "active";
+  const lost = open.board !== null && touched !== null && moved === undefined && Boolean(held[touched]?.refused);
+  useEffect(() => { if (lost) setEnded(true); }, [lost]);
+  const cards = (list: DemandsPage["demands"]) => list.map((demand) => <DemandCard key={demand.id} demand={demand} bots={bots} held={held[demand.id] ?? UNTOUCHED}
+    keep={(patch) => {
+      // Only what the person does moves what is followed: not a reading that arrives late.
+      if (patch.open !== undefined || patch.words !== undefined || patch.pending) setTouched(patch.open === false ? null : demand.id);
+      keep(demand.id)(patch);
+    }} onChanged={() => changed.current()} />);
   return <div data-demand-board className="flex size-full min-h-0 flex-col gap-3 overflow-y-auto p-3">
     {open.failed && <p role="alert" className="text-[13px] text-danger">{open.failed}</p>}
     <div className="md:hidden">
-      <Segmented label={t("studio.demands.column")} attr="data-demand-pick" value={picked} onChange={setShown}
+      <Segmented label={t("studio.demands.column")} attr="data-demand-pick" value={picked} onChange={(status) => { setTouched(null); setShown(status); }}
         options={COLUMNS.map((status) => ({ value: status, label: t(`studio.demands.status.${status}`) }))} />
     </div>
     <div className="flex items-start gap-3 md:overflow-x-auto">

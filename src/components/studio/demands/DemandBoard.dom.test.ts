@@ -100,6 +100,37 @@ it("shows the new state after one that changed meanwhile, and does not repeat th
   expect(button("Finish")).toBeUndefined();
 });
 
+it("keeps the card open, its refusal and what was typed when it moves to another column", async () => {
+  can = ["answer", "close"];
+  await draw();
+  flushSync(() => card("a").click());
+  await settle();
+  const field = () => document.querySelector<HTMLTextAreaElement>('[data-demand="a"] textarea')!;
+  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field(), "Half written");
+  flushSync(() => field().dispatchEvent(new Event("input", { bubbles: true })));
+  acted = () => { open = [row("a", "waiting", { version: 4 }), row("s", "stalled")]; opened = detail("a", "waiting", { version: 4 }); throw new ApiError("It changed meanwhile.", 409); };
+  await press("Finish");
+  expect(column("waiting").contains(card("a"))).toBe(true);
+  expect(card("a").getAttribute("aria-expanded")).toBe("true");
+  expect(column("waiting").textContent).toContain("It changed meanwhile.");
+  expect(field().value).toBe("Half written");
+  // A narrow screen follows it, until the person picks another column.
+  expect(column("waiting").className).not.toContain("max-md:hidden");
+  flushSync(() => document.querySelector<HTMLButtonElement>('[data-demand-pick="stalled"]')!.click());
+  expect(column("stalled").className).not.toContain("max-md:hidden");
+});
+
+it("opens what ended when a refused one went there, so the refusal is read", async () => {
+  can = ["close"];
+  await draw();
+  flushSync(() => card("a").click());
+  await settle();
+  acted = () => { open = [row("s", "stalled")]; closed = [row("a", "done", { version: 4 })]; opened = detail("a", "done", { version: 4 }); can = []; throw new ApiError("It changed meanwhile.", 409); };
+  await press("Finish");
+  expect(card("a").getAttribute("aria-expanded")).toBe("true");
+  expect(document.body.textContent).toContain("It changed meanwhile.");
+});
+
 it("reads the board again when the server says demands changed", async () => {
   await draw();
   open = [row("n", "waiting")];

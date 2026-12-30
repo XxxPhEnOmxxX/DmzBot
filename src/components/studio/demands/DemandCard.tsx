@@ -10,21 +10,23 @@ import { DemandActions, type Assignee } from "./DemandActions";
 
 const said = (error: unknown) => (error instanceof ApiError ? error.message : t("identity.error.unreachable"));
 
-export function DemandCard({ demand, bots, onChanged }: { demand: DemandSeen; bots: readonly Assignee[]; onChanged: () => void }) {
-  const [open, setOpen] = useState(false), [reply, setReply] = useState<DemandReply | null>(null);
-  const [pending, setPending] = useState(false), [refused, setRefused] = useState<string | null>(null);
+/** What a card holds. The board keeps it by id: a card that changes column is mounted anew. */
+export interface Held { open: boolean; reply: DemandReply | null; pending: boolean; refused: string | null; words: string }
+export const UNTOUCHED: Held = { open: false, reply: null, pending: false, refused: null, words: "" };
+
+export function DemandCard({ demand, bots, held, keep, onChanged }: { demand: DemandSeen; bots: readonly Assignee[]; held: Held; keep: (patch: Partial<Held>) => void; onChanged: () => void }) {
+  const { open, reply, pending, refused, words } = held;
+  const setReply = (next: DemandReply | null) => keep({ reply: next }), setRefused = (next: string | null) => keep({ refused: next });
   const load = () => openDemand(demand.id).then(setReply, (error: unknown) => setRefused(said(error)));
   // What is open follows the board: read again once someone else changed it.
   const behind = open && reply?.demand != null && reply.demand.version < demand.version;
   useEffect(() => { if (behind) void load(); }, [behind]); // eslint-disable-line react-hooks/exhaustive-deps
   const toggle = () => {
-    setRefused(null);
-    setOpen(!open);
-    if (!open) void load(); else setReply(null);
+    keep({ open: !open, refused: null, ...(open ? { reply: null } : {}) });
+    if (!open) void load();
   };
   const act = async (body: object) => {
-    setPending(true);
-    setRefused(null);
+    keep({ pending: true, refused: null });
     try {
       setReply(await actOnDemand(demand.id, body));
     } catch (error) {
@@ -32,7 +34,7 @@ export function DemandCard({ demand, bots, onChanged }: { demand: DemandSeen; bo
       // Never sent again: the person looks at how it stands now.
       await load();
     }
-    setPending(false);
+    keep({ pending: false });
     onChanged();
   };
   const full = reply?.demand?.view === "all" ? reply.demand : null;
@@ -48,7 +50,7 @@ export function DemandCard({ demand, bots, onChanged }: { demand: DemandSeen; bo
       {full?.quote && <p className="break-words text-[13px] text-ink-secondary">“{full.quote}”</p>}
       {full?.evidence && <p className="break-words text-[13px] text-ink">{full.evidence}</p>}
       {refused && <p role="alert" className="text-[13px] text-danger">{refused}</p>}
-      {reply?.demand && <DemandActions demand={reply.demand} can={reply.can} bots={bots.filter(({ id }) => id !== demand.owner?.id)} pending={pending} onAct={(body) => void act(body)} />}
+      {reply?.demand && <DemandActions demand={reply.demand} can={reply.can} bots={bots.filter(({ id }) => id !== demand.owner?.id)} pending={pending} words={words} onWords={(next) => keep({ words: next })} onAct={(body) => void act(body)} />}
     </div>}
   </li>;
 }

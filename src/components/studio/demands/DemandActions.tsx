@@ -11,15 +11,18 @@ export interface Assignee { id: string; name: string }
 const BUTTON = "rounded-full border border-hairline px-3 py-1.5 text-[13px] text-ink hover:bg-ink/[0.06] disabled:opacity-50 touch:py-2.5";
 const FIELD = "w-full rounded-lg border border-hairline bg-transparent px-2 py-1.5 text-[13px] text-ink";
 
-export function DemandActions({ demand, can, bots, pending, onAct }: {
+export function DemandActions({ demand, can, bots, pending, words, onWords, onAct }: {
   demand: DemandOpened;
   can: readonly DemandAction[];
   /** Whom it may be handed to: the server refuses one that cannot take it. */
   bots: readonly Assignee[];
   pending: boolean;
+  /** The answer being typed. */
+  words: string;
+  onWords: (words: string) => void;
   onAct: (body: object) => void;
 }) {
-  const [words, setWords] = useState(""), [cancelling, setCancelling] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const may = (action: DemandAction) => can.includes(action);
   const act = (action: DemandAction, more: object = {}) => onAct({ action, version: demand.version, ...more });
   const button = (label: string, press: () => void, off = false) =>
@@ -33,7 +36,7 @@ export function DemandActions({ demand, can, bots, pending, onAct }: {
       </div>
     </div>)}
     {may("answer") && <div className="flex flex-col gap-1.5">
-      <textarea className={FIELD} rows={2} maxLength={400} value={words} onChange={(event) => setWords(event.target.value)} aria-label={t("studio.demands.answerLabel")} placeholder={t("studio.demands.answerLabel")} />
+      <textarea className={FIELD} rows={2} maxLength={400} value={words} onChange={(event) => onWords(event.target.value)} aria-label={t("studio.demands.answerLabel")} placeholder={t("studio.demands.answerLabel")} />
       <div>{button(t("studio.demands.answer"), () => act("answer", { text: words.trim() }), !words.trim())}</div>
     </div>}
     {may("assign") && bots.length > 0 && <Select className="w-full" disabled={pending} value="" aria-label={t("studio.demands.assign")}
