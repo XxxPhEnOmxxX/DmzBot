@@ -46,3 +46,9 @@ it("fades out and leaves the tab order while the bot panel is open, and comes ba
   expect(shut).not.toContain("inert");
   expect(shut).not.toContain("opacity-0");
 });
+
+it("says of the bot's name nothing about a panel that opens here: it goes to the map", () => {
+  const button = pill(bot("main")).match(/<button[^>]*data-chathead-pill[^>]*>/)![0];
+  expect(button).not.toContain("aria-expanded=");
+  expect(button).not.toContain("aria-controls=");
+});

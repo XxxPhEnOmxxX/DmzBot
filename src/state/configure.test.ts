@@ -29,4 +29,11 @@ describe("asking for a bot's configuration (2026-12-27-87)", () => {
     const over = reducer(at(), { type: "configure", section: "voice" });
     for (const action of [{ type: "select", id: "led" }, { type: "select", id: "law" }, { type: "showChat" }, { type: "showStudio" }] as const) expect(reducer(over, action).mapOver, JSON.stringify(action)).toBe(false);
   });
+
+  it("asks nothing for a bot of another of the person's places, named or open: its configuration is there", () => {
+    const here = at();
+    expect(reducer(here, { type: "configure", section: "voice", botId: "cloud:led" })).toBe(here);
+    const open = at({ bots: [bot("s0123abcd:led")], selectedId: "s0123abcd:led" });
+    expect(reducer(open, { type: "configure", section: "overview" })).toBe(open);
+  });
 });

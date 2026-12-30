@@ -45,6 +45,7 @@ describe("the pill's thread switcher", () => {
   it("names the open thread beside the bot, and the bot's name still opens its panel", () => {
     render(pepper(THREADS, "launch"));
     expect(q("[data-chathead-conversation]")?.textContent).toBe("Launch plan");
+    expect(q("[data-chathead-pill]")!.hasAttribute("aria-expanded"), "it goes to the map: nothing opens here").toBe(false);
     act(() => q("[data-chathead-pill]")!.click());
     expect(onToggle).toHaveBeenCalledOnce();
     expect(q("[role=menu]")).toBeNull();

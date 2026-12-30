@@ -1,4 +1,5 @@
 import { useEffect, useRef, type RefObject } from "react";
+import { addPhoneWindow } from "@/lib/phone-layers";
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]';
 
@@ -49,7 +50,9 @@ export function useModalDialog(dialogRef: RefObject<HTMLElement | null>, onClose
       }
     };
     dialog.addEventListener("keydown", onKey);
+    const closed = addPhoneWindow(() => onCloseRef.current());
     return () => {
+      closed();
       dialog.removeEventListener("keydown", onKey);
       previousFocus?.focus();
     };

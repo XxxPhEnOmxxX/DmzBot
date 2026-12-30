@@ -25,7 +25,8 @@ export function useConfigAsk({ view, places, reload, take }: {
     const refuse = () => { dispatch({ type: "error", message: t("studio.config.notSeen") }); done(); };
     if (places.has(bot)) {
       const withheld = view.nodes.some(({ id, items }) => id === bot && items === "withheld");
-      latest.current(bot, landing(configTarget(ask.section, ask), withheld));
+      const { section: asked } = ask;
+      latest.current(bot, landing(configTarget(asked, ask), withheld));
       done();
       return;
     }
