@@ -16,7 +16,7 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canal-do-whatsapp-
 | P6, enviar | na `main` |
 | P7, arquivos e voz | na `main` (#1099) |
 | P8, imagem, restaurar e remover | na `main` (#1139) |
-| P9, registro, textos e ponta a ponta | **parcial**: ponta a ponta contra o falso e o texto do convite recusado; falta a linha no registro e o aceite do risco na tela (abaixo) |
+| P9, registro, textos e ponta a ponta | **parcial**: ponta a ponta contra o falso e o texto do convite recusado; falta a linha no registro e o aceite do risco na tela (abaixo). A T20 da 87 entrou sem o aviso, o aceite, os textos próprios do WhatsApp e o estado “limitado” com data |
 | P10, prova real | só o roteiro (#1189) |
 | P11, fechamento | a fazer |
 

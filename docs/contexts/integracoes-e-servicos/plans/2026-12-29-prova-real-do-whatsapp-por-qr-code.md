@@ -4,13 +4,13 @@ Um número descartável, lido pelo usuário no próprio celular. Tudo já foi pr
 
 ## Antes de começar
 
-Estado da `main` em 2026-12-29, quando este roteiro foi escrito. Cada item se confere de novo na hora.
+Estado em 2026-12-30, lido no código, sem rodar a tela. Cada item se confere de novo na hora. A tela de conectar canal (com o código QR) e a de vínculo e convite (T20 da 87) já entraram.
 
 | Falta | Sem ele |
 | --- | --- |
 | WhatsApp por QR Code na lista de canais (`server/messengers/registry.ts`; P9 da 95) | nada começa |
-| Tela de conectar canal, com o aviso de risco e o código QR (T20 da 87) | nada começa |
-| Tela de vínculo e convite (T20 da 87) | os passos 4 e 5 só pela rota |
+| Aviso de risco e aceite na janela de conectar | o passo 1 falha: hoje o código aparece sem aviso |
+| Texto da chave de acesso na janela de conectar | o passo 2 não se confirma: hoje a tela diz “Ninguém pareou a tempo.” |
 
 Nesta VM só entram o usuário e quem ele chamar para o teste, pela regra de disco da [prova do Telegram](../../../../.superpowers/sdd/2026-12-27-94-telegram/prova-real.md).
 
