@@ -195,3 +195,13 @@ it.each([0.05, 0.15, 0.3, 0.45])("comes to the card from a map seen from far off
   expect(camera.get().scale).toBeGreaterThanOrEqual(1);
   expect(focusedRow()).toBe("voice");
 });
+
+it("gives the focus to a row that comes later, on a card opened from a closed group", async () => {
+  flushSync(() => fold(new Map([["company/unit:pay", false]])));
+  await settle();
+  await go({ open: "card", row: "operators" });
+  expect(document.activeElement).toBe(own());
+  flushSync(() => late!(true));
+  await settle();
+  expect(focusedRow()).toBe("operators");
+});
