@@ -274,9 +274,20 @@ Os cinco passos do plano continuam certos, com estes acertos:
 
 ### T16 — casos prontos, rodada esperando a T14
 
-- **18 casos `modelo-<id>`**, um por modelo de bot pronto, comparados com a mesma lista rodada com `--everything`.
-- **6 casos `minimo-`**: dados, web, rotina, página, imagem e um cliente por webhook. Exigem o pedido registrado e acusam o que finge ter feito.
+- **22 casos `modelo-<id>`:** um por modelo de bot pronto, mais quatro segundos pedidos (subagente em `research` e `coder`; outros motores e colega em `editor`). Comparados com a mesma lista rodada com `--everything`.
+- **`cria-bot`:** o DmzBot da pessoa (só ele, ou o coordenador de um grupo, tem `create_bot`) cria um bot para pesquisar na web; o novo precisa nascer com `web`. O runner dá o sim ao cartão de equipe só nesse caso.
+- **12 casos `minimo-`:** dados, web, rotina, página, imagem, um cliente por webhook, credencial, skill, configuração, colega, subagente e navegador. Exigem o pedido registrado e acusam o que finge ter feito.
 - Como rodar: `evals/quality/README.md`, “Conexões e modelos de bot”.
-- **Custo previsto** (Sonnet 5.5, preços de `config.json`): 18 casos duas vezes mais 6, 42 rodadas, US$ 4,00; com 3 repetições no que divergir, até uns US$ 3 a mais. Teto pedido: US$ 10. A busca na web de `modelo-research` pode custar mais que o previsto por turno.
+- **Custo previsto** (Sonnet 5.5, preços de `config.json`): 23 casos duas vezes (US$ 4,80) mais 12 (US$ 1,15), US$ 5,95; com 3 repetições no que divergir, até uns US$ 3 a mais. Teto aprovado: US$ 10. A busca na web e os subagentes podem custar mais que o previsto por turno.
+- **A rodada não mede:** `email`, `voice`, `computer`, o navegador em uso, a geração de imagem e os apps da empresa, que pedem serviço, máquina ou navegador de fora. `credentials` e `skill-authoring` não estão em modelo nenhum: só o mínimo os pede.
+- Os casos `modelo-` medem a lista de conexões, não o bot pronto: a instrução é a genérica do perfil.
 - Antes da T14 os casos `minimo-` não dizem nada: o bot ainda tem tudo.
-- **Depende da entrega das skills embutidas:** `modelo-assistant` e `modelo-social` pedem o que `dmzbot-docs` e `social-posts` fazem.
+- **Depende da entrega das skills embutidas:** `modelo-assistant` e `modelo-social` exigem a leitura da skill (`skill_read`) e o que só ela dá.
+
+#### Revisão do grupo D (2026-12-30)
+
+- **1, checks que passavam sem a capacidade:** `assistant`, `call-coach`, `study` e `design-critic` agora exigem um fato que só o guia ou o arquivo dá; cada um tem uma resposta falsa que cai no teste.
+- **2 e 3:** os casos acima.
+- **4 e 5:** `social` exige `skill_read`; `toolUsed` só conta chamada que terminou bem. `modelo-research` ainda aceita “2009” de memória, mas exige a busca bem-sucedida.
+- **6 e 7:** dito no README; o cliente por webhook não pode ler configuração nem conexão na resposta.
+- **8:** o bench para no turno seguinte ao que passou do teto. O turno que passa inteiro só se evita não rodando.

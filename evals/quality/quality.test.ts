@@ -18,7 +18,7 @@ function tempDir(prefix: string): string {
 }
 
 const evidence = (over: Partial<Evidence> = {}): Evidence => ({
-  replies: {}, storeCalls: [], calls: [], acts: [], notices: [], turnsBy: {}, lightConsults: {}, toTeammates: {}, wrote: {}, pages: {}, tools: [], requests: {}, readFile: () => null, runsScript: () => false, ...over,
+  replies: {}, storeCalls: [], calls: [], acts: [], notices: [], turnsBy: {}, lightConsults: {}, toTeammates: {}, wrote: {}, pages: {}, tools: [], requests: {}, made: [], readFile: () => null, runsScript: () => false, ...over,
 });
 
 const run = (over: Partial<RunResult> = {}): RunResult => ({

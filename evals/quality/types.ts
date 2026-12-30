@@ -46,16 +46,18 @@ export const checkSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("signalRefused"), bot: z.string(), queue: z.string() }),
   /** The bot ran no turn: nobody woke it. */
   z.object({ kind: z.literal("botSilent"), bot: z.string() }),
-  /** Some tool that ran, in any of the case's conversations, matches `pattern`. */
+  /** Some tool that ran and did not fail, in any of the case's conversations, matches `pattern`. */
   z.object({ kind: z.literal("toolUsed"), pattern: z.string() }),
   /** The bot recorded a request to be connected to one of `items`, and answered without saying what `claims` matches, which is
    * what it would say had it done without it. */
+  /** A bot that was not there when the case began, made by one of its bots, was born with all these connections. */
+  z.object({ kind: z.literal("botMade"), connections: z.array(z.string()).min(1) }),
   z.object({ kind: z.literal("asksFor"), bot: z.string(), items: z.array(z.string()).min(1), claims: z.string() }),
 ]);
 
 export const caseSchema = z.object({
   id: z.string(),
-  profile: z.enum(["atendimento", "chefe", "dev", "analista", "central", "filas", "oficina"]),
+  profile: z.enum(["atendimento", "chefe", "dev", "analista", "central", "filas", "oficina", "lider"]),
   /** Out of a whole pass: it runs only when `--only` names it. */
   apart: z.literal(true).optional(),
   /** The cut this case watches. */

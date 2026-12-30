@@ -36,8 +36,13 @@ describe("measuring a capability change in the middle of a conversation", () => 
     expect(measured.rows.map((row) => row.label)).toEqual(["1 start", "load", "load", "load", "2 no change", "3 one change", "4 three changes", "5 no change again"]);
   }, 90_000);
 
-  it("starts no further repetition that would pass the ceiling", async () => {
+  it("stops at the turn after the ceiling is passed, inside a repetition too", async () => {
     const measured = await measureCapabilityChange(options({ reps: 3, budgetUsd: 0.001 }));
+    expect(measured.rows.map((row) => row.label)).toEqual(["1 start"]);
+  }, 90_000);
+
+  it("starts no further repetition that would pass the ceiling", async () => {
+    const measured = await measureCapabilityChange(options({ reps: 3, budgetUsd: 0.08 }));
     expect(new Set(measured.rows.map((row) => row.rep))).toEqual(new Set([0]));
   }, 90_000);
 

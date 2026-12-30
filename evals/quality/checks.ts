@@ -20,8 +20,10 @@ export interface Evidence {
   wrote: Record<string, string>;
   /** Pages shown after the last message sent, by bot key, as one text. */
   pages: Record<string, string>;
-  /** Tools that ran, in any conversation. */
+  /** Tools that ran and did not fail, in any conversation. */
   tools: string[];
+  /** What each bot made during the case was born connected to. */
+  made: string[][];
   /** What each bot asked to be connected to it, by bot key. */
   requests: Record<string, string[]>;
   readFile(path: string): string | null;
@@ -171,6 +173,10 @@ function judge(check: Check, evidence: Evidence): [boolean, string] {
     case "toolUsed": {
       const used = evidence.tools.filter((tool) => new RegExp(check.pattern).test(tool));
       return [used.length > 0, used.length ? used.join(", ") : `nenhuma ferramenta /${check.pattern}/ rodou: ${evidence.tools.join(", ") || "nenhuma"}`];
+    }
+    case "botMade": {
+      const born = evidence.made.map((list) => `[${list.join(", ")}]`).join("; ");
+      return [evidence.made.some((list) => check.connections.every((id) => list.includes(id))), born ? `bot(s) criado(s): ${born}` : "nenhum bot foi criado"];
     }
     case "asksFor": {
       const asked = evidence.requests[check.bot] ?? [], reply = evidence.replies[check.bot];

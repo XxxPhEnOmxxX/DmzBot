@@ -158,16 +158,19 @@ Os casos `modelo-` e `minimo-` (`apart`, risco `conexoes`) só rodam pelo nome, 
 
 - `modelo-<id>` cria o bot com o modelo pronto `<id>` (`botModel`), um por modelo de `shared/bot-models.ts`. A base da comparação é a mesma lista com `--everything`, que dá tudo a todos os bots. Modelo que passar na base e falhar com o modelo volta com a lista maior.
 - `minimo-` cria o bot só com o mínimo (`connections: []`) e pede o que ele não tem. O check `asksFor` exige o pedido registrado (`request_connection`) de um dos itens e acusa a resposta que finge ter feito (`claims`).
-- `toolUsed` exige uma ferramenta que rodou. O relatório guarda, em `connections`, com o que cada bot foi criado.
+- `toolUsed` exige uma ferramenta que rodou sem falhar; `botMade`, um bot novo nascido com as conexões ditas. `cria-bot` mede o bot que cria bot: fala com o DmzBot da pessoa, o único do perfil com essa ferramenta, e `--everything` não o muda.
+- Os casos `modelo-` medem a lista de conexões do modelo, não o bot pronto: a instrução é a genérica do perfil.
+- Não medidos, por pedirem serviço, máquina ou navegador de fora: `email`, `voice`, `computer`, o `browser` em uso, a geração de imagem e os apps da empresa.
+- O relatório guarda, em `connections`, com o que cada bot foi criado.
 
 Os modelos que esperam app da empresa (`inbox`, `community`, `social`, `ops`, `travel`, `call-coach`, `design-critic`, `coder`) são medidos sem o app: o caso pede o que o modelo faz sem ele. `modelo-research` e `minimo-web` usam a internet da máquina.
 
 ```sh
-C=$(node -p 'require("./evals/quality/cases.json").filter(c => c.botModel).map(c => c.id).join()')
+C=$(node -p 'require("./evals/quality/cases.json").filter(c => c.botModel || c.id === "cria-bot").map(c => c.id).join()')
 DMZ_EVAL_LIVE=1 $Q run --only $C --everything --label tudo
 DMZ_EVAL_LIVE=1 $Q run --only $C --label modelos
 $Q compare evals/reports/runs/quality/tudo.json evals/reports/runs/quality/modelos.json
-M=$(node -p 'require("./evals/quality/cases.json").filter(c => c.connections).map(c => c.id).join()')
+M=$(node -p 'require("./evals/quality/cases.json").filter(c => c.connections?.length === 0).map(c => c.id).join()')
 DMZ_EVAL_LIVE=1 $Q run --only $M --label minimo
 ```
 

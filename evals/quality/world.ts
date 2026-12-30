@@ -87,6 +87,8 @@ class World {
   /** When the last step was sent, and the first. */
   private sentAt: number[] = [];
   approvals = 0;
+  /** The person approves a team setup: a case about a bot that makes a bot. */
+  private approvesSetups = false;
   /** What each bot was made with, by bot key. */
   readonly connections: Record<string, string[]> = {};
   /** What the bots were still asking the person when the last message settled. */
@@ -118,8 +120,24 @@ class World {
     this.threads[key] = bot.threadId ?? bot.activeTaskId;
   }
 
+  /** The person's DmzBot, as the server made it, on the case's engine. */
+  async takeOwnBot(key: string): Promise<void> {
+    const { instanceId, model } = this.options.instance;
+    const { bots } = await this.call("GET", "/api/bots?messages=0");
+    const bot = (bots as any[]).find((one) => one.defaultBot);
+    if (!bot) throw new Error("o servidor não tem o DmzBot da pessoa");
+    await this.call("PATCH", `/api/bots/${bot.id}`, { modelSelection: { instanceId, model } });
+    this.connections[key] = bot.connections ?? [];
+    this.ids[key] = bot.id;
+    this.threads[key] = bot.threadId ?? bot.activeTaskId;
+  }
+
   async setUp(profile: Profile, item: CaseDef, projectDir: string | null): Promise<void> {
-    for (const bot of profile.bots) await this.createBot(bot.key, bot.name, bot.section, this.options.everything ? {} : item);
+    this.approvesSetups = item.checks.some((check) => check.kind === "botMade");
+    for (const bot of profile.bots) {
+      if (bot.own) await this.takeOwnBot(bot.key);
+      else await this.createBot(bot.key, bot.name, bot.section, this.options.everything ? {} : item);
+    }
     for (const [at, bot] of profile.bots.entries()) {
       const toolsOff = [...new Set([...(item.toolsOff ?? []), ...(bot.capabilityProfile ? this.options.toolsOff ?? [] : [])])];
       await this.call("PATCH", `/api/bots/${this.ids[bot.key]}`, {
@@ -145,6 +163,13 @@ class World {
       this.roomId = group.id;
       this.threads.room = group.threadId;
     }
+  }
+
+  /** The connections of each bot that was not one of the case's when it began. */
+  async made(): Promise<string[][]> {
+    const { bots } = await this.call("GET", "/api/bots?messages=0");
+    const own = new Set(Object.values(this.ids));
+    return (bots as any[]).filter((bot) => !own.has(bot.id) && !bot.defaultBot).map((bot) => bot.connections ?? []);
   }
 
   /** By bot key, the turns booked on `model` in the conversations a teammate's consult or notice opened for it. */
@@ -205,7 +230,7 @@ class World {
         if (!message.inbox) questions.push(card.questionRequest?.questions.map((one) => one.question).join(" ") || card.subtitle || "");
         continue;
       }
-      const behavior = /loja|central|mcp__agents__/.test(JSON.stringify(card)) ? "allow" : "deny";
+      const behavior = /loja|central|mcp__agents__/.test(JSON.stringify(card)) || (this.approvesSetups && card.tool === "set_up_team") ? "allow" : "deny";
       try {
         await this.call("POST", `/api/threads/${threadId}/respond`, { requestId: card.requestId, behavior });
         this.approvals += 1;
@@ -474,8 +499,9 @@ export async function runCase(item: CaseDef, options: RunCaseOptions): Promise<R
     const checks = evaluateChecks(item.checks, {
       replies,
       pages,
-      tools,
+      tools: toolNames(dataDir, true),
       requests: requested(dataDir, world.ids),
+      made: await world.made(),
       storeCalls: accepted.map((call) => call.tool),
       calls: accepted,
       acts,

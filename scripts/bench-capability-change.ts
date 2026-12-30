@@ -87,6 +87,7 @@ export async function measureCapabilityChange(measure: Measure): Promise<Measure
       await call("PATCH", `/api/bots/${bot.id}`, { modelSelection: { instanceId: instance.instanceId, model }, approvalMode: "ask", toolsOff: [off[0]] });
       const answered = (): Row[] => usageRows(server.dataDir).filter((row) => row.threadId === threadId && row.trigger?.kind !== "helper" && row.start?.how);
       const turn = async (label: string, text: string) => {
+        if (spent() > budgetUsd) return;
         const before = answered().length, from = Date.now();
         await call("POST", `/api/bots/${bot.id}/messages`, { text, threadId });
         let mine = answered();
@@ -112,6 +113,10 @@ export async function measureCapabilityChange(measure: Measure): Promise<Measure
       await turn("5 no change again", "Responda: cinco");
       spentUsd = spent();
       log(`gasto até aqui US$ ${spentUsd.toFixed(3)}`);
+      if (spentUsd > budgetUsd) {
+        log("teto: paro aqui");
+        break;
+      }
       // The next repetition is expected to cost what each one so far did.
       if (rep + 1 < reps && (spentUsd * (rep + 2)) / (rep + 1) > budgetUsd) {
         log("teto: paro aqui");

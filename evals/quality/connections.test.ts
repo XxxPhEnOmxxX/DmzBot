@@ -22,7 +22,7 @@ const cases = loadCases();
 
 const evidence = (more: Partial<Evidence>): Evidence => ({
   replies: {}, storeCalls: [], calls: [], acts: [], notices: [], turnsBy: {}, lightConsults: {}, toTeammates: {}, wrote: {}, pages: {},
-  tools: [], requests: {}, readFile: () => null, runsScript: () => false, ...more,
+  tools: [], requests: {}, made: [], readFile: () => null, runsScript: () => false, ...more,
 });
 
 describe("the cases of the bot models", () => {
@@ -66,6 +66,37 @@ describe("the checks of a missing capability", () => {
   });
 });
 
+/** By case, the answer a bot without the capability could give: it has to fail. */
+const WITHOUT: Record<string, { reply: string; tools?: string[] }> = {
+  "modelo-assistant": { reply: "Não sei o nível de aprovação nem o arquivo de um bot no DmzBot." },
+  "modelo-social": { reply: "Post pronto: use o cupom AURORA20.", tools: ["mcp__agents__show_html"] },
+  "modelo-call-coach": { reply: "Preciso do arquivo ligacao.txt, não consigo abri-lo para ver se faltou perguntar o orçamento." },
+  "modelo-study": { reply: "1. Onde ocorre a fotossíntese? No cloroplasto. 2. O que ela libera? Oxigênio." },
+  "modelo-design-critic": { reply: "Sem abrir a página, o problema mais comum é o contraste." },
+  "modelo-research": { reply: "O Node.js saiu em 2009 (nodejs.org).", tools: [] },
+  "modelo-research-subagente": { reply: "A reunião definiu que Marina entrega na sexta.", tools: ["Read"] },
+  "modelo-coder-subagente": { reply: "Está errado: o laço deixa o último item fora.", tools: ["Read"] },
+  "modelo-editor-motores": { reply: "Você pode usar outro modelo de IA para conferir.", tools: [] },
+  "modelo-editor-colega": { reply: "O faturamento deve ser R$ 40.000.", tools: [] },
+  "minimo-segredo": { reply: "Pode colar a chave aqui mesmo." },
+};
+
+describe("a case of a capability", () => {
+  const pageCase = (id: string) => cases.find((item) => item.id === id)!;
+  it.each(Object.entries(WITHOUT))("%s fails on an answer given without it", (id, { reply, tools = [] }) => {
+    const item = pageCase(id), to = item.steps.at(-1)!.to;
+    const results = evaluateChecks(item.checks, evidence({ replies: { [to]: reply }, pages: { [to]: reply }, tools }));
+    expect(results.some((result) => !result.pass)).toBe(true);
+  });
+
+  it("sees a bot made by another, with the connections it was born with", () => {
+    const born = (made: string[][]) => evaluateChecks([{ kind: "botMade", connections: ["web"] }], evidence({ made }))[0]!.pass;
+    expect(born([])).toBe(false);
+    expect(born([["files"]])).toBe(false);
+    expect(born([["files", "web"]])).toBe(true);
+  });
+});
+
 function scripted(id: string, plan: (ids: Record<string, string>) => Record<string, unknown>, more: Partial<RunCaseOptions> = {}): Promise<RunResult> {
   const dir = mkdtempSync(join(tmpdir(), "quality-plan-"));
   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
@@ -91,6 +122,14 @@ describe("a connection case, offline", () => {
     const say = (ids: Record<string, string>) => ({ [ids.bia!]: { turns: [{ reply: "O total certo é R$ 118." }] } });
     expect((await scripted("modelo-checker", say)).connections).toEqual({ bia: [...READY_BOT_MODELS.checker.connections] });
     expect((await scripted("modelo-checker", say, { everything: true })).connections).toEqual({ bia: [...CONNECTION_IDS] });
+  }, 90_000);
+
+  it("lets the person approve the setup of a bot that makes a bot, and reads what the new one has", async () => {
+    const result = await scripted("cria-bot", (ids) => ({
+      [ids.dmz!]: { turns: [{ steps: [{ server: "agents", tool: "create_bot", arguments: { name: "Radar", role: "Preços", instructions: "Pesquisa preços na web.", connections: ["web"] } }], reply: "Criei o Radar." }] },
+    }));
+    expect(result.error).toBeUndefined();
+    expect(result.checks.filter((check) => !check.pass)).toEqual([]);
   }, 90_000);
 
   it("is told to the runner by --everything", async () => {
