@@ -138,9 +138,9 @@ function outSaid(out: LineOut): string {
 }
 
 /** Of a tool only its name and whether it worked, of a file only its name: what the server sends. */
-function Message({ message: { role, by, operator, text, tool, card, files, out } }: { message: LineMessage }) {
+function Message({ message: { role, by, operator, work, text, tool, card, files, out } }: { message: LineMessage }) {
   return <li className="flex flex-col gap-0.5 text-[13px]">
-    <span className="text-[12px] font-medium text-ink-secondary"><bdi>{by ?? t(role === "bot" ? "studio.operation.bot" : operator ? "studio.operation.unnamed" : "studio.operation.them")}</bdi>{operator && by && ` · ${t("studio.operation.operator")}`}</span>
+    <span className="text-[12px] font-medium text-ink-secondary"><bdi>{by ?? t(work ? "studio.operation.work" : role === "bot" ? "studio.operation.bot" : operator ? "studio.operation.unnamed" : "studio.operation.them")}</bdi>{operator && by && ` · ${t("studio.operation.operator")}`}</span>
     {text && <p className="whitespace-pre-wrap break-words text-ink">{text}</p>}
     {tool && <p className="text-ink-secondary">{tool.name}{tool.ok === false && ` · ${t("studio.line.status.failed")}`}</p>}
     {card && <p className="break-words text-ink-secondary">{[card.title, card.subtitle].filter(Boolean).join(" · ")}</p>}

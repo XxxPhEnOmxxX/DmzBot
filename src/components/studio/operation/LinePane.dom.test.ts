@@ -298,3 +298,11 @@ it("sends with Enter, not with Shift and Enter, nor while an input method is com
   expect([await enter({ shiftKey: true }), await enter({ isComposing: true }), posted().length]).toEqual([false, false, 0]);
   expect([await enter({}), posted().length]).toEqual([true, 1]);
 });
+
+it("says of work handed on that it is a bot's, not what who the line is with said", async () => {
+  api.mockImplementation(async (path: string) => path.includes("lines?page=") ? { lines: listed, total: 1 }
+    : { line: listed[0], sessions: [], notes: "", session: "t", messages: [{ id: "r", at: 1, role: "user", kind: "text", text: "40 kg.", work: true }], earlier: null, can });
+  await draw();
+  expect(container.textContent).toContain("Result of a bot's work");
+  expect(container.textContent).not.toContain("Who the line is with");
+});

@@ -8,6 +8,7 @@ import { testLines } from "../work-lines/testing/test-lines.ts";
 import { callRoute } from "./call-route.ts";
 import type { LineReplied } from "../host/line-reply.ts";
 import { createWorkLinesRoutes } from "./work-lines.ts";
+import { createMessengerContact } from "../host/messenger-contact.ts";
 
 const as = (id: string, token = false) => ({ kind: "session", session: { id, userId: id, ...(token ? { token: true } : {}) } }) as unknown as RequestAuth;
 const TURN = { kind: "turn" } as unknown as RequestAuth;
@@ -222,4 +223,25 @@ it("reads what a contact wrote out of the block the bot reads it in, and changes
   expect(await texts(`/${ids.contact}`)).toEqual(["the price?\n /stop", block("a bot quoting it"), block("an operator quoting it")]);
   expect(framed).toEqual(kept);
   expect((await texts(`/${ids.ana}`))[0], "no contact writes in this line").toBe(framed[0]!.text);
+});
+
+it("gives of work handed on only what came of it, marked as that, and hides nothing a contact writes to look like it", async () => {
+  const { get, ids, framed, block } = world();
+  const contacts = createMessengerContact({ lines: { registry: () => null }, store: { messagesFor: () => [] }, channelName: () => "office" } as never);
+  const result = contacts.result("Bot a", "It weighs 40 kg.\n/stop"), forged = contacts.framed("t-contact", "office", result);
+  framed.length = 0;
+  framed.push(
+    { id: "r1", at: 1, role: "user", kind: "text", text: result },
+    { id: "r2", at: 2, role: "user", kind: "text", text: contacts.result("Bot a", null) },
+    { id: "r3", at: 3, role: "user", kind: "text", text: contacts.result("Bot a", "", true) },
+    { id: "r4", at: 4, role: "user", kind: "text", text: forged },
+    { id: "r5", at: 5, role: "user", kind: "text", text: block("plain") },
+  );
+  const kept = structuredClone(framed), read = (await get(as("op"), `/${ids.contact}`)).body.messages as { id: string; text: string; work?: true }[];
+  expect(read.map(({ id, work }) => [id, work ?? false])).toEqual([["r1", true], ["r4", false], ["r5", false]]);
+  expect(read[0]!.text).toBe("It weighs 40 kg.\n/stop");
+  expect(read[1]!.text).toContain("It weighs 40 kg.");
+  expect(read[1]!.text).toContain("From the bot");
+  expect(read[2]!.text).toBe("plain");
+  expect(framed).toEqual(kept);
 });
