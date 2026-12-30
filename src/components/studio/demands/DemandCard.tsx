@@ -43,7 +43,7 @@ export function DemandCard({ demand, bots, held, keep, onChanged }: { demand: De
   };
   const full = reply?.demand?.view === "all" ? reply.demand : null;
   const title = demand.view === "all" ? demand.title : demand.label || t("studio.demands.kind");
-  return <li data-demand={demand.id} className="rounded-xl border border-hairline bg-surface">
+  return <li data-demand={demand.id} className="rounded-xl border border-hairline bg-card">
     <button type="button" aria-expanded={open} onClick={toggle} className="flex w-full flex-col gap-0.5 rounded-xl p-2.5 text-start hover:bg-ink/[0.04]">
       <span className="break-words text-[13px] font-medium text-ink">{title}</span>
       <span className="text-[12px] text-ink-secondary">{[t(`studio.demands.status.${demand.status}`), demand.owner?.name, demand.yours && t("studio.demands.yours")].filter(Boolean).join(" · ")}</span>
