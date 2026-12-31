@@ -42,6 +42,9 @@ export const mandateSchema = z.strictObject({
 });
 export type Mandate = z.infer<typeof mandateSchema>;
 
+/** The tools of one connected app an automation may name as the source of a number, by the names people read. */
+export interface SourceApp { app: string; tools: { slug: string; name: string }[] }
+
 /** The ready-made mandate this one is (ADR 0021, 3.2); "own" when someone chose each part, "none" when there is none. */
 export type MandateModel = "read" | "operate" | "all" | "own" | "none";
 export function mandateModel(mandate: Pick<Mandate, "classes" | "native"> | undefined): MandateModel {

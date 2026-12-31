@@ -2,11 +2,12 @@
 // (2026-12-27-97). The server says which tools serve this automation; nothing here widens that.
 import { useEffect, useId, useRef, useState } from "react";
 
+import type { SourceApp } from "../../../shared/mandate.ts";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { MENU_SHEET } from "../menu-recipe";
 
-export interface SourceApp { app: string; tools: { slug: string; name: string }[] }
+export type { SourceApp };
 
 export const toolNamed = (apps: SourceApp[], slug: string) => apps.flatMap((one) => one.tools).find((tool) => tool.slug === slug);
 
@@ -20,7 +21,7 @@ function matching(apps: SourceApp[], query: string): SourceApp[] {
   });
 }
 
-export function ToolPicker({ apps, value, onPick }: { apps: SourceApp[]; value: string; onPick(slug: string): void }) {
+export function ToolPicker({ apps, unread, value, onPick }: { apps: SourceApp[]; unread: boolean; value: string; onPick(slug: string): void }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -36,7 +37,8 @@ export function ToolPicker({ apps, value, onPick }: { apps: SourceApp[]; value: 
     if (!open) setOpen(true);
     else if (shown.length) setActive((current + by + shown.length) % shown.length);
   };
-  const gone = value !== "" && !chosen;
+  // With the list unread, nothing says the saved tool is gone.
+  const gone = !unread && value !== "" && !chosen;
   return (
     <div className="flex flex-col gap-1">
       <label htmlFor={id} className="text-[12px] font-medium text-ink-secondary">{t("automations.mandate.writeOutside.tool")}</label>

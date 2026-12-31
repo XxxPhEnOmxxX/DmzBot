@@ -41,7 +41,7 @@ export function writeOutsideOf(draft: OutsideDraft, sources: OutsideSource[], ap
   return { to, reason, source, perDay, ...(country && { defaultCountry: country }) };
 }
 
-export function WriteOutside({ draft, sources, apps, onDraft }: { draft: OutsideDraft; sources: OutsideSource[]; apps: SourceApp[]; onDraft(next: OutsideDraft): void }) {
+export function WriteOutside({ draft, sources, apps, failed = false, onDraft }: { draft: OutsideDraft; sources: OutsideSource[]; apps: SourceApp[]; failed?: boolean; onDraft(next: OutsideDraft): void }) {
   const id = useId();
   const from = fromOf(draft, sources);
   const set = <Key extends keyof OutsideDraft>(key: Key) => (value: OutsideDraft[Key]) => onDraft({ ...draft, [key]: value });
@@ -71,9 +71,9 @@ export function WriteOutside({ draft, sources, apps, onDraft }: { draft: Outside
             ))}
           </fieldset>
         )}
-        {sources.includes("tool") && !apps.length && <p className="text-[12px] text-ink-secondary">{t("automations.mandate.writeOutside.noApp")}</p>}
+        {sources.includes("tool") && !apps.length && <p className="text-[12px] text-ink-secondary">{t(failed ? "automations.mandate.writeOutside.toolsFailed" : "automations.mandate.writeOutside.noApp")}</p>}
         {from === "event" && <TextField label={t("automations.mandate.writeOutside.field")} maxLength={200} help={t("automations.mandate.writeOutside.fieldHelp")} autoComplete="off" value={draft.field} onChange={set("field")} />}
-        {from === "tool" && (apps.length > 0 || draft.tool !== "") && <ToolPicker apps={apps} value={draft.tool} onPick={set("tool")} />}
+        {from === "tool" && (apps.length > 0 || draft.tool !== "") && <ToolPicker apps={apps} unread={failed} value={draft.tool} onPick={set("tool")} />}
         <TextField label={t("automations.mandate.writeOutside.country")} maxLength={4} help={t("automations.mandate.writeOutside.countryHelp")} autoComplete="off" value={draft.country} onChange={set("country")} />
         <TextField label={t("automations.mandate.writeOutside.perDay")} help={t("automations.mandate.writeOutside.perDayHelp", { max: WRITE_OUTSIDE_PER_DAY_MAX.toLocaleString(intlLocale()) })} autoComplete="off" value={draft.perDay} onChange={set("perDay")} />
       </div>}

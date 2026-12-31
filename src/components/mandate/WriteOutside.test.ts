@@ -16,12 +16,12 @@ const APPS: SourceApp[] = [
   { app: "Google Calendar", tools: [{ slug: "GOOGLECALENDAR_EVENTS_LIST", name: "List events" }] },
 ];
 let last: OutsideDraft;
-function draw(draft: OutsideDraft, sources: Sources, apps: SourceApp[] = APPS) {
+function draw(draft: OutsideDraft, sources: Sources, apps: SourceApp[] = APPS, failed = false) {
   const host = document.body.appendChild(document.createElement("div"));
   function Held() {
     const [now, set] = useState(draft);
     last = now;
-    return createElement(WriteOutside, { draft: now, sources, apps, onDraft: set });
+    return createElement(WriteOutside, { draft: now, sources, apps, failed, onDraft: set });
   }
   flushSync(() => createRoot(host).render(createElement(Held)));
   return host;
@@ -87,10 +87,16 @@ describe("where the number comes from", () => {
   it("offers no app where the bot has none, and says what to do", () => {
     const host = draw(writeOutsideDraft(filled), BOTH, []);
     expect(labelled(APP)!.disabled).toBe(true);
-    expect(host.textContent).toContain("Connect an app to this bot to use this option.");
+    expect(host.textContent).toContain("No app connected to this bot has a lookup tool.");
     document.body.innerHTML = "";
     const routine = draw({ ...writeOutsideDraft(undefined), on: true }, ["tool"], []);
-    expect([Boolean(combo()), routine.textContent!.includes("Connect an app to this bot to use this option.")]).toEqual([false, true]);
+    expect([Boolean(combo()), routine.textContent!.includes("No app connected to this bot has a lookup tool.")]).toEqual([false, true]);
+  });
+
+  it("says the tools could not be loaded, and keeps the saved one in sight", () => {
+    const host = draw(writeOutsideDraft(app), BOTH, [], true);
+    expect([combo().value, host.textContent!.includes("Couldn't load the tools right now. Try again.")]).toEqual(["GOOGLESHEETS_BATCH_GET", true]);
+    expect([host.textContent!.includes("No app connected"), host.textContent!.includes("no longer available")]).toEqual([false, false]);
   });
 
   it("opens a saved app source by its name, and takes no tool that is no longer offered", () => {

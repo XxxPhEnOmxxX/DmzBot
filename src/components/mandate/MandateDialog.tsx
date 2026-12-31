@@ -18,7 +18,7 @@ import { type OutsideSource, type SourceApp, writeOutsideOf, WriteOutside, write
 export interface MandateView {
   mandate: Mandate | null;
   responsible: { name: string | null; you: boolean };
-  able: { classes: boolean; native: boolean; botAsksFirst: boolean; wait?: boolean; pages?: boolean; writeOutside?: OutsideSource[]; sourceTools?: SourceApp[]; peers?: { id: string; name: string }[] };
+  able: { classes: boolean; native: boolean; botAsksFirst: boolean; wait?: boolean; pages?: boolean; writeOutside?: OutsideSource[]; sourceTools?: SourceApp[]; sourceToolsFailed?: boolean; peers?: { id: string; name: string }[] };
   /** The automation's bot, whose pages a mandate names. */
   bot?: string;
 }
@@ -148,7 +148,7 @@ function MandateDialog({ name, view, tables, onSave, onClose }: { name: string; 
             </fieldset>
           )}
           {(able.pages || pages.length > 0) && <PublicPages pages={pages} bot={bot} may={Boolean(able.pages)} draft={draft} onDraft={setDraft} onChange={(list) => setChosen(withPages(list))} />}
-          {sources.length > 0 && <WriteOutside draft={outsiders} sources={sources} apps={apps} onDraft={setOutsiders} />}
+          {sources.length > 0 && <WriteOutside draft={outsiders} sources={sources} apps={apps} failed={able.sourceToolsFailed === true} onDraft={setOutsiders} />}
           {error && <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-[12px] text-danger">{error}</p>}
         </div>
         <div className="flex justify-end gap-2 border-t border-hairline/40 px-5 py-3.5">

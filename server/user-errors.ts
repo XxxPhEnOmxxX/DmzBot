@@ -179,6 +179,7 @@ export const USER_ERROR = {
   "serverError.lines.ended": "This conversation has ended. When they write again, another one opens.",
   "serverError.mandate.writeOutsideWeb": "Writing first to people outside is authorised only on the web, by whoever answers for the automation.",
   "serverError.mandate.writeOutsideToolLater": "For now the number can only come from a field of an entry channel's event: a tool cannot be the source yet.",
+  "serverError.mandate.writeOutsideToolGone": "This tool is no longer available to this bot. Choose another one.",
   "serverError.mandate.writeOutsideEventOnly": "With a field of the event as the source, only an automation that starts from a received event can write first to people outside: a message on a channel, a webhook or an app event.",
   "serverError.mandate.writeOutsideFieldPath": "Write the event field as names separated by dots, such as data.customer.phone: up to 5 levels, without lists.",
   "serverError.lines.askedForNoMore": "This person asked not to receive messages. You can answer if they write.",
