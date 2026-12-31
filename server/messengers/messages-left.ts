@@ -47,6 +47,17 @@ export function createMessagesLeft({ db, seal, open }: Pick<MessengerDb, "db" | 
       return rowsOf(channel).flatMap((row) => read(channel, row));
     },
 
+    /** How it stands for its owner: how much waits, whether some of it was not told yet, when they were last told, and
+     * when the oldest of what they were told about came. */
+    pending(channel: string): { total: number; untold: boolean; told: number | null; since: number | null } {
+      expire();
+      const row = db.prepare("SELECT count(*) AS total, count(*) - count(told_at) AS untold, max(told_at) AS told, min(at) FILTER (WHERE told_at IS NOT NULL) AS since FROM messages_left WHERE channel = ?").get(channel)!;
+      return { total: Number(row.total), untold: Number(row.untold) > 0, told: row.told as number | null, since: row.since as number | null };
+    },
+    told(channel: string): void {
+      db.prepare("UPDATE messages_left SET told_at = ? WHERE channel = ?").run(Date.now(), channel);
+    },
+
     /** Who was answered or ignored leaves the list. */
     drop(channel: string, ref: string): void {
       db.prepare("DELETE FROM messages_left WHERE channel = ? AND ref = ?").run(channel, ref);
