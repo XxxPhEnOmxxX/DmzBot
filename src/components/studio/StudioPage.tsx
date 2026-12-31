@@ -268,7 +268,9 @@ function StudioMap({ view, scope, choice, choose, shown, chatOpen, onRetry, hold
     (itemOf(selectedId) ?? page.current!.querySelector<HTMLElement>("[role=treeitem][tabindex='0'], button[data-studio-row]"))?.focus({ preventScroll: true });
   }, [chatOpen, selectedId]);
 
-  const open = ({ kind, id }: TreeNode) => {
+  const open = ({ kind: drawn, id }: TreeNode) => {
+    // An event channel opens as a channel does.
+    const kind = drawn === "event-channel" ? "channel" : drawn;
     if (kind === "bot") openTreeBot(parseNodeId(id)?.id ?? "");
     else if (kind === "channel" || kind === "person") {
       // The list has no nodes: a wide screen goes to the map, where it opens, and the map goes to it however far out it was.
