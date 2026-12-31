@@ -16,6 +16,7 @@ import type { MessageTemplate } from "../messengers/driver.ts";
 import type { NotStarted, Relation, StartRequest } from "../messengers/starts.ts";
 import { rendered, saysHowToStop } from "../messengers/templates.ts";
 import type { StartOrigin } from "../messengers/start-rule.ts";
+import type { PendingOrders } from "./messenger-order-pending.ts";
 import { readRecipient, type Reached } from "./messenger-recipient.ts";
 
 type Order = Extract<StartOrigin, { way: "order" }>;
@@ -66,6 +67,11 @@ export interface MessengerOrderDeps {
   /** The key of who answers. */
   personOf(auth: RequestAuth): string | null;
   language(person: string): string | undefined;
+  /** Whether what bots start by themselves is held after a backup was put back (messengers/restored.ts). */
+  restored(): boolean;
+  pending: Pick<PendingOrders, "all" | "begin" | "at" | "done">;
+  /** Whether the person may read the conversation the bot has with whom it writes to. */
+  sees(person: string, bot: string): boolean;
 }
 export interface Told { ok: boolean; text: string }
 
@@ -109,6 +115,7 @@ export function createMessengerOrder(deps: MessengerOrderDeps) {
       const from = [...new Set(deps.readOf(threadId).map(({ kind, name }) => name ?? kind))].join(", ");
       lines.push(`${say(person, "server.messengers.orderNotYours")}${from ? ` ${say(person, "server.messengers.orderRead", { from })}` : ""}`);
     }
+    if (deps.restored()) lines.push(say(person, "server.messengers.start.afterRestore"));
     const question = asked.template ? "server.messengers.orderConsent" : asked.phone === undefined ? null : "server.messengers.orderKnows";
     return [lines.join("\n"), asked.sends ?? asked.text, ...(question ? [say(person, question)] : [])].join("\n\n");
   }
@@ -170,7 +177,7 @@ export function createMessengerOrder(deps: MessengerOrderDeps) {
         ...(notBefore === undefined ? {} : { notBefore }),
       };
 
-      const open = known && !template && deps.readOf(threadId).length === 0 ? deps.openMatter({ conversation: known.conversation, bot, person, matter }) : null;
+      const open = known && !template && !deps.restored() && deps.readOf(threadId).length === 0 ? deps.openMatter({ conversation: known.conversation, bot, person, matter }) : null;
       if (known && open !== null) {
         const done = deps.start({ conversation: known.conversation, bot, origin, text, matter, thread: threadId, open, ...(notBefore === undefined ? {} : { notBefore }) });
         if (done.ok) return { ok: true, text: `It ${done.until === undefined ? "is on its way" : `goes at ${new Date(done.until).toISOString()}`}, as part of the matter they opened. They are told here what came of it.` };
@@ -210,6 +217,7 @@ export function createMessengerOrder(deps: MessengerOrderDeps) {
       settle({ answered: "answer", answeredText: card.options[picked] });
 
       const done = { status: 200, body: { ok: true, outcome: "answered" } }, origin: Order = { way: "order", person };
+      deps.pending.begin({ request: requestId, thread: threadId, bot, person, ...(asked.conversation === undefined ? {} : { conversation: asked.conversation }) });
       try {
         if (!deps.ways(bot, person).some(({ channel }) => channel === asked.channel)) { failed(threadId, person, "no-permission"); return done; }
         // It may have been turned off or edited since the card.
@@ -229,6 +237,7 @@ export function createMessengerOrder(deps: MessengerOrderDeps) {
             return done;
           }
           ({ conversation } = reached);
+          deps.pending.at(requestId, { conversation });
         }
         const relation: Relation | undefined = template ? "agreed" : asked.phone === undefined ? undefined : RELATIONS[picked]?.[0];
         const started = deps.start({ conversation, bot, origin, text, matter, thread: threadId, again: true, ...(relation ? { relation } : {}), ...(template ? { template } : {}), ...(asked.sends === undefined ? {} : { sends: asked.sends }), ...(asked.notBefore === undefined ? {} : { notBefore: asked.notBefore }) });
@@ -238,8 +247,17 @@ export function createMessengerOrder(deps: MessengerOrderDeps) {
       } catch (error) {
         console.error(`messengers: an order was not carried out (${error instanceof Error ? error.name : "unknown"})`);
         notice(threadId, person, "server.messengers.orderFailed", false);
-      }
+      } finally { deps.pending.done(requestId); }
       return done;
+    },
+
+    /** As the server starts: the yes it stopped on before it knew what came of it. Nothing is sent again. */
+    recover(): void {
+      for (const { request, thread, bot, person } of deps.pending.all()) {
+        const asked = lineOf(thread, request)?.card?.startRequest;
+        if (asked) notice(thread, person, deps.sees(person, bot) ? "server.messengers.orderUnsure" : "server.messengers.orderUnsureBlind", false, { name: asked.name ?? asked.phone! });
+        deps.pending.done(request);
+      }
     },
   };
 }

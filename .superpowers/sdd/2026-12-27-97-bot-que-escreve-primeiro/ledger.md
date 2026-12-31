@@ -370,3 +370,11 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 - **O que se guarda** (`server/routine-sources.ts`): só o valor no caminho declarado, só enquanto o run está aberto (na fila, rodando ou esperando), em `routines.json` à parte do run, que os clientes leem. Sobrevive a reinício com o run na fila. Sem caminho declarado na hora da chegada, nada se guarda. Sem versão de banco.
 - **Quem chama** (`server/host/automation-run.ts`): a mesma prova do run de canal (`ownRunOf`); o P12b usa o mesmo fornecedor, também para rotina agendada, e o tipo é recusado pelo mandato.
 - **Limite:** evento que chegou antes de a automação ser autorizada não prova nada.
+
+## F3 e F7 — decisões aprovadas sem código (exec-97a, 31/12)
+
+**F3 (§6, restaurar cópia).** Enquanto a marca de cópia restaurada existir, o cartão do sim de uma ordem traz a frase `server.messengers.start.afterRestore`, e o atalho do assunto já aberto não vale: a ordem mostra o cartão. **Decisão** (Chefe, por delegação de 31/12), pela recomendação da executora, sobre o atalho.
+
+**F7 (D16(a)).** Entre o sim e o resultado fica um registro em `messenger-orders-pending.json` (diretório de dados), só com ids: pedido, conversa do bot, bot, pessoa e, havendo, conversa e contato. Na subida, quem pediu é avisado e nada é reenviado; o registro sai ao avisar, e na exclusão do contato e do bot. Quem não edita nem opera o bot recebe a versão sem "confira na conversa". **Decisão** (Chefe, por delegação de 31/12): texto aprovado em pt e en.
+
+**Limite.** A queda depois de a mensagem entrar na fila e antes de o registro sair dá o aviso de "não consigo confirmar" para uma mensagem que sai.

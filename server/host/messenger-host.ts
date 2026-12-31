@@ -540,10 +540,11 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     if (contacts.has(threadId)) ending.set(threadId, place);
     return true;
   }
-  const outside = createContacts({
+  const contactsOutside = createContacts({
     store: db, blocks, unwanted: media.drop, end: (channel, contact, by) => contacts.end(channel, contact, personKeyOf(by)), erase: (channel, ref, by) => contacts.erase(channel, ref, personKeyOf(by)),
     record: (actor, event, id) => identity.recordAudit({ actor, event, details: channelNamed(messengers.channel(id) ?? { id, name: "" }) }),
   });
+  const outside = { ...contactsOutside, async forgetContact(by: string, contact: string): Promise<void> { await contactsOutside.forgetContact(by, contact); ordered.forgotten(contact); } };
   const mine = createMyMessengersRoutes({ ...accounts, blocks, sensitive });
   const viewsOf = groupViews({ groups: messengerGroups, found: groups.found, person: (id) => people.byKey(personKeyOf(id))?.name ?? null });
   const shared = createMessengerRoutes({
@@ -565,7 +566,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       } catch (error) { console.error(`messengers: an answer from before the restart was not looked for (${error instanceof Error ? error.name : "unknown"})`); }
     }
   }
-  const ordered = createOrderHost({ introduce, automation: deps.automation,
+  const ordered = createOrderHost({ introduce, automation: deps.automation, restored: starting.heldAfterRestore, dataDir: deps.dataDir,
     introductionNeeded(bot, person, channel) {
       if ((channelOwner(channel) ?? ownerOfOwn(bot)) !== person) return null;
       const known = deps.introductions.read(person);
@@ -605,6 +606,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     start() {
       // Before anything leaves: what it holds would be refused for good by who finds the person linked to nobody.
       rename.resume();
+      ordered.recover();
       supervisor.start();
       intake.resume();
       outbox.resume();
@@ -658,6 +660,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     },
     /** A channel it left with nobody is off, and so is its connection. */
     botGone(botId, name) {
+      ordered.botGone(botId);
       for (const channel of messengers.botGone(botId, name)) void supervisor.disconnect(channel).catch((error: unknown) => console.error(`messengers: a channel did not close (${error instanceof Error ? error.name : "unknown"})`));
     },
     operatorWrote: operator.wrote,
