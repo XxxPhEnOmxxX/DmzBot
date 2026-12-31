@@ -12382,6 +12382,8 @@
   "studio.groups.does.acts": "Reads everything and also writes on its own.",
   "studio.groups.notYet": "Not available yet",
   "studio.groups.notAll": "The bot does not read everything yet.",
+  "studio.groups.wasLeaving": "The bot was already leaving this group when it was authorized. Add it to the group again for it to take part.",
+  "studio.groups.leaveOwed": "The bot is still in this group. It leaves when the connection is back.",
   "studio.groups.adminsWrite": "Only administrators write here.",
   "studio.groups.paused": "Initiative paused on request",
   "studio.groups.pausedLong": "Initiative paused: someone in the group asked for quiet. It still answers whoever calls it.",
