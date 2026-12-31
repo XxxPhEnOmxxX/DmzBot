@@ -12,14 +12,14 @@
 | Desfazer pela conversa (T13) | lista as últimas mudanças e desfaz uma, com o sim quando dá ou tira acesso |
 | Retirar e liberar recurso pelo bot (T11a) | pelo executor, com histórico e desfazer — PARCIAL |
 | “Desfazer” no cartão aceito; etiqueta da seleção em linhas; contorno no nó aberto | o cartão respondido com sim se desfaz pela mesma autoridade do recibo |
-| Pedidos pendentes para o mapa (T10, servidor, partes 1 a 3) | cartões da ferramenta `studio`, de grupo e de liberação do `mcp_server`, só a quem pode responder |
+| Pedido do bot no mapa (T10) | o cartão que espera o sim (ferramenta `studio`, grupo e liberação do `mcp_server`) aparece no mapa, só a quem pode responder, com a resposta do próprio cartão |
 | Montar equipe (91.7 e decisão 8) | a autoridade da tela no pedir e no aprovar; a mudança da lista de servidores entra no Histórico e se desfaz |
 | Campos da ficha do bot (T12, parte b2) | pelo `app_settings`; envio em seu nome, pesquisa paga e “sempre permitido” só restringem |
 | Cartão que reflete o desfazer | o cartão da ferramenta `studio` e o de grupo passam a “Desfeito” por qualquer caminho |
 
 ## O que falta
 
-- **Entregas:** a tela do pedido do bot no mapa (T10, exec-91c); a parte b1 da T12 (exec-91b): “quem usa” um bot, o “sim quando atinge várias pessoas ou bots” com a emenda da spec, e as ligações e conexões que faltam na lista pendente; a T11b.
+- **Entregas:** a parte b1 da T12 (exec-91b): “quem usa” um bot, o “sim quando atinge várias pessoas ou bots” com a emenda da spec, e as ligações e conexões que faltam na lista pendente; a T11b.
 - **Fechamento:** rodada no Chrome nos três papéis e nos dois idiomas, registro e ledger finais.
 - Nenhum gate, suíte inteira, typecheck ou lint inteiros rodou sobre a mudança; só testes focados, tipos e lint dos arquivos tocados.
 
@@ -80,7 +80,7 @@ Tomadas por delegação antes de 31/12 e sem resposta sua; seguem como estão.
 2. Desfazer pelo Histórico não atualizava o cartão: o botão ficava até ser clicado. Consertado: `identity.db` 21 (`org_changes.origin`, só os ids da conversa e do pedido) e o cartão passa a “Desfeito” por qualquer caminho, sem dizer quem desfez, no cartão da ferramenta `studio` e no de grupo. Mudança feita antes da versão 21 não marca o cartão.
 3. Duas conferências do desfazer pelo cartão são redundantes (retirá-las não derruba teste). Nada a fazer.
 
-## Decisões conferidas contra a ponta `e02aa71e11` (31/12)
+## Decisões conferidas contra a ponta `76c832ed12` (31/12)
 
 Lidas no commit, sem rodar os testes citados. `P` = linha da tabela de `preparo-91.md`; `D` = decisão do Chefe por delegação de 31/12 (“Tome as decisões mais eficientes e que atendas os principios de projeto e do produto”). `S/` = `server/`, `C/` = `src/components/studio/`.
 
@@ -107,7 +107,7 @@ Lidas no commit, sem rodar os testes citados. `P` = linha da tabela de `preparo-
 | D 91.4 cartão de “sim quando atinge várias” | **FALTA** (T12 b1, igual a P4); em curso, exec-91b |
 | D 91.9 três ajustes da marca | commits `2caa8b5ce9`, `7a7f199e06`; `StudioPage.marks` e testes de `OpenNode` |
 | D desfazer de várias marcas: “{done} de {total} desfeitas” | `src/locales/pt-br.json:13014`; `use-change-marks.dom.test.ts:75` |
-| D 91 T10 tela do pedido no mapa, com os três ajustes de texto e do celular | **FALTA** na ponta (exec-91c) |
+| D 91 T10 tela do pedido no mapa, com os três ajustes de texto e do celular | `C/BotAsk.tsx`, `src/lib/studio/asks.ts`; `BotAsk.dom.test.ts` |
 | D 91 T10 sem rota nova de resposta | `S/routes/studio.ts` só lê os pedidos (`GET /api/studio/asks`) |
 | D 91.7 desfazer que devolve pede gerenciar conexões | `team-setup-connections.e2e.test.ts` (“is undone, when it narrowed…”) |
 | D 91 “retirar de todos” e a correção da frase | `server.studio.resource.unseenKeeps`; `internal-mcp-release.test.ts:422` |
