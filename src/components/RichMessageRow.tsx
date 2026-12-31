@@ -80,9 +80,9 @@ export function UserLineNote({ message }: { message: Message }) {
   if (message.studioNodes?.length) {
     const label = `${t("studio.talk.chipAbout")} ${new Intl.ListFormat(activeLocale(), { type: "conjunction" }).format(message.studioNodes.map(({ name }) => name))}`;
     return (
-      <span data-studio-note className="mt-1 flex min-w-0 items-center gap-1 text-[11px] text-ink-tertiary" title={label}>
-        <Network aria-hidden="true" size={11} className="shrink-0" />
-        <bdi dir="auto" className="min-w-0 truncate">{label}</bdi>
+      <span data-studio-note className="mt-1 flex min-w-0 items-start gap-1 text-[11px] text-ink-tertiary" title={label}>
+        <Network aria-hidden="true" size={11} className="mt-0.5 shrink-0" />
+        <bdi dir="auto" className="min-w-0 break-words">{label}</bdi>
       </span>
     );
   }

@@ -1,6 +1,7 @@
 // The agents tool catalog and which tools a turn sees: definitions only, no environment, no calls.
 import { GROUP_SETUP_TOOL } from "./agents-group-tool.ts";
 import { STUDIO_TOOL } from "./agents-studio-tool.ts";
+import { BORN_CONNECTION_IDS } from "../../shared/connections.ts";
 import { CREDENTIAL_TARGETS } from "../../shared/credential-request.ts";
 import { EMAIL_CREDENTIAL } from "../../shared/email.ts";
 import { OPTIONS_CARD_LIMITS, WATCHER_OPTIONS_CARD_BOT_ID } from "../../shared/options-card.ts";
@@ -155,7 +156,7 @@ const TOOL_DEFINITIONS = [
   },
   {
     name: "tool_result_read",
-    description: "Read a missing portion of an oversized agents-tool result using the saved id and next offset from its notice. Returns at most 16,000 characters, only from this bot in this conversation. Use only when the preview is insufficient; do not load every page by default. Results expire after one hour, on app restart, or under cache pressure. This never reruns the original action.",
+    description: "Read a missing portion of an oversized agents-tool result using the saved id and next offset from its notice. Returns at most 16,000 characters, only from this bot in this conversation. Use only when the preview is insufficient; do not load every page by default. Results expire after one hour, on app restart, or under cache pressure.",
     inputSchema: {
       type: "object", additionalProperties: false,
       properties: {
@@ -167,7 +168,7 @@ const TOOL_DEFINITIONS = [
   },
   {
     name: "list_room_targets",
-    description: "Discover actual DmzBot teammates you can reach and rooms. Works in a normal bot conversation too; no room is required. Returns bot and room IDs, roles and working folders, never other conversations' history. Use these bots, not native coding helpers with similar names, when the user asks their team to work together.",
+    description: "Discover actual DmzBot teammates you can reach and rooms. Returns bot and room IDs, roles and working folders, never other conversations' history. Use these bots, not native coding helpers with similar names, when the user asks their team to work together.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
   },
   {
@@ -191,7 +192,7 @@ const TOOL_DEFINITIONS = [
   },
   {
     name: "assignment_status",
-    description: "Read-only: one assignment's status, outcome and result (give its id from a coordinate_bots receipt or a list_threads row), or, with no id, everything this conversation still waits on. A result resumes you on its own, so a bot in a turn never needs this to wait: use it in a later turn when the person asks how a hand-off is going. A standing external runtime long-polls it with wait_ms instead of being resumed. It starts nothing and changes nothing.",
+    description: "Read-only: one assignment's status, outcome and result (give its id from a coordinate_bots receipt or a list_threads row), or, with no id, everything this conversation still waits on. A result resumes you on its own, so a bot in a turn never needs this to wait: use it in a later turn when the person asks how a hand-off is going. A standing external runtime long-polls it with wait_ms instead of being resumed.",
     inputSchema: { type: "object", additionalProperties: false, properties: {
       id: { type: "string", description: "The assignment id (a coordinate_bots receipt's requestId, or a delegation id from list_threads). Omit to list every outstanding assignment of this conversation." },
       wait_ms: { type: "integer", minimum: 0, description: "Only for a standing external runtime: hold the answer up to this many milliseconds (at most 240000) for the assignment to settle. Omit inside a turn." },
@@ -244,7 +245,7 @@ const TOOL_DEFINITIONS = [
   {
     name: "close_thread",
     description:
-      "Mark a thread you opened (or one of your own) as finished once you have read its result: it leaves the person's default sidebar list (still under all threads, with a note saying you closed it) and list_threads reports it as closed. Nothing is deleted — deleting stays the person's decision — and a thread that is still running cannot be closed; wait for it or leave it. In a room thread, leave thread_id out to close the one you are in once your reply ends. If a close is refused, do not retry it.",
+      "Mark a thread you opened (or one of your own) as finished once you have read its result: it leaves the person's default sidebar list (still under all threads) and list_threads reports it as closed. Nothing is deleted — deleting stays the person's decision — and a thread that is still running cannot be closed; wait for it or leave it. In a room thread, leave thread_id out to close the one you are in once your reply ends. If a close is refused, do not retry it.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -350,7 +351,7 @@ const TOOL_DEFINITIONS = [
   {
     name: "create_bot",
     description:
-      "Add a specialist beside you now; the person can undo it. instructions become its soul. Omit modelSelection for the workspace default, or use exact IDs from list_team_setup. It starts with the minimum every bot has plus the connections you ask for, at the default access level; apps reach it only by a grant. Assign work with coordinate_bots. At most four per turn.",
+      "Add a specialist beside you now; the person can undo it. instructions become its soul. Omit modelSelection for the default, or use IDs from list_team_setup. It has the minimum plus the connections you ask for; apps need a grant. Assign work with coordinate_bots. At most four per turn.",
     inputSchema: {
       type: "object",
       properties: {
@@ -362,7 +363,7 @@ const TOOL_DEFINITIONS = [
           instanceId: { type: "string" }, model: { type: "string" },
           effort: { type: "string" }, variant: { type: "string" },
         }, required: ["instanceId", "model"] },
-        connections: { type: "array", items: { type: "string" }, description: "Born connected to, e.g. email, browser; reply names what it lacks." },
+        connections: { type: "array", items: { type: "string", enum: [...BORN_CONNECTION_IDS] }, description: "Only what the job needs. web: search and read pages; browser: operate a site; automations: schedules; setup: app settings. Reply names what it lacks." },
         model: { type: "string", description: "Bot template, e.g. new or research; not the AI model." },
         cwd: {
           type: "string",

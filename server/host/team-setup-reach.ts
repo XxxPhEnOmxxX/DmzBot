@@ -1,0 +1,42 @@
+// What "set up a team" may open on an existing bot: the rule of the bot's page (bot-floor.ts heldToFloor), asked about who
+// asked for the turn when the plan is submitted, and about who answers its card.
+import type { TeamSetupRequest } from "../../shared/team-setup.ts";
+import { settingsAs } from "../app-settings/owner-scope.ts";
+import { widensConnections } from "../manager-limits.ts";
+import type { RequestAuth } from "../request-auth.ts";
+import type { BotRecord } from "../store.ts";
+import { heldToFloor, type BotFloorDeps } from "./bot-floor.ts";
+
+export interface TeamSetupReachDeps extends BotFloorDeps {
+  bot(botId: string): BotRecord | null | undefined;
+  /** The person whose words began the turn; null with nobody there. */
+  requester(botId: string, threadId: string): string | null;
+}
+
+/** The field that goes further than who asks may take it; null when the plan stays within them. */
+export function createTeamSetupReach(deps: TeamSetupReachDeps) {
+  const floor = { people: deps.people, profileOff: deps.profileOff };
+  const closed = (request: TeamSetupRequest, held: (bot: BotRecord, patch: Partial<BotRecord>) => ReturnType<typeof heldToFloor>): string | null => {
+    for (const operation of request.operations) {
+      const bot = operation.action === "update" ? deps.bot(operation.botId) : undefined;
+      if (!bot) continue;
+      const out = held(bot, operation.fields as Partial<BotRecord>);
+      if ("connections" in out) return out.connections;
+      if ("past" in out) return out.past;
+    }
+    return null;
+  };
+  const by = (auth: RequestAuth) => (bot: BotRecord, patch: Partial<BotRecord>) => heldToFloor(floor, auth, bot, patch);
+  return {
+    /** Security: a turn with no person opens nothing. */
+    asked(request: TeamSetupRequest): string | null {
+      const person = deps.requester(request.botId, request.threadId);
+      return closed(request, (bot, patch) => {
+        if (person) return settingsAs.run({ person, ownOnly: true }, () => by({ kind: "turn" })(bot, patch));
+        const field = widensConnections(bot, patch);
+        return field ? { connections: field } : { patch };
+      });
+    },
+    answered: (auth: RequestAuth, request: TeamSetupRequest): string | null => closed(request, by(auth)),
+  };
+}

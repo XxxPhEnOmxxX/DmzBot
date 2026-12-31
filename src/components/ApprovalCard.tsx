@@ -541,7 +541,9 @@ export function ApprovalCard({
   const card = message.card;
   if (!card) return null;
   if (cardAutomation(card)) return <TriggerCard card={card} threadId={threadId} />;
-  const applied = card.autoApplied === true && card.answered === "allow" && !card.held
+  // A change to the structure said yes to is taken back like one that applied on its own.
+  const undoableYes = card.studioRequest?.result?.state === "applied" && card.studioRequest.undoable === true;
+  const applied = (card.autoApplied === true || undoableYes) && card.answered === "allow" && !card.held
     ? appliedChange(card, bot?.name ?? t("approval.someone"))
     : undefined;
   if (applied) return <AppliedChangeLine card={card} name={bot?.name ?? t("approval.someone")} originalName={message.from?.name} threadId={threadId} summary={applied} />;

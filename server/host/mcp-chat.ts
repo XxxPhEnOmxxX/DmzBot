@@ -21,7 +21,7 @@ import { createMcpSignInCards } from "./mcp-sign-in-cards.ts";
 import type { SecretCards } from "./secret-cards.ts";
 import type { TeamConnectionsHost } from "./team-connections-host.ts";
 
-export interface McpChatDeps extends Pick<McpShareHostDeps, "identity" | "mandates" | "readOutside"> {
+export interface McpChatDeps extends Pick<McpShareHostDeps, "identity" | "mandates" | "readOutside" | "turns" | "studio"> {
   store: Store;
   cfg: AppConfig;
   mcpOAuth: McpOAuthManager;

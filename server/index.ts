@@ -429,7 +429,7 @@ import { botApproval, createChatAppRoutes, createChatApps, createChatAppsMcp, cr
 import { buildBotOverview, type BotOverview, connectedAppsFacts } from "./bot-overview.ts";
 import { ProfileRequestService } from "./profile-requests.ts"; import { browserProfileLabel } from "./bot-browser-profile.ts";
 import { ModelRequestService } from "./model-requests.ts"; import { createLocalAppsRoutes } from "./routes/local-apps.ts"; import { createLocalApps } from "./local-apps/service.ts"; import { withLocalAppDocs } from "./local-apps/store.ts"; import { bundledStarterApps } from "./local-apps/starters.ts";
-import { TeamSetupError, TeamSetupRequestService } from "./team-setup-requests.ts"; import { createOrgSetupHost } from "./host/org-setup-host.ts"; import { assertUnitRoomPatch } from "./unit-rooms.ts";
+import { TeamSetupError, TeamSetupRequestService } from "./team-setup-requests.ts"; import { createOrgSetupHost } from "./host/org-setup-host.ts"; import { assertUnitRoomPatch } from "./unit-rooms.ts"; import { createTeamSetupReach } from "./host/team-setup-reach.ts"; import { mcpResource } from "../shared/resource-grants.ts";
 import { startsWithoutCloudComputer, teamSetupDecisionText as decisionText, type TeamSetupRequest } from "../shared/team-setup.ts";
 import { flushAllProfileHistory, flushProfileHistory, readHistory } from "./profile-versions.ts";
 import { teamScopeOf, TeamMemory, TEAM_MEMORY_KINDS, type TeamMemoryKind } from "./team-memory.ts";
@@ -7491,7 +7491,7 @@ const teamSetupRequests = new TeamSetupRequestService({
   store, hasAuthority, canPersist: proposalPersistence, maxBots: MAX_WORKSPACE_BOTS,
   autoApply: appliesDirectly, newBotApproval: () => newBotApproval(cfg.newBotDefaults), botModel: (id) => botModel(cfg, id), born: createBornHost({ model: (id) => botModel(cfg, id), defaults: () => limitsOfDefaults(cfg.newBotDefaults?.profile), company: { granted: (botId, item) => identity.resourceGrants.granted(botId, item), personApps: () => companyResources.personApps(), ownAppsServe: (person, botId) => teamConnections.ownAppsServe(person, botId) }, bot: (id) => store.bot(id), requester: (threadId) => actingPeople.requester(threadId), automation: (botId, threadId) => mandateGate.automation(botId, threadId, "create_bot"), holds: (person, permission) => identity.people.permissionsOf(person)?.has(permission) === true, responds: respondsForBot, profileOff: (bot) => store.profileOff?.(bot) ?? [] }), missed: (botId, items, model) => void connectionRequests.open(botId, items, model ? "model" : "bot", model),
   validateChange: (before, fields) => assertTeamComputerChangeIdle(before, { ...before, ...fields }),
-  mcpServerProblem: (name, botId) => mcpServerProblemFor(cfg.mcpServers, name, botId), ...orgSetup.groupedCreation, ownsThread: (botId, threadId) => Boolean(connectorThread(botId, threadId)),
+  mcpServerProblem: (name, botId) => mcpServerProblemFor(cfg.mcpServers, name, botId), mcpServerReleased: (name, botId) => identity.resourceGrants.granted(botId, mcpResource(name)), reach: createTeamSetupReach({ people: identity.people, profileOff: capabilityProfiles.profileOff, bot: (id) => store.bot(id), requester: (botId, threadId) => (mandateGate.automation(botId, threadId, "set_up_team") ? null : actingPeople.requester(threadId, activeInternalGenerationByThread.get(threadId))) }), ...orgSetup.groupedCreation, ownsThread: (botId, threadId) => Boolean(connectorThread(botId, threadId)),
   targetBusy: (botId, sourceThreadId) => {
     if (!sourceThreadId) return Boolean(store.bot(botId)?.busy || hasDirectDispatch(botId) || activeGroupTurnForBot(botId) || routines?.activeRunForBot(botId));
     const run = routines?.activeRunForBot(botId);
@@ -7507,7 +7507,7 @@ const teamSetupRequests = new TeamSetupRequestService({
   },
 });
 
-async function resolveAndSendTeamSetup(res: ServerResponse, args: { botId: string; threadId: string; requestId: string; behavior: string }, ownerReview: boolean): Promise<boolean> {
+async function resolveAndSendTeamSetup(res: ServerResponse, args: { botId: string; threadId: string; requestId: string; behavior: string; auth: RequestAuth }, ownerReview: boolean): Promise<boolean> {
   const card = store.messagesFor(args.threadId).find((item) => item.card?.requestId === args.requestId && item.card.teamSetupRequest)?.card;
   if (!card) return false;
   if (args.behavior === "allow" && !ownerReview) { json(res, 403, { error: "Only a person allowed to manage bots and change bots' trust can approve team setup or deletion." }); return true; }
@@ -7535,7 +7535,7 @@ async function resolveAndSendTeamSetup(res: ServerResponse, args: { botId: strin
 
 const { mcpRequests, mcpSignInCards, mcpServerDeps, resolveAndSendMcp, mcpServerResponse } = createMcpChat({ store, cfg, mcpOAuth, teamConnections, mcpServersHost,
   secretCards: () => secretCards, mcpConfig: () => mcpConfig, threadLanguage, answerCardNode, followCard: (threadId, from, to) => coordinator.followCard(threadId, from, to), fullAccessForSource, liveTurnByThread, broadcast,
-  publicOrigins: () => [savedCustomDomain(), FALLBACK_PUBLIC_URL], threadVisible: (auth, threadId) => visibleTo(viewerFor(auth)).thread(threadId), identity, mandates: () => mandates, readOutside: (threadId) => turnTaint.turnReadOutside(threadId) });
+  publicOrigins: () => [savedCustomDomain(), FALLBACK_PUBLIC_URL], threadVisible: (auth, threadId) => visibleTo(viewerFor(auth)).thread(threadId), identity, mandates: () => mandates, readOutside: (threadId) => turnTaint.turnReadOutside(threadId), turns: turnActors, studio: () => studioHost.tool });
 const routineTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 function sendRoutineResolution(
   res: ServerResponse,
@@ -7673,7 +7673,7 @@ function undoSkillCard(botId: string, threadId: string, messageId: string): Undo
   return { claimed: true, state: "undone" };
 }
 
-async function undoAppliedChange(res: ServerResponse, threadId: string, requestId: string, allowed: (permission: Permission) => boolean, by?: Editor, person?: string | null): Promise<void> {
+async function undoAppliedChange(res: ServerResponse, threadId: string, requestId: string, allowed: (permission: Permission) => boolean, by?: Editor, person?: string | null, auth?: RequestAuth): Promise<void> {
   const message = store.messagesFor(threadId).find((candidate) => candidate.card?.requestId === requestId);
   const card = message?.card;
   if (!message || !card) return json(res, 404, { error: "this change is no longer in the conversation" });
@@ -7700,7 +7700,7 @@ async function undoAppliedChange(res: ServerResponse, threadId: string, requestI
   } else if (card.teamMemoryRequest) {
     result = teamMemoryRequests.undo(threadId, requestId);
   } else if (card.teamSetupRequest) {
-    result = await teamSetupRequests.undo({ botId, threadId, requestId });
+    result = await teamSetupRequests.undo({ botId, threadId, requestId, auth });
   } else if (card.commitment) { result = commitmentsHost.undo(threadId, requestId, person); } else if (card.orgRequest) { result = orgSetup.undo(threadId, requestId, person); } else if (card.studioRequest) { result = await studioTool.undo({ threadId, requestId, person }); } else if (card.appSettingRequest) { result = await appSettings.undo({ threadId, requestId, may: allowed, person }); } else if (card.channelRequest) result = await eventChannels.cards.undo({ threadId, requestId, person: by?.person });
   if (!result.claimed) return json(res, 409, { error: "Only a change that applied on its own can be undone here." });
   if (result.state === "invalid") {
@@ -10189,7 +10189,7 @@ ROUTES.push(createThreadModelRoutes({
   follow: (botId, threadIds) => store.followBotModel(botId, threadIds),
   reply: (botId) => publicBot(store.bot(botId)!),
 }));
-const undoFor: Parameters<typeof createUndoRoutes>[0]["undo"] = (auth, res, threadId, requestId) => withDecisionActor(decisionActorFor(auth), () => undoAppliedChange(res, threadId, requestId, (permission) => may(auth, permission), cardEditor(auth), auth.kind === "session" ? personKey(auth.session) : null));
+const undoFor: Parameters<typeof createUndoRoutes>[0]["undo"] = (auth, res, threadId, requestId) => withDecisionActor(decisionActorFor(auth), () => undoAppliedChange(res, threadId, requestId, (permission) => may(auth, permission), cardEditor(auth), auth.kind === "session" ? personKey(auth.session) : null, auth));
 const lineUndo = createLineUndo({
   isLine: teamHost.isSubject, botOf: (threadId) => store.botByThread(threadId), edits: (auth, botId) => atLeast(botAccess.levelOf(auth, botId), "edit"),
   isOperator: (botId, who) => singleLineEnabled(cfg) && identity.botOperators.isOperator(botId, who), personId: (person) => identity.people.byKey(person)?.id ?? null,

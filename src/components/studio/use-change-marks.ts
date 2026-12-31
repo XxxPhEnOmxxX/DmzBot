@@ -20,7 +20,8 @@ interface Held {
   marks: readonly ChangeMarkRead[];
   /** Said after an undo, in place of what was changed. */
   after?: { text: string; stays: boolean };
-  sending?: boolean;
+  /** The undo on its way, told from one asked after another request took its place. */
+  sending?: symbol;
 }
 
 const NOTHING: Held = { marks: [] };
@@ -64,7 +65,8 @@ export function useChangeMarks(view: StudioView) {
   const undo = useCallback(() => {
     const { marks, sending, after } = latest.current;
     if (sending || after) return;
-    latest.current = { marks, sending: true };
+    const run = Symbol();
+    latest.current = { marks, sending: run };
     setHeld(latest.current);
     void (async () => {
       const left: ChangeMarkRead[] = [];
@@ -79,7 +81,7 @@ export function useChangeMarks(view: StudioView) {
       if (left.some(({ undo }) => !undo)) reason ||= t("studio.mark.noUndo");
       setHeld((now) => {
         // Another request took its place meanwhile.
-        if (!now.sending) return now;
+        if (now.sending !== run) return now;
         const later = now.marks.filter((mark) => !marks.includes(mark));
         if (later.length) return { marks: [...left, ...later] };
         return { marks: left, after: left.length

@@ -22,7 +22,7 @@ const TEXT = "Prazos do contrato 114: entrega em 12 de janeiro, conferência em 
 
 function Items({ view, place, config }: { view: StudioView; place: OpenPlace; config: StudioConfig }) {
   const changes = useItemChanges({ hold: still }), [read, setRead] = useState<StudioItem | null>(null), [edited, setEdited] = useState<StudioItem | null>(null), [asked, setAsked] = useState(false);
-  const codes = place.what === "card" || place.what === "channel" || place.what === "unit" ? [] : CODES[place.what], items = view.items.filter(({ holder, family }) => holder === place.bot && codes.includes(family));
+  const codes = place.what === "card" || place.what === "channel" || place.what === "unit" || place.what === "person" ? [] : CODES[place.what], items = view.items.filter(({ holder, family }) => holder === place.bot && codes.includes(family));
   const field = edited && draftField(place.what, edited.name), close = () => { setEdited(null); setAsked(false); };
   const steps: ModalStep[] = edited && field ? [
     { title: edited.name, body: <textarea aria-label={edited.name} className="h-64 w-full rounded-lg border border-hairline bg-inset p-3 text-[14px]" defaultValue={config.drafts.get(place.bot, field)?.text ?? TEXT} onChange={(event) => config.drafts.set(place.bot, field, { text: event.target.value })} />,

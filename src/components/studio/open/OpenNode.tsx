@@ -8,6 +8,8 @@ import { OPEN_SCALE, openLimits } from "@/lib/studio/config/open-nodes";
 import { broughtClear, type OpenPlace } from "@/lib/studio/config/open-tree";
 import { ViewerBoundary } from "../../file-viewers/ViewerBoundary";
 import { LoadFailed } from "../../LoadFailed";
+import type { MarkedPlace } from "@/lib/studio/marks";
+import { changedWord } from "../ChangeMark";
 import type { PlacedNode } from "../StudioNodeFrame";
 import { OpenNodeContext, placeName, type StudioConfig } from "./studio-config";
 import { useLanding } from "./use-landing";
@@ -23,7 +25,7 @@ export type RenderOpen = (place: OpenPlace) => ReactNode;
  * grows with the map past that; it scrolls inside. Wheel, fingers and drag in it are its own, and so are the keys but
  * Escape. What fails in it fails alone.
  */
-export const OpenNode = memo(function OpenNode({ place, title, camera, config, render, onMeasure, node, box, stop, position, count }: Pick<PlacedNode, "node" | "box" | "stop" | "position" | "count"> & {
+export const OpenNode = memo(function OpenNode({ place, title, camera, config, render, onMeasure, node, box, stop, position, count, changed }: Pick<PlacedNode, "node" | "box" | "stop" | "position" | "count"> & {
   place: OpenPlace;
   title: string;
   camera: Camera;
@@ -31,6 +33,8 @@ export const OpenNode = memo(function OpenNode({ place, title, camera, config, r
   render: RenderOpen;
   /** How tall it would be with nothing to scroll, in pixels of the screen. */
   onMeasure: (place: OpenPlace, height: number) => void;
+  /** A bot just changed it: the outline and the words are on the card, which is wider than the node's box. */
+  changed?: MarkedPlace;
 }) {
   useActiveLocale();
   const { bot, what } = place, { side } = node, left = side === "left", name = placeName(bot, what);
@@ -92,9 +96,10 @@ export const OpenNode = memo(function OpenNode({ place, title, camera, config, r
     className={cn("group/node absolute focus-visible:outline-none!", reading ? "z-20" : "z-10")} style={{ left: box.x, top: box.y, width: box.width, height: box.height }}>
     <div ref={face} data-studio-open={bot} data-studio-what={what} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()}
       className="absolute top-0 cursor-auto select-text touch-auto" style={{ width: `${width}px`, [left ? "right" : "left"]: 0, transformOrigin: left ? "100% 0" : "0 0" }}>
-      <div className="flex flex-col overflow-hidden rounded-xl border border-hairline bg-menu text-ink shadow-lg group-focus-visible/node:outline-2 group-focus-visible/node:outline-offset-2 group-focus-visible/node:outline-focus motion-safe:animate-fade-in" style={{ maxHeight: limit }}>
+      <div data-studio-changed={changed && (changed.own ? "own" : "inside")} className={cn("flex flex-col overflow-hidden rounded-xl bg-menu text-ink shadow-lg group-focus-visible/node:outline-2 group-focus-visible/node:outline-offset-2 group-focus-visible/node:outline-focus motion-safe:animate-fade-in", changed ? "border-2 border-accent" : "border border-hairline")} style={{ maxHeight: limit }}>
         <div ref={head} className="flex shrink-0 items-center gap-1 border-b border-hairline py-1.5 pe-1.5 ps-1.5">
           <button type="button" onClick={close} aria-expanded title={title} className="min-w-0 flex-1 truncate rounded-md px-1.5 py-1 text-start text-[13px] font-semibold leading-[18px] hover:bg-ink/[0.06] touch:py-2.5"><bdi id={named}>{title}</bdi></button>
+          {changed && <span aria-hidden data-studio-changed-word className="shrink-0 px-1 text-[12px] font-semibold text-accent-text">{changedWord(changed)}</span>}
           <button type="button" onClick={close} aria-label={t("studio.close", { name: title })} title={t("common.close")} className="flex size-7 shrink-0 items-center justify-center rounded-md text-ink-secondary hover:bg-ink/[0.06] hover:text-ink touch:size-10"><X size={14} aria-hidden /></button>
         </div>
         <div ref={scroller} onScroll={({ currentTarget }) => { const seen = config.seen.get(name); if (seen) seen.top = currentTarget.scrollTop; }} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">

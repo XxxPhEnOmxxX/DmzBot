@@ -10,6 +10,7 @@ import { setLocale } from "@/lib/i18n";
 import { buttonText, scriptFetch, settle, typeInto } from "@/testing/identity-dom";
 import { openSelect, pickOption } from "@/testing/select";
 import type { PersonInfo, ProfileInfo } from "../../shared/identity/types";
+import { askPerson } from "./asked-person";
 import { IdentityPeople } from "./IdentityPeople";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -235,5 +236,34 @@ describe("Actions that cannot simply be undone", () => {
     await click(buttonText(confirm()!, "Cancel invite"));
     expect(writes()).toEqual([expect.objectContaining({ method: "DELETE", path: "/api/identity/invites/p2" })]);
     expect(host.querySelector('[role="alert"]')!.textContent).toContain("Try again");
+  });
+});
+
+describe("a person asked for from another screen", () => {
+  const diego = person({ key: "k-diego" });
+  const invited = person({ id: "p3", key: "k-rui", email: "rui@example.test", name: "Rui", state: "invited", lastSignInAt: null });
+  const close = async () => { await act(async () => root.unmount()); root = createRoot(host); };
+
+  it("opens once the list has them, and only that time", async () => {
+    serve([person({ id: "p4", key: "k-eva", email: "eva@example.test", name: "Eva" }), diego]);
+    askPerson("k-diego");
+    await mount();
+    expect(dialog().textContent).toContain("diego@example.test");
+    await close();
+    await mount();
+    expect(dialog()).toBeNull();
+  });
+
+  it("opens nobody who is still invited or is not in the list, and forgets the request", async () => {
+    for (const asked of ["k-rui", "k-nobody"]) {
+      serve([diego, invited]);
+      askPerson(asked);
+      await mount();
+      expect(dialog()).toBeNull();
+      await close();
+    }
+    serve([diego, { ...invited, state: "active" }]);
+    await mount();
+    expect(dialog()).toBeNull();
   });
 });

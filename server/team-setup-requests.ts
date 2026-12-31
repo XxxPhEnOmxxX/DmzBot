@@ -11,6 +11,7 @@ import { UNDO_STALE, type DirectApply } from "./direct-apply.ts";
 import type { NewBotApproval } from "./new-bot-defaults.ts";
 import { harnessCapabilityLines, type DriverCapabilities } from "./harness-capabilities.ts";
 import { MAX_MCP_SERVERS_TOTAL, mcpServerNameError } from "./mcp-registry.ts";
+import { userError } from "./user-errors.ts"; import type { RequestAuth } from "./request-auth.ts";
 import { redactSecretsInText } from "./redact.ts"; import { teamPowers } from "./team-powers.ts"; import { defaultBotRefusal } from "./default-bot.ts";
 import type { BotRecord, OptionCardData } from "./store.ts"; import { outsideAuthorityReason, setupChangeCovered } from "./peer-roster.ts";
 import { holdsTeamTools, manages, managesSetup, OUTSIDE_BRANCH } from "./unit-lead.ts";
@@ -75,6 +76,12 @@ export class TeamSetupError extends Error {
   constructor(message: string, status = 400, code?: string) { super(message); this.status = status; this.code = code; }
 }
 
+/** The words of the bot's page for a change that takes managing connections, naming the field and no bot. */
+function closedTo(field: string) {
+  const { error, errorKey, errorParams } = userError("serverError.bot.connectionsClosed", { field });
+  return Object.assign(new TeamSetupError(error, 403), { errorKey, errorParams });
+}
+
 /** Without `fields` (deletions) any drift cancels; with them it pins only the before-values the card showed, and authority is re-checked at confirm. */
 export function teamSetupRevision(bot: BotRecord, fields?: TeamSetupFields): string {
   if (fields === undefined) {
@@ -135,6 +142,10 @@ interface Options {
   validateChange?(before: BotRecord, fields: TeamSetupFields): void;
   /** Why this MCP server cannot be given to this bot (unknown, or another bot's own); null when it can. */
   mcpServerProblem?(name: string, botId: string): string | null;
+  /** Whether this server of the company is released to this bot (ADR 0025). One that is not is left out of its list. */
+  mcpServerReleased?(name: string, botId: string): boolean;
+  /** What a plan may open, by who asked for it and by who answers or undoes it (host/team-setup-reach.ts). */
+  reach?: { asked(request: TeamSetupRequest): string | null; answered(auth: RequestAuth, request: TeamSetupRequest): string | null };
   maxBots: number;
   ownsThread(botId: string, threadId: string): boolean;
   /** `request` only for a reviewed deletion; Undo of a creation deletes without one. */
@@ -211,7 +222,7 @@ export class TeamSetupRequestService {
         const problem = mcpServerNameError(name) ?? this.options.mcpServerProblem?.(name, current.id) ?? null;
         if (problem) throw new TeamSetupError(`MCP server ${JSON.stringify(name)}: ${problem}`);
       }
-      result.mcpServers = names;
+      result.mcpServers = this.releasedOf(current, names);
     }
     return result;
   }
@@ -329,7 +340,14 @@ export class TeamSetupRequestService {
   async submit(args: SetupArgs & SubmitAuthority) { return this.submitted(this.prepare(args), args); }
   async submitDeletion(args: DeletionArgs & SubmitAuthority) { return this.submitted(this.prepareDeletion(args), args); }
 
+  /** What a bot's list already names stays; a name is added only when the server is released to it. */
+  private releasedOf(bot: BotRecord, names: string[]): string[] {
+    return names.filter((name) => bot.mcpServers?.includes(name) || this.options.mcpServerReleased?.(name, bot.id) !== false);
+  }
+
   private async submitted(request: TeamSetupRequest, args: SubmitAuthority & { from?: RequestFrom }) {
+    const past = this.options.reach?.asked(request);
+    if (past) throw closedTo(past);
     const grant = this.grant(request);
     if (grant) return { ...await this.applyImmediately(request, args.from, args.canCommit), appliedBy: grant };
     return { ...this.card(request, args.from), applied: false, state: "pending" as const };
@@ -421,6 +439,11 @@ export class TeamSetupRequestService {
       if (answer?.missing.length) missing.set(operation.botId, { lacks: answer.missing, model });
       return { ...operation, fields: { ...fields, ...(answer?.connected.length ? { connections: answer.connected } : {}) } };
     }) };
+    // Released when the card was made is not released now.
+    if (via !== "revert") decided.operations = decided.operations.map((operation) => {
+      const bot = operation.action === "update" ? this.options.store.bot(operation.botId) : undefined, names = operation.fields.mcpServers;
+      return bot && Array.isArray(names) ? { ...operation, fields: { ...operation.fields, mcpServers: this.releasedOf(bot, names) } } : operation;
+    });
     const result = this.options.store.applyTeamSetup(decided, request.group?.approvalMode ?? this.options.newBotApproval?.());
     for (const bot of result.bots) {
       const found = missing.get(bot.id);
@@ -502,8 +525,8 @@ export class TeamSetupRequestService {
   }
 
   /** Reverses a setup that applied on its own; changes nothing once a bot it touched changed since or a new bot was used. */
-  async undo(args: { botId: string; threadId: string; requestId: string }): Promise<{ claimed: false } | { claimed: true; state: "already_undone" | "undone" }
-    | { claimed: true; state: "invalid"; error: string; status: number; stale?: true }> {
+  async undo(args: { botId: string; threadId: string; requestId: string; auth?: RequestAuth }): Promise<{ claimed: false } | { claimed: true; state: "already_undone" | "undone" }
+    | { claimed: true; state: "invalid"; error: string; status: number; stale?: true; errorKey?: string; errorParams?: unknown }> {
     const message = this.options.store.messagesFor(args.threadId).find((item) => item.card?.requestId === args.requestId && item.card.teamSetupRequest);
     const card = message?.card, request = card?.teamSetupRequest;
     if (!message || !card || !request) return { claimed: false };
@@ -522,14 +545,20 @@ export class TeamSetupRequestService {
     if (ids.some((id) => this.options.targetBusy(id))) return cannot("Wait for the bots this setup changed to finish their work, then undo.");
     const refusal = created.map((id) => this.options.deletionRefusal(id)).find((reason) => reason !== null);
     if (refusal) return cannot(refusal);
+    const restore = before.filter((entry) => Object.keys(entry.fields).length);
+    const revert: TeamSetupRequest = { version: 1, requestId: newId(), botId: request.botId, threadId: request.threadId, reason: request.reason,
+      createdAt: Date.now(), requesterRevision: request.requesterRevision, newTeams: [],
+      operations: restore.map((entry) => ({ action: "update", botId: entry.botId, fields: entry.fields })) };
+    // Giving back what was narrowed widens, whoever narrowed it. "Every server" was kept as "".
+    const past = this.options.reach?.answered(args.auth ?? { kind: "turn" }, { ...revert, operations: revert.operations.map((operation) =>
+      "mcpServers" in operation.fields && !Array.isArray(operation.fields.mcpServers) ? { ...operation, fields: { ...operation.fields, mcpServers: undefined } } : operation) });
+    if (past) {
+      const { message: error, status, errorKey, errorParams } = closedTo(past);
+      return { claimed: true, state: "invalid", error, status, errorKey, errorParams };
+    }
     try {
       for (const id of created) await this.options.deleteBot(id, () => { if (changed([id])) throw new TeamSetupError(UNDO_STALE, 409); });
-      const restore = before.filter((entry) => Object.keys(entry.fields).length);
-      if (restore.length) {
-        this.applySetup({ version: 1, requestId: newId(), botId: request.botId, threadId: request.threadId, reason: request.reason,
-          createdAt: Date.now(), requesterRevision: request.requesterRevision, newTeams: [],
-          operations: restore.map((entry) => ({ action: "update", botId: entry.botId, fields: entry.fields })) }, "user", "revert");
-      }
+      if (restore.length) this.applySetup(revert, "user", "revert");
     } catch (error) {
       return cannot(redactSecretsInText(error instanceof Error ? error.message : String(error)).slice(0, 500));
     }
@@ -537,7 +566,7 @@ export class TeamSetupRequestService {
     return { claimed: true, state: "undone" };
   }
 
-  async resolve(args: { botId: string; threadId: string; requestId: string; behavior: string }) {
+  async resolve(args: { botId: string; threadId: string; requestId: string; behavior: string; auth?: RequestAuth }) {
     const message = this.options.store.messagesFor(args.threadId).find((item) => item.card?.requestId === args.requestId && item.card.teamSetupRequest);
     const card = message?.card, request = card?.teamSetupRequest;
     if (!message || !card || !request) return null;
@@ -548,6 +577,9 @@ export class TeamSetupRequestService {
       const result = request.result ?? { state: "cancelled" as const, bots: [], newTeams: [], error: "This setup card was closed" };
       return { result, request: { ...request, result }, messageId: message.id, duplicate: true };
     }
+    // Before anything is marked, so the card stays for who may.
+    const past = args.behavior === "allow" ? this.options.reach?.answered(args.auth ?? { kind: "turn" }, request) : null;
+    if (past) throw closedTo(past);
     if (this.resolving.has(request.requestId)) throw new TeamSetupError("This setup is already being applied", 409);
     this.resolving.add(request.requestId);
     try {
