@@ -63,6 +63,7 @@ const ALLOWED: Record<string, string> = {
   "start": "the channels' own id of what a bot started",
   "start: entry.start": "the same",
   "contact": "the channels' own id of a contact, made up here: never their name, phone nor the service's id",
+  "...(contact === null ? {} : { contact })": "the same, when there is one",
   "fresh": "whether they had never written",
   "...(relation ? { relation } : {})": "a word of ours, picked from two on the card: how who ordered it knows them",
   "way: origin.way": "a word of ours: an order, an automation or the bot itself",

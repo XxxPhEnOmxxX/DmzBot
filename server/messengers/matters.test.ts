@@ -135,3 +135,47 @@ it("finds the open ones of a title that this person had this bot open, and nobod
   expect(matters.theirs("sales", "p_ana", "The part")).toEqual([]);
   expect(matters.theirs("orders", "p_ana", "Another")).toEqual([]);
 });
+
+/** A start of this matter that is yet to leave, or that left, at `at`. */
+function later(out: string, matter: string, at: number, state: "waiting" | "sent" = "waiting") {
+  store.db.prepare("INSERT INTO outbox (id, conversation, purpose, state, created_at, due_at, settled_at) VALUES (?, 'v', 'to-contact', ?, 1, ?, ?)").run(out, state, at, state === "sent" ? at : null);
+  store.db.prepare("INSERT INTO starts (id, channel, link, matter, way, by, out, fresh, at) VALUES (?, 'c', 'l', ?, 'order', 'p_ana', ?, 0, 1)").run(`s-${out}`, matter, out);
+}
+const why = (id: string) => store.db.prepare("SELECT why FROM matters WHERE id = ?").get(id)!.why;
+
+it("takes back what was to leave later when it is closed by any reason, and nothing that leaves now or of another", () => {
+  for (const reason of ["done", "asked", "stopped"] as const) {
+    const taken: string[] = [], matters = createMatters(store, (out) => taken.push(out));
+    const id = begun(matters, `${reason}-1`, { title: reason }), other = begun(matters, `${reason}-2`, { title: `${reason} other` });
+    later(`${reason}-later`, id, Date.now() + DAY);
+    later(`${reason}-now`, id, Date.now() - 1);
+    later(`${reason}-theirs`, other, Date.now() + DAY);
+    matters.close(id, reason); matters.close(id, reason);
+    expect(taken, reason).toEqual([`${reason}-later`]);
+  }
+});
+
+it("does not close by itself while something is to leave later, and counts the seven days from when it left", () => {
+  const taken: string[] = [], matters = createMatters(store, (out) => taken.push(out)), id = begun(matters, "o1", { ago: 30 * DAY });
+  later("o2", id, Date.now() + 10 * DAY);
+  matters.openOf("v", "orders");
+  expect([why(id), taken]).toEqual([null, []]);
+  store.db.prepare("UPDATE outbox SET state = 'sent', due_at = ?, settled_at = ? WHERE id = 'o2'").run(Date.now() - 6 * DAY, Date.now() - 6 * DAY);
+  matters.openOf("v", "orders");
+  expect(why(id)).toBeNull();
+  store.db.prepare("UPDATE outbox SET due_at = ?, settled_at = ? WHERE id = 'o2'").run(Date.now() - 7 * DAY - 1, Date.now() - 7 * DAY - 1);
+  matters.openOf("v", "orders");
+  expect(why(id)).toBe("idle");
+});
+
+it("closes every one whose person asked for no more, and says who is told of each that was on its way", () => {
+  const matters = createMatters(store), mine = begun(matters, "o1"), untitled = begun(matters, "o2", { title: "", person: "p_bia" });
+  const elsewhere = begun(matters, "o3", { conversation: "w", bot: "sales" }), failed = begun(matters, "o4", { state: "failed", title: "Did not go" });
+  const own = begun(matters, "o5", { title: "Alone" });
+  store.db.prepare("UPDATE matters SET way = 'own', by = NULL, thread = NULL WHERE id = ?").run(own);
+  expect(matters.stopped((conversation) => conversation === "v")).toEqual([{ thread: "t", person: "p_bia", title: "" }, { thread: "t", person: "p_ana", title: "The part" }]);
+  expect([mine, untitled, failed, own].map(why)).toEqual(["stopped", "stopped", "stopped", "stopped"]);
+  expect(why(elsewhere)).toBeNull();
+  expect(matters.stopped(() => true)).toEqual([{ thread: "t", person: "p_ana", title: "The part" }]);
+  expect(matters.ofMessage("o1")).toEqual({ thread: "t", person: "p_ana", closed: "stopped" });
+});
