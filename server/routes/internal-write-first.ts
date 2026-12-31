@@ -14,17 +14,18 @@ const BODY = z.union([
   z.strictObject({ close: z.literal(true), matter: text(1_000), to: text(200).optional() }),
 ]);
 
-export interface WriteFirstTurn extends OrderTurn { active(): boolean; readBody(): Promise<unknown> }
+/** `run`: the entry channel's run behind this turn, which proves where an automation's number came from. */
+export interface WriteFirstTurn extends OrderTurn { run?(): { id: string; channel: string } | null; active(): boolean; readBody(): Promise<unknown> }
 
-export function createInternalWriteFirstRoutes(ask: MessengerOrder["ask"]) {
-  return ({ botId, threadId, generation, active, readBody }: WriteFirstTurn): RouteHandler => async ({ res, path, method, json }) => {
+export function createInternalWriteFirstRoutes(ask: (turn: OrderTurn & Pick<WriteFirstTurn, "run">, asking: Parameters<MessengerOrder["ask"]>[1]) => ReturnType<MessengerOrder["ask"]>) {
+  return ({ botId, threadId, generation, run, active, readBody }: WriteFirstTurn): RouteHandler => async ({ res, path, method, json }) => {
     if (path !== "/api/internal/write-first") return PASS;
     if (method !== "POST") return json(res, 405, { error: "method not allowed" });
     const parsed = BODY.safeParse(await readBody());
     // After the body, which may take a while to come.
     if (!active()) return json(res, 401, { error: "This turn is over." });
     if (!parsed.success) return json(res, 400, { error: "write_first takes to (one person), text (or template) and matter, and may take channel and at; or close: true with matter, and to when told. Nothing else." });
-    const { ok, text: said } = await ask({ botId, threadId, generation }, parsed.data);
+    const { ok, text: said } = await ask({ botId, threadId, generation, ...(run ? { run } : {}) }, parsed.data);
     // Reading the templates of a channel takes a while.
     if (!active()) return json(res, 401, { error: "This turn is over." });
     return ok ? json(res, 200, { text: said }) : json(res, 409, { error: said });

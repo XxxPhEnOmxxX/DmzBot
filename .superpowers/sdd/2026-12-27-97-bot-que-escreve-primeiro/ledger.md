@@ -334,6 +334,11 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 
 **Limite para o relatório:** responder é pelo nome; desconhecidos sem nome, ou dois com o mesmo nome num serviço sem telefone, não se respondem por ali.
 
+## P12 — O início pela automação (2026-12-31)
+
+- **Decisões do Chefe por delegação de 31/12** (“Tome as decisões mais eficientes e que atendas os principios de projeto e do produto”): a automação escreve só a telefone provado pela fonte, também a contato já conhecido; o limite da autorização conta pessoas distintas no dia, não mensagens. A spec foi emendada.
+- Decisão de execução: sem `at` (a automação escreve quando roda) e sem `close`.
+
 - **Decisão** (Chefe, relatada pela exec-97b): o limite do mandato conta pessoas distintas no dia; o rótulo da tela é "Pessoas por dia".
 - Tela: a lista do que os bots começaram (botão "Começadas por bots", só para quem administra o canal) e, no `MandateDialog`, a autorização de escrever primeiro, só onde o servidor responde `able.writeOutside`. Fonte só por campo do evento até o P12b.
 - 31/12 (exec-97d), decisão do Chefe sobre o A1 da revisão das telas: na lista de inícios o nome de quem pediu só vai a quem passa em seesPerson (personByKey); senão a resposta leva by: null e a tela diz "A pedido de uma pessoa". Vermelho visto na rota e na tela antes do conserto.
@@ -345,3 +350,20 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 
 **Idade dos outros caminhos (item c).** Retomada por login: a mesma chave, só até 24 h e sem escrita nova (`sign-in-resume.test`). Falta de memória: uma vez, 30 s, sem escrita nova (`team-notices-retry.test`). Limite do provedor: o reenvio não pega o turno do próprio contato (`peer-limit-resend.test`). Todos passam pela mesma conta de falas e de idade.
 
+## P12 início, conserto da revisão: o país nunca é adivinhado (2026-12-31)
+
+- Achado B1 (exec-rev2): evento com `27999990001` (sem +55) recusava `+5527999990001` e provava `+27999990001`, outro país.
+- **Decisão** (Chefe por delegação): valor com `+` vale como veio; sem `+` só vale se a autorização declarar `writeOutside.defaultCountry`, e o número completo lido com ele é o provado; sem país declarado, recusa com motivo próprio (`no-country`; no registro, `no-country-code`). Pôr ou trocar o país é ampliação (só na tela); tirar é estreitar. O código tem de existir (`shared/calling-codes.ts`).
+- Vale para número JSON: nunca traz `+`; o país declarado vai na frente mesmo que o número já comece por esses dígitos.
+- A regra mora em `fullNumber` (`server/host/messenger-source.ts`) e vale para as três fontes (evento de canal, app conectado, webhook e evento de app).
+- O número lido passa pelo limite do E.164 (15 dígitos no total); acima, recusa `invalid-number`.
+- **Limite conhecido (relatório final):** sistema que entrega o número completo sem `+` (ex.: `5527999990001`) não escreve; a saída futura é uma declaração própria (“os números já vêm com o código do país”), fora desta frente. A ajuda do campo diz isso a quem autoriza.
+- C1: o e2e manda a segunda mensagem à mesma pessoa e, com limite 2, ainda escreve a outra.
+- Tela (rótulo, ajuda do campo): exec-97d.
+
+## P12c — Telefone vindo de webhook simples ou de evento de app (2026-12-31)
+
+- **Decisão por delegação de 31/12** (Chefe, sobre D10(a)): o campo é um caminho de chaves por ponto (ex.: `data.customer.phone`), sem lista nem curinga, até 5 níveis, e o valor nele tem de ser só o telefone. Rodada manual e teste do gatilho não escrevem a telefone de evento; conversa continuada por uma pessoa segue a regra da ordem; valem os limites da automação de canal de entrada.
+- **O que se guarda** (`server/routine-sources.ts`): só o valor no caminho declarado, só enquanto o run está aberto (na fila, rodando ou esperando), em `routines.json` à parte do run, que os clientes leem. Sobrevive a reinício com o run na fila. Sem caminho declarado na hora da chegada, nada se guarda. Sem versão de banco.
+- **Quem chama** (`server/host/automation-run.ts`): a mesma prova do run de canal (`ownRunOf`); o P12b usa o mesmo fornecedor, também para rotina agendada, e o tipo é recusado pelo mandato.
+- **Limite:** evento que chegou antes de a automação ser autorizada não prova nada.
