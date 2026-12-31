@@ -290,6 +290,28 @@ describe("a link of the administration on the list", () => {
     expect(said()).not.toContain("still read");
   });
 
+  // Taking over does not lift a pause somebody put by hand: the row then offers "resume" too.
+  it.each([
+    [undefined, "What passes is still read on Lia's side; you see only the terms."],
+    [{ name: "Sam" }, "Sam starts reading what passes; you see only the terms."],
+  ])("is taken over while paused by hand, saying it stays paused (%o)", (nextReader, reads) => {
+    show([made({ actions: ["accept", "limit", "resume", "end"], nextReader, standing: { status: "paused", reason: "grantor" } })]);
+    press("Take over");
+    expect(said()).toContain(`You become responsible for it. It stays paused until you resume it. ${reads}`);
+    expect(said()).not.toContain("can again send");
+  });
+
+  // Lifting the pause of one nobody answers for frees nothing by itself: the row then offers "take over" too.
+  it.each([
+    [["accept", "limit", "resume", "end"] as const, "The pause is lifted, but Ana can send to Lia again only once someone takes over this link."],
+    [["limit", "resume", "end"] as const, "Ana can again send Lia: notify."],
+  ])("says before resuming what resuming gives (%o)", (actions, says) => {
+    show([made({ actions: [...actions], standing: { status: "paused", reason: "grantor" } })]);
+    press("Resume");
+    expect(said()).toContain(says);
+    expect(said().includes("can again send")).toBe(!actions.includes("accept" as never));
+  });
+
   it("says of one nobody can read why it stopped and what frees it", () => {
     const to = { kind: "group" as const, name: "Sales", mine: false, scope: "bots-coordinator" as const };
     const text = show([made({ to, noReader: true, standing: { status: "paused", reason: "grantor" } })]);

@@ -154,6 +154,15 @@ describe("what may be done to it afterwards", () => {
     expect(service().accept("adm2", link.id)).toMatchObject({ ok: true, link: { origin: "administration", madeBy: "adm2", readerId: "bruno" } });
     expect(standing(link)).toEqual({ status: "active" });
   });
+
+  // The confirmation on the screen says the pause stays (AgentLinksList).
+  it("is taken over without lifting a pause put by hand", () => {
+    const link = made();
+    expect(service().pause("adm2", link.id)).toMatchObject({ ok: true });
+    at.admins.delete("adm");
+    expect(service().accept("adm2", link.id)).toMatchObject({ ok: true, link: { toPausedBy: "adm2" } });
+    expect(standing(link)).toEqual({ status: "paused", reason: "paused" });
+  });
 });
 
 const viewDeps: Omit<LinkViewDeps, "facts"> = {

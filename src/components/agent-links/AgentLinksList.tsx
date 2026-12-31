@@ -100,11 +100,13 @@ export function AgentLinksList({ links, onOpen, onAct, empty, noted }: {
     if (action === "end") setEnding(link);
     else if (action === "limit") setLimiting(link);
     else if (link?.administration && (action === "accept" || action === "resume")) {
-      const words = { from: endName(link.from), to: endName(link.to), can: canWords(link.can) };
+      const actions = link.actions ?? [], words = { from: endName(link.from), to: endName(link.to), can: canWords(link.can) };
+      // Taking over lifts nobody's pause by hand, which the row's "resume" tells apart.
+      const paused = actions.includes("resume"), reader = link.nextReader && (link.nextReader.name ?? t("agentLinks.takeOver.responsible", { to: link.to.name }));
       setConfirming(action === "accept"
         // Where somebody else starts reading with the yes, the confirmation says who.
-        ? { title: t("agentLinks.takeOver.title"), body: link.nextReader ? t("agentLinks.takeOver.bodyReader", { ...words, reader: link.nextReader.name ?? t("agentLinks.takeOver.responsible", { to: link.to.name }) }) : t("agentLinks.takeOver.body", words), label: t("agentLinks.takeOver"), run: () => onAct(linkId, action) }
-        : { title: t("agentLinks.resume.title"), body: t("agentLinks.resume.body", words), label: t("agentLinks.resume"), run: () => onAct(linkId, action) });
+        ? { title: t("agentLinks.takeOver.title"), body: reader ? t(paused ? "agentLinks.takeOver.bodyPausedReader" : "agentLinks.takeOver.bodyReader", { ...words, reader }) : t(paused ? "agentLinks.takeOver.bodyPaused" : "agentLinks.takeOver.body", words), label: t("agentLinks.takeOver"), run: () => onAct(linkId, action) }
+        : { title: t("agentLinks.resume.title"), body: t(actions.includes("accept") ? "agentLinks.resume.bodyAwaitingTakeOver" : "agentLinks.resume.body", words), label: t("agentLinks.resume"), run: () => onAct(linkId, action) });
     } else onAct(linkId, action);
   };
   const rows = { onOpen, onRead: setReading, onFiles: setFiling, onHistory: setFollowing, onAct: act };
