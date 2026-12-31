@@ -459,7 +459,9 @@ export function createStudioRequests({ operations, history, changes, viewer, rea
         // Too late for the card to give access back: its Undo gives way to the line of the history.
         const late = error.code === "confirm";
         if (late) store.patchMessage(threadId, message.id, { card: { ...card, studioRequest: { ...request, undoLate: true } } });
-        const line = late ? "server.org.undoLate" : error.line;
+        // The reason is the true one: the yes is for giving back (or for what they can't read), or else for taking away.
+      const why = error.preview && (error.preview.hidden || error.preview.gains.length) ? "server.org.undoLate" : "server.studio.undoLateTakes";
+      const line = late ? why : error.line;
         return refuse(serverLine(language?.(who.person), line, error.params), error.status, error.code === "stale" ? true : undefined);
       }
     },

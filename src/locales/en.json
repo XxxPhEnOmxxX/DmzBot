@@ -10268,6 +10268,7 @@
   "server.studio.history.goneGroup": "an archived group",
   "server.studio.history.goneBot": "a deleted bot",
   "server.studio.history.goneOther": "something removed",
+  "server.studio.undoLateTakes": "It has been a while, and undoing this may take access away from someone, so it can't be undone here. Undo it in the Studio history, which shows what changes.",
   "server.automations.peerNotice": "“{name}” could not ask {peer}. See what happened in Automations.",
   "server.automations.refusedNotice": "{name}: {count} action(s) refused for lack of permission. The details are on the Audit page.",
   "server.automations.internalAddressNotice": "{name}: a data load was refused at an internal address that isn't released. Someone who manages the agents' internet access can release it in Settings → Security → Released internal addresses, under Data.",
