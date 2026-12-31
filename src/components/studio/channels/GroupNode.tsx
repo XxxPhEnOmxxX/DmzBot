@@ -99,7 +99,7 @@ export function GroupNode({ channel, group, can, connected, hold, changed, onBac
     {channel.manages && <div className="border-t border-hairline p-3">
       <button type="button" className={`${BUTTON} text-danger`} disabled={busy} onClick={() => run("forget_messenger_group")}>{t("studio.groups.forget")}</button>
     </div>}
-    <div className="px-3 pb-3 empty:hidden">{under(at, title, verb && { applyLabel: t(verb), danger: asked === "forget_messenger_group" })}</div>
+    <div className="px-3 pb-3 empty:hidden">{under(at, title, verb && { applyLabel: t(verb), danger: asked === "forget_messenger_group", finalSaid: asked === "forget_messenger_group" })}</div>
     {stopping && <NodeModal onClose={() => setStopping(false)} steps={[{
       title: t("studio.groups.stopTitle", { group: name }), body: <p>{t("studio.groups.stopBody")}</p>,
       foot: <>

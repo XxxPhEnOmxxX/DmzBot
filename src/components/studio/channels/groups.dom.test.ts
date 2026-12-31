@@ -177,6 +177,8 @@ describe("the groups of a channel", () => {
     const card = document.querySelector("[data-studio-inline-preview]")!;
     expect(card.querySelector("h3")!.textContent).toBe(asked);
     expect(text()).toContain("Server says what changes");
+    // Of what destroys, the server's own words say that it cannot be undone; the common line, which says "from here", stays out.
+    expect(card.textContent!.includes("This can't be undone here.")).toBe(op !== "forget_messenger_group");
     expect(applied()).toEqual([]);
     expect(button(yes)!.className.includes("bg-danger")).toBe(op === "forget_messenger_group");
     await press(yes);
