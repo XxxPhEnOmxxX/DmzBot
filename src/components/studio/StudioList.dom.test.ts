@@ -11,9 +11,11 @@ import { buildTree } from "@/lib/studio/tree";
 import type { Bot } from "@/state/store";
 import type { BotShow } from "./BotNode";
 import { StudioList } from "./StudioList";
+import type { PeopleActions } from "./UnitMenu";
 import { setAdvancedMode } from "@/lib/interface-mode";
 
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+vi.mock("./people/NewPersonModal", () => ({ NewPersonModal: ({ unit, onClose }: { unit?: string; onClose: () => void }) => h("button", { "data-new-person": unit ?? "none", onClick: onClose }, "modal") }));
 const node = (id: string, name: string, more: Partial<StudioNode> = {}): StudioNode => ({ id, kind: id.split(":")[0]!, name, can: [], ...more });
 const view: StudioView = {
   version: "1", root: "company", links: [], unavailable: [],
@@ -26,10 +28,10 @@ const show = (id: string, state: BotState, more: Partial<Bot> = {}, line?: strin
 const shows = new Map([show("led", "working", { unread: true }, "Conferi os boletos."), show("rev", "needs-you"), show("help", "ready")]);
 
 let root: Root, host: HTMLElement, chosen: string[], choice: OpenedChoice;
-function Held({ goTo, of = view, bots = shows, activating }: { goTo?: { key: string }; of?: StudioView; bots?: Map<string, BotShow>; activating?: (id: string) => (() => void) | undefined }) {
+function Held({ goTo, of = view, bots = shows, activating, people }: { people?: PeopleActions; goTo?: { key: string }; of?: StudioView; bots?: Map<string, BotShow>; activating?: (id: string) => (() => void) | undefined }) {
   const [opened, setOpened] = useState<OpenedChoice>(new Map());
   choice = opened;
-  return h(StudioList, { view: of, tree: buildTree(of), bots, choice: opened, onChoice: setOpened, chosen: [], goTo, activating, onChoose: ({ id }) => chosen.push(id) });
+  return h(StudioList, { view: of, tree: buildTree(of), bots, choice: opened, onChoice: setOpened, chosen: [], goTo, activating, people, onChoose: ({ id }) => chosen.push(id) });
 }
 const draw = (props: Parameters<typeof Held>[0] = {}) => act(() => root.render(h(Held, props)));
 const row = (id: string) => [...host.querySelectorAll<HTMLElement>("[data-studio-row]")].find(({ dataset }) => dataset.key!.endsWith(id));
@@ -162,4 +164,17 @@ it("opens a channel from its row, and shows or hides its groups from a button be
   expect(row("channel-group:g1")).toBeDefined();
   expect(chosen).toEqual(["channel:tg"]);
   setAdvancedMode(false);
+});
+
+it("offers a new person at the top to who may invite, with no group chosen, since the window asks for it", () => {
+  const invite = () => [...host.querySelectorAll("button")].find((one) => one.textContent === "New person");
+  draw();
+  expect(invite()).toBeUndefined();
+  draw({ people: { invites: () => false, personOf: () => undefined } });
+  expect(invite()).toBeUndefined();
+  draw({ people: { invites: (id) => id === "company", personOf: () => undefined } });
+  act(() => invite()!.click());
+  expect(host.querySelector("[data-new-person]")!.getAttribute("data-new-person")).toBe("none");
+  act(() => host.querySelector<HTMLButtonElement>("[data-new-person]")!.click());
+  expect(host.querySelector("[data-new-person]")).toBeNull();
 });
