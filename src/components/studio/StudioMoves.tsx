@@ -4,7 +4,7 @@ import type { Drop } from "@/lib/studio/drag";
 import { namesIn } from "@/lib/studio/tree";
 import { fetchLinkTargets, isEventSource, type LinkOperation } from "@/lib/studio/link-drag";
 import type { GroupRequest } from "@/lib/open-group";
-import { parseNodeId, type StudioView } from "../../../shared/studio";
+import { nodeId, parseNodeId, type StudioView } from "../../../shared/studio";
 import { EventChannelPull, eventLinkTargets } from "./channels/EventChannelSlot";
 import { AssemblyNote } from "./AssemblyNote";
 import { LinkPreview } from "./LinkPreview";
@@ -65,7 +65,7 @@ export function useStudioMoves({ view, hold, onGroup, onResource }: { view: Stud
         ? <MovePreview title={t("studio.channels.event.changing", { channel: name(asking.node) })} name={name(asking.node)} to={null} preview={asking.preview} error={asking.error} sending={asking.sending} onApply={apply} onCancel={cancel} />
         : asking.activated !== undefined
         ? <MovePreview title={t("studio.assembly.ask", { name: name(asking.node) })} applyLabel={t("studio.assembly.activate")} name={name(asking.node)} to={null} preview={asking.preview} error={asking.error} sending={asking.sending} onApply={apply} onCancel={cancel}>
-          {onGroup && <AssemblyNote told missing={asking.preview?.warnings?.map(({ code }) => code) ?? []} onGo={(block) => { cancel(); onGroup(parseNodeId(asking.node)!.id, block); }} onResource={onResource && (() => { cancel(); onResource(asking.node); })} />}
+          {onGroup && <AssemblyNote told missing={asking.preview?.warnings?.map(({ code }) => code) ?? []} unconnected={asking.preview?.warnings?.flatMap(({ bot }) => (bot ? [{ id: bot, name: name(nodeId("bot", bot)) }] : [])) ?? []} onGo={(block) => { cancel(); onGroup(parseNodeId(asking.node)!.id, block); }} onResource={onResource && (() => { cancel(); onResource(asking.node); })} />}
         </MovePreview>
         : <MovePreview title={asking.release && (asking.unit === null ? t("studio.release.askAll", { name: name(asking.node) }) : t("studio.release.ask", { name: name(asking.node), unit: name(asking.unit) }))} name={name(asking.node)} to={asking.unit === null ? null : name(asking.unit)} preview={asking.preview} error={asking.error} sending={asking.sending} onApply={apply} onCancel={cancel} />),
       over: !asking && notice && <UndoNotice key={notice.key} text={notice.text} node={notice.node} change={notice.change} failed={notice.failed} stays={notice.stays} sending={notice.sending} onUndo={undo} onDone={dismiss} />,

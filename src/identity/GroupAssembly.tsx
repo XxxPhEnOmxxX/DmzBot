@@ -17,15 +17,15 @@ const hold = () => () => {};
 export function GroupAssembly({ view, unit, onGo }: { view: OrgView; unit: OrgUnitView; onGo: (block: GroupRequest["block"]) => void }) {
   const { asking, notice, activate, apply, cancel, undo, dismiss } = useStudioChanges({ hold });
   if (!unit.assembling && !notice) return null;
-  const missing = missingOf({
-    bots: view.movable?.some((bot) => bot.unitId === unit.id) === true, coordinator: unit.coordinatorId !== undefined, resource: unit.work?.resource,
-  }, true);
+  const inside = view.movable?.filter((bot) => bot.unitId === unit.id) ?? [], unconnected = inside.filter((bot) => bot.unconnected);
+  // The bots missing a connection are listed one by one, below the rest.
+  const missing = missingOf({ bots: inside.length > 0, coordinator: unit.coordinatorId !== undefined, resource: unit.work?.resource, unconnected: false }, true);
   return (
     <SettingsGroup label={t("studio.state.assembling")} block="group-assembly" footnote={unit.assembling && t("studio.assembly.hint")}>
       <SettingsRows>
         <div className="px-4 py-3">
           {unit.assembling && !asking && <button type="button" data-group-activate className="ui-button ui-button-md ui-button-primary rounded-full" disabled={notice?.sending} onClick={() => activate(nodeId("unit", unit.id), unit.name)}>{t("studio.assembly.activate")}</button>}
-          {unit.assembling && !asking && <AssemblyNote missing={missing} onGo={onGo} />}
+          {unit.assembling && !asking && <AssemblyNote missing={missing} unconnected={unconnected} onGo={onGo} />}
           {asking ? <InlinePreview title={t("studio.assembly.ask", { name: unit.name })} preview={asking.preview} error={asking.error} sending={asking.sending} applyLabel={t("studio.assembly.activate")} onApply={apply} onCancel={cancel} />
             : notice && <FieldNotice key={notice.key} text={notice.text} failed={notice.failed || notice.stays} sending={notice.sending} onUndo={notice.change === undefined ? undefined : undo} onDone={dismiss} />}
         </div>

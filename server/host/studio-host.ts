@@ -141,7 +141,7 @@ export function createStudioHost({ store, identity, visible, resources, computer
   forBots({
     family: arranging, impact,
     reads: (auth, bot) => readsBot({ person: personKey(auth.session), auth, visible: visible(auth) }, bot),
-    viewer: viewerOf,
+    viewer: viewerOf, asks: (id) => (connectionRequests.openFor(id)?.length ?? 0) > 0,
   });
   /** The change with the floor it leaves (bot-floor.ts), or a refusal: nobody goes past what who manages the bot closed,
    * nor turns on an app or a server without managing connections, unless they put back (`back`) what they just took out. */
