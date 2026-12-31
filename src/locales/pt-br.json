@@ -12768,7 +12768,7 @@
   "studio.channels.trigger.saw.route": "o trabalho tentou usar um recurso que o grupo não pode ver",
   "studio.channels.trigger.saw.connection": "o trabalho consultou uma conexão cujo resultado o grupo não pode ver",
   "studio.channels.trigger.saw.command": "o trabalho dele executa comandos por conta própria",
-  "studio.channels.trigger.saw.engine": "o modelo do bot traz ferramentas próprias que o servidor não consegue desligar",
+  "studio.channels.trigger.saw.engine": "o modelo do bot traz ferramentas próprias que o app não consegue desligar",
   "studio.channels.standing.on": "Ligado",
   "studio.channels.standing.watching": "Só observando",
   "studio.channels.standing.connecting": "Ligando",

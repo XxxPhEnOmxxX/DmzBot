@@ -12768,7 +12768,7 @@
   "studio.channels.trigger.saw.route": "its work tried to use something the group may not see",
   "studio.channels.trigger.saw.connection": "its work read a connection the group may not see",
   "studio.channels.trigger.saw.command": "its work runs commands on its own",
-  "studio.channels.trigger.saw.engine": "the bot's model comes with tools of its own that the server cannot turn off",
+  "studio.channels.trigger.saw.engine": "the bot's model comes with tools of its own that the app cannot turn off",
   "studio.channels.standing.on": "On",
   "studio.channels.standing.watching": "Only watching",
   "studio.channels.standing.connecting": "Connecting",
