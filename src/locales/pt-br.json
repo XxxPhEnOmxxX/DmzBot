@@ -12930,6 +12930,8 @@
   "studio.operation.replyLabel": "Escreva para a pessoa",
   "studio.operation.send": "Enviar",
   "studio.operation.out.windowLate": "Não foi entregue: o prazo para responder a esta pessoa já tinha fechado.",
+  "studio.operation.out.windowNoReminder": "Não foi enviada: o prazo para responder a esta pessoa já tinha fechado, e este canal não tem modelo de aviso de pendência.",
+  "studio.operation.out.windowClosed": "Não foi enviada: o prazo para responder a esta pessoa já tinha fechado.",
   "studio.operation.sendAgain": "Mandar de novo",
   "studio.operation.sendAgainBusy": "Envie ou apague o que está escrito primeiro.",
   "studio.operation.out.going": "Enviando…",

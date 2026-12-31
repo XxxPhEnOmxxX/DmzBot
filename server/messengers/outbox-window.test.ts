@@ -142,13 +142,14 @@ describe("an answer past the time the service takes free words", () => {
     vi.setSystemTime(NOON + DAY);
     box.send("one");
     await box.settle();
-    expect(box.whys()).toEqual(["window"]);
+    // Nothing waited: it says what is missing, and not that the days went by.
+    expect(box.whys()).toEqual(["window-no-reminder"]);
     expect([box.sent.length, box.sealed()]).toEqual([0, 0]);
     const barred = fixture({ permissions: ["reply-direct"] });
     vi.setSystemTime(Date.now() + DAY);
     barred.send("one");
     await barred.settle();
-    expect(barred.whys()).toEqual(["window"]);
+    expect(barred.whys()).toEqual(["window-closed"]);
     expect(barred.sent).toHaveLength(0);
   });
 
@@ -180,7 +181,7 @@ describe("an answer past the time the service takes free words", () => {
     await box.settle(DAY);
     box.send("one");
     await box.settle();
-    expect([box.whys(), box.sent.length]).toEqual([["window"], 0]);
+    expect([box.whys(), box.sent.length]).toEqual([["window-closed"], 0]);
   });
 
   it("sends nothing of what waited to who asked for no more meanwhile", async () => {
