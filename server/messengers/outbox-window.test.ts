@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { MessengerPermission } from "../../shared/messengers.ts";
+import { WINDOW_HELD_DAYS, type MessengerPermission } from "../../shared/messengers.ts";
 import type { MessengerChannel, MessengerLink } from "../identity/messengers.ts";
 import { createBlocks } from "./blocks.ts";
 import { openMessengers } from "./db.ts";
@@ -105,7 +105,7 @@ describe("an answer past the time the service takes free words", () => {
     const box = fixture();
     await box.settle(DAY);
     box.send("one");
-    await box.settle(7 * DAY - 1);
+    await box.settle(WINDOW_HELD_DAYS * DAY - 1);
     expect(box.whys()).toEqual(["sent"]);
     await box.settle(1);
     expect(box.whys()).toEqual(["sent", "window"]);

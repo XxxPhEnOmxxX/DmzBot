@@ -1,16 +1,19 @@
 // The connection to WhatsApp by a paired phone, as the core sees it. The library runs in a thread of its own
 // (whatsapp-qr-line.ts); here are the account, the state and what goes on from the journal.
 import { MESSENGER_KIND } from "../../../shared/messengers.ts";
-import type { ConnectionState, DriverContext, Incoming, MediaLimits, MessengerAbilities, MessengerConnection, MessengerDriver, RefusedBecause } from "../driver.ts";
+import type { ConnectionState, DriverContext, Incoming, MediaLimits, MessengerAbilities, MessengerConnection, MessengerDriver, RefusedBecause, SetupField } from "../driver.ts";
 import { createIncomingFiles } from "./whatsapp-qr-files.ts";
 import { createGroupKeys } from "./whatsapp-qr-group-keys.ts";
 import { createJournal } from "./whatsapp-qr-journal.ts";
+import { PACE } from "./whatsapp-qr-pace.ts";
 import { openLink, type LineSays, type Link, type LinkOptions } from "./whatsapp-qr-link.ts";
 import { isGroupAddress, readNews } from "./whatsapp-qr-news.ts";
 import { createSending, type Sending } from "./whatsapp-qr-send.ts";
 import { createUnopened } from "./whatsapp-qr-unopened.ts";
 
 const KIND = MESSENGER_KIND.whatsappQr;
+const limit = (name: string, usual: number, least: number, looser: "under" | "over"): SetupField => ({ name, secret: false, optional: true, limit: { usual, least, looser } });
+const LIMITS = [limit("waitSeconds", PACE.gapMs[0] / 1000, 0, "under"), limit("perHour", PACE.perHour, 1, "over"), limit("newPerDay", PACE.newPerDay, 0, "over"), limit("warmDays", PACE.warmDays, 1, "under")];
 const FILE = 16e6, DOCUMENT = 100e6;
 const MEDIA: MediaLimits = { image: FILE, audio: FILE, voice: FILE, document: DOCUMENT };
 const can: MessengerAbilities = {
@@ -228,7 +231,7 @@ export function createWhatsAppQr({ thread, unopenedMs, speed, settleMs = SETTLE_
   return {
     kind: KIND,
     can,
-    setup: [{ name: "phone", secret: true, optional: true }, ...["waitSeconds", "perHour", "newPerDay", "warmDays"].map((name) => ({ name, secret: false, optional: true as const }))],
+    setup: [{ name: "phone", secret: true, optional: true }, ...LIMITS], risky: true,
     // Security: whether one id is the same person to two numbers is not documented, so no link counts on it.
     identitySpace: ({ id }) => `${KIND}/${id}`,
     link: ({ address }, text) => (address ? `https://wa.me/${address}?text=${encodeURIComponent(text)}` : null),

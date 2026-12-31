@@ -22,7 +22,9 @@ export function NewChannel({ place, hold, changed, onClose }: { place: Place; ho
   const { kinds, failed, again } = useKinds(true);
   const [picked, setPicked] = useState<string | null>(null), [name, setName] = useState("");
   const [made, setMade] = useState<MessengerView | null>(null), [refused, setRefused] = useState<string | null>(null), [busy, setBusy] = useState(false);
-  const running = useRef(false), kind = picked ?? kinds?.[0]?.kind;
+  // The test channel comes last, so that it is never the one already picked.
+  const offered = kinds && [...kinds].sort((a, b) => Number(a.simulated) - Number(b.simulated));
+  const running = useRef(false), kind = picked ?? offered?.[0]?.kind;
   // Who answers when no other does: a bot's own channel has it already; elsewhere the server refuses to make one without.
   const needs = place.at !== "bot", [answers, setAnswers] = useState("");
   const bots = useStoreSelector((state) => state.bots).filter((bot) => !bot.defaultBot), ready = Boolean(name.trim()) && (!needs || answers !== "");
@@ -56,11 +58,11 @@ export function NewChannel({ place, hold, changed, onClose }: { place: Place; ho
   if (made) return <ConnectModal channel={made} onClose={onClose} changed={changed} />;
   return <NodeModal onClose={onClose} steps={[{
     title: t("studio.channels.add"),
-    body: !kinds ? failed ? <LoadFailed onRetry={again} /> : <Loading /> : <form className="flex flex-col gap-3" onSubmit={(event) => { event.preventDefault(); void create(); }}>
+    body: !offered ? failed ? <LoadFailed onRetry={again} /> : <Loading /> : <form className="flex flex-col gap-3" onSubmit={(event) => { event.preventDefault(); void create(); }}>
       {refused && <p role="alert" className="text-[13px] text-danger">{refused}</p>}
       <div className="grid touch:min-h-11">
         <Select aria-label={t("studio.channels.kind")} value={kind} onChange={(event) => setPicked(event.target.value)}>
-          {kinds.map((one) => <option key={one.kind} value={one.kind}>{NAMES[one.kind] ?? one.kind}</option>)}
+          {offered.map((one) => <option key={one.kind} value={one.kind}>{one.simulated ? t("studio.channels.testKind") : NAMES[one.kind] ?? one.kind}</option>)}
         </Select>
       </div>
       <TextField label={t("studio.channels.name")} maxLength={400} value={name} onChange={setName} />

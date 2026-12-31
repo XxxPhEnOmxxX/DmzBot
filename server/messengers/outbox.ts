@@ -3,7 +3,7 @@
 // (core.guard.test.ts); the content is sealed while it waits and gone once it is settled; the log never has it.
 import { randomUUID } from "node:crypto";
 
-import type { StartWay } from "../../shared/messengers.ts";
+import { WINDOW_HELD_DAYS, type StartWay } from "../../shared/messengers.ts";
 import { redactSecretsInText } from "../redact.ts";
 import { serverLine, type ServerLineKey } from "../server-lines.ts";
 import { convert, type ConvertLine, type OutFile, type Piece } from "./convert.ts";
@@ -68,7 +68,7 @@ const TRIES = 6, FIRST_WAIT_MS = 2_000, WAIT_GROWS = 3, LONGEST_WAIT_MS = 5 * 60
 /** The longest a message waits its turn. */
 const PACED_MS = DAY;
 /** How long what came past the window waits for them to write (U3). */
-const WINDOW_HELD_MS = 7 * DAY;
+const WINDOW_HELD_MS = WINDOW_HELD_DAYS * DAY;
 
 const WORDS = {
   tableInFile: "server.messengers.tableInFile", tableOnWeb: "server.messengers.tableOnWeb", tableName: "server.messengers.tableName",

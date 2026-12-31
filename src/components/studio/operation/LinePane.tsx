@@ -4,7 +4,9 @@
 import { useEffect, useRef, useState } from "react";
 import { RotateCw, X } from "lucide-react";
 
-import type { LineDetail, LineMessage, LineOut, LineView } from "../../../../shared/work-lines";
+import { WINDOW_HELD_DAYS } from "../../../../shared/messengers";
+import type { LineDetail, LineMessage, LineNotOut, LineOut, LineView } from "../../../../shared/work-lines";
+import type { LocaleKey } from "@/locales";
 import { Select } from "@/components/Select";
 import { intlLocale, t } from "@/lib/i18n";
 import { actOnLine, openLine, readListed, replyOnLine } from "@/lib/studio/lines-view";
@@ -43,6 +45,8 @@ function Pane({ botId, lineId, onClose }: Props) {
       setRefused(null);
     }
   };
+  // How many had not left when the conversation was last read, and which conversation that was.
+  const seen = useRef<number | null>(null), opened = useRef<string | null>(null);
   const close = useRef(onClose);
   close.current = onClose;
   // Not after the pane is gone: it would close the line opened in its place.
@@ -52,6 +56,8 @@ function Pane({ botId, lineId, onClose }: Props) {
   const read = (ask: { session?: string; before?: string } = {}) => openLine(botId, lineId, ask).then((next) => {
     setDetail((held) => (ask.before && held ? { ...next, messages: [...next.messages, ...held.messages] } : next));
     setListed(next.line);
+    seen.current = next.line.failedOuts ?? 0;
+    opened.current = next.session;
     if (!ask.before) release(next);
   }, (error: unknown) => { if (error instanceof ApiError && error.status === 404) leave(); else setRefused(said(error)); });
 
@@ -62,7 +68,13 @@ function Pane({ botId, lineId, onClose }: Props) {
     const timer = setInterval(() => {
       readListed(botId, lineId, left.signal).then((now) => {
         if (left.signal.aborted) return;
-        if (now) setListed(now); else leave();
+        if (!now) return leave();
+        setListed(now);
+        // Read again, which is written down, only when the count changed since.
+        const failed = now.failedOuts ?? 0;
+        if (seen.current === null || failed === seen.current) return;
+        seen.current = failed;
+        void read(opened.current ? { session: opened.current } : {});
       }, () => {});
     }, REFRESH_MS);
     return () => { shown.current = false; left.abort(); clearInterval(timer); };
@@ -129,12 +141,14 @@ function Pane({ botId, lineId, onClose }: Props) {
   </aside>;
 }
 
-/** Why it did not reach them, told apart only where what they or an administrator did stopped it (spec 84, section 12). */
+/** Every reason something did not leave has its words; a new one without them does not compile. */
+const NOT_OUT: Readonly<Record<LineNotOut, LocaleKey>> = {
+  nowhere: "studio.operation.out.nowhere", "not-sent": "studio.operation.out.notSent", reminder: "studio.operation.out.reminder", insisting: "studio.operation.out.insisting", hours: "studio.operation.out.hours", "day-limit": "studio.operation.out.dayLimit", "same-text": "studio.operation.out.sameText", restored: "studio.operation.out.restored", "channel-off": "studio.operation.out.channelOff", "no-link": "studio.operation.out.noLink", "no-permission": "studio.operation.out.noPermission", blocked: "studio.operation.out.blocked", asked: "studio.operation.out.asked", "blocked-by-them": "studio.operation.out.blockedByThem", "not-owner": "studio.operation.out.notOwner", "not-linked": "studio.operation.out.notLinked", "other-account": "studio.operation.out.otherAccount", window: "studio.operation.out.window", gone: "studio.operation.out.gone", "too-large": "studio.operation.out.tooLarge", unsupported: "studio.operation.out.unsupported", template: "studio.operation.out.template", "held-back": "studio.operation.out.heldBack", payment: "studio.operation.out.payment", "too-many": "studio.operation.out.tooMany", paced: "studio.operation.out.paced", "in-doubt": "studio.operation.out.inDoubt", "no-file": "studio.operation.out.noFile", unreadable: "studio.operation.out.unreadable",
+};
 function outSaid(out: LineOut): string {
   if (out.is !== "failed") return t("studio.operation.out.going");
-  if (out.why === "blocked") return t("studio.operation.out.blocked");
-  if (out.why === "asked") return t("studio.operation.out.asked");
-  return out.why === "blocked-by-them" ? t("studio.operation.out.blockedByThem") : t("studio.operation.out.failed");
+  // A server newer than this screen may name one it has no words for.
+  return t(NOT_OUT[out.why] ?? "studio.operation.out.failed", { days: WINDOW_HELD_DAYS });
 }
 
 /** Of a tool only its name and whether it worked, of a file only its name: what the server sends. */

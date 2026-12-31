@@ -63,6 +63,8 @@ export interface WorkLinesRouteDeps {
   reply?: LineReply;
   /** What became of what an operator wrote to who the line is with; null for anything else. */
   outOf?(threadId: string, message: Message): LineOut | null;
+  /** How many messages of this conversation did not leave. */
+  failedOuts?(threadId: string): number;
   holdOf(line: Line): { paused: boolean; takenBy: { person: string; at: number } | null };
   handedOn(person: string, line: Line, sessions: readonly LineSession[]): LineView["handedOn"];
   personName(key: string): string;
@@ -101,7 +103,10 @@ export function createWorkLinesRoutes(deps: WorkLinesRouteDeps): RouteHandler {
     }
     const view = (line: Line, sessions = deps.sessionsOf(line, person)) => {
       const { paused, takenBy } = deps.holdOf(line);
-      return lineView(line, sessions, (thread) => deps.stateOf(line, thread), deps.nameOf(line), person, { paused, taken: takenBy && { by: deps.personName(takenBy.person), mine: takenBy.person === person, at: takenBy.at } }, deps.handedOn(person, line, sessions));
+      const read = lineView(line, sessions, (thread) => deps.stateOf(line, thread), deps.nameOf(line), person, { paused, taken: takenBy && { by: deps.personName(takenBy.person), mine: takenBy.person === person, at: takenBy.at } }, deps.handedOn(person, line, sessions));
+      // A number alone, so that the pane knows when to read the conversation again: that reading is written down.
+      const failed = deps.operates(person, botId) ? sessions.reduce((sum, { thread }) => sum + (deps.failedOuts?.(thread) ?? 0), 0) : 0;
+      return failed ? { ...read, failedOuts: failed } : read;
     };
 
     if (lineId === undefined) {

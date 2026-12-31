@@ -650,7 +650,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       return link && strangers.standing(link.id) ? { person: strangers.responsible(link.id), item: link.id } : { person: null };
     },
     ways: {
-      routes: ROUTES, outOf: operator.outOf, isOut: trace.alreadyOut, begin,
+      routes: ROUTES, outOf: operator.outOf, failedOuts: trace.failedOf, isOut: trace.alreadyOut, begin,
       barred({ origin, source, ref }) {
         const contact = origin === "contact" ? contactBy(db.db, source, ref) : null;
         return contact === null ? null : blocks.keptFromPeople(source, contact);

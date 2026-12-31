@@ -13,7 +13,7 @@ const channel = (more: Partial<MessengerView> = {}): MessengerView => ({
   id: "c1", kind: "invented", name: "Front desk", place: { at: "company" }, own: false, on: false, state: "off", revision: 7, manages: true, settings: {}, gaps: {}, links: [], hidden: false, ...more,
 });
 
-let root: Root, fields: MessengerKindView["fields"][number][], pairing: MessengerPairing;
+let root: Root, fields: MessengerKindView["fields"][number][], pairing: MessengerPairing, later_: Partial<MessengerView>;
 let sent: { path: string; body: any }[], refuse: { status: number; body: object } | null, unread: boolean, changed: ReturnType<typeof vi.fn<() => void>>, logged: unknown[];
 const settle = () => act(async () => { for (let turn = 0; turn < 40; turn += 1) await Promise.resolve(); await new Promise((go) => setTimeout(go, 0)); });
 const draw = async (of = channel()) => { await act(async () => root.render(h(ConnectModal, { channel: of, onClose: () => {}, changed, every: 5 }))); await settle(); };
@@ -34,13 +34,14 @@ const inDom = (value: string) => document.body.innerHTML.includes(value) || [...
 beforeEach(() => {
   setLocale("en");
   fields = [{ name: "token", secret: true }, { name: "favouriteColour", secret: false }, { name: "pin", secret: true, optional: true }];
-  pairing = { state: "on", step: null }; sent = []; refuse = null; unread = false; changed = vi.fn<() => void>(); logged = [];
+  pairing = { state: "on", step: null }; later_ = {}; sent = []; refuse = null; unread = false; changed = vi.fn<() => void>(); logged = [];
   for (const level of ["log", "warn", "error", "info", "debug"] as const) vi.spyOn(console, level).mockImplementation((...args) => { logged.push(args); });
   vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => {
     const reply = (body: object, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-    if (path === "/api/messengers/kinds") return reply({ kinds: ["invented", MESSENGER_KIND.whatsappQr].map((kind): MessengerKindView => ({ kind, fields, simulated: false })) });
+    if (path === "/api/messengers/kinds") return reply({ kinds: ["invented", MESSENGER_KIND.whatsappQr, MESSENGER_KIND.telegram, "pretend"].map((kind): MessengerKindView => ({ kind, fields, simulated: kind === "pretend", ...(kind === MESSENGER_KIND.whatsappQr ? { risky: true as const } : {}) })) });
     if (path.endsWith("/pairing")) return unread ? reply({ error: "no" }, 500) : reply(pairing);
-    sent.push({ path, body: JSON.parse(String(init!.body)) });
+    if (!init?.method) return reply(channel({ on: true, state: "on", ...later_ }));
+    sent.push({ path, body: JSON.parse(String(init.body)) });
     return refuse ? reply(refuse.body, refuse.status) : reply(channel({ on: true, state: "connecting", revision: 8 }));
   }));
   root = createRoot(document.body.appendChild(document.createElement("div")));
@@ -112,6 +113,7 @@ describe("the connection of a channel", () => {
     pairing = { state: "pairing", step: { show: "qr", value: "made-up", until: Date.now() + 60_000 } };
     fields = [];
     await draw(channel({ kind: MESSENGER_KIND.whatsappQr }));
+    await act(async () => document.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
     await press("Connect");
     expect(dialog()).toContain("open WhatsApp, Linked devices");
     expect(dialog()).toMatch(/\d(?: [AP]M)?\. Whoever reads this code/);
@@ -157,5 +159,86 @@ describe("the connection of a channel", () => {
     await draw(channel({ manages: false }));
     expect(document.querySelectorAll("input")).toHaveLength(0);
     expect(dialog()).toContain("Only who manages this channel");
+  });
+});
+
+const LIMITS: MessengerKindView["fields"][number][] = [
+  { name: "waitSeconds", secret: false, optional: true, limit: { usual: 30, least: 0, looser: "under" } },
+  { name: "perHour", secret: false, optional: true, limit: { usual: 4, least: 1, looser: "over" } },
+];
+const whatsapp = (more: Partial<MessengerView> = {}) => channel({ kind: MESSENGER_KIND.whatsappQr, ...more });
+const limitsButton = () => button("Sending limits")!;
+
+describe("a kind its service forbids", () => {
+  beforeEach(() => { fields = [{ name: "phone", secret: true, optional: true }, ...LIMITS]; });
+
+  it("says the risk and connects only once it is accepted, telling the server so", async () => {
+    await draw(whatsapp());
+    expect(dialog()).toContain("This connection is not official.");
+    expect(button("Connect")!.disabled).toBe(true);
+    await act(async () => document.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+    await press("Connect");
+    expect(sent).toEqual([{ path: "/api/messengers/c1/connect", body: { revision: 7, fields: {}, accept: true } }]);
+  });
+
+  it("asks again for a new pairing instead of starting it over by itself", async () => {
+    pairing = { state: "refused", step: null };
+    await draw(whatsapp({ on: true, state: "refused", why: "unpaired" }));
+    expect(dialog()).toContain("Nobody read the code in time.");
+    expect(dialog()).toContain("passkey");
+    await press("Start over");
+    expect(sent).toEqual([]);
+    expect(document.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked).toBe(false);
+  });
+
+  it("keeps the limits closed until one differs from its default", async () => {
+    await draw(whatsapp());
+    expect(limitsButton().getAttribute("aria-expanded")).toBe("false");
+    expect(input("Wait between messages (seconds)").closest("[hidden]")).toBeTruthy();
+    await press("Sending limits");
+    expect(input("Wait between messages (seconds)").closest("[hidden]")).toBeNull();
+    await act(async () => root.unmount());
+    root = createRoot(document.body.appendChild(document.createElement("div")));
+    await draw(whatsapp({ settings: { waitSeconds: "60" } }));
+    expect(limitsButton().getAttribute("aria-expanded")).toBe("true");
+    expect(dialog()).not.toContain("more likely to block");
+  });
+
+  it("warns under each limit that was loosened, and will not send what is not a number", async () => {
+    await draw(whatsapp({ settings: { waitSeconds: "5", perHour: "30" } }));
+    const warned = [...document.querySelectorAll('[role="status"]')].filter((one) => one.textContent!.includes("more likely to block"));
+    expect(warned).toHaveLength(2);
+    expect(button("Connect anyway")).toBeTruthy();
+    await type("Messages per hour", "0");
+    expect(dialog()).toContain("Enter a whole number, 1 or more.");
+    expect(button("Connect anyway")!.disabled).toBe(true);
+  });
+});
+
+describe("the words of a kind", () => {
+  it("tells how, what to note and why it was refused, by the kind's own keys", async () => {
+    await draw(channel({ kind: MESSENGER_KIND.telegram }));
+    expect(dialog()).toContain("open @BotFather");
+    expect(dialog()).toContain("Make a bot only for DmzBot.");
+    await act(async () => root.unmount());
+    root = createRoot(document.body.appendChild(document.createElement("div")));
+    pairing = { state: "refused", step: null };
+    await draw(channel({ kind: MESSENGER_KIND.telegram, on: true, state: "refused", why: "credentials" }));
+    expect(dialog()).toContain("Telegram did not accept this token.");
+  });
+
+  it("names who is connected, as the channel says once it is on", async () => {
+    later_ = { address: "front_desk_bot" };
+    await draw(channel({ kind: MESSENGER_KIND.telegram, on: true, state: "connecting" }));
+    expect(dialog()).toContain("Connected as @front_desk_bot.");
+  });
+
+  it("says to check the disk where people outside are talked to, not in the test channel", async () => {
+    await draw();
+    expect(dialog()).toContain("check that it is encrypted");
+    await act(async () => root.unmount());
+    root = createRoot(document.body.appendChild(document.createElement("div")));
+    await draw(channel({ kind: "pretend" }));
+    expect(dialog()).not.toContain("check that it is encrypted");
   });
 });

@@ -212,3 +212,10 @@ Próxima ação: P14 (componentes primeiro), P16; P15 e P17 com o usuário
 - Um bloqueio de administrador vale para o número: contato cadastrado pelo telefone conta como quem o serviço não nomeia, também depois de esquecido e recadastrado, e o bloqueio passa para o id que o serviço informar. Vermelho lido nos testes da ordem; retiradas as duas proteções, 4 testes caem.
 - “Parar” e bloqueio casam o mesmo número com ou sem o 9 (Brasil) ou o 1 (México): a regra que a conexão já usava passou a `messengers/phone.ts` e vale nas marcas e no cadastro. O 9 só conta em celular (depois dele vem 6 a 9): fixo e celular de mesmos dígitos são dois números (achado da revisão, vermelho lido). Limite que fica: um número “9” seguido de 1 a 5 não casa com a forma sem o 9. Vermelho lido (4 casos). Marcas de telefone gravadas antes com os dígitos crus não casam mais; não há instalação em produção.
 - Limite que fica: quem escreve sem telefone (nome de usuário) não se liga ao cadastro.
+
+## P14 — telas (31/12, exec-98a)
+
+- Lista “Modelos” no nó do canal: interruptor abre o texto na própria linha, com o cartão de confirmação do Studio logo abaixo (decisão do Chefe por delegação de 31/12). Rascunho; o código final espera o olhar do Chefe nas capturas.
+- Quem só vê o canal passa a pedir `/api/messengers/kinds` para saber se há modelos a contar; o teste dos gatilhos passou a listar essa chamada.
+- Ajustes às capturas (decisão do Chefe por delegação de 31/12): idioma pelo nome no idioma da tela; “Usado para: aviso de pendência” (o modelo que o produto envia para dizer que há mensagem esperando); a confirmação diz qual modelo muda e o que os bots passam ou deixam de poder, e se vale para quem ainda não escreveu.
+- `/api/messengers/kinds`, para quem só vê o canal: o catálogo fixo dos tipos (o que cada um faz, nomes dos campos sem valores, se é simulado ou de risco) e se o tipo pode ser ligado neste servidor (`available`/`why`). Nada do canal além da contagem, que vem de `/templates`.
