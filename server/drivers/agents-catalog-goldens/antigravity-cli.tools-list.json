@@ -710,7 +710,26 @@
           "connections": {
             "type": "array",
             "items": {
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "data",
+                "pages",
+                "automations",
+                "teamwork",
+                "skill-authoring",
+                "setup",
+                "credentials",
+                "images",
+                "voice",
+                "email",
+                "research",
+                "files",
+                "web",
+                "subagents",
+                "browser",
+                "dmzbot-docs",
+                "social-posts"
+              ]
             }
           },
           "model": {
