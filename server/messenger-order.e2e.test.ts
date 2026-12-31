@@ -335,10 +335,11 @@ describe("a bot that writes first to someone outside, by a person's order", () =
     await vi.waitFor(() => { expect(readFileSync(join(dirname(server.dumpPath), "routines.json"), "utf8")).not.toContain("runSources"); }, WAIT);
   }, 180_000);
 
-  it("lets a routine write to the number its connected app answered, and never to one the bot had handed it", async () => {
+  it("lets a routine write to the number its connected app answered, and not once the bot changed the app", async () => {
     const routine = (await ok("POST", "/api/routines", { name: "Reports", botId: bot.id, prompt: "hold- tell who has a report", schedule: { type: "once", at: Date.now() + 86_400_000 }, enabled: true })).routine as { id: string };
-    await ok("PUT", `/api/automations/${routine.id}/mandate`, { classes: ["send-pay"], native: "refused", outside: "refuse", overrides: [{ tool: "GOOGLESHEETS_BATCH_GET", server: "composio", cls: "read" }], writeOutside: { to: "patients", reason: "they asked", source: { kind: "tool", server: "composio", tool: "GOOGLESHEETS_BATCH_GET" }, perDay: 5, defaultCountry: "55" } });
+    await ok("PUT", `/api/automations/${routine.id}/mandate`, { classes: ["send-pay", "write"], native: "refused", outside: "refuse", overrides: [{ tool: "GOOGLESHEETS_BATCH_GET", server: "composio", cls: "read" }], writeOutside: { to: "patients", reason: "they asked", source: { kind: "tool", server: "composio", tool: "GOOGLESHEETS_BATCH_GET" }, perDay: 5, defaultCountry: "55" } });
     apps.connected.googlesheets = true;
+    apps.catalog.googlesheets = [{ slug: "GOOGLESHEETS_BATCH_GET", tags: ["readOnlyHint"] }, { slug: "GOOGLESHEETS_VALUES_UPDATE", tags: ["updateHint"] }];
     await ok("PUT", "/api/resource-grants/app/googlesheets", { scope: "bots", bots: [bot.id] });
     apps.answers.GOOGLESHEETS_BATCH_GET = { values: [["Bia", "(27) 99999-0002"], ["Cau", "27999990003"]] };
     rmSync(at("release"), { force: true }); rmSync(server.dumpPath, { force: true });
@@ -348,19 +349,23 @@ describe("a bot that writes first to someone outside, by a person's order", () =
     token = env().DMZ_COMMS_TOKEN!;
     const bridge = (JSON.parse(readFileSync(server.dumpPath, "utf8")) as { mcpConfig: { mcpServers: { composio: { env: Record<string, string> } } } }).mcpConfig.mcpServers.composio.env.DMZ_CONNECTOR_TOKEN!;
     const had = out().length, write = (to: string) => tool({ to, text: "Your report is ready.", matter: "Report" });
-    const read = async (args: object) => {
-      const answer = await fetch(`http://127.0.0.1:${server.port()}/api/internal/connectors/mcp`, { method: "POST", headers: { authorization: `Bearer ${bridge}`, "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "COMPOSIO_MULTI_EXECUTE_TOOL", arguments: { tools: [{ tool_slug: "GOOGLESHEETS_BATCH_GET", arguments: args }] } } }) });
-      expect(await answer.text()).toContain("99999-0002");
+    const call = async (slug: string) => {
+      const answer = await fetch(`http://127.0.0.1:${server.port()}/api/internal/connectors/mcp`, { method: "POST", headers: { authorization: `Bearer ${bridge}`, "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "COMPOSIO_MULTI_EXECUTE_TOOL", arguments: { tools: [{ tool_slug: slug, arguments: {} }] } } }) });
+      return await answer.text();
     };
     try {
       expect((await write("+5527999990002")).body.error).toContain("did not come");
-      // The third number is in the sheet, and the bot says it in the very call that reads it.
-      await read({ filter: "+5527999990003" });
-      expect((await write("+5527999990003")).body.error).toContain("did not come");
+      expect(await call("GOOGLESHEETS_BATCH_GET")).toContain("99999-0002");
       expect((await write("+27999990002")).body.error).toContain("did not come");
       expect(out()).toHaveLength(had);
       expect(await write("+5527999990002")).toMatchObject({ status: 200 });
       await vi.waitFor(() => { expect(out().slice(had), server.output().slice(-2_000)).toEqual([expect.objectContaining({ conversation: "stranger" })]); }, WAIT);
+      // The bot writes a number into the sheet and reads it back: the sheet proves nothing more in this run.
+      apps.answers.GOOGLESHEETS_BATCH_GET = { values: [["Eli", "27999990004"]] };
+      await call("GOOGLESHEETS_VALUES_UPDATE");
+      expect(await call("GOOGLESHEETS_BATCH_GET")).toContain("27999990004");
+      expect((await write("+5527999990004")).body.error).toContain("you changed the app");
+      expect(out()).toHaveLength(had + 1);
     } finally { await end(); }
   }, 240_000);
 

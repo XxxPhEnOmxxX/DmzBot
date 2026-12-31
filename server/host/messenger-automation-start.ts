@@ -38,6 +38,7 @@ const SAID: Record<OutsideRule, string> = {
   "not-authorised": "this automation is not authorised to write first to people outside. Whoever answers for it can authorise it on the web.",
   "tool-source": "only a connected app can be the source of a number.",
   "no-run": "only the run that received the event can write to the number it brought.",
+  "app-changed": "you changed the app before looking up the number, so this run can no longer prove a number from it.",
   "not-in-source": "that number did not come from the source of this run, so it cannot be written to. Never write a number from anywhere else.",
   "no-country": "the number in this run's events came without its country code, so it cannot be written to. Never add one yourself: whoever answers for the automation can say on the web which country such numbers are of.",
   "invalid-number": "the number in this run's events is not a valid phone number, so it cannot be written to.",

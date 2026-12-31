@@ -1,7 +1,9 @@
 // What the connected app named as an automation's source answered during a run (spec 2026-12-27-97, section 2 and U2). Kept
 // in memory while the run is open, and only the whole values that are phones.
-// Security invariants: a number the bot had already handed to any tool is never taken from an answer, so it cannot write one
-// and read it back; only a successful answer of the source tool itself counts.
+// Security invariants: once the run called anything that is not a lookup in the source's app, that source proves nothing
+// more in the run, so the bot cannot write a number there, whole or in pieces, and read it back; only a successful answer of
+// the source tool itself counts.
+import { RUNS_ANYTHING } from "../composio-lookup.ts";
 import { isPhoneValue } from "./messenger-source.ts";
 
 export interface ToolSourceDeps {
@@ -9,17 +11,21 @@ export interface ToolSourceDeps {
   wanted(automation: string): boolean;
   /** Whether the run is still open. */
   alive(run: string): boolean;
+  /** Whether calling this tool only looks something up (composio-lookup.ts). */
+  lookup(tool: string): Promise<boolean>;
+  /** The app a tool belongs to. */
+  app(tool: string): string;
 }
 
 type Call = { slug: string; arguments?: unknown };
 export interface WatchedRun {
-  /** Before a tool call leaves, with the arguments the model gave. */
-  asked(args: unknown): void;
+  /** Before the calls of a tool call leave. */
+  asked(calls: readonly Call[]): Promise<void>;
   /** What came back from that call. */
   answered(outer: unknown, calls: readonly Call[], status: number, bytes: Uint8Array, contentType: string): void;
 }
 
-const MAX_READ = 2_000_000, MAX_DEPTH = 12, MAX_VALUES = 5_000;
+const EVERY_APP = "*", MAX_READ = 2_000_000, MAX_DEPTH = 12, MAX_VALUES = 5_000;
 type Frame = { error?: unknown; result?: { isError?: unknown; content?: unknown; structuredContent?: unknown } };
 const isRecord = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 
@@ -63,9 +69,9 @@ function partsOf(outer: unknown, payload: unknown, calls: readonly Call[]): { sl
 }
 
 export function createToolSource(deps: ToolSourceDeps) {
-  const runs = new Map<string, { written: string[]; values: Map<string, unknown[]> }>();
+  const runs = new Map<string, { changed: Set<string>; blocked: Set<string>; values: Map<string, unknown[]> }>();
   const prune = () => { for (const id of runs.keys()) if (!deps.alive(id)) runs.delete(id); };
-  const of = (id: string) => runs.get(id) ?? runs.set(id, { written: [], values: new Map() }).get(id)!;
+  const of = (id: string) => runs.get(id) ?? runs.set(id, { changed: new Set(), blocked: new Set(), values: new Map() }).get(id)!;
 
   return {
     /** The run behind a turn that is about to call a connected app; null when there is nothing to watch. */
@@ -74,10 +80,10 @@ export function createToolSource(deps: ToolSourceDeps) {
       if (!run || !deps.wanted(run.channel)) return null;
       const kept = of(run.id);
       return {
-        asked(args) {
-          for (const leaf of leaves(args, [])) {
-            const digits = String(leaf).replace(/\D/g, "");
-            if (digits.length >= 8) kept.written.push(digits);
+        async asked(calls) {
+          for (const { slug } of calls) {
+            if (RUNS_ANYTHING.has(slug)) kept.changed.add(EVERY_APP);
+            else if (!(await deps.lookup(slug))) kept.changed.add(deps.app(slug));
           }
         },
         answered(outer, calls, status, bytes, contentType) {
@@ -88,10 +94,12 @@ export function createToolSource(deps: ToolSourceDeps) {
           for (const item of Array.isArray(result.content) ? result.content : []) {
             if (isRecord(item) && item.type === "text" && typeof item.text === "string") try { payloads.push(JSON.parse(item.text)); } catch {}
           }
-          // The bot wrote it first, whether whole, inside longer words, or without the country the source says.
-          const wrote = (digits: string) => kept.written.some((one) => one.includes(digits) || digits.endsWith(one));
           for (const { slug, data } of payloads.flatMap((payload) => partsOf(outer, payload, calls))) {
-            const found = leaves(data, []).filter((value) => isPhoneValue(value) && !wrote(String(value).replace(/\D/g, "")));
+            if (kept.changed.has(EVERY_APP) || kept.changed.has(deps.app(slug))) {
+              kept.blocked.add(slug);
+              continue;
+            }
+            const found = leaves(data, []).filter(isPhoneValue);
             if (found.length) kept.values.set(slug, [...(kept.values.get(slug) ?? []), ...found].slice(-MAX_VALUES));
           }
         },
@@ -101,6 +109,11 @@ export function createToolSource(deps: ToolSourceDeps) {
     values(run: string, tool: string): readonly unknown[] {
       prune();
       return runs.get(run)?.values.get(tool) ?? [];
+    },
+    /** Whether an answer of that tool was left out because the run had changed its app. */
+    changed(run: string, tool: string): boolean {
+      prune();
+      return runs.get(run)?.blocked.has(tool) ?? false;
     },
   };
 }

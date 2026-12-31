@@ -12,9 +12,11 @@ export interface MessengerSourceDeps {
   events(run: string): readonly BatchEvent[] | null;
   /** What the connected app named as the source answered during that run (host/messenger-source-tool.ts). */
   answered(run: string, tool: string): readonly unknown[];
+  /** Whether that tool's answer was left out because the run had changed its app. */
+  changed(run: string, tool: string): boolean;
 }
 
-export type SourceAnswer = "proven" | "not-authorised" | "tool-source" | "no-run" | "not-in-source" | "no-country" | "invalid-number";
+export type SourceAnswer = "proven" | "not-authorised" | "tool-source" | "no-run" | "not-in-source" | "no-country" | "invalid-number" | "app-changed";
 
 /** E.164: the country code counts. */
 const E164_MAX = 15;
@@ -55,6 +57,7 @@ export function createMessengerSource(deps: MessengerSourceDeps) {
     }
     const wanted = written(phone)?.digits;
     if (wanted !== undefined && brought.some((value) => fullNumber(value, outside.defaultCountry) === wanted)) return "proven";
+    if (source.kind === "tool" && deps.changed(run.id, source.tool)) return "app-changed";
     if (brought.some((value) => (written(value)?.coded === false) && !outside.defaultCountry)) return "no-country";
     return brought.some((value) => written(value) && fullNumber(value, outside.defaultCountry) === null) ? "invalid-number" : "not-in-source";
   };
