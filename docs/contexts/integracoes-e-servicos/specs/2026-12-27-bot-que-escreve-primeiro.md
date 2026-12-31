@@ -181,6 +181,7 @@ Hoje um contato só existe depois de escrever. Passa a poder nascer de um iníci
 
 1. **Antes do sim, nada é gravado nem consultado.** O número fica só na conversa de quem o disse.
 2. **Depois do sim, o servidor procura o identificador** com `find`. Não achou: nada sai, e quem pediu fica sabendo. A consulta conta como contato novo no limite do dia, para não servir de varredura de números.
+   - **Numa conexão que escreve ao telefone sem dizer quem o tem** (o modo oficial do WhatsApp, [2026-12-27-98](2026-12-27-canal-do-whatsapp-api-oficial.md), seção 7), não há o que consultar. O início só vai a contato que já escreveu ou que quem administra o canal cadastrou pela web, com nome e telefone, um por vez. Telefone fora disso não sai. O cadastrado fica marcado até o serviço informar o identificador, e enquanto isso não se vincula a uma pessoa.
 3. **Confere “parar” pelo identificador e pelo telefone.** Achou qualquer um: não sai. A resposta a quem pediu é “esta pessoa não recebe mensagens deste canal”, sem dizer quando nem a quem ela pediu.
 4. **Se o identificador já é de um usuário** daquele bot, a mensagem vai para a conversa dele com o bot, como aviso.
 5. **Nasce o contato**, com a hora em que o bot escreveu e sem hora de escrita da pessoa. O nome é o que quem pediu usou, marcado como dito por ele, até o serviço informar outro.

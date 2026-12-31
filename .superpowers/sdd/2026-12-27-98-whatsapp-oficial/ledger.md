@@ -198,3 +198,11 @@ Próxima ação: P14 (componentes primeiro), P16; P15 e P17 com o usuário
 - Textos do endereço (recusa do cadastro e aviso ao remover o canal): **decisão do Chefe por delegação de 31/12** (“Tome as decisões mais eficientes e que atendas os principios de projeto e do produto”), com o texto dele. O aviso ao remover um canal chamado de fora deixa de falar em celular (decisão 4, “Todas recomendações”, 31/12).
 - Dublê: a morte entre ler e gravar entra pelo gancho de teste (`DMZ_TEST_DIE_ON_RECEIVE`), sem nada no produto.
 - Anotados da revisão do P13 (31/12): o ponta a ponta remove o canal e confere no serviço falso que o endereço saiu (retirado o `signOut`, cai); um modelo sai uma vez só, qualquer que seja o tamanho do texto que ele representa (vermelho lido: saía 4 vezes). O terceiro anotado, o código de verificação na query do GET, que um proxy pode registrar, vira uma frase na documentação de instalação no P16.
+
+## P17 — contato cadastrado pelo telefone (servidor, sem tela)
+
+- Banco dos canais 15 (dado pelo Chefe): marca de provisório e telefone só por referência com chave, por canal. A conexão pode declarar `byPhone` (endereço de um telefone sem consultar o serviço), nunca ao lado de `find`.
+- `add_contact`: só pela tela, só por quem administra o canal, um por chamada, com “sim”. O histórico do Studio guarda só a operação e o canal; a auditoria, quem e o canal. **Decisão do Chefe por delegação de 31/12:** pedir o “sim”; textos dele; telefone nunca em log, erro ou auditoria.
+- Modo oficial: a um telefone vai `to`, nunca `recipient`; o primeiro aviso com identificador, ou a resposta, gera um `renamed` antes da mensagem, também com o nono dígito brasileiro trocado. O telefone à espera fica na sessão selada do canal, por 30 dias.
+- Barreiras retiradas uma a uma e o teste caiu: quem administra (sem a checagem), bot (caminho aberto). Provisório sem vínculo: vermelho lido antes da linha.
+- Falta: o início pelo telefone em `starts.ts` e `host/messenger-order.ts`, sobre a entrega da 97 P10.
