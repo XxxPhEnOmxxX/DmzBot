@@ -328,3 +328,11 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 
 **Idade dos outros caminhos (item c).** Retomada por login: a mesma chave, só até 24 h e sem escrita nova (`sign-in-resume.test`). Falta de memória: uma vez, 30 s, sem escrita nova (`team-notices-retry.test`). Limite do provedor: o reenvio não pega o turno do próprio contato (`peer-limit-resend.test`). Todos passam pela mesma conta de falas e de idade.
 
+
+## F3 e F7 — decisões aprovadas sem código (exec-97a, 31/12)
+
+**F3 (§6, restaurar cópia).** Enquanto a marca de cópia restaurada existir, o cartão do sim de uma ordem traz a frase `server.messengers.start.afterRestore`, e o atalho do assunto já aberto não vale: a ordem mostra o cartão. **Decisão** (Chefe, por delegação de 31/12), pela recomendação da executora, sobre o atalho.
+
+**F7 (D16(a)).** Entre o sim e o resultado fica um registro em `messenger-orders-pending.json` (diretório de dados), só com ids: pedido, conversa do bot, bot, pessoa e, havendo, conversa e contato. Na subida, quem pediu é avisado e nada é reenviado; o registro sai ao avisar, e na exclusão do contato e do bot. Quem não edita nem opera o bot recebe a versão sem "confira na conversa". **Decisão** (Chefe, por delegação de 31/12): texto aprovado em pt e en.
+
+**Limite.** A queda depois de a mensagem entrar na fila e antes de o registro sair dá o aviso de "não consigo confirmar" para uma mensagem que sai.
