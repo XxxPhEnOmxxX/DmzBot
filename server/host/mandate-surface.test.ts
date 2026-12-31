@@ -35,16 +35,18 @@ describe("who answers what the work of a channel trigger waits for (2026-12-27-9
   const answered: unknown[] = [], session = (name: string) => ({ id: name, email: `${name}@example.test`, userId: name, identityPerson: true as const });
   const trigger = { id: "t1", name: "Leaks", botId: "bot", createdBy: personKey(session("ana")), enabled: true };
   const wait = { id: "p1", subject: { kind: "messenger-trigger", id: "t1" }, state: "waiting", cls: "write", tool: "save", reason: "outside-mandate", responsible: personKey(session("ana")), at: 1, expiresAt: 9 };
+  const ran = { id: "run-t", routineId: "t1", botId: "bot", createdBy: trigger.createdBy, threadId: "hidden", status: "completed", output: "GROUP-WORDS", scheduledFor: 1 };
   const made = (botShown = true, asked = wait.responsible) => createMandateSurface({
-    routines: () => [], webhooks: () => [], apps: () => null, runs: () => [], channels: { get: () => undefined },
-    visible: () => ({ bot: () => botShown, automationLevel: () => "whole" }),
+    routines: () => [], webhooks: () => [], apps: () => null, runs: () => [ran], channels: { get: () => undefined },
+    visible: () => ({ bot: () => botShown, automationLevel: () => "whole", routineShown: () => true, hides: () => true }),
     authority: { item: (id: string) => (id === "t1" ? trigger : undefined), subjectOf: (id: string) => (id === "t1" ? { kind: "messenger-trigger", id } : undefined) },
     mandates: { pendings: () => [{ ...wait, responsible: asked }], answer: (...given: unknown[]) => { answered.push(given); return true; }, get: () => undefined },
     log: { events: () => [] }, turns: {}, store: {},
   } as unknown as MandateSurfaceDeps);
+  let said: unknown;
   const call = async (surface: ReturnType<typeof made>, account: string, path: string, body?: unknown) => {
     let status = 0;
-    const context = { req: {}, res: {}, path, method: body ? "POST" : "GET", auth: { kind: "session", session: session(account) }, json: (_res: unknown, code: number) => { status = code; }, readBody: async () => body };
+    const context = { req: {}, res: {}, path, method: body ? "POST" : "GET", auth: { kind: "session", session: session(account) }, json: (_res: unknown, code: number, out: unknown) => { status = code; said = out; }, readBody: async () => body };
     for (const route of surface.routes) if (await route(context as never) !== PASS) break;
     return status;
   };
@@ -58,6 +60,13 @@ describe("who answers what the work of a channel trigger waits for (2026-12-27-9
     expect(await call(made(true, personKey(session("bia"))), "bia", path, answer)).toBe(404);
     expect(await call(made(false), "ana", path, answer), "who no longer sees the bot").toBe(403);
     expect(answered).toHaveLength(1);
+  });
+
+  it("gives who only answers what waits, and nothing its runs said", async () => {
+    expect(await call(made(), "ana", "/api/automations/t1/activity")).toBe(200);
+    expect(said).toMatchObject({ pendings: [{ id: "p1", mine: true }] });
+    expect(said).not.toHaveProperty("runs");
+    expect(JSON.stringify(said)).not.toContain("GROUP-WORDS");
   });
 
   it("opens no other way to change what the trigger may do alone", async () => {
