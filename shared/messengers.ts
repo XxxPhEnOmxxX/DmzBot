@@ -233,7 +233,7 @@ export interface MessengerKindView {
   simulated: boolean;
   /** Whoever connects accepts, each time, a risk the service puts on the account. */
   risky?: true;
-  can?: { groups?: string; tellsNewcomers?: boolean };
+  can?: { groups?: string; tellsNewcomers?: boolean; starts?: "free" | "template" | "never" };
   gaps?: PermissionGaps;
   /** False: a new channel of this kind cannot be registered on this server, and `why`. */
   available?: boolean;
