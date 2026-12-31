@@ -402,3 +402,45 @@ describe("the same operation by a bot", () => {
     expect([[...paused], rows(), stopped]).toEqual([["bot:till"], 1, ["till"]]);
   });
 });
+
+describe("undoing by the path of a bot", () => {
+  const by = { via: "bot" as const };
+  const boss = () => viewer("connectors.manage", "server.manage");
+  const blockedByBot = async (service: ReturnType<typeof make>) => {
+    grants.setTargets(mcpResource("notas"), [botTarget("till")], "cli");
+    return (await service.apply(boss(), servers_(true), undefined, by)).change!;
+  };
+
+  it("is only of what a bot may do itself", async () => {
+    const service = make(), { change } = await yes(service, keeper(), release("bot:till"));
+    for (const work of [service.previewUndo(boss(), change!, by), service.undo(boss(), change!, undefined, by)]) expect(await refused(work)).toMatchObject({ status: 403, code: "wrong-path" });
+    expect(targets(mcpResource("notas"))).toHaveLength(1);
+    expect(await service.previewUndo(boss(), change!)).toMatchObject({ confirm: true });
+  });
+
+  it("asks the yes of what gives back even to who has just taken it, and takes it for that preview alone", async () => {
+    const service = make(), change = await blockedByBot(service);
+    expect(await refused(service.undo(boss(), change, undefined, by))).toMatchObject({ status: 409, code: "confirm" });
+    const seen = await service.previewUndo(boss(), change, by);
+    expect(await refused(service.undo(boss(), change, "another", by))).toMatchObject({ status: 409, code: "changed" });
+    await service.undo(boss(), change, seen.mark, by);
+    expect(bots[0]!.mcpServers).toBeUndefined();
+  });
+
+  it("asks it of anything once the conversation read from outside", async () => {
+    const service = make(), { change } = await service.apply(boss(), [{ op: "pause", node: "bot:till", paused: true }], undefined, by);
+    expect(await service.previewUndo(boss(), change!, by)).toMatchObject({ confirm: false });
+    const outside = { ...by, readOutside: true };
+    expect(await service.previewUndo(boss(), change!, outside)).toMatchObject({ confirm: true });
+    expect(await refused(service.undo(boss(), change!, undefined, outside))).toMatchObject({ code: "confirm" });
+    expect([...paused]).toEqual(["bot:till"]);
+  });
+
+  it("does not go past what the bot's owner may do", async () => {
+    const service = make(), { change } = await service.apply(boss(), [{ op: "pause", node: "bot:till", paused: true }], undefined, by);
+    const owner = viewer("connectors.manage");
+    expect(await refused(service.previewUndo(boss(), change!, { ...by, owner }))).toMatchObject({ status: 403, code: "denied" });
+    expect(await refused(service.undo(boss(), change!, undefined, { ...by, owner }))).toMatchObject({ status: 403, code: "denied" });
+    expect([...paused]).toEqual(["bot:till"]);
+  });
+});

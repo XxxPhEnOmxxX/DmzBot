@@ -12,6 +12,7 @@ import type { RequestAuth } from "../request-auth.ts";
 import { createInternalStudioRoutes } from "../routes/internal-studio.ts";
 import type { RouteHandler } from "../routes/pass.ts";
 import type { Store } from "../store.ts";
+import { cardMarks, watchCards } from "../studio/card-marks.ts";
 import { createStudioRequests, type StudioTurn } from "../studio/requests.ts";
 import { createThreadReaders } from "../studio/thread-readers.ts";
 import { unitLine } from "../unit-grants.ts";
@@ -26,7 +27,7 @@ export interface StudioToolHostDeps {
   studio: StudioHost["tool"];
   store: Pick<Store, "bot" | "botByThread" | "groupByThread" | "messagesFor" | "appendMessage" | "patchMessage">;
   identity: { org: Pick<Org, "read">; people: Pick<PeopleDirectory, "everyone" | "isActive">; botOperators: Pick<BotOperators, "list"> };
-  turns: Pick<ReturnType<typeof createTurnActors>, "beganBy">;
+  turns: Pick<ReturnType<typeof createTurnActors>, "beganBy" | "turnActorOf">;
   /** Whether the conversation holds content from outside (host/turn-taint.ts). */
   readOutside(threadId: string): boolean;
   denials: Pick<AgentDenials, "deny">;
@@ -45,6 +46,8 @@ export interface StudioCall {
 }
 
 export function createStudioToolHost({ dataDir, studio, store, identity, turns, readOutside, denials, language }: StudioToolHostDeps) {
+  // The cards a turn applies at once, outside the executor.
+  watchCards(cardMarks({ marks: studio.marks, turns }));
   const readersOf = createThreadReaders({
     people: () => identity.people.everyone().filter(({ state }) => state === "active").map(({ key }) => key),
     reads: (person, threadId) => studio.viewer(person)?.visible.thread(threadId) === true,
@@ -56,7 +59,7 @@ export function createStudioToolHost({ dataDir, studio, store, identity, turns, 
     const bot = store.bot(botId), owner = bot && botOwner(bot);
     return owner && isPersonKey(owner) ? owner : null;
   };
-  const requests = createStudioRequests({ ownerOf,  operations: studio.operations, viewer: studio.viewer, read: studio.read, readersOf, unitsAbove: (botId) => unitLine(identity.org.read().units, store.bot(botId)?.unitId), store, language });
+  const requests = createStudioRequests({ ownerOf, history: studio.history, changes: studio.changes, operations: studio.operations, viewer: studio.viewer, read: studio.read, readersOf, unitsAbove: (botId) => unitLine(identity.org.read().units, store.bot(botId)?.unitId), store, carded: studio.marks.carded, language });
 
   return {
     undo: requests.undo,

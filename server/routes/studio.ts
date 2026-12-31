@@ -10,6 +10,7 @@
 //   POST /api/studio/changes/:id/undo  { mark? } → { notice? }: what it could not put back, shown in place of a plain
 //                                      "undone"; 409 as `apply`, or naming what changed since
 //   GET  /api/studio/marks/:id         → StudioMark: what a bot just changed for this person, with only the nodes they see
+//                                        and, of a change of the history, its lines as they read them
 // For a signed-in person in their own browser: a script token is refused. A refusal says its `code`, and `error` in the
 // person's language.
 import { z } from "zod";
@@ -69,7 +70,10 @@ export function createStudioRoutes({ studio, operations, marks, linkTargets, his
       const found = marks.get(who.person, marked);
       if (!found) return json(res, 404, { error: serverLine(language?.(who.person), "server.studio.refused.missing"), code: "missing" });
       const view = studioViewNow(who, studio), seen = new Set([view.root, ...view.nodes.map(({ id }) => id)]);
-      return json(res, 200, { ...found, nodes: found.nodes.filter((id) => seen.has(id)) });
+      const { change: made, ...mark } = found;
+      // In words only what their history says of it now: the mark keeps no name.
+      const lines = made === undefined ? undefined : (await history(who, { ids: [made] })).rows[0]?.lines;
+      return json(res, 200, { ...mark, nodes: mark.nodes.filter((id) => seen.has(id)), ...(lines ? { lines } : {}) });
     }
     if (past) {
       const asked = ctx.url.searchParams;

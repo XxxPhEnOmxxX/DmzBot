@@ -23,6 +23,8 @@ import { familyOf } from "@/lib/studio/config/open-tree";
 import { aroundScreen, MAX_DRAWN } from "@/lib/studio/visible";
 import { BotNode, type BotShow } from "./BotNode";
 import { nodeName } from "./families";
+import { ChangeMarks } from "./ChangeMark";
+import { markedPlaces } from "@/lib/studio/marks";
 import { CompanyNode } from "./CompanyNode";
 import { FamilyNode, ItemNode, WithheldNode } from "./ItemNode";
 import { DropMarks, Landing } from "./MoveMarks";
@@ -73,6 +75,7 @@ interface Drawn {
   selected?: boolean;
   peek?: StudioTree;
   draft?: boolean;
+  changed?: boolean;
 }
 
 /** One node, drawn again only when something of its own changed. */
@@ -116,7 +119,7 @@ const never = () => () => {};
 const NO_ACTIONS = (): readonly NodeAction[] => [];
 
 /** The organisation as a tree on the map, with the detail the zoom allows. */
-export function StudioTreeView({ view, camera, look, bots, happenings, work = NO_WORK, focus = null, chosen = NOTHING, onPoint, person, choice, onChoice, onChoose, onSelect = onChoose, onOpen, onConfigure, onRetry, goTo, onBackgroundClick, moves, screens, actionsOf = NO_ACTIONS, config, renderOpen }: {
+export function StudioTreeView({ view, camera, look, bots, happenings, work = NO_WORK, focus = null, chosen = NOTHING, onPoint, person, choice, onChoice, onChoose, onSelect = onChoose, onOpen, onConfigure, onRetry, goTo, onBackgroundClick, moves, screens, actionsOf = NO_ACTIONS, config, renderOpen, marked }: {
   view: StudioView;
   camera: Camera;
   look: StudioLook;
@@ -157,6 +160,8 @@ export function StudioTreeView({ view, camera, look, bots, happenings, work = NO
   /** What is open on the bots, and how to draw the inside of it. Left out, a family opens as a branch. */
   config?: StudioConfig;
   renderOpen?: RenderOpen;
+  /** The ids of the nodes a bot just changed for this person. */
+  marked?: ReadonlySet<string>;
 }) {
   const advanced = useAdvancedMode();
   const store = useMemo(() => createDetail(camera), [camera]);
@@ -209,6 +214,7 @@ export function StudioTreeView({ view, camera, look, bots, happenings, work = NO
   const keyboard = useTreeKeys({ camera, whole, tree, opened, layout, showing: { detail, look, advanced, screens }, person, choice, goTo, arrange, onChoice, onToggle: toggle, onSelect, onOpen, onConfigure, onRetry });
 
   const { drag, ghost, props: dragging } = useNodeDrag({ camera, view, tree: whole, layout, moves });
+  const changed = useMemo(() => markedPlaces(whole, (key) => layout.boxes.has(key), marked ?? NO_BOTS), [whole, layout, marked]);
   const movable = useMemo<ReadonlySet<string>>(() => new Set(moves ? [...layout.boxes.keys()].filter((key) => movingOf(view, whole, key)) : []), [moves === undefined, layout, view, whole]);
   /** An entry channel has no other action: who may link it has the menu for that. */
   const pulls = (id: string) => moves !== undefined && linksFrom(view, id);
@@ -285,12 +291,14 @@ export function StudioTreeView({ view, camera, look, bots, happenings, work = NO
           const held = inside.get(key) ?? NO_BOTS;
           let needing = 0;
           for (const id of held) if (bots.get(id)?.state === "needs-you") needing++;
-          return <DrawnNode key={key} node={place && node.kind === FAMILY ? whole.nodes.get(key)! : node} draft={draft || undefined} box={layout.boxes.get(key)!} detail={detail} open={opened.has(key)} stop={key === keyboard.stop} {...countIn(tree, key)} state={nodes.get(node.id)?.state}
+          return <DrawnNode key={key} node={place && node.kind === FAMILY ? whole.nodes.get(key)! : node} draft={draft || undefined} changed={!drag && changed.has(key) || undefined} box={layout.boxes.get(key)!} detail={detail} open={opened.has(key)} stop={key === keyboard.stop} {...countIn(tree, key)} state={nodes.get(node.id)?.state}
             item={item} from={item?.origin.from === undefined ? undefined : nodes.get(item.origin.from)?.name} show={bots.get(node.id)} bots={held.size} needing={needing}
             dim={(shownLit !== null && !shownLit.has(key) && (drag !== null || pull !== null || !chosen.includes(key))) || drag?.moving.key === key} onMenu={hasMenu(key) ? openMenu : undefined} screen={detail === 4 && screens?.has(node.id)} selected={isStructure(node.kind) ? chosen.includes(key) : undefined} peek={key === focus && (chosen.length < 2 || !chosen.includes(key)) && node.kind === "bot" && !(opened.has(key) && node.children.length) ? whole : undefined}
             balloon={balloons.get(key)} gesture={turn?.id === key ? turn.gesture : undefined} onToggle={toggle} onChoose={choose} onRetry={retry} />;
         })}
       </Life>
+      {/* While something is carried the outline waits. */}
+      {!drag && marked && marked.size > 0 && <ChangeMarks tree={whole} layout={layout} detail={detail} nodes={marked} />}
       {drag?.drop && <DropMarks tree={whole} layout={layout} detail={detail} moving={drag.moving} drop={drag.drop} />}
       {!pull && !drag && focus !== null && layout.boxes.has(focus) && linkable(focus) && <LinkHandle box={layout.boxes.get(focus)!} detail={detail} onPointerDown={(event) => start(event, focus)} />}
       <LinkGhost tree={whole} layout={layout} detail={detail} pull={pull} linking={moves?.linking ?? null} />

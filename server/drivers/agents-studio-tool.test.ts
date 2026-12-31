@@ -38,6 +38,13 @@ it("looks for what it is given, and changes only with a reason and operations", 
   expect((await answered({ applied: true, already: true, undoable: false, detail: "Paused." }, 201).call({ reason: "Asked", operations })).text).toMatch(/already/i);
 });
 
+it("tells how to list the past changes and take one back", async () => {
+  const { how, operations } = JSON.parse((await answered({ groups: [], outside: 0 }).call({})).text);
+  expect(how).toMatch(/look "changes"[\s\S]*undo/);
+  expect(operations.items.properties.op.enum).toContain("undo");
+  expect(operations.items.properties).toHaveProperty("change");
+});
+
 it("says a refusal as an error, with whom the name may be", async () => {
   const which = await answered({ error: "Say which.", code: "which", candidates: [{ id: "bot:a", name: "Ana" }] }, 409).call({ reason: "Asked", operations: [{ op: "pause", node: "Ana", paused: true }] });
   expect(which).toMatchObject({ isError: true, text: expect.stringMatching(/Say which\.[\s\S]*bot:a/) });
