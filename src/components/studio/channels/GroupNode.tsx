@@ -80,7 +80,8 @@ export function GroupNode({ channel, group, can, connected, hold, changed, onBac
     {group.state === "active" && group.mode !== "called" && group.readsAll === false && <ul className="mx-3 list-disc ps-4 text-[12px] leading-4 text-ink-secondary">
       <li>{t("studio.groups.makeAdmin")}</li><li>{t("studio.groups.privacyOff")}</li>
     </ul>}
-    <dl className="mt-1 text-[12px] leading-4">
+    {/* With no button under them, the facts close the card. */}
+    <dl className={`mt-1 text-[12px] leading-4 ${channel.manages ? "" : "pb-2"}`}>
       {group.mode && group.state !== "pending" && partaking(group) && fact(t("studio.groups.fact.mode"), t(`studio.groups.mode.${group.mode}`))}
       {fact(t("studio.groups.fact.bots"), [group.bots.map(botName).join(", "), group.hidden ? t("studio.groups.others") : null].filter(Boolean).join(" ") || t("studio.groups.noBot"))}
       {fact(t("studio.groups.fact.responsible"), group.responsible ?? t("studio.groups.nobody"))}
@@ -92,7 +93,7 @@ export function GroupNode({ channel, group, can, connected, hold, changed, onBac
     {/* Telegram tells of no deletion, so nothing is promised of it there. */}
     {channel.manages && group.state === "active" && channel.kind !== MESSENGER_KIND.telegram && <p className={`px-3 pt-2 ${NOTE}`}>{t("studio.groups.deletedLimit")}</p>}
     {channel.manages && <div className="flex flex-wrap gap-2 p-3">
-      {may("activate_messenger_group") && connected && action(t(group.state === "stopped" ? "studio.groups.authorizeAgain" : "studio.groups.authorize"), () => setDeciding(true))}
+      {may("activate_messenger_group") && (connected || group.leaveOwed) && action(t(group.state === "stopped" ? "studio.groups.authorizeAgain" : "studio.groups.authorize"), () => setDeciding(true))}
       {may("change_messenger_group") && action(t("studio.groups.change"), () => setDeciding(true))}
       {may("stop_messenger_group") && action(t("studio.groups.stop"), () => setStopping(true))}
       {may("refuse_messenger_group") && action(t(group.state === "pending" ? "studio.groups.refuse" : "studio.groups.leave"), () => run("refuse_messenger_group"))}

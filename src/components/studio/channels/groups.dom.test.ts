@@ -357,6 +357,16 @@ describe("a group the bot is not taking part in", () => {
     await open();
     expect(text()).toContain(OWED);
     for (const fact of PARTAKING) expect(facts(), fact).not.toContain(fact);
+    // Authorizing calls the leaving off, so it is offered with the channel down.
+    expect(button(now === "stopped" ? "Authorize again…" : "Authorize…")).toBeTruthy();
+  });
+
+  it("does not offer to authorize with the channel down where no leaving is owed", async () => {
+    state = "down"; kind = "whatsapp";
+    groups = [group({ state: "refused" as never })];
+    await draw();
+    await open();
+    expect(button("Authorize…")).toBeUndefined();
   });
 
   it("says why a group authorized while the bot was leaving is out, in the list and open", async () => {
