@@ -184,4 +184,23 @@ describe("an open person", () => {
     await press("Undo link");
     expect(sent).toEqual([{ method: "POST", path: "/api/me/messengers/l1/return", body: { channel: "tg" } }, { method: "DELETE", path: "/api/me/messengers/l1" }]);
   });
+
+  it("lets a person undo and receive again in the simple mode too", async () => {
+    mine = { linked: [{ id: "l1", name: "Lia F.", channels: ["tg"], stopped: ["tg"] }], codes: [], channels: [{ id: "tg", name: "Front desk", kind: "telegram", linked: true }] };
+    await draw({ self: true, advanced: false });
+    expect(names()).toContain("Receive again on Front desk");
+    expect(names()).toContain("Undo the link of Lia F.");
+  });
+
+  it("says to the person that they are active on the web", async () => {
+    await draw({ self: true, items: [] });
+    expect(text()).toContain("Web: active");
+  });
+
+  it("says until when an invitation of the account is good", async () => {
+    people = [{ id: "id-lia", key: "k-lia", email: "lia@acme.test", state: "invited", inviteUntil: Date.UTC(2027, 0, 3, 12) }];
+    await draw({ items: [], people: true });
+    expect(text()).toContain(`Invitation sent. It is valid until ${new Date(Date.UTC(2027, 0, 3, 12)).toLocaleString("en", { dateStyle: "short", timeStyle: "short" })}.`);
+  });
 });
+
