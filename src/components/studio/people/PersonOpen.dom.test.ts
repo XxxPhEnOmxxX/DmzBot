@@ -176,9 +176,10 @@ describe("an open person", () => {
   });
 
   it("lets a person undo an account and take messages again where they asked to stop", async () => {
-    mine = { linked: [{ id: "l1", name: "Lia F.", channels: ["tg"], stopped: ["tg"] }], codes: [], channels: [{ id: "tg", name: "Front desk", kind: "telegram", linked: true }] };
+    mine = { linked: [{ id: "l1", name: "Lia F.", channels: ["Front desk"], stopped: ["tg"] }], codes: [], channels: [{ id: "tg", name: "Front desk", kind: "telegram", linked: true }] };
     await draw({ self: true, mine: h("p", null, "My channels here") });
     await press("Receive again on Front desk");
+    expect([...document.querySelectorAll("li")].find((one) => one.textContent!.startsWith("Lia F."))!.textContent).toContain("Lia F.Front desk");
     await press("Undo the link of Lia F.");
     expect(dialog()!.textContent).toContain("every Telegram channel");
     await press("Undo link");
@@ -186,7 +187,7 @@ describe("an open person", () => {
   });
 
   it("lets a person undo and receive again in the simple mode too", async () => {
-    mine = { linked: [{ id: "l1", name: "Lia F.", channels: ["tg"], stopped: ["tg"] }], codes: [], channels: [{ id: "tg", name: "Front desk", kind: "telegram", linked: true }] };
+    mine = { linked: [{ id: "l1", name: "Lia F.", channels: ["Front desk"], stopped: ["tg"] }], codes: [], channels: [{ id: "tg", name: "Front desk", kind: "telegram", linked: true }] };
     await draw({ self: true, advanced: false });
     expect(names()).toContain("Receive again on Front desk");
     expect(names()).toContain("Undo the link of Lia F.");
