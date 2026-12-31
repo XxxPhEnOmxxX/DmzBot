@@ -72,7 +72,7 @@ describe("people and suppliers by three messengers at once", () => {
       "my agenda": "Two meetings today.", "from the desk": "Seen on the web.", "press 3 stopped": "The order is open.", "price of bolts": "Bolts are nine.", "Deliveries, where": "It leaves on Monday.", "after the fall": "Still here.",
       "price of tiles": "Tiles are twelve.", "introduce yourself in a few words": "We carry them on Friday.", "at what time": "At noon.",
     }));
-    writeFileSync(at("calls.json"), JSON.stringify(Object.fromEntries(["press 3 stopped", "who carries it", "was anything left", "as someone else", "block that one", "yes do block", "asked in the room", "anything on my phone", "answer who wrote"].map((words) => [words, [{ name: "Bash", input: { command: "sleep" }, hold: true }]]))));
+    writeFileSync(at("calls.json"), JSON.stringify(Object.fromEntries(["press 3 stopped", "who carries it", "was anything left", "as someone else", "block that one", "yes do block", "asked in the room", "anything on my phone", "answer who wrote", "another of mine"].map((words) => [words, [{ name: "Bash", input: { command: "sleep" }, hold: true }]]))));
     writeFileSync(at("texts.json"), JSON.stringify({ [STATE_MARKER]: JSON.stringify(STATE) }));
     server = await startIdentityServer({
       NODE_OPTIONS: `--import=${new URL("./testing/simulated-messenger-hooks.mjs", import.meta.url).href}`, DMZ_TEST_SIMULATED_MESSENGER: folder, DMZ_TEST_MESSENGER_PROFILES: "1",
@@ -277,12 +277,21 @@ describe("people and suppliers by three messengers at once", () => {
     const held = await asking(lia, liasBot.id, liasBot.threadId!, "block that one");
     expect(await held.call({ action: "left_block", number })).toMatch(/^409 /);
     expect(await blocks()).toBe(before);
-    const card = (await web()).findLast((line) => line.card?.tool === "messenger")!.card as { requestId: string };
+    const card = (await web()).findLast((line) => line.card?.tool === "messenger")!.card as { requestId: string; subtitle: string };
+    expect(card.subtitle, "who it is, and the phone").toContain(`“${zed.name}”`);
+    expect(card.subtitle).toContain(zed.phone);
     await letGo();
     await ok(lia, "POST", `/api/threads/${liasBot.threadId}/respond`, { requestId: card.requestId, behavior: "allow" });
     const allowed = await asking(lia, liasBot.id, liasBot.threadId!, "yes do block");
     expect(await allowed.call({ action: "left_block", number })).toMatch(/^200 /);
     expect(await blocks(), "on the record, as a block on the screen is").toBe(before + 1);
+    await letGo();
+
+    // Another conversation of theirs with the same bot is not the one with them: nothing of what was left is read there.
+    const task = (await ok(lia, "POST", `/api/bots/${liasBot.id}/tasks`, { title: "other work" })).task as { threadId: string };
+    const elsewhere = await asking(lia, liasBot.id, task.threadId, "another of mine");
+    expect(elsewhere.listed).toBeUndefined();
+    expect(await elsewhere.call({ action: "left_read" })).toMatch(/^409 (?!.*quiet recado)/);
     await letGo();
 
     // In a room others read what is said, so what a stranger wrote is never read there.
