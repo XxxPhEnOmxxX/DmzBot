@@ -58,7 +58,7 @@ function createService(can: MessengerAbilities, lists: boolean) {
   const losses = new Set<(id: string, why: RefusedSend) => void>(), templates = new Map<string, MessageTemplate>(), templateKey = (one: { name: string; language: string }) => `${one.language}/${one.name}`;
   const connections = new Set<(state: ConnectionState) => void>(), waiting = new Set<() => void>();
   let news: { number: number; message: Incoming }[] = [], last = 0;
-  let account: string | null = null, calledAt: string | null = null;
+  let account: string | null = null, accountName: string | null = null, calledAt: string | null = null;
   let limited: { until: number | null } | null = null;
   let refusal: RefusedBecause | null = null, step: NonNullable<PairingStep> | null = null, held: ReturnType<typeof gate> | null = null;
 
@@ -142,6 +142,8 @@ function createService(can: MessengerAbilities, lists: boolean) {
       askToPair(next: NonNullable<PairingStep>): void { step = next; },
       /** Whose account the next connections find themselves in; until then they tell of none. */
       be(id: string): void { account = id; },
+      /** The name the next connections find confirmed for the account. */
+      nameAs(name: string): void { accountName = name; },
       accept(): void { refusal = null; step = null; wake(); },
     },
     change,
@@ -161,6 +163,7 @@ function createService(can: MessengerAbilities, lists: boolean) {
     },
     connections,
     account: () => account,
+    accountName: () => accountName,
     refusal: () => refusal,
     step: () => step,
     /** The first news after `point`. What comes before it is stored on the other side, and forgotten here. */
@@ -223,6 +226,8 @@ async function connect(service: Service, context: DriverContext, can: MessengerA
   }
   const account = service.account();
   if (account !== null) context.account(account);
+  const accountName = service.accountName();
+  if (accountName !== null) context.accountName(accountName);
 
   const pause = () => new Promise<void>((resolve) => {
     const done = () => { clearTimeout(timer); stop.signal.removeEventListener("abort", done); resolve(); }, timer = setTimeout(done, RETRY_MS);

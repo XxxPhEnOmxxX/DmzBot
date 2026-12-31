@@ -119,7 +119,7 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
     });
 
     const context = (stop: AbortController): DriverContext => ({
-      channel: rig.channel, address: (value) => { address = value; }, account(id) { accounts.push(id); return { read: () => null, write: () => {} }; },
+      channel: rig.channel, address: (value) => { address = value; }, accountName: () => {}, account(id) { accounts.push(id); return { read: () => null, write: () => {} }; },
       secrets: { read: (key) => secrets.get(key) ?? null, write: (key, value) => { secrets.set(key, Buffer.from(value)); }, clear: () => secrets.clear() },
       session,
       cursor: { read: () => point, write: (value) => { point = value; } },

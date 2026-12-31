@@ -113,6 +113,9 @@ export interface DriverContext {
   /** What `link` needs and only an open connection learns, such as the account's public name. Kept until the credential
    * changes. */
   address(value: string): void;
+  /** The name the service confirmed for the account, each time it is read; empty when it confirmed none. Security: it is
+   * the service's own text, shown to who manages the channel alone, and neither stored nor logged. */
+  accountName(value: string): void;
   /** Said by a connection that can tell which account it is of, before `open` resolves; the service's own id of it. What it
    * gives is a notebook of that account, which outlives the session. Throws when the channel was of another account and
    * nobody asked to connect it: the channel is `signed-out`, and the connection lets go. */

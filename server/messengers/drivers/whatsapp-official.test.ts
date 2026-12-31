@@ -40,7 +40,7 @@ afterEach(async () => {
 /** A channel with its own storage, which outlives each connection. */
 function channel(id = "ch_1", { number = NUMBER, account = ACCOUNT, typed = { token: TOKEN, appSecret: KEY } }: { number?: string; account?: string; typed?: Record<string, string> } = {}) {
   const secrets = new Map(Object.entries(typed).map(([name, value]) => [name, Buffer.from(value)]));
-  const kept = { address: null as string | null, states: [] as ConnectionState[], accounts: [] as string[], received: [] as Incoming[], lost: [] as string[][] };
+  const kept = { address: null as string | null, states: [] as ConnectionState[], accounts: [] as string[], names: [] as string[], received: [] as Incoming[], lost: [] as string[][] };
   let receive: DriverContext["receive"] = async () => {};
   let mine = true;
   const ref = () => ({ id, kind: "whatsapp-official", settings: { phoneNumberId: number, accountId: account }, ...(kept.address === null ? {} : { address: kept.address }) });
@@ -49,7 +49,7 @@ function channel(id = "ch_1", { number = NUMBER, account = ACCOUNT, typed = { to
   const leaving = () => ({ channel: ref(), secrets: { read, write: () => {}, clear: () => {} }, call: callAt(`${HERE}${id}`), signal: new AbortController().signal });
   const connect = async (stop = new AbortController(), url = `${HERE}${id}`) => {
     const context: DriverContext = {
-      channel: ref(), signal: stop.signal, address: (value) => { kept.address = value; }, state: (next) => { kept.states.push(next); }, pairing: () => {}, mayResend: () => true, notDelivered: (id, why) => { kept.lost.push([id, why]); },
+      channel: ref(), signal: stop.signal, address: (value) => { kept.address = value; }, accountName: (value) => { kept.names.push(value); }, state: (next) => { kept.states.push(next); }, pairing: () => {}, mayResend: () => true, notDelivered: (id, why) => { kept.lost.push([id, why]); },
       account(one) { if (!mine) throw new Error("another account"); kept.accounts.push(one); return { read: () => null, write: () => {} }; },
       secrets: { read, write: (name, value) => { secrets.set(name, Buffer.from(value)); }, clear: () => secrets.clear() },
       session: memorySession(), cursor: { read: () => null, write: () => {} }, receive: async (message) => { await receive(message); kept.received.push(message); },
@@ -131,7 +131,7 @@ describe("opening", () => {
     await one.connect();
     expect(fake.numberOf(NUMBER).address).toBe(ADDRESS);
     expect(fake.accountOf(ACCOUNT).subscribed).toBe(true);
-    expect(one.kept).toEqual({ address: "551155550100", states: [{ is: "connecting" }, { is: "on" }], accounts: [NUMBER], received: [], lost: [] });
+    expect(one.kept).toEqual({ address: "551155550100", states: [{ is: "connecting" }, { is: "on" }], accounts: [NUMBER], names: ["Acme"], received: [], lost: [] });
   });
 
   it("changes nothing when it is opened again", async () => {
@@ -328,6 +328,17 @@ describe("once it is on", () => {
       expect(fake.calls, "and it asks nothing more").toHaveLength(count);
       await connection.close();
     }
+  });
+
+  it("says the name the service verified again each time it looks at the number, and none when there is none", async () => {
+    fake.number(NUMBER, { account: ACCOUNT });
+    const one = channel();
+    await one.connect();
+    fake.numberOf(NUMBER).verifiedName = "Acme Goods";
+    await later();
+    fake.numberOf(NUMBER).verifiedName = null;
+    await later();
+    expect(one.kept.names.filter((name, at) => name !== one.kept.names[at - 1])).toEqual(["Acme", "Acme Goods", ""]);
   });
 
   it("puts its address back when the number has none, or an old one of this channel", async () => {

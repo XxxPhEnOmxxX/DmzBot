@@ -15,7 +15,7 @@ export interface FakeError { status?: number; code: number }
 export type FakeStatus = "CONNECTED" | "DISCONNECTED" | "PENDING" | "FLAGGED" | "RESTRICTED" | "RATE_LIMITED" | "BANNED";
 /** A message the service took to send. `text`: what the person reads. */
 export interface FakeSent { id: string; to: string; text: string; body: Record<string, any>; opaque?: string }
-interface FakeNumber { account: string; display: string; status: FakeStatus; pin: string; address: string | null }
+interface FakeNumber { account: string; display: string; status: FakeStatus; verifiedName: string | null; pin: string; address: string | null }
 /** What takes the calls of the service: the door of this server, in a test. */
 export type FakeDoor = (url: string, call: CallRequest) => Promise<{ status: number; text: string }>;
 
@@ -110,7 +110,7 @@ export function createFakeWhatsAppOfficial({ token, appSecret, page = 25 }: { to
     if (!number && !account) return refuse({ code: 100 });
     if (number && !edge && method === "GET") {
       const of = accounts.get(number.account)!, all: Record<string, unknown> = {
-        display_phone_number: number.display, verified_name: "Acme", status: number.status,
+        display_phone_number: number.display, ...(number.verifiedName === null ? {} : { verified_name: number.verifiedName }), status: number.status,
         webhook_configuration: { ...(number.address ? { phone_number: number.address } : {}), ...(of.address ? { whatsapp_business_account: of.address } : {}), ...(appAddress ? { application: appAddress } : {}) },
       };
       return json(200, { ...Object.fromEntries((query.fields ?? "").split(",").filter((one) => one in all).map((one) => [one, all[one]])), id });
@@ -212,7 +212,7 @@ export function createFakeWhatsAppOfficial({ token, appSecret, page = 25 }: { to
     /** What was asked that changes something there. */
     changes: () => calls.filter(({ method }) => method === "POST"),
     account(id: string, { address = null, subscribed = false }: { address?: string | null; subscribed?: boolean } = {}): void { accounts.set(id, { address, subscribed }); },
-    number(id: string, more: Partial<FakeNumber> & { account: string }): void { numbers.set(id, { display: "+55 11 5555-0100", status: "CONNECTED", pin: "212834", address: null, ...more }); },
+    number(id: string, more: Partial<FakeNumber> & { account: string }): void { numbers.set(id, { display: "+55 11 5555-0100", status: "CONNECTED", pin: "212834", address: null, verifiedName: "Acme", ...more }); },
     numberOf: (id: string) => numbers.get(id)!,
     accountOf: (id: string) => accounts.get(id)!,
     becomes(id: string, status: FakeStatus): void { numbers.get(id)!.status = status; },

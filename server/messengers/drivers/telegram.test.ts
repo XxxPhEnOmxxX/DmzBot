@@ -39,7 +39,7 @@ function channel(id = "ch_1", { token = TOKEN as string | null, receive }: { tok
   const session = memorySession();
   const connect = async (stop = new AbortController(), by = driver) => {
     const connection = await by.open({
-      channel: ref(), signal: stop.signal, account: () => ({ read: () => null, write: () => {} }), address: (value) => { kept.addresses.push(value); }, state: (next) => { kept.states.push(next); }, pairing: () => {}, notDelivered: () => {}, mayResend: () => true,
+      channel: ref(), signal: stop.signal, account: () => ({ read: () => null, write: () => {} }), address: (value) => { kept.addresses.push(value); }, accountName: () => {}, state: (next) => { kept.states.push(next); }, pairing: () => {}, notDelivered: () => {}, mayResend: () => true,
       secrets: { read: (name) => (name === "token" && token !== null ? Buffer.from(token) : null), write: () => {}, clear: () => {} },
       session, cursor: { read: () => kept.point, write: (value) => { kept.point = value; } },
       receive: receive ?? (async (message) => { kept.got.push(message); }),

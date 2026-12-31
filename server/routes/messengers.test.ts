@@ -42,7 +42,7 @@ function fixture({ forbidden = false } = {}) {
   /** A service that forbids what this connection does, with a limit of its own, and that names its account. */
   const heard: DriverContext[] = [];
   const risky: MessengerDriver = { kind: "risky", risky: true, can: { ...plain.can, groups: "none" }, setup: [{ name: "perHour", secret: false, optional: true, limit: { usual: 4, least: 1, looser: "over" } }], identitySpace: plain.identitySpace, link: plain.link,
-    open: async (context) => { const connection = await plain.open(context); context.address("front_desk_bot"); heard.push(context); return connection; } };
+    open: async (context) => { const connection = await plain.open(context); context.address("front_desk_bot"); context.accountName("Acme Goods"); heard.push(context); return connection; } };
   const registry = createRegistry([simulated, wired, called, ...(forbidden ? [risky] : [])]);
   const reachable = { now: true };
   const bots: Record<string, { name: string; owner: string | null; own: boolean }> = { quotes: { name: "Quotes", owner: null, own: false }, deliveries: { name: "Deliveries", owner: null, own: false }, "of-lia": { name: "Lia's", owner: lia, own: true } };
@@ -484,12 +484,14 @@ describe("a kind its service forbids", () => {
     expect(kinds.find((one) => one.kind === "risky")!.fields).toEqual([{ name: "perHour", secret: false, optional: true, limit: { usual: 4, least: 1, looser: "over" } }]);
   });
 
-  it("names the account to who manages the channel alone, and says to who sees it until when it starts nothing", async () => {
+  it("names the account, and the name verified for it, to who manages the channel alone, and says to who sees it until when it starts nothing", async () => {
     const { call, admin, gina, desk, shared, connections, heard } = fixture({ forbidden: true }), { id } = shared("risky", { at: "unit", id: desk });
     await call(admin, "POST", `/${id}/connect`, { revision: 1, fields: {}, accept: true });
     await vi.waitFor(() => expect(connections.stateOf(id).is).toBe("on"));
-    expect((await call(admin, "GET", `/${id}`)).body).toMatchObject({ address: "front_desk_bot" });
+    expect((await call(admin, "GET", `/${id}`)).body).toMatchObject({ address: "front_desk_bot", accountName: "Acme Goods" });
     expect((await call(gina, "GET", `/${id}`)).body).not.toHaveProperty("address");
+    expect((await call(gina, "GET", `/${id}`)).body).not.toHaveProperty("accountName");
+    expect(JSON.stringify((await call(gina, "GET", "")).body)).not.toContain("Acme Goods");
     expect((await call(admin, "GET", `/${id}`)).body).not.toHaveProperty("limited");
     heard[0]!.state({ is: "on", limited: { until: 5_000 } });
     await vi.waitFor(async () => expect((await call(gina, "GET", `/${id}`)).body).toMatchObject({ limited: { until: 5_000 } }));
