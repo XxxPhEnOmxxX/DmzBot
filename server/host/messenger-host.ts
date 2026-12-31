@@ -456,7 +456,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       classOf: (connection, tool, call) => mcpCallClass(connection, tool, { readOnlyHint: call.readOnlyHint === true }, deps.calls.savedClass(connection, tool)),
     },
   });
-  const messagesLeft = createMessengerMessagesLeft({ store: db, channels: messengers, inbox: deps.inbox, language: deps.personLanguage, quietUntil: deps.preferences.quietUntil });
+  const messagesLeft = createMessengerMessagesLeft({ store: db, channels: messengers, inbox: deps.inbox, language: deps.personLanguage, quietUntil: (person, at) => deps.preferences?.quietUntil(person, at) ?? null });
   const intake = createIntake({
     leave: messagesLeft.leave,
     leaves: groupLeaves,
