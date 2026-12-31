@@ -58,6 +58,12 @@ it("marks nothing that no call of the conversation made", () => {
   expect(add).not.toHaveBeenCalled();
 });
 
+it("marks nothing of a card of another conversation than the call's", () => {
+  const add = setup();
+  noteCard({ ...card, threadId: "t2" });
+  expect(add).not.toHaveBeenCalled();
+});
+
 it("never fails the change it marks", () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   stop = watchCards(() => { throw new Error("boom"); });

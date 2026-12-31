@@ -362,6 +362,7 @@ export function createStudioRequests({ operations, history, changes, viewer, rea
       if (seen.mark !== request.mark) return swap(seen);
       const { done, notice } = await apply();
       close({ answered: "allow", ...(notice ? { subtitle: `${card.subtitle}\n${notice}` } : {}) }, { ...done, result: { state: "applied" } });
+      if (done.change && done.undoable) carded?.({ change: done.change, threadId, requestId: request.requestId });
       return answered("applied");
     } catch (error) {
       if (error instanceof StudioRefusal && error.code === "changed" && error.preview) return swap(error.preview);
@@ -437,10 +438,10 @@ export function createStudioRequests({ operations, history, changes, viewer, rea
       return work;
     },
 
-    /** The receipt's Undo, a touch of the person: what giving back asks a yes for is for the Studio, once it is not just done. */
+    /** The Undo of a receipt or of a card said yes to, a touch of the person: what giving back asks a yes for is for the Studio, once it is not just done. */
     async undo({ threadId, requestId, person }: { threadId: string; requestId: string; person: string | null | undefined }): Promise<StudioUndone> {
       const message = receipts(threadId).find(({ card }) => card!.requestId === requestId), card = message?.card, request = card?.studioRequest;
-      if (!message || !card?.autoApplied || !request?.change || !request.undoable) return { claimed: false };
+      if (!message || card?.answered !== "allow" || !request?.change || !request.undoable) return { claimed: false };
       if (card.undone) return { claimed: true, state: "already_undone" };
       const refuse = (error: string, status: number, stale?: true): StudioUndone => ({ claimed: true, state: "invalid", error, status, ...(stale ? { stale } : {}) });
       const who = person === request.person ? viewer(person) : null;

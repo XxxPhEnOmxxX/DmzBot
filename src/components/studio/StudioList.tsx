@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, ChevronRight, MoreHorizontal, Settings, Users } from "lucide-react";
+import { ChevronDown, ChevronRight, MoreHorizontal, Settings, UserPlus, Users } from "lucide-react";
 import { BotAvatar, InitialsAvatar } from "@/components/Avatar";
 import { botShowsUnread } from "@/lib/bot-unread";
 import { cn } from "@/lib/cn";
@@ -19,11 +19,13 @@ import { BranchNote } from "./BranchNote";
 import { channelState } from "./channels/channel-words";
 import { changedWord } from "./ChangeMark";
 import { NodeMenu } from "./NodeMenu";
+import { NewPersonModal } from "./people/NewPersonModal";
 import { linkChoices } from "./use-link-drag";
 import { linksFrom } from "@/lib/studio/link-drag";
 import type { StudioMoves } from "./StudioMoves";
 import { howManyPeople, personNote } from "./person-words";
 import { NODE_NOTE } from "./StudioNodeFrame";
+import type { PeopleActions } from "./UnitMenu";
 import type { StudioTarget } from "./use-tree-keys";
 
 const ROW = "flex min-h-11 w-full min-w-0 items-center gap-3 rounded-lg px-2 py-1.5 text-start text-ink";
@@ -35,7 +37,7 @@ function Unread() {
 
 /** The organisation as a list by team: the same tree, choices and words as the map, for a narrow screen, for reading in
  * order and for a screen reader. What a bot has stays on the map. */
-export function StudioList({ view, tree: whole, bots, person, choice, onChoice, chosen, goTo, activating, moves, onChoose, onConfigure, marked }: {
+export function StudioList({ view, tree: whole, bots, person, choice, onChoice, chosen, goTo, activating, moves, onChoose, onConfigure, marked, people }: {
   view: StudioView;
   /** The whole tree. */
   tree: StudioTree;
@@ -57,6 +59,8 @@ export function StudioList({ view, tree: whole, bots, person, choice, onChoice, 
   onConfigure?: (node: TreeNode) => void;
   /** The ids of the nodes a bot just changed for this person. */
   marked?: ReadonlySet<string>;
+  /** Who may invite somebody: the list offers it at its top, since a narrow screen has no menu of the company. */
+  people?: PeopleActions;
 }) {
   const advanced = useAdvancedMode(), list = useRef<HTMLUListElement>(null);
   const tree = useMemo(() => structureOf(whole, advanced), [whole, advanced]);
@@ -105,6 +109,9 @@ export function StudioList({ view, tree: whole, bots, person, choice, onChoice, 
     onClick={(event) => { const { left, bottom } = event.currentTarget.getBoundingClientRect(); setMenu({ node: tree.nodes.get(tree.places.get(node.id)![0]!)!, at: { left, top: bottom + 4 } }); }}
     className="ui-button ui-button-sm shrink-0 touch:min-h-10"><MoreHorizontal size={16} aria-hidden /></button>;
 
+  const invites = view.nodes.some(({ id }) => people?.invites(id));
+  const [inviting, setInviting] = useState(false);
+
   const unread = (id: string) => { const bot = bots.get(id)?.bot; return bot !== undefined && botShowsUnread(bot); };
   const botRow = (node: TreeNode) => {
     const { key, id, name } = node, { bot, state, line, target }: BotShow = bots.get(id) ?? { state: held.get(id) ?? "ready" };
@@ -124,7 +131,7 @@ export function StudioList({ view, tree: whole, bots, person, choice, onChoice, 
     const open = opened.has(key), within = [...inside.get(key) ?? []], Arrow = open ? ChevronDown : ChevronRight;
     const part = kind === "people" ? howManyPeople(children.length) : personNote(states.get(id), role);
     const face = <>
-      <Arrow size={16} aria-hidden className={cn("shrink-0 text-ink-secondary", !open && "rtl:-scale-x-100", (!children.length || kind === "channel") && "invisible")} />
+      <Arrow size={16} aria-hidden className={cn("shrink-0 text-ink-secondary", !open && "rtl:-scale-x-100", (!children.length || kind === "channel" || kind === "person") && "invisible")} />
       {kind === "person" && <InitialsAvatar initials={profileInitials({ name })} size={28} fontSize={12} className="bg-control text-[12px]" />}
       {kind === "people" && <Users size={20} aria-hidden className="mx-1 shrink-0 text-ink-secondary" />}
       <span className="min-w-0 flex-1">
@@ -136,12 +143,13 @@ export function StudioList({ view, tree: whole, bots, person, choice, onChoice, 
       </span>
     </>;
     const activate = kind === "unit" ? activating?.(id) : undefined;
-    // A channel opens from its row, so what is under it has a button of its own.
-    const channel = kind === "channel";
-    const row = channel ? <button type="button" data-studio-row data-key={key} data-studio-changed={changed(key)} aria-current={chosen.includes(key) || undefined} onClick={() => onChoose(node)} className={cn(ROW, "hover:bg-ink/[0.06]", ringed(key))}>{face}</button>
+    // A channel and a person open from their row, so what is under them has a button of its own.
+    const channel = kind === "channel", opens = channel || kind === "person";
+    const row = opens ? <button type="button" data-studio-row data-key={key} data-studio-changed={changed(key)} aria-current={chosen.includes(key) || undefined} onClick={() => onChoose(node)} className={cn(ROW, "hover:bg-ink/[0.06]", ringed(key))}>{face}</button>
       : children.length ? <button type="button" data-studio-row data-key={key} data-studio-changed={changed(key)} aria-expanded={open} onClick={() => onChoice(new Map(choice).set(key, !open))} className={cn(ROW, "hover:bg-ink/[0.06]", ringed(key))}>{face}</button>
       : <div data-studio-row data-key={key} data-studio-changed={changed(key)} tabIndex={-1} className={cn(ROW, ringed(key))}>{face}</div>;
-    const more = actions(node), under = channel && children.length > 0 && <button type="button" aria-expanded={open} aria-label={`${t("studio.groups.title")} · ${name}`} onClick={() => onChoice(new Map(choice).set(key, !open))}
+    const more = actions(node), under = opens && children.length > 0 && <button type="button" aria-expanded={open}
+      aria-label={channel ? `${t("studio.groups.title")} · ${name}` : open ? t("studio.close", { name }) : t("studio.open", { name, count: children.length })} onClick={() => onChoice(new Map(choice).set(key, !open))}
       className="ui-button ui-button-sm shrink-0 touch:min-h-10"><Arrow size={16} aria-hidden className={cn(!open && "rtl:-scale-x-100")} /></button>;
     return activate || more || under ? <div className="flex items-center gap-2 pe-2">{row}{activate && <button type="button" onClick={activate} aria-label={t("studio.assembly.activateNamed", { name })} className="ui-button ui-button-sm shrink-0 touch:min-h-10">{t("studio.assembly.activate")}</button>}{under}{more}</div> : row;
   };
@@ -153,9 +161,11 @@ export function StudioList({ view, tree: whole, bots, person, choice, onChoice, 
     </li>;
   });
   return <div data-studio-list className="size-full overflow-y-auto overscroll-contain">
+    {invites && <div className="mx-auto flex w-full max-w-[720px] justify-end px-4 pt-2"><button type="button" onClick={() => setInviting(true)} className="ui-button ui-button-sm touch:min-h-10"><UserPlus size={16} aria-hidden />{t("studio.newPerson")}</button></div>}
     {/* The room at the end is for the button that writes to a bot, which floats over it. */}
     <ul ref={list} aria-label={t("studio.list.label")} className="mx-auto w-full max-w-[720px] px-2 pb-24 pt-2">{rows(tree.nodes.get(tree.root)!.children)}</ul>
     {menu && <NodeMenu at={menu.at} name={menu.node.name} actions={configures(menu.node) ? [{ icon: Settings, label: t("studio.configure"), onClick: () => onConfigure!(menu.node) }] : []}
       links={links(menu.node.id) ? () => linkChoices(whole, moves!, menu.node.id) : undefined} across={null} destinations={[]} onDrop={() => {}} onClose={() => setMenu(null)} />}
+    {inviting && <NewPersonModal personOf={people?.personOf} onClose={() => setInviting(false)} />}
   </div>;
 }

@@ -157,3 +157,24 @@ it("keeps a mark of the same request that arrives while the undo is on its way",
   expect([...seen.nodes]).toEqual(["bot:b"]);
   expect(seen.notice).toMatchObject({ text: "Your DmzBot changed Caixa.", canUndo: true });
 });
+
+it("keeps the answer of an older undo out of the one asked after another request took its place", async () => {
+  const release: (() => void)[] = [];
+  const asked = fetch as unknown as ReturnType<typeof vi.fn>, plain = asked.getMockImplementation() as typeof fetch;
+  asked.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (init?.method === "POST") await new Promise<void>((go) => { release.push(go); });
+    return plain(input, init);
+  });
+  await mark("1", ["bot:a"]);
+  await act(async () => seen.undo());
+  await mark("2", ["bot:b"], undefined, { request: "turn-2" });
+  await act(async () => seen.undo());
+  await act(async () => release[0]!());
+  await settle();
+  expect([...seen.nodes]).toEqual(["bot:b"]);
+  expect(seen.notice).toMatchObject({ sending: true });
+  await act(async () => release[1]!());
+  await settle();
+  expect([...seen.nodes]).toEqual([]);
+  expect(seen.notice?.text).toBe("Undone");
+});

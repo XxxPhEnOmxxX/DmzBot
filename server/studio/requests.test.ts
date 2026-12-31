@@ -70,11 +70,12 @@ function make() {
   });
   const operations = createStudioOperations({ families: [interrupted], changes, version: () => 1, personId: (key) => idOf[key] ?? ids[key]!, nodeName: (_who, node) => bots.find((bot) => `bot:${bot.id}` === node)?.name ?? null, asNow: (who) => viewer(who.person), now: () => Date.now() });
   return createStudioRequests({
-    history, changes, operations, viewer, read, readersOf: () => readers, ownerOf: () => botOwnerNow, unitsAbove: (id) => { const unit = bots.find((bot) => bot.id === id)?.unitId; return unit ? [unit] : []; },
+    history, changes, operations, viewer, read, carded: (receipt) => void cardedSeen.push(receipt), readersOf: () => readers, ownerOf: () => botOwnerNow, unitsAbove: (id) => { const unit = bots.find((bot) => bot.id === id)?.unitId; return unit ? [unit] : []; },
     store: { messagesFor: () => cards, appendMessage: (_thread, message) => { const made = { ...message, id: `m${cards.length}` }; cards.push(made); return made as never; }, patchMessage: (_thread, id, patch) => void Object.assign(cards.find((one) => one.id === id), patch) as never },
   });
 }
 let idOf: Record<string, string>, botOwnerNow: string | null;
+let cardedSeen: { change: string; threadId: string; requestId: string }[];
 const turn = (more: Partial<StudioTurn> = {}): StudioTurn => ({ botId: "main", threadId: "t", person: ana, owner: ana, origin: "own", readOutside: false, ...more });
 const refused = async (work: Promise<unknown>) => {
   try { await work; } catch (error) { if (error instanceof StudioToolRefusal) return { status: error.status, code: error.code, text: error.message, candidates: error.candidates }; throw error; }
@@ -94,7 +95,7 @@ beforeEach(() => {
   idOf = Object.fromEntries(made.map((id) => [personKeyOf(id), id]));
   people = { [ana]: person(), [rui]: person(), [owner]: person() };
   bots = [{ id: "main", name: "DmzBot", unitId: "desk" }, { id: "till", name: "Caixa", unitId: "ops" }, { id: "twin", name: "Caixa", unitId: "desk" }];
-  paused = new Set(); readers = [ana]; cards = []; between = () => {}; botOwnerNow = ana; opens = () => true; screenOnly = null; withChannel = false; shows = null; hides = false; notice = null;
+  paused = new Set(); readers = [ana]; cards = []; cardedSeen = []; between = () => {}; botOwnerNow = ana; opens = () => true; screenOnly = null; withChannel = false; shows = null; hides = false; notice = null;
 });
 afterEach(() => identity.close());
 
@@ -233,6 +234,44 @@ describe("what needs a yes", () => {
     expect(rows()).toEqual([{ by: idOf[ana], via: "bot", bot_id: "main" }]);
     expect(pending()).toMatchObject({ answered: "allow", studioRequest: { change: expect.any(String), result: { state: "applied" } } });
     expect(await yes(make())).toMatchObject({ status: 200, body: { alreadySettled: true } });
+  });
+
+  it("is taken back by the card once said yes to, for who asked", async () => {
+    listed();
+    const service = make();
+    await service.submit(turn(), ask(block(false)));
+    const at = { threadId: "t", requestId: pending().requestId as string };
+    // Nothing is made yet.
+    expect(await service.undo({ ...at, person: ana })).toEqual({ claimed: false });
+    await yes(service);
+    expect(cardedSeen).toEqual([{ ...at, change: (pending().studioRequest as { change: string }).change }]);
+    expect(await service.undo({ ...at, person: rui })).toMatchObject({ claimed: true, state: "invalid", status: 403 });
+    people[ana] = person({ edits: new Set() });
+    expect(await service.undo({ ...at, person: ana })).toMatchObject({ claimed: true, state: "invalid", status: 403 });
+    people[ana] = person();
+    expect([served(), pending().undone]).toEqual([["erp", "notas"], undefined]);
+    expect(await service.undo({ ...at, person: ana })).toEqual({ claimed: true, state: "undone" });
+    expect([served(), pending().undone]).toEqual([["erp"], true]);
+    expect(await service.undo({ ...at, person: ana })).toEqual({ claimed: true, state: "already_undone" });
+  });
+
+  it("does not take back by the card what changed since", async () => {
+    listed();
+    const service = make();
+    await service.submit(turn(), ask(block(false)));
+    const at = { threadId: "t", requestId: pending().requestId as string };
+    await yes(service);
+    await service.submit(turn(), ask(block()));
+    expect(await service.undo({ ...at, person: ana })).toMatchObject({ claimed: true, state: "invalid", status: 409 });
+  });
+
+  it("offers nothing to take back on a no", async () => {
+    listed();
+    const service = make();
+    await service.submit(turn(), ask(block(false)));
+    const at = { threadId: "t", requestId: pending().requestId as string };
+    await yes(service, ana, "deny");
+    expect(await service.undo({ ...at, person: ana })).toEqual({ claimed: false });
   });
 
   it("writes once when the yes comes twice at the same time", async () => {

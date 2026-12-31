@@ -73,4 +73,16 @@ describe("the card about the structure a bot wants to change", () => {
     expect(renderToStaticMarkup(createElement(StoreProvider, null,
       createElement(PendingApprovalActions, { pending: pending!, threadId: "thread-1", bot, onCancelTurn: () => undefined })))).toContain(">Aplicar mudança</button>");
   });
+
+  it("is one line with Undo once said yes to, when it can be taken back", () => {
+    const accepted = (undoable: boolean, card: Partial<NonNullable<Message["card"]>> = {}) => asked({
+      answered: "allow", ...card,
+      studioRequest: { ...asked().card!.studioRequest!, change: "change-1", undoable, result: { state: "applied" } },
+    });
+    expect(drawn(accepted(true))).toContain("Iris changed the structure");
+    expect(drawn(accepted(true))).toContain(">Undo</button>");
+    expect(drawn(accepted(true, { undone: true }))).not.toContain(">Undo</button>");
+    expect(drawn(accepted(false))).toContain("Structure changed");
+    expect(drawn(accepted(false))).not.toContain(">Undo</button>");
+  });
 });
