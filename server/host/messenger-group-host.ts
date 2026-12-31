@@ -20,6 +20,7 @@ import type { CalledInGroup, GroupHooks, ReadInGroup, ReceivedInGroup } from "..
 import type { Taken, TakenFile, WithFiles } from "../messengers/media.ts";
 import { createWho } from "../messengers/who.ts";
 import { serverLine, type LineLanguage } from "../server-lines.ts";
+import { withoutOwnAddress } from "./messenger-group-address.ts";
 import { cutBlock } from "./messenger-group-cut.ts";
 import { createMessengerGroup, type MessengerGroupDeps, type SaidInGroup } from "./messenger-group.ts";
 import { createMessengerGroupNotices, type MessengerGroupNoticesDeps } from "./messenger-group-notices.ts";
@@ -37,6 +38,8 @@ export interface MessengerGroupHostDeps extends Pick<MessengerGroupDeps, "lines"
   channel(id: string): { id: string; name: string } | null;
   inbox: MessengerGroupNoticesDeps["inbox"];
   language: LineLanguage;
+  /** Where this server is reached from outside; a group is never told. */
+  publicUrl(): string | null;
   enqueue: GroupPresentationDeps["enqueue"];
   onOutcome: GroupPresentationDeps["onOutcome"];
   threadLanguage(threadId: string): string | undefined;
@@ -257,6 +260,7 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
       return threadId !== null && (deps.busy(bot, threadId) || deps.queued(bot, threadId));
     },
   };
+  const unaddressed = (text: string): string => withoutOwnAddress(text, deps.publicUrl(), serverLine(deps.language(), "server.messengers.group.addressHidden"));
   return {
     hooks,
     speak: pace.speak,
@@ -269,14 +273,15 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
       if (at < 0 || !caller?.silent) return;
       const { say, quiet } = readSaid(path[at]!.text ?? "");
       if (quiet) restIfAsked(caller.conversation);
-      else if (say !== null) pace.speak(caller.conversation, botId, say, { wait: true });
+      else if (say !== null) pace.speak(caller.conversation, botId, unaddressed(say), { wait: true });
     },
     /** What a bot answers in a conversation, without the mark that asks for quiet; of a group, it rests when it is there. */
     answered(conversation: string, text: string): string {
+      if (db.prepare("SELECT kind FROM conversations WHERE id = ?").get(conversation)?.kind !== "group") return text;
       const { quiet, rest } = readSaid(text);
-      if (!quiet || db.prepare("SELECT kind FROM conversations WHERE id = ?").get(conversation)?.kind !== "group") return text;
+      if (!quiet) return unaddressed(text);
       restIfAsked(conversation);
-      return rest;
+      return unaddressed(rest);
     },
     of: talk.of,
     groupOf: talk.groupOf,

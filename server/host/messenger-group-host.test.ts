@@ -22,18 +22,19 @@ let broken: boolean, up: boolean, owed: unknown[][], files: Record<string, Taken
 
 let listing: { id: string; name?: string }[];
 let forgot: string[];
+let address: string | null;
 let enqueued: OutItem[], heard: (outcome: Outcome) => void;
 beforeEach(() => {
   [up, owed] = [true, []];
   dir = mkdtempSync(join(tmpdir(), "dmz-group-host-")); lines = openWorkLines(dir); channels = openMessengers(dir);
   channels.db.prepare("INSERT INTO conversations (id, channel, ref, kind, sealed, last_at) VALUES ('sales', 'office', ?, 'group', ?, 1), ('lia', 'office', ?, 'direct', x'00', 1)").run(channels.refOf("c", "sales"), channels.seal("conversation", "sales", JSON.stringify({ id: "-100", name: "Vendas" })), channels.refOf("c", "lia"));
-  standing = { is: "active", mode: "called", bots: ["orders"], readsSince: 1 }; sent = []; kept = []; left = []; stopped = []; state = "active"; revision = 3; held = false; leaves = async () => true; marks = []; enqueued = []; failing = []; broken = false; busy = new Set(); queue = new Set(); said = {}; files = {}; whileFetching = () => {}; users = new Set(["ana"]); outside = []; told = []; inbox = []; listing = []; forgot = [];
+  standing = { is: "active", mode: "called", bots: ["orders"], readsSince: 1 }; sent = []; kept = []; left = []; stopped = []; state = "active"; revision = 3; held = false; leaves = async () => true; address = "https://dmz.example.test:8443"; marks = []; enqueued = []; failing = []; broken = false; busy = new Set(); queue = new Set(); said = {}; files = {}; whileFetching = () => {}; users = new Set(["ana"]); outside = []; told = []; inbox = []; listing = []; forgot = [];
   const tasks: (TaskRecord & { bot: string })[] = [];
   host = createMessengerGroupHost({
     store: channels, enqueue: (item) => { enqueued.push(item); return `o${enqueued.length}`; }, onOutcome: (listener) => { heard = listener; return () => {}; }, callers: { keep: (...one) => { kept.push(one); }, of: (key) => (kept.find(([known]) => known === key)?.[1] ?? null) as never }, limited: () => false, channel: (id) => (id === "office" ? { id, name: "Office" } : null), nameOf: (bot) => ({ orders: "Orders" })[bot] ?? null,
     groups: { judgeWith(given: GroupFacts) { facts = given; }, standing: () => standing, group: () => ({ state, revision, initiativePausedAt: null, bots: ["orders"], mode: standing?.is === "active" ? standing.mode : null, readsSince: standing?.is === "active" ? standing.readsSince : null }), presented: (id: string) => { marks.push(`presented ${id}`); }, quiet: (id: string) => { marks.push(`quiet ${id}`); return 7; }, left: (id: string) => { marks.push(`left ${id}`); if (state !== "refused") { state = "out"; revision += 1; } }, back: (id: string) => { marks.push(`back ${id}`); state = "pending"; }, toTellOfGroup: () => ["resp"], responsibleOf: () => "resp" } as never as MessengerGroups,
     confines: (bot) => bot === "orders", connects: (bot, connection) => bot === "orders" && connection === "crm", uses: (_channel, person) => users.has(person), emailOf: (person) => `${person}@acme.test`,
-    lines: { registry: () => lines, refusal: () => new Error("unreadable") } as never, language: () => "en", threadLanguage: () => "en",
+    lines: { registry: () => lines, refusal: () => new Error("unreadable") } as never, language: () => "en", publicUrl: () => address, threadLanguage: () => "en",
     talks: {
       bots: [{ id: "orders" }], bot: (id: string) => ({ id, name: `Bot ${id}` }), tasks: (bot: string) => tasks.filter((task) => task.bot === bot), messagesFor: (thread: string) => said[thread] ?? [],
       taskByThread: (bot: string, threadId: string) => tasks.find((task) => task.bot === bot && task.threadId === threadId), setTaskClosedBy() {},
@@ -388,6 +389,33 @@ describe("where the bot speaks first", () => {
     expect(inbox).toHaveLength(1);
     expect(host.answered("sales", "Sure.\n[SILENCE ASKED]")).toBe("Sure.");
     expect(host.answered("lia", "Sure.\n[SILENCE ASKED]")).toBe("Sure.\n[SILENCE ASKED]");
+  });
+});
+
+describe("an address of this server", () => {
+  const OWN = "https://dmz.example.test:8443", HIDDEN = "(address not shown here)";
+
+  it("does not reach a group, however it is written, and reaches who talks alone", () => {
+    for (const [said, shown] of [
+      [`See ${OWN}/threads/a1?x=2, then tell me.`, `See ${HIDDEN}, then tell me.`], [`At DMZ.example.test:8443/x.`, `At ${HIDDEN}.`], [`[here](${OWN}/r/1)`, `[here](${HIDDEN})`],
+      [`${OWN} and ${OWN}/b`, `${HIDDEN} and ${HIDDEN}`], ["http://dmz.example.test/y", HIDDEN],
+    ]) expect(host.answered("sales", said!), said).toBe(shown);
+    expect(host.answered("lia", `${OWN}/a`)).toBe(`${OWN}/a`);
+  });
+
+  it("leaves other addresses as they are, and everything while the server has none", () => {
+    for (const other of ["https://example.org/dmz", "https://notdmz.example.test/a", "https://dmz.example.test.example.org/a", "write to ana@dmz.example.test"]) expect(host.answered("sales", other)).toBe(other);
+    address = null;
+    expect(host.answered("sales", `${OWN}/a`)).toBe(`${OWN}/a`);
+  });
+
+  it("does not reach a group in what the bot says first either", async () => {
+    standing = { is: "active", mode: "acts", bots: ["orders"], readsSince: 1 };
+    await host.hooks.read({ channel: "office", conversation: "sales", bot: "orders", messages: [say("k1", "the cement did not come")] });
+    const [thread] = Object.keys(said);
+    said[thread!]!.push({ id: "b1", role: "bot", kind: "text", at: 2, turnId: "t1", text: `[SAY TO THE GROUP]\nSee ${OWN}/a\n[/SAY TO THE GROUP]` } as Message);
+    host.settled({ botId: "orders", threadId: thread!, turnId: "t1" });
+    expect(enqueued).toEqual([expect.objectContaining({ text: `See ${HIDDEN}` })]);
   });
 });
 
