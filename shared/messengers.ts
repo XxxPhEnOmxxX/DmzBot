@@ -243,6 +243,8 @@ export interface MessengerPairing {
 export interface MessengerContactView {
   id: string; name: string | null; phoneEnd: string | null; firstAt: number; lastAt: number | null; linked: boolean;
   person: { id: string; name: string } | null; blocked: ("admin" | "asked")[]; barredBy?: "phone";
+  /** `name` was given by who asked for the message, and the service told none since. */
+  nameSaid?: true;
 }
 export interface MessengerContactsPage { contacts: MessengerContactView[]; next: string | null }
 
