@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 
+import { inCallTurn } from "./call-turn.ts";
 import { createStudioMarks, MARK_TTL_MS, markingApply } from "./marks.ts";
 
 afterEach(() => { vi.restoreAllMocks(); });
@@ -49,11 +50,12 @@ it("marks what a bot did, each node once, and nothing done on the screen or alre
   }
   expect(add).not.toHaveBeenCalled();
   expect(await markingApply(applyOf(done) as never, changes, marks).apply(viewer, [], undefined, { via: "bot" })).toBe(done);
-  expect(add.mock.calls).toEqual([[{ person: "p_ana", nodes: ["bot:a"], undo: { change: "c1" } }]]);
+  expect(add.mock.calls).toEqual([[{ person: "p_ana", nodes: ["bot:a"], undo: { change: "c1" }, change: "c1" }]]);
   expect(tell).toHaveBeenCalledTimes(1);
   add.mockClear();
   await markingApply(applyOf({ change: "c1", undoable: false }) as never, changes, marks).apply(viewer, [], undefined, { via: "bot" });
-  expect(add.mock.calls[0]![0].undo).toBeNull();
+  // What says it in words is kept even where nothing takes it back.
+  expect(add.mock.calls[0]![0]).toMatchObject({ undo: null, change: "c1" });
 });
 
 it("keeps the change done when the screen cannot be told", async () => {
@@ -71,4 +73,10 @@ it("is undone by the receipt once the conversation has one for the change", () =
   marks.carded({ change: "other", threadId: "t", requestId: "r2" });
   const [first, second] = tell.mock.calls.map(([, id]) => marks.get("p_ana", id)!.undo);
   expect([first, second]).toEqual([{ change: "c1", threadId: "t", requestId: "r" }, null]);
+});
+
+it("takes the turn of the call that made the change, which is how the marks of one request are told", async () => {
+  const { marks, tell } = setup(), made = { change: "c1", undoable: false };
+  await inCallTurn({ threadId: "t1", generation: "g1" }, () => markingApply(applyOf(made) as never, changes, marks).apply(viewer, [], undefined, { via: "bot" }));
+  expect(marks.get("p_ana", tell.mock.calls[0]![1])).toMatchObject({ request: "g1", change: "c1", undo: null });
 });

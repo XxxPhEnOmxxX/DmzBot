@@ -12,6 +12,7 @@ import { createBodyNeeds, type BodyNeedsDeps, type BodyTurn } from "./internal-b
 import { NOT_IN_GROUP, routeInGroup, routeInMatter } from "./messenger-group-reach.ts";
 import { respondsForBot } from "../bot-responsibility.ts";
 import { narrowedHere, withWholeAuthority } from "../request-context.ts";
+import { enterCallTurn } from "../studio/call-turn.ts";
 import { userError } from "../user-errors.ts";
 
 /** What carries the engine's own calls: the tools behind it call their routes here, and each is asked. */
@@ -104,6 +105,8 @@ export function createInternalTurnGate({ people, bot, body, limits, readsRoom, w
     /** Null to let the call through; else the body of its 403. The line's own permission is asked for first, and the body is
      * read only where the line leaves the rest to it. */
     async refusal(capability: BodyTurn, method: string, path: string, readBody: () => Promise<unknown>) {
+      // Before any await: what the route makes is made in this turn's call.
+      if (capability.generation !== undefined) enterCallTurn({ threadId: capability.threadId, generation: capability.generation });
       const refusal = await judge(capability, method, path, readBody);
       if (refusal !== null || !lineReach || await lineReach(capability, method, path, readBody)) return refusal;
       return { error: "Not done: DmzBot could not keep what this work saw, so the call was not made. Try again.", code: "line_unmarked" as const };
