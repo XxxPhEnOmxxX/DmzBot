@@ -183,6 +183,8 @@ async function main(): Promise<void> {
       while ((await stored(bot, skill, who)).curation) { assert(Date.now() < until_, `${label}: ${skill} stays archived`); await delay(200); }
       await until(`!(document.querySelector(${JSON.stringify(`${held} ${row(skill)}`)})?.innerText ?? "").includes("Arquivada")`, 20_000);
       await delay(500);
+      const off = (await stored(bot, skill, who)).enabled === false;
+      await until(`document.querySelector(${JSON.stringify(`${held} ${row(skill)}`)}).innerText.includes(${JSON.stringify(off ? "saiu do arquivo e segue desligada" : "voltou a valer")})`, 10_000);
       await shot(`${label}-depois-${width}`);
       const after = await stored(bot, skill, who);
       const focus = await evaluate(`document.activeElement === document.body ? "body" : (document.activeElement.getAttribute("aria-label") ?? document.activeElement.textContent.trim().slice(0, 60))`);
@@ -207,6 +209,7 @@ async function main(): Promise<void> {
     await scrollTo("[data-studio-inline-preview]");
     await shot("religar-arquivada-confirmacao-1440");
     results.push(`confirmação ao religar uma arquivada: ${JSON.stringify(await evaluate(`document.querySelector("[data-studio-inline-preview]").innerText.replace(/\\s+/g, " ")`))}`);
+    await until(`document.querySelector("[data-studio-inline-preview]").innerText.includes("Ela segue arquivada")`, 5_000);
     await until(press("[data-studio-inline-preview]", "Aplicar"), 20_000);
     await until(has(`${toggle}[aria-checked=true]`), 30_000);
     assert.equal((await stored(ledger, "cobrar-atraso")).curation?.state, "archived");

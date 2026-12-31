@@ -34,9 +34,10 @@ Nível D2. Página real a 1440 e 390 px, Midnight e Daylight, em pt-br, com dado
 
 “Todas recomendações”, às decisões em aberto: o que cada uma diz está no [registro](../../../docs/changes/registro/2026-12-27-92.md). Na mesma data, “Tome as decisões mais eficientes e que atendas os principios de projeto e do produto” passou ao Chefe a liberação dos textos de tela.
 
+Os textos de tela foram liberados pelo Chefe por essa delegação, com dois errados corrigidos (ledger, “Textos de tela”).
+
 ## Pendências
 
-- Dois textos de tela errados na habilidade arquivada (ledger, “capturas na página real”), com o Chefe.
 - Prova com Claude e Codex reais, e ligar a chave depois dela: do usuário.
 
 ## Rastreabilidade da entrega
