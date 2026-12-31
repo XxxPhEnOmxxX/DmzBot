@@ -27,7 +27,7 @@ export interface OrderHostDeps extends Pick<MessengerOrderDeps, "originOf" | "re
   /** Tells a user of the bot, in their own conversation with it. False: there is none. */
   toUser(asked: { person: string; bot: string; text: string; origin: Order | Automation }): boolean;
   /** What lets an automation write first (spec 2026-12-27-97, U2); absent, none does. `refused`: tells who answers for it. */
-  automation?: Pick<MessengerSourceDeps, "mandate" | "events"> & { refused(turn: AutomationTurn, why?: "no-country" | "invalid-number"): void };
+  automation?: Pick<MessengerSourceDeps, "mandate" | "events"> & { refused(turn: AutomationTurn, why?: "no-country" | "invalid-number" | "no-consent"): void };
   store: MessengerOrderDeps["store"];
   db: Pick<MessengerDb, "db" | "seal" | "open" | "refOf">;
   messengers: { channels(): readonly MessengerChannel[]; linkFor: Messengers["linkFor"] };
@@ -101,7 +101,8 @@ export function createOrderHost(deps: OrderHostDeps) {
   }
   const allowed = deps.automation, automated = allowed && createAutomationStart({
     proves: (turn, automation, phone) => createMessengerSource({ mandate: allowed.mandate, runOf: () => (turn as AutomationTurn).run?.() ?? null, events: allowed.events })(turn, automation, phone),
-    perDay: (automation) => allowed.mandate(automation)?.writeOutside?.perDay, outsideRule: (turn, why) => allowed.refused(turn, why === "no-country" || why === "invalid-number" ? why : undefined),
+    perDay: (automation) => allowed.mandate(automation)?.writeOutside?.perDay, outsideRule: (turn, why) => allowed.refused(turn, why === "no-country" || why === "invalid-number" || why === "no-consent" ? why : undefined),
+    agreed: (automation) => allowed.mandate(automation)?.writeOutside?.agreed === true,
     writtenToday, ways: waysOf, templatesOn: deps.templatesOn, start: (asked) => start(asked), toUser: deps.toUser,
     reach: ({ automation, ...asked }) => reach(asked, automation),
   });
@@ -129,6 +130,7 @@ export function createOrderHost(deps: OrderHostDeps) {
     return origin?.way === "automation" && automated ? automated.ask(turn, origin, asking) : order.ask(turn, asking);
   }
   return { ...order, ask,
+    takesTemplates: (bot: string, person: string, automation: string): boolean => open(bot, person, automation).some(({ can }) => can.starts === "template"),
     /** Whether anyone's order could go out by this bot, and by a channel with templates; `person`: of whose own it is.
      * With `automation`, whether that one of theirs could. */
     lists(bot: string, person: string | null, automation?: string): boolean | "templates" {

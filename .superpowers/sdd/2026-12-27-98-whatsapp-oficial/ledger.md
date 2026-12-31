@@ -240,3 +240,18 @@ Próxima ação: grupo D (automação); depois o fecho do P16 e o P15 com o usu�
 
 - **Decisão do Chefe por delegação de 31/12**, desfazendo o ruling do P2 (“a porta responde 404… A Meta repete do mesmo jeito”, nunca conferido): a porta `/hooks/mg_…` responde 503 com `Retry-After` enquanto o módulo está fechado, como a spec §4 (“todo outro fim é 503”). Vale para todo endereço desse formato, porque sem o banco não se distingue canal; nada se revela. Vermelho lido antes do código.
 - Tabela 7.2 do preparo: **decisões 9 a 20 e 22 a 30 confirmadas pelo Chefe por delegação em 31/12**; a 21 desfeita (acima).
+
+## Grupo D: a automação no canal com modelos (P8, 31/12, exec-85a)
+
+Decisão do Chefe por delegação de 31/12 ("Tome as decisões mais eficientes e que atendas os principios de projeto e do produto"), sobre as seis perguntas do preparo:
+
+1. Frase e ajuda da declaração aprovadas em pt e en.
+2. Trocar "a quem", "por que" ou a fonte desmarca a caixa (tela).
+3. A declaração é exigida sempre que o canal é de modelos, mesmo a quem já escreveu ou é da casa.
+4. Sem segunda barreira em `starts.ts`: a de `stands`, antes e depois de perguntar ao serviço.
+5. A API aceita salvar sem a declaração e a recusa é no início; a tela não salva sem ela.
+6. Motivo próprio no registro da recusa, `no-consent`.
+
+Feito aqui: `writeOutside.agreed` (ampliar só na tela), `able.writeOutsideDeclares`, a recusa, `relation: "agreed"` no início e `writeOutsideAgreed` na auditoria do mandato. Sem coluna nova: o mandato é arquivo. A caixa na tela e as duas chaves dela são da exec-97d, por cima deste commit. Autorização antiga não tem a declaração: no canal de modelos passa a ser recusada.
+
+Desvio do plano: `starts.ts`, `messenger-order.ts`, a ferramenta `write_first` e os goldens não mudaram (a ordem de uma pessoa já declarava, e o campo `template` já existia).

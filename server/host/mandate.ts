@@ -73,6 +73,8 @@ export interface MandateDeps {
   resumable(runId: string, botId: string, threadId: string): boolean;
   refused(turn: TurnRef & { args?: ActionAsk["args"] }, run: { responsible?: string; subject?: WorkSubject; runId?: string }, cls: ActionAsk["cls"], tool: string): void;
   /** The agents these bots have a link to (peer-asks.ts), and a bot's name. */
+  /** Whether this automation of this person may write first, by this bot, by a channel that takes approved templates. */
+  takesTemplates?(botId: string, person: string, automation: string): boolean;
   peersOf?(botIds: readonly string[]): { id: string; name: string }[];
   botName?(botId: string): string | undefined;
   /** The agent from outside whose own request this turn is: it has no turn the server recorded. */
@@ -115,7 +117,8 @@ interface Behind { item?: AutomationItem; subject?: WorkSubject; link?: LinkWork
 function writesNoMore(next: Mandate["writeOutside"], was: Mandate["writeOutside"]): boolean {
   if (!next) return true;
   return Boolean(was) && next.to === was!.to && next.reason === was!.reason && JSON.stringify(next.source) === JSON.stringify(was!.source) && next.perDay <= was!.perDay
-    && (next.defaultCountry === undefined || next.defaultCountry === was!.defaultCountry);
+    && (next.defaultCountry === undefined || next.defaultCountry === was!.defaultCountry)
+    && (next.agreed === undefined || next.agreed === was!.agreed);
 }
 
 /** Whether `next` lets the automation do nothing that `was` did not. */
@@ -563,12 +566,12 @@ export function createMandate(deps: MandateDeps) {
       mandates.set(id, { mandate, by: by.person });
       deps.audit({
         actor: deps.personId(by.person) ?? "system", event: "agents.mandate-changed",
-        details: { automation: id, kind: subject.kind, classes: mandate.classes.join(","), native: mandate.native, outside: mandate.outside, ...(mandate.writeOutside && { writeOutsidePerDay: mandate.writeOutside.perDay }) },
+        details: { automation: id, kind: subject.kind, classes: mandate.classes.join(","), native: mandate.native, outside: mandate.outside, ...(mandate.writeOutside?.agreed && { writeOutsideAgreed: true }), ...(mandate.writeOutside && { writeOutsidePerDay: mandate.writeOutside.perDay }) },
       });
     },
     check: (id: string, asked: Mandate, by: MandateAuthor): void => void check(id, asked, by),
     /** What the automation's responsible may give it now, for the screen. */
-    able(id: string): { classes: boolean; native: boolean; botAsksFirst: boolean; wait: boolean; pages: boolean; writeOutside: boolean; peers?: { id: string; name: string }[] } {
+    able(id: string): { classes: boolean; native: boolean; botAsksFirst: boolean; wait: boolean; pages: boolean; writeOutside: boolean; writeOutsideDeclares: boolean; peers?: { id: string; name: string }[] } {
       const item = deps.authority.item(id), person = item?.createdBy;
       const bots = item ? item.botIds ?? [item.botId] : [];
       // What it may name, and what it already names though the link is gone.
@@ -584,6 +587,8 @@ export function createMandate(deps: MandateDeps) {
         pages: Boolean(person && item) && mayPublish(person!) && mayAuthorise(person!, item!.botId),
         // For the screen to offer it; `check` refuses it on its own.
         writeOutside: EVENT_STARTED.has(deps.authority.subjectOf(id)?.kind ?? ""),
+        // Whether the screen asks who authorises to declare that the people agreed.
+        writeOutsideDeclares: Boolean(person) && EVENT_STARTED.has(deps.authority.subjectOf(id)?.kind ?? "") && bots.some((botId) => deps.takesTemplates?.(botId, person!, id) ?? false),
       };
     },
     /** The automation was deleted or changed hands. */
@@ -618,7 +623,7 @@ export function createMandate(deps: MandateDeps) {
       if (about) record("mandate-refused", about, turn.threadId, "send-pay", PAGE_TOOL, reason);
     },
     /** An automation's first word to someone outside did not leave by what authorises it: once in each run. */
-    writeRefused(turn: TurnRef, why?: "no-country" | "invalid-number"): void {
+    writeRefused(turn: TurnRef, why?: "no-country" | "invalid-number" | "no-consent"): void {
       const about = unattended(turn);
       if (about && deps.log.claimAny([`write:${about.runId ?? `${turn.threadId}/${turn.generation}`}`])) record("mandate-refused", about, turn.threadId, "send-pay", "write_first", why === "no-country" ? "no-country-code" : why ?? "outside-mandate");
     },

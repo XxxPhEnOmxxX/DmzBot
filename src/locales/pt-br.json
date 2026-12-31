@@ -4841,6 +4841,7 @@
   "automations.why.outside-mandate": "fora do mandato",
   "automations.why.no-country-code": "o número veio sem o código do país",
   "automations.why.invalid-number": "o número não é válido",
+  "automations.why.no-consent": "falta declarar, na autorização, que as pessoas concordaram em receber mensagens",
   "automations.why.outside-link": "fora do que a ligação libera",
   "automations.why.responsible-lacks": "o responsável não pode",
   "automations.why.owner-lacks": "o dono do bot não pode",
