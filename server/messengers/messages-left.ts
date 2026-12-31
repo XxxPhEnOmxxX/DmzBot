@@ -4,9 +4,11 @@ import type { MessengerDb } from "./db.ts";
 import type { MediaKind } from "./driver.ts";
 import { shownName } from "./sender.ts";
 
-/** Why a voice note left is not in words: the channel takes no files, or nobody could transcribe it. */
-export type Unheard = "no-files" | "failed";
-export interface LeftWords { text?: string; files?: readonly { kind: MediaKind; name?: string; unheard?: Unheard }[] }
+/** Why a voice note left is not in words: the channel takes no files, the bot that reads has no permission for them,
+ * it is not the first of the day, it is longer than what is transcribed, or nobody could transcribe it. */
+export type Unheard = "no-files" | "no-permission" | "daily-limit" | "too-long" | "failed";
+/** `said`: the words of a voice note, apart from what they wrote: given only to a bot with permission for files. */
+export interface LeftWords { text?: string; files?: readonly { kind: MediaKind; name?: string; unheard?: Unheard; said?: string }[] }
 /** `ref`: of who left it, in the space of the channel. */
 export interface Left extends LeftWords { number: number; ref: string; name: string; at: number }
 export interface LeftSettings { off: boolean; /** How long at least between notices; null: an hour, or a day with none answered. */ every: number | null }
@@ -62,15 +64,22 @@ export function createMessagesLeft({ db, seal, open }: Pick<MessengerDb, "db" | 
       const own = rowsOf(channel).filter((row) => row.ref === ref && Number(row.at) > since).flatMap((row) => read(channel, row));
       if (own.length >= EACH_MESSAGES) return past(channel, "over");
       if (!own.length && Number(db.prepare("SELECT count(DISTINCT ref) AS n FROM messages_left WHERE channel = ? AND at > ?").get(channel, since)!.n) >= STRANGERS) return past(channel, "full");
-      const room = EACH_CHARACTERS - own.reduce((sum, one) => sum + [...one.text ?? ""].length, 0);
-      const words = [...text ?? ""].slice(0, Math.max(room, 0)).join("");
+      const length = (said = "") => [...said].length;
+      let room = EACH_CHARACTERS - own.reduce((sum, one) => sum + length(one.text) + (one.files ?? []).reduce((all, file) => all + length(file.said), 0), 0);
+      const fits = (said: string) => { const part = [...said].slice(0, Math.max(room, 0)).join(""); room -= length(part); return part; };
+      const words = fits(text ?? "");
       if (!words && !files?.length) return past(channel, "over");
-      const kept = { name: shownName(name), ...(words ? { text: words } : {}), ...(files?.length ? { files: files.slice(0, FILES).map((file) => ({ kind: file.kind, ...(file.name ? { name: shownName(file.name) } : {}), ...(file.unheard ? { unheard: file.unheard } : {}) })) } : {}) };
+      const kept = { name: shownName(name), ...(words ? { text: words } : {}), ...(files?.length ? { files: files.slice(0, FILES).map((file) => { const said = fits(file.said ?? ""); return { kind: file.kind, ...(file.name ? { name: shownName(file.name) } : {}), ...(file.unheard ? { unheard: file.unheard } : {}), ...(said ? { said } : {}) }; }) } : {}) };
       const number = Number(db.prepare("INSERT INTO messages_left (channel, ref, sealed, at) VALUES (?, ?, x'00', ?)").run(channel, ref, Date.now()).lastInsertRowid);
       db.prepare("UPDATE messages_left SET sealed = ? WHERE number = ?").run(seal("message-left", bound(channel, number), JSON.stringify(kept)), number);
       return "kept";
     },
 
+    /** Whether a voice note of theirs is kept from the last day. */
+    voiceToday(channel: string, ref: string): boolean {
+      const since = Date.now() - DAY;
+      return rowsOf(channel).filter((row) => row.ref === ref && Number(row.at) > since).flatMap((row) => read(channel, row)).some(({ files }) => files?.some(({ kind }) => kind === "voice"));
+    },
     /** Whether one more voice note of theirs would be kept: asked before it is fetched. One a day from each. */
     voiceRoom(channel: string, ref: string): boolean {
       expire();

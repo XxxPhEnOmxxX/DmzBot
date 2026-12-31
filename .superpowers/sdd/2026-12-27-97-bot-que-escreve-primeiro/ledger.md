@@ -353,6 +353,21 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 
 **Idade dos outros caminhos (item c).** Retomada por login: a mesma chave, só até 24 h e sem escrita nova (`sign-in-resume.test`). Falta de memória: uma vez, 30 s, sem escrita nova (`team-notices-retry.test`). Limite do provedor: o reenvio não pega o turno do próprio contato (`peer-limit-resend.test`). Todos passam pela mesma conta de falas e de idade.
 
+
+## 31/12, F1: cada turno do contato lê e age só sobre o assunto dele (exec-97c)
+
+- **Causa** (preparo D3, limite anotado no P8): a conversa do contato é uma só, e o motor mantinha o processo dela entre os turnos. O que se falou do assunto de uma pessoa chegava ao turno do assunto de outra sem aparecer no pedido.
+- **Feito** (desenho aprovado pelo Chefe): a chave de cada mensagem do contato fica no registro selado do assunto, sem coluna; o turno preso a assunto recebe só as linhas do assunto da mensagem que responde (`messenger-matter-context.ts`); quando o assunto muda, a sessão do motor não é retomada; linha sem assunto, resumo e digest ficam de fora; o relato e o "fora do assunto" valem pelo assunto da mensagem do turno.
+- **Retiradas:** o filtro, o fim da sessão e o assunto da mensagem, cada uma derruba o e2e de duas pessoas. O `followUp: "queue"` que se acrescentou não derrubava nada (a conversa do contato já é lida por mais de um e põe na fila): retirado.
+- **Não verificado:** ao passar a conversa a outro bot, a nota de abertura vem da linha anterior; não há filtro por assunto nela.
+
+## 31/12, anotados da revisão do P11 (exec-97c)
+
+- O áudio convertido fica sob a pasta que a partida apaga, também o que o transcritor converte.
+- **Decisão do Chefe:** na hora de baixar não há um "bot que vai ler"; baixa-se se alguma ligação do canal tem `media`, a transcrição fica à parte (`files[].said`, selada) e só vai a bot cuja ligação tem `media`, no `left_read` e na linha que a ordem abre.
+- Segunda nota do dia (por pessoa que deixou o recado) e nota de mais de 2 minutos dizem o motivo próprio; textos aprovados pelo Chefe.
+- `handed-work-restart`: `passed: true` restringe (o trabalho passado não lê os recados) e é certo seguir depois de reiniciar; só o esperado do teste mudou.
+
 ## P12 início, conserto da revisão: o país nunca é adivinhado (2026-12-31)
 
 - Achado B1 (exec-rev2): evento com `27999990001` (sem +55) recusava `+5527999990001` e provava `+27999990001`, outro país.
@@ -402,6 +417,20 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 
 - Decisão do Chefe (por delegação de 31/12): "com a lista fora do ar, o aplicativo desconectado ou a ferramenta fora da lista, salvar pela tela passa a aceitar a MESMA fonte já gravada quando o resto só estreita (use `writesNoMore`, a regra que a conversa já usa); ampliar ou trocar de fonte continua recusado." Substitui "salvar recusa slug fora dela" para esse caso. `writesNoMore` passou a `shared/mandate.ts`, usada pelo servidor e pela janela.
 - A frase da falha de leitura perde o "Tente de novo.": o botão fica ao lado.
+
+## 31/12, F8: a resposta do contato chega pelo canal preferido (exec-97c)
+
+- **Decisão do usuário** (D17(a), respostas de 31/12, "Todas recomendações"): levar pelo canal preferido de quem pediu, além da linha na conversa.
+- O relato do assunto passa por `tellUser` (`host/messenger-host.ts`): mesmas regras do aviso ao usuário (vínculo, `start-user` na ligação, regra de início por ordem, silêncio, só conversa direta). Sem isso, fica na web, com o motivo dito uma vez. Nenhum texto novo.
+- A origem é `order` de quem tem o assunto (só ordem abre assunto). O envio vai a essa pessoa também quando ela pediu fora da conversa principal; a resposta dela pelo mensageiro cai na conversa principal.
+- Teste: `messenger-order.e2e` (vermelho antes: o relato ficava só na web).
+
+## 31/12, F1: conserto da revisão, assuntos diferentes não dividem turno (exec-97c)
+
+- **Achado 1 (bloqueia).** Mensagem de contato não tem remetente, então duas à espera, de assuntos diferentes, saíam juntas num turno e o relato de uma ia a quem pediu a outra. A fila agora separa pelo assunto do recado (`apart`, injetado no `steer-queue`; `messenger-host.apart`). Nos contatos sem assunto a rajada segue junta.
+- **Achado 2.** Um lote do intake com duas citações ia inteiro ao assunto da primeira. `matter.parts` corta o lote onde a citação muda de assunto; recado sem citação segue o anterior, os do começo vão com o primeiro citado, e as edições vão só na primeira parte. Mensagens retidas somadas a uma citação nova ficam como estavam: ali o contato escolheu.
+- **Limite.** A rajada sem álbum nem atraso já é entregue uma mensagem por vez; o corte vale para álbum e para o que chegou com o servidor fora.
+- Vermelho visto antes em cada um; cada barreira retirada derruba o teste (o e2e de dois assuntos).
 
 ## Nome "dito por quem pediu" (§3, passo 5; exec-97a, 31/12)
 

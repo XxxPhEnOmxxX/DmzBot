@@ -1,5 +1,5 @@
 // The voice note a stranger leaves is heard and gone (spec 2026-12-27-97, section 7).
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -60,8 +60,35 @@ describe("a voice note that a stranger left", () => {
 
   it("is not heard past two minutes", async () => {
     const box = voice({ bytes: note(121) });
-    expect(await box.run()).toBeNull();
+    expect(await box.run()).toEqual({ tooLong: true });
     expect(box.heard).toEqual([]);
     expect(await voice({ bytes: note(120) }).run()).toBe("is it for sale");
+  });
+});
+
+// A stop in the middle leaves files behind: all of them are where the next start deletes.
+describe("what is written on disk while it is heard", () => {
+  it("is in the folder that goes at the next start, the converted audio too", async () => {
+    const bin = `${dir}-bin`, seen = join(bin, "args");
+    mkdirSync(bin);
+    writeFileSync(join(bin, "ffmpeg"), `#!/bin/sh\necho "$@" > ${seen}\nexit 1\n`);
+    chmodSync(join(bin, "ffmpeg"), 0o755);
+    const path = process.env.PATH;
+    process.env.PATH = `${bin}:${path}`;
+    try {
+      // Not Ogg: its length is not told by the file, so it is converted.
+      await voice({ bytes: Buffer.from("an mp3, say") }).run();
+      const out = readFileSync(seen, "utf8").trim().split(" ").at(-1)!;
+      expect(out.startsWith(`${dir}/`), out).toBe(true);
+    } finally {
+      process.env.PATH = path;
+      rmSync(bin, { recursive: true, force: true });
+    }
+  });
+
+  it("is where the transcriber is told to write what it converts", async () => {
+    const told: string[] = [];
+    await createLeftVoice({ dir, max: () => 1_000_000, media: () => (_ref, sink) => sink.write(note(10)), hear: async (_file, tmp) => { told.push(tmp); return { text: "x" }; } })("mine", MEDIA);
+    expect(told[0]?.startsWith(`${dir}/`)).toBe(true);
   });
 });

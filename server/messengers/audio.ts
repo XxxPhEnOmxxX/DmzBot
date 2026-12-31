@@ -31,7 +31,8 @@ export class AudioRefused extends Error {
   }
 }
 
-interface Converter { ffmpeg?: string; timeoutMs?: number; signal?: AbortSignal }
+/** `tmp`: where it works, for a caller whose folder is deleted after a stop; the system's by default. */
+export interface Converter { ffmpeg?: string; timeoutMs?: number; signal?: AbortSignal; tmp?: string }
 
 // Security invariant, as in turn-video.ts: the file comes from a stranger, and ffmpeg otherwise picks its reader from the
 // contents, so a playlist named .ogg could read other files or the network into what the bot is told was said.
@@ -49,7 +50,7 @@ async function converted(file: AudioFile, output: readonly string[], ending: str
   let dir: string | undefined;
   try {
     if ((await stat(file.path)).size > INPUT_MAX_BYTES) throw new AudioRefused("too-long");
-    dir = await mkdtemp(join(tmpdir(), "dmz-messenger-audio-"));
+    dir = await mkdtemp(join(tools.tmp ?? tmpdir(), "dmz-messenger-audio-"));
     const out = join(dir, `out.${ending}`);
     await execFileInGroupAsync(tools.ffmpeg ?? "ffmpeg", [
       "-nostdin", "-hide_banner", "-loglevel", "error", "-threads", "1",
