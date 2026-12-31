@@ -12,12 +12,14 @@ import { z } from "zod";
 import type { StudioRequestCard } from "../../shared/org.ts";
 import type { StudioHistory, StudioHistoryRow } from "../../shared/studio-history.ts";
 import type { StudioPreview, StudioView } from "../../shared/studio.ts";
+import type { StudioAsk } from "../../shared/studio-asks.ts";
 import { newId } from "../contracts.ts";
 import { serverLine, type ServerLineKey } from "../server-lines.ts";
 import type { Message, Store } from "../store.ts";
 import { StudioRefusal, type StudioOperations } from "./apply.ts";
 import { candidates, lookFor, sharedView, sharedViewer, summary, type BotLook, type Candidate } from "./bot-look.ts";
 import { botToolNamed } from "./bot-tools.ts";
+import { nodesOf } from "./nodes-of.ts";
 import type { Changes, StoredOperation } from "./changes.ts";
 import { PAGE } from "./history.ts";
 import { MAX_OPERATIONS } from "./limits.ts";
@@ -400,6 +402,25 @@ export function createStudioRequests({ operations, history, changes, viewer, rea
       const work = change(turn, body).finally(() => underWay.delete(key));
       underWay.set(key, work);
       return work;
+    },
+
+    /** A card of this tool that waits, for who asked: what it would do now, on the nodes they see. Security: told to who
+     * may answer it on the conversation and to nobody else; null to them. `closed` once there is nothing to answer. */
+    async pending({ threadId, requestId, person }: { threadId: string; requestId: string; person: string }): Promise<StudioAsk | "closed" | null> {
+      const card = receipts(threadId).find(({ card: one }) => one!.requestId === requestId)?.card, request = card?.studioRequest;
+      if (!card || !request || card.answered || card.dismissed || card.expired) return "closed";
+      if (request.person !== person || !viewer(person)?.visible.thread(threadId)) return null;
+      const unread: StudioAsk = { threadId, requestId, reason: request.reason, nodes: [], preview: null };
+      try {
+        const at = await here({ origin: "own", person, threadId }), asked = request.operations as Asked[];
+        const touched = affected(asked), { seen } = await carriedOut(at, request);
+        if (seen.hidden) return unread;
+        const lines = stopsItself(request.botId, touched) ? [...seen.lines, say(person)("server.studio.itself")] : seen.lines, mine = new Set(at.mine.nodes.map(({ id }) => id));
+        return { ...unread, nodes: [...new Set(touched.flatMap((one) => nodesOf(one as StoredOperation)))].filter((id) => mine.has(id)), preview: { ...seen, lines } };
+      } catch (error) {
+        if (error instanceof StudioRefusal || error instanceof StudioToolRefusal) return unread;
+        throw error;
+      }
     },
 
     /** The yes or no to a card. Null when no card of this tool has the id; the map answers by it too. */

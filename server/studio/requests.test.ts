@@ -36,7 +36,7 @@ const viewer = (key: string): StudioViewer | null => {
   if (!who?.active) return null;
   return {
     person: key, auth: { kind: "session", via: "cookie", session: { id: "", userId: key }, principal: { permissions: new Set(who.may) } } as unknown as RequestAuth,
-    visible: { bot: (id: string) => !who.unseen.has(id), level: (id: string) => (who.edits.has(id) ? "edit" : "chat") } as unknown as StudioViewer["visible"],
+    visible: { bot: (id: string) => !who.unseen.has(id), level: (id: string) => (who.edits.has(id) ? "edit" : "chat"), thread: () => !who.unseen.has("thread") } as unknown as StudioViewer["visible"],
   };
 };
 const read = async (who: StudioViewer): Promise<StudioView> => {
@@ -577,5 +577,53 @@ describe("the changes of the past, by the conversation", () => {
     botOwnerNow = owner;
     expect(await refused(make().submit(turn({ owner }), ask(takeBack(change))))).toMatchObject({ status: 403, code: "denied" });
     expect([...paused]).toEqual(["bot:till"]);
+  });
+});
+
+describe("what waits for the person's yes, for the map", () => {
+  const ask = () => ({ reason: "Pedido", operations: [block(false)] });
+  const waiting = async (person = ana) => {
+    const service = make(), card = cards.at(-1)!.card;
+    return service.pending({ threadId: "t", requestId: card.requestId, person });
+  };
+  beforeEach(async () => {
+    Object.assign(bots.find(({ id }) => id === "till")!, { mcpServers: ["erp"] });
+    await make().submit(turn(), ask());
+  });
+
+  it("is told to who asked, with the preview as it is now and the nodes they see", async () => {
+    expect(await waiting()).toMatchObject({ threadId: "t", requestId: cards[0].card.requestId, reason: "Pedido", nodes: ["bot:till"], preview: { confirm: true, lines: [expect.stringContaining("Caixa")] } });
+    bots.find(({ id }) => id === "till")!.name = "Balcão";
+    expect(await waiting()).toMatchObject({ preview: { lines: [expect.stringContaining("Balcão")] } });
+    expect([rows(), cards.length]).toEqual([[], 1]);
+  });
+
+  it("is nobody else's, and not of who no longer reads the conversation", async () => {
+    expect(await waiting(rui)).toBeNull();
+    people[ana]!.unseen.add("thread");
+    expect(await waiting()).toBeNull();
+    people[ana] = person({ active: false });
+    expect(await waiting()).toBeNull();
+  });
+
+  it("is another card, with a request of its own, once a yes finds the preview changed", async () => {
+    const old = cards[0].card.requestId as string;
+    bots.find(({ id }) => id === "till")!.name = "Balcão";
+    expect(await make().answer({ threadId: "t", requestId: old, behavior: "allow", person: ana })).toMatchObject({ status: 409 });
+    expect(await make().pending({ threadId: "t", requestId: old, person: ana })).toBe("closed");
+    expect(await make().answer({ threadId: "t", requestId: old, behavior: "allow", person: ana })).toMatchObject({ body: { alreadySettled: true } });
+    expect(await waiting()).toMatchObject({ requestId: cards[1].card.requestId, preview: { lines: [expect.stringContaining("Balcão")] } });
+    expect(rows()).toEqual([]);
+  });
+
+  it("is over once the card is answered", async () => {
+    await make().answer({ threadId: "t", requestId: cards[0].card.requestId, behavior: "deny", person: ana });
+    expect(await waiting()).toBe("closed");
+    expect(await make().pending({ threadId: "t", requestId: "other", person: ana })).toBe("closed");
+  });
+
+  it("has no preview and no node where it could no longer be applied", async () => {
+    people[ana] = person({ edits: new Set() });
+    expect(await waiting()).toMatchObject({ preview: null, nodes: [] });
   });
 });

@@ -26,7 +26,7 @@ function setup(over: Partial<StudioDeps> = {}, operations: Partial<StudioOperati
     ...over,
   };
   const routes = createStudioRoutes({
-    studio: deps, operations: operations as StudioOperations, marks: marks as StudioMarks, history: async () => ({ rows: [] }), linkTargets: async () => null, language: () => "pt-BR",
+    studio: deps, operations: operations as StudioOperations, marks: marks as StudioMarks, asks: { of: async (person) => [{ threadId: "t", requestId: person, reason: "", nodes: [], preview: null }] }, history: async () => ({ rows: [] }), linkTargets: async () => null, language: () => "pt-BR",
     viewer: (auth) => ({ person: "p_lia", auth, visible: new VisibleSet(bots, [], { kind: "member", person: "p_lia", org: true }, undefined, { of: () => undefined, person: "p_lia", ownerActive: () => true }) }),
   });
   const get = async (auth: RequestAuth = session(), headers: Record<string, string> = {}, path = "/api/studio", method = "GET", sentBody: unknown = {}) => {
@@ -78,6 +78,11 @@ describe("GET /api/studio", () => {
     expect(new Set([whole, one, none].map(({ version }) => version)).size).toBe(3);
     for (const view of [whole, one, none]) expect(studioViewSchema.parse(view)).toEqual(view);
     expect((await get(session(), { "if-none-match": `"${one.version}"` }, "/api/studio?open=bot:a")).status).toBe(304);
+  });
+
+  it("tells what waits to the person of the session, and to no token", async () => {
+    expect(await setup().get(session(), {}, "/api/studio/asks")).toMatchObject({ status: 200, body: { asks: [{ requestId: "p_lia" }] } });
+    for (const auth of [session({ token: { scopes: [] } }), { kind: "turn" } as unknown as RequestAuth]) expect(await setup().get(auth, {}, "/api/studio/asks")).toMatchObject({ status: 403 });
   });
 
   it("refuses a script token and whoever is no person", async () => {
