@@ -632,6 +632,11 @@ The organisation as a tree on a canvas, and the app's first page (change 2026-12
 - **Balloons come from a fixed catalogue** of things that really happened: writing, a reply, done, needs you, passed
   on, failed. No model and no chance picks one. Three at most, the ones that need the person first, from the third level
   on.
+- **A bot's request waits on the map** (change 2026-12-27-91). What a bot asked and still needs the person's yes opens
+  one panel at a time, beside the map on a wide screen and as a sheet under it on a phone, so that the node stays in
+  sight; the node it would touch says so in words. It never takes the focus, and while a question of the person's own is
+  on screen only those words stay. Yes and No answer the conversation's card; a preview that changed is shown again and
+  asked again, and one that did not load says that nothing changed and offers no yes.
 - **History is a view of its own,** in place of the map and the list: newest first, narrowed to the node in focus with a
   way out. A row says what changed in sentences, who and by which way; its button leads to the node. Undo there always
   shows the preview and asks for the yes, and a refusal shows the reason alone. What has no undo says so. A bot's card
