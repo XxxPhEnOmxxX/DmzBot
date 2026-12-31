@@ -157,7 +157,7 @@ O servidor sabe a origem do turno. O modelo não a declara nem a muda. Origem de
 | Turno | de pessoa presente, na web ou no mensageiro vinculado; ou o que o servidor despertou para cumprir um pedido dela já aprovado | rotina, webhook, evento, canal de evento | despertado por uma demanda; ou a própria linha do contato |
 | Autoridade | a da pessoa, conferida na hora | o mandato, com a classe “Enviar e pagar”, em nome do responsável | a da demanda, e nada além dela |
 | A usuário | sim | sim, à pessoa que a automação nomeia | sim, sobre uma demanda daquela pessoa |
-| A contato conhecido | sim, com o sim dela (E4) | sim, se autorizado | só no assunto aberto com ele |
+| A contato conhecido | sim, com o sim dela (E4) | só ao telefone provado pela fonte autorizada | só no assunto aberto com ele |
 | A contato novo | sim, com o sim dela | só da fonte autorizada (abaixo) | **nunca** (E5) |
 | Quem confirma cada uma | a pessoa, vendo destino e texto | ninguém: foi autorizado antes | ninguém: por isso o alcance é mínimo |
 | Fora da regra | o bot diz que não pode e por quê | recusa registrada; o responsável é avisado uma vez por execução | a demanda fica aguardando autorização, sem cartão |
@@ -168,6 +168,8 @@ O servidor sabe a origem do turno. O modelo não a declara nem a muda. Origem de
 **Ordem.** O sim mostra o destino como o servidor o conhece (o número inteiro, ou o nome e desde quando se falam), o canal, em nome de quem e o texto exato, já com a apresentação e a linha de saída. Mudar uma letra pede outro sim. Para contato novo, a tela pergunta como a pessoa o conhece, com três respostas: *me deu o contato*, *já tratamos de algo*, *não me conhece*. A terceira cancela. É declaração: o código não confere se é verdade, e ela fica no registro.
 
 O número tem de vir da própria pessoa. Se veio de arquivo, página ou mensagem de terceiro, o sim diz de onde. Pelo mensageiro, o sim segue as regras de pergunta da 84 (I8). “Escreva amanhã às 9h” é aprovado na hora do pedido, com destino e texto; se o texto depender do que acontecer até lá, o bot pede o sim quando o tiver.
+
+**Emenda de 2026-12-31 (decisão do Chefe por delegação do usuário: “Tome as decisões mais eficientes e que atendas os principios de projeto e do produto”).** A automação escreve só a **telefone** provado pela fonte, também a quem já é contato: por nome não há prova. O limite do dia da autorização conta **pessoas distintas** a quem aquela automação escreveu primeiro no dia, não mensagens: a segunda mensagem à mesma pessoa não consome o limite, e a tela diz “Pessoas por dia”. O volume de mensagens já é contido pelo ritmo, pelo horário, pelo texto igual e pela insistência.
 
 **Automação.** A autorização para contato novo aponta uma **fonte**: a ferramenta ou o campo do evento de onde o telefone vem. O servidor só aceita número que apareceu, naquele turno, no resultado dessa fonte. Número escrito pelo modelo, ou lido em outro lugar, é recusado. A fonte pode mentir: quem preenche um formulário pode pôr o telefone de outra pessoa. O limite por contato e por dia contém o estrago, não o evita.
 
