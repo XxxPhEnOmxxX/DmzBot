@@ -118,6 +118,7 @@ export function linkViews(links: readonly AgentLink[], viewer: string, deps: Lin
       id: link.id, from, to: endOf(link.to), side: party ? "mine" as const : "network" as const,
       ...(link.origin === "administration" ? { administration: true as const } : {}),
       ...nextReaderOf(link, actions),
+      ...(administers && link.origin === "administration" && link.to.kind === "group" && lostGrant(link, facts) && takeOverReader(link, facts, viewer) === null ? { noReader: true as const } : {}),
       can: link.can, reads: usesReleased(link.released), ...(writes ? { writes } : {}), rounds: link.maxRounds ?? deps.rounds, expiresAt: link.expiresAt,
       standing: linkStatus(link, facts, deps.policy, deps.now),
       ...(conversation?.lastAt === undefined ? {} : { lastUsedAt: conversation.lastAt }),

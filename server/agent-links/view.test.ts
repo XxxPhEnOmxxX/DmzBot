@@ -320,6 +320,13 @@ describe("a link of the administration whose reader left the group", () => {
     expect(views("adm", [{ ...made, readerId: "sam", grantedBy: "gina" }], { sees: () => true })[0]).not.toHaveProperty("nextReader");
   });
 
+  it("says of one nobody is left to read that it is so, to who administers and of a group alone", () => {
+    const deserted = { ...made, to: { kind: "group" as const, id: "nobody", scope: "bots-coordinator" as const } };
+    expect(views("adm", [deserted])[0]).toMatchObject({ noReader: true });
+    expect(offer()).not.toHaveProperty("noReader");
+    expect(views("adm", [made, ofBruno]).some((view) => view.noReader)).toBe(false);
+  });
+
   it("is not offered where nobody is left to read it", () => {
     const facts = factsOf(world());
     expect(webActions({ ...made, to: { kind: "group", id: "nobody", scope: "bots-coordinator" } }, "adm", facts, "owners")).toEqual(["limit", "pause", "end"]);
