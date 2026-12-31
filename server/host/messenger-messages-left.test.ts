@@ -17,12 +17,13 @@ afterEach(() => { for (const end of ends.splice(0)) end(); vi.useRealTimers(); }
 function fixture() {
   const dir = mkdtempSync(join(tmpdir(), "dmz-left-host-")), store = openMessengers(dir);
   const told: { to: string; title: string; text: string }[] = [], over: string[] = [], quiet = { until: null as number | null };
-  const open = new Set<string>(), blocked: unknown[][] = [], removed = new Set<string>(), opened: unknown[][] = [], broken = { on: false }, files = { on: true, words: "said aloud" as string | null }, fetched: unknown[][] = [], heard: Parameters<Parameters<typeof createMessengerMessagesLeft>[0]["onOutcome"]>[0][] = [];
+  const open = new Set<string>(), blocked: unknown[][] = [], removed = new Set<string>(), opened: unknown[][] = [], broken = { on: false }, files = { on: true, words: "said aloud" as string | null | { tooLong: true } }, fetched: unknown[][] = [], heard: Parameters<Parameters<typeof createMessengerMessagesLeft>[0]["onOutcome"]>[0][] = [];
   const host = createMessengerMessagesLeft({
     store,
     channels: {
       channel: (id) => (removed.has(id) ? null : { owner: id === "shop" ? null : "p_lia" }), channels: () => [{ id: "mine", owner: "p_lia" }, { id: "shop", owner: null }],
-      linkFor: (channel, bot) => (channel === "mine" && bot === "assistant" ? {} : null),
+      // "helper" answers there too, with no permission for files.
+      linkFor: (channel, bot) => (channel !== "mine" || (bot !== "assistant" && bot !== "helper") ? null : { permissions: files.on && bot === "assistant" ? ["reply-direct", "media"] : ["reply-direct"] }),
       linksOf: (channel) => (channel === "mine" ? [{ permissions: files.on ? ["reply-direct", "media"] : ["reply-direct"] }] : []),
     },
     block: async (channel, contact, by) => { blocked.push([channel, contact, by]); },
@@ -40,9 +41,9 @@ function fixture() {
   /** The conversation the channel keeps of who left it. */
   const talk = (who: string) => { contact(who); store.db.prepare("INSERT INTO conversations (id, channel, ref, kind, contact, sealed) VALUES (?, 'mine', ?, 'direct', ?, x'00')").run(`t-${who}`, store.refOf("talk", who), `k-${who}`); return `t-${who}`; };
   /** A message a start put in the queue leaves, or fails to. */
-  const settles = (conversation: string, way: "order" | "automation", state: "sent" | "failed") => {
+  const settles = (conversation: string, way: "order" | "automation", state: "sent" | "failed", bot = "assistant") => {
     const id = `${conversation}-${way}-${state}`;
-    store.db.prepare("INSERT INTO outbox (id, conversation, purpose, bot, created_at, due_at, state) VALUES (?, ?, 'to-contact', 'assistant', 1, 1, ?)").run(id, conversation, state);
+    store.db.prepare("INSERT INTO outbox (id, conversation, purpose, bot, created_at, due_at, state) VALUES (?, ?, 'to-contact', ?, 1, 1, ?)").run(id, conversation, bot, state);
     store.db.prepare("INSERT INTO starts (id, channel, link, way, out, fresh, at) VALUES (?, 'mine', 'l', ?, ?, 0, 1)").run(id, way, id);
     for (const listener of heard) listener({ id, conversation, purpose: "to-contact", state });
   };
@@ -286,7 +287,8 @@ describe("a voice note that a stranger left", () => {
     for (const who of ["a", "b", "c"]) box.leave("trent", who);
     for (let n = 0; n < 18; n++) box.leave(`s${n}`);
     // Eve has one already, trent has all of one day, and the channel has all of its strangers.
-    for (const who of ["eve", "trent", "new"]) expect(await voiceOf(box, who), who).toEqual({ unheard: "failed" });
+    // The one with a voice note of today is told it is the daily limit.
+    for (const [who, unheard] of [["eve", "daily-limit"], ["trent", "failed"], ["new", "failed"]] as const) expect(await voiceOf(box, who), who).toEqual({ unheard });
     expect(await voiceOf(box, "eve", "shop")).toEqual({ unheard: "failed" });
     box.host.configure("mine", { off: true });
     expect(await voiceOf(box, "s0")).toEqual({ unheard: "failed" });
@@ -313,5 +315,41 @@ describe("who left the message of a number", () => {
     const number = box.host.list("mine")[0]!.number;
     expect(box.host.who("p_lia", "assistant", number)).toEqual({ name: "Name eve +5511999990000", phone: "+5511966600013" });
     expect([box.host.who("p_lia", "another", number), box.host.who("p_bo", "assistant", number), box.host.who("p_lia", "assistant", number + 1)]).toEqual([null, null, null]);
+  });
+});
+
+describe("the words of a voice note", () => {
+  const leaves = (box: ReturnType<typeof fixture>) => {
+    box.talk("eve");
+    box.host.leave("mine", box.store.refOf("one", "eve"), "Eve", { text: "written", files: [{ kind: "voice", said: "SPOKEN" }] });
+  };
+
+  it("are read by a bot whose link takes files, and by no other", async () => {
+    const box = fixture();
+    leaves(box);
+    expect((await box.host.act("p_lia", "assistant", { action: "left_read" }))!.text).toContain("SPOKEN");
+    const other = (await box.host.act("p_lia", "helper", { action: "left_read" }))!.text;
+    expect(other).not.toContain("SPOKEN");
+    expect(other).toContain("written");
+    expect(other).toContain('"unheard":"no-permission"');
+  });
+
+  it.each([["assistant", "written\nSPOKEN"], ["helper", "written\nLeft a voice note; this bot has no permission for files here."]])("go into the line %s opens by their owner's order, as its link lets it", (bot, words) => {
+    const box = fixture();
+    leaves(box);
+    box.settles("t-eve", "order", "sent", bot);
+    expect(box.opened.map(([, to, , said]) => [to, said])).toEqual([[bot, words]]);
+  });
+
+  it("say why they are not there: only the first of the day, and none past two minutes", async () => {
+    const box = fixture(), voiceOf = () => box.host.voice("mine", box.store.refOf("one", "eve"), { ref: "f1", kind: "voice" });
+    box.files.words = { tooLong: true };
+    expect(await voiceOf()).toEqual({ unheard: "too-long" });
+    box.host.leave("mine", box.store.refOf("one", "eve"), "Eve", { files: [{ kind: "voice", unheard: "too-long" }] });
+    expect(await voiceOf()).toEqual({ unheard: "daily-limit" });
+    box.talk("eve");
+    box.host.leave("mine", box.store.refOf("one", "eve"), "Eve", { files: [{ kind: "voice", unheard: "daily-limit" }] });
+    box.settles("t-eve", "order", "sent");
+    expect(box.opened[0]![3]).toBe("Left a voice note longer than 2 minutes, which is not turned into text.\nLeft a voice note that was not turned into text: only the first one of the day is.");
   });
 });

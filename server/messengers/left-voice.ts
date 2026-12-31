@@ -5,7 +5,7 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { oggOpusSeconds } from "../tts/ogg-opus.ts";
-import { toWav, type AudioFile } from "./audio.ts";
+import { AudioRefused, toWav, type AudioFile } from "./audio.ts";
 import { mediaSink, type IncomingMedia, type MessengerConnection } from "./driver.ts";
 
 export interface LeftVoiceDeps {
@@ -38,14 +38,14 @@ export function createLeftVoice({ dir, max, media, hear }: LeftVoiceDeps) {
     return Buffer.concat(parts);
   }
 
-  /** The words said in it; null when nobody heard them. Never throws. */
-  return async (channel: string, { ref, mime = "audio/ogg" }: IncomingMedia): Promise<string | null> => {
+  /** The words said in it; `tooLong`, past what is transcribed; null when nobody heard them. Never throws. */
+  return async (channel: string, { ref, mime = "audio/ogg" }: IncomingMedia): Promise<string | null | { tooLong: true }> => {
     let folder: string | undefined;
     try {
       const bytes = await downloaded(channel, ref);
       if (!bytes) return null;
       const seconds = oggOpusSeconds(bytes);
-      if (seconds !== undefined && seconds > SECONDS) return null;
+      if (seconds !== undefined && seconds > SECONDS) return { tooLong: true };
       await mkdir(dir, { recursive: true, mode: 0o700 });
       folder = await mkdtemp(join(dir, "v-"));
       let file: AudioFile = { path: join(folder, "note"), mime };
@@ -57,8 +57,9 @@ export function createLeftVoice({ dir, max, media, hear }: LeftVoiceDeps) {
         await writeFile(file.path, wav, { mode: 0o600 });
       }
       const heard = await hear(file, folder);
-      return "text" in heard ? heard.text : null;
+      return "text" in heard ? heard.text : heard.unheard === "too-long" ? { tooLong: true } : null;
     } catch (error) {
+      if (error instanceof AudioRefused && error.why === "too-long") return { tooLong: true };
       console.warn(`messengers: a voice note left was not heard (${error instanceof Error ? error.name : "unknown"})`);
       return null;
     } finally {

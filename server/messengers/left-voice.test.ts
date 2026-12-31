@@ -60,7 +60,7 @@ describe("a voice note that a stranger left", () => {
 
   it("is not heard past two minutes", async () => {
     const box = voice({ bytes: note(121) });
-    expect(await box.run()).toBeNull();
+    expect(await box.run()).toEqual({ tooLong: true });
     expect(box.heard).toEqual([]);
     expect(await voice({ bytes: note(120) }).run()).toBe("is it for sale");
   });

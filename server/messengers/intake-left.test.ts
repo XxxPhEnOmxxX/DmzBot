@@ -100,7 +100,7 @@ describe("a voice note of a stranger", () => {
     await box.writes("listen", { media: [voice("f1")] });
     await box.writes(undefined, { media: [{ ref: "f2", kind: "document", name: "bill.pdf" }] });
     expect(box.left.list("mine").map(({ text, files }) => ({ text, files }))).toEqual([
-      { text: "listen\nsaid aloud", files: [{ kind: "voice" }] }, { text: undefined, files: [{ kind: "document", name: "bill.pdf" }] },
+      { text: "listen", files: [{ kind: "voice", said: "said aloud" }] }, { text: undefined, files: [{ kind: "document", name: "bill.pdf" }] },
     ]);
     expect(hearLeft.mock.calls).toEqual([["mine", box.store.refOf("one", "eve"), voice("f1")]]);
     expect([box.delivered, box.notices]).toEqual([[], ["left"]]);
