@@ -36,7 +36,7 @@ export interface OutItem extends Omit<Leaving, "answering" | "written" | "messag
 }
 
 /** `too-many`: six tries. `paced`: a day waiting for its turn. `in-doubt`: it may have arrived, and sending again could double it. `no-file`: it is gone. */
-export type Undelivered = Kept | StartWait | RefusedSend | "too-many" | "paced" | "in-doubt" | "no-file" | "unreadable";
+export type Undelivered = Kept | StartWait | RefusedSend | "too-many" | "paced" | "in-doubt" | "no-file" | "unreadable" | "closed";
 export interface Outcome { id: string; conversation: string; purpose: Purpose; thread?: string; message?: string; state: "sent" | "failed"; why?: Undelivered }
 
 export interface OutboxDeps {
@@ -394,6 +394,9 @@ export function createOutbox(deps: OutboxDeps) {
       for (const id of kept.of(conversation, why)) kept.forget(id);
       wake(conversation);
     },
+
+    /** Takes back one that waits for its time, when what it was about is closed. */
+    cancel: (id: string): void => fail(id, "closed"),
 
     onOutcome(listener: (outcome: Outcome) => void): () => void {
       listeners.add(listener);

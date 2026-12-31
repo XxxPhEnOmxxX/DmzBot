@@ -13,7 +13,7 @@ const WHY = [
   "channel-off", "no-link", "no-permission", "blocked", "asked", "not-owner", "not-linked", "other-account",
   "reminder", "insisting", "hours", "day-limit", "same-text", "restored",
   "blocked-by-them", "window", "gone", "too-large", "unsupported", "template", "held-back", "payment",
-  "too-many", "paced", "in-doubt", "no-file", "unreadable",
+  "too-many", "paced", "in-doubt", "no-file", "unreadable", "closed",
 ] as const;
 const whyText = (why: string | null): string => t(`studio.channels.starts.why.${WHY.find((code) => code === why) ?? "other"}`);
 const when = (at: number) => new Date(at).toLocaleString(intlLocale(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
