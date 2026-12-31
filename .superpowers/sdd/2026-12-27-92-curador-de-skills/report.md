@@ -28,6 +28,7 @@ Nível D2. Página real a 1440 e 390 px, Midnight e Daylight, em pt-br, com dado
 - Webhook e gatilho de aplicativo ativos também protegem (aceito pelo Chefe).
 - Emenda de 2026-12-31 à spec (respostas 1 a 3): bot que não lista as arquivadas não tem nada arquivado; regras de todos os bots, texto do grupo e gatilho de canal também protegem.
 - `server/drivers/codex.ts` mudou, pela leitura de um agente filho.
+- Desfazer a exclusão de uma skill a recria sem a marca de autor (`rulesBy`); vale então a marca no texto (`source: person-rule`), e uma regra de pessoa sem ela perderia a proteção contra o arquivamento (ledger, P3). Não achei teste desse caso (procurei em `skill-rules-by.test.ts`).
 - A linha da Atividade não diz a pedido de quem a habilidade voltou.
 - A prévia e o histórico do Studio em pt-br diziam “skill” onde a lista diz “habilidade”; passaram a dizer “habilidade”.
 
