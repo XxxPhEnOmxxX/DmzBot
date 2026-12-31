@@ -13016,6 +13016,8 @@
   "studio.link.menu": "Link to…",
   "studio.link.pull": "Drag to another node to link them",
   "studio.link.ask": "Link {from} to {to}?",
+  "studio.link.noTeamwork": "{from} doesn't have the “{connection}” connection, so it won't be able to send.",
+  "studio.link.connect": "Connect",
   "studio.link.make": "Link",
   "studio.link.how": "How to link",
   "studio.link.how.ask": "Ask",

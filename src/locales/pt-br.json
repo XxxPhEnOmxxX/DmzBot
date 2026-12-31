@@ -13016,6 +13016,8 @@
   "studio.link.menu": "Ligar a…",
   "studio.link.pull": "Arraste até outro nó para ligar",
   "studio.link.ask": "Ligar {from} a {to}?",
+  "studio.link.noTeamwork": "{from} não tem a conexão “{connection}”, então não vai conseguir enviar.",
+  "studio.link.connect": "Conectar",
   "studio.link.make": "Ligar",
   "studio.link.how": "Como ligar",
   "studio.link.how.ask": "Pedir",
