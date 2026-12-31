@@ -402,3 +402,8 @@ Junção com a 99 P9 (#1188): o `speak` do grupo foi ligado nos gatilhos (`speec
 - Limite declarado (spec, seção 3, emenda, e a tela de grupo da 87, chave `studio.groups.deletedLimit`, fora de canal Telegram): respostas e anotações do bot não são retiradas pela exclusão; o histórico do motor fica por até 30 dias. O Telegram não avisa exclusão.
 - Edição depois de lida segue como antes: entra como correção.
 - A emenda da seção 3 está aprovada pelo usuário em 2026-12-31: "Todas recomendações", decisão 96.1, opção a (resposta à lista de decisões em aberto).
+
+## Conserto da revisão do apagado depois de lido (2026-12-31, exec-96a; `revisao-96-a.md` da exec-rev3)
+
+- Conserto 1: o anexo que só o bloco cortado citava entra na lista devida do prazo (`group-expiry.json`) antes do corte; a passagem de hora em hora o remove, se nada mais o cita.
+- Decisões do Chefe por delegação de 31/12 ("Tome as decisões mais eficientes e que atendas os principios de projeto e do produto"): mensagem na fila do bot é cortada na própria fila, antes de ir ao motor; o corte roda também quando o envio falha; as cópias nos registros técnicos do servidor ficam até o prazo e são declaradas na emenda (o recolhimento por sessão pede ligação nova no `server/index.ts`, fora deste conserto). O item 4 da revisão (quem pode apagar é o que o serviço disser) fica anotado.

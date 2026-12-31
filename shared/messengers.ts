@@ -157,6 +157,8 @@ export interface MessengerStartView {
   /** They had never written. */
   fresh: boolean;
   state: "waiting" | "sent" | "failed" | null;
+  /** Of one that went: as written text or by an approved template. Null when it has not, or nothing says which. */
+  left: "free" | "template" | null;
   /** While it waits: when it is tried next. */
   until: number | null;
   /** Why it did not leave (server/messengers/outbox.ts, `Undelivered`). */

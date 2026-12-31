@@ -3,6 +3,7 @@
 import { z } from "zod";
 
 import type { MatterAsk } from "../host/messenger-matter.ts";
+import type { LeftAsk } from "../host/messenger-messages-left.ts";
 import type { Transferred, TransferAsk } from "../host/messenger-transfer.ts";
 import type { TriggerSaid, TriggerTurn } from "../host/messenger-trigger-speech.ts";
 import { PASS, type RouteHandler } from "./pass.ts";
@@ -14,6 +15,9 @@ const BODY = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("speak"), text: z.string().trim().min(1).max(4_000) }),
   z.strictObject({ action: z.literal("report"), text: z.string().max(4_000), quote: z.string().max(4_000).optional(), matter: z.string().max(200).optional(), done: z.boolean().optional(), owes: z.boolean().optional() }),
   z.strictObject({ action: z.literal("off_matter") }),
+  z.strictObject({ action: z.literal("left_read") }),
+  z.strictObject({ action: z.enum(["left_ignore", "left_block"]), number: z.number().int().positive() }),
+  z.strictObject({ action: z.literal("left_settings"), off: z.boolean().optional(), every_hours: z.number().int().min(1).max(168).optional() }),
 ]);
 const NOT_SENT: Record<Extract<TriggerSaid, { ok: false }>["why"], string> = {
   mode: "Not sent: you may not speak first in this group now.",
@@ -31,7 +35,11 @@ const REFUSED = {
   taken: "Not done: a person took this conversation over, and only they can pass it on.",
 } as const;
 
+const NOT_YOURS = "Not done: this is only for your person, on their own channel, in a turn they asked.";
+
 export interface InternalMessengerDeps {
+  /** What strangers left for the person of this turn (host/messenger-messages-left.ts). Null: it is not theirs to ask. */
+  left?(turn: TriggerTurn, ask: LeftAsk): Promise<{ ok: boolean; text: string } | null>;
   transfer(ask: TransferAsk): Transferred;
   /** False: this conversation is of no messenger. */
   stop(threadId: string, botId: string): boolean;
@@ -50,14 +58,14 @@ function told(done: Transferred): { status: number; body: Record<string, string>
   return { status: 409, body: { error: done.others.length ? `Not done: it can go only to one of these: ${done.others.join(", ")}.` : "Not done: there is no other bot on this channel that may answer them. Answer them yourself." } };
 }
 
-export function createInternalMessengerRoutes({ transfer, stop, say, matter }: InternalMessengerDeps) {
+export function createInternalMessengerRoutes({ transfer, stop, say, matter, left }: InternalMessengerDeps) {
   return ({ botId, threadId, generation = "", active, readBody }: MessengerTurn): RouteHandler => async ({ res, path, method, json }) => {
     if (path !== PATH) return PASS;
     if (method !== "POST") return json(res, 405, { error: "method not allowed" });
     const parsed = BODY.safeParse(await readBody());
     // After the body, which may take a while to come.
     if (!active()) return json(res, 401, { error: "This turn is over." });
-    if (!parsed.success) return json(res, 400, { error: "messenger takes action: transfer, with to (the other bot's name), stop_messages, or speak, with text; or, where one is open, report (text, quote, matter, done, owes) or off_matter. Nothing else." });
+    if (!parsed.success) return json(res, 400, { error: "messenger takes action: transfer, with to (the other bot's name), stop_messages, or speak, with text; or, where one is open, report (text, quote, matter, done, owes) or off_matter; or, for what strangers left, left_read, left_ignore or left_block (number), left_settings (off, every_hours). Nothing else." });
     if (parsed.data.action === "speak") {
       const said = say?.({ botId, threadId, generation }, parsed.data.text) ?? { ok: false as const, why: "unknown" as const };
       return said.ok ? json(res, 200, { text: "Sent to the group. It goes out in about a minute." }) : json(res, 409, { error: NOT_SENT[said.why] });
@@ -68,6 +76,10 @@ export function createInternalMessengerRoutes({ transfer, stop, say, matter }: I
     }
     if (parsed.data.action === "stop_messages") {
       return stop(threadId, botId) ? json(res, 200, { text: "Done: they were told, and how to have messages again. End your turn; what you write now does not reach them." }) : json(res, 409, { error: NOT_HERE });
+    }
+    if (parsed.data.action !== "transfer") {
+      const done = await left?.({ botId, threadId, generation }, parsed.data) ?? { ok: false, text: NOT_YOURS };
+      return json(res, done.ok ? 200 : 409, done.ok ? { text: done.text } : { error: done.text });
     }
     const { status, body } = told(transfer({ thread: threadId, bot: botId, to: parsed.data.to, by: { bot: botId } }));
     return json(res, status, body);

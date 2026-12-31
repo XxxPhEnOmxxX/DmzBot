@@ -255,3 +255,50 @@ describe("someone outside who writes to a bot", () => {
     expect((await server.answer("GET", `/api/bots/${bots.sales}/lines/${line}`, ana)).status, "the old line is still the operators'").toBe(404);
   }, 240_000);
 });
+
+// A turn of theirs sets nothing that would wake the bot later in their conversation, where its words would go out with no
+// rule of who writes first. The single line off, where no demand is what a bot comes back for.
+describe("a turn of someone outside, with the single line off", () => {
+  let folder: string, server: IdentityServer, channel = "";
+  const at = (name: string) => join(folder, name);
+  const out = (): string[] => (existsSync(at("out.jsonl")) ? readFileSync(at("out.jsonl"), "utf8").trim().split("\n").filter(Boolean) : [])
+    .map((line) => (JSON.parse(line) as { text: string }).text);
+
+  beforeAll(async () => {
+    folder = mkdtempSync(join(tmpdir(), "dmz-messenger-wakes-"));
+    writeFileSync(at("replies.json"), JSON.stringify({ "hold-": "Held." }));
+    writeFileSync(at("calls.json"), JSON.stringify({ "hold-": [{ name: "Bash", input: { command: "sleep" }, hold: true }] }));
+    server = await startIdentityServer({
+      NODE_OPTIONS: `--import=${new URL("./testing/simulated-messenger-hooks.mjs", import.meta.url).href}`, DMZ_TEST_SIMULATED_MESSENGER: folder,
+      FAKE_CLAUDE_MARKERS_LATEST: "1", FAKE_CLAUDE_MARKER_REPLIES: at("replies.json"), FAKE_CLAUDE_TOOL_CALLS_FILE: at("calls.json"), FAKE_CLAUDE_RELEASE: at("release"),
+    });
+    const answer = await server.answer("POST", "/api/bots", server.ownerCookie(), {}, withOnly({ name: "sales", visibility: "everyone" }, "automations")) as { body: { bot: { id: string } } };
+    const bot = answer.body.bot.id;
+    server.cookieFor(["connectors.manage", "bots.trust", "bots.manage"]);
+    await server.restart(() => server.database((db) => {
+      const by = String(db.prepare("SELECT id FROM people WHERE email = 'person1@example.test'").get()!.id);
+      const messengers = createMessengers(db, createOrg(db).read);
+      messengers.judgeWith({ bot: (id) => ({ name: id, owner: null, own: false }), ownBotOf: () => undefined, gaps: () => ({}) });
+      const { id, revision } = messengers.add(by, { kind: "simulated", name: "office", place: { at: "company" }, default: { bot } }), link = messengers.linksOf(id)[0]!.id;
+      messengers.changeLink(by, id, revision, link, { strangers: true, mandate: { classes: ["write"], native: "refused", outside: "wait" } });
+      channel = messengers.change(by, id, revision + 1, { on: true }).id;
+    }));
+  }, 240_000);
+  afterAll(async () => { await server?.stop(); rmSync(folder, { recursive: true, force: true }); });
+
+  it("has check_back and wait_until refused, and nothing but its answer goes out", async () => {
+    const words = "hold-and remind me";
+    appendFileSync(at("in.jsonl"), `${JSON.stringify({ channel, news: { is: "message", id: randomUUID(), at: Date.now(), conversation: { id: "lia", kind: "direct" }, from: { id: "lia", name: "Lia" }, text: words } })}\n`);
+    await vi.waitFor(() => { expect(readFileSync(server.dumpPath, "utf8"), server.output().slice(-1_500)).toContain(words); }, WAIT);
+    const token = (JSON.parse(readFileSync(server.dumpPath, "utf8")) as Dump).mcpConfig.mcpServers.agents.env.DMZ_COMMS_TOKEN;
+    const asTurn = async (path: string, body: object) => {
+      const answer = await fetch(`http://127.0.0.1:${server.port()}/api/internal/${path}`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify(body) });
+      return { status: answer.status, body: await answer.json() as unknown };
+    };
+    try {
+      expect.soft(await asTurn("check-backs", { when: "in 10 minutes", note: "write to Lia" })).toMatchObject({ status: 403, body: { error: expect.stringContaining("A check-back needs the person's own request") as string } });
+      expect.soft(await asTurn("waits", { label: "the file", kind: "file_exists", path: at("never.txt") })).toMatchObject({ status: 403, body: { error: expect.stringContaining("A wait needs the person's own request") as string } });
+    } finally { writeFileSync(at("release"), ""); }
+    await vi.waitFor(() => { expect(out()).toEqual(["Held."]); }, WAIT);
+  }, 240_000);
+});
