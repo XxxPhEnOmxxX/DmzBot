@@ -209,3 +209,4 @@ Impacto visual **D1** (textos na caixa de entrada). Decisões do Chefe por deleg
 
 - **Textos aprovados depois (31/12, Chefe):** a variante do C1 quando outra pessoa passa a ler (“{reader} passa a ler o que passa”, com “Quem responde por {to}” para quem não a vê) e a linha da ligação parada sem quem leia. Em inglês a linha diz “someone responsible” (o guarda recusa “responsible” como substantivo) e a conexão chama-se “Work between bots”, como no catálogo.
 - Verificação sobre 5ee39ed6af: focados 126 arquivos/2003, conjunto fixo 65/554 (3 todo), tipos de servidor e web sem erro, i18n, contraste, contexto e oxlint sem erro.
+- **Conserto da revisão (exec-rev3, 31/12):** rodadas comparadas pelo que vale (o da ligação, ou o da instalação): acima disso é ampliar, pelo bot de quem administra, pelo lado que pede numa combinada e na prévia do Studio.

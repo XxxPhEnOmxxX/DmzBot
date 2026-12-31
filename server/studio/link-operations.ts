@@ -10,7 +10,7 @@ import type { AgentLink, LinkAbility, LinkEnd, LinkTermsInput } from "../../shar
 import type { StudioImpactLine } from "../../shared/studio.ts";
 import { linkChange, linkFactKey, linkTermsNow } from "../agent-links/history.ts";
 import { agentLinks, type LinkRefusal, type LinkResult } from "../agent-links/links.ts";
-import { linkStatus, sameDirection, type LinkFacts } from "../agent-links/policy.ts";
+import { LINK_ROUNDS, linkStatus, sameDirection, type LinkFacts } from "../agent-links/policy.ts";
 import type { AgentLinkStore } from "../identity/agent-links.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { serverLine, type ServerLineKey } from "../server-lines.ts";
@@ -145,7 +145,9 @@ export function linkFamily({ store, facts, proposal, offered, names, groupName, 
     const params = { from, to };
     const line = (family: ServerLineKey): StudioImpactLine => ({ family: "link", meaning: "routed", text: say(family, params) });
     const standing = linkStatus(after, facts, links.policy(), Date.now());
-    const wider = before !== null && (after.can.some((one) => !before.can.includes(one)) || (before.maxRounds !== null && (after.maxRounds === null || after.maxRounds > before.maxRounds))
+    // A link with no number of its own holds the installation's.
+    const holds = links.rounds() ?? LINK_ROUNDS;
+    const wider = before !== null && (after.can.some((one) => !before.can.includes(one)) || (after.maxRounds ?? holds) > (before.maxRounds ?? holds)
       || (before.expiresAt !== null && (after.expiresAt === null || after.expiresAt > before.expiresAt)));
     const gives = asked.op === "create_agent_link" || asked.op === "resume_agent_link" || wider;
     const takes = asked.op === "pause_agent_link" || asked.op === "end_agent_link" || (asked.op === "change_agent_link" && !wider);

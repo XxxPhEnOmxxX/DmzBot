@@ -647,6 +647,24 @@ describe("a link of the administration, in conversation", () => {
     expect(answer.text).toMatch(action === "end" ? /^Undone\.$/ : /^l1: .* asks .* \| can: [a-z, ]+ \| [^\n]*made by the administration$/);
   });
 
+  // With no number kept, the link holds the installation's: above that is more, whoever asks and however it is written.
+  it.each([[null, 5], [9, 10]] as const)("takes rounds above what holds (default %s) as widening, from who administers and from the asking side", (kept, more) => {
+    const holds = kept ?? 4;
+    const at = administered();
+    if (kept !== null) at.store.setRounds(kept);
+    expect(at.as("adm")({ action: "limit", link: "l1", rounds: more })).toEqual({ ok: false, text: ON_THE_MAP });
+    expect(at.as("adm")({ action: "limit", link: "l1", rounds: 100 })).toEqual({ ok: false, text: ON_THE_MAP });
+    expect(at.store.get("l1")?.maxRounds).toBeNull();
+    // Up to what holds narrows nothing and widens nothing.
+    expect(at.as("adm")({ action: "limit", link: "l1", rounds: holds }).ok).toBe(true);
+    const agreed = server();
+    if (kept !== null) agreed.store.setRounds(kept);
+    agreed.store.insert(linkRecord({ grantedBy: "bruno" }));
+    expect(agreed.as("ana")({ action: "limit", link: "l1", rounds: more }).ok, "the asking side").toBe(false);
+    expect(agreed.store.get("l1")?.maxRounds).toBeNull();
+    expect(agreed.as("ana")({ action: "limit", link: "l1", rounds: 2 }).ok).toBe(true);
+  });
+
   it("is listed as such to both its sides", () => {
     const at = administered();
     for (const who of ["ana", "bruno"]) expect(at.as(who)({ action: "list" }).text).toMatch(/l1: .* \| made by the administration/);

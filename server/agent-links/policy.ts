@@ -114,15 +114,19 @@ export function linkStatus(link: AgentLink, facts: LinkFacts, policy: LinkPolicy
 const within = <T>(next: readonly T[] | undefined, current: readonly T[] | undefined) => (next ?? []).every((value) => current?.includes(value));
 const noHigher = (next: number | null, current: number | null) => current === null || (next !== null && next <= current);
 
-/** Whether `next` allows nothing `current` did not: what either side may do at once. Another mode never counts. */
-export function onlyNarrows(current: AgentLink, next: AgentLink): boolean {
+/** How many times one request may go through a link that names no limit, where the installation set none either. */
+export const LINK_ROUNDS = 4;
+
+/** Whether `next` allows nothing `current` did not: what either side may do at once. Another mode never counts.
+ * `rounds`: the installation's, which a link that keeps no number holds; with none kept is not without a limit. */
+export function onlyNarrows(current: AgentLink, next: AgentLink, rounds: number): boolean {
   return next.mode === current.mode
     && within(next.can, current.can)
     && within(next.released.sources, current.released.sources)
     && within(next.released.classes, current.released.classes)
     && within(next.released.recipients, current.released.recipients)
     && within(next.released.files?.map((file) => file.path), current.released.files?.map((file) => file.path))
-    && noHigher(next.maxRounds, current.maxRounds)
+    && (next.maxRounds ?? rounds) <= (current.maxRounds ?? rounds)
     && noHigher(next.expiresAt, current.expiresAt);
 }
 

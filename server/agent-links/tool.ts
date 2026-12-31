@@ -249,6 +249,8 @@ export function createLinkTool(deps: LinkToolDeps) {
     return { ok: true, text: `${line(link, me)}\n${active ? "It holds now." : "Sent. It holds once they say yes to their own agent."}` };
   }
 
+  const linkRounds = () => deps.store.rounds() ?? LINK_ROUNDS;
+
   /** The terms a call names, as the operations take them. */
   const termsAsked = (args: z.infer<typeof argsSchema>) => ({
     ...(args.can ? { can: args.can } : {}),
@@ -263,7 +265,7 @@ export function createLinkTool(deps: LinkToolDeps) {
       || (administers(me, link) && (args.action === "pause" || args.action === "end" || args.action === "limit")));
     // Security: what gives or gives back on one of the administration is done on the map, which first says what changes.
     if (link && link.state !== "ended" && administers(me, link) && (args.action === "accept" || args.action === "resume"
-      || (args.action === "limit" && !onlyNarrows(link, { ...link, ...termsAsked(args) })))) return { ok: false, text: ON_THE_MAP };
+      || (args.action === "limit" && !onlyNarrows(link, { ...link, ...termsAsked(args) }, linkRounds())))) return { ok: false, text: ON_THE_MAP };
     if (!link || !involved) return { ok: false, text: NO_LINK };
     // A person's own apps go only to their own agent: a bot others use would read them into its answers. A shared bot's
     // link releases files of that bot, by who manages it, talking with it (Q863).
@@ -298,7 +300,7 @@ export function createLinkTool(deps: LinkToolDeps) {
       result = ops.end(me, link.id);
     } else if (args.action === "limit") {
       if (!Object.keys(over).length) return { ok: false, text: "limit needs can, days, rounds or use." };
-      if (!onlyNarrows(link, { ...link, ...over }) && !clean(turn.threadId)) return { ok: false, text: OUTSIDE };
+      if (!onlyNarrows(link, { ...link, ...over }, linkRounds()) && !clean(turn.threadId)) return { ok: false, text: OUTSIDE };
       said = "limit";
       news = "changed";
       result = ops.change(me, link.id, over);

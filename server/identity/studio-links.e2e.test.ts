@@ -238,6 +238,14 @@ describe("a link of the administration made on the map", () => {
     expect((await preview(owner, asked)).body.warnings).toBeUndefined();
   }, 90_000);
 
+  it("asks a yes for rounds above the installation's on a link that keeps no number of its own", async () => {
+    await endAll();
+    await apply(owner, { ...between(), administration: true });
+    const link = (await listed(owner))[0].id, change = (rounds: number) => preview(owner, { op: "change_agent_link", link, rounds });
+    expect((await change(100)).body).toMatchObject({ confirm: true });
+    expect((await change(2)).body).toMatchObject({ confirm: false });
+  }, 90_000);
+
   it("says who administers may also ask it themselves, when the line leaves their own node", async () => {
     await endAll();
     const [mine, to] = [await personNode(owner), await personNode(lia)];

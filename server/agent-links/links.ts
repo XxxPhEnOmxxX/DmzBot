@@ -7,7 +7,7 @@ import type { AuditEventName } from "../../shared/identity/audit-events.ts";
 import type { AgentLinkStore } from "../identity/agent-links.ts";
 import type { OperationPath } from "../studio/operations.ts";
 import { linkChange } from "./history.ts";
-import { allowedBetween, controls, grants, isGoverned, linkStatus, lostGrant, onlyNarrows, ownerOf, readerOf, sameDirection, takeOverReader, type LinkFacts } from "./policy.ts";
+import { allowedBetween, controls, grants, isGoverned, LINK_ROUNDS, linkStatus, lostGrant, onlyNarrows, ownerOf, readerOf, sameDirection, takeOverReader, type LinkFacts } from "./policy.ts";
 
 export type LinkRefusal =
   | "no-person" | "invalid" | "group-asks-only" | "unknown" | "not-yours" | "not-held" | "inactive" | "policy"
@@ -24,6 +24,7 @@ export function agentLinks(deps: { store: AgentLinkStore; facts: LinkFacts; now?
   const record = (actor: string, event: AuditEventName, link: AgentLink, now: number) =>
     store.audit({ actor, event, target: link.id, details: { fromKind: link.from.kind, fromId: link.from.id, toKind: link.to.kind, toId: link.to.id } }, now);
 
+  const rounds = () => store.rounds() ?? LINK_ROUNDS;
   const needsAdmin = (link: Pick<AgentLink, "from" | "to">) => store.policy() === "admin" && isGoverned(facts, link.from, link.to);
   const forbidden = (link: Pick<AgentLink, "from" | "to">) => store.policy() === "nobody" && isGoverned(facts, link.from, link.to);
   const beyond = (link: Pick<AgentLink, "from" | "to">, terms: LinkTerms): boolean => {
@@ -75,7 +76,7 @@ export function agentLinks(deps: { store: AgentLinkStore; facts: LinkFacts; now?
     if (!terms) return no("invalid");
     if (terms.mode !== "requester" || Object.keys(terms.released).length > 0) return no("administration");
     const next: AgentLink = { ...link, ...terms };
-    if (onlyNarrows(link, next)) return write(next, person, "agents.link-changed", now);
+    if (onlyNarrows(link, next, rounds())) return write(next, person, "agents.link-changed", now);
     if (forbidden(link)) return no("policy");
     if (beyond(link, terms)) return no("personal-only");
     return write({ ...next, grantedBy: person, grantedAt: now, adminBy: person, adminAt: now, madeBy: person }, person, "agents.link-changed", now);
@@ -177,7 +178,7 @@ export function agentLinks(deps: { store: AgentLinkStore; facts: LinkFacts; now?
       let terms = termsFrom({ ...termsOf(link), ...over }, now);
       if (!terms) return no("invalid");
       let next: AgentLink = { ...link, ...terms };
-      if (!onlyNarrows(link, next)) {
+      if (!onlyNarrows(link, next, rounds())) {
         if (link.grantedBy !== person && lostGrant(link, facts)) {
           terms = termsFrom({ ...termsOf(link), mode: "requester", released: {}, ...over }, now);
           if (!terms) return no("invalid");
