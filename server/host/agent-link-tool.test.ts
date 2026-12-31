@@ -34,7 +34,7 @@ describe("what each side of a link of the administration is told", () => {
       store: agentLinkStore(db), manages: undefined, org: undefined, appendMessage: () => {}, language: () => "en",
       people: {
         active: () => everyone, byId: (id: string) => everyone.find((one) => one.id === id) ?? null, byKey: (key: string) => everyone.find((one) => one.key === key) ?? null,
-        keyOfEmail: (email: string) => everyone.find((one) => one.email === email)?.key ?? null, canManageBots: () => false,
+        keyOfEmail: (email: string) => everyone.find((one) => one.email === email)?.key ?? null, canManageBots: () => false, permissionsOf: () => new Set(["people.manage"]),
       } as never,
       bots: () => [["ana", "Aninha"], ["bruno", "Bru"]].map(([id, name]) => ({ id: `${id}-bot`, name, defaultBot: { person: `${id}@example.test` } })) as never,
       tasks: () => [], deliver: (person, news) => void delivered.push([person, news.text]),
@@ -44,5 +44,21 @@ describe("what each side of a link of the administration is told", () => {
       [everyone[1]!.key, "Carla linked Ana to your bot Bru through the administration (questions). To ask for it to be removed, tell your bot."],
       [everyone[0]!.key, "Carla linked your bot Aninha to Bruno through the administration (questions). To ask for it to be removed, tell your bot."],
     ]);
+  });
+
+  it("leaves unnamed whom the recipient does not find on the map, with a capital where it opens a sentence", () => {
+    const delivered: [string, string][] = [];
+    const host = createAgentLinkToolHost({
+      store: agentLinkStore(db), appendMessage: () => {}, language: () => "en",
+      manages: { managesBot: () => false, managesUnit: (key: string) => key === everyone[0]!.key },
+      org: { read: () => ({ units: new Map([["finance", { id: "finance", name: "Finance", parentId: null, label: "", defaultLevel: "chat" as const, archived: false, assembling: false }]]), people: new Map(), coordinators: new Map() }) },
+      people: {
+        active: () => everyone, byId: (id: string) => everyone.find((one) => one.id === id) ?? null, byKey: (key: string) => everyone.find((one) => one.key === key) ?? null,
+        keyOfEmail: () => null, canManageBots: () => false, permissionsOf: () => new Set(),
+      } as never,
+      bots: () => [], tasks: () => [], deliver: (person, news) => void delivered.push([person, news.text]),
+    } satisfies Partial<AgentLinkToolHostDeps> as unknown as AgentLinkToolHostDeps);
+    host.announce("adm", linkRecord({ from: { kind: "group", id: "finance", scope: "bots-coordinator" }, origin: "administration", madeBy: "adm", readerId: "bruno", grantedBy: "adm" }), "added");
+    expect(delivered.filter(([person]) => person === everyone[0]!.key)).toEqual([[everyone[0]!.key, "The administration linked the group Finance to Bruno through the administration (questions). Bruno reads what the group sends. To ask for it to be removed, tell your bot."]]);
   });
 });

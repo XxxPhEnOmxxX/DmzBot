@@ -42,6 +42,7 @@ function server(over: Partial<LinkToolDeps> = {}) {
     groups: () => groups,
     bot: (id) => (botNames[id] ? { id, name: botNames[id]! } : null),
     sees: (_person, botId) => botId !== "stock",
+    seesPerson: () => true,
     say: (threadId, key, params) => void lines.push([threadId, key, params]),
     tell: (person, key, params) => void told.push([person, key, params]),
     saySettings: (threadId, params) => void lines.push([threadId, "settings", params]),
@@ -649,6 +650,49 @@ describe("a link of the administration, in conversation", () => {
     expect(at.told).toEqual([
       ["bruno", "administeredGroup", { name: "Adm", can: ["ask"], from: "Finance", to: "Sales" }],
       ["ana", "administeredGroups", { name: "Adm", can: ["ask"], from: "Finance", to: "Sales" }],
+    ]);
+  });
+
+  // The same from a conversation with the bot: the news says the administrator did it, never the bot.
+  it.each([["pause", "paused"], ["end", "ended"], ["limit", "changed"]] as const)("tells both sides, in who administers' name, of a %s asked of the bot", (action, news) => {
+    const at = server();
+    at.store.insert(linkRecord({ from: { kind: "bot", id: "billing" }, to: { kind: "person", id: "bruno" }, origin: "administration", madeBy: "adm", readerId: "bruno", grantedBy: "adm", adminBy: "adm", adminAt: 1 }));
+    at.at.managers = new Set(["adm", "ana"]);
+    expect(at.as("adm")({ action, link: "l1", ...(action === "limit" ? { days: 1 } : {}) })).toMatchObject({ ok: true });
+    expect(at.told.map(([person, said, params]) => [person, said, params.name]).sort()).toEqual([["ana", news, "Adm"], ["bruno", news, "Adm"]]);
+  });
+
+  // Whom the recipient does not find on the map goes unnamed; the ends never, since their list of links names them.
+  it("names who administers only to who finds them, and each end as that side's list does", () => {
+    const at = server({ seesPerson: () => false, sees: () => false });
+    at.store.insert(linkRecord({ from: { kind: "bot", id: "billing" }, origin: "administration", madeBy: "adm", readerId: "bruno", grantedBy: "adm" }));
+    at.at.managers = new Set(["adm", "ana"]);
+    at.tool.announce("adm", at.store.get("l1")!, "added");
+    expect(at.told).toEqual([
+      ["bruno", "administered", { name: { unseen: "administration" }, can: ["ask"], from: "Billing" }],
+      ["ana", "administeredOwn", { name: { unseen: "administration" }, can: ["ask"], from: "Billing", to: "Bruno Lima" }],
+    ]);
+    for (const [person, , params] of at.told) {
+      const listed = at.as(person)({ action: "list" }).text;
+      for (const name of [params.from, params.to]) if (name !== undefined) expect(listed, `${person}: ${String(name)}`).toContain(name === "Bruno Lima" && person === "bruno" ? "you" : String(name));
+    }
+  });
+
+  it("asks a removal in the name of who asks, or of a person the administrator does not find", () => {
+    const at = server({ seesPerson: () => false });
+    at.store.insert(linkRecord({ origin: "administration", madeBy: "adm", readerId: "bruno", grantedBy: "adm" }));
+    at.as("bruno")({ action: "ask_removal", link: "l1" });
+    expect(at.told).toEqual([["adm", "removalAsked", { name: { unseen: "person" }, from: "Ana Souza", to: "Bruno Lima" }]]);
+  });
+
+  it("tells who answers for a group whose bots may now ask a person", () => {
+    const at = server();
+    at.store.insert(linkRecord({ from: { kind: "group", id: "finance", scope: "bots-coordinator" }, origin: "administration", madeBy: "adm", readerId: "bruno", grantedBy: "adm" }));
+    at.at.leads = new Map([["finance", "ana"]]);
+    at.tool.announce("adm", at.store.get("l1")!, "added");
+    expect(at.told).toEqual([
+      ["bruno", "administered", { name: "Adm", can: ["ask"], from: "Finance" }],
+      ["ana", "administeredFromGroup", { name: "Adm", can: ["ask"], from: "Finance", to: "Bruno Lima" }],
     ]);
   });
 

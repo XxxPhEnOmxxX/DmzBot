@@ -20,7 +20,9 @@ export type LinkSaid = "invite" | "accept" | "approve" | "refuse" | "limit" | "p
 /** News for the other side. */
 export type LinkNews = "invited" | "accepted" | "added" | "awaitingAdmin" | "refused" | "changed" | "paused" | "resumed" | "ended"
   // Of a link of the administration: to who reads it, to the side that asks, and to who is asked to remove it.
-  | "administered" | "administeredOwn" | "administeredGroup" | "administeredGroups" | "removalAsked";
+  | "administered" | "administeredOwn" | "administeredGroup" | "administeredGroups" | "administeredFromGroup" | "removalAsked";
+/** A name in the news, or which of the two people the recipient may not be told. */
+export type LinkName = string | { unseen: "administration" | "person" };
 
 export interface LinkTurn { botId: string; threadId: string; generation: string }
 export interface Person { id: string; name: string; email: string }
@@ -47,7 +49,9 @@ export interface LinkToolDeps {
   sees(personId: string, botId: string): boolean;
   say(threadId: string, said: LinkSaid, params: { from: string; to: string; can: readonly LinkAbility[] }): void;
   /** `from` or `to` left out is the recipient's own bot. */
-  tell(personId: string, news: LinkNews, params: { name: string; can?: readonly LinkAbility[]; from?: string; to?: string }): void;
+  tell(personId: string, news: LinkNews, params: { name: LinkName; can?: readonly LinkAbility[]; from?: LinkName; to?: LinkName }): void;
+  /** Whether this person finds that other one on the map (identity/person-sight.ts). */
+  seesPerson(viewerId: string, personId: string): boolean;
   /** True the first time a key is asked for. */
   claim(key: string): boolean;
   /** The line that says in words what the other side can now read. */
@@ -310,9 +314,11 @@ export function createLinkTool(deps: LinkToolDeps) {
         ...(shared ? { shared: true as const } : {}),
       });
     }
+    // Of one of the administration the news is of both sides, in who administers' name.
+    if (after.origin === "administration") announceAdministered(me, after, news as Parameters<typeof announce>[2]);
     // Undoing tells the other side and nothing of why.
     const name = nameFor(after, me);
-    for (const person of others(after, me)) deps.tell(person, waitsAdmin ? "awaitingAdmin" : news, news === "ended" || news === "refused" || news === "paused" ? { name } : { name, can: after.can });
+    for (const person of after.origin === "administration" ? [] : others(after, me)) deps.tell(person, waitsAdmin ? "awaitingAdmin" : news, news === "ended" || news === "refused" || news === "paused" ? { name } : { name, can: after.can });
     if (waitsAdmin) {
       for (const person of deps.people()) if (deps.facts.isAdmin(person.id) && person.id !== me) deps.tell(person.id, "awaitingAdmin", { name, can: after.can });
     }
@@ -333,19 +339,27 @@ export function createLinkTool(deps: LinkToolDeps) {
     return { ok: true, text: said() };
   }
 
+  /** Security: an administrator, and who asks for a removal, are named only to who finds them on the map. The two ends
+   * are named by `endName`, as `list` names them to these same people: a notice never hides what that list shows. */
+  const personTo = (viewer: string, id: string, unseen: "administration" | "person"): LinkName => (deps.seesPerson(viewer, id) ? personName(id) : { unseen });
+
   /** Both sides of a link of the administration hear of what is done on it: who administers is on neither. */
   function announceAdministered(me: string, link: AgentLink, news: Parameters<typeof announce>[2]): void {
-    const name = personName(me), reader = linkReader(link);
+    const reader = linkReader(link);
+    const by = (viewer: string) => personTo(viewer, me, "administration");
     const asking = peopleOf(link.from).filter((id) => id !== reader && id !== me);
     if (news !== "added" && news !== "accepted" && news !== "invited") {
-      for (const person of [...(reader && reader !== me ? [reader] : []), ...asking]) deps.tell(person, news, news === "changed" || news === "resumed" ? { name, can: link.can } : { name });
+      for (const person of [...(reader && reader !== me ? [reader] : []), ...asking]) {
+        deps.tell(person, news, news === "changed" || news === "resumed" ? { name: by(person), can: link.can } : { name: by(person) });
+      }
       return;
     }
-    const made = { name, can: link.can }, from = endName(link.from), to = endName(link.to), groups = link.to.kind === "group";
-    if (reader && reader !== me) deps.tell(reader, groups ? "administeredGroup" : "administered", groups ? { ...made, from, to } : { ...made, from });
+    const groups = link.to.kind === "group", made = (viewer: string) => ({ name: by(viewer), can: link.can });
+    const from = endName(link.from), to = endName(link.to);
+    if (reader && reader !== me) deps.tell(reader, groups ? "administeredGroup" : "administered", groups ? { ...made(reader), from, to } : { ...made(reader), from });
     for (const person of asking) {
-      if (link.from.kind !== "group") deps.tell(person, "administeredOwn", link.from.kind === "bot" ? { ...made, from, to } : { ...made, to });
-      else if (groups) deps.tell(person, "administeredGroups", { ...made, from, to });
+      if (link.from.kind !== "group") deps.tell(person, "administeredOwn", link.from.kind === "bot" ? { ...made(person), from, to } : { ...made(person), to });
+      else deps.tell(person, groups ? "administeredGroups" : "administeredFromGroup", { ...made(person), from, to });
     }
   }
 
@@ -361,7 +375,7 @@ export function createLinkTool(deps: LinkToolDeps) {
     const asked = link.madeBy !== null && admins.includes(link.madeBy) ? link.madeBy : admins[0];
     if (asked === undefined) return { ok: false, text: NOBODY_TO_ASK };
     if (!deps.claim(`link-removal:${link.id}:${link.updatedAt}`)) return { ok: false, text: ALREADY_ASKED };
-    deps.tell(asked, "removalAsked", { name: personName(me), from: endName(link.from), to: endName(link.to) });
+    deps.tell(asked, "removalAsked", { name: personTo(asked, me, "person"), from: endName(link.from), to: endName(link.to) });
     return { ok: true, text: "Asked an administrator to remove it. Nothing changed: they decide." };
   }
 
