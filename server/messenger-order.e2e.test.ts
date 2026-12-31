@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import type { FlowDocument } from "../shared/event-channel.ts";
 import { MESSENGERS_DB_FILE } from "./messengers/db.ts";
 import { serverLine } from "./server-lines.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
@@ -199,6 +200,62 @@ describe("a bot that writes first to someone outside, by a person's order", () =
     await vi.waitFor(async () => { expect((await lines()).map(({ tool: one }) => one?.name)).toContain(`notice: ${serverLine("en", "server.messengers.orderNotAllowed")}`); }, WAIT);
     expect([out().length, kept("starts").length]).toEqual([had, 2]);
   }, 180_000);
+
+  it("lets an automation write, with no card, to the number the event of its run brought and to no other", async () => {
+    const [client, stranger, second] = ["5527999990001", "+5527999990002", "5527999990003"];
+    for (const [phone, id] of [[client, "client"], [stranger, "stranger"], [second, "second"]]) appendFileSync(at("in.jsonl"), `${JSON.stringify({ channel, knows: { phone: `+${phone!.replace("+", "")}`, id, conversation: id } })}\n`);
+    await studio({ op: "change_link", channel, revision: (await ok("GET", `/api/messengers/${channel}`)).revision, link, permissions: ["reply-direct", "write-contact"], start: { ways: ["order", "automation"], orders: "users", perDay: 20 } });
+
+    const flow = JSON.parse(readFileSync(new URL("./testing/fixtures/event-flows/format-1/work-orders.json", import.meta.url), "utf8")) as FlowDocument;
+    const nodes = flow.nodes.map((node) => {
+      const { needs: _needs, ...rest } = node as typeof node & { needs?: unknown };
+      if (rest.type === "source") (rest as unknown as { fields: Record<string, { personal?: true }> }).fields.order!.personal = true;
+      return rest.type === "wait" ? { ...rest, ms: 500 } : rest.type === "wake" ? { ...rest, instructions: "hold- tell the client" } : rest;
+    });
+    const edits = [{ channel: { name: "Lab" } }, ...nodes.map((node) => ({ add: node })), ...flow.links.map((one) => ({ link: one })), { slot: "north-team", to: { bots: [bot.id] } }, { slot: "south-team", to: { bots: [bot.id] } }];
+    const { id } = (await ok("POST", "/api/event-channels", { edits })).channel as { id: string };
+    const { secret } = await ok("POST", `/api/event-channels/${id}/secret`, { revision: 1, confirmed: true });
+    const mandate = { classes: ["send-pay"], native: "refused", outside: "refuse", writeOutside: { to: "clients", reason: "they asked", source: { kind: "event", field: "order" }, perDay: 1 } };
+    await ok("PUT", `/api/automations/${id}/mandate`, mandate);
+    await ok("POST", `/api/event-channels/${id}/state`, { to: "on", revision: 1, confirmed: true });
+    let minute = 0;
+    const run = async (order: string, work: () => Promise<void>, eventId = order, listed = true) => {
+      rmSync(at("release"), { force: true }); rmSync(server.dumpPath, { force: true });
+      const body = { event: "OrderChanged", eventId, sentAt: "2026-12-23T12:00:00Z", order: { id: order, status: "new", assigneeId: null, region: "north", updatedAt: new Date(Date.UTC(2026, 11, 23, 12, ++minute)).toISOString() } };
+      expect((await fetch(`http://127.0.0.1:${server.port() + 1}/hooks/${id}`, { method: "POST", headers: { "x-dmzbot-secret": secret, "content-type": "application/json" }, body: JSON.stringify(body) })).status).toBe(202);
+      await vi.waitFor(() => { expect(readFileSync(server.dumpPath, "utf8"), server.output().slice(-2_000)).toContain(order); }, WAIT);
+      expect(env().DMZ_WRITE_FIRST).toBe(listed ? "1" : undefined);
+      token = env().DMZ_COMMS_TOKEN!;
+      try { await work(); } finally { await end(); }
+    };
+    const had = out().length, write = (to: string) => tool({ to, text: "Your report is ready.", matter: "Report" });
+
+    await run(client!, async () => {
+      expect(await write(stranger!)).toMatchObject({ status: 409 });
+      expect(out()).toHaveLength(had);
+      expect(await write(`+${client}`)).toMatchObject({ status: 200 });
+      await vi.waitFor(() => { expect(out().slice(had), server.output().slice(-2_000)).toEqual([expect.objectContaining({ conversation: "client" })]); }, WAIT);
+    });
+    expect((await cards()).filter(({ card }) => !card!.answered && card!.subtitle.includes(client!))).toEqual([]);
+    // One person a day.
+    await run(second!, async () => {
+      expect((await write(`+${second}`)).body.error).toContain("as many people");
+    });
+    expect(out()).toHaveLength(had + 1);
+    // The link no longer takes automations: its rule for orders does not serve them.
+    await studio({ op: "change_link", channel, revision: (await ok("GET", `/api/messengers/${channel}`)).revision, link, permissions: ["reply-direct", "write-contact"], start: { ways: ["order"], orders: "users", perDay: 20 } });
+    await run(client!, async () => {
+      expect((await write(`+${client}`)).status).toBeGreaterThanOrEqual(400);
+    }, "no-way", false);
+    // And a mandate that says nothing of writing outside offers nothing, on a link that would take it.
+    await studio({ op: "change_link", channel, revision: (await ok("GET", `/api/messengers/${channel}`)).revision, link, permissions: ["reply-direct", "write-contact"], start: { ways: ["order", "automation"], orders: "users", perDay: 20 } });
+    const { writeOutside: _none, ...without } = mandate;
+    await ok("PUT", `/api/automations/${id}/mandate`, without);
+    await run(client!, async () => {
+      expect((await write(`+${client}`)).status).toBeGreaterThanOrEqual(400);
+    }, "no-mandate", false);
+    expect(out()).toHaveLength(had + 1);
+  }, 240_000);
 
   it("on a person's own channel introduces any bot of theirs as they chose, and not as the organization's", async () => {
     bot = (await ok("POST", "/api/bots", { name: "helper" })).bot;
