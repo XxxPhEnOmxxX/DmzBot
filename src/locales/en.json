@@ -10260,6 +10260,7 @@
   "server.studio.history.channelGroupAdded": "Added a group to the channel {channel}.",
   "server.studio.history.channelGroupChanged": "Changed the group {group} of a channel.",
   "server.studio.history.channelGroupForgotten": "Deleted what was kept of a group of a channel.",
+  "server.studio.history.channelContactAdded": "Registered a contact in the channel {channel}.",
   "server.studio.history.eventChannelChanged": "Changed the event channel {channel}.",
   "server.studio.history.triggerChanged": "Changed a trigger of a channel.",
   "server.studio.history.goneGroup": "an archived group",

@@ -206,3 +206,4 @@ Próxima ação: P14 (componentes primeiro), P16; P15 e P17 com o usuário
 - Modo oficial: a um telefone vai `to`, nunca `recipient`; o primeiro aviso com identificador, ou a resposta, gera um `renamed` antes da mensagem, também com o nono dígito brasileiro trocado. O telefone à espera fica na sessão selada do canal, por 30 dias.
 - Barreiras retiradas uma a uma e o teste caiu: quem administra (sem a checagem), bot (caminho aberto). Provisório sem vínculo: vermelho lido antes da linha.
 - Falta: o início pelo telefone em `starts.ts` e `host/messenger-order.ts`, sobre a entrega da 97 P10.
+- Linha do histórico do Studio para o cadastro (“Cadastrou um contato no canal {channel}.”): **decisão do Chefe por delegação de 31/12**, texto aprovado.
