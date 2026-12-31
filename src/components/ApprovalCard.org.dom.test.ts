@@ -6,6 +6,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { Bot, Message } from "@/state/store";
+import { StoreContext } from "@/state/store";
+import { takeAskedChange, useAskedChange } from "@/lib/studio/asked";
 import { ApprovalCard } from "./ApprovalCard";
 
 let container: HTMLDivElement, root: Root, answer: { status: number; body: object };
@@ -31,4 +33,25 @@ it.each([
   flushSync(() => [...container.querySelectorAll("button")].find((one) => one.textContent === "Undo")!.click());
   await vi.waitFor(() => expect(container.textContent).toContain(body.error));
   expect(container.textContent).not.toContain("Couldn't undo");
+});
+
+const late = (more: object) => ({ id: "m", role: "bot", kind: "options", at: 1, card: {
+  title: "Groups changed", subtitle: "Why: Asked", options: [], requestId: "org-1", tool: "set_up_org", answered: "allow", autoApplied: true,
+  orgRequest: { requestId: "org-1", botId: "b", threadId: "t", person: "me", reason: "Asked", operations: [], result: { state: "applied" }, change: "c7", undo: [], ...more },
+} }) as Message;
+
+it("leads to the line of the history once the server said it is too late to undo here", () => {
+  const dispatch = vi.fn();
+  let asked: string | null = null;
+  const Asked = () => { asked = useAskedChange(); return null; };
+  const show = (message: Message) => flushSync(() => root.render(createElement(StoreContext.Provider, { value: { state: {}, dispatch } as never },
+    createElement(Asked), createElement(ApprovalCard, { bot: { id: "b", name: "Iris" } as never as Bot, message, threadId: "t" }))));
+  const open = () => [...container.querySelectorAll("button")].find((one) => one.textContent === "Open in history");
+  show(late({}));
+  expect(open()).toBeUndefined();
+  show(late({ undoLate: true }));
+  flushSync(() => open()!.click());
+  expect(asked).toBe("c7");
+  expect(dispatch).toHaveBeenCalledWith({ type: "showStudio" });
+  takeAskedChange();
 });

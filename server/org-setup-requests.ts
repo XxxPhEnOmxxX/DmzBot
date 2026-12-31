@@ -209,7 +209,10 @@ export function createOrgSetupRequests({ org, bots, store, changes, personId, st
       const moved = since(person, request.change);
       if (moved !== null) return no(moved, 409, true);
       try {
-        if ((!made || now() - made.at > OWN_UNDO_MS) && look(person, request.undo).gives) return no(sayTo(person)("server.org.undoLate"));
+        if ((!made || now() - made.at > OWN_UNDO_MS) && look(person, request.undo).gives) {
+          if (made) store.patchMessage(threadId, message.id, { card: { ...card, orgRequest: { ...request, undoLate: true } } });
+          return no(sayTo(person)("server.org.undoLate"));
+        }
         run(person, request.undo, ({ notices = [] }) => {
           changes.undone(request.change!, personId(person));
           note = notices.join("\n");
