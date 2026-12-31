@@ -1,6 +1,6 @@
 # Spec — Canais C4: grupos (2026-12-27-96)
 
-**Aprovada em 2026-12-28 pelo Chefe, com as emendas pedidas.** G1 e G3 a G14 foram aceitas pelo Chefe como recomendadas, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md). U1 a U4 aceitas pelo usuário em 2026-12-28 ([respostas do usuário](../../../changes/decisions/2026-12-28-respostas-dos-canais.md)). [Plano](../plans/2026-12-27-canais-em-grupo.md) proposto; sem código.
+**Aprovada em 2026-12-28 pelo Chefe, com as emendas pedidas.** G1 e G3 a G14 foram aceitas pelo Chefe como recomendadas, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md). U1 a U4 aceitas pelo usuário em 2026-12-28 ([respostas do usuário](../../../changes/decisions/2026-12-28-respostas-dos-canais.md)). [Plano](../plans/2026-12-27-canais-em-grupo.md) aprovado em 2026-12-28. O que o código entrega e o que falta está no [relatório](../../../../.superpowers/sdd/2026-12-27-96-grupos/report.md).
 
 Mudança [2026-12-27-96](../../../changes/registro/2026-12-27-96.md). ADRs: [0034](../../../architecture/decisions/0034-linha-por-chave-e-operador-do-bot.md) (linha e público), [0035](../../../architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md) (canais), [0022](../../../architecture/decisions/0022-conteudo-de-fora.md) (conteúdo de fora) e [0021](../../../architecture/decisions/0021-mandato-das-automacoes.md) (mandato). Base: as specs da [84](2026-12-27-nucleo-do-modulo-de-canais.md), da [94, Telegram](2026-12-27-canal-do-telegram.md) e da [95, WhatsApp](2026-12-27-canal-do-whatsapp-por-qr-code.md). Decisões citadas pelo número são do [grilling dos canais](../../../../.superpowers/sdd/2026-12-27-84-canais/grilling.md) (Q, L, N e I).
 
@@ -231,6 +231,8 @@ As anotações da linha ficam: decisões, pendências e fatos do trabalho, sem c
 
 **Emenda de 2026-12-30 (aprovada pelo usuário em 2026-12-31: "Todas recomendações", decisão 96.1, opção a).** Depois de lida, “retira da linha” quer dizer: o bloco daquela mensagem, e a citação dela em outra, saem da linha com uma marca, e o bot volta a ler a linha já cortada em vez de retomar a sessão. **O limite:** o que o bot já respondeu ou anotou a partir dela não é retirado (as respostas seguem a regra do prazo; as anotações ficam até o grupo ser apagado); o histórico do motor fica por até 30 dias, e os registros técnicos do servidor (o diário da sessão e o diário do banco) guardam o texto apagado até o mesmo prazo. Os anexos que só o bloco apagado citava são removidos na passagem seguinte do prazo (de hora em hora).
 
+**Emenda de 2026-12-31 (decisão do usuário, 96.8).** O nome de quem é de fora e não escreve há 30 dias é apagado; a linha do membro fica, com o número dele no grupo. Linha antiga sem a marca de vinculado conta como de fora.
+
 ### 4. De quem é a linha
 
 Uma linha por **bot × grupo**: `origin: "group"`, público `subject:<linha>`. Dois bots no mesmo grupo têm duas linhas, e um não vê a do outro.
@@ -348,6 +350,8 @@ Servidor caído no meio: a mensagem gravada volta ao lote; a que o serviço aind
 | suspenso pelo serviço, ou só administradores escrevem | continua ativo; nada sai, e a tela mostra o motivo |
 | o canal cai | nada muda no grupo; mensagens perdidas pelo serviço não são recuperadas |
 | canal removido ou bot apagado | como em toda linha, pelas regras da 84 e da 82 |
+
+**Emenda de 2026-12-31 (saída com o canal desligado: decisão do usuário; autorizar durante a saída: decisão do Chefe por delegação).** Tirar, recusar ou apagar com o canal desligado anota a saída, que é cumprida quando o canal volta, e a tela diz que o bot ainda está no grupo. Autorizar de novo antes de a saída ser pedida ao serviço a cancela. Se o pedido já foi enviado, o bot sai, o grupo fica **fora** e a linha dele diz por quê.
 
 **Volta.** Posto de novo no grupo, fica **pendente**, com o modo anterior como sugestão. Quem está lá pode ter mudado, e uma remoção foi um “não” de alguém. Ativado, usa a mesma linha e se apresenta de novo.
 
