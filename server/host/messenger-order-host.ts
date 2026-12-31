@@ -15,6 +15,7 @@ import { createWho } from "../messengers/who.ts";
 import { openSender } from "../messengers/sender.ts";
 import { serverLine } from "../server-lines.ts";
 import { createMessengerOrder, type MessengerOrderDeps, type OrderedStart } from "./messenger-order.ts";
+import { createPendingOrders } from "./messenger-order-pending.ts";
 import { createRecipients } from "./messenger-recipient.ts";
 
 export interface OrderHostDeps extends Pick<MessengerOrderDeps, "originOf" | "readOf" | "personOf" | "language" | "toUser" | "introductionNeeded" | "templatesOn" | "restored"> {
@@ -29,6 +30,7 @@ export interface OrderHostDeps extends Pick<MessengerOrderDeps, "originOf" | "re
   introduce: Introduce;
   onOutcome: Outbox["onOutcome"];
   personAt(channel: string, space: string, ref: string): string | null;
+  dataDir: string;
   taken(channel: string, bot: string, contact: string): boolean;
   /** The id of who has this key; null: they are not active any more. */
   idOf(key: string): string | null;
@@ -75,8 +77,9 @@ export function createOrderHost(deps: OrderHostDeps) {
     return row ? String(row.id) : null;
   }
 
+  const pending = createPendingOrders(deps.dataDir, (conversation) => contactOf(conversation, "", ""));
   const order = createMessengerOrder({
-    ...deps, start, named: recipients.named,
+    ...deps, start, sees: deps.keeps, pending, named: recipients.named,
     introduce: ({ conversation, channel, phone, ...asked }) => deps.introduce({ ...asked, channel, contact: contactOf(conversation, channel, asked.bot, phone) }),
     owesStop: (conversation) => neverStarted(db.db, String(contactOf(conversation, "", ""))),
     ways: (bot, person) => open(bot, person).map(({ channel, can }) => ({ channel: channel.id, name: channel.name, finds: can.starts !== "never" && deps.findIn(channel.id) !== null, templates: can.starts === "template" })),
@@ -95,7 +98,7 @@ export function createOrderHost(deps: OrderHostDeps) {
     const about = matters.ofMessage(id);
     if (about) store.appendMessage(about.thread, { role: "bot", kind: "activity", tool: { name: `notice: ${serverLine(deps.language(about.person), state === "sent" ? "server.messengers.orderSent" : "server.messengers.orderLost")}`, ok: state === "sent" } });
   });
-  return { ...order, /** Whether anyone's order could go out by this bot, and by a channel with templates; `person`: of whose own it is. */
+  return { ...order, forgotten: pending.dropContact, botGone: pending.dropBot, /** Whether anyone's order could go out by this bot, and by a channel with templates; `person`: of whose own it is. */
     lists(bot: string, person: string | null): boolean | "templates" {
       const ways = open(bot, person);
       return ways.some(({ can }) => can.starts === "template") ? "templates" : ways.length > 0;
