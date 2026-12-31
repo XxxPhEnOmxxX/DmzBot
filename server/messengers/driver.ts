@@ -232,6 +232,8 @@ export type Incoming = Envelope & (
   }
   | { is: "edit"; of: string; text: string }
   | { is: "delete"; of: string }
+  /** They blocked the bot, in their direct conversation: it counts as asking for no more (2026-12-27-97). */
+  | { is: "blocked" }
   /** `reaction` null: taken back. */
   | { is: "reaction"; of: string; reaction: string | null }
   /** Someone entered the group: the bot's own account, or `from`. */

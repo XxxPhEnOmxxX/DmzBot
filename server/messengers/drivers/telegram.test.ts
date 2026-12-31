@@ -636,6 +636,14 @@ describe("who is out of reach", () => {
     expect(sends()).toBe(3);
   });
 
+  it("tells the core that they blocked the bot, and tries nothing until they write", async () => {
+    const one = channel(), connection = await one.connect();
+    fake.blocks(7);
+    await vi.waitFor(() => expect(one.got.map(({ is }) => is)).toEqual(["blocked"]));
+    expect(await connection.send(word())).toEqual({ is: "refused", why: "blocked-by-them" });
+    expect(sends()).toBe(0);
+  });
+
   it("imitates who Telegram does not let a bot reach", async () => {
     const connection = await channel().connect();
     fake.stranger(7);
@@ -654,7 +662,7 @@ describe("who is out of reach", () => {
   it("stays so when that cannot be written down, and nothing leaves when it cannot be read", async () => {
     const one = channel(), connection = await one.connect();
     vi.spyOn(one.session, "commit").mockImplementationOnce(() => { throw new Error("full"); });
-    fake.blocks(7);
+    fake.stranger(7);
     await connection.send(word());
     expect(await connection.send(word())).toEqual({ is: "refused", why: "blocked-by-them" });
     expect(sends()).toBe(1);

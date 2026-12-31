@@ -167,3 +167,13 @@ Provado num servidor inteiro com motor falso (`server/handed-work-restart.e2e.te
 - Fechar não tira da fila uma mensagem marcada para depois: ela ainda sai.
 - A ação de fechar só aparece onde `write_first` aparece. Sem a permissão de escrever a contato, o assunto fecha aos 7 dias.
 - A promessa não cumprida segura o assunto sem prazo; quem mandou pode fechá-lo.
+
+## P14b — Bloquear o bot no Telegram vale como “parar” (2026-12-31)
+
+**Feito.** O conector do Telegram avisa o núcleo (`Incoming` `blocked`) quando a pessoa bloqueia o bot na conversa direta; a conversa fica fora de alcance até ela escrever; a entrada grava o pedido de parar pelo relógio do servidor e encerra o que está aberto com ela. Não sai aviso e não se cria conversa de quem nunca escreveu. Com bloqueio de administrador, nada é encerrado.
+
+**Alcance (J27, decisão do Chefe por delegação de 31/12, confirmada em 31/12: “Tome as decisões mais eficientes e que atendas os principios de projeto e do produto”).** O pedido vale para todos os bots da empresa no Telegram, como “parar”. Desbloquear e escrever volta a ser respondido; iniciar só depois de “voltar”.
+
+**Provado retirando:** o aviso no conector, a marca de fora de alcance, o tratamento na entrada, a trava do bloqueio de administrador e a de não criar conversa.
+
+**Conserto da revisão (B1).** Um “voltar” enviado antes do bloqueio e tratado depois levantava o pedido de parar; agora é consumido sem levantar nem avisar. **Decisão do Chefe por delegação de 31/12:** mensagem comum recebida antes do pedido e ainda na fila não vira turno. As duas com teste vermelho sem o conserto.
