@@ -198,3 +198,8 @@ Provado num servidor inteiro com motor falso (`server/handed-work-restart.e2e.te
 - **Decisão** (ordem do Chefe, dentro do J28): "o crédito vale 24 h". Depois disso o envio conta como novo. A marca do crédito é separada de `begun`, para não reabrir quem já recebeu.
 - Provado por teste (limite 3, três consultados, cinco dias depois: saem 3) e retirando o prazo (o teste cai).
 - Releitura da revisão: a vaga do início pago passa a contar da hora do envio (na virada saíam 6 em 2 h com limite 3); caderno sem a marca é lido com ela vazia. Um teste para cada.
+
+## Grupo E — telas (2026-12-31)
+
+- **Decisão** (Chefe por delegação): "(a)": campo `left: "free" | "template" | null` em `MessengerStartView` e `start-list.ts`, só quando `state` é `sent`; nulo, a tela diz só "Saiu". Depois do conserto do P10 na branch; só para quem já vê a lista, sem texto nem telefone a mais.
+- Protótipo das duas telas antes do código (`starts-preview.html`), à espera da leitura do Chefe.
