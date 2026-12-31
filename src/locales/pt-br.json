@@ -12456,6 +12456,8 @@
   "studio.channels.starts.waiting": "Na fila",
   "studio.channels.starts.waitingUntil": "Na fila. Tenta de novo {time}",
   "studio.channels.starts.sent": "Saiu",
+  "studio.channels.starts.sentAs.free": "Saiu em texto livre",
+  "studio.channels.starts.sentAs.template": "Saiu por modelo aprovado",
   "studio.channels.starts.failed": "Não saiu: {why}",
   "studio.channels.starts.forgotten": "Sem registro do resultado",
   "studio.channels.starts.more": "Ver mais",

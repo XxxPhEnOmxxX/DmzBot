@@ -12456,6 +12456,8 @@
   "studio.channels.starts.waiting": "Waiting",
   "studio.channels.starts.waitingUntil": "Waiting. Tries again {time}",
   "studio.channels.starts.sent": "Sent",
+  "studio.channels.starts.sentAs.free": "Sent as written text",
+  "studio.channels.starts.sentAs.template": "Sent with an approved template",
   "studio.channels.starts.failed": "Not sent: {why}",
   "studio.channels.starts.forgotten": "The result is no longer kept",
   "studio.channels.starts.more": "Show more",
