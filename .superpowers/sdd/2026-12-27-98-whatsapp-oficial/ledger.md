@@ -207,3 +207,8 @@ Próxima ação: P14 (componentes primeiro), P16; P15 e P17 com o usuário
 - Barreiras retiradas uma a uma e o teste caiu: quem administra (sem a checagem), bot (caminho aberto). Provisório sem vínculo: vermelho lido antes da linha.
 - Início por telefone: a ordem acha, depois do “sim”, só quem escreveu ou foi cadastrado (`messenger-recipient.ts`), sem consultar o serviço nem contar pergunta no limite; `starts.ts` e `host/messenger-order.ts` não mudaram. Vermelho lido (5 testes).
 - Linha do histórico do Studio para o cadastro (“Cadastrou um contato no canal {channel}.”): **decisão do Chefe por delegação de 31/12**, texto aprovado.
+
+## P17 — conserto da revisão (31/12)
+- Um bloqueio de administrador vale para o número: contato cadastrado pelo telefone conta como quem o serviço não nomeia, também depois de esquecido e recadastrado, e o bloqueio passa para o id que o serviço informar. Vermelho lido nos testes da ordem; retiradas as duas proteções, 4 testes caem.
+- “Parar” e bloqueio casam o mesmo número com ou sem o 9 (Brasil) ou o 1 (México): a regra que a conexão já usava passou a `messengers/phone.ts` e vale nas marcas e no cadastro. Vermelho lido (4 casos). Marcas de telefone gravadas antes com os dígitos crus não casam mais; não há instalação em produção.
+- Limite que fica: quem escreve sem telefone (nome de usuário) não se liga ao cadastro.

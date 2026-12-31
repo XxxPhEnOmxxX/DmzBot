@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import type { MessengerDb } from "./db.ts";
 import type { Incoming, Sender } from "./driver.ts";
 import { groupBy } from "./group-moves.ts";
+import { numberOf } from "./phone.ts";
 import { openSender, sealSender, shownName } from "./sender.ts";
 
 export interface WhoDeps {
@@ -23,7 +24,7 @@ export function createWho({ store, spaceOf, personOf }: WhoDeps) {
   const { db, seal, open, refOf } = store;
 
   /** Privacy: a phone is kept here by a keyed reference of its digits alone, which holds in its channel. */
-  const phoneRef = (channel: string, phone: string): string => refOf(`phone/${channel}`, phone.replace(/\D/g, ""));
+  const phoneRef = (channel: string, phone: string): string => refOf(`phone/${channel}`, numberOf(phone));
   const contactByPhone = (channel: string, phone: string): string | null =>
     (db.prepare("SELECT contact FROM contact_phones WHERE channel = ? AND ref = ?").get(channel, phoneRef(channel, phone))?.contact as string | undefined) ?? null;
   /** The phone is theirs from here on: a number may pass to someone else. */

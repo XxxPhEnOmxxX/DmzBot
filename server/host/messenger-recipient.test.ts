@@ -150,6 +150,29 @@ describe("someone by their phone, where the service does not tell who has one", 
     expect(await to()).toEqual({ is: "no", why: "asked" });
   });
 
+  /** Rui wrote with his phone as the service gives it, which may not be how it was typed. */
+  const writes = (phone: string, id = "id-rui") => String(store.db.prepare("SELECT contact FROM conversations WHERE id = ?").get(
+    who().conversationOf("c", { is: "delete", of: "x", id: "n", at: 1, conversation: { id: `talk-${id}`, kind: "direct" }, from: { id, phone } }))!.contact);
+  const forget = () => store.db.exec("DELETE FROM conversations; DELETE FROM contacts");
+
+  // Security: an admin's block is of the number, and forgetting whoever it was does not open the way to it again.
+  it.each([["as it was", PHONE], ["without the 9", "+552799990000"]])("is not written to when an administrator blocked whoever had the phone, forgotten and registered again (%s)", async (_form, wroteAs) => {
+    blocks().block("c", writes(wroteAs), "admin", "adm");
+    forget();
+    const { contact } = register();
+    expect(blocks().standing("c", contact)).toMatchObject({ admin: true, byPhone: true });
+    expect(await to()).toEqual({ is: "no", why: "asked" });
+  });
+
+  it.each([
+    ["registered with the 9, writes without it", PHONE, "+552799990000"], ["registered without the 9, writes with it", "+552799990000", PHONE],
+    ["Mexico's with the 1, writes without it", "+5215512345678", "+525512345678"], ["Mexico's without the 1, writes with it", "+525512345678", "+5215512345678"],
+  ])("is not written to when who asked for no more is the same number: %s", async (_case, registered, wroteAs) => {
+    who().register("c", { id: registered, conversation: registered }, registered, "Rui", "adm");
+    blocks().block("c", writes(wroteAs), "asked", null);
+    expect(await to({ phone: registered })).toEqual({ is: "no", why: "asked" });
+  });
+
   it("is reached through their own conversation when they use the bot", async () => {
     wrote();
     users = { [RUI.id]: "p_rui" };

@@ -2,14 +2,12 @@
 // is never asked who has a phone: its first notice of what was sent, or what the person answers, brings the id.
 // Privacy: a phone is kept only in the channel's sealed session, and goes to no log.
 import type { DriverContext, Incoming } from "../driver.ts";
+import { numberOf } from "../phone.ts";
 import type { News } from "./whatsapp-official-news.ts";
 
 /** An address that is a phone: nobody's id at the service starts with a plus. */
 export const BY_PHONE = /^\+[1-9]\d{6,14}$/;
 const KEPT_MS = 30 * 24 * 60 * 60_000;
-
-/** The same number as the service may give it back: Brazil's with or without the 9 before it, Mexico's with or without the 1. */
-const numberOf = (phone: string): string => phone.replace(/\D/g, "").replace(/^(55\d\d)9(\d{8})$/, "$1$2").replace(/^521(\d{10})$/, "52$1");
 
 export function createByPhone(session: DriverContext["session"]) {
   /** The messages that went to a phone, each with the address it went to. */
