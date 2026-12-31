@@ -41,7 +41,8 @@ export interface MessengerAbilities {
   service?: string;
 }
 
-export interface SetupField { name: string; secret: boolean; optional?: true }
+/** `limit`: a whole number of at least `least`, `usual` when left blank; `looser` is the side of `usual` that asks more of the service. */
+export interface SetupField { name: string; secret: boolean; optional?: true; limit?: { usual: number; least: number; looser: "under" | "over" } }
 
 /** A channel, to its connection. `settings` holds the setup fields that are not secret, and `address` what a connection of
  * it last said by `DriverContext.address`. */
@@ -60,6 +61,8 @@ export interface MessengerDriver {
   can: MessengerAbilities;
   /** What the screen asks to connect a channel. */
   setup: readonly SetupField[];
+  /** Its service forbids what it does: whoever connects accepts the risk, each time. */
+  risky?: true;
   /** Where a person's id is theirs alone: two channels of one space see the same person under the same id. */
   identitySpace(channel: MessengerRef): string;
   /** The HTTPS address that opens a conversation with the channel, with `text` ready to send or, by a start link, as its

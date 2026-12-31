@@ -47,7 +47,7 @@ type Block = (channel: string, contact: string, why: "admin", by: string) => Pro
 
 export interface MessengerRouteDeps {
   messengers: Pick<Messengers, "channel" | "channels" | "linksOf" | "linkFor" | "maySee" | "mayManage" | "administers" | "policy" | "connect" | "change" | "templatesOf">;
-  connections: Pick<Supervisor, "connect" | "disconnect" | "stateOf" | "pairingOf">;
+  connections: Pick<Supervisor, "connect" | "disconnect" | "stateOf" | "pairingOf" | "addressOf">;
   registry: ReturnType<typeof createRegistry>;
   store: Pick<MessengerDb, "db" | "open" | "refOf">;
   blocks: Pick<Blocks, "standing">;
@@ -105,7 +105,7 @@ const PAGE = 100;
 const CURSOR = /^(\d{1,16})\.([\w-]{1,128})$/;
 
 const revision = z.number().int().positive();
-const connectSchema = z.strictObject({ revision, fields: z.record(z.string().max(64), z.string().max(8_192)) });
+const connectSchema = z.strictObject({ revision, fields: z.record(z.string().max(64), z.string().max(8_192)), accept: z.literal(true).optional() });
 const disconnectSchema = z.strictObject({ revision });
 const bindSchema = z.object({ person: z.string().min(1).max(128) });
 const inviteSchema = z.object({ person: z.string().min(1).max(128), bot: z.string().min(1).max(128).optional() });
@@ -141,7 +141,11 @@ export function createMessengerRoutes(deps: MessengerRouteDeps): RouteHandler {
       const name = names.person(channel.connectedBy ?? channel.createdBy);
       return name === null ? {} : channel.connectedBy === null ? { createdBy: name } : { connectedBy: name };
     };
+    const address = manages ? connections.addressOf(channel.id) : null;
+    // What is owed to the service is said apart: it did not limit the account.
+    const limited = state.is === "on" && state.limited && state.limited.why !== "payment" ? { until: state.limited.until } : null;
     return {
+      ...(address === null ? {} : { address }), ...(limited ? { limited } : {}),
       ...(manages ? { ...groups(), ...author() } : {}), id: channel.id, kind: channel.kind, name: channel.name, place: channel.place, own: channel.owner !== null, on: channel.on, state: state.is, ...(state.is === "refused" ? { why: state.why } : {}),
       revision: channel.revision, manages, ...(manages ? { settings: channel.settings } : {}), gaps: driver ? permissionGaps(driver.can) : {}, hidden: links.length < all.length,
       links: links.map((link) => ({
@@ -178,10 +182,12 @@ export function createMessengerRoutes(deps: MessengerRouteDeps): RouteHandler {
     if (!asked.success) throw invalid();
     const { fields } = asked.data, driver = registry.driverOf(channel.kind);
     if (!driver) throw new MessengerError("kind");
+    // Security: the screen asks it, and so does the server, since a call can be made without the screen.
+    if (driver.risky && !asked.data.accept) throw new Refused(400, "risk", "server.messengers.refused.risk");
     const settings = settingFields(driver.setup, fields, channel.settings);
     // The connection refuses at once what it cannot open with, and then the registry keeps nothing.
     const opening = deps.transaction(() => {
-      messengers.connect(me, channel.id, asked.data.revision, settings);
+      messengers.connect(me, channel.id, asked.data.revision, settings, Boolean(driver.risky));
       return connections.connect(channel.id, fields, me);
     });
     deps.changed();
@@ -206,7 +212,7 @@ export function createMessengerRoutes(deps: MessengerRouteDeps): RouteHandler {
     const ok = (body: unknown, status = 200) => ({ status, body });
     if ("list" in asked) return ok({ channels: messengers.channels().filter((one) => messengers.maySee(me, one.id)).map((one) => viewOf(auth, me, one)), policy: messengers.policy(), ...(messengers.administers(me) ? { startsHeld: deps.starting.heldAfterRestore() } : {}) } satisfies MessengerList);
     if ("kinds" in asked) {
-      return ok({ kinds: registry.kinds.map((kind) => { const driver = registry.driverOf(kind)!; const reached = !driver.can.needsPublicAddress || deps.publicAddress(); return { kind, can: driver.can, gaps: permissionGaps(driver.can), fields: driver.setup, simulated: isSimulated(driver), available: reached, ...(reached ? {} : { why: "public-address" as const }) } satisfies MessengerKindView; }) });
+      return ok({ kinds: registry.kinds.map((kind) => { const driver = registry.driverOf(kind)!; const reached = !driver.can.needsPublicAddress || deps.publicAddress(); return { kind, can: driver.can, gaps: permissionGaps(driver.can), fields: driver.setup, ...(driver.risky ? { risky: true as const } : {}), simulated: isSimulated(driver), available: reached, ...(reached ? {} : { why: "public-address" as const }) } satisfies MessengerKindView; }) });
     }
     // Not by the channel being in sight first: who only answers for its group is told the same as anyone.
     if ("unlink" in asked) {

@@ -2,10 +2,10 @@ import type { MessengerDb } from "./db.ts";
 import type { DriverContext, RefusedBecause, SetupField } from "./driver.ts";
 
 export class FieldError extends Error {
-  readonly code: "missing" | "unknown";
+  readonly code: "missing" | "unknown" | "invalid";
   readonly field: string;
-  constructor(code: "missing" | "unknown", field: string) {
-    super(code === "missing" ? `The field ${field} is needed to connect this channel.` : `This channel has no field ${field}.`);
+  constructor(code: "missing" | "unknown" | "invalid", field: string) {
+    super(code === "missing" ? `The field ${field} is needed to connect this channel.` : code === "invalid" ? `The field ${field} takes a whole number.` : `This channel has no field ${field}.`);
     this.name = "FieldError";
     this.code = code;
     this.field = field;
@@ -27,6 +27,8 @@ export function secretFields(setup: readonly SetupField[], typed: Readonly<Recor
 export function settingFields(setup: readonly SetupField[], typed: Readonly<Record<string, string>>, kept: Readonly<Record<string, string>>): Record<string, string> {
   const unknown = Object.keys(typed).find((name) => !setup.some((field) => field.name === name));
   if (unknown !== undefined) throw new FieldError("unknown", unknown);
+  const wrong = setup.find(({ name, limit }) => { const value = typed[name]?.trim(); return limit && value && !(/^\d{1,6}$/.test(value) && Number(value) >= limit.least); });
+  if (wrong) throw new FieldError("invalid", wrong.name);
   return Object.fromEntries(setup.filter((field) => !field.secret).flatMap(({ name, optional }) => {
     const value = (typed[name] ?? kept[name] ?? "").trim();
     if (!value && !optional) throw new FieldError("missing", name);

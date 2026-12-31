@@ -139,3 +139,13 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canal-do-whatsapp-
 - Limite (P8): canal removido com o servidor caindo no meio tem a sessão apagada na subida, sem tirar o aparelho e sem aviso.
 - Falta provar no real (P10): como o WhatsApp responde ao pedido de saída do aparelho.
 - Ruling (P8, do Chefe, com a exec-98): `signOut?` recebe o motivo, `removed` ou `disabled`, e também os segredos, antes de serem apagados. O do QR Code só age em `removed`. Falha ao desligar fica no log; ao remover, vira aviso na tela. O campo `call` entra com a 98.
+
+## Janela de conectar e nó (31/12, 2026-12-27-94 e -95)
+
+Delegação do usuário (31/12 00:05 UTC, citação literal): "Todas recomendações" e "Tome as decisões mais eficientes e que atendas os principios de projeto e do produto".
+
+- Decisões do usuário, pelas recomendações do preparo: aviso do disco na janela; canal de teste por último, "Canal de teste"; aviso e aceite do risco a cada pareamento; o servidor recusa sem aceite e registra na auditoria; passo a passo, motivo da recusa e "Conectado como @nome" a quem administra; "limitado até" a quem vê o canal; aviso ao afrouxar limite e recusa de número inválido; ajuda do telefone e chave de acesso.
+- Decisão do Chefe por delegação de 31/12: protótipo liberado, textos aprovados (a chave de acesso como possibilidade, sem afirmar); os quatro limites num bloco recolhido "Limites de envio", que abre quando um valor difere do padrão ou é inválido; o aviso de afrouxado sob cada campo; texto sem data para a limitação.
+- Decisão do Chefe por delegação de 31/12: o aceite vai como detalhe `risk: accepted` em `agents.messenger-changed`, sem telefone no detalhe.
+- Ruling: o aceite é pedido em todo pedido de conectar, porque é o único caminho que pode gerar código; "Começar de novo" volta aos campos em vez de parear sozinho.
+- Ruling: o tipo declara o risco (`risky`) e cada limite (`limit`); a janela e a rota não conhecem o serviço.

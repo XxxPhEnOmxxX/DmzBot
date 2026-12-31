@@ -1,6 +1,6 @@
 import { Select } from "../../Select";
 import { useState } from "react";
-import { Plus } from "lucide-react";
+import { Plus, TriangleAlert } from "lucide-react";
 import { parseNodeId, type StudioView } from "../../../../shared/studio";
 import { t } from "@/lib/i18n";
 import { useStoreSelector } from "@/state/store-select";
@@ -15,7 +15,7 @@ import { GroupList, GroupNode } from "./GroupNode";
 import { LinkMine } from "./LinkMine";
 import { TestChat } from "./TestChat";
 import { EventChannelNode } from "./EventChannelNode";
-import { channelState, linkName } from "./channel-words";
+import { channelState, limitedText, linkName } from "./channel-words";
 import { useChannelChanges } from "./use-channel-changes";
 import { useChannels, useKinds } from "./use-channels";
 
@@ -69,6 +69,7 @@ function Messenger({ node, view, hold, reload, id }: ChannelNodeProps & { id: st
   return <>
     {failed && <LoadFailed onRetry={again} className="border-b border-hairline p-3" />}
     <p data-channel-state={channel.state} className="px-3 py-2 text-[13px] leading-[18px]">{channelState(channel)}</p>
+    {limitedText(channel) && <p className="flex items-start gap-2 px-3 pb-2 text-[13px] leading-[18px]"><TriangleAlert size={16} aria-hidden className="mt-px shrink-0 text-warning" />{limitedText(channel)}</p>}
     {author && <p data-channel-author className="px-3 pb-2 text-[12px] leading-4 text-ink-secondary">{author}</p>}
     <ul className="divide-y divide-hairline border-t border-hairline">{channel.links.map((one) => <NodeRow key={one.id} data-studio-row={one.id} name={linkName(one)} out={!one.serves} note={one.default ? t("studio.channels.default") : undefined} onOpen={() => setOpen(one.id)} />)}</ul>
     {channel.hidden && <p className="px-3 py-2 text-[12px] leading-4 text-ink-secondary">{t("studio.channels.hidden")}</p>}
