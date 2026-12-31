@@ -12800,7 +12800,7 @@
   "studio.channels.event.when": "quando {rules}",
   "studio.channels.event.or": "ou",
   "studio.channels.event.nobody": "Ninguém. Ligue o canal a um bot.",
-  "studio.channels.event.link": "Ligar a…",
+  "studio.channels.event.link": "Ligar a um bot ou setor…",
   "studio.channels.event.which": "Qual vaga?",
   "studio.channels.event.taken": "Vaga ocupada",
   "studio.channels.event.takenBody": "“{slot}” já vai para {who}.",
