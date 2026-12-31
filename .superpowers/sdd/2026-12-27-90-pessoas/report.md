@@ -70,7 +70,7 @@ Com 302 bots e 2.000 pessoas de três canais cada, a leitura do mapa tem 735.942
 
 ## Limites conhecidos
 
-- **E-mail no diretório (pergunta 20).** Até lá continua o comportamento de hoje: o e-mail de todos os ativos sai pelo diretório, pelos quadros de presença e por `GET /api/groups/:id/tasks/:thread/owners`.
+- **E-mail no diretório (pergunta 20).** Até lá continua o comportamento de hoje: o e-mail de todos os ativos sai pelo diretório, pelos quadros de presença e por `GET /api/groups/:id/tasks/:thread/owners` (os dois últimos caminhos são achado da exec-13k, relatado pelo Chefe; não conferidos aqui).
 - No celular não há menu de nó: de lá, o convite sai pelo botão no topo da lista, sem grupo já escolhido.
 - A busca do mapa não acha um canal sob uma pessoa fechada.
 - Uma pessoa em mais de um lugar abre no primeiro, como um bot.
