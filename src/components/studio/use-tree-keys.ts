@@ -60,6 +60,8 @@ export function useTreeKeys({ camera, whole, tree, opened, layout, showing, pers
   const inside = useRef(false);
   const asked = useRef(false), moving = useRef(false);
   const landing = useRef<{ key: string } | { level: Detail; from: Detail } | null>(null);
+  /** The place just arrived at, until it is the stop. */
+  const arriving = useRef<string | null>(null);
 
   const reveal = (key: string) => {
     const box = layout.boxes.get(key), size = camera.size();
@@ -90,6 +92,7 @@ export function useTreeKeys({ camera, whole, tree, opened, layout, showing, pers
     landing.current = null;
     camera.set(centred(box, size, camera.get().scale));
     asked.current = true;
+    arriving.current = to.key;
     setCurrent(to.key);
     return true;
   };
@@ -111,6 +114,10 @@ export function useTreeKeys({ camera, whole, tree, opened, layout, showing, pers
   useLayoutEffect(() => {
     const lost = inside.current && (document.activeElement === null || document.activeElement === document.body);
     if (!asked.current && !lost) return;
+    // Arrived in this very commit: the stop is still the one before, and focusing it would take the arrival back.
+    const waits = arriving.current;
+    arriving.current = null;
+    if (waits !== null && waits !== stop) return;
     const item = [...element.current!.querySelectorAll<HTMLElement>(ITEM)].find(({ dataset }) => dataset.key === stop);
     if (!item) return;
     asked.current = false;
