@@ -274,22 +274,36 @@ describe("writing first to people outside", () => {
   const ALLOW = "Let this automation write first";
   const filled = { to: "Patients", reason: "They booked", source: { kind: "event", field: "phone" }, perDay: 20 };
 
-  it("is offered only where the server says an event's field may be the source", async () => {
-    for (const writeOutside of [[], ["tool"]]) {
-      fixture.view = view({ able: able({ writeOutside }) });
-      void askMandate("r1", "Digest");
-      await tick();
-      expect(dialog()?.textContent).not.toContain(ALLOW);
-      press(button("Cancel"));
-      await tick();
-    }
+  it("is offered only where the server names a source", async () => {
+    fixture.view = view({ able: able({ writeOutside: [] }) });
+    void askMandate("r1", "Digest");
+    await tick();
+    expect(dialog()?.textContent).not.toContain(ALLOW);
   });
 
-  it("leaves a source and a country it does not ask for as they were", async () => {
+  const apps = [{ app: "Google Sheets", tools: [{ slug: "GOOGLESHEETS_BATCH_GET", name: "Read rows" }] }];
+
+  it("saves a connected app's tool where no event starts the automation", async () => {
+    fixture.view = view({ able: able({ writeOutside: ["tool"], sourceTools: apps }) });
+    const answer = askMandate("r1", "Reminders");
+    await tick();
+    press(control(ALLOW));
+    type("Who it writes to", "Patients");
+    type("Why they expect the message", "They booked");
+    type("People a day", "20");
+    expect(confirm().disabled).toBe(true);
+    flushSync(() => field("Tool name").focus());
+    press(document.querySelector<HTMLElement>('[role="option"]')!);
+    press(confirm());
+    await expect(answer).resolves.toBe(true);
+    expect(sent()[0]![1].writeOutside).toEqual({ ...filled, source: { kind: "tool", server: "composio", tool: "GOOGLESHEETS_BATCH_GET" } });
+  });
+
+  it("opens a saved source and country and keeps them on an unrelated save", async () => {
     const { chooseMandate } = await import("./MandateDialog");
     const app = { ...filled, source: { kind: "tool", server: "composio", tool: "GOOGLESHEETS_BATCH_GET" } };
     for (const had of [app, { ...filled, defaultCountry: "55" }]) {
-      fixture.view = view({ mandate: { classes: [], native: "refused", outside: "refuse", writeOutside: had }, able: able() });
+      fixture.view = view({ mandate: { classes: [], native: "refused", outside: "refuse", writeOutside: had }, able: able({ sourceTools: apps }) });
       const answer = chooseMandate("ch1", "Reminders", fixture.view as never);
       await tick();
       press(control("Operate"));
@@ -343,6 +357,19 @@ describe("writing first to people outside", () => {
       await answer;
     }
     expect(sent().map(([, body]) => body.writeOutside)).toEqual([filled, undefined]);
+  });
+
+  it("reads the tools again when they could not be loaded", async () => {
+    fixture.view = view({ able: able({ sourceTools: [], sourceToolsFailed: true }) });
+    void askMandate("ch1", "Reminders");
+    await tick();
+    press(control(ALLOW));
+    expect(control("A lookup in a connected app").disabled).toBe(true);
+    fixture.view = view({ able: able({ sourceTools: apps }) });
+    press(button("Try again"));
+    await tick();
+    expect(control("A lookup in a connected app").disabled).toBe(false);
+    expect(dialog()?.textContent).not.toContain("Couldn't load the tools");
   });
 
   it("is part of what the line says the automation may do", async () => {

@@ -10,6 +10,7 @@ import { McpOAuthManager } from "../mcp-oauth.ts";
 import { personKey } from "../person-key.ts";
 import { appsFromCreator } from "../inherited-apps.ts";
 import { APP_TOOLS_ENV } from "../connector-app-tools.ts";
+import { createSourceTools } from "./mandate-source-tools.ts";
 import { createTeamConnectionsHost } from "./team-connections-host.ts";
 
 const ADA = personKey({ id: "", email: "ada@acme.test" });
@@ -274,6 +275,16 @@ describe("apps each person connects", () => {
     expect(await host.callRefusal({ threadId: "ada-chat", generation: "g", connectorsFor: ADA }, [{ slug: "GMAIL_SEND_EMAIL" }])).toBeNull();
     expect(await host.callRefusal({ threadId: "ada-chat", generation: "g", connectorsFor: ADA }, [{ slug: "SLACK_SEND_MESSAGE" }])).toMatch(/Slack is Acme's/);
     expect(await host.callRefusal(team, [{ slug: "COMPOSIO_PROXY_EXECUTE" }]), "no team connection to a person's app").toBeNull();
+  });
+
+  it("offers an automation no app of a person's own as the source of a number", async () => {
+    const { host, dataDir } = setup();
+    adaConnected(host, dataDir);
+    const offered = createSourceTools({
+      bot: () => ({}), configured: () => true, list: async () => ({ tools: { gmail: [{ slug: "GMAIL_FETCH_EMAILS" }], slack: [{ slug: "SLACK_SEARCH_MESSAGES" }] }, complete: true }),
+      connected: async () => ["gmail", "slack"], refusal: (botId, slug) => host.callRefusal({ botId, threadId: "", generation: "" }, [{ slug }]),
+    });
+    expect((await offered(["scout"])).apps.flatMap((app) => app.tools.map((tool) => tool.slug))).toEqual(["SLACK_SEARCH_MESSAGES"]);
   });
 
   it("refuses opaque code on the team's bridge while the team still holds a connection to a person's app", async () => {
