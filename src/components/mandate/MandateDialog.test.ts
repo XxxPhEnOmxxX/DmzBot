@@ -261,3 +261,63 @@ describe("the line that shows an automation's mandate", () => {
     root.unmount();
   });
 });
+
+describe("writing first to people outside", () => {
+  const able = (more: Record<string, unknown> = {}) => ({ classes: true, native: true, botAsksFirst: false, writeOutside: true, ...more });
+  const field = (label: string) => [...document.querySelectorAll("input")].find((one) => one.labels?.[0]?.textContent === label)!;
+  const type = (label: string, value: string) => flushSync(() => {
+    const input = field(label);
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const confirm = () => button("Confirm") as HTMLButtonElement;
+  const ALLOW = "Let this automation write first";
+  const filled = { to: "Patients", reason: "They booked", source: { kind: "event", field: "phone" }, perDay: 20 };
+
+  it("is offered only where the server says the automation may", async () => {
+    fixture.view = view({ able: able({ writeOutside: false }) });
+    void askMandate("r1", "Digest");
+    await tick();
+    expect(dialog()?.textContent).not.toContain(ALLOW);
+  });
+
+  it("asks for whom, why, the field and the number a day, and saves only with all of them", async () => {
+    fixture.view = view({ able: able() });
+    const answer = askMandate("ch1", "Reminders");
+    await tick();
+    press(control(ALLOW));
+    expect(confirm().disabled).toBe(true);
+    type("Who it writes to", "Patients");
+    type("Why they expect the message", "They booked");
+    type("Field name", "phone");
+    for (const wrong of ["", "0", "1001", "2.5", "ten"]) {
+      type("New people a day", wrong);
+      expect(confirm().disabled, wrong).toBe(true);
+    }
+    type("New people a day", "20");
+    expect(dialog()?.textContent).toContain("From 1 to 1,000.");
+    press(confirm());
+    await expect(answer).resolves.toBe(true);
+    expect(sent()).toEqual([["/api/automations/ch1/mandate", { classes: [], native: "refused", outside: "refuse", writeOutside: filled }]]);
+  });
+
+  it("keeps it on an unrelated save, and sends none once unticked", async () => {
+    const { chooseMandate } = await import("./MandateDialog");
+    const had = { classes: [], native: "refused", outside: "refuse", writeOutside: filled };
+    for (const untick of [false, true]) {
+      fixture.view = view({ mandate: had, able: able() });
+      const answer = chooseMandate("ch1", "Reminders", fixture.view as never);
+      await tick();
+      expect(field("Field name").value).toBe("phone");
+      if (untick) press(control(ALLOW)); else press(control("Operate"));
+      press(confirm());
+      await answer;
+    }
+    expect(sent().map(([, body]) => body.writeOutside)).toEqual([filled, undefined]);
+  });
+
+  it("is part of what the line says the automation may do", async () => {
+    const { mandateWords } = await import("./MandateDialog");
+    expect(mandateWords({ classes: [], native: "refused", outside: "refuse", writeOutside: filled } as never)).toBe("write first to people outside");
+  });
+});
