@@ -59,6 +59,31 @@ describe("what each side of a link of the administration is told", () => {
       bots: () => [], tasks: () => [], deliver: (person, news) => void delivered.push([person, news.text]),
     } satisfies Partial<AgentLinkToolHostDeps> as unknown as AgentLinkToolHostDeps);
     host.announce("adm", linkRecord({ from: { kind: "group", id: "finance", scope: "bots-coordinator" }, origin: "administration", madeBy: "adm", readerId: "bruno", grantedBy: "adm" }), "added");
-    expect(delivered.filter(([person]) => person === everyone[0]!.key)).toEqual([[everyone[0]!.key, "The administration linked the group Finance to Bruno through the administration (questions). Bruno reads what the group sends. To ask for it to be removed, tell your bot."]]);
+    expect(delivered.filter(([person]) => person === everyone[0]!.key)).toEqual([[everyone[0]!.key, "The administration linked the group Finance to Bruno (questions). Bruno reads what the group sends. To ask for it to be removed, tell your bot."]]);
+  });
+
+  // Where the sentence already opens with the administration, it does not say the word twice.
+  it("says of an unnamed administrator only that the administration linked, in every one of these notices", () => {
+    const delivered: string[] = [];
+    const group = (id: string, name: string) => [id, { id, name, parentId: null, label: "", defaultLevel: "chat" as const, archived: false, assembling: false }] as const;
+    const host = createAgentLinkToolHost({
+      store: agentLinkStore(db), appendMessage: () => {}, language: () => "en",
+      manages: { managesBot: () => false, managesUnit: (key: string, unit: string) => key === (unit === "finance" ? everyone[0]!.key : everyone[1]!.key) },
+      org: { read: () => ({ units: new Map([group("finance", "Finance"), group("sales", "Sales")]), people: new Map(), coordinators: new Map() }) },
+      people: {
+        active: () => everyone, byId: (id: string) => everyone.find((one) => one.id === id) ?? null, byKey: (key: string) => everyone.find((one) => one.key === key) ?? null,
+        keyOfEmail: () => null, canManageBots: () => false, permissionsOf: () => new Set(),
+      } as never,
+      bots: () => [], tasks: () => [], deliver: (_person, news) => void delivered.push(news.text),
+    } satisfies Partial<AgentLinkToolHostDeps> as unknown as AgentLinkToolHostDeps);
+    const made = { origin: "administration" as const, madeBy: "adm", readerId: "bruno", grantedBy: "adm" };
+    const end = (id: string) => ({ kind: "group" as const, id, scope: "bots-coordinator" as const });
+    host.announce("adm", linkRecord(made), "added");
+    host.announce("adm", linkRecord({ ...made, from: end("finance"), to: end("sales") }), "added");
+    expect(delivered).toHaveLength(4);
+    for (const text of delivered) {
+      expect(text).toMatch(/^The administration linked /u);
+      expect(text).not.toContain("through the administration");
+    }
   });
 });
