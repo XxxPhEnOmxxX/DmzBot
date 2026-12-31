@@ -312,10 +312,21 @@ describe("people and suppliers by three messengers at once", () => {
 
   it("has the owner's bot answer who left a message, by their order, and opens their line with it", async () => {
     const yara = { id: "phone-yara-7010", name: "Yaraci Pontes", phone: "+5511966600012" }, left = "is the saw still for sale";
-    const [mine] = ((await ok(lia, "GET", "/api/messengers")).channels as Any[]).filter(({ name }) => name === "mine");
-    const operation = { op: "change_link", channel: mine.id, revision: mine.revision, link: mine.links[0].id, permissions: [...mine.links[0].permissions, "write-contact"] };
-    const { mark } = await ok(lia, "POST", "/api/studio/preview", { operations: [operation] });
-    await ok(lia, "POST", "/api/studio/apply", { operations: [operation], mark });
+    const permit = async (change: (had: string[]) => string[]) => {
+      const [mine] = ((await ok(lia, "GET", "/api/messengers")).channels as Any[]).filter(({ name }) => name === "mine");
+      const operation = { op: "change_link", channel: mine.id, revision: mine.revision, link: mine.links[0].id, permissions: change(mine.links[0].permissions) };
+      const { mark } = await ok(lia, "POST", "/api/studio/preview", { operations: [operation] });
+      await ok(lia, "POST", "/api/studio/apply", { operations: [operation], mark });
+    };
+    /** A voice note of a stranger: without the permission for files none is fetched; with it, this server has no key to hear with. */
+    const records = async (from: { id: string; name: string }) => {
+      writes("mine", from, undefined as unknown as string, { media: [{ kind: "voice", mime: "audio/ogg", base64: Buffer.from("not really ogg").toString("base64") }] });
+      await comes(from, serverLine("en", "server.messengers.messageTaken"));
+    };
+    await permit((had) => had.filter((one) => one !== "media"));
+    await records({ id: "phone-wanda-7011", name: "Wanda Furtado" });
+    await permit((had) => [...had, "write-contact", "media"]);
+    await records({ id: "phone-walter-7012", name: "Walter Brisa" });
     writes("mine", yara, left);
     await comes(yara, serverLine("en", "server.messengers.messageTaken"));
 
@@ -328,6 +339,11 @@ describe("people and suppliers by three messengers at once", () => {
       return `${answer.status} ${await answer.text()}`;
     };
     expect(env.DMZ_WRITE_FIRST).toBe("1");
+    const read = await tool("messenger", { action: "left_read" });
+    expect(read).toMatch(/Wanda Furtado.{0,120}no-files/);
+    expect(read).toMatch(/Walter Brisa.{0,120}failed/);
+    const heard = join(dirname(server.dumpPath), "messenger-left-voice");
+    expect(existsSync(heard) ? readdirSync(heard) : []).toEqual([]);
     const order = { to: yara.name, text: "It is. Want to see it?", matter: "The saw" };
     // Someone's own bot asks, once, how it should introduce itself.
     expect(await tool("write-first", order)).toContain("introduce yourself");
