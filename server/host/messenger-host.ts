@@ -77,7 +77,7 @@ import { createGroupTurns, type GroupTurns, type GroupTurnsDeps } from "./messen
 import { createMessengerContact, isContactThread, type MessengerContactDeps } from "./messenger-contact.ts";
 import { createMessengerMandate } from "./messenger-mandate.ts";
 import { createMessengerOutage } from "./messenger-outage.ts";
-import { createMessengerMessagesLeft } from "./messenger-messages-left.ts";
+import { createLeftDoor, createMessengerMessagesLeft } from "./messenger-messages-left.ts";
 import { isReply } from "./line-reply.ts";
 import { createMessengerOperator, createOperatorStart } from "./messenger-operator.ts";
 import { createMessengerPerson } from "./messenger-person.ts";
@@ -205,7 +205,7 @@ export interface MessengerHost {
   groupTool(turn: GroupConnectionsTurn): RouteHandler;
   /** The messenger tool, for one turn, and which conversations list it. */
   tool(turn: MessengerTurn): RouteHandler;
-  listsTool(threadId: string): boolean;
+  listsTool(threadId: string): boolean | "left" | "both";
   /** Keeps what the line of a trigger's work is about to see; absent where nothing of a messenger runs. */
   lineReach?: TriggerHost["lineReach"];
   /** The write_first tool, for one turn, and whether the bot may list it in this conversation. */
@@ -456,7 +456,11 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       classOf: (connection, tool, call) => mcpCallClass(connection, tool, { readOnlyHint: call.readOnlyHint === true }, deps.calls.savedClass(connection, tool)),
     },
   });
-  const messagesLeft = createMessengerMessagesLeft({ store: db, channels: messengers, inbox: deps.inbox, language: deps.personLanguage, quietUntil: (person, at) => deps.preferences?.quietUntil(person, at) ?? null });
+  const messagesLeft = createMessengerMessagesLeft({ store: db, blocks, channels: messengers, inbox: deps.inbox, language: deps.personLanguage, quietUntil: (person, at) => deps.preferences?.quietUntil(person, at) ?? null });
+  const leftDoor = createLeftDoor({
+    left: messagesLeft, botByThread: (threadId) => store.botByThread(threadId), notOwn: (threadId) => groups.of(threadId) !== null || contacts.has(threadId), mainOf: (threadId, bot) => deps.mainOf(threadId, bot), idOf,
+    originOf: (turn) => deps.originOf(turn), markRead: (threadId) => deps.markRead(threadId, { kind: "messenger" }),
+  });
   const intake = createIntake({
     leave: messagesLeft.leave,
     leaves: groupLeaves,
@@ -628,12 +632,15 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     },
     operatorWrote: operator.wrote,
     sessionEnded: contacts.settle,
-    tool: createInternalMessengerRoutes({ transfer: transfers.transfer, stop: stopMessages, matter: matter.act, say: triggers.say }),
+    tool: createInternalMessengerRoutes({ transfer: transfers.transfer, stop: stopMessages, matter: matter.act, say: triggers.say, left: leftDoor.ask }),
     writeFirst: createInternalWriteFirstRoutes(ordered.ask),
     // Whoever is outside orders nothing, and a group has nobody to say yes.
     listsWriteFirst: (bot, threadId) => groups.of(threadId) === null && !contacts.has(threadId) && ordered.lists(bot.id, bot.defaultBot?.person ?? null),
     answersThere: (threadId) => transfers.asked(threadId) !== null,
-    listsTool: (threadId) => groups.of(threadId) === null && (triggers.worksThere(threadId) || contacts.has(threadId) || (store.botByThread(threadId) !== undefined && store.messagesFor(threadId).some(cameByMessenger))),
+    listsTool(threadId) {
+      const answers = groups.of(threadId) === null && (triggers.worksThere(threadId) || contacts.has(threadId) || (store.botByThread(threadId) !== undefined && store.messagesFor(threadId).some(cameByMessenger)));
+      return leftDoor.listed(threadId) ? (answers ? "both" : "left") : answers;
+    },
     transfer(person, bot, threads, to, summary) {
       let done: Transferred = { ok: false, why: "not-here" };
       for (const thread of threads) {
