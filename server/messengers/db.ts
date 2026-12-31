@@ -119,7 +119,7 @@ CREATE INDEX matters_open ON matters(spoke_at) WHERE closed_at IS NULL;
 CREATE TABLE starts (
   id TEXT PRIMARY KEY, channel TEXT NOT NULL, link TEXT NOT NULL, contact TEXT REFERENCES contacts(id) ON DELETE SET NULL, matter TEXT REFERENCES matters(id) ON DELETE SET NULL,
   way TEXT NOT NULL CHECK (way IN ('order', 'automation', 'own')), by TEXT, out TEXT, fresh INTEGER NOT NULL CHECK (fresh IN (0, 1)), at INTEGER NOT NULL
-) STRICT;
+, left_as TEXT CHECK (left_as IN ('free', 'template', 'none'))) STRICT;
 CREATE INDEX starts_contact ON starts(contact, at);
 CREATE INDEX starts_matter ON starts(matter);
 CREATE INDEX starts_link ON starts(link, at);
@@ -220,7 +220,8 @@ const versionOf = (db: DatabaseSync) => Number((db.prepare("PRAGMA user_version"
  * 7 to 8 (2026-12-27-95) the ids a contact was known by before, 8 to 9 (2026-12-27-96) whose each turn in a group is,
  * 9 to 10 (2026-12-27-99) what wakes a bot from a channel, 10 to 11 (2026-12-27-98) what waits to be let out,
  * 11 to 12 (2026-12-27-96) the groups still to be left, 12 to 13 (2026-12-27-96) where each message of a group went,
- * and 13 to 14 (2026-12-27-97) what the owner of a personal bot chose about what strangers leave.
+ * and 13 to 14 (2026-12-27-97) what the owner of a personal bot chose about what strangers leave, and how a start reached
+ * someone who never wrote (`starts.left_as`).
  * One step for each version, with the tables of that version. */
 function migrate(db: DatabaseSync, from: number): void {
   if (from < 2) db.exec(ADDRESSES);
@@ -249,6 +250,8 @@ function migrate(db: DatabaseSync, from: number): void {
   if (from < 12) db.exec(LEAVES);
   if (from < 13) db.exec(BLOCKS);
   if (from < 14) db.exec(LEFT);
+  // A database from before 6 has just had `starts` made, with the column.
+  if (from >= 6 && from < 14) db.exec("ALTER TABLE starts ADD COLUMN left_as TEXT CHECK (left_as IN ('free', 'template', 'none'))");
 }
 
 /** Written beside its place and moved there whole, so a file in place that has no tables is damage, not a first start. */
