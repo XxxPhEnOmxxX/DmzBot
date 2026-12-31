@@ -88,7 +88,7 @@ import { createOwnStart, type OwnDemands } from "./messenger-own-start.ts";
 import { createMessengerStarts } from "./messenger-starts.ts";
 import { personOperator } from "../../shared/bot-operators.ts";
 import { finderOf } from "../messengers/finder.ts";
-import { createOrderHost } from "./messenger-order-host.ts";
+import { createOrderHost, type OrderHostDeps } from "./messenger-order-host.ts";
 import { createMatters } from "../messengers/matters.ts";
 import { createMessengerMatter } from "./messenger-matter.ts";
 import { openSender } from "../messengers/sender.ts";
@@ -164,6 +164,8 @@ export interface MessengerHostDeps {
   mainOf(threadId: string, bot: BotRecord): string | null;
   /** Where a turn that runs comes from (host/messenger-start-origin.ts). */
   originOf: MessengerOrderDeps["originOf"];
+  /** What lets an automation write first to someone outside; absent, none does. */
+  automation?: OrderHostDeps["automation"];
   /** What the turn that ends there was woken for by the server; null when a person or something else began it. */
   wokenFor(threadId: string): Extract<StartOrigin, { way: "own" }> | null;
   own: OwnDemands;
@@ -218,7 +220,7 @@ export interface MessengerHost {
   lineReach?: TriggerHost["lineReach"];
   /** The write_first tool, for one turn, and whether the bot may list it in this conversation. */
   writeFirst(turn: WriteFirstTurn): RouteHandler;
-  listsWriteFirst(bot: BotRecord, threadId: string): boolean | "templates";
+  listsWriteFirst(bot: BotRecord, threadId: string, automation?: string): boolean | "templates";
   /** Whether the turn there answers a conversation of a messenger (host/held-actions.ts). */
   answersThere(threadId: string): boolean;
   /** An operator passes on who writes in one of these conversations, the last that a messenger's came in. */
@@ -563,7 +565,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       } catch (error) { console.error(`messengers: an answer from before the restart was not looked for (${error instanceof Error ? error.name : "unknown"})`); }
     }
   }
-  const ordered = createOrderHost({ introduce,
+  const ordered = createOrderHost({ introduce, automation: deps.automation,
     introductionNeeded(bot, person, channel) {
       if ((channelOwner(channel) ?? ownerOfOwn(bot)) !== person) return null;
       const known = deps.introductions.read(person);
@@ -663,7 +665,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     tool: createInternalMessengerRoutes({ transfer: transfers.transfer, stop: stopMessages, matter: matter.act, say: triggers.say, left: leftDoor.ask }),
     writeFirst: createInternalWriteFirstRoutes(ordered.ask),
     // Whoever is outside orders nothing, and a group has nobody to say yes.
-    listsWriteFirst: (bot, threadId) => groups.of(threadId) === null && !contacts.has(threadId) && ordered.lists(bot.id, bot.defaultBot?.person ?? null),
+    listsWriteFirst: (bot, threadId, automation) => groups.of(threadId) === null && !contacts.has(threadId) && ordered.lists(bot.id, automation === undefined ? bot.defaultBot?.person ?? null : null, automation),
     answersThere: (threadId) => transfers.asked(threadId) !== null,
     leftWho: leftDoor.who,
     listsTool(threadId) {

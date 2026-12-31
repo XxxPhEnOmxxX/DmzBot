@@ -9,15 +9,25 @@ import type { Finder } from "../messengers/finder.ts";
 import type { Introduce } from "../messengers/introduction.ts";
 import { createMatters } from "../messengers/matters.ts";
 import type { Outbox } from "../messengers/outbox.ts";
-import { permits, ruleOf } from "../messengers/start-rule.ts";
-import { neverStarted, type StartLimits, type Starts } from "../messengers/starts.ts";
+import { permits, ruleOf, type StartOrigin } from "../messengers/start-rule.ts";
+import { neverStarted, type StartLimits, type Starts, WENT } from "../messengers/starts.ts";
 import { createWho } from "../messengers/who.ts";
 import { openSender } from "../messengers/sender.ts";
 import { serverLine } from "../server-lines.ts";
-import { createMessengerOrder, type MessengerOrderDeps, type OrderedStart } from "./messenger-order.ts";
+import { createAutomationStart, type AutomationTurn } from "./messenger-automation-start.ts";
+import { createMessengerOrder, type MessengerOrderDeps, type OrderAsk, type OrderedStart, type OrderEnd, type OrderTurn, type Told } from "./messenger-order.ts";
 import { createRecipients } from "./messenger-recipient.ts";
+import { createMessengerSource, type MessengerSourceDeps } from "./messenger-source.ts";
 
-export interface OrderHostDeps extends Pick<MessengerOrderDeps, "originOf" | "readOf" | "personOf" | "language" | "toUser" | "introductionNeeded" | "templatesOn"> {
+type Order = Extract<StartOrigin, { way: "order" }>;
+type Automation = Extract<StartOrigin, { way: "automation" }>;
+const DAY = 86_400_000;
+
+export interface OrderHostDeps extends Pick<MessengerOrderDeps, "originOf" | "readOf" | "personOf" | "language" | "introductionNeeded" | "templatesOn"> {
+  /** Tells a user of the bot, in their own conversation with it. False: there is none. */
+  toUser(asked: { person: string; bot: string; text: string; origin: Order | Automation }): boolean;
+  /** What lets an automation write first (spec 2026-12-27-97, U2); absent, none does. `refused`: tells who answers for it. */
+  automation?: Pick<MessengerSourceDeps, "mandate" | "events"> & { refused(turn: AutomationTurn, why?: "no-country" | "invalid-number"): void };
   store: MessengerOrderDeps["store"];
   db: Pick<MessengerDb, "db" | "seal" | "open" | "refOf">;
   messengers: { channels(): readonly MessengerChannel[]; linkFor: Messengers["linkFor"] };
@@ -44,20 +54,22 @@ export function createOrderHost(deps: OrderHostDeps) {
     store: db, blocks: deps.blocks, limits: deps.limits, taken: deps.taken, personOf: deps.personAt, spaceOf: (channel) => service(channel).space, who: createWho({ store: db, spaceOf: (channel) => service(channel).space, personOf: deps.personAt }),
     findIn: deps.findIn,
   });
-  /** The links that let this person's order go out; with nobody, those that would let someone's. */
-  function open(bot: string, person: string | null) {
+  /** The links that let this person's order, or this automation of theirs, go out; with nobody, those that would let
+   * someone's order. */
+  function open(bot: string, person: string | null, automation?: string) {
     const id = person === null ? null : deps.idOf(person);
     if (person !== null && (id === null || !deps.uses(person, bot))) return [];
     return messengers.channels().flatMap((channel) => {
       const link = channel.on ? messengers.linkFor(channel.id, bot, id ?? undefined) : null;
       if (!link?.permissions.includes("write-contact")) return [];
       const { can } = service(channel.id), rule = ruleOf(link);
-      if (permissionGaps(can)["write-contact"] || !(person === null ? rule.ways.includes("order") : permits(rule, { way: "order", person }, (one) => deps.keeps(one, bot)))) return [];
+      const origin: Order | Automation | null = person === null ? null : automation === undefined ? { way: "order", person } : { way: "automation", person, automation };
+      if (permissionGaps(can)["write-contact"] || !(origin === null ? rule.ways.includes(automation === undefined ? "order" : "automation") : permits(rule, origin, (one) => deps.keeps(one, bot)))) return [];
       return [{ channel, link, rule, can }];
     });
   }
 
-  function start({ conversation, bot, origin, text, matter: title, thread, open: known, relation, template, notBefore, sends, again }: OrderedStart): ReturnType<MessengerOrderDeps["start"]> {
+  function start({ conversation, bot, origin, text, matter: title, thread, open: known, relation, template, notBefore, sends, again }: Omit<OrderedStart, "origin"> & { origin: Order | Automation }): ReturnType<MessengerOrderDeps["start"]> {
     const matter = known ?? matters.open({ conversation, bot, person: origin.person, thread, title, text });
     let done: ReturnType<Starts["start"]> | undefined;
     try {
@@ -76,21 +88,36 @@ export function createOrderHost(deps: OrderHostDeps) {
     return row ? String(row.id) : null;
   }
 
+  const waysOf = (bot: string, person: string, automation?: string) => open(bot, person, automation).map(({ channel, can }) => ({ channel: channel.id, name: channel.name, finds: can.starts !== "never" && deps.findIn(channel.id) !== null, templates: can.starts === "template" }));
+  async function reach({ channel, bot, by, ...asked }: Parameters<MessengerOrderDeps["reach"]>[0], automation?: string) {
+    const way = open(bot, by, automation).find((one) => one.channel.id === channel);
+    return way ? await recipients.reach({ ...asked, channel, bot, by, link: way.link.id, perDay: way.rule.perDay }) : { is: "no" as const, why: "unreachable" as const };
+  }
+  /** By who wrote first and what may still reach someone (starts.ts, `WENT`), whatever the channel. */
+  function writtenToday(automation: string, channel: string, bot: string, phone: string): { people: number; among: boolean } {
+    const rows = db.db.prepare(`SELECT DISTINCT contact FROM (${WENT} AND s.way = 'automation' AND s.by = ? AND o.purpose IS NOT 'notify-user') WHERE time > ?`).all(automation, Date.now() - DAY);
+    const contact = contactOf(null, channel, bot, phone);
+    return { people: rows.length, among: contact !== null && rows.some((row) => row.contact === contact) };
+  }
+  const allowed = deps.automation, automated = allowed && createAutomationStart({
+    proves: (turn, automation, phone) => createMessengerSource({ mandate: allowed.mandate, runOf: () => (turn as AutomationTurn).run?.() ?? null, events: allowed.events })(turn, automation, phone),
+    perDay: (automation) => allowed.mandate(automation)?.writeOutside?.perDay, outsideRule: (turn, why) => allowed.refused(turn, why === "no-country" || why === "invalid-number" ? why : undefined),
+    writtenToday, ways: waysOf, templatesOn: deps.templatesOn, start: (asked) => start(asked), toUser: deps.toUser,
+    reach: ({ automation, ...asked }) => reach(asked, automation),
+  });
+
   const order = createMessengerOrder({
     ...deps, start, named: recipients.named,
     introduce: ({ conversation, channel, phone, ...asked }) => deps.introduce({ ...asked, channel, contact: contactOf(conversation, channel, asked.bot, phone) }),
     owesStop: (conversation) => neverStarted(db.db, String(contactOf(conversation, "", ""))),
-    ways: (bot, person) => open(bot, person).map(({ channel, can }) => ({ channel: channel.id, name: channel.name, finds: can.starts !== "never" && deps.findIn(channel.id) !== null, templates: can.starts === "template" })),
+    ways: (bot, person) => waysOf(bot, person),
     openMatter: ({ matter, ...asked }) => matters.find({ ...asked, title: matter }),
     mine: (bot, person, title) => matters.theirs(bot, person, title).map(({ id, conversation }) => {
       const row = db.db.prepare("SELECT k.id, k.sealed FROM conversations v JOIN contacts k ON k.id = v.contact WHERE v.id = ?").get(conversation);
       return { id, name: (row && openSender(db, "contact", String(row.id), row.sealed as Uint8Array)?.name) || "?" };
     }),
     end: (id) => { matters.close(id, "asked"); },
-    async reach({ channel, bot, by, ...asked }) {
-      const way = open(bot, by).find((one) => one.channel.id === channel);
-      return way ? await recipients.reach({ ...asked, channel, bot, by, link: way.link.id, perDay: way.rule.perDay }) : { is: "no", why: "unreachable" };
-    },
+    reach: (asked) => reach(asked),
   });
   /** Whether whom a conversation is with asked for no more, there or on another channel their wish reaches. */
   const askedIn = (conversation: string): boolean => {
@@ -109,9 +136,17 @@ export function createOrderHost(deps: OrderHostDeps) {
     // What was taken back, or could not leave because they asked for no more, is said by what closed it.
     if (about && !(state === "failed" && (why === "closed" || about.closed === "stopped"))) store.appendMessage(about.thread, { role: "bot", kind: "activity", tool: { name: `notice: ${serverLine(deps.language(about.person), state === "sent" ? "server.messengers.orderSent" : "server.messengers.orderLost")}`, ok: state === "sent" } });
   });
-  return { ...order, /** Whether anyone's order could go out by this bot, and by a channel with templates; `person`: of whose own it is. */
-    lists(bot: string, person: string | null): boolean | "templates" {
-      const ways = open(bot, person);
+  /** The turn's origin says whose it is: an automation's goes without a card, and every other to the order. */
+  function ask(turn: OrderTurn & Pick<AutomationTurn, "run">, asking: OrderAsk | OrderEnd): Promise<Told> {
+    const origin = deps.originOf(turn);
+    return origin?.way === "automation" && automated ? automated.ask(turn, origin, asking) : order.ask(turn, asking);
+  }
+  return { ...order, ask,
+    /** Whether anyone's order could go out by this bot, and by a channel with templates; `person`: of whose own it is.
+     * With `automation`, whether that one of theirs could. */
+    lists(bot: string, person: string | null, automation?: string): boolean | "templates" {
+      if (automation !== undefined && !allowed?.mandate(automation)?.writeOutside) return false;
+      const ways = open(bot, person, automation);
       return ways.some(({ can }) => can.starts === "template") ? "templates" : ways.length > 0;
     },
   };

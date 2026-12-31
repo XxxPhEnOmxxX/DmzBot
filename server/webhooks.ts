@@ -80,6 +80,8 @@ export interface WebhookManagerOptions {
     resultsThreadId?: string;
     /** The person's own Run now test, not an outside delivery. */
     byPerson?: boolean;
+    /** What an outside delivery carried (routine-events.ts). */
+    data?: unknown;
   }) => { id: string };
   cancelQueued?: (webhookId: string, message: string) => void;
   pendingRuns?: (webhookId: string) => number;
@@ -840,7 +842,8 @@ export class WebhookManager {
       receivedAt: now,
       sameConversation: trigger.sameConversation,
       ...(preferred ? { resultsThreadId: preferred } : {}),
-      ...(byPerson ? { byPerson: true } : {}),
+      // The person's own test brought nothing from outside.
+      ...(byPerson ? { byPerson: true } : { data: event.payload }),
     });
     this.deliveries.push({ key: `${trigger.endpointId}:${deliveryId}`, runId: run.id, at: now });
     if (this.deliveries.length > MAX_DELIVERIES) {
