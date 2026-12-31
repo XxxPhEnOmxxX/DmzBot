@@ -1,7 +1,7 @@
 // A trigger of a group, on a real server with a fake engine and a fake Telegram (spec 2026-12-27-99, section 5; U3): its
 // work runs confined, and what was said leaves every byte of the server's data at the term, or when the group is deleted.
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { readSeal } from "./messengers/seal.ts";
 import { sealSender } from "./messengers/sender.ts";
 import { startTelegram, type TelegramServer } from "./messengers/testing/telegram-server.ts";
+import { holding as scan } from "./testing/data-holding.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
 
 type Any = Record<string, any>;
@@ -36,9 +37,7 @@ describe("a trigger of a group", () => {
   const inGroup = () => telegram.fake.calls.filter(({ method }) => method === "sendMessage");
   const channelNow = async () => (await ok("GET", `/api/messengers/${channel}`)) as Any;
   const triggerNow = async () => (await channelNow()).links[0].triggers[0] as Any;
-  const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? files(join(dir, entry.name)) : entry.isFile() ? [join(dir, entry.name)] : []));
-  /** Every file of the server's data that holds the word; what the fake engine was told is the test's own. */
-  const holding = (word: string) => files(data).filter((file) => !file.endsWith("fake-claude-dump.json") && readFileSync(file).includes(word)).map((file) => file.slice(data.length + 1));
+  const holding = (word: string) => scan(data, word);
   const triggerLines = () => { const db = new DatabaseSync(join(data, "work-lines.db"), { readOnly: true }); try { return Number(db.prepare("SELECT count(*) AS n FROM lines WHERE source LIKE 'messenger-trigger:%'").get()!.n); } finally { db.close(); } };
   const dump = () => JSON.parse(readFileSync(server.dumpPath, "utf8")) as Any;
   type Internal = (path: string, body?: object) => Promise<{ status: number; body: Any }>;
