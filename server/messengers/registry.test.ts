@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { MessengerDriver } from "./driver.ts";
-import { createRegistry, driverOf, kinds, telegram, TELEGRAM_GROUPS } from "./registry.ts";
+import { createRegistry, driverOf, kinds, telegram, TELEGRAM_GROUPS, whatsappQr, WHATSAPP_GROUPS } from "./registry.ts";
 import { PROFILES } from "./testing/profiles.ts";
 
 const driver = (more: Partial<MessengerDriver> = {}): MessengerDriver => ({
@@ -21,7 +21,7 @@ describe("the registry of connections", () => {
   // Telegram's terms ask for data encrypted at rest, and nothing else in the product keeps a contact from outside off a
   // disk that is not: whoever runs the server checks its disk before the first such channel (U3 of 2026-12-27-94).
   it("ships with Telegram, and with its groups off", () => {
-    expect(kinds).toEqual(["simulated", "telegram"]);
+    expect(kinds).toEqual(["simulated", "telegram", "whatsapp-qr"]);
     expect(TELEGRAM_GROUPS).toBe(false);
     expect(driverOf("telegram")?.can.groups).toBe("none");
     expect(driverOf("telegram")?.can.tellsNewcomers).not.toBe(true);
@@ -30,6 +30,12 @@ describe("the registry of connections", () => {
   it("has Telegram take part in groups only when the line says so", () => {
     expect(telegram(true).can).toMatchObject({ groups: "existing", tellsNewcomers: true });
     expect(telegram(false).can.groups).toBe("none");
+  });
+
+  it("ships with WhatsApp by QR code, and with its groups off", () => {
+    expect(WHATSAPP_GROUPS).toBe(false);
+    expect(driverOf("whatsapp-qr")?.can.groups).toBe("none");
+    expect(whatsappQr(true).can.groups).toBe("existing");
   });
 
   it("refuses one the service calls that cannot tell its calls from anyone else's", () => {

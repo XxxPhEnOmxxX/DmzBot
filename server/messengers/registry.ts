@@ -3,6 +3,7 @@ import { KIND, undeclared } from "./abilities.ts";
 import type { MessengerDriver } from "./driver.ts";
 import { simulated } from "./drivers/simulated.ts";
 import { createTelegram } from "./drivers/telegram.ts";
+import { createWhatsAppQr } from "./drivers/whatsapp-qr.ts";
 
 /** Throws at once over a connection that leaves something undeclared: the core decides by the declaration alone. */
 export function createRegistry(drivers: readonly MessengerDriver[]) {
@@ -26,4 +27,8 @@ export function createRegistry(drivers: readonly MessengerDriver[]) {
 export const TELEGRAM_GROUPS = false;
 export const telegram = (groups: boolean, fetch: SafeFetch = safeFetch) => createTelegram({ fetch, groups });
 
-export const { kinds, driverOf } = createRegistry([simulated, telegram(TELEGRAM_GROUPS)]);
+/** WhatsApp by QR code in groups. Off as shipped: it keeps what third parties write, as with Telegram (answer 5 of 31/12). */
+export const WHATSAPP_GROUPS = false;
+export const whatsappQr = (groups: boolean, more: Parameters<typeof createWhatsAppQr>[0] = {}) => createWhatsAppQr({ ...more, groups });
+
+export const { kinds, driverOf } = createRegistry([simulated, telegram(TELEGRAM_GROUPS), whatsappQr(WHATSAPP_GROUPS)]);
