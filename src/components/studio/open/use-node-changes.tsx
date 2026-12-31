@@ -6,7 +6,7 @@ import { InlinePreview } from "./InlinePreview";
 
 /** The changes made from one place of an open node. `change` takes the key of what was touched, and `under` draws there
  * what the server asks a yes for, or what it did. `changed` is called after each change. */
-export function useNodeChanges<Operation extends ItemOperation | ChannelOperation | WorkOperation>({ hold, changed, saved }: { hold: () => () => void; changed: () => void; /** What is said when a change holds at once. */ saved: string }): { change: (at: string, operation: Operation) => void; under: (at: string, title: string, yes?: { applyLabel: string; danger: boolean }) => ReactNode; busy: boolean } {
+export function useNodeChanges<Operation extends ItemOperation | ChannelOperation | WorkOperation>({ hold, changed, saved }: { hold: () => () => void; changed: () => void; /** What is said when a change holds at once. */ saved: string }): { change: (at: string, operation: Operation) => void; under: (at: string, title: string, yes?: { applyLabel: string; danger: boolean; finalSaid?: boolean }) => ReactNode; busy: boolean } {
   const { asking, notice, change, apply, cancel, undo, dismiss } = useStudioChanges({ hold });
   const latest = useRef(changed), done = notice && !notice.failed && !notice.sending ? notice.key : 0;
   latest.current = changed;
