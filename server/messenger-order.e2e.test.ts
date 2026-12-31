@@ -1,7 +1,7 @@
 // A person has a bot write first to someone outside (spec 2026-12-27-97, sections 2 and 3), on a real server with a fake
 // engine and the simulated service: the tool, the card, the yes and what leaves.
 import { randomUUID } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -486,7 +486,7 @@ describe("a bot that writes first to someone outside, by a person's order", () =
     /** What the service knows the message with these words by, to be quoted. */
     const refOf = (words: string) => readFileSync(at("ids.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as { id: string; text: string }).findLast(({ text }) => text.includes(words))!.id;
     const [part, bill] = [refOf("Did the part arrive?"), refOf("Is the bill paid?")];
-    const writes = (text: string, replyTo: string) => appendFileSync(at("in.jsonl"), `${JSON.stringify({ channel, news: { is: "message", id: randomUUID(), at: Date.now(), replyTo, conversation: { id: "rui", kind: "direct" }, from: { id: "rui", name: "Name of rui", phone: PHONE }, text } })}\n`);
+    const writes = (text: string, replyTo: string, id: string = randomUUID()) => appendFileSync(at("in.jsonl"), `${JSON.stringify({ channel, news: { is: "message", id, at: Date.now(), replyTo, conversation: { id: "rui", kind: "direct" }, from: { id: "rui", name: "Name of rui", phone: PHONE }, text } })}\n`);
     const given = async (text: string) => {
       await vi.waitFor(() => { expect(readFileSync(server.dumpPath, "utf8"), server.output().slice(-2_000)).toContain(text); }, WAIT);
       const dump = readFileSync(server.dumpPath, "utf8");
@@ -494,9 +494,9 @@ describe("a bot that writes first to someone outside, by a person's order", () =
       return dump;
     };
     /** Their message, quoting what it answers, and what the engine was given for the turn it opened. */
-    const hears = async (text: string, replyTo: string) => {
+    const hears = async (text: string, replyTo: string, id?: string) => {
       rmSync(at("release"), { force: true }); rmSync(server.dumpPath, { force: true });
-      writes(`hold- ${text}`, replyTo);
+      writes(`hold- ${text}`, replyTo, id);
       return await given(text);
     };
     const report = async (text: string) => { const answer = await fetch(`http://127.0.0.1:${server.port()}/api/internal/messenger`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ action: "report", text }) }); expect(answer.status, await answer.text()).toBe(200); };
@@ -562,6 +562,34 @@ describe("a bot that writes first to someone outside, by a person's order", () =
     const both = [["SECRET-ANA at once", part], ["SECRET-BIA at once", bill]].map(([text, replyTo]) => `${JSON.stringify({ channel, news: { is: "message", id: randomUUID(), at: Date.now(), album: "two", replyTo, conversation: { id: "rui", kind: "direct" }, from: { id: "rui", name: "Name of rui", phone: PHONE }, text } })}\n`);
     appendFileSync(at("in.jsonl"), both.join(""));
     await answers(had, ["REPLY-TO-ANA", "REPLY-TO-BIA"]);
+
+    // A change to what was said of one matter is a line of nobody's words, under whatever turn came last. Guard: the
+    // engine is given it for no matter, in the session it kept or in one started again.
+    const turn = async (words: string, replyTo: string, id?: string) => {
+      await idle();
+      const from = out().length, dump = await hears(words, replyTo, id);
+      writeFileSync(at("release"), "");
+      await vi.waitFor(() => { expect(out().length, server.output().slice(-2_000)).toBeGreaterThan(from); }, WAIT);
+      return dump;
+    };
+    /** Whether the server has these words written somewhere of its own. */
+    const stored = (words: string) => readdirSync(dirname(server.dumpPath), { recursive: true, withFileTypes: true })
+      .some((entry) => entry.isFile() && !entry.name.endsWith("dump.json") && readFileSync(join(entry.parentPath, entry.name)).includes(words));
+    const changes = (news: { is: "edit"; of: string; text: string } | { is: "delete"; of: string }) => appendFileSync(at("in.jsonl"), `${JSON.stringify({ channel, news: { ...news, conversation: { id: "rui", kind: "direct" }, from: { id: "rui", name: "Name of rui", phone: PHONE } } })}\n`);
+    const [edited, deleted] = [serverLine("en", "server.messengers.changedLater", { text: "EDITED-MARK" }), serverLine("en", "server.messengers.deletedLater")];
+    const billId = randomUUID();
+    await turn("BILL-MARKABLE", bill, billId);
+    await turn("PART-BEFORE", part);
+    changes({ is: "edit", of: billId, text: "EDITED-MARK" });
+    await vi.waitFor(() => { expect(stored("EDITED-MARK")).toBe(true); }, WAIT);
+    changes({ is: "delete", of: billId });
+    await vi.waitFor(() => { expect(stored(deleted)).toBe(true); }, WAIT);
+    const resumed = await turn("PART-RESUMED", part);
+    await turn("BILL-BETWEEN", bill);
+    const fresh = await turn("PART-FRESH", part);
+    // Started again, it was told what was said before of this matter.
+    expect(fresh).toContain("PART-BEFORE");
+    for (const dump of [resumed, fresh]) for (const words of ["EDITED-MARK", "BILL-MARKABLE", edited, deleted]) expect(dump, words).not.toContain(words);
 
     // Who asked prefers a messenger, where the bot may tell them: what they answered goes there too (spec section 8).
     await vi.waitFor(async () => { expect((await ok("GET", "/api/bots")).bots.find(({ id }: { id: string }) => id === bot.id).busy).toBeFalsy(); }, WAIT);
