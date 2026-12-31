@@ -51,7 +51,7 @@ describe("what bots started on a channel", () => {
     start("older", { at: 3 }, { state: "sent" });
     start("waits", { at: 2, left: "template" }, { state: "waiting" });
     start("failed", { at: 1, left: "free" }, { state: "failed", why: "asked" });
-    expect(list()!.starts.map(({ id, left }) => [id, left])).toEqual([["free", "free"], ["template", "template"], ["notice", null], ["older", null], ["waits", null], ["failed", null]]);
+    expect(list()!.starts.map(({ id, left }) => [id, left])).toEqual([["failed", null], ["waits", null], ["older", null], ["notice", null], ["template", "template"], ["free", "free"]]);
   });
 
   it("keeps what is left of one the outbox forgot, and the bot by its link while there is one", () => {
