@@ -408,3 +408,8 @@ Junção com a 99 P9 (#1188): o `speak` do grupo foi ligado nos gatilhos (`speec
 - O usuário, em 2026-12-31: "Todas recomendações" (96.4: somar um jeito fixo que o servidor reconhece).
 - Decisão do Chefe por delegação de 31/12 ("Tome as decisões mais eficientes e que atendas os principios de projeto e do produto"): a lista é a que o servidor já reconhece nas conversas diretas (`messengers/blocks.ts`); vale em grupo que Atua, de qualquer membro, quando a mensagem chama o bot e o texto sem as menções é uma das frases; o turno segue; retoma-se na web. Textos da apresentação e da spec (seção 8) aprovados por ele.
 - A auditoria guarda quando e quem: a conta, se vinculada, e o número do membro no grupo; nunca nome. Não há tela que mostre quem pediu: o nó do grupo continua a dizer só que está em pausa.
+
+## Conserto da revisão do apagado depois de lido (2026-12-31, exec-96a; `revisao-96-a.md` da exec-rev3)
+
+- Conserto 1: o anexo que só o bloco cortado citava entra na lista devida do prazo (`group-expiry.json`) antes do corte; a passagem de hora em hora o remove, se nada mais o cita.
+- Decisões do Chefe por delegação de 31/12 ("Tome as decisões mais eficientes e que atendas os principios de projeto e do produto"): mensagem na fila do bot é cortada na própria fila, antes de ir ao motor; o corte roda também quando o envio falha; as cópias nos registros técnicos do servidor ficam até o prazo e são declaradas na emenda (o recolhimento por sessão pede ligação nova no `server/index.ts`, fora deste conserto). O item 4 da revisão (quem pode apagar é o que o serviço disser) fica anotado.

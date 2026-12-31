@@ -23,6 +23,7 @@ import { createWho } from "../messengers/who.ts";
 import { serverLine, type LineLanguage } from "../server-lines.ts";
 import { cutBlock } from "./messenger-group-cut.ts";
 import { createMessengerGroup, type MessengerGroupDeps, type SaidInGroup } from "./messenger-group.ts";
+import { oweUploads, uploadNames } from "./messenger-group-expiry.ts";
 import { createMessengerGroupNotices, type MessengerGroupNoticesDeps } from "./messenger-group-notices.ts";
 import { createRefusals, type RefusalsDeps } from "./messenger-refusals.ts";
 import { fileWords, imageRoom, quoted as asQuote, untagged, type ImageRoom } from "./messenger-words.ts";
@@ -45,6 +46,9 @@ export interface MessengerGroupHostDeps extends Pick<MessengerGroupDeps, "lines"
   /** Whether something waits in the queue of this conversation. */
   queued(bot: string, threadId: string): boolean;
   send(input: DirectSendInput): Promise<DirectSendReceipt>;
+  /** Changes in place what waits in the queue of this conversation. */
+  rewriteQueued(threadId: string, rewrite: (sendId: string, text: string) => string): void;
+  dataDir: string;
   readOutside(threadId: string): void;
   /** The groups the account of a channel is in, as its service lists them. */
   lists(channel: string): Promise<readonly { id: string; name?: string }[]>;
@@ -138,11 +142,20 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
     const due = blocks.due(threadId);
     if (!due.length) return;
     const marker = serverLine(deps.threadLanguage(threadId), "server.messengers.group.deleted");
+    // The uploads only a cut block named are handed over before the cut, or nothing would find them again.
+    const cut = (sendId: string | undefined, text: string): string => {
+      let next = text;
+      for (const block of due) if (block.sendId === sendId) next = cutBlock(next, block.position, block.quoted, marker) ?? next;
+      const orphans = uploadNames(text).filter((name) => !next.includes(name));
+      if (orphans.length) oweUploads(deps.dataDir, orphans);
+      return next;
+    };
     for (const line of talks.messagesFor(threadId)) {
-      let text = line.text ?? "";
-      for (const { sendId, position, quoted } of due) if (line.sendId === sendId) text = cutBlock(text, position, quoted, marker) ?? text;
+      const text = cut(line.sendId, line.text ?? "");
       if (text !== (line.text ?? "")) talks.cutMessage(threadId, { ...line, text });
     }
+    // A send that waits for room has no row yet, and the engine is given what the queue holds.
+    deps.rewriteQueued(threadId, cut);
     talks.forgetResumeCursors(botId, threadId);
   }
   /** What is being handed over now, by the conversation of the bot. */
@@ -179,8 +192,9 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
     deps.callers.keep(first.key, { conversation, reach: { nobody: true }, silent: true });
     const asker = groups.responsibleOf(conversation), email = asker === null ? null : deps.emailOf(asker), label = channel(from)?.name;
     // Security: "queue", as in `deliver`.
-    await deps.send({ botId: bot, threadId, text, sendId, trigger: { kind: "routine", ...(label === undefined ? {} : { label }), ...(email === null ? {} : { email }) }, personPresent: false, followUp: "queue" });
-    cutDeleted(bot, threadId);
+    try {
+      await deps.send({ botId: bot, threadId, text, sendId, trigger: { kind: "routine", ...(label === undefined ? {} : { label }), ...(email === null ? {} : { email }) }, personPresent: false, followUp: "queue" });
+    } finally { cutDeleted(bot, threadId); }
   }
 
   async function deliver({ channel: from, conversation, bot, reach, messages, before: earlier = [] }: ReceivedInGroup): Promise<void> {
@@ -208,10 +222,13 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
       // Security: "queue", so it never joins a turn that runs, which may be somebody else's.
       await deps.send({ botId: bot, threadId, text, sendId, trigger: { kind: "routine", ...(label === undefined ? {} : { label }), ...(email === null ? {} : { email }) }, personPresent: false, followUp: "queue" });
       refusals.took(first.key);
-      cutDeleted(bot, threadId);
     } catch (error) {
       refusals.refused(error, first.key, item);
-    } finally { handing.delete(threadId); }
+    } finally {
+      handing.delete(threadId);
+      // Also after a send that failed, which may have written the row first.
+      cutDeleted(bot, threadId);
+    }
   }
 
   /** Those the server itself is having the bot leave. */
