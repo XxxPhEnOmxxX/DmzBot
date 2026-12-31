@@ -40,9 +40,8 @@ export function PersonOpen({ note, items, self, advanced, invite, people, person
   const others = !self && advanced && person !== undefined;
   return <div>
     <p className="border-b border-hairline px-3 py-2 text-[13px] text-ink-secondary">{note}</p>
-    {self && <div key={version}>{mine}</div>}
-    {self && <ul><NodeRow name={t("studio.personOpen.active")} /></ul>}
-    {self && <MyAccounts onChanged={() => setVersion((now) => now + 1)} />}
+    {self && <MyAccounts onChanged={() => setVersion((now) => now + 1)} pending={<div key={version}>{mine}</div>}
+      web={<ul><NodeRow name={t("studio.personOpen.active")} /></ul>} />}
     {others && <Administered person={person} items={items} invite={invite} />}
     {others && people && <Account person={person} onOpenPeople={onOpenPeople} />}
   </div>;

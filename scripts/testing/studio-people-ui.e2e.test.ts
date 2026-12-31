@@ -146,7 +146,7 @@ const has = (selector: string) => `Boolean(document.querySelector(${JSON.stringi
     const mine = async () => (await server!.answer("GET", "/api/me/messengers", buyer)).body as { codes: { id: string; channel: string; from: unknown }[]; linked: unknown[] };
     for (const [channel, name, phone] of [[yard, "Yard", "buyer-phone"], [office, "Office", "buyer-chat"]] as const) {
       const letter = mailTo(BUYER).find((text) => text.includes(name))!, link = new URL(/https:\/\/simulated\.invalid\/[^\s"<]+/.exec(letter)![0].replaceAll("&amp;", "&"));
-      appendFileSync(join(folder, "in.jsonl"), `${JSON.stringify({ channel, kind: channel === yard ? "free" : "replies", news: { is: "message", id: randomUUID(), at: Date.now(), conversation: { id: phone, kind: "direct" }, from: { id: phone, name: "Someone" }, text: link.searchParams.get("text") ?? link.searchParams.get("start") } })}\n`);
+      appendFileSync(join(folder, "in.jsonl"), `${JSON.stringify({ channel, kind: channel === yard ? "free" : "replies", news: { is: "message", id: randomUUID(), at: Date.now(), conversation: { id: phone, kind: "direct" }, from: { id: phone, name: "Nina Buyer" }, text: link.searchParams.get("text") ?? link.searchParams.get("start") } })}\n`);
       await vi.waitFor(async () => { expect((await mine()).codes.filter((one) => one.channel === channel && one.from)).toHaveLength(1); }, WAIT);
       freshPassword();
       const code = (await mine()).codes.find((one) => one.channel === channel)!.id;
@@ -218,7 +218,7 @@ const has = (selector: string) => `Boolean(document.querySelector(${JSON.stringi
     // Their map holds two groups' worth of nodes, too few to tell by the zoom what shows: the list takes them there.
     await until(`${has("[data-studio-list]")} || (document.querySelector("[data-studio-swap]")?.click(), false)`, 300_000);
     await until(`(() => { const one = document.querySelector(${JSON.stringify(row)}); one?.click(); return Boolean(one); })()`, 60_000);
-    for (const words of ["Web: active", "Linked accounts", "Yard", "Office"]) await until(says(opened, words), 30_000);
+    for (const words of ["Web: active", "My channels", "Yard", "Office", "Nina Buyer"]) await until(says(opened, words), 30_000);
     expect(await evaluate(says(opened, "Channels you manage"))).toBe(false);
     await shot("9-open-own");
 

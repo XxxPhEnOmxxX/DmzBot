@@ -17,9 +17,9 @@ import { PersonNodeOpen } from "./PersonNodeOpen";
 
 const LIA = nodeId("person", "k-lia"), GROUP = nodeId("unit", "buy");
 const link: StudioItem = { id: `${LIA}/person-channel/tg`, holder: LIA, family: "person-channel", name: "Front desk", state: "linked", meaning: "assigned", origin: { kind: "own" }, can: [{ op: "unlink_from_channel", allowed: true }] };
-const view = ({ state, invite = false }: { state?: string; invite?: boolean } = {}): StudioView => ({
+const view = ({ state, invite }: { state?: string; invite?: boolean } = {}): StudioView => ({
   version: "1", root: STUDIO_ROOT, links: [], unavailable: [], items: [link],
-  nodes: [{ id: STUDIO_ROOT, kind: "company", name: "Acme", can: invite ? [{ op: "invite_to_channel", allowed: true }] : [] }, { id: GROUP, kind: "unit", name: "Buying", can: [] },
+  nodes: [{ id: STUDIO_ROOT, kind: "company", name: "Acme", can: invite === undefined ? [] : [{ op: "invite_to_channel", allowed: invite }] }, { id: GROUP, kind: "unit", name: "Buying", can: [] },
     { id: LIA, kind: "person", name: "Lia", can: [], ...(state && { state }) }],
   places: [{ node: GROUP, parent: STUDIO_ROOT }, { node: LIA, parent: GROUP, role: "responsible" }],
 });
@@ -83,6 +83,12 @@ describe("a person's node opened on the map", () => {
       await draw(view({ invite: true, state }));
       expect(names()).not.toContain("Invite to a channel");
     }
+  });
+
+  it("offers no invitation to who the company node refuses it, for not managing channels", async () => {
+    await draw(view({ invite: false }));
+    expect(text()).toContain("Front desk");
+    expect(names()).not.toContain("Invite to a channel");
   });
 
   it("asks Settings → People to open them", async () => {

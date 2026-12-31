@@ -179,7 +179,8 @@ describe("an open person", () => {
     mine = { linked: [{ id: "l1", name: "Lia F.", channels: ["Front desk"], stopped: ["tg"] }], codes: [], channels: [{ id: "tg", name: "Front desk", kind: "telegram", linked: true }] };
     await draw({ self: true, mine: h("p", null, "My channels here") });
     await press("Receive again on Front desk");
-    expect([...document.querySelectorAll("li")].find((one) => one.textContent!.startsWith("Lia F."))!.textContent).toContain("Lia F.Front desk");
+    // An account is told by the channels it serves, and by its name under them.
+    expect([...document.querySelectorAll("li")].find((one) => one.textContent!.startsWith("Front desk"))!.textContent).toContain("Front deskLia F.");
     await press("Undo the link of Lia F.");
     expect(dialog()!.textContent).toContain("every Telegram channel");
     await press("Undo link");
@@ -203,5 +204,14 @@ describe("an open person", () => {
     await draw({ items: [], people: true });
     expect(text()).toContain(`Invitation sent. It is valid until ${new Date(Date.UTC(2027, 0, 3, 12)).toLocaleString("en", { dateStyle: "short", timeStyle: "short" })}.`);
   });
+});
+
+it("names the person's own block on their node, and nobody else's", async () => {
+  await draw({ self: true, mine: h("p", null, "Offered here") });
+  const block = [...document.querySelectorAll("h3")].find((one) => one.textContent === "My channels")!.parentElement!;
+  expect(block.textContent).toContain("Offered here");
+  expect(block.textContent).toContain("Web: active");
+  await draw({ items: [] });
+  expect(text()).not.toContain("My channels");
 });
 
