@@ -15,6 +15,7 @@ import type { MessengerDb } from "./db.ts";
 import { mandateWords } from "./mandate-words.ts";
 import { ruleOf, starts, widens } from "./start-rule.ts";
 import { asSeen, refusalToOffer, type OfferedTemplate } from "./templates.ts";
+import type { Registration } from "./registration.ts";
 
 const id = z.string().min(1).max(128);
 const name = z.string().max(400);
@@ -39,6 +40,8 @@ const operationSchema = z.discriminatedUnion("op", [
   // What bots start goes on: of a link that sent one text to many, and of all of them after a backup was put back.
   z.strictObject({ op: z.literal("resume_link_starts"), ...seen, link: id }),
   z.strictObject({ op: z.literal("release_starts") }),
+  // One a call, never a list (channels that write to a phone without telling who has it: registration.ts).
+  z.strictObject({ op: z.literal("add_contact"), channel: id, name: z.string().max(200), phone: z.string().max(40) }),
   // All that stay on. `mark` and `category`: what its author saw (templates.ts).
   z.strictObject({ op: z.literal("set_channel_templates"), ...seen, templates: z.array(z.strictObject({ name: z.string().min(1).max(512), language: z.string().min(1).max(32), mark: z.string().min(1).max(64), category: z.string().min(1).max(64), reminder: z.boolean() })).max(200) }),
 ]);
@@ -54,6 +57,8 @@ const STARTS_BY: Record<Exclude<StartWay, "order">, ServerLineKey> = { automatio
 
 export interface MessengerFamilyDeps {
   messengers: Messengers;
+  /** Who is registered by phone, where a channel takes it. */
+  phones: Pick<Registration, "reach" | "known" | "add">;
   /** Whether the service of this kind would have to call this server, and could not. */
   unreachable(kind: string): boolean;
   /** How many conversations of the channel each bot has. */
@@ -97,7 +102,7 @@ type Done = Pick<FamilyOutcome, "lines" | "confirm"> & {
 
 const same = (one: unknown, other: unknown) => JSON.stringify(one) === JSON.stringify(other);
 
-export function messengerFamily({ messengers, unreachable, held, disconnect, starting, transaction, offered, personId, names, language, changed }: MessengerFamilyDeps): OperationFamily {
+export function messengerFamily({ messengers, phones, unreachable, held, disconnect, starting, transaction, offered, personId, names, language, changed }: MessengerFamilyDeps): OperationFamily {
   /** Does one operation, inside a transaction. */
   function perform(viewer: StudioViewer, by: string, asked: ChannelOperation): Done {
     const say = (key: ServerLineKey, params?: Record<string, string | number>) => serverLine(language?.(viewer.person), key, params);
@@ -279,6 +284,19 @@ export function messengerFamily({ messengers, unreachable, held, disconnect, sta
           // Turning one on lets bots write with it.
           confirm: added.length > 0, kept: [{ op: "set_channel_templates", channel, templates }], undo: [{ op: "set_channel_templates", channel, revision: now, templates: had }],
         };
+      },
+
+      add_contact({ channel, name, phone }) {
+        const at = channelAt(channel);
+        if (!messengers.mayManage(by, channel)) throw new MessengerError("denied");
+        const who = name.trim(), number = `+${phone.replace(/[\s().-]/g, "").replace(/^\+/, "")}`;
+        if (!phone.trim().startsWith("+") || !/^\+[1-9]\d{6,14}$/.test(number)) throw new MessengerError("phone");
+        if (!who || who.length > 80) throw new MessengerError("contactName");
+        const reach = phones.reach(channel);
+        if (reach !== "ok") throw new MessengerError(reach === "off" ? "off" : "byPhone");
+        if (phones.known(channel, number)) return { lines: [say("server.messengers.change.contactKnown", { channel: at.name })], confirm: false, kept: [], undo: [] };
+        // Privacy: what is kept of the change holds neither the name nor the phone, and nothing is written while it is only seen.
+        return { lines: [say("server.messengers.change.contactAdded", { name: who, channel: at.name })], confirm: true, kept: [{ op: "add_contact", channel }], undo: [], afterwards: () => phones.add(by, channel, who, number) };
       },
 
       release_starts() {
