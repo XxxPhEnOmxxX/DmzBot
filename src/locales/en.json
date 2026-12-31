@@ -10208,6 +10208,8 @@
   "server.studio.link.readsGroups": "Who answers for {from} and for {to} reads what is asked and answered.",
   "server.studio.link.readsManager": "Who manages {to} follows each request.",
   "server.studio.link.readsAdministered": "{to} reads what is asked and answered; you see only the terms. {to} can't pause or end it, but can ask for it to be removed.",
+  "server.studio.link.isAdministrations": "This link belongs to the administration: only an administrator changes or ends it.",
+  "server.studio.link.noReader": "Nobody active is responsible for {to}, so nobody can read what would pass. Choose someone responsible first.",
   "server.studio.link.exists": "There is already a link in that direction.",
   "server.studio.link.personalOnly": "Between two people's own assistants there is only telling and asking: no work is handed over and nothing is released. To ask for something, send a note.",
   "server.studio.link.policy": "The installation does not allow this link.",
