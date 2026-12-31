@@ -32,7 +32,7 @@ describe("trigger_info's follow-up", () => {
 });
 
 describe("who answers what the work of a channel trigger waits for (2026-12-27-99)", () => {
-  const answered: unknown[] = [], session = (name: string) => ({ id: name, email: `${name}@example.test`, userId: name, identityPerson: true });
+  const answered: unknown[] = [], session = (name: string) => ({ id: name, email: `${name}@example.test`, userId: name, identityPerson: true as const });
   const trigger = { id: "t1", name: "Leaks", botId: "bot", createdBy: personKey(session("ana")), enabled: true };
   const wait = { id: "p1", subject: { kind: "messenger-trigger", id: "t1" }, state: "waiting", cls: "write", tool: "save", reason: "outside-mandate", responsible: personKey(session("ana")), at: 1, expiresAt: 9 };
   const made = (botShown = true, asked = wait.responsible) => createMandateSurface({
