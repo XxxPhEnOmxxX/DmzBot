@@ -7,7 +7,7 @@ import type { AuditEventName } from "../../shared/identity/audit-events.ts";
 import type { AgentLinkStore } from "../identity/agent-links.ts";
 import type { OperationPath } from "../studio/operations.ts";
 import { linkChange } from "./history.ts";
-import { allowedBetween, controls, grants, isGoverned, linkStatus, lostGrant, onlyNarrows, ownerOf, readerOf, sameDirection, stillReads, takeOverReader, type LinkFacts } from "./policy.ts";
+import { allowedBetween, controls, grants, isGoverned, linkStatus, lostGrant, onlyNarrows, ownerOf, readerOf, sameDirection, takeOverReader, type LinkFacts } from "./policy.ts";
 
 export type LinkRefusal =
   | "no-person" | "invalid" | "group-asks-only" | "unknown" | "not-yours" | "not-held" | "inactive" | "policy"
