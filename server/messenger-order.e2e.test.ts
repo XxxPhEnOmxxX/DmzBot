@@ -245,7 +245,8 @@ describe("a bot that writes first to someone outside, by a person's order", () =
     // The link stops taking automations while one is running, offered the tool and all: its rule for orders does not serve them.
     await run(client!, async () => {
       await studio({ op: "change_link", channel, revision: (await ok("GET", `/api/messengers/${channel}`)).revision, link, permissions: ["reply-direct", "write-contact"], start: { ways: ["order"], orders: "users", perDay: 20 } });
-      expect((await write(`+${client}`)).status).toBeGreaterThanOrEqual(400);
+      // Refused before the service is asked about anyone, not only when it would leave.
+      expect((await write(`+${client}`)).body.error).toContain("by any such channel");
       expect(out()).toHaveLength(had + 1);
     }, "no-way");
     // And a mandate that says nothing of writing outside offers nothing, on a link that would take it.
