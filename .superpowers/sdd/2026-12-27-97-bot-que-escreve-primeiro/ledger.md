@@ -334,10 +334,18 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 
 **Limite para o relatório:** responder é pelo nome; desconhecidos sem nome, ou dois com o mesmo nome num serviço sem telefone, não se respondem por ali.
 
+## P12 — O início pela automação (2026-12-31)
+
+- **Decisões do Chefe por delegação de 31/12** (“Tome as decisões mais eficientes e que atendas os principios de projeto e do produto”): a automação escreve só a telefone provado pela fonte, também a contato já conhecido; o limite da autorização conta pessoas distintas no dia, não mensagens. A spec foi emendada.
+- Decisão de execução: sem `at` (a automação escreve quando roda) e sem `close`.
+
 - **Decisão** (Chefe, relatada pela exec-97b): o limite do mandato conta pessoas distintas no dia; o rótulo da tela é "Pessoas por dia".
 - Tela: a lista do que os bots começaram (botão "Começadas por bots", só para quem administra o canal) e, no `MandateDialog`, a autorização de escrever primeiro, só onde o servidor responde `able.writeOutside`. Fonte só por campo do evento até o P12b.
 - 31/12 (exec-97d), decisão do Chefe sobre o A1 da revisão das telas: na lista de inícios o nome de quem pediu só vai a quem passa em seesPerson (personByKey); senão a resposta leva by: null e a tela diz "A pedido de uma pessoa". Vermelho visto na rota e na tela antes do conserto.
 - 31/12 (exec-97d), autorização de escrever primeiro: o campo diz de que é, o motivo tem caixa de três linhas com o limite do esquema à vista; roteiro de navegador autoriza um canal de entrada de verdade. E2e que tinham falhado sem DMZ_BROWSER_SANDBOX=0: 20 passam com a variável; bot-tools-ui:167 e control-dmz-ui:224 falham igual na base b55a5623a2.
+- 31/12 (exec-97d), faltas F2, F6, F4 e F5: quem pede para parar tem os assuntos abertos encerrados (`stopped`), quem pediu o texto é avisado, o que estava marcado para depois não sai (motivo `closed`), e o pedido e a volta ficam na auditoria só com o canal e o id interno do contato. Celular brasileiro com e sem o nono dígito é o mesmo para o "parar"; sem migração.
+- **Decisão** por delegação de 31/12 (Chefe): assunto com mensagem marcada para depois não fecha por inatividade; os 7 dias contam a partir do envio da última agendada.
+- **Decisão** por delegação de 31/12 (Chefe): assunto de automação ou do próprio bot encerrado pelo "parar" não gera linha; a auditoria registra. Avisar o responsável pela automação fica como possível melhoria no relatório final.
 
 **Recusa de `check_back`/`wait_until` em conversa de contato (releitura do P9).** A barreira é uma só, a marca de contato (`isContactThread`): dela saem `outsideDriven` e `!personStarted`.
 
@@ -359,3 +367,21 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 - **Decisão do Chefe:** na hora de baixar não há um "bot que vai ler"; baixa-se se alguma ligação do canal tem `media`, a transcrição fica à parte (`files[].said`, selada) e só vai a bot cuja ligação tem `media`, no `left_read` e na linha que a ordem abre.
 - Segunda nota do dia (por pessoa que deixou o recado) e nota de mais de 2 minutos dizem o motivo próprio; textos aprovados pelo Chefe.
 - `handed-work-restart`: `passed: true` restringe (o trabalho passado não lê os recados) e é certo seguir depois de reiniciar; só o esperado do teste mudou.
+
+## P12 início, conserto da revisão: o país nunca é adivinhado (2026-12-31)
+
+- Achado B1 (exec-rev2): evento com `27999990001` (sem +55) recusava `+5527999990001` e provava `+27999990001`, outro país.
+- **Decisão** (Chefe por delegação): valor com `+` vale como veio; sem `+` só vale se a autorização declarar `writeOutside.defaultCountry`, e o número completo lido com ele é o provado; sem país declarado, recusa com motivo próprio (`no-country`; no registro, `no-country-code`). Pôr ou trocar o país é ampliação (só na tela); tirar é estreitar. O código tem de existir (`shared/calling-codes.ts`).
+- Vale para número JSON: nunca traz `+`; o país declarado vai na frente mesmo que o número já comece por esses dígitos.
+- A regra mora em `fullNumber` (`server/host/messenger-source.ts`) e vale para as três fontes (evento de canal, app conectado, webhook e evento de app).
+- O número lido passa pelo limite do E.164 (15 dígitos no total); acima, recusa `invalid-number`.
+- **Limite conhecido (relatório final):** sistema que entrega o número completo sem `+` (ex.: `5527999990001`) não escreve; a saída futura é uma declaração própria (“os números já vêm com o código do país”), fora desta frente. A ajuda do campo diz isso a quem autoriza.
+- C1: o e2e manda a segunda mensagem à mesma pessoa e, com limite 2, ainda escreve a outra.
+- Tela (rótulo, ajuda do campo): exec-97d.
+
+## P12c — Telefone vindo de webhook simples ou de evento de app (2026-12-31)
+
+- **Decisão por delegação de 31/12** (Chefe, sobre D10(a)): o campo é um caminho de chaves por ponto (ex.: `data.customer.phone`), sem lista nem curinga, até 5 níveis, e o valor nele tem de ser só o telefone. Rodada manual e teste do gatilho não escrevem a telefone de evento; conversa continuada por uma pessoa segue a regra da ordem; valem os limites da automação de canal de entrada.
+- **O que se guarda** (`server/routine-sources.ts`): só o valor no caminho declarado, só enquanto o run está aberto (na fila, rodando ou esperando), em `routines.json` à parte do run, que os clientes leem. Sobrevive a reinício com o run na fila. Sem caminho declarado na hora da chegada, nada se guarda. Sem versão de banco.
+- **Quem chama** (`server/host/automation-run.ts`): a mesma prova do run de canal (`ownRunOf`); o P12b usa o mesmo fornecedor, também para rotina agendada, e o tipo é recusado pelo mandato.
+- **Limite:** evento que chegou antes de a automação ser autorizada não prova nada.

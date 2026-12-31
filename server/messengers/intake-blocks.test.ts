@@ -31,8 +31,10 @@ function fixture(more: Partial<IntakeDeps> = {}) {
   });
   ends.push(() => { intake.close(); store.close(); rmSync(dir, { recursive: true, force: true }); });
   const contactOf = (from: Sender, channel = "c") => String(store.db.prepare("SELECT id FROM contacts WHERE channel = ? AND ref = ?").get(channel, store.refOf("one", from.id))!.id);
+  const wished: string[] = [];
+  blocks.onWish((wish) => { wished.push(wish); });
   return {
-    store, blocks, intake, notices, ended, unwanted, brought, delivered, contactOf,
+    wished, store, blocks, intake, notices, ended, unwanted, brought, delivered, contactOf,
     async writes(text: string | undefined, { from = EVE, channel = "c", missed = false, ...rest }: Partial<Text> & { channel?: string; missed?: boolean } = {}) {
       await intake.receive(channel, { is: "message", id: `m${++ids}`, at: Date.now() - 7_000, conversation: { id: `v-${from.id}`, kind: "direct" }, from, text, forwarded: false, mentioned: false, ownNumber: false, ...rest }, { missed });
       await goBy();
@@ -53,6 +55,7 @@ describe("someone who asks for no more messages", () => {
     await box.writes("Parar");
     expect(box.texts()).toEqual(["hello", "hello", "hello"]);
     expect(box.notices).toEqual(["stopped"]);
+    expect(box.wished, "who listens for the wish").toEqual(["asked"]);
     expect(box.ended).toEqual([["c", box.contactOf(EVE)]]);
     // By when it was received here: the clock of the service is not ours.
     expect([box.standing(), box.standing(EVE, "d"), box.standing(EVE, "far")]).toEqual([{ asked: now, admin: false }, { asked: now, admin: false }, { asked: null, admin: false }]);
@@ -215,9 +218,10 @@ describe("someone who blocks the bot on the service", () => {
     await box.intake.receive("c", blocked().news);
     expect(box.store.db.prepare("SELECT count(*) AS n FROM conversations").get()!.n).toBe(0);
     await box.writes("hello");
+    expect(box.wished).toEqual([]);
     box.blocks.block("c", box.contactOf(EVE), "admin", "boss");
     await box.intake.receive("c", blocked().news);
-    expect([box.ended, box.standing().asked !== null]).toEqual([[], true]);
+    expect([box.ended, box.standing().asked !== null, box.wished]).toEqual([[], true, ["asked"]]);
   });
 
   /** Eve's words wait behind someone else's conversation, and she blocks the bot before they are looked at. */

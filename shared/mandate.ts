@@ -3,6 +3,7 @@
 import { z } from "zod";
 
 import type { ActionClass } from "./action-class.ts";
+import { isCallingCode } from "./calling-codes.ts";
 
 export const MANDATE_CLASSES = ["send-pay", "write", "delete", "grant-access"] as const satisfies readonly ActionClass[];
 const classSchema = z.enum(MANDATE_CLASSES);
@@ -21,6 +22,8 @@ const writeOutside = z.strictObject({
   reason: words,
   source: z.discriminatedUnion("kind", [z.strictObject({ kind: z.literal("event"), field: id }), z.strictObject({ kind: z.literal("tool"), tool: id, server: id.optional() })]),
   perDay: z.number().int().min(1).max(WRITE_OUTSIDE_PER_DAY_MAX),
+  /** The country code of the numbers the source brings without one; absent, such a number proves nothing. */
+  defaultCountry: z.string().refine(isCallingCode, "not a country calling code").optional(),
 });
 
 export const mandateSchema = z.strictObject({

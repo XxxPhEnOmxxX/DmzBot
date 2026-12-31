@@ -22,6 +22,7 @@ export interface RoutineFileContents {
   malformedAttachments: boolean;
   routineRequestReceipts: RoutineRequestReceipt[];
   webhookRunReceipts: EventRunReceipt[];
+  /** routine-sources.ts reads it. */ runSources: unknown;
   frozenPending: boolean;
   ownerNotices: RoutineOwnerNotice[];
   holds: RoutineHoldCause[];
@@ -54,6 +55,7 @@ export function readRoutineFile(file: string, now: number): RoutineFileRead {
       malformedAttachments: attachmentsMalformed([...saved, ...((disk.runs ?? []) as RoutineRun[])]),
       routineRequestReceipts: loadRequestReceipts(disk.routineRequestReceipts),
       webhookRunReceipts: loadEventReceipts(disk.webhookRunReceipts, runs, now),
+      runSources: disk.runSources,
       frozenPending: disk.frozenResultsCleared !== true,
       ownerNotices: loadOwnerNotices(disk.ownerNotices),
       holds: holdCauses(disk.holds),
