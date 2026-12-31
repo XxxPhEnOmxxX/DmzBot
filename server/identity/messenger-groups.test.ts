@@ -46,7 +46,7 @@ function fixture({ whole = false }: { whole?: boolean } = {}) {
   const disable = (id: string) => db.prepare("UPDATE people SET state = 'disabled' WHERE id = ?").run(id);
   const demote = (id: string) => db.prepare("UPDATE people SET profile_id = 'member' WHERE id = ?").run(id);
   const revision = (group = "g") => groups.group(group)!.revision;
-  return { db, clock, admin, second, gina, lia, bo, bots, messengers, groups, channels, company, unit, own, grant, audited, disable, demote, lapsed, loose, revision, connections };
+  return { db, clock, admin, second, gina, lia, bo, bots, messengers, groups, channels, company, unit, own, grant, audited, disable, demote, lapsed, loose, revision, connections, facts };
 }
 const refusal = (work: () => unknown): [number, string] | "done" => {
   try { work(); } catch (error) { if (error instanceof MessengerError) return [error.status, error.code]; throw error; }
@@ -183,10 +183,23 @@ describe("a group kept in a mode that reads everything while the server keeps th
     expect(groups.quiet("g")).toBeNull();
   });
 
-  it("is in that mode again once the server offers it", () => {
-    const { db, groups, admin } = fixture({ whole: true });
+  // The server says what it offers once, as it starts: what it keeps off is written down then, so turning the modes on in
+  // a later version gives no group back what nobody decided on this one.
+  it.each([["acts", 5, 5], ["acts", null, 7], ["follows", 5, 5]] as const)("stays answering when called after the server offers the modes again (%s, told at %s)", (mode, told, since) => {
+    const { db, groups, admin, facts } = fixture();
+    groups.activate(admin, "g", 0, CALLED);
+    db.prepare("UPDATE messenger_groups SET mode = ?, reads_since = ?, updated_at = 7").run(mode, told);
+    groups.judgeWith(facts);
+    groups.judgeWith({ ...facts, wholeReads: () => true });
+    expect(groups.standing("g")).toMatchObject({ is: "active", mode: "called", readsSince: since });
+    expect(groups.group("g")).toMatchObject({ mode: "called", revision: 1 });
+  });
+
+  it("is left in its mode by a server that offers it", () => {
+    const { db, groups, admin, facts } = fixture({ whole: true });
     groups.activate(admin, "g", 0, CALLED);
     db.prepare("UPDATE messenger_groups SET mode = 'acts', reads_since = 5").run();
+    groups.judgeWith(facts);
     expect(groups.standing("g")).toMatchObject({ is: "active", mode: "acts", readsSince: 5 });
   });
 });
