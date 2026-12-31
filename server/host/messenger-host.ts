@@ -58,7 +58,7 @@ import { createMyMessengersRoutes } from "../routes/my-messengers.ts";
 import { isStopCommand } from "../room-holds.ts";
 import { serverLine, type ServerLineKey } from "../server-lines.ts";
 import type { BotRecord, Message, Store } from "../store.ts";
-import { dropQueuedMessages } from "../steer-queue.ts";
+import { dropQueuedMessages, rewriteQueuedMessages } from "../steer-queue.ts";
 import { studioChanged } from "../studio/live.ts";
 import type { Hearing } from "../tts/hearing.ts";
 import { userError } from "../user-errors.ts";
@@ -362,6 +362,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       return connection.groups();
     },
     inbox: deps.inbox, language: deps.personLanguage, threadLanguage: deps.threadLanguage, emailOf: (id) => people.byKey(personKeyOf(id))?.email ?? null, send: deps.send, readOutside: (threadId) => deps.markRead(threadId, { kind: "messenger" }),
+    dataDir: deps.dataDir, rewriteQueued: rewriteQueuedMessages,
     queued(bot, threadId) { let some = false; deps.takeQueued(bot, threadId, () => { some = true; return null; }); return some; },
     files: media.take, drop: media.drop, waits: (conversation, bot) => notices.work(conversation, bot, "waits"), failed: (conversation, bot) => notices.work(conversation, bot, "failed"),
     over: (thread) => { groupTurns.letGo({ thread }); }, taken: deps.taken, changed(out) { if (out !== undefined) outbox.changed(out); studioChanged(); },

@@ -24,6 +24,7 @@ import {
   queuedSteerSnapshot,
   queuedSteeredMessage,
   queueSteeredMessage,
+  rewriteQueuedMessages,
   restoreHeldSteeredQueue,
   restoreSteeredMessages,
   settleHeldSteeredQueue,
@@ -93,6 +94,19 @@ describe("steer-queue module", () => {
     drainSteeredMessages(store, run);
     expect(run.mock.calls[0][2]).toBe(prompt);
     expect(store.messages[0].text).toBe(prompt);
+  });
+
+  it("rewrites only what waits under the send it is asked about, and keeps it over a restart", () => {
+    const bot = fakeBot("bot-rewrite", "thread-rewrite", false);
+    const store = fakeStore([bot]);
+    queueSteeredMessage(bot.id, bot.threadId, "secret one", { sendId: "send-one" });
+    queueSteeredMessage(bot.id, bot.threadId, "secret two", { sendId: "send-two" });
+    rewriteQueuedMessages(bot.threadId, (sendId, text) => (sendId === "send-one" ? text.replace("secret", "removed") : text));
+    restoreSteeredMessages();
+    const run = vi.fn();
+    drainSteeredMessages(store, run);
+    expect(run.mock.calls[0]![2]).toBe("removed one\n\nsecret two");
+    expect(store.messages.map((message) => message.text)).toEqual(["removed one", "secret two"]);
   });
 
   // After a crash the first coordinator read opens the job runtime, whose restart changes drain the queue from inside it.
