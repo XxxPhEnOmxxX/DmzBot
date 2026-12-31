@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Held } from "../messengers/matters.ts";
 import { createMessengerMatter, type MessengerMatterDeps } from "./messenger-matter.ts";
 
-const NO_CHOICE = { close: () => {}, promise: () => {}, of: () => null, pick: () => {}, held: () => null, hold: () => {}, unhold: () => {} };
+const NO_CHOICE = { close: () => {}, promise: () => {}, of: () => null, pick: () => {}, held: () => null, hold: () => {}, unhold: () => {}, bind: () => {}, ofLine: (_bot: string, key: string) => (key === "k1" ? "m1" : null) };
 const PART = { id: "m1", title: "The part", text: "Did the part arrive?", person: "p_ana", thread: "t" };
 function fixture({ takes = false, open = [PART], link = true as boolean, of = { channel: "c", bot: "orders" } as { channel: string; bot: string } | null } = {}) {
   const deps: MessengerMatterDeps = {
@@ -110,6 +110,7 @@ function choosing({ takes = false, open = [BILL, PART] } = {}) {
       openOf: () => open, scope: () => (picked ? open.filter(({ id }) => id === picked) : open), spoke: () => {}, offOnce: () => true,
       of: (_conversation, _bot, quoted) => (quoted === "of-the-part" ? "m1" : "ask"), pick: (id) => { picked = id; },
       held: () => held, hold: (_conversation, _bot, next) => { held = next; }, unhold: () => { held = null; },
+      bind: () => {}, ofLine: () => null,
     },
     of: () => ({ channel: "c", bot: "orders" }), linkFor: () => ({ id: "l1" }) as never, takes: () => takes,
     conversationOf: () => "v", lines: () => [], mark: () => {}, repliesSince: () => 0, tell: () => true, say: (_person, key) => key, contactName: () => "Rui",
@@ -177,5 +178,35 @@ describe("how a matter ends by what they answered", () => {
     expect(promised).toEqual([["m1", true], ["m1", false]]);
     expect(matter.act("s", "orders", { action: "report", text: "x", quote: "Yes", done: true, owes: true })).toMatchObject({ ok: false });
     expect(closed).toEqual([]);
+  });
+});
+
+describe("the matter of a turn", () => {
+  const turnOf = (sendId: string, open = [PART, BILL]) => {
+    const made = acting({ open });
+    made.lines[0] = { role: "user", sendId } as never;
+    return made;
+  };
+
+  it("is the one of the message it answers, whatever they chose since", () => {
+    const { matter, told } = turnOf("messenger-k1");
+    expect(matter.act("s", "orders", { action: "report", text: "It arrived." })).toMatchObject({ ok: true });
+    expect(told).toEqual([expect.objectContaining({ person: "p_ana", title: "The part" })]);
+  });
+
+  it("reaches nothing when the message is of no matter that is open", () => {
+    const { matter, told } = turnOf("messenger-unknown");
+    expect(matter.act("s", "orders", { action: "report", text: "It arrived." })).toMatchObject({ ok: false });
+    expect(told).toEqual([]);
+  });
+
+  it("is kept for their messages as they come", () => {
+    const bound: unknown[] = [];
+    const matter = createMessengerMatter({
+      matters: { ...NO_CHOICE, openOf: () => [PART], scope: () => [PART], spoke: () => {}, offOnce: () => true, bind: (id, keys) => { bound.push([id, keys]); } },
+      of: () => null, linkFor: () => null, takes: () => false, conversationOf: () => "v", lines: () => [], mark: () => {}, repliesSince: () => 0, tell: () => true, ask: () => {}, say: (_person, key) => key, contactName: () => "", words: () => "",
+    });
+    matter.choose({ conversation: "v", bot: "orders", link: "l1", who: { contact: "r" }, messages: [{ key: "k9" }], changes: [] } as never);
+    expect(bound).toEqual([["m1", ["k9"]]]);
   });
 });

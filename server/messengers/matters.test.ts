@@ -135,3 +135,14 @@ it("finds the open ones of a title that this person had this bot open, and nobod
   expect(matters.theirs("sales", "p_ana", "The part")).toEqual([]);
   expect(matters.theirs("orders", "p_ana", "Another")).toEqual([]);
 });
+
+it("knows which matter each of their messages is of, also once it closed", () => {
+  const matters = createMatters(store), part = begun(matters, "o1"), bill = begun(matters, "o2", { title: "The bill", person: "p_bia" });
+  matters.bind(part, ["k1", "k2"]);
+  matters.bind(bill, ["k3"]);
+  expect(["k1", "k2", "k3", "k4"].map((key) => matters.ofLine("orders", key))).toEqual([part, part, bill, null]);
+  expect(matters.ofLine("sales", "k1")).toBeNull();
+  matters.close(part, "done");
+  expect(createMatters(store).ofLine("orders", "k1")).toBe(part);
+  expect(Buffer.from(store.db.prepare("SELECT sealed FROM matters WHERE id = ?").get(bill)!.sealed as Uint8Array).includes("k3")).toBe(false);
+});

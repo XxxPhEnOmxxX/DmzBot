@@ -19,8 +19,10 @@ export interface OpenMatter { id: string; title: string; text?: string; person: 
 
 /** What waits while they are asked which matter it is of: the choices as they were offered, and when. */
 export interface Held { ids: string[]; choices: string[]; messages: ReceivedMessage[]; at: number }
-/** What of a matter is kept sealed. `picked`: when they last said their words were of it. */
-interface Sealed { title?: string; text?: string; picked?: number; held?: Held }
+/** What of a matter is kept sealed. `picked`: when they last said their words were of it. `lines`: the keys of their
+ * messages that are of it. */
+interface Sealed { title?: string; text?: string; picked?: number; held?: Held; lines?: string[] }
+const LINES = 200;
 
 const plain = (title: string) => title.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
 
@@ -80,6 +82,13 @@ export function createMatters({ db, seal, open }: Pick<MessengerDb, "db" | "seal
     scope,
     unhold,
     pick(id: string): void { rewrite(id, (was) => ({ ...was, picked: Date.now() })); },
+    bind(id: string, keys: string[]): void { rewrite(id, (was) => ({ ...was, lines: [...new Set([...(was.lines ?? []), ...keys])].slice(-LINES) })); },
+    /** Which matter of this bot, open or not, their message of this key is of; null when nothing says. The key is of one
+     * message of one conversation (messengers/intake.ts). */
+    ofLine(bot: string, key: string): string | null {
+      const rows = db.prepare("SELECT id, sealed FROM matters WHERE bot = ? ORDER BY opened_at DESC").all(bot);
+      return (rows.find(({ id, sealed }) => kept(String(id), sealed).lines?.includes(key))?.id as string | undefined) ?? null;
+    },
     held(conversation: string, bot: string): Held | null {
       for (const { id } of openOf(conversation, bot)) {
         const { held } = stateOf(id);
