@@ -65,7 +65,7 @@ const APPS: Record<string, LocaleKey> = { googlecalendar: "agentLinks.app.google
 
 /** What the link lets and what happened on it, one line. */
 export function linkFactsLine(link: LinkView): string {
-  const parts = [...(link.administration ? [t("agentLinks.administration")] : []), ...(link.noReader ? [t("agentLinks.noReader", { to: link.to.name })] : []), t("agentLinks.can", { list: link.can.map((ability) => t(`agentLinks.can.${ability}` as const)).join(", ") })];
+  const parts = [...(link.administration ? [t("agentLinks.administration")] : []), t("agentLinks.can", { list: link.can.map((ability) => t(`agentLinks.can.${ability}` as const)).join(", ") })];
   if (link.reads.length) parts.push(t("agentLinks.reads", { list: link.reads.map((app) => (APPS[app] ? t(APPS[app]) : app)).join(", ") }));
   if (link.writes) {
     parts.push(t("agentLinks.writes", { list: link.writes.actions.map((action) => t(`agentLinks.writes.${action}` as const)).join(", ") }));
@@ -85,5 +85,7 @@ export function linkFactsLine(link: LinkView): string {
     const since = at.toDateString() === new Date().toDateString() ? at.toLocaleTimeString(intlLocale(), time) : at.toLocaleString(intlLocale(), { month: "short", day: "numeric", ...time });
     parts.push(link.running.count === 1 ? t("agentLinks.running.one", { when: since }) : t("agentLinks.running.other", { count: link.running.count, when: since }));
   }
+  // A whole sentence with its period, so it closes the line.
+  if (link.noReader) parts.push(t("agentLinks.noReader", { to: link.to.name }));
   return parts.join(" · ");
 }
