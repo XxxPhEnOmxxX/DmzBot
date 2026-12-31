@@ -2,8 +2,13 @@
 // again the next hour; nothing changes while the usage ledger cannot be read.
 import { setImmediate as nextTurn } from "node:timers/promises";
 
+import { parseToolScope } from "../../shared/tool-scope.ts";
+import { withConnections } from "../connections.ts";
 import { holdsRulesByPerson } from "../skill-patch.ts";
 import { isLearnedSkill } from "../skills-index.ts";
+import type { BotRecord } from "../store.ts";
+import { capabilitiesOff } from "../tool-groups.ts";
+import { toolScopePrompt } from "../tool-scope-prompt.ts";
 import { listSkills, listStagedSkillWrites, readManifest, readSkillFile } from "../skills.ts";
 import { flushUsageLedger, readUsage } from "../usage-ledger.ts";
 import { archiveSkill } from "./archive.ts";
@@ -19,6 +24,8 @@ export interface SkillCuratorDeps {
   /** `features.skillCurator`, which also needs bots to make and list skills here: one that could not list an archived skill
    * could not find it again. */
   enabled(): boolean;
+  /** Whether this bot can list its archived skills (listsSkills): one that cannot has nothing archived. */
+  lists(botId: string): boolean;
   /** The texts that make the bot use a skill with nobody watching (skillCitations). */
   citations(botId: string): readonly string[];
   now?(): number;
@@ -27,15 +34,25 @@ export interface SkillCuratorDeps {
 
 interface Automation { enabled: boolean; prompt: string; botId: string; botIds?: readonly string[]; groupId?: string }
 
-/** The bot's instructions, the running automations it works in, and every channel that is on, whose bots change by event. */
+/** Skill writing connected and not turned off, and `skills_list` in its tools. A selection nobody can read gives no. */
+export function listsSkills(bot: Partial<Pick<BotRecord, "connections" | "toolsOff" | "toolScope" | "memoryEnabled">> | undefined): boolean {
+  if (!bot) return false;
+  const scope = parseToolScope(bot.toolScope);
+  return scope.ok && toolScopePrompt(scope.scope, capabilitiesOff(withConnections(bot)), false).allows("skills_list");
+}
+
+/** The bot's instructions, the running automations it works in, every channel that is on, whose bots change by event, what
+ * it is told besides (`shared`) and the channel triggers that wake it (`wired`). */
 export function skillCitations(bot: { id: string; soul?: string; description?: string }, from: {
   routines: readonly Automation[]; webhooks: readonly Automation[]; triggers: readonly Automation[];
   channels: ReadonlyArray<{ state: string; flow: unknown }>; groups: ReadonlyArray<{ id: string; memberIds: readonly string[] }>;
+  shared: readonly string[]; wired: ReadonlyArray<{ bot: string; enabled: boolean; pausedReason: unknown; instructions: string }>;
 }): string[] {
   const rooms = new Set(from.groups.filter((group) => group.memberIds.includes(bot.id)).map((group) => group.id));
   const runs = (one: Automation) => one.enabled && (one.botId === bot.id || Boolean(one.botIds?.includes(bot.id)) || (one.groupId !== undefined && rooms.has(one.groupId)));
   return [
-    bot.soul ?? "", bot.description ?? "",
+    bot.soul ?? "", bot.description ?? "", ...from.shared,
+    ...from.wired.filter((one) => one.bot === bot.id && one.enabled && one.pausedReason === null).map((one) => one.instructions),
     ...[...from.routines, ...from.webhooks, ...from.triggers].filter(runs).map((one) => one.prompt),
     ...from.channels.filter((channel) => channel.state !== "paused").map((channel) => JSON.stringify(channel.flow)),
   ];
@@ -68,7 +85,10 @@ export function createSkillCurator(deps: SkillCuratorDeps) {
     const manifest = readManifest(botId), curation = readCuration(botId);
     const archive: Array<{ name: string; workDays: number }> = [], idle: Record<string, number> = {}, unseen: string[] = [];
     const skills = listSkills(botId).filter((skill) => isLearnedSkill(skill) && skillInUse(skill) && !manifest[skill.name]?.owner);
-    if (skills.length) {
+    if (!deps.lists(botId)) {
+      // Every pass begins their count again, so it runs from when the bot can list them.
+      unseen.push(...skills.map((skill) => skill.name));
+    } else if (skills.length) {
       const cited = citedSkills(deps.citations(botId)), proposed = new Set(listStagedSkillWrites(botId).map((staged) => staged.name));
       for (const { name } of skills) {
         const entry = Object.hasOwn(curation, name) ? curation[name]! : undefined;
