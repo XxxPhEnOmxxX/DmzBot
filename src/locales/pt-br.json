@@ -12326,6 +12326,7 @@
   "studio.groupMode.acts": "Lê tudo e também fala primeiro",
   "studio.contacts.title": "Contatos de {channel}",
   "studio.contacts.unnamed": "Um contato sem nome",
+  "studio.contacts.nameSaid": "Nome informado por quem pediu a mensagem",
   "studio.contacts.phone": "Telefone com final {phone}",
   "studio.contacts.linkedTo": "Vinculado a {name}",
   "studio.contacts.linked": "Vinculado",

@@ -402,3 +402,9 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 
 - Decisão do Chefe (por delegação de 31/12): "com a lista fora do ar, o aplicativo desconectado ou a ferramenta fora da lista, salvar pela tela passa a aceitar a MESMA fonte já gravada quando o resto só estreita (use `writesNoMore`, a regra que a conversa já usa); ampliar ou trocar de fonte continua recusado." Substitui "salvar recusa slug fora dela" para esse caso. `writesNoMore` passou a `shared/mandate.ts`, usada pelo servidor e pela janela.
 - A frase da falha de leitura perde o "Tente de novo.": o botão fica ao lado.
+
+## Nome "dito por quem pediu" (§3, passo 5; exec-97a, 31/12)
+
+A marca `said` já era gravada. Agora a lista de contatos a mostra (`nameSaid`, só a quem já lê o contato): "Nome informado por quem pediu a mensagem". Mensagem do serviço sem nome não apaga mais o nome dito; nome vindo do serviço, na mensagem ou na troca de id, tira a marca. Provado por teste e por retirada do conserto.
+
+**A juntar com a 98.** O cadastro por quem administra o canal grava o nome pela mesma função (`reached`), com a marca: na junção, a linha valeria também para ele, a quem ninguém pediu mensagem.
