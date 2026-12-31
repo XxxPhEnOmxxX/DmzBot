@@ -9,7 +9,7 @@ import { createGroupBlocks } from "../messengers/group-blocks.ts";
 import type { Message } from "../store.ts";
 import { createWho } from "../messengers/who.ts";
 import { openWorkLines, type WorkLines } from "../work-lines/lines.ts";
-import { createGroupExpiry, type GroupExpiryDeps } from "./messenger-group-expiry.ts";
+import { createGroupExpiry, oweUploads, type GroupExpiryDeps } from "./messenger-group-expiry.ts";
 
 const DAY = 24 * 60 * 60_000, START = 100 * DAY;
 let dir: string, lines: WorkLines, channels: MessengerDb, clock: number, said: Record<string, Message[]>, running: Set<string>, engines: boolean;
@@ -131,6 +131,14 @@ describe("a pass of the term", () => {
     await expiry().expire().uploads;
     expect(uploads).toEqual([["a9-antigo.png"]]);
     expect(existsSync(join(dir, "group-expiry.json"))).toBe(false);
+  });
+
+  // A message deleted while the uploads go hands its own over, and must not be lost with the ones being removed.
+  it("keeps what was handed over while it removed", async () => {
+    writeFileSync(join(dir, "group-expiry.json"), JSON.stringify(["a9-antigo.png"]));
+    const pass = expiry((deps) => { deps.removeUploads = async () => { oweUploads(dir, ["late-1.pdf"]); }; }).expire();
+    await pass.uploads;
+    expect(JSON.parse(readFileSync(join(dir, "group-expiry.json"), "utf8"))).toEqual(["late-1.pdf"]);
   });
 
   it("writes down the uploads before it cuts, and rewrites the journal after", async () => {
