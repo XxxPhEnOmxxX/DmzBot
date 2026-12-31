@@ -101,7 +101,7 @@ export function createGroupRounds({ store: { db, transaction, refOf }, blocks, w
     if (bot === null) return null;
     const known = who.linkedTo(channel, news.from), person = known !== null && hooks.uses(channel, known, bot) ? known : null;
     if (person === null && endless.rests(group, memberIn(group, news.from))) return null;
-    const { label, name } = who.memberOf(group, news.from, news.at), saidBefore = quoted?.text?.trim();
+    const { label, name } = who.memberOf(group, news.from, news.at, known !== null), saidBefore = quoted?.text?.trim();
     return {
       key, bot, person, entry,
       said: {
@@ -117,7 +117,7 @@ export function createGroupRounds({ store: { db, transaction, refOf }, blocks, w
     if (gone || news.is === "delete" || blocked(channel, news.from)) return null;
     const text = (said ?? "").trim(), media = news.is === "message" ? news.media : undefined;
     if (!text && !media?.length) return null;
-    const known = who.linkedTo(channel, news.from), { label, name } = who.memberOf(group, news.from, news.at);
+    const known = who.linkedTo(channel, news.from), { label, name } = who.memberOf(group, news.from, news.at, known !== null);
     return { key, at: news.at, member: label, name, linked: known !== null && hooks.uses(channel, known, bot), text, forwarded: news.is === "message" && news.forwarded, ...(media?.length ? { media } : {}) };
   }
   const heardAll = (channel: string, group: string, bot: string, entries: readonly Entry[]): CalledInGroup[] =>

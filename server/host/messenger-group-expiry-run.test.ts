@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { openMessengers, type MessengerDb } from "../messengers/db.ts";
 import { createGroupBlocks } from "../messengers/group-blocks.ts";
 import type { Message } from "../store.ts";
+import { createWho } from "../messengers/who.ts";
 import { openWorkLines, type WorkLines } from "../work-lines/lines.ts";
 import { createGroupExpiry, type GroupExpiryDeps } from "./messenger-group-expiry.ts";
 
@@ -163,5 +164,35 @@ describe("a pass of the term", () => {
     clock += 30 * DAY;
     expiry().expire();
     expect(channels.db.prepare("SELECT position FROM group_blocks").all().map((row) => Number(row.position))).toEqual([2]);
+  });
+});
+
+describe("the names of who wrote in a group", () => {
+  /** What is kept of each member of the group: their number there, and the name if it is still there. */
+  const kept = () => channels.db.prepare("SELECT conversation, ref, label, sealed FROM group_members ORDER BY label").all()
+    .map((row) => ({ label: Number(row.label), ...JSON.parse(channels.open("member", `${String(row.conversation)}/${String(row.ref)}`, row.sealed as Uint8Array)!.toString()) as { name?: string; linked?: true } }));
+  const wrote = (group: string, id: string, name: string, linked = false) => createWho({ store: channels, spaceOf: () => "one", personOf: () => null }).memberOf(group, { id, name }, clock, linked);
+  const groupAt = (id: string) => createWho({ store: channels, spaceOf: () => "one", personOf: () => null }).conversationOf("c", { is: "message", id: "m", at: clock, conversation: { id, kind: "group" }, from: { id: "x" }, text: "x" } as never);
+
+  it("go once they are silent for the whole term, and only of who is from outside", async () => {
+    const group = groupAt("g1");
+    wrote(group, "1", "Silentino");
+    wrote(group, "2", "Vinculada", true);
+    clock += 29 * DAY;
+    wrote(group, "3", "Recente");
+    await expiry().expire().uploads;
+    expect(kept().map(({ name }) => name)).toEqual(["Silentino", "Vinculada", "Recente"]);
+    clock += DAY;
+    await expiry().expire().uploads;
+    expect(kept()).toEqual([{ label: 1 }, { label: 2, name: "Vinculada", linked: true }, { label: 3, name: "Recente" }]);
+  });
+
+  it("come back, under the same number, with who writes again", async () => {
+    const group = groupAt("g1");
+    wrote(group, "1", "Silentino");
+    clock += 30 * DAY;
+    await expiry().expire().uploads;
+    expect(wrote(group, "1", "Silentino").label).toBe(1);
+    expect(kept()).toEqual([{ label: 1, name: "Silentino" }]);
   });
 });
