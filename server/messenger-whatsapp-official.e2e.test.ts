@@ -273,4 +273,12 @@ describe("WhatsApp by the official API", () => {
     expect([read, found]).toEqual([true, []]);
     for (const secret of [TOKEN, KEY, code, PHONE, "ANA-SECRET"]) expect(log).not.toContain(secret);
   }, 240_000);
+
+  it("takes the address off the service when the channel is removed", async () => {
+    await vi.waitFor(async () => { expect((await ok("GET", `/api/messengers/${channel}`)).state, text()).toBe("on"); }, WAIT);
+    expect(whatsapp.fake.numberOf(NUMBER).address).toContain(`/hooks/mg_${channel}`);
+    await studio({ op: "remove_channel", channel, revision: await revision() });
+    await vi.waitFor(() => { expect(whatsapp.fake.numberOf(NUMBER).address, text()).toBeNull(); }, WAIT);
+    whatsapp.fake.check();
+  }, 240_000);
 });

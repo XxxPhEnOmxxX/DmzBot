@@ -270,12 +270,13 @@ export function createOutbox(deps: OutboxDeps) {
     const { bot, person } = row, words = deps.language(person ?? undefined);
     const place = db.prepare("SELECT kind, ref, sealed FROM conversations WHERE id = ?").get(conversation), opened = place && store.open("conversation", conversation, place.sealed as Uint8Array);
     // Anyone in a group could tap a choice.
-    const pieces = held.pieces ?? convert(held, place?.kind === "group" ? { ...can, choices: 0 } : can, {
+    // A template is one message, whatever the words it stands for would be cut into.
+    const pieces = held.pieces ?? (held.template ? [{ text: held.text }] : convert(held, place?.kind === "group" ? { ...can, choices: 0 } : can, {
       link: person === undefined ? null : deps.webOf({ conversation, purpose: row.purpose, person, ...(bot === undefined ? {} : { bot }), ...(row.thread && row.message ? { from: { thread: row.thread, message: row.message } } : {}) }),
-      media: leave.media, // A template's text is the service's: nothing is added to it.
-      signature: held.template ? null : held.signed !== undefined ? held.signed : bot === undefined || row.purpose === "notice" || row.purpose === "reminder" ? null : deps.signatureOf(leave.channel, bot),
+      media: leave.media,
+      signature: held.signed !== undefined ? held.signed : bot === undefined || row.purpose === "notice" || row.purpose === "reminder" ? null : deps.signatureOf(leave.channel, bot),
       say: (line, params) => serverLine(words, WORDS[line], params),
-    });
+    }));
     const next = held.next ?? 0, piece = pieces[next]!, media = piece.file && mediaOf(piece.file, bot, held.voices);
     if (piece.file && !leave.media) { settle(row, "failed", "no-permission"); return true; }
     if (media === null) { settle(row, "failed", "no-file"); return true; }

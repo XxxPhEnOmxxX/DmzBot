@@ -241,6 +241,15 @@ describe("what a bot starts from a template", () => {
     expect(box.sent[0]).not.toHaveProperty("text");
   });
 
+  it("goes once, however many pieces its words would make", async () => {
+    const box = fixture({ can: { ...PROFILES.templates, text: { ...PROFILES.templates.text, max: 20 } } });
+    await box.settle(DAY);
+    box.outbox.enqueue({ conversation: box.lia, purpose: "reply", bot: "orders", person: "lia", text: "We come on Monday morning. Bring the keys of the building." }, TEMPLATE);
+    await box.settle();
+    await box.settle(MINUTE);
+    expect(box.sent.map(({ template }) => template)).toEqual([TEMPLATE]);
+  });
+
   it("takes no more words into it", async () => {
     const box = fixture();
     const id = box.outbox.enqueue({ conversation: box.lia, purpose: "reply", bot: "orders", person: "lia", text: "We come on Monday.", waitsUntil: NOON + HOUR }, TEMPLATE);
