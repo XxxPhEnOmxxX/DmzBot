@@ -35,6 +35,8 @@ beforeEach(() => {
     calls.push(path);
     if (path === "/api/messengers/kinds") return reply({ kinds: [{ kind: MESSENGER_KIND.whatsappOfficial, fields: [{ name: "token", secret: true }], simulated: false, ...(available ? { available: true } : { available: false, why: "public-address" as const }) }] satisfies MessengerKindView[] });
     if (path.endsWith("/call-address")) return reply({ url: "https://example.test/hooks/mg_c1", token: "check-this" });
+    if (path === "/api/messengers/c1/pairing") return reply({ state: "refused", step: null });
+    if (path === "/api/messengers/c1") return reply(channel({ on: true, state: "refused", why: "credentials" }));
     return reply({});
   }));
   root = createRoot(document.body.appendChild(document.createElement("div")));
@@ -57,9 +59,19 @@ it("says what is needed first, then the address to paste, then asks for the cred
   expect(document.querySelector('input[type="password"]')).not.toBeNull();
 });
 
-it("shows the address again, and not what comes before, to who tries once more", async () => {
+it("asks who tries again on a channel left on for the credentials alone: the address was pasted the first time", async () => {
   await draw(channel({ on: true, state: "refused", why: "credentials" }));
+  await press("Start over");
   expect(dialog()).not.toContain("Before you start");
+  expect(calls).not.toContain("/api/messengers/c1/call-address");
+  expect(document.querySelector('input[type="password"]')).not.toBeNull();
+});
+
+it("shows the address again, and not what comes before, for a channel off that still says why it was refused", async () => {
+  await draw(channel({ why: "credentials" }));
+  expect(dialog()).not.toContain("Before you start");
+  expect(dialog()).toContain("https://example.test/hooks/mg_c1");
+  expect(document.querySelector("input")).toBeNull();
 });
 
 it("warns when the channel answers with each person's own bot", async () => {

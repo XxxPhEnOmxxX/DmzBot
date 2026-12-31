@@ -9120,7 +9120,7 @@
   "messengers.kind.whatsapp-qr.refused.in-use": "Outro sistema está usando esta mesma conexão.",
   "messengers.kind.whatsapp-qr.limited": "O WhatsApp limitou este número até {date}. As respostas continuam; o bot não inicia conversas.",
   "messengers.kind.whatsapp-qr.limitedUndated": "O WhatsApp limitou este número. As respostas continuam; o bot não inicia conversas.",
-  "messengers.kind.whatsapp-official.before": "Antes de começar: tenha um aplicativo na Meta e um número só para o DmzBot. A Meta cobra pelos modelos; sem forma de pagamento na conta, ela pode parar de entregar. A Meta restringe assistentes de uso geral neste modo: o recomendado é ligar bots da organização, cada um com uma função.",
+  "messengers.kind.whatsapp-official.before": "Antes de começar: tenha um número só para o DmzBot. Crie na Meta um aplicativo só para o DmzBot: não reaproveite o de outro sistema. A Meta cobra pelos modelos; sem forma de pagamento na conta, ela pode parar de entregar. A Meta restringe assistentes de uso geral neste modo: o recomendado é ligar bots da organização, cada um com uma função.",
   "messengers.kind.whatsapp-official.address": "No painel do aplicativo, cole este endereço e este código de verificação e, em Webhooks, assine o campo messages, para o WhatsApp entregar as mensagens a este servidor.",
   "messengers.kind.whatsapp-official.ownBot": "A Meta restringe assistentes de uso geral neste modo. O recomendado é ligar bots da organização, cada um com uma função.",
   "server.messengers.outTitle": "O canal {channel} está fora",
