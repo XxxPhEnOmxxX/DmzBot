@@ -385,3 +385,10 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 - **O que se guarda** (`server/routine-sources.ts`): só o valor no caminho declarado, só enquanto o run está aberto (na fila, rodando ou esperando), em `routines.json` à parte do run, que os clientes leem. Sobrevive a reinício com o run na fila. Sem caminho declarado na hora da chegada, nada se guarda. Sem versão de banco.
 - **Quem chama** (`server/host/automation-run.ts`): a mesma prova do run de canal (`ownRunOf`); o P12b usa o mesmo fornecedor, também para rotina agendada, e o tipo é recusado pelo mandato.
 - **Limite:** evento que chegou antes de a automação ser autorizada não prova nada.
+
+## 31/12, F8: a resposta do contato chega pelo canal preferido (exec-97c)
+
+- **Decisão do usuário** (D17(a), respostas de 31/12, "Todas recomendações"): levar pelo canal preferido de quem pediu, além da linha na conversa.
+- O relato do assunto passa por `tellUser` (`host/messenger-host.ts`): mesmas regras do aviso ao usuário (vínculo, `start-user` na ligação, regra de início por ordem, silêncio, só conversa direta). Sem isso, fica na web, com o motivo dito uma vez. Nenhum texto novo.
+- A origem é `order` de quem tem o assunto (só ordem abre assunto). O envio vai a essa pessoa também quando ela pediu fora da conversa principal; a resposta dela pelo mensageiro cai na conversa principal.
+- Teste: `messenger-order.e2e` (vermelho antes: o relato ficava só na web).
