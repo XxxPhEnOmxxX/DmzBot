@@ -15,7 +15,7 @@ import { createTriggerHost } from "./messenger-trigger-host.ts";
 const closes: (() => void)[] = [];
 afterEach(() => { for (const close of closes.splice(0).toReversed()) close(); });
 
-function fixture({ speech, mandate, confines = true, mandateOf, may }: { may?: { blocked: boolean }; mandateOf?: Parameters<typeof createTriggerHost>[0]["mandate"]; speech?: Parameters<typeof createTriggerHost>[0]["speech"]; mandate?: { classes: string[]; native: string }; confines?: boolean } = {}) {
+function fixture({ singleLine, speech, mandate, confines = true, mandateOf, may }: { singleLine?: () => boolean; may?: { blocked: boolean }; mandateOf?: Parameters<typeof createTriggerHost>[0]["mandate"]; speech?: Parameters<typeof createTriggerHost>[0]["speech"]; mandate?: { classes: string[]; native: string }; confines?: boolean } = {}) {
   const engine = { confines };
   const { db, close } = temporaryIdentity(), dir = mkdtempSync(join(tmpdir(), "dmz-trigger-host-")), store = openMessengers(dir);
   closes.push(close, () => { rmSync(dir, { recursive: true, force: true }); }, () => { store.db.close(); });
@@ -29,7 +29,7 @@ function fixture({ speech, mandate, confines = true, mandateOf, may }: { may?: {
   groups.activate(ana, "g", groups.group("g")?.revision ?? 0, { mode: "follows", bots: ["quotes"], tools: [] });
   const line = { id: "line-1", origin: "group" as const, source: "", ref: "" };
   const host = createTriggerHost({
-    store, triggers, messengers, authority: { register() {}, check: () => (may?.blocked ? "no-author" : undefined), claim: () => undefined, removed() {} } as never, audit() {}, mandates: { get: () => mandate as never, check() {}, give() {} },
+    store, triggers, messengers, singleLine, authority: { register() {}, check: () => (may?.blocked ? "no-author" : undefined), claim: () => undefined, removed() {} } as never, audit() {}, mandates: { get: () => mandate as never, check() {}, give() {} },
     edits: (person) => person === ana, confines: () => engine.confines, mandate: mandateOf, work: { lines: { registry: () => ({ lineOfThread: () => line, lineAt: (key: { source: string; ref: string }) => (key.source === line.source && key.ref === line.ref ? line : null) }) }, store: { botByThread: () => ({ id: "quotes" }), taskByThread: () => ({ creationKey: "messenger-trigger:one" }) } } as never, speech, notice: { out() {}, over() {} }, news: {} as never, people: {} as never, personName: (person) => (person === ana ? "Ana" : null), groupName: () => "The site",
   });
   return { ana, rui, id, link, store, triggers, groups, host, line, engine };
@@ -51,6 +51,29 @@ describe("what is read of a trigger", () => {
     const { id } = triggers.add(ana, link, { kind: "newcomer", name: "Hello", groups: ["g"], instructions: "Note who came." });
     expect(() => triggers.turn(ana, id, 1, true)).toThrow();
     expect(host.viewsOf(link, { id: ana, manages: true })[0]).toMatchObject({ state: "off" });
+  });
+
+  it("turns one of a group on only with the single line, without which what was said could not all be deleted", () => {
+    let on = false;
+    const { ana, link, triggers, host } = fixture({ singleLine: () => on });
+    const { id } = triggers.add(ana, link, { kind: "newcomer", name: "Hello", groups: ["g"], instructions: "Note who came." });
+    expect(() => triggers.turn(ana, id, 1, true)).toThrow(expect.objectContaining({ code: "expiry" }));
+    on = true;
+    triggers.turn(ana, id, 1, true);
+    expect(host.viewsOf(link, { id: ana, manages: true })[0]).toMatchObject({ state: "on" });
+    on = false;
+    expect(host.viewsOf(link, { id: ana, manages: true })[0]).toMatchObject({ state: "waiting", why: "expiry" });
+  });
+
+  it("goes on waiting for a group once the group it watched was deleted, and lets go of what waited there", () => {
+    const { ana, link, triggers, groups, host, store } = fixture({ singleLine: () => true });
+    const { id } = triggers.add(ana, link, { kind: "newcomer", name: "Hello", groups: ["g"], instructions: "Note who came." });
+    triggers.turn(ana, id, 1, true);
+    store.transaction(() => createTriggerEvents({ store, ruleOf: triggers.byId }).add(id, "g", { id: "m1", sender: "x", at: Date.now(), content: {} }));
+    host.forgetPlace("g");
+    groups.forget(ana, "g");
+    expect(store.db.prepare("SELECT count(*) AS n FROM trigger_events").get()!.n).toBe(0);
+    expect(host.viewsOf(link, { id: ana, manages: true })).toMatchObject([{ state: "waiting", groups: [] }]);
   });
 
   it("counts what it took in the last day, and what came past its brake", () => {

@@ -155,3 +155,52 @@ describe("a pass of the term", () => {
     ]);
   });
 });
+
+describe("a pass of the term over the work of the triggers of groups (2026-12-27-99)", () => {
+  let steps: string[], fails: boolean;
+  const trigger = (thread: string) => lines.startSession({ bot: "orders", origin: "group", source: "messenger-trigger:one", ref: channels.refOf("trigger-line", "sales"), label: null }, thread).id;
+  const found = (line: string) => () => [{ bot: "orders", line, sessions: lines.sessionsOf(line) }];
+  const pass = (line: string) => expiry((deps) => {
+    deps.forgetRuns = (threads) => { steps.push(`runs ${threads.join()}`); };
+    deps.forgetCopies = (threads) => { steps.push(`copies ${threads.join()}`); };
+    deps.triggers = {
+      lines: found(line),
+      erase: async (going) => { if (fails) throw new Error("still working"); steps.push(`erase ${going.flatMap(({ sessions }) => sessions.map(({ thread }) => thread)).join()}`); },
+      forgetLearned: async (gone) => { steps.push(gone === line ? "learned" : `learned ${gone}`); },
+    };
+  });
+  beforeEach(() => { steps = []; fails = false; said = {}; });
+
+  it("deletes the conversations past it, with what the line learned, and leaves the younger ones", async () => {
+    const line = trigger("t-old");
+    clock += DAY;
+    trigger("t-new");
+    clock += 29 * DAY - 1;
+    await pass(line).expire().uploads;
+    expect(steps).toEqual([]);
+    clock += 1;
+    await pass(line).expire().uploads;
+    expect(steps).toEqual(["runs t-old", "learned", "erase t-old", "copies t-old", "learned"]);
+  });
+
+  it("asks again at the next pass for what could not go", async () => {
+    const line = trigger("t-old");
+    clock += 30 * DAY;
+    fails = true;
+    await pass(line).expire().uploads;
+    expect(steps).toEqual(["runs t-old", "learned"]);
+    fails = false; steps = [];
+    await pass(line).expire().uploads;
+    expect(steps).toContain("erase t-old");
+  });
+
+  it("drops what a trigger of a group still waits with past the term, and nothing of a channel that fell", () => {
+    channels.db.prepare("INSERT INTO conversations (id, channel, ref, kind, sealed, last_at) VALUES ('sales', 'office', 'r', 'group', x'00', 1)").run();
+    const insert = channels.db.prepare("INSERT INTO trigger_events (trigger, place, ref, at, received_at, sealed, batch) VALUES ('one', ?, ?, ?, ?, x'00', 'mt_1')");
+    insert.run("sales", "a".repeat(43), clock, clock);
+    insert.run("office", "b".repeat(43), clock, clock);
+    clock += 30 * DAY;
+    expiry().expire();
+    expect(channels.db.prepare("SELECT place, sealed IS NULL AS gone, batch FROM trigger_events ORDER BY place").all().map((row) => ({ ...row }))).toEqual([{ place: "office", gone: 0, batch: "mt_1" }, { place: "sales", gone: 1, batch: null }]);
+  });
+});

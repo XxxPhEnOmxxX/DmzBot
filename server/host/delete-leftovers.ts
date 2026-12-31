@@ -394,6 +394,15 @@ export function createDeleteLeftovers(deps: DeleteLeftoversDeps) {
 
   /** What only a channel's subject has, by its line or by the conversation that has none: its memory layer, with its notes
    * and tables, and its engine home. */
+  /** What a channel's subject learned: its memory layers, with their notes and tables. */
+  async function removeLayers(line: string): Promise<void> {
+    const subject = subjectAudience(line);
+    for (const layer of entries(join(dataDir, "workspaces")).filter((name) => isLayerId(name) && layerAudience(name) === subject)) {
+      try { await deps.closeData?.(layer); } catch (error) { warn(`delete leftovers: the tables of ${layer} did not close: ${error instanceof Error ? error.message : String(error)}`); }
+      attempt(`the memory layer ${layer}`, () => removeMemoryLayer(dataDir, layer, deps.layers));
+    }
+  }
+
   async function removeSubject(line: string): Promise<void> {
     const subject = subjectAudience(line), home = audienceHome(dataDir, subject);
     attempt(`the engine home of ${line}`, () => {
@@ -401,10 +410,7 @@ export function createDeleteLeftovers(deps: DeleteLeftoversDeps) {
       deps.keepSignIns?.(subject);
       removeUnder(dataDir, home);
     });
-    for (const layer of entries(join(dataDir, "workspaces")).filter((name) => isLayerId(name) && layerAudience(name) === subject)) {
-      try { await deps.closeData?.(layer); } catch (error) { warn(`delete leftovers: the tables of ${layer} did not close: ${error instanceof Error ? error.message : String(error)}`); }
-      attempt(`the memory layer ${layer}`, () => removeMemoryLayer(dataDir, layer, deps.layers));
-    }
+    await removeLayers(line);
   }
 
   function removeBot(botId: string): void {
@@ -475,5 +481,6 @@ export function createDeleteLeftovers(deps: DeleteLeftoversDeps) {
     }
   });
 
-  return { flush, forgetSessions, removeUploads: removeAttachments };
+  /** `forgetLearned`: of a line that stays, what it learned (messenger-group-expiry.ts). */
+  return { flush, forgetSessions, forgetLearned: removeLayers, removeUploads: removeAttachments };
 }

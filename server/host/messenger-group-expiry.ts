@@ -11,6 +11,7 @@ import { messengerKeyOf } from "../messenger-lines.ts";
 import { serverLine } from "../server-lines.ts";
 import type { MessengerDb } from "../messengers/db.ts";
 import type { Message, Store } from "../store.ts";
+import type { FoundLine } from "./line-ending.ts";
 import { isGroupLine } from "./messenger-group.ts";
 import type { WorkLinesHost } from "./work-lines-host.ts";
 
@@ -70,6 +71,14 @@ export interface GroupExpiryDeps {
   /** The queues of the messengers: what waited from a group for the whole term is stale. */
   queues: Pick<MessengerDb, "db"> | null;
   threadLanguage(threadId: string): string | undefined;
+  /** The work of the triggers of groups (messenger-trigger-lines.ts): all of it came from what was said there, so past
+   * the term its conversations are deleted, not cut, and so is what their lines learned from it (U5). */
+  triggers?: {
+    lines(): readonly FoundLine[];
+    /** Stops what runs there and deletes these sessions (line-ending.ts). Rejects when one could not go. */
+    erase(found: readonly FoundLine[]): Promise<void>;
+    forgetLearned(line: string): Promise<void>;
+  };
   now?(): number;
 }
 
@@ -111,9 +120,21 @@ export function createGroupExpiry(deps: GroupExpiryDeps) {
 
   function dropStale(): void {
     deps.queues?.db.prepare("UPDATE inbox SET sealed = NULL, batch = NULL WHERE sealed IS NOT NULL AND received_at <= ? AND conversation IN (SELECT id FROM conversations WHERE kind = 'group')").run(now() - TERM_MS);
+    deps.queues?.db.prepare("UPDATE trigger_events SET sealed = NULL, batch = NULL, run = NULL WHERE sealed IS NOT NULL AND received_at <= ? AND place IN (SELECT id FROM conversations WHERE kind = 'group')").run(now() - TERM_MS);
   }
 
-  /** At the start and every hour. The cut itself is done when this returns; the promise is for the uploads. */
+  async function eraseTriggerWork({ bot, line, sessions }: FoundLine): Promise<void> {
+    const triggers = deps.triggers!, threads = sessions.map(({ thread }) => thread);
+    deps.forgetRuns(threads);
+    // Before the sessions, which are all that says it is still owed; and after, for what a turn wrote as it stopped.
+    await triggers.forgetLearned(line);
+    await triggers.erase([{ bot, line, sessions }]);
+    deps.forgetCopies(threads);
+    await triggers.forgetLearned(line);
+  }
+
+  /** At the start and every hour. The cut itself is done when this returns; the promise is for the uploads and for the
+   * work of triggers, which has to stop first. */
   function expire(): { sessions: number; uploads: Promise<void> } {
     let sessions = 0;
     dropStale();
@@ -137,9 +158,18 @@ export function createGroupExpiry(deps: GroupExpiryDeps) {
         }
       }
     }
+    const going = (deps.triggers?.lines() ?? []).flatMap((found) => {
+      const past = found.sessions.filter(({ openedAt }) => now() - openedAt >= TERM_MS);
+      return past.length ? [{ ...found, sessions: past }] : [];
+    });
     const names = readOwed();
-    const uploads = names.length ? deps.removeUploads(new Set(names)).then(() => rmSync(owed, { force: true })) : Promise.resolve();
-    return { sessions, uploads };
+    const uploads = Promise.all([
+      names.length ? deps.removeUploads(new Set(names)).then(() => rmSync(owed, { force: true })) : Promise.resolve(),
+      ...going.map((found) => eraseTriggerWork(found).catch((error: unknown) => {
+        console.error(`messengers: what the work of a trigger kept past its term stayed behind (${error instanceof Error ? error.name : "unknown"})`);
+      })),
+    ]).then(() => {});
+    return { sessions: sessions + going.reduce((total, { sessions: past }) => total + past.length, 0), uploads };
   }
 
   let timer: ReturnType<typeof setInterval> | undefined;

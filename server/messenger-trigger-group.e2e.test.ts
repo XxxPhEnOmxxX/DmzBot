@@ -1,0 +1,146 @@
+// A trigger of a group, on a real server with a fake engine and a fake Telegram (spec 2026-12-27-99, section 5; U3): its
+// work runs confined, and what was said leaves every byte of the server's data at the term, or when the group is deleted.
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { fileURLToPath } from "node:url";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+import { startTelegram, type TelegramServer } from "./messengers/testing/telegram-server.ts";
+import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
+
+type Any = Record<string, any>;
+const WAIT = { timeout: 150_000, interval: 150 };
+const TOKEN = `123456789:${["AAE", "x7".repeat(16)].join("")}`, DAY = 24 * 60 * 60_000;
+const GROUP = { id: -7_005_550_123, type: "group", title: "Harbour crew" };
+const EVE = { id: 7_001_234_567, is_bot: false, first_name: "Eve" }, BOT = { id: 123456789, is_bot: true, first_name: "Bot", username: "caixa_bot" };
+const OUTSIDE = "zzfora7731", AGAIN = "zzdenovo4418", ANSWER = "zzresposta9914", ASKED = "hold-trigger";
+
+describe("a trigger of a group", () => {
+  let folder: string, telegram: TelegramServer, server: IdentityServer, bot: string, channel: string, group: string, link: string, data = "", number = 10;
+  const at = (name: string) => join(folder, name), tail = () => server.output().slice(-2_500);
+  const ok = async (method: string, path: string, body?: unknown) => {
+    const answer = (await server.answer(method, path, server.ownerCookie(), {}, body)) as { status: number; body: any };
+    expect(answer.status, `${method} ${path}: ${JSON.stringify(answer.body)}\n${tail()}`).toBeLessThan(300);
+    return answer.body;
+  };
+  const studio = async (operation: object) => { const { mark } = await ok("POST", "/api/studio/preview", { operations: [operation] }); await ok("POST", "/api/studio/apply", { operations: [operation], mark }); };
+  const now = () => Math.floor(Date.now() / 1000);
+  const says = (text: string) => telegram.fake.tell({ message: { message_id: number += 1, date: now(), chat: GROUP, from: EVE, text } });
+  const inGroup = () => telegram.fake.calls.filter(({ method }) => method === "sendMessage");
+  const channelNow = async () => (await ok("GET", `/api/messengers/${channel}`)) as Any;
+  const triggerNow = async () => (await channelNow()).links[0].triggers[0] as Any;
+  const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? files(join(dir, entry.name)) : entry.isFile() ? [join(dir, entry.name)] : []));
+  /** Every file of the server's data that holds the word; what the fake engine was told is the test's own. */
+  const holding = (word: string) => files(data).filter((file) => !file.endsWith("fake-claude-dump.json") && readFileSync(file).includes(word)).map((file) => file.slice(data.length + 1));
+  const triggerLines = () => { const db = new DatabaseSync(join(data, "work-lines.db"), { readOnly: true }); try { return Number(db.prepare("SELECT count(*) AS n FROM lines WHERE source LIKE 'messenger-trigger:%'").get()!.n); } finally { db.close(); } };
+  const dump = () => JSON.parse(readFileSync(server.dumpPath, "utf8")) as Any;
+  /** Waits for the turn of the work, which the engine holds, and gives what its tools speak to the server with. */
+  const working = async (word: string): Promise<(path: string, body?: object) => Promise<{ status: number; body: Any }>> => {
+    await vi.waitFor(() => { const told = readFileSync(server.dumpPath, "utf8"); expect(told, tail()).toContain(word); expect(told).toContain(ASKED); }, WAIT);
+    const token = (JSON.parse(dump().mcpConfig.mcpServers.agents.env.DMZ_GATE_UPSTREAM).env as Record<string, string>).DMZ_COMMS_TOKEN!;
+    return async (path, body) => {
+      const answer = await fetch(`http://127.0.0.1:${server.port()}/api/internal/${path}`, { method: body ? "POST" : "GET", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) });
+      return { status: answer.status, body: await answer.json() as Any };
+    };
+  };
+  const hold = () => { rmSync(at("release"), { force: true }); rmSync(server.dumpPath, { force: true }); }, letGo = () => writeFileSync(at("release"), "");
+  const finished = () => vi.waitFor(() => {
+    const db = new DatabaseSync(join(data, "messengers.db"), { readOnly: true });
+    try { expect(Number(db.prepare("SELECT count(*) AS n FROM trigger_events WHERE batch IS NOT NULL").get()!.n), tail()).toBe(0); } finally { db.close(); }
+  }, WAIT);
+
+  beforeAll(async () => {
+    folder = mkdtempSync(join(tmpdir(), "dmz-group-trigger-"));
+    writeFileSync(at("tools.json"), JSON.stringify([{ name: "save_order", inputSchema: { type: "object" } }]));
+    writeFileSync(at("replies.json"), JSON.stringify({ [ASKED]: ANSWER }));
+    writeFileSync(at("calls.json"), JSON.stringify({ [ASKED]: [{ name: "Bash", input: { command: "sleep" }, hold: true }] }));
+    telegram = await startTelegram(TOKEN, { groups: true });
+    server = await startIdentityServer({
+      ...telegram.env, FAKE_CLAUDE_VERSION: "2.1.284", FAKE_CLAUDE_MARKERS_LATEST: "1", FAKE_CLAUDE_MARKER_REPLIES: at("replies.json"), FAKE_CLAUDE_TOOL_CALLS_FILE: at("calls.json"), FAKE_CLAUDE_RELEASE: at("release"),
+    }, {
+      features: { singleLine: true },
+      mcpServers: { crm: { command: process.execPath, args: [fileURLToPath(new URL("./testing/fake-mcp-server.ts", import.meta.url))], env: { FAKE_MCP_TOOLS_FILE: at("tools.json"), FAKE_MCP_CALL_FILE: at("called.json") } } },
+    });
+    bot = (await ok("POST", "/api/bots", { name: "sales", visibility: "everyone" })).bot.id;
+    await ok("PUT", "/api/resource-grants/mcp/crm", { scope: "bots", bots: [bot] });
+    await ok("PATCH", `/api/bots/${bot}`, { mcpServers: ["crm"] });
+    await studio({ op: "add_channel", kind: "telegram", name: "Front", place: { at: "company" }, bot: { bot } });
+    const made = ((await ok("GET", "/api/messengers")).channels as Any[])[0]!;
+    channel = made.id;
+    link = made.links[0].id;
+    await studio({ op: "change_link", channel, revision: made.revision, link, permissions: ["reply-direct", "groups"] });
+    await ok("POST", `/api/messengers/${channel}/connect`, { revision: (await channelNow()).revision, fields: { token: TOKEN } });
+    await vi.waitFor(async () => { expect(await channelNow()).toMatchObject({ state: "on" }); }, WAIT);
+    telegram.fake.tell({ my_chat_member: { chat: GROUP, from: EVE, date: now(), old_chat_member: { user: BOT, status: "left" }, new_chat_member: { user: BOT, status: "administrator" } } });
+    await vi.waitFor(async () => { expect((await channelNow()).groups[0], tail()).toMatchObject({ state: "pending" }); }, WAIT);
+    const { id, revision } = (await channelNow()).groups[0] as Any;
+    group = id;
+    await studio({ op: "activate_messenger_group", group, revision, mode: "follows", bots: [bot], tools: [{ bot, connection: "crm", mark: "act" }] });
+    await studio({ op: "add_trigger", link, trigger: { kind: "word", name: "Leaks", groups: [group], words: ["leak"], instructions: `${ASKED}: open an order.` } });
+    const trigger = await triggerNow();
+    await studio({ op: "turn_trigger", trigger: trigger.id, revision: trigger.revision, on: true, mandate: { classes: ["write"], native: "refused", outside: "refuse" } });
+    await vi.waitFor(async () => { expect(await triggerNow(), tail()).toMatchObject({ state: "on" }); }, WAIT);
+    await server.restart((dataDir) => { data = dataDir; });
+    await vi.waitFor(async () => { expect(await channelNow()).toMatchObject({ state: "on" }); }, WAIT);
+    const since = now();
+    await vi.waitFor(() => { expect(now()).toBeGreaterThan(since); }, WAIT);
+  }, 300_000);
+  afterAll(async () => { letGo(); await server?.stop(); await telegram?.close(); rmSync(folder, { recursive: true, force: true }); });
+
+  it("works confined as a turn of the group does, doing without a card what its mandate covers", async () => {
+    hold();
+    says(`${OUTSIDE} there is a leak`);
+    const internal = await working(OUTSIDE);
+    expect(Object.keys(dump().mcpConfig.mcpServers), "no connection of its own").toEqual(["agents"]);
+    for (const path of ["threads", "lines"]) expect(await internal(path), path).toMatchObject({ status: 403, body: { code: "not_in_group" } });
+    expect(await internal("coordinate-bots", { botIds: [bot], message: "x" }), "nothing is handed on").toMatchObject({ status: 403, body: { code: "not_in_group" } });
+    expect((await internal("group-connections", { action: "call", connection: "crm", tool: "save_order", arguments: { client: "Rui" } })).status).toBe(200);
+    expect(JSON.parse(readFileSync(at("called.json"), "utf8"))).toMatchObject({ name: "save_order", arguments: { client: "Rui" } });
+    letGo();
+    await finished();
+    expect(inGroup(), "nothing of it is said there").toEqual([]);
+    expect(triggerLines()).toBe(1);
+  }, 280_000);
+
+  it("leaves in no byte what was said, past the term, and has it all there a day before", async () => {
+    for (const word of [OUTSIDE, ANSWER]) expect(holding(word), word).not.toEqual([]);
+    await server.restart(() => age(29 * DAY));
+    for (const word of [OUTSIDE, ANSWER]) expect(holding(word), word).not.toEqual([]);
+    await server.restart(() => age(2 * DAY));
+    await vi.waitFor(() => {
+      for (const word of [OUTSIDE, ANSWER]) expect(holding(word), `${word}\n${tail()}`).toEqual([]);
+    }, WAIT);
+    expect(triggerLines()).toBe(0);
+  }, 280_000);
+
+  it("goes with the group that is deleted, and stays on the books waiting", async () => {
+    await vi.waitFor(async () => { expect(await channelNow()).toMatchObject({ state: "on" }); }, WAIT);
+    hold();
+    says(`${AGAIN} another leak`);
+    await working(AGAIN);
+    letGo();
+    await finished();
+    expect(holding(AGAIN)).not.toEqual([]);
+    const { id, revision } = (await channelNow()).groups[0] as Any;
+    await studio({ op: "forget_messenger_group", group: id, revision });
+    await vi.waitFor(() => { expect(holding(AGAIN), tail()).toEqual([]); }, WAIT);
+    expect(triggerLines()).toBe(0);
+    expect(await triggerNow()).toMatchObject({ state: "waiting", why: "group", groups: [] });
+    expect(existsSync(at("called.json"))).toBe(true);
+  }, 280_000);
+
+  /** With the server off: everything it keeps of the group gets this much older. */
+  function age(by: number): void {
+    for (const [file, statements] of [
+      ["messages.db", ["UPDATE messages SET at = at - ?1, json = json_set(json, '$.at', json_extract(json, '$.at') - ?1)"]],
+      ["work-lines.db", ["UPDATE sessions SET opened_at = opened_at - ?1"]],
+    ] as const) {
+      const db = new DatabaseSync(join(data, file));
+      for (const statement of statements) db.prepare(statement).run(by);
+      db.close();
+    }
+  }
+});
