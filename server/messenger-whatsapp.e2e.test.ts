@@ -1,6 +1,6 @@
 // WhatsApp by QR code as a channel of a real server, with a fake engine and a fake WhatsApp that only the server under
-// test reaches (messengers/testing/whatsapp-qr-server.ts). The connection is in no server's registry yet
-// (messengers/registry.ts). The examples are those of the spec of 2026-12-27-95; the screens are not here.
+// test reaches (messengers/testing/whatsapp-qr-server.ts). The server under test has the registry's own connection, its
+// thread turned to the fake. The examples are those of the spec of 2026-12-27-95; the screens are not here.
 import { randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";

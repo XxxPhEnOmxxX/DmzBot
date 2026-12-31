@@ -50,6 +50,16 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canal-do-telegram.
 - U3, lida em 2026-12-28 na VM de desenvolvimento, sem mudar nada: a raiz é ext4 sobre LVM, sem camada de cifra, e o swap fica nela. Se o provedor cifra por baixo, não se vê de dentro. Decisão do usuário no mesmo dia, relatada pelo Chefe: a VM é só de desenvolvimento, sem canal real com contato de fora; cifra em repouso, com chave à parte, é requisito do servidor de canais de verdade.
 - Falta para o P9, sem passo no plano até aqui: a linha do registro só entra por mudança de código, e a partir dela toda instalação atualizada mostra o Telegram a quem administra canais.
 
+## P9b — Telegram no registro (exec-d, 29/12; branch `dev/2026-12-29-94-p9b-registro`, fora da `main` até a prova)
+
+- Emendas de plano, aprovadas pelo Chefe em 29/12: (1) a linha entra com grupos desligados, `TELEGRAM_GROUPS = false` em
+  `messengers/registry.ts`; a versão da prova da 96 troca para `true`, e vai ao usuário como pergunta. (2) Os ganchos
+  `messengers/testing/telegram-hooks.mjs` e `testing/simulated-messenger-hooks.mjs` mudam com a linha; o primeiro agora só
+  troca o `fetch` e os grupos da linha real.
+- Achado: com `groups: "none"`, o núcleo gravava a conversa do grupo (`e2e` visto vermelho). Só não se dava a permissão.
+  `intake.receive` passa a descartar o que vem de grupo, inclusive a saída e a troca de id. Ao desligar depois de ligado,
+  as decisões já tomadas ficam, e nada do grupo entra.
+
 ## Janela de conectar (31/12)
 
 Feita junto com a 95 (ledger dela, “Janela de conectar e nó”; `3a882b9d03` e `19cd50e2b3`). Para o Telegram: passo a passo e nota do @BotFather, campo “Token do bot”, “Conectado como @nome” a quem administra, recusas próprias e o aviso do disco. Provado só por testes e capturas com respostas de mentira. P9 (bot real) segue não provado: é do usuário.
