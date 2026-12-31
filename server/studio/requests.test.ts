@@ -28,6 +28,8 @@ let withChannel: boolean;
 let shows: string | null;
 /** Whether the preview says part of it is kept from the person. */
 let hides: boolean;
+/** Whether the preview asks the yes, as of a release or of a move that only takes away. */
+let asks: boolean;
 /** What a run says it could not put back. */
 let notice: string | null;
 
@@ -60,8 +62,10 @@ function make() {
     },
   });
   const narrowed = screenOnly ? { ...family.operations, [screenOnly]: { ...family.operations[screenOnly]!, paths: ["screen" as const] } } : family.operations;
+  /** What the test says of the outcome, the same in the preview and where it is written. */
+  const kept = () => ({ ...(hides ? { hidden: true } : {}), ...(asks ? { confirm: true } : {}) });
   const interrupted: OperationFamily = { ...family, operations: narrowed,
-    run: (who, operations, hooks, via, by) => family.run(who, operations, { ...hooks, record: (outcome) => hooks.record(notice === null ? outcome : { ...outcome, notices: [notice] }) }, via, by), rehearse: async (...args) => { planned.push(args[0]); const seen = await family.rehearse(...args); between(); const told = hides ? { ...seen, hidden: true } : seen; return shows === null ? told : { ...told, shown: [shows] }; } };
+    run: (who, operations, hooks, via, by) => family.run(who, operations, { ...hooks, expect: (outcome) => hooks.expect({ ...outcome, ...kept() }), record: (outcome) => hooks.record(notice === null ? outcome : { ...outcome, notices: [notice] }) }, via, by), rehearse: async (...args) => { planned.push(args[0]); const seen = await family.rehearse(...args); between(); const told = { ...seen, ...kept() }; return shows === null ? told : { ...told, shown: [shows] }; } };
   const ids: Record<string, string> = { [ana]: "ana", [rui]: "rui", [owner]: "owner" };
   const changes = createChanges(identity.db), idFor = (key: string) => idOf[key] ?? ids[key]!;
   const history = createStudioHistory({
@@ -95,7 +99,7 @@ beforeEach(() => {
   idOf = Object.fromEntries(made.map((id) => [personKeyOf(id), id]));
   people = { [ana]: person(), [rui]: person(), [owner]: person() };
   bots = [{ id: "main", name: "DmzBot", unitId: "desk" }, { id: "till", name: "Caixa", unitId: "ops" }, { id: "twin", name: "Caixa", unitId: "desk" }];
-  paused = new Set(); readers = [ana]; cards = []; cardedSeen = []; between = () => {}; botOwnerNow = ana; opens = () => true; screenOnly = null; withChannel = false; shows = null; hides = false; notice = null;
+  paused = new Set(); readers = [ana]; cards = []; cardedSeen = []; between = () => {}; botOwnerNow = ana; opens = () => true; screenOnly = null; withChannel = false; shows = null; hides = false; asks = false; notice = null;
 });
 afterEach(() => identity.close());
 
@@ -125,9 +129,30 @@ describe("what a bot changes for the person who asked", () => {
     const service = make(), { requestId } = await service.submit(turn(), ask(block())) as { requestId: string };
     vi.useFakeTimers({ now: Date.now() + 61_000, toFake: ["Date"] });
     try {
-      expect(await service.undo({ threadId: "t", requestId, person: ana })).toMatchObject({ claimed: true, state: "invalid", status: 409, error: expect.stringContaining("Studio") });
+      expect(await service.undo({ threadId: "t", requestId, person: ana })).toMatchObject({ claimed: true, state: "invalid", status: 409, error: expect.stringContaining("This gives access back") });
     } finally { vi.useRealTimers(); }
     expect(cards[0].card.undone).toBeUndefined();
+    // A button that only refuses does not stay on the card.
+    expect(cards[0].card.studioRequest.undoLate).toBe(true);
+  });
+
+  it.each([
+    ["takes access away", false, "undoing this may take access away from someone"],
+    // What can't be read may be something it gives.
+    ["is partly out of their sight", true, "This gives access back"],
+  ])("says why it is too late for an undo that %s", async (_what, hidden, why) => {
+    listed();
+    const service = make();
+    await service.submit(turn(), ask(block(false)));
+    await yes(service);
+    hides = hidden;
+    asks = true;
+    vi.useFakeTimers({ now: Date.now() + 61_000, toFake: ["Date"] });
+    try {
+      const done = await service.undo({ threadId: "t", requestId: pending().requestId as string, person: ana }) as { error: string };
+      expect(done.error).toContain(why);
+      expect(done.error).not.toMatch(/notas|erp|Caixa|[0-9]/);
+    } finally { vi.useRealTimers(); }
   });
 
   it("leaves no receipt of what was already so", async () => {

@@ -117,6 +117,8 @@ export interface StudioRequestCard {
   operations: ({ op: string } & Record<string, unknown>)[];
   change?: string;
   undoable?: boolean;
+  /** As in `OrgRequestCard`. */
+  undoLate?: boolean;
   /** Of the preview the yes is to, while it waits for one. */
   mark?: string;
   /** The conversation held content from outside when it was asked. */
