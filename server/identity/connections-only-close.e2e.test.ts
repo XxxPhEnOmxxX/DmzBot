@@ -110,6 +110,8 @@ it("the server leaves out of the first list what was turned off or what the tool
   const plain = await hers();
   await ok(ana, "PATCH", `/api/bots/${plain}`, { connectorScopes: { apps: { slack: "read" } } });
   expect((await scopes(plain)).apps, "a list nobody asked to complete is saved as sent").toEqual({ slack: "read" });
+  // Saved without them it would take those apps from the bot, and nobody would be told.
+  expect(await set(ana, plain, { keepPersonApps: "gmail" })).toMatchObject({ status: 400, body: { errorKey: "serverError.identity.invalid" } });
 });
 
 describe("in the Studio, without connectors.manage", () => {

@@ -433,6 +433,7 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
           patch.connectorTools = parsed.grants;
         }
       }
+      if (body.keepPersonApps !== undefined && body.keepPersonApps !== true) return json(res, 400, userError("serverError.identity.invalid"));
       if (body.keepPersonApps === true && patch.connectorScopes && !existingBot?.connectorScopes) {
         const tools = body.connectorTools === undefined ? existingBot?.connectorTools : patch.connectorTools;
         patch.connectorScopes = withPersonApps(patch.connectorScopes as ConnectorScopes, tools as BotRecord["connectorTools"], deps.personApps?.() ?? []);
