@@ -17,12 +17,14 @@ const AGREED = say("server.messengers.orderAgreed"), DO_NOT = say("server.messen
 
 let lines: Message[], origin: StartOrigin | null, links: ReturnType<MessengerOrderDeps["ways"]>, read: { kind: "connector"; name?: string }[];
 let templates: MessageTemplate[];
+let restored: boolean;
 let started: Parameters<MessengerOrderDeps["start"]>[0][], reached: Reached, reachedFor: object[], told: object[], person: string, named: ReturnType<MessengerOrderDeps["named"]>, open: string | null, needed: string | null, owed: boolean, mine: { id: string; name: string }[], ended: string[], result: ReturnType<MessengerOrderDeps["start"]>;
 
 beforeEach(() => {
   vi.useFakeTimers({ now: 1_800_000_000_000 });
   lines = [{ id: "m1", role: "user", kind: "text", text: `Ask Rui, ${PHONE}, whether the part arrived`, sender: { id: "p_ana" } } as Message];
   origin = { way: "order", person: "p_ana" };
+  restored = false;
   links = [{ channel: "c", name: "Front desk", finds: true }];
   templates = [VISIT];
   owed = false;
@@ -38,7 +40,7 @@ const order = () => createMessengerOrder({
     appendMessage: (_thread, message) => { const line = { id: `m${lines.length + 1}`, at: Date.now(), ...message } as unknown as Message; lines.push(line); return line; },
     patchMessage: (_thread, id, patch) => { lines = lines.map((one) => (one.id === id ? { ...one, ...patch } as Message : one)); return lines.find((one) => one.id === id)!; },
   },
-  originOf: () => origin, ways: () => links, templatesOn: async () => templates, named: () => named, openMatter: () => open, readOf: () => read, mine: (bot, by, matter) => (bot === "orders" && by === "p_ana" && matter === "The part" ? mine : []), end: (id) => { ended.push(id); },
+  restored: () => restored, originOf: () => origin, ways: () => links, templatesOn: async () => templates, named: () => named, openMatter: () => open, readOf: () => read, mine: (bot, by, matter) => (bot === "orders" && by === "p_ana" && matter === "The part" ? mine : []), end: (id) => { ended.push(id); },
   async reach(asked) { reachedFor.push(asked); return reached; },
   start: (asked) => { started.push(asked); return result; },
   toUser: (asked) => { told.push(asked); return true; },
@@ -56,6 +58,14 @@ describe("before the yes", () => {
     expect(card()).toMatchObject({ requestType: "question", fixedOptions: true, options: [GAVE, DEALT, STRANGER] });
     for (const shown of [PHONE, "Rui", "Front desk", "Did the part arrive?", "The part"]) expect(card().subtitle).toContain(shown);
     expect([reachedFor, started]).toEqual([[], []]);
+  });
+
+  it("says on the card that the copy may be old, while what was put back is not let", async () => {
+    await ask();
+    expect(card().subtitle).not.toContain(say("server.messengers.start.afterRestore"));
+    restored = true;
+    await ask({ matter: "Another part" });
+    expect(card().subtitle).toContain(say("server.messengers.start.afterRestore"));
   });
 
   it("says that the number did not come from the person, and what the conversation read", async () => {
@@ -193,6 +203,13 @@ describe("someone the bot already talks with", () => {
     await answer(say("server.messengers.orderSend"));
     expect(reachedFor).toEqual([]);
     expect(started).toEqual([expect.objectContaining({ conversation: "talk" })]);
+  });
+
+  it("asks the yes for a matter they opened too, while what was put back is not let", async () => {
+    open = "matter-1"; restored = true;
+    expect(await ask({ to: "Rui Lima" })).toMatchObject({ ok: true });
+    expect(started).toEqual([]);
+    expect(card().subtitle).toContain(say("server.messengers.start.afterRestore"));
   });
 
   it("needs no yes to go on with a matter the person opened, unless the conversation read something from outside", async () => {

@@ -66,6 +66,8 @@ export interface MessengerOrderDeps {
   /** The key of who answers. */
   personOf(auth: RequestAuth): string | null;
   language(person: string): string | undefined;
+  /** Whether what bots start by themselves is held after a backup was put back (messengers/restored.ts). */
+  restored(): boolean;
 }
 export interface Told { ok: boolean; text: string }
 
@@ -109,6 +111,7 @@ export function createMessengerOrder(deps: MessengerOrderDeps) {
       const from = [...new Set(deps.readOf(threadId).map(({ kind, name }) => name ?? kind))].join(", ");
       lines.push(`${say(person, "server.messengers.orderNotYours")}${from ? ` ${say(person, "server.messengers.orderRead", { from })}` : ""}`);
     }
+    if (deps.restored()) lines.push(say(person, "server.messengers.start.afterRestore"));
     const question = asked.template ? "server.messengers.orderConsent" : asked.phone === undefined ? null : "server.messengers.orderKnows";
     return [lines.join("\n"), asked.sends ?? asked.text, ...(question ? [say(person, question)] : [])].join("\n\n");
   }
@@ -170,7 +173,7 @@ export function createMessengerOrder(deps: MessengerOrderDeps) {
         ...(notBefore === undefined ? {} : { notBefore }),
       };
 
-      const open = known && !template && deps.readOf(threadId).length === 0 ? deps.openMatter({ conversation: known.conversation, bot, person, matter }) : null;
+      const open = known && !template && !deps.restored() && deps.readOf(threadId).length === 0 ? deps.openMatter({ conversation: known.conversation, bot, person, matter }) : null;
       if (known && open !== null) {
         const done = deps.start({ conversation: known.conversation, bot, origin, text, matter, thread: threadId, open, ...(notBefore === undefined ? {} : { notBefore }) });
         if (done.ok) return { ok: true, text: `It ${done.until === undefined ? "is on its way" : `goes at ${new Date(done.until).toISOString()}`}, as part of the matter they opened. They are told here what came of it.` };
