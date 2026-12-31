@@ -4,23 +4,24 @@ Mudança: 2026-12-27-98
 Responsável: exec-98; `server/messengers/drivers/whatsapp-official*`, `server/messengers/testing/fake-whatsapp-official.ts` e, no núcleo de canais, só o que cada passo do plano nomeia
 Base: 2026-12-29, branch `dev/2026-12-27-98-contrato`, sobre a `origin/main` com o #1099
 Autorização: spec e plano aprovados pelo Chefe em 2026-12-28, por [delegação do usuário](../../../docs/changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md); goal de 2026-12-29. P1 a P14 só contra o serviço falso; nenhuma chamada à Meta
-Progresso: P1 a P7 e P9 a P12 na `main` (#1152 e #1191); P8 feito na branch `dev/2026-12-27-98-inicio`, à espera da ponta; U3 (7 dias) feita na branch `dev/2026-12-27-98-janela-7-dias`, empilhada sobre o P8
-Evidência: ver a seção de cada passo
-Bloqueios: a parte de automação do P8 espera o P12 da 97; o nó de canal do P14 espera a T13 e a T19b da 87; P15 espera o usuário presente
-Próxima ação: P14 (componentes primeiro), P16; P15 e P17 com o usuário
+Progresso em 2026-12-31: tudo o que não depende da prova está na branch `mudanca/2026-12-27-98` (P1 a P7 e P9 a P12 já na `main`, #1152 e #1191), menos a parte de automação do P8 (grupo D, a completar)
+Evidência: ver a seção de cada passo e o [relatório](report.md)
+Bloqueios: P15 espera o usuário presente
+Próxima ação: grupo D (automação); depois o fecho do P16 e o P15 com o usuário
 
 [Spec](../../../docs/contexts/integracoes-e-servicos/specs/2026-12-27-canal-do-whatsapp-api-oficial.md) · [plano](../../../docs/contexts/integracoes-e-servicos/plans/2026-12-27-canal-do-whatsapp-api-oficial.md) · [ADR 0035](../../../docs/architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md)
 
 | Passo | Estado |
 | --- | --- |
 | P1 a P7 | na `main` |
-| P8 | feito na branch `dev/2026-12-27-98-inicio`; sem a automação |
-| U3 | feita na branch `dev/2026-12-27-98-janela-7-dias` |
+| P8 | início por ordem feito; automação: a completar com o grupo D |
+| U3 | feita |
 | P9 a P12 | na `main` |
-| P13 | feito na branch `dev/2026-12-30-98-rotas-a`: rotas, textos e ponta a ponta |
-| P14 | a fazer; protótipo liberado pelo usuário (leitura do Chefe) |
-| P15 e P16 | com o usuário presente |
-| P17 | liberado pela U4; com o usuário |
+| P13 | feito: rotas, textos e ponta a ponta contra o serviço falso |
+| P14 | feito: telas de conectar, resultado, modelos e motivos |
+| P15 | com o usuário presente; a linha no registro só entra com ele |
+| P16 | feito no que não depende do grupo D |
+| P17 | feito: servidor e tela |
 
 ## Decisões do Chefe em 2026-12-29
 
@@ -228,4 +229,9 @@ Próxima ação: P14 (componentes primeiro), P16; P15 e P17 com o usuário
 - **F2, cadastrar contato:** protótipo visto e liberado pelo Chefe por delegação de 31/12 (decisão 98.5). Passo dentro da janela “Contatos”, só a quem administra e só em tipo que inicia por modelo (`can.starts === "template"`; o servidor recusa de todo modo). A lista não muda para quem só vê o canal. Um par de botões por vez; sucesso diz “Contato cadastrado.”; número já cadastrado mostra a linha do servidor sem “Aplicar”; número sem código do país marca o campo e devolve o foco.
 - **F5, “Mandar de novo” (decisão do Chefe por delegação de 31/12):** aparece na mensagem que falhou pela janela, só a quem assumiu a linha e só onde há texto; põe o texto na caixa, sem enviar. Caixa com texto: o botão espera e diz por quê. Sem rota nova.
 - **Falha tardia pela janela (decisão do Chefe por delegação de 31/12):** motivo próprio `window-late` e frase própria; antes a tela dizia que a mensagem tinha esperado 7 dias.
+
+## P16 — documentos (31/12, exec-98a)
+
+- Charter, tabela da 84 (grupos: nenhum), guia de instalação (`docs/self-hosting.md`), roteiro da prova e relatório. A parte da automação fica a completar com o grupo D.
+- **Frase da 95 no aviso do QR Code (decisão do Chefe por delegação de 31/12, opção A):** não entra agora, para a tela não apontar para um tipo que não é oferecido; entra no commit que puser o tipo no registro. Um teste em `registry.test.ts` prende as duas coisas nos dois sentidos.
 - **Falha imediata pela janela (decisão do Chefe por delegação de 31/12):** nada esperou, então a frase não fala em dias: `window-no-reminder` (sem modelo de aviso de pendência) e `window-closed` (há modelo e falta permissão de mandá-lo). `window` fica para o que esperou os 7 dias.
