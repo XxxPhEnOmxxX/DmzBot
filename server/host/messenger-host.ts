@@ -21,7 +21,7 @@ import { permissionGaps } from "../messengers/abilities.ts";
 import { createAccounts } from "../messengers/accounts.ts";
 import { createAsks } from "../messengers/asks.ts";
 import { createBlocks, reachOf } from "../messengers/blocks.ts";
-import { createCalls, type CallsDeps } from "../messengers/calls.ts";
+import { closedDoor, createCalls, type CallsDeps } from "../messengers/calls.ts";
 import { contactBy } from "../messengers/contact-refs.ts";
 import { createContacts } from "../messengers/contacts.ts";
 import { createAttend } from "../messengers/attend.ts";
@@ -259,7 +259,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   try { db = openMessengers(deps.dataDir); }
   catch (error) {
     console.error(`messengers: not started. ${error instanceof Error ? error.message : String(error)}`);
-    return { routes: NOT_WORKING, queues: null, door: async () => false, start() {}, async stop() {}, release() {}, turnStarted() {}, matterOnly: () => true, turnSettled() {}, workLost() {}, reported() {}, noteLanded() {}, botGone(botId, name) { messengers.botGone(botId, name); }, sessionEnded() {}, operatorWrote() {}, groupTurn: { began() {} }, groupTool: () => async () => PASS, tool: () => async () => PASS, listsTool: () => false, writeFirst: () => async () => PASS, listsWriteFirst: () => false, answersThere: () => false, transfer: () => ({ ok: false, why: "not-here" }), passAnswered: () => null,
+    return { routes: NOT_WORKING, queues: null, door: closedDoor, start() {}, async stop() {}, release() {}, turnStarted() {}, matterOnly: () => true, turnSettled() {}, workLost() {}, reported() {}, noteLanded() {}, botGone(botId, name) { messengers.botGone(botId, name); }, sessionEnded() {}, operatorWrote() {}, groupTurn: { began() {} }, groupTool: () => async () => PASS, tool: () => async () => PASS, listsTool: () => false, writeFirst: () => async () => PASS, listsWriteFirst: () => false, answersThere: () => false, transfer: () => ({ ok: false, why: "not-here" }), passAnswered: () => null,
       ways: { routes: ROUTES, cameBy: () => null, files: () => false, outOf: (_threadId, message) => (isReply(message) ? { is: "failed", why: "unreadable" } : null), isOut: () => false, barred: () => null }, contactOf: (threadId) => (isContactThread(store, threadId) ? { person: null } : undefined), quiet: { waits: ({ origin }) => origin === "contact", idleHours }, responsible: () => undefined, standing: () => undefined };
   }
 

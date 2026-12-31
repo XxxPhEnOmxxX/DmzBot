@@ -1,4 +1,5 @@
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -32,6 +33,17 @@ it("stays shut over a messengers.db it cannot read, says why, leaves it as it is
   expect(json).toHaveBeenCalledWith({}, 503, expect.objectContaining({ errorKey: "serverError.messengers.unavailable" }));
   await host.routes({ path: "/api/bots", json, res: {} } as never);
   expect(json).toHaveBeenCalledTimes(1);
+  // The service keeps what it could not deliver and calls again; told there is nothing here, it may drop the address.
+  const server = createServer((req, res) => { void host.door(req, res, new URL(req.url!, "http://here")).then((taken) => { if (!taken) res.writeHead(404).end(); }); });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  const at = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  for (const [path, method] of [["/hooks/mg_c1", "POST"], ["/hooks/mg_nobody?hub.mode=subscribe", "GET"]] as const) {
+    const answer = await fetch(`${at}${path}`, { method, ...(method === "POST" ? { body: "{}" } : {}) });
+    expect([answer.status, answer.headers.get("retry-after"), await answer.json()], path).toEqual([503, expect.stringMatching(/^\d+$/), { error: "Try again later" }]);
+  }
+  for (const path of ["/hooks/mg_", "/hooks/mg_c1/more", "/hooks/ch_c1"]) expect((await fetch(`${at}${path}`, { method: "POST", body: "{}" })).status, path).toBe(404);
+  server.closeAllConnections();
+  server.close();
   await host.stop();
   expect(readFileSync(file, "utf8")).toBe("not a database");
 });
