@@ -626,7 +626,8 @@ describe("asking another agent through a link (2026-12-13-14 L8)", () => {
     turns.set("next", { automation: "r1", runId: "run2" });
     mandates.writeRefused(turn("next"));
     mandates.writeRefused(turn("chat"));
-    expect(log.events().map((line) => line.count)).toEqual([2]);
+    // One line a run: the second call of the first added nothing, and a turn with no automation none.
+    expect(log.events().map((line) => [line.runId, line.count])).toEqual([["run1", 1], ["run2", 1]]);
   });
 
   it("notes on the automation whom it asked", () => {
