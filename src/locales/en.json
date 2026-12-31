@@ -12258,7 +12258,7 @@
   "agentLinks.takeOver.title": "Take over this link?",
   "agentLinks.takeOver.body": "You start answering for it, and {from} can again send {to}: {can}. What passes is still read on {to}'s side; you see only the terms.",
   "agentLinks.takeOver.bodyReader": "You start answering for it, and {from} can again send {to}: {can}. {reader} starts reading what passes; you see only the terms.",
-  "agentLinks.noReader": "Stopped: nobody is responsible for {to}. Give the group a responsible person to take it over.",
+  "agentLinks.noReader": "Stopped: nobody is responsible for {to}. Give the group someone responsible to take it over.",
   "agentLinks.takeOver.responsible": "Who is responsible for {to}",
   "agentLinks.resume.title": "Resume this link?",
   "agentLinks.resume.body": "{from} can again send {to}: {can}.",
