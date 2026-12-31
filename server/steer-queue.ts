@@ -1,7 +1,7 @@
 // Mid-turn sends wait here off the transcript (else they become the active leaf mid-turn) and survive Stop: stop-then-steer is the feature.
 
 import { newId } from "./contracts.ts";
-import { chatFollowups, saveChatFollowup, settleChatFollowups, type FollowupPayload } from "./message-db.ts";
+import { chatFollowups, rewriteChatFollowup, saveChatFollowup, settleChatFollowups, type FollowupPayload } from "./message-db.ts";
 import { assertQueueRoom, drainCoalesceHead } from "./admission.ts";
 import { spokenLineFields } from "./live-call-record.ts";
 import { workOriginSchema, type WorkOrigin } from "./peer-provenance.ts";
@@ -266,6 +266,18 @@ export function appendQueuedMessages(store: Pick<SteerStore, "appendMessage" | "
   settleChatFollowups(ids, null);
   changed();
   return true;
+}
+
+/** Changes in place what waits in a conversation under a send, for words taken back before the engine was given them. */
+export function rewriteQueuedMessages(threadId: string, rewrite: (sendId: string, text: string) => string): void {
+  for (const item of queues.get(threadId)?.items ?? []) {
+    if (item.sendId === undefined) continue;
+    const text = rewrite(item.sendId, item.text), prompt = rewrite(item.sendId, item.prompt);
+    if (text === item.text && prompt === item.prompt) continue;
+    Object.assign(item, { text, prompt });
+    rewriteChatFollowup(item.messageId, text, prompt);
+    changed();
+  }
 }
 
 /** Takes out of a conversation's queue what `pick` wants, for it to go on elsewhere. */

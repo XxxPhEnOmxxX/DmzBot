@@ -9831,6 +9831,7 @@
   "server.messengers.group.batch": "In the group {group}, messages are read together every {size} messages or {minutes} minutes, whichever comes first.",
   "server.messengers.group.stopped": "The bot stops reading and answering in the group {group}. It stays there, and the group is not told.",
   "server.messengers.group.refused": "The bot leaves the group {group}. If someone puts it back, it stays silent.",
+  "server.messengers.group.deleted": "[Removed: whoever wrote it deleted it.]",
   "server.messengers.group.cut": "[Removed: what someone without a linked account writes in a group is kept for 30 days.]",
   "server.messengers.group.takenOut": "The bot leaves the group {group}. The conversation is kept.",
   "server.messengers.group.forgetting": "Delete the group {group}: the bot leaves it, and the conversation, the notes and what identifies the group are deleted for every bot. This cannot be undone. What a bot wrote into a connected system stays, notices already delivered to people still say the group's name, and backups keep what was deleted for about five weeks.",

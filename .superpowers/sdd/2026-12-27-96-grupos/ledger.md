@@ -6,7 +6,7 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canais-em-grupo.md
 | --- | --- |
 | P1 a P7 | na `main`; **a primeira prova (P1) passou** |
 | P8, Acompanha | na `main` (#1157, #1218), **não liberado** (`WHOLE_READS = false` em `shared/messengers.ts`) |
-| P8, o apagado depois de lido | fora da base (`dev/2026-12-30-96-exclusao`); a emenda da spec espera o usuário |
+| P8, o apagado depois de lido | em entrega (`dev/2026-12-30-96-exclusao`, `messengers.db` 13); a emenda da spec aprovada em 2026-12-31 |
 | P9, prazo | na `main` (#1172) |
 | P10, apagar grupo | na `main` (#1184); com o canal desconectado, #1220 |
 | P11, Atua | na `main` (#1207, #1208), desligado pela mesma constante |
@@ -394,3 +394,16 @@ Junção com a 99 P9 (#1188): o `speak` do grupo foi ligado nos gatilhos (`speec
 - #1208: o grupo lê o lote que quem o ativou escolheu (`identity/messenger-groups.ts`); antes, não. E2e do modo Atua com o Telegram falso (`server/messenger-group-acts.e2e.test.ts`).
 - #1218: a apresentação na fila não sai do grupo que passou a só atender quem chama (devido do P8). E2e do modo Acompanha, no mesmo arquivo.
 - Os dois e2e ligam o modo direto no banco, porque o produto o recusa. A ativação pela operação só se prova com `WHOLE_READS` ligado.
+
+## Exclusão depois de lida (2026-12-30, exec-84b)
+
+- Decisão do Chefe (por delegação, revisável): índice próprio (`group_blocks`, messengers.db 13): id oculto da mensagem, conversa, sessão, envio e posição; nenhum texto, nome ou número. Sai no prazo de 30 dias e com o grupo.
+- A exclusão corta o bloco da linha (e a citação dele em outra), com o `cutMessage` do prazo, e faz a sessão ser relida em vez de retomada. Vale também em grupo parado. Uma exclusão que chega antes da linha ser gravada é guardada e aplicada depois.
+- Limite declarado (spec, seção 3, emenda, e a tela de grupo da 87, chave `studio.groups.deletedLimit`, fora de canal Telegram): respostas e anotações do bot não são retiradas pela exclusão; o histórico do motor fica por até 30 dias. O Telegram não avisa exclusão.
+- Edição depois de lida segue como antes: entra como correção.
+- A emenda da seção 3 está aprovada pelo usuário em 2026-12-31: "Todas recomendações", decisão 96.1, opção a (resposta à lista de decisões em aberto).
+
+## Conserto da revisão do apagado depois de lido (2026-12-31, exec-96a; `revisao-96-a.md` da exec-rev3)
+
+- Conserto 1: o anexo que só o bloco cortado citava entra na lista devida do prazo (`group-expiry.json`) antes do corte; a passagem de hora em hora o remove, se nada mais o cita.
+- Decisões do Chefe por delegação de 31/12 ("Tome as decisões mais eficientes e que atendas os principios de projeto e do produto"): mensagem na fila do bot é cortada na própria fila, antes de ir ao motor; o corte roda também quando o envio falha; as cópias nos registros técnicos do servidor ficam até o prazo e são declaradas na emenda (o recolhimento por sessão pede ligação nova no `server/index.ts`, fora deste conserto). O item 4 da revisão (quem pode apagar é o que o serviço disser) fica anotado.
