@@ -3,6 +3,7 @@
 // tools) is not a layer, and a failed attempt a later call of the same tool replaced is dropped as a retry.
 import { connectorCallsIn } from "../outbound.ts";
 import { isReadOnlyAction } from "../connector-scopes.ts";
+import { goesOnToChange } from "../outbound.ts";
 import { isConnectedAppsServer } from "../own-apps.ts";
 import { parseRunCommand } from "../run-command.ts";
 import { nameIsCommand } from "../tool-name.ts";
@@ -165,6 +166,9 @@ function fileChanges(raw: string | undefined): Record<string, unknown> | undefin
   return undefined;
 }
 
+/** A step's words that begin by reading, for an app whose name `isReadOnlyAction` cannot split: the same rule about going on to change. */
+const looksOnly = (words: string) => READ_WORDS.test(words) && !goesOnToChange(words.toUpperCase().replace(/^(?:BATCH|BULK) /, "").split(" "));
+
 /** GMAIL_SEND_EMAIL → app gmail, words "send email". */
 function slugParts(slug: string): { app: string; words: string } {
   const tokens = slug.split("_").filter(Boolean);
@@ -186,7 +190,7 @@ function appLayer(base: Omit<BurgerLayer, "kind" | "app" | "tool" | "words" | "r
   const code = APP_CODE_TOOL.test(slug);
   return {
     ...base, kind: code ? "ai" : "app", app: code ? undefined : app, tool: slug, words: code ? "run code" : words,
-    read: !code && (isReadOnlyAction(slug) || READ_WORDS.test(words)), replay: code || clipped || !isRecord(args) ? "ai" : "exact",
+    read: !code && (isReadOnlyAction(slug) || looksOnly(words)), replay: code || clipped || !isRecord(args) ? "ai" : "exact",
     ...(isRecord(args) ? { args } : {}), ...(account ? { account } : {}),
   };
 }

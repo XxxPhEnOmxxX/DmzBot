@@ -253,10 +253,14 @@ describe("a name that begins by reading and then changes (2026-12-31-02)", () =>
   const CHANGES = [
     "GOOGLESHEETS_FIND_REPLACE", "CRM_SEARCH_UPDATE_CONTACT", "NOTION_GET_OR_CREATE_PAGE", "SLACK_FIND_OR_CREATE_CHANNEL",
     "HUBSPOT_SEARCH_AND_UPDATE_DEAL", "GMAIL_FIND_AND_SEND_DRAFT", "DRIVE_LIST_AND_TRASH_FILES", "HIGHLEVEL_MCP_CONTACTS_GET_OR_CREATE_CONTACT",
+    "CRM_SEARCH_AND_BULK_DELETE", "CRM_FIND_AND_BATCH_UPDATE", "CRM_SEARCH_AND_PURGE", "CRM_GET_AND_DESTROY", "CRM_FIND_AND_REVOKE",
+    "CRM_CHECK_AND_GRANT", "SLACK_FIND_AND_CLOSE", "GMAIL_SEARCH_AND_UNSUBSCRIBE", "CRM_GET_AND_DISABLE", "CRM_GET_AND_ENABLE",
+    "CRM_FIND_AND_BLOCK", "CRM_FIND_AND_ASSIGN", "CRM_FETCH_AND_IMPORT", "DRIVE_FIND_DESTROY", "DRIVE_GET_PURGE", "DRIVE_FIND_ERASE",
+    "DB_GET_DROP", "DB_FIND_WIPE", "SITE_GET_UNPUBLISH",
   ];
   const READS = [
     "REDDIT_GET_POST", "LINEAR_LIST_UPDATES", "TELEGRAM_GET_LAST_UPDATE", "DRIVE_LIST_DELETED_FILES", "GMAIL_GET_SEND_AS",
-    "STRIPE_GET_REFUND", "GITLAB_GET_MERGE_REQUEST", "SLACK_LIST_POSTS_AND_COMMENTS", "HIGHLEVEL_MCP_CONTACTS_GET_CONTACTS",
+    "STRIPE_GET_REFUND", "GITLAB_GET_MERGE_REQUEST", "SLACK_LIST_POSTS_AND_COMMENTS", "DRIVE_LIST_TRASH", "SHOPIFY_GET_TERMS_AND_CONDITIONS", "HIGHLEVEL_MCP_CONTACTS_GET_CONTACTS",
   ];
 
   it("is not a read, by an app's slug or by a server's own tool name", () => {
@@ -274,5 +278,8 @@ describe("a name that begins by reading and then changes (2026-12-31-02)", () =>
   it("is refused to a bot that only reads the app", () => {
     expect(connectorAccessDecision({ apps: { googlesheets: "read" } }, [{ slug: "GOOGLESHEETS_FIND_REPLACE" }]))
       .toEqual({ ok: false, slug: "GOOGLESHEETS_FIND_REPLACE", toolkit: "googlesheets", reason: "write" });
+    for (const slug of CHANGES.filter((one) => one.startsWith("CRM_"))) {
+      expect(connectorAccessDecision({ apps: { crm: "read" } }, [{ slug }]), slug).toMatchObject({ ok: false, reason: "write" });
+    }
   });
 });

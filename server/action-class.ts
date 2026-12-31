@@ -13,7 +13,7 @@
 import type { ActionClass } from "../shared/action-class.ts";
 import { isConnectedAppsServer } from "../shared/own-apps.ts";
 import { isReadOnlyAction } from "../shared/connector-scopes.ts";
-import { actionTokens, connectorCallsIn, isOutboundTool, isReadOnlyTool } from "../shared/outbound.ts";
+import { actionTokens, connectorCallsIn, DELETE_WORDS, isOutboundTool, isReadOnlyTool } from "../shared/outbound.ts";
 
 type Answer = ActionClass | null;
 /** One class for every call of a tool, or one for each of its actions. */
@@ -153,7 +153,6 @@ function ownClass(rule: Rule, tool: string, args: unknown): Answer {
 
 /** Strongest first: what a batch gets. */
 const STRENGTH: readonly ActionClass[] = ["delete", "grant-access", "send-pay", "write"];
-const DELETE_WORDS = new Set(["DELETE", "REMOVE", "DESTROY", "PURGE", "TRASH", "ERASE", "DROP", "WIPE", "UNPUBLISH"]);
 const ACCESS_WORDS = new Set(["MEMBER", "MEMBERS", "PERMISSION", "PERMISSIONS", "ROLE", "ROLES", "ACCESS", "COLLABORATOR", "COLLABORATORS"]);
 const ACCESS_VERBS = new Set(["ADD", "REMOVE", "SET", "UPDATE", "CREATE", "DELETE"]);
 

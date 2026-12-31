@@ -94,6 +94,10 @@ describe("classOf on connected apps", () => {
   it("gives a tool that reads and then changes the class of a change (2026-12-31-02)", () => {
     expect(of("COMPOSIO_MULTI_EXECUTE_TOOL", { server: "composio", ...items("GOOGLESHEETS_FIND_REPLACE") })).toBe("write");
     expect(of("COMPOSIO_MULTI_EXECUTE_TOOL", { server: "composio", ...items("SLACK_FIND_OR_CREATE_MESSAGE") })).toBe("send-pay");
+    for (const [slug, cls] of [["CRM_SEARCH_AND_BULK_DELETE", "delete"], ["CRM_FIND_AND_BATCH_UPDATE", "write"], ["CRM_SEARCH_AND_PURGE", "delete"], ["CRM_FIND_AND_REVOKE", "grant-access"]] as const) {
+      expect(of("COMPOSIO_MULTI_EXECUTE_TOOL", { server: "composio", ...items(slug) }), slug).toBe(cls);
+    }
+    expect(of("COMPOSIO_MULTI_EXECUTE_TOOL", { server: "composio", ...items("DRIVE_LIST_TRASH", "SHOPIFY_GET_TERMS_AND_CONDITIONS") })).toBeNull();
   });
 
   it("answers a whole batch with its strongest class", () => {
