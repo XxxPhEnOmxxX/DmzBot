@@ -9743,6 +9743,7 @@
   "server.messengers.turnStopped": "I stopped. Write again when you want me to go on. To get no more messages here, send STOP.",
   "server.messengers.contactTurnStopped": "I stopped. Write again when you want me to go on.",
   "server.messengers.noMoreMessages": "Done: no bot writes to you first here any more. If you write, you are answered. To get messages again, send START.",
+  "server.messengers.messageTaken": "This is an automated assistant. I don't know this contact, but your message has been noted and will be passed on.",
   "server.messengers.messagesAgain": "Done: you may get messages here again. To stop them, send STOP.",
   "server.messengers.stopWasAnswer": "I took that as the answer to my question. To get no more messages here, send STOP again.",
   "server.messengers.someone": "Someone from the team",

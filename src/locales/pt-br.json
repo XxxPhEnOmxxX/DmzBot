@@ -9232,6 +9232,7 @@
   "server.messengers.turnStopped": "Interrompi. Escreva de novo quando quiser que eu continue. Para não receber mais mensagens por aqui, envie PARAR.",
   "server.messengers.contactTurnStopped": "Parei. Escreva de novo quando quiser que eu continue.",
   "server.messengers.noMoreMessages": "Pronto: nenhum bot escreve primeiro para você por aqui. Se você escrever, tem resposta. Para voltar a receber mensagens, envie VOLTAR.",
+  "server.messengers.messageTaken": "Aqui é um assistente automático. Não conheço este contato, mas seu recado foi anotado e será entregue.",
   "server.messengers.messagesAgain": "Pronto: você pode voltar a receber mensagens por aqui. Para não receber mais, envie PARAR.",
   "server.messengers.stopWasAnswer": "Entendi como a resposta à minha pergunta. Para não receber mais mensagens por aqui, envie PARAR de novo.",
   "server.messengers.someone": "Alguém da equipe",
