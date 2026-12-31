@@ -17,8 +17,10 @@ Studio S5: um bot novo nasce só com identidade, modelo, linha de conversa e mem
 ## Testes e gate
 
 - **Virada (T14, SHA b73b59e629):** ver o ledger, “T14”. Ensaio com o efeito ligado sobre 494 arquivos, depois conjunto fixo e tipos na VM.
-- **Gate completo:** @@GATE@@ (run @@RUN@@).
-- **T16, rodada com modelo real:** @@T16@@
+- **Gate completo:** aguarda o gate único do goal c.
+- **T16, rodada com modelo real (SHA 44ce64207b, claude-sonnet-5-5):** nenhuma regressão. Dos 18 modelos de bot, 15 passaram com tudo e com a lista; `social`, `research` e `writer` falharam nas duas versões (0/3), então para eles a rodada não mostra que o modelo não piora. Casos extras 4/4; bot mínimo 10/12; `cria-bot` 0/3 nas duas. Números por caso no ledger, “T16”.
+- **Consertos da T16 (SHA 2b2970642e):** `minimo-webhook`, `minimo-configuracao` e `cria-bot` passaram, 1 vez cada neste SHA (antes do enxugamento do catálogo, 3/3 nos três). Os outros casos não foram repetidos. Total da T16: US$ 6,62.
+- **Depois dos consertos:** `server/drivers` com 305 arquivos verdes, 2 pulados e 2 vermelhos (6023 testes passam, 2 caem, 5 pulados); importadores e demais focados 77 arquivos, 878/878. Os dois vermelhos não vêm deste SHA: `chat-direct-mcp` cai também na base, e o caso de `claude-turns-5` passa sozinho (48/48).
 
 ## Conferência
 
@@ -36,7 +38,7 @@ Telas conferidas a 390, 1024 e 1440 px, em pt-br e en, com dados de teste: ficha
 - Codex real (T1 e a parte do Codex na T2): prova do usuário. Até lá o Codex não declara o que sabe tirar.
 - Teclado virtual de um celular real.
 - O ensaio de 494 arquivos não foi repetido sobre o SHA final.
-- Modelo real: pendente da T16.
+- Modelo real: `social`, `research` e `writer` falharam também com o bot com tudo (a busca do `research` é negada pelo runner da medida).
 - A rodada da T16 não mede e-mail, voz, computador, navegador em uso, geração de imagem, apps da empresa nem a skill `social-posts`.
 
 ## Um pacote de terceiro pode ganhar uma máquina compartilhada
@@ -61,6 +63,7 @@ Telas conferidas a 390, 1024 e 1440 px, em pt-br e en, com dados de teste: ficha
 - Junção anterior quebrava a ficha (`CONNECTIONS is not defined`).
 - Visor VPS continuava abrindo depois do disconnect.
 - Desfazer a linha da virada abria navegador e computador em bot importado sem pedidos; o importador passou a fechar pela leitura em vigor, como a restauração.
+- Modelo real (T16): o bot não sabia pedir o que falta de fora nem sobre o app, e o criador não conhecia o id `web`. Consertado nos textos do motor.
 - **Segurança, já estava na `main`:** importar um bot furava o padrão do administrador (`toolScope`, `mcpServers` e piso). O conserto entra com esta mudança.
 
 ## Anotado, sem conserto aqui
@@ -98,7 +101,7 @@ Cenários são os critérios de sucesso da spec. “Teste” cita o arquivo que 
 | 4 | vale no turno seguinte, sem perder a conversa | T6 | testes da T6; verdes na entrega dela, não rodados de novo no fecho | b73b59e629 | ledger, T6 |
 | 5 | trabalho sem pessoa nunca espera por capacidade | T10 | testes da T10; verdes na entrega dela, não rodados de novo no fecho | b73b59e629 | ledger, T10 |
 | 6 | testes da 2026-12-28-04 sem mudança de expectativa, salvo onde a P8 diz | T14 | **não atendido como escrito** (ver abaixo) | be39c78ebf | ledger, T14 |
-| 7 | modelo declarado faz o mesmo que o bot com tudo, com modelo real | T16 | @@T16@@ | — | — |
+| 7 | modelo declarado faz o mesmo que o bot com tudo, com modelo real | T16 | **atendido em parte:** nenhuma regressão; 15 dos 18 modelos passaram nas duas versões; `social`, `research` e `writer` falharam nas duas, sem prova para eles | 44ce64207b | ledger, T16 |
 
 **Critério 6.** A virada deixou de gravar o fechamento de navegador e computador na restauração e na importação: sem conexão o bot já não tem nenhum dos dois, o que os testes passaram a provar por `hasBrowser`, `hasComputer` e `connections`. Por isso mudaram de expectativa, fora do que a P8 diz:
 
