@@ -29,6 +29,7 @@ const ALLOWED: Record<string, string> = {
   "named({ bot: botId }, name)": "the same, for a bot being removed",
   "group": "the channels' own id of a group, made up here: never its name nor the service's id",
   "group: id": "the same",
+  "...(asked ? { member: asked.member } : {})": "the server's own number of a member within that group, counted here as each first wrote there: never their name, phone nor the service's id",
   "mode": "a word of ours: how the bot takes part in a group",
   "bots: bots.length": "how many",
   "connections: marked.length": "how many",
