@@ -18,7 +18,7 @@ import { holdsTeamTools, manages, managesSetup, OUTSIDE_BRANCH } from "./unit-le
 import { dataCleanupOn } from "./data/cleanup.ts";
 import { appsComeByGrant } from "./inherited-apps.ts";
 import { CONNECTION_IDS, type ConnectionId } from "../shared/connections.ts";
-import type { NewBotMissing, TeamSetupFields, TeamSetupOperation, TeamSetupRequest, TeamSetupGroup, TeamSetupResult, TeamSetupUndo } from "../shared/team-setup.ts";
+import type { NewBotMissing, TeamSetupFields, TeamSetupOperation, TeamSetupRequest, TeamSetupGroup, TeamSetupNotReleased, TeamSetupResult, TeamSetupUndo } from "../shared/team-setup.ts";
 
 const FIELD_LABELS: Record<string, string> = { name: "Name", title: "Title", description: "Description", cwd: "Working folder", connections: "Connections asked for", model: "Bot model" };
 const modelSelectionText = (selection: ModelSelection) =>
@@ -160,6 +160,13 @@ type DeletionArgs = { botId: string; threadId: string; targetBotId: string; reas
 /** Server-only invocation lease. Never saved on a request or approval card. */
 type SubmitAuthority = { canCommit?: () => boolean };
 
+/** Names asked for one bot and not kept in its list, added to that bot's line. */
+function noteLeftOut(into: TeamSetupNotReleased[], botId: string, asked: unknown, kept: unknown): void {
+  if (!Array.isArray(asked) || !Array.isArray(kept)) return;
+  const out = [...new Set(asked as string[])].filter((name) => !kept.includes(name));
+  if (out.length) into.push({ botId, mcpServers: out });
+}
+
 export class TeamSetupRequestService {
   private readonly resolving = new Set<string>();
   private readonly options: Options;
@@ -290,6 +297,7 @@ export class TeamSetupRequestService {
     }
     const entries = [...combined.values()];
     if (entries.filter((operation) => operation.action === "create").length > MAX_NEW_BOTS) throw new TeamSetupError(`Review at most ${MAX_NEW_BOTS} new bots in one setup`);
+    const notReleased: TeamSetupNotReleased[] = [];
     const operations: TeamSetupOperation[] = entries.map((operation) => {
       const target = operation.action === "update" ? this.options.store.bot(operation.botId) : undefined;
       const { soulAppend, ...requested } = operation.fields;
@@ -307,6 +315,7 @@ export class TeamSetupRequestService {
         }
       }
       const fields = this.fields(requested, target ?? undefined);
+      noteLeftOut(notReleased, operation.action === "update" ? operation.botId : "", requested.mcpServers, fields.mcpServers);
       return { action: operation.action, botId: operation.action === "create" ? newId() : operation.botId,
         ...(operation.action === "create" ? { threadId: newId(), ...(args.copyFromBotId ? { copyFromBotId: args.copyFromBotId } : {}) } : {}),
         fields,
@@ -317,7 +326,7 @@ export class TeamSetupRequestService {
     for (const operation of operations) if (operation.botId === lead.id) Object.assign(requesterScope, operation.fields);
     const request: TeamSetupRequest = { version: 1, requestId: newId(), botId: args.botId, threadId: args.threadId,
       reason: redactSecretsInText(parsed.data.reason), createdAt: Date.now(), requesterRevision: teamSetupRevision(lead, requesterScope),
-      newTeams: [], operations, ...(args.group ? { group: args.group } : {}) };
+      newTeams: [], operations, ...(args.group ? { group: args.group } : {}), ...(notReleased.length ? { notReleased } : {}) };
     this.validate(request, false);
     return request;
   }
@@ -350,7 +359,8 @@ export class TeamSetupRequestService {
     if (past) throw closedTo(past);
     const grant = this.grant(request);
     if (grant) return { ...await this.applyImmediately(request, args.from, args.canCommit), appliedBy: grant };
-    return { ...this.card(request, args.from), applied: false, state: "pending" as const };
+    const { notReleased } = request;
+    return { ...this.card(request, args.from), applied: false, state: "pending" as const, ...(notReleased ? { notReleased } : {}) };
   }
 
   private grant(request: TeamSetupRequest): DirectApply | null {
@@ -440,9 +450,13 @@ export class TeamSetupRequestService {
       return { ...operation, fields: { ...fields, ...(answer?.connected.length ? { connections: answer.connected } : {}) } };
     }) };
     // Released when the card was made is not released now.
+    const notReleased = [...request.notReleased ?? []];
     if (via !== "revert") decided.operations = decided.operations.map((operation) => {
       const bot = operation.action === "update" ? this.options.store.bot(operation.botId) : undefined, names = operation.fields.mcpServers;
-      return bot && Array.isArray(names) ? { ...operation, fields: { ...operation.fields, mcpServers: this.releasedOf(bot, names) } } : operation;
+      if (!bot || !Array.isArray(names)) return operation;
+      const mcpServers = this.releasedOf(bot, names);
+      noteLeftOut(notReleased, bot.id, names, mcpServers);
+      return { ...operation, fields: { ...operation.fields, mcpServers } };
     });
     const result = this.options.store.applyTeamSetup(decided, request.group?.approvalMode ?? this.options.newBotApproval?.());
     for (const bot of result.bots) {
@@ -456,6 +470,7 @@ export class TeamSetupRequestService {
       const bot = this.options.store.bot(id);
       if (bot) recordProfileChange(id, actor, via, profile, profileSnapshot(bot));
     }
+    if (via !== "revert" && notReleased.length) result.notReleased = notReleased;
     return result;
   }
 

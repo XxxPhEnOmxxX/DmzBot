@@ -12,7 +12,7 @@ import type { BotRecord, OptionCardData } from "./store.ts";
 import type { TeamSetupRequest, TeamSetupResult } from "../shared/team-setup.ts";
 import type { DirectApply } from "./direct-apply.ts";
 
-function harness(caps?: Record<string, { driverKind: string; agentsMcp: boolean }>, newBotApproval?: () => "ask" | "auto" | "full" | undefined, appsByGrant?: () => boolean, born?: (...asked: unknown[]) => unknown) {
+function harness(caps?: Record<string, { driverKind: string; agentsMcp: boolean }>, newBotApproval?: () => "ask" | "auto" | "full" | undefined, appsByGrant?: () => boolean, born?: (...asked: unknown[]) => unknown, released?: (name: string) => boolean) {
   const bots: BotRecord[] = [];
   const messages: Array<{ id: string; role?: string; card?: OptionCardData }> = [];
   const bot = (id: string, overrides: Partial<BotRecord> = {}) => {
@@ -64,6 +64,7 @@ function harness(caps?: Record<string, { driverKind: string; agentsMcp: boolean 
       if (!servers[name]) return "no such server";
       return !servers[name].bot || servers[name].bot === botId ? null : "that server belongs to another bot";
     },
+    ...(released ? { mcpServerReleased: released } : {}),
     validateModel: (selection, current) => {
       if (!({ claude: ["sonnet", "opus"], codex: ["gpt-fixture"] }[selection.instanceId]?.includes(selection.model))) return "Model is not in the current catalog";
       return current?.approvalMode === "full" && selection.instanceId !== current.modelSelection.instanceId ? "Existing permissions are incompatible" : null;
@@ -78,6 +79,38 @@ function harness(caps?: Record<string, { driverKind: string; agentsMcp: boolean 
 }
 const specialist = (key: string, modelSelection = { instanceId: "claude", model: "sonnet" }) => ({ action: "create", key,
   fields: { name: key, title: "Specialist", soul: "Finish the assigned work.", modelSelection } });
+
+describe("a server not released to the bot", () => {
+  const give = (botId: string, mcpServers: string[]) => [{ action: "update", botId, fields: { mcpServers } }];
+
+  it("is not written when the release is withdrawn between the card and the yes, and the result says so", async () => {
+    const out = new Set<string>();
+    const h = harness(undefined, undefined, undefined, undefined, (name) => !out.has(name));
+    const request = h.propose(give("Ada", ["linear"]));
+    out.add("linear");
+    const resolved = await h.resolve(request.requestId);
+    expect(h.peer.mcpServers).toEqual([]);
+    expect(resolved?.result).toMatchObject({ state: "applied", notReleased: [{ botId: "Ada", mcpServers: ["linear"] }] });
+  });
+
+  it("leaves what the bot's list already had", async () => {
+    const h = harness(undefined, undefined, undefined, undefined, () => false);
+    h.peer.mcpServers = ["hindsight"];
+    const request = h.propose(give("Ada", ["hindsight", "linear"]));
+    await h.resolve(request.requestId);
+    expect(h.peer.mcpServers).toEqual(["hindsight"]);
+  });
+
+  it("is named to the bot, on a card and applying at once", async () => {
+    const h = harness(undefined, undefined, undefined, undefined, (name) => name !== "linear");
+    const left = [{ botId: "Ada", mcpServers: ["linear"] }];
+    const waiting = await h.submit(give("Ada", ["hindsight", "linear"]));
+    expect(waiting).toMatchObject({ state: "pending", notReleased: left });
+    expect((await h.resolve(waiting.requestId))?.result.notReleased).toEqual(left);
+    h.autoApply.mockReturnValue("level");
+    expect(await h.submit(give("Ada", ["linear"]))).toMatchObject({ state: "applied", result: { notReleased: left } });
+  });
+});
 
 describe("reviewed Chief team setup", () => {
   it("refuses a bot name twice in one group, not across groups, whatever the section", () => {
