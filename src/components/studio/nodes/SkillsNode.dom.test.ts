@@ -67,6 +67,8 @@ beforeEach(() => {
     }
     if (wide && method === "PATCH") { library[wide]!.enabled = body.enabled; for (const one of skills) if (one.name === wide) one.enabled = body.enabled; return reply({ skill: {} }); }
     if (wide) return reply({ text: library[wide]!.text, stamp: library[wide]!.text });
+    const restoring = /\/skills\/([a-z0-9-]+)\/restore$/.exec(path)?.[1];
+    if (restoring) return reply({ skill: skills.find((one) => one.name === restoring) });
     if (path.endsWith("/all-bots") && method === "POST") return reply({ name: "notas", kept: ["Three"], failed: [] });
     if (path === "/api/studio/apply") return reply({ change: "c1", undoable: true });
     if (path === "/api/studio/preview") return reply({ mark: "m1", confirm: true, lines: ["It goes back"], shown: ["The whole text"], gains: [], losses: [], hidden: false, undoable: true });
@@ -398,6 +400,14 @@ describe("a skill that stopped being used", () => {
     expect(row("alfa").textContent).toContain("alfa is back in use");
     expect(order()).toEqual(["alfa", "beta"]);
     expect(reload).toHaveBeenCalled();
+  });
+
+  it("says that one restored while switched off stays off", async () => {
+    items = [item("alfa")]; skills = [archived("alfa", { enabled: false })];
+    await draw();
+    await menu("alfa"); delete skills[0]!.curation; await choose("Restore");
+    expect(row("alfa").textContent).toContain("alfa is out of the archive and still off.");
+    expect(row("alfa").textContent).not.toContain("is back in use");
   });
 
   it("offers no restoring to who cannot switch it", async () => {

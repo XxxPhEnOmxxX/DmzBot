@@ -11,6 +11,7 @@ import { createStudioOperations, OWN_UNDO_MS, StudioRefusal, type OperationFamil
 import { createChanges } from "./changes.ts";
 import { choiceFamily, type SkillFacts } from "./choice-operations.ts";
 import type { StudioViewer } from "./structure.ts";
+import { forgetSkill, markArchived } from "../skill-curator/state.ts";
 
 type Bot = { id: string; name: string; composio?: boolean; connectorScopes?: ConnectorScopes; connectorTools?: Record<string, ConnectorToolGrant>; createdBy: string };
 type Skill = SkillFacts & { text: string };
@@ -113,6 +114,22 @@ describe("undoing what somebody took away", () => {
     expect(seen.shown).toEqual([skills.notes!.text]);
     await service.undo(who, change!, seen.mark);
     expect(skills.notes!.blocked).toBe(false);
+  });
+});
+
+describe("an archived skill that is switched back on", () => {
+  const stays = "It stays archived: restore it for the bot to use.";
+  afterEach(() => forgetSkill("till", "notes"));
+
+  it("is said to stay archived, also when an undo switches it on; one in use is not", async () => {
+    const service = make();
+    expect((await service.preview(viewer("bots.manage"), skill(false))).lines).not.toContain(stays);
+    markArchived("till", "notes", { at: 1, workDays: 30 });
+    expect((await service.preview(viewer("bots.manage"), skill(false))).lines).toContain(stays);
+    skills.notes!.blocked = false;
+    expect((await service.preview(viewer("bots.manage"), skill(true))).lines).not.toContain(stays);
+    const { change } = await service.apply(viewer("bots.manage"), skill(true));
+    expect((await service.previewUndo(viewer("bots.manage"), change!)).lines).toContain(stays);
   });
 });
 
