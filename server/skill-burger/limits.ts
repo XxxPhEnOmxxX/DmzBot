@@ -17,6 +17,19 @@ export interface BurgerBot {
   browser: boolean;
 }
 
+/** The bot a burger was made with, as a turn of it in this conversation would find it; the main one where none is named. */
+export function createBurgerBot<B extends { name: string; threadId: string }>(deps: {
+  bot(id: string): B | null | undefined;
+  limits(turn: { botId: string; threadId: string }): BotLimits | null;
+  approval(bot: B, peerInitiated?: boolean, threadId?: string): ApprovalMode;
+  browser(bot: B): boolean;
+}) {
+  return (botId: string, threadId: string): BurgerBot | undefined => {
+    const bot = deps.bot(botId), limits = deps.limits({ botId, threadId });
+    return bot && limits ? { name: bot.name, limits, approval: deps.approval(bot, false, threadId || bot.threadId), browser: deps.browser(bot) } : undefined;
+  };
+}
+
 const useOf = (path: string) => {
   const line = internalRuleOf("POST", path);
   const use = line && internalUseOf("POST", line);

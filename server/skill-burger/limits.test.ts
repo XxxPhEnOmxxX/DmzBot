@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { workflowSchema, type Workflow } from "../../shared/skill-burger/format.ts";
-import { blockedSteps, notRunWarning, type BurgerBot } from "./limits.ts";
+import { blockedSteps, createBurgerBot, notRunWarning, type BurgerBot } from "./limits.ts";
 
 const flow = (...steps: unknown[]): Workflow => workflowSchema.parse({ version: 1, summary: "Send it", args: {}, steps });
 const bot = (over: Partial<BurgerBot> = {}, limits: Partial<BurgerBot["limits"]> = {}): BurgerBot => ({
@@ -52,5 +52,24 @@ describe("the steps a bot cannot run", () => {
     expect(await notRunWarning(flow(hand), without, true)).toEqual({ bot: "Ana", steps: [{ step: "Ask Kiwi", needs: ["teamwork"] }] });
     expect(await notRunWarning(flow(hand), without, false)).toEqual({ bot: "Ana", steps: [{ step: "Ask Kiwi" }] });
     expect(await notRunWarning(flow(plain), without, true)).toBeUndefined();
+  });
+});
+
+describe("the bot a burger is checked against", () => {
+  const find = createBurgerBot({
+    bot: (id) => (id === "ana" ? { name: "Ana", threadId: "main" } : undefined),
+    limits: () => ({ off: [], scope: undefined, computer: true }),
+    approval: (bot, _peer, threadId = bot.threadId) => (threadId === "fenced" ? "ask" : "full"),
+    browser: () => true,
+  });
+
+  it("is judged by the approval level of the conversation the burger is saved in, not of the bot's main one", async () => {
+    expect(await blockedSteps(flow(click), find("ana", "fenced")!)).toEqual([{ step: "Click Save", needs: ["approval"] }]);
+    expect(await blockedSteps(flow(click), find("ana", "other")!)).toEqual([]);
+  });
+
+  it("falls back to the main conversation when the save names none, and is nobody for a bot that is gone", () => {
+    expect(find("ana", "")).toMatchObject({ name: "Ana", approval: "full", browser: true });
+    expect(find("gone", "main")).toBeUndefined();
   });
 });
