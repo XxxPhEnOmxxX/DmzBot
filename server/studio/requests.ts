@@ -19,6 +19,7 @@ import { StudioRefusal, type StudioOperations } from "./apply.ts";
 import { candidates, lookFor, sharedView, sharedViewer, summary, type BotLook, type Candidate } from "./bot-look.ts";
 import { botToolNamed } from "./bot-tools.ts";
 import type { Changes, StoredOperation } from "./changes.ts";
+import { PAGE } from "./history.ts";
 import { MAX_OPERATIONS } from "./limits.ts";
 import type { StudioViewer } from "./structure.ts";
 import type { ReadersOf } from "./thread-readers.ts";
@@ -64,7 +65,7 @@ export type StudioUndone = { claimed: false } | { claimed: true; state: "undone"
 const CHANGES = "changes";
 type Instant = string;
 export interface PastChange extends Omit<StudioHistoryRow, "at" | "undone"> { at: Instant; undone?: { at: Instant; by: string | null } }
-/** `more`: there are older ones. Said only where nobody else reads. */
+/** `more`: there are older ones. */
 export interface PastChanges { changes: PastChange[]; more: boolean }
 
 type Asked = { op: string } & Record<string, unknown>;
@@ -112,7 +113,7 @@ const instant = (at: number): Instant => new Date(at).toISOString();
 export interface StudioRequestsDeps {
   operations: Pick<StudioOperations, "preview" | "apply" | "undo" | "previewUndo">;
   /** The History view's own reading, its lines in the language of `spokenTo`. */
-  history(viewer: StudioViewer, ask: { ids?: readonly string[] }, spokenTo: string): Promise<StudioHistory>;
+  history(viewer: StudioViewer, ask: { ids?: readonly string[]; before?: string }, spokenTo: string): Promise<StudioHistory>;
   changes: Pick<Changes, "find">;
   /** What a person may see and do now; null for one with no active account. */
   viewer(person: string): StudioViewer | null;
@@ -165,15 +166,25 @@ export function createStudioRequests({ operations, history, changes, viewer, rea
 
   type Here = Awaited<ReturnType<typeof here>>;
 
-  /** The rows of the History view that every reader of the conversation has too. */
+  /** The rows of the History view that every reader of the conversation has too: as far back as fills a page of them. */
   async function past({ who, readers }: Here, ask: { ids?: readonly string[] } = {}): Promise<StudioHistory> {
-    const mine = await history(who, ask, who.person);
-    let rows = mine.rows;
-    for (const reader of readers) {
-      const theirs = new Map((await history(reader, { ids: rows.map(({ id }) => id) }, who.person)).rows.map((row) => [row.id, row]));
-      rows = rows.flatMap((row) => { const one = theirs.get(row.id); return one && isDeepStrictEqual(one.lines, row.lines) ? [common(row, one)] : []; });
+    const read = async (from: { ids?: readonly string[]; before?: string }) => {
+      const page = await history(who, from, who.person);
+      let rows = page.rows;
+      for (const reader of readers) {
+        const theirs = new Map((await history(reader, { ids: rows.map(({ id }) => id) }, who.person)).rows.map((row) => [row.id, row]));
+        rows = rows.flatMap((row) => { const one = theirs.get(row.id); return one && isDeepStrictEqual(one.lines, row.lines) ? [common(row, one)] : []; });
+      }
+      return { rows, next: page.next };
+    };
+    let { rows, next } = await read(ask);
+    while (next !== undefined && rows.length < PAGE) {
+      const older = await read({ before: next });
+      rows = [...rows, ...older.rows];
+      next = older.next;
     }
-    return { rows, ...(mine.next !== undefined && !readers.length ? { next: mine.next } : {}) };
+    const more = rows.length > PAGE ? rows[PAGE - 1]!.id : next;
+    return { rows: rows.slice(0, PAGE), ...(more !== undefined ? { next: more } : {}) };
   }
 
   /** Why something changed names a node, which a reader may not see. */
@@ -302,18 +313,21 @@ export function createStudioRequests({ operations, history, changes, viewer, rea
   }
 
   /** What the card of a request would do now, and how its yes does it. */
-  async function carriedOut(at: Here, request: StudioRequestCard): Promise<{ seen: StudioPreview; apply(): Promise<Partial<StudioRequestCard>> }> {
+  async function carriedOut(at: Here, request: StudioRequestCard): Promise<{ seen: StudioPreview; apply(): Promise<{ done: Partial<StudioRequestCard>; notice?: string }> }> {
     const { botId, readOutside = false } = request, asked = request.operations as Asked[];
     if (asked[0]?.op === "undo") {
       const id = String(asked[0].change), { seen, undo } = await takingBack(at, id, ownerOf(botId), readOutside);
-      return { seen, apply: async () => { await undo(); return { change: id, undoable: false }; } };
+      return { seen, apply: async () => {
+        const { notice } = await undo();
+        return { done: { change: id, undoable: false }, ...(notice ? { notice } : {}) };
+      } };
     }
     const wanted = asked.map((one) => aimed(one, at.mine, at.shared));
     const { by, owner } = bounds(ownerOf(botId), at.who, at.readers);
     const seen = await operations.preview(by, wanted, "bot", { readOutside, owner });
     return { seen, async apply() {
       const { change: made, undoable } = await operations.apply(by, wanted, request.mark, { via: "bot", botId, readOutside, ...(owner ? { owner } : {}) });
-      return { ...(made === null ? {} : { change: made }), undoable };
+      return { done: { ...(made === null ? {} : { change: made }), undoable } };
     } };
   }
 
@@ -341,8 +355,8 @@ export function createStudioRequests({ operations, history, changes, viewer, rea
       const { seen, apply } = await carriedOut(await here({ origin: "own", person, threadId }), request);
       if (seen.hidden) throw no(409, "elsewhere", "");
       if (seen.mark !== request.mark) return swap(seen);
-      const done = await apply();
-      close({ answered: "allow" }, { ...done, result: { state: "applied" } });
+      const { done, notice } = await apply();
+      close({ answered: "allow", ...(notice ? { subtitle: `${card.subtitle}\n${notice}` } : {}) }, { ...done, result: { state: "applied" } });
       return answered("applied");
     } catch (error) {
       if (error instanceof StudioRefusal && error.code === "changed" && error.preview) return swap(error.preview);
@@ -365,7 +379,8 @@ export function createStudioRequests({ operations, history, changes, viewer, rea
     /** With no words, the shape of the structure; `changes`, what was changed last. */
     async look(turn: StudioTurn, query?: string): Promise<BotLook | ReturnType<typeof summary> | PastChanges> {
       const at = await here(turn), words = query?.trim();
-      if (words === CHANGES) {
+      // A bot or a group of that very name is what is being looked for.
+      if (words === CHANGES && !at.mine.nodes.some(({ kind, name }) => (kind === "bot" || kind === "unit") && name.trim().toLowerCase() === CHANGES)) {
         const { rows, next } = await past(at);
         return { more: next !== undefined, changes: rows.map(({ at: made, undone, ...row }) => ({ ...row, at: instant(made), ...(undone ? { undone: { at: instant(undone.at), by: undone.by } } : {}) })) };
       }

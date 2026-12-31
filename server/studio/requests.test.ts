@@ -27,6 +27,8 @@ let screenOnly: string | null;
 let withChannel: boolean;
 /** A whole text the preview shows. */
 let shows: string | null;
+/** What a run says it could not put back. */
+let notice: string | null;
 
 const person = (more: Partial<Person> = {}): Person => ({ may: new Set(["server.manage", "connectors.manage"]), edits: new Set(["till", "twin"]), unseen: new Set(), units: new Set(["ops"]), active: true, ...more });
 const viewer = (key: string): StudioViewer | null => {
@@ -57,7 +59,8 @@ function make() {
     },
   });
   const narrowed = screenOnly ? { ...family.operations, [screenOnly]: { ...family.operations[screenOnly]!, paths: ["screen" as const] } } : family.operations;
-  const interrupted: OperationFamily = { ...family, operations: narrowed, rehearse: async (...args) => { planned.push(args[0]); const seen = await family.rehearse(...args); between(); return shows === null ? seen : { ...seen, shown: [shows] }; } };
+  const interrupted: OperationFamily = { ...family, operations: narrowed,
+    run: (who, operations, hooks, via, by) => family.run(who, operations, { ...hooks, record: (outcome) => hooks.record(notice === null ? outcome : { ...outcome, notices: [notice] }) }, via, by), rehearse: async (...args) => { planned.push(args[0]); const seen = await family.rehearse(...args); between(); return shows === null ? seen : { ...seen, shown: [shows] }; } };
   const ids: Record<string, string> = { [ana]: "ana", [rui]: "rui", [owner]: "owner" };
   const changes = createChanges(identity.db), idFor = (key: string) => idOf[key] ?? ids[key]!;
   const history = createStudioHistory({
@@ -90,7 +93,7 @@ beforeEach(() => {
   idOf = Object.fromEntries(made.map((id) => [personKeyOf(id), id]));
   people = { [ana]: person(), [rui]: person(), [owner]: person() };
   bots = [{ id: "main", name: "DmzBot", unitId: "desk" }, { id: "till", name: "Caixa", unitId: "ops" }, { id: "twin", name: "Caixa", unitId: "desk" }];
-  paused = new Set(); readers = [ana]; cards = []; between = () => {}; botOwnerNow = ana; opens = () => true; screenOnly = null; withChannel = false; shows = null;
+  paused = new Set(); readers = [ana]; cards = []; between = () => {}; botOwnerNow = ana; opens = () => true; screenOnly = null; withChannel = false; shows = null; notice = null;
 });
 afterEach(() => identity.close());
 
@@ -456,6 +459,27 @@ describe("the changes of the past, by the conversation", () => {
     expect(bots.find(({ id }) => id === "till")!.mcpServers).toBeUndefined();
     expect(changes().find(change)!.undoneBy).toBe(idOf[ana]);
     expect(cards[0].card).toMatchObject({ answered: "allow", studioRequest: { change } });
+  });
+
+  it("says on the card what it could not put back", async () => {
+    const change = await made(block());
+    await make().submit(turn(), ask(takeBack(change)));
+    notice = "The bot is back, but it no longer coordinates.";
+    await yes(make());
+    expect(cards[0].card).toMatchObject({ answered: "allow", subtitle: expect.stringContaining(notice) });
+  });
+
+  it("goes back past the first page for what every reader reads", async () => {
+    record([{ op: "set_group_context", group: "ops" }]);
+    for (let n = 0; n < 31; n++) record([{ op: "pause", node: "bot:till", paused: true }]);
+    readers = [ana, rui];
+    const { changes: rows, more } = await listOf();
+    expect([rows.map(({ lines }) => lines), more]).toEqual([[[expect.stringContaining("Oficina")]], false]);
+  });
+
+  it("finds a bot or a group of that very name before listing", async () => {
+    bots.push({ id: "odd", name: "Changes", unitId: "ops" });
+    expect(await make().look(turn(), "changes")).toMatchObject({ nodes: [{ id: "bot:odd" }] });
   });
 
   it("waits on a card when it takes access away", async () => {
