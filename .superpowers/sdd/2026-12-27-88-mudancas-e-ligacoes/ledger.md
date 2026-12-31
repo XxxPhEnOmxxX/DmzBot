@@ -128,3 +128,9 @@ Aprovado pelo Chefe no que não aguarda o usuário. Nenhum código começado: es
   - **`teamwork`:** quem pede precisa da conexão “Trabalho entre bots” (89). Sem ela, avisar e perguntar respondem 403; provado em `agent-links-notes.e2e` com um bot pessoal desconectado, e por retirada da barreira do turno. Os bots compartilhados que pedem nos e2e passaram a ter a conexão.
   - **Quem responde não usa memória, app nem arquivo** (base da 89): o caso que já existia segue verde, e há um novo com uma ligação antiga entre duas pessoas que ainda nomeia memória e arquivo. Retirada a barreira no uso (`personalPair`), o diário da pessoa perguntada entra no prompt e o teste cai.
   - A decisão 6 do preparo (a ligação dizer por que o bot sem `teamwork` não envia e oferecer “conectar”) não é deste grupo e não foi feita.
+- **Grupo A, revisão (2026-12-31, exec-rev3; decisões do Chefe pela delegação de 31/12).** Ponta final da 89 juntada (6b6826a65f).
+  - **Obrigatório:** o cartão do recado não era respondido por rota nenhuma, porque a cadeia do `answerOrgCard` parava na promessa do mensageiro. `linkTurns.notes.answer` passou para antes; e2e responde o cartão pelas duas rotas, “abrir” e “agora não” (vermelho antes).
+  - **Procedência da tarefa:** `runDemand` aceita do servidor a conversa de onde o texto veio (`demand_heard`); provado no e2e e por retirada.
+  - **Texto na tarefa:** fica depois de apagada a conversa da caixa; “apaga apaga” vale para conversa e linha da caixa. Dito na spec.
+  - **Rodada e lembrete:** a rodada só é gasta quando o recado chega; ligação encerrada ou pausada não lembra.
+  - **“Nenhum byte sobra”:** o e2e procura também as formas que dizem quem mandou; o nome sozinho é da própria pessoa que mandou e fica nos registros dela.

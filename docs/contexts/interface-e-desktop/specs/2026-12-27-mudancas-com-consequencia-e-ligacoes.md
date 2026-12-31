@@ -177,11 +177,11 @@ A lista avisa e não impede. Bot que a pessoa não vê não é nomeado nem conta
 1. O bot de quem pede usa “avisar”. O texto vai com o nome da pessoa e, se houver, uma hora: “até quinta, 15h”.
 2. **O servidor entrega**, não o modelo: uma linha na conversa do dono com o bot dele, com a notificação de sempre. A entrega não depende de turno nem de o bot julgar que importa. Texto com segredos cobertos e limite de tamanho.
 3. O texto é de fora ([ADR 0022](../../../architecture/decisions/0022-conteudo-de-fora.md)): a conversa fica marcada, e nada nele é instrução.
-4. **Virar tarefa depende do dono.** O bot oferece; só o sim dele abre a demanda da 81. Com `features.singleLine` desligada, a oferta não aparece, e o recado continua sendo entregue.
-5. **Hora marcada.** Com hora no recado e sem resposta do dono, o bot o lembra uma vez, naquela hora. A hora sozinha não cria tarefa.
+4. **Virar tarefa depende do dono.** O bot oferece; só o sim dele abre a demanda da 81. Com `features.singleLine` desligada, a oferta não aparece, e o recado continua sendo entregue. A tarefa aberta grava de que conversa o texto veio: quem a lê em outra conversa lê com a marca de conteúdo de fora, também depois de apagada a conversa da caixa.
+5. **Hora marcada.** Com hora no recado e sem resposta do dono, o bot o lembra uma vez, naquela hora. A hora sozinha não cria tarefa. Com a ligação encerrada ou pausada na hora, não há lembrete.
 6. **Quem pediu recebe “entregue”** e nada mais: nem leitura, nem resposta, nem se virou tarefa. Se a pessoa quiser responder, manda um recado dela, por uma ligação no outro sentido.
 7. Se a entrega falhar, ou a ligação deixar de valer, quem pediu recebe “não entregue”, sem o motivo do outro lado.
-8. **Apagar apaga.** O texto e o nome de quem pediu existem só na conversa do dono e na linha da caixa de entrada que aponta para ela. Apagar a conversa ou o contato ([2026-12-28-05](../../../changes/registro/2026-12-28-05.md)) tira os dois e o lembrete marcado. O recado não passa pelo registro de execuções, e o histórico nunca o guarda.
+8. **Apagar apaga.** O texto e o nome de quem pediu existem só na conversa do dono e na linha da caixa de entrada que aponta para ela. Apagar a conversa ou o contato ([2026-12-28-05](../../../changes/registro/2026-12-28-05.md)) tira os dois e o lembrete marcado. O recado não passa pelo registro de execuções, e o histórico nunca o guarda. Vale para a conversa e a linha da caixa. A tarefa que o dono abriu do recado guarda o texto no título depois disso: foi ele quem pediu para guardar como tarefa.
 9. O teto de rodadas da ligação vale também aqui, contra excesso. Bot pausado ainda recebe: a linha é da pessoa, não um trabalho do bot.
 
 ### Histórico e desfazer (L12, P9)
