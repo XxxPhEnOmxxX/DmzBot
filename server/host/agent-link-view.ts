@@ -6,7 +6,7 @@ import { exchangeOf, type ExchangeLine } from "../agent-links/exchange.ts";
 import { requestsOf, type RequestLine } from "../agent-links/requests.ts";
 import { linkViews, outsideEntries, readsExchange, requestReader, webActions, type OutsideViewDeps } from "../agent-links/view.ts";
 import type { BotLinkInput, GroupLinkInput, LinkAskers, LinkLimit, LinkView, LinkViews, LinkWebAction } from "../../shared/agent-link-view.ts";
-import type { AgentLink, LinkEnd, LinkTermsInput } from "../../shared/agent-link.ts";
+import { linkReader, type AgentLink, type LinkEnd, type LinkTermsInput } from "../../shared/agent-link.ts";
 import type { OrgView } from "../../shared/org.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { defaultBotPerson } from "../../shared/default-bot.ts";
@@ -39,6 +39,8 @@ export interface AgentLinkViewHostDeps {
   /** The groups and people this person is shown (`GET /api/org`). */
   orgView(personKey: string): Pick<OrgView, "units" | "candidates">;
   tasks(botId: string): readonly Pick<TaskRecord, "threadId" | "openedBy" | "createdAt" | "busy" | "turnStartedAt">[];
+  /** The person key a conversation was opened for. */
+  openedFor(threadId: string): string | undefined;
   /** When the last message of a conversation was written. */
   lastAt(threadId: string): number | undefined;
   events(): readonly WorkLine[];
@@ -50,13 +52,15 @@ export interface AgentLinkViewHostDeps {
 export function createAgentLinkViewHost(deps: AgentLinkViewHostDeps) {
   const facts = linkFacts({ people: deps.people, bot: (id) => deps.bots().find((one) => one.id === id), manages: deps.manages, org: deps.org, appHeld: deps.appHeld });
 
-  /** The conversation that answers each link and was used last: a group's link has one per agent that asks. */
-  const conversations = () => {
+  /** The conversation that answers each link and was used last: a group's link has one per agent that asks. Security
+   * invariant (ADR 0038): of one of the administration, only one opened for who reads it now. */
+  const conversations = (links: readonly AgentLink[]) => {
+    const readers = new Map(links.filter((link) => link.origin === "administration").map((link) => [link.id, facts.keyOfPerson(linkReader(link) ?? "")]));
     const found = new Map<string, { botId: string; threadId: string; lastAt?: number; usedAt: number }>();
     for (const bot of deps.bots()) {
       for (const task of deps.tasks(bot.id)) {
         const linkId = task.openedBy?.kind === "link" ? task.openedBy.linkId : undefined;
-        if (!linkId) continue;
+        if (!linkId || (readers.has(linkId) && deps.openedFor(task.threadId) !== readers.get(linkId))) continue;
         const lastAt = deps.lastAt(task.threadId), usedAt = lastAt ?? task.createdAt;
         if ((found.get(linkId)?.usedAt ?? -1) >= usedAt) continue;
         found.set(linkId, { botId: bot.id, threadId: task.threadId, lastAt, usedAt });
@@ -166,7 +170,7 @@ export function createAgentLinkViewHost(deps: AgentLinkViewHostDeps) {
     const links = deps.store.list();
     const granters = new Set(links.filter((link) => link.released.sources?.length).map((link) => facts.keyOfPerson(link.grantedBy ?? "")));
     for (const granter of granters) if (granter) await deps.readApps?.(granter);
-    const answering = conversations(), working = underWay();
+    const answering = conversations(links), working = underWay();
     return linkViews(links, viewer.id, {
       ...naming(), policy: settings().policy, rounds: settings().rounds, now: Date.now(),
       conversation: (link) => answering.get(link.id) ?? null,
