@@ -23,6 +23,10 @@ let paused: Set<string>, readers: string[] | null, cards: any[], between: () => 
 let opens: (who: StudioViewer) => boolean;
 /** An operation the test takes out of the bot's path. */
 let screenOnly: string | null;
+/** Whether the reading has a channel. */
+let withChannel: boolean;
+/** A whole text the preview shows. */
+let shows: string | null;
 
 const person = (more: Partial<Person> = {}): Person => ({ may: new Set(["server.manage", "connectors.manage"]), edits: new Set(["till", "twin"]), unseen: new Set(), units: new Set(["ops"]), active: true, ...more });
 const viewer = (key: string): StudioViewer | null => {
@@ -38,7 +42,7 @@ const read = async (who: StudioViewer): Promise<StudioView> => {
   const seen = bots.filter(({ id }) => who.visible.bot(id));
   return {
     version: "v", root: STUDIO_ROOT, items: [], links: [], unavailable: [],
-    nodes: [node(STUDIO_ROOT, "company", "Empresa"), ...[...UNITS].map(([id, { name }]) => node(`unit:${id}`, "unit", name)), ...seen.map((bot) => node(`bot:${bot.id}`, "bot", bot.name))],
+    nodes: [node(STUDIO_ROOT, "company", "Empresa"), ...[...UNITS].map(([id, { name }]) => node(`unit:${id}`, "unit", name)), ...seen.map((bot) => node(`bot:${bot.id}`, "bot", bot.name)), ...(withChannel ? [node("channel:c1", "channel", "Zap")] : [])],
     places: [...[...UNITS.keys()].map((id) => ({ node: `unit:${id}`, parent: STUDIO_ROOT })), ...seen.map((bot) => ({ node: `bot:${bot.id}`, parent: `unit:${bot.unitId}` }))],
   };
 };
@@ -53,14 +57,14 @@ function make() {
     },
   });
   const narrowed = screenOnly ? { ...family.operations, [screenOnly]: { ...family.operations[screenOnly]!, paths: ["screen" as const] } } : family.operations;
-  const interrupted: OperationFamily = { ...family, operations: narrowed, rehearse: async (...args) => { planned.push(args[0]); const seen = await family.rehearse(...args); between(); return seen; } };
+  const interrupted: OperationFamily = { ...family, operations: narrowed, rehearse: async (...args) => { planned.push(args[0]); const seen = await family.rehearse(...args); between(); return shows === null ? seen : { ...seen, shown: [shows] }; } };
   const ids: Record<string, string> = { [ana]: "ana", [rui]: "rui", [owner]: "owner" };
   const changes = createChanges(identity.db), idFor = (key: string) => idOf[key] ?? ids[key]!;
   const history = createStudioHistory({
     changes, view: read, groups: (key) => [...people[key]!.units].map((id) => ({ id, manages: true })), linkEnded: () => false, gone: () => false,
     personName: (key) => key, personId: idFor,
   });
-  const operations = createStudioOperations({ families: [interrupted], changes, version: () => 1, personId: (key) => idOf[key] ?? ids[key]!, nodeName: () => null, asNow: (who) => viewer(who.person), now: () => Date.now() });
+  const operations = createStudioOperations({ families: [interrupted], changes, version: () => 1, personId: (key) => idOf[key] ?? ids[key]!, nodeName: (_who, node) => bots.find((bot) => `bot:${bot.id}` === node)?.name ?? null, asNow: (who) => viewer(who.person), now: () => Date.now() });
   return createStudioRequests({
     history, changes, operations, viewer, read, readersOf: () => readers, ownerOf: () => botOwnerNow, unitsAbove: (id) => { const unit = bots.find((bot) => bot.id === id)?.unitId; return unit ? [unit] : []; },
     store: { messagesFor: () => cards, appendMessage: (_thread, message) => { const made = { ...message, id: `m${cards.length}` }; cards.push(made); return made as never; }, patchMessage: (_thread, id, patch) => void Object.assign(cards.find((one) => one.id === id), patch) as never },
@@ -86,7 +90,7 @@ beforeEach(() => {
   idOf = Object.fromEntries(made.map((id) => [personKeyOf(id), id]));
   people = { [ana]: person(), [rui]: person(), [owner]: person() };
   bots = [{ id: "main", name: "DmzBot", unitId: "desk" }, { id: "till", name: "Caixa", unitId: "ops" }, { id: "twin", name: "Caixa", unitId: "desk" }];
-  paused = new Set(); readers = [ana]; cards = []; between = () => {}; botOwnerNow = ana; opens = () => true; screenOnly = null;
+  paused = new Set(); readers = [ana]; cards = []; between = () => {}; botOwnerNow = ana; opens = () => true; screenOnly = null; withChannel = false; shows = null;
 });
 afterEach(() => identity.close());
 
@@ -484,13 +488,18 @@ describe("the changes of the past, by the conversation", () => {
   });
 
   it("names nothing a reader does not see, in why it cannot", async () => {
-    const change = record([{ op: "set_group_context", group: "ops" }], { touched: [{ key: "unit:desk.context", after: "other" }], undo: [{ op: "pause", node: "unit:ops", paused: false }] });
+    const change = record([{ op: "set_group_context", group: "ops" }], { touched: [{ key: "bot:main.paused", after: true }], undo: [{ op: "pause", node: "unit:ops", paused: false }] });
+    expect((await refused(make().submit(turn(), ask(takeBack(change))))).text).toContain("DmzBot");
     readers = [ana, rui];
-    expect((await refused(make().submit(turn(), ask(takeBack(change))))).text).not.toContain("Mesa");
+    people[rui]!.unseen.add("main");
+    const answer = await refused(make().submit(turn(), ask(takeBack(change))));
+    expect(answer).toMatchObject({ code: "stale" });
+    expect(answer.text).not.toContain("DmzBot");
   });
 
   it("is not there for who the History view does not give it to", async () => {
     const change = await made(pause()), absent = await refused(make().submit(turn(), ask(takeBack("nothing"))));
+    expect(absent).toMatchObject({ status: 404, code: "missing" });
     expect(await refused(make().submit(turn({ person: rui, owner: rui }), ask(takeBack(change))))).toEqual(absent);
     readers = [ana, rui];
     expect(await refused(make().submit(turn(), ask(takeBack(change))))).toMatchObject({ status: 409, code: "elsewhere" });
@@ -503,7 +512,16 @@ describe("the changes of the past, by the conversation", () => {
     expect(await refused(make().submit(turn(), ask(takeBack(change))))).toMatchObject({ code: "elsewhere" });
   });
 
+  it("shows no whole text where somebody else reads", async () => {
+    const change = record([{ op: "set_group_context", group: "ops" }], { undo: [{ op: "pause", node: "unit:ops", paused: true }], touched: [{ key: "unit:ops.paused", after: false }] });
+    shows = "The text of before.";
+    expect(await make().submit(turn({ readOutside: true }), ask(takeBack(change)))).toMatchObject({ state: "pending" });
+    readers = [ana, rui];
+    expect(await refused(make().submit(turn({ readOutside: true }), ask(takeBack(change))))).toMatchObject({ code: "elsewhere" });
+  });
+
   it("is never of a channel, nor of what no bot does by its path", async () => {
+    withChannel = true;
     const channel = record([{ op: "add_channel", channel: "c1" }]);
     expect(await refused(make().submit(turn(), ask(takeBack(channel))))).toMatchObject({ status: 403, code: "web-only" });
     const change = await made(pause());
