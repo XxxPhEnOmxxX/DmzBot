@@ -75,6 +75,19 @@ describe("a group deleted while its channel was down", () => {
     expect([leaves.heard("office", news("message")), asked, rows()]).toEqual([false, [], 0]);
   });
 
+  it("is not left when it is to stay while the leaving of another is still being asked", async () => {
+    let done!: () => void;
+    const leaves = createGroupLeaves({ store, leave: (channel, group) => { asked.push(`${channel} ${group}`); return asked.length > 1 ? Promise.resolve(true) : new Promise<boolean>((resolve) => { done = () => resolve(true); }); }, now: () => at });
+    leaves.add("office", GROUP);
+    leaves.add("office", OTHER);
+    const settling = leaves.settle("office");
+    const [first] = asked, stays = first === `office ${GROUP}` ? OTHER : GROUP;
+    leaves.cancel("office", stays);
+    done();
+    await settling;
+    expect(asked).toEqual([first]);
+  });
+
   it("says that the bot is out, once the leaving is done or the service says so, and not while it refuses", async () => {
     const out: string[] = [], leaves = make((channel, group) => { out.push(`${channel} ${group}`); });
     lets = false;
