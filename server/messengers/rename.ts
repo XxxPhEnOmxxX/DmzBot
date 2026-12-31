@@ -47,6 +47,9 @@ export function createRename({ store, spaceOf, people, outbox, wake, log = (line
     const now = db.prepare("SELECT id FROM contacts WHERE channel = ? AND ref = ?").get(channel, toRef)?.id as string | undefined, contact = now ?? was;
     // What the service says of the new id over what was known of them.
     if (!now) db.prepare("UPDATE contacts SET ref = ?, sealed = ? WHERE id = ?").run(toRef, sealSender({ seal }, "contact", was, { ...known, ...to }), was);
+    // The service has now told of who was registered by their phone.
+    db.prepare("DELETE FROM provisional WHERE contact IN (?, ?)").run(was, contact);
+    db.prepare("UPDATE contact_phones SET contact = ? WHERE contact = ?").run(contact, was);
     const mine = db.prepare("SELECT id, owner, owner_since AS since FROM conversations WHERE contact = ? AND kind = 'direct'").get(was);
     const theirs = db.prepare("SELECT id, owner FROM conversations WHERE channel = ? AND ref = ?").get(channel, convRef);
     if (mine && theirs && theirs.id !== mine.id) {
