@@ -1,8 +1,8 @@
-# 2026-12-27-88 — relatório (RASCUNHO)
+# 2026-12-27-88 — relatório (PARCIAL: falta a T12c)
 
 Studio S4: mudanças com consequência e ligações no mapa. O detalhe de cada passo, com o que ficou vermelho antes e o que foi provado retirando, está no [ledger](ledger.md). [Registro](../../../docs/changes/registro/2026-12-27-88.md) · [spec](../../../docs/contexts/interface-e-desktop/specs/2026-12-27-mudancas-com-consequencia-e-ligacoes.md) · [plano](../../../docs/contexts/interface-e-desktop/plans/2026-12-27-mudancas-com-consequencia-e-ligacoes.md).
 
-Rascunho sobre `mudanca/2026-12-27-88` em 447db690a8. **Ainda não entraram:** T12b (aviso ao dono e ao leitor, pedido de retirada, `agent_link`), T12c (operações da ligação da administração no Studio, tela e e2e de leitura) o cartão atrasado da ferramenta `studio` (na integração, depende também da 91) e a linha de bot apagado para o responsável do grupo (em revisão). Este arquivo se completa quando entrarem.
+Conferido sobre `mudanca/2026-12-27-88` em fa64b3741c. **Ainda não entraram:** a T12c (em curso, exec-88a: operações da ligação da administração no Studio, tela e e2e de leitura) e o cartão atrasado da ferramenta `studio` (branch `dev/2026-12-30-88-cartao-studio-atrasado`, depende também da 91). Este arquivo se completa quando entrarem.
 
 ## Resultado
 
@@ -13,7 +13,7 @@ Rascunho sobre `mudanca/2026-12-27-88` em 447db690a8. **Ainda não entraram:** T
 | Prévia e arraste (T8, T9) | ganhos e perdas nos três significados; setor dentro de setor; conceder ferramenta arrastando |
 | Ligações (T10, T11) | criar, mudar, pausar, retomar e encerrar são operações com histórico; puxar a linha no mapa e “Link to…” no menu |
 | Entre bots pessoais (T13, T14) | recado entregue pelo servidor, com hora e tarefa por cartão; só “avisar” e “perguntar”, nada liberado |
-| Administração (T12a) | regras do servidor: quem cria, quem lê e quem age. Nenhuma rota ou tela ainda cria |
+| Administração (T12a, T12b) | regras do servidor: quem cria, quem lê e quem age; avisos aos dois lados; um lado pede a retirada (`agent_link`, `ask_removal`). Criar e mudar pela tela é a T12c, em curso |
 | Histórico (T15, T16) | visão Histórico com desfazer; o cartão de grupo atrasado leva à linha |
 | Ferramentas sobre bot (T17) | soltar sobre um bot concede o recurso a ele; “conexão que falta” na lista do grupo |
 
@@ -37,37 +37,42 @@ Rascunho sobre `mudanca/2026-12-27-88` em 447db690a8. **Ainda não entraram:** T
 
 ## Decisões de 31/12: onde está cada uma
 
-Conferido por leitura contra `mudanca/2026-12-27-88` em 447db690a8 e as branches citadas; nenhum teste rodado só para esta tabela. “Falta” é dívida da mudança, não pendência de decisão.
+Conferido por leitura contra `mudanca/2026-12-27-88` em fa64b3741c e as branches citadas; nenhum teste rodado só para esta tabela. “Em curso” é a T12c, da exec-88a (lida em fd7e7fdf64, ainda não juntada).
 
 **Do usuário**, citação literal “Todas recomendações” (preparo da 88, §5):
 
-| Nº | Decisão | Onde está (código / teste) |
-| --- | --- | --- |
-| 1 (G14) | Responsável do grupo tocado vê a linha de um bot apagado | `server/studio/history.ts` / `history.test.ts`, a15815dfe2 (em revisão) |
-| 2 (G15) | Manter: leitor da ligação setor → setor é um responsável do destino, fixado na criação | `server/agent-links/policy.ts` (`readsExchange`) / `administration.test.ts` (T12a) |
-| 3 (G20) | Soltar sobre um bot é `release_resource` no nó dele | T17 / roteiros e testes do Studio citados no ledger |
-| 4 (G21) | “Conexão que falta” a quem gerencia o grupo | T17 (`group-missing`, a partir de `openFor`) |
-| 5 (G22) | A prévia não oferece “pedir trabalho” entre pessoas | **falta** (T12c, exec-88a) |
-| 6 (G23) | Bot sem “Trabalho entre bots” não envia | `agent-links-notes.e2e.test.ts`, “neither tells nor asks without the connection for work between bots” |
-| 6 (G23) | A ligação diz o motivo e oferece “conectar” | **falta** (T12c, exec-88a) |
-| 7 (G24) | Escolha “pedir” × “ligar pela administração” no cartão de prévia; sem cobertura no DESIGN.md, protótipo | **falta** (T12c) |
+| Nº | Decisão | Onde está (código / teste) | Estado |
+| --- | --- | --- | --- |
+| 1 (G14) | Responsável do grupo tocado vê a linha de um bot apagado | `server/studio/history.ts` / `history.test.ts` | na branch |
+| 2 (G15) | Manter: leitor da ligação setor → setor é um responsável do destino, fixado na criação | `server/agent-links/policy.ts` (`readsExchange`) / `administration.test.ts` | na branch |
+| 3 (G20) | Soltar sobre um bot é `release_resource` no nó dele | T17, citado no ledger | na branch |
+| 4 (G21) | “Conexão que falta” a quem gerencia o grupo | `server/studio/unconnected.ts`, `shared/group-missing.ts` | na branch |
+| 5 (G22) | A prévia não oferece “pedir trabalho” entre pessoas | `src/components/studio/LinkPreview.tsx` | em curso, T12c |
+| 6 (G23) | Bot sem “Trabalho entre bots” não envia | `agent-links-notes.e2e.test.ts` | na branch |
+| 6 (G23) | A ligação diz o motivo e oferece “conectar” | `LinkPreview.tsx` | em curso, T12c |
+| 7 (G24) | Escolha “pedir” × “ligar pela administração” | `LinkPreview.tsx` | em curso, T12c |
 
 **Do Chefe, por delegação de 31/12**, citação literal “Tome as decisões mais eficientes e que atendas os principios de projeto e do produto”:
 
-| Decisão | Onde está (código / teste) |
-| --- | --- |
-| Frase do desfazer vencido e botão “Open in history” no cartão de grupo | `server/org-setup-requests.ts`, `src/components/ApprovalCard.tsx` / `ApprovalCard.org.dom.test.ts` |
-| O mesmo no cartão da ferramenta `studio` | `server/studio/requests.ts` / `requests.test.ts`, 6b470e9da0 (integração) |
-| Cartão atrasado não mostra “Desfazer” | idem, nos dois cartões |
-| No cartão de `studio`, quando o desfazer tira acesso, frase própria | c192e03c5d (integração) |
-| Tarefa aberta de um recado guarda o texto e leva a marca de fora | `agent-links-notes.e2e.test.ts`, “keeps the mark of outside words on the task opened from a note” |
-| A rodada do recado só é gasta quando a entrega acontece | `server/agent-links/note.ts` (`spend` depois da linha) / `note.test.ts` |
-| O lembrete não dispara com a ligação encerrada ou pausada | `server/host/link-notes.ts`, `due()` / `link-notes.test.ts`, “is not reminded once the link is %s” (encerrada, removida, pausada) |
-| “Conexão que falta”: os textos e uma linha por bot, sem dizer qual | T17 |
-| `ask_removal`, um pedido por ligação, avisos aos dois lados | **falta** (T12b) |
-| Depois da troca de leitor a conversa antiga não age; bot de administrador não amplia, assume nem retoma | **falta** (T12b) |
+| Decisão | Onde está (código / teste) | Estado |
+| --- | --- | --- |
+| Frase do desfazer vencido e “Abrir no histórico” no cartão de grupo | `server/org-setup-requests.ts`, `ApprovalCard.tsx` / `ApprovalCard.org.dom.test.ts` | na branch |
+| O mesmo no cartão da ferramenta `studio` | `server/studio/requests.ts` (6b470e9da0) | **fora da branch e da integração** |
+| Cartão atrasado não mostra “Desfazer” | `ApprovalCard.tsx` | grupo: na branch; `studio`: com o item acima |
+| Cartão de `studio` cujo desfazer tira acesso: frase própria | c192e03c5d | **fora da branch e da integração** |
+| Tarefa aberta de um recado guarda o texto e leva a marca de fora | `agent-links-notes.e2e.test.ts` | na branch |
+| A rodada do recado só é gasta quando a entrega acontece | `server/agent-links/note.ts` / `note.test.ts` | na branch |
+| O lembrete não dispara com a ligação encerrada ou pausada | `server/host/link-notes.ts` / `link-notes.test.ts` | na branch |
+| “Conexão que falta”: os textos e uma linha por bot, sem dizer qual | T17 | na branch |
+| `ask_removal`, um pedido por ligação; mudança, pausa e fim avisam os dois lados | `server/agent-links/tool.ts` / `tool.test.ts` | na branch |
+| Depois da troca de leitor a conversa antiga não age nem avisa o novo leitor | `LinkWork.silent`, ledger (T12b) | na branch |
+| O bot de administrador não amplia, não assume nem retoma ligação da administração | `server/agent-links/tool.ts` | em curso, T12c |
+| Quem responde pelo grupo que pede é avisado; sem ver, “A administração” e “uma pessoa” (os bots das pontas saem pelo nome) | `server.links.news.*` | na branch |
+| Ampliar, assumir e retomar pela janela “Ligações”, com confirmação; textos | `AgentLinksList.tsx` | em curso, T12c |
+| “Assumir” também quando quem lê saiu; o bot do administrador pausa, reduz e encerra as da administração | `server/agent-links/links.ts`, `tool.ts` | em curso, T12c |
+| Desfazer com grupo arquivado: devolver liberação recusa; retomar ligação recusa dizendo por quê | `resource-operations.ts`, `link-operations.ts` / `resource-operations.test.ts`, `studio-history.e2e.test.ts` | na branch |
 
-As outras decisões por delegação da base (comando `team apply --activate`, cartão do bot, quem vê cada linha do Histórico, setor como destino) estão no [ledger](ledger.md) com o código que as cumpre.
+As decisões por delegação anteriores a 31/12 (`team apply --activate`, cartão do bot, quem vê cada linha do Histórico, setor como destino) estão no [ledger](ledger.md).
 
 ## Com o usuário
 
@@ -94,7 +99,9 @@ Decidido pelo Chefe e marcado como revisável pelo usuário:
 - Ordem no mapa compara o vizinho anterior.
 - Mensageiro e turno que parte sozinho num grupo em montagem ficam pela porta única de `startTurn`, sem e2e próprio. `deploy/e2e/run.sh` (restauração real) só roda no gate.
 - “Conexão que falta”: quem gerencia por `org.manage` pode não editar o bot, e “Open its card” abre sem os pedidos (por leitura).
-- T12a: o novo responsável do setor ainda vê, das conversas do anterior, estados, horas, contagens e o nome da ferramenta recusada; o antigo leitor continua com a conversa que era dele; pelo `agent_link` o bot de um administrador ainda muda, encerra e assume (a decisão de 31/12 sobre isso é da T12b).
+- Grupo arquivado: mudar ou retomar direto uma ligação com ponta nele continua aceito (não dá acesso a ninguém).
+- Grupo arquivado: a linha de uma ligação viva com ele não aparece no Histórico, e o desfazer dela só existe pela API.
+- T12a: o novo responsável do setor ainda vê, das conversas do anterior, estados, horas, contagens e o nome da ferramenta recusada; o antigo leitor continua com a conversa que era dele. Até a T12c entrar, pelo `agent_link` o bot de um administrador ainda muda e assume.
 - A tarefa aberta de um recado: a marca de fora é da conversa de origem.
 
 ## Defeitos achados
@@ -113,8 +120,9 @@ Decidido pelo Chefe e marcado como revisável pelo usuário:
 
 ## Pendências
 
-- O que está como “falta” na tabela de decisões; juntar as branches do cartão atrasado e do bot apagado.
-- T18: rodada no Chrome, registro, ledger final, avisar a 99.
+- T12c (exec-88a), e completar este relatório com ela.
+- Juntar o cartão atrasado da ferramenta `studio`.
+- T18: rodada no Chrome nos três papéis e nos dois idiomas, ledger final, avisar a 99.
 
 ## Rastreabilidade
 
@@ -124,7 +132,7 @@ Cenários são os critérios de sucesso da spec. “Teste” cita o arquivo que 
 | --- | --- | --- | --- | --- |
 | 1 | mudança de acesso, audiência ou encaminhamento no mapa tem prévia | T8, T9, T11 | `server/studio/operations.test.ts` | verde nas entregas |
 | 2 | grupo novo não começa trabalho antes da ativação | T5 | `server/identity/assembling-team.e2e.test.ts` | verde na entrega (mensageiro e turno próprio sem e2e) |
-| 3 | um teste por célula de “quem pode ligar o quê” | T10, T12 | `server/agent-links/policy.test.ts`, `administration.test.ts` | **parcial**: falta a T12b/c, e as células não foram conferidas uma a uma |
+| 3 | um teste por célula de “quem pode ligar o quê” | T10, T12 | `server/agent-links/policy.test.ts`, `administration.test.ts` | **parcial**: falta a T12c, e as células não foram conferidas uma a uma |
 | 4 | permissão perdida entre a prévia e o gravar não grava nada | T2 | `server/studio/operations.test.ts` | verde na entrega |
 | 5 | administrador nunca lê conversa de bot pessoal | T12a | `server/agent-links/administration.test.ts`, `server/host/agent-link-view.test.ts` | verde na entrega; e2e de leitura é da T12c |
 | 6 | mudança antiga desfeita mesmo com outras depois | T3, T15 | `server/studio/touched.test.ts`, `server/identity/studio-history.e2e.test.ts` | verde nas entregas |
