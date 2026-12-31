@@ -134,3 +134,8 @@ Aprovado pelo Chefe no que não aguarda o usuário. Nenhum código começado: es
   - **Texto na tarefa:** fica depois de apagada a conversa da caixa; “apaga apaga” vale para conversa e linha da caixa. Dito na spec.
   - **Rodada e lembrete:** a rodada só é gasta quando o recado chega; ligação encerrada ou pausada não lembra.
   - **“Nenhum byte sobra”:** o e2e procura também as formas que dizem quem mandou; o nome sozinho é da própria pessoa que mandou e fica nos registros dela.
+
+- **T16 — o cartão dos grupos leva à linha do histórico (2026-12-31, exec-88c).** Impacto visual **D1**. PARCIAL: o cartão da ferramenta `studio` fica para a entrega seguinte.
+  - Passado o prazo, a recusa do desfazer que devolve acesso marca o cartão (`orgRequest.undoLate`), e o cartão passa a ter “Abrir no histórico”, que abre a visão Histórico na linha da mudança. A visão larga o filtro do nó, procura a linha em até dez páginas e não mostra nada que a leitura do histórico não mostre: linha que a pessoa não lê fica de fora, e a lista aparece como está.
+  - `history.set(false)` depois da junção com a 87: `useConfigAsk` e `onSetting` passam por `toMap()`; o primeiro tem teste (`StudioPage.dom.test.ts`).
+  - **Decisão do Chefe por delegação de 31/12** (“Tome as decisões mais eficientes e que atendas os principios de projeto e do produto”): textos aprovados (frase de `server.org.undoLate` e o botão `approval.applied.openHistory`); os dois cartões ganham o botão, em duas entregas, o de `studio` depois da T13 da 91.
