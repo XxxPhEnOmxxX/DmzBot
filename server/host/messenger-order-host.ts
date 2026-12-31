@@ -39,6 +39,7 @@ export interface OrderHostDeps extends Pick<MessengerOrderDeps, "originOf" | "re
   start: Starts["start"];
   introduce: Introduce;
   onOutcome: Outbox["onOutcome"];
+  cancel: Outbox["cancel"];
   personAt(channel: string, space: string, ref: string): string | null;
   dataDir: string;
   taken(channel: string, bot: string, contact: string): boolean;
@@ -50,7 +51,7 @@ export interface OrderHostDeps extends Pick<MessengerOrderDeps, "originOf" | "re
 }
 
 export function createOrderHost(deps: OrderHostDeps) {
-  const { db, messengers, service, store } = deps, matters = createMatters(db);
+  const { db, messengers, service, store } = deps, matters = createMatters(db, deps.cancel);
   const recipients = createRecipients({
     store: db, blocks: deps.blocks, limits: deps.limits, taken: deps.taken, personOf: deps.personAt, spaceOf: (channel) => service(channel).space, who: createWho({ store: db, spaceOf: (channel) => service(channel).space, personOf: deps.personAt }),
     findIn: deps.findIn,
@@ -121,9 +122,22 @@ export function createOrderHost(deps: OrderHostDeps) {
     end: (id) => { matters.close(id, "asked"); },
     reach: (asked) => reach(asked),
   });
-  deps.onOutcome(({ id, state }) => {
+  /** Whether whom a conversation is with asked for no more, there or on another channel their wish reaches. */
+  const askedIn = (conversation: string): boolean => {
+    const place = db.db.prepare("SELECT channel, contact FROM conversations WHERE id = ?").get(conversation);
+    return place !== undefined && place.contact !== null && deps.blocks.standing(String(place.channel), String(place.contact)).asked !== null;
+  };
+  deps.blocks.onWish((wish) => {
+    if (wish !== "asked") return;
+    for (const { thread, person, title } of matters.stopped(askedIn)) {
+      const language = deps.language(person), line = title ? serverLine(language, "server.messengers.orderStopped", { title }) : serverLine(language, "server.messengers.orderStoppedUntitled");
+      store.appendMessage(thread, { role: "bot", kind: "activity", tool: { name: `notice: ${line}`, ok: false } });
+    }
+  });
+  deps.onOutcome(({ id, state, why }) => {
     const about = matters.ofMessage(id);
-    if (about) store.appendMessage(about.thread, { role: "bot", kind: "activity", tool: { name: `notice: ${serverLine(deps.language(about.person), state === "sent" ? "server.messengers.orderSent" : "server.messengers.orderLost")}`, ok: state === "sent" } });
+    // What was taken back, or could not leave because they asked for no more, is said by what closed it.
+    if (about && !(state === "failed" && (why === "closed" || about.closed === "stopped"))) store.appendMessage(about.thread, { role: "bot", kind: "activity", tool: { name: `notice: ${serverLine(deps.language(about.person), state === "sent" ? "server.messengers.orderSent" : "server.messengers.orderLost")}`, ok: state === "sent" } });
   });
   /** The turn's origin says whose it is: an automation's goes without a card, and every other to the order. */
   function ask(turn: OrderTurn & Pick<AutomationTurn, "run">, asking: OrderAsk | OrderEnd): Promise<Told> {
