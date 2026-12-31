@@ -62,7 +62,7 @@ describe("writing a mandate", () => {
   it("is the responsible person's", async () => {
     const { call, given } = setup();
     expect(await call("PUT", PATH, MARCOS, SEND)).toMatchObject({ status: 200 });
-    expect(given).toEqual([{ id: "r1", mandate: SEND, by: { person: MARCOS, unattended: false } }]);
+    expect(given).toEqual([{ id: "r1", mandate: SEND, by: { person: MARCOS, unattended: false, screen: true } }]);
   });
 
   it("is refused to everyone else, and to what is not a signed-in person", async () => {

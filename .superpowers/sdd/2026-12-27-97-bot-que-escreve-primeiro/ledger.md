@@ -177,3 +177,18 @@ Provado num servidor inteiro com motor falso (`server/handed-work-restart.e2e.te
 **Provado retirando:** o aviso no conector, a marca de fora de alcance, o tratamento na entrada, a trava do bloqueio de administrador e a de não criar conversa.
 
 **Conserto da revisão (B1).** Um “voltar” enviado antes do bloqueio e tratado depois levantava o pedido de parar; agora é consumido sem levantar nem avisar. **Decisão do Chefe por delegação de 31/12:** mensagem comum recebida antes do pedido e ainda na fila não vira turno. As duas com teste vermelho sem o conserto.
+
+## P12a — Automação a gente de fora, campo de evento (2026-12-30, **parcial**)
+
+- **Decisão do Chefe, por delegação, revisável:** a prova da fonte é o campo de evento (P12a) e depois o app conectado (P12b). O gate relatar ao servidor e o servidor chamar a ferramenta-fonte não entram: são mudança de arquitetura e do “naquele turno” da spec.
+- **Limitação:** rotina que lê de servidor MCP próprio não escreve a contato novo; a saída é um canal de entrada com poll.
+- **Respondida (D9, 31/12):** a limitação é aceita (a saída é canal de entrada que consulta o sistema). Citação literal do usuário: “Todas recomendações”.
+
+**O que o P12a entrega:** o campo `writeOutside` no mandato, dado e ampliado só na tela (`server/host/mandate.ts`); a prova da fonte (`server/host/messenger-source.ts`), ainda sem quem a chame; a marca `outside` em cada evento de fora do lote (no que já se grava, sem versão de banco; evento salvo antes não prova nada).
+
+**PARCIAL, o que fica recusado nesta fatia:**
+
+- Webhook simples e evento de app (a spec os cobre como “campo do evento”): o servidor não guarda o evento deles depois de montar o texto. Não cabe no P12b, que é outro mecanismo: pede passo próprio, **P12c**, guardando o evento pelo tempo do run.
+- Ferramenta como fonte: P12b (app conectado). Servidor MCP próprio segue recusado.
+- O início em si (ferramenta `write_first` para automação, limite do dia, texto não confirmado, repasse, aviso ao responsável): espera o P10, que mexe em `starts.ts` e `messenger-host.ts`.
+- A seção no `MandateDialog`: depois, com protótipo se for D3. Até lá só a API da web a grava.

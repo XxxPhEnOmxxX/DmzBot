@@ -53,12 +53,12 @@ function told(mandate: Mandate): Mandate {
 
 export function createMandateChoice(deps: MandateChoiceDeps) {
   function ask(turn: Turn, id: string, { public_pages, mayAsk: names, ...chosen }: z.infer<typeof asked>) {
-    // A conversation cannot write the first two, so it must not erase them.
-    const { overrides, mayAsk: named, publicPages: had } = deps.get(id) ?? {};
+    // A conversation cannot write overrides, the names it does not give or whom it writes to outside, so it must not erase them.
+    const { overrides, mayAsk: named, publicPages: had, writeOutside } = deps.get(id) ?? {};
     const mayAsk = names ? (names.length ? names : undefined) : named;
     const botId = deps.item(id)?.botId;
     const publicPages = public_pages ? botId && public_pages.length ? public_pages.map((page) => ({ bot: botId, ...page })) : undefined : had;
-    const mandate = { ...chosen, ...(overrides && { overrides }), ...(mayAsk && { mayAsk }), ...(publicPages && { publicPages }) };
+    const mandate = { ...chosen, ...(overrides && { overrides }), ...(mayAsk && { mayAsk }), ...(publicPages && { publicPages }), ...(writeOutside && { writeOutside }) };
     return deps.tool.request({ ...turn, unattended: deps.unattended(turn) }, id, mandate).is;
   }
 

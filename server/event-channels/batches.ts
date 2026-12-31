@@ -13,7 +13,8 @@ const MAX_DUE = 200;
 /** The most a subject that never stops waits, unless its flow waits longer. */
 const MAX_WAIT_MS = 30_000;
 
-export interface BatchEvent { type: string | null; at: string | null; fields: NoticeField[] }
+/** `outside`: a system sent it. Absent on what a bot or the server made, and on what was saved before this was kept. */
+export interface BatchEvent { type: string | null; at: string | null; fields: NoticeField[]; outside?: true }
 /** `round` goes up when the batch leaves a run behind, so its next run is another delivery. */
 export interface ReadyBatch { id: string; channel: string; subject: string | null; node: string; slot: string; round: number; /** Whom a group gave it to; absent where one bot fills the slot. */ bot?: string }
 /** What a pause or a silence kept from a subject, since when: a silence may have kept nothing. */
@@ -84,6 +85,7 @@ export function batchRows(db: DatabaseSync, seal: () => Seal) {
     events: db.prepare("SELECT sealed FROM batch_events WHERE batch = ? ORDER BY id"),
   };
   const plain = ({ id, channel, subject, node, slot, round, bot }: Row): ReadyBatch => ({ id, channel, subject, node, slot, round, ...(bot === null ? {} : { bot }) });
+  const eventsIn = (id: string): BatchEvent[] => (rows.events.all(id) as { sealed: Uint8Array }[]).flatMap(({ sealed }) => { const text = seal().open("batch", id, sealed); return text === null ? [] : [JSON.parse(text) as BatchEvent]; });
   const sizes = (id: string) => rows.sizes.all(id) as { id: number; bytes: number }[];
 
   return {
@@ -173,9 +175,14 @@ export function batchRows(db: DatabaseSync, seal: () => Seal) {
       const before = row.missed === null ? null : { count: row.missed, since: row.missed_since! }, fresh = row.status !== "started" ? begins(plain(row)) : null;
       const missed = before && fresh ? { count: before.count + fresh.count, since: Math.min(before.since, fresh.since) } : before ?? fresh;
       if (row.status !== "started") rows.begin.run(missed?.count ?? null, missed?.since ?? null, row.id);
-      const events = (rows.events.all(row.id) as { sealed: Uint8Array }[]).flatMap(({ sealed }) => { const text = seal().open("batch", row.id, sealed); return text === null ? [] : [JSON.parse(text) as BatchEvent]; });
+      const events = eventsIn(row.id);
       const { id, channel, subject, node, slot, round } = row;
       return { batch: { id, channel, subject, node, slot, round }, events, omitted: row.omitted, missed };
+    },
+    /** What a run that began is about; null before it begins and once it ends. */
+    eventsOf(run: string): BatchEvent[] | null {
+      const row = rows.ofRun.get(run) as Row | undefined;
+      return row?.status === "started" ? eventsIn(row.id) : null;
     },
     endRun(run: string): Pick<Row, "channel" | "slot" | "subject" | "origin"> | null {
       const row = rows.endRun.get(run) as Pick<Row, "channel" | "slot" | "subject" | "origin"> | undefined;

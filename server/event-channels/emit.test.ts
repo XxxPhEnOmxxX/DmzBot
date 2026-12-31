@@ -3,6 +3,8 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 
+import type { Mandate } from "../../shared/mandate.ts";
+import { createMessengerSource } from "../host/messenger-source.ts";
 import type { Signal, SignalEffect } from "./signal-contract.ts";
 import { CHANNELS_DB_FILE, openEventChannels, type SlotAnswers } from "./store.ts";
 import { DAY, type Edit, HOUR, MINUTE, order, south, values, world } from "./testing/inside-world.ts";
@@ -29,6 +31,16 @@ describe("an event a bot returns", () => {
     emit(first.subject, "hand_over", south);
     expect(run(0)[0]!.events[0]!.fields.map(({ name }) => name)).toEqual(["status", "note"]);
     expect(bytes()).not.toContain("Falta a peça");
+  });
+
+  it("never proves where a number came from, though the run is told it", () => {
+    const { box, begun, emit, run } = world((node) => { node("in").fields.note.personal = true; }), first = begun();
+    emit(first.subject, "hand_over", { ...south, summary: "+5511987654321" });
+    const [woke] = run(0);
+    expect(woke!.events[0]!.fields).toContainEqual({ name: "note", value: "+5511987654321" });
+    const mandate: Mandate = { classes: ["send-pay"], native: "refused", outside: "refuse", writeOutside: { to: "patients", reason: "they asked", source: { kind: "event", field: "note" }, perDay: 15 } };
+    const source = createMessengerSource({ mandate: () => mandate, runOf: () => ({ id: woke!.id, channel: box.id }), events: (id) => box.store.events(id) });
+    expect(source({ botId: "bot", threadId: "t", generation: "g" }, box.id, "+5511987654321")).toBe("not-in-source");
   });
 
   it("is not read by a rule with a value it did not bring", () => {
@@ -305,7 +317,10 @@ describe("the limit of events from inside", () => {
     const one = world((node) => { node("order").internalPerDay = 1; }), first = one.begun();
     expect(loop(one, first, 2).effect).toMatchObject({ is: "held" });
     one.send(order());
-    expect(one.run()).toMatchObject([{ slot: "north-team", events: [{ type: "hand_over" }, { type: "OrderChanged" }] }]);
+    const [woke] = one.run();
+    expect(woke).toMatchObject({ slot: "north-team", events: [{ type: "hand_over" }, { type: "OrderChanged", outside: true }] });
+    // Security: a bot wrote the first one, so nothing in it counts as having come from outside.
+    expect(woke!.events[0]).not.toHaveProperty("outside");
   });
 
   it("is one for each subject", () => {
