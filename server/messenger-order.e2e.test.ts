@@ -242,11 +242,12 @@ describe("a bot that writes first to someone outside, by a person's order", () =
       expect((await write(`+${second}`)).body.error).toContain("as many people");
     });
     expect(out()).toHaveLength(had + 1);
-    // The link no longer takes automations: its rule for orders does not serve them.
-    await studio({ op: "change_link", channel, revision: (await ok("GET", `/api/messengers/${channel}`)).revision, link, permissions: ["reply-direct", "write-contact"], start: { ways: ["order"], orders: "users", perDay: 20 } });
+    // The link stops taking automations while one is running, offered the tool and all: its rule for orders does not serve them.
     await run(client!, async () => {
+      await studio({ op: "change_link", channel, revision: (await ok("GET", `/api/messengers/${channel}`)).revision, link, permissions: ["reply-direct", "write-contact"], start: { ways: ["order"], orders: "users", perDay: 20 } });
       expect((await write(`+${client}`)).status).toBeGreaterThanOrEqual(400);
-    }, "no-way", false);
+      expect(out()).toHaveLength(had + 1);
+    }, "no-way");
     // And a mandate that says nothing of writing outside offers nothing, on a link that would take it.
     await studio({ op: "change_link", channel, revision: (await ok("GET", `/api/messengers/${channel}`)).revision, link, permissions: ["reply-direct", "write-contact"], start: { ways: ["order", "automation"], orders: "users", perDay: 20 } });
     const { writeOutside: _none, ...without } = mandate;

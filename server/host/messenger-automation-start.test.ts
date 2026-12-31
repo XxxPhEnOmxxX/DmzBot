@@ -61,6 +61,14 @@ describe("an automation writing first", () => {
     expect(made.calls.refused).toEqual(["no-channel"]);
   });
 
+  it("does not write by a channel that cannot find anyone by a number", async () => {
+    const made = setup();
+    made.state.ways = [{ channel: "tg", name: "Telegram", finds: false }];
+    expect(await made.say()).toMatchObject({ ok: false });
+    expect(made.calls.reached).toEqual([]);
+    expect(made.calls.refused).toEqual(["no-channel"]);
+  });
+
   it("counts people, not messages: a second one to the same person in the day takes nothing of the limit", async () => {
     const made = setup();
     Object.assign(made.state, { people: 2, among: true });
@@ -124,5 +132,13 @@ describe("an automation writing first", () => {
     expect(made.calls.started).toEqual([]);
     expect(await made.say({ to: PHONE, template: { name: "ready", fields: { "1": "42" } }, matter: "report" })).toMatchObject({ ok: true });
     expect(made.calls.started).toMatchObject([{ text: "Seu laudo 42 está pronto. Responda PARAR para não receber mais.", template: { name: "ready", values: { "1": "42" } } }]);
+  });
+
+  it("sends no template that does not say how to stop", async () => {
+    const approved: MessageTemplate = { name: "ready", language: "pt_BR", text: "Seu laudo está pronto.", fields: [], category: "utility", usable: true };
+    const made = setup({ templatesOn: async () => [approved] });
+    made.state.ways = [{ channel: "wa", name: "WhatsApp", finds: true, templates: true }];
+    expect(await made.say({ to: PHONE, template: { name: "ready" }, matter: "report" })).toMatchObject({ ok: false });
+    expect(made.calls.started).toEqual([]);
   });
 });
