@@ -62,8 +62,8 @@ export interface StudioItem {
   can: StudioAction[];
 }
 
-/** A line of permission outside the tree. */
-export interface StudioLink { id: string; from: string; to: string; kind: string; state: string; can: StudioAction[] }
+/** A line of permission outside the tree. `administration`: an agent link made by who administers (ADR 0038). */
+export interface StudioLink { id: string; from: string; to: string; kind: string; state: string; administration?: true; can: StudioAction[] }
 
 export interface StudioView {
   /** Digest of what this reader gets; also the ETag. */

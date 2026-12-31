@@ -36,9 +36,10 @@ const WORK = {
 const workLooks = (queued: boolean) => WORK[queued ? "queued" : "running"];
 
 /** One link in a sentence, by the names of its ends. */
-export function linkSentence(tree: StudioTree, { from, to, state }: StudioLink): string {
+export function linkSentence(tree: StudioTree, { from, to, state, administration }: StudioLink): string {
   const name = (id: string) => nodeName(tree, tree.nodes.get(tree.places.get(id)![0]!)!);
-  return t("studio.link.sentence", { from: name(from), to: name(to), state: linkWord(state) });
+  const sentence = t("studio.link.sentence", { from: name(from), to: name(to), state: linkWord(state) });
+  return administration ? `${sentence}. ${t("agentLinks.administration")}` : sentence;
 }
 
 /** Its dashes start as far into the pattern as the length left out before it, so that they stay in place when another part of it is drawn. */
@@ -49,8 +50,8 @@ function dashesFrom(pattern: string | undefined, before: number): { strokeDashar
 }
 
 /** What the note of a line says: how many it stands for, and in what state it is where the legend does not tell. */
-function noteOf({ count, inUse, state }: DrawnLink, worded: boolean, working: boolean): string[] {
-  return [...(count > 1 ? [String(count)] : []), ...(inUse ? [t(working ? WORK.running.word : "studio.link.inUse")] : worded && state !== "active" ? [linkWord(state)] : [])];
+function noteOf({ count, inUse, state, links }: DrawnLink, worded: boolean, working: boolean): string[] {
+  return [...(count > 1 ? [String(count)] : []), ...(links.some((link) => link.administration) ? [t("agentLinks.administration")] : []), ...(inUse ? [t(working ? WORK.running.word : "studio.link.inUse")] : worded && state !== "active" ? [linkWord(state)] : [])];
 }
 
 /** The lines under the nodes: from each one to its branch, the permissions between them and the work under way. `lit` is what does not

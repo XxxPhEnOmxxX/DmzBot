@@ -27,6 +27,12 @@ describe("the links in the reading", () => {
     ]);
   });
 
+  it("marks one of the administration, and no other", () => {
+    const made = linkRecord({ origin: "administration", madeBy: "adm", readerId: "bruno", grantedBy: "adm" });
+    const lines = readAs("ana", [made, toBilling], [person("ana"), person("bruno"), "bot:billing"]);
+    expect(lines.map((line) => line.administration)).toEqual([true, undefined]);
+  });
+
   it("leaves out one with an end the reader doesn't have, and one they may not see", () => {
     expect(readAs("ana", [linkRecord(), toBilling], [person("ana"), "bot:billing"]).map((link) => link.id)).toEqual(["link:l2"]);
     expect(readAs("adm", [toBilling], [person("ana")])).toEqual([]);
