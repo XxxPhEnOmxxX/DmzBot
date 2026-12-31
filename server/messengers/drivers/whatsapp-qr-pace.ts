@@ -1,6 +1,8 @@
 // The pace that protects the number: what the bot starts goes slowly, to few people it never wrote to, and not at all
 // while WhatsApp has the account under a limit. An answer never waits. Every number here is our choice or common
 // practice: WhatsApp publishes none, and no pace makes a message that nobody asked for safe.
+import { randomUUID } from "node:crypto";
+
 import type { Outgoing } from "../driver.ts";
 
 const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
@@ -113,6 +115,23 @@ export function createPace({ notebook, limits, knows, now = Date.now, random = M
         recent: [...recent.filter((one) => one.id !== id), { id, to, at, drawn: random() }],
       });
       return { go: true };
+    },
+    /** One phone asked about: a person sought out, counted before it is asked, so that asking is no way to tell which
+     * numbers exist. Null when nobody more may be sought now. `found`: the conversation it turned out to be, whose start
+     * then counts nothing more. */
+    seek(): { found(to: string): void } | null {
+      const at = tick();
+      if (state.locked > at || capped(at) === 2 || untilNew(at) > 0) return null;
+      const asked = `?${randomUUID()}`;
+      write(state = { ...state, begun: { ...state.begun, [asked]: at } });
+      return {
+        found(to) {
+          const { [asked]: when, ...begun } = state.begun;
+          // Already counted under their own name, the question stays as one of its own.
+          if (when === undefined || begun[to] !== undefined) return;
+          write(state = { ...state, begun: { ...begun, [to]: when } });
+        },
+      };
     },
     /** What keeps the bot from starting anything now, whoever it is to; null, nothing does. */
     limit(): { until: number | null } | null {
