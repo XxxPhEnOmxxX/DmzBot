@@ -51,3 +51,30 @@ describe("the groups in a team backup", () => {
     expect((back.body as Any).bots.map((bot: Any) => bot.unitId)).toContain(copy.id);
   }, 180_000);
 });
+
+describe("the rooms in a team backup", () => {
+  it("leave out whole the one of another person's private bot, and what goes out comes back", async () => {
+    const ok = async (cookie: string, method: string, path: string, body?: unknown): Promise<Any> => {
+      const answer = await server.answer(method, path, cookie, {}, body);
+      expect(answer.status, `${method} ${path} ${JSON.stringify(answer.body)}`).toBeLessThan(300);
+      return answer.body as Any;
+    };
+    const model = { instanceId: "claude", model: "claude-sonnet-5-5" }, ana = server.cookieFor(["bots.create", "rooms.create"]);
+    const own = (await ok(owner, "POST", "/api/bots", { name: "Cotador", modelSelection: model })).bot;
+    const readable = (await ok(owner, "POST", "/api/groups", { name: "Sala aberta", memberIds: [own.id] })).group;
+    const hers = (await ok(ana, "POST", "/api/bots", { name: "Da Ana", modelSelection: model })).bot;
+    const room = (await ok(ana, "POST", "/api/groups", { name: "Sala secreta", memberIds: [hers.id] })).group;
+    await ok(ana, "PATCH", `/api/groups/${room.id}`, { bulletin: "mural reservado" });
+    await ok(ana, "POST", `/api/groups/${room.id}/messages`, { text: "preco dos parafusos" });
+
+    const file = await ok(owner, "POST", "/api/teams/export", { format: "backup" });
+    const text = JSON.stringify(file);
+    for (const hidden of ["Sala secreta", "mural reservado", "parafusos", room.id, room.threadId]) expect(text).not.toContain(hidden);
+    expect(file.groups.map((group: Any) => [group.key, group.tasks.length])).toEqual([[readable.id, 1]]);
+    // Bots left out are counted, as before; nothing counts or names a room.
+    expect(file.warnings.join(" ")).not.toMatch(/room/i);
+
+    const imported = await ok(owner, "POST", "/api/teams/import", file);
+    expect(imported.groups.map((group: Any) => group.name)).toEqual(["Sala aberta 2"]);
+  }, 180_000);
+});
