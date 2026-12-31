@@ -237,6 +237,16 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 
 **Falta:** ações da ferramenta `messenger` (ler, cercado e marcado como leitura de fora; ignorar, bloquear, frequência, desligar), depois da ponta final da 89; responder abre a linha com o recado; transcrição da nota de voz; o aviso de um canal removido não se encerra sozinho.
 
+### P11, ações da ferramenta (sobre a ponta final da 89)
+
+- `messenger` ganha left_read, left_ignore, left_block, left_settings; DMZ_MESSENGER passa a "1", "left" ou "both".
+- Listada só na conversa principal do dono com um bot ligado a canal dele; a rota confere de novo a cada chamada e só aceita turno pedido pela própria pessoa (nem automação, nem despertar do servidor).
+- A leitura vem cercada, uma linha JSON por recado, e marca a conversa como tendo lido conteúdo de fora.
+- Na mesma geração que leu, ignorar, bloquear e mudar a frequência são recusados: o pedido pode ser do desconhecido. O sim para escrever ou agir depois de ler é o da marca de conteúdo de fora que já existe.
+- Passagem de outro bot (`passed` na origem) não pede recado.
+- Revisão exec-rev2 do parcial: C1 (dois testes), C2 (o código já levava `left_ignored`; faltava o teste), C3 (a varredura apaga o que um canal removido guardava e encerra o aviso; a expiração de 30 dias roda em toda varredura).
+- Limite: onde o serviço dá um id que muda por dia, "ignorar" vale para aquele id até o serviço dizer o estável (`who.join`).
+
 ## P10 — conserto da revisão (B1) e modelo aprovado (2026-12-31)
 
 **B1.** A apresentação, a linha de saída e a D4 passam a contar só o que saiu (`sent` ou referência do serviço). `starts.left_as` (`free`, `template`, `none`; `messengers.db` 14, coluna da exec-97c em 58825f5904) guarda o que falhou sem sair, para não voltar a contar quando a fila esquece a linha. Linha antiga (NULL) conta como antes; aviso a usuário nasce `none`. Empilhado sobre 58825f5904, que traz o P11 parcial e o grupo A da 96.
@@ -268,6 +278,9 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 - Provado só contra o WhatsApp falso. Que um número sem conta volte sem identificador é comportamento do serviço real, a conferir na prova do P16.
 - Consulta sem resposta ou com erro também conta.
 - A conexão por QR Code ainda não está no registro dos canais (94 e 95): ninguém a alcança pelo produto.
+- D1 (exec-rev2): o bloqueio pela ferramenta passa a ser o da tela (`contacts.block`): auditoria e fim do que está aberto.
+- Decisões do Chefe (delegação de 31/12): (a) a leitura vale na conversa direta do dono com o bot, também por mensageiro vinculado, nunca em grupo ou sala; (b) ignorar, bloquear e ajustar depois de ler pedem o sim pelo caminho que já existe (`held-actions.ts`; `left_read` isento), e a trava própria "na mesma volta" saiu; (c) a porta compara a pessoa do turno, não a da conversa principal: fica.
+
 
 ## P15, conserto da revisão — o crédito da consulta vale 24 h (2026-12-31)
 
@@ -277,3 +290,22 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 - Releitura da revisão: a vaga do início pago passa a contar da hora do envio (na virada saíam 6 em 2 h com limite 3); caderno sem a marca é lido com ela vazia. Um teste para cada.
 
 **Conserto da revisão do P9 (exec-rev3).** Em turno acordado só conta como escrita para ele a mensagem chegada depois de o run começar; a anterior, mesmo sem resposta (turno mudo, falho ou parado), não vira resposta.
+
+## P12a — Automação a gente de fora, campo de evento (2026-12-30, **parcial**)
+
+- **Decisão do Chefe, por delegação, revisável:** a prova da fonte é o campo de evento (P12a) e depois o app conectado (P12b). O gate relatar ao servidor e o servidor chamar a ferramenta-fonte não entram: são mudança de arquitetura e do “naquele turno” da spec.
+- **Limitação:** rotina que lê de servidor MCP próprio não escreve a contato novo; a saída é um canal de entrada com poll.
+- **Respondida (D9, 31/12):** a limitação é aceita (a saída é canal de entrada que consulta o sistema). Citação literal do usuário: “Todas recomendações”.
+
+**O que o P12a entrega:** o campo `writeOutside` no mandato, dado e ampliado só na tela (`server/host/mandate.ts`); a prova da fonte (`server/host/messenger-source.ts`), ainda sem quem a chame; a marca `outside` em cada evento de fora do lote (no que já se grava, sem versão de banco; evento salvo antes não prova nada).
+
+**PARCIAL, o que fica recusado nesta fatia:**
+
+- Webhook simples e evento de app (a spec os cobre como “campo do evento”): o servidor não guarda o evento deles depois de montar o texto. Não cabe no P12b, que é outro mecanismo: pede passo próprio, **P12c**, guardando o evento pelo tempo do run.
+- Ferramenta como fonte: P12b (app conectado). Servidor MCP próprio segue recusado.
+- O início em si (ferramenta `write_first` para automação, limite do dia, texto não confirmado, repasse, aviso ao responsável): espera o P10, que mexe em `starts.ts` e `messenger-host.ts`.
+- A seção no `MandateDialog`: depois, com protótipo se for D3. Até lá só a API da web a grava.
+
+**Para a tela (2026-12-31):** o `GET` do mandato traz `able.writeOutside`, verdadeiro só em canal de entrada (a barreira continua em `check`); o teto de pessoas novas por dia é `WRITE_OUTSIDE_PER_DAY_MAX`. O texto da recusa por tipo de automação mudou por **decisão do Chefe por delegação de 31/12** (“Tome as decisões mais eficientes e que atendas os principios de projeto e do produto”): diz em palavras comuns que só a automação que começa por mensagem recebida num canal pode.
+
+**Provado retirando:** a recusa fora da tela, a fonte ferramenta (ao autorizar e ao provar), a automação sem canal de entrada, o `bots.trust`, a classe “Enviar e pagar”, o run da própria automação, a marca `outside` (na prova e no lote), o valor guardado e a preservação pelo cartão da conversa. Retirar a regra de `narrows` não derrubava nada, porque a recusa da tela vem antes; ganhou teste direto.

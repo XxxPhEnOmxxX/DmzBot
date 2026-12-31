@@ -388,3 +388,9 @@ describe("a saved login in Auto (Q921)", () => {
     expect(freeSavedLogin({ ...free, generation: "other" })).toBe(false);
   });
 });
+
+it("reads what strangers left with no yes, and holds what changes it", () => {
+  const call = (body: object) => setup().call(body, "/api/internal/messenger");
+  expect(call({ action: "left_read" })).toBeNull();
+  for (const body of [{ action: "left_ignore", number: 1 }, { action: "left_block", number: 1 }, { action: "left_settings", off: true }]) expect(call(body), body.action).not.toBeNull();
+});

@@ -5,6 +5,7 @@ import type { Mandate } from "../../shared/mandate.ts";
 import type { AutomationItem } from "../host/automation-authority.ts";
 import type { MandateHost } from "../host/mandate.ts";
 import type { RequestAuth } from "../request-auth.ts";
+import { userErrorFields } from "../user-errors.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./table.ts";
 
 export interface AutomationMandateRouteDeps {
@@ -28,10 +29,10 @@ export function createAutomationMandateRoutes(deps: AutomationMandateRouteDeps):
     if (method === "PUT") {
       if (!person) return json(res, 403, { error: "Sign in to give a mandate." });
       try {
-        deps.mandates.give(id, await readBody(req) as Mandate, { person, unattended: false });
+        deps.mandates.give(id, await readBody(req) as Mandate, { person, unattended: false, screen: true });
       } catch (error) {
         const { status, name, message } = error as Error & { status?: number };
-        if (status === 403) return json(res, 403, { error: message });
+        if (status === 403) return json(res, 403, { error: message, ...userErrorFields(error) });
         if (name === "ZodError") return json(res, 400, { error: "That is not a mandate." });
         throw error;
       }

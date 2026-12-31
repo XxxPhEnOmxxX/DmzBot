@@ -47,6 +47,22 @@ let tick = 0;
 const order = (more: object = {}, id = `e${++tick}`) => ({ event: "OrderChanged", eventId: id, sentAt: "2026-12-22T12:00:00Z", order: { id: 7, status: "new", assigneeId: null, region: "north", updatedAt: "2026-12-22T12:00:00Z", ...more } });
 const note = (text: string, id = `e${++tick}`) => ({ event: "NoteAdded", eventId: id, sentAt: "2026-12-22T12:00:00Z", note: { text, createdAt: "2026-12-22T12:00:00Z", order: { id: 7, status: "new", assigneeId: null, region: "north" } } });
 
+describe("the events a run is about", () => {
+  it("are read back while it works, its own alone, those from outside marked so", () => {
+    const { box, send, run } = world();
+    send(order({ status: "new" }));
+    const [first] = run();
+    send(order({ id: 8, status: "new" }));
+    const [second] = run();
+    expect(box.store.events(first!.id)).toEqual(first!.events);
+    expect(box.store.events(first!.id)).toMatchObject([{ type: "OrderChanged", outside: true }]);
+    expect(box.store.events(first!.id)).not.toEqual(box.store.events(second!.id));
+    box.store.finished(first!.id);
+    expect(box.store.events(first!.id)).toBeNull();
+    expect(box.store.events("no-such-run")).toBeNull();
+  });
+});
+
 describe("a channel and its revisions", () => {
   it("is the same after a restart, with its secret, and starts as a draft nobody can call", () => {
     const one = world();

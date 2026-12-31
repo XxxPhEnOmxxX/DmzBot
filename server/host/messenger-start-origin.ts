@@ -6,7 +6,7 @@ import type { StartOrigin } from "../messengers/start-rule.ts";
 import type { createTurnActors } from "./turn-actor.ts";
 
 export interface StartOriginDeps {
-  turns: Pick<ReturnType<typeof createTurnActors>, "automationOf" | "byAutomation" | "throughMessenger" | "turnActorOf" | "woken">;
+  turns: Pick<ReturnType<typeof createTurnActors>, "automationOf" | "byAutomation" | "throughMessenger" | "turnActorOf" | "woken" | "beganBy">;
   /** What kind of automation has this id now (host/automation-authority.ts). */
   kindOf(id: string): WorkSubject["kind"] | undefined;
   /** What the bot owes in a turn the server woke it for (demands/authority.ts). */
@@ -40,7 +40,7 @@ export function createStartOrigin({ turns, kindOf, demandOf, linked, inGroup }: 
       return demand === undefined ? null : { way: "own", demand, ...(person === null ? {} : { person }), ...(automation === undefined ? {} : { automation }) };
     }
     if (turns.byAutomation(threadId, generation)) return automation === undefined || person === null ? null : { way: "automation", person, automation };
-    return person === null ? null : { way: "order", person };
+    return person === null ? null : { way: "order", person, ...(turns.beganBy(threadId, generation) === "passed" ? { passed: true as const } : {}) };
   };
 }
 

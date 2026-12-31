@@ -64,7 +64,7 @@ describe("where a turn comes from", () => {
   it("goes with the work that is handed on: it is that of the first turn", () => {
     const people = world(), automations = world();
     people.asked("web", "ana");
-    expect(people.handed("web")).toEqual({ way: "order", person: ANA });
+    expect(people.handed("web"), "and says another bot handed it on").toEqual({ way: "order", person: ANA, passed: true });
     automations.ran("run", "r1");
     expect(automations.handed("run")).toEqual({ way: "automation", person: ANA, automation: "r1" });
   });
