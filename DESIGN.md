@@ -626,6 +626,9 @@ The organisation as a tree on a canvas, and the app's first page (change 2026-12
 - **A group being put together says so in words,** on the map, in the list and on its page, only to who manages it. Its
   activation is a question like a move's: who starts to work, what is still missing with a way to each, Activate and
   Cancel, then Undo. What is missing warns and never blocks.
+- **What a bot changed is outlined, with the words** "Changed now", or "Changed now, inside" on what stands for a
+  closed branch; in the list, on the row. One notice says it, with Undo and See on the map; the camera moves only on
+  that button, and the outline leaves with the notice.
 - **Balloons come from a fixed catalogue** of things that really happened: writing, a reply, done, needs you, passed
   on, failed. No model and no chance picks one. Three at most, the ones that need the person first, from the third level
   on.
@@ -641,5 +644,8 @@ The organisation as a tree on a canvas, and the app's first page (change 2026-12
 - **A connection is a row with its origin in words** and a switch only for who may flip it; who may not reads On or Off.
   Off holds at once, with Undo; on, or a yes to a request, is shown under the row first and then applied. A request says
   whose words the reason is, and a bot's node says in words that it has requests, only to who configures it.
+- **A person opens in place** (change 2026-12-27-90): their role and groups on top, then only the reader's own part,
+  under its heading: their channels to the person, the links it may undo to who administers channels, the account to who
+  administers people. In the list and with Enter a person opens; a bot of theirs shows from a button beside the row.
 - **One node open per bot.** A switch or a short choice is changed in place, reading opens a card beside it, and long
   text, many fields or long lists open a modal born from the node. A modal never opens another modal.

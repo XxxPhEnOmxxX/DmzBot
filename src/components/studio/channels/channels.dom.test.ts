@@ -108,11 +108,9 @@ describe("a channel's node", () => {
     expect(host.querySelector("[data-channel-author]")).toBeNull();
   });
 
-  it("opens today's editor for an entry channel", async () => {
-    const opened: string[] = [];
-    await draw((props) => h(ChannelNode, { ...props, view: { ...props.view, nodes: [{ id: "event-channel:e9", kind: "event-channel", name: "Orders", state: "on", can: [] }] }, node: "event-channel:e9", onOpenEvent: (id: string) => opened.push(id) }));
-    await press(button(t("studio.channels.openEvent")));
-    expect(opened).toEqual(["e9"]);
+  it("asks nothing and offers no editor of an entry channel to who may change none of it", async () => {
+    await draw((props) => h(ChannelNode, { ...props, view: { ...props.view, nodes: [{ id: "event-channel:e9", kind: "event-channel", name: "Orders", state: "on", can: [] }] }, node: "event-channel:e9" }));
+    expect(button(t("studio.channels.openEvent"))).toBeUndefined();
     expect(calls).toEqual([]);
   });
 

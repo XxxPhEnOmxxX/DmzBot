@@ -138,6 +138,15 @@ Impacto visual aceito pelo Chefe em 2026-12-29: P17 e P18, D3, com protótipo da
 - P18: quem não pode mudar o canal não pede detalhe, e só pede o catálogo quando há regra a dizer. 15 testes; 12 proteções retiradas, todas pegas (três pediram teste novo).
 - P18, gesto (exec-99t), empilhado sobre a T11 da 88 (2b52c49640): o canal de evento puxa linha e tem "Ligar a…" no mapa e na lista; os alvos saem da leitura, a vaga é perguntada onde cai (`EventChannelPull`), e a prévia só aparece quando o servidor pede o sim, como no botão do nó. O caminho de `create_agent_link` não mudou. 5 testes; 6 retiradas, todas pegas. **Falta** o nó abrir no mapa (T19b) e o roteiro com servidor de verdade.
 
+## Grupo C (exec-99c, 31/12)
+
+Delegação, citação literal do usuário (31/12 00:05 UTC): “Tome as decisões mais eficientes e que atendas os principios de projeto e do produto”. Recomendações do preparo aceitas: “Todas recomendações”. As linhas abaixo marcadas “Chefe” são decisão do Chefe por essa delegação.
+
+- **99.3 (usuário, “Todas recomendações”):** “Editar filtro” abre o editor no passo do filtro, sem sair do Studio. É o próprio `FlowEditor`, numa janela sobre o Studio (`channels/EventFlowDoor.tsx`), com a propriedade nova `step`. O passo é o mais próximo antes de quem acorda a vaga que pergunta alguma regra; sem nenhum, o que acorda.
+- **“Abrir o editor” (Chefe):** abre a mesma janela, sem passo. Os dois botões só existem para quem pode mudar o canal (`channel.canChange`); o servidor já recusava o salvar dos outros (`server/routes/event-channels.ts`, teste em `event-channels.test.ts`: retirada a recusa, 5 testes caem). A propriedade `onOpenEvent`, que ninguém passava, saiu. Por isso o conserto 79b7a317a9 (esconder o botão sem porta) não foi aplicado.
+- **`silent` na lista (Chefe, textos):** a linha do gatilho diz desde quando e por que não fala no grupo, em um grupo ou em todos, pelo tipo do que viu, sem nome. No motivo do motor, “o app”, e não “o servidor” (Chefe).
+- **Falta:** o nó do canal de evento não abre no mapa na base (2d32dbb009 não chegou); entra com c395aaaa1d e 06abb6ef1c sobre o SHA da exec-90a.
+
 ## 31/12, grupo A (exec-99a): P9b sobre a base da 89 e P10
 
 Citações do usuário: "Todas recomendações" e "Tome as decisões mais eficientes e que atendas os principios de projeto e do produto" (31/12). Decisões marcadas "Chefe" são dele, por essa delegação.
@@ -161,3 +170,4 @@ Citações do usuário: "Todas recomendações" e "Tome as decisões mais eficie
 - O e2e do gatilho de grupo (pulado sem `WHOLE_READS`) é intermitente no teste da espera pelo responsável, também sem esta mudança (em 364f812a21); o teste de apagar grupo depende dele.
 - Limites do motivo da falha apagado (pedidos pela revisora, 31/12): `routines.json` é reescrito sem zerar os blocos antigos do disco; cópias de segurança feitas antes e notificação já enviada ainda guardam o motivo.
 - Teste 2 do e2e do gatilho de grupo, intermitente: corrida do teste, não do produto (provada forçando a ordem, mesmo ENOENT). A pendência existe antes de o primeiro turno acabar, e segurar de novo apagava o arquivo de soltura antes de o motor falso o ler. O teste agora espera a resposta do primeiro turno; três rodadas seguidas, 4 de 4, com `WHOLE_READS` ligado só em árvore descartável.
+- **Verbos da janela do canal de evento (Chefe, 31/12):** “Ligar a…” (apontar para um bot ou setor) e “Ligar o canal” repetiam o verbo em português. Primeiro o Chefe aprovou “Ativar o canal”; voltou atrás, porque o estado diz “Ligado” e o gatilho “Ligar o gatilho”. Fica: o canal se liga e desliga, e o botão de apontar passa a “Ligar a um bot ou setor…” (chave própria da janela, `studio.channels.event.link`; o inglês “Link to…” não repete).

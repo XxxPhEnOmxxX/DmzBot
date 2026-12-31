@@ -87,9 +87,11 @@ export interface StudioRequestsDeps {
   /** The bot's owner now; null for a bot nobody owns. */
   ownerOf(botId: string): string | null;
   language?(person: string): string | undefined;
+  /** A change now has a receipt in the conversation, which the mark on the map takes it back by. */
+  carded?(receipt: { change: string; threadId: string; requestId: string }): void;
 }
 
-export function createStudioRequests({ operations, viewer, read, readersOf, unitsAbove, ownerOf, store, language }: StudioRequestsDeps) {
+export function createStudioRequests({ operations, viewer, read, readersOf, unitsAbove, ownerOf, store, language, carded }: StudioRequestsDeps) {
   const no = (status: number, code: string, text: string, found?: Candidate[]) => new StudioToolRefusal(status, code, text, found);
 
   /** The person of the turn, what they see and what everyone who reads the conversation sees. */
@@ -183,6 +185,7 @@ export function createStudioRequests({ operations, viewer, read, readersOf, unit
       store.appendMessage(turn.threadId, { role: "bot", kind: "options", ...(turn.from ? { from: turn.from } : {}), card: {
         title: line("server.studio.changedTitle"), subtitle: detail, options: [], answered: "allow", autoApplied: true, requestId: receipt.requestId, tool: "studio", studioRequest: receipt,
       } });
+      carded?.({ change: made, threadId: turn.threadId, requestId: receipt.requestId });
       return doneBy(receipt, detail);
     } catch (error) {
       throw said(error);

@@ -16,6 +16,7 @@ import { applySkillWriteWithReceipt, listSkills, readSkillFile, readSkillReferen
 import { skillSwitchCardCopy, skillSwitchStillMatches, skillSwitchTarget, type SkillSwitchTarget, type SwitchableSkill } from "../skill-switch.ts";
 import { conversationLanguage } from "../server-lines.ts";
 import type { BotRecord, Message, Store } from "../store.ts";
+import { noteCard } from "../studio/card-marks.ts";
 
 export interface SkillSwitchHostDeps {
   store: Pick<Store, "bot" | "appendMessage" | "patchMessage">;
@@ -138,6 +139,7 @@ export function createSkillSwitchHost(deps: SkillSwitchHostDeps) {
         tool: "stage_skill", summary: done, decision: "auto-approved", source: direct });
       recordBotChange({ botId: from.id, threadId, tool: "skill_manage", action: "skill.update", skill: name });
       deps.noteSkillChange(from.id, threadId);
+      noteCard({ threadId, requestId, botIds: [from.id], undoable: true });
       return { status: 201, body: { state: "applied", name, action, gist: target.gist, warnings: [], summary: `${done}.` } };
     }
     mkdirSync(dirname(pinPath(requestId)), { recursive: true, mode: 0o700 });

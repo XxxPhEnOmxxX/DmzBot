@@ -12,6 +12,7 @@ import { activeLocale, t } from "@/lib/i18n";
 import { profileInitials } from "@/lib/profile-name";
 import { localizedRelativeTime } from "@/lib/relative-time";
 import type { MfaException, PersonInfo, ProfileInfo } from "../../shared/identity/types";
+import { takeAskedPerson, useAskedPerson } from "./asked-person";
 import { identityDelete, identityGet, identityPatch, identityPost, type Result } from "./identity-api";
 import { LinkLine } from "./LinkLine";
 import { Panel } from "./Panel";
@@ -148,6 +149,14 @@ export function IdentityPeople({ selfId }: { selfId: string }) {
     if (given.ok) setProfiles(given.data.profiles);
   }, []);
   useEffect(() => { void load(); }, [load]);
+  const asked = useAskedPerson();
+  useEffect(() => {
+    if (!asked || !people) return;
+    // Someone still invited has no panel: their row and its two actions are all there is.
+    const found = people.find((person) => person.key === asked && person.state !== "invited");
+    if (found) setOpenId(found.id);
+    takeAskedPerson();
+  }, [asked, people]);
 
   const assignable = profiles.filter((profile) => profile.assignable);
   // Member is the default, unless whoever invites cannot give it.

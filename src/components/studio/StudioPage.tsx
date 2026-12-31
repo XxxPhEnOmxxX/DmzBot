@@ -38,6 +38,8 @@ import { StudioTopBar } from "./StudioTopBar"; import { useWorkViews, WorkViews 
 import { useHistoryView } from "./history-view";
 import { useStudioMoves } from "./StudioMoves";
 import { StudioTreeView } from "./StudioTreeView";
+import { UndoNotice } from "./UndoNotice";
+import { useChangeMarks } from "./use-change-marks";
 import { useNodeActions, type PeopleActions } from "./UnitMenu";
 import { NodeInside } from "./open/NodeInside";
 import { createStudioConfig, goToConfig, useConfigLayers, useUnsavedGuard, type StudioConfig } from "./open/studio-config";
@@ -173,6 +175,17 @@ function StudioMap({ view, scope, choice, choose, shown, chatOpen, onRetry, hold
   // Its node is on the map: neither the history nor the list has room for one that opens.
   const openUnit = useCallback((id: string) => { toMap(); if (listed && !onPhone) show(false); config.nodes.open(id, "unit"); }, [config, history.toggle, listed, onPhone, show]);
   const moves = useStudioMoves({ view, hold, onGroup, onResource: openUnit });
+  const changes = useChangeMarks(view), { newest, dismiss } = changes;
+  // A new mark starts the ten seconds again.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const onSeen = useCallback(() => dismiss(), [dismiss, newest]);
+  const see = (id: string) => {
+    const key = id === view.root ? tree.root : tree.places.get(id)?.[0];
+    if (key === undefined) return;
+    toMap();
+    select(key);
+    setGoTo({ key });
+  };
   const [happenings] = useState(createHappenings);
   useEffect(() => { happenings.connected(connected); }, [happenings, connected]);
   const [states, setStates] = useState<ReadonlyMap<string, BotState>>(new Map());
@@ -255,12 +268,14 @@ function StudioMap({ view, scope, choice, choose, shown, chatOpen, onRetry, hold
     (itemOf(selectedId) ?? page.current!.querySelector<HTMLElement>("[role=treeitem][tabindex='0'], button[data-studio-row]"))?.focus({ preventScroll: true });
   }, [chatOpen, selectedId]);
 
-  const open = ({ kind, id }: TreeNode) => {
+  const open = ({ kind: drawn, id }: TreeNode) => {
+    // An event channel opens as a channel does.
+    const kind = drawn === "event-channel" ? "channel" : drawn;
     if (kind === "bot") openTreeBot(parseNodeId(id)?.id ?? "");
-    else if (kind === "channel") {
-      // The list has no nodes: a wide screen goes to the map, where the channel opens.
-      if (listed && !onPhone) show(false);
-      config.nodes.open(id, "channel");
+    else if (kind === "channel" || kind === "person") {
+      // The list has no nodes: a wide screen goes to the map, where it opens, and the map goes to it however far out it was.
+      if (listed && !onPhone) { show(false); goToConfig(config, id, { open: kind }); }
+      else config.nodes.open(id, kind);
     }
   };
   return <div ref={page} className="flex size-full flex-col">
@@ -272,10 +287,12 @@ function StudioMap({ view, scope, choice, choose, shown, chatOpen, onRetry, hold
     <div className="relative flex min-h-0 flex-1">
       {/* A desktop dragged from its panel may be let go on the company: CanvasComputers looks for these two marks. */}
       <div data-team-canvas className="relative min-w-0 flex-1">
-      {history.view ?? <WorkViews works={works} chatOpen={chatOpen}>{listed ? <><StudioList view={view} tree={tree} bots={talk.bots} person={person} choice={choice} onChoice={choose} chosen={chosen} goTo={goTo} activating={moves.activating} moves={moves} onConfigure={onPhone ? configure : undefined} onChoose={(node) => { select(node.key); open(node); }} />{moves.over}</>
-      : <div {...picking} className="size-full"><StudioTreeView view={view} camera={camera} look={look} bots={extras.dressed} screens={extras.screens} actionsOf={actionsOf} happenings={happenings} work={work} focus={focus} chosen={chosen} onPoint={point} person={person} choice={choice} onChoice={choose}
+      {history.view ?? <WorkViews works={works} chatOpen={chatOpen}>{listed ? <><StudioList view={view} tree={tree} bots={talk.bots} person={person} choice={choice} onChoice={choose} chosen={chosen} goTo={goTo} activating={moves.activating} marked={changes.nodes} moves={moves} people={people} onConfigure={onPhone ? configure : undefined} onChoose={(node) => { select(node.key); open(node); }} />{moves.over}</>
+      : <div {...picking} className="size-full"><StudioTreeView view={view} camera={camera} look={look} bots={extras.dressed} screens={extras.screens} actionsOf={actionsOf} happenings={happenings} work={work} marked={changes.nodes} focus={focus} chosen={chosen} onPoint={point} person={person} choice={choice} onChoice={choose}
         onChoose={(node) => { select(node.key); open(node); }} onSelect={({ key }, adds) => (adds ? toggle : select)(key)} onOpen={(node) => { select(node.key); open(node); }} onConfigure={configure} config={onPhone ? undefined : config} renderOpen={renderOpen} onRetry={onRetry} goTo={goTo} moves={moves} onBackgroundClick={() => { if (!talk.open) select(null); }} /></div>}
       </WorkViews>}
+      {!moves.speaking && changes.notice && <UndoNotice text={changes.notice.text} node={changes.notice.canSee ?? undefined} change={changes.notice.canUndo ? "" : undefined} stays={changes.notice.stays} sending={changes.notice.sending}
+        onUndo={changes.undo} onDone={onSeen} onSee={changes.notice.canSee === null ? undefined : () => see(changes.notice!.canSee!)} />}
       {talk.element}
       </div>
       {extras.panel}
