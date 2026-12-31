@@ -24,11 +24,13 @@ export function ChangeMarks({ tree, layout, detail, nodes, open, taken, ask }: {
 }
 
 function Mark({ at, place, box, larger, ask }: { ask?: AskMark; at: string; place: MarkedPlace; box: Box; larger: number }) {
-  const own = useRef<HTMLDivElement>(null), [start, setStart] = useState<number>();
+  const own = useRef<HTMLDivElement>(null), [start, setStart] = useState<number>(), [lift, setLift] = useState(0);
   // Where the node's own words start, which its kind and what it shows decide: read from the node as it is drawn.
   useLayoutEffect(() => {
     const node = [...own.current!.closest("[data-studio-world]")?.querySelectorAll<HTMLElement>("[data-studio-node]") ?? []].find(({ dataset }) => dataset.key === at);
     const name = node?.querySelector("bdi"), all = node?.getBoundingClientRect();
+    // A bot written in one line has a rounded border right under the word.
+    setLift(node?.dataset.kind === "bot" && Number(node.dataset.detail) < 3 ? 2 : 0);
     if (!name || !all?.width) return;
     const text = name.getBoundingClientRect(), rtl = getComputedStyle(node!).direction === "rtl";
     setStart(Math.round((rtl ? all.right - text.right : text.left - all.left) * box.width / all.width));
@@ -36,7 +38,7 @@ function Mark({ at, place, box, larger, ask }: { ask?: AskMark; at: string; plac
   const { x, y, width, height } = box, out = 3 * larger, under = 3 * larger;
   return <div ref={own} aria-hidden data-studio-changed={ask ? undefined : place.own ? "own" : "inside"} data-studio-asked={ask} className={`pointer-events-none absolute rounded-2xl border-accent motion-safe:animate-fade-in ${ask === "preview" ? "border-dashed" : ""}`}
     style={{ left: x - out, top: y - out, width: width + 2 * out, height: height + 2 * out + under, borderWidth: 2 * larger }}>
-    <span className="absolute whitespace-nowrap font-semibold text-accent-text" style={{ insetInlineStart: start === undefined ? 11 * larger : start + larger, bottom: under, fontSize: 12 * larger, lineHeight: `${14 * larger}px` }}>{ask ? askWord(ask) : changedWord(place)}</span>
+    <span className="absolute whitespace-nowrap font-semibold text-accent-text" style={{ insetInlineStart: start === undefined ? 11 * larger : start + larger, bottom: under + lift * larger, fontSize: 12 * larger, lineHeight: `${14 * larger}px` }}>{ask ? askWord(ask) : changedWord(place)}</span>
   </div>;
 }
 

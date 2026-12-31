@@ -503,3 +503,13 @@ it("leaves to a request the place where it is drawn: no outline and no word of t
   view({ marked: new Set(["bot:led"]) });
   expect(drawn()).toEqual(["Changed now, inside"]);
 });
+
+it("makes the same room on a bot, whose face is inside its own box", () => {
+  const view = (more: object) => flushSync(() => root.render(createElement(StudioTreeView, { ...props, camera, happenings, choice, onChoice: () => {}, onChoose: chosen, onOpen: () => {}, onRetry: retry, ...more })));
+  zoom(at[2]);
+  view({ marked: new Set(["bot:led"]) });
+  const room = one(LED)!.querySelector("[data-studio-room]")!, face = room.querySelector("div > button")!;
+  expect(face.parentElement!.parentElement).toBe(room);
+  // What the class asks of the browser is checked on the running map: here, that it reaches a face one box down.
+  expect(room.className).toContain("[&>div>button]:pb-3.5");
+});
