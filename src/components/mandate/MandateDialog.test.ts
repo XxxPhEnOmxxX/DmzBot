@@ -281,7 +281,7 @@ describe("writing first to people outside", () => {
     expect(dialog()?.textContent).not.toContain(ALLOW);
   });
 
-  it("asks for whom, why, the field and the number a day, and saves only with all of them", async () => {
+  it("asks for whom, why, the field and the people a day, and saves only with all of them", async () => {
     fixture.view = view({ able: able() });
     const answer = askMandate("ch1", "Reminders");
     await tick();
@@ -291,10 +291,10 @@ describe("writing first to people outside", () => {
     type("Why they expect the message", "They booked");
     type("Field name", "phone");
     for (const wrong of ["", "0", "1001", "2.5", "ten"]) {
-      type("New people a day", wrong);
+      type("People a day", wrong);
       expect(confirm().disabled, wrong).toBe(true);
     }
-    type("New people a day", "20");
+    type("People a day", "20");
     expect(dialog()?.textContent).toContain("From 1 to 1,000.");
     press(confirm());
     await expect(answer).resolves.toBe(true);
