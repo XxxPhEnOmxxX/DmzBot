@@ -34,6 +34,11 @@ export function createAdministration(context: IdentityContext, env: NodeJS.Proce
     };
   };
 
+  const inviteUntil = (id: string): number | undefined => {
+    const until = db.prepare("SELECT max(expires_at) AS until FROM links WHERE person_id = ? AND kind = 'invite' AND used_at IS NULL").get(id)!.until;
+    return until === null ? undefined : Number(until);
+  };
+
   const profileRef = (profileId: string | null): PersonInfo["profile"] => {
     const profile = profileId ? getProfile(db, profileId) : null;
     return profile ? { id: profile.id, kind: profile.kind, name: profile.name } : null;
@@ -63,7 +68,10 @@ export function createAdministration(context: IdentityContext, env: NodeJS.Proce
   const otherManagers = (actorId: string) => peopleWith(db, "security.manage", actorId);
 
   return {
-    people: (viewer: string): PersonInfo[] => db.prepare("SELECT id FROM people ORDER BY rowid").all().map((row) => ({ ...info(String(row.id), viewer), key: personKeyOf(String(row.id)) })),
+    people: (viewer: string): PersonInfo[] => db.prepare("SELECT id FROM people ORDER BY rowid").all().map((row) => {
+      const person = info(String(row.id), viewer), until = person.state === "invited" ? inviteUntil(person.id) : undefined;
+      return { ...person, key: personKeyOf(person.id), ...(until !== undefined && { inviteUntil: until }) };
+    }),
 
     /** The profiles to give, edit or read; the Owner's is not among them. */
     profiles: (viewer: string): ProfileInfo[] => listProfiles(db).filter((profile) => profile.kind !== "owner").map((profile) => profileInfo(profile, profile.people, viewer)),

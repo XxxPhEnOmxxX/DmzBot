@@ -29,7 +29,7 @@ export function PersonOpen({ note, items, self, advanced, invite, people, person
   invite: boolean;
   /** The reader administers people. */
   people: boolean;
-  /** What the routes of channels and accounts know them by. Without it nothing is administered from here. */
+  /** The key the map knows them by. Without it nothing is administered from here. */
   person?: string;
   /** The reader's own channels. Mounted on their own node alone: it is always of whoever is signed in. */
   mine?: ReactNode;
@@ -41,14 +41,15 @@ export function PersonOpen({ note, items, self, advanced, invite, people, person
   return <div>
     <p className="border-b border-hairline px-3 py-2 text-[13px] text-ink-secondary">{note}</p>
     {self && <div key={version}>{mine}</div>}
-    {self && advanced && <MyAccounts onChanged={() => setVersion((now) => now + 1)} />}
+    {self && <ul><NodeRow name={t("studio.personOpen.active")} /></ul>}
+    {self && <MyAccounts onChanged={() => setVersion((now) => now + 1)} />}
     {others && <Administered person={person} items={items} invite={invite} />}
     {others && people && <Account person={person} onOpenPeople={onOpenPeople} />}
   </div>;
 }
 
 function Account({ person, onOpenPeople }: { person: string; onOpenPeople?: () => void }) {
-  const { ask, dialog } = useReauth();
+  const { ask, dialog } = useReauth(), locale = useActiveLocale();
   const [list, setList] = useState<PersonInfo[]>(), [failed, setFailed] = useState(false), [refused, setRefused] = useState<string | null>(null);
   const [said, setSaid] = useState(""), [link, setLink] = useState<string>(), [cancelling, setCancelling] = useState(false), [cancelled, setCancelled] = useState(false), [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
@@ -58,10 +59,10 @@ function Account({ person, onOpenPeople }: { person: string; onOpenPeople?: () =
   }, []);
   useEffect(() => { void load(); }, [load]);
   if (!list) return failed ? <LoadFailed onRetry={() => void load()} className="p-3" /> : <Loading className="p-3" />;
-  const found = list.find((one) => one.id === person);
+  const found = list.find((one) => one.key === person);
   if (!found) return null;
 
-  const path = `/api/identity/invites/${encodeURIComponent(person)}`;
+  const path = `/api/identity/invites/${encodeURIComponent(found.id)}`;
   const send = async (run: () => Promise<Awaited<ReturnType<typeof identityPost<{ link?: string }>>>>, done: (data: { link?: string }) => void) => {
     if (busy) return;
     setBusy(true); setRefused(null); setSaid("");
@@ -73,7 +74,9 @@ function Account({ person, onOpenPeople }: { person: string; onOpenPeople?: () =
   const resend = () => void send(() => identityPost<{ link?: string }>(`${path}/resend`), (data) => { setLink(data.link); if (!data.link) setSaid(t("studio.personOpen.resent")); });
   const cancel = () => void send(() => identityDelete<{ link?: string }>(path), () => { setCancelling(false); setCancelled(true); setSaid(t("studio.personOpen.cancelled")); });
   return <Group label={t("studio.personOpen.account")}>
-    {!cancelled && <ul><NodeRow name={found.email} note={t(STATE[found.state as keyof typeof STATE] ?? "studio.personOpen.active")}
+    {!cancelled && <ul><NodeRow name={found.email} note={found.state === "invited" && found.inviteUntil !== undefined
+      ? t("studio.personOpen.sent", { when: new Date(found.inviteUntil).toLocaleString(locale, { dateStyle: "short", timeStyle: "short" }) })
+      : t(STATE[found.state as keyof typeof STATE] ?? "studio.personOpen.active")}
       below={found.state === "invited" && <p className="mt-2 flex flex-wrap gap-2">
         <button type="button" className={SMALL} disabled={busy} onClick={resend}>{t("studio.personOpen.resend")}</button>
         <button type="button" className={SMALL} disabled={busy} onClick={() => { setRefused(null); setCancelling(true); }}>{t("studio.personOpen.cancel")}</button></p>} /></ul>}
