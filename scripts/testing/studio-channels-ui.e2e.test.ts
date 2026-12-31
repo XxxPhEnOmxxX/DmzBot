@@ -92,6 +92,11 @@ const WAIT = { timeout: 60_000, interval: 150 };
     await until(press("Link", inNode), 10_000);
     await expect.poll(async () => (await channelNow()).links.length, WAIT).toBe(2);
     await shot("1-channel");
+    await until(press("Started by bots", inNode), 30_000);
+    await until(`(${dialog})?.textContent.includes("No bot has started a conversation on this channel.")`, 30_000);
+    await shot("1-started-by-bots");
+    await until(`(() => { const one = (${dialog})?.querySelector('button[aria-label="Close"]'); one?.click(); return Boolean(one); })()`, 10_000);
+    await until(`!(${dialog})`, 10_000);
 
     appendFileSync(at("in.jsonl"), `${JSON.stringify({ channel, news: { is: "message", id: randomUUID(), at: Date.now(), conversation: { id: "lia", kind: "direct" }, from: { id: "lia", name: "Lia" }, text: "plum price?" } })}\n`);
     await vi.waitFor(() => { expect(sent(), server!.output().slice(-2_000)).toHaveLength(1); }, WAIT);
