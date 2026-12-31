@@ -75,6 +75,8 @@ describe("a person's node opened on the map", () => {
   });
 
   it("offers an invitation to a channel as the company node says, and never to somebody invited or disabled", async () => {
+    await draw();
+    expect(names()).not.toContain("Invite to a channel");
     await draw(view({ invite: true }));
     expect(names()).toContain("Invite to a channel");
     for (const state of ["invited", "inactive"]) {
