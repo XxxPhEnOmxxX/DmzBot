@@ -30,9 +30,11 @@ describe("a group that is deleted", () => {
   const inGroup = (chat: typeof GROUP) => telegram.fake.calls.filter(({ method, params }) => method === "sendMessage" && Number(params.chat_id) === chat.id);
   const groups = async () => ((await ok("GET", `/api/messengers/${channel}`)) as Any).groups as Any[];
   const named = async (title: string) => (await groups()).find((one) => one.name === title);
-  const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? files(join(dir, entry.name)) : entry.isFile() ? [join(dir, entry.name)] : []));
+  // The server is running: what it removes between the listing and the reading (a -wal, a temporary) is no longer there.
+  const unlessGone = <T>(read: () => T, gone: T): T => { try { return read(); } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; return gone; } };
+  const files = (dir: string): string[] => unlessGone(() => readdirSync(dir, { withFileTypes: true }), []).flatMap((entry) => (entry.isDirectory() ? files(join(dir, entry.name)) : entry.isFile() ? [join(dir, entry.name)] : []));
   /** Every file of the server's data that holds the word; what the fake engine was told is the test's own. */
-  const holding = (word: string) => files(data).filter((file) => !file.endsWith("fake-claude-dump.json") && readFileSync(file).includes(word)).map((file) => file.slice(data.length + 1));
+  const holding = (word: string) => files(data).filter((file) => !file.endsWith("fake-claude-dump.json") && unlessGone(() => readFileSync(file).includes(word), false)).map((file) => file.slice(data.length + 1));
 
   beforeAll(async () => {
     folder = mkdtempSync(join(tmpdir(), "dmz-group-forget-"));
