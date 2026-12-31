@@ -163,7 +163,7 @@ export function createMessengerRoutes(deps: MessengerRouteDeps): RouteHandler {
         const sender = openSender(store, "contact", String(row.id), row.sealed as Uint8Array), person = space === undefined ? null : people.personOf(space, String(row.ref));
         const { asked, admin, byPhone } = blocks.standing(channel.id, String(row.id));
         return {
-          id: String(row.id), name: sender?.name ?? null, phoneEnd: sender?.phone?.slice(-4) ?? null, firstAt: Number(row.first_at), lastAt: row.last_at as number | null, linked: person !== null,
+          id: String(row.id), name: sender?.name ?? null, ...(sender?.said ? { nameSaid: true as const } : {}), phoneEnd: sender?.phone?.slice(-4) ?? null, firstAt: Number(row.first_at), lastAt: row.last_at as number | null, linked: person !== null,
           // Who answers for a group is not told of people outside it.
           person: person !== null && manages ? { id: person, name: names.person(person) ?? "" } : null, blocked: [...(admin ? ["admin" as const] : []), ...(asked === null ? [] : ["asked" as const])], ...(byPhone ? { barredBy: "phone" as const } : {}),
         };
