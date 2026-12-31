@@ -151,6 +151,7 @@ const WAIT = { timeout: 60_000, interval: 150 };
     await until(type("Why they expect the message", "They booked the visit."), 10_000);
     await until(type("Event field with the phone number", "phone"), 10_000);
     await until(type("People a day", "20"), 10_000);
+    await until(`(() => { const one = ${labelled("People a day")}; one?.scrollIntoView({ block: "end" }); return Boolean(one); })()`, 10_000);
     await shot("7-mandate");
     await until(press("Confirm", top), 10_000);
     await expect.poll(async () => ((await api("GET", `/api/automations/${entry}/mandate`)).mandate as Mandate | null)?.writeOutside, WAIT)
