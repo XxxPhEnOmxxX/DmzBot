@@ -105,3 +105,18 @@ describe("sent", () => {
     expect(fake.taken).toEqual([]);
   });
 });
+
+describe("what comes from the service is cut here, not left to a screen", () => {
+  it("lists nothing under a name or a language that is not one short line, for the name is what it is asked for by", () => {
+    for (const name of ["a".repeat(513), "two\nlines", "turned\u202Earound", "a\u2028b"]) expect(templateOf(raw({ name }))).toBeNull();
+    expect(templateOf(raw({ language: "x".repeat(33) }))).toBeNull();
+    expect(templateOf(raw({ name: "a".repeat(512) }))).not.toBeNull();
+  });
+
+  it("cuts a text longer than any the service takes, which then may not be turned on, and the category and state", () => {
+    const long = templateOf(raw({ components: [body("y".repeat(5000))] }))!;
+    expect([long.text.length, long.usable]).toEqual([4096, "unsupported"]);
+    const worded = templateOf(raw({ category: "c".repeat(200), status: "s".repeat(200) }))!;
+    expect([worded.category.length, worded.state.length]).toEqual([64, 64]);
+  });
+});

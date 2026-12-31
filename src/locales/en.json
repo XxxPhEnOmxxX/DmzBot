@@ -9633,7 +9633,7 @@
   "messengers.kind.whatsapp-qr.limited": "WhatsApp has limited this number until {date}. Replies go on; the bot does not start conversations.",
   "messengers.kind.whatsapp-qr.limitedUndated": "WhatsApp has limited this number. Replies go on; the bot does not start conversations.",
   "messengers.kind.whatsapp-official.before": "Before you start: have an app at Meta and a number for DmzBot alone. Meta charges for templates; with no way to pay on the account it may stop delivering. Meta restricts general-purpose assistants in this mode: link bots of the organization, each with one job.",
-  "messengers.kind.whatsapp-official.address": "In the app's dashboard, paste this address and this verification code, and subscribe to the messages field.",
+  "messengers.kind.whatsapp-official.address": "In the app's dashboard, paste this address and this verification code and, under Webhooks, subscribe to the messages field so that WhatsApp delivers the messages to this server.",
   "messengers.kind.whatsapp-official.ownBot": "Meta restricts general-purpose assistants in this mode. Link bots of the organization, each with one job.",
   "server.messengers.outTitle": "Channel {channel} is out",
   "server.messengers.downNotice": "The channel {channel} has been out for ten minutes, and nobody is answered there. The server keeps trying to connect it. If it does not come back, open the channel and connect it again.",
