@@ -694,8 +694,8 @@ describe("a message the service took and then did not deliver", () => {
     last.open({ is: "sent", id: "p1" });
     await box.settle(60 * MINUTE);
     expect(box.sent).toHaveLength(2);
-    expect(box.whys()).toEqual(["window"]);
-    expect(rowOf(box, id)).toMatchObject({ state: "failed", why: "window" });
+    expect(box.whys()).toEqual(["window-late"]);
+    expect(rowOf(box, id)).toMatchObject({ state: "failed", why: "window-late" });
     expect(box.left()).toBe(0);
     box.send("two");
     await box.settle();

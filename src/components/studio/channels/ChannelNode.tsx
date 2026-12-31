@@ -103,7 +103,7 @@ function Messenger({ node, view, hold, reload, id }: ChannelNodeProps & { id: st
       {under(`${node}/link`, title)}{under(`${node}/name`, title)}{under(`${node}/remove`, title)}
     </div>
     {modal === "connect" && <ConnectModal channel={channel} onClose={close} changed={changed} />}
-    {modal === "contacts" && <ContactsModal channel={channel} onClose={close} />}
+    {modal === "contacts" && <ContactsModal channel={channel} registers={kind?.can?.starts === "template"} onClose={close} />}
     {modal === "find" && <FindGroups channel={channel.id} hold={hold} changed={changed} onClose={close} />}
     {modal === "test" && <TestChat channel={{ id: channel.id, name: channel.name, simulated }} onClose={close} />}
   </>;

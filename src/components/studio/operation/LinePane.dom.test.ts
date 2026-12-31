@@ -222,6 +222,43 @@ it("says what became of what did not reach them", async () => {
   ]);
 });
 
+it("says of one refused after it was accepted that the time to reply had closed, not that it waited", async () => {
+  taken(sentBack, [{ id: "a", at: 1, role: "user", kind: "text", text: "a", operator: true, out: { is: "failed", why: "window-late" } }]);
+  await draw();
+  expect(container.querySelector("[data-line-out]")!.textContent).toBe("Not delivered: the time to reply to this person had already closed.");
+});
+
+const failedBy = (why: "window" | "window-late" | "gone", more: Partial<LineMessage> = {}): LineMessage => ({ id: "a", at: 1, role: "bot", kind: "text", text: "Your order left.", out: { is: "failed", why }, ...more });
+
+it.each(["window", "window-late"] as const)("offers to send again what the closed window kept (%s): it fills the field and sends nothing", async (why) => {
+  taken(sentBack, [failedBy(why)]);
+  await draw();
+  await press("Send again");
+  expect(reply()!.value).toBe("Your order left.");
+  expect(document.activeElement).toBe(reply());
+  expect(posted()).toEqual([]);
+});
+
+it("offers it to who took the line over alone, only where there is text, and only for the window", async () => {
+  taken(sentBack, [failedBy("window")]);
+  listed = [view({ taken: { ...mine, mine: false } })];
+  await draw();
+  expect(button("Send again")).toBeUndefined();
+  flushSync(() => root.render(null));
+  taken(sentBack, [failedBy("window", { text: undefined }), failedBy("gone", { id: "b" })]);
+  await draw();
+  expect(button("Send again")).toBeUndefined();
+});
+
+it("does not write over what is in the field: the button waits and says why", async () => {
+  taken(sentBack, [failedBy("window")]);
+  await draw();
+  await write("Half written");
+  expect(button("Send again")!.disabled).toBe(true);
+  expect(container.textContent).toContain("Send or clear what is written first.");
+  expect(reply()!.value).toBe("Half written");
+});
+
 it("has its own words for every reason something did not leave", async () => {
   for (const locale of ["en", "pt-br"] as const) {
     await loadLocale(locale);

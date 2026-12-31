@@ -36,7 +36,7 @@ export interface OutItem extends Omit<Leaving, "answering" | "written" | "messag
 }
 
 /** `too-many`: six tries. `paced`: a day waiting for its turn. `in-doubt`: it may have arrived, and sending again could double it. `no-file`: it is gone. */
-export type Undelivered = Kept | StartWait | RefusedSend | "too-many" | "paced" | "in-doubt" | "no-file" | "unreadable";
+export type Undelivered = Kept | StartWait | RefusedSend | "window-late" | "too-many" | "paced" | "in-doubt" | "no-file" | "unreadable";
 export interface Outcome { id: string; conversation: string; purpose: Purpose; thread?: string; message?: string; state: "sent" | "failed"; why?: Undelivered }
 
 export interface OutboxDeps {
@@ -408,7 +408,8 @@ export function createOutbox(deps: OutboxDeps) {
       const row = part === undefined ? undefined : db.prepare("SELECT o.* FROM outbox o JOIN conversations v ON v.id = o.conversation WHERE o.id = ? AND v.channel = ? AND o.state <> 'failed' AND o.sent_ref IS NOT NULL").get(part, channel);
       if (!row) return;
       const text = (name: "thread" | "message") => (row[name] === null ? {} : { [name]: String(row[name]) }), conversation = String(row.conversation);
-      settle({ id: String(row.id), conversation, purpose: row.purpose as Purpose, ...text("thread"), ...text("message") }, "failed", why);
+      // A closed window told after the service took it: nothing was held for them, so it does not say the same as one that waited.
+      settle({ id: String(row.id), conversation, purpose: row.purpose as Purpose, ...text("thread"), ...text("message") }, "failed", why === "window" ? "window-late" : why);
       wake(conversation);
     },
 
