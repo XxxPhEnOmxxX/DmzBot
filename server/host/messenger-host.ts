@@ -399,7 +399,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       // Done already, unless the server stopped between the two.
       if (passed) contacts.handOver(channel, who.contact, passed.by, bot, { bot: passed.by });
       const threadId = contacts.contactThread(channel, bot, who.contact), email = people.byKey(by)?.email;
-      return { threadId, queue: !strangers.takes(link), trigger: { kind: "routine", label: messengers.channel(channel)?.name, ...(email ? { email } : {}) }, framed: (text) => [matter.note(conversation, bot, link), contacts.framed(threadId, channel, text)].filter(Boolean).join("\n\n") };
+      return { threadId, trigger: { kind: "routine", label: messengers.channel(channel)?.name, ...(email ? { email } : {}) }, framed: (text) => [matter.note(conversation, bot, link), contacts.framed(threadId, channel, text)].filter(Boolean).join("\n\n") };
     },
     waits: (conversation, bot) => notices.work(conversation, bot, "waits"), failed: (conversation, bot) => notices.work(conversation, bot, "failed"),
     language: deps.threadLanguage, files: media.take, drop: media.drop,

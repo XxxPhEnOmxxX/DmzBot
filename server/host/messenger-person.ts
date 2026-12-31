@@ -22,7 +22,7 @@ export interface MessengerPersonDeps {
   /** Where the person talks with the bot, opened when there is none. Null when there is no such bot. */
   conversation(key: string, botId: string): string | null;
   /** Where someone linked to nobody talks with the bot, and how the bot reads what they say. Null when nothing answers them. */
-  contact?(item: Received): { threadId: string; trigger: DirectSendInput["trigger"]; queue?: boolean; framed(text: string): string } | null;
+  contact?(item: Received): { threadId: string; trigger: DirectSendInput["trigger"]; framed(text: string): string } | null;
   send(input: DirectSendInput): Promise<DirectSendReceipt>;
   /** Whether it waits in the conversation's queue. */
   queued(botId: string, threadId: string, sendId: string): boolean;
@@ -78,11 +78,10 @@ export function createMessengerPerson(deps: MessengerPersonDeps) {
   }
 
   /** Whose turn the message is, and where. */
-  function whereTo(item: Received): { threadId: string; as: Pick<DirectSendInput, "sender" | "trigger" | "personPresent" | "followUp">; framed?(text: string): string } | null {
+  function whereTo(item: Received): { threadId: string; as: Pick<DirectSendInput, "sender" | "trigger" | "personPresent">; framed?(text: string): string } | null {
     if (!("person" in item.who)) {
       const contact = deps.contact?.(item);
-      // Held to a matter, it waits for the turn that runs: put into it, the words of one matter would be read with another.
-      return contact ? { threadId: contact.threadId, as: { trigger: contact.trigger, personPresent: false, ...(contact.queue ? { followUp: "queue" as const } : {}) }, framed: contact.framed } : null;
+      return contact ? { threadId: contact.threadId, as: { trigger: contact.trigger, personPresent: false }, framed: contact.framed } : null;
     }
     const key = personKeyOf(item.who.person), person = deps.person(key), threadId = person && deps.conversation(key, item.bot);
     if (!person || threadId === null) return null;
