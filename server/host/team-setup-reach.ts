@@ -3,6 +3,7 @@
 import type { TeamSetupRequest } from "../../shared/team-setup.ts";
 import { settingsAs } from "../app-settings/owner-scope.ts";
 import { widensConnections } from "../manager-limits.ts";
+import { createThreadReaders, type ThreadReadersDeps } from "../studio/thread-readers.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { BotRecord } from "../store.ts";
 import { heldToFloor, type BotFloorDeps } from "./bot-floor.ts";
@@ -11,6 +12,8 @@ export interface TeamSetupReachDeps extends BotFloorDeps {
   bot(botId: string): BotRecord | null | undefined;
   /** The person whose words began the turn; null with nobody there. */
   requester(botId: string, threadId: string): string | null;
+  /** Who reads a conversation, and whether each of them may read a bot's setup; without it nothing is named. */
+  conversation?: ThreadReadersDeps & { edits(person: string, botId: string): boolean };
 }
 
 /** The field that goes further than who asks may take it; null when the plan stays within them. */
@@ -27,7 +30,12 @@ export function createTeamSetupReach(deps: TeamSetupReachDeps) {
     return null;
   };
   const by = (auth: RequestAuth) => (bot: BotRecord, patch: Partial<BotRecord>) => heldToFloor(floor, auth, bot, patch);
+  const readersOf = deps.conversation && createThreadReaders(deps.conversation);
   return {
+    /** Security: what the bot is told it may repeat to the conversation, so a server is named there only when everyone who
+     * reads it may read the list of every bot concerned. */
+    told: (threadId: string, botIds: readonly string[]): boolean =>
+      readersOf?.(threadId)?.every((person) => botIds.every((botId) => deps.conversation!.edits(person, botId))) === true,
     /** Security: a turn with no person opens nothing. */
     asked(request: TeamSetupRequest): string | null {
       const person = deps.requester(request.botId, request.threadId);

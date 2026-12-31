@@ -48,10 +48,10 @@ export function cardFor<T extends Partial<SetupCard>>(card: T, level: LevelOf): 
     operations: team!.operations.map(({ expectedRevision: _revision, ...operation }) => ({ ...operation, fields: emptied(operation.fields) })) } };
 }
 
-/** The tools whose call carries the texts a card shows. Who may read them has the card beside the step. */
+/** The tools whose call, and whose answer, carry what a card shows. Who may read it has the card beside the step. */
 const TELLS = /(?:^|__|[.:/])(?:propose_profile|propose_team_setup|create_bot|group_setup)$/u;
 
-/** Everything a person is sent, whatever it is part of, with each such card as they may read it and no such call's input.
+/** Everything a person is sent, whatever it is part of, with each such card as they may read it and no such call's input or answer.
  * The same object when nothing changes. */
 export function setupCardsFor<T>(value: T, level: LevelOf): T {
   if (!value || typeof value !== "object") return value;
@@ -70,8 +70,8 @@ export function setupCardsFor<T>(value: T, level: LevelOf): T {
     // A row of the inbox repeats its card's words beside it.
     if (shown !== card && typeof record.text === "string") put("text", shown.subtitle);
   }
-  if (record.input !== undefined && [record.name, record.title, record.toolName].some((name) => typeof name === "string" && TELLS.test(name))) {
-    const { input: _input, ...rest } = out ?? record;
+  if ((record.input !== undefined || record.output !== undefined) && [record.name, record.title, record.toolName].some((name) => typeof name === "string" && TELLS.test(name))) {
+    const { input: _input, output: _output, ...rest } = out ?? record;
     return rest as T;
   }
   return (out ?? record) as T;
