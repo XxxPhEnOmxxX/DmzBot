@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DATA_DIR, type AppConfig } from "./config.ts";
 import { createSkillsLibraryHost } from "./host/skills-library.ts";
@@ -15,6 +15,7 @@ import { skillCommandTurnText } from "../shared/skill-command.ts";
 import { ensureTaskWorkspaceWithSkills } from "./skill-task-links.ts";
 import { installSkill, setSkillEnabled } from "./skills.ts";
 import type { BotRecord, Store } from "./store.ts";
+import { createStudioLive } from "./studio/live.ts";
 import { noteTypedSend } from "./typed-sends.ts";
 import { ensureTaskWorkspace } from "./workspace.ts";
 
@@ -305,6 +306,18 @@ describe("removing a skill brought in from this computer", () => {
     expect(setImportedSkillEnabled(first, "pdf", true)).toMatchObject({ name: "pdf", enabled: true });
     expect(names(importedSkillListings(first, new Set()))).toContain("pdf");
     expect(removeImportedSkillForBot(first, "not a name")).toHaveProperty("error");
+  });
+
+  it("tells the open screens when a copy comes in and when it is deleted", async () => {
+    const announce = vi.fn();
+    createStudioLive({ announce, bots: () => [] });
+    store([input("pdf")]);
+    await vi.waitFor(() => expect(announce).toHaveBeenCalledTimes(1));
+    // Deleted only once the folder it came from is there and no longer holds it.
+    rmSync(join(HOME, ".claude", "skills", "pdf"), { recursive: true, force: true });
+    mkdirSync(join(HOME, ".claude", "skills"), { recursive: true });
+    expect(purgeImportedSkill("pdf")).toEqual({ removed: true });
+    await vi.waitFor(() => expect(announce).toHaveBeenCalledTimes(2));
   });
 
   it("clears a stale entry only when its source folder no longer holds a skill", () => {
