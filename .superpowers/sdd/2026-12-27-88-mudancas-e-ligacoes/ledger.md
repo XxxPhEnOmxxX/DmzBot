@@ -187,3 +187,4 @@ Impacto visual **D1** (textos na caixa de entrada). Decisões do Chefe por deleg
 
 - **Decisão do usuário, 31/12** (“Todas recomendações”), preparo decisão 1: “Somar o responsável do grupo tocado pela mudança, lendo “um bot apagado”: a spec (U6) lhe dá as mudanças dos grupos que gerencia, e hoje ele perde a linha quando o bot é apagado. Não vaza nome. Amplia leitura: é do usuário.”
 - Vale para as operações que nomeiam o bot sob a estrutura (`move_bot`, `set_coordinator`); o que só o autor lê do bot continua só dele. Outro grupo que a pessoa não vê continua fora. Vermelho lido antes do código.
+- **C1 e A1 da revisão (exec-rev2):** testes prendem que só `move_bot` e `set_coordinator` guardam o lugar do bot apagado (e só de bot); linha que nomeia bot apagado não oferece desfazer. Retiradas lidas.
