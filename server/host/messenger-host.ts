@@ -77,6 +77,7 @@ import { createGroupTurns, type GroupTurns, type GroupTurnsDeps } from "./messen
 import { createMessengerContact, isContactThread, type MessengerContactDeps } from "./messenger-contact.ts";
 import { createMessengerMandate } from "./messenger-mandate.ts";
 import { createMessengerOutage } from "./messenger-outage.ts";
+import { createMessengerMessagesLeft } from "./messenger-messages-left.ts";
 import { isReply } from "./line-reply.ts";
 import { createMessengerOperator, createOperatorStart } from "./messenger-operator.ts";
 import { createMessengerPerson } from "./messenger-person.ts";
@@ -455,7 +456,9 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       classOf: (connection, tool, call) => mcpCallClass(connection, tool, { readOnlyHint: call.readOnlyHint === true }, deps.calls.savedClass(connection, tool)),
     },
   });
+  const messagesLeft = createMessengerMessagesLeft({ store: db, channels: messengers, inbox: deps.inbox, language: deps.personLanguage, quietUntil: deps.preferences.quietUntil });
   const intake = createIntake({
+    leave: messagesLeft.leave,
     leaves: groupLeaves,
     store: db, blocks, service, personOf, brought: invites.brought, waitsForYes: accounts.waitsForYes, askAgain: accounts.askAgain, renamed: (channel, from, to) => { rename.renamed(channel, from, to); }, deliver, wrote: (conversation) => { outbox.release(conversation, "window"); }, notice: notices.say, unwanted: media.drop, meant,
     untold: (bot, channel) => identity.recordAudit({ actor: "system", event: "agents.messenger-result-untold", details: { ...channelNamed(messengers.channel(channel) ?? { id: channel, name: "" }), bot: nameOf(bot) ?? bot, botId: bot } }),
@@ -574,6 +577,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       asks.resume();
       groups.start();
       triggers.start();
+      messagesLeft.start();
       void takeUpAnswers().catch((error: unknown) => console.error(`messengers: the answers from before the restart were not looked for (${error instanceof Error ? error.name : "unknown"})`));
     },
     async stop() {
@@ -584,6 +588,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       groupTurns.close();
       groups.close();
       triggers.stop();
+      messagesLeft.close();
       rename.close();
       intake.close();
       const leaving = outbox.close();
