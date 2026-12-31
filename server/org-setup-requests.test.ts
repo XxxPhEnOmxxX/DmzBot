@@ -249,6 +249,7 @@ describe("a groups card that waits, for the map", () => {
   it("shows what moving a bot gives, says that part is kept from who asks, and has no preview where it no longer applies", () => {
     const boss = person("admin@x.test", "admin");
     const unit = host.createUnit(boss.key, { name: "Sul" }).id;
+    host.setPerson(boss.key, unit, person("gina@x.test").id, "responsible");
     gains = () => ["Notas"];
     impact = () => ({ gains: ["Notas"], hidden: true });
     submit(boss, [{ op: "move_bot", bot: "till", group: unit }]);
