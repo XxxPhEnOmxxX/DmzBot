@@ -327,8 +327,9 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   });
   const keeps = (key: string, bot: string) => deps.level(key, bot) === "edit" || identity.botOperators.isOperator(bot, personOperator(key));
   const ownerOfOwn = (bot: string) => store.bot(bot)?.defaultBot?.person ?? null, personName = (key: string) => people.byKey(key)?.name ?? null;
+  const channelOwner = (channel: string) => { const owner = messengers.channel(channel)?.owner; return owner ? personKeyOf(owner) : null; };
   const introduce = createIntroduction({
-    db: db.db, ownerOf: ownerOfOwn, chosen: (person) => deps.introductions.read(person).introduction, botName: nameOf, personName, organization: serverName,
+    db: db.db, ownerOf: ownerOfOwn, channelOwner, chosen: (person) => deps.introductions.read(person).introduction, botName: nameOf, personName, organization: serverName,
     say: (key, vars) => serverLine(languageOf(), key, vars),
   });
   const starts = createStarts({
@@ -544,8 +545,8 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     }
   }
   const ordered = createOrderHost({ introduce,
-    introductionNeeded(bot, person) {
-      if (ownerOfOwn(bot) !== person) return null;
+    introductionNeeded(bot, person, channel) {
+      if ((channelOwner(channel) ?? ownerOfOwn(bot)) !== person) return null;
       const known = deps.introductions.read(person);
       if (known.introduction !== undefined || known.introductionAsked) return null;
       deps.introductions.asked(person);
