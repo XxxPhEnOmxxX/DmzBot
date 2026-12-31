@@ -22,7 +22,7 @@ import { createSessionShell } from "../identity/session-record.ts";
 import { createIdentityGate, createSession } from "../identity/sessions.ts";
 import { activePerson, temporaryIdentity } from "../identity/test-fixtures.ts";
 import { makeFakeDriver } from "../testing/fake-driver.ts";
-import { ownerTestSession, testSession } from "../testing/session.ts";
+import { ownerTestSession, testSession, holding } from "../testing/session.ts";
 import { appUpdateLock } from "../cli-updates.ts";
 import { lightModelRefusals } from "../host/light-model-refusals.ts";
 import { createInstanceRoutes, type InstanceRouteDeps } from "./instances.ts";
@@ -612,6 +612,41 @@ describe("an instance's light model", () => {
     await call("PATCH", "/api/instances/a", { lightModel: null });
     expect(persisted.at(-1)!.a).toEqual({ driver: "fake" });
     expect(persisted).toHaveLength(2);
+  });
+
+  it("says on one Codex engine how many deleted conversations still have their words on this server", async () => {
+    const file = join(DATA_DIR, "codex-pending-delete.json");
+    const entry = (conversation: string, attempts: number, blocked?: boolean) => ({ session: conversation, conversation, home: "/nowhere", attempts, blocked });
+    mkdirSync(DATA_DIR, { recursive: true });
+    writeFileSync(file, JSON.stringify({ pending: [entry("t1", 3), entry("t2", 4, true), entry("t3", 1, true)] }));
+    try {
+      const codex = (instanceId: string) => ({ instanceId, driverKind: "codex", snapshot: {}, models: { default: "", options: [] } });
+      const { call } = await serve({ describeInstances: (async () => [codex("first"), codex("codex")]) as unknown as InstanceRouteDeps["describeInstances"] });
+      const rows = (await call("GET", "/api/instances")).instances as Array<Record<string, unknown>>;
+      expect(rows.map((row) => [row.unerasedConversations, row.unerasedBlocked])).toEqual([[undefined, undefined], [2, 1]]);
+    } finally { rmSync(file, { force: true }); }
+  });
+
+  it("tells the folders and links only to who may configure providers", async () => {
+    const file = join(DATA_DIR, "codex-pending-delete.json");
+    const link = { link: "/srv/codex-home/state_5.sqlite", target: "/elsewhere/kept.sqlite" };
+    mkdirSync(DATA_DIR, { recursive: true });
+    writeFileSync(file, JSON.stringify({ pending: [{ session: "s", conversation: "t1", home: "/srv/codex-home", attempts: 3, blocked: true, folders: ["/srv/codex-home"], links: [link] }] }));
+    try {
+      const answer = async (auth?: RequestAuth) => (await serve({ describeInstances: (async () => []) as unknown as InstanceRouteDeps["describeInstances"] }, auth)).call("GET", "/api/instances");
+      for (const auth of [undefined, holding("providers.manage")]) expect(await answer(auth)).toMatchObject({ unerasedFolders: ["/srv/codex-home"], unerasedLinks: [link] });
+      for (const auth of [testSession(), { kind: "turn" } as RequestAuth]) expect(JSON.stringify(await answer(auth))).not.toMatch(/codex-home|elsewhere/);
+    } finally { rmSync(file, { force: true }); }
+  });
+
+  it("says it with no Codex engine listed too, as long as something is pending", async () => {
+    const file = join(DATA_DIR, "codex-pending-delete.json");
+    mkdirSync(DATA_DIR, { recursive: true });
+    writeFileSync(file, JSON.stringify({ pending: [{ session: "s", conversation: "t1", home: "/nowhere", attempts: 3 }] }));
+    try {
+      const { call } = await serve({ describeInstances: (async () => []) as unknown as InstanceRouteDeps["describeInstances"] });
+      expect(await call("GET", "/api/instances")).toMatchObject({ instances: [], unerasedConversations: 1 });
+    } finally { rmSync(file, { force: true }); }
   });
 
   it("says when the instance refused its light model, until the light model is saved again", async () => {
