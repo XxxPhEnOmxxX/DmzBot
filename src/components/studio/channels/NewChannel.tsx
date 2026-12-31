@@ -8,6 +8,7 @@ import { LoadFailed, Loading } from "../../LoadFailed";
 import { Select } from "../../Select";
 import { TextField } from "../../TextField";
 import { NodeModal } from "../open/NodeModal";
+import { kindText } from "./channel-words";
 import { ConnectModal } from "./ConnectModal";
 import { useKinds } from "./use-channels";
 
@@ -27,7 +28,9 @@ export function NewChannel({ place, hold, changed, onClose }: { place: Place; ho
   const running = useRef(false), kind = picked ?? offered?.[0]?.kind;
   // Who answers when no other does: a bot's own channel has it already; elsewhere the server refuses to make one without.
   const needs = place.at !== "bot", [answers, setAnswers] = useState("");
-  const bots = useStoreSelector((state) => state.bots).filter((bot) => !bot.defaultBot), ready = Boolean(name.trim()) && (!needs || answers !== "");
+  const bots = useStoreSelector((state) => state.bots).filter((bot) => !bot.defaultBot);
+  const unavailable = offered?.find((one) => one.kind === kind)?.available === false, ownBot = needs && answers === OWN && kind ? kindText(kind, "ownBot") : null;
+  const ready = !unavailable && Boolean(name.trim()) && (!needs || answers !== "");
 
   async function create() {
     if (running.current || !kind || !ready) return;
@@ -65,6 +68,7 @@ export function NewChannel({ place, hold, changed, onClose }: { place: Place; ho
           {offered.map((one) => <option key={one.kind} value={one.kind}>{one.simulated ? t("studio.channels.testKind") : NAMES[one.kind] ?? one.kind}</option>)}
         </Select>
       </div>
+      {unavailable && <p role="status" className="text-[13px] leading-[18px] text-ink-secondary">{t("studio.channels.kindNeedsAddress")}</p>}
       <TextField label={t("studio.channels.name")} maxLength={400} value={name} onChange={setName} />
       {needs && <label className="flex flex-col gap-1 text-[12px] leading-4 text-ink-secondary">{t("studio.channels.default")}
         <div className="grid touch:min-h-11">
@@ -75,6 +79,7 @@ export function NewChannel({ place, hold, changed, onClose }: { place: Place; ho
           </Select>
         </div>
       </label>}
+      {ownBot && <p role="status" className="text-[13px] leading-[18px]">{ownBot}</p>}
       <div className="flex justify-end"><button type="submit" className="ui-button ui-button-primary touch:min-h-11" disabled={busy || !ready}>{t("studio.channels.create")}</button></div>
     </form>,
   }]} />;

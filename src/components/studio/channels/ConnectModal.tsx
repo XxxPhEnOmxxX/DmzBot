@@ -4,6 +4,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { t } from "@/lib/i18n";
 import { codeUntil } from "@/lib/pairing-time";
 import type { LocaleKey } from "@/locales";
+import { useCopyFeedback } from "@/lib/copy-text";
 import { api } from "@/state/api";
 import { MESSENGER_KIND, type MessengerKindView, type MessengerPairing, type MessengerView, type RefusedBecause } from "../../../../shared/messengers";
 import { LoadFailed, Loading } from "../../LoadFailed";
@@ -33,6 +34,34 @@ function Warned({ children }: { children: string }) {
   return <p role="status" className="flex items-start gap-2 text-[13px] leading-[18px]"><TriangleAlert size={16} aria-hidden className="mt-px shrink-0 text-warning" />{children}</p>;
 }
 
+/** A value to be pasted into the service's own dashboard. */
+function Copyable({ label, value }: { label: string; value: string }) {
+  const { state, copy } = useCopyFeedback(value);
+  return <div className="flex flex-col gap-1">
+    <span className={NOTE}>{label}</span>
+    <code dir="ltr" className="select-all break-all rounded-lg bg-inset p-2 text-[12px]">{value}</code>
+    <button type="button" aria-label={t("common.copy")} className={`${BUTTON} self-start`} onClick={copy}>{t(state === "copied" ? "studio.connect.copied" : state === "failed" ? "common.copyFailed" : "common.copy")}</button>
+  </div>;
+}
+
+/** What is done in the service's dashboard before the credentials, for a kind that the service calls. */
+function CallAddress({ base, said, onDone }: { base: string; said: string; onDone: () => void }) {
+  const [call, setCall] = useState<{ url: string; token: string } | null>(null), [refused, setRefused] = useState<string | null>(null), [tries, setTries] = useState(0);
+  useEffect(() => {
+    let left = false;
+    api<{ url: string; token: string }>(`${base}/call-address`).then((now) => { if (!left) { setCall(now); setRefused(null); } }, (error: Error) => { if (!left) setRefused(error.message); });
+    return () => { left = true; };
+  }, [base, tries]);
+  if (refused) return <><p role="alert" className="pb-3 text-danger">{refused}</p><button type="button" className={BUTTON} onClick={() => setTries((count) => count + 1)}>{t("common.tryAgain")}</button></>;
+  if (!call) return <Loading />;
+  return <div className="flex flex-col gap-3">
+    <p>{said}</p>
+    <Copyable label={t("studio.connect.callAddress")} value={call.url} />
+    <Copyable label={t("studio.connect.callToken")} value={call.token} />
+    <div className="flex justify-end"><button type="button" className={`${BUTTON} ui-button-primary`} onClick={onDone}>{t("studio.connect.continue")}</button></div>
+  </div>;
+}
+
 /** Connects one channel: what its kind asks for, the pairing where there is one, and how it ended. A secret is only ever
  * typed: it is emptied as soon as it is sent. `every`: how often the pairing is read. */
 export function ConnectModal({ channel, onClose, changed, every = 2_000 }: { channel: MessengerView; onClose: () => void; changed: () => void; every?: number }) {
@@ -59,6 +88,9 @@ function Steps({ channel, kind, changed, onClose, every }: { channel: MessengerV
   const [read, setRead] = useState<MessengerView | null>(null);
   const [pairing, setPairing] = useState<MessengerPairing | null>(null), [unread, setUnread] = useState(false), [tries, setTries] = useState(0);
   const shown = useRef<string | null>(null), [renewed, setRenewed] = useState(false), running = useRef(false);
+  // What comes before the credentials: to be read once, and the address until the channel is on.
+  const before = kindText(channel.kind, "before"), callText = kindText(channel.kind, "address");
+  const [stage, setStep] = useState<"before" | "address" | "fields">(() => (channel.on ? "fields" : before && channel.why === undefined ? "before" : callText ? "address" : "fields"));
   const told = useRef(changed);
   told.current = changed;
 
@@ -100,6 +132,15 @@ function Steps({ channel, kind, changed, onClose, every }: { channel: MessengerV
   }, [base, revision, risky, setup]);
 
   const alert = refused && <p role="alert" className="pb-3 text-[13px] text-danger">{refused}</p>;
+
+  const ownBot = channel.links.some(({ to }) => "own" in to) ? kindText(channel.kind, "ownBot") : null;
+
+  if (asking && stage === "before") return <div className="flex flex-col gap-3">
+    <p>{before}</p>
+    {ownBot && <Warned>{ownBot}</Warned>}
+    <div className="flex justify-end"><button type="button" className={`${BUTTON} ui-button-primary`} onClick={() => setStep(callText ? "address" : "fields")}>{t("studio.connect.continue")}</button></div>
+  </div>;
+  if (asking && stage === "address") return <CallAddress base={base} said={callText!} onDone={() => setStep("fields")} />;
 
   if (asking) {
     // A secret the channel already has may stay as it is.
