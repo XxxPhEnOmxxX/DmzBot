@@ -39,7 +39,7 @@ describe("an event a bot returns", () => {
     const [woke] = run(0);
     expect(woke!.events[0]!.fields).toContainEqual({ name: "note", value: "+5511987654321" });
     const mandate: Mandate = { classes: ["send-pay"], native: "refused", outside: "refuse", writeOutside: { to: "patients", reason: "they asked", source: { kind: "event", field: "note" }, perDay: 15 } };
-    const source = createMessengerSource({ mandate: () => mandate, runOf: () => ({ id: woke!.id, channel: box.id }), events: (id) => box.store.events(id) });
+    const source = createMessengerSource({ mandate: () => mandate, runOf: () => ({ id: woke!.id, channel: box.id }), events: (id) => box.store.events(id), answered: () => [], changed: () => false });
     expect(source({ botId: "bot", threadId: "t", generation: "g" }, box.id, "+5511987654321")).toBe("not-in-source");
   });
 

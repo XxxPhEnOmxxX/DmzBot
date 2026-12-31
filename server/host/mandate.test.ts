@@ -315,14 +315,14 @@ describe("who authorises writing first to people outside", () => {
     expect(made.mandates.able("r1").writeOutsideDeclares).toBe(true);
     expect(asked[0]).toEqual([made.items.get("r1")!.botId, MARCOS, "r1"]);
     expect(entry().mandates.able("r1").writeOutsideDeclares).toBe(false);
-    // Nothing to declare where the automation cannot write to people outside at all.
-    expect(setup({ takesTemplates: () => true }).mandates.able("r1").writeOutsideDeclares).toBe(false);
+    // A routine's numbers come from a lookup by a tool: the declaration is asked of that source too.
+    expect(setup({ takesTemplates: () => true }).mandates.able("r1").writeOutsideDeclares).toBe(true);
   });
 
   it("tells the screen which automation may have it: the one of an entry channel alone", () => {
-    expect(entry().mandates.able("r1").writeOutside).toBe(true);
-    expect(setup().mandates.able("r1").writeOutside).toBe(false);
-    expect(entry().mandates.able("unknown").writeOutside).toBe(false);
+    expect(entry().mandates.able("r1").writeOutside).toEqual(["event", "tool"]);
+    expect(setup().mandates.able("r1").writeOutside).toEqual(["tool"]);
+    expect(entry().mandates.able("unknown").writeOutside).toEqual([]);
   });
 
   it("takes it from the responsible on the screen, and keeps it", () => {
@@ -362,7 +362,7 @@ describe("who authorises writing first to people outside", () => {
   it.each(["webhook", "app"] as const)("is given to an automation a %s event starts, with the field named as a path of keys", (kind) => {
     const made = setup();
     made.kinds.set("r1", kind);
-    expect(made.mandates.able("r1").writeOutside).toBe(true);
+    expect(made.mandates.able("r1").writeOutside).toEqual(["event", "tool"]);
     const at = (field: string) => mandate({ classes: ["send-pay"], writeOutside: { ...writeOutside, source: { kind: "event", field } } });
     for (const field of ["data.customer.*", "data.list[0]", "data..phone", ".phone", "phone.", "a.b.c.d.e.f", "data. phone"]) {
       expect(() => made.mandates.give("r1", at(field), screen), field).toThrow(expect.objectContaining({ status: 403, errorKey: "serverError.mandate.writeOutsideFieldPath" }));
@@ -371,11 +371,28 @@ describe("who authorises writing first to people outside", () => {
     expect(made.mandates.get("r1")!.writeOutside!.source).toEqual({ kind: "event", field: "data.customer.phone" });
   });
 
-  it("is not given where no message could ever go: a tool as the source, or an automation with no event", () => {
+  it("is not given where no message could ever go: a tool of an MCP server of their own, or an event no automation keeps", () => {
     const channel = entry(), routine = setup();
-    const tool = mandate({ classes: ["send-pay"], writeOutside: { ...writeOutside, source: { kind: "tool", server: "lab", tool: "ready_reports" } } });
-    expect(() => channel.mandates.give("r1", tool, screen)).toThrow(expect.objectContaining({ errorKey: "serverError.mandate.writeOutsideToolLater" }));
+    for (const server of ["lab", undefined]) {
+      const own = mandate({ classes: ["send-pay"], writeOutside: { ...writeOutside, source: { kind: "tool", tool: "ready_reports", ...(server ? { server } : {}) } } });
+      expect(() => channel.mandates.give("r1", own, screen), String(server)).toThrow(expect.objectContaining({ errorKey: "serverError.mandate.writeOutsideToolLater" }));
+    }
     expect(() => routine.mandates.give("r1", given(), screen)).toThrow(expect.objectContaining({ errorKey: "serverError.mandate.writeOutsideEventOnly" }));
+  });
+
+  it("takes no app as the source for an automation whose runs no one watches", () => {
+    const app = mandate({ classes: ["send-pay"], writeOutside: { ...writeOutside, source: { kind: "tool", server: "composio", tool: "GOOGLESHEETS_BATCH_GET" } } });
+    const made = setup();
+    made.kinds.set("r1", "external" as never);
+    expect(() => made.mandates.give("r1", app, screen)).toThrow(expect.objectContaining({ errorKey: "serverError.mandate.writeOutsideEventOnly" }));
+  });
+
+  it("takes a connected app as the source, on a routine as on an entry channel", () => {
+    const app = mandate({ classes: ["send-pay"], writeOutside: { ...writeOutside, source: { kind: "tool", server: "composio", tool: "GOOGLESHEETS_BATCH_GET" } } });
+    for (const made of [setup(), entry()]) {
+      made.mandates.give("r1", app, screen);
+      expect(made.mandates.get("r1")!.writeOutside!.source.kind).toBe("tool");
+    }
   });
 });
 
