@@ -55,6 +55,15 @@ async function refused(who: string, mcpServers: string[]) {
 const respond = (who: string, requestId: string) => server.answer("POST", `/api/threads/${room.threadId}/respond`, who, {}, { requestId, behavior: "allow" });
 const undo = (who: string, requestId: string) => server.answer("POST", `/api/threads/${room.threadId}/undo`, who, {}, { requestId });
 const manageNoMore = (who: string) => server.database((db) => db.prepare("DELETE FROM profile_permissions WHERE profile_id = ? AND permission = 'connectors.manage'").run(server.profileOf(who)));
+/** The newest line of the History this person reads. */
+const lastChange = async (who: string) => ((await ok(who, "GET", "/api/studio/changes")).rows as Seen[])[0]!;
+const takeBack = (who: string, id: string) => server.answer("POST", `/api/studio/changes/${id}/undo`, who, {}, {});
+/** As the screen does: the preview's yes, then the undo. */
+async function takeBackWithYes(who: string, id: string) {
+  const preview = await server.answer("POST", `/api/studio/changes/${id}/preview`, who, {}, {});
+  if (preview.status >= 300) return preview;
+  return server.answer("POST", `/api/studio/changes/${id}/undo`, who, {}, { mark: preview.body.mark });
+}
 /** The MCP servers a real turn of the clerk starts. */
 async function clerkStarts(): Promise<string[]> {
   // The lead goes on after a setup, so the clerk's turn is told apart by its own words.
@@ -138,6 +147,37 @@ describe("a team setup that applies with no card", () => {
   }, 120_000);
 });
 
+describe("a team setup in the History", () => {
+  beforeAll(() => start("ask"), 180_000);
+  afterAll(async () => { await server?.stop(); });
+
+  it("gives a server back only to who manages connections, even who has just taken it away", async () => {
+    await plan(await leadTurn(owner), ["liberado"]);
+    await plan(await leadTurn(approver), []);
+    const change = await lastChange(approver);
+    expect(change.lines.join(" ")).toContain("Cotador");
+    const refusedBack = await takeBack(approver, change.id);
+    expect(refusedBack.status, JSON.stringify(refusedBack.body)).toBe(403);
+    // Refused before any yes is asked for.
+    expect((await server.answer("POST", `/api/studio/changes/${change.id}/preview`, approver, {}, {})).status).toBe(403);
+    expect(await serversOf(clerk.id)).toEqual([]);
+    const back = await takeBackWithYes(owner, change.id);
+    expect(back.status, JSON.stringify(back.body)).toBe(200);
+    expect(await serversOf(clerk.id)).toEqual(["liberado"]);
+  }, 120_000);
+
+  it("lets who turned a server on take it back at once, though they no longer manage connections", async () => {
+    await ok(owner, "PATCH", `/api/bots/${clerk.id}`, { mcpServers: [] });
+    const maker = server.cookieFor(["bots.manage", "bots.trust", "connectors.manage"]);
+    await plan(await leadTurn(maker), ["liberado"]);
+    const change = await lastChange(maker);
+    manageNoMore(maker);
+    const off = await takeBack(maker, change.id);
+    expect(off.status, JSON.stringify(off.body)).toBe(200);
+    expect(await serversOf(clerk.id)).toEqual([]);
+  }, 120_000);
+});
+
 describe("answering the card of a team setup", () => {
   let asker: string;
   beforeAll(async () => {
@@ -156,6 +196,8 @@ describe("answering the card of a team setup", () => {
     const again = await respond(owner, card.requestId as string);
     expect(again.status, JSON.stringify(again.body)).toBe(200);
     expect(await serversOf(clerk.id)).toEqual(["liberado"]);
+    // The line is of who said yes.
+    expect((await lastChange(owner))?.lines.join(" ")).toContain("Cotador");
   }, 120_000);
 });
 

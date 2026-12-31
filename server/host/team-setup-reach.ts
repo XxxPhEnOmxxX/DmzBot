@@ -1,8 +1,13 @@
 // What "set up a team" may open on an existing bot: the rule of the bot's page (bot-floor.ts heldToFloor), asked about who
 // asked for the turn when the plan is submitted, and about who answers its card.
+import { isDeepStrictEqual } from "node:util";
+
 import type { TeamSetupRequest } from "../../shared/team-setup.ts";
 import { settingsAs } from "../app-settings/owner-scope.ts";
 import { widensConnections } from "../manager-limits.ts";
+import { personKey } from "../person-key.ts";
+import type { Changes } from "../studio/changes.ts";
+import { serverListChange } from "../studio/resource-operations.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { BotRecord } from "../store.ts";
 import { heldToFloor, type BotFloorDeps } from "./bot-floor.ts";
@@ -11,7 +16,11 @@ export interface TeamSetupReachDeps extends BotFloorDeps {
   bot(botId: string): BotRecord | null | undefined;
   /** The person whose words began the turn; null with nobody there. */
   requester(botId: string, threadId: string): string | null;
+  /** The Studio's History; without it a setup leaves no line. */
+  history?: { changes: Pick<Changes, "recordChange">; version(): number; personId(person: string): string | undefined };
 }
+
+export type ServerLists = readonly { botId: string; before: string[] | null; after: string[] | null }[];
 
 /** The field that goes further than who asks may take it; null when the plan stays within them. */
 export function createTeamSetupReach(deps: TeamSetupReachDeps) {
@@ -38,5 +47,15 @@ export function createTeamSetupReach(deps: TeamSetupReachDeps) {
       });
     },
     answered: (auth: RequestAuth, request: TeamSetupRequest): string | null => closed(request, by(auth)),
+    /** A line for each list that changed, of who answered the card or else of who asked; with no person, none. */
+    recorded(request: TeamSetupRequest, auth: RequestAuth | undefined, lists: ServerLists): void {
+      const person = !auth ? deps.requester(request.botId, request.threadId) : auth.kind === "session" ? personKey(auth.session) : null;
+      const author = person ? deps.history?.personId(person) : undefined;
+      if (!author) return;
+      for (const { botId, before, after } of lists) {
+        if (isDeepStrictEqual(before, after)) continue;
+        deps.history!.changes.recordChange({ by: author, via: "bot", botId: request.botId, orgVersion: deps.history!.version(), ...serverListChange(botId, before, after) });
+      }
+    },
   };
 }

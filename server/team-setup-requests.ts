@@ -430,10 +430,10 @@ export class TeamSetupRequestService {
     return { requestId: request.requestId, messageId: message.id, title, summary: title, detail };
   }
 
-  private applySetup(request: TeamSetupRequest, actor: HistoryActor, via: string): TeamSetupResult {
+  private applySetup(request: TeamSetupRequest, actor: HistoryActor, via: string, auth?: RequestAuth): TeamSetupResult {
     const before = request.operations.flatMap((operation) => {
       const bot = operation.action === "update" ? this.options.store.bot(operation.botId) : undefined;
-      return bot ? [{ id: bot.id, profile: profileSnapshot(bot) }] : [];
+      return bot ? [{ id: bot.id, profile: profileSnapshot(bot), servers: bot.mcpServers ? [...bot.mcpServers] : null }] : [];
     });
     // Written first, so a bot that was saved has them.
     for (const { action, botId, copyFromBotId } of request.operations) {
@@ -471,10 +471,16 @@ export class TeamSetupRequestService {
       if (bot) recordProfileChange(id, actor, via, profile, profileSnapshot(bot));
     }
     if (via !== "revert" && notReleased.length) result.notReleased = notReleased;
+    if (via !== "revert") try {
+      this.options.reach?.recorded(request, auth, before.map(({ id, servers }) => ({ botId: id, before: servers, after: this.options.store.bot(id)?.mcpServers ?? null })));
+    } catch (error) {
+      // What was applied stays applied.
+      console.error("a team setup left no line in the History:", error);
+    }
     return result;
   }
 
-  private async apply(request: TeamSetupRequest, immediate = false, canCommit?: () => boolean): Promise<TeamSetupResult> {
+  private async apply(request: TeamSetupRequest, immediate = false, canCommit?: () => boolean, auth?: RequestAuth): Promise<TeamSetupResult> {
     const receipt = this.options.store.bot(request.botId)?.lastTeamSetupReceipt;
     if (receipt?.requestId === request.requestId) return receipt.result;
     try {
@@ -484,7 +490,7 @@ export class TeamSetupRequestService {
         this.validate(request, true, immediate);
       };
       revalidate();
-      if (!request.deletion) return this.applySetup(request, "bot", "team-setup");
+      if (!request.deletion) return this.applySetup(request, "bot", "team-setup", auth);
       await this.options.deleteBot(request.deletion.botId, revalidate, request);
       return { state: "applied", bots: [{ id: request.deletion.botId, name: request.deletion.name, action: "deleted" }], newTeams: [] };
     } catch (error) {
@@ -602,7 +608,7 @@ export class TeamSetupRequestService {
       let result: TeamSetupResult;
       if (receipt?.requestId === request.requestId) result = receipt.result;
       else if (args.behavior === "deny") result = { state: "denied", bots: [], newTeams: [] };
-      else result = await this.apply(request);
+      else result = await this.apply(request, false, undefined, args.auth);
       const dead = result.state !== "applied" && result.state !== "denied";
       this.options.store.patchMessage(args.threadId, message.id, { card: { ...card, ...(dead ? { expired: true, options: [] } : { answered: result.state === "applied" ? "allow" : "deny" }), held: result.error, teamSetupRequest: { ...request, result } } });
       return { result, request: { ...request, result }, messageId: message.id, duplicate: false };

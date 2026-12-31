@@ -58,7 +58,7 @@ type Targets = Required<ReleaseState>;
  * change left, and `is` what the resource was. */
 type PutBack =
   | { op: "release_resource" | "withdraw_resource"; family: "mcp" | "app"; name: string; to: Targets; now: Targets; is: string }
-  | { op: "set_bot_servers"; bot: string; to: string[] | null; now: string[] | null };
+  | { op: "set_bot_servers" | "set_bot_server_list"; bot: string; to: string[] | null; now: string[] | null };
 type Asked = z.infer<typeof releaseSchema> | z.infer<typeof withdrawSchema> | z.infer<typeof serversSchema> | z.infer<typeof pauseSchema> | PutBack;
 
 /** What an operation would do, and the doing of it. */
@@ -68,6 +68,15 @@ const missing = () => new StudioRefusal(404, "missing", "server.studio.refused.m
 const denied = () => new StudioRefusal(403, "denied", "server.org.failed.denied");
 const stale = () => new StudioRefusal(409, "stale", "server.studio.refused.since");
 const gone = () => new StudioRefusal(409, "gone", "server.studio.refused.gone");
+
+/** What the History keeps of a bot's whole server list written elsewhere ("set up a team"); null is every server. */
+export function serverListChange(bot: string, before: string[] | null, after: string[] | null) {
+  return {
+    operations: [{ op: "set_bot_server_list", bot, servers: after }],
+    undo: [{ op: "set_bot_server_list", bot, to: before, now: after }],
+    touched: [{ key: `bot:${bot}.servers`, after: { list: after } }],
+  };
+}
 
 export function resourceFamily(deps: ResourceFamilyDeps): OperationFamily {
   const { release, pauses } = deps;
@@ -184,20 +193,24 @@ export function resourceFamily(deps: ResourceFamilyDeps): OperationFamily {
 
   /** Puts back what a change replaced, for who may make that change. */
   function puttingBack(viewer: StudioViewer, asked: PutBack, key: ResourceKey | null): Planned {
-    if (asked.op === "set_bot_servers") {
+    if (asked.op === "set_bot_servers" || asked.op === "set_bot_server_list") {
       const bot = botSeen(viewer, asked.bot);
       if (viewer.visible.level(bot.id) !== "edit") throw denied();
       if (!isDeepStrictEqual(bot.mcpServers ?? null, asked.now)) throw stale();
       const say = sayTo(viewer), who = bot.name, now = asked.now ?? [], to = asked.to ?? release.servers().filter(({ server }) => mcpServerServes(server, bot.id)).map((one) => one.name);
       const gives = to.filter((one) => !now.includes(one)), takes = now.filter((one) => !to.includes(one));
       const told = (gain: boolean) => (name: string) => impact(viewer, gain, "mcp", name, who);
+      // Security: a list written whole is given back only by who may give it, its author included, and is told so before
+      // any yes; the floor lets anyone narrow.
+      const list = asked.op === "set_bot_server_list";
+      if (list && !deps.opens(viewer, bot, { mcpServers: asked.to ?? undefined })) throw denied();
       return plan({
         lines: [
           ...gives.map((name) => say("server.studio.servers.unblocked", { who, what: phrase(viewer, "mcp", name) })), ...takes.map((name) => say("server.studio.servers.blocked", { who, what: phrase(viewer, "mcp", name) })),
           ...(asked.to === null ? [say("server.studio.servers.unlisted", { who })] : []),
         ],
         gains: gives.map(told(true)), losses: takes.map(told(false)), confirm: gives.length > 0 || asked.to === null,
-      }, (_by, back) => deps.saveServers(viewer, bot, asked.to ?? undefined, back));
+      }, (_by, back) => deps.saveServers(viewer, bot, asked.to ?? undefined, list ? false : back));
     }
     if (!isDeepStrictEqual(targetsOf(key!), asked.now) || identityOf(key!) !== asked.is) throw stale();
     const living = new Set(deps.bots().map((bot) => bot.id)), to = { ...asked.to, bots: asked.to.bots.filter((id) => living.has(id)) };
@@ -237,6 +250,8 @@ export function resourceFamily(deps: ResourceFamilyDeps): OperationFamily {
       release_resource: { paths: ["screen", "bot"], input: releaseSchema, alone: true, touches: targetsTouched },
       withdraw_resource: { paths: ["screen", "bot"], input: withdrawSchema, alone: true, touches: targetsTouched },
       set_bot_servers: { paths: ["screen", "bot"], input: serversSchema, alone: true, touches: ({ bot }) => [`bot:${bot}.servers`], givenBackBy: ({ blocked }) => (blocked === true ? "connectors.manage" : null) },
+      // Never asked for: it is only the way back of a list "set up a team" wrote.
+      set_bot_server_list: { paths: ["bot"], input: z.never(), alone: true, touches: ({ bot }) => [`bot:${bot}.servers`] },
       pause: { paths: ["screen", "bot"], input: pauseSchema, alone: true, touches: ({ node }) => [`${node}.paused`] },
     },
     valueOf(key) {

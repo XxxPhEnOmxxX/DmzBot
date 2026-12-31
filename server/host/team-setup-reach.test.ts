@@ -29,3 +29,30 @@ describe("what a team setup may open", () => {
     expect(reach("keeper").answered({ kind: "turn" } as RequestAuth, request(["erp"]))).toBe("mcpServers");
   });
 });
+
+describe("the line a team setup leaves in the History", () => {
+  const kept: unknown[] = [];
+  const recording = (requester: string | null) => createTeamSetupReach({
+    people: { permissionsOf: () => new Set() }, profileOff: () => [], bot: () => clerk, requester: () => requester,
+    history: { changes: { recordChange: (change) => { kept.push(change); return "c1"; } }, version: () => 7, personId: (key) => `id-${key}` },
+  });
+  const lists = [{ botId: "clerk", before: [], after: ["erp"] }, { botId: "other", before: null, after: null }];
+
+  it("is of who asked, by the lead, one for each bot whose list changed", () => {
+    kept.length = 0;
+    recording("ana").recorded(request(["erp"]), undefined, lists);
+    expect(kept).toEqual([{
+      by: "id-ana", via: "bot", botId: "lead", orgVersion: 7,
+      operations: [{ op: "set_bot_server_list", bot: "clerk", servers: ["erp"] }],
+      undo: [{ op: "set_bot_server_list", bot: "clerk", to: [], now: ["erp"] }],
+      touched: [{ key: "bot:clerk.servers", after: { list: ["erp"] } }],
+    }]);
+  });
+
+  it("is not written with no person", () => {
+    kept.length = 0;
+    recording(null).recorded(request(["erp"]), undefined, lists);
+    recording("ana").recorded(request(["erp"]), { kind: "turn" } as RequestAuth, lists);
+    expect(kept).toEqual([]);
+  });
+});
