@@ -50,7 +50,7 @@ const key = (name: string) => flushSync(() => { combo().dispatchEvent(new Keyboa
 describe("where the number comes from", () => {
   it("asks which one where both serve, and saves the slug of the tool chosen by its name", () => {
     draw({ ...writeOutsideDraft(filled), from: "event" }, BOTH);
-    expect([labelled(EVENT)!.checked, labelled(APP)!.checked, Boolean(labelled(FIELD)), Boolean(combo())]).toEqual([true, false, true, false]);
+    expect([(labelled(EVENT) as HTMLInputElement).checked, (labelled(APP) as HTMLInputElement).checked, Boolean(labelled(FIELD)), Boolean(combo())]).toEqual([true, false, true, false]);
     flushSync(() => labelled(APP)!.click());
     expect(labelled(FIELD)).toBeUndefined();
     expect(writeOutsideOf(last, BOTH, APPS)).toBeNull();
@@ -101,7 +101,7 @@ describe("where the number comes from", () => {
 
   it("opens a saved app source by its name, and takes no tool that is no longer offered", () => {
     draw(writeOutsideDraft(app), BOTH);
-    expect([labelled(APP)!.checked, combo().value]).toEqual([true, "Read rows"]);
+    expect([(labelled(APP) as HTMLInputElement).checked, combo().value]).toEqual([true, "Read rows"]);
     document.body.innerHTML = "";
     const host = draw(writeOutsideDraft(app), BOTH, APPS.slice(1));
     expect([combo().value, host.textContent!.includes("This tool is no longer available to this bot. Choose another one.")]).toEqual(["GOOGLESHEETS_BATCH_GET", true]);
