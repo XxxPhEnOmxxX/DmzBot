@@ -195,6 +195,8 @@ export interface MessengerHost {
   release(): void;
   /** A turn began to run: who wrote by a messenger sees that the bot is at it. */
   turnStarted(turn: TurnBegan): void;
+  /** What keeps a waiting message of this send apart from the others (steer-queue.ts). */
+  apart(botId: string, sendId: string | undefined): string;
   turnSettled(turn: SettledReply): void;
   /** An automation's words are in the conversation it reports to. `by`: whose it is; null when that is not known. */
   reported(bot: BotRecord, threadId: string, line: Message, by: Extract<StartOrigin, { way: "automation" }> | null): void;
@@ -271,7 +273,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   try { db = openMessengers(deps.dataDir); }
   catch (error) {
     console.error(`messengers: not started. ${error instanceof Error ? error.message : String(error)}`);
-    return { routes: NOT_WORKING, queues: null, door: async () => false, start() {}, async stop() {}, release() {}, turnStarted() {}, matterOnly: () => true, matterLines: (_threadId, lines) => lines, turnSettled() {}, workLost() {}, reported() {}, noteLanded() {}, botGone(botId, name) { messengers.botGone(botId, name); }, sessionEnded() {}, operatorWrote() {}, groupTurn: { began() {} }, groupTool: () => async () => PASS, tool: () => async () => PASS, listsTool: () => false, writeFirst: () => async () => PASS, listsWriteFirst: () => false, answersThere: () => false, leftWho: () => null, transfer: () => ({ ok: false, why: "not-here" }), passAnswered: () => null,
+    return { routes: NOT_WORKING, queues: null, door: async () => false, start() {}, async stop() {}, release() {}, turnStarted() {}, apart: () => "", matterOnly: () => true, matterLines: (_threadId, lines) => lines, turnSettled() {}, workLost() {}, reported() {}, noteLanded() {}, botGone(botId, name) { messengers.botGone(botId, name); }, sessionEnded() {}, operatorWrote() {}, groupTurn: { began() {} }, groupTool: () => async () => PASS, tool: () => async () => PASS, listsTool: () => false, writeFirst: () => async () => PASS, listsWriteFirst: () => false, answersThere: () => false, leftWho: () => null, transfer: () => ({ ok: false, why: "not-here" }), passAnswered: () => null,
       ways: { routes: ROUTES, cameBy: () => null, files: () => false, outOf: (_threadId, message) => (isReply(message) ? { is: "failed", why: "unreadable" } : null), isOut: () => false, barred: () => null }, contactOf: (threadId) => (isContactThread(store, threadId) ? { person: null } : undefined), quiet: { waits: ({ origin }) => origin === "contact", idleHours }, responsible: () => undefined, standing: () => undefined };
   }
 
@@ -465,9 +467,11 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   // Only a bot whose engine runs a turn with nothing of its own is held to a matter.
   const attends = createAttend({ messengers, uses, nameOf, matter: (conversation, bot) => deps.confines(bot) && matters.openOf(conversation, bot).length > 0 });
   const deliver = async (item: Received) => {
-    const opens = matter.choose(item), left = opens && await asks.take(opens);
-    if (left) await person.deliver(left);
-    if (opens) matter.delivered(opens);
+    for (const part of matter.parts(item)) {
+      const opens = matter.choose(part), left = opens && await asks.take(opens);
+      if (left) await person.deliver(left);
+      if (opens) matter.delivered(opens);
+    }
   };
   const invites = createInvites({ store: db, people: accounts });
   const triggers = createTriggerHost({
@@ -642,6 +646,11 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       catch (error) { console.error(`messengers: work that failed was not told (${error instanceof Error ? error.name : "unknown"})`); }
     },
     turnStarted: typing.began,
+    /** Security: what waits of one matter never shares a turn with what waits of another. */
+    apart(botId, sendId) {
+      const key = messengerKeyOf(sendId);
+      return key === null ? "" : matters.ofLine(botId, key) ?? "";
+    },
     /** Never throws: a turn ends whatever becomes of its answer. */
     turnSettled(turn) {
       try { reply.turnSettled(turn); }
