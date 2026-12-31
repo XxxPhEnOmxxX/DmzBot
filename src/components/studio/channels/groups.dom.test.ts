@@ -325,8 +325,30 @@ describe("the groups of a channel", () => {
 });
 
 describe("a group the bot is not taking part in", () => {
+  const facts = () => [...document.querySelectorAll("dt")].map((one) => one.textContent);
+  const PARTAKING = ["Mode", "The service gives the bot", "The bot can write in the group"];
   const OWED = "The bot is still in this group. It leaves when the connection is back.";
   const WAS_LEAVING = "The bot was already leaving this group when it was authorized. Add it to the group again for it to take part.";
+
+  it.each(["refused", "out"])("tells nothing of how it takes part while it is %s", async (now) => {
+    groups = [group({ state: now as never, readsAll: false, writes: true })];
+    await draw();
+    expect(text()).not.toContain("Called");
+    await open();
+    for (const fact of PARTAKING) expect(facts(), fact).not.toContain(fact);
+    expect(facts()).toContain("Bot");
+    expect([text().includes(OWED), text().includes(WAS_LEAVING)]).toEqual([false, false]);
+  });
+
+  // Who only answers for its unit is told the mode by the server, and it is told no more of a group like this.
+  it.each(["refused", "out"])("leaves the mode out for who only answers for the unit, %s", async (now) => {
+    manages = false; leaked = true;
+    groups = [group({ state: now as never })];
+    await draw();
+    expect(text()).not.toContain("Called");
+    await open();
+    expect(facts()).not.toContain("Mode");
+  });
 
   it.each(["refused", "stopped"])("says the bot is still there while the leaving is owed, %s", async (now) => {
     state = "down"; kind = "whatsapp";
@@ -334,6 +356,7 @@ describe("a group the bot is not taking part in", () => {
     await draw();
     await open();
     expect(text()).toContain(OWED);
+    for (const fact of PARTAKING) expect(facts(), fact).not.toContain(fact);
   });
 
   it("says why a group authorized while the bot was leaving is out, in the list and open", async () => {

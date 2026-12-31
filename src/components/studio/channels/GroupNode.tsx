@@ -19,6 +19,8 @@ const nameOf = (group: Group) => group.name ?? t("studio.groups.unnamed");
 const stateOf = (group: Group) => t(`studio.groups.state.${group.state}`);
 /** What became of the leaving of a bot, where the state alone would not say it. */
 const leavingOf = (group: Group) => (group.leftWhileAuthorized ? t("studio.groups.wasLeaving") : group.leaveOwed ? t("studio.groups.leaveOwed") : null);
+/** Whether the bot takes part, so that how it does is worth telling. */
+const partaking = (group: Group) => group.state !== "refused" && group.state !== "out" && !group.leaveOwed;
 const troubleOf = (group: Group) => {
   if (group.state !== "active") return leavingOf(group);
   if (group.readsAll === false && group.mode !== "called") return t("studio.groups.notAll");
@@ -35,7 +37,7 @@ export function GroupList({ channel, groups, connected, onOpen, onFind }: { chan
       : <ul className="max-h-[50dvh] divide-y divide-hairline overflow-y-auto">{groups.map((group) => <li key={group.id} data-group={group.id}>
         <button type="button" onClick={() => onOpen(group.id)} className="block w-full px-3 py-1.5 text-start hover:bg-ink/[0.04] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus touch:py-3">
           <span className="block truncate text-[13px] leading-[18px]"><bdi>{nameOf(group)}</bdi></span>
-          <span className={`block truncate text-[12px] leading-4 ${group.state === "pending" ? "text-warning" : "text-ink-secondary"}`}>{[stateOf(group), group.mode && group.state !== "pending" ? t(`studio.groups.mode.${group.mode}`) : null].filter(Boolean).join(" · ")}</span>
+          <span className={`block truncate text-[12px] leading-4 ${group.state === "pending" ? "text-warning" : "text-ink-secondary"}`}>{[stateOf(group), group.mode && group.state !== "pending" && partaking(group) ? t(`studio.groups.mode.${group.mode}`) : null].filter(Boolean).join(" · ")}</span>
           {troubleOf(group) && <span className="block text-[12px] leading-4 text-warning">{troubleOf(group)}</span>}
           {group.lastAt !== undefined && <span className={`block ${NOTE}`}>{[group.waiting ? t("studio.groups.waiting", { count: group.waiting }) : null, lastSeen(group.lastAt)].filter(Boolean).join(" · ")}</span>}
         </button>
@@ -79,11 +81,11 @@ export function GroupNode({ channel, group, can, connected, hold, changed, onBac
       <li>{t("studio.groups.makeAdmin")}</li><li>{t("studio.groups.privacyOff")}</li>
     </ul>}
     <dl className="mt-1 text-[12px] leading-4">
-      {group.mode && group.state !== "pending" && fact(t("studio.groups.fact.mode"), t(`studio.groups.mode.${group.mode}`))}
+      {group.mode && group.state !== "pending" && partaking(group) && fact(t("studio.groups.fact.mode"), t(`studio.groups.mode.${group.mode}`))}
       {fact(t("studio.groups.fact.bots"), [group.bots.map(botName).join(", "), group.hidden ? t("studio.groups.others") : null].filter(Boolean).join(" ") || t("studio.groups.noBot"))}
       {fact(t("studio.groups.fact.responsible"), group.responsible ?? t("studio.groups.nobody"))}
-      {group.readsAll !== undefined && fact(t("studio.groups.fact.readsAll"), t(group.readsAll ? "studio.groups.delivers.all" : "studio.groups.delivers.called"))}
-      {group.writes !== undefined && fact(t("studio.groups.fact.writes"), t(group.writes ? "studio.groups.yes" : "studio.groups.adminsOnly"))}
+      {group.readsAll !== undefined && partaking(group) && fact(t("studio.groups.fact.readsAll"), t(group.readsAll ? "studio.groups.delivers.all" : "studio.groups.delivers.called"))}
+      {group.writes !== undefined && partaking(group) && fact(t("studio.groups.fact.writes"), t(group.writes ? "studio.groups.yes" : "studio.groups.adminsOnly"))}
       {group.waiting !== undefined && fact(t("studio.groups.fact.waiting"), String(group.waiting))}
       {group.lastAt !== undefined && fact(t("studio.groups.fact.lastAt"), lastSeen(group.lastAt))}
     </dl>
