@@ -439,3 +439,8 @@ Retiradas (uma vez, juntas, cada uma num teste diferente): sem o corte na rota, 
 - Com o pedido de saída já enviado ao serviço, autorizar o grupo não o segura: respondido o pedido, o grupo passa a "fora" e a tela diz por quê (decisão do Chefe por delegação, 31/12; coluna `conversations.bot_was_leaving`, passo 13 do `messengers.db`). Base de desenvolvimento já na versão 13 ou acima não ganha a coluna. Se o serviço não confirmar a saída e só avisar o "left", o grupo fica "fora" sem a explicação.
 - Grupo que o serviço renumerou ("moved") com saída devida: o cancelamento usa o id guardado no grupo, não o novo; só importa se autorizarem depois que o canal voltar e antes de a renumeração chegar ao grupo. Visto por leitura.
 - Tela: alargar a janela de 390 para 1440 fecha o painel do grupo aberto (visto nas capturas; fica como limite). Sem a 2026-12-29-31 o painel não abre em tela larga.
+
+## Skill do MCP pessoal do dono em conversa vinda de fora (31/12, exec-96a)
+
+- Decisão do Chefe: a skill importada do MCP pessoal do dono fica fora de toda conversa que um canal abre (contato, grupo, canal de entrada, demanda, canal caído) e de tudo que dela sai (`outsideBorn`), inclusive o que uma entrega de webhook abre. O dono também não a vê ao escrever ele mesmo numa dessas conversas.
+- Limite: a regra é um fato do nascimento da conversa; uma execução de webhook que escreve numa conversa já existente do bot não é alcançada. Visto por leitura.
