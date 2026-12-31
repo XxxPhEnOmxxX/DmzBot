@@ -26,7 +26,32 @@ O usuário respondeu “Todas recomendações” em 31/12: o prazo do convite da
 
 No nó próprio há um bloco só, “Meus canais” (decisão do Chefe por delegação de 31/12).
 
-As perguntas 5 a 20 do preparo, já decididas por delegação, não estavam na lista respondida: seguem como estão na base, sem confirmação do usuário. Entre elas, pôr “Nova pessoa” na lista do celular, que não foi feito.
+**Decisão do Chefe por delegação de 31/12** (“Tome as decisões mais eficientes e que atendas os principios de projeto e do produto”), sobre as perguntas 5 a 20 do preparo: a 9 e a 17 foram feitas.
+
+- **Erro inesperado ao aplicar o convite (9).** Quem convidou é avisado na hora, com o texto que já existia e que não nomeia nada, e o servidor tenta de novo em 1 minuto, 10 minutos e depois de hora em hora. Quando termina com falha, sai o aviso do que não foi feito. Com quem convidou desativado, o aviso vai a quem administra pessoas. Tentativas e “já avisado” ficam na memória: depois de um reinício, um erro que continua avisa de novo.
+- **Nova pessoa no celular (17).** A lista do Studio tem “Nova pessoa” no topo, para quem pode convidar, com o mesmo convite do mapa: grupo e canais.
+
+### Para confirmar
+
+Seguem como estão na base, sem resposta do usuário:
+
+| nº | o que está feito |
+| --- | --- |
+| 5 | Criar uma pessoa com grupo e canais só pela tela, nunca pedindo ao bot |
+| 6 | Desfazer vínculo e convidar aceitam o código que o mapa usa para a pessoa, só de quem já a vê no mapa |
+| 7 | A pessoa fechada leva só a contagem de canais; a busca não acha um canal sob ela |
+| 8 | Desfazer um vínculo tira todas as contas da pessoa naquele mensageiro, encerra o convite que ela abriu e vence o cartão que a esperava; quem desfaz o próprio não é avisado |
+| 10 | Com quem convidou desativado e sem grupo no pedido, só quem administra pessoas é avisado; de um grupo arquivado o aviso sai sem nome nem motivo |
+| 11 | Convidar sem grupo nem canal apaga o pedido de um convite anterior ainda aberto |
+| 12 | O DmzBot da pessoa é criado na chegada só se um canal foi pedido |
+| 13 | Vínculos antigos entram na regra “uma conta, uma pessoa” só quando confirmados de novo; repetidos antigos ficam, e a recusa vem na hora do sim |
+| 14 | A pessoa vê, em seus canais, que precisa confirmar de novo quando a conta mudou |
+| 15 | O nome de quem recebe o que o bot não resolve não vai no catálogo que os bots leem |
+| 16 | A 90 fecha com a leitura do mapa acima de 0,3 s, que fica para a 2026-12-27-85 |
+| 18 | A 90 é “entregue” antes da prova com Telegram e WhatsApp reais |
+| 19 | A spec e o plano aprovados pelo Chefe em 28/12 continuam valendo |
+
+A pergunta 20 (qualquer pessoa conectada recebe nome e e-mail de todos os ativos) é mudança à parte, não feita aqui.
 
 ## Achados no fim, consertados
 
@@ -40,8 +65,8 @@ Com 302 bots e 2.000 pessoas de três canais cada, a leitura do mapa tem 735.942
 
 ## Limites conhecidos
 
-- No celular não há menu de nó: ali o convite é pela tela Pessoas, sem grupo nem canais.
+- No celular não há menu de nó: de lá, o convite sai pelo botão no topo da lista, sem grupo já escolhido.
 - A busca do mapa não acha um canal sob uma pessoa fechada.
 - Uma pessoa em mais de um lugar abre no primeiro, como um bot.
 - Quem ainda está convidado não tem painel em Settings → People: o pedido de abri-la só mostra a lista.
-- Erro inesperado na chegada deixa a parte em espera até o servidor reiniciar, e o aviso espera com ela.
+- Com os canais sem funcionar no servidor, a parte dos canais espera o próximo reinício, sem aviso.
