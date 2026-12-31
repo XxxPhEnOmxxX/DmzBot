@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { MessageTemplate } from "../messengers/driver.ts";
@@ -6,6 +9,7 @@ import type { RequestAuth } from "../request-auth.ts";
 import type { StartOrigin } from "../messengers/start-rule.ts";
 import { serverLine } from "../server-lines.ts";
 import { createMessengerOrder, type MessengerOrderDeps } from "./messenger-order.ts";
+import { createPendingOrders } from "./messenger-order-pending.ts";
 import type { Reached } from "./messenger-recipient.ts";
 
 const PHONE = "+5527999990000", T = "thread-ana", TURN = { botId: "orders", threadId: T, generation: "g1" }, HOUR = 3_600_000;
@@ -17,19 +21,22 @@ const AGREED = say("server.messengers.orderAgreed"), DO_NOT = say("server.messen
 
 let lines: Message[], origin: StartOrigin | null, links: ReturnType<MessengerOrderDeps["ways"]>, read: { kind: "connector"; name?: string }[];
 let templates: MessageTemplate[];
+let restored: boolean, sees: boolean, hangs: boolean, dir: string;
 let started: Parameters<MessengerOrderDeps["start"]>[0][], reached: Reached, reachedFor: object[], told: object[], person: string, named: ReturnType<MessengerOrderDeps["named"]>, open: string | null, needed: string | null, owed: boolean, mine: { id: string; name: string }[], ended: string[], result: ReturnType<MessengerOrderDeps["start"]>;
 
 beforeEach(() => {
   vi.useFakeTimers({ now: 1_800_000_000_000 });
   lines = [{ id: "m1", role: "user", kind: "text", text: `Ask Rui, ${PHONE}, whether the part arrived`, sender: { id: "p_ana" } } as Message];
   origin = { way: "order", person: "p_ana" };
+  restored = false; sees = true; hangs = false;
+  dir = mkdtempSync(join(tmpdir(), "dmz-orders-"));
   links = [{ channel: "c", name: "Front desk", finds: true }];
   templates = [VISIT];
   owed = false;
   needed = null; mine = []; ended = []; read = []; started = []; reachedFor = []; told = []; person = "p_ana"; named = []; open = null;
   reached = { is: "contact", conversation: "talk", contact: "k", fresh: true };
   result = { ok: true, id: "out" };
-  return () => { vi.useRealTimers(); };
+  return () => { vi.useRealTimers(); rmSync(dir, { recursive: true, force: true }); };
 });
 
 const order = () => createMessengerOrder({
@@ -38,8 +45,8 @@ const order = () => createMessengerOrder({
     appendMessage: (_thread, message) => { const line = { id: `m${lines.length + 1}`, at: Date.now(), ...message } as unknown as Message; lines.push(line); return line; },
     patchMessage: (_thread, id, patch) => { lines = lines.map((one) => (one.id === id ? { ...one, ...patch } as Message : one)); return lines.find((one) => one.id === id)!; },
   },
-  originOf: () => origin, ways: () => links, templatesOn: async () => templates, named: () => named, openMatter: () => open, readOf: () => read, mine: (bot, by, matter) => (bot === "orders" && by === "p_ana" && matter === "The part" ? mine : []), end: (id) => { ended.push(id); },
-  async reach(asked) { reachedFor.push(asked); return reached; },
+  pending: createPendingOrders(dir), sees: () => sees, restored: () => restored, originOf: () => origin, ways: () => links, templatesOn: async () => templates, named: () => named, openMatter: () => open, readOf: () => read, mine: (bot, by, matter) => (bot === "orders" && by === "p_ana" && matter === "The part" ? mine : []), end: (id) => { ended.push(id); },
+  async reach(asked) { reachedFor.push(asked); return hangs ? new Promise<Reached>(() => {}) : reached; },
   start: (asked) => { started.push(asked); return result; },
   toUser: (asked) => { told.push(asked); return true; },
   personOf: () => person, language: () => "en",
@@ -56,6 +63,14 @@ describe("before the yes", () => {
     expect(card()).toMatchObject({ requestType: "question", fixedOptions: true, options: [GAVE, DEALT, STRANGER] });
     for (const shown of [PHONE, "Rui", "Front desk", "Did the part arrive?", "The part"]) expect(card().subtitle).toContain(shown);
     expect([reachedFor, started]).toEqual([[], []]);
+  });
+
+  it("says on the card that the copy may be old, while what was put back is not let", async () => {
+    await ask();
+    expect(card().subtitle).not.toContain(say("server.messengers.start.afterRestore"));
+    restored = true;
+    await ask({ matter: "Another part" });
+    expect(card().subtitle).toContain(say("server.messengers.start.afterRestore"));
   });
 
   it("says that the number did not come from the person, and what the conversation read", async () => {
@@ -193,6 +208,13 @@ describe("someone the bot already talks with", () => {
     await answer(say("server.messengers.orderSend"));
     expect(reachedFor).toEqual([]);
     expect(started).toEqual([expect.objectContaining({ conversation: "talk" })]);
+  });
+
+  it("asks the yes for a matter they opened too, while what was put back is not let", async () => {
+    open = "matter-1"; restored = true;
+    expect(await ask({ to: "Rui Lima" })).toMatchObject({ ok: true });
+    expect(started).toEqual([]);
+    expect(card().subtitle).toContain(say("server.messengers.start.afterRestore"));
   });
 
   it("needs no yes to go on with a matter the person opened, unless the conversation read something from outside", async () => {
@@ -345,5 +367,34 @@ describe("what goes around what they approve", () => {
     needed = "Ana";
     expect(await ask()).toMatchObject({ ok: false, text: expect.stringMatching(/profile\.introduction.*Ana/s) });
     expect(lines).toHaveLength(1);
+  });
+});
+
+describe("a server that stops between the yes and the outcome", () => {
+  const unsure = (key: "orderUnsure" | "orderUnsureBlind") => `notice: ${say(`server.messengers.${key}`, { name: "Rui" })}`;
+  const left = () => createPendingOrders(dir).all();
+
+  it("tells who asked when it is back, and sends nothing again", async () => {
+    for (const can of [true, false]) {
+      hangs = true; sees = can; lines = lines.slice(0, 1); reachedFor = [];
+      await ask();
+      void answer(GAVE);
+      expect(left()).toEqual([{ request: card().requestId, thread: T, bot: "orders", person: "p_ana" }]);
+      order().recover();
+      expect(notices()).toEqual([unsure(can ? "orderUnsure" : "orderUnsureBlind")]);
+      expect([left(), started, reachedFor.length]).toEqual([[], [], 1]);
+      order().recover();
+      expect(notices(), "once").toHaveLength(1);
+    }
+  });
+
+  it("keeps nothing of an order that had its outcome, nor says anything of a card that is gone", async () => {
+    await ask();
+    await answer(GAVE);
+    expect(left()).toEqual([]);
+    createPendingOrders(dir).begin({ request: "messenger-start-gone", thread: T, bot: "orders", person: "p_ana" });
+    const before = notices().length;
+    order().recover();
+    expect([notices().length, left()]).toEqual([before, []]);
   });
 });

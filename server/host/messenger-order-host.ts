@@ -16,6 +16,7 @@ import { openSender } from "../messengers/sender.ts";
 import { serverLine } from "../server-lines.ts";
 import { createAutomationStart, type AutomationTurn } from "./messenger-automation-start.ts";
 import { createMessengerOrder, type MessengerOrderDeps, type OrderAsk, type OrderedStart, type OrderEnd, type OrderTurn, type Told } from "./messenger-order.ts";
+import { createPendingOrders } from "./messenger-order-pending.ts";
 import { createRecipients } from "./messenger-recipient.ts";
 import { createMessengerSource, type MessengerSourceDeps } from "./messenger-source.ts";
 
@@ -23,7 +24,7 @@ type Order = Extract<StartOrigin, { way: "order" }>;
 type Automation = Extract<StartOrigin, { way: "automation" }>;
 const DAY = 86_400_000;
 
-export interface OrderHostDeps extends Pick<MessengerOrderDeps, "originOf" | "readOf" | "personOf" | "language" | "introductionNeeded" | "templatesOn"> {
+export interface OrderHostDeps extends Pick<MessengerOrderDeps, "originOf" | "readOf" | "personOf" | "language" | "introductionNeeded" | "templatesOn" | "restored"> {
   /** Tells a user of the bot, in their own conversation with it. False: there is none. */
   toUser(asked: { person: string; bot: string; text: string; origin: Order | Automation }): boolean;
   /** What lets an automation write first (spec 2026-12-27-97, U2); absent, none does. `refused`: tells who answers for it. */
@@ -39,7 +40,9 @@ export interface OrderHostDeps extends Pick<MessengerOrderDeps, "originOf" | "re
   start: Starts["start"];
   introduce: Introduce;
   onOutcome: Outbox["onOutcome"];
+  cancel: Outbox["cancel"];
   personAt(channel: string, space: string, ref: string): string | null;
+  dataDir: string;
   taken(channel: string, bot: string, contact: string): boolean;
   /** The id of who has this key; null: they are not active any more. */
   idOf(key: string): string | null;
@@ -49,7 +52,7 @@ export interface OrderHostDeps extends Pick<MessengerOrderDeps, "originOf" | "re
 }
 
 export function createOrderHost(deps: OrderHostDeps) {
-  const { db, messengers, service, store } = deps, matters = createMatters(db);
+  const { db, messengers, service, store } = deps, matters = createMatters(db, deps.cancel);
   const recipients = createRecipients({
     store: db, blocks: deps.blocks, limits: deps.limits, taken: deps.taken, personOf: deps.personAt, spaceOf: (channel) => service(channel).space, who: createWho({ store: db, spaceOf: (channel) => service(channel).space, personOf: deps.personAt }),
     findIn: deps.findIn, registersByPhone: deps.registersByPhone,
@@ -88,6 +91,7 @@ export function createOrderHost(deps: OrderHostDeps) {
     return row ? String(row.id) : null;
   }
 
+  const pending = createPendingOrders(deps.dataDir, (conversation) => contactOf(conversation, "", ""));
   const waysOf = (bot: string, person: string, automation?: string) => open(bot, person, automation).map(({ channel, can }) => ({ channel: channel.id, name: channel.name, finds: can.starts !== "never" && (deps.findIn(channel.id) !== null || Boolean(deps.registersByPhone?.(channel.id))), templates: can.starts === "template" }));
   async function reach({ channel, bot, by, ...asked }: Parameters<MessengerOrderDeps["reach"]>[0], automation?: string) {
     const way = open(bot, by, automation).find((one) => one.channel.id === channel);
@@ -108,7 +112,7 @@ export function createOrderHost(deps: OrderHostDeps) {
   });
 
   const order = createMessengerOrder({
-    ...deps, start, named: recipients.named,
+    ...deps, start, sees: deps.keeps, pending, named: recipients.named,
     introduce: ({ conversation, channel, phone, ...asked }) => deps.introduce({ ...asked, channel, contact: contactOf(conversation, channel, asked.bot, phone) }),
     owesStop: (conversation) => neverStarted(db.db, String(contactOf(conversation, "", ""))),
     ways: (bot, person) => waysOf(bot, person),
@@ -120,16 +124,29 @@ export function createOrderHost(deps: OrderHostDeps) {
     end: (id) => { matters.close(id, "asked"); },
     reach: (asked) => reach(asked),
   });
-  deps.onOutcome(({ id, state }) => {
+  /** Whether whom a conversation is with asked for no more, there or on another channel their wish reaches. */
+  const askedIn = (conversation: string): boolean => {
+    const place = db.db.prepare("SELECT channel, contact FROM conversations WHERE id = ?").get(conversation);
+    return place !== undefined && place.contact !== null && deps.blocks.standing(String(place.channel), String(place.contact)).asked !== null;
+  };
+  deps.blocks.onWish((wish) => {
+    if (wish !== "asked") return;
+    for (const { thread, person, title } of matters.stopped(askedIn)) {
+      const language = deps.language(person), line = title ? serverLine(language, "server.messengers.orderStopped", { title }) : serverLine(language, "server.messengers.orderStoppedUntitled");
+      store.appendMessage(thread, { role: "bot", kind: "activity", tool: { name: `notice: ${line}`, ok: false } });
+    }
+  });
+  deps.onOutcome(({ id, state, why }) => {
     const about = matters.ofMessage(id);
-    if (about) store.appendMessage(about.thread, { role: "bot", kind: "activity", tool: { name: `notice: ${serverLine(deps.language(about.person), state === "sent" ? "server.messengers.orderSent" : "server.messengers.orderLost")}`, ok: state === "sent" } });
+    // What was taken back, or could not leave because they asked for no more, is said by what closed it.
+    if (about && !(state === "failed" && (why === "closed" || about.closed === "stopped"))) store.appendMessage(about.thread, { role: "bot", kind: "activity", tool: { name: `notice: ${serverLine(deps.language(about.person), state === "sent" ? "server.messengers.orderSent" : "server.messengers.orderLost")}`, ok: state === "sent" } });
   });
   /** The turn's origin says whose it is: an automation's goes without a card, and every other to the order. */
   function ask(turn: OrderTurn & Pick<AutomationTurn, "run">, asking: OrderAsk | OrderEnd): Promise<Told> {
     const origin = deps.originOf(turn);
     return origin?.way === "automation" && automated ? automated.ask(turn, origin, asking) : order.ask(turn, asking);
   }
-  return { ...order, ask,
+  return { ...order, ask, forgotten: pending.dropContact, botGone: pending.dropBot,
     takesTemplates: (bot: string, person: string, automation: string): boolean => open(bot, person, automation).some(({ can }) => can.starts === "template"),
     /** Whether anyone's order could go out by this bot, and by a channel with templates; `person`: of whose own it is.
      * With `automation`, whether that one of theirs could. */

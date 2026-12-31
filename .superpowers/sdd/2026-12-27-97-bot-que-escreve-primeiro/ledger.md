@@ -343,6 +343,9 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 - Tela: a lista do que os bots começaram (botão "Começadas por bots", só para quem administra o canal) e, no `MandateDialog`, a autorização de escrever primeiro, só onde o servidor responde `able.writeOutside`. Fonte só por campo do evento até o P12b.
 - 31/12 (exec-97d), decisão do Chefe sobre o A1 da revisão das telas: na lista de inícios o nome de quem pediu só vai a quem passa em seesPerson (personByKey); senão a resposta leva by: null e a tela diz "A pedido de uma pessoa". Vermelho visto na rota e na tela antes do conserto.
 - 31/12 (exec-97d), autorização de escrever primeiro: o campo diz de que é, o motivo tem caixa de três linhas com o limite do esquema à vista; roteiro de navegador autoriza um canal de entrada de verdade. E2e que tinham falhado sem DMZ_BROWSER_SANDBOX=0: 20 passam com a variável; bot-tools-ui:167 e control-dmz-ui:224 falham igual na base b55a5623a2.
+- 31/12 (exec-97d), faltas F2, F6, F4 e F5: quem pede para parar tem os assuntos abertos encerrados (`stopped`), quem pediu o texto é avisado, o que estava marcado para depois não sai (motivo `closed`), e o pedido e a volta ficam na auditoria só com o canal e o id interno do contato. Celular brasileiro com e sem o nono dígito é o mesmo para o "parar"; sem migração.
+- **Decisão** por delegação de 31/12 (Chefe): assunto com mensagem marcada para depois não fecha por inatividade; os 7 dias contam a partir do envio da última agendada.
+- **Decisão** por delegação de 31/12 (Chefe): assunto de automação ou do próprio bot encerrado pelo "parar" não gera linha; a auditoria registra. Avisar o responsável pela automação fica como possível melhoria no relatório final.
 
 **Recusa de `check_back`/`wait_until` em conversa de contato (releitura do P9).** A barreira é uma só, a marca de contato (`isContactThread`): dela saem `outsideDriven` e `!personStarted`.
 
@@ -367,3 +370,11 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 - **O que se guarda** (`server/routine-sources.ts`): só o valor no caminho declarado, só enquanto o run está aberto (na fila, rodando ou esperando), em `routines.json` à parte do run, que os clientes leem. Sobrevive a reinício com o run na fila. Sem caminho declarado na hora da chegada, nada se guarda. Sem versão de banco.
 - **Quem chama** (`server/host/automation-run.ts`): a mesma prova do run de canal (`ownRunOf`); o P12b usa o mesmo fornecedor, também para rotina agendada, e o tipo é recusado pelo mandato.
 - **Limite:** evento que chegou antes de a automação ser autorizada não prova nada.
+
+## F3 e F7 — decisões aprovadas sem código (exec-97a, 31/12)
+
+**F3 (§6, restaurar cópia).** Enquanto a marca de cópia restaurada existir, o cartão do sim de uma ordem traz a frase `server.messengers.start.afterRestore`, e o atalho do assunto já aberto não vale: a ordem mostra o cartão. **Decisão** (Chefe, por delegação de 31/12), pela recomendação da executora, sobre o atalho.
+
+**F7 (D16(a)).** Entre o sim e o resultado fica um registro em `messenger-orders-pending.json` (diretório de dados), só com ids: pedido, conversa do bot, bot, pessoa e, havendo, conversa e contato. Na subida, quem pediu é avisado e nada é reenviado; o registro sai ao avisar, e na exclusão do contato e do bot. Quem não edita nem opera o bot recebe a versão sem "confira na conversa". **Decisão** (Chefe, por delegação de 31/12): texto aprovado em pt e en.
+
+**Limite.** A queda depois de a mensagem entrar na fila e antes de o registro sair dá o aviso de "não consigo confirmar" para uma mensagem que sai.
