@@ -76,7 +76,7 @@ beforeEach(() => {
 afterEach(() => { identity.close(); });
 
 describe("releasing and withdrawing a resource", () => {
-  it("asks the yes to withdraw on the screen and none by a bot, which takes it from the lists too at the root", async () => {
+  it("asks the yes to withdraw on the screen and none by a bot, which takes at the root what the screen takes", async () => {
     const held = [botTarget("tax"), groupTarget("ops")];
     grants.setTargets(mcpResource("notas"), held, "cli");
     const service = make(), bot = { via: "bot" as const, botId: "till" };
@@ -86,6 +86,9 @@ describe("releasing and withdrawing a resource", () => {
     await yes(service, keeper(), [{ op: "release_resource", family: "mcp", name: "notas", node: "company" }]);
     await service.apply(keeper(), withdraw("company"), undefined, bot);
     expect(targets(mcpResource("notas"))).toEqual([]);
+    grants.setTargets(mcpResource("notas"), held, "cli");
+    await service.apply(keeper(), withdraw("company"), undefined, bot);
+    expect(targets(mcpResource("notas"))).toEqual([...held].sort());
   });
 
   it("writes nothing for who does not manage connections: not with a yes someone else was shown, not to undo, not by a bot", async () => {

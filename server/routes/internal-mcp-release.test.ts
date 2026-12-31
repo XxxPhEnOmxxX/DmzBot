@@ -386,12 +386,41 @@ describe("by the Studio's executor", () => {
     expect(t.answered.at(-1)).toBeNull();
   });
 
-  it("takes everything from all, lists and groups too, as mcp_server does", async () => {
+  it("takes everything from all, a withdraw for each node released, each as the screen's", async () => {
     const t = fixture(manager);
     t.grants.setTargets(mcpResource("erp"), [botTarget("b-kiwi"), groupTarget("g-sales")], "cli");
-    await expect(t.share.act("withdraw", { name: "erp", bots: ["all"] })).resolves.toMatchObject({ status: 200 });
+    const out = await t.share.act("withdraw", { name: "erp", bots: ["all"] });
+    expect(out).toMatchObject({ status: 200, text: "Withdrew erp from Kiwi, group:Sales. It takes effect from each bot's next turn." });
     expect(targets(t)).toEqual([]);
-    expect(t.history()).toEqual([expect.objectContaining({ op: "withdraw_resource", node: "company" })]);
+    expect(t.history().map((row) => [row.op, row.node])).toEqual([["withdraw_resource", "bot:b-kiwi"], ["withdraw_resource", "unit:g-sales"]]);
+    await t.operations.undo(t.viewer, t.lastChange());
+    expect(targets(t)).toEqual(["group:g-sales"]);
+  });
+
+  it("takes it from the company when it was released to all", async () => {
+    const t = fixture(manager);
+    t.grants.setTargets(mcpResource("erp"), ["all"], "cli");
+    await expect(t.share.act("withdraw", { name: "erp", bots: ["all"] })).resolves.toMatchObject({ text: expect.stringContaining("Withdrew erp from every bot.") });
+    expect(targets(t)).toEqual([]);
+    expect(t.history().map((row) => row.node)).toEqual(["company"]);
+  });
+
+  it("leaves a node the one asking does not see, and never names it", async () => {
+    const t = fixture(manager);
+    t.grants.setTargets(mcpResource("erp"), [botTarget("b-kiwi"), botTarget("b-fig")], "cli");
+    t.unseen.add("b-kiwi");
+    const out = await t.share.act("withdraw", { name: "erp", bots: ["all"] });
+    expect(out).toMatchObject({ status: 200, text: expect.stringContaining("Withdrew erp from Fig.") });
+    expect((out as { text: string }).text).not.toContain("Kiwi");
+    expect(targets(t)).toEqual(["bot:b-kiwi"]);
+    expect(t.history().map((row) => row.node)).toEqual(["bot:b-fig"]);
+  });
+
+  it("takes nothing from all for who does not manage connections", async () => {
+    const t = fixture({ studio: [] });
+    t.grants.setTargets(mcpResource("erp"), [botTarget("b-fig")], "cli");
+    await expect(t.share.act("withdraw", { name: "erp", bots: ["all"] })).resolves.toMatchObject({ status: 403 });
+    expect(targets(t)).toEqual(["bot:b-fig"]);
   });
 
   it("changes nothing for who does not manage connections", async () => {

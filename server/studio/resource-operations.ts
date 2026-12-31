@@ -124,8 +124,7 @@ export function resourceFamily(deps: ResourceFamilyDeps): OperationFamily {
     const change = (ids: readonly string[]) => (gives ? [...new Set([...ids, node.id])] : ids.filter((id) => id !== node.id)).sort();
     let to: Targets, line: string;
     if (node.kind === STUDIO_ROOT) {
-      // By a bot, "from all" is mcp_server's: the bots and groups it was released to go with it.
-      to = gives ? { all: true, bots: [], groups: [] } : via === "bot" ? { all: false, bots: [], groups: [] } : { ...now, all: false };
+      to = gives ? { all: true, bots: [], groups: [] } : { ...now, all: false };
       line = gives ? say("server.studio.resource.releaseAll", { what }) : say("server.studio.resource.withdrawAll", { what });
     } else if (node.kind === "unit") {
       const group = groupOf(node.id).name;
