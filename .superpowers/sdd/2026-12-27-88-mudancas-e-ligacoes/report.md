@@ -21,7 +21,9 @@ Conferido sobre `mudanca/2026-12-27-88` em 33d763ac1b. O cartão atrasado da fer
 
 - Cada entrega rodou o focado na VM; o placar está no corpo de cada uma e no ledger.
 - **Gate completo:** @@GATE@@ (run @@RUN@@).
-- **Rodada no Chrome da janela “Ligações” (T18, 31/12, sobre 33d763ac1b):** servidor isolado, quem administra, em português, Midnight e Daylight, 1440 e 360 px: assumir (com cancelar), pausar, retomar, ampliar (com confirmação), reduzir (sem), encerrar, desfazer pelo Histórico (volta como da administração) e a marca no mapa. Sem rolagem lateral em nenhuma captura. **Não rodado nela:** quem gerencia um grupo, quem só conversa e o idioma inglês.
+- **Rodada no Chrome da janela “Ligações” (T18, 31/12, sobre 33d763ac1b):** servidor isolado, quem administra, em português, Midnight e Daylight, 1440 e 360 px: assumir (com cancelar), pausar, retomar, ampliar (com confirmação), reduzir (sem), encerrar, desfazer pelo Histórico (volta como da administração) e a marca no mapa. Sem rolagem lateral em nenhuma captura.
+- **Os outros dois papéis e o inglês (T18, 31/12, sobre cd679caa9a):** quem gerencia o grupo que pede, quem gerencia o que atende (e lê) e quem só conversa, em pt-BR e inglês, 1440 e 360 px, Midnight e Daylight, numa ligação da administração ativa. Os três chegam à janela pelo menu do nó da empresa. Quem gerencia um dos grupos **vê** a ligação, os termos, “Pedidos e respostas” e “Histórico”; **não vê** “Assumir”, “Mudar limites”, “Pausar”, “Retomar” nem “Desfazer” (U4). Quem só conversa **não vê** ligação nenhuma, só “Peça ao seu agente para ligar com alguém.” e o fechar. Sem rolagem lateral.
+- **Confirmação do “Assumir” numa ligação pausada à mão** (quem administra, pt-BR, 1440, dois temas): recapturada com o texto novo; depois do sim segue “Pausada” e “Retomar” a ativa.
 
 ## Conferência
 
@@ -113,13 +115,14 @@ Decidido pelo Chefe e marcado como revisável pelo usuário:
 
 ## Anotado, sem conserto aqui
 
-- **Assumir uma ligação também pausada à mão:** a confirmação diz que o lado que pede “volta a poder mandar”, mas depois do sim ela continua pausada até “Retomar” (visto na rodada no Chrome). Levado ao Chefe.
+- **Assumir uma ligação também pausada à mão — resolvido (31/12).** A confirmação dizia que o lado que pede “volta a poder mandar”, mas ela seguia pausada até “Retomar” (visto na rodada no Chrome). Agora diz “Você passa a responder por ela. Ela continua pausada até você retomar.”; “Assumir” continua sem desfazer a pausa.
 - A marca da ligação no mapa só se vê na visão “Ligações”, que é do modo avançado. No celular, a janela “Ligações” se abre pelo mapa, não pela lista.
 - **Fora da frente:** a introdução da janela (`agentLinks.note`, desde a 2026-12-13-14) diz “agentes” onde a tela diz “bots”.
 
 - **Roteiro a vigiar no gate:** `scripts/testing/control-dmz-ui.e2e.test.ts`, “saves a key on Enter”, falha igual na base com a VM carregada (4 de 4); classificado como prazo curto.
 - O minimapa cobre cerca de 23 px do pé de um nó aberto em janela baixa (1280×577); rolar o nó ou arrastar o mapa resolve.
 - Sete chaves antigas de ligação dizem “agente”, e a palavra de tela é “bot”: `server.links.news.invited`, `.accepted`, `.added`, `agentLinks.empty`, `agentLinks.note`, `agentLinks.writesChange`, `server.automations.linkPausedNotice`.
+- Os avisos de ligação da administração (`server.links.news.administeredGroup` e variantes, em pt-BR) dizem “setor” onde a tela diz “grupo” (visto na rodada dos papéis).
 - No celular, o aviso de Desfazer cobre por alguns segundos o nome do primeiro grupo da lista.
 
 ## Pendências

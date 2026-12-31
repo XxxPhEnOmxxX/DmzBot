@@ -215,7 +215,10 @@ Impacto visual **D1** (textos na caixa de entrada). Decisões do Chefe por deleg
 
 - Sobre `33d763ac1b`, que traz L1 (assumir quando quem lê saiu), L2 (o bot de quem administra reduz, pausa e encerra), o conserto das rodadas pela conversa (acima do padrão da instalação é ampliar) e o desfazer com grupo arquivado, descritos acima.
 - **Rodada no Chrome** (servidor isolado, motor falso, quem administra, pt-BR, Midnight e Daylight, 1440 e 360): janela “Ligações” de ponta a ponta, desfazer pelo Histórico e marca no mapa (visão Ligações, modo avançado). Chrome fechado em `finally`, nenhum processo restante (`pgrep`). Os outros dois papéis e o inglês não foram percorridos.
-- **Achado, sem conserto:** ligação pausada à mão e sem quem leia: “Assumir” não tira a pausa, e a confirmação diz que volta a poder mandar. Pergunta ao Chefe.
+- **Achado, resolvido:** ligação pausada à mão e sem quem leia: “Assumir” não tira a pausa, e a confirmação dizia que volta a poder mandar.
+  - **Decisão (31/12, por delegação, “88 T12c, assumir uma ligação pausada à mão”):** “assumir não desfaz a pausa que alguém pôs; a confirmação diz "Você passa a responder por ela. Ela continua pausada até você retomar." (antes prometia que o bot voltava a poder mandar, e a ligação seguia pausada).”
+  - Código em `cd679caa9a` (`AgentLinksList.tsx`, chaves `agentLinks.takeOver.bodyPaused` e `bodyPausedReader`), com teste vermelho lido antes (2 casos). Recaptura no Chrome, dois temas.
+- **Os outros dois papéis e o inglês (31/12, sobre `cd679caa9a`):** rodados; o que cada um vê e não vê está no relatório. Chrome fechado em `finally`, nenhum processo restante.
 - O cartão atrasado da ferramenta `studio` entra na integração, depois da 91.
 - **Fora da frente:** `agentLinks.note` diz “agentes” onde a tela diz “bots”.
 
