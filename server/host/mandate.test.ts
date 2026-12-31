@@ -13,7 +13,7 @@ import { removeTempDir } from "../testing/cleanup.ts";
 import type { AutomationItem } from "./automation-authority.ts";
 import { createAutomationLog } from "./automation-log.ts";
 import { createMandateGate } from "../mandate-gate.ts";
-import { createMandate, type MandateDeps } from "./mandate.ts";
+import { createMandate, narrows, type MandateDeps } from "./mandate.ts";
 
 const ANA = `p_${"a".repeat(22)}`, MARCOS = `p_${"m".repeat(22)}`;
 const folder = mkdtempSync(join(tmpdir(), "dmz-mandate-"));
@@ -273,6 +273,19 @@ describe("who authorises writing first to people outside", () => {
   const given = () => mandate({ classes: ["send-pay"], writeOutside });
   const screen = { ...marcos, screen: true as const };
   const entry = () => { const made = setup(); made.channels.add("r1"); return made; };
+
+  it("counts only a lower limit, or taking it away, as narrowing", () => {
+    const was = given(), next = (more: object) => mandate({ classes: ["send-pay"], writeOutside: { ...writeOutside, ...more } });
+    for (const same of [next({}), next({ perDay: 5 }), mandate({ classes: ["send-pay"] })]) expect(narrows(same, was), JSON.stringify(same)).toBe(true);
+    for (const wider of [next({ perDay: 16 }), next({ to: "everyone" }), next({ reason: "other" }), next({ source: { kind: "event", field: "other" } })]) expect(narrows(wider, was), JSON.stringify(wider)).toBe(false);
+    expect(narrows(was, mandate({ classes: ["send-pay"] }))).toBe(false);
+  });
+
+  it("tells the screen which automation may have it: the one of an entry channel alone", () => {
+    expect(entry().mandates.able("r1").writeOutside).toBe(true);
+    expect(setup().mandates.able("r1").writeOutside).toBe(false);
+    expect(entry().mandates.able("unknown").writeOutside).toBe(false);
+  });
 
   it("takes it from the responsible on the screen, and keeps it", () => {
     const { mandates } = entry();

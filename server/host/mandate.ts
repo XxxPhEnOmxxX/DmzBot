@@ -562,7 +562,7 @@ export function createMandate(deps: MandateDeps) {
     },
     check: (id: string, asked: Mandate, by: MandateAuthor): void => void check(id, asked, by),
     /** What the automation's responsible may give it now, for the screen. */
-    able(id: string): { classes: boolean; native: boolean; botAsksFirst: boolean; wait: boolean; pages: boolean; peers?: { id: string; name: string }[] } {
+    able(id: string): { classes: boolean; native: boolean; botAsksFirst: boolean; wait: boolean; pages: boolean; writeOutside: boolean; peers?: { id: string; name: string }[] } {
       const item = deps.authority.item(id), person = item?.createdBy;
       const bots = item ? item.botIds ?? [item.botId] : [];
       // What it may name, and what it already names though the link is gone.
@@ -576,6 +576,8 @@ export function createMandate(deps: MandateDeps) {
         // An agent from outside and a messenger's contact have no run of ours to go on after an answer: what would wait is refused.
         wait: !["external-agent", "messenger"].includes(deps.authority.subjectOf(id)?.kind ?? ""),
         pages: Boolean(person && item) && mayPublish(person!) && mayAuthorise(person!, item!.botId),
+        // For the screen to offer it; `check` refuses it on its own.
+        writeOutside: deps.authority.subjectOf(id)?.kind === "channel",
       };
     },
     /** The automation was deleted or changed hands. */
