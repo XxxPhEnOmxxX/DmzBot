@@ -378,3 +378,9 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 **F7 (D16(a)).** Entre o sim e o resultado fica um registro em `messenger-orders-pending.json` (diretório de dados), só com ids: pedido, conversa do bot, bot, pessoa e, havendo, conversa e contato. Na subida, quem pediu é avisado e nada é reenviado; o registro sai ao avisar, e na exclusão do contato e do bot. Quem não edita nem opera o bot recebe a versão sem "confira na conversa". **Decisão** (Chefe, por delegação de 31/12): texto aprovado em pt e en.
 
 **Limite.** A queda depois de a mensagem entrar na fila e antes de o registro sair dá o aviso de "não consigo confirmar" para uma mensagem que sai.
+
+## Nome "dito por quem pediu" (§3, passo 5; exec-97a, 31/12)
+
+A marca `said` já era gravada. Agora a lista de contatos a mostra (`nameSaid`, só a quem já lê o contato): "Nome informado por quem pediu a mensagem". Mensagem do serviço sem nome não apaga mais o nome dito; nome vindo do serviço, na mensagem ou na troca de id, tira a marca. Provado por teste e por retirada do conserto.
+
+**A juntar com a 98.** O cadastro por quem administra o canal grava o nome pela mesma função (`reached`), com a marca: na junção, a linha valeria também para ele, a quem ninguém pediu mensagem.
