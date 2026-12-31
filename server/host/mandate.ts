@@ -35,6 +35,10 @@ const forbidden = (message: string): Error => Object.assign(new Error(message), 
 const unwritten = (key: "serverError.mandate.writeOutsideWeb" | "serverError.mandate.writeOutsideToolLater" | "serverError.mandate.writeOutsideEventOnly" | "serverError.mandate.writeOutsideFieldPath"): Error => Object.assign(userErrorThrown(key), { status: 403 });
 /** The automations whose run starts from an event the server keeps a number of: what a source "event" can name. */
 const EVENT_STARTED: ReadonlySet<string> = new Set<WorkSubject["kind"]>(["channel", "webhook", "app"]);
+/** The kinds whose runs are watched while they call a connected app. */
+const TOOL_SOURCED: ReadonlySet<string> = new Set(["routine", "webhook", "app", "channel"]);
+/** The sources this kind of automation may name for the numbers it writes to. */
+const writeSources = (kind: string | undefined): ("event" | "tool")[] => [...(EVENT_STARTED.has(kind ?? "") ? ["event" as const] : []), ...(TOOL_SOURCED.has(kind ?? "") ? ["tool" as const] : [])];
 /** A webhook's or an app event's field is a path of keys (routine-sources.ts): no list, no wildcard, five levels at most. */
 const sourcePath = (field: string): boolean => /^[^.\s*[\]]+(\.[^.\s*[\]]+){0,4}$/.test(field);
 /** Who changes a mandate. `screen`: the person themself, on the web screen. */
@@ -460,10 +464,16 @@ export function createMandate(deps: MandateDeps) {
     // Security (ADR 0021, amendment of 2026-12-28): writing first to people outside is given and widened on the screen alone.
     if (!writesNoMore(mandate.writeOutside, current(item).writeOutside)) {
       if (!by.screen) throw unwritten("serverError.mandate.writeOutsideWeb");
-      // Nothing proves yet where a tool's number came from, and only an event's run keeps one: it would never send.
-      if (mandate.writeOutside!.source.kind !== "event") throw unwritten("serverError.mandate.writeOutsideToolLater");
-      if (!EVENT_STARTED.has(subject.kind)) throw unwritten("serverError.mandate.writeOutsideEventOnly");
-      if (subject.kind !== "channel" && !sourcePath(mandate.writeOutside!.source.field)) throw unwritten("serverError.mandate.writeOutsideFieldPath");
+      const { source } = mandate.writeOutside!;
+      // A tool's number is proved only where its answer goes through the server, a connected app, and only an event's run keeps
+      // an event: any other would never send.
+      if (source.kind === "tool") {
+        if (source.server !== "composio") throw unwritten("serverError.mandate.writeOutsideToolLater");
+        if (!TOOL_SOURCED.has(subject.kind)) throw unwritten("serverError.mandate.writeOutsideEventOnly");
+      } else {
+        if (!EVENT_STARTED.has(subject.kind)) throw unwritten("serverError.mandate.writeOutsideEventOnly");
+        if (subject.kind !== "channel" && !sourcePath(source.field)) throw unwritten("serverError.mandate.writeOutsideFieldPath");
+      }
     }
     const bots = item.botIds ?? [item.botId];
     // Security: a new name is one the screen offers, so nobody names an agent they have not been shown.
@@ -568,7 +578,7 @@ export function createMandate(deps: MandateDeps) {
     },
     check: (id: string, asked: Mandate, by: MandateAuthor): void => void check(id, asked, by),
     /** What the automation's responsible may give it now, for the screen. */
-    able(id: string): { classes: boolean; native: boolean; botAsksFirst: boolean; wait: boolean; pages: boolean; writeOutside: boolean; peers?: { id: string; name: string }[] } {
+    able(id: string): { classes: boolean; native: boolean; botAsksFirst: boolean; wait: boolean; pages: boolean; writeOutside: ("event" | "tool")[]; peers?: { id: string; name: string }[] } {
       const item = deps.authority.item(id), person = item?.createdBy;
       const bots = item ? item.botIds ?? [item.botId] : [];
       // What it may name, and what it already names though the link is gone.
@@ -583,7 +593,7 @@ export function createMandate(deps: MandateDeps) {
         wait: !["external-agent", "messenger"].includes(deps.authority.subjectOf(id)?.kind ?? ""),
         pages: Boolean(person && item) && mayPublish(person!) && mayAuthorise(person!, item!.botId),
         // For the screen to offer it; `check` refuses it on its own.
-        writeOutside: EVENT_STARTED.has(deps.authority.subjectOf(id)?.kind ?? ""),
+        writeOutside: writeSources(deps.authority.subjectOf(id)?.kind),
       };
     },
     /** The automation was deleted or changed hands. */
