@@ -12255,6 +12255,8 @@
   "agentLinks.takeOver": "Assumir",
   "agentLinks.takeOver.title": "Assumir esta ligação?",
   "agentLinks.takeOver.body": "Você passa a responder por ela, e {from} volta a poder mandar a {to}: {can}. O que passa continua sendo lido do lado de {to}; você vê só os termos.",
+  "agentLinks.takeOver.bodyReader": "Você passa a responder por ela, e {from} volta a poder mandar a {to}: {can}. {reader} passa a ler o que passa; você vê só os termos.",
+  "agentLinks.takeOver.responsible": "Quem responde por {to}",
   "agentLinks.resume.title": "Retomar esta ligação?",
   "agentLinks.resume.body": "{from} volta a poder mandar a {to}: {can}.",
   "agentLinks.widen": "Ampliar",
