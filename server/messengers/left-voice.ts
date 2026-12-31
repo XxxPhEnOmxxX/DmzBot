@@ -15,7 +15,8 @@ export interface LeftVoiceDeps {
   max(channel: string): number;
   /** Null while the channel is not on. */
   media(channel: string): MessengerConnection["media"] | null;
-  hear(file: AudioFile): Promise<{ text: string } | { unheard: string; error?: unknown }>;
+  /** `tmp`: where it converts what the service does not take. */
+  hear(file: AudioFile, tmp: string): Promise<{ text: string } | { unheard: string; error?: unknown }>;
 }
 
 const SECONDS = 120, FETCH_MS = 2 * 60_000;
@@ -51,11 +52,11 @@ export function createLeftVoice({ dir, max, media, hear }: LeftVoiceDeps) {
       await writeFile(file.path, bytes, { mode: 0o600 });
       // What does not say how long it is, is converted, which refuses what is too long.
       if (seconds === undefined) {
-        const wav = await toWav(file, { maxBytes: SECONDS * 32_000 + 1_024, maxSeconds: SECONDS });
+        const wav = await toWav(file, { maxBytes: SECONDS * 32_000 + 1_024, maxSeconds: SECONDS }, { tmp: folder });
         file = { path: join(folder, "note.wav"), mime: "audio/wav" };
         await writeFile(file.path, wav, { mode: 0o600 });
       }
-      const heard = await hear(file);
+      const heard = await hear(file, folder);
       return "text" in heard ? heard.text : null;
     } catch (error) {
       console.warn(`messengers: a voice note left was not heard (${error instanceof Error ? error.name : "unknown"})`);
