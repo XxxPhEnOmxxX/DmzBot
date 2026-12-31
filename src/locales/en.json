@@ -12932,6 +12932,8 @@
   "studio.operation.replyLabel": "Write to them",
   "studio.operation.send": "Send",
   "studio.operation.out.windowLate": "Not delivered: the time to reply to this person had already closed.",
+  "studio.operation.out.windowNoReminder": "Not sent: the time to reply to this person had already closed, and this channel has no template that says something waits.",
+  "studio.operation.out.windowClosed": "Not sent: the time to reply to this person had already closed.",
   "studio.operation.sendAgain": "Send again",
   "studio.operation.sendAgainBusy": "Send or clear what is written first.",
   "studio.operation.out.going": "Sending…",

@@ -228,9 +228,21 @@ it("says of one refused after it was accepted that the time to reply had closed,
   expect(container.querySelector("[data-line-out]")!.textContent).toBe("Not delivered: the time to reply to this person had already closed.");
 });
 
-const failedBy = (why: "window" | "window-late" | "gone", more: Partial<LineMessage> = {}): LineMessage => ({ id: "a", at: 1, role: "bot", kind: "text", text: "Your order left.", out: { is: "failed", why }, ...more });
+it("says of one with no template to tell them with that the channel lacks it, not that it waited", async () => {
+  taken(sentBack, [{ id: "a", at: 1, role: "user", kind: "text", text: "a", operator: true, out: { is: "failed", why: "window-no-reminder" } }]);
+  await draw();
+  expect(container.querySelector("[data-line-out]")!.textContent).toBe("Not sent: the time to reply to this person had already closed, and this channel has no template that says something waits.");
+});
 
-it.each(["window", "window-late"] as const)("offers to send again what the closed window kept (%s): it fills the field and sends nothing", async (why) => {
+it("says of one that did not leave that the time to reply had closed, when there is a template and no leave to send it", async () => {
+  taken(sentBack, [{ id: "a", at: 1, role: "user", kind: "text", text: "a", operator: true, out: { is: "failed", why: "window-closed" } }]);
+  await draw();
+  expect(container.querySelector("[data-line-out]")!.textContent).toBe("Not sent: the time to reply to this person had already closed.");
+});
+
+const failedBy = (why: "window" | "window-late" | "window-no-reminder" | "window-closed" | "gone", more: Partial<LineMessage> = {}): LineMessage => ({ id: "a", at: 1, role: "bot", kind: "text", text: "Your order left.", out: { is: "failed", why }, ...more });
+
+it.each(["window", "window-late", "window-no-reminder", "window-closed"] as const)("offers to send again what the closed window kept (%s): it fills the field and sends nothing", async (why) => {
   taken(sentBack, [failedBy(why)]);
   await draw();
   await press("Send again");

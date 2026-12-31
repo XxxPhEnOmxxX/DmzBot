@@ -55,7 +55,7 @@ export const LINE_NOT_OUT = [
   // What a start waited for until it was given up (server/messengers/starts.ts); an answer waits for none of them.
   "reminder", "insisting", "hours", "day-limit", "same-text", "restored",
   "channel-off", "no-link", "no-permission", "blocked", "asked", "blocked-by-them", "not-owner", "not-linked", "other-account",
-  "window", "window-late", "gone", "too-large", "unsupported", "template", "held-back", "payment", "too-many", "paced", "in-doubt", "no-file", "unreadable",
+  "window", "window-late", "window-no-reminder", "window-closed", "gone", "too-large", "unsupported", "template", "held-back", "payment", "too-many", "paced", "in-doubt", "no-file", "unreadable",
 ] as const;
 export type LineNotOut = (typeof LINE_NOT_OUT)[number];
 export interface LineMessage {
