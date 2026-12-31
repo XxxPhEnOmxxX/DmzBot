@@ -432,3 +432,9 @@ Decisões do usuário de 31/12 ("Todas recomendações", respostas 96.5 a 96.10)
 - 96.10: "Procurar grupos" não aparece em canal do Telegram.
 
 Retiradas (uma vez, juntas, cada uma num teste diferente): sem o corte na rota, sem a troca do endereço e sem o apagar do nome, 4 testes ficam vermelhos.
+
+## Limites da saída devida, a levar ao report (31/12, exec-96d, releitura da exec-rev)
+
+- A saída cancelada enquanto a de outro grupo é pedida não é mais pedida (teste em `group-leaves.test.ts`).
+- Com o pedido de saída já enviado ao serviço, autorizar o grupo não o segura: o grupo aparece "autorizado" e, respondido o pedido, passa a "fora", sem aviso. Visto por sonda no e2e de `messenger-group-forget` (não versionada), com o Telegram falso segurando o `leaveChat`. A janela é a de uma chamada; posto o bot de volta, o grupo espera decisão.
+- Grupo que o serviço renumerou ("moved") com saída devida: o cancelamento usa o id guardado no grupo, não o novo; só importa se autorizarem depois que o canal voltar e antes de a renumeração chegar ao grupo. Visto por leitura.
