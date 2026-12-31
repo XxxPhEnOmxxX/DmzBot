@@ -70,7 +70,7 @@ describe("an answer past the time the service takes free words", () => {
     late.send("yes");
     await late.settle();
     expect(late.templates()).toEqual(["waits"]);
-    expect(late.texts()).toEqual([REMINDER.text]);
+    expect(late.texts()).toEqual([undefined]);
   });
 
   it("counts from when they wrote, not from when it got here", async () => {
@@ -89,7 +89,8 @@ describe("an answer past the time the service takes free words", () => {
     await box.settle(HOUR);
     expect(box.sent).toHaveLength(1);
     expect(box.sent[0]).toMatchObject({ template: { name: "waits", language: "pt_BR", values: {} } });
-    expect(box.texts()[0]).toBe(REMINDER.text);
+    // A template goes in place of the text (driver.ts): the official connection refuses one that comes with both.
+    expect(box.sent[0]).not.toHaveProperty("text");
     box.restart();
     await box.settle(MINUTE);
     expect(box.sent).toHaveLength(1);
@@ -235,7 +236,9 @@ describe("what a bot starts from a template", () => {
     box.outbox.enqueue({ conversation: box.lia, purpose: "reply", bot: "orders", person: "lia", text: "We come on Monday." }, TEMPLATE);
     await box.settle();
     expect(box.sent).toHaveLength(1);
-    expect(box.sent[0]).toMatchObject({ text: "We come on Monday.", template: TEMPLATE });
+    // The words are the service's own: the template goes alone, so nothing of ours can change them.
+    expect(box.sent[0]).toMatchObject({ template: TEMPLATE });
+    expect(box.sent[0]).not.toHaveProperty("text");
   });
 
   it("takes no more words into it", async () => {
