@@ -12,11 +12,11 @@ Curador de skills por uso: a habilidade que o bot aprendeu e não usa fica parad
 | Atividade e tela (P6, P7) | o que o curador fez aparece com o bot como autor; nó Skills com as notas e “Restaurar” |
 | Ponta a ponta (P8) | 30 dias de trabalho, com reinícios, num servidor real com motor falso |
 
-Entrou na `main` pelos pull requests #1134 e #1150.
+Entrou na `main` pelos pull requests #1134 e #1150. O de 2026-12-31 (respostas 1 a 3, textos, mural e setor ilegível) está na branch `mudanca/2026-12-27-92` (ca8df3d8c5) e chega à `main` com o lote. Estado: **entregue**, com o curador desligado.
 
 ## Testes e gate
 
-Testes focados de cada passo no ledger. Em 2026-12-31, sobre os grupos A e B: 90 arquivos, 818 testes focados passaram; depois da correção de tipos, curador e e2e de novo (94); `tsc` só dos arquivos tocados, lint, `i18n:check`, contexto e o roteiro de captura sem erro. A ponta de `bcd0c23773` (run 52455209773) caiu por um erro de tipo, corrigido; a de `52e853dc02` (run 52463710737) caiu num teto de leituras, corrigido. **Gate completo sobre o estado final: não rodou;** fica para o fim do lote.
+Testes focados de cada passo no ledger. Em 2026-12-31, sobre os grupos A e B: 90 arquivos, 818 testes focados passaram; depois da correção de tipos, curador e e2e de novo (94); `tsc` só dos arquivos tocados, lint, `i18n:check`, contexto e o roteiro de captura sem erro. A ponta de `bcd0c23773` (run 52455209773) caiu por um erro de tipo, corrigido; a de `52e853dc02` (run 52463710737) caiu num teto de leituras, corrigido. Depois, para o mural e o setor ilegível: 85 arquivos, 613 testes focados, tipos dos tocados e de quem os importa e lint dos tocados, cinco retiradas em que um teste caiu cada vez, e a releitura da revisora (“pode juntar”). O e2e do curador falhou uma vez por instabilidade do próprio teste, corrigida (25216e27b0). `typecheck` e `lint` inteiros, preflight, suíte e navegador não rodaram nessa última rodada. **Gate completo sobre o estado final: não rodou;** fica para o fim do lote.
 
 ## Conferência
 
@@ -37,9 +37,28 @@ Nível D2. Página real a 1440 e 390 px, Midnight e Daylight, em pt-br, com dado
 
 Os textos de tela foram liberados pelo Chefe por essa delegação, com dois errados corrigidos (ledger, “Textos de tela”).
 
-## Pendências
+Três decisões o Chefe tomou pela mesma delegação, depois da releitura da revisora (podem ser desfeitas):
 
-- Prova com Claude e Codex reais, e ligar a chave depois dela: do usuário.
+| Decisão | O que ficou |
+| --- | --- |
+| Mural da sala | skill citada no mural de uma sala de que o bot participa não é arquivada; o de sala alheia não conta |
+| Leitura que falha | se o texto do setor do bot não pode ser lido, nada dele muda naquela passada, que tenta de novo na hora seguinte. Vale também para o texto geral do bot sem setor |
+| “habilidade” | a prévia e o histórico do Studio em pt-br usam a palavra da lista |
+
+Anotado pela revisora, sem conserto: o aviso no log de uma passada que falhou leva a mensagem do erro, e a de um arquivo de setor corrompido pode citar um trecho dele; o caminho do turno já registra a mesma mensagem.
+
+## Com o usuário
+
+A prova real do curador, e depois dela ligar `features.skillCurator`. É o que separa `entregue` de `verificada`.
+
+**Precisa de:** o ambiente funcional atualizado com o lote; um bot no motor Claude, com a conexão de escrever skills (“Criar skills”) e conta real; acesso à pasta de dados do servidor para ler um arquivo. Para o Codex, o mesmo com conta dele, quando puder.
+
+1. Pedir que o bot aprenda um procedimento pequeno e confirmar que a skill apareceu na lista.
+2. Em outra conversa, pedir uma tarefa que a skill cobre, sem citar o nome.
+3. Abrir `skill-state/<bot>/skill-curator.json` na pasta de dados e conferir que a skill tem `lastUsedAt` com a hora do passo 2.
+4. Com `lastUsedAt` novo, ligar `features.skillCurator` (vale na próxima hora, sem reiniciar). Sem ele, não ligar e guardar o registro da conversa.
+
+Ao ligar, nada é arquivado antes de 30 dias de trabalho contados do bot. Arquivar não apaga, e “Restaurar” está no nó Skills.
 
 ## Rastreabilidade da entrega
 

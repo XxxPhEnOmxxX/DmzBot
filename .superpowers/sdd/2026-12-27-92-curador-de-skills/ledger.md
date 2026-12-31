@@ -9,7 +9,7 @@ Autorização: spec e plano aprovados pelo Chefe em 2026-12-29, por delegação 
 Progresso: P1 a P6, P8, a chave e a tela do P7 na main (#1134, #1150); em 2026-12-30, capturas na página real e relatório feitos; a chave continua desligada
 Evidência: ver P1 a P8 abaixo; suíte, typecheck inteiro e e2e inteiro não rodaram aqui, ficam para a ponta
 Bloqueios: ligar a chave espera a prova do usuário com o Claude real
-Próxima ação: revisão do grupo B e dos textos de 2026-12-31
+Próxima ação: prova real e ligar a chave, com o usuário
 
 GitHub: ponta de `bcd0c23773` (run 52455209773) vermelha por um erro de tipo em `turn-reads.ts`; suíte e e2e verdes. Corrigido; ponta nova pedida para P1 a P6 e P8. Sem pull request ainda.
 
@@ -225,3 +225,7 @@ Decisão do Chefe por delegação. **Citação:** “Tome as decisões mais efic
 - **Palavra:** em pt-br, `server.studio.impact.skill`, `server.studio.skills.blocked` e `.unblocked`, `server.studio.refused.unread` e `server.studio.history.skillsChanged` dizem “habilidade”. O inglês não muda.
 - **Junção:** a ponta da 89 (6b6826a65f) entrou antes, sem conflito.
 - `server/index.ts`: uma linha, em commit isolado.
+
+## Fecho (2026-12-31, exec-92c)
+
+A revisora releu 25216e27b0 (“pode juntar”) e o Chefe juntou em `mudanca/2026-12-27-92` (ca8df3d8c5). Estado `entregue`, por ordem do Chefe e pela resposta 6 (“Todas recomendações”): código pronto, `features.skillCurator` desligada. Não `verificada`. Falta, do usuário: a “Prova com o Claude real” acima, a do Codex e ligar a chave ([relatório](report.md#com-o-usuário)).
