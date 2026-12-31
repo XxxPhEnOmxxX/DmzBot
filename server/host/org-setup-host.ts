@@ -39,6 +39,7 @@ import type { AutomationLog } from "./automation-log.ts";
 import type { AgentDenials } from "./agent-denials.ts";
 import { readBotResponsibilityWith, respondsForBot } from "../bot-responsibility.ts";
 import { askerOf } from "./event-channel-view.ts";
+import { createUnconnected } from "../studio/unconnected.ts";
 import { createOrgHost } from "./org-host.ts";
 import type { Changes } from "../studio/changes.ts";
 import { createStructureWrites } from "../studio/structure-writes.ts";
@@ -143,6 +144,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
     const line = lineOf(staged.has(bot.id) ? staged.get(bot.id) : bot.unitId), at = line.indexOf(unitId);
     return at < 0 ? [] : grants.gains(bot.id, line, [...line.slice(0, at + 1), ...lineOf(parentId)]);
   }))].map((resource) => resource.slice(resource.indexOf(":") + 1));
+  const unconnected = createUnconnected({ manages: (person, unitId) => deps.identity.manages.managesUnit(person, unitId), sees: (person, botId) => studio?.viewer(person)?.visible.bot(botId) === true, asks: (botId) => studio?.asks(botId) === true });
   const host = createOrgHost({
     gains,
     gainsUnder,
@@ -161,7 +163,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
     movable: (person) => {
       const every = holdsEveryBot(person);
       return deps.store().bots.filter((bot) => !bot.defaultBot && (every || (bot.unitId && deps.identity.manages.managesUnit(person, bot.unitId))))
-        .map((bot) => ({ id: bot.id, name: bot.name, unitId: bot.unitId ?? null, ...(bot.unitSubgroups ? { subgroups: true as const } : {}) }));
+        .map((bot) => ({ id: bot.id, name: bot.name, unitId: bot.unitId ?? null, ...(bot.unitSubgroups ? { subgroups: true as const } : {}), ...(unconnected(person, bot.id, bot.unitId) ? { unconnected: true as const } : {}) }));
     },
     log: deps.log,
     tell: (person, { name }) => {
@@ -176,6 +178,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
   readUnitReachWith({ read: () => reach.read(), write: (person, reach) => { write(person, [{ op: "set_reach", reach }], { via: "bot" }); changed(); } });
   const orgBots: OrgBots = {
     all: () => deps.store().bots,
+    unconnected: (person, botId, unitId) => unconnected(person, botId, unitId),
     may: (person, botId, from, to) => {
       const everyBot = holdsEveryBot(person);
       const managesUnit = (unit: string) => deps.identity.manages.managesUnit(person, unit);
@@ -195,7 +198,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
     org: host, bots: { ...orgBots, place: (_person, botId, at) => void place(botId, at) }, personId: (person) => deps.identity.people.byKey(person)!.id,
     changes: { recordChange: (change) => deps.identity.studio.changes.recordChange(change) },
   });
-  type ForBots = NonNullable<ReturnType<OrgSetupRequestsDeps["studio"]>> & { reads(auth: RequestAuth & { kind: "session" }, bot: BotRecord): boolean };
+  type ForBots = NonNullable<ReturnType<OrgSetupRequestsDeps["studio"]>> & { reads(auth: RequestAuth & { kind: "session" }, bot: BotRecord): boolean; asks(botId: string): boolean };
   let studio: ForBots | null = null;
   const botsSeenBy = (person: string) => {
     const visible = studio?.viewer(person)?.visible;
