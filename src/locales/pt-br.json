@@ -9326,6 +9326,8 @@
   "server.messengers.orderHeld": "Não enviada: o mesmo texto foi a muitas pessoas, e as novas mensagens esperam por quem administra o canal.",
   "server.messengers.orderNoUser": "Não enviada: esta pessoa tem conta aqui e não usa este bot.",
   "server.messengers.orderNotAllowed": "Não enviada: este bot não pode escrever a esta pessoa agora por este canal.",
+  "server.messengers.orderUnsure": "O DmzBot parou logo depois do seu sim, e não consigo confirmar que a mensagem para {name} saiu. Não enviei de novo. Confira na conversa com {name} e, se precisar, peça outra vez.",
+  "server.messengers.orderUnsureBlind": "O DmzBot parou logo depois do seu sim, e não consigo confirmar que a mensagem para {name} saiu. Não enviei de novo. Se precisar, peça outra vez.",
   "server.messengers.orderFailed": "Não foi possível enviar a sua mensagem. Peça de novo para tentar outra vez.",
   "server.messengers.orderNeedsTemplate": "Não enviada: este serviço só aceita modelo aprovado para quem nunca escreveu.",
   "server.messengers.orderTemplate": "Não enviada: o modelo aprovado não pode mais ser usado como mostrado. Peça de novo.",

@@ -8,6 +8,7 @@ import { DatabaseSync } from "node:sqlite";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { FlowDocument } from "../shared/event-channel.ts";
+import { PENDING_ORDERS_FILE } from "./host/messenger-order-pending.ts";
 import { MESSENGERS_DB_FILE } from "./messengers/db.ts";
 import { serverLine } from "./server-lines.ts";
 import { demandFiles } from "./testing/demand-files.ts";
@@ -417,4 +418,26 @@ describe("a bot that writes first to someone outside, by a person's order", () =
       expect(written).not.toMatch(/99999|Name of rui|parar|voltar/);
     }
   }, 240_000);
+
+  it("tells who asked of a yes the server stopped on, and forgets it with the contact and with the bot", async () => {
+    await allow(["reply-direct", "write-contact"]);
+    await turn(`ask Rui at ${PHONE} once more`);
+    expect(await tool({ text: "And did the box arrive?", matter: "The box" })).toMatchObject({ status: 200 });
+    await end();
+    const card = (await cards()).at(-1), person = (card!.card!.startRequest as { person: string }).person;
+    const file = () => join(dirname(server.dumpPath), PENDING_ORDERS_FILE);
+    const left = () => (JSON.parse(readFileSync(file(), "utf8")) as { request: string }[]).map(({ request }) => request);
+    const stopped = { request: card!.card!.requestId, thread: bot.threadId, bot: bot.id, person };
+    await server.restart((dataDir) => writeFileSync(join(dataDir, PENDING_ORDERS_FILE), JSON.stringify([stopped])));
+    const told = serverLine("en", "server.messengers.orderUnsure", { name: "Rui" });
+    await vi.waitFor(async () => { expect((await lines()).map(({ tool: one }) => one?.name)).toContain(`notice: ${told}`); }, WAIT);
+    expect(left()).toEqual([]);
+
+    const [{ id: contact, channel: of }] = kept("contacts") as [{ id: string; channel: string }];
+    writeFileSync(file(), JSON.stringify([{ ...stopped, request: "of-contact", contact }, { ...stopped, request: "of-bot" }, { ...stopped, request: "other", bot: "another" }]));
+    await ok("DELETE", `/api/messengers/${of}/contacts/${contact}`);
+    expect(left()).toEqual(["of-bot", "other"]);
+    await ok("DELETE", `/api/bots/${bot.id}`);
+    expect(left()).toEqual(["other"]);
+  }, 180_000);
 });

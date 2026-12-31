@@ -386,3 +386,11 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 - Textos aprovados pelo Chefe: ferramenta que sumiu, busca sem resultado, ajuda do seletor e "Conecte um app a este bot para usar esta opção." (com "app", como a tela de apps).
 - A caixa da declaração (98, grupo D) vai à parte, sobre o SHA da exec-85a.
 - Anotado pela exec-rev nas faltas do "parar", sem conserto: bloqueio já guardado com 12 algarismos não é mais achado pelo telefone, só pelo id (sem produção, não há dado antigo).
+
+## F3 e F7 — decisões aprovadas sem código (exec-97a, 31/12)
+
+**F3 (§6, restaurar cópia).** Enquanto a marca de cópia restaurada existir, o cartão do sim de uma ordem traz a frase `server.messengers.start.afterRestore`, e o atalho do assunto já aberto não vale: a ordem mostra o cartão. **Decisão** (Chefe, por delegação de 31/12), pela recomendação da executora, sobre o atalho.
+
+**F7 (D16(a)).** Entre o sim e o resultado fica um registro em `messenger-orders-pending.json` (diretório de dados), só com ids: pedido, conversa do bot, bot, pessoa e, havendo, conversa e contato. Na subida, quem pediu é avisado e nada é reenviado; o registro sai ao avisar, e na exclusão do contato e do bot. Quem não edita nem opera o bot recebe a versão sem "confira na conversa". **Decisão** (Chefe, por delegação de 31/12): texto aprovado em pt e en.
+
+**Limite.** A queda depois de a mensagem entrar na fila e antes de o registro sair dá o aviso de "não consigo confirmar" para uma mensagem que sai.
