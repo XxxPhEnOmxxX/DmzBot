@@ -229,3 +229,24 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 **Decisão do Chefe por delegação de 31/12** (“Tome as decisões mais eficientes e que atendas os principios de projeto e do produto”): modelo aprovado não conta como apresentação; a primeira mensagem de texto livre leva quem escreve e a linha de saída.
 
 **Limite.** Envio de resultado incerto (`in-doubt`) conta como não saído para a apresentação: ela pode se repetir.
+
+## P15 — WhatsApp por QR Code (2026-12-31)
+
+**Feito.** A ligação responde quem tem um telefone (`find`): devolve o identificador oculto e a conversa, "ninguém", ou erro quando o WhatsApp não diz. Cada consulta conta um contato novo do dia **antes** de ser feita; o início que vem dela não conta outra vez; no limite do dia ou com a conta limitada, nada é perguntado. O telefone fica só na memória da consulta.
+
+**Provas por retirada.** Perguntar pelo caminho da biblioteca (`getLIDForPN`) grava o telefone na sessão e derruba o teste. Sem contar a consulta em `seek`, caem o teste do limite em `find` e o do ritmo. Consultar o serviço antes do "sim" (em `messenger-order.ts`) derruba 8 testes da ordem. Todas restauradas.
+
+**Decisão.** J28 (executora, por delegação): consultar um número gasta um contato novo do dia, antes de qualquer envio. Segue valendo como está, pendente de confirmação do usuário.
+
+**Limites.**
+
+- Provado só contra o WhatsApp falso. Que um número sem conta volte sem identificador é comportamento do serviço real, a conferir na prova do P16.
+- Consulta sem resposta ou com erro também conta.
+- A conexão por QR Code ainda não está no registro dos canais (94 e 95): ninguém a alcança pelo produto.
+
+## P15, conserto da revisão — o crédito da consulta vale 24 h (2026-12-31)
+
+- Achado da revisão: o início adiado (ordem com `at`, até 30 dias) saía como conhecido, fora do limite de contatos novos do número. Sonda com limite 3: 6 em 24 h.
+- **Decisão** (ordem do Chefe, dentro do J28): "o crédito vale 24 h". Depois disso o envio conta como novo. A marca do crédito é separada de `begun`, para não reabrir quem já recebeu.
+- Provado por teste (limite 3, três consultados, cinco dias depois: saem 3) e retirando o prazo (o teste cai).
+- Releitura da revisão: a vaga do início pago passa a contar da hora do envio (na virada saíam 6 em 2 h com limite 3); caderno sem a marca é lido com ela vazia. Um teste para cada.

@@ -32,6 +32,7 @@ messengerContract("WhatsApp by a paired phone", async (): Promise<ContractRig> =
     driver: { ...driver, open(context) { if (!context.session.read(["creds/main"]).size) context.session.commit({ write: [{ name: "creds/main", value: creds }] }); return driver.open(context); } },
     channel: { id: "c", kind: driver.kind, settings: {} }, ids: { conversation, sender: lidOf },
     write: ({ sender, text }) => write(sender, text),
+    knows: (phone, sender) => fake.tells(phone.replace(/\D/g, ""), sender),
     sound(how) {
       if (how === "unclear") return false;
       write(lidOf("of-c1"), { audioMessage: { ...BY_LINK, ptt: how !== "file", ...(how === "forwarded" ? { contextInfo: { isForwarded: true, forwardingScore: 1 } } : {}) } }, { attrs: { type: "media" } });

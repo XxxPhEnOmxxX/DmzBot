@@ -73,6 +73,8 @@ export type LineOrder =
   | { do: "fetch"; file: number; ref: FileRef } | { do: "more"; file: number } | { do: "drop"; file: number }
   | { do: "typing"; to: string } | { do: "read"; to: string; ids: string[] }
   | { do: "leave-group"; ask: number; id: string } | { do: "groups"; ask: number }
+  /** Who has that phone, digits alone: one with its hidden id in `id`, none, or null when it could not be asked. */
+  | { do: "find"; ask: number; phone: string }
   /** Asks WhatsApp how the account stands, which `limits` tells. */
   | { do: "limits" };
 export type LogLevel = "warn" | "error";

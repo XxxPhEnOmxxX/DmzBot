@@ -21,6 +21,73 @@ function fixture({ limits = PACE, random = 0.5, known = (_to: string) => false }
 }
 const OLD = { known: () => true };
 
+describe("asking who has a phone", () => {
+  const LIMITS = { ...PACE, warmDays: 1, newPerDay: 3 };
+
+  it("counts as one more sought out, found or not, and is refused once the day is full", () => {
+    const f = fixture({ limits: LIMITS });
+    for (let one = 0; one < 3; one += 1) expect(f.pace().seek()).not.toBeNull();
+    expect(f.pace().seek()).toBeNull();
+    f.again();
+    expect(f.pace().seek(), "also after a restart").toBeNull();
+    expect(f.start("ana")).toBeGreaterThan(0);
+    f.pass(DAY);
+    expect(f.pace().seek()).not.toBeNull();
+  });
+
+  it("is what the start to whom it found counts as, and no more", () => {
+    const f = fixture({ limits: { ...LIMITS, newPerDay: 2 } });
+    f.pace().seek()!.found("ana");
+    expect(f.pace().seek()).not.toBeNull();
+    expect(f.start("ana"), "counted when asked, so the full day does not hold it").toBeNull();
+  });
+
+  // A start ordered for later is asked about at the order and sent days after, up to thirty.
+  it("counts for a day only, so that starts kept for later do not go over the day's limit", () => {
+    const f = fixture({ limits: LIMITS });
+    for (const to of ["ana", "bo", "cy"]) f.pace().seek()!.found(to);
+    f.pass(5 * DAY);
+    f.again();
+    expect(f.newOnes("new")).toBe(3);
+    for (const to of ["ana", "bo", "cy"]) { expect(f.start(to), to).toBeGreaterThan(0); f.pass(MINUTE); }
+  });
+
+  it("leaves the one it found, once written to within the day, as one already written to", () => {
+    const f = fixture({ limits: LIMITS });
+    f.pace().seek()!.found("ana");
+    f.pass(HOUR);
+    expect(f.start("ana")).toBeNull();
+    f.pass(5 * DAY);
+    expect(f.newOnes("new")).toBe(3);
+    expect(f.start("ana")).toBeNull();
+  });
+
+  it("counts the start it paid for from when it goes, so that the turn of the day lets no more through", () => {
+    const f = fixture({ limits: LIMITS });
+    for (const to of ["ana", "bo", "cy"]) f.pace().seek()!.found(to);
+    f.pass(23 * HOUR);
+    for (const to of ["ana", "bo", "cy"]) { expect(f.start(to), to).toBeNull(); f.pass(MINUTE); }
+    f.pass(2 * HOUR);
+    expect(f.newOnes("new")).toBe(0);
+  });
+
+  it("goes on with what was written down before anybody was marked as asked about", () => {
+    const f = fixture({ limits: LIMITS });
+    f.box.kept = Buffer.from(JSON.stringify({ v: 1, since: START, seen: START, recent: [], begun: {}, cap: { level: 0, until: null }, locked: 0 }));
+    f.again();
+    expect(f.start("ana")).toBeNull();
+  });
+
+  it("is refused while WhatsApp limits the account", () => {
+    const f = fixture();
+    f.pace().lock(START + HOUR);
+    expect(f.pace().seek()).toBeNull();
+    f.pass(HOUR);
+    f.pace().cap({ level: 2, until: START + DAY });
+    expect(f.pace().seek()).toBeNull();
+  });
+});
+
 describe("what the bot starts", () => {
   it("never holds an answer, whatever is wrong with the account", () => {
     const f = fixture();
