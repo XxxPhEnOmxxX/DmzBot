@@ -1,6 +1,8 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createAttachmentReferences } from "../attachment-references.ts";
@@ -603,5 +605,25 @@ describe("a conversation that stays, whose words are being cut", () => {
     expect(leftovers.forgetSessions([{ botId: "scout", threadId: "t1" }])).toBe(false);
     expect(records.map((file) => existsSync(file))).toEqual([true, true, true]);
     expect(warnings).not.toEqual([]);
+  });
+});
+
+describe("a deleted conversation's Codex words", () => {
+  it("leave the engine's own databases, not only its rollout", async () => {
+    const cli = fileURLToPath(new URL("../testing/fake-codex-app-server.ts", import.meta.url));
+    chmodSync(cli, 0o755);
+    const words = "the-deleted-words-".repeat(40);
+    const { home, bots, deleteThreads, leftovers } = fixture({ codexClis: () => [{ cli }] });
+    const codex = join(home, ".codex");
+    put(join(codex, "sessions", "2026", "11", "10", `rollout-2026-11-10T10-00-00-${SESSION}.jsonl`));
+    const db = new DatabaseSync(join(codex, "state_5.sqlite"));
+    db.exec("PRAGMA journal_mode = WAL; CREATE TABLE threads (id TEXT PRIMARY KEY, first_user_message TEXT)");
+    db.prepare("INSERT INTO threads VALUES (?, ?)").run(SESSION, words);
+    db.close();
+    bots.push({ id: "scout", tasks: [{ threadId: "t1", resumeCursors: { codex: SESSION } }] });
+    await deleteThreads("t1");
+    await leftovers.codex.idle();
+    leftovers.codex.stop();
+    expect(readdirSync(codex).filter((name) => name.startsWith("state_5")).some((name) => readFileSync(join(codex, name)).includes(words))).toBe(false);
   });
 });
