@@ -1,7 +1,7 @@
 // A person has a bot write first to someone outside (spec 2026-12-27-97, sections 2 and 3), on a real server with a fake
 // engine and the simulated service: the tool, the card, the yes and what leaves.
 import { randomUUID } from "node:crypto";
-import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -9,6 +9,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { FlowDocument } from "../shared/event-channel.ts";
 import { MESSENGERS_DB_FILE } from "./messengers/db.ts";
+import { readSeal } from "./messengers/seal.ts";
+import { sealSender } from "./messengers/sender.ts";
+import { personKeyOf } from "./person-key.ts";
 import { serverLine } from "./server-lines.ts";
 import { demandFiles } from "./testing/demand-files.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
@@ -479,5 +482,28 @@ describe("a bot that writes first to someone outside, by a person's order", () =
     const fourth = await given("MID-TURN");
     for (const secret of [...OF_ANA, "the part is whole", "AGAIN-REPORT", "WHOLE-REPORT"]) expect(fourth, secret).not.toContain(secret);
     writeFileSync(at("release"), "");
-  }, 240_000);
+
+    // Who asked prefers a messenger, where the bot may tell them: what they answered goes there too (spec section 8).
+    await vi.waitFor(async () => { expect((await ok("GET", "/api/bots")).bots.find(({ id }: { id: string }) => id === bot.id).busy).toBeFalsy(); }, WAIT);
+    await server.restart((dir) => {
+      const seal = readSeal(dir)!;
+      server.database((db) => {
+        const id = String(db.prepare("SELECT id FROM people WHERE role = 'owner'").get()!.id), row = randomUUID();
+        db.prepare("INSERT INTO messenger_people (id, space, ref, person_id, sealed, how, created_by, created_at) VALUES (?, ?, ?, ?, ?, 'hand', ?, ?)")
+          .run(row, "simulated", seal.refOf("simulated", "ana-phone"), id, sealSender(seal, "person", row, { id: "ana-phone" }), id, Date.now());
+        mkdirSync(join(dir, "people", personKeyOf(id)), { recursive: true });
+        writeFileSync(join(dir, "people", personKeyOf(id), "preferences.json"), JSON.stringify({ quiet: "off", channel: "simulated" }));
+      });
+    });
+    await vi.waitFor(async () => { expect((await ok("GET", `/api/messengers/${channel}`)).state).toBe("on"); }, WAIT);
+    const to = (who: string) => out().filter(({ conversation }) => conversation === who).map(({ text }) => text);
+    appendFileSync(at("in.jsonl"), `${JSON.stringify({ channel, news: { is: "message", id: randomUUID(), at: Date.now(), conversation: { id: "ana-phone", kind: "direct" }, from: { id: "ana-phone", name: "Ana" }, text: "good morning" } })}\n`);
+    await vi.waitFor(() => { expect(to("ana-phone"), server.output().slice(-2_000)).toHaveLength(1); }, WAIT);
+    await studio({ op: "change_link", channel, revision: (await ok("GET", `/api/messengers/${channel}`)).revision, link, permissions: ["reply-direct", "write-contact", "start-user"], start: { ways: ["order"], orders: "users", perDay: 20 } });
+    await hears("one more thing", part);
+    await report("SENT-REPORT");
+    await vi.waitFor(() => { expect(to("ana-phone").at(-1), server.output().slice(-2_000)).toContain("SENT-REPORT"); }, WAIT);
+    expect(out().filter(({ text }) => text.includes("SENT-REPORT")).map(({ conversation }) => conversation)).toEqual(["ana-phone"]);
+    writeFileSync(at("release"), "");
+  }, 420_000);
 });
