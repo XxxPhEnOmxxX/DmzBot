@@ -325,7 +325,16 @@ describe("the groups of a channel", () => {
 });
 
 describe("a group the bot is not taking part in", () => {
+  const OWED = "The bot is still in this group. It leaves when the connection is back.";
   const WAS_LEAVING = "The bot was already leaving this group when it was authorized. Add it to the group again for it to take part.";
+
+  it.each(["refused", "stopped"])("says the bot is still there while the leaving is owed, %s", async (now) => {
+    state = "down"; kind = "whatsapp";
+    groups = [group({ state: now as never, leaveOwed: true, readsAll: false, writes: true })];
+    await draw();
+    await open();
+    expect(text()).toContain(OWED);
+  });
 
   it("says why a group authorized while the bot was leaving is out, in the list and open", async () => {
     groups = [group({ state: "out" as never, leftWhileAuthorized: true })];

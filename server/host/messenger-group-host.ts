@@ -92,10 +92,10 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
   }
   const groupsOf = (id: string): string[] => db.prepare("SELECT id FROM conversations WHERE channel = ? AND kind = 'group' ORDER BY rowid").all(id).map((row) => String(row.id));
   /** The groups of a channel, for the Studio. */
-  const found = (id: string): FoundGroup[] => db.prepare(`SELECT c.id, c.last_at, c.bot_was_leaving, r.reads, r.writes
+  const found = (id: string): FoundGroup[] => db.prepare(`SELECT c.id, c.last_at, c.bot_was_leaving, r.reads, r.writes, EXISTS(SELECT 1 FROM group_ids g JOIN group_leaves l ON l.channel = g.channel AND l.ref = g.ref WHERE g.conversation = c.id AND l.left_at IS NULL) AS owed
     FROM conversations c LEFT JOIN group_reads r ON r.conversation = c.id WHERE c.channel = ? AND c.kind = 'group' ORDER BY c.rowid`).all(id).map((row) => ({
     id: String(row.id), name: nameOf(String(row.id)), lastAt: Number(row.last_at ?? 0), ...(row.reads === null ? {} : { readsAll: row.reads === "all", writes: row.writes === 1 }),
-    ...(row.bot_was_leaving ? { leftWhileAuthorized: true as const } : {}),
+    ...(row.bot_was_leaving ? { leftWhileAuthorized: true as const } : {}), ...(row.owed ? { leaveOwed: true as const } : {}),
   }));
   // Only for the conversation of a group: nobody is told apart by it here.
   const who = createWho({ store: deps.store, spaceOf: () => "", personOf: () => null });

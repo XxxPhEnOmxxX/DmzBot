@@ -7,7 +7,7 @@ const NAME_MAX = 80;
 export const groupTitle = (name: string | null): string | null => (name ?? "").replace(/[\p{Cc}\p{Cf}\s]+/gu, " ").trim().slice(0, NAME_MAX) || null;
 
 /** What the channels know of a group. */
-export interface FoundGroup extends Pick<MessengerGroupView, "readsAll" | "writes" | "waiting" | "lastAt" | "leftWhileAuthorized"> { id: string; name: string | null }
+export interface FoundGroup extends Pick<MessengerGroupView, "readsAll" | "writes" | "waiting" | "lastAt" | "leftWhileAuthorized" | "leaveOwed"> { id: string; name: string | null }
 
 export interface GroupViewDeps {
   groups: Pick<MessengerGroups, "group">;
