@@ -292,7 +292,7 @@ it("is added empty to a file at schema 10, which keeps its data", () => {
     old.exec("INSERT INTO org_units (id, name, created_at, updated_at) VALUES ('u', 'Kept', 1, 1); DROP TABLE org_unit_work; PRAGMA user_version = 10");
     old.close();
     const db = openIdentityDb(at);
-    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 20 });
+    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 21 });
     expect([db.prepare("SELECT count(*) AS n FROM org_unit_work").get()!.n, db.prepare("SELECT name FROM org_units").get()!.name]).toEqual([0, "Kept"]);
     db.close();
   } finally { rmSync(at, { recursive: true, force: true }); }

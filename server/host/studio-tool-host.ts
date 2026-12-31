@@ -16,6 +16,7 @@ import type { Store } from "../store.ts";
 import { cardMarks, watchCards } from "../studio/card-marks.ts";
 import { createAskList, groupAsk, releaseAsk } from "../studio/asks.ts";
 import { createStudioRequests, type StudioTurn } from "../studio/requests.ts";
+import { createUndoneCards } from "../studio/undone-cards.ts";
 import { createThreadReaders } from "../studio/thread-readers.ts";
 import { unitLine } from "../unit-grants.ts";
 import type { UserError } from "../user-errors.ts";
@@ -51,7 +52,12 @@ export interface StudioCall {
 
 export function createStudioToolHost({ dataDir, studio, store, identity, turns, readOutside, denials, language, cardRefusal }: StudioToolHostDeps) {
   // The cards a turn applies at once, outside the executor.
-  watchCards(cardMarks({ marks: studio.marks, turns }));
+  const mark = cardMarks({ marks: studio.marks, turns });
+  // A card that carries its change (the groups card) is also told when that change is undone elsewhere.
+  watchCards((card) => {
+    if (card.change && card.undoable) studio.changes.carded(card.change, card);
+    mark(card);
+  });
   const readersOf = createThreadReaders({
     people: () => identity.people.everyone().filter(({ state }) => state === "active").map(({ key }) => key),
     reads: (person, threadId) => studio.viewer(person)?.visible.thread(threadId) === true,
@@ -63,7 +69,7 @@ export function createStudioToolHost({ dataDir, studio, store, identity, turns, 
     const bot = store.bot(botId), owner = bot && botOwner(bot);
     return owner && isPersonKey(owner) ? owner : null;
   };
-  const requests = createStudioRequests({ ownerOf, history: studio.history, changes: studio.changes, operations: studio.operations, viewer: studio.viewer, read: studio.read, readersOf, unitsAbove: (botId) => unitLine(identity.org.read().units, store.bot(botId)?.unitId), store, carded: studio.marks.carded, language });
+  const requests = createStudioRequests({ ownerOf, history: studio.history, changes: studio.changes, operations: studio.operations, viewer: studio.viewer, read: studio.read, readersOf, unitsAbove: (botId) => unitLine(identity.org.read().units, store.bot(botId)?.unitId), store, carded: createUndoneCards({ changes: studio.changes, store, also: studio.marks.carded }), language });
   const waiting = createAskList({
     file: join(dataDir, "studio-asks.json"), onChange: (listener) => void store.onChange(listener), refusal: cardRefusal,
     pending: (ask) => {
