@@ -402,3 +402,15 @@ Junção com a 99 P9 (#1188): o `speak` do grupo foi ligado nos gatilhos (`speec
 - Limite declarado (spec, seção 3, emenda, e a tela de grupo da 87, chave `studio.groups.deletedLimit`, fora de canal Telegram): respostas e anotações do bot não são retiradas pela exclusão; o histórico do motor fica por até 30 dias. O Telegram não avisa exclusão.
 - Edição depois de lida segue como antes: entra como correção.
 - A emenda da seção 3 está aprovada pelo usuário em 2026-12-31: "Todas recomendações", decisão 96.1, opção a (resposta à lista de decisões em aberto).
+
+## Grupo C: textos, endereço na saída, nomes e o que cada um vê (2026-12-31, exec-96d)
+
+Decisões do usuário de 31/12 ("Todas recomendações", respostas 96.5 a 96.10) e do Chefe pela delegação do mesmo dia ("Tome as decisões mais eficientes e que atendas os principios de projeto e do produto"), que fixou os textos.
+
+- 96.5 (decisão do usuário, exceção à recomendação do preparo): quem só responde pelo setor vê os grupos, sem botões. O corte é no servidor: recebe nome, estado, modo, bot e quem responde.
+- 96.6: o endereço público do DmzBot escrito pelo bot num grupo sai como "(endereço não mostrado aqui)". Vale na resposta e na fala por iniciativa. Não vale para a conversa direta, para o que um operador escreve nem para a nota de voz.
+- 96.7: três avisos na janela de autorizar e de mudar o grupo.
+- 96.8: o nome de quem é de fora e não escreve há 30 dias é apagado; a linha do membro fica, com o número dele. A marca de vinculado vai dentro do selo, sem coluna nova; linha sem marca conta como de fora.
+- 96.10: "Procurar grupos" não aparece em canal do Telegram.
+
+Retiradas (uma vez, juntas, cada uma num teste diferente): sem o corte na rota, sem a troca do endereço e sem o apagar do nome, 4 testes ficam vermelhos.
