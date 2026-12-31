@@ -1,6 +1,6 @@
 // People on the map (2026-12-27-90), in the real app over a real server and the fake engine: whoever answers for buying is
 // created from the group's node with two channels, somebody else with the keyboard alone, both come in, and the map shows
-// each where they belong. The messengers are the simulated one and mail goes to a loopback server.
+// each where they belong and opens them: who administers, by mouse, keyboard and on a phone, and the person themselves. The messengers are the simulated one and mail goes to a loopback server.
 // Run with DMZ_UI_E2E=1 (or with the pinned browser already installed). Screenshots go to DMZ_STUDIO_SHOTS when it is set.
 import { randomUUID } from "node:crypto";
 import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -34,7 +34,7 @@ const has = (selector: string) => `Boolean(document.querySelector(${JSON.stringi
   const { openHeadlessChrome } = await import("./headless-chrome.ts");
   const folder = mkdtempSync(join(tmpdir(), "dmz-studio-people-")), profile = mkdtempSync(join(tmpdir(), "dmz-studio-people-chrome-"));
   const mailbox = await startMailbox();
-  let server: IdentityServer | undefined, preview: MountedPreview | undefined, page: HeadlessPage | undefined;
+  let server: IdentityServer | undefined, preview: MountedPreview | undefined, own: MountedPreview | undefined, page: HeadlessPage | undefined;
   try {
     server = await startIdentityServer({
       NODE_OPTIONS: `--import=${new URL("../../server/testing/simulated-messenger-hooks.mjs", import.meta.url).href}`, DMZ_TEST_SIMULATED_MESSENGER: folder, DMZ_TEST_MESSENGER_PROFILES: "1",
@@ -146,7 +146,7 @@ const has = (selector: string) => `Boolean(document.querySelector(${JSON.stringi
     const mine = async () => (await server!.answer("GET", "/api/me/messengers", buyer)).body as { codes: { id: string; channel: string; from: unknown }[]; linked: unknown[] };
     for (const [channel, name, phone] of [[yard, "Yard", "buyer-phone"], [office, "Office", "buyer-chat"]] as const) {
       const letter = mailTo(BUYER).find((text) => text.includes(name))!, link = new URL(/https:\/\/simulated\.invalid\/[^\s"<]+/.exec(letter)![0].replaceAll("&amp;", "&"));
-      appendFileSync(join(folder, "in.jsonl"), `${JSON.stringify({ channel, kind: channel === yard ? "free" : "replies", news: { is: "message", id: randomUUID(), at: Date.now(), conversation: { id: phone, kind: "direct" }, from: { id: phone, name: "Someone" }, text: link.searchParams.get("text") ?? link.searchParams.get("start") } })}\n`);
+      appendFileSync(join(folder, "in.jsonl"), `${JSON.stringify({ channel, kind: channel === yard ? "free" : "replies", news: { is: "message", id: randomUUID(), at: Date.now(), conversation: { id: phone, kind: "direct" }, from: { id: phone, name: "Nina Buyer" }, text: link.searchParams.get("text") ?? link.searchParams.get("start") } })}\n`);
       await vi.waitFor(async () => { expect((await mine()).codes.filter((one) => one.channel === channel && one.from)).toHaveLength(1); }, WAIT);
       freshPassword();
       const code = (await mine()).codes.find((one) => one.channel === channel)!.id;
@@ -180,6 +180,48 @@ const has = (selector: string) => `Boolean(document.querySelector(${JSON.stringi
     for (const name of ["Yard", "Office", "Web"]) expect(await evaluate(says("[data-studio-canvas]", name)), name).toBe(true);
     await shot("4-channels");
 
+    // The buyer's node opens in place: the owner administers both their channels and their account. A press on it, then Enter.
+    const person = `person:${personKeyOf(idOf(BUYER))}`, opened = `[data-studio-open="${person}"]`;
+    await until(`(() => { const one = document.querySelector(${JSON.stringify(`${nodeOf(BUYER)} button[title]`)}); one?.click(); return Boolean(one); })()`, 30_000);
+    await until(says(opened, BUYER), 30_000);
+    for (const words of ["Channels you manage", "Undo link", "Invite to a channel", "Open in People"]) await until(says(opened, words), 10_000);
+    await shot("7-open-admin");
+    await key("Escape", 27);
+    await until(`!${has(opened)}`, 10_000);
+    await evaluate(`document.querySelector(${JSON.stringify(nodeOf(BUYER))}).focus()`);
+    await key("Enter", 13);
+    await until(says(opened, BUYER), 30_000);
+    await key("Escape", 27);
+    await until(`!${has(opened)}`, 10_000);
+
+    // On a phone the row opens them as a page, and back returns to the same place of the list.
+    await open(360, 780);
+    const row = `[data-studio-row][data-key$="/${person}"]`, list = "document.querySelector('[data-studio-list]')";
+    await until(`${has("[data-studio-list]")} || (document.querySelector("[data-studio-swap]")?.click(), false)`, 60_000);
+    await until(`(() => { for (const shut of document.querySelectorAll("[data-studio-list] [aria-expanded=false]")) shut.click(); return ${has(row)}; })()`, 60_000);
+    await evaluate(`document.querySelector(${JSON.stringify(row)}).scrollIntoView({ block: "end" })`);
+    const scrolled = await evaluate(`${list}.scrollTop`);
+    await evaluate(`document.querySelector(${JSON.stringify(row)}).click()`);
+    const sheet = `[data-bot-page="${person}"]`;
+    await until(says(sheet, BUYER), 30_000);
+    expect(await noSidewaysScroll()).toBe(true);
+    await shot("8-phone-open");
+    await until(`(() => { const one = document.querySelector("[data-bot-page-back]"); one?.click(); return Boolean(one); })()`, 10_000);
+    await until(`!${has(sheet)}`, 10_000);
+    expect(await evaluate(`${list}.scrollTop`)).toBe(scrolled);
+
+    // The buyer, on their own node: their channels, the web and their accounts, in the simple mode too.
+    own = await mountPreview({ info: fixture.info, auth: { cookie: buyer } }, { entry: "/scripts/testing/threads-preview.tsx", route: "/__threads.html", title: "Studio", viewport: "width=device-width, initial-scale=1", logLevel: "warn" });
+    await evaluate(`localStorage.clear()`);
+    await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    await send("Page.navigate", { url: own.previewUrl });
+    // Their map holds two groups' worth of nodes, too few to tell by the zoom what shows: the list takes them there.
+    await until(`${has("[data-studio-list]")} || (document.querySelector("[data-studio-swap]")?.click(), false)`, 300_000);
+    await until(`(() => { const one = document.querySelector(${JSON.stringify(row)}); one?.click(); return Boolean(one); })()`, 60_000);
+    for (const words of ["Web: active", "My channels", "Yard", "Office", "Nina Buyer"]) await until(says(opened, words), 30_000);
+    expect(await evaluate(says(opened, "Channels you manage"))).toBe(false);
+    await shot("9-open-own");
+
     // Right to left and dark: the window is whole on the screen and nothing scrolls sideways.
     await evaluate(`localStorage.setItem("dmz-skin", "midnight")`);
     await open(1024, 768);
@@ -202,6 +244,25 @@ const has = (selector: string) => `Boolean(document.querySelector(${JSON.stringi
     await until(says("[data-studio-list]", "New Buyer"), 60_000);
     expect(await noSidewaysScroll()).toBe(true);
     await shot("6-phone");
+
+    // There is no menu of the company there: the list offers the whole invitation itself, group and channels.
+    for (const skin of ["daylight", "midnight"]) {
+      await evaluate(`localStorage.setItem("dmz-skin", "${skin}")`);
+      await open(390, 844);
+      await until(`document.documentElement.dataset.skin === "${skin}"`, 20_000);
+      await until(`${has("[data-studio-list]")} || (document.querySelector("[data-studio-swap]")?.click(), false)`, 60_000);
+      await until(`document.querySelector("[data-studio-list]")?.textContent.includes("New person")`, 60_000);
+      await shot(`10-phone-list-${skin}`);
+      await until(pressText("New person"), 10_000);
+      await until(`Boolean(${field("Group")}) && Boolean(document.querySelector("fieldset"))`, 30_000);
+      expect(await noSidewaysScroll()).toBe(true);
+      // The window fades in: the picture waits until nothing of the list shows through it.
+      await until(`(() => { let one = document.querySelector("fieldset"); while (one && getComputedStyle(one).opacity === "1") one = one.parentElement; return !one; })()`, 5000);
+      await until(`document.getAnimations().every((one) => one.playState === "finished" || one.effect.getTiming().iterations === Infinity)`, 5000);
+      await shot(`11-phone-new-person-${skin}`);
+      await key("Escape", 27);
+      await until(`!${has("fieldset")}`, 10_000);
+    }
   } catch (error) {
     if (page) {
       const file = join(process.env.DMZ_STUDIO_SHOTS ?? tmpdir(), "studio-people-failure.png");
@@ -212,6 +273,7 @@ const has = (selector: string) => `Boolean(document.querySelector(${JSON.stringi
     page?.close();
     await page?.exited(10_000);
     await preview?.close();
+    await own?.close();
     await server?.stop();
     await mailbox.close();
     rmSync(folder, { recursive: true, force: true });

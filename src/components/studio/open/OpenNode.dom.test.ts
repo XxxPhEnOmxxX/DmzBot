@@ -25,6 +25,7 @@ const base: StudioView = {
 const LED = "company/unit:pay/bot:led", LAW = "company/unit:law/bot:law";
 const SIZE = { width: 1440, height: 900 }, TALL = 500;
 
+let marked: Set<string> | undefined;
 let container: HTMLDivElement, root: Root, camera: Camera, config: StudioConfig, view: StudioView, choice: OpenedChoice, body: (place: OpenPlace) => ReactNode;
 const rect = HTMLElement.prototype.getBoundingClientRect, offset = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight")!;
 const NOTHING: never[] = [];
@@ -36,7 +37,7 @@ function Page() {
   const [now, setNow] = useState<OpenedChoice>(choice);
   useEscapeLayers(useConfigLayers(config));
   useUnsavedGuard(config.drafts);
-  return h(StudioTreeView, { view, camera, look: "structure", bots: new Map(), happenings, choice: now, onChoice: setNow, onChoose: () => {}, onOpen: () => {}, onRetry: () => {}, config, renderOpen: renderBody });
+  return h(StudioTreeView, { view, camera, look: "structure", bots: new Map(), happenings, choice: now, onChoice: setNow, onChoose: () => {}, onOpen: () => {}, onRetry: () => {}, config, renderOpen: renderBody, marked });
 }
 const draw = () => flushSync(() => root.render(h(Page)));
 const settle = async () => { for (let turn = 0; turn < 4; turn++) { await new Promise((resolve) => setTimeout(resolve, 0)); flushSync(() => {}); } };
@@ -64,6 +65,7 @@ beforeEach(async () => {
   config = createStudioConfig();
   view = base;
   choice = new Map();
+  marked = undefined;
   body = ({ bot, what }) => h("div", null, h("input", { "aria-label": `field of ${bot}` }), h("button", { type: "button" }, `do ${what}`));
   container = document.body.appendChild(document.createElement("div"));
   root = createRoot(container);
@@ -318,4 +320,14 @@ describe("the language of what is inside", () => {
     await settle();
     expect(said()).toBe("Fechar");
   });
+});
+
+it("draws the outline of a change around the open card, with the word inside it", async () => {
+  marked = new Set(["bot:led"]);
+  await open("bot:led", "card");
+  const card = face("bot:led")!.firstElementChild as HTMLElement;
+  expect(card.dataset.studioChanged).toBe("own");
+  expect(card.querySelector("[data-studio-changed-word]")?.textContent).toBe("Changed now");
+  // Not a second outline around the box the node had when it was closed.
+  expect(container.querySelectorAll("[data-studio-changed]")).toHaveLength(1);
 });

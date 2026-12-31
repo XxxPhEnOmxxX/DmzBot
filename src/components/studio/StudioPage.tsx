@@ -5,7 +5,7 @@ import { t } from "@/lib/i18n";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { openGroup, type GroupRequest } from "@/lib/open-group";
 import { heldOf, type BotState } from "@/lib/studio/bot-state";
-import { brought, createCamera } from "@/lib/studio/camera";
+import { brought, createCamera, MOVE_MS } from "@/lib/studio/camera";
 import { createDetail, openedAt, sizeAt, treeAt, type StudioLook, isWorkLook } from "@/lib/studio/detail";
 import { createHappenings, handedTo, newestReply } from "@/lib/studio/happenings";
 import { areaOf, loadArea, saveArea, showsAny, viewOf } from "@/lib/studio/kept-area";
@@ -39,6 +39,7 @@ import { useHistoryView } from "./history-view";
 import { useStudioMoves } from "./StudioMoves";
 import { StudioTreeView } from "./StudioTreeView";
 import { UndoNotice } from "./UndoNotice";
+import { clearOfNotice } from "./ChangeMark";
 import { useChangeMarks } from "./use-change-marks";
 import { useNodeActions, type PeopleActions } from "./UnitMenu";
 import { NodeInside } from "./open/NodeInside";
@@ -185,7 +186,12 @@ function StudioMap({ view, scope, choice, choose, shown, chatOpen, onRetry, hold
     toMap();
     select(key);
     setGoTo({ key });
+    // Once the map has landed: an open card there shows whole, out from under the notice.
+    window.clearTimeout(landing.current);
+    landing.current = window.setTimeout(() => { if (page.current) clearOfNotice(page.current, camera, key); }, MOVE_MS * 2);
   };
+  const landing = useRef<number>(undefined);
+  useEffect(() => () => window.clearTimeout(landing.current), []);
   const [happenings] = useState(createHappenings);
   useEffect(() => { happenings.connected(connected); }, [happenings, connected]);
   const [states, setStates] = useState<ReadonlyMap<string, BotState>>(new Map());
@@ -270,10 +276,10 @@ function StudioMap({ view, scope, choice, choose, shown, chatOpen, onRetry, hold
 
   const open = ({ kind, id }: TreeNode) => {
     if (kind === "bot") openTreeBot(parseNodeId(id)?.id ?? "");
-    else if (kind === "channel") {
-      // The list has no nodes: a wide screen goes to the map, where the channel opens.
-      if (listed && !onPhone) show(false);
-      config.nodes.open(id, "channel");
+    else if (kind === "channel" || kind === "person") {
+      // The list has no nodes: a wide screen goes to the map, where it opens, and the map goes to it however far out it was.
+      if (listed && !onPhone) { show(false); goToConfig(config, id, { open: kind }); }
+      else config.nodes.open(id, kind);
     }
   };
   return <div ref={page} className="flex size-full flex-col">
@@ -285,7 +291,7 @@ function StudioMap({ view, scope, choice, choose, shown, chatOpen, onRetry, hold
     <div className="relative flex min-h-0 flex-1">
       {/* A desktop dragged from its panel may be let go on the company: CanvasComputers looks for these two marks. */}
       <div data-team-canvas className="relative min-w-0 flex-1">
-      {history.view ?? <WorkViews works={works} chatOpen={chatOpen}>{listed ? <><StudioList view={view} tree={tree} bots={talk.bots} person={person} choice={choice} onChoice={choose} chosen={chosen} goTo={goTo} activating={moves.activating} marked={changes.nodes} moves={moves} onConfigure={onPhone ? configure : undefined} onChoose={(node) => { select(node.key); open(node); }} />{moves.over}</>
+      {history.view ?? <WorkViews works={works} chatOpen={chatOpen}>{listed ? <><StudioList view={view} tree={tree} bots={talk.bots} person={person} choice={choice} onChoice={choose} chosen={chosen} goTo={goTo} activating={moves.activating} marked={changes.nodes} moves={moves} people={people} onConfigure={onPhone ? configure : undefined} onChoose={(node) => { select(node.key); open(node); }} />{moves.over}</>
       : <div {...picking} className="size-full"><StudioTreeView view={view} camera={camera} look={look} bots={extras.dressed} screens={extras.screens} actionsOf={actionsOf} happenings={happenings} work={work} marked={changes.nodes} focus={focus} chosen={chosen} onPoint={point} person={person} choice={choice} onChoice={choose}
         onChoose={(node) => { select(node.key); open(node); }} onSelect={({ key }, adds) => (adds ? toggle : select)(key)} onOpen={(node) => { select(node.key); open(node); }} onConfigure={configure} config={onPhone ? undefined : config} renderOpen={renderOpen} onRetry={onRetry} goTo={goTo} moves={moves} onBackgroundClick={() => { if (!talk.open) select(null); }} /></div>}
       </WorkViews>}

@@ -196,6 +196,8 @@ export interface PersonInfo {
   id: string;
   /** What the map knows them by. */
   key?: string;
+  /** Until when the invitation of somebody still invited is good. */
+  inviteUntil?: number;
   email: string;
   name: string;
   profile: ProfileRef | null;

@@ -165,4 +165,15 @@ describe("the page of a bot on a phone", () => {
     flushSync(() => root.render(h(BotCardPage, { view, config, shown: false, render: () => null })));
     expect(beside.inert).toBeFalsy();
   });
+
+  it("is the whole of a person's node, with no card around it, and back closes it", () => {
+    const person = nodeId("person", "p_lia");
+    config.nodes.open(person, "person");
+    flushSync(() => root.render(h(BotCardPage, { view: { ...view, nodes: [{ id: person, kind: "person", name: "Lia Fontes", can: [] }] }, config, render: ({ what }) => h("p", { "data-inside": what }, what) })));
+    expect($("[data-bot-page]")!.querySelector("h2")!.textContent).toBe("Lia Fontes");
+    expect($("[data-inside]")!.dataset.inside).toBe("person");
+    expect($("[data-card-families]")).toBeNull();
+    press($("[data-bot-page-back]"));
+    expect($("[data-bot-page]")).toBeNull();
+  });
 });
