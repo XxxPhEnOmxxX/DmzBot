@@ -62,7 +62,7 @@ export interface MessengerGroupHostDeps extends Pick<MessengerGroupDeps, "lines"
   /** Writes down that the account is to leave once the channel is back. */
   leavesLater(channel: string, id: string): void;
   /** The bot is to stay in it: a leaving owed to it is called off. */
-  stays(channel: string, id: string): void;
+  stays(channel: string, id: string): boolean;
   /** Whether an operator took this conversation over from its bot. */
   taken(threadId: string): boolean;
   /** Ends the turn that runs in this conversation, and what waits behind it. */
@@ -92,8 +92,10 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
   }
   const groupsOf = (id: string): string[] => db.prepare("SELECT id FROM conversations WHERE channel = ? AND kind = 'group' ORDER BY rowid").all(id).map((row) => String(row.id));
   /** The groups of a channel, for the Studio. */
-  const found = (id: string): FoundGroup[] => db.prepare("SELECT c.id, c.last_at, r.reads, r.writes FROM conversations c LEFT JOIN group_reads r ON r.conversation = c.id WHERE c.channel = ? AND c.kind = 'group' ORDER BY c.rowid").all(id).map((row) => ({
+  const found = (id: string): FoundGroup[] => db.prepare(`SELECT c.id, c.last_at, c.bot_was_leaving, r.reads, r.writes
+    FROM conversations c LEFT JOIN group_reads r ON r.conversation = c.id WHERE c.channel = ? AND c.kind = 'group' ORDER BY c.rowid`).all(id).map((row) => ({
     id: String(row.id), name: nameOf(String(row.id)), lastAt: Number(row.last_at ?? 0), ...(row.reads === null ? {} : { readsAll: row.reads === "all", writes: row.writes === 1 }),
+    ...(row.bot_was_leaving ? { leftWhileAuthorized: true as const } : {}),
   }));
   // Only for the conversation of a group: nobody is told apart by it here.
   const who = createWho({ store: deps.store, spaceOf: () => "", personOf: () => null });
@@ -237,7 +239,15 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
   }
 
   /** Those the server itself is having the bot leave. */
-  const leaving = new Set<string>();
+  /** `leaving`: asked of the service now. `overtaken`: authorized while that was so. */
+  const leaving = new Set<string>(), overtaken = new Set<string>();
+  const wasLeaving = (group: string, was: boolean) => { db.prepare("UPDATE conversations SET bot_was_leaving = ? WHERE id = ?").run(was ? 1 : 0, group); };
+  /** A leaving asked before the group was authorized is done all the same: it is out, and it says why. */
+  function leftAnyway(group: string): void {
+    if (!overtaken.delete(group)) return;
+    groups.left(group);
+    if (groups.group(group)?.state === "out") wasLeaving(group, true);
+  }
   /** The bot is not in it any more. Its answers no longer leave, nor does it call anything there (messengers/gate.ts,
    * messenger-group-turns.ts), so work that does not stop does no harm. */
   function gone(group: string): void {
@@ -272,7 +282,7 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
       if (!reached.size) return;
       for (const { bot, sessions } of talk.linesOf(group)) for (const { thread } of sessions) if (reached.has(thread)) cutDeleted(bot, thread);
     },
-    decided: (group) => (groups.group(group)?.revision ?? 0) > 0, left: (group) => { outOf(group, "out"); }, joined: (group) => { outOf(group, "joined"); }, back: groups.back, changed: () => { deps.changed(); },
+    decided: (group) => (groups.group(group)?.revision ?? 0) > 0, left: (group) => { outOf(group, "out"); }, joined: (group) => { outOf(group, "joined"); }, back: (group) => { wasLeaving(group, false); groups.back(group); }, changed: () => { deps.changed(); },
     standing, readable: (group) => { presentation.present(group); }, nameOf: deps.nameOf, uses: deps.uses, deliver, read, pending: notices.pending, endless: (group) => { notices.tell(group, "endless"); },
     taken(conversation, bot) {
       const threadId = talk.openThread(conversation, bot);
@@ -318,9 +328,14 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
     async leave(group: string): Promise<boolean> {
       const from = channelOf(group), id = from === null ? undefined : kept(group)?.id;
       if (typeof id !== "string") return false;
+      overtaken.delete(group);
       if (offline(group)) { deps.leavesLater(from!, id); return false; }
       leaving.add(group);
-      try { return await deps.leaves(from!, id); } finally { leaving.delete(group); }
+      try {
+        const left = await deps.leaves(from!, id);
+        if (left) leftAnyway(group);
+        return left;
+      } finally { leaving.delete(group); }
     },
     /** Whether the group's channel is down, so that leaving it waits. */
     offline,
@@ -328,6 +343,7 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
     later(group: string): boolean {
       const from = channelOf(group), id = from === null ? undefined : kept(group)?.id;
       if (typeof id !== "string" || !offline(group)) return false;
+      overtaken.delete(group);
       deps.leavesLater(from!, id);
       return true;
     },
@@ -347,13 +363,15 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
     /** The bot was let in, or how it takes part changed: the last thing decided holds, over a leaving still owed. */
     present(group: string, again: boolean): void {
       const from = channelOf(group), id = from === null ? undefined : kept(group)?.id;
-      if (typeof id === "string") deps.stays(from!, id);
+      const asked = typeof id === "string" && deps.stays(from!, id);
+      if (asked || leaving.has(group)) overtaken.add(group);
       presentation.present(group, { again });
     },
     /** A leaving that was owed is done: the group the bot had is one it is out of. */
     leftBehind(from: string, id: string): void {
       const group = db.prepare("SELECT conversation FROM group_ids WHERE channel = ? AND ref = ?").get(from, refOf(`conversation/${from}`, id))?.conversation;
       if (typeof group !== "string") return;
+      leftAnyway(group);
       groups.left(group);
       deps.changed(from);
     },

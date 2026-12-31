@@ -18,7 +18,7 @@ const NOTE = "text-[12px] leading-4 text-ink-secondary";
 const nameOf = (group: Group) => group.name ?? t("studio.groups.unnamed");
 const stateOf = (group: Group) => t(`studio.groups.state.${group.state}`);
 const troubleOf = (group: Group) => {
-  if (group.state !== "active") return null;
+  if (group.state !== "active") return group.leftWhileAuthorized ? t("studio.groups.wasLeaving") : null;
   if (group.readsAll === false && group.mode !== "called") return t("studio.groups.notAll");
   if (group.writes === false) return t("studio.groups.adminsWrite");
   return group.initiativePaused ? t("studio.groups.paused") : null;
@@ -71,6 +71,7 @@ export function GroupNode({ channel, group, can, connected, hold, changed, onBac
       <h3 className="min-w-0 flex-1 truncate text-[13px] font-semibold"><bdi>{nameOf(group)}</bdi></h3>
     </div>
     <p data-group-state={group.state} className="px-3 py-2 text-[13px]">{stateOf(group)}</p>
+    {group.leftWhileAuthorized && <p className="px-3 text-[12px] leading-4 text-warning">{t("studio.groups.wasLeaving")}</p>}
     {group.initiativePaused && <p className="px-3 text-[12px] leading-4 text-warning">{t("studio.groups.pausedLong")}</p>}
     {group.state === "active" && group.mode !== "called" && group.readsAll === false && <ul className="mx-3 list-disc ps-4 text-[12px] leading-4 text-ink-secondary">
       <li>{t("studio.groups.makeAdmin")}</li><li>{t("studio.groups.privacyOff")}</li>

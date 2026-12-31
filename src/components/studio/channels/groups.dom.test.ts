@@ -323,3 +323,15 @@ describe("the groups of a channel", () => {
     expect(document.querySelector("[data-channel-link]")).toBeNull();
   });
 });
+
+describe("a group the bot is not taking part in", () => {
+  const WAS_LEAVING = "The bot was already leaving this group when it was authorized. Add it to the group again for it to take part.";
+
+  it("says why a group authorized while the bot was leaving is out, in the list and open", async () => {
+    groups = [group({ state: "out" as never, leftWhileAuthorized: true })];
+    await draw();
+    expect(text()).toContain(WAS_LEAVING);
+    await open();
+    expect(text()).toContain(WAS_LEAVING);
+  });
+});
