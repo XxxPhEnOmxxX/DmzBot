@@ -176,20 +176,20 @@ describe("the curator's daily pass", () => {
 });
 
 describe("the texts that keep a skill in use", () => {
-  it("are the bot's instructions, its running automations, also in a room, and the channels that are on", () => {
+  it("are the bot's instructions, its running automations, also in a room, the bulletins of its rooms and the channels that are on", () => {
     const routine = (more: object) => ({ enabled: true, botId: "other", prompt: "", ...more });
     const texts = skillCitations({ id: "b", soul: "Be kind. /from-soul", description: "/from-description" }, {
       routines: [routine({ botId: "b", prompt: "/own" }), routine({ botIds: ["other", "b"], prompt: "/lane" }), routine({ groupId: "g", prompt: "/room" }), routine({ botId: "b", enabled: false, prompt: "/off" }), routine({ prompt: "/elsewhere" })],
       webhooks: [{ enabled: true, botId: "b", prompt: "/hook" }, { enabled: false, botId: "b", prompt: "/hook-off" }], triggers: [{ enabled: true, botId: "b", prompt: "/app" }],
       channels: [{ state: "on", flow: { nodes: [{ instructions: "On a sale, /channel" }] } }, { state: "paused", flow: { instructions: "/channel-off" } }],
-      groups: [{ id: "g", memberIds: ["b", "other"] }],
+      groups: [{ id: "g", memberIds: ["b", "other"], bulletin: "Here we /from-bulletin" }, { id: "away", memberIds: ["other"], bulletin: "/from-other-room" }],
       shared: ["Rules for every bot: /for-all", "Purchasing always runs /for-the-group"],
       wired: [
         { bot: "b", enabled: true, pausedReason: null, instructions: "/by-trigger" }, { bot: "b", enabled: false, pausedReason: null, instructions: "/trigger-off" },
         { bot: "b", enabled: true, pausedReason: "author", instructions: "/trigger-paused" }, { bot: "other", enabled: true, pausedReason: null, instructions: "/trigger-of-other" },
       ],
     }).join("\n");
-    expect([...texts.matchAll(/\/[a-z-]+/g)].map(String).sort()).toEqual(["/app", "/by-trigger", "/channel", "/for-all", "/for-the-group", "/from-description", "/from-soul", "/hook", "/lane", "/own", "/room"]);
+    expect([...texts.matchAll(/\/[a-z-]+/g)].map(String).sort()).toEqual(["/app", "/by-trigger", "/channel", "/for-all", "/for-the-group", "/from-bulletin", "/from-description", "/from-soul", "/hook", "/lane", "/own", "/room"]);
   });
 });
 

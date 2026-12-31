@@ -26,7 +26,7 @@ export interface SkillCuratorDeps {
   enabled(): boolean;
   /** Whether this bot can list its archived skills (listsSkills): one that cannot has nothing archived. */
   lists(botId: string): boolean;
-  /** The texts that make the bot use a skill with nobody watching (skillCitations). */
+  /** The texts that make the bot use a skill with nobody watching (skillCitations). Throws when one cannot be read. */
   citations(botId: string): readonly string[];
   now?(): number;
   onLedgerRead?(): void;
@@ -41,17 +41,17 @@ export function listsSkills(bot: Partial<Pick<BotRecord, "connections" | "toolsO
   return scope.ok && toolScopePrompt(scope.scope, capabilitiesOff(withConnections(bot)), false).allows("skills_list");
 }
 
-/** The bot's instructions, the running automations it works in, every channel that is on, whose bots change by event, what
+/** The bot's instructions, the bulletins of its rooms, the running automations it works in, every channel that is on, whose bots change by event, what
  * it is told besides (`shared`) and the channel triggers that wake it (`wired`). */
 export function skillCitations(bot: { id: string; soul?: string; description?: string }, from: {
   routines: readonly Automation[]; webhooks: readonly Automation[]; triggers: readonly Automation[];
-  channels: ReadonlyArray<{ state: string; flow: unknown }>; groups: ReadonlyArray<{ id: string; memberIds: readonly string[] }>;
+  channels: ReadonlyArray<{ state: string; flow: unknown }>; groups: ReadonlyArray<{ id: string; memberIds: readonly string[]; bulletin?: string }>;
   shared: readonly string[]; wired: ReadonlyArray<{ bot: string; enabled: boolean; pausedReason: unknown; instructions: string }>;
 }): string[] {
-  const rooms = new Set(from.groups.filter((group) => group.memberIds.includes(bot.id)).map((group) => group.id));
+  const joined = from.groups.filter((group) => group.memberIds.includes(bot.id)), rooms = new Set(joined.map((group) => group.id));
   const runs = (one: Automation) => one.enabled && (one.botId === bot.id || Boolean(one.botIds?.includes(bot.id)) || (one.groupId !== undefined && rooms.has(one.groupId)));
   return [
-    bot.soul ?? "", bot.description ?? "", ...from.shared,
+    bot.soul ?? "", bot.description ?? "", ...from.shared, ...joined.map((group) => group.bulletin ?? ""),
     ...from.wired.filter((one) => one.bot === bot.id && one.enabled && one.pausedReason === null).map((one) => one.instructions),
     ...[...from.routines, ...from.webhooks, ...from.triggers].filter(runs).map((one) => one.prompt),
     ...from.channels.filter((channel) => channel.state !== "paused").map((channel) => JSON.stringify(channel.flow)),
