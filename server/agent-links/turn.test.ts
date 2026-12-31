@@ -424,6 +424,15 @@ describe("a conversation of a link of the administration after its reader change
     expect(tellRefused).not.toHaveBeenCalled();
   });
 
+  it("tells the mandate door to count nothing there, while in the reader's own conversation it counts", () => {
+    let reader = "bruno";
+    const at = world({ linkOf: () => administered(reader) });
+    const turn = { botId: "billing", threadId: at.turns.open(administered("bruno"), ask).threadId, generation: "g" };
+    expect(at.turns.mandateSource(turn)).toEqual({ subject: { kind: "link", id: "l1" }, classes: [] });
+    reader = "sam";
+    expect(at.turns.mandateSource(turn)).toEqual({ subject: { kind: "link", id: "l1" }, classes: [], silent: true });
+  });
+
   it("does the same with an app use refused there", () => {
     let reader = "bruno";
     const at = world({ linkOf: () => administered(reader) });

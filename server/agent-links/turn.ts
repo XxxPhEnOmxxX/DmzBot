@@ -177,6 +177,7 @@ export function createLinkTurns(deps: LinkTurnsDeps) {
     mandateSource(turn: TurnRef): LinkWork | undefined {
       const id = linkIdOf(turn.threadId);
       if (id === null) return undefined;
+      if (formerReaders(deps.linkOf(id), turn.threadId)) return { subject: { kind: "link", id }, classes: [], silent: true };
       const from = granting(turn.threadId);
       return { subject: { kind: "link", id }, ...(from ? { responsible: from.person } : {}), classes: from ? held(turn.threadId, turn.generation, classesReleased(from.released)) : [] };
     },
