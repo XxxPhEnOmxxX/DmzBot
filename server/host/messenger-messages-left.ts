@@ -4,6 +4,7 @@
 import type { TurnRef } from "../../shared/mandate.ts";
 import type { MessengerDb } from "../messengers/db.ts";
 import { createMessagesLeft, type Kept, type LeftWords } from "../messengers/messages-left.ts";
+import type { Outbox } from "../messengers/outbox.ts";
 import type { StartOrigin } from "../messengers/start-rule.ts";
 import { personKeyOf } from "../person-key.ts";
 import { serverLine, type LineLanguage } from "../server-lines.ts";
@@ -17,6 +18,9 @@ export interface MessagesLeftDeps {
   /** As a block on the screen is (messengers/contacts.ts): on the record, and what is open with them ends. */
   block(channel: string, contact: string, by: string): Promise<void>;
   inbox(): Pick<PersonInbox, "tellOnce" | "over">;
+  /** Opens this contact's line with the bot, with these words as the first of theirs, as what someone outside wrote. */
+  openLine(channel: string, bot: string, contact: string, words: string): void;
+  onOutcome: Outbox["onOutcome"];
   language: LineLanguage;
   quietUntil(personKey: string, at: number): number | null;
 }
@@ -95,6 +99,28 @@ export function createMessengerMessagesLeft(deps: MessagesLeftDeps) {
     }
     return { ok: false, text: "There is no message of that number. Use left_read." };
   }
+
+  /** Someone who left a message was written to by their owner's order: what they left goes into their line. */
+  function answered(conversation: string, bot: string): void {
+    const place = deps.store.db.prepare("SELECT v.channel, v.contact, k.ref FROM conversations v JOIN contacts k ON k.id = v.contact WHERE v.id = ?").get(conversation);
+    if (!place) return;
+    const channel = String(place.channel), waiting = left.list(channel).filter((one) => one.ref === place.ref);
+    if (!waiting.length) return;
+    const words = waiting.flatMap(({ text, files }) => [...(text ? [text] : []), ...(files ?? []).map(({ kind, name }) => `[${name ? `${kind} ${name}` : kind}]`)]).join("\n");
+    // The order is out either way; what was left stays listed when its line cannot take it.
+    try { deps.openLine(channel, bot, String(place.contact), words); }
+    catch (error) { console.warn(`messengers: a message left was not put into its line (${error instanceof Error ? error.name : "unknown"})`); return; }
+    left.drop(channel, String(place.ref));
+    const owner = deps.channels.channel(channel)?.owner;
+    if (owner) tell(channel, owner);
+  }
+
+  // It leaves the list once the order's message is out, not before: one that waits or fails leaves it there.
+  deps.onOutcome(({ id, conversation, purpose, state }) => {
+    if (state !== "sent" || purpose !== "to-contact") return;
+    const order = deps.store.db.prepare("SELECT o.bot FROM outbox o JOIN starts s ON s.out = o.id WHERE o.id = ? AND s.way = 'order'").get(id);
+    if (order) answered(conversation, String(order.bot));
+  });
 
   return {
     start(): void {

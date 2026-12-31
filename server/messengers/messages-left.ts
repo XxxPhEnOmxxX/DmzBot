@@ -13,7 +13,7 @@ export type Kept = "kept" | "over" | "full";
 
 const DAY = 86_400_000;
 /** Then it is deleted (U5). */
-const KEPT_MS = 30 * DAY;
+export const KEPT_MS = 30 * DAY;
 const EACH_MESSAGES = 3, EACH_CHARACTERS = 1_000, STRANGERS = 20;
 const FILES = 10;
 

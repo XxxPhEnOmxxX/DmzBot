@@ -17,7 +17,7 @@ afterEach(() => { for (const end of ends.splice(0)) end(); vi.useRealTimers(); }
 function fixture() {
   const dir = mkdtempSync(join(tmpdir(), "dmz-left-host-")), store = openMessengers(dir);
   const told: { to: string; title: string; text: string }[] = [], over: string[] = [], quiet = { until: null as number | null };
-  const open = new Set<string>(), blocked: unknown[][] = [], removed = new Set<string>();
+  const open = new Set<string>(), blocked: unknown[][] = [], removed = new Set<string>(), opened: unknown[][] = [], broken = { on: false }, heard: Parameters<Parameters<typeof createMessengerMessagesLeft>[0]["onOutcome"]>[0][] = [];
   const host = createMessengerMessagesLeft({
     store,
     channels: {
@@ -25,6 +25,8 @@ function fixture() {
       linkFor: (channel, bot) => (channel === "mine" && bot === "assistant" ? {} : null),
     },
     block: async (channel, contact, by) => { blocked.push([channel, contact, by]); },
+    openLine: (channel, bot, contact, words) => { if (broken.on) throw new Error("no lines"); opened.push([channel, bot, contact, words]); },
+    onOutcome: (listener) => { heard.push(listener); return () => {}; },
     inbox: () => ({
       tellOnce: (to, about, { title, text }) => { if (open.has(about)) return null; open.add(about); told.push({ to, title, text }); return null; },
       over: (about) => { if (open.delete(about)) over.push(about); },
@@ -33,7 +35,16 @@ function fixture() {
   });
   ends.push(() => { store.close(); rmSync(dir, { recursive: true, force: true }); });
   const contact = (who: string) => store.db.prepare("INSERT INTO contacts (id, channel, ref, sealed, first_at) VALUES (?, 'mine', ?, x'00', 1)").run(`k-${who}`, store.refOf("one", who));
-  return { host, told, over, quiet, store, blocked, contact, remove: (channel: string) => removed.add(channel), leave: (who: string, text = `words of ${who}`, channel = "mine") => host.leave(channel, store.refOf("one", who), `Name ${who} +5511999990000`, { text }) };
+  /** The conversation the channel keeps of who left it. */
+  const talk = (who: string) => { contact(who); store.db.prepare("INSERT INTO conversations (id, channel, ref, kind, contact, sealed) VALUES (?, 'mine', ?, 'direct', ?, x'00')").run(`t-${who}`, store.refOf("talk", who), `k-${who}`); return `t-${who}`; };
+  /** A message a start put in the queue leaves, or fails to. */
+  const settles = (conversation: string, way: "order" | "automation", state: "sent" | "failed") => {
+    const id = `${conversation}-${way}-${state}`;
+    store.db.prepare("INSERT INTO outbox (id, conversation, purpose, bot, created_at, due_at, state) VALUES (?, ?, 'to-contact', 'assistant', 1, 1, ?)").run(id, conversation, state);
+    store.db.prepare("INSERT INTO starts (id, channel, link, way, out, fresh, at) VALUES (?, 'mine', 'l', ?, ?, 0, 1)").run(id, way, id);
+    for (const listener of heard) listener({ id, conversation, purpose: "to-contact", state });
+  };
+  return { host, told, over, quiet, store, blocked, contact, talk, opened, settles, broken, remove: (channel: string) => removed.add(channel), leave: (who: string, text = `words of ${who}`, channel = "mine") => host.leave(channel, store.refOf("one", who), `Name ${who} +5511999990000`, { text }) };
 }
 
 describe("what a stranger leaves", () => {
@@ -228,5 +239,28 @@ describe("who may ask for what strangers left", () => {
   it("is not a bot other than the one of the conversation", async () => {
     const { made, act } = door();
     expect([await made.ask({ ...turn, botId: "another" }, { action: "left_read" }), act.mock.calls]).toEqual([null, []]);
+  });
+});
+
+describe("answering who left a message", () => {
+  it("opens their line with what they left once the order's message is out, and takes it off the list", () => {
+    const box = fixture(), talk = box.talk("eve");
+    box.leave("eve", "first words");
+    box.host.leave("mine", box.store.refOf("one", "eve"), "Name eve", { files: [{ kind: "document", name: "bill.pdf" }, { kind: "image" }] });
+    box.leave("mallory");
+    box.settles(talk, "order", "failed");
+    box.settles(talk, "automation", "sent");
+    expect([box.opened, box.host.list("mine").length], "not by what failed, nor by what nobody ordered").toEqual([[], 3]);
+    box.settles(talk, "order", "sent");
+    expect(box.opened).toEqual([["mine", "assistant", "k-eve", "first words\n[document bill.pdf]\n[image]"]]);
+    expect(box.host.list("mine").map(({ text }) => text)).toEqual(["words of mallory"]);
+  });
+
+  it("keeps it in the list when the line cannot be opened", () => {
+    const box = fixture(), talk = box.talk("eve");
+    box.leave("eve");
+    box.broken.on = true;
+    expect(() => box.settles(talk, "order", "sent")).not.toThrow();
+    expect(box.host.list("mine")).toHaveLength(1);
   });
 });

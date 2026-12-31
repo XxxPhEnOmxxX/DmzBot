@@ -46,6 +46,32 @@ describe("someone known by name", () => {
     expect(recipients().named("c", "another", "Rui Lima")).toEqual([]);
     expect(asked).toEqual([]);
   });
+
+  it("is also who left a message there and talks with no bot yet", () => {
+    const talk = wrote(5);
+    const leave = (at: number) => store.db.prepare("INSERT INTO messages_left (channel, ref, sealed, at) VALUES ('c', ?, x'00', ?)").run(store.refOf("one", RUI.id), at);
+    expect(recipients().named("c", "orders", "Rui Lima")).toEqual([]);
+    leave(Date.now() - 31 * 86_400_000);
+    expect(recipients().named("c", "orders", "Rui Lima"), "past its time").toEqual([]);
+    leave(Date.now());
+    expect(recipients().named("c", "orders", "Rui Lima")).toEqual([{ conversation: talk, name: "Rui Lima", since: 5 }]);
+    expect(recipients().named("another", "orders", "Rui Lima")).toEqual([]);
+    // One another bot has stays that bot's.
+    store.db.prepare("UPDATE conversations SET owner = 'another'").run();
+    expect(recipients().named("c", "orders", "Rui Lima")).toEqual([]);
+  });
+});
+
+describe("two who left a message under one name", () => {
+  it("are both found, for the bot to say there is more than one and choose neither", () => {
+    for (const id of ["a", "b"]) {
+      who().conversationOf("c", { is: "delete", of: "x", id, at: 5, conversation: { id: `talk-${id}`, kind: "direct" }, from: { id, name: "Rui Lima" } });
+      store.db.prepare("INSERT INTO messages_left (channel, ref, sealed, at) VALUES ('c', ?, x'00', ?)").run(store.refOf("one", id), Date.now());
+    }
+    // A third of that name who left nothing is not found by what the others left.
+    who().conversationOf("c", { is: "delete", of: "x", id: "c", at: 5, conversation: { id: "talk-c", kind: "direct" }, from: { id: "c", name: "Rui Lima" } });
+    expect(recipients().named("c", "orders", "Rui Lima")).toHaveLength(2);
+  });
 });
 
 describe("someone by their phone, after the yes", () => {
