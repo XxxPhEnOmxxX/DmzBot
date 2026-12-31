@@ -1,4 +1,4 @@
-// The cards of the tool `studio` that wait for a yes (2026-12-27-91), kept by their ids so that the map finds them without
+// The cards of the tools `studio` and `group_setup` that wait for a yes (2026-12-27-91), kept by their ids so that the map finds them without
 // reading every conversation, also after a restart. The card stays the only truth: what is kept says where to look, and who
 // may read it and what it would do are asked there, on every reading. A file that can't be read loses only the map's view.
 import { readFileSync } from "node:fs";
@@ -38,8 +38,8 @@ export function createAskList({ file, onChange, pending }: AskListDeps) {
   };
   onChange((change) => {
     if (change.type !== "message") return;
-    const card = change.message.card, requestId = card?.studioRequest?.requestId;
-    if (!requestId || card.answered || card.dismissed || card.expired || kept.some((one) => one.requestId === requestId)) return;
+    const card = change.message.card, requestId = card?.studioRequest?.requestId ?? card?.orgRequest?.requestId;
+    if (!card || !requestId || card.answered || card.dismissed || card.expired || kept.some((one) => one.requestId === requestId)) return;
     keep([...kept, { threadId: change.threadId, requestId }]);
   });
   return {
@@ -51,6 +51,13 @@ export function createAskList({ file, onChange, pending }: AskListDeps) {
     },
   };
 }
+
+let groups: AskListDeps["pending"] | null = null;
+
+/** The groups cards are read by their own host, made apart from the tool's: it says here who answers for them. */
+export function serveGroupAsks(by: AskListDeps["pending"]): void { groups = by; }
+/** Until it does, a groups card waits unseen. */
+export const groupAsk: AskListDeps["pending"] = async (ask) => groups?.(ask) ?? null;
 
 /** Where the route asks for them: the tool's host, which is made after the Studio's, hands them in. */
 export function createStudioAsks() {

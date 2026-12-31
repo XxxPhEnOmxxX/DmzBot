@@ -43,6 +43,7 @@ import { createOrgHost } from "./org-host.ts";
 import type { Changes } from "../studio/changes.ts";
 import { createStructureWrites } from "../studio/structure-writes.ts";
 import { studioChanged } from "../studio/live.ts";
+import { serveGroupAsks } from "../studio/asks.ts";
 
 export interface OrgSetupHostDeps {
   dataDir: string;
@@ -218,6 +219,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
       patchMessage: (threadId, id, patch) => deps.store().patchMessage(threadId, id, patch),
     },
   });
+  serveGroupAsks(async (ask) => requests.pending(ask));
   readBotResponsibilityWith((id) => deps.store().bot(id) ?? undefined, (person, unitId) => deps.identity.manages.respondsFor(person, unitId));
   readPersonOrgWith((person) => {
     try {

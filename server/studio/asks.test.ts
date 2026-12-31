@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { StudioAsk } from "../../shared/studio-asks.ts";
 import type { StoreChange } from "../store.ts";
-import { createAskList, createStudioAsks } from "./asks.ts";
+import { createAskList, createStudioAsks, groupAsk, serveGroupAsks } from "./asks.ts";
 
 let folder: string, file: string, listeners: ((change: StoreChange) => void)[], states: Record<string, "closed" | null>;
 beforeEach(() => { folder = mkdtempSync(join(tmpdir(), "dmz-asks-")); file = join(folder, "asks.json"); listeners = []; states = {}; });
@@ -37,6 +37,16 @@ describe("the requests that wait, for the map", () => {
     expect(await ids(list)).toEqual([]);
     states = {};
     expect(await ids(list)).toEqual(["b"]);
+  });
+
+  it("keeps the groups cards too, read by who answers for them", async () => {
+    const list = make();
+    posted("g", { studioRequest: undefined, orgRequest: { requestId: "g" } });
+    expect(await ids(list)).toEqual(["g"]);
+    const ask = { threadId: "t", requestId: "g", person: "p" };
+    expect(await groupAsk(ask)).toBeNull();
+    serveGroupAsks(async () => "closed");
+    expect(await groupAsk(ask)).toBe("closed");
   });
 
   it("starts empty from a file it cannot read", async () => {
