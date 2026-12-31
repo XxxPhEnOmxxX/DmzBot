@@ -1,6 +1,7 @@
 // The tool `studio` (2026-12-27-91) over this server's own parts: the Studio's executor and reading, who reads each
 // conversation, where each turn came from, and what a turn nobody began is refused with.
 import { createHash } from "node:crypto";
+import { join } from "node:path";
 
 import { botOwner } from "../../shared/bot-owner.ts";
 import { appendDecision } from "../decision-log.ts";
@@ -13,6 +14,7 @@ import { createInternalStudioRoutes } from "../routes/internal-studio.ts";
 import type { RouteHandler } from "../routes/pass.ts";
 import type { Store } from "../store.ts";
 import { cardMarks, watchCards } from "../studio/card-marks.ts";
+import { createAskList } from "../studio/asks.ts";
 import { createStudioRequests, type StudioTurn } from "../studio/requests.ts";
 import { createThreadReaders } from "../studio/thread-readers.ts";
 import { unitLine } from "../unit-grants.ts";
@@ -25,7 +27,7 @@ import type { createTurnActors } from "./turn-actor.ts";
 export interface StudioToolHostDeps {
   dataDir: string;
   studio: StudioHost["tool"];
-  store: Pick<Store, "bot" | "botByThread" | "groupByThread" | "messagesFor" | "appendMessage" | "patchMessage">;
+  store: Pick<Store, "bot" | "botByThread" | "groupByThread" | "messagesFor" | "appendMessage" | "patchMessage" | "onChange">;
   identity: { org: Pick<Org, "read">; people: Pick<PeopleDirectory, "everyone" | "isActive">; botOperators: Pick<BotOperators, "list"> };
   turns: Pick<ReturnType<typeof createTurnActors>, "beganBy" | "latestTurn">;
   /** Whether the conversation holds content from outside (host/turn-taint.ts). */
@@ -60,6 +62,8 @@ export function createStudioToolHost({ dataDir, studio, store, identity, turns, 
     return owner && isPersonKey(owner) ? owner : null;
   };
   const requests = createStudioRequests({ ownerOf, history: studio.history, changes: studio.changes, operations: studio.operations, viewer: studio.viewer, read: studio.read, readersOf, unitsAbove: (botId) => unitLine(identity.org.read().units, store.bot(botId)?.unitId), store, carded: studio.marks.carded, language });
+  const waiting = createAskList({ file: join(dataDir, "studio-asks.json"), onChange: (listener) => void store.onChange(listener), pending: requests.pending });
+  studio.asks.serve(waiting.of);
 
   return {
     undo: requests.undo,
