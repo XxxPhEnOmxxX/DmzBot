@@ -90,6 +90,7 @@ function fixture(options: Options = {}, through: (operations: StudioOperations) 
     },
     bots: () => BOTS,
     groups: () => GROUPS,
+    stands: (node) => [...BOTS.map((bot) => `bot:${bot.id}`), ...GROUPS.map((group) => `unit:${group.id}`), "company"].includes(node),
     lineOf: (botId) => LINES[botId] ?? [],
     unattended: () => options.unattended ?? null,
     askMandate: (target) => { asked.push(target); return options.mandate ?? { kind: "not-unattended" }; },
@@ -413,7 +414,7 @@ describe("by the Studio's executor", () => {
     const out = await t.share.act("withdraw", { name: "erp", bots: ["all"] });
     expect(out).toMatchObject({ status: 200, text: expect.stringContaining("Withdrew erp from Fig.") });
     expect((out as { text: string }).text).not.toContain("Kiwi");
-    expect((out as { text: string }).text).toContain("Something else changes, something you can't see.");
+    expect((out as { text: string }).text).toContain("Other bots you can't see may still have it.");
     expect(targets(t)).toEqual(["bot:b-kiwi"]);
     expect(t.history().map((row) => row.node)).toEqual(["bot:b-fig"]);
   });
@@ -424,6 +425,14 @@ describe("by the Studio's executor", () => {
     const out = await t.share.act("withdraw", { name: "erp", bots: ["all"] });
     expect((out as { text: string }).text).not.toContain("you can't see");
     expect(targets(t)).toEqual([]);
+  });
+
+  it("says nothing of a release left over for a bot or a group that is gone", async () => {
+    const t = fixture(manager);
+    t.grants.setTargets(mcpResource("erp"), [botTarget("b-fig"), botTarget("b-gone"), groupTarget("g-gone")], "cli");
+    const out = await t.share.act("withdraw", { name: "erp", bots: ["all"] });
+    expect(out).toMatchObject({ status: 200, text: expect.stringContaining("Withdrew erp from Fig.") });
+    expect((out as { text: string }).text).not.toContain("you can't see");
   });
 
   it("keeps what was written, and can undo it, when a later node fails", async () => {
