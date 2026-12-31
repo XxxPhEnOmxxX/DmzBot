@@ -6,7 +6,7 @@ import type { MessengerDb } from "./db.ts";
 import type { Sender } from "./driver.ts";
 import type { Outbox } from "./outbox.ts";
 import { numberOf } from "./phone.ts";
-import { openSender, sealSender } from "./sender.ts";
+import { openSender, sealSender, shownName } from "./sender.ts";
 
 /** As long as the question stands on the web. */
 const ANSWER_MS = 24 * 3_600_000;
@@ -47,8 +47,9 @@ export function createRename({ store, spaceOf, people, outbox, wake, log = (line
     if (!old) return "same";
     const was = String(old.id), known = openSender(store, "contact", was, old.sealed as Uint8Array);
     const now = db.prepare("SELECT id FROM contacts WHERE channel = ? AND ref = ?").get(channel, toRef)?.id as string | undefined, contact = now ?? was;
-    // What the service says of the new id over what was known of them.
-    if (!now) db.prepare("UPDATE contacts SET ref = ?, sealed = ? WHERE id = ?").run(toRef, sealSender({ seal }, "contact", was, { ...known, ...to }), was);
+    // What the service says of the new id over what was known of them. A name it tells is no longer one a person here said.
+    const named = shownName(to.name ?? "") ? { said: undefined } : { name: known?.name };
+    if (!now) db.prepare("UPDATE contacts SET ref = ?, sealed = ? WHERE id = ?").run(toRef, sealSender({ seal }, "contact", was, { ...known, ...to, ...named }), was);
     // Security: who was registered by a phone an administrator blocked stays blocked under the id the service tells for it.
     if (known?.phone && db.prepare("SELECT 1 FROM provisional WHERE contact = ?").get(was)) {
       db.prepare("INSERT INTO blocks (channel, ref, why, by, at) SELECT channel, ?, why, by, at FROM blocks WHERE channel = ? AND ref = ? AND why = 'admin' ON CONFLICT DO NOTHING")

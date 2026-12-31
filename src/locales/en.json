@@ -12355,6 +12355,7 @@
   "studio.groupMode.acts": "Reads everything, and also speaks first",
   "studio.contacts.title": "Contacts of {channel}",
   "studio.contacts.unnamed": "A contact with no name",
+  "studio.contacts.nameSaid": "Name given by whoever asked for the message",
   "studio.contacts.phone": "Phone ending in {phone}",
   "studio.contacts.linkedTo": "Linked to {name}",
   "studio.contacts.linked": "Linked",

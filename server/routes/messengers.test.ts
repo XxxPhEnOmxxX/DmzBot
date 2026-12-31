@@ -345,6 +345,23 @@ describe("the contacts of a channel", () => {
     expect(JSON.stringify(await Promise.all(["", `/${id}`, `/${id}/pairing`].map((path) => call(admin, "GET", path))))).not.toMatch(/Ana|4321/);
   });
 
+  it("say which name was given by who asked for the message, and not the one the service told", async () => {
+    const { call, admin, shared, wrote } = fixture(), { id } = shared();
+    wrote(id, { id: "told", name: "Ana" }, 9);
+    wrote(id, { id: "said", name: "Rui", said: true } as Sender, 5);
+    wrote(id, { id: "none", said: true } as Sender, 1);
+    const { contacts } = (await call(admin, "GET", `/${id}/contacts`)).body as { contacts: { name: string | null; nameSaid?: true }[] };
+    expect(contacts.map(({ name, nameSaid }) => [name, nameSaid])).toEqual([["Ana", undefined], ["Rui", true], [null, undefined]]);
+  });
+
+  it("do not say that who asked gave the name of one an administrator registered", async () => {
+    const { call, admin, shared, wrote, store } = fixture(), { id } = shared();
+    wrote(id, { id: "typed", name: "Rui", said: true } as Sender, 5);
+    store.db.prepare("INSERT INTO provisional (contact, by, at) VALUES ('k-typed', ?, 1)").run(admin);
+    const { contacts } = (await call(admin, "GET", `/${id}/contacts`)).body as { contacts: { name: string | null; nameSaid?: true }[] };
+    expect(contacts.map(({ name, nameSaid }) => [name, nameSaid])).toEqual([["Rui", undefined]]);
+  });
+
   it("say which block came by the phone of another contact, and lifting it there is enough", async () => {
     const { call, admin, shared, wrote, store } = fixture(), { id } = shared(), blocks = createBlocks(store, () => "org/one");
     wrote(id, { id: "ana", name: "Ana", phone: PHONE }, 9);

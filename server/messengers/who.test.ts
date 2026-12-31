@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { openMessengers } from "./db.ts";
 import type { Incoming, Sender } from "./driver.ts";
+import { openSender } from "./sender.ts";
 import { createWho } from "./who.ts";
 
 const closes: (() => void)[] = [];
@@ -93,6 +94,29 @@ describe("someone the service names only later", () => {
     from(DAY, "phone", 5);
     from({ id: "day-2", passing: true, aliases: ["day-1"] }, "phone-2", 6);
     expect(contacts(), "nor into someone nobody knows").toHaveLength(4);
+  });
+});
+
+describe("the name said by who asked for the message", () => {
+  function world() {
+    const { store, who } = fixture(), had = who.reached("c", { id: "rui", conversation: "rui", phone: "+5511900000000", name: "Rui" });
+    const writes = (name?: string) => who.conversationOf("c", { is: "message", id: "m", at: 9, conversation: { id: "rui", kind: "direct" }, from: { id: "rui", ...(name === undefined ? {} : { name }) }, text: "x" } as Incoming);
+    const kept = () => { const sender = openSender(store, "contact", had.contact, store.db.prepare("SELECT sealed FROM contacts WHERE id = ?").get(had.contact)!.sealed as Uint8Array)!; return [sender.name, sender.said ?? false]; };
+    return { writes, kept };
+  }
+
+  it.each([["no name", undefined], ["an empty name", ""], ["a name of nothing shown", " \u200b "]])("stays when the service tells %s", (_, name) => {
+    const { writes, kept } = world();
+    writes(name);
+    expect(kept()).toEqual(["Rui", true]);
+  });
+
+  it("gives way to the one the service tells, which no message without one takes away as said", () => {
+    const { writes, kept } = world();
+    writes("Rui Souza");
+    expect(kept()).toEqual(["Rui Souza", false]);
+    writes();
+    expect(kept(), "a name the service told is not one a person said").toEqual([undefined, false]);
   });
 });
 
