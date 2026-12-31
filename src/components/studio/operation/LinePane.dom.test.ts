@@ -262,6 +262,13 @@ it("offers it to who took the line over alone, only where there is text, and onl
   expect(button("Send again")).toBeUndefined();
 });
 
+it("offers nothing to send again where the subject was closed", async () => {
+  taken(sentBack, [{ ...failedBy("window"), out: { is: "failed", why: "closed" } }]);
+  await draw();
+  expect(container.querySelector("[data-line-out]")!.textContent).toBe("Not sent: the matter was closed.");
+  expect(button("Send again")).toBeUndefined();
+});
+
 it("does not write over what is in the field: the button waits and says why", async () => {
   taken(sentBack, [failedBy("window")]);
   await draw();
