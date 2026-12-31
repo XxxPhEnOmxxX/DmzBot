@@ -128,7 +128,7 @@ it("gives the place of the notice and of the outlines to another request, and ke
 
 it("keeps the newer request when the undo of the older one ends", async () => {
   let release!: () => void;
-  const asked = fetch as unknown as ReturnType<typeof vi.fn>, plain = asked.getMockImplementation()!;
+  const asked = fetch as unknown as ReturnType<typeof vi.fn>, plain = asked.getMockImplementation() as typeof fetch;
   asked.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
     if (init?.method === "POST") await new Promise<void>((go) => { release = go; });
     return plain(input, init);
@@ -144,7 +144,7 @@ it("keeps the newer request when the undo of the older one ends", async () => {
 
 it("keeps a mark of the same request that arrives while the undo is on its way", async () => {
   let release!: () => void;
-  const asked = fetch as unknown as ReturnType<typeof vi.fn>, plain = asked.getMockImplementation()!;
+  const asked = fetch as unknown as ReturnType<typeof vi.fn>, plain = asked.getMockImplementation() as typeof fetch;
   asked.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
     if (init?.method === "POST") await new Promise<void>((go) => { release = go; });
     return plain(input, init);
