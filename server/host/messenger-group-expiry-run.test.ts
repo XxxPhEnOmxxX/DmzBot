@@ -161,8 +161,10 @@ describe("a pass of the term over the work of the triggers of groups (2026-12-27
   const trigger = (thread: string) => lines.startSession({ bot: "orders", origin: "group", source: "messenger-trigger:one", ref: channels.refOf("trigger-line", "sales"), label: null }, thread).id;
   const found = (line: string) => () => [{ bot: "orders", line, sessions: lines.sessionsOf(line) }];
   const pass = (line: string) => expiry((deps) => {
-    deps.forgetRuns = (threads) => { steps.push(`runs ${threads.join()}`); };
-    deps.forgetCopies = (threads) => { steps.push(`copies ${threads.join()}`); };
+    // The same pass cuts the file's group sessions, which are another matter.
+    const mine = (what: string) => (threads: readonly string[]) => { if (threads.every((thread) => thread.startsWith("t-"))) steps.push(`${what} ${threads.join()}`); };
+    deps.forgetRuns = mine("runs");
+    deps.forgetCopies = mine("copies");
     deps.triggers = {
       lines: found(line),
       erase: async (going) => { if (fails) throw new Error("still working"); steps.push(`erase ${going.flatMap(({ sessions }) => sessions.map(({ thread }) => thread)).join()}`); },
@@ -195,7 +197,7 @@ describe("a pass of the term over the work of the triggers of groups (2026-12-27
   });
 
   it("drops what a trigger of a group still waits with past the term, and nothing of a channel that fell", () => {
-    channels.db.prepare("INSERT INTO conversations (id, channel, ref, kind, sealed, last_at) VALUES ('sales', 'office', 'r', 'group', x'00', 1)").run();
+    channels.db.prepare("INSERT INTO conversations (id, channel, ref, kind, sealed, last_at) VALUES ('sales', 'office', ?, 'group', x'00', 1)").run(channels.refOf("c", "sales"));
     const insert = channels.db.prepare("INSERT INTO trigger_events (trigger, place, ref, at, received_at, sealed, batch) VALUES ('one', ?, ?, ?, ?, x'00', 'mt_1')");
     insert.run("sales", "a".repeat(43), clock, clock);
     insert.run("office", "b".repeat(43), clock, clock);

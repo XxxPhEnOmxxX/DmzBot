@@ -10,12 +10,13 @@ import { createOrg } from "../identity/org.ts";
 import { activePerson, temporaryIdentity } from "../identity/test-fixtures.ts";
 import { openMessengers } from "../messengers/db.ts";
 import { createTriggerEvents } from "../messengers/trigger-events.ts";
+import { personKeyOf } from "../person-key.ts";
 import { createTriggerHost } from "./messenger-trigger-host.ts";
 
 const closes: (() => void)[] = [];
 afterEach(() => { for (const close of closes.splice(0).toReversed()) close(); });
 
-function fixture({ singleLine, speech, mandate, confines = true, mandateOf, may }: { singleLine?: () => boolean; may?: { blocked: boolean }; mandateOf?: Parameters<typeof createTriggerHost>[0]["mandate"]; speech?: Parameters<typeof createTriggerHost>[0]["speech"]; mandate?: { classes: string[]; native: string }; confines?: boolean } = {}) {
+function fixture({ singleLine, speech, mandate, confines = true, mandateOf, may }: { singleLine?: () => boolean; may?: { blocked: boolean; noEdit?: boolean }; mandateOf?: Parameters<typeof createTriggerHost>[0]["mandate"]; speech?: Parameters<typeof createTriggerHost>[0]["speech"]; mandate?: { classes: string[]; native: string }; confines?: boolean } = {}) {
   const engine = { confines };
   const { db, close } = temporaryIdentity(), dir = mkdtempSync(join(tmpdir(), "dmz-trigger-host-")), store = openMessengers(dir);
   closes.push(close, () => { rmSync(dir, { recursive: true, force: true }); }, () => { store.db.close(); });
@@ -30,7 +31,7 @@ function fixture({ singleLine, speech, mandate, confines = true, mandateOf, may 
   const line = { id: "line-1", origin: "group" as const, source: "", ref: "" };
   const host = createTriggerHost({
     store, triggers, messengers, singleLine, authority: { register() {}, check: () => (may?.blocked ? "no-author" : undefined), claim: () => undefined, removed() {} } as never, audit() {}, mandates: { get: () => mandate as never, check() {}, give() {} },
-    edits: (person) => person === ana, confines: () => engine.confines, mandate: mandateOf, work: { lines: { registry: () => ({ lineOfThread: () => line, lineAt: (key: { source: string; ref: string }) => (key.source === line.source && key.ref === line.ref ? line : null) }) }, store: { botByThread: () => ({ id: "quotes" }), taskByThread: () => ({ creationKey: "messenger-trigger:one" }) } } as never, speech, notice: { out() {}, over() {} }, news: {} as never, people: {} as never, personName: (person) => (person === ana ? "Ana" : null), groupName: () => "The site",
+    edits: (person) => person === ana && !may?.noEdit, confines: () => engine.confines, mandate: mandateOf, work: { lines: { registry: () => ({ lineOfThread: () => line, lineAt: (key: { source: string; ref: string }) => (key.source === line.source && key.ref === line.ref ? line : null) }) }, store: { botByThread: () => ({ id: "quotes" }), taskByThread: () => ({ creationKey: "messenger-trigger:one" }) } } as never, speech, notice: { out() {}, over() {} }, news: {} as never, people: {} as never, personName: (person) => (person === ana ? "Ana" : null), groupName: () => "The site",
   });
   return { ana, rui, id, link, store, triggers, groups, host, line, engine };
 }
@@ -84,6 +85,24 @@ describe("what is read of a trigger", () => {
     now = Date.now();
     expect([add("one"), add("two")]).toEqual(["kept", "dropped"]);
     expect(host.viewsOf(link, { id: ana, manages: true })).toMatchObject([{ day: 1, dropped: 1 }]);
+  });
+});
+
+describe("who reads the conversation of the work about a channel that fell", () => {
+  it("is who answers for it, on the web, while their authority holds and they edit the bot, and nobody else", () => {
+    const may = { blocked: false, noEdit: false }, { ana, rui, link, triggers, host, line } = fixture({ may });
+    const { id } = triggers.add(ana, link, { kind: "down", name: "Fell", instructions: "Look." });
+    triggers.turn(ana, id, 1, true);
+    const down = { origin: "group", source: `messenger-trigger:down:${id}` }, reads = (who: string, of = down) => host.readsDown({ ...line, ...of } as never, personKeyOf(who));
+    expect(reads(ana)).toBe(true);
+    expect(reads(rui), "another person").toBe(false);
+    expect(reads(ana, { origin: "group", source: `messenger-trigger:${id}` }), "a line of a group").toBe(false);
+    expect(reads(ana, { origin: "contact", source: down.source }), "another origin").toBe(false);
+    may.noEdit = true;
+    expect(reads(ana), "who edits the bot no more").toBe(false);
+    may.noEdit = false;
+    may.blocked = true;
+    expect(reads(ana), "their authority no longer holds").toBe(false);
   });
 });
 

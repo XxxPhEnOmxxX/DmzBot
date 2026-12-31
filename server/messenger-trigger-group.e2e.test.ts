@@ -57,7 +57,7 @@ describe("a trigger of a group", () => {
     writeFileSync(at("tools.json"), JSON.stringify([{ name: "save_order", inputSchema: { type: "object" } }]));
     writeFileSync(at("replies.json"), JSON.stringify({ [ASKED]: ANSWER }));
     writeFileSync(at("calls.json"), JSON.stringify({ [ASKED]: [{ name: "Bash", input: { command: "sleep" }, hold: true }] }));
-    telegram = await startTelegram(TOKEN, { groups: true });
+    telegram = await startTelegram(TOKEN, { groups: true, readsAll: true });
     server = await startIdentityServer({
       ...telegram.env, FAKE_CLAUDE_VERSION: "2.1.284", FAKE_CLAUDE_MARKERS_LATEST: "1", FAKE_CLAUDE_MARKER_REPLIES: at("replies.json"), FAKE_CLAUDE_TOOL_CALLS_FILE: at("calls.json"), FAKE_CLAUDE_RELEASE: at("release"),
     }, {
@@ -116,7 +116,7 @@ describe("a trigger of a group", () => {
     expect(triggerLines()).toBe(0);
   }, 280_000);
 
-  it("goes with the group that is deleted, and stays on the books waiting", async () => {
+  it("goes with the group that is deleted while its channel is down, and stays on the books waiting", async () => {
     await vi.waitFor(async () => { expect(await channelNow()).toMatchObject({ state: "on" }); }, WAIT);
     hold();
     says(`${AGAIN} another leak`);
@@ -124,11 +124,13 @@ describe("a trigger of a group", () => {
     letGo();
     await finished();
     expect(holding(AGAIN)).not.toEqual([]);
+    // Disconnected, the leaving waits for the channel to come back; what is kept goes at once.
+    await ok("POST", `/api/messengers/${channel}/disconnect`, { revision: (await channelNow()).revision });
     const { id, revision } = (await channelNow()).groups[0] as Any;
     await studio({ op: "forget_messenger_group", group: id, revision });
     await vi.waitFor(() => { expect(holding(AGAIN), tail()).toEqual([]); }, WAIT);
     expect(triggerLines()).toBe(0);
-    expect(await triggerNow()).toMatchObject({ state: "waiting", why: "group", groups: [] });
+    expect(await triggerNow()).toMatchObject({ state: "waiting", groups: [] });
     expect(existsSync(at("called.json"))).toBe(true);
   }, 280_000);
 

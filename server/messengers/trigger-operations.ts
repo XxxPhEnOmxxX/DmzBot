@@ -72,6 +72,9 @@ export interface TriggerFamilyDeps {
   /** Of one group a trigger watches, for this bot: its name, whether a connection of the bot is marked there, and whether
    * the bot may speak first there. */
   group(id: string, bot: string): { name: string | null; marked: boolean; speaks: boolean };
+  /** Of the work about a channel that falls: whether this bot may hand work to other bots, and whether that work's
+   * conversation can be read on this server. */
+  down(bot: string): { teamwork: boolean; read: boolean };
 }
 
 /** Thrown to take back a run that only looks. */
@@ -92,7 +95,7 @@ interface Done {
 
 const NONE: Mandate = { classes: [], native: "refused", outside: "refuse" };
 
-export function triggerFamily({ triggers, messengers, followed, mandates, transaction, personId, botName, language, changed, group }: TriggerFamilyDeps): OperationFamily {
+export function triggerFamily({ triggers, messengers, followed, mandates, transaction, personId, botName, language, changed, group, down }: TriggerFamilyDeps): OperationFamily {
   const texts = new Map<string, { at: number; value: TriggerInput | TriggerPatch }>();
   function wait(key: string, value: TriggerInput | TriggerPatch): void {
     const now = Date.now();
@@ -116,7 +119,10 @@ export function triggerFamily({ triggers, messengers, followed, mandates, transa
     };
     /** The work of one of a group runs confined there (spec 2026-12-27-99, section 5), which is said before the yes. */
     function confined(one: MessengerTrigger, given: Mandate | null | undefined): string[] {
-      if (one.kind === "down") return [];
+      if (one.kind === "down") {
+        const { teamwork, read } = down(one.bot);
+        return [...(teamwork ? [] : [say("server.messengers.trigger.noTeamwork", { bot: botName(one.bot) ?? "" })]), ...(read ? [] : [say("server.messengers.trigger.unread")])];
+      }
       const now = (given === undefined ? mandates.get(one.id) : given) ?? NONE, groups = one.groups.map((id) => group(id, one.bot));
       const bare = groups.filter(({ marked }) => !marked).map(({ name }) => name ?? say("server.messengers.group.unnamed"));
       return [

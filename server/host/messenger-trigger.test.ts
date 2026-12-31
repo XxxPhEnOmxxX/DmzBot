@@ -70,7 +70,7 @@ describe("one that fired", () => {
     expect(waiting(), "read once").toBe(0);
     expect(opened[0]![4], "whom it is of: a subject, and no person").toMatchObject({ kind: "channel", botId: "quotes" });
     const line = lines.registry()!.lineOfThread(threadId)!;
-    expect(line).toMatchObject({ bot: "quotes", origin: "group", source: "messenger-trigger:a", ref: expect.stringMatching(/^[\w-]{43}$/) });
+    expect(line).toMatchObject({ bot: "quotes", origin: "group", source: "messenger-trigger:down:a", ref: expect.stringMatching(/^[\w-]{43}$/) });
     expect(work.authorOf(threadId)).toBe(personKeyOf("p_ana"));
     expect(host.store.taskByThread("quotes", threadId)!.closedBy).toBeUndefined();
     expect(end(runs[0]!)).toBe(true);
@@ -231,7 +231,7 @@ it("says where a run would work before it has a conversation, so that a line som
   const { runs, fell, work, start, lines } = fixture();
   fell();
   const at = work.whereTo(runs[0]!) as { key: never };
-  expect(at).toMatchObject({ key: { bot: "quotes", origin: "group", source: "messenger-trigger:a" } });
+  expect(at).toMatchObject({ key: { bot: "quotes", origin: "group", source: "messenger-trigger:down:a" } });
   const { threadId } = start(runs[0]!)!;
   expect(lines.registry()!.lineAt(at.key)!.id).toBe(lines.registry()!.lineOfThread(threadId)!.id);
 });

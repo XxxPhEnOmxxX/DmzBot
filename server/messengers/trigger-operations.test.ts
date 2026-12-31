@@ -48,13 +48,13 @@ function fixture() {
   const authority = createMessengerTriggerAuthority({
     triggers, messengers, authority: automations, cancelQueued: (id) => { cancelled.push(id); }, mandateOf, audit: (entry) => { withTransaction(db, () => { appendAudit(db, entry); }); },
   });
-  const marked = { on: false };
+  const marked = { on: false }, has = { teamwork: true, read: true };
   const check = (id: string, _mandate: Mandate, by: { person: string }) => { if (automations.item(id)?.createdBy !== by.person) throw Object.assign(new Error("not yours"), { status: 403 }); };
   const changes = createChanges(db);
   /** As the server makes it when it starts. */
   const start = () => createStudioOperations({
     families: [triggerFamily({
-      triggers, messengers, followed: authority.followed, changed, group: (id) => ({ name: "The site", marked: marked.on, speaks: groups.group(id)?.mode === "acts" }), transaction: (work) => withTransaction(db, work), personId: (key) => ids.get(key)!, language: () => "en",
+      triggers, messengers, followed: authority.followed, changed, down: () => has, group: (id) => ({ name: "The site", marked: marked.on, speaks: groups.group(id)?.mode === "acts" }), transaction: (work) => withTransaction(db, work), personId: (key) => ids.get(key)!, language: () => "en",
       botName: (id) => (id === "quotes" ? "Quotes" : null),
       mandates: { get: mandateOf, check, give(id, mandate, by) { if (failing.give) throw new Error("disk"); check(id, mandate, by); mandates.set(id, { mandate, by: by.person }); } },
     })],
@@ -69,7 +69,7 @@ function fixture() {
   const stored = () => ["messenger_triggers", "messenger_trigger_groups", "org_changes", "audit"].map((table) => JSON.stringify(db.prepare(`SELECT * FROM ${table}`).all()));
   /** A group its bot follows. */
   const group = () => { groups.activate(ana, "cv_g", groups.group("cv_g")!.revision, { mode: "follows", bots: ["quotes"], tools: [] }); return "cv_g"; };
-  return { marked, groups, db, ana, bruno, lia, ANA: viewer(ana), BRUNO: viewer(bruno), LIA: viewer(lia), messengers, triggers, channel, link, mandates, cancelled, failing, between, changed, service, start, yes, only, add, seen, stored, editors, group };
+  return { marked, has, groups, db, ana, bruno, lia, ANA: viewer(ana), BRUNO: viewer(bruno), LIA: viewer(lia), messengers, triggers, channel, link, mandates, cancelled, failing, between, changed, service, start, yes, only, add, seen, stored, editors, group };
 }
 const refused = async (work: Promise<unknown>) => {
   try { await work; } catch (error) { if (error instanceof StudioRefusal) return { status: error.status, code: error.code }; throw error; }
@@ -354,5 +354,17 @@ describe("what turning on a trigger of a group says first (spec 2026-12-27-99, s
     const { service, add, seen, ANA } = fixture();
     await add();
     expect((await service.preview(ANA, [{ op: "turn_trigger", ...seen(), on: true, mandate: { ...SPEAKS, native: "free" } }])).shown.join("\n")).not.toContain("without files");
+  });
+
+  it("says, for a channel that falls, that the bot cannot pass it on or that nobody reads what it does, only when so", async () => {
+    const made = fixture(), { service, add, seen, ANA } = made;
+    await add();
+    const shown = async () => (await service.preview(ANA, [{ op: "turn_trigger", ...seen(), on: true, mandate: WRITES }])).shown.join("\n");
+    expect(await shown()).not.toContain("Work between bots");
+    expect(await shown()).not.toContain("can't be read");
+    made.has.teamwork = false;
+    expect(await shown()).toContain("Quotes does not have the “Work between bots” connection");
+    made.has.read = false;
+    expect(await shown()).toContain("can't be read");
   });
 });

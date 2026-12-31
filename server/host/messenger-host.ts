@@ -66,6 +66,7 @@ import { onWorkWaiting } from "../waiting-order.ts";
 import type { Line } from "../work-lines/lines.ts";
 import type { AutomationAuthority } from "./automation-authority.ts";
 import type { LineFrontDeps } from "./line-front.ts";
+import type { LineAccessHostDeps } from "./line-access-host.ts";
 import type { MandateDeps } from "./mandate.ts";
 import { createMessengerAsks, waitsNow, type MessengerAsksDeps } from "./messenger-asks.ts";
 import { keepIncoming, voiceNoteOf } from "./messenger-files.ts";
@@ -152,6 +153,8 @@ export interface MessengerHostDeps {
   cards: Pick<MessengerAsksDeps, "mayAnswer" | "answer">;
   /** What a bot's engine and connections are, for the groups. */
   confines: MessengerGroupHostDeps["confines"];
+  /** Whether this bot may hand work to other bots (messenger-trigger-host.ts). */
+  teamwork?: TriggerHostDeps["teamwork"];
   /** `features.singleLine` (messenger-trigger-host.ts). */
   singleLine?(): boolean;
   connects: MessengerGroupHostDeps["connects"];
@@ -230,7 +233,7 @@ export interface MessengerHost {
   matterOnly(threadId: string): boolean;
   contactOf: NonNullable<TurnRecords["contactOf"]>;
   /** Where answers go out by a messenger (host/line-front.ts), one for each kind of connection. */
-  ways: NonNullable<LineFrontDeps["messengers"]>;
+  ways: NonNullable<LineFrontDeps["messengers"]> & Pick<NonNullable<LineAccessHostDeps["messengers"]>, "readsDown">;
   /** For what ends quiet sessions of work (line-idle.ts): whether something of the line's waits to come in or to leave, and
    * after how long with nothing said a session of it ends. */
   quiet: { waits(line: Line): boolean; idleHours(line: Line): IdleHours };
@@ -454,14 +457,14 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     if (left) await person.deliver(left);
     if (opens) matter.delivered(opens);
   };
-  const triggerLines = createTriggerLines({ lines: deps.lines, bots: () => store.bots, refOf: db.refOf, channels: () => messengers.channels().map(({ id }) => id) });
+  const triggerLines = createTriggerLines({ lines: deps.lines, bots: () => store.bots, refOf: db.refOf });
   const invites = createInvites({ store: db, people: accounts });
   const triggers = createTriggerHost({
     store: db, triggers: messengerTriggers, messengers, authority: deps.authority, audit: identity.recordAudit, mandates: deps.mandates, edits: (personId, bot) => deps.level(personKeyOf(personId), bot) === "edit",
     work: { runs: deps.runs, lines: deps.lines, store, kept: deps.kept }, notice: outage, personName: (id) => people.byKey(personKeyOf(id))?.name ?? null, groupName: groups.nameOf, groupMode: (id) => messengerGroups.group(id)?.mode ?? undefined,
     people: { spaceOf: (channel) => service(channel).space, personOf, uses: usesInGroup, ours: signedIn.ours },
     news: { deliver: (to, item) => deps.inbox().deliver(to, item), language: deps.personLanguage, isActive: (key) => people.byKey(key)?.state === "active", botName: nameOf },
-    confines: deps.confines, mandate: deps.mandate, singleLine: deps.singleLine,
+    confines: deps.confines, mandate: deps.mandate, singleLine: deps.singleLine, teamwork: deps.teamwork,
     speech: {
       speak: (group, bot, text) => groups.speak(group, bot, text),
       marks: (group) => messengerGroups.group(group)?.tools ?? [], connects: deps.connects, ownTools: deps.ownTools && (({ botId, threadId }) => deps.ownTools!(botId, threadId)),
@@ -662,7 +665,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       return link && strangers.standing(link.id) ? { person: strangers.responsible(link.id), item: link.id } : { person: null };
     },
     ways: {
-      routes: ROUTES, outOf: operator.outOf, isOut: trace.alreadyOut, begin,
+      routes: ROUTES, outOf: operator.outOf, isOut: trace.alreadyOut, begin, readsDown: triggers.readsDown,
       barred({ origin, source, ref }) {
         const contact = origin === "contact" ? contactBy(db.db, source, ref) : null;
         return contact === null ? null : blocks.keptFromPeople(source, contact);

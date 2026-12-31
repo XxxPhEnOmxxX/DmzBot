@@ -1,5 +1,6 @@
 // Which lines of work hold what a group said through its triggers (spec 2026-12-27-99, section 5; U3): what the term and
 // deleting the group take.
+import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,10 +10,10 @@ import { openWorkLines, type WorkLines } from "../work-lines/lines.ts";
 import { createTriggerLines } from "./messenger-trigger-lines.ts";
 
 let dir: string, lines: WorkLines;
-const refOf = (space: string, id: string) => `${space}:${id}`.padEnd(43, "x");
+const refOf = (space: string, id: string) => createHash("sha256").update(`${space} ${id}`).digest("base64url");
 const open = (bot: string, origin: string, source: string, place: string, thread: string) =>
   lines.startSession({ bot, origin: origin as never, source, ref: refOf("trigger-line", place), label: null }, thread).id;
-const kept = () => createTriggerLines({ lines: { registry: () => lines, refusal: () => new Error("no lines") }, bots: () => [{ id: "orders" }, { id: "desk" }], refOf, channels: () => ["front"] });
+const kept = () => createTriggerLines({ lines: { registry: () => lines, refusal: () => new Error("no lines") }, bots: () => [{ id: "orders" }, { id: "desk" }], refOf });
 const threads = (found: ReturnType<ReturnType<typeof kept>["all"]>) => found.flatMap(({ bot, sessions }) => sessions.map(({ thread }) => `${bot}/${thread}`)).sort();
 
 beforeEach(() => {
@@ -22,7 +23,9 @@ beforeEach(() => {
   // A trigger that was removed since: its line stays, and still holds what was said.
   open("desk", "group", "messenger-trigger:gone", "sales", "b");
   open("orders", "group", "messenger-trigger:word", "site", "c");
-  open("orders", "group", "messenger-trigger:fell", "front", "down");
+  open("orders", "group", "messenger-trigger:down:fell", "front", "down");
+  // Of a channel that was removed since: what it says stays, however long ago.
+  open("desk", "group", "messenger-trigger:down:gone", "removed", "old");
   // The group's own line and a demand's are not a trigger's, whatever their reference says.
   open("orders", "group", "messenger:office", "sales", "own");
   open("orders", "group", "demands", "sales", "demand");
@@ -40,7 +43,7 @@ describe("the lines of the triggers of a group", () => {
   });
 
   it("cannot be told without the registry: deleting is refused, and a pass finds nothing", () => {
-    const none = createTriggerLines({ lines: { registry: () => null, refusal: () => new Error("no lines") }, bots: () => [{ id: "orders" }], refOf, channels: () => [] });
+    const none = createTriggerLines({ lines: { registry: () => null, refusal: () => new Error("no lines") }, bots: () => [{ id: "orders" }], refOf });
     expect(() => none.ofGroup("sales")).toThrow("no lines");
     expect(none.all()).toEqual([]);
   });
