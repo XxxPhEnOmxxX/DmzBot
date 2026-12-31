@@ -200,3 +200,10 @@ Impacto visual **D1** (textos na caixa de entrada). Decisões do Chefe por deleg
 - **C1 e A1 da revisão (exec-rev2):** testes prendem que só `move_bot` e `set_coordinator` guardam o lugar do bot apagado (e só de bot); linha que nomeia bot apagado não oferece desfazer. Retiradas lidas.
 
 - **Desfazer com grupo arquivado (2026-12-31, exec-88c; decisões do Chefe pela delegação de 31/12).** Desfazer a retirada de uma liberação recusa como liberar (a linha não oferece “Desfazer”); desfazer a pausa de uma ligação com ponta arquivada recusa com o motivo, em vez de responder que desfez. Limites conhecidos, para o relatório: mudar ou retomar essa ligação direto continua aceito (não dá acesso); a linha de uma ligação viva com grupo arquivado não aparece no Histórico, e o desfazer só existe pela API. Vermelho lido antes.
+
+## T18 — fecho, parte sem a T12c (2026-12-31, exec-88c)
+
+- Relatório, registro, cabeçalhos da spec e do plano, charter de Servidor e conversas e tabela de decisões, conferidos por leitura sobre fa64b3741c. Nenhum teste de produto rodado.
+- **Achado:** o cartão atrasado da ferramenta `studio` (6b470e9da0, c192e03c5d, 548d9b972a) não está em `mudanca/2026-12-27-88` nem em `integracao/2026-12-30`.
+- **Falta:** T12c no relatório, charters e ajuda; rodada no Chrome; ledger final; avisar a 99.
+
