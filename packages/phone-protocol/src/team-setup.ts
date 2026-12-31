@@ -46,6 +46,9 @@ export interface TeamSetupResult {
   bots: Array<{ id: string; name: string; action: "created" | "updated" | "deleted"; modelSelection?: ModelSelection; chiefOfStaff?: boolean; missing?: NewBotMissing[] }>;
   newTeams: string[];
   error?: string;
+  /** Bots a server asked for was left out of, because it is not released to them. Security: the card is read by people who
+   * may not read a bot's servers, so no name is kept. */
+  serversLeftOut?: string[];
 }
 
 /** The complete, reviewed operation. Of the execution permissions it changes only a bot's MCP server list. */
