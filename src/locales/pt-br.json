@@ -8762,7 +8762,7 @@
   "serverError.lines.notTaken": "Assuma esta conversa antes de responder nela.",
   "serverError.lines.ended": "Esta conversa terminou. Quando a pessoa escrever de novo, outra se abre.",
   "serverError.mandate.writeOutsideWeb": "Escrever primeiro a gente de fora só se autoriza na web, por quem responde pela automação.",
-  "serverError.mandate.writeOutsideToolLater": "Por enquanto o número só pode vir de um campo do evento de um canal de entrada: uma ferramenta ainda não pode ser a fonte.",
+  "serverError.mandate.writeOutsideToolLater": "Só um app conectado, ou um campo do evento recebido (de um canal de entrada, de um webhook ou de um evento de app), pode ser a fonte do número. Ferramenta de um servidor MCP seu não pode.",
   "serverError.mandate.writeOutsideEventOnly": "Com um campo do evento como fonte, só uma automação que começa por um evento recebido pode escrever primeiro a pessoas de fora: mensagem num canal, webhook ou evento de app.",
   "serverError.mandate.writeOutsideFieldPath": "Escreva o campo do evento como nomes separados por ponto, por exemplo data.customer.phone: até 5 níveis, sem listas.",
   "serverError.lines.askedForNoMore": "Esta pessoa pediu para não receber mensagens. Você pode responder se ela escrever.",
