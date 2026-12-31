@@ -1,6 +1,6 @@
 # 2026-12-27-91 — relatório
 
-**Rascunho (2026-12-31): a mudança segue em andamento.** Faltam entregas, o gate e a prova do usuário; este arquivo será fechado quando entrarem. O detalhe de cada passo está no `ledger.md`.
+**2026-12-31: a mudança segue em andamento.** Faltam a parte “quem usa” da T12 (b1), o gate e a prova do usuário. O detalhe de cada passo está no `ledger.md`.
 
 ## O que já está na branch da mudança
 
@@ -17,10 +17,19 @@
 | Campos da ficha do bot (T12, parte b2) | pelo `app_settings`; envio em seu nome, pesquisa paga e “sempre permitido” só restringem |
 | Cartão que reflete o desfazer | o cartão da ferramenta `studio` e o de grupo passam a “Desfeito” por qualquer caminho |
 
+## Rodada no Chrome (31/12, sobre `16c1e8e902` com o conserto da marca)
+
+Servidor isolado com motor falso, três papéis (quem administra, quem responde por um grupo, membro) em pt-BR e inglês: marca e aviso, pedido no mapa, conversa com “Desfazer”, desfazer pelo Histórico, seleção na barra e etiqueta na mensagem; larga e estreita; marca e pedido juntos em claro e escuro. O membro tem os pedidos recusados. “Quem usa” fica para a T12 b1. Nenhum modelo real.
+
+Visto e não consertado:
+
+- A linha “DmzBot hasn't heard back from Fixture yet.” aparece em inglês na interface em português.
+- Um pedido que ainda espera o sim, depois de o que ele pede já ter voltado pelo Histórico, segue no mapa com a prévia vazia e “Isto não se desfaz por aqui.”, com “Sim, fazer”.
+
 ## O que falta
 
-- **Entregas:** a parte b1 da T12 (exec-91b): “quem usa” um bot, o “sim quando atinge várias pessoas ou bots” com a emenda da spec, e as ligações e conexões que faltam na lista pendente; a T11b.
-- **Fechamento:** rodada no Chrome nos três papéis e nos dois idiomas, registro e ledger finais.
+- **T12 b1 (exec-91b, em aberto):** “quem usa” um bot, o “sim quando atinge várias pessoas ou bots” com a emenda da spec, e as ligações e conexões que faltam na lista pendente.
+- A T11b (a lista de servidores do cartão de equipe no Histórico) ficou coberta pela 91.7 e pela decisão 8.
 - Nenhum gate, suíte inteira, typecheck ou lint inteiros rodou sobre a mudança; só testes focados, tipos e lint dos arquivos tocados.
 
 ## Com o usuário
@@ -63,7 +72,7 @@ Tomadas por delegação antes de 31/12 e sem resposta sua; seguem como estão.
 | 1 | A spec e o plano aprovados pelo Chefe em 28/12 valem |
 | 2 | Pedindo ao bot, “quem usa” um bot só se reduz |
 | 3 | Conversa que leu conteúdo de fora espera o sim em toda mudança de estrutura, inclusive criar e mover bots |
-| 8 | O cartão de equipe passa pelo histórico por uma operação interna nova (entra na T11b) |
+| 8 | O cartão de equipe passa pelo histórico por uma operação interna nova (entrou com a 91.7) |
 | 16 | Só o DmzBot de cada pessoa recebe a ferramenta; trabalho repassado só lê e restringe; duas pessoas no mesmo turno são recusadas |
 | 17 | Bot que opera outro responde só com o que os leitores da conversa do operador também veem; fechada em grupo de mensageiro |
 | 18 | Envio em seu nome, pesquisa paga e “sempre permitido” só restringem pela conversa |
@@ -71,6 +80,7 @@ Tomadas por delegação antes de 31/12 e sem resposta sua; seguem como estão.
 ## Achados
 
 - **Texto difícil de ler:** “Concedido: vem do grupo, também para quem entrar depois” (`studio.meaning.granted`) aparece em cinco telas. Não foi trocado; sugestão: reescrever nas cinco, em mudança à parte.
+- **Marca e pedido no mesmo nó (achado na rodada no Chrome):** as duas palavras se sobrepunham. Consertado: no lugar do pedido, a marca não se desenha.
 - **Desfazer do “montar equipe” difere da tela:** na tela, quem pediu volta o que acabou de fazer; aqui, desfazer que amplia pede “gerenciar conexões”.
 - **Microfone do compositor** aparece em cores diferentes entre capturas. Não foi investigado.
 

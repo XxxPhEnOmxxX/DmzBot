@@ -7,10 +7,10 @@ Mudança: 2026-12-27-91
 Responsável: exec-91; server/studio/{bot-tools,bot-look,thread-readers}.ts e, passo a passo, os arquivos que o plano marca
 Base: 2026-12-29, dev/2026-12-29-exec-91-inicio, sobre e9ea98a357
 Autorização: plano aprovado pelo Chefe em 2026-12-28; goal de 2026-12-29; commits locais apenas
-Progresso: T1 e T2 escritas
-Evidência: 314 testes de server/studio e das duas famílias de mensageiro verdes em 2026-12-29; typecheck inteiro não rodado (vai na ponta)
-Bloqueios: T13 espera a T15 da 88; T14 aguarda a prova do usuário (U1); T8 e T10 pedem aprovação visual do usuário
-Próxima ação: juntar a origin/main e dizer ao Chefe os arquivos da T3 antes de escrevê-la
+Progresso: 2026-12-31, T1 a T11, T12 b2, T13 e a parte sem a T12 b1 da T15 na branch da mudança
+Evidência: testes focados, tipos e lint dos arquivos tocados em cada entrega; rodada no Chrome de 2026-12-31 sobre 16c1e8e902; nenhum gate, suíte inteira, typecheck ou lint inteiros
+Bloqueios: T12 b1 (exec-91b) em curso; T14 aguarda a prova do usuário (U1)
+Próxima ação: juntar a T12 b1, conferir “Quem usa” no Chrome e entregar o SHA final
 ```
 
 ## Execução (2026-12-29)
@@ -134,3 +134,4 @@ Spec e plano aprovados pelo Chefe, com a U1 pendente do usuário. A T3 precisa c
 - **T10, tela (2026-12-31).** O Studio lê `GET /api/studio/asks` e mostra um pedido por vez, no mapa e na lista; o Sim e o Não são a resposta do cartão da conversa (`/api/threads/:id/respond`). Com uma pergunta da própria pessoa na tela, o pedido do bot espera e fica só a palavra no nó. 409 de prévia mudada: o cartão novo diz que a estrutura mudou e pede o sim de novo. Prévia que não carrega: o painel diz que nada foi mudado e não oferece o sim.
 - **T10, tela, desvio do protótipo aceito pelo Chefe (2026-12-31):** o protótipo desenhava um nó tracejado novo com “Prévia” (ex.: “Drive” sob Compras); a tela contorna o nó existente em que o pedido agiria. Motivo: o `GET /api/studio/asks` devolve só os ids dos nós.
 - **Marca em nó de grupo (2026-12-31, pedido do Chefe):** o cartão guarda uma linha para a palavra também quando ela é de um pedido (“Prévia”, “Pedido do bot esperando”), pela mesma regra de “Mudou agora”; antes a palavra cobria a contagem.
+- **Marca e pedido no mesmo lugar (2026-12-31, achado na rodada da T15; decisão do Chefe por delegação de 31/12):** “Prévia” e “Mudou agora, dentro” saíam uma sobre a outra, e o contorno contínuo cobria o tracejado. No lugar em que o pedido está desenhado, a marca não se desenha (nem palavra nem contorno), no mapa, no nó aberto e na lista; ela volta quando o pedido é respondido, se ainda valer. A comparação é pelos lugares desenhados, não pelos ids. O aviso, com “Ver no mapa”, continua dizendo a mudança. Vermelho lido no mapa e na lista.
