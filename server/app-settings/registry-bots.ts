@@ -12,6 +12,7 @@ import { followUpsSchema, USUAL_FOLLOW_UPS, type FollowUps } from "../../shared/
 import { TOOL_GROUPS, type ToolGroup } from "../../shared/tool-groups.ts";
 import { EFFORT_LEVELS, MASCOT_COLOR_NAMES } from "../../shared/wire.ts";
 import type { BotRecord } from "../store.ts";
+import { settingsAs } from "./owner-scope.ts";
 import { withoutKeys, type BatchWriteResult, type RegistryDeps, type SettingEntry, type WritableSpec } from "./registry.ts";
 
 const botId = z.string().regex(/^[\w-]{1,120}$/);
@@ -40,6 +41,17 @@ const onCustom = (one: BotRecord) => threadModes(one).filter((thread) => thread.
 const onOff = (on: boolean | null) => (on === null ? "follow the app's setting" : on ? "on" : "off");
 const on = (field: boolean | undefined) => field !== false;
 const set = (field: boolean | undefined) => field === true;
+/** What a text needs of the server: an engine's and a bot's name by id. */
+type Names = { engine: (id: string) => string; bot: (id: string) => string };
+type Selection = z.infer<typeof selection>;
+const selection = z.object({ instanceId: z.string().min(1).max(120), model: z.string().min(1).max(200), effort: z.enum(EFFORT_LEVELS).optional() }).strict();
+const modelName = (one: Selection, names: Names) => `${names.engine(one.instanceId)} ${one.model}`;
+const chainName = (chain: readonly Selection[], names: Names) => (chain.length ? chain.map((one) => modelName(one, names)).join(", ") : "none");
+const checkedBy = (check: { checker?: string }, names: Names) => (check.checker ? names.bot(check.checker) : "another model");
+/** Where a person does what a bot may only take away from, as the screen names it. */
+const onCard = (name: string, ...path: string[]) => `${path.map((part) => `"${part}"`).join(", under ")} on ${name}'s card in the Studio`;
+const sendingPlace = (name: string) => onCard(name, "Sending on your behalf", "What it can do on its own");
+const researchPlace = (name: string) => onCard(name, "Research", "Capabilities", "What it can do on its own");
 const askingAgain = (choice: FollowUps | null): string => {
   const { max, days } = choice ?? USUAL_FOLLOW_UPS;
   if (max === 0) return "(never ask)";
@@ -76,6 +88,31 @@ const OTHER = {
   mascotBodyColor: { label: "mascot body colour", value: mascotBodyColorSchema.nullable(), shown: (color: unknown) => (color === null ? "the bot's own colour" : String(color)), was: (one: BotRecord) => one.mascotBodyColor ?? null },
   mascotMaterial: { label: "mascot material", value: mascotMaterialSchema.nullable(), shown: (material: unknown) => (material === null ? "flat" : String(material)), was: (one: BotRecord) => one.mascotMaterial ?? null },
   followUps: { label: "questions about a pending request", value: followUpsSchema.nullable(), shown: (choice: unknown) => askingAgain(choice as FollowUps | null), was: (one: BotRecord) => one.followUps ?? null },
+  fallback: {
+    label: "backup models", value: z.array(selection).max(5), shown: (chain: unknown, names: Names) => chainName(chain as Selection[], names), was: (one: BotRecord) => one.fallback ?? [],
+    say: (name: string, chain: unknown, names: Names) => ((chain as Selection[]).length ? `Set ${name}'s backup models to ${chainName(chain as Selection[], names)}` : `Remove ${name}'s backup models`),
+  },
+  imageModelSelection: {
+    label: "image model", value: selection.nullable(), shown: (one: unknown, names: Names) => (one ? modelName(one as Selection, names) : "the bot's own"), was: (one: BotRecord) => one.imageModelSelection ?? null,
+    say: (name: string, one: unknown, names: Names) => (one ? `Use ${names.engine((one as Selection).instanceId)}, model ${(one as Selection).model}, for ${name}'s images` : `${name} reads images with its own model`),
+  },
+  checkWork: {
+    label: "check before done", value: z.object({ checker: botId.optional() }).strict().nullable(), shown: (check: unknown, names: Names) => (check ? `checked by ${checkedBy(check as { checker?: string }, names)}` : "off"), was: (one: BotRecord) => one.checkWork ?? null,
+    say: (name: string, check: unknown, names: Names) => (check ? `Turn on check before done for ${name}, checked by ${checkedBy(check as { checker?: string }, names)}` : `Turn off check before done for ${name}`),
+  },
+  lightPeerTurns: {
+    label: "light turns for teammates", value: z.boolean(), shown: onOff, was: (one: BotRecord) => set(one.lightPeerTurns),
+    say: (name: string, light: unknown) => `Turn ${light ? "on" : "off"} light turns for teammates on ${name}`,
+  },
+  /** Only "ask" is a bot's to say; the earlier rule, or none, comes back by Undo. */
+  outbound: {
+    label: "sending on a person's behalf", value: z.enum(["ask", "allow"]), shown: () => "ask first", was: (one: BotRecord) => one.outbound ?? null,
+    say: (name: string) => `Make ${name} ask before sending on a person's behalf`,
+  },
+  stopAlwaysAllowing: {
+    label: "stop always allowing", value: z.array(z.string().min(1).max(200)).min(1).max(200), shown: (keys: unknown) => (keys as string[]).join(", "), was: (one: BotRecord) => one.alwaysAllow ?? [],
+    say: (name: string, keys: unknown) => `Stop always allowing ${(keys as string[]).join(", ")} on ${name}`,
+  },
 } as const;
 type OtherField = keyof typeof OTHER;
 const toolGroups = z.array(z.enum(TOOL_GROUPS)).max(TOOL_GROUPS.length).optional();
@@ -86,19 +123,21 @@ const researchStaysOff = (bots: readonly BotRecord[], held: (one: BotRecord) => 
   return names.length ? `. Research stays off for ${names.join(", ")} until ${until}` : "";
 };
 const afterTrim = (bots: readonly BotRecord[], turnOn: readonly ToolGroup[]) => turnOn.includes("research")
-  ? researchStaysOff(bots, (one) => one.xResearch === false, "bots.settings xResearch is on, which takes someone who manages bots") : "";
-const afterPermission = (bots: readonly BotRecord[], value: { xResearch?: boolean }) => value.xResearch
-  ? researchStaysOff(bots, (one) => Boolean(one.toolsOff?.includes("research")), "bots.tools turns it on") : "";
+  ? researchStaysOff(bots, (one) => one.xResearch === false, `someone turns it on in ${researchPlace("the bot")}`) : "";
 const formatBots = (bots: readonly BotRecord[]) => (
   bots.length <= 3
     ? `${bots.length} bots (${bots.map((one) => one.name).join(", ")})`
     : `${bots.length} bots`
 );
-const otherChanges = (value: Record<string, unknown>) =>
-  (Object.keys(value) as string[])
-    .filter((field): field is OtherField => field !== "botId" && field !== "botIds" && field in OTHER)
-    .map((field) => `${OTHER[field].label} ${OTHER[field].shown(value[field] as never)}`)
-    .join("; ");
+const fieldsOf = (value: Record<string, unknown>) => Object.keys(value).filter((field): field is OtherField => field in OTHER);
+const labelled = (field: OtherField, value: unknown, names: Names) => `${OTHER[field].label} ${(OTHER[field].shown as (value: unknown, names: Names) => string)(value, names)}`;
+const otherChanges = (value: Record<string, unknown>, names: Names) => fieldsOf(value).map((field) => labelled(field, value[field], names)).join("; ");
+/** One bot: the fields with a sentence of their own say it, the others go after its name. */
+const oneBotChanges = (name: string, value: Record<string, unknown>, names: Names) => {
+  const fields = fieldsOf(value), says = (field: OtherField) => (OTHER[field] as { say?: (name: string, value: unknown, names: Names) => string }).say;
+  const plain = fields.filter((field) => !says(field)).map((field) => labelled(field, value[field], names)).join("; ");
+  return [plain ? `${name}: ${plain}` : "", ...fields.flatMap((field) => says(field)?.(name, value[field], names) ?? [])].filter(Boolean).join("; ");
+};
 const capitalize = (line: string) => (line ? `${line[0]!.toUpperCase()}${line.slice(1)}` : line);
 const BOT_TARGET = '"botId" or "botIds":[...]|"all"';
 
@@ -111,7 +150,7 @@ const stripTarget = <V extends BotInput>(value: V, id: string): SingleTarget<V> 
 const isRestore = <V extends BotInput>(value: unknown): value is { restore: Array<SingleTarget<V>> } =>
   Boolean(value && typeof value === "object" && "restore" in value && Array.isArray((value as { restore?: unknown }).restore));
 
-export function botEntries(deps: Pick<RegistryDeps, "bots" | "preferences" | "profileOff" | "engines" | "patchBot" | "restoreThreadMode">, writable: (spec: WritableSpec) => SettingEntry): SettingEntry[] {
+export function botEntries(deps: Pick<RegistryDeps, "bots" | "preferences" | "profileOff" | "engines" | "patchBot" | "restoreThreadMode" | "seesBot">, writable: (spec: WritableSpec) => SettingEntry): SettingEntry[] {
   const byProfile = (one: BotRecord, group: ToolGroup) => Boolean(deps.profileOff?.(one).includes(group));
   const offNow = (one: BotRecord) => TOOL_GROUPS.filter((group) => one.toolsOff?.includes(group) || (byProfile(one, group) && !one.toolsOn?.includes(group)));
   /** What the profile already turns off is only an exception made or taken back, so Undo leaves the bot as it was. */
@@ -121,6 +160,25 @@ export function botEntries(deps: Pick<RegistryDeps, "bots" | "preferences" | "pr
   });
   const bot = (id: string) => deps.bots().find((candidate) => candidate.id === id);
   const missing = (id: string) => ({ refusal: `No bot has the id ${id}. Use list_bots for the ids.` });
+  const names: Names = { engine: (id) => deps.engines().find((candidate) => candidate.instanceId === id)?.name ?? id, bot: (id) => bot(id)?.name ?? id };
+  // Security invariant: the write goes through as the server itself, so whether the person reaches the checker is asked here,
+  // and a bot they don't reach reads like one that isn't there.
+  const reaches = (id: string) => {
+    const as = settingsAs.getStore();
+    return Boolean(bot(id)) && (!as || deps.seesBot?.(as.person, id) === true);
+  };
+  const otherRefusal = (one: BotRecord, value: Record<string, unknown>): string | null => {
+    const { fallback, imageModelSelection, checkWork, xResearch, outbound, stopAlwaysAllowing } = value as {
+      fallback?: Selection[]; imageModelSelection?: Selection | null; checkWork?: { checker?: string } | null; xResearch?: boolean; outbound?: "ask" | "allow"; stopAlwaysAllowing?: string[] };
+    const unknown = [...(fallback ?? []), ...(imageModelSelection ? [imageModelSelection] : [])].find(({ instanceId }) => !deps.engines().some((engine) => engine.instanceId === instanceId));
+    if (unknown) return `No engine has the id ${unknown.instanceId}. Use list_models for engine and model ids.`;
+    if (checkWork?.checker !== undefined && (checkWork.checker === one.id || !reaches(checkWork.checker))) return "checkWork.checker must be another bot here that you can reach";
+    // Security invariant: what gives a bot more is the person's to do on the screen (2026-12-27-91).
+    if (outbound === "allow") return `Letting ${one.name} send without asking is a person's to do, in ${sendingPlace(one.name)}. Tell the user where.`;
+    if (xResearch === true) return `Turning on research the company pays for is a person's to do, in ${researchPlace(one.name)}. Tell the user where.`;
+    const absent = stopAlwaysAllowing?.find((key) => !one.alwaysAllow?.includes(key));
+    return absent === undefined ? null : `${one.name} doesn't always allow ${absent}`;
+  };
   const everyBot = (line: (one: BotRecord) => string) => () => deps.bots().map((one) => `${one.name}: ${line(one)}`).join("; ");
   const resolveTargets = (value: BotInput): { bots: BotRecord[] } | { refusal: string } => {
     if (value.botIds === "all") {
@@ -325,14 +383,18 @@ export function botEntries(deps: Pick<RegistryDeps, "bots" | "preferences" | "pr
     }),
     perBot({
       id: "bots.settings", label: "Other bot settings", help: `More of one or more bots' own settings: ${others.map((field) => OTHER[field].label).join(", ")}.`, where: "bot-settings",
-      synonyms: ["voice", "voice notes", "memory", "notifications", "browser", "instructions", "soul", "title", "description", "reply style", "computer", "desktop", "composio", "x research", "keep warm", "look", "avatar", "mascot", "body", "shape", "material"],
+      synonyms: ["voice", "voice notes", "memory", "notifications", "browser", "instructions", "soul", "title", "description", "reply style", "computer", "desktop", "composio", "x research", "keep warm", "look", "avatar", "mascot", "body", "shape", "material", "backup models", "fallback", "image model", "check before done", "light turns", "send without asking", "always allowed"],
       value: forBot(Object.fromEntries(others.map((field) => [field, OTHER[field].value.optional()])) as { [F in OtherField]: z.ZodOptional<(typeof OTHER)[F]["value"]> })
         .refine((value) => Object.keys(value).some((field) => field !== "botId" && field !== "botIds"), "name at least one setting besides botId or botIds"),
-      allowed: `{${BOT_TARGET}, ...one or more of ${others.join(", ")}}. avatarId: ${avatarIds.join(", ")}; mascotBody: ${BOT_BODY_IDS.join(", ")}; mascotFaceColor: ${MASCOT_FACE_COLORS.join(", ")} or null; mascotBodyColor: #rrggbb or null; mascotMaterial: ${MASCOT_MATERIALS.join(", ")} or null${deps.preferences ? '; followUps: {"max":0 to 5 questions in all,"days":[days to wait after each, 1 to 30]} or null for the usual' : ""}`,
+      allowed: `{${BOT_TARGET}, ...one or more of ${others.join(", ")}}. avatarId: ${avatarIds.join(", ")}; mascotBody: ${BOT_BODY_IDS.join(", ")}; mascotFaceColor: ${MASCOT_FACE_COLORS.join(", ")} or null; mascotBodyColor: #rrggbb or null; mascotMaterial: ${MASCOT_MATERIALS.join(", ")} or null; fallback: [{"instanceId","model","effort"?}, up to 5] from list_models, [] for none; imageModelSelection: {"instanceId","model"} or null; checkWork: {"checker"?: a bot id} or null; outbound: "ask" only; xResearch: false only; stopAlwaysAllowing: [tool keys the bot always allows]${deps.preferences ? '; followUps: {"max":0 to 5 questions in all,"days":[days to wait after each, 1 to 30]} or null for the usual' : ""}`,
       read: () => "use get on a bot's own fields through list_bots",
-      effect: (one, value) => ({ change: `${one.name}: ${otherChanges(value)}${afterPermission([one], value)}` }),
-      bulkEffect: (bots, value) => `${capitalize(otherChanges(value))} for ${formatBots(bots)}${afterPermission(bots, value)}`,
-      was: (one, value) => ({ botId: one.id, ...Object.fromEntries(Object.keys(value).filter((field) => field !== "botId" && field !== "botIds").map((field) => [field, OTHER[field as OtherField].was(one)])) }),
+      effect: (one, value) => {
+        const refusal = otherRefusal(one, value);
+        return refusal ? { refusal } : { change: oneBotChanges(one.name, value, names) };
+      },
+      bulkEffect: (bots, value) => `${capitalize(otherChanges(value, names))} for ${formatBots(bots)}`,
+      // What is taken out of the always-allowed list is put back as the list, which takes `bots.trust` to restore (permissions.ts).
+      was: (one, value) => ({ botId: one.id, ...Object.fromEntries(fieldsOf(value).map((field) => [field === "stopAlwaysAllowing" ? "alwaysAllow" : field, OTHER[field].was(one)])) }),
       undoTag: (before) => {
         const items = isRestore(before)
           ? before.restore
@@ -345,13 +407,19 @@ export function botEntries(deps: Pick<RegistryDeps, "bots" | "preferences" | "pr
           return [
             item.botId,
             Object.keys(item)
-              .filter((field) => field in OTHER)
+              .filter((field) => field in OTHER || field === "alwaysAllow")
               .sort()
-              .map((field) => [field, OTHER[field as OtherField].was(one)]),
+              .map((field) => [field, field === "alwaysAllow" ? one.alwaysAllow ?? [] : OTHER[field as OtherField].was(one)]),
           ];
         }));
       },
-      patch: (_one, { botId: _id, computer, ...rest }) => ({ ...rest, ...(computer ? { computer: computer === "auto" ? null : computer } : {}) }),
+      patch: (one, { botId: _id, computer, outbound, stopAlwaysAllowing, ...rest }: Record<string, unknown>) => ({
+        ...rest,
+        ...(computer ? { computer: computer === "auto" ? null : computer } : {}),
+        // Undo brings the stored rule, or null for none.
+        ...(outbound === undefined ? {} : { outbound: typeof outbound === "string" ? { policy: outbound } : outbound }),
+        ...(stopAlwaysAllowing ? { alwaysAllow: (one.alwaysAllow ?? []).filter((key) => !(stopAlwaysAllowing as string[]).includes(key)) } : {}),
+      }),
     }),
   ];
 }
