@@ -209,3 +209,15 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 **Provado retirando:** o aviso no conector, a marca de fora de alcance, o tratamento na entrada, a trava do bloqueio de administrador e a de não criar conversa.
 
 **Conserto da revisão (B1).** Um “voltar” enviado antes do bloqueio e tratado depois levantava o pedido de parar; agora é consumido sem levantar nem avisar. **Decisão do Chefe por delegação de 31/12:** mensagem comum recebida antes do pedido e ainda na fila não vira turno. As duas com teste vermelho sem o conserto.
+
+## P11 — Recado ao bot pessoal (2026-12-31, parcial)
+
+**Feito.** No canal de alguém, o desconhecido não é recusado: o servidor guarda o recado, selado, dentro dos limites (3 mensagens e 1.000 caracteres por dia; 20 desconhecidos por dia; do excesso só a contagem; arquivo só tipo e nome; 30 dias, U5) e responde o texto fixo uma vez por dia. O dono é avisado por contagem na caixa pessoal (um por hora, fora do silêncio; um por dia com três dias sem resposta). Sem turno, sem linha de trabalho. `messengers.db` 14, só tabelas novas, sobre o 13 da 96 (2384a17be1). Apagar o contato apaga o recado.
+
+**Decisões do Chefe por delegação de 31/12** (“Tome as decisões mais eficientes e que atendas os principios de projeto e do produto”): o registro é o aviso na caixa pessoal, e ele é só texto do servidor, sem nada do desconhecido (seção 7 emendada); esquema 14; textos do aviso com o ajuste dele; `messenger` listada também no turno do dono de bot pessoal com canal pessoal (ainda não feito).
+
+**Também:** edição e mensagem transferida que ficaram na fila antes do pedido de parar não chegam a bot.
+
+**Achado para o relatório:** a linha da caixa pessoal (`kind: "text"` com `inbox`) entra no contexto do modelo; `isContextMessage` não olha `inbox`. Não mexido aqui.
+
+**Falta:** ações da ferramenta `messenger` (ler, cercado e marcado como leitura de fora; ignorar, bloquear, frequência, desligar), depois da ponta final da 89; responder abre a linha com o recado; transcrição da nota de voz; o aviso de um canal removido não se encerra sozinho.

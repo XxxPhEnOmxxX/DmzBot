@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { messengerKeyOf } from "../messenger-lines.ts";
 import { serverLine } from "../server-lines.ts";
 import type { MessengerDb } from "../messengers/db.ts";
+import { createGroupBlocks } from "../messengers/group-blocks.ts";
 import type { Message, Store } from "../store.ts";
 import { isGroupLine } from "./messenger-group.ts";
 import type { WorkLinesHost } from "./work-lines-host.ts";
@@ -111,6 +112,7 @@ export function createGroupExpiry(deps: GroupExpiryDeps) {
 
   function dropStale(): void {
     deps.queues?.db.prepare("UPDATE inbox SET sealed = NULL, batch = NULL WHERE sealed IS NOT NULL AND received_at <= ? AND conversation IN (SELECT id FROM conversations WHERE kind = 'group')").run(now() - TERM_MS);
+    if (deps.queues) createGroupBlocks(deps.queues.db).expire(now() - TERM_MS);
   }
 
   /** At the start and every hour. The cut itself is done when this returns; the promise is for the uploads. */

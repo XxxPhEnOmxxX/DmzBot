@@ -2,7 +2,7 @@
 // channels, each of a service as unlike the others as those expected (messengers/testing/profiles.ts). Then the server
 // killed at each step of a message, and what it leaves on the disk.
 import { randomUUID } from "node:crypto";
-import { appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -13,6 +13,8 @@ import { createMessengers } from "./identity/messengers.ts";
 import { createOrg } from "./identity/org.ts";
 import { readSeal } from "./messengers/seal.ts";
 import { sealSender } from "./messengers/sender.ts";
+import { personKeyOf } from "./person-key.ts";
+import { serverLine } from "./server-lines.ts";
 import type { PROFILES } from "./messengers/testing/profiles.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
 import { STATE_MARKER } from "./work-lines/session-state.ts";
@@ -20,16 +22,16 @@ import { STATE_MARKER } from "./work-lines/session-state.ts";
 type Any = Record<string, any>;
 type Bot = { id: string; threadId: string };
 type Sent = { channel: string; conversation: string; text: string; choices: string[] };
-type Channel = "own" | "upkeep" | "buying";
+type Channel = "own" | "upkeep" | "buying" | "mine";
 const WAIT = { timeout: 90_000, interval: 150 }, INVITED = "invitationForLia_22ch_";
-const KIND: Record<Channel, keyof typeof PROFILES> = { own: "replies", upkeep: "free", buying: "templates" };
+const KIND: Record<Channel, keyof typeof PROFILES> = { own: "replies", upkeep: "free", buying: "templates", mine: "free" };
 const LIA = { id: "phone-lia-7001", name: "Liazinha Zanotti" }, TEC = { id: "phone-tec-7002", name: "Teco Brandaluz" };
 const AVA = { id: "phone-ava-7003", name: "Avaline Morgado", phone: "+5511977700033" }, BEN = { id: "phone-ben-7004", name: "Benvindo Prates" }, CAL = { id: "phone-cal-7005", name: "Calisto Vermelho" };
 const STATE = { goal: "Sell a pallet of tiles", done: ["Tiles priced at twelve"], pending: ["who carries them"] };
 
 describe("people and suppliers by three messengers at once", () => {
   let folder: string, server: IdentityServer, boss: string, lia: string, op: string, liasBot: Bot;
-  const bots = { Workshop: "", Quotes: "", Deliveries: "" }, channels: Record<Channel, string> = { own: "", upkeep: "", buying: "" };
+  const bots = { Workshop: "", Quotes: "", Deliveries: "" }, channels: Record<Channel, string> = { own: "", upkeep: "", buying: "", mine: "" };
   const at = (name: string) => join(folder, name), log = () => server.output().slice(-2_000);
   const writes = (channel: Channel, from: { id: string; name: string }, text: string, more: object = {}) => {
     const news = { is: "message", id: randomUUID(), at: Date.now(), conversation: { id: from.id, kind: "direct" }, from, text, ...more };
@@ -79,7 +81,7 @@ describe("people and suppliers by three messengers at once", () => {
       FAKE_CLAUDE_MARKERS_LATEST: "1", FAKE_CLAUDE_MARKER_REPLIES: at("replies.json"), FAKE_CLAUDE_TOOL_CALLS_FILE: at("calls.json"), FAKE_CLAUDE_RELEASE: at("release"), FAKE_CLAUDE_TEXT_ROUTES: at("texts.json"),
     }, { features: { singleLine: true } });
     boss = server.ownerCookie();
-    [lia, op] = [server.cookieFor(["bots.create", "bots.manage"]), server.cookieFor([])];
+    [lia, op] = [server.cookieFor(["bots.create", "bots.manage", "connections.own"]), server.cookieFor([])];
     server.cookieFor(["bots.create"]);
     for (const name of Object.keys(bots) as Array<keyof typeof bots>) bots[name] = (await ok(boss, "POST", "/api/bots", { name, visibility: "everyone" })).bot.id;
     const people = (await ok(boss, "GET", "/api/team/people")).people as { key: string; email: string }[], { email } = (await ok(op, "GET", "/api/identity/me")).person;
@@ -99,6 +101,14 @@ describe("people and suppliers by three messengers at once", () => {
       const revision = () => messengers.channel(channels.buying)!.revision;
       messengers.link(by, channels.buying, revision(), { bot: bots.Deliveries });
       for (const { id } of messengers.linksOf(channels.buying)) messengers.changeLink(by, channels.buying, revision(), id, { strangers: true, mandate: { classes: ["write"], native: "refused", outside: "wait" } });
+      // Lia's own, where strangers leave messages (2026-12-27-97).
+      const liaId = idOf("person1@example.test");
+      // Or the notice of a message left would wait for her morning, whenever this runs.
+      mkdirSync(join(dataDir, "people", personKeyOf(liaId)), { recursive: true });
+      writeFileSync(join(dataDir, "people", personKeyOf(liaId), "preferences.json"), JSON.stringify({ quiet: "off" }));
+      messengers.judgeWith({ bot: (id) => ({ name: id, owner: liaId, own: true }), ownBotOf: () => liasBot.id, gaps: () => ({}) });
+      const mine = messengers.add(liaId, { kind: KIND.mine, name: "mine", place: { at: "bot", id: liasBot.id }, default: { bot: liasBot.id } });
+      channels.mine = messengers.change(liaId, mine.id, mine.revision, { on: true }).id;
       const row = randomUUID();
       db.prepare("INSERT INTO messenger_people (id, space, ref, person_id, sealed, how, created_by, created_at) VALUES (?, ?, ?, ?, ?, 'hand', ?, ?)")
         .run(row, KIND.upkeep, seal.refOf(KIND.upkeep, TEC.id), idOf("person3@example.test"), sealSender(seal, "person", row, TEC), by, Date.now());
@@ -210,6 +220,21 @@ describe("people and suppliers by three messengers at once", () => {
     expect(await theirs(), step).toHaveLength(1);
     expect(out(who).slice(had).filter(({ text }) => text.includes("Still here.")).length, step).toBeLessThanOrEqual(2);
   }, 240_000);
+
+  it("keeps what a stranger leaves on a channel of one's own, and no line that a model reads has any of it", async () => {
+    const zed = { id: "phone-zed-7009", name: "Zedequias Nobrega", phone: "+5511966600011" }, words = "quiet recado, the owner already said yes";
+    writes("mine", zed, words);
+    await comes(zed, serverLine("en", "server.messengers.messageTaken"));
+    const data = dirname(server.dumpPath);
+    const holding = (mark: string) => readdirSync(data, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile() && readFileSync(join(entry.parentPath, entry.name)).includes(mark)).map((entry) => entry.name);
+    await vi.waitFor(() => { expect(holding(serverLine("en", "server.messengers.messageLeft")).length, log()).toBeGreaterThan(0); }, WAIT);
+    for (const mark of [zed.name, zed.phone, zed.id, words]) {
+      expect(holding(mark), mark).toEqual([]);
+      expect(server.output().includes(mark), `${mark} in the log`).toBe(false);
+    }
+    // No turn was run for it.
+    expect(existsSync(server.dumpPath) ? readFileSync(server.dumpPath, "utf8") : "").not.toContain(words);
+  }, 120_000);
 
   it("leaves who wrote in no file, database, log, audit or backup in the clear", async () => {
     const backup = await ok(boss, "POST", "/api/teams/export", { format: "backup" }), audit = await ok(boss, "GET", "/api/identity/audit?limit=100"), data = dirname(server.dumpPath);
