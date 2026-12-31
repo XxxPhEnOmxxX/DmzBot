@@ -6,7 +6,7 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canais-em-grupo.md
 | --- | --- |
 | P1 a P7 | na `main`; **a primeira prova (P1) passou** |
 | P8, Acompanha | na `main` (#1157, #1218), **não liberado** (`WHOLE_READS = false` em `shared/messengers.ts`) |
-| P8, o apagado depois de lido | em entrega (`dev/2026-12-30-96-exclusao`, `messengers.db` 13); a emenda da spec espera o usuário |
+| P8, o apagado depois de lido | em entrega (`dev/2026-12-30-96-exclusao`, `messengers.db` 13); a emenda da spec aprovada em 2026-12-31 |
 | P9, prazo | na `main` (#1172) |
 | P10, apagar grupo | na `main` (#1184); com o canal desconectado, #1220 |
 | P11, Atua | na `main` (#1207, #1208), desligado pela mesma constante |
@@ -401,3 +401,4 @@ Junção com a 99 P9 (#1188): o `speak` do grupo foi ligado nos gatilhos (`speec
 - A exclusão corta o bloco da linha (e a citação dele em outra), com o `cutMessage` do prazo, e faz a sessão ser relida em vez de retomada. Vale também em grupo parado. Uma exclusão que chega antes da linha ser gravada é guardada e aplicada depois.
 - Limite declarado (spec, seção 3, emenda, e a tela de grupo da 87, chave `studio.groups.deletedLimit`, fora de canal Telegram): respostas e anotações do bot não são retiradas pela exclusão; o histórico do motor fica por até 30 dias. O Telegram não avisa exclusão.
 - Edição depois de lida segue como antes: entra como correção.
+- A emenda da seção 3 está aprovada pelo usuário em 2026-12-31: "Todas recomendações", decisão 96.1, opção a (resposta à lista de decisões em aberto).
