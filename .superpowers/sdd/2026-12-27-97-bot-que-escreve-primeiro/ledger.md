@@ -386,6 +386,16 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 - **Quem chama** (`server/host/automation-run.ts`): a mesma prova do run de canal (`ownRunOf`); o P12b usa o mesmo fornecedor, também para rotina agendada, e o tipo é recusado pelo mandato.
 - **Limite:** evento que chegou antes de a automação ser autorizada não prova nada.
 
+## P12b — Telefone vindo de um app conectado (2026-12-31)
+
+- D11(a), J26: a fonte `{kind:"tool", server:"composio", tool}` passa a provar; a resposta da ferramenta é vista na rota dos apps conectados, guardada só em memória enquanto o run está aberto e só os valores que são telefone (`server/host/messenger-source-tool.ts`). Vale em rotina (também a de hora marcada), webhook, evento de app e canal de entrada. Servidor MCP próprio segue recusado.
+- **Barreira:** depois que o run chamou, no app da fonte, qualquer ferramenta que não seja de consulta (`isLookupTool`: marca `readOnlyHint` sem `destructiveHint`; sem a marca, só nome de leitura sem verbo de escrita em posição nenhuma e sem `createHint`/`updateHint`; `COMPOSIO_PROXY_EXECUTE`, workbench e bash remoto valem para qualquer app), a fonte não prova mais número no run (motivo `app-changed`); o lido antes continua valendo. Só a ferramenta chamada prova, e `data.results` só é lido do multi-execute (revisão B1).
+- O catálogo vem de `GET /api/v3.1/tools?toolkit_slug=` (forma conferida pelo ctx7), com a chave que o servidor já tem, cache de 5 min; fora do ar, a falha é guardada por 30 s e vale só o nome. **Não provado contra o Composio real.**
+- **Revisão B2** (exec-rev2): ferramenta que grava com nome que começa por leitura (`GOOGLESHEETS_FIND_REPLACE`, `*_GET_OR_CREATE_*`) contava como consulta. **Decisão** (Chefe, 31/12): "Fail-closed: na dúvida, não é consulta."
+- Mesma regra de país (`fullNumber`).
+- `able.writeOutside` passa a ser a lista de fontes aceitas (`"event"`, `"tool"`); a tela só oferece o campo do evento e deixa fonte por app e país como estavam (a opção na tela é da exec-97d).
+- **Limites conhecidos:** gravar por outro app que alcança o mesmo dado (Drive sobre a planilha) não suja a fonte; gravar numa execução e ler na seguinte não é barrado; ferramenta de leitura sem a marca do fornecedor e sem nome de leitura não pode ser fonte; um bot a quem o run delega grava na fonte sem ser visto; a spec diz "naquele turno" e vale o run inteiro; `alive` sempre `true` não muda teste (o esquecimento é só memória); fonte de texto livre prova qualquer telefone que esteja lá; o número gravado por caminho que não é app conectado não é visto; reinício do servidor esquece o que o run leu. Ferramenta que o catálogo marca como leitura mas o nome não diz ainda precisa de classe ou reclassificação no mandato para a chamada rodar.
+
 ## F3 e F7 — decisões aprovadas sem código (exec-97a, 31/12)
 
 **F3 (§6, restaurar cópia).** Enquanto a marca de cópia restaurada existir, o cartão do sim de uma ordem traz a frase `server.messengers.start.afterRestore`, e o atalho do assunto já aberto não vale: a ordem mostra o cartão. **Decisão** (Chefe, por delegação de 31/12), pela recomendação da executora, sobre o atalho.

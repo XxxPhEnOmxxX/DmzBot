@@ -28,7 +28,7 @@ export interface OrderHostDeps extends Pick<MessengerOrderDeps, "originOf" | "re
   /** Tells a user of the bot, in their own conversation with it. False: there is none. */
   toUser(asked: { person: string; bot: string; text: string; origin: Order | Automation }): boolean;
   /** What lets an automation write first (spec 2026-12-27-97, U2); absent, none does. `refused`: tells who answers for it. */
-  automation?: Pick<MessengerSourceDeps, "mandate" | "events"> & { refused(turn: AutomationTurn, why?: "no-country" | "invalid-number"): void };
+  automation?: Pick<MessengerSourceDeps, "mandate" | "events" | "answered" | "changed"> & { refused(turn: AutomationTurn, why?: "no-country" | "invalid-number"): void };
   store: MessengerOrderDeps["store"];
   db: Pick<MessengerDb, "db" | "seal" | "open" | "refOf">;
   messengers: { channels(): readonly MessengerChannel[]; linkFor: Messengers["linkFor"] };
@@ -103,7 +103,7 @@ export function createOrderHost(deps: OrderHostDeps) {
     return { people: rows.length, among: contact !== null && rows.some((row) => row.contact === contact) };
   }
   const allowed = deps.automation, automated = allowed && createAutomationStart({
-    proves: (turn, automation, phone) => createMessengerSource({ mandate: allowed.mandate, runOf: () => (turn as AutomationTurn).run?.() ?? null, events: allowed.events })(turn, automation, phone),
+    proves: (turn, automation, phone) => createMessengerSource({ mandate: allowed.mandate, runOf: () => (turn as AutomationTurn).run?.() ?? null, events: allowed.events, answered: allowed.answered, changed: allowed.changed })(turn, automation, phone),
     perDay: (automation) => allowed.mandate(automation)?.writeOutside?.perDay, outsideRule: (turn, why) => allowed.refused(turn, why === "no-country" || why === "invalid-number" ? why : undefined),
     writtenToday, ways: waysOf, templatesOn: deps.templatesOn, start: (asked) => start(asked), toUser: deps.toUser,
     reach: ({ automation, ...asked }) => reach(asked, automation),
