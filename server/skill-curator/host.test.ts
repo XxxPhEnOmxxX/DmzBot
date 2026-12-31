@@ -200,7 +200,7 @@ describe("whether a bot can list what was archived", () => {
     expect(listsSkills({})).toBe(false);
     expect(listsSkills({ ...connected, toolsOff: ["skill-authoring"] })).toBe(false);
     expect(listsSkills({ ...connected, toolScope: { deny: ["mcp:agents:skills_list"] } })).toBe(false);
-    expect(listsSkills({ ...connected, toolScope: "nonsense" })).toBe(false);
+    expect(listsSkills({ ...connected, toolScope: "nonsense" as never })).toBe(false);
     expect(listsSkills(undefined)).toBe(false);
   });
 });

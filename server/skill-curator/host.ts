@@ -35,7 +35,7 @@ export interface SkillCuratorDeps {
 interface Automation { enabled: boolean; prompt: string; botId: string; botIds?: readonly string[]; groupId?: string }
 
 /** Skill writing connected and not turned off, and `skills_list` in its tools. A selection nobody can read gives no. */
-export function listsSkills(bot: Partial<Pick<BotRecord, "connections" | "toolsOff" | "toolScope" | "memoryEnabled">> | undefined): boolean {
+export function listsSkills(bot: Partial<Pick<BotRecord, "connections" | "toolsOff" | "toolScope" | "memoryEnabled">> | null | undefined): boolean {
   if (!bot) return false;
   const scope = parseToolScope(bot.toolScope);
   return scope.ok && toolScopePrompt(scope.scope, capabilitiesOff(withConnections(bot)), false).allows("skills_list");
