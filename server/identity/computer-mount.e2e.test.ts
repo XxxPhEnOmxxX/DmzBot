@@ -136,7 +136,7 @@ describe.skipIf(process.platform === "win32")("the computer tool of a turn in se
   }
 
   async function newBot(name: string, settings: Record<string, string>): Promise<{ id: string; threadId: string }> {
-    const bot = (await server.answer("POST", "/api/bots", owner, {}, withOnly({ name }, "computer"))).body.bot as { id: string; threadId: string };
+    const bot = (await server.answer("POST", "/api/bots", owner, {}, withOnly({ name }, "computer", "browser"))).body.bot as { id: string; threadId: string };
     const patched = await server.answer("PATCH", `/api/bots/${bot.id}`, owner, {}, settings);
     expect(patched.status, JSON.stringify(patched.body)).toBe(200);
     return bot;

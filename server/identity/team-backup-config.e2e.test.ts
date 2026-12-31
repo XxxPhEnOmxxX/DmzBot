@@ -46,7 +46,9 @@ describe("what a bot is set up with, in a team backup", () => {
     const { bots } = await ok(owner, "POST", "/api/teams/import", file);
     const copy = ((await ok(owner, "GET", "/api/bots")).bots as Any[]).find(({ id }) => id === named({ bots }, "Cotador 2")!.id)!;
     // App permissions never come from a file: the copy starts with none.
-    expect(copy).toMatchObject({ ...SET, connectorTools: {}, mcpServers: [], composio: false, browser: false, computer: "off" });
+    expect(copy).toMatchObject({ ...SET, connectorTools: {}, mcpServers: [], composio: false });
+    expect(copy.connections ?? []).not.toEqual(expect.arrayContaining(["browser"]));
+    expect(copy.connections ?? []).not.toEqual(expect.arrayContaining(["computer"]));
   }, 60_000);
 
   it("holds only bots the person may edit, and says how many stayed out", async () => {

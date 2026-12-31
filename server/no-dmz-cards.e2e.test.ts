@@ -10,6 +10,7 @@ import { launchVerificationServer, verificationServerEnvironment, type Verificat
 import { waitForExit } from "./testing/cleanup.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 import { SERVER_READY_MS } from "./testing/server-ready.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const key = "no-dmz-cards-capability";
 let fixture: VerificationServer;
@@ -55,7 +56,7 @@ beforeAll(async () => {
   const port = Number(new URL(fixture.info.url).port);
   for (const name of ["Full Chief", "Auto Chief", "Full Mate", "Auto Mate"]) {
     // Open to everyone: a private bot's team shares no memory.
-    const created = await api("POST", "/api/bots", { name, section: name.startsWith("Full") ? "Full team" : "Auto team", visibility: "everyone" });
+    const created = await api("POST", "/api/bots", withOnly({ name, section: name.startsWith("Full") ? "Full team" : "Auto team", visibility: "everyone" }, "skill-authoring", "teamwork", "setup"));
     expect(created.status, JSON.stringify(created.body)).toBe(201);
   }
     for (const name of ["Auto Chief", "Auto Mate"]) expect((await api("PATCH", `/api/bots/${(await bot(name)).id}`, { approvalMode: "auto" })).status).toBe(200);

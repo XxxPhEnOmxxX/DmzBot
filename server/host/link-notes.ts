@@ -5,9 +5,11 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 
-import { createLinkNotes, NOTE_CARD, type LinkNotes, type LinkNotesDeps, type NoteReminder } from "../agent-links/note.ts";
+import type { AgentLink } from "../../shared/agent-link.ts";
+import { createLinkNotes, NOTE_CARD, type LinkNotes, type LinkNotesDeps, type NoteReminder, type NoteSend } from "../agent-links/note.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { startDueTimer } from "../due-timer.ts";
+import { peerDeliveryReceipt, type PeerDeliveryReceipt } from "../peer-delivery.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { serverLine } from "../server-lines.ts";
 import type { Message, Store } from "../store.ts";
@@ -35,6 +37,9 @@ export interface LinkNotesHostDeps extends Omit<LinkNotesDeps, "deliver" | "offe
 type Answer = { status: number; body: Record<string, unknown> };
 
 export interface LinkNotesHost extends LinkNotes {
+  /** Between two people's own agents a notice is a note: delivered here, with no turn and no record of a run.
+   *  Null: the hand-off is work as usual (in a room, with files, or not between two people). */
+  handOff(link: AgentLink | null | undefined, handing: Omit<NoteSend, "link"> & { to: { id: string; name: string }; mode: "consult" | "work" | "notify"; room: boolean; files: number }): PeerDeliveryReceipt | null;
   /** Null: it is no card of these. */
   answer(args: { threadId: string; requestId: string; behavior: string; message?: string; auth: RequestAuth }): Answer | null;
   /** Before these conversations are deleted; throws, and nothing is deleted, when their reminders cannot go. */
@@ -98,6 +103,11 @@ export function createLinkNotesHost(deps: LinkNotesHostDeps): LinkNotesHost {
 
   return {
     ...notes,
+    handOff(link, { to, mode, room, files, ...send }) {
+      if (!link || room || files || !notes.takes(link, mode)) return null;
+      const delivered = notes.deliverNote({ link, ...send }) === "delivered";
+      return peerDeliveryReceipt({ botId: to.id, botName: to.name, outcome: delivered ? "queued" : "failed", detail: delivered ? "delivered" : "not delivered" });
+    },
     due,
     stop: () => timer.stop(),
     forgetThreads(threadIds) {

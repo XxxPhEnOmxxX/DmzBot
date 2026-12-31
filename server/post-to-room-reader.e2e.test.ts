@@ -10,6 +10,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { createHarnessClient } from "./drivers/agents-client.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "dmz-room-reader-"));
 const gate = join(folder, "finish");
@@ -42,8 +43,8 @@ async function turnOf(cookie: string, path: string, body: Record<string, unknown
 
 it("a person's turn neither lists nor posts into a room that person does not read", async () => {
   const owner = server.ownerCookie(), ana = server.cookieFor([]);
-  const { bot: finance } = await send(owner, "POST", "/api/bots", { name: "Finance", visibility: "everyone" });
-  const { bot: vault } = await send(owner, "POST", "/api/bots", { name: "Vault", visibility: "everyone" });
+  const { bot: finance } = await send(owner, "POST", "/api/bots", withOnly({ name: "Finance", visibility: "everyone" }, "teamwork"));
+  const { bot: vault } = await send(owner, "POST", "/api/bots", withOnly({ name: "Vault", visibility: "everyone" }, "teamwork"));
   const room = async (name: string, memberIds: string[]) => (await send(owner, "POST", "/api/groups", { name, memberIds })).group as { id: string; threadId: string };
   const desk = await room("Desk", [finance.id]);
   const open = await room("Open floor", [finance.id]);

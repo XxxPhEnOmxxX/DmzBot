@@ -12,6 +12,7 @@ import { readRegistry } from "./testing/registry.ts";
 import { fixtureFetch, serverModeEnvironment } from "./testing/fixture-fetch.ts";
 import { seedFixturePerson, seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
 import { SERVER_READY_MS } from "./testing/server-ready.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 let owner: FixtureOwner;
 
@@ -166,7 +167,7 @@ posixOnly("mid-turn steering e2e", () => {
     "a message during a Claude turn is steered into it: 202, in the transcript in order and marked, folded into the reply",
     async () => {
       rmSync(steerFinishGate, { force: true });
-      const created = (await api("POST", "/api/bots")).body.bot;
+      const created = (await api("POST", "/api/bots", withOnly({}, "teamwork"))).body.bot;
       await api("PATCH", `/api/bots/${created.id}`, { modelSelection: { instanceId: "claudeSteer", model: "claude-fake" } });
       const instances = (await api("GET", "/api/instances")).body.instances;
       expect(instances.find((i: any) => i.instanceId === "claudeSteer").capabilities).toMatchObject({ queueing: true, steerImages: true });
@@ -206,7 +207,7 @@ posixOnly("mid-turn steering e2e", () => {
   it("a message sent with followUp: queue during a Claude turn waits for it instead of steering, then runs as its own turn", async () => {
     rmSync(steerFinishGate, { force: true });
     let queued: Awaited<ReturnType<typeof api>>;
-    const created = (await api("POST", "/api/bots")).body.bot;
+    const created = (await api("POST", "/api/bots", withOnly({}, "teamwork"))).body.bot;
     try {
       await api("PATCH", `/api/bots/${created.id}`, { modelSelection: { instanceId: "claudeSteer", model: "claude-fake" } });
       // No screen: otherwise the second turn is told its surface is now pinned, ahead of the message.
@@ -240,7 +241,7 @@ posixOnly("mid-turn steering e2e", () => {
 
   it("a message sent with followUp: restart during a Claude turn stops that turn and runs as the next one, never steered", async () => {
     rmSync(steerFinishGate, { force: true });
-    const created = (await api("POST", "/api/bots")).body.bot;
+    const created = (await api("POST", "/api/bots", withOnly({}, "teamwork"))).body.bot;
     try {
       await api("PATCH", `/api/bots/${created.id}`, { modelSelection: { instanceId: "claudeSteer", model: "claude-fake" } });
       expect((await api("POST", `/api/bots/${created.id}/messages`, { text: "first" })).status).toBe(202);
@@ -263,7 +264,7 @@ posixOnly("mid-turn steering e2e", () => {
   }, 40_000);
 
   it("a message sent with followUp: restart to an engine that cannot steer stops the turn and runs next", async () => {
-    const created = (await api("POST", "/api/bots")).body.bot;
+    const created = (await api("POST", "/api/bots", withOnly({}, "teamwork"))).body.bot;
     await api("PATCH", `/api/bots/${created.id}`, { modelSelection: { instanceId: "acp", model: "fake-model" } });
     expect((await api("POST", `/api/bots/${created.id}/messages`, { text: "first" })).status).toBe(202);
     await waitFor(async () => (await getBot(created.id)).busy === true, "the hung turn to start");
@@ -275,7 +276,7 @@ posixOnly("mid-turn steering e2e", () => {
   }, 30_000);
 
   it("refuses a followUp that is not steer, queue or restart, and one on a message that is not typed", async () => {
-    const created = (await api("POST", "/api/bots")).body.bot;
+    const created = (await api("POST", "/api/bots", withOnly({}, "teamwork"))).body.bot;
     for (const followUp of ["later", true]) {
       const refused = await api("POST", `/api/bots/${created.id}/messages`, { text: "hi", followUp });
       expect(refused.status).toBe(400);
@@ -289,7 +290,7 @@ posixOnly("mid-turn steering e2e", () => {
   it("a typed stop during a Claude turn ends it like Stop, and a longer message that starts with stop is still steered", async () => {
     rmSync(steerFinishGate, { force: true });
     try {
-      const created = (await api("POST", "/api/bots")).body.bot;
+      const created = (await api("POST", "/api/bots", withOnly({}, "teamwork"))).body.bot;
       await api("PATCH", `/api/bots/${created.id}`, { modelSelection: { instanceId: "claudeSteer", model: "claude-fake" } });
       expect((await api("POST", `/api/bots/${created.id}/messages`, { text: "first" })).status).toBe(202);
       await waitFor(async () => (await getBot(created.id)).messages.some((m: any) => m.kind === "activity"), "the tool chip");
@@ -310,7 +311,7 @@ posixOnly("mid-turn steering e2e", () => {
   }, 40_000);
 
   it("a typed stop to an engine that cannot steer ends the turn instead of waiting in the queue", async () => {
-    const created = (await api("POST", "/api/bots")).body.bot;
+    const created = (await api("POST", "/api/bots", withOnly({}, "teamwork"))).body.bot;
     await api("PATCH", `/api/bots/${created.id}`, { modelSelection: { instanceId: "acp", model: "fake-model" } });
     expect((await api("POST", `/api/bots/${created.id}/messages`, { text: "first" })).status).toBe(202);
     await waitFor(async () => (await getBot(created.id)).busy === true, "the hung turn to start");
@@ -326,7 +327,7 @@ posixOnly("mid-turn steering e2e", () => {
     rmSync(lateSteerFinishGate, { force: true });
     rmSync(lateSteerContinuationGate, { force: true });
     rmSync(lateSteerDump, { force: true });
-    const created = (await api("POST", "/api/bots")).body.bot;
+    const created = (await api("POST", "/api/bots", withOnly({}, "teamwork"))).body.bot;
     await api("PATCH", `/api/bots/${created.id}`, { modelSelection: { instanceId: "claudeLateSteer", model: "claude-fake" } });
 
     expect((await api("POST", `/api/bots/${created.id}/messages`, { text: "first" })).status).toBe(202);
@@ -386,7 +387,7 @@ posixOnly("mid-turn steering e2e", () => {
     const previousLimit = (await api("GET", "/api/config")).body.threads.maxConcurrentPerBot as number;
     await api("PATCH", "/api/config", { threads: { maxConcurrentPerBot: 1 } });
     try {
-      const created = (await api("POST", "/api/bots")).body.bot;
+      const created = (await api("POST", "/api/bots", withOnly({}, "teamwork"))).body.bot;
       await api("PATCH", `/api/bots/${created.id}`, {
         modelSelection: { instanceId: "claudeSteer", model: "claude-fake" },
       });
@@ -474,7 +475,7 @@ posixOnly("mid-turn steering e2e", () => {
 
   it("an attachment sent during a Claude turn is steered into it as native images", async () => {
     rmSync(steerFinishGate, { force: true });
-    const created = (await api("POST", "/api/bots")).body.bot;
+    const created = (await api("POST", "/api/bots", withOnly({}, "teamwork"))).body.bot;
     await api("PATCH", `/api/bots/${created.id}`, { modelSelection: { instanceId: "claudeSteer", model: "claude-fake" } });
 
     expect((await api("POST", `/api/bots/${created.id}/messages`, { text: "first" })).status).toBe(202);
@@ -517,7 +518,7 @@ posixOnly("mid-turn steering e2e", () => {
 
   it("delivers a queued room burst's non-last image natively in the coalesced turn", async () => {
     rmSync(steerFinishGate, { force: true });
-    const created = (await api("POST", "/api/bots")).body.bot;
+    const created = (await api("POST", "/api/bots", withOnly({}, "teamwork"))).body.bot;
     await api("PATCH", `/api/bots/${created.id}`, {
       modelSelection: { instanceId: "claudeSteer", model: "claude-fake" },
     });
@@ -579,7 +580,7 @@ posixOnly("mid-turn steering e2e", () => {
   }, 40_000);
 
   it("an engine without a live session preserves the message in the server-side queue", async () => {
-    const created = (await api("POST", "/api/bots")).body.bot;
+    const created = (await api("POST", "/api/bots", withOnly({}, "teamwork"))).body.bot;
     await api("PATCH", `/api/bots/${created.id}`, { modelSelection: { instanceId: "acp", model: "fake-model" } });
     expect((await api("POST", `/api/bots/${created.id}/messages`, { text: "first" })).status).toBe(202);
     await waitFor(async () => (await getBot(created.id)).busy === true, "the hung turn to start");
@@ -603,7 +604,7 @@ posixOnly("mid-turn steering e2e", () => {
   }, 30_000);
 
   it("a message waiting for a free slot still names its sender once it runs", async () => {
-    const created = (await api("POST", "/api/bots")).body.bot;
+    const created = (await api("POST", "/api/bots", withOnly({}, "teamwork"))).body.bot;
     await api("PATCH", `/api/bots/${created.id}`, { modelSelection: { instanceId: "acp", model: "fake-model" } });
     const limit = (await api("GET", "/api/config")).body.threads.maxConcurrentPerBot as number;
     await mainChatApart(created.id);
@@ -638,7 +639,7 @@ posixOnly("mid-turn steering e2e", () => {
 
   it("a message during a Hermes turn is steered into it through Hermes's /steer, and Hermes's answer never shows", async () => {
     rmSync(hermesGate, { force: true });
-    const created = (await api("POST", "/api/bots")).body.bot;
+    const created = (await api("POST", "/api/bots", withOnly({}, "teamwork"))).body.bot;
     const hermes = (await api("GET", "/api/instances")).body.instances.find((i: any) => i.instanceId === "hermes");
     expect(hermes.capabilities.queueing).toBe(true);
     await api("PATCH", `/api/bots/${created.id}`, { modelSelection: { instanceId: "hermes", model: hermes.models.default } });
@@ -675,7 +676,7 @@ posixOnly("mid-turn steering e2e", () => {
   }, 40_000);
 
   it("a codex message during a live turn is steered into it via turn/steer, and Stop never reports SIGTERM", async () => {
-    const created = (await api("POST", "/api/bots")).body.bot;
+    const created = (await api("POST", "/api/bots", withOnly({}, "teamwork"))).body.bot;
     const instances = (await api("GET", "/api/instances")).body.instances;
     const codexInstance = instances.find((i: any) => i.instanceId === "codexHold");
     expect(codexInstance.capabilities.queueing).toBe(true);
@@ -710,7 +711,7 @@ posixOnly("mid-turn steering e2e", () => {
   }, 40_000);
 
   it("the queue steer endpoint pulls a codex queue into the running turn once the engine can steer", async () => {
-    const created = (await api("POST", "/api/bots")).body.bot;
+    const created = (await api("POST", "/api/bots", withOnly({}, "teamwork"))).body.bot;
     const instances = (await api("GET", "/api/instances")).body.instances;
     const model = instances.find((i: any) => i.instanceId === "codexRace").models.default;
     await api("PATCH", `/api/bots/${created.id}`, { modelSelection: { instanceId: "codexRace", model } });
@@ -744,7 +745,7 @@ posixOnly("mid-turn steering e2e", () => {
   }, 40_000);
 
   it("an engine without live steering keeps its queue through the steer endpoint, then drains after Stop", async () => {
-    const created = (await api("POST", "/api/bots")).body.bot;
+    const created = (await api("POST", "/api/bots", withOnly({}, "teamwork"))).body.bot;
     await api("PATCH", `/api/bots/${created.id}`, { modelSelection: { instanceId: "acp", model: "fake-model" } });
     expect((await api("POST", `/api/bots/${created.id}/messages`, { text: "first" })).status).toBe(202);
     await waitFor(async () => (await getBot(created.id)).busy === true, "the hung turn to start");
@@ -769,7 +770,7 @@ posixOnly("mid-turn steering e2e", () => {
   }, 40_000);
 
   it("a room steer folds the queued head into the running codex turn, and room Stop reports no SIGTERM", async () => {
-    const created = (await api("POST", "/api/bots")).body.bot;
+    const created = (await api("POST", "/api/bots", withOnly({}, "teamwork"))).body.bot;
     const instances = (await api("GET", "/api/instances")).body.instances;
     const model = instances.find((i: any) => i.instanceId === "codex").models.default;
     await api("PATCH", `/api/bots/${created.id}`, { modelSelection: { instanceId: "codex", model } });
@@ -813,7 +814,7 @@ posixOnly("mid-turn steering e2e", () => {
   }, 40_000);
 
   it("a room whose engine cannot steer keeps its queue, then drains after Stop", async () => {
-    const created = (await api("POST", "/api/bots")).body.bot;
+    const created = (await api("POST", "/api/bots", withOnly({}, "teamwork"))).body.bot;
     await api("PATCH", `/api/bots/${created.id}`, { modelSelection: { instanceId: "acp", model: "fake-model" } });
     const room = (await api("POST", "/api/groups", {
       name: "Queue room",
@@ -849,7 +850,7 @@ posixOnly("mid-turn steering e2e", () => {
   }, 40_000);
 
   it("a room steer keeps each burst line's own reply context in the fold", async () => {
-    const created = (await api("POST", "/api/bots")).body.bot;
+    const created = (await api("POST", "/api/bots", withOnly({}, "teamwork"))).body.bot;
     const instances = (await api("GET", "/api/instances")).body.instances;
     const model = instances.find((i: any) => i.instanceId === "codex").models.default;
     await api("PATCH", `/api/bots/${created.id}`, { modelSelection: { instanceId: "codex", model } });
@@ -899,7 +900,7 @@ posixOnly("mid-turn steering e2e", () => {
   }, 40_000);
 
   it("a queued room attachment refuses the fold and waits for a real turn", async () => {
-    const created = (await api("POST", "/api/bots")).body.bot;
+    const created = (await api("POST", "/api/bots", withOnly({}, "teamwork"))).body.bot;
     const instances = (await api("GET", "/api/instances")).body.instances;
     const model = instances.find((i: any) => i.instanceId === "codex").models.default;
     await api("PATCH", `/api/bots/${created.id}`, { modelSelection: { instanceId: "codex", model } });
@@ -949,7 +950,7 @@ posixOnly("mid-turn steering e2e", () => {
 
   it("a room steer folds a queued attachment into the running Claude turn as native images", async () => {
     rmSync(steerFinishGate, { force: true });
-    const created = (await api("POST", "/api/bots")).body.bot;
+    const created = (await api("POST", "/api/bots", withOnly({}, "teamwork"))).body.bot;
     await api("PATCH", `/api/bots/${created.id}`, { modelSelection: { instanceId: "claudeSteer", model: "claude-fake" } });
     const room = (await api("POST", "/api/groups", {
       name: "Image steer room",
@@ -1004,7 +1005,7 @@ posixOnly("mid-turn steering e2e", () => {
   }, 40_000);
 
   it("the queue steer endpoint keeps a codex attachment queued and says why", async () => {
-    const created = (await api("POST", "/api/bots")).body.bot;
+    const created = (await api("POST", "/api/bots", withOnly({}, "teamwork"))).body.bot;
     const instances = (await api("GET", "/api/instances")).body.instances;
     const codexInstance = instances.find((i: any) => i.instanceId === "codex");
     expect(codexInstance.capabilities.queueing).toBe(true);

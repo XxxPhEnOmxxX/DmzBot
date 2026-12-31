@@ -1,6 +1,6 @@
 // What app_settings does with a change that switches on something nobody connected to the bot (2026-12-27-89): it opens
 // the connection's card (connection-asks.ts) in the conversation instead of writing, and only that card's yes connects.
-// Security invariant: nothing here changes a bot. Until connections take effect there is nothing unconnected.
+// Security invariant: nothing here changes a bot.
 import type { ConnectionId } from "../../shared/connections.ts";
 import { withConnections as effective } from "../connections.ts";
 import type { BotRecord } from "../store.ts";

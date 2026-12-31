@@ -7,6 +7,7 @@ import { z } from "zod";
 import { api, asPerson, BASE, connectorAuthConfigEdits, connectorLinkRequests, connectorSessionAuthConfigs, delayedJsonBody, drainSharedServer, events, fakeClaudeDump, fx, home, mintTestCapability, ownerAsks, readJsonFileWhenReady, serverFetch, useIndexServer } from "./testing/index-fixture.ts";
 import { COMPANY_APPS } from "./testing/company-apps.ts";
 import { personKeyOf } from "./person-key.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 // The company's Gmail: these are about connect cards and per-bot grants, not whose mail it is.
 useIndexServer({ env: COMPANY_APPS });
 
@@ -14,8 +15,8 @@ describe("harness HTTP API", () => {
   afterEach(drainSharedServer);
 
   it("applies a teammate's triggers at once, with no open-card budget to run out of", async () => {
-    const bot = (await api("POST", "/api/bots", {})).body.bot;
-    const teammate = (await api("POST", "/api/bots", {})).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "skill-authoring", "automations", "setup"))).body.bot;
+    const teammate = (await api("POST", "/api/bots", withOnly({}, "skill-authoring", "automations", "setup"))).body.bot;
     try {
       expect((await api("PATCH", `/api/bots/${bot.id}`, { approvalMode: "ask" })).status).toBe(200);
       await ownerAsks({ botId: bot.id }, bot.threadId);
@@ -48,7 +49,7 @@ describe("harness HTTP API", () => {
 
   it("applies a bot's own profile change at once, records history, and undoes it from its receipt", async () => {
     const soulFileOf = (botId: string) => join(home, ".dmzbot", "bots", botId, "SOUL.md");
-    const bot = (await api("POST", "/api/bots", { name: "Scout" })).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({ name: "Scout" }, "skill-authoring", "automations", "setup"))).body.bot;
     try {
       await api("PATCH", `/api/bots/${bot.id}`, { approvalMode: "ask", modelSelection: { instanceId: "claude", model: "claude-sonnet-5" } });
 
@@ -124,8 +125,8 @@ describe("harness HTTP API", () => {
   });
 
   it("only lets a group's coordinator change another bot's profile, which applies at Ask with an Undo", async () => {
-    const a = (await api("POST", "/api/bots", { name: "Ari" })).body.bot;
-    const b = (await api("POST", "/api/bots", { name: "Bo" })).body.bot;
+    const a = (await api("POST", "/api/bots", withOnly({ name: "Ari" }, "skill-authoring", "automations", "setup"))).body.bot;
+    const b = (await api("POST", "/api/bots", withOnly({ name: "Bo" }, "skill-authoring", "automations", "setup"))).body.bot;
     try {
       await api("PATCH", `/api/bots/${a.id}`, { approvalMode: "ask", modelSelection: { instanceId: "claude", model: "claude-sonnet-5" } });
 
@@ -181,8 +182,8 @@ describe("harness HTTP API", () => {
   });
 
   it("binds profile proposals to the capability's bot and thread and rechecks late bodies", async () => {
-    const sender = (await api("POST", "/api/bots", { name: "Sender" })).body.bot;
-    const victim = (await api("POST", "/api/bots", { name: "Victim" })).body.bot;
+    const sender = (await api("POST", "/api/bots", withOnly({ name: "Sender" }, "skill-authoring", "automations", "setup"))).body.bot;
+    const victim = (await api("POST", "/api/bots", withOnly({ name: "Victim" }, "skill-authoring", "automations", "setup"))).body.bot;
     let held: Awaited<ReturnType<typeof delayedJsonBody>> | undefined;
     try {
       const token = await mintTestCapability(BASE, sender.id, sender.threadId);
@@ -216,7 +217,7 @@ describe("harness HTTP API", () => {
   });
 
   it("stages learned skill references on the card and explains the SKILL.md size cap", async () => {
-    const bot = (await api("POST", "/api/bots", {})).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "skill-authoring", "automations", "setup"))).body.bot;
     try {
       expect((await api("PATCH", `/api/bots/${bot.id}`, {
         modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },
@@ -270,7 +271,7 @@ describe("harness HTTP API", () => {
   });
 
   it("refuses a skill_manage import it cannot fetch with the reason, and stages nothing", async () => {
-    const bot = (await api("POST", "/api/bots", {})).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "skill-authoring", "automations", "setup"))).body.bot;
     try {
       await ownerAsks({ botId: bot.id }, bot.threadId);
       const token = await mintTestCapability(BASE, bot.id, bot.threadId, { skillAuthoring: true });
@@ -291,7 +292,7 @@ describe("harness HTTP API", () => {
   });
 
   it("applies a learned skill batch through the real internal route without duplicating installed skills", async () => {
-    const bot = (await api("POST", "/api/bots", {})).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "skill-authoring", "automations", "setup"))).body.bot;
     try {
       await ownerAsks({ botId: bot.id }, bot.threadId);
       const token = await mintTestCapability(BASE, bot.id, bot.threadId, { skillAuthoring: true });
@@ -334,7 +335,7 @@ describe("harness HTTP API", () => {
   });
 
   it("turns a bot's own skill on, off or deletes it at once, with a receipt the person can undo", async () => {
-    const bot = (await api("POST", "/api/bots", {})).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "skill-authoring", "automations", "setup"))).body.bot;
     try {
       expect((await api("PATCH", `/api/bots/${bot.id}`, {
         modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },
@@ -404,7 +405,7 @@ describe("harness HTTP API", () => {
   }, 60_000);
 
   it("applies a bot's own learned skill at once and undoes it from its receipt", async () => {
-    const bot = (await api("POST", "/api/bots", {})).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "skill-authoring", "automations", "setup"))).body.bot;
     try {
       expect((await api("PATCH", `/api/bots/${bot.id}`, {
         approvalMode: "ask",
@@ -625,7 +626,7 @@ describe("harness HTTP API", () => {
     expect((await api("PUT", "/api/config", { profile: { name: "Grace" } })).status).toBe(200);
     expect((await api("GET", "/api/config")).body.composio).toEqual({ configured: true, mode: "self-hosted", personalKeysOff: true });
 
-    const kiwi = (await api("POST", "/api/bots", { name: "Kiwi" })).body.bot;
+    const kiwi = (await api("POST", "/api/bots", withOnly({ name: "Kiwi" }, "skill-authoring", "automations", "setup"))).body.bot;
     try {
       const overview = await api("GET", `/api/bots/${kiwi.id}/overview`);
       expect(overview.status).toBe(200);
@@ -639,7 +640,7 @@ describe("harness HTTP API", () => {
 
   it("answers a bot's search of the catalog, and suggests what it looked for first, through the real routes", async () => {
     expect((await api("PUT", "/api/config", { composio: { apiKey: "ak_good" } })).status).toBe(200);
-    const bot = (await api("POST", "/api/bots")).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "skill-authoring", "automations", "setup"))).body.bot;
     try {
       const token = await mintTestCapability(BASE, bot.id, bot.threadId, { kind: "connectors" });
       const found = await serverFetch(`/api/internal/connectors/find`, {
@@ -662,7 +663,7 @@ describe("harness HTTP API", () => {
 
   it("keeps connecting an app from its card an admin's, though members reach the card's authorize for MCP sign-ins", async () => {
     expect((await api("PUT", "/api/config", { composio: { apiKey: "ak_good" } })).status).toBe(200);
-    const bot = (await api("POST", "/api/bots")).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "skill-authoring", "automations", "setup"))).body.bot;
     const member = asPerson();
     let room: { id: string; threadId: string } | undefined;
     try {
@@ -696,7 +697,7 @@ describe("harness HTTP API", () => {
 
   it("keeps second-account cards separate and waits for the requested alias, not an existing account", async () => {
     expect((await api("PUT", "/api/config", { composio: { apiKey: "ak_good" } })).status).toBe(200);
-    const bot = (await api("POST", "/api/bots")).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "skill-authoring", "automations", "setup"))).body.bot;
     fx.connectorAccounts = [{ id: "ca_personal", alias: "personal", status: "ACTIVE", toolkit: { slug: "gmail" } }];
     try {
       const token = await mintTestCapability(BASE, bot.id, bot.threadId, { kind: "connectors" });
@@ -745,7 +746,7 @@ describe("harness HTTP API", () => {
 
   it("tells the bot an app it asked to connect without an alias already has an account, and how to add another", async () => {
     expect((await api("PUT", "/api/config", { composio: { apiKey: "ak_good" } })).status).toBe(200);
-    const bot = (await api("POST", "/api/bots")).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "skill-authoring", "automations", "setup"))).body.bot;
     fx.connectorAccounts = [{ id: "ca_personal", alias: "personal", status: "ACTIVE", toolkit: { slug: "gmail" } }];
     try {
       const token = await mintTestCapability(BASE, bot.id, bot.threadId, { kind: "connectors" });
@@ -788,7 +789,7 @@ describe("harness HTTP API", () => {
 
   it("checks a bot's auth_config_id in the person's Composio project before its card shows, and connects with it", async () => {
     expect((await api("PUT", "/api/config", { composio: { apiKey: "ak_good" } })).status).toBe(200);
-    const bot = (await api("POST", "/api/bots")).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "skill-authoring", "automations", "setup"))).body.bot;
     fx.connectorAuthConfigs = [{ id: "ac_xero_e2e", status: "ENABLED", is_composio_managed: false, toolkit: { slug: "xero" } }];
     try {
       const token = await mintTestCapability(BASE, bot.id, bot.threadId, { kind: "connectors" });
@@ -822,7 +823,7 @@ describe("harness HTTP API", () => {
 
   it("retries abandoned connector OAuth through Settings and in-chat cards without replacing an active account", async () => {
     expect((await api("PUT", "/api/config", { composio: { apiKey: "ak_good" } })).status).toBe(200);
-    const bot = (await api("POST", "/api/bots")).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "skill-authoring", "automations", "setup"))).body.bot;
     fx.connectorAccounts = [
       { id: "ca_abandoned", alias: "original", status: "INITIALIZING", toolkit: { slug: "slack" } },
       { id: "ca_expired", alias: "expired", status: "EXPIRED", toolkit: { slug: "slack" } },
@@ -876,7 +877,7 @@ describe("harness HTTP API", () => {
   });
 
   it("does not relay a slow connector request after Connected Apps is disabled", async () => {
-    const bot = (await api("POST", "/api/bots")).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "skill-authoring", "automations", "setup"))).body.bot;
     let held: Awaited<ReturnType<typeof delayedJsonBody>> | undefined;
     try {
       expect((await api("PATCH", `/api/bots/${bot.id}`, { composio: true })).status).toBe(200);
@@ -902,7 +903,7 @@ describe("harness HTTP API", () => {
   it("explains a missing Google permission instead of passing the bare 403 to the bot", async () => {
     // GMAIL_CREATE_FILTER needs gmail.settings.basic, which the default Composio Gmail connection never asks for.
     expect((await api("PUT", "/api/config", { composio: { apiKey: "ak_good" } })).status).toBe(200);
-    const bot = (await api("POST", "/api/bots")).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "skill-authoring", "automations", "setup"))).body.bot;
     try {
       expect((await api("PATCH", `/api/bots/${bot.id}`, { composio: true })).status).toBe(200);
       const token = await mintTestCapability(BASE, bot.id, bot.threadId, { kind: "connectors" });

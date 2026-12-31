@@ -1,7 +1,7 @@
 // What a bot has: what someone connected to it (2026-12-27-89), less what someone turned off. Security invariant: a limit
 // always wins, and nobody else in the server compares these fields (scripts/testing/connection-read-ratchet.test.ts).
 import { CAPABILITY_IDS } from "../shared/capabilities.ts";
-import { CONNECTION_IDS, type ConnectionId, HOW_A_BOT_HAS_IT } from "../shared/connections.ts";
+import { CONNECTION_IDS, type ConnectionId, connectionsOf, HOW_A_BOT_HAS_IT } from "../shared/connections.ts";
 import type { BotRecord } from "./store.ts";
 
 /** Someone turned the browser off, which a connection does not undo. */
@@ -25,5 +25,5 @@ export const readBy = (connected: (bot: Connected, id: ConnectionId) => boolean)
   },
 });
 
-/** Every bot still has everything. The one line that changes when connections take effect: `connectionsOf(bot).includes(id)`. */
-export const { hasBrowser, hasComputer, withConnections } = readBy(() => true);
+/** Connections are in effect: this one line is what undoes it. */
+export const { hasBrowser, hasComputer, withConnections } = readBy((bot, id) => connectionsOf(bot).includes(id));

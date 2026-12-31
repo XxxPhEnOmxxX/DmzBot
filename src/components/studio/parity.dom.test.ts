@@ -126,10 +126,10 @@ describe("a bot", () => {
     expect(did()).toContainEqual({ type: "select", id: "led" });
     expect(await menu("bot:led")).toEqual(expect.arrayContaining(["Configure", "Default model"]));
     await click("Configure");
-    expect(did().at(-1)).toEqual({ type: "toggleSettings", open: true, section: "identity", botId: "led" });
+    expect(did().at(-1)).toEqual({ type: "configure", section: "overview", botId: "led" });
     await menu("bot:led");
     await click("Default model");
-    expect(did().at(-1)).toEqual({ type: "toggleSettings", open: true, section: "model", botId: "led" });
+    expect(did().at(-1)).toEqual({ type: "configure", section: "model", botId: "led" });
   });
 
   it("offers neither for a bot this person only sees the name of", async () => {

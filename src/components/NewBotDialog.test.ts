@@ -62,11 +62,11 @@ function chooseStartingRole(dialog: Node[], value: string) {
   const select = output(role).find(node => node.type === Select)!;
   (select.props as unknown as { onChange: (event: { target: { value: string } }) => void }).onChange({ target: { value } });
 }
-function render(defaultsMode = false, onCreated?: () => void | Promise<void>, readyBotId?: string) {
+function render(defaultsMode = false, onCreated?: () => void | Promise<void>, readyBotId?: string, unitId?: string) {
   let tree: ReactNode = null;
   function Capture() {
     fixture.hook = 0;
-    const editor = (NewBotDialog({ defaultsMode, onCreated, onClose: fixture.close, readyBotId }) as Node).props.children as Node;
+    const editor = (NewBotDialog({ defaultsMode, onCreated, onClose: fixture.close, readyBotId, unitId }) as Node).props.children as Node;
     tree = (editor.type as (props: unknown) => ReactNode)(editor.props);
     return tree;
   }
@@ -87,6 +87,14 @@ beforeEach(() => {
   fixture.api.mockReturnValue(new Promise(() => {}));
 });
 afterEach(() => { vi.unstubAllGlobals(); setTeamChats(null); setTeamPeople(null); });
+
+// 2026-12-27-89: what the bot would be born connected to, only in the editor a group's "+" opens.
+it("shows what the bot would be born with when a group's \"+\" opened the editor, and only then", () => {
+  fixture.ready = true;
+  const block = (unitId?: string) => render(false, undefined, undefined, unitId).nodes.filter(named("BornWith"));
+  expect(block("buy").map((node) => (node.props as unknown as { unitId: string }).unitId)).toEqual(["buy"]);
+  expect(block()).toEqual([]);
+});
 
 describe("bot draft dialog", () => {
   it.each([
@@ -184,6 +192,13 @@ describe("bot draft dialog", () => {
     fixture.effects[0]();
     await vi.waitFor(() => expect(fixture.setDraft).toHaveBeenCalledOnce());
     expect(fixture.setDraft.mock.calls[0]![0].bot.modelSelection).toEqual(selection);
+  });
+
+  it("keeps the model chosen in the group's short window for who can't customize", () => {
+    fixture.permissions = ["bots.create"];
+    render(false, undefined, "inbox");
+    fixture.effects[0]();
+    expect(fixture.setDraft.mock.calls.at(-1)![0].role).toBe("inbox");
   });
 
   it("starts the Checker from Templates on another provider's AI the server found, and every other bot on the default", async () => {

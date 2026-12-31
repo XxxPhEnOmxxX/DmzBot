@@ -119,6 +119,23 @@ describe("a note between two people's own agents", () => {
     expect((await inbox(bruno)).rows).toEqual([]);
   }, 240_000);
 
+  it("neither tells nor asks without the connection for work between bots", async () => {
+    const change = async (op: "connect_bot" | "disconnect_bot") => {
+      const operations = [{ op, bot: anas.id, items: ["teamwork"] }];
+      const { mark } = (await server.answer("POST", "/api/studio/preview", ana, {}, { operations })).body as { mark?: string };
+      expect((await server.answer("POST", "/api/studio/apply", ana, {}, { operations, ...(mark ? { mark } : {}) })).status).toBe(200);
+    };
+    await change("disconnect_bot");
+    const trying = await asks(ana, await fresh(ana, anas), "Tell Bruno without the connection");
+    for (const more of [{}, { reply: "resume", consult: true }]) {
+      const sent = await trying.hand("PLANTED-UNCONNECTED note", more);
+      expect(sent.status, sent.text).toBe(403);
+    }
+    await trying.finish();
+    expect(JSON.stringify(await inbox(bruno))).not.toContain("PLANTED-UNCONNECTED");
+    await change("connect_bot");
+  }, 240_000);
+
   it("is not delivered once the link is paused", async () => {
     const pausing = await asks(bruno, await fresh(bruno, brunos), "Pause the link");
     const id = /([\w-]{36}): /.exec((await pausing.link({ action: "list" })).text)![1]!;

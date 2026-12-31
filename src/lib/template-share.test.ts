@@ -18,7 +18,8 @@ describe("a template's words", () => {
     expect(countsLine({ scope: "team", counts: { bots: 1, skills: 1, routines: 0, apps: 0 } })).toBe("1 bot · 1 skill");
     expect(addedLine({ appsToConnect: 0 })).toBe(`Added. ${closedLine()}`);
     expect(addedLine({ appsToConnect: 3 })).toBe(`Added · 3 apps to connect. ${closedLine()}`);
-    expect(closedLine()).toContain("without a computer, a browser or apps");
+    expect(closedLine()).toContain("only what you agreed to connect");
+    expect(closedLine()).not.toContain("without a computer");
     expect(closedLine(["Ana"])).toContain("Ana");
   });
 

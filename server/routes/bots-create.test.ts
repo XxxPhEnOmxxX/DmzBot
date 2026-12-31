@@ -14,7 +14,7 @@ import type { RequestAuth } from "../request-auth.ts";
 import { Store, type BotRecord } from "../store.ts";
 import { createBotCreateRoutes, type BotCreateRouteDeps } from "./bots-create.ts";
 import { PASS, type RouteContext } from "./table.ts";
-import { ownerTestSession } from "../testing/session.ts";
+import { ownerTestSession, testSession } from "../testing/session.ts";
 
 const sonnet: ModelSelection = { instanceId: "claude", model: "claude-sonnet-5" };
 
@@ -206,4 +206,34 @@ it("no longer makes a department Chief out of a new bot", async () => {
   const { create } = fixture();
   const made = await create({ name: "Lead", settings: { chiefOfStaff: true, managedSections: ["Sales"] }, acknowledgePeerScope: true });
   expect(Object.keys(made).filter((key) => key === "chiefOfStaff" || key === "managedSections")).toEqual([]);
+});
+
+// What the short window of a group's "+" asks before the bot is made (2026-12-27-89).
+describe("GET /api/new-bot?model=", () => {
+  const ask = async (model: string, auth: RequestAuth) => {
+    const resources = { grants: { list: () => [], granted: () => false }, mcpServers: () => ({}), connectedApps: async () => [], personApps: () => [], bot: () => null, cutTakesEffect: () => "now" };
+    const handler = createBotCreateRoutes({
+      store: new Store(() => sonnet), cfg: {} as AppConfig, routines: () => null, defaultSelection: async () => sonnet,
+      engineOf: () => "claudeAgent", company: () => ({ resources, appAccounts: async () => ({}), units: () => new Map() }),
+    } as unknown as BotCreateRouteDeps);
+    const sent: Array<{ status: number; body: any }> = [];
+    await handler({
+      req: { headers: {} } as unknown as IncomingMessage, res: {} as ServerResponse, url: new URL(`http://localhost/api/new-bot?model=${model}`),
+      path: "/api/new-bot", method: "GET", auth, readBody: (async () => ({})) as RouteContext["readBody"],
+      json: ((_res: ServerResponse, status: number, body: unknown) => { sent.push({ status, body }); }) as RouteContext["json"],
+    });
+    return sent[0]!;
+  };
+
+  it("says what the bot would be born connected to and missing, for who asks", async () => {
+    const answer = await ask("inbox", testSession({ permissions: "all" }));
+    expect(answer.status).toBe(200);
+    expect(answer.body.born.connected).toEqual(["automations", "email"]);
+    expect(answer.body.born.missing).toEqual([expect.objectContaining({ item: "app:gmail", who: "connectors.manage" })]);
+    expect((await ask("new", testSession({ permissions: "all" }))).body.born).toEqual({ connected: [], missing: [] });
+  });
+
+  it("refuses a model that is not there, and the personal one", async () => {
+    for (const model of ["nobody", "personal"]) expect((await ask(model, testSession({ permissions: "all" }))).status).toBe(400);
+  });
 });

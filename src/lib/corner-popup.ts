@@ -9,7 +9,7 @@ export function cornerPopupWaits(state: AppState,
   const setup = state.welcomeOpen || state.tourOpen
     || welcomeDue(state.config, { remoteClient: false, legacyDone: emailGateDone(), ...(viewer ? { hosted: viewer.hosted, canSave: viewer.canSave } : {}) });
   return !state.connected || !state.config || setup || busy || quiet || (!duringFirstChat && firstChatQuiet(state))
-    || state.appSettingsOpen || state.settingsOpen || state.pluginsOpen || state.shortcutsOpen;
+    || state.appSettingsOpen || state.mapOver || state.pluginsOpen || state.shortcutsOpen;
 }
 
 /** No bot or room has finished a turn yet: a new install's first chat. Promotions wait for its first reply. Unknown (null)

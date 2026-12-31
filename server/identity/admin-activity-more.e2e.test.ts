@@ -62,7 +62,7 @@ beforeAll(async () => {
   server = await startIdentityServer({ FAKE_CLAUDE_DUMP: dump, FAKE_CLAUDE_MODE: "hang" });
   owner = server.ownerCookie();
   auditor = server.cookieFor(["audit.view"]);
-  const bot = async (name: string) => ((await ok("POST", "/api/bots", withOnly({ name, modelSelection: MODEL }, "browser"))).bot as Json).id as string;
+  const bot = async (name: string) => ((await ok("POST", "/api/bots", withOnly({ name, modelSelection: MODEL }, "browser", "credentials", "setup"))).bot as Json).id as string;
   botId = await bot("Card Wren");
   otherId = await bot("Spare Tern");
   await ok("PUT", `/api/bots/${botId}/access`, { everyone: "chat", people: {} });

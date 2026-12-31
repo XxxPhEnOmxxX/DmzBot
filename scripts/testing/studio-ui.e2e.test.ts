@@ -12,14 +12,13 @@ import { ENABLE_ADVANCED_UI, ensureUiBrowser, UI_TOOLS_DIR } from "./control-dmz
 import type { HeadlessPage } from "./headless-chrome.ts";
 import { fixtureApi, mountPreview, type MountedPreview } from "./preview-fixture.ts";
 import { STAYS_ASSEMBLING } from "../../server/testing/fixture-fetch.ts";
-import { STUDIO_SHOWN, studioLook, studioMenu, studioMenuItem, studioNode, studioPress } from "./studio-page.ts";
+import { type Point, STUDIO_SHOWN, studioLook, studioMenu, studioMenuItem, studioMouse, studioNode, studioPress } from "./studio-page.ts";
 
 const binary = resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env });
 const enabled = process.env.DMZ_UI_E2E === "1" || Boolean(binary);
 if (!enabled) console.info("skipping the Studio UI e2e: set DMZ_UI_E2E=1 to install the pinned browser");
 
 type Bot = { id: string; name: string; unitId?: string; threadId?: string };
-type Point = { x: number; y: number };
 
 const has = (selector: string) => `Boolean(document.querySelector(${JSON.stringify(selector)}))`;
 const MAP_BESIDE = `${has("[data-studio-chat=beside]")} && !document.querySelector("[data-studio-map]").hidden`;
@@ -66,28 +65,7 @@ const MESSAGE = 'textarea[aria-label="Message to bots"]';
       await send("Page.navigate", { url: preview!.previewUrl });
     };
     const rest = (ms: number) => new Promise((done) => setTimeout(done, ms));
-    /** The middle of an element once it stops moving, where the element itself is what the pointer would touch. */
-    const middle = async (selector: string): Promise<Point> => {
-      let last = "", point: Point | null = null;
-      await expect.poll(async () => {
-        point = await evaluate(`(() => {
-          const element = document.querySelector(${JSON.stringify(selector)}), rect = element?.getBoundingClientRect();
-          if (!rect) return null;
-          const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
-          return element.contains(document.elementFromPoint(x, y)) ? { x, y } : null;
-        })()`);
-        const now = JSON.stringify(point), same = point !== null && now === last;
-        last = now;
-        return same;
-      }, { timeout: 15_000, interval: 120, message: `${selector} in reach of the pointer` }).toBe(true);
-      return point!;
-    };
-    const mouse = (type: string, { x, y }: Point, more: object = {}) => send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1, ...more });
-    const click = async (selector: string, more: object = {}) => {
-      const at = await middle(selector);
-      await mouse("mousePressed", at, { buttons: 1, ...more });
-      await mouse("mouseReleased", at, { buttons: 0, ...more });
-    };
+    const { middle, mouse, click } = studioMouse(page);
     const enter = async () => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 }); };
     const type = (text: string) => send("Input.insertText", { text });
     const nodesOf = (kind: string) => evaluate(`document.querySelectorAll('[data-studio-node][data-kind=${kind}]').length`) as Promise<number>;
@@ -253,7 +231,7 @@ const MESSAGE = 'textarea[aria-label="Message to bots"]';
     await api("PUT", "/api/resource-grants/mcp/agenda", { scope: "bots", bots: [ledger.id], groups: [] });
     const parentOf = async (id: string) => ((await api("GET", "/api/org")).units as { id: string; parentId: string | null }[]).find((one) => one.id === id)?.parentId ?? null;
     const unitOf = (id: string) => `${studioNode(`unit:${id}`)} button`;
-    const tools = `[data-studio-node][data-key$="/family:bot:${ledger.id}:mcp"]`, tool = `[data-studio-node][data-key$="/bot:${ledger.id}%2Fmcp%2Fagenda"]`;
+    const tools = `[data-studio-node][data-key$="/family:bot:${ledger.id}:mcp"]`, tool = `[data-studio-what=tools] [data-studio-tool$="/bot:${ledger.id}%2Fmcp%2Fagenda"]`;
     const asks = async (title: string, name: string, ...said: string[]) => {
       await until(`document.querySelector("${card}").getAnimations().every(({ playState }) => playState === "finished")`, 5000);
       for (const words of [title, ...said]) expect(await evaluate(says(card, words)), words).toBe(true);
@@ -290,7 +268,22 @@ const MESSAGE = 'textarea[aria-label="Message to bots"]';
       }, { timeout: 15_000, interval: 150, message: `${selector} on the screen` }).toBe(true);
       await slideTo(tools);
       await click(`${tools} button`);
-      await slideTo(tool);
+      // Opening brings the node into view by itself, and a wheel before its rows arrive would cut that short.
+      await until(has(tool), 60_000).catch(async (error: Error) => {
+        throw new Error(`${error.message}; the tools node holds: ${await evaluate(`document.querySelector("[data-studio-what=tools]")?.innerHTML.slice(0, 3000) ?? "no open node"`)}`);
+      });
+      await evaluate(`document.querySelector(${JSON.stringify(tool)}).scrollIntoView({ block: "nearest" })`);
+      await middle(tool);
+      // At this size the group the tool goes to is over the top of the map: the wheel brings it down, clear of the open node.
+      if (width === 1440) await expect.poll(async () => {
+        const at = await evaluate(`(() => {
+          const canvas = document.querySelector("[data-studio-canvas]").getBoundingClientRect(), group = document.querySelector(${JSON.stringify(unitOf(fresh))}).getBoundingClientRect();
+          return { x: canvas.left + 40, y: canvas.top + canvas.height / 2, over: canvas.top + 24 - group.top };
+        })()`) as Point & { over: number };
+        if (at.over <= 0) return true;
+        await send("Input.dispatchMouseEvent", { type: "mouseWheel", x: at.x, y: at.y, deltaX: 0, deltaY: -80 });
+        return false;
+      }, { timeout: 15_000, interval: 150, message: "the group on the screen" }).toBe(true);
       // Where the tool and the group do not fit on the screen together, the menu gives it as the drag does.
       if (width === 1440) await drag(tool, unitOf(fresh), async () => {
         expect(await evaluate(says("[data-studio-ghost]", "Give to Contracts"))).toBe(true);
@@ -298,7 +291,7 @@ const MESSAGE = 'textarea[aria-label="Message to bots"]';
         await shot(`13-tool-over-${width}-${value}`);
       });
       else {
-        await until(studioMenu(`bot:${ledger.id}%2Fmcp%2Fagenda`), 10_000);
+        await until(`(() => { const give = document.querySelector(${JSON.stringify(`${tool} [data-studio-give]`)}); give?.click(); return Boolean(give); })()`, 10_000);
         await until(studioMenuItem("Give to…"), 10_000);
         await until(`Boolean([...document.querySelectorAll("[role=menu] [role=menuitem]")].find((one) => one.textContent.trim() === "The whole company"))`, 5000);
         await shot(`13-tool-menu-${width}-${value}`);

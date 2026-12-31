@@ -244,6 +244,7 @@ A tabela da 95 (seção 9) deixou três casos “em parte”. Aqui eles avançam
 
 - **O que se compara:** o texto do bot, sem a apresentação e a linha de saída. Antes de comparar, o servidor passa tudo a minúsculas e tira acentos, espaços, pontuação, emojis e algarismos; tira o nome do destinatário onde aparecer e a saudação do começo (“oi”, “bom dia, Rui”), por uma lista curta por idioma.
 - **Contam como iguais**, então, as variações triviais: espaço a mais, saudação com outro nome, outra hora, outro valor. Trocar palavras não é percebido, e isso fica dito na tabela acima.
+- **Modelo aprovado** (emenda da [2026-12-27-98](2026-12-27-canal-do-whatsapp-api-oficial.md), O7): modelo de **utilidade** não conta; o de **marketing**, e o de categoria desconhecida, contam **pelo nome**, sejam quais forem os campos.
 - **O que se guarda:** só a marca embaralhada do resultado, calculada com a chave do módulo, e a hora, por 24 horas. O texto não é guardado para isto.
 - **O que acontece:** o sexto não sai. Os inícios daquela ligação param, os que esperavam ficam segurados, e as respostas seguem. **Quem administra o canal é avisado uma vez por parada**, e retoma na web.
 

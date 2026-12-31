@@ -45,6 +45,8 @@ export interface CatalogProfile {
   /** This server can give a bot a Local VM: a supported container runtime is installed on the host.
    * Absent means it can. */
   localVm?: boolean;
+  /** No computer is connected to this bot and its group shares none: no computer tool is mounted. */
+  noComputer?: boolean;
   /** A room's thread: the wait tools are not mounted, since a room holds no wait. */
   room?: boolean;
   /** A conversation of an entry channel that takes events from its bot: channel_event is mounted. Absent means off. */
@@ -55,6 +57,8 @@ export interface CatalogProfile {
   messenger?: boolean;
   /** A person may have this bot write first to someone outside: write_first is mounted. Absent means off. */
   writeFirst?: boolean;
+  /** One of those ways takes approved templates: write_first says so. */
+  writeFirstTemplates?: boolean;
   /** The conversation is of a messenger's group: only what is on a closed list is mounted. Absent means off. */
   messengerGroup?: boolean;
   /** Someone outside is answered there only about a matter: one tool is mounted. Absent means off. */
@@ -95,12 +99,12 @@ export function catalogProfileFromEnv(env: NodeJS.ProcessEnv): CatalogProfile {
     team: env.DMZ_TEAM_PEOPLE === "1",
     dmzbot: env.DMZ_DMZBOT_TOOLS === "1",
     computerSelection: env.DMZ_COMPUTER_SELECTION === "1",
-    localVm: env.DMZ_LOCAL_VM !== "0",
+    localVm: env.DMZ_LOCAL_VM !== "0", ...(env.DMZ_NO_COMPUTER === "1" ? { noComputer: true } : {}),
     room: env.DMZ_ROOM === "1",
     channelEvents: env.DMZ_CHANNEL_EVENTS === "1",
     lines: env.DMZ_LINES === "1",
     messenger: env.DMZ_MESSENGER === "1",
-    writeFirst: env.DMZ_WRITE_FIRST === "1",
+    writeFirst: env.DMZ_WRITE_FIRST === "1" || env.DMZ_WRITE_FIRST === "templates", writeFirstTemplates: env.DMZ_WRITE_FIRST === "templates",
     messengerGroup: env.DMZ_MESSENGER_GROUP === "1",
     messengerMatter: env.DMZ_MESSENGER_MATTER === "1",
     imageGeneration: env.DMZ_IMAGE_GENERATION === "1",

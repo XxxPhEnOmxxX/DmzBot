@@ -34,7 +34,7 @@ it("starts the next scheduled run of a routine whose sign-in nobody answered, an
   };
   const runs = async () => (await api("GET", "/api/routines")).runs as any[];
   const messages = async (threadId: string) => (await api("GET", `/api/threads/${threadId}/messages?limit=100`)).messages as any[];
-  const bot = (await runControlDmz(["new-bot", "--name", "Morning bot"], { env: fixture!.auth!.env }) as any).bot;
+  const bot = (await runControlDmz(["new-bot", "--connect", "credentials", "--name", "Morning bot"], { env: fixture!.auth!.env }) as any).bot;
   // Each conversation's turn waits on its own gate file, so a run stays running until the test finishes it.
   const wrapper = join(dataDir, "routine-gated.mjs");
   writeFileSync(wrapper, [

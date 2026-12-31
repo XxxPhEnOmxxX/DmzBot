@@ -1,5 +1,6 @@
 // 2026-12-14-26: what leading system-reminder blocks a resumed turn carries, turn after turn, in server mode
 // with the fake engine, when nothing in the instructions changed between the turns.
+import { withOnly } from "./testing/bot-with-everything.ts";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { expect, it } from "vitest";
 
@@ -13,8 +14,8 @@ it("sends the instruction reminders once, not on every turn, when nothing change
   const table: unknown[] = [];
   const control = async (...args: string[]) => runControlDmz([...args, "--url", fixture.info.url], { env: fixture.auth!.env }) as Promise<any>;
   try {
-    const bot = (await control("new-bot", "--connect", "files", "--name", "Notes probe")).bot;
-    const thread: string = bot.activeTaskId;
+    const bot = ((await fixture.api!("POST", "/api/bots", withOnly({ name: "Notes probe" }, "files", "browser", "computer"))).body as any).bot;
+    const thread: string = bot.threadId;
     for (const n of [1, 2, 3, 4]) {
       await control("send", "--bot", bot.id, "--task", thread, "--text", `TURN_${n} hello`);
       expect((await control("wait", "--bot", bot.id, "--task", thread, "--timeout", "30")).status).toBe("settled");

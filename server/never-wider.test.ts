@@ -79,3 +79,7 @@ describe("what someone may ask of a bot they make", () => {
     expect(neverWiderThan({ connections: ["web", "computer"] }, limitsOfDefaults({}))).toEqual({});
   });
 });
+
+it("leaves a built-in skill only where the limit has it too", () => {
+  expect(within({ connections: ["dmzbot-docs", "social-posts"] }, { connections: ["social-posts"] }).connections).toEqual(["social-posts"]);
+});

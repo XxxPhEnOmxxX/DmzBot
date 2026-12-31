@@ -15,10 +15,13 @@ import { readLinks, type LinksDeps } from "./links.ts";
 import { readPeople, type PeopleDeps } from "./people.ts";
 import { PERSON_CHANNEL, readPersonChannels, type PersonChannels, type PersonChannelsDeps } from "./person-channels.ts";
 import { readStructure, type StructureDeps, type StudioViewer } from "./structure.ts";
+import { configuresBot } from "../host/bot-connections.ts";
 
 export interface StudioDeps extends Omit<StructureDeps, "bots"> {
   bots(): readonly BotRecord[];
   people: PeopleDeps;
+  /** How many connections a bot waits for. */
+  asks?(botId: string): number;
   /** The apps the company connected, asked of the service that holds them. */
   apps(): Promise<readonly string[]>;
   items: Omit<ItemsDeps, "bots" | "apps" | "open">;
@@ -31,6 +34,8 @@ export interface StudioDeps extends Omit<StructureDeps, "bots"> {
   /** Null while the channels can not be read. */
   personChannels?(): PersonChannelsDeps | null;
   layout: Pick<Layout, "ordered">;
+  /** Runs one assembly of the reading as one moment of the structure (identity/org.ts). */
+  reading?<T>(work: () => T): T;
 }
 
 /** How long the reading waits for a service outside this server. */
@@ -61,7 +66,15 @@ export async function studioView(viewer: StudioViewer, deps: StudioDeps, open?: 
 }
 
 /** Nothing in it waits, so the parts are of one moment. Without what is waited for, it has no app and no link. */
-export function studioViewNow(viewer: StudioViewer, deps: StudioDeps, { apps, links }: { apps: readonly string[] | null; links: Awaited<ReturnType<StudioDeps["links"]>> | null } = { apps: null, links: null }, open?: ReadonlySet<string>): StudioView {
+export function studioViewNow(viewer: StudioViewer, deps: StudioDeps, outside: Outside = { apps: null, links: null }, open?: ReadonlySet<string>): StudioView {
+  const put = () => assembled(viewer, deps, outside, open);
+  return deps.reading ? deps.reading(put) : put();
+}
+
+/** What the reading waited for, outside this server. */
+type Outside = { apps: readonly string[] | null; links: Awaited<ReturnType<StudioDeps["links"]>> | null };
+
+function assembled(viewer: StudioViewer, deps: StudioDeps, { apps, links }: Outside, open?: ReadonlySet<string>): StudioView {
   const { root, ...structure } = readStructure(viewer, deps), others = readPeople(viewer, deps.people, structure.places);
   const tree = [...structure.nodes, ...others.nodes], places = [...structure.places, ...others.places];
   const present = new Set(tree.map((node) => node.id));
@@ -100,8 +113,14 @@ export function studioViewNow(viewer: StudioViewer, deps: StudioDeps, { apps, li
     const { from, ...origin } = item.origin;
     return from === undefined || present.has(from) ? item : { ...item, origin };
   });
+  // Who configures the bot, as its card: that is not the same as who is told what it holds.
+  const records = new Map(deps.bots().map((bot) => [`bot:${bot.id}`, bot]));
+  const asksOf = ({ id, kind }: { id: string; kind: string }) => {
+    const bot = kind === "bot" ? records.get(id) : undefined, asks = bot && configuresBot(viewer, bot) ? deps.asks?.(bot.id) : 0;
+    return asks ? { asks } : {};
+  };
   const nodes = [
-    ...tree.map((node) => ({ ...node, ...(node.kind === "bot" && withheld.has(node.id.slice("bot:".length)) ? { items: "withheld" as const } : {}), can: [...node.can, ...channels.actions.get(node.id) ?? [], ...own.actions.get(node.id) ?? []] })),
+    ...tree.map((node) => ({ ...node, ...(node.kind === "bot" && withheld.has(node.id.slice("bot:".length)) ? { items: "withheld" as const } : {}), ...asksOf(node), can: [...node.can, ...channels.actions.get(node.id) ?? [], ...own.actions.get(node.id) ?? []] })),
     ...events.nodes, ...channels.nodes,
   ];
   const every = [...shown, ...events.items, ...channels.items, ...own.items], told = open ? foldBranches(nodes, every, new Set([...open, nodeId("person", viewer.person)])) : { nodes, items: every };

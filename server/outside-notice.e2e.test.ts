@@ -1,5 +1,6 @@
 // End to end on a disposable server: a conversation a webhook opened tells its bot only that a turned-off capability can't be
 // done there, and goes on saying the same, on the same engine process, when a person writes in it between two deliveries.
+import { withEverything } from "./testing/bot-with-everything.ts";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
@@ -21,7 +22,8 @@ const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env 
 
 it("keeps one notice for a conversation a webhook opened, whoever writes in it", async () => {
   const planPath = join(session.info.dataDir, "room-plan.json"), evidencePath = `${planPath}.evidence.jsonl`;
-  const bot = (await cli("new-bot", "--connect", "pages", "--name", "Front desk")).bot;
+  // Everything connected, because the line below names only what was turned off: "Turned off for you: Pages and apps." comes out exactly so.
+  const bot = (await api("/api/bots", withEverything({ name: "Front desk" }), "POST")).bot;
   await api(`/api/bots/${bot.id}`, { computer: "off", approvalMode: "auto", toolsOff: ["pages"] }, "PATCH");
   writeFileSync(planPath, JSON.stringify({ [bot.id]: { steps: [], reply: "Done." } }));
   const rows = () => (existsSync(evidencePath) ? readFileSync(evidencePath, "utf8").trim().split("\n").filter(Boolean) : []).map((line) => JSON.parse(line));
@@ -52,5 +54,5 @@ it("keeps one notice for a conversation a webhook opened, whoever writes in it",
   const person = await write(first.threadId), second = await deliver(), again = await write(first.threadId);
   for (const row of [person, second, again]) expect(row).toEqual(first);
 
-  expect((await write(bot.activeTaskId)).stable, "a person's own chat").toContain("Turned off for you: Pages and apps.");
+  expect((await write(bot.threadId)).stable, "a person's own chat").toContain("Turned off for you: Pages and apps.");
 }, 180_000);

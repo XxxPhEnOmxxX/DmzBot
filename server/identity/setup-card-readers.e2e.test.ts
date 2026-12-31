@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { handleToolCall } from "../../scripts/mcp-server.ts";
 import { startIdentityServer, type EventStreamReader, type IdentityServer } from "../testing/identity-server.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 type Seen = Record<string, any>;
 const MARKS = ["MARCA-ANTIGA", "MARCA-NOVA", "marca-pasta", "marca-estoque"];
@@ -50,7 +51,7 @@ beforeAll(async () => {
   const key = ((await ok(owner, "GET", "/api/team/people")).people as { key: string; email: string }[]).find(({ email }) => email === edits.email)!.key;
   await ok(owner, "POST", "/api/mcp/servers", { name: "marca-estoque", command: process.execPath, args: ["--version"] });
   const make = async (name: string) => {
-    const { id } = (await ok(owner, "POST", "/api/bots", { name, visibility: "everyone", modelSelection: model })).bot as { id: string };
+    const { id } = (await ok(owner, "POST", "/api/bots", withOnly({ name, visibility: "everyone", modelSelection: model }, "setup", "web"))).bot as { id: string };
     await ok(owner, "PATCH", `/api/bots/${id}`, { soul: `MARCA-ANTIGA de ${name}.`, cwd: join(folder, "work"), title: name });
     return id;
   };
@@ -170,7 +171,7 @@ describe("saying yes to a change whose texts are no longer the person's to read"
     const root = yard.ownerCookie(), asker = yard.cookieFor(["bots.manage"]);
     const send = async (cookie: string | undefined, method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => await yard.answer(method, path, cookie, headers, body) as { status: number; body: Seen };
     const good = async (...asked: Parameters<typeof send>) => { const answer = await send(...asked); expect(answer.status, `${asked[1]} ${asked[2]} ${JSON.stringify(answer.body)}`).toBeLessThan(300); return answer.body; };
-    const { id } = (await good(root, "POST", "/api/bots", { name: "Cotador", visibility: "everyone", modelSelection: model })).bot as { id: string };
+    const { id } = (await good(root, "POST", "/api/bots", withOnly({ name: "Cotador", visibility: "everyone", modelSelection: model }, "setup", "web"))).bot as { id: string };
     await good(root, "PATCH", `/api/bots/${id}`, { soul: "MARCA-ANTIGA." });
     await good(root, "PUT", `/api/bots/${id}/access`, { everyone: "chat", people: {} });
     const manages = async (permissions: string[]) => {

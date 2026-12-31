@@ -1,7 +1,6 @@
 // The agents tool catalog and which tools a turn sees: definitions only, no environment, no calls.
 import { GROUP_SETUP_TOOL } from "./agents-group-tool.ts";
 import { STUDIO_TOOL } from "./agents-studio-tool.ts";
-import { CONNECTION_IDS } from "../../shared/connections.ts";
 import { CREDENTIAL_TARGETS } from "../../shared/credential-request.ts";
 import { EMAIL_CREDENTIAL } from "../../shared/email.ts";
 import { OPTIONS_CARD_LIMITS, WATCHER_OPTIONS_CARD_BOT_ID } from "../../shared/options-card.ts";
@@ -19,7 +18,7 @@ import { CHAT_FOLDERS_TOOL_DEFINITION } from "./agents-chat-folders-tool.ts";
 import { REQUEST_CONNECTION_TOOL_DEFINITION } from "./agents-connection-tool.ts";
 import { SET_MAIN_THREAD_TOOL_DEFINITION } from "./agents-main-thread-tool.ts";
 import { WORKFLOW_TOOL_DEFINITIONS, WORKFLOW_TOOL_NAMES } from "./agents-workflow-tool.ts";
-import { WAIT_TOOL_DEFINITIONS, WAIT_TOOL_NAMES } from "./agents-wait-tools.ts"; import { MATTER_MESSENGER_TOOL_DEFINITION, MESSENGER_TOOL, MESSENGER_TOOL_DEFINITION } from "./agents-messenger-tool.ts"; import { WRITE_FIRST_TOOL, WRITE_FIRST_TOOL_DEFINITION } from "./agents-write-first-tool.ts"; import { IN_MESSENGER_GROUP, MESSENGER_GROUP_TOOL, MESSENGER_GROUP_TOOL_DEFINITION } from "./agents-messenger-group-tool.ts"; import { CHECK_BACK_TOOL_DEFINITIONS, CHECK_BACK_TOOL_NAMES } from "./agents-check-back-tool.ts"; import { EVENT_CHANNEL_TOOL_DEFINITION } from "./agents-event-channel-tool.ts"; import { CHANNEL_EVENT_TOOL, CHANNEL_EVENT_TOOL_DEFINITION } from "./agents-channel-event-tool.ts"; import { DEMANDS_TOOL, DEMANDS_TOOL_DEFINITION } from "./agents-demands-tool.ts"; import { LINES_TOOL_DEFINITIONS, LINES_TOOL_NAMES } from "./agents-lines-tool.ts";
+import { WAIT_TOOL_DEFINITIONS, WAIT_TOOL_NAMES } from "./agents-wait-tools.ts"; import { MATTER_MESSENGER_TOOL_DEFINITION, MESSENGER_TOOL, MESSENGER_TOOL_DEFINITION } from "./agents-messenger-tool.ts"; import { WRITE_FIRST_TEMPLATE_DEFINITION, WRITE_FIRST_TOOL, WRITE_FIRST_TOOL_DEFINITION } from "./agents-write-first-tool.ts"; import { IN_MESSENGER_GROUP, MESSENGER_GROUP_TOOL, MESSENGER_GROUP_TOOL_DEFINITION } from "./agents-messenger-group-tool.ts"; import { CHECK_BACK_TOOL_DEFINITIONS, CHECK_BACK_TOOL_NAMES } from "./agents-check-back-tool.ts"; import { EVENT_CHANNEL_TOOL_DEFINITION } from "./agents-event-channel-tool.ts"; import { CHANNEL_EVENT_TOOL, CHANNEL_EVENT_TOOL_DEFINITION } from "./agents-channel-event-tool.ts"; import { DEMANDS_TOOL, DEMANDS_TOOL_DEFINITION } from "./agents-demands-tool.ts"; import { LINES_TOOL_DEFINITIONS, LINES_TOOL_NAMES } from "./agents-lines-tool.ts";
 import { IMAGE_TOOL_DEFINITIONS, IMAGE_TOOL_NAMES } from "./agents-image-tools.ts";
 import { VIDEO_TOOL_DEFINITIONS, VIDEO_TOOL_NAMES } from "./agents-video-tools.ts";
 import { SPEECH_TOOL_DEFINITIONS, SPEECH_TOOL_NAMES } from "./agents-speech-tools.ts";
@@ -29,7 +28,7 @@ import { PERSON_TOOL_DEFINITIONS, PERSON_TOOL_NAMES } from "./agents-person-tool
 import { RESEARCH_TOOL_DEFINITIONS, RESEARCH_TOOL_NAMES, X_TOOL_NAMES } from "./agents-research-tools.ts";
 import { SHARE_TOOL_DEFINITIONS } from "./agents-share-tool.ts";
 import type { CatalogProfile } from "./agents-catalog-profile.ts";
-import { advertisedSchema } from "./agents-schema.ts"; import { withoutToolsOff } from "./agents-tool-groups.ts";
+import { advertisedSchema } from "./agents-schema.ts"; import { COMPUTER_TOOLS, withoutToolsOff } from "./agents-tool-groups.ts";
 export { catalogProfileFromEnv, type CatalogProfile } from "./agents-catalog-profile.ts";
 
 export const WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] as const;
@@ -352,7 +351,7 @@ const TOOL_DEFINITIONS = [
   {
     name: "create_bot",
     description:
-      "Add a specialist beside you now; the person can undo it. instructions become its soul. Omit modelSelection for the workspace default, or use exact IDs from list_team_setup. It starts with your connected apps, at the default access level. Assign work with coordinate_bots. At most four per turn.",
+      "Add a specialist beside you now; the person can undo it. instructions become its soul. Omit modelSelection for the workspace default, or use exact IDs from list_team_setup. It starts with the minimum every bot has plus the connections you ask for, at the default access level; apps reach it only by a grant. Assign work with coordinate_bots. At most four per turn.",
     inputSchema: {
       type: "object",
       properties: {
@@ -364,7 +363,7 @@ const TOOL_DEFINITIONS = [
           instanceId: { type: "string" }, model: { type: "string" },
           effort: { type: "string" }, variant: { type: "string" },
         }, required: ["instanceId", "model"] },
-        connections: { type: "array", items: { type: "string", enum: [...CONNECTION_IDS] }, description: "What it is born connected to; you get back what it lacks." },
+        connections: { type: "array", items: { type: "string" }, description: "Born connected to, e.g. email, browser; reply names what it lacks." },
         model: { type: "string", description: "Bot template, e.g. new or research; not the AI model." },
         cwd: {
           type: "string",
@@ -409,7 +408,7 @@ const TOOL_DEFINITIONS = [
                 instanceId: { type: "string" }, model: { type: "string" }, effort: { type: "string" }, variant: { type: "string" },
               }, required: ["instanceId", "model"] },
               mcpServers: { type: "array", maxItems: MAX_MCP_SERVERS_TOTAL, items: { type: "string" }, description: "update: the bot's full MCP server list by name." },
-              connections: { type: "array", items: { type: "string", enum: [...CONNECTION_IDS] }, description: "create: what it is born connected to." },
+              connections: { type: "array", items: { type: "string" }, description: "create: as in create_bot." },
               model: { type: "string", description: "create: bot template; not the AI model." },
             } },
           }, required: ["action", "fields"],
@@ -902,7 +901,8 @@ const ROOM_REFUSED_TOOL_NAMES = new Set([...WAIT_TOOL_NAMES, ...CHECK_BACK_TOOL_
 export function availableTools(profile: CatalogProfile) {
   const tools = withoutToolsOff(catalogTools(profile), profile.toolsOff ?? []);
   // A model shown a tool it cannot use spends turns finding out: with no VPS desktop there is nothing for vm_exec to run in.
-  const placed = profile.localVm === false ? tools.filter(tool => !LOCAL_VM_TOOL_NAMES.has(tool.name)) : tools;
+  const local = profile.localVm === false ? tools.filter(tool => !LOCAL_VM_TOOL_NAMES.has(tool.name)) : tools;
+  const placed = profile.noComputer ? local.filter(tool => !COMPUTER_TOOLS.has(tool.name)) : local;
   const owned = profile.ownMcp === true ? placed : placed.map(withoutClassify);
   const offered = profile.coordinator && !profile.deferred ? owned.filter((tool) => !COORDINATOR_UNDEFERRED_OMITS.has(tool.name)) : owned;
   const watched = profile.appEvents === false ? offered.map(withoutAppEvents) : offered;
@@ -942,7 +942,8 @@ function catalogTools(profile: CatalogProfile) {
     (profile.room !== true || !ROOM_REFUSED_TOOL_NAMES.has(tool.name)) &&
     (profile.imageGeneration === true || !IMAGE_TOOL_NAMES.has(tool.name)) && (profile.videoGeneration === true || !VIDEO_TOOL_NAMES.has(tool.name)) && (profile.appHosting === true || !HOSTING_TOOL_NAMES.has(tool.name)) &&
     (profile.meetings === true || tool.name !== "reset_cloud_computer") &&
-    (profile.skillBurger !== false || !WORKFLOW_TOOL_NAMES.has(tool.name)) && (profile.team === true || !PERSON_TOOL_NAMES.has(tool.name)));
+    (profile.skillBurger !== false || !WORKFLOW_TOOL_NAMES.has(tool.name)) && (profile.team === true || !PERSON_TOOL_NAMES.has(tool.name)))
+    .map((tool) => (profile.writeFirstTemplates === true && tool.name === WRITE_FIRST_TOOL ? WRITE_FIRST_TEMPLATE_DEFINITION : tool));
   const AUTHORING_TOOLS = profile.skillAuthoring
     ? BOT_SCOPED_TOOLS
     : BOT_SCOPED_TOOLS.filter((tool) => !SKILL_TOOL_NAMES.has(tool.name));

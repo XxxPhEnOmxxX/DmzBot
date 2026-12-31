@@ -20,7 +20,6 @@ vi.mock("@/state/store", async (importOriginal) => {
 import { BotContextMenu, BotListItem, BotThreadList, botRowProps, GroupListItem, PinnedBotCircle, type BotRowProps } from "./Sidebar";
 import { SidebarBotActivity, sidebarBotActivityTasks } from "./SidebarBotActivity";
 import { forgetSearchDisclosuresForTests } from "@/lib/search-disclosure";
-import { usePanelLink } from "./bot-panel/panel-link";
 import { noteTurnEvent, resetTurnLive } from "@/state/turn-status";
 import type { RuntimeEvent } from "../../shared/runtime-events";
 
@@ -473,11 +472,8 @@ describe("bot-first sidebar", () => {
     fixture.dispatch.mockClear();
     named("View threads")!.props.onClick!({} as MouseEvent);
     expect(fixture.dispatch.mock.calls).toEqual([
-      [{ type: "select", id: bot.id }],
-      [{ type: "toggleSettings", open: true, section: "history", botId: bot.id }],
+      [{ type: "configure", section: "history", botId: bot.id, page: "threads" }],
     ]);
-    function Link() { const link = usePanelLink(); return createElement("i", { "data-page": link?.page, "data-anchor": link?.anchor }); }
-    expect(renderToStaticMarkup(createElement(Link))).toBe("<i data-page=\"threads\"></i>");
 
     fixture.dispatch.mockClear();
     const setMain = named("Set as main thread")!;
@@ -515,7 +511,7 @@ describe("bot-first sidebar", () => {
     expect(named("View threads")).toBeDefined();
   });
 
-  it("Edit profile opens the panel without naming a section", () => {
+  it("Edit profile opens the card", () => {
     fixture.advanced = true;
     let tree: ReactNode;
     // Called inside a render so its hooks run and the returned tree carries the items' handlers.
@@ -542,15 +538,8 @@ describe("bot-first sidebar", () => {
     render();
     editProfile().props.onClick!({} as MouseEvent);
     expect(fixture.dispatch.mock.calls).toEqual([
-      [{ type: "select", id: bot.id }],
-      [{ type: "toggleSettings", open: true }],
+      [{ type: "configure", section: "overview", botId: bot.id }],
     ]);
-
-    fixture.dispatch.mockClear();
-    fixture.state.settingsOpen = true;
-    render();
-    editProfile().props.onClick!({} as MouseEvent);
-    expect(fixture.dispatch.mock.calls).toEqual([[{ type: "select", id: bot.id }]]);
   });
 
   it.each(densities)("lists the bot with no thread tree in Simple mode, only a row for each thread that waits on the person or is going, keeping its dots, in %s density", (density) => {

@@ -38,7 +38,7 @@ async function turnOf(cookie: string, groupId: string, text: string) {
 
 it("saves a member's request in that room's memory only, under their name", async () => {
   const owner = server.ownerCookie(), ana = server.cookieFor([]), bia = server.cookieFor([]);
-  const { bot } = await send(owner, "POST", "/api/bots", { name: "Finance", visibility: "everyone" });
+  const { bot } = await send(owner, "POST", "/api/bots", { name: "Finance", visibility: "everyone", connections: ["setup"] });
   const { group: office } = await send(owner, "POST", "/api/groups", { name: "Office", memberIds: [bot.id] });
   const { group: other } = await send(owner, "POST", "/api/groups", { name: "Other", memberIds: [bot.id] });
   const room = (id: string) => `/api/groups/${id}/memory/${bot.id}`;
@@ -52,7 +52,8 @@ it("saves a member's request in that room's memory only, under their name", asyn
   // A member forgets nothing there, and is told what can be done; the team's memory still takes who manages bots.
   const forget = await call("memory", { action: "forget", oldText: "Harbor" });
   expect([forget.status, String(forget.body.error)]).toEqual([400, expect.stringContaining("someone who manages bots")]);
-  expect((await call("team-memory", { action: "add", text: "Harbor for everyone" })).status).toBe(403);
+  const forTeam = await call("team-memory", { action: "add", text: "Harbor for everyone" });
+  expect([forTeam.status, String(forTeam.body.error)]).toEqual([403, expect.stringContaining("needs the permission bots.manage")]);
 
   await expect.poll(async () => JSON.stringify(await rows(bia)), { timeout: 60_000 }).toContain("Harbor");
   const asker = await names(ana);

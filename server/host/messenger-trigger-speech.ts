@@ -4,6 +4,7 @@
 // work to the next; it is written before the call goes, it never goes away, and what cannot be written or read is a no.
 import type { ActionClass } from "../../shared/action-class.ts";
 import type { CapabilityId } from "../../shared/capabilities.ts";
+import type { TriggerSaw } from "../../shared/messengers.ts";
 import type { GroupTool } from "../identity/messenger-groups.ts";
 import type { MessengerDb } from "../messengers/db.ts";
 import { offOnEngine } from "../tool-groups.ts";
@@ -12,9 +13,6 @@ import { routeInGroup } from "./messenger-group-reach.ts";
 export interface TriggerTurn { botId: string; threadId: string; generation: string }
 /** `group`: the conversation of the group the line is about, as the server keeps it; null for a channel that fell. */
 export interface TriggerLineOf { line: string; group: string | null }
-/** The kind of what was seen, never its name. */
-export type LineSaw = "route" | "connection" | "command" | "engine";
-
 export interface LineReachDeps {
   store: Pick<MessengerDb, "db">;
   /** Null for a turn that is of no trigger. */
@@ -46,7 +44,7 @@ export function engineHasOwnTools({ off, driverKind, inheritsUserConfig }: { off
 
 export function createLineReach({ store, lineOf, marks, connects, classOf, ownTools, commands, now = Date.now }: LineReachDeps) {
   /** Whether the mark is there now. */
-  function mark(line: string, saw: LineSaw): boolean {
+  function mark(line: string, saw: TriggerSaw): boolean {
     try {
       store.db.prepare("INSERT INTO trigger_lines (line, saw, at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING").run(line, saw, now());
       return true;
@@ -72,6 +70,13 @@ export function createLineReach({ store, lineOf, marks, connects, classOf, ownTo
 
   return {
     clean,
+    /** The mark of a line, for the screen; null also where it cannot be read. */
+    seen(line: string): { at: number; saw: TriggerSaw } | null {
+      try {
+        const row = store.db.prepare("SELECT saw, at FROM trigger_lines WHERE line = ?").get(line);
+        return row ? { at: Number(row.at), saw: row.saw as TriggerSaw } : null;
+      } catch { return null; }
+    },
     /** As the work of a turn begins: what its engine reaches by itself is seen by nobody else. */
     begin(turn: TriggerTurn): boolean {
       const of = lineOf(turn);

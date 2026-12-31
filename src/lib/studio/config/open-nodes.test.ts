@@ -38,7 +38,8 @@ describe("what is open on each bot", () => {
   });
 
   it("has a family for every node the configuration names", () => {
-    expect(new Set(CONFIG_MATRIX.flatMap(({ place }) => place.node ?? []))).toEqual(new Set(FAMILIES));
+    // Channels came after the matrix (2026-12-27-84): the old window had no section of them.
+    expect(new Set([...CONFIG_MATRIX.flatMap(({ place }) => place.node ?? []), "channels"])).toEqual(new Set(FAMILIES));
   });
 });
 

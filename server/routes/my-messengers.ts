@@ -10,6 +10,7 @@
 // POST   /api/me/messengers/<id>/return           { channel } → bots may write to the person there again
 import { z } from "zod";
 
+import type { MessengerCode } from "../../shared/messengers.ts";
 import type { MessengerPeople } from "../identity/messenger-people.ts";
 import { MessengerError } from "../identity/messengers.ts";
 import { refused } from "../identity/replies.ts";
@@ -67,7 +68,7 @@ export function createMyMessengersRoutes(people: MyMessengersRouteDeps): RouteHa
       if (ask) {
         const body = askSchema.safeParse(await readBody(req));
         if (!body.success) return json(res, 400, userError("serverError.messengers.refused"));
-        return json(res, 201, people.startCode(person, body.data.channel));
+        return json(res, 201, people.startCode(person, body.data.channel) satisfies MessengerCode);
       }
       const body = confirmSchema.safeParse(await readBody(req) ?? {});
       if (!body.success) return json(res, 400, userError("serverError.messengers.refused"));

@@ -97,17 +97,17 @@ function elapsedSeconds(text: string): number {
   return -1;
 }
 
-/** A bot's conversations are listed in its panel, which the chat header's pill opens; click it only while closed. The app
- * opens on the Studio, so the bot's row opens the chat first. The panel's own code loads the first time it opens, which takes long on a busy machine. */
-async function openConversations(handle: string, name: string, botId: string): Promise<void> {
-  await waitUntil(async () => (await ui("eval", handle, "--js", `(() => {
-    if (document.querySelector('[data-panel-card="conversations"] button[data-conversation]')) return true;
-    const pill = document.querySelector('[data-chathead-pill][aria-expanded="false"]');
-    if (pill) pill.click();
-    else if (!document.querySelector('[data-chathead-pill]')) document.querySelector('[data-sidebar-bot-row="${botId}"]')?.click();
-    return false;
-  })()`)).result, 60_000, `${name}'s conversations to show`);
-}
+/** A bot's conversations are listed under its name in the chat's header: a script that finds the row of one, opening the
+ * list first. The app opens on the Studio, so the bot's row opens the chat before anything. */
+const threadRow = (threadId: string) => `[role=menu] [data-menu-key="thread:${threadId}"]`;
+const inThreads = (botId: string, threadId: string, then: string) => `(() => {
+  const row = document.querySelector('${threadRow(threadId)}');
+  if (row) return ${then};
+  const list = document.querySelector('[data-chathead-switch] [aria-haspopup=menu]');
+  if (list) { if (list.getAttribute('aria-expanded') !== 'true') list.click(); }
+  else if (!document.querySelector('[data-chathead-pill]')) document.querySelector('[data-sidebar-bot-row="${botId}"]')?.click();
+  return false;
+})()`;
 
 async function waitUntil<T>(probe: () => Promise<T>, timeoutMs: number, what: string): Promise<T> {
   const deadline = Date.now() + timeoutMs;
@@ -155,18 +155,15 @@ describe("the thinking timer stays anchored across a thread switch", () => {
       const title = document.querySelector('.turn-presence [title]')?.getAttribute('title');
       return title?.split(' · ').find(part => /^(?:\\d+m )?\\d+s$/.test(part)) ?? null;
     })()`);
-    // The panel's Threads card lists the latest threads (both of this case's), the open one marked current.
-    const threadRow = (threadId: string) => `[data-panel-card="conversations"] button[data-conversation="${threadId}"]`;
-    const selectThread = (threadId: string) => evaluate(`document.querySelector('${threadRow(threadId)}')?.click(); true`);
-    const isCurrent = (threadId: string) => evaluate(`Boolean(document.querySelector('${threadRow(threadId)}[aria-current="true"]'))`);
+    const selectThread = (threadId: string) => waitUntil(() => evaluate(inThreads(info.botId, threadId, "(row.click(), true)")), 60_000, "the thread's row to be pressed");
+    const isCurrent = (threadId: string) => evaluate(inThreads(info.botId, threadId, "row.getAttribute('aria-checked') === 'true'"));
     const taskOf = async (threadId: string) =>
       (await api("GET", "/api/bots")).bots.find((bot: any) => bot.id === info.botId).tasks.find((task: any) => task.threadId === threadId);
 
-    // The second conversation comes through the same POST the panel's "New conversation" uses.
+    // The second conversation comes through the same POST the chat's "New conversation" uses.
     const busyThread = (await api("GET", "/api/bots")).bots.find((bot: any) => bot.id === info.botId).threadId;
     const otherThread = (await api("POST", `/api/bots/${info.botId}/tasks`, {})).task.threadId;
-    await openConversations(info.ui, "Pepper", info.botId);
-    await waitUntil(() => evaluate(`Boolean(document.querySelector('${threadRow(otherThread)}'))`), 10_000, "the new thread's row to appear");
+    await waitUntil(() => evaluate(inThreads(info.botId, otherThread, "true")), 60_000, "the new thread's row to appear");
     // Creating a thread selects it on the server. Pin the original thread in
     // the renderer before sending the turn whose stamp this case observes.
     await selectThread(busyThread);

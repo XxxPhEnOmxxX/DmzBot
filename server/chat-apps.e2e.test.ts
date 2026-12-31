@@ -9,6 +9,7 @@ import { CSP_META_PREFIX } from "../shared/app-frame/document.ts";
 import { APP_SAMPLES } from "../shared/app-samples.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 it("shows, replaces and serves a bot's page, and carries its context and its message to the engine", async () => {
   const gates = mkdtempSync(join(tmpdir(), "dmz-chat-apps-"));
@@ -33,7 +34,7 @@ it("shows, replaces and serves a bot's page, and carries its context and its mes
     return Array.isArray(content) ? content.map((block: { text?: string }) => block.text ?? "").join("\n") : String(content ?? "");
   };
   try {
-    const bot = (await api("POST", "/api/bots", { name: "Scout" }, 201)).bot;
+    const bot = (await api("POST", "/api/bots", withOnly({ name: "Scout" }, "pages"), 201)).bot;
     const settledTurn = () => expect.poll(async () => (await api("GET", "/api/bots?messages=0")).bots.find((candidate: any) => candidate.id === bot.id).busy,
       { timeout: 15_000 }).toBe(false);
     const transcript = async (): Promise<any[]> => (await api("GET", `/api/threads/${bot.threadId}/messages`)).messages;

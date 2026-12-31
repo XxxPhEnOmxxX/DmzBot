@@ -51,4 +51,12 @@ describe("the phone's back button", () => {
     expect(phoneBackStep(picked)).toBe("drawer");
     expect(phoneBackStep({ ...CHAT, home: 1, drawerOpen: true, panelOpen: true }), "the list that came back").toBe("home");
   });
+
+  it("closes a level of the screen before leaving it, and after what is open over it", () => {
+    const configuring = { ...CHAT, layers: 2, home: 1 };
+    expect(phoneBackSteps(configuring)).toBe(3);
+    expect(phoneBackStep(configuring)).toBe("layer");
+    expect(phoneBackStep({ ...configuring, drawerOpen: true }), "the list open over it closes first").not.toBe("layer");
+    expect(phoneBackStep({ ...configuring, panelOpen: true })).toBe("panels");
+  });
 });

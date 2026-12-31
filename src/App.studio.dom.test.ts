@@ -53,12 +53,12 @@ it("shows the map alone, though a bot is selected, and its conversation beside i
   expect(dispatched).toContainEqual({ type: "showStudio" });
 });
 
-it.each([["settings", { settingsOpen: true }], ["computer", { computerOpen: true }], ["inspector", { inspectorOpen: true }]] as [string, Partial<AppState>][])("puts the conversation in the map's place while its %s is open", async (_, panel) => {
+it.each([["computer", { computerOpen: true }], ["inspector", { inspectorOpen: true }]] as [string, Partial<AppState>][])("puts the conversation in the map's place while its %s is open", async (_, panel) => {
   await show({ activeView: "chat" });
   const field = container.querySelector("textarea");
   await show(panel);
   expect([map(), chat()]).toEqual(["false", "full"]);
-  await show({ settingsOpen: false, computerOpen: false, inspectorOpen: false });
+  await show({ computerOpen: false, inspectorOpen: false });
   expect([map(), chat()]).toEqual(["true", "beside"]);
   expect(container.querySelector("textarea")).toBe(field);
 });

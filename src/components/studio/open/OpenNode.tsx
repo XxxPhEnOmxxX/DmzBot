@@ -10,6 +10,7 @@ import { ViewerBoundary } from "../../file-viewers/ViewerBoundary";
 import { LoadFailed } from "../../LoadFailed";
 import type { PlacedNode } from "../StudioNodeFrame";
 import { OpenNodeContext, placeName, type StudioConfig } from "./studio-config";
+import { useLanding } from "./use-landing";
 import { useActiveLocale } from "@/lib/use-active-locale";
 
 const READING_WIDTH = 360, BESIDE = 12, EDGES = 2;
@@ -60,17 +61,21 @@ export const OpenNode = memo(function OpenNode({ place, title, camera, config, r
 
   useLayoutEffect(() => {
     const measure = () => onMeasure(place, head.current!.offsetHeight + content.current!.offsetHeight + EDGES);
-    measure();
+    // The first time it is read before the painting, though it lays the map out in the click: the camera is placed with
+    // this height. What is drawn again takes the one it had, and the observer tells what changes.
+    if (!config.seen.has(name)) measure();
     const observer = new ResizeObserver(measure);
     observer.observe(content.current!);
     return () => observer.disconnect();
-  }, [place, onMeasure]);
+  }, [place, onMeasure, config, name]);
 
   // Drawn again after it was out of the screen or too far, it is where it was read.
   useLayoutEffect(() => {
     const top = config.seen.get(name)?.top;
     if (top) scroller.current!.scrollTop = top;
   }, [config, name]);
+
+  useLanding(config.asks, place, scroller, content);
 
   const bring = useCallback((element: HTMLElement) => {
     const canvas = element.closest("[data-studio-canvas]")?.getBoundingClientRect(), size = camera.size(), view = camera.get();
@@ -107,6 +112,9 @@ export const OpenNode = memo(function OpenNode({ place, title, camera, config, r
   </div>;
 });
 
-function Body({ render, place }: { render: RenderOpen; place: OpenPlace }) {
+/** Drawn again only when what is inside changes: the node around it is placed and measured several times, and what is
+ * open on another bot makes a new `place` for this one, saying the same. */
+const Body = memo(function Body({ render, place }: { render: RenderOpen; place: OpenPlace }) {
+  useActiveLocale();
   return render(place);
-}
+}, (one, other) => one.render === other.render && one.place.bot === other.place.bot && one.place.what === other.place.what);

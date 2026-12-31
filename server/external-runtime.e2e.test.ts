@@ -13,6 +13,7 @@ import { waitForExit } from "./testing/cleanup.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
 import { ownTurnText } from "./testing/room-handoff-agent.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const TOKEN = "external-runtime-fixture-token-0123456789abcdef";
 
@@ -33,11 +34,11 @@ const api = async (method: string, path: string, body?: unknown, headers: Record
 const asRuntime = (method: string, path: string, body?: unknown, token = TOKEN) =>
   api(method, path, body, { authorization: `Bearer ${token}` });
 const createBot = async (name: string) =>
-  (await api("POST", "/api/bots", {
+  (await api("POST", "/api/bots", withOnly({
     name,
     modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },
     requireAvailableModel: true,
-  })).body.bot;
+  }, "teamwork", "setup", "skill-authoring"))).body.bot;
 const botState = async (botId: string) =>
   (await api("GET", "/api/bots?messages=0")).body.bots.find((bot: { id: string }) => bot.id === botId);
 const runtimesFile = () => join(data, "external-runtimes.json");

@@ -48,6 +48,8 @@ export type PersonalPolicy = "allow" | "forbid" | { only: string[] };
 
 /** "called": it reads what calls it. "follows": it reads everything, and speaks when called. "acts": it also speaks first. */
 export const GROUP_MODES = ["called", "follows", "acts"] as const;
+/** Whether a bot may read all of a group yet ("follows", "acts"): the server refuses it and the screen leaves it off. */
+export const WHOLE_READS = false;
 export type GroupMode = (typeof GROUP_MODES)[number];
 /** "pending": nobody decided on it. "refused": the bot leaves, and says nothing if it is put back. "stopped": the bot reads and answers nothing, and is
  * still there, also when it was to be taken out and the service did not let it leave. "out": it is not there. */
@@ -111,6 +113,8 @@ export interface MessengerLinkView {
   /** What wakes the bot there with nobody calling it. */
   triggers: MessengerTriggerView[];
 }
+/** The kind of what the work of a trigger saw that its group may not, never its name. */
+export type TriggerSaw = "route" | "connection" | "command" | "engine";
 /** A trigger of a link, as whoever sees its channel reads it. */
 export interface MessengerTriggerView {
   id: string;
@@ -131,6 +135,9 @@ export interface MessengerTriggerView {
   /** How many it took in the last day, and how many came past its brake since its last work. */
   day: number;
   dropped: number;
+  /** Its work no longer speaks in a group: the newest of what it saw there; `all` is false while another of its groups may
+   * still hear it. */
+  silent?: { at: number; saw: TriggerSaw; all: boolean };
   revision: number;
   /** `change`: also turning it on and answering for it. `stop`: turning it off and removing it. */
   can: { change: boolean; stop: boolean };
@@ -155,6 +162,12 @@ export interface MessengerStartView {
   /** Why it did not leave (server/messengers/outbox.ts, `Undelivered`). */
   why: string | null;
 }
+/** `in-use`: the credential is good, but another system reads the messages of the account. `unpaired`: nobody took the
+ * pairing step in time, and none is made again until someone asks. */
+export type RefusedBecause = "banned" | "signed-out" | "credentials" | "in-use" | "unpaired";
+/** How the connection of a channel is doing. */
+export type MessengerState = "off" | "connecting" | "pairing" | "down" | "on" | "refused";
+
 /** A channel as `GET /api/messengers` answers it, to one person. */
 export interface MessengerView {
   id: string;
@@ -164,13 +177,16 @@ export interface MessengerView {
   own: boolean;
   /** Whether it is wanted on; `state` is how its connection is doing, and `why` the reason the service refused it. */
   on: boolean;
-  state: string;
-  why?: string;
+  state: MessengerState;
+  why?: RefusedBecause;
   /** Sent back with each change. */
   revision: number;
   manages: boolean;
   /** The setup fields that are not secret, for who manages it. */
   settings?: Record<string, string>;
+  /** The name of who last connected it, for who manages it; `createdBy` instead, until someone did. */
+  connectedBy?: string;
+  createdBy?: string;
   gaps: PermissionGaps;
   links: MessengerLinkView[];
   /** It has links to bots the reader does not see. */
@@ -187,4 +203,56 @@ export interface ChosenTemplate { name: string; language: string; mark: string; 
 export interface MessengerTemplateView {
   name: string; language: string; category: string; text: string; fields: readonly string[]; state: string; usable: true | "state" | "unsupported";
   mark: string; on: boolean; reminder: boolean; changed: boolean; saysStop: boolean;
+}
+
+/** The kinds a screen tells apart, by the name each connection gives itself. */
+export const MESSENGER_KIND = { telegram: "telegram", whatsappQr: "whatsapp-qr", whatsappOfficial: "whatsapp-official" } as const;
+
+/** As `GET /api/messengers` answers. */
+export interface MessengerList {
+  channels: MessengerView[];
+  policy: PersonalPolicy;
+  /** Told only to who administers channels. */
+  startsHeld?: boolean;
+}
+
+/** As `POST /api/me/messengers/codes` answers: a code to send to the channel, and the link that carries it. */
+export interface MessengerCode { id: string; code: string; link: string | null; until: number }
+
+/** As `GET /api/messengers/kinds` answers, of what a screen uses. */
+export interface MessengerKindView {
+  kind: string;
+  fields: readonly { name: string; secret: boolean; optional?: true }[];
+  simulated: boolean;
+  can?: { groups?: string; tellsNewcomers?: boolean };
+  gaps?: PermissionGaps;
+}
+
+/** As `GET /api/messengers/<id>/pairing` answers: how the connection is doing, and what the person does to pair it. Why it
+ * was refused comes with the channel. */
+export interface MessengerPairing {
+  state: MessengerState;
+  step: { show: "qr" | "code"; value: string; until: number } | null;
+}
+
+/** As `GET /api/messengers/<id>/contacts` answers: who wrote, never what. */
+export interface MessengerContactView {
+  id: string; name: string | null; phoneEnd: string | null; firstAt: number; lastAt: number | null; linked: boolean;
+  person: { id: string; name: string } | null; blocked: ("admin" | "asked")[]; barredBy?: "phone";
+}
+export interface MessengerContactsPage { contacts: MessengerContactView[]; next: string | null }
+
+/** As `GET /api/messengers/<id>/groups` answers: the groups the account is in and nothing is kept of. */
+export interface MessengerFoundGroups { groups: { found: string; name: string | null }[] }
+
+/** As `GET /api/me/messengers` answers, before what each account asked to stop. */
+export type LinkedHow = "code" | "invite" | "hand";
+export interface MyMessengers {
+  linked: { id: string; name: string | null; how: LinkedHow; at: number; channels: string[] }[];
+  /** The codes still open, the invitations someone opened, and the accounts to confirm again. `from` is who sent it, for the person to say whether it
+   * was them; `by` who invited them; `at` when it was asked for or opened; `kind` and `name` of the channel. */
+  codes: { id: string; channel: string; kind: string | null; name: string | null; at: number; until: number; how: "code" | "invite" | "again"; by?: string; from: { name: string | null; phoneEnd: string | null } | null }[];
+  /** `again`: linked, and to be confirmed again by every account of theirs there. `asked`: whoever invited them to the
+   * server asked for it, and it is not linked. */
+  channels: { id: string; name: string; kind: string; linked: boolean; again?: true; asked?: true }[];
 }

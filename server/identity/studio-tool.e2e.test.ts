@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { removeTempDir } from "../testing/cleanup.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
 import { studioToolBench } from "../testing/studio-tool.ts";
 
@@ -54,14 +55,22 @@ it("finds, pauses and takes back, leaving what the screen leaves but for the way
   expect((await turn.card(requestId)).undone).toBe(true);
 }, 90_000);
 
-it("blocks at once, and sends to the screen what gives back and what would stop the bot itself", async () => {
+it("blocks at once, and asks on a card for what gives back and what would stop the bot itself", async () => {
   const turn = await turnOf(owner, "no notes for the till"), servers = async () => (await ok(owner, "GET", "/api/bots")).bots.find((one: { id: string }) => one.id === till).mcpServers;
   const block = (blocked: boolean) => turn.change({ op: "set_bot_servers", bot: till, server: "notas", blocked });
   expect((await block(true)).status).toBe(201);
   expect(await servers()).not.toContain("notas");
-  expect(await block(false)).toMatchObject({ status: 409, body: { code: "confirm", error: expect.stringContaining("Studio") } });
+  const answer = (requestId: string, behavior: string) => ok(owner, "POST", `/api/threads/${turn.threadId}/respond`, { requestId, behavior });
+  const asked = await block(false);
+  expect(asked, JSON.stringify(asked.body)).toMatchObject({ status: 201, body: { applied: false, state: "pending" } });
   expect(await servers()).not.toContain("notas");
-  expect(await turn.change(pause(`bot:${turn.botId}`))).toMatchObject({ status: 409, body: { code: "itself" } });
+  expect(await answer(asked.body.requestId, "allow")).toMatchObject({ outcome: "allowed-once" });
+  expect(await servers() ?? ["notas"]).toContain("notas");
+  expect(await turn.card(asked.body.requestId)).toMatchObject({ answered: "allow", studioRequest: { result: { state: "applied" } } });
+  const own = await turn.change(pause(`bot:${turn.botId}`));
+  expect(own).toMatchObject({ status: 201, body: { state: "pending" } });
+  expect(await answer(own.body.requestId, "deny")).toMatchObject({ outcome: "rejected" });
+  expect(await stateOf(owner, `bot:${turn.botId}`)).toBeUndefined();
 }, 90_000);
 
 it("does for each person what the screen does, and tells them no more", async () => {
@@ -79,12 +88,17 @@ it("does for each person what the screen does, and tells them no more", async ()
 }, 90_000);
 
 it("asks of the bot's owner too: who manages bots alone lends no pause to an administrator", async () => {
-  const keeper = server.cookieFor(["bots.create", "bots.manage"]), theirs = (await ok(keeper, "POST", "/api/bots", { name: "Do gerente" })).bot.id as string;
+  const keeper = server.cookieFor(["bots.create", "bots.manage"]), theirs = (await ok(keeper, "POST", "/api/bots", withOnly({ name: "Do gerente" }, "setup"))).bot.id as string;
   await ok(owner, "PATCH", `/api/bots/${theirs}`, { visibility: "everyone" });
   expect((await (await turnOf(keeper, "mine to stop")).change(pause(`bot:${till}`))).status).toBe(403);
   const refused = await (await turnOf(owner, "stop it from here", theirs)).change(pause(`bot:${till}`));
   expect(refused, JSON.stringify(refused.body)).toMatchObject({ status: 403, body: { code: "denied" } });
   expect(await stateOf(owner, `bot:${till}`)).toBeUndefined();
+  // Giving a server back takes managing connections, of the bot's owner as of who asks: no card is even opened.
+  const block = (blocked: boolean) => ({ op: "set_bot_servers", bot: till, server: "notas", blocked });
+  await ok(owner, "POST", "/api/studio/apply", { operations: [block(true)] });
+  const given = await (await turnOf(owner, "give the notes back from here", theirs)).change(block(false));
+  expect(given, JSON.stringify(given.body)).toMatchObject({ status: 403, body: { code: "denied" } });
 }, 90_000);
 
 it("is listed to a person's main bot alone, and answers nothing to a bot that had it left out", async () => {

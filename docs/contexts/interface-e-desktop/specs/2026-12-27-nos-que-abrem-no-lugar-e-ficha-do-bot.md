@@ -273,6 +273,7 @@ A coluna “Vê” é o que a pessoa recebe hoje, tirada das rotas, de `server/r
 | Criar e apagar tópico; apagar diário | D, G | D, G | “Novo” e menu do item |
 | Histórico, diferença e desfazer | D, G | D, G | modal, “Mudanças” |
 | Notas desta conversa | L, e só na própria conversa | idem | nó, uma linha, com a conversa aberta ao lado |
+| Suas notas sobre este bot, com histórico | V, só as próprias | L, só as próprias | nó, recolhidas |
 | Capacidade; aviso de bot pesado | D, G | — | topo do nó |
 | Ligar memória | V | D, G | chave no topo do nó; travada durante um turno |
 | Manutenção, “arrumar agora”, última vez | D, G | D, G | topo do nó |
@@ -281,6 +282,8 @@ A coluna “Vê” é o que a pessoa recebe hoje, tirada das rotas, de `server/r
 | Modelo da memória | D, G | G | topo do nó; só avançado |
 | Rever memória emprestada | ninguém: a rota não está montada neste servidor | ninguém | faixa no nó |
 | Caminho, com copiar | D, G | — | pé do nó |
+
+**Emenda (2026-12-30, do Chefe):** as notas da própria pessoa sobre o bot (`/memory/mine`: texto, tópicos, histórico e desfazer) ficam no nó Memória, em “Suas notas sobre este bot”, fechadas até serem abertas. Quem não vê os recursos do bot tem na ficha só o chip “Memória”, que abre essas notas e nada da memória do bot (decisão do Chefe, por delegação). Quem só vê o bot as lê, e o servidor recusa gravar, como na página antiga.
 
 **Emenda (2026-12-29, aceita pelo Chefe por delegação):** saíram “abrir no Obsidian” e “abrir na pasta”. O produto só tem o modo servidor ([ADR 0016](../../../architecture/decisions/0016-somente-modo-servidor.md)), e nele a rota que abriria a pasta recusa a todos: a pasta está no servidor, não no computador da pessoa. As notas da conversa também mudam: não são gravadas sozinhas, e a manutenção fica recolhida no topo.
 
@@ -443,6 +446,7 @@ Liberado pela U1; só depois da paridade verde.
 
 - **Células fechadas em 2026-12-28.** As 23 linhas que diziam “como hoje” ou “quem a rota atende” foram exercitadas num servidor isolado, por perfil, e a matriz acima traz a regra exata. Está em `src/testing/bot-config-matrix.ts`, conferida por `server/identity/bot-config-parity.e2e.test.ts`. Lido na rota e não exercitado ali: abrir o computador e conectar um app de verdade, quem lê as trocas entre setores, “agir como dono” e o uso de todos.
 - **Onde a spec diferia da rota, valeu a rota:** a chave de uma skill da biblioteca é de `server.manage`; pôr em todos os bots é só do dono; o orçamento de ferramentas é só de quem gere; quem edita recebe quem usa o bot; todos recebem turnos leves e o setor; mudar a lista de comandos pede também editar o bot; guardar um segredo da empresa pede também `server.manage`; rever memória emprestada não existe neste servidor.
+- **Quem só edita** (sem gerir, sem `bots.manage`, sem ser dono): os `E` de Apps, MCP, skills e memória na matriz não valem sozinhos, porque as rotas pedem a permissão de gestão (403) e a tela anterior não os mostrava; a ficha lhe mostra a pasta, só de leitura, e os nós seguem retidos. Decisão do Chefe de 2026-12-29, revisável.
 - **Corrigido em 2026-12-28:** a nota que dizia “envio em seu nome é também do dono” saiu do campo trocado. Ela conferia `parkDirectMessages`, que segura mensagens diretas atrás de trabalho delegado e não tem tela. O controle de hoje grava `outbound`, que a rota só aceita de quem gere: o dono que não gere recebe 403 e vê a regra sem poder mudá-la. Voltar a perguntar restringe e vale na hora; enviar sem perguntar amplia e pede prévia e sim.
 - **O responsável pelo setor** pode trocar o perfil de capacidades do bot pela rota, mas não recebe a lista de perfis; a tela segue sem lhe oferecer a troca.
 - **Testes:** paridade das matrizes, uma linha por caso; unidade em destino de link, busca, ordem do Esc, rascunho e desfazer; servidor isolado com motor falso para conflito de memória, bloqueio e desbloqueio, operador e recusas; navegador para os três exemplos, celular e teclado.

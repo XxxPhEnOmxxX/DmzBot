@@ -43,6 +43,12 @@ describe("whose authority a bot created by a bot is born under", () => {
     expect(reasons(answer)).toEqual(["automations:creator", "email:creator", "app:gmail:resource"]);
   });
 
+  it("asks for no app of the creator's without a bot model, which alone names apps", () => {
+    const company = { granted: () => false, personApps: () => ["gmail"], ownAppsServe: () => false };
+    const answer = host({ company })("lead", "t1", ["pages"], draft);
+    expect(answer).toEqual({ connected: ["pages"], missing: [] });
+  });
+
   it("counts an app of the person's own only when it serves the new bot, and never one unwatched without access", () => {
     const company = { granted: () => false, personApps: () => ["gmail"], ownAppsServe: () => true };
     const lacks = (more: Partial<BornHostDeps>) => host({ company, ...more })("lead", "t1", [], draft, "inbox").missing.map((one) => one.item);

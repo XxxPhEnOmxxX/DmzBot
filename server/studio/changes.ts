@@ -39,6 +39,13 @@ export interface Change {
   undoneBy: string | null;
 }
 
+const COLUMNS = 'id, at, "by", via, bot_id, operations, undo, org_version, touched, undone_at, undone_by';
+const changeOf = (row: Record<string, unknown>): Change => ({
+  id: String(row.id), at: Number(row.at), by: String(row.by), via: row.via as OperationPath, botId: row.bot_id as string | null,
+  operations: JSON.parse(String(row.operations)), undo: row.undo === null ? null : JSON.parse(String(row.undo)),
+  orgVersion: Number(row.org_version), touched: JSON.parse(String(row.touched)), undoneAt: row.undone_at as number | null, undoneBy: row.undone_by as string | null,
+});
+
 export function createChanges(db: DatabaseSync, now: () => number = Date.now) {
   return {
     recordChange({ by, via, botId, operations, undo, orgVersion, touched = [] }: NewChange): string {
@@ -48,12 +55,15 @@ export function createChanges(db: DatabaseSync, now: () => number = Date.now) {
       return id;
     },
     find(id: string): Change | null {
-      const row = db.prepare('SELECT id, at, "by", via, bot_id, operations, undo, org_version, touched, undone_at, undone_by FROM org_changes WHERE id = ?').get(id);
-      return row ? {
-        id: String(row.id), at: Number(row.at), by: String(row.by), via: row.via as OperationPath, botId: row.bot_id as string | null,
-        operations: JSON.parse(String(row.operations)), undo: row.undo === null ? null : JSON.parse(String(row.undo)),
-        orgVersion: Number(row.org_version), touched: JSON.parse(String(row.touched)), undoneAt: row.undone_at as number | null, undoneBy: row.undone_by as string | null,
-      } : null;
+      const row = db.prepare(`SELECT ${COLUMNS} FROM org_changes WHERE id = ?`).get(id);
+      return row ? changeOf(row) : null;
+    },
+    /** The newest first, up to `limit`, older than the change `before`; none when that one is not there. By the order they
+     * were recorded in, so a change made meanwhile moves nothing. */
+    page(before: string | undefined, limit: number): Change[] {
+      const older = before === undefined ? "" : "WHERE rowid < (SELECT rowid FROM org_changes WHERE id = ?) ";
+      return db.prepare(`SELECT ${COLUMNS} FROM org_changes ${older}ORDER BY rowid DESC LIMIT ?`)
+        .all(...(before === undefined ? [limit] : [before, limit])).map(changeOf);
     },
     /** False when it was undone already. */
     undone: (id: string, by: string): boolean =>
