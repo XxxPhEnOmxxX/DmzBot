@@ -12459,6 +12459,7 @@
   "studio.channels.starts.none": "Nenhum bot começou uma conversa neste canal.",
   "studio.channels.starts.aBot": "Um bot",
   "studio.channels.starts.way.order": "A pedido de {name}",
+  "studio.channels.starts.way.orderUnnamed": "A pedido de uma pessoa",
   "studio.channels.starts.way.automation": "Por automação",
   "studio.channels.starts.way.own": "Por conta própria",
   "studio.channels.starts.to.contact": "para uma pessoa de fora",

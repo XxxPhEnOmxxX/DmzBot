@@ -12459,6 +12459,7 @@
   "studio.channels.starts.none": "No bot has started a conversation on this channel.",
   "studio.channels.starts.aBot": "A bot",
   "studio.channels.starts.way.order": "Asked by {name}",
+  "studio.channels.starts.way.orderUnnamed": "At a person's request",
   "studio.channels.starts.way.automation": "By an automation",
   "studio.channels.starts.way.own": "On its own",
   "studio.channels.starts.to.contact": "to someone outside",
