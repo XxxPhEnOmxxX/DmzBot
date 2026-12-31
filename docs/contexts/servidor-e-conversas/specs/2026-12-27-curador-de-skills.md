@@ -70,7 +70,7 @@ Entra a skill que `isLearnedSkill` reconhece (`server/skills-index.ts`) e que es
 | Proteção | Regra |
 | --- | --- |
 | Regra escrita por uma pessoa | Marca nova `rulesBy` no estado da skill: `person` quando a escrita traz `person_rules`, `bot` quando é correção do próprio bot. `person` nunca volta a ser `bot`. Skill com a marca antiga no texto e sem `rulesBy` conta como de pessoa |
-| Citada | `/nome` em qualquer ponto do texto de uma rotina **ativa** que rode com o bot; nas instruções do bot; num canal de entrada não pausado; num gatilho do Telegram ou WhatsApp ligado que o acorde; nas regras de todos os bots ou nas instruções do setor dele (emenda de 2026-12-31) |
+| Citada | `/nome` em qualquer ponto do texto de uma rotina **ativa** que rode com o bot; nas instruções do bot; num canal de entrada não pausado; num gatilho do Telegram ou WhatsApp ligado que o acorde; nas regras de todos os bots ou nas instruções do setor dele (emenda de 2026-12-31); no mural de uma sala de que participa, nunca de sala alheia (emenda de 2026-12-31) |
 | Desligada por alguém | O prazo não corre. Ao religar, a contagem recomeça |
 | Mudança esperando decisão | Skill com proposta aberta não muda de estado |
 | Bot ocupado | Com turno em curso, o bot fica para a próxima passada |
@@ -112,7 +112,7 @@ Criar uma skill com o nome de uma arquivada é recusado, e a recusa diz ao bot q
 
 ### 6. A passada diária
 
-Rotina interna do servidor, determinística e sem modelo. A primeira passada é uma hora depois da partida; depois, uma por dia UTC. Bot ocupado ou que falhou é tentado de novo na hora seguinte. Repetir a passada não muda o estado de nenhuma skill; no bot que não lista as arquivadas, só recomeça a contagem (§5). O livro de uso é lido uma vez para todos os bots. Se ele não pode ser lido, ninguém muda de estado.
+Rotina interna do servidor, determinística e sem modelo. A primeira passada é uma hora depois da partida; depois, uma por dia UTC. Bot ocupado ou que falhou é tentado de novo na hora seguinte. Repetir a passada não muda o estado de nenhuma skill; no bot que não lista as arquivadas, só recomeça a contagem (§5). O livro de uso é lido uma vez para todos os bots. Se ele não pode ser lido, ninguém muda de estado. Se o texto do setor do bot (ou o geral, do bot sem setor) não pode ser lido, o bot não muda de estado naquela passada e é visto de novo na hora seguinte (emenda de 2026-12-31).
 
 ### 7. Onde aparece (P5, P13)
 
