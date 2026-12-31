@@ -10,7 +10,7 @@ import { localizedEngineCliReason } from "@/lib/engine-cli-reason";
 import type { EngineCliReason } from "../../shared/engine-cli-reason";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
-import { ApiKeyEngineManage, CodexUnerasedNotice, EngineSetup, EngineWarningNotice, isApiKeyEngine } from "./EngineSetup";
+import { ApiKeyEngineManage, CodexUnerasedNotice, EngineSetup, UnlistedCodexUnerased, EngineWarningNotice, isApiKeyEngine } from "./EngineSetup";
 import { CliUpdatesProvider, EngineUpdate, cliUpdateStatus, useCliUpdate } from "./CliUpdates";
 import { AppCopyNotice } from "./EngineAppCopy";
 import { forgetAppCopySwitches } from "@/state/engine-install";
@@ -622,7 +622,10 @@ export function EnginesSettings({ simple = false, more }: { simple?: boolean; mo
       : <EngineRow instance={instance} bare={bare} />;
   };
 
+  const unlistedUnerased = !listed.some((instance) => instance.unerasedConversations) && <UnlistedCodexUnerased />;
+
   if (simple && more) return <CliUpdatesProvider><ProviderUseScope>
+    {unlistedUnerased}
     <SimpleEngines rows={rows} isReady={isReady} renderEngine={renderEngine} more={more} offerGemini={!hostedWorkspace && !hasGeminiServer(state.instances)}
       offerModelgo={modelgoOfferable()} />
     {orphanEndpoints && <div className="px-4"><ClaudeEndpoints /><ClaudeBedrockEndpoints /></div>}
@@ -639,6 +642,7 @@ export function EnginesSettings({ simple = false, more }: { simple?: boolean; mo
         </div>
         <RefreshEngines />
       </div>
+      {unlistedUnerased}
       <EngineSections instances={rows} isReady={isReady} renderEngine={renderEngine} offerModelgo={modelgoOfferable()} />
       {orphanEndpoints && <div className="px-4"><ClaudeEndpoints /><ClaudeBedrockEndpoints /></div>}
       {orphanCodexEndpoints && <div className="px-4"><CodexEndpoints /></div>}

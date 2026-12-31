@@ -224,6 +224,17 @@ export function CodexUnerasedNotice({ count, className }: { count: number; class
   );
 }
 
+/** The same notice where no Codex engine is listed to carry it. */
+export function UnlistedCodexUnerased() {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    let live = true;
+    void api<{ unerasedConversations?: number }>("/api/instances").then((answer) => { if (live) setCount(answer.unerasedConversations ?? 0); }, () => {});
+    return () => { live = false; };
+  }, []);
+  return count ? <div className="px-4"><CodexUnerasedNotice count={count} /></div> : null;
+}
+
 /** An Antigravity account on Google's native CLI: the one it runs, or, while it runs none, the one its path names. */
 export function runsAntigravityCli(instance: InstanceInfo): boolean {
   if (instance.driverKind !== "antigravityAgent") return false;

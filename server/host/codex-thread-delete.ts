@@ -7,25 +7,31 @@
 // notify). So the app-server here runs in a home of its own with no config and no sign-in, holding links to nothing but
 // that home's databases and session folders, each checked to be a real folder or a real file with one name.
 import { spawn } from "node:child_process";
-import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import { writeFileAtomic } from "../atomic.ts";
 import { augmentedPath } from "../env-path.ts";
+import { codexHome } from "../drivers/codex-identity.ts";
 import { killCliTree, spawnCli } from "../procs.ts";
 
 const PENDING_FILE = "codex-pending-delete.json";
 const SESSION_FOLDERS = ["sessions", "archived_sessions"] as const;
-const DATABASE = /\.sqlite$/;
-/** Codex's diagnostic log never held a conversation's words (same measurement), and is by far its largest database. */
-const LOGS = /^logs_\d+\.sqlite$/;
+/** Security: the only files ever opened for writing, by codex-cli 0.177.4's own names, so nothing else that lies in a
+ * folder a home names is touched. Its diagnostic log, which never held a conversation's words, is left out. */
+const DATABASES = ["state_5.sqlite", "thread_history_1.sqlite", "goals_1.sqlite", "memories_1.sqlite", "queue_1.sqlite", "turn_metadata_1.sqlite"];
+/** The chat list, under any version's name. */
+const CHAT_LIST = /^state_\d+\.sqlite$/;
 const RETRY_MS = [60_000, 600_000, 3_600_000];
 const RPC_TIMEOUT_MS = 60_000;
 const COMPACT_TIMEOUT_MS = 300_000;
 /** After this many failures the settings screen says the words are still on this server. */
 const STUCK_AFTER = 3;
+/** Far more than a `sqlite_home` line needs. */
+const MAX_CONFIG_BYTES = 64 * 1024;
+const SESSION_ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
 interface Pending {
   session: string;
@@ -57,48 +63,89 @@ const realFolder = (path: string) => stats(path)?.isDirectory() === true;
 const ownFile = (path: string) => { const found = stats(path); return found?.isFile() === true && found.nlink === 1; };
 const inside = (parent: string, child: string) => { const path = relative(parent, child); return !path.startsWith("..") && !isAbsolute(path); };
 
+const realPath = (path: string) => { try { return realpathSync(path); } catch { return resolve(path); } };
+const isFolder = (path: string) => { try { return statSync(path).isDirectory(); } catch { return false; } };
+
 function names(dir: string): string[] {
   try { return readdirSync(dir); } catch { return []; }
 }
 
-/** The databases of `dir` that are Codex's own files: one whose journal is a link is left alone, as SQLite would write through it. */
+/** A database the server may open: a real file with one name, whose journal is not a link SQLite would write through. */
+const openable = (file: string) => ownFile(file) && ["-wal", "-shm", "-journal"].every((suffix) => { const found = stats(file + suffix); return !found || found.isFile(); });
+
 function databases(dir: string): string[] {
-  if (!realFolder(dir)) return [];
-  return names(dir).filter((name) => DATABASE.test(name) && ownFile(join(dir, name))
-    && ["-wal", "-shm", "-journal"].every((suffix) => { const found = stats(join(dir, name + suffix)); return !found || found.isFile(); }));
+  return realFolder(dir) ? DATABASES.filter((name) => openable(join(dir, name))) : [];
 }
 
-/** Where a home's databases are: config.toml's `sqlite_home`, else CODEX_SQLITE_HOME, else the home. Inside the server's
- * data a home only ever has its own: another folder there is another audience's. */
-function databaseHome(dataDir: string, home: string, environment: Record<string, string | undefined>): string {
-  if (inside(dataDir, home)) return home;
+interface DatabaseHomes {
+  folders: string[];
+  /** Why the home's own word on where they are was not read. */
+  unread: string | null;
+}
+
+/** Where a home's databases are: the home, and what its config.toml names as `sqlite_home`, else the CODEX_SQLITE_HOME of
+ * each instance that runs in that home. Inside the server's data a home only ever has its own: another folder there is
+ * another audience's.
+ * Security: of a home outside it, config.toml is read for that one line, and only as a small plain file: a link, a pipe or
+ * a device there would stop the server. */
+function databaseHomes(dataDir: string, home: string, environments: ReadonlyArray<Record<string, string | undefined>>): DatabaseHomes {
+  if (inside(dataDir, home)) return { folders: [home], unread: null };
+  const file = join(home, "config.toml"), found = stats(file);
+  if (found && !(found.isFile() && found.size <= MAX_CONFIG_BYTES)) return { folders: [home], unread: "config.toml is not a small plain file, so where the databases are is unknown" };
   let config = "";
-  try { config = readFileSync(join(home, "config.toml"), "utf8"); } catch {}
-  const named = /^\s*sqlite_home\s*=\s*["']([^"']+)["']/m.exec(config.split(/^\s*\[/m)[0] ?? "")?.[1] ?? environment.CODEX_SQLITE_HOME;
-  return named && isAbsolute(named) && !inside(dataDir, resolve(named)) ? resolve(named) : home;
+  try { if (found) config = readFileSync(file, "utf8"); } catch { return { folders: [home], unread: "config.toml cannot be read" }; }
+  const line = /^\s*sqlite_home\s*=\s*["']([^"']+)["']/m.exec(config.split(/^\s*\[/m)[0] ?? "")?.[1];
+  const named = line ? [line] : environments.filter((env) => codexHome(env) === home).map((env) => env.CODEX_SQLITE_HOME);
+  // By where it really leads: a link on the way can reach into the server's data.
+  const outside = named.filter((one): one is string => Boolean(one) && isAbsolute(one!) && !inside(dataDir, resolve(one!)) && !inside(realPath(dataDir), realPath(one!)));
+  return { folders: [...new Set([home, ...outside.map((one) => resolve(one))])], unread: null };
 }
 
-function namedByRollout(dir: string, session: string, depth = 0): boolean {
-  if (depth > 6 || !realFolder(dir)) return false;
-  return names(dir).some((name) => name.toLowerCase().includes(session) || namedByRollout(join(dir, name), session, depth + 1));
+/** The sessions a rollout is named after. */
+function rolloutSessions(dir: string, found: Set<string>, depth = 0): void {
+  if (depth > 6 || !realFolder(dir)) return;
+  for (const name of names(dir)) {
+    const id = SESSION_ID.exec(name)?.[0]?.toLowerCase();
+    if (id) found.add(id);
+    else rolloutSessions(join(dir, name), found, depth + 1);
+  }
 }
 
-function listed(file: string, session: string): boolean {
+function listed(file: string): string[] {
   let db: DatabaseSync | undefined;
   try {
     db = new DatabaseSync(file, { readOnly: true });
-    return db.prepare("SELECT 1 FROM threads WHERE id = ?").get(session) !== undefined;
+    return db.prepare("SELECT id FROM threads").all().map((row) => String(row.id));
   } catch {
-    return false;
+    return [];
   } finally {
     db?.close();
   }
 }
 
-function holds(home: string, dbHome: string, session: string): boolean {
-  if (!realFolder(home)) return false;
-  return SESSION_FOLDERS.some((folder) => namedByRollout(join(home, folder), session))
-    || databases(dbHome).filter((name) => name.startsWith("state_")).some((name) => listed(join(dbHome, name), session));
+/** Which of these sessions `home` has, looked for once for all of them. A home that is a link is only looked through for
+ * rollouts, as the removal beside this one does: its databases are not opened. */
+function held(home: string, dbHomes: readonly string[], sessions: Iterable<string>): string[] {
+  if (!isFolder(home)) return [];
+  const found = new Set<string>();
+  for (const folder of SESSION_FOLDERS) rolloutSessions(join(home, folder), found);
+  if (realFolder(home)) {
+    for (const dbHome of dbHomes) {
+      for (const name of databases(dbHome).filter((one) => CHAT_LIST.test(one))) for (const id of listed(join(dbHome, name))) found.add(id);
+    }
+  }
+  return [...sessions].filter((session) => found.has(session));
+}
+
+/** Why some of these sessions' words may stay where the server will not write: said, never passed off as erased. */
+function outOfReach(dbHome: string, sessions: readonly string[]): string | null {
+  if (stats(dbHome) && !realFolder(dbHome)) return "the databases' folder is a link";
+  for (const name of names(dbHome).filter((one) => DATABASES.includes(one) || CHAT_LIST.test(one))) {
+    const file = join(dbHome, name);
+    if (!openable(file)) return `${name} is a link, or has a second name`;
+    if (!DATABASES.includes(name) && listed(file).some((id) => sessions.includes(id))) return `${name} is from a Codex version this server does not erase`;
+  }
+  return null;
 }
 
 /** In a process of its own: VACUUM of a large database would stop the server for as long as it takes. */
@@ -220,21 +267,31 @@ export function createCodexThreadDelete(deps: CodexThreadDeleteDeps) {
     }
   }
 
+  const environments = (commands: readonly CodexCommand[]) => [process.env, ...commands.map((command) => command.environment ?? {})];
+
   async function erase(home: string, entries: readonly Pending[]): Promise<void> {
+    if (!stats(home)) return;
+    if (!realFolder(home)) throw new Error("the Codex home is a link");
     const commands = deps.commands();
-    let failure: unknown = new Error("no Codex program on this server");
-    for (const command of commands.length ? commands : [{ cli: "codex" }]) {
-      try {
-        const dbHome = databaseHome(dataDir, home, command.environment ?? process.env);
-        if (!realFolder(home)) return;
-        await deleteRows(command, home, dbHome, entries.map((one) => one.session), deps.testEnvironment);
-        await compact(databases(dbHome).filter((name) => !LOGS.test(name)).map((name) => join(dbHome, name)));
-        return;
-      } catch (error) {
-        failure = error;
+    const { folders, unread } = databaseHomes(dataDir, home, environments(commands));
+    const sessions = entries.map((one) => one.session);
+    for (const dbHome of folders.filter((folder) => stats(folder))) {
+      let failure: unknown = new Error("no Codex program on this server");
+      let done = false;
+      for (const command of commands.length ? commands : [{ cli: "codex" }]) {
+        try {
+          await deleteRows(command, home, dbHome, sessions, deps.testEnvironment);
+          done = true;
+          break;
+        } catch (error) {
+          failure = error;
+        }
       }
+      if (!done) throw failure;
+      await compact(databases(dbHome).map((name) => join(dbHome, name)));
     }
-    throw failure;
+    const left = unread ?? folders.map((folder) => outOfReach(folder, sessions)).find(Boolean);
+    if (left) throw new Error(left);
   }
 
   async function pass(): Promise<void> {
@@ -278,12 +335,13 @@ export function createCodexThreadDelete(deps: CodexThreadDeleteDeps) {
      * erases them off the caller's call. */
     remove(sessions: ReadonlyMap<string, string>, homes: readonly string[]): void {
       const known = new Set(pending.map(key));
+      const commands = deps.commands();
       let added = false;
       for (const home of homes.map((one) => resolve(one))) {
-        const dbHome = databaseHome(dataDir, home, process.env);
-        for (const [session, conversation] of sessions) {
-          if (known.has(key({ session, home })) || !holds(home, dbHome, session)) continue;
-          pending.push({ session, conversation, home, attempts: 0 });
+        const { folders } = databaseHomes(dataDir, home, environments(commands));
+        for (const session of held(home, folders, sessions.keys())) {
+          if (known.has(key({ session, home }))) continue;
+          pending.push({ session, conversation: sessions.get(session)!, home, attempts: 0 });
           added = true;
         }
       }

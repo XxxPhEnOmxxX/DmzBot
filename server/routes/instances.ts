@@ -188,7 +188,10 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
       if (url.searchParams.get("fresh") === "1") registry.forgetSnapshots();
       // Whatever this download brings shows on the next open; the answer does not wait for it.
       void modelManifest().refreshOnDemand().catch(() => {});
-      return json(res, 200, { instances: await withOwnStatus(await describeInstances(), { auth }, deps.ownSignIns), claudeSignIn: CLAUDE_SIGN_IN });
+      const instances = await withOwnStatus(await describeInstances(), { auth }, deps.ownSignIns);
+      // With no Codex engine listed there is no card to carry it: what is pending is said all the same.
+      const unlisted = Array.isArray(instances) && instances.some((one) => (one as { driverKind?: string }).driverKind === "codex") ? 0 : stuckCodexDeletes(DATA_DIR);
+      return json(res, 200, { instances, claudeSignIn: CLAUDE_SIGN_IN, ...(unlisted ? { unerasedConversations: unlisted } : {}) });
     }
     if (method === "GET" && path === "/api/instances/ollama") {
       if (!may(auth, "providers.manage")) return json(res, 403, { error: "Only the owner of this server can look for Ollama." });

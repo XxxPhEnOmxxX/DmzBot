@@ -5,11 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot, InstanceInfo } from "@/state/store";
 import { setLocale } from "@/lib/i18n";
 
-const fixture = vi.hoisted(() => ({ state: { instances: [] as InstanceInfo[], bots: [] as Bot[], config: {} as Record<string, unknown> } }));
+const fixture = vi.hoisted(() => ({ state: { instances: [] as InstanceInfo[], bots: [] as Bot[], config: {} as Record<string, unknown> }, listed: {} as Record<string, unknown> }));
 vi.mock("@/state/store", async (original) => ({
   ...await original<typeof import("@/state/store")>(),
   useStore: () => ({ state: fixture.state, dispatch: () => {}, refreshInstances: async () => {}, refreshModels: async () => {} }),
-  api: async () => ({}),
+  api: async (path: string) => (path === "/api/instances" ? fixture.listed : {}),
 }));
 import { EnginesSettings } from "./EnginesSettings";
 
@@ -57,6 +57,14 @@ describe("Settings → Codex accounts", () => {
     await act(async () => root.render(null));
     await render([{ ...codex(), unerasedConversations: 1 }]);
     expect(said()).toEqual(["Text from 1 deleted conversation is still on this server. The server keeps trying to erase it."]);
+  });
+
+  it("says it with no Codex engine listed too", async () => {
+    fixture.listed = { unerasedConversations: 2 };
+    try {
+      await render([claude()]);
+      expect(container.querySelector("[data-codex-unerased]")?.textContent).toContain("2 deleted conversations");
+    } finally { fixture.listed = {}; }
   });
 
   it("keeps the note off other engines' account cards", async () => {

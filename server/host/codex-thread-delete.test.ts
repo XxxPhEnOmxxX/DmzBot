@@ -1,4 +1,5 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -49,10 +50,10 @@ function fixture() {
   const log = join(sandbox, "deletes.ndjson"), refuse = join(sandbox, "refuse");
   mkdirSync(dataDir, { recursive: true });
   codexHomeWith(home, { [GONE]: WORDS, [KEPT]: "the-words-that-stay" });
-  const start = () => {
+  const start = (commands: Array<Record<string, string>> = [{ OPENAI_API_KEY: "synthetic-not-for-the-child" }]) => {
     const cleaner = createCodexThreadDelete({
       dataDir,
-      commands: () => [{ cli: FAKE, environment: { OPENAI_API_KEY: "synthetic-not-for-the-child" } }],
+      commands: () => commands.map((environment) => ({ cli: FAKE, environment })),
       testEnvironment: { FAKE_CODEX_DELETE_LOG: log, FAKE_CODEX_DELETE_FAIL_FILE: refuse },
       retryMs: [3_600_000],
       warn: () => {},
@@ -104,17 +105,48 @@ describe("a deleted Codex session", () => {
 
   it("is never looked for behind a planted link", async () => {
     const { sandbox, dataDir, start, asked, pending } = fixture();
-    const outside = join(sandbox, "outside"), planted = join(dataDir, "planted");
+    const outside = join(sandbox, "outside");
     codexHomeWith(outside, { [GONE]: WORDS });
-    linkTestDirectory(outside, planted);
     mkdirSync(join(dataDir, "half"), { recursive: true });
     linkTestDirectory(join(outside, "sessions"), join(dataDir, "half", "sessions"));
     const cleaner = start();
-    cleaner.remove(conversations([GONE, "t1"]), [planted, join(dataDir, "half")]);
+    cleaner.remove(conversations([GONE, "t1"]), [join(dataDir, "half")]);
     await cleaner.idle();
     expect(asked()).toEqual([]);
     expect(bytesHold(outside, WORDS)).toBe(true);
     expect(existsSync(pending)).toBe(false);
+  });
+});
+
+describe("words behind a link are said to be still here", () => {
+  it("when the home itself is a link, as with dotfiles", async () => {
+    const { sandbox, dataDir, start, asked } = fixture();
+    const real = join(sandbox, "dotfiles"), linked = join(sandbox, "person");
+    codexHomeWith(real, { [GONE]: WORDS });
+    linkTestDirectory(real, linked);
+    const cleaner = start();
+    cleaner.remove(conversations([GONE, "t1"]), [linked]);
+    await cleaner.idle();
+    await cleaner.retry();
+    await cleaner.retry();
+    expect(asked()).toEqual([]);
+    expect(bytesHold(real, WORDS)).toBe(true);
+    expect(stuckCodexDeletes(dataDir)).toBe(1);
+  });
+
+  it.skipIf(process.platform === "win32")("when the chat database is a link", async () => {
+    const { sandbox, dataDir, start } = fixture();
+    const outside = join(sandbox, "outside"), person = join(sandbox, "person");
+    codexHomeWith(outside, { [GONE]: WORDS });
+    put(join(person, "sessions", `rollout-x-${GONE}.jsonl`));
+    symlinkSync(join(outside, "state_5.sqlite"), join(person, "state_5.sqlite"));
+    const cleaner = start();
+    cleaner.remove(conversations([GONE, "t1"]), [person]);
+    await cleaner.idle();
+    await cleaner.retry();
+    await cleaner.retry();
+    expect(bytesHold(outside, WORDS)).toBe(true);
+    expect(stuckCodexDeletes(dataDir)).toBe(1);
   });
 });
 
@@ -130,6 +162,7 @@ describe("what a boxed turn can plant in its own home", () => {
     await cleaner.idle();
     expect(asked().map((call) => call.holds)).toEqual([["archived_sessions", "sessions"]]);
     expect(bytesHold(outside, WORDS)).toBe(true);
+    expect(existsSync(join(dataDir, "codex-pending-delete.json"))).toBe(true);
   });
 
   it("a home outside the server's data naming databases inside it is not followed", async () => {
@@ -145,6 +178,40 @@ describe("what a boxed turn can plant in its own home", () => {
     expect(bytesHold(person, WORDS)).toBe(false);
   });
 
+  it("a sqlite_home that reaches into the server's data through a link is not followed", async () => {
+    const { sandbox, dataDir, start } = fixture();
+    const person = join(sandbox, "person"), other = join(dataDir, "engine-homes", "team", ".codex"), way = join(sandbox, "way");
+    codexHomeWith(person, { [GONE]: WORDS });
+    codexHomeWith(other, { [GONE]: "another-audiences-words" });
+    linkTestDirectory(join(dataDir, "engine-homes"), way);
+    put(join(person, "config.toml"), `sqlite_home = ${JSON.stringify(join(way, "team", ".codex"))}\n`);
+    const cleaner = start();
+    cleaner.remove(conversations([GONE, "t1"]), [person]);
+    await cleaner.idle();
+    expect(bytesHold(other, "another-audiences-words")).toBe(true);
+    expect(bytesHold(person, WORDS)).toBe(false);
+  });
+
+  it("a database Codex did not make, beside its own, is left exactly as it was", async () => {
+    const { sandbox, start } = fixture();
+    const person = join(sandbox, "person"), named = join(sandbox, "databases");
+    codexHomeWith(named, { [GONE]: WORDS });
+    put(join(person, "sessions", `rollout-x-${GONE}.jsonl`));
+    put(join(person, "config.toml"), `sqlite_home = ${JSON.stringify(named)}\n`);
+    const other = join(named, "notes.sqlite");
+    const db = new DatabaseSync(other);
+    db.exec("CREATE TABLE notes (words TEXT); INSERT INTO notes VALUES (hex(randomblob(9000))); DELETE FROM notes");
+    db.close();
+    const before = readFileSync(other), when = new Date("2020-01-01T00:00:00Z");
+    utimesSync(other, when, when);
+    const cleaner = start();
+    cleaner.remove(conversations([GONE, "t1"]), [person]);
+    await cleaner.idle();
+    expect(bytesHold(named, WORDS)).toBe(false);
+    expect(readFileSync(other).equals(before)).toBe(true);
+    expect(statSync(other).mtime).toEqual(when);
+  });
+
   it("a config.toml naming another audience's databases is not followed", async () => {
     const { dataDir, home, start } = fixture();
     const other = join(dataDir, "engine-homes", "team", ".codex");
@@ -155,6 +222,59 @@ describe("what a boxed turn can plant in its own home", () => {
     await cleaner.idle();
     expect(bytesHold(other, "another-audiences-words")).toBe(true);
     expect(bytesHold(home, WORDS)).toBe(false);
+  });
+});
+
+describe("where each home's databases are", () => {
+  it.each(["larger than a setting", "a link"])("a config.toml that is %s is not read, and the session stays noted", async (kind) => {
+    const { sandbox, start, pending } = fixture();
+    const person = join(sandbox, "person"), named = join(sandbox, "databases"), config = `sqlite_home = ${JSON.stringify(named)}\n`;
+    codexHomeWith(person, { [GONE]: WORDS });
+    codexHomeWith(named, { [GONE]: "words-in-the-named-folder" });
+    if (kind === "a link") symlinkSync(put(join(sandbox, "settings.toml"), config), join(person, "config.toml"));
+    else put(join(person, "config.toml"), config + "#".repeat(70_000));
+    const cleaner = start();
+    cleaner.remove(conversations([GONE, "t1"]), [person]);
+    await cleaner.idle();
+    expect(bytesHold(named, "words-in-the-named-folder")).toBe(true);
+    expect(bytesHold(person, WORDS)).toBe(false);
+    expect(existsSync(pending)).toBe(true);
+  });
+
+  it.skipIf(process.platform === "win32")("a config.toml that is a pipe does not stop the server", async () => {
+    const { sandbox, start, pending } = fixture();
+    const person = join(sandbox, "person");
+    codexHomeWith(person, { [GONE]: WORDS });
+    execFileSync("mkfifo", [join(person, "config.toml")]);
+    const cleaner = start();
+    cleaner.remove(conversations([GONE, "t1"]), [person]);
+    await cleaner.idle();
+    expect(bytesHold(person, WORDS)).toBe(false);
+    expect(existsSync(pending)).toBe(true);
+  });
+
+  it("is settled home by home, each instance's CODEX_SQLITE_HOME for its own", async () => {
+    const { sandbox, start, pending } = fixture();
+    const homes = ["one", "two"].map((name) => ({ home: join(sandbox, name), databases: join(sandbox, `${name}-databases`) }));
+    for (const { home, databases } of homes) {
+      put(join(home, "sessions", `rollout-x-${GONE}.jsonl`));
+      codexHomeWith(databases, { [GONE]: WORDS });
+    }
+    const cleaner = start(homes.map(({ home, databases }) => ({ CODEX_HOME: home, CODEX_SQLITE_HOME: databases })));
+    cleaner.remove(conversations([GONE, "t1"]), homes.map(({ home }) => home));
+    await cleaner.idle();
+    expect(homes.map(({ databases }) => bytesHold(databases, WORDS))).toEqual([false, false]);
+    expect(existsSync(pending)).toBe(false);
+  });
+
+  it("is looked through once for all of a bot's sessions, not once for each", () => {
+    const { home, start } = fixture();
+    for (let n = 0; n < 1500; n++) put(join(home, "sessions", "2026", "11", `rollout-x-other-${n}.jsonl`));
+    const cleaner = start();
+    const many = new Map(Array.from({ length: 500 }, (_, n) => [`44444444-4444-4444-8444-${String(n).padStart(12, "0")}`, "t1"] as const));
+    const before = performance.now();
+    cleaner.remove(many, [home]);
+    expect(performance.now() - before).toBeLessThan(2_000);
   });
 });
 

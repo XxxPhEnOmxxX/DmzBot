@@ -627,6 +627,16 @@ describe("an instance's light model", () => {
     } finally { rmSync(file, { force: true }); }
   });
 
+  it("says it with no Codex engine listed too, as long as something is pending", async () => {
+    const file = join(DATA_DIR, "codex-pending-delete.json");
+    mkdirSync(DATA_DIR, { recursive: true });
+    writeFileSync(file, JSON.stringify({ pending: [{ session: "s", conversation: "t1", home: "/nowhere", attempts: 3 }] }));
+    try {
+      const { call } = await serve({ describeInstances: (async () => []) as unknown as InstanceRouteDeps["describeInstances"] });
+      expect(await call("GET", "/api/instances")).toMatchObject({ instances: [], unerasedConversations: 1 });
+    } finally { rmSync(file, { force: true }); }
+  });
+
   it("says when the instance refused its light model, until the light model is saved again", async () => {
     const cfg = { instances: { a: { driver: "fake", lightModel: "fake-1" } } };
     const { call } = await serve({
