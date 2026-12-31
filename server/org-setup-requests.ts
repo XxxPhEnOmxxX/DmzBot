@@ -20,6 +20,8 @@ import { createOperations, ORG_REFUSAL_LINES, OrgSetupError, seenMark, type OrgB
 import type { StudioViewer } from "./studio/structure.ts";
 import { changedSince, sinceLine, touchedBy, type Touches } from "./studio/touched.ts";
 import type { Message, Store } from "./store.ts";
+import { noteCard } from "./studio/card-marks.ts";
+import { nodesOf } from "./studio/nodes-of.ts";
 
 export { OrgSetupError, type OrgBots };
 
@@ -165,6 +167,7 @@ export function createOrgSetupRequests({ org, bots, store, changes, personId, st
       const { undo, change } = apply(args.person, args.botId, operations);
       const messageId = append(args, { ...request, result: { state: "applied" }, ...(change ? { change } : {}), ...(undo ? { undo } : {}) },
         { title: say("server.org.changedTitle"), subtitle: detail, options: [], answered: "allow", autoApplied: true });
+      noteCard({ threadId: args.threadId, requestId: request.requestId, nodes: (change ? changes.find(change)?.operations ?? [] : []).flatMap(nodesOf), undoable: Boolean(undo && change) });
       return { requestId: request.requestId, messageId, title: say("server.org.changedTitle"), summary: say("server.org.changedTitle"), detail, applied: true, state: "applied" as const };
     },
 

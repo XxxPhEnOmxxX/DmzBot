@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { vi, afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { readAudit } from "./identity/audit.ts";
 import { createManages } from "./identity/manages.ts";
@@ -23,6 +23,7 @@ import { arrangeFamily } from "./studio/arrange-operations.ts";
 import { createChanges } from "./studio/changes.ts";
 import { createLayout } from "./studio/layout.ts";
 import type { StudioViewer } from "./studio/structure.ts";
+import { watchCards } from "./studio/card-marks.ts";
 
 let identity: ReturnType<typeof temporaryIdentity>, dir: string;
 let messages: Message[];
@@ -122,10 +123,13 @@ describe("the words of the card", () => {
 describe("what applies at once", () => {
   it("creates and renames, leaving a receipt the person can undo", () => {
     const boss = person("admin@x.test", "admin");
+    const noted = vi.fn(), unwatch = watchCards(noted);
     const done = submit(boss, [{ op: "create_group", name: "Sul" }, { op: "create_group", name: "Financeiro", parent: "Sul" }]);
     expect(done).toMatchObject({ applied: true, state: "applied" });
     expect(names()).toEqual(["Sul", "Financeiro"]);
     expect(card()).toMatchObject({ answered: "allow", autoApplied: true, options: [] });
+    expect(noted.mock.calls).toEqual([[{ threadId: "t1", requestId: card().requestId, nodes: host.units().map((unit) => `unit:${unit.id}`), undoable: true }]]);
+    unwatch();
     expect(requests.undo({ threadId: "t1", requestId: card().requestId!, person: boss.key })).toMatchObject({ state: "undone" });
     expect(names()).toEqual([]);
   });

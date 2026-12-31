@@ -33,6 +33,8 @@ export interface StudioMoves {
   question: ReactNode;
   /** Over the map: what was done. */
   over: ReactNode;
+  /** A question or a notice of what the person did is on the screen. */
+  speaking: boolean;
 }
 
 /** Arranging and moving on the map, whole: what it returns goes to StudioTreeView. */
@@ -49,7 +51,7 @@ export function useStudioMoves({ view, hold, onGroup, onResource }: { view: Stud
       return view.nodes.find((one) => one.id === id)?.name ?? (item ? itemName(item) : namesIn(view).find((one) => one.id === id)?.name) ?? "";
     };
     return {
-      onDrop: drop, hold, activating,
+      onDrop: drop, hold, activating, speaking: Boolean(picking || asking || notice),
       targets: async (from) => (isEventSource(from) ? eventLinkTargets(view, from) : fetchLinkTargets(from)),
       onLink: (from, to, operation) => {
         if (isEventSource(from)) setPicking({ from, to });
