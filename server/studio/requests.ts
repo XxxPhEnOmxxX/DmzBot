@@ -419,8 +419,9 @@ export function createStudioRequests({ operations, history, changes, viewer, rea
         const lines = stopsItself(request.botId, touched) ? [...seen.lines, say(person)("server.studio.itself")] : seen.lines;
         return { ...unread, nodes: [...new Set(touched.flatMap((one) => nodesOf(one as StoredOperation)))], preview: { ...seen, lines } };
       } catch (error) {
-        if (error instanceof StudioRefusal || error instanceof StudioToolRefusal) return unread;
-        throw error;
+        // One card's preview never takes the other requests of the map with it.
+        if (!(error instanceof StudioRefusal || error instanceof StudioToolRefusal)) console.error(`studio: a request's preview could not be read (${error instanceof Error ? error.message : "unknown"})`);
+        return unread;
       }
     },
 
