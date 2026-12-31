@@ -54,6 +54,13 @@ it("finds, pauses and takes back, leaving what the screen leaves but for the way
   await ok(owner, "POST", `/api/threads/${turn.threadId}/undo`, { requestId });
   expect(await stateOf(owner, `bot:${till}`)).toBeUndefined();
   expect((await turn.card(requestId)).undone).toBe(true);
+
+  // Undone from the history, away from the conversation, the card says so too.
+  const again = (await turn.change(pause(`bot:${till}`), "8")).body;
+  expect((await turn.card(again.requestId)).undone).toBeUndefined();
+  const [row] = (await ok(owner, "GET", "/api/studio/changes")).rows;
+  await ok(owner, "POST", `/api/studio/changes/${row.id}/undo`, {});
+  await expect.poll(async () => (await turn.card(again.requestId)).undone).toBe(true);
 }, 90_000);
 
 it("blocks at once, and asks on a card for what gives back and what would stop the bot itself", async () => {
