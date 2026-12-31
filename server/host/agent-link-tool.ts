@@ -38,6 +38,8 @@ export interface AgentLinkToolHostDeps {
   fileRoots?(botId: string, threadId: string): string[];
   /** A line in the person's Inbox. */
   deliver(personKey: string, news: { title: string; text: string; botId: string }): void;
+  /** True the first time a key is asked for. */
+  claimNotice(key: string): boolean;
   language(personKey: string): string | undefined;
 }
 
@@ -68,6 +70,8 @@ const NEWS: Record<LinkNews, ServerLineKey> = {
   invited: "server.links.news.invited", accepted: "server.links.news.accepted", awaitingAdmin: "server.links.news.awaitingAdmin", added: "server.links.news.added",
   refused: "server.links.news.refused", changed: "server.links.news.changed", paused: "server.links.news.paused",
   resumed: "server.links.news.resumed", ended: "server.links.news.ended",
+  administered: "server.links.news.administered", administeredOwn: "server.links.news.administeredOwn", administeredGroup: "server.links.news.administeredGroup",
+  administeredGroups: "server.links.news.administeredGroups", removalAsked: "server.links.news.removalAsked",
 };
 
 export function createAgentLinkToolHost(deps: AgentLinkToolHostDeps) {
@@ -118,13 +122,15 @@ export function createAgentLinkToolHost(deps: AgentLinkToolHostDeps) {
     saySettings: (threadId, { rounds, policy }) => {
       deps.appendMessage(threadId, { role: "bot", kind: "activity", tool: noticeTool("chat.notice.linkSettings", { rounds, why: POLICY[policy] }, { ok: true }) });
     },
-    tell: (personId, news, { name, can }) => {
+    claim: (key) => deps.claimNotice(key),
+    tell: (personId, news, { name, can, from, to }) => {
       const who = person(personId);
       if (!who) return;
       const language = deps.language(who.key);
       const allowed = can ? ABILITY_ORDER.filter((one) => can.includes(one)).map((one) => serverLine(language, CAN[one])).join(", ") : "";
-      const text = serverLine(language, NEWS[news], { name, can: allowed });
       const own = ownAgent(who.key, who.email);
+      const mine = own?.name ?? "DmzBot";
+      const text = serverLine(language, NEWS[news], { name, can: allowed, from: from ?? mine, to: to ?? mine });
       deps.deliver(who.key, { title: serverLine(language, "server.links.news.title"), text, botId: own?.id ?? "" });
       // A personal DmzBot's main conversation is its first one, whichever is open now.
       const main = own && [...deps.tasks(own.id)].sort((a, b) => a.createdAt - b.createdAt)[0]?.threadId;

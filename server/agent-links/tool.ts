@@ -5,7 +5,7 @@
 // server cannot tell. Cutting (refuse, pause, undo, narrower terms) stays possible there: it is the only off switch.
 import { z } from "zod";
 
-import { LINK_ABILITIES, MAX_RELEASED_FILES, type AgentLink, type LinkAbility, type LinkEnd, type LinkPolicy, type Released } from "../../shared/agent-link.ts";
+import { LINK_ABILITIES, linkReader, MAX_RELEASED_FILES, type AgentLink, type LinkAbility, type LinkEnd, type LinkPolicy, type Released } from "../../shared/agent-link.ts";
 import type { AgentLinkStore } from "../identity/agent-links.ts";
 import { appsReleased, classesReleased, LINK_CLASSES, needsAddresses, LINK_USES, memoryReleased, sourcesOf, usesReleased, type LinkApp, type LinkUse, type LinkWrites } from "./apps.ts";
 import type { PointedFile } from "./files.ts";
@@ -18,7 +18,9 @@ import { LINK_ROUNDS } from "./turn.ts";
 /** A line in the conversation of who acted, by what they did. */
 export type LinkSaid = "invite" | "accept" | "approve" | "refuse" | "limit" | "pause" | "resume" | "end";
 /** News for the other side. */
-export type LinkNews = "invited" | "accepted" | "added" | "awaitingAdmin" | "refused" | "changed" | "paused" | "resumed" | "ended";
+export type LinkNews = "invited" | "accepted" | "added" | "awaitingAdmin" | "refused" | "changed" | "paused" | "resumed" | "ended"
+  // Of a link of the administration: to who reads it, to the side that asks, and to who is asked to remove it.
+  | "administered" | "administeredOwn" | "administeredGroup" | "administeredGroups" | "removalAsked";
 
 export interface LinkTurn { botId: string; threadId: string; generation: string }
 export interface Person { id: string; name: string; email: string }
@@ -44,7 +46,10 @@ export interface LinkToolDeps {
   groups(): readonly { id: string; name: string }[];
   sees(personId: string, botId: string): boolean;
   say(threadId: string, said: LinkSaid, params: { from: string; to: string; can: readonly LinkAbility[] }): void;
-  tell(personId: string, news: LinkNews, params: { name: string; can?: readonly LinkAbility[] }): void;
+  /** `from` or `to` left out is the recipient's own bot. */
+  tell(personId: string, news: LinkNews, params: { name: string; can?: readonly LinkAbility[]; from?: string; to?: string }): void;
+  /** True the first time a key is asked for. */
+  claim(key: string): boolean;
   /** The line that says in words what the other side can now read. */
   sayReads(threadId: string, params: { from: string; apps: LinkApp[]; memory?: true; writes?: LinkWrites; files?: string[]; shared?: true }): void;
   saySettings(threadId: string, settings: { rounds: number; policy: LinkPolicy }): void;
@@ -53,7 +58,7 @@ export interface LinkToolDeps {
 }
 
 const argsSchema = z.object({
-  action: z.enum(["list", "invite", "accept", "refuse", "limit", "pause", "resume", "end", "settings"]),
+  action: z.enum(["list", "invite", "accept", "refuse", "limit", "pause", "resume", "end", "ask_removal", "settings"]),
   with: z.string().trim().min(1).max(254).optional(),
   from_group: z.string().trim().min(1).max(100).optional(),
   all_bots: z.boolean().optional(),
@@ -73,6 +78,9 @@ const NOT_HERE = "Links are changed only when the person asks, in their own priv
 const OUTSIDE = "This conversation has read content from outside, so nothing can be given from it. Nothing changed. Tell the person to ask again in a new conversation.";
 // The same words whether the other side does not exist or may not be linked, so it says nothing of who is here.
 const CANT_LINK = "That can't be linked from here. Nothing was sent. Links only reach people, bots and groups of this install: another server or install can't be linked at all, so don't ask for its address or invite.";
+const NOT_ADMINISTERED = "That link was not made by the administration: use end to undo it. Nothing changed.";
+const ALREADY_ASKED = "Its removal was already asked and is still open. Nothing changed.";
+const NOBODY_TO_ASK = "There is no other administrator to ask. Nothing changed.";
 const NO_LINK = "There is no such link here. Use list to see the links. Nothing changed.";
 const REFUSALS: Record<LinkRefusal, string> = {
   "no-person": NOT_HERE, invalid: "Those terms aren't valid. Nothing changed.", unknown: NO_LINK, "not-yours": NO_LINK,
@@ -179,6 +187,7 @@ export function createLinkTool(deps: LinkToolDeps) {
       + (link.maxRounds === null ? "" : ` | rounds ${link.maxRounds}`)
       + (usesReleased(link.released).length ? ` | reads: ${usesReleased(link.released).join(", ")}` : "")
       + (classesReleased(link.released).length ? ` | writes: ${classesReleased(link.released).join(", ")}` : "")
+      + (link.origin === "administration" ? " | made by the administration" : "")
       // The addresses are the owner's: who asks is not told them.
       + (link.grantedBy === me && link.released.recipients ? ` | to: ${link.released.recipients.join(", ")}` : "")
       // So are the files' names; their paths are told to nobody.
@@ -324,9 +333,42 @@ export function createLinkTool(deps: LinkToolDeps) {
     return { ok: true, text: said() };
   }
 
+  /** Both sides of a link of the administration hear of what is done on it: who administers is on neither. */
+  function announceAdministered(me: string, link: AgentLink, news: Parameters<typeof announce>[2]): void {
+    const name = personName(me), reader = linkReader(link);
+    const asking = peopleOf(link.from).filter((id) => id !== reader && id !== me);
+    if (news !== "added" && news !== "accepted" && news !== "invited") {
+      for (const person of [...(reader && reader !== me ? [reader] : []), ...asking]) deps.tell(person, news, news === "changed" || news === "resumed" ? { name, can: link.can } : { name });
+      return;
+    }
+    const made = { name, can: link.can }, from = endName(link.from), to = endName(link.to), groups = link.to.kind === "group";
+    if (reader && reader !== me) deps.tell(reader, groups ? "administeredGroup" : "administered", groups ? { ...made, from, to } : { ...made, from });
+    for (const person of asking) {
+      if (link.from.kind !== "group") deps.tell(person, "administeredOwn", link.from.kind === "bot" ? { ...made, from, to } : { ...made, to });
+      else if (groups) deps.tell(person, "administeredGroups", { ...made, from, to });
+    }
+  }
+
+  /** A side asks, through its own bot or a bot of the link, that one of the administration be removed (U4). It changes
+   * nothing: one administrator is told, once while the link stays as it is. */
+  function askRemoval(me: string, turn: LinkTurn, args: z.infer<typeof argsSchema>): LinkAnswer {
+    const link = args.link ? deps.store.get(args.link) : null;
+    const side = link && (linkReader(link) === me || controls(deps.facts, me, link.from) || controls(deps.facts, me, link.to));
+    const through = link && (deps.facts.personalOwner(turn.botId) === me || [link.from, link.to].some((end) => end.kind === "bot" && end.id === turn.botId));
+    if (!link || link.state === "ended" || !side || !through) return { ok: false, text: NO_LINK };
+    if (link.origin !== "administration") return { ok: false, text: NOT_ADMINISTERED };
+    const admins = deps.people().map((person) => person.id).filter((id) => id !== me && deps.facts.isAdmin(id));
+    const asked = link.madeBy !== null && admins.includes(link.madeBy) ? link.madeBy : admins[0];
+    if (asked === undefined) return { ok: false, text: NOBODY_TO_ASK };
+    if (!deps.claim(`link-removal:${link.id}:${link.updatedAt}`)) return { ok: false, text: ALREADY_ASKED };
+    deps.tell(asked, "removalAsked", { name: personName(me), from: endName(link.from), to: endName(link.to) });
+    return { ok: true, text: "Asked an administrator to remove it. Nothing changed: they decide." };
+  }
+
   /** Tells the other side of a change made outside a conversation (the web's): nothing of why. A yes that still waits
    * for the admin is told as that. */
   function announce(me: string, link: AgentLink, news: "invited" | "accepted" | "added" | "changed" | "paused" | "resumed" | "ended"): void {
+    if (link.origin === "administration") return announceAdministered(me, link, news);
     const name = nameFor(link, me);
     const said = news === "accepted" && link.state === "pending" ? "awaitingAdmin" : news;
     const people = said === "invited" ? granters(link).filter((person) => person !== me) : others(link, me);
@@ -348,12 +390,13 @@ export function createLinkTool(deps: LinkToolDeps) {
     botGone,
     run(turn: LinkTurn, input: unknown): LinkAnswer {
       const parsed = argsSchema.safeParse(input);
-      if (!parsed.success) return { ok: false, text: "agent_link needs action: list, invite, accept, refuse, limit, pause, resume, end or settings." };
+      if (!parsed.success) return { ok: false, text: "agent_link needs action: list, invite, accept, refuse, limit, pause, resume, end, ask_removal or settings." };
       const args = parsed.data;
       if (args.action === "list") return list(turn);
       const me = speaker(turn);
       if (me === null) return { ok: false, text: NOT_HERE };
       if (args.action === "settings") return settings(me, turn, args);
+      if (args.action === "ask_removal") return askRemoval(me, turn, args);
       return args.action === "invite" ? invite(me, turn, args) : act(me, turn, args);
     },
   };

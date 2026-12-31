@@ -26,6 +26,7 @@ function server(over: Partial<LinkToolDeps> = {}) {
   const told: Array<[string, string, Record<string, unknown>]> = [];
   let turn = { person: "ana" as string | null, behind: true, private: true, room: false, link: false, outside: false };
   let made = 0;
+  const claimed = new Set<string>();
   const deps: LinkToolDeps = {
     store,
     facts: factsOf(at),
@@ -45,6 +46,7 @@ function server(over: Partial<LinkToolDeps> = {}) {
     tell: (person, key, params) => void told.push([person, key, params]),
     saySettings: (threadId, params) => void lines.push([threadId, "settings", params]),
     sayReads: (threadId, params) => void lines.push([threadId, "reads", params]),
+    claim: (key) => !claimed.has(key) && Boolean(claimed.add(key)),
     ...over,
   };
   const tool = createLinkTool(deps);
@@ -599,5 +601,87 @@ describe("between two people's own agents (U5)", () => {
     const at = server();
     at.as("ana")({ action: "invite", with: "billing" });
     expect(at.store.get("l1")).toMatchObject({ can: ["ask"] });
+  });
+});
+
+describe("a link of the administration, in conversation", () => {
+  const administered = () => {
+    const at = server();
+    at.store.insert(linkRecord({ origin: "administration", madeBy: "adm", readerId: "bruno", grantedBy: "adm", adminBy: "adm", adminAt: 1 }));
+    return at;
+  };
+
+  it("is listed as such to both its sides", () => {
+    const at = administered();
+    for (const who of ["ana", "bruno"]) expect(at.as(who)({ action: "list" }).text).toMatch(/l1: .* \| made by the administration/);
+  });
+
+  it("refuses the owner an end, saying why", () => {
+    const at = administered();
+    expect(at.as("bruno")({ action: "end", link: "l1" })).toMatchObject({ ok: false, text: expect.stringContaining("the administration's") });
+    expect(at.store.get("l1")?.state).toBe("active");
+  });
+
+  // Who administers is on neither side: each of the two people hears of what was done.
+  it.each(["changed", "paused", "ended"] as const)("tells both sides when who administers %s it", (news) => {
+    const at = administered();
+    at.tool.announce("adm", at.store.get("l1")!, news);
+    expect(at.told.map(([person]) => person).sort()).toEqual(["ana", "bruno"]);
+    expect(at.told.map(([, said]) => said)).toEqual([news, news]);
+  });
+
+  // A name left out is the recipient's own bot, which the server names.
+  it("tells each side of its making who did it, what passes and that it may ask for it to be removed", () => {
+    const at = administered();
+    at.tool.announce("adm", at.store.get("l1")!, "added");
+    expect(at.told).toEqual([
+      ["bruno", "administered", { name: "Adm", can: ["ask"], from: "Ana Souza" }],
+      ["ana", "administeredOwn", { name: "Adm", can: ["ask"], to: "Bruno Lima" }],
+    ]);
+  });
+
+  it("tells the reader of a group asked, and who answers for the group that asks", () => {
+    const at = server();
+    const end = (id: string) => ({ kind: "group" as const, id, scope: "bots-coordinator" as const });
+    at.store.insert(linkRecord({ from: end("finance"), to: end("sales"), origin: "administration", madeBy: "adm", readerId: "bruno", grantedBy: "adm" }));
+    at.at.leads = new Map([["finance", "ana"], ["sales", "bruno"]]);
+    at.tool.announce("adm", at.store.get("l1")!, "added");
+    expect(at.told).toEqual([
+      ["bruno", "administeredGroup", { name: "Adm", can: ["ask"], from: "Finance", to: "Sales" }],
+      ["ana", "administeredGroups", { name: "Adm", can: ["ask"], from: "Finance", to: "Sales" }],
+    ]);
+  });
+
+  it("takes a side's ask to remove it to who made it, once, and changes nothing", () => {
+    const at = administered();
+    expect(at.as("bruno")({ action: "ask_removal", link: "l1" })).toMatchObject({ ok: true });
+    expect(at.told).toEqual([["adm", "removalAsked", { name: "Bruno Lima", from: "Ana Souza", to: "Bruno Lima" }]]);
+    expect(at.as("ana")({ action: "ask_removal", link: "l1" })).toMatchObject({ ok: false, text: expect.stringContaining("already") });
+    expect(at.told).toHaveLength(1);
+    expect(at.store.get("l1")).toMatchObject({ state: "active", toPausedBy: null, fromPausedBy: null });
+  });
+
+  it("takes the ask to another administrator when who made it no longer is one", () => {
+    const at = administered();
+    at.at.admins = new Set(["carla"]);
+    at.deps.people = () => [...people, { id: "carla", name: "Carla", email: "carla@acme.test" }];
+    expect(at.as("bruno")({ action: "ask_removal", link: "l1" })).toMatchObject({ ok: true });
+    expect(at.told.map(([person]) => person)).toEqual(["carla"]);
+  });
+
+  it("refuses the ask from a bot that is not of the link, and from who is not a side", () => {
+    const at = administered();
+    // Bruno's own conversation with a bot that is neither an end of the link nor theirs.
+    expect(at.tool.run({ botId: "billing", threadId: "bruno-chat", generation: "g" }, (at.as("bruno"), { action: "ask_removal", link: "l1" }))).toMatchObject({ ok: false });
+    at.at.personalBots.set("stock", "carla");
+    expect(at.tool.run({ botId: "stock", threadId: "carla-chat", generation: "g" }, (at.as("carla" as never), { action: "ask_removal", link: "l1" }))).toMatchObject({ ok: false });
+    expect(at.told).toEqual([]);
+  });
+
+  it("has nothing to ask on a link the two sides agreed", () => {
+    const at = server();
+    at.store.insert(linkRecord());
+    expect(at.as("bruno")({ action: "ask_removal", link: "l1" })).toMatchObject({ ok: false });
+    expect(at.told).toEqual([]);
   });
 });
