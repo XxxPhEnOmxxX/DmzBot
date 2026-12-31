@@ -12264,6 +12264,8 @@
   "agentLinks.takeOver.title": "Assumir esta ligação?",
   "agentLinks.takeOver.body": "Você passa a responder por ela, e {from} volta a poder mandar a {to}: {can}. O que passa continua sendo lido do lado de {to}; você vê só os termos.",
   "agentLinks.takeOver.bodyReader": "Você passa a responder por ela, e {from} volta a poder mandar a {to}: {can}. {reader} passa a ler o que passa; você vê só os termos.",
+  "agentLinks.takeOver.bodyPaused": "Você passa a responder por ela. Ela continua pausada até você retomar. O que passa continua sendo lido do lado de {to}; você vê só os termos.",
+  "agentLinks.takeOver.bodyPausedReader": "Você passa a responder por ela. Ela continua pausada até você retomar. {reader} passa a ler o que passa; você vê só os termos.",
   "agentLinks.noReader": "Ninguém responde por {to}. Ponha um responsável no grupo para poder assumir.",
   "agentLinks.takeOver.responsible": "Quem responde por {to}",
   "agentLinks.resume.title": "Retomar esta ligação?",

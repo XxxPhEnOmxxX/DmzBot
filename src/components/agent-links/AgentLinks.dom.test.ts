@@ -290,6 +290,17 @@ describe("a link of the administration on the list", () => {
     expect(said()).not.toContain("still read");
   });
 
+  // Taking over does not lift a pause somebody put by hand: the row then offers "resume" too.
+  it.each([
+    [undefined, "What passes is still read on Lia's side; you see only the terms."],
+    [{ name: "Sam" }, "Sam starts reading what passes; you see only the terms."],
+  ])("is taken over while paused by hand, saying it stays paused (%o)", (nextReader, reads) => {
+    show([made({ actions: ["accept", "limit", "resume", "end"], nextReader, standing: { status: "paused", reason: "grantor" } })]);
+    press("Take over");
+    expect(said()).toContain(`You become responsible for it. It stays paused until you resume it. ${reads}`);
+    expect(said()).not.toContain("can again send");
+  });
+
   it("says of one nobody can read why it stopped and what frees it", () => {
     const to = { kind: "group" as const, name: "Sales", mine: false, scope: "bots-coordinator" as const };
     const text = show([made({ to, noReader: true, standing: { status: "paused", reason: "grantor" } })]);
