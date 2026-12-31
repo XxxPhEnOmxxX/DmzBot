@@ -37,15 +37,22 @@ export function studioToolBench(server: () => IdentityServer, dump: string) {
     };
   }
   const ownBot = async (cookie: string): Promise<string> => (await ok(cookie, "GET", "/api/bots")).bots.find((one: { defaultBot?: unknown }) => one.defaultBot).id;
+  const open: { cookie: string; botId: string; threadId: string }[] = [];
+  /** Stops what `turnOf` started. The fake engine never ends a turn, and each one left open holds memory the server counts:
+   * on a machine with little free, a later turn then waits instead of starting. */
+  const release = async () => {
+    for (const { cookie, botId, threadId } of open.splice(0)) await ok(cookie, "POST", `/api/bots/${botId}/interrupt`, { threadId });
+  };
   /** A turn this person asks for, of their own DmzBot unless told another. */
   async function turnOf(cookie: string, marker: string, botId?: string) {
     const bot = botId ?? await ownBot(cookie), { threadId } = (await ok(cookie, "POST", `/api/bots/${bot}/tasks`, { title: marker })).task;
     rmSync(dump, { force: true });
     await ok(cookie, "POST", `/api/bots/${bot}/messages`, { text: marker, threadId });
+    open.push({ cookie, botId: bot, threadId });
     const turn = await launched(marker);
     const card = async (requestId: string) => ((await ok(cookie, "GET", `/api/threads/${threadId}/messages`)).messages as { card?: any }[]).find((one) => one.card?.requestId === requestId)?.card;
     return { ...turn, botId: bot, threadId: threadId as string, card };
   }
   const stateOf = async (cookie: string, node: string) => studioViewSchema.parse(await ok(cookie, "GET", "/api/studio")).nodes.find((one) => one.id === node)?.state;
-  return { call, ok, launched, turnOf, ownBot, stateOf };
+  return { call, ok, launched, turnOf, ownBot, stateOf, release };
 }

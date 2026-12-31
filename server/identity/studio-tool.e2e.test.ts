@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
 
 import { removeTempDir } from "../testing/cleanup.ts";
 import { withOnly } from "../testing/bot-with-everything.ts";
@@ -13,7 +13,7 @@ import { studioToolBench } from "../testing/studio-tool.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "dmz-studio-tool-")), dump = join(folder, "spawn.json");
 let server: IdentityServer, owner: string, rui: string, group: string, till: string;
-const { call, ok, launched, turnOf, stateOf } = studioToolBench(() => server, dump);
+const { call, ok, launched, turnOf, stateOf, release } = studioToolBench(() => server, dump);
 const pause = (node: string, paused = true) => ({ op: "pause", node, paused });
 const lastChange = () => server.database((db) => ({ ...db.prepare('SELECT "by", via, bot_id, operations, undo FROM org_changes ORDER BY rowid DESC LIMIT 1').get() })) as Record<string, string | null>;
 const changes = () => server.database((db) => (db.prepare("SELECT count(*) AS n FROM org_changes").get() as { n: number }).n);
@@ -29,6 +29,7 @@ beforeAll(async () => {
   await ok(owner, "PATCH", "/api/mcp/servers/notas", { enabled: true });
   await ok(owner, "PUT", "/api/resource-grants/mcp/notas", { scope: "bots", bots: [till], groups: [] });
 }, 120_000);
+afterEach(release, 60_000);
 afterAll(async () => { await server?.stop(); await removeTempDir(folder); });
 
 it("finds, pauses and takes back, leaving what the screen leaves but for the way it came", async () => {
