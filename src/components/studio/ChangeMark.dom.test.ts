@@ -4,6 +4,8 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 
+import { setLocale } from "@/lib/i18n";
+
 import type { StudioLayout } from "@/lib/studio/layout";
 import type { StudioTree } from "@/lib/studio/tree";
 import { ChangeMarks, clearOfNotice } from "./ChangeMark";
@@ -31,6 +33,21 @@ it("starts the word where the node's own text starts, at any zoom, and leaves ro
   expect(parseFloat(word.style.insetInlineStart)).toBeCloseTo(20 + larger);
   expect(parseFloat(mark.style.height)).toBeGreaterThan(box.height + 6 * larger);
   root.unmount();
+});
+
+it("draws where a request of a bot would act with a dashed outline and its own word", () => {
+  setLocale("en");
+  const layout = { boxes: new Map([["company/unit:a", box]]) } as unknown as StudioLayout;
+  const draw = (ask: "preview" | "waiting") => {
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(host);
+    flushSync(() => root.render(h(ChangeMarks, { tree: {} as StudioTree, layout, detail: 2, nodes: new Set(["unit:a"]), ask })));
+    const mark = host.querySelector<HTMLElement>("[data-studio-asked]")!, drawn = [mark.dataset.studioAsked, mark.textContent, mark.className.includes("border-dashed"), host.querySelector("[data-studio-changed]")];
+    root.unmount();
+    return drawn;
+  };
+  expect(draw("preview")).toEqual(["preview", "Preview", true, null]);
+  expect(draw("waiting")).toEqual(["waiting", "A bot's request is waiting", false, null]);
 });
 
 it("moves the map down only as far as an open card needs to show whole under the notice", () => {
