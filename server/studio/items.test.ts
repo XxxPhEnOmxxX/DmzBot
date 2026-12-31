@@ -145,6 +145,18 @@ describe("the skills, memory, folders, computer and coordination of a bot", () =
     expect(JSON.stringify(read)).not.toContain("SECRET-BODY");
   });
 
+  it("names the library's skills as they are in each answer, for a bot told only the names", () => {
+    const world = { bots: [bot("a")] }, names = () => readAs(LIA, world, [], { open: new Set() });
+    library("before-read");
+    setLibrarySkillEveryBot("before-read", true);
+    expect(has(names(), "skill", "before-read")).toBeDefined();
+    library("after-read");
+    setLibrarySkillEveryBot("after-read", true);
+    expect(has(names(), "skill", "after-read")).toBeDefined();
+    setLibrarySkillEveryBot("before-read", false);
+    expect(has(names(), "skill", "before-read")).toBeUndefined();
+  });
+
   it("assigns memory, folder and coordination to the bot itself", () => {
     const read = readAs(LIA, { bots: [bot("a", { unitId: "desk", cwd: "/work/books", memoryEnabled: false })], coordinators: { desk: "a" } });
     expect(has(read, "memory", "MEMORY.md")).toEqual({ ...own, state: "off" });
