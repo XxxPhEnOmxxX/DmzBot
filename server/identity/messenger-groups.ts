@@ -68,12 +68,15 @@ export function createMessengerGroups(db: DatabaseSync, messengers: Messengers, 
   function stored(group: string, channel: string): MessengerGroup {
     const row = rowOf(group);
     if (!row) return { group, channel, state: "pending", mode: null, bots: [], tools: [], readsSince: null, batch: BATCH, initiativePausedAt: null, responsible: null, revision: 0 };
+    // Security: the two modes that read everything may be kept off after a row was written with one, so a row never gives
+    // more than the server offers now. Such a group answers who calls, from when it was decided if the group was never told.
+    const off = row.mode !== null && row.mode !== "called" && !facts?.wholeReads();
     return {
-      group, channel, state: row.state as GroupState, mode: row.mode as GroupMode | null,
+      group, channel, state: row.state as GroupState, mode: off ? "called" : row.mode as GroupMode | null,
       bots: db.prepare("SELECT bot FROM messenger_group_bots WHERE group_id = ? ORDER BY main DESC, rowid").all(row.id as string).map(({ bot }) => String(bot)),
       tools: db.prepare("SELECT * FROM messenger_group_tools WHERE group_id = ? ORDER BY rowid").all(row.id as string)
         .map((tool) => ({ bot: String(tool.bot), connection: String(tool.connection), mark: tool.mark as GroupMark, reads: JSON.parse(String(tool.reads)) as string[] })),
-      readsSince: row.reads_since as number | null, batch: { size: Number(row.batch_size), minutes: Number(row.batch_minutes) },
+      readsSince: (off ? row.reads_since ?? row.updated_at : row.reads_since) as number | null, batch: { size: Number(row.batch_size), minutes: Number(row.batch_minutes) },
       initiativePausedAt: row.initiative_paused_at as number | null, responsible: row.responsible as string | null, revision: Number(row.revision),
     };
   }
