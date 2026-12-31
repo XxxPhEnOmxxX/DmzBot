@@ -613,7 +613,7 @@ describe("what is sent", () => {
 });
 
 describe("a phone nobody showed is at the service", () => {
-  const AT = "+5511955550101", DIGITS = AT.slice(1), USER_ID = "BR.555";
+  const AT = "+5511975550101", DIGITS = AT.slice(1), USER_ID = "BR.555";
   const hello = { name: "hello", language: "pt_BR", values: [] as string[] };
   const first = (id = "m1", conversation = AT) => ({ conversation, id, reply: false, template: hello });
   const now = () => String(Math.floor(Date.now() / 1000));
@@ -645,7 +645,7 @@ describe("a phone nobody showed is at the service", () => {
   it("is said to have it before what they answer, even with another prefix of the same number", async () => {
     const { one, connection } = await ready();
     await connection.send(first());
-    await connection.called!(answer("551155550101"));
+    await connection.called!(answer("551175550101"));
     await connection.called!(told("m1", { status: "delivered", recipient_user_id: USER_ID }));
     expect(one.kept.received.map((message) => message.is)).toEqual(["renamed", "message"]);
     expect(one.kept.received[0]).toMatchObject(renamed);

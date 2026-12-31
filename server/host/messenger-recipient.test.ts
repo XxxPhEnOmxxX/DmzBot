@@ -173,6 +173,24 @@ describe("someone by their phone, where the service does not tell who has one", 
     expect(await to({ phone: registered })).toEqual({ is: "no", why: "asked" });
   });
 
+  // Security: a Brazilian landline and the mobile that differs from it by the 9 alone are two numbers.
+  it.each([["asked"], ["admin"]] as const)("is another than the mobile that has the same digits with a 9, for an order and for who %s", async (why) => {
+    const mobile = "+5511934567890", landline = "+551134567890";
+    const theirs = writes(mobile);
+    expect(await to({ phone: landline })).toEqual({ is: "no", why: "not-found" });
+    who().register("c", { id: landline, conversation: landline }, landline, "Loja", "adm");
+    blocks().block("c", theirs, why, why === "admin" ? "adm" : null);
+    const done = await to({ phone: landline });
+    expect(done).toMatchObject({ is: "contact", fresh: true });
+    expect((done as { contact: string }).contact).not.toBe(theirs);
+    expect(blocks().standing("c", (done as { contact: string }).contact)).toEqual({ asked: null, admin: false });
+  });
+
+  it("leaves a number of another country as it was typed", async () => {
+    who().register("c", { id: "+1551934567890", conversation: "x" }, "+1551934567890", "Ann", "adm");
+    expect(await to({ phone: "+155134567890" })).toEqual({ is: "no", why: "not-found" });
+  });
+
   it("is reached through their own conversation when they use the bot", async () => {
     wrote();
     users = { [RUI.id]: "p_rui" };

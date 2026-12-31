@@ -210,5 +210,5 @@ Próxima ação: P14 (componentes primeiro), P16; P15 e P17 com o usuário
 
 ## P17 — conserto da revisão (31/12)
 - Um bloqueio de administrador vale para o número: contato cadastrado pelo telefone conta como quem o serviço não nomeia, também depois de esquecido e recadastrado, e o bloqueio passa para o id que o serviço informar. Vermelho lido nos testes da ordem; retiradas as duas proteções, 4 testes caem.
-- “Parar” e bloqueio casam o mesmo número com ou sem o 9 (Brasil) ou o 1 (México): a regra que a conexão já usava passou a `messengers/phone.ts` e vale nas marcas e no cadastro. Vermelho lido (4 casos). Marcas de telefone gravadas antes com os dígitos crus não casam mais; não há instalação em produção.
+- “Parar” e bloqueio casam o mesmo número com ou sem o 9 (Brasil) ou o 1 (México): a regra que a conexão já usava passou a `messengers/phone.ts` e vale nas marcas e no cadastro. O 9 só conta em celular (depois dele vem 6 a 9): fixo e celular de mesmos dígitos são dois números (achado da revisão, vermelho lido). Limite que fica: um número “9” seguido de 1 a 5 não casa com a forma sem o 9. Vermelho lido (4 casos). Marcas de telefone gravadas antes com os dígitos crus não casam mais; não há instalação em produção.
 - Limite que fica: quem escreve sem telefone (nome de usuário) não se liga ao cadastro.
