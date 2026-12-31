@@ -19,7 +19,7 @@ const whyText = (why: string | null): string => t(`studio.channels.starts.why.${
 const when = (at: number) => new Date(at).toLocaleString(intlLocale(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
 function became(one: MessengerStartView): string {
-  if (one.state === "sent") return t("studio.channels.starts.sent");
+  if (one.state === "sent") return t(one.left === null ? "studio.channels.starts.sent" : `studio.channels.starts.sentAs.${one.left}`);
   if (one.state === "failed") return t("studio.channels.starts.failed", { why: whyText(one.why) });
   if (one.state === "waiting") return one.until === null ? t("studio.channels.starts.waiting") : t("studio.channels.starts.waitingUntil", { time: when(one.until) });
   return t("studio.channels.starts.forgotten");

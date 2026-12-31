@@ -8,7 +8,7 @@ vi.hoisted(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REA
 import { StartsModal } from "./StartsModal";
 import type { MessengerStartView } from "../../../../shared/messengers";
 
-const start = (id: string, more: Partial<MessengerStartView> = {}): MessengerStartView => ({ id, at: Date.UTC(2026, 11, 30, 14, 2), bot: { id: "z", name: "Zelador" }, way: "automation", by: null, to: "contact", fresh: false, state: "sent", until: null, why: null, ...more });
+const start = (id: string, more: Partial<MessengerStartView> = {}): MessengerStartView => ({ id, at: Date.UTC(2026, 11, 30, 14, 2), bot: { id: "z", name: "Zelador" }, way: "automation", by: null, to: "contact", fresh: false, state: "sent", until: null, why: null, left: null, ...more });
 
 let root: Root, pages: { starts: MessengerStartView[]; next: string | null }[], read: string[], broken: boolean;
 const settle = () => act(async () => { for (let turn = 0; turn < 40; turn += 1) await Promise.resolve(); await new Promise((go) => setTimeout(go, 0)); });
@@ -38,6 +38,8 @@ describe("what bots started on a channel", () => {
       start("s4", { bot: null, state: "failed", why: "asked" }),
       start("s5", { state: "failed", why: "something-new" }),
       start("s6", { state: null, to: null }),
+      start("s7", { left: "free" }),
+      start("s8", { left: "template" }),
     ];
     await draw();
     expect(read).toEqual(["/api/messengers/tg/starts"]);
@@ -51,6 +53,8 @@ describe("what bots started on a channel", () => {
     expect(rows()[3]).toContain("Not sent: they asked to stop");
     expect(rows()[4]).toContain("Not sent: for another reason");
     expect(rows()[5]).toContain("The result is no longer kept");
+    expect(rows()[6]).toContain("Sent as written text");
+    expect(rows()[7]).toContain("Sent with an approved template");
   });
 
   it("says there is none, and reads again after a failure", async () => {
