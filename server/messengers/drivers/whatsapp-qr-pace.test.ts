@@ -21,6 +21,37 @@ function fixture({ limits = PACE, random = 0.5, known = (_to: string) => false }
 }
 const OLD = { known: () => true };
 
+describe("asking who has a phone", () => {
+  const LIMITS = { ...PACE, warmDays: 1, newPerDay: 3 };
+
+  it("counts as one more sought out, found or not, and is refused once the day is full", () => {
+    const f = fixture({ limits: LIMITS });
+    for (let one = 0; one < 3; one += 1) expect(f.pace().seek()).not.toBeNull();
+    expect(f.pace().seek()).toBeNull();
+    f.again();
+    expect(f.pace().seek(), "also after a restart").toBeNull();
+    expect(f.start("ana")).toBeGreaterThan(0);
+    f.pass(DAY);
+    expect(f.pace().seek()).not.toBeNull();
+  });
+
+  it("is what the start to whom it found counts as, and no more", () => {
+    const f = fixture({ limits: { ...LIMITS, newPerDay: 2 } });
+    f.pace().seek()!.found("ana");
+    expect(f.pace().seek()).not.toBeNull();
+    expect(f.start("ana"), "counted when asked, so the full day does not hold it").toBeNull();
+  });
+
+  it("is refused while WhatsApp limits the account", () => {
+    const f = fixture();
+    f.pace().lock(START + HOUR);
+    expect(f.pace().seek()).toBeNull();
+    f.pass(HOUR);
+    f.pace().cap({ level: 2, until: START + DAY });
+    expect(f.pace().seek()).toBeNull();
+  });
+});
+
 describe("what the bot starts", () => {
   it("never holds an answer, whatever is wrong with the account", () => {
     const f = fixture();

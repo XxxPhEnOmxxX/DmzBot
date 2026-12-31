@@ -199,3 +199,17 @@ Provado num servidor inteiro com motor falso (`server/handed-work-restart.e2e.te
 - Passagem de outro bot (`passed` na origem) não pede recado.
 - Revisão exec-rev2 do parcial: C1 (dois testes), C2 (o código já levava `left_ignored`; faltava o teste), C3 (a varredura apaga o que um canal removido guardava e encerra o aviso; a expiração de 30 dias roda em toda varredura).
 - Limite: onde o serviço dá um id que muda por dia, "ignorar" vale para aquele id até o serviço dizer o estável (`who.join`).
+
+## P15 — WhatsApp por QR Code (2026-12-31)
+
+**Feito.** A ligação responde quem tem um telefone (`find`): devolve o identificador oculto e a conversa, "ninguém", ou erro quando o WhatsApp não diz. Cada consulta conta um contato novo do dia **antes** de ser feita; o início que vem dela não conta outra vez; no limite do dia ou com a conta limitada, nada é perguntado. O telefone fica só na memória da consulta.
+
+**Provas por retirada.** Perguntar pelo caminho da biblioteca (`getLIDForPN`) grava o telefone na sessão e derruba o teste. Sem contar a consulta em `seek`, caem o teste do limite em `find` e o do ritmo. Consultar o serviço antes do "sim" (em `messenger-order.ts`) derruba 8 testes da ordem. Todas restauradas.
+
+**Decisão.** J28 (executora, por delegação): consultar um número gasta um contato novo do dia, antes de qualquer envio. Segue valendo como está, pendente de confirmação do usuário.
+
+**Limites.**
+
+- Provado só contra o WhatsApp falso. Que um número sem conta volte sem identificador é comportamento do serviço real, a conferir na prova do P16.
+- Consulta sem resposta ou com erro também conta.
+- A conexão por QR Code ainda não está no registro dos canais (94 e 95): ninguém a alcança pelo produto.

@@ -90,7 +90,7 @@ export function createWhatsAppQr({ thread, unopenedMs, speed, settleMs = SETTLE_
     /** What was asked of the thread and has no answer yet. */
     const asked = new Map<number, (value: Extract<LineSays, { say: "asked" }>["value"]) => void>();
     let asks = 0;
-    const ask = (order: { do: "groups" } | { do: "leave-group"; id: string }) => new Promise<Extract<LineSays, { say: "asked" }>["value"]>((done) => {
+    const ask = (order: { do: "groups" } | { do: "leave-group"; id: string } | { do: "find"; phone: string }) => new Promise<Extract<LineSays, { say: "asked" }>["value"]>((done) => {
       if (ending) return done(order.do === "groups" ? null : false);
       asked.set(++asks, done);
       link.order({ ...order, ask: asks });
@@ -206,6 +206,18 @@ export function createWhatsAppQr({ thread, unopenedMs, speed, settleMs = SETTLE_
         const found = await ask({ do: "groups" });
         if (!Array.isArray(found)) throw new Error("WhatsApp did not say which groups it is in.");
         return found.map(({ id, name }) => ({ id: `${account}/${id}`, ...(name ? { name } : {}) }));
+      },
+      // Security: the phone goes to the thread and to WhatsApp, and is written down nowhere.
+      async find(phone) {
+        const counted = ending ? null : sending!.seek();
+        if (!counted) throw new Error("WhatsApp cannot be asked now.");
+        const found = await ask({ do: "find", phone: phone.replace(/\D/g, "") });
+        if (!Array.isArray(found)) throw new Error("WhatsApp did not say who has that phone.");
+        const lid = found[0]?.id;
+        if (lid === undefined) return null;
+        const conversation = `${account}/${lid}`;
+        counted.found(conversation);
+        return { id: lid, conversation };
       },
       close: () => finish(null),
     };
