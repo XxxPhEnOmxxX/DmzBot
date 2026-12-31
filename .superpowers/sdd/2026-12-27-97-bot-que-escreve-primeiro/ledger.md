@@ -221,3 +221,11 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 **Achado para o relatório:** a linha da caixa pessoal (`kind: "text"` com `inbox`) entra no contexto do modelo; `isContextMessage` não olha `inbox`. Não mexido aqui.
 
 **Falta:** ações da ferramenta `messenger` (ler, cercado e marcado como leitura de fora; ignorar, bloquear, frequência, desligar), depois da ponta final da 89; responder abre a linha com o recado; transcrição da nota de voz; o aviso de um canal removido não se encerra sozinho.
+
+## P10 — conserto da revisão (B1) e modelo aprovado (2026-12-31)
+
+**B1.** A apresentação, a linha de saída e a D4 passam a contar só o que saiu (`sent` ou referência do serviço). `starts.left_as` (`free`, `template`, `none`; `messengers.db` 14, coluna da exec-97c em 58825f5904) guarda o que falhou sem sair, para não voltar a contar quando a fila esquece a linha. Linha antiga (NULL) conta como antes; aviso a usuário nasce `none`. Empilhado sobre 58825f5904, que traz o P11 parcial e o grupo A da 96.
+
+**Decisão do Chefe por delegação de 31/12** (“Tome as decisões mais eficientes e que atendas os principios de projeto e do produto”): modelo aprovado não conta como apresentação; a primeira mensagem de texto livre leva quem escreve e a linha de saída.
+
+**Limite.** Envio de resultado incerto (`in-doubt`) conta como não saído para a apresentação: ela pode se repetir.

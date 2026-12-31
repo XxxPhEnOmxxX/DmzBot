@@ -547,13 +547,16 @@ describe("where the service takes only approved templates from who never heard f
     expect(said(box.ask("rui"))).toBe("yes");
   });
 
-  it("does not take one that does not say how to stop to someone new", () => {
+  it("does not take one that does not say how to stop to someone new", async () => {
     const box = templates();
     expect(said(box.ask("eve", from({ text: "We come on {{when}}." })))).toBe("no-stop");
     // Who wrote here and was never told how to stop is owed it as much.
     box.known("rui");
     expect(said(box.ask("rui", from({ text: "We come on {{when}}." })))).toBe("no-stop");
     expect(said(box.ask("rui", from()))).toBe("yes");
+    // Told only once it left.
+    expect(said(box.ask("rui", { ...from({ text: "We come on {{when}}." }), again: true }))).toBe("no-stop");
+    await box.settle();
     expect(said(box.ask("rui", { ...from({ text: "We come on {{when}}." }), again: true }))).not.toBe("no-stop");
   });
 
@@ -598,15 +601,16 @@ describe("what counts as having said who writes and how to stop (2026-12-27-97, 
     box.known("rui");
     box.ask("rui", { text: "Later.", matter: box.matter("m1", "rui"), notBefore: TEN + 5 * HOUR });
     box.ask("rui", { text: "Now.", matter: box.matter("m2", "rui") });
-    await box.settle();
-    expect(box.texts()).toEqual([WHOLE("Now.")]);
+    box.answers.push({ is: "refused", why: "too-large" });
+    await box.settle(6 * HOUR);
+    expect(box.texts()).toEqual([WHOLE("Later."), WHOLE("Now.")]);
   });
 
   it("is not one that failed, also once the outbox forgot it", async () => {
     const box = fixture();
     real(box);
     box.known("rui");
-    box.answers.push({ is: "refused", why: "rejected" } as Sent);
+    box.answers.push({ is: "refused", why: "too-large" });
     box.ask("rui", { text: "Lost.", matter: box.matter("m1", "rui") });
     await box.settle();
     expect(box.whys()).not.toContain("sent");

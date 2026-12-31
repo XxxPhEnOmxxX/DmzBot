@@ -4,7 +4,7 @@
 import type { MessengerDb } from "./db.ts";
 import type { ServerLineKey } from "../server-lines.ts";
 import type { StartOrigin } from "./start-rule.ts";
-import { WENT } from "./starts.ts";
+import { LEFT } from "./starts.ts";
 
 const AGAIN_MS = 30 * 86_400_000;
 
@@ -37,8 +37,9 @@ export function createIntroduction({ db, ownerOf, channelOwner, chosen, botName,
   }
 
   return ({ channel, contact, bot, origin, text, at, byPerson }: Framed): string => {
-    // What an operator wrote first is an order with no matter, which every start of a bot by order has.
-    const went = contact === null ? [] : db.prepare(`SELECT time, matter IS NULL AND way = 'order' AS person FROM (SELECT w.time, w.matter, t.way FROM (${WENT} AND s.contact = ? AND o.purpose IS NOT 'notify-user') w JOIN starts t ON t.rowid = w.row) ORDER BY time`).all(contact);
+    // What an operator wrote first is an order with no matter, which every start of a bot by order has. An approved template
+    // left as the service has it, so it said neither who writes nor, for sure, how to stop.
+    const went = contact === null ? [] : db.prepare(`SELECT time, person FROM (${LEFT}) WHERE left_as IS NOT 'template' ORDER BY time`).all(contact);
     const times = went.map((row) => Number(row.time)), presented = went.some((row) => !row.person);
     // When the way to stop last went: with the first, and with the first of each month or more after it.
     let told: number | null = null;

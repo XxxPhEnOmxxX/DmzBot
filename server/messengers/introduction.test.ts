@@ -23,7 +23,7 @@ function went(id: string, ago: number, state = "sent", purpose = "to-contact", m
   store.db.prepare("INSERT OR IGNORE INTO conversations (id, channel, ref, kind, sealed) VALUES ('v', 'c', ?, 'direct', x'00')").run(store.refOf("c", "v"));
   store.db.exec("INSERT OR IGNORE INTO matters (id, conversation, bot, way, sealed, opened_at, spoke_at) VALUES ('m', 'v', 'sales', 'order', x'00', 1, 1)");
   store.db.prepare("INSERT INTO outbox (id, conversation, purpose, state, created_at, due_at, settled_at) VALUES (?, 'v', ?, ?, ?, ?, ?)").run(id, purpose, state, at, at, at);
-  store.db.prepare("INSERT INTO starts (id, channel, link, contact, matter, way, by, out, fresh, at, kind) VALUES (?, 'c', 'l', 'k', ?, 'order', 'p_ana', ?, 1, ?, ?)").run(`s-${id}`, matter, id, at, purpose === "notify-user" ? null : state === "sent" ? `sent-${as}` : as);
+  store.db.prepare("INSERT INTO starts (id, channel, link, contact, matter, way, by, out, fresh, at, left_as) VALUES (?, 'c', 'l', 'k', ?, 'order', 'p_ana', ?, 1, ?, ?)").run(`s-${id}`, matter, id, at, purpose === "notify-user" || state === "failed" ? "none" : as === "template" ? "template" : "free");
 }
 function introduction({ owner = null as string | null, chosen = undefined as string | undefined, personal = null as string | null } = {}) {
   const frame = createIntroduction({
