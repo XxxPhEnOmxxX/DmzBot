@@ -17,7 +17,7 @@ describe("what a bot has in a messenger's group", () => {
   });
 
   it("has the messenger too in the work of a trigger of the group, which may ask to speak there", () => {
-    const work = { DMZ_MESSENGER_GROUP: "trigger", DMZ_MESSENGER: "1", DMZ_MEMORY_ENABLED: "1", DMZ_SKILL_AUTHORING_ENABLED: "1" };
+    const work = { DMZ_MESSENGER_GROUP: "trigger", DMZ_MESSENGER: "1", DMZ_MEMORY_ENABLED: "1", DMZ_SKILL_AUTHORING_ENABLED: "1", DMZ_LINES: "1", DMZ_X_RESEARCH: "1", DMZ_COORDINATOR: "1", DMZ_COMPUTER_SELECTION: "1", DMZ_SHARED_COMPUTERS_ENABLED: "1" };
     expect(names(work).sort()).toEqual([MESSENGER_GROUP_TOOL, "messenger", "memory_update", "skill_read", "skills_list"].sort());
   });
 

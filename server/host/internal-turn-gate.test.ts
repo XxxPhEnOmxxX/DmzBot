@@ -361,4 +361,10 @@ describe("speaking from the work of a trigger of a group (spec 2026-12-27-99, se
     expect(await say("group", "speak"), "a group's own turn").toEqual(refused);
     expect(await say("unread", "speak")).toEqual(refused);
   });
+
+  it("leaves closed the computer, the browser, teammates, skills and the built-in connections of the bot", async () => {
+    for (const route of ["POST computer/mcp", "POST computer/select", "POST browser/mcp", "POST vm-exec", "POST coordinate-bots", "POST skills/stage", "POST connectors/find", "POST images/generate"]) {
+      expect(await ask(turns, route, { botId: "anas", threadId: "work", actor: ANA }, { action: "speak" }), route).toEqual(refused);
+    }
+  });
 });
