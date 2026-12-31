@@ -78,6 +78,20 @@ export function createMessengerMatter({ matters, of, linkFor, takes, conversatio
   }
 
   return {
+    /** Security: of what came at once, what quotes another matter is apart, so that it has a turn of its own. */
+    parts(item: Received): Received[] {
+      const { conversation, bot, link, messages, changes } = item;
+      if ("person" in item.who || takes(link)) return [item];
+      const runs: { matter: string | null; messages: ReceivedMessage[] }[] = [];
+      for (const message of messages) {
+        const named = message.replyTo === undefined ? null : matters.of(conversation, bot, message.replyTo);
+        const matter = named === "ask" ? null : named, last = runs.at(-1);
+        if (last && (matter === null || last.matter === null || matter === last.matter)) { last.messages.push(message); last.matter ??= matter; }
+        else runs.push({ matter, messages: [message] });
+      }
+      return runs.length < 2 ? [item] : runs.map((run, at) => ({ ...item, messages: run.messages, changes: at ? [] : changes }));
+    },
+
     /** What of this opens a turn: itself, with what waited for them to say which matter; null while they have not. */
     choose(item: Received): Received | null {
       const { conversation, bot, link, messages } = item;

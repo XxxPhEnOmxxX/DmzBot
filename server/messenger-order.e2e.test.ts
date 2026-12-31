@@ -506,6 +506,26 @@ describe("a bot that writes first to someone outside, by a person's order", () =
     for (const secret of [...OF_ANA, "the part is whole", "AGAIN-REPORT", "WHOLE-REPORT"]) expect(fourth, secret).not.toContain(secret);
     writeFileSync(at("release"), "");
 
+    // Two wait behind one turn, one of each matter: each has a turn of its own, and its answer.
+    const idle = async () => { await vi.waitFor(async () => { expect((await ok("GET", "/api/bots")).bots.find(({ id }: { id: string }) => id === bot.id).busy).toBeFalsy(); }, WAIT); };
+    const answers = async (from: number, expected: string[]) => { await vi.waitFor(() => { expect(out().slice(from).map(({ text }) => text), server.output().slice(-2_000)).toEqual(expected); }, WAIT); };
+    await idle();
+    await hears("HOLDER", part);
+    had = out().length;
+    writes("SECRET-ANA again", part);
+    writes("SECRET-BIA again", bill);
+    await new Promise((resolve) => setTimeout(resolve, 3_000));
+    writeFileSync(at("release"), "");
+    await answers(had, [expect.any(String), "REPLY-TO-ANA", "REPLY-TO-BIA"]);
+
+    // The same when the service brings both at once.
+    await idle();
+    had = out().length;
+    // An album is one batch, as is what piled up while the server was away.
+    const both = [["SECRET-ANA at once", part], ["SECRET-BIA at once", bill]].map(([text, replyTo]) => `${JSON.stringify({ channel, news: { is: "message", id: randomUUID(), at: Date.now(), album: "two", replyTo, conversation: { id: "rui", kind: "direct" }, from: { id: "rui", name: "Name of rui", phone: PHONE }, text } })}\n`);
+    appendFileSync(at("in.jsonl"), both.join(""));
+    await answers(had, ["REPLY-TO-ANA", "REPLY-TO-BIA"]);
+
     // Who asked prefers a messenger, where the bot may tell them: what they answered goes there too (spec section 8).
     await vi.waitFor(async () => { expect((await ok("GET", "/api/bots")).bots.find(({ id }: { id: string }) => id === bot.id).busy).toBeFalsy(); }, WAIT);
     await server.restart((dir) => {
@@ -528,5 +548,5 @@ describe("a bot that writes first to someone outside, by a person's order", () =
     await vi.waitFor(() => { expect(to("ana-phone").at(-1), server.output().slice(-2_000)).toContain("SENT-REPORT"); }, WAIT);
     expect(out().filter(({ text }) => text.includes("SENT-REPORT")).map(({ conversation }) => conversation)).toEqual(["ana-phone"]);
     writeFileSync(at("release"), "");
-  }, 420_000);
+  }, 600_000);
 });

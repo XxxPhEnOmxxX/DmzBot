@@ -108,7 +108,7 @@ function choosing({ takes = false, open = [BILL, PART] } = {}) {
     matters: {
       close: () => {}, promise: () => {},
       openOf: () => open, scope: () => (picked ? open.filter(({ id }) => id === picked) : open), spoke: () => {}, offOnce: () => true,
-      of: (_conversation, _bot, quoted) => (quoted === "of-the-part" ? "m1" : "ask"), pick: (id) => { picked = id; },
+      of: (_conversation, _bot, quoted) => (quoted === "of-the-part" ? "m1" : quoted === "of-the-bill" ? "m2" : "ask"), pick: (id) => { picked = id; },
       held: () => held, hold: (_conversation, _bot, next) => { held = next; }, unhold: () => { held = null; },
       bind: () => {}, ofLine: () => null,
     },
@@ -123,10 +123,22 @@ function choosing({ takes = false, open = [BILL, PART] } = {}) {
     return opens;
   };
   const texts = (item: ReturnType<typeof writes>) => item?.messages.map(({ text }) => text) ?? null;
-  return { writes, texts, asked, picked: () => picked };
+  return { matter, writes, texts, asked, picked: () => picked };
 }
 
 describe("which matter their words answer", () => {
+  it("parts what came at once and quotes two, so each matter has its words alone", () => {
+    const { matter } = choosing();
+    const message = (text: string, replyTo?: string) => ({ key: text, at: 1, text, forwarded: false, missed: false, ...(replyTo ? { replyTo } : {}) });
+    const item = (...messages: ReturnType<typeof message>[]) => ({ channel: "c", conversation: "v", bot: "orders", link: "l1", by: "owner" as const, who: { contact: "k" } as never, messages, changes: [{ of: "x", text: "y" }] });
+    const parts = matter.parts(item(message("hello"), message("part", "of-the-part"), message("and more"), message("bill", "of-the-bill"), message("part again", "of-the-part")));
+    expect(parts.map(({ messages }) => messages.map(({ text }) => text))).toEqual([["hello", "part", "and more"], ["bill"], ["part again"]]);
+    expect(parts.map(({ changes }) => changes.length)).toEqual([1, 0, 0]);
+    const one = item(message("part", "of-the-part"), message("and more"), message("who knows", "of-nothing"));
+    expect(matter.parts(one)).toEqual([one]);
+    expect(choosing({ takes: true }).matter.parts(item(message("part", "of-the-part"), message("bill", "of-the-bill")))).toHaveLength(1);
+  });
+
   it("is asked with numbered choices before any turn, once, and then their words go on", () => {
     const { writes, texts, asked, picked } = choosing();
     expect(writes("It arrived")).toBeNull();
