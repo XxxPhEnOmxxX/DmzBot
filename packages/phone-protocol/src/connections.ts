@@ -21,6 +21,9 @@ export const CONNECTION_IDS: readonly ConnectionId[] = [
   ...CAPABILITY_IDS.filter((id): id is ConnectedCapability => HOW_A_BOT_HAS_IT[id] === "connected"), "browser", "computer", ...CONNECTABLE_SKILL_IDS,
 ];
 
+/** What a bot that another bot creates may be born with: a computer takes a person's trust, so none gives one. */
+export const BORN_CONNECTION_IDS: readonly ConnectionId[] = CONNECTION_IDS.filter((id) => id !== "computer");
+
 export const isConnectionId = (value: unknown): value is ConnectionId => (CONNECTION_IDS as readonly unknown[]).includes(value);
 
 /** What is connected to `bot`, each once and in one order. Security invariant: a list that is missing or cannot be read is
