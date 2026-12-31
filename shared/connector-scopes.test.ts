@@ -248,3 +248,31 @@ it.each(["_1password", "_" + "a".repeat(63), " _1PASSWORD "])("normalizes toolki
 it.each(["", "-x", "Bad Slug", "a/b", "__proto__", "a".repeat(65)])("rejects invalid toolkit scope %s", (slug) => {
   expect(normalizeConnectorScopes({ apps: { [slug]: "read" } })).toBeNull();
 });
+
+describe("a name that begins by reading and then changes (2026-12-31-02)", () => {
+  const CHANGES = [
+    "GOOGLESHEETS_FIND_REPLACE", "CRM_SEARCH_UPDATE_CONTACT", "NOTION_GET_OR_CREATE_PAGE", "SLACK_FIND_OR_CREATE_CHANNEL",
+    "HUBSPOT_SEARCH_AND_UPDATE_DEAL", "GMAIL_FIND_AND_SEND_DRAFT", "DRIVE_LIST_AND_TRASH_FILES", "HIGHLEVEL_MCP_CONTACTS_GET_OR_CREATE_CONTACT",
+  ];
+  const READS = [
+    "REDDIT_GET_POST", "LINEAR_LIST_UPDATES", "TELEGRAM_GET_LAST_UPDATE", "DRIVE_LIST_DELETED_FILES", "GMAIL_GET_SEND_AS",
+    "STRIPE_GET_REFUND", "GITLAB_GET_MERGE_REQUEST", "SLACK_LIST_POSTS_AND_COMMENTS", "HIGHLEVEL_MCP_CONTACTS_GET_CONTACTS",
+  ];
+
+  it("is not a read, by an app's slug or by a server's own tool name", () => {
+    for (const slug of CHANGES) expect(isReadOnlyAction(slug), slug).toBe(false);
+    for (const name of ["find_replace", "getOrCreatePage", "search-and-update-items"]) {
+      expect(isReadOnlyTool(name), name).toBe(false);
+      expect(isReadOnlyListing({ name, annotations: { readOnlyHint: true } }), name).toBe(false);
+    }
+  });
+
+  it("keeps the reading of a thing that is named by a verb", () => {
+    for (const slug of READS) expect(isReadOnlyAction(slug), slug).toBe(true);
+  });
+
+  it("is refused to a bot that only reads the app", () => {
+    expect(connectorAccessDecision({ apps: { googlesheets: "read" } }, [{ slug: "GOOGLESHEETS_FIND_REPLACE" }]))
+      .toEqual({ ok: false, slug: "GOOGLESHEETS_FIND_REPLACE", toolkit: "googlesheets", reason: "write" });
+  });
+});

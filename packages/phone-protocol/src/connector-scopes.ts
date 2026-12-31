@@ -2,9 +2,7 @@
 // only to read. Absent means every connected app, read and write; present, an
 // app not listed is off and "read" refuses anything that is not a read. The
 // harness enforces it at the connector relay; the app shows the control.
-import { KNOWN_READ_SLUGS } from "./outbound.ts";
-
-const READ_VERBS = new Set(["GET", "LIST", "FETCH", "SEARCH", "READ", "FIND", "RETRIEVE", "LOOKUP", "DOWNLOAD", "VIEW", "CHECK", "COUNT"]);
+import { KNOWN_READ_SLUGS, wordsOnlyRead } from "./outbound.ts";
 
 interface ScopedCall {
   slug: string;
@@ -79,7 +77,7 @@ export function toolkitOf(slug: string): string {
  * such as a longer resource name, stays a write. */
 const RESOURCE_FIRST_TOOLKITS = ["highlevel_mcp"];
 
-/** A read verb first means the tool reads. Creating a draft writes to the
+/** A read verb first means the tool reads, unless its name goes on to change something. Creating a draft writes to the
  * account even though it sends nothing, so it is a write here. */
 export function isReadOnlyAction(slug: string, toolkit?: string): boolean {
   if (slug === "COMPOSIO_PROXY_EXECUTE") return false;
@@ -87,8 +85,7 @@ export function isReadOnlyAction(slug: string, toolkit?: string): boolean {
   const resourceFirst = RESOURCE_FIRST_TOOLKITS.find((candidate) => (toolkit ?? candidate) === candidate && slug.startsWith(candidate.toUpperCase() + "_"));
   const cut = resourceFirst ? resourceFirst.length : toolkit ? toolkit.length : toolkitOf(slug).length;
   const action = cut > 0 ? slug.slice(cut + 1) : "";
-  const verb = action.toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean)[resourceFirst ? 1 : 0];
-  return verb !== undefined && READ_VERBS.has(verb);
+  return wordsOnlyRead(action.toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean).slice(resourceFirst ? 1 : 0));
 }
 
 /** The same rule for an MCP server's own tool, whose name carries no app: list_items, get-time or searchNotes reads. */

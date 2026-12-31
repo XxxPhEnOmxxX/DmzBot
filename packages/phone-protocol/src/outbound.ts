@@ -42,9 +42,19 @@ const SENT_NOUNS = new Set(["MESSAGE", "COMMENT", "POST", "EMAIL", "MAIL", "INVO
 /** Telnyx's hosted server reaches its whole API through one tool, so any call of it may ring, text or buy. */
 const RAW_API_ACTION = /^mcp__.+__invoke_api_endpoint$|^mcp_.+_invoke_api_endpoint$/;
 
-/** A read verb first means the rest of the name is what is being read:
- * REDDIT_GET_POST fetches a post, it does not post. */
 const READ_VERBS = new Set(["GET", "LIST", "FETCH", "SEARCH", "READ", "FIND", "RETRIEVE", "LOOKUP", "DOWNLOAD", "VIEW", "CHECK", "COUNT"]);
+/** Verbs that, right after a read verb, change what they name (FIND_REPLACE). */
+const CHANGE_VERBS = new Set(["ADD", "APPEND", "CLEAR", "CREATE", "DELETE", "INSERT", "MARK", "MODIFY", "MOVE", "REMOVE", "RENAME", "REPLACE", "SET", "UPDATE", "UPSERT"]);
+/** After AND or OR a word is a second verb, even one that is as often the thing being read (GET_POST, GET_MERGE_REQUEST). */
+const JOINED_VERBS = new Set([...CHANGE_VERBS, ...SEND_VERBS, "ARCHIVE", "CANCEL", "EDIT", "MERGE", "PATCH", "TRASH", "UPLOAD", "WRITE"]);
+
+/** Do these words of an action, verb first, only read? A read verb first means the rest of the name is what is being read
+ * (REDDIT_GET_POST fetches a post), unless it goes on to change something. */
+export function wordsOnlyRead(words: readonly string[]): boolean {
+  const [verb, ...rest] = words;
+  return verb !== undefined && READ_VERBS.has(verb) && !CHANGE_VERBS.has(rest[0] ?? "")
+    && !rest.some((word, at) => JOINED_VERBS.has(word) && (rest[at - 1] === "AND" || rest[at - 1] === "OR"));
+}
 
 /** Composio reads known by slug, since some put the noun first (GOOGLECALENDAR_EVENTS_LIST lists events). */
 export const KNOWN_READ_SLUGS: ReadonlySet<string> = new Set([
@@ -92,8 +102,7 @@ export function actionTokens(name: string): string[] {
  * become reads merely because they send nothing to another person. */
 export function isReadOnlyTool(name: string): boolean {
   if (KNOWN_READ_SLUGS.has(name.replace(/^mcp(?:__|_)(?:composio|own_apps)(?:__|_)/, ""))) return true;
-  const tokens = actionTokens(name);
-  return tokens.length > 0 && READ_VERBS.has(tokens[0]);
+  return wordsOnlyRead(actionTokens(name));
 }
 
 /** The built-in agents server's X research tools only read X: x_post reads a post, it does not post one. */

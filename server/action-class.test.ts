@@ -91,6 +91,11 @@ describe("classOf on connected apps", () => {
     expect(one("GOOGLECALENDAR_DELETE_EVENT", { attendees: ["a@example.com"] })).toBe("delete");
   });
 
+  it("gives a tool that reads and then changes the class of a change (2026-12-31-02)", () => {
+    expect(of("COMPOSIO_MULTI_EXECUTE_TOOL", { server: "composio", ...items("GOOGLESHEETS_FIND_REPLACE") })).toBe("write");
+    expect(of("COMPOSIO_MULTI_EXECUTE_TOOL", { server: "composio", ...items("SLACK_FIND_OR_CREATE_MESSAGE") })).toBe("send-pay");
+  });
+
   it("answers a whole batch with its strongest class", () => {
     const batch = (...slugs: string[]) => of("COMPOSIO_MULTI_EXECUTE_TOOL", { server: "composio", ...items(...slugs) });
     expect(batch("GMAIL_FETCH_EMAILS", "GOOGLECALENDAR_EVENTS_LIST")).toBeNull();
