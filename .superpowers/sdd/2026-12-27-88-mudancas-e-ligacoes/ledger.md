@@ -207,3 +207,5 @@ Impacto visual **D1** (textos na caixa de entrada). Decisões do Chefe por deleg
 - **Achado:** o cartão atrasado da ferramenta `studio` (6b470e9da0, c192e03c5d, 548d9b972a) não está em `mudanca/2026-12-27-88` nem em `integracao/2026-12-30`.
 - **Falta:** T12c no relatório, charters e ajuda; rodada no Chrome; ledger final; avisar a 99.
 
+- **Textos aprovados depois (31/12, Chefe):** a variante do C1 quando outra pessoa passa a ler (“{reader} passa a ler o que passa”, com “Quem responde por {to}” para quem não a vê) e a linha da ligação parada sem quem leia. Em inglês a linha diz “someone responsible” (o guarda recusa “responsible” como substantivo) e a conexão chama-se “Work between bots”, como no catálogo.
+- Verificação sobre 5ee39ed6af: focados 126 arquivos/2003, conjunto fixo 65/554 (3 todo), tipos de servidor e web sem erro, i18n, contraste, contexto e oxlint sem erro.

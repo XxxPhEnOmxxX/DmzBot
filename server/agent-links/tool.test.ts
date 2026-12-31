@@ -638,6 +638,7 @@ describe("a link of the administration, in conversation", () => {
     expect([listed.includes("l1:"), listed.includes("l2:")]).toEqual([true, false]);
     expect(at.as("adm")({ action, link: "l2", ...terms })).toMatchObject({ ok: false, text: expect.stringContaining("no such link") });
     at.at.admins = new Set();
+    expect(at.as("adm")({ action: "list" }).text, "nor listed to who does not administer").not.toContain("l1:");
     expect(at.as("adm")({ action, link: "l1", ...terms }), "who does not administer").toMatchObject({ ok: false, text: expect.stringContaining("no such link") });
     at.at.admins = new Set(["adm"]);
     const answer = at.as("adm")({ action, link: "l1", ...terms });
