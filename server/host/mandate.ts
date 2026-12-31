@@ -611,6 +611,11 @@ export function createMandate(deps: MandateDeps) {
       const about = unattended(turn);
       if (about) record("mandate-refused", about, turn.threadId, "send-pay", PAGE_TOOL, reason);
     },
+    /** An automation's first word to someone outside did not leave by what authorises it: once in each run. */
+    writeRefused(turn: TurnRef): void {
+      const about = unattended(turn);
+      if (about && deps.log.claimAny([`write:${about.runId ?? `${turn.threadId}/${turn.generation}`}`])) record("mandate-refused", about, turn.threadId, "send-pay", "write_first", "outside-mandate");
+    },
     /** A page went public, or its public copy changed, under the mandate. */
     pagePublished(turn: TurnRef): void {
       const about = unattended(turn);
