@@ -145,7 +145,7 @@ interface Options {
   /** Whether this server of the company is released to this bot (ADR 0025). One that is not is left out of its list. */
   mcpServerReleased?(name: string, botId: string): boolean;
   /** What a plan may open, by who asked for it and by who answers or undoes it (host/team-setup-reach.ts). */
-  reach?: { asked(request: TeamSetupRequest): string | null; answered(auth: RequestAuth, request: TeamSetupRequest): string | null };
+  reach?: { asked(request: TeamSetupRequest): string | null; answered(auth: RequestAuth, request: TeamSetupRequest): string | null; told(threadId: string, botIds: readonly string[]): boolean };
   maxBots: number;
   ownsThread(botId: string, threadId: string): boolean;
   /** `request` only for a reviewed deletion; Undo of a creation deletes without one. */

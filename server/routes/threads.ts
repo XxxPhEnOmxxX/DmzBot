@@ -215,7 +215,8 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
     m = path.match(/^\/api\/threads\/([\w-]+)\/messages\/([\w-]+)\/tool$/);
     if (m && method === "GET") {
       if (!store.botByThread(m[1]) && !store.groupByThread(m[1])) return json(res, 404, userError("serverError.chat.missingConversation"));
-      const message = readMessage(m[1], m[2]);
+      // Security: cut as the page cuts it, whole, since the answer alone does not say which tool gave it.
+      const message = setupCardsFor(readMessage(m[1], m[2]), (id) => visible.level(id));
       if (message?.tool?.output === undefined) return json(res, 404, { error: "no tool output on that message" });
       return json(res, 200, { output: message.tool.output });
     }

@@ -49,10 +49,11 @@ export function cardFor<T extends Partial<SetupCard>>(card: T, level: LevelOf): 
 }
 
 /** The tools whose call, and whose answer, carry what a card shows. Who may read it has the card beside the step. */
-const TELLS = /(?:^|__|[.:/])(?:propose_profile|propose_team_setup|create_bot|group_setup)$/u;
+export const TELLS = /(?:^|__|[.:/])(?:propose_profile|propose_team_setup|create_bot|group_setup)$/u;
 
-/** Everything a person is sent, whatever it is part of, with each such card as they may read it and no such call's input or answer.
- * The same object when nothing changes. */
+/** What is sent, with each card in it as this person may read it, and without the input or answer of any such call that
+ * stands beside its tool's name. The same object when nothing changes. A live event that ends a step names no tool:
+ * harness/public-reply.ts cuts that one. */
 export function setupCardsFor<T>(value: T, level: LevelOf): T {
   if (!value || typeof value !== "object") return value;
   if (Array.isArray(value)) {
