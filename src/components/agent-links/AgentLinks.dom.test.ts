@@ -283,6 +283,13 @@ describe("a link of the administration on the list", () => {
     expect(act).toHaveBeenCalledWith("l1", "accept");
   });
 
+  it.each([[{ name: "Sam" }, "Sam starts reading what passes"], [{}, "Who is responsible for Lia starts reading what passes"]])("is taken over saying who starts reading it (%o)", (nextReader, says) => {
+    show([made({ actions: ["accept", "limit", "pause", "end"], nextReader, standing: { status: "paused", reason: "grantor" } })]);
+    press("Take over");
+    expect(said()).toContain(`You start answering for it, and Ana can again send Lia: notify. ${says}; you see only the terms.`);
+    expect(said()).not.toContain("still read");
+  });
+
   it("is resumed after saying what it may again", () => {
     show([made({ actions: ["limit", "resume", "end"], standing: { status: "paused", reason: "paused" } })]);
     press("Resume");
