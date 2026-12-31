@@ -9696,6 +9696,7 @@
   "server.studio.link.noCoordinator": "Fica pausada enquanto um dos setores não tiver coordenador.",
   "server.studio.link.readsGroups": "Os responsáveis por {from} e por {to} leem o que se pede e responde.",
   "server.studio.link.readsManager": "Quem gerencia {to} acompanha cada pedido.",
+  "server.studio.link.readsAdministered": "{to} lê o que é pedido e o que é respondido; você vê só os termos. {to} não pode pausar nem encerrar, mas pode pedir a retirada.",
   "server.studio.link.exists": "Já existe uma ligação nessa direção.",
   "server.studio.link.personalOnly": "Entre os assistentes pessoais de duas pessoas só há avisar e perguntar: não se pede trabalho nem se libera nada. Para pedir algo, mande um recado.",
   "server.studio.link.policy": "A instalação não permite esta ligação.",
