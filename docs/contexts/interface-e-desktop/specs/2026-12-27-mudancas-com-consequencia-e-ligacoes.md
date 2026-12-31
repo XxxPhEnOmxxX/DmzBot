@@ -196,7 +196,7 @@ A lista avisa e não impede. Bot que a pessoa não vê não é nomeado nem conta
 
 **Registrar tudo.** `org_changes` já guarda o que passa pelo executor. As rotas antigas de `/api/org`, a importação e a restauração mudam a estrutura sem registrar. Passam a usar as mesmas operações. Um teste recusa escrita nova na estrutura fora delas. Criar, mudar e desfazer ligação entram, também quando feitos pela conversa. Uma importação ou restauração é uma linha só, sem desfazer.
 
-**A linha** diz quem, quando, por onde (“pela tela”, “pelo bot X, a pedido de”), o que mudou e se foi desfeita, por quem. A frase é montada na leitura, com os nomes de hoje; o que não existe mais aparece como “bot apagado” ou “setor arquivado”. A tabela guarda ids, nunca texto de contexto, de instruções ou de recado.
+**A linha** diz quem, quando, por onde (“pela tela”, “pelo bot X, a pedido de”), o que mudou e se foi desfeita, por quem. A frase é montada na leitura, com os nomes de hoje; o que não existe mais aparece como “bot apagado” ou “setor arquivado”. Quem lê a linha de um bot apagado é quem fez a mudança, quem tem `org.manage` e o responsável do grupo que a mudança tocou (emenda de 2026-12-31, decisão do usuário). A tabela guarda ids, nunca texto de contexto, de instruções ou de recado.
 
 **Onde fica:** uma visão “Histórico” no seletor do topo, filtrada pelo nó em foco, da mais nova para a mais antiga, em páginas. Escolher uma linha leva ao nó.
 

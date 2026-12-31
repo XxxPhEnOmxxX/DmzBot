@@ -163,3 +163,8 @@ Aprovado pelo Chefe no que não aguarda o usuário. Nenhum código começado: es
   - **Decisão do Chefe por delegação de 31/12** (“Tome as decisões mais eficientes e que atendas os principios de projeto e do produto”): marca por `org-setup-host` e `studio-host` (commits isolados); textos “{bot} está sem uma conexão que pediu” / “{bot} is missing a connection it asked for”, botão “Abrir a ficha” / “Open its card”, linha do servidor “{group}: {bot} está sem uma conexão que pediu.” / “{group}: {bot} is missing a connection it asked for.”. Não diz qual conexão. Uma linha por bot.
   - A regra de quem é contado fica em `server/studio/unconnected.ts`; barreiras (gerenciar, ver, marca da página) provadas por retirada.
   - A recusa `tool-to-bot` e o texto dela saíram.
+
+## Bot apagado no Histórico (2026-12-31, exec-88c)
+
+- **Decisão do usuário, 31/12** (“Todas recomendações”), preparo decisão 1: “Somar o responsável do grupo tocado pela mudança, lendo “um bot apagado”: a spec (U6) lhe dá as mudanças dos grupos que gerencia, e hoje ele perde a linha quando o bot é apagado. Não vaza nome. Amplia leitura: é do usuário.”
+- Vale para as operações que nomeiam o bot sob a estrutura (`move_bot`, `set_coordinator`); o que só o autor lê do bot continua só dele. Outro grupo que a pessoa não vê continua fora. Vermelho lido antes do código.
