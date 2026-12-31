@@ -74,11 +74,11 @@ describe("a group that is deleted", () => {
       for (const word of [SAID, ANSWER, GROUP.title]) expect(holding(word), `${word}\n${tail()}`).toEqual([]);
     }, WAIT);
     // Who spoke there also spoke in the other group, whose rows keep them.
-    expect(holding(THERE)).not.toEqual([]);
-    expect(holding(THERE_ANSWER)).not.toEqual([]);
+    expect(holding(THERE), THERE).not.toEqual([]);
+    expect(holding(THERE_ANSWER), THERE_ANSWER).not.toEqual([]);
     const count = (file: string, sql: string) => { const db = new DatabaseSync(join(data, file), { readOnly: true }); try { return Number(db.prepare(sql).get()!.n); } finally { db.close(); } };
-    expect(count("messengers.db", "SELECT count(*) AS n FROM group_members")).toBe(1);
-    expect(count("work-lines.db", "SELECT count(*) AS n FROM lines WHERE origin = 'group'")).toBe(1);
+    expect(count("messengers.db", "SELECT count(*) AS n FROM group_members"), "group_members").toBe(1);
+    expect(count("work-lines.db", "SELECT count(*) AS n FROM lines WHERE origin = 'group'"), "group lines").toBe(1);
   }, 240_000);
 
   it("is a new one when the bot is put there again", async () => {
@@ -131,16 +131,19 @@ describe("a group that is deleted", () => {
       await vi.waitFor(async () => { expect((await ok("GET", `/api/messengers/${channel}`) as Any).state, tail()).toBe("on"); }, WAIT);
     };
     await activate();
-    await down();
-    await decide("take_out_messenger_group");
-    await activate();
-    await back();
-    const since = now();
-    await vi.waitFor(() => { expect(now()).toBeGreaterThan(since); }, WAIT);
-    const heard = inGroup(GROUP).length;
-    says(GROUP, "are you still there?");
-    await vi.waitFor(() => { expect(inGroup(GROUP).length, tail()).toBeGreaterThan(heard); }, WAIT);
-    expect([left(), (await named(GROUP.title))!.state]).toEqual([was, "active"]);
+    // Taken out and refused alike: either one owes the leaving while the channel is down.
+    for (const decision of ["take_out_messenger_group", "refuse_messenger_group"]) {
+      await down();
+      await decide(decision);
+      await activate();
+      await back();
+      const since = now();
+      await vi.waitFor(() => { expect(now()).toBeGreaterThan(since); }, WAIT);
+      const heard = inGroup(GROUP).length;
+      says(GROUP, "are you still there?");
+      await vi.waitFor(() => { expect(inGroup(GROUP).length, tail()).toBeGreaterThan(heard); }, WAIT);
+      expect([left(), (await named(GROUP.title))!.state], decision).toEqual([was, "active"]);
+    }
 
     await down();
     await decide("take_out_messenger_group");
