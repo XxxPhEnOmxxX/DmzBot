@@ -52,4 +52,21 @@ describe("the history of the Studio", () => {
     expect((await history(owner, `?before=${all[0]!.id}`)).rows.map((row) => row.id)).toEqual(all.slice(1).map((row) => row.id));
     expect(await history(owner, "?before=nothing")).toEqual({ rows: [] });
   }, 60_000);
+
+  it("undoes a change that names a group archived since, which is why no line of a gone group loses its undo", async () => {
+    const apply = async (operation: object) => {
+      const { mark } = await ok(owner, "POST", "/api/studio/preview", { operations: [operation] });
+      return ok(owner, "POST", "/api/studio/apply", { operations: [operation], mark });
+    };
+    const closed = (await ok(owner, "POST", "/api/org/units", { name: "Cobrança" })).unit.id as string;
+    await apply({ op: "add_person", group: closed, person: (await ok(rui, "GET", "/api/identity/me")).person.id, role: "responsible" });
+    const { change } = await apply({ op: "create_agent_link", from: { kind: "group", id: closed }, to: { kind: "group", id: tax } });
+    await apply({ op: "archive_group", group: closed });
+    // The link lives and no screen shows it, so the history does not tell this line: the undo is by the change's id.
+    expect((await history(owner)).rows.map((one) => one.id)).not.toContain(change);
+    const seen = await ok(owner, "POST", `/api/studio/changes/${change}/preview`);
+    await ok(owner, "POST", `/api/studio/changes/${change}/undo`, { mark: seen.mark });
+    expect((await history(owner)).rows.find((one) => one.id === change)).toMatchObject({ undoable: false, undone: expect.anything() });
+    expect(((await ok(owner, "GET", "/api/agent-links")).links as { state: string }[]).filter((one) => one.state !== "ended")).toEqual([]);
+  }, 60_000);
 });
