@@ -194,6 +194,10 @@ export interface MessengerView {
   /** Its groups, and which of its bots may go to one, for who manages it. `hidden`: one has bots the reader does not see. */
   groups?: (MessengerGroupView & { hidden?: true })[];
   groupBots?: GroupBot[];
+  /** What the service calls the account, to who manages the channel alone. */
+  address?: string;
+  /** Its service lets it start nothing, until `until` when it said. */
+  limited?: { until: number | null };
 }
 
 /** How long what waits for the person to write again is kept before it is given up (messengers/outbox.ts). */
@@ -225,8 +229,10 @@ export interface MessengerCode { id: string; code: string; link: string | null; 
 /** As `GET /api/messengers/kinds` answers, of what a screen uses. */
 export interface MessengerKindView {
   kind: string;
-  fields: readonly { name: string; secret: boolean; optional?: true }[];
+  fields: readonly { name: string; secret: boolean; optional?: true; limit?: { usual: number; least: number; looser: "under" | "over" } }[];
   simulated: boolean;
+  /** Whoever connects accepts, each time, a risk the service puts on the account. */
+  risky?: true;
   can?: { groups?: string; tellsNewcomers?: boolean };
   gaps?: PermissionGaps;
   /** False: a new channel of this kind cannot be registered on this server, and `why`. */

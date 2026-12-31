@@ -65,7 +65,7 @@ for (const [at, place] of [["unit", { at: "unit", id: "buy" }], ["company", { at
     expect(Boolean(answers)).toBe(place.at !== "bot");
     expect(reload).toHaveBeenCalled();
     expect(dialog()).toContain("Connect Purchasing");
-    expect(dialog()).toContain("Token");
+    expect(dialog()).toContain("Bot token");
   });
 
   it(`offers nothing on the ${at}'s node where the reading does not allow it`, async () => {

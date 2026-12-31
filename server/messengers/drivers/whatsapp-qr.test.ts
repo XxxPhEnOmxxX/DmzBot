@@ -16,7 +16,9 @@ describe("the connection to WhatsApp, declared", () => {
     expect(driver.can).toMatchObject({ starts: "free", replyWindowMs: null, groups: "existing", groupReads: "all", choices: 0, text: { max: 65_536, style: "messenger" }, extras: ["edits"], needsPublicAddress: false, sameIdOnRetry: true, opensBy: "text-link" });
     expect(driver.can.service, "whoever asks one for no more is not written to by the other").toBe(WHATSAPP_OFFICIAL.service);
     expect(driver.can.media).toEqual({ in: { image: 16e6, audio: 16e6, voice: 16e6, document: 100e6 }, out: { image: 16e6, audio: 16e6, voice: 16e6, document: 100e6 } });
-    expect(driver.setup).toEqual([{ name: "phone", secret: true, optional: true }, ...["waitSeconds", "perHour", "newPerDay", "warmDays"].map((name) => ({ name, secret: false, optional: true }))]);
+    const limit = (name: string, usual: number, least: number, looser: string) => ({ name, secret: false, optional: true, limit: { usual, least, looser } });
+    expect(driver.setup).toEqual([{ name: "phone", secret: true, optional: true }, limit("waitSeconds", 30, 0, "under"), limit("perHour", 4, 1, "over"), limit("newPerDay", 20, 0, "over"), limit("warmDays", 14, 1, "under")]);
+    expect(driver.risky, "the service forbids it: whoever connects accepts that").toBe(true);
   });
 
   it("knows people by channel, so the same id in two of them is not the same person", () => {
