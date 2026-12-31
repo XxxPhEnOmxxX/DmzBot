@@ -122,8 +122,8 @@ it("archives what the bot did not use in 30 working days, and gives it back when
   await expect.poll(() => curation(rests, "weekly-recap").countedSince, WAIT).toBeGreaterThan(counted);
   expect(await skills(works)).toEqual({ "send-invoice": "in use", "weekly-recap": "in use" });
   rmSync(context);
-  hourOver();
-  await expect.poll(() => skills(works), WAIT).toEqual({ "send-invoice": "in use", "weekly-recap": "archived 30" });
+  // A mark that finds a pass running, or the bot busy, does nothing: it is given again until the pass is seen.
+  await expect.poll(() => { hourOver(); return skills(works); }, { ...WAIT, interval: 500 }).toEqual({ "send-invoice": "in use", "weekly-recap": "archived 30" });
   expect(await skills(rests)).toEqual({ "weekly-recap": "in use" });
   expect((await ok("GET", `/api/bots/${works.id}/skills`)).skills.filter((one: Skill) => one.archived).map((one: Skill) => one.name)).toEqual(["weekly-recap"]);
   // Its count began again at this pass, not at the first.
