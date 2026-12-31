@@ -159,7 +159,7 @@ describe("an operator who answers in place of the bot", () => {
     await links(["reply-direct", "write-contact"]);
     const started = await say("Starting over.", sendId());
     expect(started, JSON.stringify(started.body)).toMatchObject({ status: 200 });
-    await vi.waitFor(() => { expect(out().slice(had)).toEqual([expect.stringMatching(/\nStarting over\.$/)]); }, WAIT);
+    await vi.waitFor(() => { expect(out().slice(had)).toEqual([expect.stringMatching(/^[^\n]+\nStarting over\.\n\nTo stop receiving messages, reply STOP\.$/)]); }, WAIT);
     expect(starts()).toEqual([{ way: "order", by: people.owner }]);
     expect((await messages()).at(-1)).toMatchObject({ text: "Starting over.", operator: true });
     // They asked and wrote since: an answer, also where the session ended, and no start.
