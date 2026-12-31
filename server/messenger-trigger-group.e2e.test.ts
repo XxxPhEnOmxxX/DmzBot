@@ -19,7 +19,7 @@ const WAIT = { timeout: 150_000, interval: 150 };
 const TOKEN = `123456789:${["AAE", "x7".repeat(16)].join("")}`, DAY = 24 * 60 * 60_000;
 const GROUP = { id: -7_005_550_123, type: "group", title: "Harbour crew" };
 const EVE = { id: 7_001_234_567, is_bot: false, first_name: "Eve" }, BOT = { id: 123456789, is_bot: true, first_name: "Bot", username: "caixa_bot" };
-const OUTSIDE = "zzfora7731", AGAIN = "zzdenovo4418", LATER = "zzdepois2205", ANSWER = "zzresposta9914", ASKED = "hold-trigger";
+const OUTSIDE = "zzfora7731", AGAIN = "zzdenovo4418", LATER = "zzdepois2205", ANSWER = "zzresposta9914", ASKED = "hold-trigger", FAILED = "zzfalha3317";
 
 // A word trigger needs a group that is read whole, which no server allows yet: this runs by itself once one does.
 describe.skipIf(!WHOLE_READS)("a trigger of a group", () => {
@@ -156,11 +156,11 @@ describe.skipIf(!WHOLE_READS)("a trigger of a group", () => {
 
   it("leaves in no byte what was said, past the term, and has it all there a day before", async () => {
     for (const word of [OUTSIDE, ANSWER]) expect(holding(word), word).not.toEqual([]);
-    await server.restart(() => age(29 * DAY));
-    for (const word of [OUTSIDE, ANSWER]) expect(holding(word), word).not.toEqual([]);
+    await server.restart(() => { quote(FAILED); age(29 * DAY); });
+    for (const word of [OUTSIDE, ANSWER, FAILED]) expect(holding(word), word).not.toEqual([]);
     await server.restart(() => age(2 * DAY));
     await vi.waitFor(() => {
-      for (const word of [OUTSIDE, ANSWER]) expect(holding(word), `${word}\n${tail()}`).toEqual([]);
+      for (const word of [OUTSIDE, ANSWER, FAILED]) expect(holding(word), `${word}\n${tail()}`).toEqual([]);
     }, WAIT);
     expect(triggerLines()).toBe(0);
   }, 280_000);
@@ -172,17 +172,31 @@ describe.skipIf(!WHOLE_READS)("a trigger of a group", () => {
     await working(AGAIN);
     letGo();
     await finished();
-    expect(holding(AGAIN)).not.toEqual([]);
+    await server.restart(() => quote(FAILED));
+    await vi.waitFor(async () => { expect(await channelNow()).toMatchObject({ state: "on" }); }, WAIT);
+    for (const word of [AGAIN, FAILED]) expect(holding(word), word).not.toEqual([]);
     // Disconnected, the leaving waits for the channel to come back; what is kept goes at once.
     await ok("POST", `/api/messengers/${channel}/disconnect`, { revision: (await channelNow()).revision });
     const { id, revision } = (await channelNow()).groups[0] as Any;
     await studio({ op: "forget_messenger_group", group: id, revision });
-    await vi.waitFor(() => { expect(holding(AGAIN), tail()).toEqual([]); }, WAIT);
+    await vi.waitFor(() => { expect([...holding(AGAIN), ...holding(FAILED)], tail()).toEqual([]); }, WAIT);
     expect(triggerLines()).toBe(0);
     expect(await triggerNow()).toMatchObject({ state: "waiting", groups: [] });
     expect(existsSync(at("called.json"))).toBe(true);
   }, 280_000);
 
+  /** With the server off: as if the engine had quoted the group in why each run of a trigger failed. */
+  function quote(words: string): void {
+    const file = join(data, "routines.json"), saved = JSON.parse(readFileSync(file, "utf8")) as { runs: Any[] };
+    // Of the conversations still there: what went with one is not written again.
+    const lines = new DatabaseSync(join(data, "work-lines.db"), { readOnly: true });
+    const there = new Set(lines.prepare("SELECT thread FROM sessions").all().map((row) => row.thread));
+    lines.close();
+    const theirs = saved.runs.filter((run) => String(run.batchRef).startsWith("mt_") && there.has(run.threadId));
+    expect(theirs).not.toEqual([]);
+    for (const run of theirs) run.error = words;
+    writeFileSync(file, JSON.stringify(saved));
+  }
   /** With the server off: everything it keeps of the group gets this much older. */
   function age(by: number): void {
     for (const [file, statements] of [
