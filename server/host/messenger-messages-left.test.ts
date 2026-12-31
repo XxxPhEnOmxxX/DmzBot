@@ -86,6 +86,18 @@ describe("what a stranger leaves", () => {
     expect(box.told).toHaveLength(3);
   });
 
+  it("looks on its own at what waited, until closed", async () => {
+    const box = fixture();
+    box.quiet.until = Date.now() + HOUR;
+    box.leave("eve");
+    box.host.start();
+    box.quiet.until = null;
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(box.told).toHaveLength(1);
+    box.host.close();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("ends the notice when none is left", () => {
     const box = fixture();
     box.leave("eve");

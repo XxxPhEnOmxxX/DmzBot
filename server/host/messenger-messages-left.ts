@@ -19,6 +19,8 @@ export interface MessagesLeftDeps {
 const HOUR = 3_600_000, DAY = 24 * HOUR;
 /** With none of it answered for this long, it is told once a day. */
 const UNANSWERED_MS = 3 * DAY;
+/** How often what waits for its hour is looked at. */
+const SWEEP_MS = 5 * 60_000;
 const about = (channel: string) => `messenger-left:${channel}`;
 
 export function createMessengerMessagesLeft(deps: MessagesLeftDeps) {
@@ -41,7 +43,20 @@ export function createMessengerMessagesLeft(deps: MessagesLeftDeps) {
     left.told(channel);
   }
 
+  /** What waited for an hour or for the quiet hours to end. */
+  function sweep(): void {
+    for (const { id, owner } of deps.channels.channels()) if (owner !== null) tell(id, owner);
+  }
+  let timer: NodeJS.Timeout | undefined;
+
   return {
+    start(): void {
+      timer ??= setInterval(sweep, SWEEP_MS).unref();
+    },
+    close(): void {
+      clearInterval(timer);
+      timer = undefined;
+    },
     /** Null when the channel is nobody's own. */
     leave(channel: string, ref: string, name: string, words: LeftWords): Kept | null {
       const owner = deps.channels.channel(channel)?.owner;
@@ -50,10 +65,7 @@ export function createMessengerMessagesLeft(deps: MessagesLeftDeps) {
       if (kept === "kept") tell(channel, owner);
       return kept;
     },
-    /** What waited for an hour or for the quiet hours to end. */
-    sweep(): void {
-      for (const { id, owner } of deps.channels.channels()) if (owner !== null) tell(id, owner);
-    },
+    sweep,
     list: left.list,
   };
 }
