@@ -106,7 +106,7 @@ describe("the triggers of a link, by who reads them", () => {
     expect(row("t2").textContent).toContain(`No longer speaks in the group since ${when}: its work tried to use something the group may not see.`);
     expect(row("t3").textContent).toContain(`No longer speaks in one of its groups since ${when}: its work read a connection the group may not see. It may still speak in the others.`);
     expect(row("t4").textContent).toContain("its work runs commands on its own.");
-    expect(row("t5").textContent).toContain("the bot's model comes with tools of its own that the server cannot turn off.");
+    expect(row("t5").textContent).toContain("the bot's model comes with tools of its own that the app cannot turn off.");
   });
 
   it("shows who manages the channel and edits the bot the sentence, the state, the counts and every control", async () => {
