@@ -474,7 +474,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     },
   });
   const messagesLeft = createMessengerMessagesLeft({ store: db, block: (channel, contact, by) => outside.block(channel, contact, "admin", by), channels: messengers, inbox: deps.inbox, language: deps.personLanguage, quietUntil: (person, at) => deps.preferences?.quietUntil(person, at) ?? null,
-    onOutcome: outbox.onOutcome, hearVoice: createLeftVoice({ dir: join(deps.dataDir, "messenger-left-voice"), max: (channel) => service(channel).can.media.in.voice, media(channel) { const connection = supervisor.connectionOf(channel); return connection && ((ref, to) => connection.media(ref, to)); }, async hear(file) { const hearing = deps.hearing(); return hearing === "over-limit" ? { unheard: hearing } : await hear(file, hearing); } }),
+    onOutcome: outbox.onOutcome, hearVoice: createLeftVoice({ dir: join(deps.dataDir, "messenger-left-voice"), max: (channel) => service(channel).can.media.in.voice, media(channel) { const connection = supervisor.connectionOf(channel); return connection && ((ref, to) => connection.media(ref, to)); }, async hear(file, tmp) { const hearing = deps.hearing(); return hearing === "over-limit" ? { unheard: hearing } : await hear(file, hearing, { tmp }); } }),
     openLine(channel, bot, contact, words) { const thread = contacts.contactThread(channel, bot, contact); store.appendMessage(thread, { role: "user", kind: "text", text: contacts.framed(thread, channel, words) }); },
   });
   const leftDoor = createLeftDoor({
