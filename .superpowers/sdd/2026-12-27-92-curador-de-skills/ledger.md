@@ -9,7 +9,7 @@ Autorização: spec e plano aprovados pelo Chefe em 2026-12-29, por delegação 
 Progresso: P1 a P6, P8, a chave e a tela do P7 na main (#1134, #1150); em 2026-12-30, capturas na página real e relatório feitos; a chave continua desligada
 Evidência: ver P1 a P8 abaixo; suíte, typecheck inteiro e e2e inteiro não rodaram aqui, ficam para a ponta
 Bloqueios: ligar a chave espera a prova do usuário com o Claude real; os textos de tela esperam o Chefe
-Próxima ação: correções do servidor das respostas de 2026-12-31 (registro, itens 1 a 3)
+Próxima ação: revisão das correções de 2026-12-31; textos de tela com o Chefe
 
 GitHub: ponta de `bcd0c23773` (run 52455209773) vermelha por um erro de tipo em `turn-reads.ts`; suíte e e2e verdes. Corrigido; ponta nova pedida para P1 a P6 e P8. Sem pull request ainda.
 
@@ -194,3 +194,12 @@ A do Codex segue o mesmo roteiro e também é do usuário.
 - **Não coberto:** as linhas na Atividade não foram abertas na tela (A13 segue provado por teste); leitor de tela; alvos de toque em ponteiro grosso; inglês.
 
 **Defeitos de tela achados, sem conserto** (avisados ao Chefe): restaurar uma arquivada desligada diz “{nome} voltou a valer”, e ela segue desligada; religar uma arquivada pede confirmação dizendo que o bot “passa a usar” a habilidade, e ela segue arquivada. Observado também: nome longo é cortado com reticências, e dois que só diferem no fim ficam iguais na lista.
+
+## Correções das respostas de 2026-12-31 (grupo B)
+
+**Citação:** “Todas recomendações”, itens 1 a 3 do [registro](../../../docs/changes/registro/2026-12-27-92.md).
+
+- **Bot que não lista as arquivadas** (`listsSkills`: conexão `skill-authoring`, não desligada, `skills_list` na seleção; seleção ilegível conta como não): nada parado nem arquivado, e a contagem recomeça a cada passada. A prévia também não o nomeia.
+- **Citações novas:** regras de todos os bots, texto de grupo que o bot recebe em todo turno (`teamContextPrompt`) e gatilho do Telegram ou WhatsApp ligado, não pausado, do próprio bot. Canal desligado não desliga a proteção: o erro possível é manter uma skill a mais. Só os nomes citados são usados; o texto não vai a log, Atividade nem tela.
+- **Vermelho lido antes:** três testes em `host.test.ts`.
+- **Limites:** com a chave do curador desligada não há passada, então um bot que ficou sem a conexão e a recuperou antes de ligá-la mantém a contagem antiga. Se o texto do grupo não puder ser lido num turno da passada, ele vem vazio (com aviso no log) e não protege naquele dia.

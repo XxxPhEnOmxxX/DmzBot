@@ -26,6 +26,7 @@ Nível D2. Página real a 1440 e 390 px, Midnight e Daylight, em pt-br, com dado
 
 - A passada ficou atrás de uma chave desligada (Chefe, 2026-12-29); o usuário decidiu em 2026-12-31 ligá-la só depois da prova com o Claude real e da correção 1.
 - Webhook e gatilho de aplicativo ativos também protegem (aceito pelo Chefe).
+- Emenda de 2026-12-31 à spec (respostas 1 a 3): bot que não lista as arquivadas não tem nada arquivado; regras de todos os bots, texto do grupo e gatilho de canal também protegem.
 - `server/drivers/codex.ts` mudou, pela leitura de um agente filho.
 - A linha da Atividade não diz a pedido de quem a habilidade voltou.
 
@@ -35,7 +36,6 @@ Nível D2. Página real a 1440 e 390 px, Midnight e Daylight, em pt-br, com dado
 
 ## Pendências
 
-- Correções do servidor pedidas nas respostas 1 a 3.
 - Dois textos de tela errados na habilidade arquivada (ledger, “capturas na página real”), com o Chefe.
 - Prova com Claude e Codex reais, e ligar a chave depois dela: do usuário.
 
