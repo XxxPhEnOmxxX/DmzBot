@@ -1,6 +1,5 @@
 // A bot that reads all of a group of Telegram, where it speaks first and where it only follows, on a real server with a
 // fake engine and a fake Telegram (spec 2026-12-27-96, sections 7 and 8).
-// The product keeps both modes off; they are turned on in the server under test alone (group-whole-reads-hooks.mjs).
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";

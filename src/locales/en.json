@@ -12506,7 +12506,6 @@
   "studio.groups.does.called": "Reads only what calls it, and answers that.",
   "studio.groups.does.follows": "Reads everything and speaks only when called.",
   "studio.groups.does.acts": "Reads everything and also writes on its own.",
-  "studio.groups.notYet": "Not available yet",
   "studio.groups.notAll": "The bot does not read everything yet.",
   "studio.groups.wasLeaving": "The bot was already leaving this group when it was authorized. Add it to the group again for it to take part.",
   "studio.groups.leaveOwed": "The bot is still in this group. It leaves when the connection is back.",

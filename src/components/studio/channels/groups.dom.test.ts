@@ -228,9 +228,8 @@ describe("the groups of a channel", () => {
     await draw();
     await open();
     await press("Authorize…");
-    expect(radio("Follows").disabled).toBe(true);
-    expect(radio("Acts").disabled).toBe(true);
-    expect(text()).toContain("Not available yet");
+    expect(radio("Follows").disabled).toBe(false);
+    expect(radio("Acts").disabled).toBe(false);
     expect(radio("Sales").disabled).toBe(true);
     await act(async () => radio("erp · Only acts").click());
     await press("See what changes");

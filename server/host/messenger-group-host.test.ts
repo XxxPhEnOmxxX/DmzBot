@@ -274,7 +274,7 @@ describe("a bot in a group", () => {
 
   it("is judged by what the server knows of it", () => {
     expect([facts.channelOf("sales"), facts.channelOf("lia"), facts.channelOf("none")]).toEqual(["office", null, null]);
-    expect([facts.confines("orders"), facts.confines("loose"), facts.connects("orders", "crm"), facts.connects("orders", "mail"), facts.wholeReads()]).toEqual([true, false, true, false, false]);
+    expect([facts.confines("orders"), facts.confines("loose"), facts.connects("orders", "crm"), facts.connects("orders", "mail"), facts.wholeReads()]).toEqual([true, false, true, false, true]);
   });
 
   it("has what happens to its group told, by the name it has", async () => {

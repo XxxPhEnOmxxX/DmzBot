@@ -12506,7 +12506,6 @@
   "studio.groups.does.called": "Só lê as mensagens que o chamam, e responde a elas.",
   "studio.groups.does.follows": "Lê tudo e só fala quando chamado.",
   "studio.groups.does.acts": "Lê tudo e também escreve por iniciativa própria.",
-  "studio.groups.notYet": "Ainda não disponível",
   "studio.groups.notAll": "O bot ainda não lê tudo.",
   "studio.groups.wasLeaving": "O bot já estava saindo deste grupo quando foi autorizado. Ponha-o de novo no grupo para ele participar.",
   "studio.groups.leaveOwed": "O bot ainda está neste grupo. Ele sai quando a conexão voltar.",
