@@ -1,6 +1,6 @@
 # 2026-12-27-90 — relatório
 
-Studio S6: as pessoas aparecem no Studio como nós, com os canais por onde falam com o bot. **O código está completo na branch da mudança e ainda não está na `main`.** O nó da pessoa aberto passou pela revisora, e o Chefe leu as capturas. O detalhe de cada passo está no `ledger.md`.
+Studio S6: as pessoas aparecem no Studio como nós, com os canais por onde falam com o bot. **O código está completo na branch da mudança e ainda não está na `main`.** A mudança está pronta e aguarda só a prova do usuário. O nó da pessoa aberto passou pela revisora, e o Chefe leu as capturas. O detalhe de cada passo está no `ledger.md`.
 
 ## O que está feito
 
@@ -17,8 +17,14 @@ Studio S6: as pessoas aparecem no Studio como nós, com os canais por onde falam
 ## O que falta
 
 - Entrar na `main`: gate e pull request são do Chefe. Nenhum gate, suíte completa, typecheck ou lint inteiros rodou sobre o nó aberto; só os testes focados, as catracas, os tipos e o lint dos arquivos tocados e o roteiro `studio-people-ui`.
-- A prova real, com o usuário presente (T12). Depende das provas da 2026-12-27-94 e da 2026-12-27-95.
-- O teclado virtual de um celular real com o nó aberto.
+- O que depende do usuário, abaixo.
+
+## O que é do usuário
+
+1. **A prova real (T12),** com você presente, pelo [roteiro](../../../docs/contexts/identidade-e-acesso/plans/2026-12-30-prova-real-das-pessoas-e-seus-canais.md). Vem depois das provas da 2026-12-27-94 e da 2026-12-27-95.
+2. **O teclado virtual de um celular real** com o nó da pessoa aberto.
+3. **Confirmar ou desfazer** as perguntas de “Para confirmar”, mais abaixo.
+4. **Pergunta 20, em destaque:** hoje qualquer pessoa conectada recebe o **nome e o e-mail de todos os ativos**, mais do que o mapa mostra (diretório, desde 13/12). Recomendação: tirar o e-mail de quem não administra pessoas, em mudança à parte. Não conferimos o que as telas usam dele.
 
 ## Decisões
 
@@ -50,8 +56,7 @@ Seguem como estão na base, sem resposta do usuário:
 | 16 | A 90 fecha com a leitura do mapa acima de 0,3 s, que fica para a 2026-12-27-85 |
 | 18 | A 90 é “entregue” antes da prova com Telegram e WhatsApp reais |
 | 19 | A spec e o plano aprovados pelo Chefe em 28/12 continuam valendo |
-
-A pergunta 20 (qualquer pessoa conectada recebe nome e e-mail de todos os ativos) é mudança à parte, não feita aqui.
+| **20** | **Qualquer pessoa conectada recebe nome e e-mail de todos os ativos.** Não foi mexido: é mudança à parte (ver “O que é do usuário”) |
 
 ## Achados no fim, consertados
 
