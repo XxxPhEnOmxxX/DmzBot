@@ -625,7 +625,7 @@ describe("what is sent", () => {
 
 describe("a phone nobody showed is at the service", () => {
   const AT = "+5511975550101", DIGITS = AT.slice(1), USER_ID = "BR.555";
-  const hello = { name: "hello", language: "pt_BR", values: [] as string[] };
+  const hello = { name: "hello", language: "pt_BR", values: {} };
   const first = (id = "m1", conversation = AT) => ({ conversation, id, reply: false, template: hello });
   const now = () => String(Math.floor(Date.now() / 1000));
   const told = (id: string, more: object) => fake.call(fake.valueOf({ statuses: [{ id: "wamid.out1", timestamp: now(), biz_opaque_callback_data: id, recipient_id: DIGITS, ...more }] }, NUMBER)).body;
