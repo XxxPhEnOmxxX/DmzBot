@@ -196,6 +196,8 @@ export interface MessengerView {
   groupBots?: GroupBot[];
   /** What the service calls the account, to who manages the channel alone. */
   address?: string;
+  /** The name the service confirmed for the account, to who manages the channel alone. */
+  accountName?: string;
   /** Its service lets it start nothing, until `until` when it said. */
   limited?: { until: number | null };
 }

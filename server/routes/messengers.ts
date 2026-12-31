@@ -47,7 +47,7 @@ type Block = (channel: string, contact: string, why: "admin", by: string) => Pro
 
 export interface MessengerRouteDeps {
   messengers: Pick<Messengers, "channel" | "channels" | "linksOf" | "linkFor" | "maySee" | "mayManage" | "administers" | "policy" | "connect" | "change" | "templatesOf">;
-  connections: Pick<Supervisor, "connect" | "disconnect" | "stateOf" | "pairingOf" | "addressOf">;
+  connections: Pick<Supervisor, "connect" | "disconnect" | "stateOf" | "pairingOf" | "addressOf" | "accountNameOf">;
   registry: ReturnType<typeof createRegistry>;
   store: Pick<MessengerDb, "db" | "open" | "refOf">;
   blocks: Pick<Blocks, "standing">;
@@ -142,10 +142,11 @@ export function createMessengerRoutes(deps: MessengerRouteDeps): RouteHandler {
       return name === null ? {} : channel.connectedBy === null ? { createdBy: name } : { connectedBy: name };
     };
     const address = manages ? connections.addressOf(channel.id) : null;
+    const accountName = manages ? connections.accountNameOf(channel.id) : null;
     // What is owed to the service is said apart: it did not limit the account.
     const limited = state.is === "on" && state.limited && state.limited.why !== "payment" ? { until: state.limited.until } : null;
     return {
-      ...(address === null ? {} : { address }), ...(limited ? { limited } : {}),
+      ...(address === null ? {} : { address }), ...(accountName === null ? {} : { accountName }), ...(limited ? { limited } : {}),
       ...(manages ? { ...groups(), ...author() } : {}), id: channel.id, kind: channel.kind, name: channel.name, place: channel.place, own: channel.owner !== null, on: channel.on, state: state.is, ...(state.is === "refused" ? { why: state.why } : {}),
       revision: channel.revision, manages, ...(manages ? { settings: channel.settings } : {}), gaps: driver ? permissionGaps(driver.can) : {}, hidden: links.length < all.length,
       links: links.map((link) => ({

@@ -37,7 +37,7 @@ describe("a message", () => {
 
   it("to a phone says the phone alone, and tells who it went to before it leaves", async () => {
     fake.template({ name: "hello", language: "pt_BR", category: "UTILITY", status: "APPROVED", parameter_format: "NAMED", components: [{ type: "BODY", text: "Hello" }] });
-    expect(await sending.send(message({ conversation: "+5511955550101", text: "", template: { name: "hello", language: "pt_BR", values: [] } }))).toEqual({ is: "sent", id: "wamid.out1" });
+    expect(await sending.send(message({ conversation: "+5511955550101", text: "", template: { name: "hello", language: "pt_BR", values: {} } }))).toEqual({ is: "sent", id: "wamid.out1" });
     expect(last()).toMatchObject({ to: "5511955550101", type: "template" });
     expect(last()).not.toHaveProperty("recipient");
     expect(phones).toEqual([["out-1", "+5511955550101"]]);

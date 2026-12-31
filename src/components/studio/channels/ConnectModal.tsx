@@ -185,6 +185,8 @@ function Steps({ channel, kind, changed, onClose, every }: { channel: MessengerV
   // The pairing says how the connection is doing; why it was refused comes with the channel, read again by then.
   const is = pairing?.state, step = is === "pairing" ? pairing!.step : null, why = read?.why ?? channel.why, address = read?.address ?? channel.address;
   const done = (address !== undefined && kindText(channel.kind, "connected", { address })) || t("studio.connect.done");
+  const name = read?.accountName ?? channel.accountName;
+  const verified = name === undefined ? null : kindText(channel.kind, "verifiedName", { name }), number = address === undefined ? null : kindText(channel.kind, "number", { address });
   const ended = (why && (kindText(channel.kind, `refused.${why}`) ?? t(ENDED[why]))) || t("studio.connect.ended.other"), hint = why ? kindText(channel.kind, `hint.${why}`) : null;
   const again = () => { if (risky) setAccepted(false); if (risky || why === "credentials" || is === "off") setAsking(true); else void send({}); };
   const spoken = unread ? t("studio.connect.unread") : step ? t(step.show === "qr" ? "studio.connect.spokenQr" : "studio.connect.spokenCode") : is === "on" ? done : is === "refused" ? ended : t(is === "down" ? "studio.channels.state.down" : "studio.connect.opening");
@@ -207,7 +209,11 @@ function Steps({ channel, kind, changed, onClose, every }: { channel: MessengerV
       <p className={NOTE}>{codeUntil(step.until)}. {t(step.show === "qr" ? "studio.connect.keepQr" : "studio.connect.keepCode")}</p>
       {step.show === "qr" && camera && <button type="button" className={BUTTON} onClick={() => setAsking(true)}>{t("studio.connect.noCamera")}</button>}
     </div> : is === "on" ? <>
-      <p className="py-6 text-center">{done}</p>
+      <div className="flex flex-col gap-1 py-6 text-center">
+        <p>{done}</p>
+        {verified && <p className="break-words">{verified}</p>}
+        {number && <p className="whitespace-nowrap">{number}</p>}
+      </div>
       <div className="flex justify-end"><button type="button" className={`${BUTTON} ui-button-primary`} onClick={onClose}>{t("studio.connect.close")}</button></div>
     </> : is === "refused" || is === "off" ? <>
       <p>{is === "off" ? t("studio.channels.state.off") : ended}</p>
