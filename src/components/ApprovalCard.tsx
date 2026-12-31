@@ -327,7 +327,9 @@ function AppliedChangeLine({
   // The undo route refuses a team-memory card to anyone without bots.manage (person-cards.ts), so only /me's yes shows it.
   const reviewsTeamMemory = useCan("bots.manage") === true;
   // Late, the card only refuses: the way to undo is the line of the history.
-  const canUndo = summary.canUndo && !card.orgRequest?.undoLate && (!card.teamMemoryRequest || reviewsTeamMemory);
+  const applied = card.orgRequest ?? card.studioRequest;
+  const lateChange = applied?.undoLate ? applied.change : undefined;
+  const canUndo = summary.canUndo && !applied?.undoLate && (!card.teamMemoryRequest || reviewsTeamMemory);
   const undone = card.undone === true;
   const cancels = summary.cancels === true;
   const skill = card.skillRequest;
@@ -376,7 +378,7 @@ function AppliedChangeLine({
           )}
           {undone && !cancels && <span> · {card.undoneNote ?? t("approval.applied.undone")}</span>}
         </span>
-        {!undone && card.orgRequest?.undoLate && card.orgRequest.change && <HistoryLink change={card.orgRequest.change} />}
+        {!undone && lateChange && <HistoryLink change={lateChange} />}
         {!undone && canUndo && threadId && (
           <button
             type="button"

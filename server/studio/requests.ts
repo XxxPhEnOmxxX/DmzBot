@@ -456,7 +456,10 @@ export function createStudioRequests({ operations, history, changes, viewer, rea
         if (!(error instanceof StudioRefusal)) throw error;
         // Undone from the screen meanwhile.
         if (error.code === "undone") return settle("already_undone");
-        const line = error.code === "confirm" ? "server.studio.undoLate" : error.line;
+        // Too late for the card to give access back: its Undo gives way to the line of the history.
+        const late = error.code === "confirm";
+        if (late) store.patchMessage(threadId, message.id, { card: { ...card, studioRequest: { ...request, undoLate: true } } });
+        const line = late ? "server.org.undoLate" : error.line;
         return refuse(serverLine(language?.(who.person), line, error.params), error.status, error.code === "stale" ? true : undefined);
       }
     },

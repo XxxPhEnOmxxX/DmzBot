@@ -125,9 +125,11 @@ describe("what a bot changes for the person who asked", () => {
     const service = make(), { requestId } = await service.submit(turn(), ask(block())) as { requestId: string };
     vi.useFakeTimers({ now: Date.now() + 61_000, toFake: ["Date"] });
     try {
-      expect(await service.undo({ threadId: "t", requestId, person: ana })).toMatchObject({ claimed: true, state: "invalid", status: 409, error: expect.stringContaining("Studio") });
+      expect(await service.undo({ threadId: "t", requestId, person: ana })).toMatchObject({ claimed: true, state: "invalid", status: 409, error: expect.stringContaining("Studio history") });
     } finally { vi.useRealTimers(); }
     expect(cards[0].card.undone).toBeUndefined();
+    // A button that only refuses does not stay on the card.
+    expect(cards[0].card.studioRequest.undoLate).toBe(true);
   });
 
   it("leaves no receipt of what was already so", async () => {
