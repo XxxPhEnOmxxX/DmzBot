@@ -126,6 +126,16 @@ describe("the server stopping", () => {
     expect(start(runs[0]!)).toEqual(first);
   });
 
+  it("between the work being over and its conversation being closed closes it on the way up", () => {
+    const { runs, fell, start, end, restart, lines } = fixture();
+    fell();
+    const { threadId } = start(runs[0]!)!;
+    vi.spyOn(lines.registry()!, "endSession").mockImplementationOnce(() => { throw new Error("stopped"); });
+    expect(() => end(runs[0]!)).toThrow("stopped");
+    restart();
+    expect(lines.registry()!.sessionOf(threadId)).toMatchObject({ outcome: "done" });
+  });
+
   it("while a run ended, or was lost, lets the next work go", () => {
     const { runs, fell, start, restart, lines, told } = fixture();
     fell(); start(runs[0]!); Object.assign(runs[0]!, { status: "failed" });
