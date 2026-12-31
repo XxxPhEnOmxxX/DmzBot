@@ -130,8 +130,10 @@ export interface MessengerTriggerView {
   instructions?: string;
   state: TriggerStanding["is"];
   why?: string;
-  /** What who answers for it is called; null once they are gone. */
+  /** What who answers for it is called; null once they are gone, and for a reader who does not see that person. */
   responsible: string | null;
+  /** Someone answers for it whom this reader does not see. */
+  hiddenResponsible?: true;
   /** How many it took in the last day, and how many came past its brake since its last work. */
   day: number;
   dropped: number;
