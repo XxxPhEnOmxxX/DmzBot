@@ -64,6 +64,9 @@ it("shows the address again, and not what comes before, to who tries once more",
 
 it("warns when the channel answers with each person's own bot", async () => {
   await draw(channel({ links: [{ id: "l1", to: { own: true }, permissions: [], preset: null, strangers: false, mandate: null, mandateBy: null, start: null, startedToday: 0, startsHeld: null, default: true, idleHours: null, serves: true, triggers: [] }] }));
+  expect(dialog()).not.toContain(`${OWN_WARNING} Link`);
+  await press("Continue");
+  await press("Continue");
   expect(dialog()).toContain(`${OWN_WARNING} Link bots of the organization`);
 });
 

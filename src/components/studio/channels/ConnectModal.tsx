@@ -137,7 +137,6 @@ function Steps({ channel, kind, changed, onClose, every }: { channel: MessengerV
 
   if (asking && stage === "before") return <div className="flex flex-col gap-3">
     <p>{before}</p>
-    {ownBot && <Warned>{ownBot}</Warned>}
     <div className="flex justify-end"><button type="button" className={`${BUTTON} ui-button-primary`} onClick={() => setStep(callText ? "address" : "fields")}>{t("studio.connect.continue")}</button></div>
   </div>;
   if (asking && stage === "address") return <CallAddress base={base} said={callText!} onDone={() => setStep("fields")} />;
@@ -158,6 +157,7 @@ function Steps({ channel, kind, changed, onClose, every }: { channel: MessengerV
     return <form className="flex flex-col gap-3" onSubmit={(event) => { event.preventDefault(); if (!blocked) void send(fields()); }}>
       {alert}
       {how && <p>{how}</p>}
+      {ownBot && <Warned>{ownBot}</Warned>}
       {risk && <Warned>{risk}</Warned>}
       {risky && <label className="flex items-start gap-2 text-[13px] leading-[18px] touch:items-center touch:min-h-11">
         <input type="checkbox" className="mt-0.5 shrink-0 accent-accent touch:mt-0" checked={accepted} onChange={(event) => setAccepted(event.target.checked)} />{kindText(channel.kind, "accept")}
