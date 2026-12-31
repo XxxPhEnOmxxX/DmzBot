@@ -106,7 +106,7 @@ export function StudioHistory({ node, change, onGo }: { node?: { id: string; nam
   const [asking, setAsking] = useState<string | null>(null), [notice, setNotice] = useState("");
   const cancel = useCallback(() => { setAsking(null); reload(); }, [reload]);
   return <div data-studio-history className="size-full overflow-y-auto">
-    <div className="mx-auto w-full max-w-[720px]">
+    <div className="mx-auto w-full max-w-[720px] pb-24">
       {filter && <p className="flex flex-wrap items-center gap-2 px-3 py-2 text-[13px] leading-[18px]"><span className="min-w-0 break-words">{t("studio.history.onlyOf", { name: filter.name })}</span>
         <button type="button" onClick={() => setAll(filter.id)} className="ui-button ui-button-sm touch:min-h-10">{t("studio.history.all")}</button></p>}
       <p role="status" className="whitespace-pre-line px-3 text-[13px] leading-[18px] text-ink-secondary empty:hidden">{notice}</p>
