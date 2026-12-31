@@ -6,6 +6,9 @@ import { isCallingCode } from "../../../shared/calling-codes.ts";
 import { mandateSchema, WRITE_OUTSIDE_PER_DAY_MAX, type Mandate } from "../../../shared/mandate.ts";
 import { intlLocale, t } from "@/lib/i18n";
 import { TextField } from "../TextField";
+import { type SourceApp, ToolPicker, toolNamed } from "./ToolPicker";
+
+export type { SourceApp };
 
 // The server's own limit, read from its schema: the screen takes no more than it does.
 const REASON_MAX = mandateSchema.shape.writeOutside.unwrap().shape.reason.maxLength!;
@@ -27,17 +30,18 @@ export function writeOutsideDraft(had: Mandate["writeOutside"]): OutsideDraft {
 const fromOf = (draft: OutsideDraft, sources: OutsideSource[]): OutsideSource => sources.includes(draft.from) ? draft.from : sources[0]!;
 
 /** Null while it is off or something is missing. */
-export function writeOutsideOf(draft: OutsideDraft, sources: OutsideSource[]): NonNullable<Mandate["writeOutside"]> | null {
+export function writeOutsideOf(draft: OutsideDraft, sources: OutsideSource[], apps: SourceApp[] = []): NonNullable<Mandate["writeOutside"]> | null {
   const to = draft.to.trim(), reason = draft.reason.trim(), country = draft.country.trim(), perDay = Number(draft.perDay);
   const from = fromOf(draft, sources), named = (from === "event" ? draft.field : draft.tool).trim();
   if (!draft.on || !to || !reason || !named || (country && !isCallingCode(country))) return null;
+  if (from === "tool" && !toolNamed(apps, named)) return null;
   if (!/^\d+$/.test(draft.perDay.trim()) || perDay < 1 || perDay > WRITE_OUTSIDE_PER_DAY_MAX) return null;
   // A connected app alone serves as a tool: one of the person's own servers is refused.
   const source = from === "event" ? { kind: from, field: named } : { kind: from, server: "composio", tool: named };
   return { to, reason, source, perDay, ...(country && { defaultCountry: country }) };
 }
 
-export function WriteOutside({ draft, sources, onDraft }: { draft: OutsideDraft; sources: OutsideSource[]; onDraft(next: OutsideDraft): void }) {
+export function WriteOutside({ draft, sources, apps, onDraft }: { draft: OutsideDraft; sources: OutsideSource[]; apps: SourceApp[]; onDraft(next: OutsideDraft): void }) {
   const id = useId();
   const from = fromOf(draft, sources);
   const set = <Key extends keyof OutsideDraft>(key: Key) => (value: OutsideDraft[Key]) => onDraft({ ...draft, [key]: value });
@@ -61,15 +65,15 @@ export function WriteOutside({ draft, sources, onDraft }: { draft: OutsideDraft;
             <legend className="mb-1 text-[12px] font-medium text-ink-secondary">{t("automations.mandate.writeOutside.from")}</legend>
             {sources.map((source) => (
               <label key={source} className="flex items-start gap-2 text-[13px] text-ink">
-                <input type="radio" name={`${id}-from`} checked={from === source} onChange={() => set("from")(source)} className="mt-0.5" />
+                <input type="radio" name={`${id}-from`} checked={from === source} disabled={source === "tool" && !apps.length && from !== "tool"} onChange={() => set("from")(source)} className="mt-0.5" />
                 {t(source === "event" ? "automations.mandate.writeOutside.fromEvent" : "automations.mandate.writeOutside.fromTool")}
               </label>
             ))}
           </fieldset>
         )}
-        {from === "event"
-          ? <TextField key="field" label={t("automations.mandate.writeOutside.field")} maxLength={200} help={t("automations.mandate.writeOutside.fieldHelp")} autoComplete="off" value={draft.field} onChange={set("field")} />
-          : <TextField key="tool" label={t("automations.mandate.writeOutside.tool")} maxLength={200} autoComplete="off" value={draft.tool} onChange={set("tool")} />}
+        {sources.includes("tool") && !apps.length && <p className="text-[12px] text-ink-secondary">{t("automations.mandate.writeOutside.noApp")}</p>}
+        {from === "event" && <TextField label={t("automations.mandate.writeOutside.field")} maxLength={200} help={t("automations.mandate.writeOutside.fieldHelp")} autoComplete="off" value={draft.field} onChange={set("field")} />}
+        {from === "tool" && (apps.length > 0 || draft.tool !== "") && <ToolPicker apps={apps} value={draft.tool} onPick={set("tool")} />}
         <TextField label={t("automations.mandate.writeOutside.country")} maxLength={4} help={t("automations.mandate.writeOutside.countryHelp")} autoComplete="off" value={draft.country} onChange={set("country")} />
         <TextField label={t("automations.mandate.writeOutside.perDay")} help={t("automations.mandate.writeOutside.perDayHelp", { max: WRITE_OUTSIDE_PER_DAY_MAX.toLocaleString(intlLocale()) })} autoComplete="off" value={draft.perDay} onChange={set("perDay")} />
       </div>}

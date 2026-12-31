@@ -281,8 +281,10 @@ describe("writing first to people outside", () => {
     expect(dialog()?.textContent).not.toContain(ALLOW);
   });
 
+  const apps = [{ app: "Google Sheets", tools: [{ slug: "GOOGLESHEETS_BATCH_GET", name: "Read rows" }] }];
+
   it("saves a connected app's tool where no event starts the automation", async () => {
-    fixture.view = view({ able: able({ writeOutside: ["tool"] }) });
+    fixture.view = view({ able: able({ writeOutside: ["tool"], sourceTools: apps }) });
     const answer = askMandate("r1", "Reminders");
     await tick();
     press(control(ALLOW));
@@ -290,7 +292,8 @@ describe("writing first to people outside", () => {
     type("Why they expect the message", "They booked");
     type("People a day", "20");
     expect(confirm().disabled).toBe(true);
-    type("Tool name", "GOOGLESHEETS_BATCH_GET");
+    flushSync(() => field("Tool name").focus());
+    press(document.querySelector<HTMLElement>('[role="option"]')!);
     press(confirm());
     await expect(answer).resolves.toBe(true);
     expect(sent()[0]![1].writeOutside).toEqual({ ...filled, source: { kind: "tool", server: "composio", tool: "GOOGLESHEETS_BATCH_GET" } });
@@ -300,7 +303,7 @@ describe("writing first to people outside", () => {
     const { chooseMandate } = await import("./MandateDialog");
     const app = { ...filled, source: { kind: "tool", server: "composio", tool: "GOOGLESHEETS_BATCH_GET" } };
     for (const had of [app, { ...filled, defaultCountry: "55" }]) {
-      fixture.view = view({ mandate: { classes: [], native: "refused", outside: "refuse", writeOutside: had }, able: able() });
+      fixture.view = view({ mandate: { classes: [], native: "refused", outside: "refuse", writeOutside: had }, able: able({ sourceTools: apps }) });
       const answer = chooseMandate("ch1", "Reminders", fixture.view as never);
       await tick();
       press(control("Operate"));
