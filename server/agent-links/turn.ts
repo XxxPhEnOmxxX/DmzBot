@@ -150,10 +150,16 @@ export function createLinkTurns(deps: LinkTurnsDeps) {
     deps.tellRefused?.(person, { name: askedBy({ id: opened.botId, name: opened.name }), botId, what });
   }
 
+  /** Security invariant (ADR 0038): a conversation opened for a former reader of a link of the administration stays
+   * theirs to read, and serves the link no longer: nothing refused in it counts on the link or reaches the new reader. */
+  const formerReaders = (link: AgentLink | null, threadId: string): boolean =>
+    link?.origin === "administration" && deps.openedFor(threadId) !== deps.keyOfPerson(linkReader(link) ?? "");
+
   /** An app use the link does not release counts on it and on the request's history, as a refused approval does. */
   function refusedUse(linkId: string, capability: { threadId: string; generation?: string }, tool: string): void {
     const link = deps.linkOf(linkId), reader = link && linkReader(link), responsible = reader ? deps.keyOfPerson(reader) : null;
     deps.sayRefused?.(capability.threadId, tool);
+    if (formerReaders(link, capability.threadId)) return;
     deps.log.record({
       at: clock(), type: "gate-refused", subject: { kind: "link", id: linkId }, ...(responsible ? { responsible } : {}),
       ...(capability.generation ? { runId: capability.generation } : {}), threadId: capability.threadId, tool, reason: "outside-link", needsAttention: true,
@@ -275,13 +281,14 @@ export function createLinkTurns(deps: LinkTurnsDeps) {
       const responsible = reader ? deps.keyOfPerson(reader) : null;
       say({ role: "bot", kind: "activity", tool: noticeTool("chat.notice.linkRefused", { what: event.summary.slice(0, 120) }, { ok: false }) });
       deps.decide({ threadId: event.threadId, requestId: event.requestId, botId: asker.id, botName: asker.name, tool: event.tool, summary: event.summary, decision: "auto-denied", source: "link" });
-      deps.log.record({
+      const former = formerReaders(link, event.threadId);
+      if (!former) deps.log.record({
         at: clock(), type: "gate-refused", subject: { kind: "link", id: linkId }, ...(responsible ? { responsible } : {}),
         ...(event.turnId ? { runId: event.turnId } : {}), threadId: event.threadId, ...(event.tool ? { tool: event.tool } : {}),
         reason: "outside-link", needsAttention: true,
       });
       // A question is the bot asking for an answer, not for something to be released.
-      if (event.requestType !== "question") warn(link, event.threadId, asker.id, event.tool ?? event.requestType);
+      if (!former && event.requestType !== "question") warn(link, event.threadId, asker.id, event.tool ?? event.requestType);
       const behavior = event.requestType === "question" ? "answer" as const : "deny" as const;
       void (async () => {
         if (event.requestId !== undefined) await deps.respond(event.providerInstanceId ?? asker.modelSelection.instanceId, event.threadId, event.requestId, { behavior, message: REFUSAL });

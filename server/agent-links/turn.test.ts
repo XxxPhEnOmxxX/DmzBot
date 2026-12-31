@@ -395,3 +395,43 @@ describe("a link of the administration", () => {
     expect(at.started).toEqual([["bruno-bot", "p_bruno"], ["bruno-bot", "p_sam"]]);
   });
 });
+
+// The former reader keeps the conversation that was theirs, to read; it serves the link no longer (ADR 0038).
+describe("a conversation of a link of the administration after its reader changed", () => {
+  const administered = (readerId: string) => link({ origin: "administration", madeBy: "adm", readerId, grantedBy: "adm", to: { kind: "bot", id: "billing" } });
+  const refusedIn = (readerNow: string) => {
+    const tellRefused = vi.fn();
+    let reader = "bruno";
+    const at = world({ linkOf: () => administered(reader), tellRefused });
+    const task = at.turns.open(administered("bruno"), ask);
+    reader = readerNow;
+    const say = vi.fn();
+    const answered = at.turns.answers({ threadId: task.threadId, requestId: "r1", tool: "Bash", summary: "ls", requestType: "tool" } as never, { id: "billing", name: "Billing", modelSelection: { instanceId: "i" } } as never, say);
+    return { at, say, answered, tellRefused };
+  };
+
+  it("counts a refusal on the link and tells who reads it, while the conversation is the reader's", () => {
+    const { at, tellRefused } = refusedIn("bruno");
+    expect(at.log.record).toHaveBeenCalledWith(expect.objectContaining({ type: "gate-refused", responsible: "p_bruno" }));
+    expect(tellRefused).toHaveBeenCalledTimes(1);
+  });
+
+  it("still refuses and says so there, counting nothing on the link and telling the new reader nothing", () => {
+    const { at, say, answered, tellRefused } = refusedIn("sam");
+    expect(answered).toBe(true);
+    expect(say).toHaveBeenCalled();
+    expect(at.log.record).not.toHaveBeenCalled();
+    expect(tellRefused).not.toHaveBeenCalled();
+  });
+
+  it("does the same with an app use refused there", () => {
+    let reader = "bruno";
+    const at = world({ linkOf: () => administered(reader) });
+    const threadId = at.turns.open(administered("bruno"), ask).threadId;
+    reader = "sam";
+    const call = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "COMPOSIO_MULTI_EXECUTE_TOOL", arguments: { tools: [{ tool_slug: "GOOGLECALENDAR_CREATE_EVENT", arguments: {} }] } } };
+    expect(at.turns.appRefusal({ threadId, botId: "billing", generation: "g7", connectorsFor: "p_bruno" }, call)).not.toBeNull();
+    expect(at.refusedUses).toEqual([[threadId, "GOOGLECALENDAR_CREATE_EVENT"]]);
+    expect(at.log.record).not.toHaveBeenCalled();
+  });
+});
