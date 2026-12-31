@@ -66,6 +66,7 @@ Possuídos, no diretório de dados:
 
 - O formato das entradas `instances` e `mcpServers` de `config.json`; a escrita do arquivo é de [Servidor e conversas](../servidor-e-conversas/context.md).
 - Homes de engine (`server/engine-homes/layout.ts`) e engines instalados pelo app (`server/engine-roots.ts`).
+- Os bancos que o Codex mantém na home dele guardam o texto das conversas. Ao apagar uma conversa, o servidor pede `thread/delete` a um `app-server` numa home própria, sem `config.toml` nem login, e compacta os bancos (`VACUUM` e checkpoint); o que não saiu fica em `codex-pending-delete.json` (só id da sessão, conversa e pasta) e é tentado de novo até sair (`server/host/codex-thread-delete.ts`). Depois de três falhas, o cartão do Codex em Configurações diz a quem administra. Não há limpeza do que foi apagado antes da correção, e o Codex segue fora de grupos.
 - Manifesto de modelos (`server/model-manifest/manifest.ts`), uso de ferramentas (`server/tool-usage.ts`) e catálogo de apps MCP (`server/mcp-app-catalog.ts`). O build não tem fonte para o manifesto (`MODEL_MANIFEST_URL = null`): o servidor não baixa listas novas e usa só a cópia empacotada.
 - Motor de navegador `agent-browser` fixado por plataforma em `server/browser-engine-release.ts`, todas as plataformas na release oficial da vercel-labs, inclusive o Windows.
 - Ajustes dos perfis de capacidades em `capability-profiles.json`, só os alterados (`server/capability-profiles.ts`), e o uso diário por capacidade em `capability-usage.json`.

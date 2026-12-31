@@ -31,7 +31,8 @@ import {
 import { busyProviderSelections as busySelections } from "../busy-providers.ts";
 import { updateClaudeCli } from "../claude-update.ts";
 import { appUpdateLock } from "../cli-updates.ts";
-import { instanceConfigs, persistableInstanceConfigs, saveConfig, withInstanceCli, type AppConfig } from "../config.ts";
+import { DATA_DIR, instanceConfigs, persistableInstanceConfigs, saveConfig, withInstanceCli, type AppConfig } from "../config.ts";
+import { stuckCodexDeletes } from "../host/codex-thread-delete.ts";
 import { addEndpoint, addEndpointSchema, changeEndpointAddress, endpointBaseUrl, endpointModelsReadable, isAddedEndpoint, localServerAlreadyAdded, withEndpointUrls } from "../openai-compat-endpoints.ts";
 import { CustomHeaderValidationError, mergeCustomHeadersPatch } from "../drivers/openai-compat-headers.ts";
 import { findOllama, probeOllama } from "../drivers/ollama.ts";
@@ -124,6 +125,16 @@ function memberInstances(described: unknown): unknown[] {
   }));
 }
 
+/** Says on one Codex engine, the built-in one when listed, that deleted conversations' words are still on this server
+ * (host/codex-thread-delete.ts). A member never gets the field (memberInstances). */
+function withUnerased(described: unknown): unknown {
+  const count = stuckCodexDeletes(DATA_DIR);
+  if (!count || !Array.isArray(described)) return described;
+  const rows = described as Array<{ instanceId: string; driverKind: string }>;
+  const on = rows.find((row) => row.instanceId === "codex") ?? rows.find((row) => row.driverKind === "codex");
+  return rows.map((row) => (row === on ? { ...row, unerasedConversations: count } : row));
+}
+
 /** The Claude sign-in a viewer is offered: always the page's own two steps. The Terminal way is gone (ADR 0016),
  * so no viewer reaches a terminal from here. */
 const CLAUDE_SIGN_IN = "in-app" as const;
@@ -136,7 +147,7 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
   } = deps;
   const detectModels = deps.endpointModelsReadable ?? endpointModelsReadable;
   const describeConfigured = async () => withLightModel(withEndpointUrls(withCodexEndpointInfo(withClaudeBedrockInfo(withClaudeEndpointInfo(await deps.describeInstances(), cfg.instances ?? {}), cfg.instances ?? {}), cfg.instances ?? {}), cfg.instances ?? {}), cfg.instances ?? {});
-  const describeInstances = async () => (deps.providerCredentials ? withProviderCredentials(await describeConfigured(), persistableInstanceConfigs(cfg), deps.providerCredentials.store, deps.providerCredentials.sandbox) : describeConfigured());
+  const describeInstances = async () => withUnerased(await (deps.providerCredentials ? withProviderCredentials(await describeConfigured(), persistableInstanceConfigs(cfg), deps.providerCredentials.store, deps.providerCredentials.sandbox) : describeConfigured()));
   /** Bots, their backups and threads, the new-bot default, or a turn running on it: a provider in use can't go away. */
   const usesFor = (auth: RequestAuth) => providerUses({ store, cfg, running: busyProviderSelections }, deps.visibleFor(auth));
   const busyProviderSelections = () => busySelections({ store, threadBusy, botForThread, activeGroupTurnForBot }).map(({ selection }) => selection);

@@ -48,6 +48,17 @@ describe("Settings → Codex accounts", () => {
     expect(notes[0]!.textContent).toContain("not your own instructions (AGENTS.md)");
   });
 
+  it("says that deleted conversations' text is still on this server, one or several", async () => {
+    const said = () => [...container.querySelectorAll("[data-codex-unerased]")].map((note) => note.textContent);
+    await render([codex()]);
+    expect(said()).toEqual([]);
+    await render([{ ...codex(), unerasedConversations: 2 }]);
+    expect(said()).toEqual(["Text from 2 deleted conversations is still on this server. The server keeps trying to erase it."]);
+    await act(async () => root.render(null));
+    await render([{ ...codex(), unerasedConversations: 1 }]);
+    expect(said()).toEqual(["Text from 1 deleted conversation is still on this server. The server keeps trying to erase it."]);
+  });
+
   it("keeps the note off other engines' account cards", async () => {
     await render([claude()]);
     expect(container.querySelector("[data-codex-shared-setup]")).toBeNull();

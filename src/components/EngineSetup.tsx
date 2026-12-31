@@ -215,6 +215,15 @@ export function EngineWarningNotice({
   );
 }
 
+export function CodexUnerasedNotice({ count, className }: { count: number; className?: string }) {
+  return (
+    <div data-codex-unerased className={cn("flex items-start gap-2 rounded-xl border border-warning/25 bg-warning/5 p-2.5", className)}>
+      <AlertTriangle size={14} className="mt-0.5 shrink-0 text-warning" aria-hidden="true" />
+      <p className="text-[12px] leading-relaxed text-ink-secondary">{t(count === 1 ? "engines.codexUnerased.one" : "engines.codexUnerased.other", { count })}</p>
+    </div>
+  );
+}
+
 /** An Antigravity account on Google's native CLI: the one it runs, or, while it runs none, the one its path names. */
 export function runsAntigravityCli(instance: InstanceInfo): boolean {
   if (instance.driverKind !== "antigravityAgent") return false;

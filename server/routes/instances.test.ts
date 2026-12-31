@@ -614,6 +614,19 @@ describe("an instance's light model", () => {
     expect(persisted).toHaveLength(2);
   });
 
+  it("says on one Codex engine how many deleted conversations still have their words on this server", async () => {
+    const file = join(DATA_DIR, "codex-pending-delete.json");
+    const entry = (conversation: string, attempts: number) => ({ session: conversation, conversation, home: "/nowhere", attempts });
+    mkdirSync(DATA_DIR, { recursive: true });
+    writeFileSync(file, JSON.stringify({ pending: [entry("t1", 3), entry("t2", 4), entry("t3", 1)] }));
+    try {
+      const codex = (instanceId: string) => ({ instanceId, driverKind: "codex", snapshot: {}, models: { default: "", options: [] } });
+      const { call } = await serve({ describeInstances: (async () => [codex("first"), codex("codex")]) as unknown as InstanceRouteDeps["describeInstances"] });
+      const rows = (await call("GET", "/api/instances")).instances as Array<Record<string, unknown>>;
+      expect(rows.map((row) => row.unerasedConversations)).toEqual([undefined, 2]);
+    } finally { rmSync(file, { force: true }); }
+  });
+
   it("says when the instance refused its light model, until the light model is saved again", async () => {
     const cfg = { instances: { a: { driver: "fake", lightModel: "fake-1" } } };
     const { call } = await serve({

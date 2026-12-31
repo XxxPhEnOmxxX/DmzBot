@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -115,6 +115,46 @@ describe("a deleted Codex session", () => {
     expect(asked()).toEqual([]);
     expect(bytesHold(outside, WORDS)).toBe(true);
     expect(existsSync(pending)).toBe(false);
+  });
+});
+
+describe("what a boxed turn can plant in its own home", () => {
+  it.skipIf(process.platform === "win32")("a database that is a link is never opened", async () => {
+    const { sandbox, dataDir, start, asked } = fixture();
+    const outside = join(sandbox, "outside"), planted = join(dataDir, "planted");
+    codexHomeWith(outside, { [GONE]: WORDS });
+    put(join(planted, "sessions", `rollout-x-${GONE}.jsonl`));
+    symlinkSync(join(outside, "state_5.sqlite"), join(planted, "state_5.sqlite"));
+    const cleaner = start();
+    cleaner.remove(conversations([GONE, "t1"]), [planted]);
+    await cleaner.idle();
+    expect(asked().map((call) => call.holds)).toEqual([["archived_sessions", "sessions"]]);
+    expect(bytesHold(outside, WORDS)).toBe(true);
+  });
+
+  it("a home outside the server's data naming databases inside it is not followed", async () => {
+    const { sandbox, dataDir, start } = fixture();
+    const person = join(sandbox, "person"), other = join(dataDir, "engine-homes", "team", ".codex");
+    codexHomeWith(person, { [GONE]: WORDS });
+    codexHomeWith(other, { [GONE]: "another-audiences-words" });
+    put(join(person, "config.toml"), `sqlite_home = ${JSON.stringify(other)}\n`);
+    const cleaner = start();
+    cleaner.remove(conversations([GONE, "t1"]), [person]);
+    await cleaner.idle();
+    expect(bytesHold(other, "another-audiences-words")).toBe(true);
+    expect(bytesHold(person, WORDS)).toBe(false);
+  });
+
+  it("a config.toml naming another audience's databases is not followed", async () => {
+    const { dataDir, home, start } = fixture();
+    const other = join(dataDir, "engine-homes", "team", ".codex");
+    codexHomeWith(other, { [GONE]: "another-audiences-words" });
+    put(join(home, "config.toml"), `sqlite_home = ${JSON.stringify(other)}\n`);
+    const cleaner = start();
+    cleaner.remove(conversations([GONE, "t1"]), [home]);
+    await cleaner.idle();
+    expect(bytesHold(other, "another-audiences-words")).toBe(true);
+    expect(bytesHold(home, WORDS)).toBe(false);
   });
 });
 

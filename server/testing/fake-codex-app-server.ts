@@ -271,7 +271,9 @@ function deleteThread(threadId: string): { code: number; message: string } | nul
   }
   const fail = process.env.FAKE_CODEX_DELETE_FAIL_FILE;
   if (fail && existsSync(fail)) return { code: readFileSync(fail, "utf8") === "unsupported" ? -32601 : -32000, message: "offline fixture refusal" };
-  const db = new DatabaseSync(join(process.env.CODEX_SQLITE_HOME ?? home, "state_5.sqlite"));
+  const file = join(process.env.CODEX_SQLITE_HOME ?? home, "state_5.sqlite");
+  if (!existsSync(file)) return { code: -32600, message: `no rollout found for thread id ${threadId}` };
+  const db = new DatabaseSync(file);
   db.exec("PRAGMA secure_delete = 0");
   const gone = db.prepare("DELETE FROM threads WHERE id = ?").run(threadId).changes;
   db.close();
