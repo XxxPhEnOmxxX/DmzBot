@@ -72,6 +72,17 @@ export function stillReads(link: AgentLink, facts: LinkFacts): boolean {
   return link.to.kind === "group" ? facts.answersFor(reader, link.to.id) : facts.personActive(reader);
 }
 
+/** Who would read the answering conversation of a link of the administration: the owner of who answers, or, of a group,
+ * someone responsible for it. Never who made it (ADR 0038, item 2). */
+export function readerOf(facts: LinkFacts, to: LinkEnd, ...never: (string | null)[]): string | null {
+  return to.kind === "group" ? facts.responsiblesOf(to.id).find((one) => !never.includes(one)) ?? null : ownerOf(facts, to);
+}
+
+/** Who reads it once `person` takes it over: who reads it now, while they still may. */
+export function takeOverReader(link: AgentLink, facts: LinkFacts, person: string): string | null {
+  return stillReads(link, facts) ? link.readerId : readerOf(facts, link.to, link.requestedBy, link.madeBy, person);
+}
+
 /** Whether who granted the link may no longer grant it: it waits for another who may (links.ts, `accept`). */
 export function lostGrant(link: AgentLink, facts: LinkFacts): boolean {
   const by = link.grantedBy;

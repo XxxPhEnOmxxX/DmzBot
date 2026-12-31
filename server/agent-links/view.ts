@@ -5,7 +5,7 @@
 import { linkReader, type AgentLink, type LinkEnd, type LinkPolicy, type Released } from "../../shared/agent-link.ts";
 import type { LinkView, LinkViewEnd, LinkWebAction, OutsideEntry } from "../../shared/agent-link-view.ts";
 import { appsReleased, classesReleased, usesReleased } from "./apps.ts";
-import { controls, grants, linkStatus, type LinkFacts } from "./policy.ts";
+import { controls, grants, linkStatus, type LinkFacts, lostGrant, takeOverReader } from "./policy.ts";
 
 /** What the released classes do in the released apps (apps.ts); none when they do nothing. */
 function writesOf(released: Released): LinkView["writes"] {
@@ -22,6 +22,8 @@ export interface LinkViewDeps {
   rounds: number;
   now: number;
   nameOfPerson(personId: string): string | null;
+  /** Whether this viewer finds that person on the map; nobody is named where it is not given. */
+  sees?(viewerId: string, personId: string): boolean;
   botName(botId: string): string | null;
   groupName(groupId: string): string | null;
   conversation(link: AgentLink): { botId: string; threadId: string; lastAt?: number } | null;
@@ -59,8 +61,8 @@ export function webActions(link: AgentLink, viewer: string, facts: LinkFacts, po
   // Security invariant (ADR 0038, item 4): only who administers acts on one of the administration.
   if (link.origin === "administration") {
     if (!facts.isAdmin(viewer)) return [];
-    // Taken over only from who no longer administers: while they do, it is theirs.
-    const by = link.grantedBy, left = by !== null && !(facts.personActive(by) && facts.isAdmin(by));
+    // Taken over only when it stopped for who made it or for who reads it, and only where somebody would read it.
+    const left = lostGrant(link, facts) && takeOverReader(link, facts, viewer) !== null;
     return [...(left ? ["accept" as const] : []), "limit", link.fromPausedBy !== null || link.toPausedBy !== null ? "resume" : "pause", "end"];
   }
   if (betweenGroups(link)) {
@@ -88,6 +90,14 @@ export function linkViews(links: readonly AgentLink[], viewer: string, deps: Lin
     return { kind: end.kind, name: deps.groupName(end.id) ?? "?", mine, ...(member ? { member: true as const } : {}), groupId: end.id, scope: end.scope };
   };
   const administers = facts.isAdmin(viewer);
+  /** Who starts reading it with the yes of a take over; unnamed to who does not find them. */
+  const nextReaderOf = (link: AgentLink, actions: LinkWebAction[]) => {
+    if (link.origin !== "administration" || !actions.includes("accept")) return {};
+    const next = takeOverReader(link, facts, viewer);
+    if (next === null || next === link.readerId) return {};
+    const name = deps.sees?.(viewer, next) ? deps.nameOfPerson(next) : null;
+    return { nextReader: name === null ? {} : { name } };
+  };
   return links.flatMap((link) => {
     if (link.state === "ended") return [];
     const from = endOf(link.from);
@@ -107,6 +117,7 @@ export function linkViews(links: readonly AgentLink[], viewer: string, deps: Lin
     return [{
       id: link.id, from, to: endOf(link.to), side: party ? "mine" as const : "network" as const,
       ...(link.origin === "administration" ? { administration: true as const } : {}),
+      ...nextReaderOf(link, actions),
       can: link.can, reads: usesReleased(link.released), ...(writes ? { writes } : {}), rounds: link.maxRounds ?? deps.rounds, expiresAt: link.expiresAt,
       standing: linkStatus(link, facts, deps.policy, deps.now),
       ...(conversation?.lastAt === undefined ? {} : { lastUsedAt: conversation.lastAt }),

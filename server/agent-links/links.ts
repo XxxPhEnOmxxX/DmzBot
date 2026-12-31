@@ -7,7 +7,7 @@ import type { AuditEventName } from "../../shared/identity/audit-events.ts";
 import type { AgentLinkStore } from "../identity/agent-links.ts";
 import type { OperationPath } from "../studio/operations.ts";
 import { linkChange } from "./history.ts";
-import { allowedBetween, controls, grants, isGoverned, linkStatus, lostGrant, onlyNarrows, ownerOf, sameDirection, stillReads, type LinkFacts } from "./policy.ts";
+import { allowedBetween, controls, grants, isGoverned, linkStatus, lostGrant, onlyNarrows, ownerOf, readerOf, sameDirection, stillReads, takeOverReader, type LinkFacts } from "./policy.ts";
 
 export type LinkRefusal =
   | "no-person" | "invalid" | "group-asks-only" | "unknown" | "not-yours" | "not-held" | "inactive" | "policy"
@@ -31,11 +31,6 @@ export function agentLinks(deps: { store: AgentLinkStore; facts: LinkFacts; now?
     return !terms.can.every((ability) => may.can.includes(ability)) || (!may.releases && Object.keys(terms.released).length > 0);
   };
   const stateOf = (link: AgentLink): AgentLink["state"] => (link.grantedBy !== null && !(needsAdmin(link) && link.adminBy === null) ? "active" : "pending");
-
-  /** Who would read the answering conversation of a link of the administration: the owner of who answers, or, of a group,
-   * someone responsible for it. Never who made it (ADR 0038, item 2). */
-  const readerOf = (to: LinkEnd, ...never: (string | null)[]): string | null =>
-    to.kind === "group" ? facts.responsiblesOf(to.id).find((one) => !never.includes(one)) ?? null : ownerOf(facts, to);
 
   const termsFrom = (input: LinkTermsInput, now: number): LinkTerms | null => {
     const parsed = linkTermsSchema.safeParse(input);
@@ -92,7 +87,7 @@ export function agentLinks(deps: { store: AgentLinkStore; facts: LinkFacts; now?
     const terms = termsFrom({ ...termsOf(link), ...over }, now);
     if (!terms || terms.mode !== "requester" || Object.keys(terms.released).length > 0) return no("invalid");
     if (beyond(link, terms)) return no("personal-only");
-    const readerId = stillReads(link, facts) ? link.readerId : readerOf(link.to, link.requestedBy, link.madeBy, person);
+    const readerId = takeOverReader(link, facts, person);
     if (readerId === null) return no("no-reader");
     return write({ ...link, ...terms, grantedBy: person, grantedAt: now, adminBy: person, adminAt: now, madeBy: person, readerId }, person, "agents.link-accepted", now);
   };
@@ -118,7 +113,7 @@ export function agentLinks(deps: { store: AgentLinkStore; facts: LinkFacts; now?
         const administering = administration && !granting;
         // A group is asked this way only by another group's bots: what is read of that link is its responsibles' alone.
         if (administering && (!facts.isAdmin(actor) || (ends.to.kind === "group" && !(ends.from.kind === "group" && ends.from.scope !== "people")))) return no("not-yours");
-        const reader = administering ? readerOf(ends.to, actor) : null;
+        const reader = administering ? readerOf(facts, ends.to, actor) : null;
         if (administering && reader === null) return no(ends.to.kind === "group" ? "no-reader" : "not-yours");
         if (!granting && !administering && !controls(facts, actor, ends.from)) return no("not-yours");
         const owners = [ownerOf(facts, ends.from), ownerOf(facts, ends.to)];

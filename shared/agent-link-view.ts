@@ -30,6 +30,8 @@ export interface LinkView {
   side: "mine" | "network";
   /** Made by who administers (ADR 0038): marked as such wherever it is shown. */
   administration?: true;
+  /** Of a take over offered: somebody else starts reading what passes, named only to who finds them. */
+  nextReader?: { name?: string };
   can: LinkAbility[];
   /** The apps of who answers that it may read. */
   reads: string[];

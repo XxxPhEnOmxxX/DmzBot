@@ -304,3 +304,24 @@ describe("a link of the administration on the web", () => {
     for (const viewer of ["ana", "bruno", "gina", "sam"]) expect(webActions(made({ grantedBy: "gina" }), viewer, facts, "owners")).toEqual([]);
   });
 });
+
+// Delegation of 2026-12-31: the reader who no longer answers stops it too, and the yes is told who reads from then on.
+describe("a link of the administration whose reader left the group", () => {
+  const made = linkRecord({ from: { kind: "group", id: "finance", scope: "bots-coordinator" }, to: { kind: "group", id: "sales", scope: "bots-coordinator" }, origin: "administration", madeBy: "adm", grantedBy: "adm", readerId: "gina" });
+  const offer = (over: Partial<LinkViewDeps> = {}) => views("adm", [made], over)[0]!;
+
+  it("is offered to be taken over, naming who reads from then on only to who sees them", () => {
+    expect(offer({ sees: () => true })).toMatchObject({ actions: ["accept", "limit", "pause", "end"], nextReader: { name: "Sam" } });
+    expect(offer({ sees: () => false }).nextReader).toEqual({});
+    expect(offer({}).nextReader).toEqual({});
+  });
+
+  it("says no new reader where the reader stays", () => {
+    expect(views("adm", [{ ...made, readerId: "sam", grantedBy: "gina" }], { sees: () => true })[0]).not.toHaveProperty("nextReader");
+  });
+
+  it("is not offered where nobody is left to read it", () => {
+    const facts = factsOf(world());
+    expect(webActions({ ...made, to: { kind: "group", id: "nobody", scope: "bots-coordinator" } }, "adm", facts, "owners")).toEqual(["limit", "pause", "end"]);
+  });
+});

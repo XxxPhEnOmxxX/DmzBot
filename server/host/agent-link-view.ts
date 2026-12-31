@@ -181,8 +181,17 @@ export function createAgentLinkViewHost(deps: AgentLinkViewHostDeps) {
     const granters = new Set(links.filter((link) => link.released.sources?.length).map((link) => facts.keyOfPerson(link.grantedBy ?? "")));
     for (const granter of granters) if (granter) await deps.readApps?.(granter);
     const answering = conversations(links), working = underWay();
+    // Whom the viewer finds on the map (`GET /api/org`): read once, and only for a take over that names somebody.
+    let found: Set<string> | null = null;
+    const sees = (_viewer: string, personId: string) => {
+      if (!found) {
+        const { units, candidates = [] } = deps.orgView(viewer.key);
+        found = new Set([...candidates, ...units.flatMap((unit) => unit.people ?? [])].map((one) => one.id));
+      }
+      return found.has(personId);
+    };
     return linkViews(links, viewer.id, {
-      ...naming(), policy: settings().policy, rounds: settings().rounds, now: Date.now(),
+      ...naming(), sees, policy: settings().policy, rounds: settings().rounds, now: Date.now(),
       conversation: (link) => answering.get(link.id) ?? null,
       refusals,
       running: (linkId) => working.get(linkId) ?? null,

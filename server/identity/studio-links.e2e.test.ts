@@ -189,6 +189,26 @@ describe("a link of the administration made on the map", () => {
     expect(rows()).toMatchObject([{ origin: "administration", reader_id: asked.to.id, state: "active", can: "notify" }]);
   }, 90_000);
 
+  // Delegation of 2026-12-31: who reads left the group, and who made it still administers.
+  it("is taken over when its reader no longer answers, saying who reads from then on", async () => {
+    await endAll();
+    await apply(owner, { ...between(), administration: true });
+    const link = (await listed(owner))[0];
+    expect(link.actions).toEqual(["limit", "pause", "end"]);
+    const [was, next] = [(await me(lia)).id, (await me(gil)).id];
+    await ok(owner, "PUT", `/api/org/units/${tax}/people/${next}`, { role: "responsible" });
+    await ok(owner, "PUT", `/api/org/units/${tax}/people/${was}`, { role: "member" });
+    try {
+      const stopped = (await listed(owner))[0];
+      expect(stopped.actions).toEqual(["accept", "limit", "pause", "end"]);
+      expect(stopped.nextReader).toEqual({ name: expect.stringMatching(/./) });
+      await ok(owner, "POST", `/api/agent-links/${link.id}/accept`);
+      expect(rows()).toMatchObject([{ reader_id: next, state: "active" }]);
+    } finally {
+      await ok(owner, "PUT", `/api/org/units/${tax}/people/${was}`, { role: "responsible" });
+    }
+  }, 90_000);
+
   it("says who administers may also ask it themselves, when the line leaves their own node", async () => {
     await endAll();
     const [mine, to] = [await personNode(owner), await personNode(lia)];
