@@ -137,3 +137,13 @@ Impacto visual aceito pelo Chefe em 2026-12-29: P17 e P18, D3, com protótipo da
 - P18 (exec-99t), PARCIAL: `channels/EventChannelNode.tsx` no lugar do botão do `ChannelNode`: como chega, para onde vai com o filtro em frase, "Ligar a…" com vaga e trocar ou dividir, tirar, ligar e desligar, endereço só ao abrir. `PreviewBody` passa a desenhar as frases do sim (`preview.phrases`). **Faltam** o arrasto e o "Ligar a…" do menu do mapa (88 T11), o nó no mapa (87 T19b) e o roteiro com servidor de verdade. "Editar filtro" abre o editor, sem ir ao passo: o `FlowEditor` não recebe passo.
 - P18: quem não pode mudar o canal não pede detalhe, e só pede o catálogo quando há regra a dizer. 15 testes; 12 proteções retiradas, todas pegas (três pediram teste novo).
 - P18, gesto (exec-99t), empilhado sobre a T11 da 88 (2b52c49640): o canal de evento puxa linha e tem "Ligar a…" no mapa e na lista; os alvos saem da leitura, a vaga é perguntada onde cai (`EventChannelPull`), e a prévia só aparece quando o servidor pede o sim, como no botão do nó. O caminho de `create_agent_link` não mudou. 5 testes; 6 retiradas, todas pegas. **Falta** o nó abrir no mapa (T19b) e o roteiro com servidor de verdade.
+
+## 31/12, grupo A (exec-99a): P9b sobre a base da 89 e P10
+
+Citações do usuário: "Todas recomendações" e "Tome as decisões mais eficientes e que atendas os principios de projeto e do produto" (31/12). Decisões marcadas "Chefe" são dele, por essa delegação.
+
+- Decisão do usuário: 99.1 o trabalho de gatilho em grupo é sempre confinado; 99.2 o aviso de "canal caiu" não vence (só texto de grupo); 99.4 com a linha única desligada, palavra e pessoa nova não ligam, com aviso; 99.9 frases da confirmação aprovadas.
+- Decisão do Chefe (99.6): quem responde pelo gatilho lê a conversa de "canal caiu", só leitura, com a autoridade dele valendo e editando o bot, e só com a linha única ligada. Fatos conferidos antes: o aviso que entra não tem texto de fora, mas o trabalho roda não confinado, e a conversa pode trazer o que o bot buscar. Sem a linha única ninguém a lê (limite; dito na confirmação de ligar).
+- Decisão do Chefe (99.7, 99.8 e texto da 99.6): frases como estão nos catálogos.
+- P10, Ruling: a linha de "canal caiu" diz isso na própria `source` (`messenger-trigger:down:<id>`), porque o tipo de um gatilho não muda. Vale também com o canal removido, sem coluna nova. Linhas de queda criadas antes venceriam como de grupo: não há instalação em produção.
+- P10, limite: a leitura é só a regra de acesso à linha; nenhuma tela nova lista essa conversa para quem responde.
