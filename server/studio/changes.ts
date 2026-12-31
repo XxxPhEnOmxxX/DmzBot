@@ -24,6 +24,9 @@ export interface NewChange {
   touched?: readonly Touched[];
 }
 
+/** The card of the conversation that made a change. Ids alone, kept apart from `Change`: nothing that reads changes sees it. */
+export interface CardPlace { threadId: string; requestId: string }
+
 export interface Change {
   id: string;
   at: number;
@@ -47,6 +50,19 @@ const changeOf = (row: Record<string, unknown>): Change => ({
 });
 
 export function createChanges(db: DatabaseSync, now: () => number = Date.now) {
+  const watching: ((place: CardPlace) => void)[] = [];
+  const reflected = (what: string, work: () => void): void => {
+    try {
+      work();
+    } catch (error) {
+      console.error(`studio: ${what} (${error instanceof Error ? error.message : "unknown"})`);
+    }
+  };
+  // Once what undid it is over, so that a watcher neither fails an undo nor holds it, and of one that stayed only.
+  const tell = (id: string): void => queueMicrotask(() => reflected("a change was undone and its card not marked", () => {
+    const row = db.prepare("SELECT origin FROM org_changes WHERE id = ? AND undone_at IS NOT NULL AND origin IS NOT NULL").get(id);
+    if (row) for (const watch of watching) watch(JSON.parse(String(row.origin)));
+  }));
   return {
     recordChange({ by, via, botId, operations, undo, orgVersion, touched = [] }: NewChange): string {
       const id = randomUUID();
@@ -66,8 +82,18 @@ export function createChanges(db: DatabaseSync, now: () => number = Date.now) {
         .all(...(before === undefined ? [limit] : [before, limit])).map(changeOf);
     },
     /** False when it was undone already. */
-    undone: (id: string, by: string): boolean =>
-      db.prepare("UPDATE org_changes SET undone_at = ?, undone_by = ? WHERE id = ? AND undone_at IS NULL").run(now(), by, id).changes === 1,
+    undone(id: string, by: string): boolean {
+      const first = db.prepare("UPDATE org_changes SET undone_at = ?, undone_by = ? WHERE id = ? AND undone_at IS NULL").run(now(), by, id).changes === 1;
+      if (first) tell(id);
+      return first;
+    },
+    carded(id: string, { threadId, requestId }: CardPlace): void {
+      reflected("where the card of a change is was not kept", () => void db.prepare("UPDATE org_changes SET origin = ? WHERE id = ?").run(JSON.stringify({ threadId, requestId }), id));
+    },
+    /** Told the card of each change marked undone, whoever undid it. */
+    onUndone(watch: (place: CardPlace) => void): void {
+      watching.push(watch);
+    },
   };
 }
 export type Changes = ReturnType<typeof createChanges>;

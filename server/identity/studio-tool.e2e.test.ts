@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
 
 import { removeTempDir } from "../testing/cleanup.ts";
 import { withOnly } from "../testing/bot-with-everything.ts";
@@ -13,7 +13,7 @@ import { studioToolBench } from "../testing/studio-tool.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "dmz-studio-tool-")), dump = join(folder, "spawn.json");
 let server: IdentityServer, owner: string, rui: string, group: string, till: string;
-const { call, ok, launched, turnOf, stateOf } = studioToolBench(() => server, dump);
+const { call, ok, launched, turnOf, stateOf, release } = studioToolBench(() => server, dump);
 const pause = (node: string, paused = true) => ({ op: "pause", node, paused });
 const lastChange = () => server.database((db) => ({ ...db.prepare('SELECT "by", via, bot_id, operations, undo FROM org_changes ORDER BY rowid DESC LIMIT 1').get() })) as Record<string, string | null>;
 const changes = () => server.database((db) => (db.prepare("SELECT count(*) AS n FROM org_changes").get() as { n: number }).n);
@@ -29,6 +29,7 @@ beforeAll(async () => {
   await ok(owner, "PATCH", "/api/mcp/servers/notas", { enabled: true });
   await ok(owner, "PUT", "/api/resource-grants/mcp/notas", { scope: "bots", bots: [till], groups: [] });
 }, 120_000);
+afterEach(release, 60_000);
 afterAll(async () => { await server?.stop(); await removeTempDir(folder); });
 
 it("finds, pauses and takes back, leaving what the screen leaves but for the way it came", async () => {
@@ -54,6 +55,23 @@ it("finds, pauses and takes back, leaving what the screen leaves but for the way
   await ok(owner, "POST", `/api/threads/${turn.threadId}/undo`, { requestId });
   expect(await stateOf(owner, `bot:${till}`)).toBeUndefined();
   expect((await turn.card(requestId)).undone).toBe(true);
+
+  // Undone from the history, away from the conversation, the card says so too.
+  const again = (await turn.change(pause(`bot:${till}`), "8")).body;
+  expect((await turn.card(again.requestId)).undone).toBeUndefined();
+  const [row] = (await ok(owner, "GET", "/api/studio/changes")).rows;
+  await ok(owner, "POST", `/api/studio/changes/${row.id}/undo`, {});
+  await expect.poll(async () => (await turn.card(again.requestId)).undone).toBe(true);
+}, 90_000);
+
+it("says on the groups card too that the history took the change back", async () => {
+  const turn = await turnOf(owner, "a group for the yard");
+  const made = await turn.internal("POST", "team-setup-requests", { plan: { reason: "Asked", org: [{ op: "create_group", name: "Pátio" }] } });
+  expect(made, JSON.stringify(made.body)).toMatchObject({ status: 201, body: { applied: true } });
+  expect((await turn.card(made.body.requestId)).undone).toBeUndefined();
+  const [row] = (await ok(owner, "GET", "/api/studio/changes")).rows;
+  await ok(owner, "POST", `/api/studio/changes/${row.id}/undo`, {});
+  await expect.poll(async () => (await turn.card(made.body.requestId)).undone).toBe(true);
 }, 90_000);
 
 it("blocks at once, and asks on a card for what gives back and what would stop the bot itself", async () => {
