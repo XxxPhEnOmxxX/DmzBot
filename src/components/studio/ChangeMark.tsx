@@ -9,9 +9,11 @@ import type { StudioTree } from "@/lib/studio/tree";
 export const changedWord = ({ own }: MarkedPlace) => (own ? t("studio.mark.now") : t("studio.mark.inside"));
 
 /** On the map, what the bot just changed: an outline with the words, never the colour alone. The notice says it aloud. */
-export function ChangeMarks({ tree, layout, detail, nodes }: { tree: StudioTree; layout: StudioLayout; detail: Detail; nodes: ReadonlySet<string> }) {
+export function ChangeMarks({ tree, layout, detail, nodes, open }: { tree: StudioTree; layout: StudioLayout; detail: Detail; nodes: ReadonlySet<string>;
+  /** The places drawn open, by key: each says it on its own card (OpenNode). */
+  open?: Pick<ReadonlyMap<string, unknown>, "has"> }) {
   const places = useMemo(() => markedPlaces(tree, (key) => layout.boxes.has(key), nodes), [tree, layout, nodes]);
-  return [...places].map(([key, place]) => <Mark key={key} at={key} place={place} box={layout.boxes.get(key)!} larger={enlargement(detail)} />);
+  return [...places].filter(([key]) => !open?.has(key)).map(([key, place]) => <Mark key={key} at={key} place={place} box={layout.boxes.get(key)!} larger={enlargement(detail)} />);
 }
 
 function Mark({ at, place, box, larger }: { at: string; place: MarkedPlace; box: Box; larger: number }) {

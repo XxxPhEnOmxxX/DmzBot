@@ -287,7 +287,7 @@ export function StudioTreeView({ view, camera, look, bots, happenings, work = NO
         {(balloons, turn) => keys.map((key) => {
           const node = tree.nodes.get(key)!, item = node.kind === ITEM ? items.get(node.id) : undefined;
           const place = at.get(key), draft = draftOn(node, tree, opened);
-          if (place && near) return <OpenNode key={`${key} ${place.what}`} place={place} title={nodeName(whole, whole.nodes.get(key)!)} camera={camera} config={config!} render={renderOpen!} onMeasure={onMeasure} node={node} box={layout.boxes.get(key)!} stop={key === keyboard.stop} {...countIn(tree, key)} />;
+          if (place && near) return <OpenNode key={`${key} ${place.what}`} place={place} title={nodeName(whole, whole.nodes.get(key)!)} camera={camera} config={config!} render={renderOpen!} onMeasure={onMeasure} node={node} box={layout.boxes.get(key)!} stop={key === keyboard.stop} {...countIn(tree, key)} changed={drag ? undefined : changed.get(key)} />;
           const held = inside.get(key) ?? NO_BOTS;
           let needing = 0;
           for (const id of held) if (bots.get(id)?.state === "needs-you") needing++;
@@ -298,7 +298,7 @@ export function StudioTreeView({ view, camera, look, bots, happenings, work = NO
         })}
       </Life>
       {/* While something is carried the outline waits. */}
-      {!drag && marked && marked.size > 0 && <ChangeMarks tree={whole} layout={layout} detail={detail} nodes={marked} />}
+      {!drag && marked && marked.size > 0 && <ChangeMarks tree={whole} layout={layout} detail={detail} nodes={marked} open={near ? at : undefined} />}
       {drag?.drop && <DropMarks tree={whole} layout={layout} detail={detail} moving={drag.moving} drop={drag.drop} />}
       {!pull && !drag && focus !== null && layout.boxes.has(focus) && linkable(focus) && <LinkHandle box={layout.boxes.get(focus)!} detail={detail} onPointerDown={(event) => start(event, focus)} />}
       <LinkGhost tree={whole} layout={layout} detail={detail} pull={pull} linking={moves?.linking ?? null} />
