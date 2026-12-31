@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { activityStepLabel, formatProgressSize, liveActivityLabel, liveActivityPhrases, phraseAt, phraseHoldMs, turnNowPhrases } from "./live-activity";
 import { friendlyNowPhrases } from "./friendly-activity";
+import { setLocale } from "@/lib/i18n";
+import { firstReplyOverName, firstReplySettledName, firstReplyWaitingName } from "../../shared/first-reply-rescue";
 import type { Message } from "@/state/store";
 
 const activity = (name: string, extra: Partial<NonNullable<Message["tool"]>> = {}): Message => ({
@@ -134,6 +136,27 @@ describe("turnNowPhrases: what the status line says is happening now", () => {
     expect(friendlyNowPhrases(null, waiting).phrases).toEqual(["Waiting for memory on this Cloud."]);
     expect(turnNowPhrases(null, activity("notice: 在等待。运行中：1。", { ok: true }))?.phrases).toEqual(["在等待。"]);
     expect(turnNowPhrases({ activity: "thinking" }, waiting)?.phrases[0]).toBe("Thinking");
+  });
+
+  it("says a notice of the chat in the reader's language, as its row does", () => {
+    const rescue = { botId: "b", threadId: "t", turnId: "u", instanceId: "i", ai: "Fixture" };
+    const waiting = activity(firstReplyWaitingName("Dr. Maus", rescue.ai), { ok: true, rescue });
+    const over = activity(firstReplyOverName("Maus", rescue.ai), { ok: true, rescue: { ...rescue, over: true } });
+    const settled = activity(firstReplySettledName(rescue.ai), { ok: true, rescue: { ...rescue, settled: true } });
+    const saved = activity("notice: Saved to this thread", { ok: true, nameCode: "chat.notice.savedToThread" });
+    try {
+      setLocale("pt-br");
+      expect(turnNowPhrases(null, activity(firstReplyWaitingName("Maus", rescue.ai), { ok: true, rescue }))?.phrases).toEqual(["Maus ainda não recebeu uma resposta de Fixture."]);
+      expect(friendlyNowPhrases(null, over).phrases).toEqual(["Maus não recebeu uma resposta de Fixture."]);
+      // A name with a full stop in it is not cut at the stop.
+      expect(turnNowPhrases(null, waiting)?.phrases).toEqual(["Dr. Maus ainda não recebeu uma resposta de Fixture."]);
+      // The row is gone once the answer starts, and the line says nothing of it either.
+      expect(turnNowPhrases(null, settled)).toBeNull();
+      expect(turnNowPhrases(null, saved)?.phrases).toEqual(["Salvo nesta conversa"]);
+    } finally {
+      setLocale("en");
+    }
+    expect(turnNowPhrases(null, waiting)?.phrases[0]).toContain("hasn't heard back");
   });
 
   it("says a new engine is connecting its tools, in both looks of the line", () => {

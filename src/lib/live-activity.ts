@@ -1,7 +1,9 @@
 import type { Message } from "@/state/store";
 import type { LiveStatus } from "@/state/turn-status";
+import { activityText } from "./activity-text";
 import { activeLocale, t } from "./i18n";
 import type { LocaleKey } from "@/locales";
+import { firstReplyOverName, firstReplyWaitingName } from "../../shared/first-reply-rescue";
 import { progressSize, type LiveStep } from "../../shared/turn-progress";
 
 // Keys, not labels: this array is built at import time, and t() reads the active pack when called.
@@ -115,11 +117,25 @@ export function sidebarMessage(message?: Message): Message | undefined {
   return { ...message!, tool: { ...tool, step: { activity: tool.step.activity, target: "" } } };
 }
 
+/** A notice row's sentence in the reader's language. The first-reply row is stored in English and worded by the app
+ * (FirstReplyRescueRow); once its answer starts the row is gone, and so is its sentence here. */
+function noticeSaid(tool: NonNullable<Message["tool"]>): string | undefined {
+  const english = tool.name.slice("notice:".length).trim(), { rescue } = tool;
+  if (!rescue) return activityText(tool, english);
+  if (rescue.settled) return undefined;
+  const [key, words] = rescue.over ? ["chat.rescue.over", firstReplyOverName] as const : ["chat.rescue.waiting", firstReplyWaitingName] as const;
+  // The row keeps the bot's name only inside its sentence.
+  const tail = words("", rescue.ai).slice("notice: ".length), bot = english.endsWith(tail) ? english.slice(0, -tail.length) : "";
+  return bot ? t(key, { bot, ai: rescue.ai }) : english;
+}
+
 /** The status line's "now": the engine's own report when it made one, else what the server just said about the turn (it
  * is waiting for memory, say), else the tool call still running in the chat, else nothing, and the line shows its timer alone. */
 export function turnNowPhrases(status: LiveStatus | null, message?: Message): LiveActivityPhrases | null {
   if (status) return liveStatusPhrases(status);
-  const notice = message?.kind === "activity" && message.tool?.name.startsWith("notice:") ? /[^.!?。！？]+[.!?。！？]?/u.exec(message.tool.name.slice("notice:".length).trim())?.[0] : undefined;
+  const said = message?.kind === "activity" && message.tool?.name.startsWith("notice:") ? noticeSaid(message.tool) : undefined;
+  // The first-reply sentence is one sentence whole, whatever full stops a bot's name has.
+  const notice = said === undefined || message?.tool?.rescue ? said : /[^.!?。！？]+[.!?。！？]?/u.exec(said)?.[0];
   if (notice) return { phase: `notice:${notice}`, phrases: [notice] };
   if (message?.kind !== "activity" || !message.tool || message.tool.ok !== undefined || message.comm) return null;
   const phrases = toolActivityPhrases(message.tool);
