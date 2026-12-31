@@ -50,8 +50,16 @@ export function GroupNode({ channel, group, can, connected, hold, changed, onBac
   const { change, under, busy } = useChannelChanges({ hold, changed });
   const [deciding, setDeciding] = useState(false), [stopping, setStopping] = useState(false);
   const botName = (id: string) => bots.find((bot) => bot.id === id)?.name ?? channel.links.flatMap(({ to }) => ("bot" in to && to.bot === id ? [to.name] : []))[0] ?? id;
-  const title = t("studio.groups.changing", { group: nameOf(group) }), at = `group/${group.id}`;
-  const run = (op: Extract<GroupOperation, { group: string }>["op"]) => change(at, { op, group: group.id, revision: group.revision } as GroupOperation);
+  const [asked, setAsked] = useState<GroupOperation["op"] | null>(null), name = nameOf(group), at = `group/${group.id}`;
+  // What the card under the buttons asks a yes for, by its name.
+  const title = asked === "forget_messenger_group" ? t("studio.groups.ask.forget", { group: name })
+    : asked === "take_out_messenger_group" ? t("studio.groups.ask.takeOut", { group: name })
+    : asked === "refuse_messenger_group" ? t(group.state === "pending" ? "studio.groups.ask.refuse" : "studio.groups.ask.leave", { group: name })
+    : t("studio.groups.changing", { group: name });
+  // The yes says the verb of the act; of the other changes it stays the common word.
+  const verb = asked === "forget_messenger_group" ? "studio.groups.deleteYes" as const : asked === "take_out_messenger_group" ? "studio.groups.takeOutYes" as const
+    : asked === "refuse_messenger_group" ? (group.state === "pending" ? "studio.groups.refuseYes" as const : "studio.groups.leaveYes" as const) : undefined;
+  const run = (op: Extract<GroupOperation, { group: string }>["op"]) => { setAsked(op); change(at, { op, group: group.id, revision: group.revision } as GroupOperation); };
   const action = (label: string, onClick: () => void) => <button type="button" className={BUTTON} disabled={busy} onClick={onClick}>{label}</button>;
   const fact = (term: string, value: string) => <div className="flex justify-between gap-3 px-3 py-1"><dt className="text-ink-secondary">{term}</dt><dd className="min-w-0 break-words text-end"><bdi>{value}</bdi></dd></div>;
   // What may be done with it, where it stands, is the reading's to say.
@@ -91,9 +99,9 @@ export function GroupNode({ channel, group, can, connected, hold, changed, onBac
     {channel.manages && <div className="border-t border-hairline p-3">
       <button type="button" className={`${BUTTON} text-danger`} disabled={busy} onClick={() => run("forget_messenger_group")}>{t("studio.groups.forget")}</button>
     </div>}
-    <div className="px-3 pb-3 empty:hidden">{under(at, title)}</div>
+    <div className="px-3 pb-3 empty:hidden">{under(at, title, verb && { applyLabel: t(verb), danger: asked === "forget_messenger_group" })}</div>
     {stopping && <NodeModal onClose={() => setStopping(false)} steps={[{
-      title: t("studio.groups.stopTitle"), body: <p>{t("studio.groups.stopBody")}</p>,
+      title: t("studio.groups.stopTitle", { group: name }), body: <p>{t("studio.groups.stopBody")}</p>,
       foot: <>
         <button type="button" className={BUTTON} onClick={() => setStopping(false)}>{t("common.cancel")}</button>
         <button type="button" className={`${BUTTON} ui-button-primary`} onClick={() => { setStopping(false); run("stop_messenger_group"); }}>{t("studio.groups.stopYes")}</button>

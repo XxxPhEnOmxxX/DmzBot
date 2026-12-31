@@ -166,14 +166,36 @@ describe("the groups of a channel", () => {
     expect(applied()).toMatchObject([{ op: "stop_messenger_group", group: "g1", revision: 3 }]);
   });
 
-  it.each([["Delete group…", "forget_messenger_group"], ["Take the bot out…", "take_out_messenger_group"]])("%s shows the server's words before the yes", async (name, op) => {
+  it.each([
+    ["Delete group…", "forget_messenger_group", "Delete Suppliers?", "Delete"],
+    ["Take the bot out…", "take_out_messenger_group", "Take the bot out of Suppliers?", "Take out"],
+    ["Leave and stay out…", "refuse_messenger_group", "Leave Suppliers and stay out?", "Leave"],
+  ])("%s asks by the act and shows the server's words before the yes", async (name, op, asked, yes) => {
     await draw();
     await open();
     await press(name);
+    const card = document.querySelector("[data-studio-inline-preview]")!;
+    expect(card.querySelector("h3")!.textContent).toBe(asked);
     expect(text()).toContain("Server says what changes");
     expect(applied()).toEqual([]);
-    await press("Apply");
+    expect(button(yes)!.className.includes("bg-danger")).toBe(op === "forget_messenger_group");
+    await press(yes);
     expect(applied()).toMatchObject([{ op, group: "g1", revision: 3 }]);
+  });
+
+  it("refuses a group that waits for a decision by that verb", async () => {
+    groups = [group({ state: "pending" as never, mode: null as never })];
+    await draw(); await open();
+    await press("Refuse…");
+    expect(document.querySelector("[data-studio-inline-preview] h3")!.textContent).toBe("Refuse Suppliers?");
+    expect(button("Refuse")!.className).not.toContain("bg-danger");
+  });
+
+  it("names the group in what it asks before stopping", async () => {
+    await draw();
+    await open();
+    await press("Stop…");
+    expect(text()).toContain("Stop in Suppliers?");
   });
 
   it("decides on a pending group in two steps, sending nothing on before the yes", async () => {
