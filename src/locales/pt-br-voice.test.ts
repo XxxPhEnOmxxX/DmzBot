@@ -77,3 +77,11 @@ describe("the Portuguese voice (docs/localization-pt-br.md)", () => {
     for (const good of ["Compartilhar este computador", "O bot vai enviar", "Definir a cor"]) expect(bannedIn(good), good).toEqual([]);
   });
 });
+
+describe("what the Studio says about a bot's skill", () => {
+  it("calls it what the screen's list calls it", () => {
+    const keys = Object.keys(portuguese).filter((key) => /^server\.studio\.(impact\.skill$|skills\.|refused\.unread$|history\.skillsChanged$)/.test(key));
+    expect(keys.length).toBeGreaterThanOrEqual(5);
+    expect(keys.filter((key) => /\bskills?\b/i.test(prose(portuguese[key]!)))).toEqual([]);
+  });
+});
