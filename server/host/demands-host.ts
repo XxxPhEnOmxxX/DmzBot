@@ -200,6 +200,19 @@ export function createDemandsHost({ on, conversationLost, lines, store, actors, 
     ofTurn: (threadId: string): string[] => life?.demandsOfTurn(threadId) ?? [],
     /** The same as it ends, when none of it runs any more. */
     ofEndedTurn: (threadId: string): string[] => life?.demandsAt(threadId, Date.now()).map(({ id }) => id) ?? [],
+    /** What a turn the server woke owes someone outside, for what it says there (messenger-own-start.ts). */
+    own: {
+      woke: (threadId: string): boolean => life?.wokeLast(threadId) === true,
+      at: (threadId: string): Demand[] => life?.demandsAt(threadId, Date.now()) ?? [],
+      line: (threadId: string): string | null => lines.registry()?.lineOfThread(threadId)?.id ?? null,
+      /** With nobody to say yes, it stops and says so on the board. */
+      kept(all: readonly Demand[]): void {
+        for (const { id, person } of all) {
+          if (person === null) life?.halt(life.demands.get(id)!, "access");
+          else life?.askedYes([id], person);
+        }
+      },
+    },
   };
 }
 
