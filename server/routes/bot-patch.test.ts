@@ -888,3 +888,23 @@ describe("PATCH /api/bots/:id how often the bot asks again", () => {
     expect(bot.followUps).toBeUndefined();
   });
 });
+
+describe("PATCH /api/bots/:id outbound: null", () => {
+  const person = (permissions: string[]) => ({ kind: "session", session: { id: "s1" }, principal: { permissions: new Set(permissions) } }) as unknown as RequestAuth;
+
+  it("takes the bot's own rule away, so its sends follow the approval level again", async () => {
+    const { store, bot, patch } = fixture();
+    store.patchBot(bot.id, { outbound: { policy: "ask" } });
+    expect((await patch(bot.id, { outbound: null }, { auth: person(["bots.manage"]) })).status).toBe(200);
+    expect(store.bot(bot.id)!.outbound).toBeUndefined();
+    expect((await patch(bot.id, { outbound: "ask" }, { auth: person(["bots.manage"]) })).status).toBe(400);
+  });
+
+  // Security invariant: no rule may send freely at Full access, so it is said by who may say `allow`, and nobody else.
+  it("is refused to whoever edits the bot without managing it, who may not say allow either", async () => {
+    const { store, bot, patch } = fixture({ levelOf: () => "edit" });
+    store.patchBot(bot.id, { outbound: { policy: "ask" } });
+    for (const outbound of [{ policy: "allow" }, null]) expect((await patch(bot.id, { outbound }, { auth: person(["bots.create"]) })).status).toBe(403);
+    expect(store.bot(bot.id)!.outbound).toEqual({ policy: "ask" });
+  });
+});

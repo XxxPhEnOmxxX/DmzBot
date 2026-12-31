@@ -44,7 +44,9 @@ export const settingPermission = (id: string): Permission => AREAS.get(id) ?? "s
 export function settingNeeds(id: string, value?: unknown): Permission[] {
   const area = settingPermission(id);
   const fields = value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+  // A key put back on the always-allowed list is a tool that stops asking, as the screen holds it (2026-12-27-91).
+  const allows = Array.isArray(fields.alwaysAllow) && fields.alwaysAllow.length > 0;
   const further = id === "bots.newBotTemplate" ? configPatchPermissions({ newBotDefaults: fields } as Partial<ConfigPatch>).includes("bots.trust")
-    : id.startsWith("bots.") && botFieldsNeedTrust({ ...fields, approvalMode: fields.mode }) !== null;
+    : id.startsWith("bots.") && (allows || botFieldsNeedTrust({ ...fields, approvalMode: fields.mode }) !== null);
   return [area, ...(further ? ["bots.trust" as const] : [])];
 }
