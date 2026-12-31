@@ -47,6 +47,7 @@ export function createWho({ store, spaceOf, personOf }: WhoDeps) {
     db.prepare("UPDATE conversations SET contact = ? WHERE contact = ?").run(contact, was);
     db.prepare("UPDATE starts SET contact = ? WHERE contact = ?").run(contact, was);
     db.prepare("UPDATE messages_left SET ref = ? WHERE channel = ? AND ref = ?").run(to, channel, ref);
+    db.prepare("UPDATE OR REPLACE left_ignored SET ref = ? WHERE channel = ? AND ref = ?").run(to, channel, ref);
     db.prepare("INSERT OR IGNORE INTO blocks (channel, ref, why, by, at) SELECT channel, ?, why, by, at FROM blocks WHERE channel = ? AND ref = ?").run(to, channel, ref);
     db.prepare(`UPDATE contacts SET first_at = min(contacts.first_at, was.first_at), last_at = max(ifnull(contacts.last_at, 0), ifnull(was.last_at, 0)), refused_at = nullif(max(ifnull(contacts.refused_at, 0), ifnull(was.refused_at, 0)), 0)
       FROM (SELECT first_at, last_at, refused_at FROM contacts WHERE id = ?) AS was WHERE contacts.id = ?`).run(was, contact);

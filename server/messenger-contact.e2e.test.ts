@@ -218,9 +218,9 @@ describe("someone outside who writes to a bot", () => {
     expect(JSON.stringify(dump().prompt)).toContain("Earlier sessions of this line of work");
   }, 240_000);
 
-  it("is refused by someone's own channel, and no turn begins", async () => {
+  it("leaves a message on someone's own channel, and no turn begins", async () => {
     writes("lia", "hello?", "anas");
-    await vi.waitFor(() => { expect(out("lia", "anas")).toEqual([expect.stringMatching(/Nobody answers/)]); }, WAIT);
+    await vi.waitFor(() => { expect(out("lia", "anas")).toEqual([expect.stringMatching(/your message has been noted/)]); }, WAIT);
     await quiet();
     expect((await ok(ana, "GET", "/api/bots")).bots.find(({ id }: { id: string }) => id === own).tasks.some(({ openedBy }: { openedBy?: { kind?: string } }) => openedBy?.kind === "contact")).toBe(false);
   }, 120_000);
