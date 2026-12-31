@@ -555,7 +555,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       } catch (error) { console.error(`messengers: an answer from before the restart was not looked for (${error instanceof Error ? error.name : "unknown"})`); }
     }
   }
-  const ordered = createOrderHost({ introduce,
+  const ordered = createOrderHost({ introduce, restored: starting.heldAfterRestore,
     introductionNeeded(bot, person, channel) {
       if ((channelOwner(channel) ?? ownerOfOwn(bot)) !== person) return null;
       const known = deps.introductions.read(person);

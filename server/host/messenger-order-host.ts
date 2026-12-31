@@ -17,7 +17,7 @@ import { serverLine } from "../server-lines.ts";
 import { createMessengerOrder, type MessengerOrderDeps, type OrderedStart } from "./messenger-order.ts";
 import { createRecipients } from "./messenger-recipient.ts";
 
-export interface OrderHostDeps extends Pick<MessengerOrderDeps, "originOf" | "readOf" | "personOf" | "language" | "toUser" | "introductionNeeded" | "templatesOn"> {
+export interface OrderHostDeps extends Pick<MessengerOrderDeps, "originOf" | "readOf" | "personOf" | "language" | "toUser" | "introductionNeeded" | "templatesOn" | "restored"> {
   store: MessengerOrderDeps["store"];
   db: Pick<MessengerDb, "db" | "seal" | "open" | "refOf">;
   messengers: { channels(): readonly MessengerChannel[]; linkFor: Messengers["linkFor"] };
