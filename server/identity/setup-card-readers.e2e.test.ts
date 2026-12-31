@@ -187,6 +187,9 @@ describe("saying yes to a change whose texts are no longer the person's to read"
     expect(asked.state).toBe("pending");
     expect(JSON.stringify(cardIn(await read(), asked.requestId))).toContain("MARCA-NOVA.");
     expect(JSON.stringify(await read())).not.toContain("na etapa");
+    // The one-output route names no tool, so it cuts the whole message first.
+    const step = ((await read()).messages as { id: string; tool?: { name?: string } }[]).find((one) => one.tool?.name?.includes("propose_profile"))!;
+    expect((await send(asker, "GET", `/api/threads/${threadId}/messages/${step.id}/tool`)).status).toBe(404);
 
     await manages([]);
     clean(await read(), "the page of who no longer edits the bot");
