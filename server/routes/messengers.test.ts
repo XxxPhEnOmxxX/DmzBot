@@ -166,12 +166,14 @@ describe("/api/messengers", () => {
     wrote(id, { id: "ana", name: "Ana Prado", phone: PHONE });
     store.db.prepare("INSERT INTO conversations (id, channel, ref, kind, contact, sealed, owner, last_at) VALUES ('talk-1', ?, ?, 'direct', 'k-ana', x'00', 'quotes', 1)").run(id, "r".repeat(43));
     store.db.prepare("INSERT INTO outbox (id, conversation, purpose, bot, state, created_at, due_at, sealed) VALUES ('out-1', 'talk-1', 'to-contact', 'quotes', 'sent', 1, 1, ?)").run(store.seal("outgoing", "out-1", "very-secret words"));
-    for (const [start, way, by] of [["s1", "order", "p_lia"], ["s2", "automation", "routine-1"]]) store.db.prepare("INSERT INTO starts (id, channel, link, contact, way, by, out, fresh, at) VALUES (?, ?, 'l', 'k-ana', ?, ?, 'out-1', 0, 1)").run(start!, id, way!, by!);
+    for (const [start, way, by] of [["s1", "order", "p_lia"], ["s2", "automation", "routine-1"]]) store.db.prepare("INSERT INTO starts (id, channel, link, contact, way, by, out, fresh, at, left_as) VALUES (?, ?, 'l', 'k-ana', ?, ?, 'out-1', 0, 1, 'template')").run(start!, id, way!, by!);
     const { status, body } = await call(admin, "GET", `/${id}/starts`);
     expect([status, body.next]).toEqual([200, null]);
-    expect(body.starts).toMatchObject([{ id: "s2", way: "automation", by: null }, { id: "s1", way: "order", by: "Lia", bot: { id: "quotes", name: "Quotes" }, to: "contact", state: "sent" }]);
+    expect(body.starts).toMatchObject([{ id: "s2", way: "automation", by: null }, { id: "s1", way: "order", by: "Lia", bot: { id: "quotes", name: "Quotes" }, to: "contact", state: "sent", left: "template" }]);
     expect(JSON.stringify(body)).not.toMatch(/Ana|4321|very-secret|talk-1|k-ana|out-1|routine-1/);
-    expect((await call(gina, "GET", `/${id}/starts`)).status, "who only sees the channel").toBe(403);
+    const refused = await call(gina, "GET", `/${id}/starts`);
+    expect(refused.status, "who only sees the channel").toBe(403);
+    expect(JSON.stringify(refused.body), "nor how anything reached them").not.toMatch(/left|template|starts/);
     expect((await call(admin, "GET", `/${id}/starts?after=nothing`)).status).toBe(400);
     hidden.add("quotes");
     const less = JSON.stringify((await call(admin, "GET", `/${id}/starts`)).body);

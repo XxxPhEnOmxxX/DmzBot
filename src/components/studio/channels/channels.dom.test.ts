@@ -402,6 +402,17 @@ describe("what an open channel opens", () => {
     expect(button("Test conversation")).toBeUndefined();
   });
 
+  it("shows what bots started there to who manages it, and to nobody else", async () => {
+    await node();
+    await press(button("Started by bots"));
+    expect(document.querySelector("[data-studio-modal] h2")!.textContent).toBe("Conversations bots started");
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    channels = [channel({ manages: false })];
+    await node();
+    expect(button("Started by bots")).toBeUndefined();
+  });
+
   it("has no test conversation for a real service, or while off", async () => {
     channels = [channel({ kind: "telegram" })];
     await node();
