@@ -629,6 +629,23 @@ describe("a link of the administration, in conversation", () => {
     expect(at.store.get("l1")).toEqual(before);
   });
 
+  // Delegation of 2026-12-31: the bot of who administers reaches them to narrow, on either side or not.
+  it.each([["pause", {}], ["limit", { days: 1 }], ["end", {}]] as const)("lets who administers %s it from the bot, on neither side, and no other link nor person", (action, terms) => {
+    const at = administered();
+    // Another, agreed between two people: none of the administrator's business.
+    at.store.insert(linkRecord({ id: "l2", from: { kind: "person", id: "bruno" }, to: { kind: "person", id: "ana" }, grantedBy: "ana" }));
+    const listed = at.as("adm")({ action: "list" }).text;
+    expect([listed.includes("l1:"), listed.includes("l2:")]).toEqual([true, false]);
+    expect(at.as("adm")({ action, link: "l2", ...terms })).toMatchObject({ ok: false, text: expect.stringContaining("no such link") });
+    at.at.admins = new Set();
+    expect(at.as("adm")({ action, link: "l1", ...terms }), "who does not administer").toMatchObject({ ok: false, text: expect.stringContaining("no such link") });
+    at.at.admins = new Set(["adm"]);
+    const answer = at.as("adm")({ action, link: "l1", ...terms });
+    expect(answer.ok).toBe(true);
+    // Terms alone: nothing of what passed over it.
+    expect(answer.text).toMatch(action === "end" ? /^Undone\.$/ : /^l1: .* asks .* \| can: [a-z, ]+ \| [^\n]*made by the administration$/);
+  });
+
   it("is listed as such to both its sides", () => {
     const at = administered();
     for (const who of ["ana", "bruno"]) expect(at.as(who)({ action: "list" }).text).toMatch(/l1: .* \| made by the administration/);

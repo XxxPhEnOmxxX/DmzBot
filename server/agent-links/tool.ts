@@ -199,13 +199,16 @@ export function createLinkTool(deps: LinkToolDeps) {
       + (link.grantedBy === me && link.released.files ? ` | files: ${link.released.files.map((file) => file.name).join(", ")}` : "");
   };
 
+  /** One of the administration is who administers' to see by its terms and to narrow, on either side or not. */
+  const administers = (me: string, link: AgentLink): boolean => link.origin === "administration" && deps.facts.isAdmin(me);
+
   function list(turn: LinkTurn): LinkAnswer {
     // A turn with no person (a routine) may read its own person's links, in their own conversation and nowhere else.
     const owner = deps.facts.personalOwner(turn.botId);
     const me = speaker(turn) ?? (deps.requester(turn) === null && owner !== null && deps.privateTo(turn.threadId) === owner && !deps.answersLink(turn.threadId) ? owner : null);
     if (me === null) return { ok: false, text: NOT_HERE };
     const mine = deps.store.list().filter((link) => link.state !== "ended" && (asksThrough(me, link) || controls(deps.facts, me, link.from) || controls(deps.facts, me, link.to) || grants(deps.facts, me, link.to)
-      || (deps.facts.isAdmin(me) && linkStatus(link, deps.facts, deps.store.policy(), clock()).status === "pending")));
+      || administers(me, link) || (deps.facts.isAdmin(me) && linkStatus(link, deps.facts, deps.store.policy(), clock()).status === "pending")));
     return { ok: true, text: mine.length ? [...mine.map((link) => line(link, me)), NOT_A_BOT].join("\n") : "No links." };
   }
 
@@ -256,9 +259,10 @@ export function createLinkTool(deps: LinkToolDeps) {
   function act(me: string, turn: LinkTurn, args: z.infer<typeof argsSchema>): LinkAnswer {
     const link = args.link ? deps.store.get(args.link) : null;
     const involved = link && (controls(deps.facts, me, link.from) || controls(deps.facts, me, link.to) || grants(deps.facts, me, link.to)
-      || (deps.facts.isAdmin(me) && linkStatus(link, deps.facts, deps.store.policy(), clock()).status === "pending"));
+      || (deps.facts.isAdmin(me) && linkStatus(link, deps.facts, deps.store.policy(), clock()).status === "pending")
+      || (administers(me, link) && (args.action === "pause" || args.action === "end" || args.action === "limit")));
     // Security: what gives or gives back on one of the administration is done on the map, which first says what changes.
-    if (link?.origin === "administration" && link.state !== "ended" && deps.facts.isAdmin(me) && (args.action === "accept" || args.action === "resume"
+    if (link && link.state !== "ended" && administers(me, link) && (args.action === "accept" || args.action === "resume"
       || (args.action === "limit" && !onlyNarrows(link, { ...link, ...termsAsked(args) })))) return { ok: false, text: ON_THE_MAP };
     if (!link || !involved) return { ok: false, text: NO_LINK };
     // A person's own apps go only to their own agent: a bot others use would read them into its answers. A shared bot's
