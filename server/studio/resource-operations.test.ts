@@ -289,6 +289,16 @@ describe("undoing from the history", () => {
   const LATE = OWN_UNDO_MS + 60_000;
   afterEach(() => { later = 0; });
 
+  // The late card says why from this preview (requests.ts): a refusal that asks the yes never comes without it.
+  it("hands the preview with the yes it asks of an undo that only takes away", async () => {
+    const service = make();
+    const { change } = await yes(service, keeper(), release("unit:ops"));
+    later = LATE;
+    const answer = await refused(service.undo(keeper(), change!));
+    expect(answer).toMatchObject({ status: 409, code: "confirm", preview: { gains: [], hidden: false } });
+    expect(texts(answer.preview!.losses)).toMatch(/Caixa.*notas/);
+  });
+
   it("shows who a release goes back to, and waits for the yes", async () => {
     const service = make();
     grants.setTargets(mcpResource("notas"), [groupTarget("ops")], "cli");
