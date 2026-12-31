@@ -47,6 +47,14 @@ describe("who is in a group of WhatsApp", () => {
     expect(f.said.at(-1)).toMatchObject({ writes: true });
   });
 
+  it("says who came in, from the notice the library writes, with the phone apart", () => {
+    const f = fake();
+    const notice = (type: number, participants: object[]) => f.ev.emit("messages.upsert", { type: "append", messages: [{ key: { remoteJid: GROUP, id: "N1" }, messageStubType: type, messageTimestamp: 1_798_400_000, messageStubParameters: participants.map((one) => JSON.stringify(one)) }] });
+    notice(27, [{ id: ANA, phoneNumber: "5511900000002@s.whatsapp.net" }, { id: US }]);
+    for (const type of [28, 29, 30, 32]) notice(type, [{ id: ANA }]);
+    expect(f.said).toEqual([{ say: "entered", id: GROUP, entries: [{ id: "join/N1/90000000000002", at: 1_798_400_000_000, from: { id: "90000000000002", aliases: [expect.any(String)], phone: "+5511900000002" } }] }]);
+  });
+
   it("writes in none that WhatsApp suspended, administrator or not", async () => {
     const f = fake();
     f.admin();
