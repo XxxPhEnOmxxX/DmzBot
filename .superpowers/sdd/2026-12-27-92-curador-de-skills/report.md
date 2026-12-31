@@ -16,7 +16,7 @@ Entrou na `main` pelos pull requests #1134 e #1150.
 
 ## Testes e gate
 
-Testes focados de cada passo no ledger. A ponta de `bcd0c23773` (run 52455209773) caiu por um erro de tipo, corrigido; a de `52e853dc02` (run 52463710737) caiu num teto de leituras, corrigido. **Gate completo sobre o estado final: não rodou;** fica para o fim do lote.
+Testes focados de cada passo no ledger. Em 2026-12-31, sobre os grupos A e B: 90 arquivos, 818 testes focados passaram; depois da correção de tipos, curador e e2e de novo (94); `tsc` só dos arquivos tocados, lint, `i18n:check`, contexto e o roteiro de captura sem erro. A ponta de `bcd0c23773` (run 52455209773) caiu por um erro de tipo, corrigido; a de `52e853dc02` (run 52463710737) caiu num teto de leituras, corrigido. **Gate completo sobre o estado final: não rodou;** fica para o fim do lote.
 
 ## Conferência
 
@@ -29,6 +29,7 @@ Nível D2. Página real a 1440 e 390 px, Midnight e Daylight, em pt-br, com dado
 - Emenda de 2026-12-31 à spec (respostas 1 a 3): bot que não lista as arquivadas não tem nada arquivado; regras de todos os bots, texto do grupo e gatilho de canal também protegem.
 - `server/drivers/codex.ts` mudou, pela leitura de um agente filho.
 - A linha da Atividade não diz a pedido de quem a habilidade voltou.
+- A prévia de religar chama de “skill” o que a lista chama de “habilidade” (observação do Chefe; texto não mudado).
 
 ## Decisões do usuário (2026-12-31)
 
