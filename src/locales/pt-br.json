@@ -9554,6 +9554,7 @@
   "server.studio.resource.releaseGroup": "Libera {what} para os bots de \"{group}\" e dos grupos abaixo dele, inclusive os que vierem depois.",
   "server.studio.resource.releaseAll": "Libera {what} para todos os bots, inclusive os que vierem depois.",
   "server.studio.resource.withdrawBot": "Retira {what} de {who}.",
+  "server.studio.resource.unseenKeeps": "Outros bots, que você não pode ver, podem continuar com ele.",
   "server.studio.resource.withdrawGroup": "Retira {what} do grupo \"{group}\".",
   "server.studio.resource.withdrawAll": "Retira a liberação de {what} para todos os bots.",
   "server.studio.resource.atOnce": "Vale agora.",
