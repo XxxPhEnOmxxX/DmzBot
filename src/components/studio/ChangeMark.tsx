@@ -14,11 +14,13 @@ export const askWord = (ask: AskMark) => t(ask === "preview" ? "studio.ask.previ
 
 /** On the map, what the bot just changed, or with `ask` what it asks to change: an outline with the words, never the colour
  * alone. The notice and the request say it aloud. */
-export function ChangeMarks({ tree, layout, detail, nodes, open, ask }: { ask?: AskMark; tree: StudioTree; layout: StudioLayout; detail: Detail; nodes: ReadonlySet<string>;
+export function ChangeMarks({ tree, layout, detail, nodes, open, taken, ask }: { ask?: AskMark; tree: StudioTree; layout: StudioLayout; detail: Detail; nodes: ReadonlySet<string>;
   /** The places drawn open, by key: each says it on its own card (OpenNode). */
-  open?: Pick<ReadonlyMap<string, unknown>, "has"> }) {
+  open?: Pick<ReadonlyMap<string, unknown>, "has">;
+  /** The places where a request is drawn instead. */
+  taken?: Pick<ReadonlyMap<string, unknown>, "has"> }) {
   const places = useMemo(() => markedPlaces(tree, (key) => layout.boxes.has(key), nodes), [tree, layout, nodes]);
-  return [...places].filter(([key]) => !open?.has(key)).map(([key, place]) => <Mark key={key} at={key} ask={ask} place={place} box={layout.boxes.get(key)!} larger={enlargement(detail)} />);
+  return [...places].filter(([key]) => !open?.has(key) && !taken?.has(key)).map(([key, place]) => <Mark key={key} at={key} ask={ask} place={place} box={layout.boxes.get(key)!} larger={enlargement(detail)} />);
 }
 
 function Mark({ at, place, box, larger, ask }: { ask?: AskMark; at: string; place: MarkedPlace; box: Box; larger: number }) {

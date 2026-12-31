@@ -489,3 +489,17 @@ it("makes room inside a group for the word of a mark, what changed or what a bot
   view({ botAsked: { nodes: new Set(["unit:eng"]), waiting: true } });
   expect(roomy()).toEqual(["company/unit:eng"]);
 });
+
+it("leaves to a request the place where it is drawn: no outline and no word of the change there until it is answered", () => {
+  const view = (more: object) => flushSync(() => root.render(createElement(StudioTreeView, { ...props, camera, happenings, choice, onChoice: () => {}, onChoose: chosen, onOpen: () => {}, onRetry: retry, ...more })));
+  const drawn = () => [...container.querySelectorAll<HTMLElement>("[data-studio-changed], [data-studio-asked]")].map((mark) => mark.textContent);
+  zoom(at[1]);
+  // A bot not drawn at this zoom is told on its group: by the place it is the same as a request on the group itself.
+  expect(one(LED)).toBeNull();
+  view({ marked: new Set(["bot:led"]), botAsked: { nodes: new Set(["unit:pay"]), waiting: false } });
+  expect(drawn()).toEqual(["Preview"]);
+  view({ marked: new Set(["bot:led", "unit:eng"]), botAsked: { nodes: new Set(["unit:pay"]), waiting: false } });
+  expect(drawn()).toEqual(["Changed now", "Preview"]);
+  view({ marked: new Set(["bot:led"]) });
+  expect(drawn()).toEqual(["Changed now, inside"]);
+});

@@ -77,8 +77,9 @@ export function StudioList({ view, tree: whole, bots, person, choice, onChoice, 
     return found;
   }, [tree]);
 
-  const places = useMemo(() => markedPlaces(tree, (key) => key !== tree.root && branchTo(tree, key).every((above) => above === tree.root || opened.has(above) || tree.nodes.get(above)!.kind === "bot"), marked ?? []), [tree, opened, marked]);
   const wantedAt = useMemo(() => markedPlaces(tree, (key) => key !== tree.root && branchTo(tree, key).every((above) => above === tree.root || opened.has(above) || tree.nodes.get(above)!.kind === "bot"), botAsked?.nodes ?? []), [tree, opened, botAsked]);
+  // Where a request is told, what changed is not (StudioTreeView).
+  const places = useMemo(() => new Map([...markedPlaces(tree, (key) => key !== tree.root && branchTo(tree, key).every((above) => above === tree.root || opened.has(above) || tree.nodes.get(above)!.kind === "bot"), marked ?? [])].filter(([key]) => !wantedAt.has(key))), [tree, opened, marked, wantedAt]);
   const mark = (key: string) => {
     const place = places.get(key), word = wantedAt.has(key) ? askWord(botAsked!.waiting ? "waiting" : "preview") : place && changedWord(place);
     return word && <span className={cn("block font-semibold text-accent-text", NODE_NOTE)}>{word}</span>;
