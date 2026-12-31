@@ -1,5 +1,5 @@
 // Telegram as a channel of a real server, with a fake engine and a fake Telegram that only the server under test reaches
-// (messengers/testing/telegram-server.ts). The connection is in no server's registry yet (messengers/registry.ts).
+// (messengers/testing/telegram-server.ts). The server under test has the registry's own connection, over a `fetch` that goes to the fake.
 // What is done on the web, from connecting to passing to another bot, is in messenger-telegram-routes.e2e.test.ts.
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
