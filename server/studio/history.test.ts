@@ -106,6 +106,25 @@ describe("the history of changes", () => {
     gone = new Set(["bot:old"]);
     did([{ op: "move_bot", bot: "old", group: "tax", subgroups: false }]);
     expect(lines(boss)).toEqual(['Moved a deleted bot to "Fiscal".']);
+    expect(lines({ ...gina, manages: [] })).toEqual([]);
+  });
+
+  it("keeps the line of a deleted bot for who answers for a group that change touched, and for no one else", () => {
+    gone = new Set(["bot:old"]);
+    did([{ op: "move_bot", bot: "old", group: "tax", subgroups: false }]);
+    did([{ op: "move_bot", bot: "old", group: "none", subgroups: false }], { undo: [{ op: "move_bot", bot: "old", group: "tax" }] });
+    did([{ op: "set_coordinator", group: "tax", bot: "old" }]);
+    expect(lines(gina)).toEqual(['a deleted bot now coordinates "Fiscal".', "Took a deleted bot out of its group.", 'Moved a deleted bot to "Fiscal".']);
+    expect(lines({ ...gina, manages: [] })).toEqual([]);
+    expect(lines({ ...gina, manages: ["pay"] })).toEqual([]);
+  });
+
+  it("tells nothing of another group, nor what only the author reads of a deleted bot, to who answers for a group", () => {
+    gone = new Set(["bot:old"]);
+    did([{ op: "move_bot", bot: "old", group: "pay", subgroups: false }], { undo: [{ op: "move_bot", bot: "old", group: "tax" }] });
+    did([{ op: "set_coordinator", group: "pay", bot: "old" }]);
+    did([{ op: "set_bot_app", bot: "old", app: "mail", blocked: true }]);
+    did([{ op: "pause", node: "bot:old", paused: true }]);
     expect(lines(gina)).toEqual([]);
   });
 
