@@ -18,6 +18,7 @@ export function fakeChannelHost(botIds: readonly string[]) {
   const store = {
     bot: (id: string) => (tasks.has(id) ? { id, name: id } : null),
     tasks: (id: string) => tasks.get(id) ?? [],
+    botByThread: (thread: string) => { const id = [...tasks].find(([, list]) => list.some(({ threadId }) => threadId === thread))?.[0]; return id === undefined ? undefined : { id, name: id }; },
     taskByThread: (id: string, thread: string) => tasks.get(id)?.find(({ threadId }) => threadId === thread),
     setTaskClosedBy: (id: string, thread: string, closedBy: TaskRecord["closedBy"]) => Object.assign(store.taskByThread(id, thread)!, { closedBy }),
     createTask(id: string, title: string, ...rest: unknown[]) {

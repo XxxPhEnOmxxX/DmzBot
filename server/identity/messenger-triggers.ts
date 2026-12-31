@@ -20,6 +20,8 @@ export interface TriggerFacts {
   /** Whether what a group said leaves in time every conversation a trigger took it to. While it does not, nothing said in
    * a group wakes a bot. */
   expires(): boolean;
+  /** Whether this bot's engine runs a turn with nothing of its own, as the work of a trigger of a group must. */
+  confines(bot: string): boolean;
 }
 
 export interface MessengerTrigger {
@@ -129,6 +131,10 @@ export function createMessengerTriggers(db: DatabaseSync, messengers: Messengers
   });
 
   /** Whether it could fire now, read from everything it depends on, with nothing written. */
+  function confines(bot: string): boolean {
+    try { return facts?.confines(bot) === true; } catch { return false; }
+  }
+
   function standingOf(id: string): TriggerStanding | null {
     const found = byId(id), channel = found && messengers.channel(found.channel);
     if (!found || !channel) return null;
@@ -140,6 +146,8 @@ export function createMessengerTriggers(db: DatabaseSync, messengers: Messengers
     if (!hears(found.kind)) return { is: "on" };
     if (!facts?.expires()) return waits("expiry");
     if (!takesGroups({ channel, bot: found.bot })) return waits("permission");
+    // Security: what cannot be told does not confine.
+    if (hears(found.kind) && !confines(found.bot)) return waits("engine");
     const read = found.groups.map((group) => reads(group, found.bot));
     return read.includes("all") ? { is: "on" } : waits(read.includes("called") ? "mode" : "group");
   }

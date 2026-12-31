@@ -75,7 +75,7 @@ export interface StudioHostDeps extends Pick<StudioDeps, "company" | "holds">, P
   automations: AutomationsDeps;
   /** The channels people talk to bots through. Absent: the reading has none, and their operations do not exist. */
   messengers?: Pick<MessengerFamilyDeps, "messengers" | "held" | "disconnect" | "starting" | "offered"> & Pick<ChannelsDeps, "stateOf" | "gaps" | "ownerOf" | "groups">
-    & Pick<PersonChannelsDeps, "accounts"> & { grouped: Pick<MessengerGroupFamilyDeps, "groups" | "connectionView" | "leave" | "forget" | "offline" | "present" | "regrouped" | "list" | "keep"> & { group: MessengerGroupFamilyDeps["names"]["group"] }; triggers: Pick<TriggerFamilyDeps, "triggers" | "followed" | "mandates"> & NonNullable<ChannelsDeps["triggers"]> };
+    & Pick<PersonChannelsDeps, "accounts"> & { grouped: Pick<MessengerGroupFamilyDeps, "groups" | "connectionView" | "leave" | "forget" | "offline" | "present" | "regrouped" | "list" | "keep"> & { group: MessengerGroupFamilyDeps["names"]["group"] }; triggers: Pick<TriggerFamilyDeps, "triggers" | "followed" | "mandates" | "group"> & NonNullable<ChannelsDeps["triggers"]> };
   /** What bots are missing: what is connected no longer is. */
   connectionRequests: Pick<ConnectionRequests, "close" | "openFor">;
   /** The pauses as their own route makes them. */
@@ -248,7 +248,8 @@ export function createStudioHost({ store, identity, visible, resources, computer
     operations, viewer, viewerOf,
     routes: createStudioRoutes({ studio, operations, marks, history, language, linkTargets: createLinkTargets({ nodes: async (viewer) => (await studioView(viewer, studio, new Set())).nodes, personalOwner: links.personalOwner, personId, preview: operations.preview, language }), viewer }),
     /** What the tool of a bot's turn takes (studio-tool-host.ts). */
-    tool: { operations: markingApply(operations, identity.studio.changes, marks), viewer: viewerOf, read: (viewer: StudioViewer) => studioView(viewer, studio) },
+    tool: { operations: markingApply(operations, identity.studio.changes, marks), viewer: viewerOf, read: (viewer: StudioViewer) => studioView(viewer, studio),
+      history, changes: identity.studio.changes },
     /** What a message's selection is read by (studio-focus-host.ts). */
     focus: { viewer: viewerOf, read: (viewer: StudioViewer) => studioViewNow(viewer, studio) },
   };

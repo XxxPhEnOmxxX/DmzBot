@@ -91,6 +91,7 @@ import { openSender } from "../messengers/sender.ts";
 import type { MessengerOrder, MessengerOrderDeps } from "./messenger-order.ts";
 import { createInternalWriteFirstRoutes, type WriteFirstTurn } from "../routes/internal-write-first.ts";
 import { createMessengerNotify, toldPlacesOf, WHY_KEPT, type NotifyDeps, type Told } from "./messenger-notify.ts";
+import { openedByTrigger } from "./messenger-trigger.ts";
 import { createTriggerHost, type TriggerHost, type TriggerHostDeps } from "./messenger-trigger-host.ts";
 import { createMessengerTransfer, type MessengerTransfer, type MessengerTransferDeps, type Transferred } from "./messenger-transfer.ts";
 import type { PersonInbox } from "./person-inbox.ts";
@@ -104,6 +105,7 @@ export interface MessengerHostDeps {
   lines: MessengerContactDeps["lines"] & TriggerHostDeps["work"]["lines"];
   authority: Pick<AutomationAuthority, "register" | "check" | "blocked"> & TriggerHostDeps["authority"];
   mandates: TriggerHostDeps["mandates"];
+  mandate?: TriggerHostDeps["mandate"];
   /** The automations' queue, and whether someone took a conversation over. */
   runs: TriggerHostDeps["work"]["runs"];
   kept: TriggerHostDeps["work"]["kept"];
@@ -207,6 +209,8 @@ export interface MessengerHost {
   listsTool(threadId: string): boolean;
   /** Keeps what the line of a trigger's work is about to see; absent where nothing of a messenger runs. */
   lineReach?: TriggerHost["lineReach"];
+  /** Whether this conversation is the work of a trigger of a group, which runs confined as a turn of that group does. */
+  confinedOf(threadId: string): boolean;
   /** The write_first tool, for one turn, and whether the bot may list it in this conversation. */
   writeFirst(turn: WriteFirstTurn): RouteHandler;
   listsWriteFirst(bot: BotRecord, threadId: string): boolean | "templates";
@@ -258,7 +262,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   try { db = openMessengers(deps.dataDir); }
   catch (error) {
     console.error(`messengers: not started. ${error instanceof Error ? error.message : String(error)}`);
-    return { routes: NOT_WORKING, queues: null, door: async () => false, start() {}, async stop() {}, release() {}, turnStarted() {}, matterOnly: () => true, turnSettled() {}, workLost() {}, reported() {}, noteLanded() {}, botGone(botId, name) { messengers.botGone(botId, name); }, sessionEnded() {}, operatorWrote() {}, groupTurn: { began() {} }, groupTool: () => async () => PASS, tool: () => async () => PASS, listsTool: () => false, writeFirst: () => async () => PASS, listsWriteFirst: () => false, answersThere: () => false, transfer: () => ({ ok: false, why: "not-here" }), passAnswered: () => null,
+    return { routes: NOT_WORKING, queues: null, door: async () => false, start() {}, async stop() {}, release() {}, turnStarted() {}, matterOnly: () => true, turnSettled() {}, workLost() {}, reported() {}, noteLanded() {}, botGone(botId, name) { messengers.botGone(botId, name); }, sessionEnded() {}, operatorWrote() {}, groupTurn: { began() {} }, groupTool: () => async () => PASS, tool: () => async () => PASS, listsTool: () => false, confinedOf: (threadId) => openedByTrigger(store, threadId), writeFirst: () => async () => PASS, listsWriteFirst: () => false, answersThere: () => false, transfer: () => ({ ok: false, why: "not-here" }), passAnswered: () => null,
       ways: { routes: ROUTES, cameBy: () => null, files: () => false, outOf: (_threadId, message) => (isReply(message) ? { is: "failed", why: "unreadable" } : null), isOut: () => false, barred: () => null }, contactOf: (threadId) => (isContactThread(store, threadId) ? { person: null } : undefined), quiet: { waits: ({ origin }) => origin === "contact", idleHours }, responsible: () => undefined, standing: () => undefined };
   }
 
@@ -389,6 +393,8 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   });
   const groupTurns = createGroupTurns({
     ...deps.calls, callers, of: groups.of, groupOf: groups.groupOf, nameOf: groups.nameOf, groups: messengerGroups, connects: deps.connects, store, language: deps.personLanguage, send: deps.send,
+    // The triggers are put together below, and no turn begins before they are.
+    trigger: { of: (threadId) => triggers.groupWork.of(threadId), mandate: (turn, what) => triggers.groupWork.mandate(turn, what) },
     bot: (id) => store.bot(id) ?? undefined, channelName: (channel) => messengers.channel(channel)?.name ?? null,
     mayUse: (channel, personId, bot) => accounts.speakingFor(channel, personId).length > 0 && usesInGroup(channel, personId, bot),
     // One another bot has is not where this one asks.
@@ -446,9 +452,10 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   const invites = createInvites({ store: db, people: accounts });
   const triggers = createTriggerHost({
     store: db, triggers: messengerTriggers, messengers, authority: deps.authority, audit: identity.recordAudit, mandates: deps.mandates, edits: (personId, bot) => deps.level(personKeyOf(personId), bot) === "edit",
-    work: { runs: deps.runs, lines: deps.lines, store, kept: deps.kept }, notice: outage, personName: (id) => people.byKey(personKeyOf(id))?.name ?? null, groupName: groups.nameOf,
+    work: { runs: deps.runs, lines: deps.lines, store, kept: deps.kept }, notice: outage, personName: (id) => people.byKey(personKeyOf(id))?.name ?? null, groupName: groups.nameOf, groupMode: (id) => messengerGroups.group(id)?.mode ?? undefined,
     people: { spaceOf: (channel) => service(channel).space, personOf, uses: usesInGroup, ours: signedIn.ours },
     news: { deliver: (to, item) => deps.inbox().deliver(to, item), language: deps.personLanguage, isActive: (key) => people.byKey(key)?.state === "active", botName: nameOf },
+    confines: deps.confines, mandate: deps.mandate,
     speech: {
       speak: (group, bot, text) => groups.speak(group, bot, text),
       marks: (group) => messengerGroups.group(group)?.tools ?? [], connects: deps.connects, ownTools: deps.ownTools && (({ botId, threadId }) => deps.ownTools!(botId, threadId)),
@@ -637,7 +644,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       }
       return done;
     },
-    triggerRuns: triggers.runs, lineReach: triggers.lineReach,
+    triggerRuns: triggers.runs, lineReach: triggers.lineReach, confinedOf: triggers.confinedOf,
     groupTurn: groupTurns,
     groupTool: createInternalGroupConnectionRoutes(groupTurns),
     passAnswered: (args) => groupTurns.answer(args) ?? transfers.answered(args) ?? ordered.answer(args),

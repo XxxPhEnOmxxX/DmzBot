@@ -346,3 +346,25 @@ it("asks what a trigger's line saw only of a call that is about to go, and refus
   expect(await ask(turns, "GET agents", { botId: "anas", actor: ANA })).toMatchObject({ code: "line_unmarked" });
 });
 
+
+describe("speaking from the work of a trigger of a group (spec 2026-12-27-99, section 5)", () => {
+  const turns = createInternalTurnGate({
+    people: { permissionsOf: () => new Set(PERMISSIONS) }, bot: () => ({ createdBy: ANA }), limits: NO_LIMITS, body: BODY_DEPS,
+    inGroup: () => true, speaks: (threadId) => { if (threadId === "unread") throw new Error("unread"); return threadId === "work"; },
+  });
+  const say = (threadId: string, action: string) => ask(turns, "POST messenger", { botId: "anas", threadId, actor: ANA }, { action, text: "Hi" });
+  const refused = { error: NOT_IN_GROUP, code: "not_in_group" };
+
+  it("is the one thing that conversation reaches of the messenger", async () => {
+    expect(await say("work", "speak")).not.toEqual(refused);
+    for (const action of ["transfer", "stop_messages", "report"]) expect(await say("work", action), action).toEqual(refused);
+    expect(await say("group", "speak"), "a group's own turn").toEqual(refused);
+    expect(await say("unread", "speak")).toEqual(refused);
+  });
+
+  it("leaves closed the computer, the browser, teammates, skills and the built-in connections of the bot", async () => {
+    for (const route of ["POST computer/mcp", "POST computer/select", "POST browser/mcp", "POST vm-exec", "POST coordinate-bots", "POST skills/stage", "POST connectors/find", "POST images/generate"]) {
+      expect(await ask(turns, route, { botId: "anas", threadId: "work", actor: ANA }, { action: "speak" }), route).toEqual(refused);
+    }
+  });
+});
