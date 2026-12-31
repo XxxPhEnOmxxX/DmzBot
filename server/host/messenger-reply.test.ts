@@ -20,13 +20,13 @@ const web = (id: string) => line(id, { role: "user", sendId: "web-0123456789abcd
 const last = (id: string, more: Partial<Message> = {}) => line(id, { turnId: "t", turnTerminal: true, ...more });
 
 let quotes: string | undefined;
-let undone = false, since: number[] = [], path: Message[], out: OutItem[], finished: unknown[][], owner: string | undefined, told: string[], toldOf: (string | null | undefined)[], sent: string[], contact = false;
+let clock = 0, undone = false, since: number[] = [], path: Message[], out: OutItem[], finished: unknown[][], owner: string | undefined, told: string[], toldOf: (string | null | undefined)[], sent: string[], contact = false;
 const deps = (): MessengerReplyDeps => ({
   store: { activePath: () => path },
   conversationOf: (key) => ({ [KEY]: "talk", [OTHER]: "elsewhere" })[key] ?? null,
   quotesOf: (key) => (key === KEY ? quotes : undefined),
   personId: (key) => (key === ANA ? "ana" : null),
-  contact: () => contact, ownerOf: () => owner, undone: () => undone, finished: (...one) => { finished.push(one); },
+  now: () => clock, contact: () => contact, ownerOf: () => owner, undone: () => undone, finished: (...one) => { finished.push(one); },
   alreadyOut: (_thread, message) => sent.includes(message),
   saidSince: (conversation, at) => conversation === "talk" && since.some((one) => one >= at),
   file: (at) => (at === "/gone" ? null : { ref: at.slice(1), bytes: 7 }),
@@ -39,7 +39,7 @@ const settle = (more: Partial<SettledReply> = {}) => make().turnSettled({ ...tur
 const failed = (more: object = {}) => ({ ending: { stop: undefined, cause: "Error: secret path /x", interrupted: false, ...more } });
 
 beforeEach(() => {
-  quotes = undefined; undone = false; since = []; path = []; out = []; told = []; toldOf = []; sent = []; contact = false; finished = []; owner = "bot"; });
+  clock = 0; quotes = undefined; undone = false; since = []; path = []; out = []; told = []; toldOf = []; sent = []; contact = false; finished = []; owner = "bot"; });
 
 it("work handed on is undone when a part failed or was stopped, unless the same bot did it later", () => {
   const work = (...all: [string, "failed" | "cancelled" | "completed" | "running", ("none" | "resume")?][]) => undoneAmong(all.map(([botId, status, reply = "resume"]) => ({ botId, status, reply })));
@@ -436,5 +436,74 @@ describe("a turn the server woke, which nobody there wrote to begin (2026-12-27-
     path = [far("q"), last("a", { turnId: "t0" }), far("again", OTHER, { at: 11 }), last("Here.")];
     createMessengerReply(woken()).turnSettled(turn);
     expect(out.map(({ text }) => text)).toEqual(["Here."]);
+  });
+});
+
+describe("what one message of someone outside gives the right to", () => {
+  const DAY = 24 * 60 * 60_000;
+  const theirs = (more: Partial<Message> = {}) => line("q", { role: "user", sendId: messengerSendId(KEY), ...more });
+  const said = (id: string, turnId: string, more: Partial<Message> = {}) => line(id, { turnId, turnTerminal: true, ...more });
+  let begun: unknown[];
+  const run = (more: Partial<SettledReply> = {}, own = true) => createMessengerReply({ ...deps(),
+    ...(own ? { own: { woken: () => false, older: () => false, toContact: (one) => { begun.push(one); } } } : {}) }).turnSettled({ ...turn, ...more });
+  const texts = () => out.map(({ text }) => text);
+  beforeEach(() => { contact = true; begun = []; });
+
+  it("is the notice and one result: what comes after is something the bot starts", () => {
+    path = [theirs(), said("I will look.", "a"), last("It weighs 40 kg.")];
+    run();
+    expect([texts(), begun]).toEqual([["It weighs 40 kg."], []]);
+    out = [];
+    path = [theirs(), said("I will look.", "a"), said("40 kg.", "b"), last("And it is red.")];
+    run();
+    expect(out).toEqual([]);
+    expect(begun).toEqual([{ conversation: "talk", bot: "bot", threadId: "main", message: "And it is red.", text: "And it is red." }]);
+  });
+
+  it("counts a turn once, however many lines it said, and not the turn now ending", () => {
+    path = [theirs(), said("one", "a"), line("two", { turnId: "a" }), line("so far", { turnId: "t" }), last("Result.")];
+    run();
+    expect(texts()).toEqual(["Result."]);
+  });
+
+  it("counts a line that names no turn as one of its own", () => {
+    path = [theirs(), line("one", {}), line("two", {}), last("Result.")];
+    run();
+    expect(out).toEqual([]);
+  });
+
+  it("is counted anew for each message of theirs", () => {
+    path = [theirs(), said("one", "a"), said("two", "b"), line("q2", { role: "user", sendId: messengerSendId(KEY) }), last("Sure.")];
+    run();
+    expect(texts()).toEqual(["Sure."]);
+  });
+
+  it("lasts a day, and whose age cannot be told is past it", () => {
+    for (const [at, now, goes] of [[0, DAY, true], [0, DAY + 1, false], [Number.NaN, 0, false]] as const) {
+      out = []; begun = []; clock = now;
+      path = [theirs({ at }), last("Here.")];
+      run();
+      expect([out.length, begun.length], `${at} ${now}`).toEqual(goes ? [1, 0] : [0, 1]);
+    }
+  });
+
+  it("stays on the web with nobody to start it, and says nothing of a failure either", () => {
+    path = [theirs(), said("one", "a"), said("two", "b"), last("three")];
+    run({}, false);
+    make().noteLanded(turn, { path: "/note", mime: "audio/mpeg" });
+    path = [theirs(), said("one", "a"), said("two", "b")];
+    run(failed());
+    expect([out, told]).toEqual([[], []]);
+  });
+
+  it("does not hold the person linked, nor a group", () => {
+    contact = false;
+    path = [far("q"), said("one", "a"), said("two", "b"), last("three")];
+    run();
+    expect(texts()).toEqual(["three"]);
+    out = []; contact = true; owner = undefined;
+    path = [theirs(), said("one", "a"), said("two", "b"), last("three")];
+    run();
+    expect(texts()).toEqual(["three"]);
   });
 });

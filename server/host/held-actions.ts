@@ -3,6 +3,7 @@
 // waits inside a call, so no engine's time limit matters.
 // Security invariants: a yes is for one route and body, one conversation, one bot and whoever the turn acts for, once, for
 // nine minutes; a card nobody here remembers runs nothing.
+import { shownName } from "../messengers/sender.ts";
 import { createHash, randomUUID } from "node:crypto";
 
 import type { ApprovalMode } from "../../shared/approval-mode.ts";
@@ -42,6 +43,8 @@ export interface HeldActionsDeps {
   demandElsewhere?(turn: HeldTurn, body: Record<string, unknown>): boolean;
   /** The turn answers a conversation of a messenger, which is the one its messenger tool acts on (host/messenger-transfer.ts). */
   messengerTurn?(turn: HeldTurn): boolean;
+  /** Who left the message of this number, for the card of who would be ignored or blocked (host/messenger-messages-left.ts). */
+  messengerLeft?(turn: HeldTurn, number: number): { name: string; phone?: string } | null;
   /** Whoever the turn acts for (host/turn-actor.ts). */
   actorOf(threadId: string, generation: string): string | null;
   triggerKind(id: string): "schedule" | "app" | "webhook";
@@ -183,6 +186,17 @@ export const freeSavedLogin = ({ level, request, generation, mandated }: {
   level: ApprovalMode; request: { personLine?: true; origin?: { kind: string }; generations: ReadonlySet<string> } | undefined; generation: string; mandated: boolean;
 }): boolean => (level === "auto" || level === "full") && !mandated && personDriven(request) && request!.generations.has(generation);
 
+/** Security: the name is of someone outside, on a card that asks for a yes: one short line (sender.ts), in quotes it
+ * cannot close, and said to be theirs. */
+function leftWho(deps: Pick<HeldActionsDeps, "messengerLeft">, turn: HeldTurn, path: string, { action, number }: Body): string {
+  if (path !== "/api/internal/messenger" || (action !== "left_block" && action !== "left_ignore") || !Number.isInteger(number)) return "";
+  const found = deps.messengerLeft?.(turn, number as number);
+  if (!found) return "";
+  const language = conversationLanguage(turn.threadId), name = shownName(found.name.replace(/["“”«»]/g, ""));
+  const who = serverLine(language, name ? "server.messengers.leftCardWho" : "server.messengers.leftCardNoName", { number: String(number), name });
+  return `${who}\n${found.phone ? `${serverLine(language, "server.messengers.leftCardPhone", { phone: shownName(found.phone) })}\n` : ""}`;
+}
+
 export function createHeldActions(deps: HeldActionsDeps) {
   // ponytail: kept in memory, so a restart closes the open cards on their answer; the bot asks again.
   const open = new Map<string, { key: string; threadId: string; clock: ReturnType<typeof setTimeout> }>();
@@ -256,7 +270,7 @@ export function createHeldActions(deps: HeldActionsDeps) {
         ...(bot && deps.roomOf(turn.threadId) ? { from: { botId: turn.botId, name: bot.name, color: bot.color } } : {}),
         card: {
           // fill_login's arguments are the caller's ids: its card says where the password would go instead.
-          title, subtitle: redactSecretsInText(`${what.tool}\n${JSON.stringify(path === FILL_LOGIN ? target ?? {} : call, null, 2)}`).slice(0, SHOWN_MAX), options: ["Allow", "Deny"], requestId, tool: what.tool,
+          title, subtitle: redactSecretsInText(`${what.tool}\n${leftWho(deps, turn, path, call)}${JSON.stringify(path === FILL_LOGIN ? target ?? {} : call, null, 2)}`).slice(0, SHOWN_MAX), options: ["Allow", "Deny"], requestId, tool: what.tool,
           held: HELD_NOTE[why], heldCode: why, heldAction: { tool: what.tool },
         },
       });

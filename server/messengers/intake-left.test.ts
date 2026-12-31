@@ -90,3 +90,43 @@ describe("a stranger on the channel of someone's own", () => {
     expect(box.raw()).not.toContain("hostile words");
   }, 120_000);
 });
+
+describe("a voice note of a stranger", () => {
+  const voice = (ref: string) => ({ ref, kind: "voice" as const });
+
+  it("is kept in words, the first one heard and any other only said to have come", async () => {
+    const hearLeft = vi.fn(async () => ({ text: "said aloud" }));
+    const box = fixture({ hearLeft });
+    await box.writes("listen", { media: [voice("f1")] });
+    await box.writes(undefined, { media: [{ ref: "f2", kind: "document", name: "bill.pdf" }] });
+    expect(box.left.list("mine").map(({ text, files }) => ({ text, files }))).toEqual([
+      { text: "listen\nsaid aloud", files: [{ kind: "voice" }] }, { text: undefined, files: [{ kind: "document", name: "bill.pdf" }] },
+    ]);
+    expect(hearLeft.mock.calls).toEqual([["mine", box.store.refOf("one", "eve"), voice("f1")]]);
+    expect([box.delivered, box.notices]).toEqual([[], ["left"]]);
+  });
+
+  it("is kept as come and not heard", async () => {
+    const box = fixture({ hearLeft: async () => ({ unheard: "no-files" }) });
+    await box.writes(undefined, { media: [voice("f1")] });
+    expect(box.left.list("mine").map(({ text, files }) => ({ text, files }))).toEqual([{ text: undefined, files: [{ kind: "voice", unheard: "no-files" }] }]);
+  });
+
+  it("is not kept when an admin blocked them while it was being heard", async () => {
+    const box = fixture({
+      async hearLeft(channel) {
+        box.blocks.block(channel, String(box.store.db.prepare("SELECT id FROM contacts").get()!.id), "admin", "boss");
+        return { text: "said aloud" };
+      },
+    });
+    await box.writes(undefined, { media: [voice("f1")] });
+    expect([box.left.list("mine"), box.notices]).toEqual([[], []]);
+  });
+
+  it("is not heard from who is refused on a channel of the organization", async () => {
+    const hearLeft = vi.fn(async () => ({ text: "x" }));
+    const box = fixture({ hearLeft, attends: () => ({ refuse: "nobody" }) as never });
+    await box.writes(undefined, { media: [voice("f1")] });
+    expect(hearLeft).not.toHaveBeenCalled();
+  });
+});
