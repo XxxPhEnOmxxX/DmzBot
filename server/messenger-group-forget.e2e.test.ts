@@ -147,4 +147,44 @@ describe("a group that is deleted", () => {
     await back();
     await vi.waitFor(async () => { expect([left(), (await named(GROUP.title))!.state], tail()).toEqual([was + 1, "out"]); }, WAIT);
   }, 280_000);
+
+  // Authorized with the request to leave already sent, the bot leaves all the same: the group says why it is out.
+  it.each(["with its channel back", "with its channel up"])("says why a group authorized while the bot was leaving is out, %s", async (how) => {
+    const bot = ((await ok("GET", "/api/bots?messages=0")).bots as Any[]).find((one) => one.name === "sales")!.id;
+    const decide = async (op: string, more: object = {}) => { const { id, revision } = (await named(GROUP.title))!; await studio({ op, group: id, revision, ...more }); };
+    const activate = () => decide("activate_messenger_group", { mode: "called", bots: [bot], tools: [] });
+    const putBack = async () => {
+      // Telegram tells the second alone, and what is of the second the bot left in is let go as late.
+      const since = now();
+      await vi.waitFor(() => { expect(now()).toBeGreaterThan(since); }, WAIT);
+      telegram.fake.tell({ my_chat_member: { chat: GROUP, from: EVE, date: now(), old_chat_member: { user: BOT, status: "left" }, new_chat_member: { user: BOT, status: "member" } } });
+    };
+    const stands = async (state: string, why: true | undefined) => { await vi.waitFor(async () => { const one = (await named(GROUP.title))!; expect([one.state, one.leftWhileAuthorized], tail()).toEqual([state, why]); }, WAIT); };
+    await putBack();
+    await stands("pending", undefined);
+    await activate();
+    const owed = how === "with its channel back";
+    if (owed) {
+      for (const method of ["getUpdates", "getMe"] as const) telegram.fake.on(method, () => ({ code: 500, description: "Internal Server Error" }));
+      await vi.waitFor(async () => { expect((await ok("GET", `/api/messengers/${channel}`) as Any).state, tail()).not.toBe("on"); }, WAIT);
+    }
+    let release: (() => void) | undefined;
+    telegram.fake.on("leaveChat", () => new Promise((answer) => { release = () => answer({ result: true }); }));
+    let taking = decide("take_out_messenger_group");
+    if (owed) {
+      await taking;
+      for (const method of ["getUpdates", "getMe"] as const) telegram.fake.usual(method);
+      taking = Promise.resolve();
+    }
+    await vi.waitFor(() => { expect(release, tail()).toBeDefined(); }, WAIT);
+    await activate();
+    await stands("active", undefined);
+    release!();
+    await taking;
+    telegram.fake.usual("leaveChat");
+    await stands("out", true);
+    // Put there again, it waits for a decision like any other, with nothing left of why it was out.
+    await putBack();
+    await stands("pending", undefined);
+  }, 280_000);
 });

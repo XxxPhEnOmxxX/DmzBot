@@ -436,5 +436,6 @@ Retiradas (uma vez, juntas, cada uma num teste diferente): sem o corte na rota, 
 ## Limites da saída devida, a levar ao report (31/12, exec-96d, releitura da exec-rev)
 
 - A saída cancelada enquanto a de outro grupo é pedida não é mais pedida (teste em `group-leaves.test.ts`).
-- Com o pedido de saída já enviado ao serviço, autorizar o grupo não o segura: o grupo aparece "autorizado" e, respondido o pedido, passa a "fora", sem aviso. Visto por sonda no e2e de `messenger-group-forget` (não versionada), com o Telegram falso segurando o `leaveChat`. A janela é a de uma chamada; posto o bot de volta, o grupo espera decisão.
+- Com o pedido de saída já enviado ao serviço, autorizar o grupo não o segura: respondido o pedido, o grupo passa a "fora" e a tela diz por quê (decisão do Chefe por delegação, 31/12; coluna `conversations.bot_was_leaving`, passo 13 do `messengers.db`). Base de desenvolvimento já na versão 13 ou acima não ganha a coluna. Se o serviço não confirmar a saída e só avisar o "left", o grupo fica "fora" sem a explicação.
 - Grupo que o serviço renumerou ("moved") com saída devida: o cancelamento usa o id guardado no grupo, não o novo; só importa se autorizarem depois que o canal voltar e antes de a renumeração chegar ao grupo. Visto por leitura.
+- Tela: alargar a janela de 390 para 1440 fecha o painel do grupo aberto (visto nas capturas; fica como limite). Sem a 2026-12-29-31 o painel não abre em tela larga.
