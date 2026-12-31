@@ -85,7 +85,7 @@ export function ChannelLink({ channel, link, view, hold, changed, onBack }: Chan
     <TriggerList channel={channel} link={link} view={view} hold={hold} changed={changed} />
 
     {!channel.own && "bot" in link.to && <section className={SECTION}>
-      {link.strangers && <p className={QUIET}>{t("studio.channels.strangersBy", { name: link.mandateBy ?? "" })}</p>}
+      {link.strangers && <p className={QUIET}>{link.mandateBy === null ? t("studio.channels.strangersByAPerson") : t("studio.channels.strangersBy", { name: link.mandateBy })}</p>}
       <div className="flex min-h-8 items-center gap-3">
         <span className="min-w-0 flex-1 text-[13px] leading-[18px]">{t("studio.channels.strangers")}</span>
         {changes ? <Switch compact checked={link.strangers} aria-label={t("studio.channels.strangers")} aria-disabled={busy || undefined} onClick={() => {

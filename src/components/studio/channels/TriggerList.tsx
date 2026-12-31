@@ -60,6 +60,7 @@ export function TriggerList({ channel, link, view, hold, changed }: TriggerListP
           {one.day > 0 && ` · ${t("studio.channels.trigger.day", { count: one.day })}`}
           {one.dropped > 0 && ` · ${t("studio.channels.trigger.dropped", { count: one.dropped })}`}
           {one.responsible !== null && <><br />{t("automations.channel.responsible", { name: one.responsible })}</>}
+          {one.hiddenResponsible && <><br />{t("automations.channel.responsibleAPerson")}</>}
         </>}
         toggle={toggles ? { on: running, busy, label: t(`studio.channels.trigger.${running ? "turnOffOf" : "turnOnOf"}`, { name: one.name }), onClick: () => void turn(one, !running) } : undefined}
         below={<>

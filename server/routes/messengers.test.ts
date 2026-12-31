@@ -19,6 +19,7 @@ import { createRegistry } from "../messengers/registry.ts";
 import { sealSender } from "../messengers/sender.ts";
 import { createSupervisor } from "../messengers/supervisor.ts";
 import type { RequestAuth } from "../request-auth.ts";
+import { personKeyOf } from "../person-key.ts";
 import { callRoute } from "./call-route.ts";
 import { createMessengerRoutes, type MessengerRouteDeps } from "./messengers.ts";
 
@@ -158,7 +159,38 @@ describe("/api/messengers", () => {
     hidden.add("deliveries");
     const link = messengers.linksOf(id)[0]!.id;
     for (const who of [admin, gina]) expect((await call(who, "GET", `/${id}`)).body.links).toEqual([expect.objectContaining({ id: link, triggers: [] })]);
-    expect(asked).toEqual([[link, { id: admin, manages: true }], [link, { id: gina, manages: false }]]);
+    expect(asked).toEqual([[link, { id: admin, manages: true, sees: expect.any(Function) }], [link, { id: gina, manages: false, sees: expect.any(Function) }]]);
+  });
+
+  // Security: seeing a channel is not seeing the people who answer for what is on it.
+  it("names who answers for a link, and for its triggers, only to who finds that person on the map", async () => {
+    const { call, admin, gina, desk, messengers, shared, deps, asked } = fixture(), { id } = shared("simulated", { at: "unit", id: desk });
+    messengers.changeLink(admin, id, 1, messengers.linksOf(id)[0]!.id, { strangers: true, mandate: { classes: [], native: "refused", outside: "refuse" } });
+    vi.mocked(deps.personByKey).mockImplementation((_auth, me, key) => (me === admin && key === personKeyOf(admin) ? admin : null));
+    const reads = async (who: string) => {
+      asked.length = 0;
+      const body = (await call(who, "GET", `/${id}`)).body;
+      return { body, named: (body.links as { mandateBy: string | null }[])[0]!.mandateBy, sees: (asked[0] as [string, { sees(person: string): boolean }])[1].sees(admin) };
+    };
+    expect(await reads(admin)).toMatchObject({ named: "Admin", sees: true });
+    const unseen = await reads(gina);
+    expect([unseen.named, unseen.sees]).toEqual([null, false]);
+    for (const trace of ["Admin", admin, personKeyOf(admin), "admin@acme.test"]) expect(JSON.stringify(unseen.body), trace).not.toContain(trace);
+    expect(deps.personByKey).toHaveBeenCalledWith(expect.anything(), gina, personKeyOf(admin));
+  });
+
+  // Who administers the channel needs these names to administer it; who only sees it does not.
+  it("gives who connected it, who answers for its groups and who a contact is to who manages the channel alone", async () => {
+    const { call, admin, gina, lia, desk, shared, wrote, groupBots } = fixture(), { id } = shared("simulated", { at: "unit", id: desk });
+    groupBots.push({ bot: "quotes" });
+    wrote(id, { id: "ana" }).link(lia);
+    const whole = async (who: string) => [(await call(who, "GET", `/${id}`)).body, (await call(who, "GET", `/${id}/contacts`)).body] as const;
+    const [view, { contacts }] = await whole(admin);
+    expect([view.createdBy, (view.groups as { responsible: string }[])[0]!.responsible, (contacts as { person: unknown }[])[0]!.person]).toEqual(["Admin", "Admin", { id: lia, name: "Lia" }]);
+    const [seen, theirs] = await whole(gina);
+    for (const field of ["createdBy", "connectedBy", "groups"]) expect(seen, field).not.toHaveProperty(field);
+    expect(theirs.contacts).toMatchObject([{ linked: true, person: null }]);
+    expect(JSON.stringify([seen, theirs])).not.toMatch(/Admin|Lia/);
   });
 
   it("lists what bots started to who manages the channel alone, with nothing of whom it was to or what it said", async () => {
