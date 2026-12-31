@@ -13,7 +13,7 @@ const GROUP = "900:-7005550123", OTHER = "900:-55";
 let dir: string, store: MessengerDb, lets: boolean, asked: string[], at: number;
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "dmz-group-leaves-")); store = openMessengers(dir); lets = true; asked = []; at = 1_000; });
 afterEach(() => { store.close(); rmSync(dir, { recursive: true, force: true }); });
-const make = () => createGroupLeaves({ store, leave: async (channel, group) => { asked.push(`${channel} ${group}`); return lets; }, now: () => at });
+const make = (left?: (channel: string, group: string) => void) => createGroupLeaves({ store, leave: async (channel, group) => { asked.push(`${channel} ${group}`); return lets; }, left, now: () => at });
 const rows = () => Number(store.db.prepare("SELECT count(*) AS n FROM group_leaves").get()!.n);
 const news = (is: string, more: object = {}, id = GROUP) => ({ is, id: "1", at: at + 1, conversation: { id, kind: "group" }, from: { id: "7" }, ...more }) as unknown as Incoming;
 
@@ -65,6 +65,28 @@ describe("a group deleted while its channel was down", () => {
     at += 24 * 60 * 60_000 + 1;
     await leaves.settle("office");
     expect(rows()).toBe(0);
+  });
+
+  it("is not left once it is to stay after all, and is heard from then on", async () => {
+    const leaves = make();
+    leaves.add("office", GROUP);
+    leaves.cancel("office", GROUP);
+    await leaves.settle("office");
+    expect([leaves.heard("office", news("message")), asked, rows()]).toEqual([false, [], 0]);
+  });
+
+  it("says that the bot is out, once the leaving is done or the service says so, and not while it refuses", async () => {
+    const out: string[] = [], leaves = make((channel, group) => { out.push(`${channel} ${group}`); });
+    lets = false;
+    leaves.add("office", GROUP);
+    await leaves.settle("office");
+    expect(out).toEqual([]);
+    lets = true;
+    await leaves.settle("office");
+    expect(out).toEqual([`office ${GROUP}`]);
+    leaves.add("office", OTHER);
+    leaves.heard("office", news("left", {}, OTHER));
+    expect(out).toEqual([`office ${GROUP}`, `office ${OTHER}`]);
   });
 
   it("is followed to the id it goes on under", async () => {

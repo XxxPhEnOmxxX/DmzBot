@@ -61,6 +61,8 @@ export interface MessengerGroupHostDeps extends Pick<MessengerGroupDeps, "lines"
   connected(channel: string): boolean;
   /** Writes down that the account is to leave once the channel is back. */
   leavesLater(channel: string, id: string): void;
+  /** The bot is to stay in it: a leaving owed to it is called off. */
+  stays(channel: string, id: string): void;
   /** Whether an operator took this conversation over from its bot. */
   taken(threadId: string): boolean;
   /** Ends the turn that runs in this conversation, and what waits behind it. */
@@ -342,7 +344,19 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
       const from = handing.get(threadId);
       if (from) deps.waits(from.conversation, from.bot);
     },
-    present: (group: string, again: boolean): void => { presentation.present(group, { again }); },
+    /** The bot was let in, or how it takes part changed: the last thing decided holds, over a leaving still owed. */
+    present(group: string, again: boolean): void {
+      const from = channelOf(group), id = from === null ? undefined : kept(group)?.id;
+      if (typeof id === "string") deps.stays(from!, id);
+      presentation.present(group, { again });
+    },
+    /** A leaving that was owed is done: the group the bot had is one it is out of. */
+    leftBehind(from: string, id: string): void {
+      const group = db.prepare("SELECT conversation FROM group_ids WHERE channel = ? AND ref = ?").get(from, refOf(`conversation/${from}`, id))?.conversation;
+      if (typeof group !== "string") return;
+      groups.left(group);
+      deps.changed(from);
+    },
     start(): void {
       notices.start();
       // What was to be told and was not, or whose end was not kept when the server stopped.
