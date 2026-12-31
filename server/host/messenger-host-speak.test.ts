@@ -18,7 +18,7 @@ afterEach(() => { vi.restoreAllMocks(); });
 it("has what a trigger says in its group asked of the group, which refuses one that does not speak first", async () => {
   const dataDir = mkdtempSync(join(tmpdir(), "dmz-messenger-speak-"));
   const host = createMessengerHost({
-    dataDir, store: { bot: () => null, bots: [], onChange: () => () => {} }, authority: { register() {} }, personLanguage: () => undefined, inbox: () => ({ over() {}, tellOnce() {} }),
+    dataDir, publicUrl: () => null, store: { bot: () => null, bots: [], onChange: () => () => {} }, authority: { register() {} }, personLanguage: () => undefined, inbox: () => ({ over() {}, tellOnce() {} }),
     identity: { org: { transaction: (work: () => unknown) => work() }, people: { byKey: () => null }, serverName: () => "s", messengerPeople: () => ({ openRenames: () => [], expireRenames: () => [] }),
       messengerTriggers: { judgeWith() {}, byId: () => null, forChannel: () => [], of: () => [] },
       messengerGroups: { judgeWith() {}, standing: () => null, group: () => null },
