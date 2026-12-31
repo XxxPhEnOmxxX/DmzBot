@@ -4331,7 +4331,7 @@ function ingestEngineHook(capability: Pick<InternalCapability, "botId" | "thread
   if (name === "SessionStart") {
     if (payload.source !== "compact") return { ok: true, ignored: `SessionStart ${String(payload.source ?? "")}` };
     const bot = store.bot(capability.botId);
-    const digests = sinceFreshStart(store.activePath(threadId)).filter((m) => m.kind === "digest" && m.digest).slice(-DIGESTS_AFTER_COMPACTION);
+    const digests = messengerHost.matterLines(threadId, sinceFreshStart(store.activePath(threadId))).filter((m) => m.kind === "digest" && m.digest).slice(-DIGESTS_AFTER_COMPACTION);
     chip(`context compacted — re-sent the last ${digests.length} digest${digests.length === 1 ? "" : "s"}`);
     if (!digests.length) return { ok: true };
     const context = digests.map((m) => digestPromptLine(m.digest!, m.from?.name ?? store.bot(m.digest!.botId)?.name ?? bot?.name ?? "the bot")).join("\n");
@@ -5738,7 +5738,7 @@ function drainQueuedSendsNow() {
     // Provider completion can precede its dispatch promise: keep the queue until that exact handshake releases its claim.
     (botId, threadId, head) => mustWait(botId, threadId) || botPlaces.waits(botId, threadId, head) || roomTurnHolds(activeGroupTurnForBot(botId, threadId), threadId, !head.peerAsk)
       || directRootQueued(threadId) || (!head.peerAsk?.incident && parksBehindCoordination(botId, threadId)),
-    (person, ids) => studioFocus.lead(person, ids),
+    (person, ids) => studioFocus.lead(person, ids), (botId, sendId) => messengerHost.apart(botId, sendId),
   );
 }
 
@@ -6350,7 +6350,7 @@ async function beginTurn(
       if (!automated && !opts?.userMessage?.peerAsk && !quickModel && !effort) { effort = await resolveTurnEffort(cfg, decider, { model, effort, variant }, instance, { ...turnEffortMessage(resolvedImages.text), priorTurnUsedTools: priorTurnUsedTools(store.activePath(threadId), userMessage.id) }, undefined, { botId: bot.id, threadId }) ?? effort; if (!directTurnClaimIsCurrent(bot.id, dispatchClaimId, threadId)) throw new DirectTurnSetupCancelled("turn stopped during effort selection"); }
       if (variant === undefined) variant = effortAsVariant(model, effort, instance);
       const skipTranscript = new Set<string>([userMessage.id, ...(opts?.excludeMessageIds ?? [])]);
-      const activeMessages = sinceFreshStart(store.activePath(threadId));
+      const activeMessages = messengerHost.matterLines(threadId, sinceFreshStart(store.activePath(threadId)), true);
       const coordinationChildren = opts?.coordination?.resumed
         ? new Set(coordinator.children(opts.coordination.id).map((child) => child.id)) : undefined;
       for (const m of activeMessages) {

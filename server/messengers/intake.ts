@@ -240,7 +240,7 @@ export function createIntake(deps: IntakeDeps) {
     if (!found.length || !deps.hearLeft) return new Map();
     const [[entry, voice], ...others] = found as [[Entry, IncomingMedia], ...Array<[Entry, IncomingMedia]>];
     const heard = await deps.hearLeft(channel, refOf(deps.service(channel).space, sender.id), voice);
-    return new Map([[entry, heard], ...others.map(([other]) => [other, { unheard: "failed" as const }] as const)]);
+    return new Map([[entry, heard], ...others.map(([other]) => [other, { unheard: "daily-limit" as const }] as const)]);
   }
 
   /** Null when the channel is nobody's own. */
@@ -249,9 +249,9 @@ export function createIntake(deps: IntakeDeps) {
     for (const entry of entries) {
       const { first: { news }, text } = entry;
       if (news.is !== "message") continue;
-      const heard = voices.get(entry), words = [text, heard && "text" in heard ? heard.text : undefined].filter(Boolean).join("\n");
-      const files = news.media?.map(({ kind, name }) => ({ kind, ...(name ? { name } : {}), ...(kind === "voice" && heard && "unheard" in heard ? { unheard: heard.unheard } : {}) }));
-      const done = deps.leave!(channel, ref, sender.name ?? "", { ...(words ? { text: words } : {}), ...(files?.length ? { files } : {}) });
+      const heard = voices.get(entry);
+      const files = news.media?.map(({ kind, name }) => ({ kind, ...(name ? { name } : {}), ...(kind === "voice" && heard ? ("text" in heard ? { said: heard.text } : { unheard: heard.unheard }) : {}) }));
+      const done = deps.leave!(channel, ref, sender.name ?? "", { ...(text ? { text } : {}), ...(files?.length ? { files } : {}) });
       if (done === null) return null;
       kept.push(done);
     }
