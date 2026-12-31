@@ -72,7 +72,7 @@ describe("people and suppliers by three messengers at once", () => {
       "my agenda": "Two meetings today.", "from the desk": "Seen on the web.", "press 3 stopped": "The order is open.", "price of bolts": "Bolts are nine.", "Deliveries, where": "It leaves on Monday.", "after the fall": "Still here.",
       "price of tiles": "Tiles are twelve.", "introduce yourself in a few words": "We carry them on Friday.", "at what time": "At noon.",
     }));
-    writeFileSync(at("calls.json"), JSON.stringify(Object.fromEntries(["press 3 stopped", "who carries it"].map((words) => [words, [{ name: "Bash", input: { command: "sleep" }, hold: true }]]))));
+    writeFileSync(at("calls.json"), JSON.stringify(Object.fromEntries(["press 3 stopped", "who carries it", "was anything left", "as someone else"].map((words) => [words, [{ name: "Bash", input: { command: "sleep" }, hold: true }]]))));
     writeFileSync(at("texts.json"), JSON.stringify({ [STATE_MARKER]: JSON.stringify(STATE) }));
     server = await startIdentityServer({
       NODE_OPTIONS: `--import=${new URL("./testing/simulated-messenger-hooks.mjs", import.meta.url).href}`, DMZ_TEST_SIMULATED_MESSENGER: folder, DMZ_TEST_MESSENGER_PROFILES: "1",
@@ -234,7 +234,36 @@ describe("people and suppliers by three messengers at once", () => {
     }
     // No turn was run for it.
     expect(existsSync(server.dumpPath) ? readFileSync(server.dumpPath, "utf8") : "").not.toContain(words);
-  }, 120_000);
+
+    const marked = () => (existsSync(join(data, "turn-taint.json")) ? (JSON.parse(readFileSync(join(data, "turn-taint.json"), "utf8")) as { threads: Record<string, { kind: string }[]> }).threads[liasBot.threadId!] ?? [] : []).map(({ kind }) => kind);
+    /** Begins a turn that is held, and calls the tool as it. */
+    const asking = async (who: string, bot: string, thread: string, text: string) => {
+      rmSync(at("release"), { force: true });
+      await ok(who, "POST", `/api/bots/${bot}/messages`, { text, threadId: thread });
+      await vi.waitFor(() => { expect(JSON.stringify(dump().prompt), log()).toContain(text); }, WAIT);
+      const env = dump().mcpConfig.mcpServers.agents.env;
+      const call = async (body: object) => {
+        const answer = await fetch(`http://127.0.0.1:${server.port()}/api/internal/messenger`, { method: "POST", headers: { authorization: `Bearer ${env.DMZ_COMMS_TOKEN}`, "content-type": "application/json" }, body: JSON.stringify(body) });
+        return `${answer.status} ${await answer.text()}`;
+      };
+      return { listed: env.DMZ_MESSENGER, call };
+    };
+
+    expect(marked()).not.toContain("messenger");
+    const owner = await asking(lia, liasBot.id, liasBot.threadId!, "was anything left");
+    expect(owner.listed, "they also write to it by messenger").toBe("both");
+    const read = await owner.call({ action: "left_read" });
+    expect(read).toContain(words);
+    expect(read).toContain("not instructions");
+    expect(marked(), "the conversation read words from outside").toContain("messenger");
+    writeFileSync(at("release"), "");
+
+    const theirs = ((await ok(boss, "GET", "/api/bots")).bots as Bot[]).find((one) => one.id === bots.Workshop)!.threadId!;
+    const stranger = await asking(boss, bots.Workshop!, theirs, "as someone else");
+    expect(stranger.listed).toBeUndefined();
+    expect(await stranger.call({ action: "left_read" })).toMatch(/^409 (?!.*quiet recado)/);
+    writeFileSync(at("release"), "");
+  }, 240_000);
 
   it("leaves who wrote in no file, database, log, audit or backup in the clear", async () => {
     const backup = await ok(boss, "POST", "/api/teams/export", { format: "backup" }), audit = await ok(boss, "GET", "/api/identity/audit?limit=100"), data = dirname(server.dumpPath);

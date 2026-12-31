@@ -55,6 +55,20 @@ describe("a stranger on the channel of someone's own", () => {
     expect(box.notices).toEqual(["left", "left"]);
   });
 
+  it("is not one who is linked to a person, who is refused as before", async () => {
+    const box = fixture({ personOf: () => "colleague" });
+    await box.writes("hello");
+    expect([box.notices, box.left.list("mine")]).toEqual([["refused"], []]);
+  });
+
+  it("is not told the words were noted when they were not", async () => {
+    const box = fixture();
+    for (let n = 0; n < 20; n++) await box.writes("hi", { from: { id: `s${n}`, name: `S ${n}` } });
+    box.notices.length = 0;
+    await box.writes("one too many");
+    expect([box.left.list("mine").length, box.notices]).toEqual([20, []]);
+  });
+
   it("is refused as before on a channel of the organization", async () => {
     const box = fixture();
     await box.writes("hello", { channel: "shop" });

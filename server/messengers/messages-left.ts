@@ -69,6 +69,16 @@ export function createMessagesLeft({ db, seal, open }: Pick<MessengerDb, "db" | 
       return "kept";
     },
 
+    /** The channels something is kept of; what is past its time goes on the way. */
+    channels(): string[] {
+      expire();
+      return db.prepare("SELECT channel FROM messages_left UNION SELECT channel FROM left_settings UNION SELECT channel FROM left_ignored").all().map((row) => String(row.channel));
+    },
+    /** All that is kept of a channel. */
+    forget(channel: string): void {
+      for (const table of ["messages_left", "left_settings", "left_ignored"]) db.prepare(`DELETE FROM ${table} WHERE channel = ?`).run(channel);
+    },
+
     /** The oldest first. */
     list(channel: string): Left[] {
       expire();

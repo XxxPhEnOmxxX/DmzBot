@@ -70,3 +70,13 @@ it("hands a report, or that the message is of something else, to what holds the 
   expect(matter.mock.calls.at(-1)).toEqual(["t", "sales", { action: "report", text: "Done.", quote: "ok", done: true, owes: false }]);
   expect((await post({ action: "report", text: "Done.", done: "yes" })).status).toBe(400);
 });
+
+it("asks for what strangers left as the turn's own, and says when the turn may not", async () => {
+  const left = vi.fn((_turn: unknown, ask: { action: string }) => (ask.action === "left_read" ? { ok: true, text: "Left." } : null));
+  const post = (body: unknown, deps: { left?: typeof left } = { left }) => callRoute(createInternalMessengerRoutes({ transfer: vi.fn(), stop: vi.fn(), matter: vi.fn(), ...deps })({ botId: "own", threadId: "t", generation: "g", active: () => true, readBody: async () => body }), { method: "POST", path: "/api/internal/messenger", auth: { kind: "turn" } as never });
+  expect(await post({ action: "left_read" })).toMatchObject({ status: 200, body: { text: "Left." } });
+  expect(left).toHaveBeenCalledWith({ botId: "own", threadId: "t", generation: "g" }, { action: "left_read" });
+  expect((await post({ action: "left_block", number: 2 })).status).toBe(409);
+  expect((await post({ action: "left_read" }, {})).status).toBe(409);
+  for (const body of [{ action: "left_read", owner: "p" }, { action: "left_block" }, { action: "left_ignore", number: 1.5 }, { action: "left_settings", every_hours: 0 }]) expect((await post(body)).status, JSON.stringify(body)).toBe(400);
+});

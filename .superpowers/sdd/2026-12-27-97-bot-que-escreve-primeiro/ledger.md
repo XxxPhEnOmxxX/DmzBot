@@ -189,3 +189,13 @@ Provado num servidor inteiro com motor falso (`server/handed-work-restart.e2e.te
 **Achado para o relatório:** a linha da caixa pessoal (`kind: "text"` com `inbox`) entra no contexto do modelo; `isContextMessage` não olha `inbox`. Não mexido aqui.
 
 **Falta:** ações da ferramenta `messenger` (ler, cercado e marcado como leitura de fora; ignorar, bloquear, frequência, desligar), depois da ponta final da 89; responder abre a linha com o recado; transcrição da nota de voz; o aviso de um canal removido não se encerra sozinho.
+
+### P11, ações da ferramenta (sobre a ponta final da 89)
+
+- `messenger` ganha left_read, left_ignore, left_block, left_settings; DMZ_MESSENGER passa a "1", "left" ou "both".
+- Listada só na conversa principal do dono com um bot ligado a canal dele; a rota confere de novo a cada chamada e só aceita turno pedido pela própria pessoa (nem automação, nem despertar do servidor).
+- A leitura vem cercada, uma linha JSON por recado, e marca a conversa como tendo lido conteúdo de fora.
+- Na mesma geração que leu, ignorar, bloquear e mudar a frequência são recusados: o pedido pode ser do desconhecido. O sim para escrever ou agir depois de ler é o da marca de conteúdo de fora que já existe.
+- Passagem de outro bot (`passed` na origem) não pede recado.
+- Revisão exec-rev2 do parcial: C1 (dois testes), C2 (o código já levava `left_ignored`; faltava o teste), C3 (a varredura apaga o que um canal removido guardava e encerra o aviso; a expiração de 30 dias roda em toda varredura).
+- Limite: onde o serviço dá um id que muda por dia, "ignorar" vale para aquele id até o serviço dizer o estável (`who.join`).
