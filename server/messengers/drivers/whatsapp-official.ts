@@ -7,6 +7,7 @@ import type { SafeFetch } from "../../safe-fetch.ts";
 import type { ConnectionState, DriverContext, MediaSink, MessengerConnection, MessengerDriver, RefusedBecause } from "../driver.ts";
 import { askLess, badToken, createWhatsAppOfficialApi, punished, unknownThing, unregistered, WhatsAppCallError, type Answer, type WhatsAppOfficialApi } from "./whatsapp-official-api.ts";
 import { FILE, newsOf } from "./whatsapp-official-news.ts";
+import { createByPhone } from "./whatsapp-official-phones.ts";
 import { createSending, SEND_TIMES, WHATSAPP_OFFICIAL } from "./whatsapp-official-send.ts";
 
 const HOUR = 60 * 60_000;
@@ -151,17 +152,23 @@ export function createWhatsAppOfficial({ fetch, ...given }: { fetch: SafeFetch; 
     };
     later();
 
-    const sending = createSending({ api, sends, phoneNumberId, accountId, stop: stop.signal, times, account: say, notDelivered: (id, why) => context.notDelivered(id, why) });
+    const phones = createByPhone(context.session);
+    const sending = createSending({ toPhone: phones.sent, api, sends, phoneNumberId, accountId, stop: stop.signal, times, account: say, notDelivered: (id, why) => context.notDelivered(id, why) });
 
     /** Stores what a call brought, one by one. What fails leaves the rest for when the service calls again: what is
      * already stored is known by its id. */
     async function bring(body: Buffer): Promise<void> {
       let said: unknown;
       try { said = JSON.parse(body.toString("utf8")); } catch { return console.warn(`channels: a call of the service could not be read (${context.channel.id})`); }
-      const { incoming, settled, unread } = newsOf(said, phoneNumberId, Date.now());
+      const news = newsOf(said, phoneNumberId, Date.now()), { incoming, settled, unread } = news;
       if (unread.length) console.warn(`channels: the service brought what could not be taken in (${context.channel.id}): ${[...new Set(unread)].join(", ")}`);
       // First, for a message may be waiting for it. Said again when the call is repeated, it changes nothing.
       for (const one of settled) sending.settled(one);
+      for (const { change, kept } of phones.known(news)) {
+        stop.signal.throwIfAborted();
+        await context.receive(change);
+        kept();
+      }
       for (const message of incoming) {
         stop.signal.throwIfAborted();
         await context.receive(message);
@@ -188,6 +195,7 @@ export function createWhatsAppOfficial({ fetch, ...given }: { fetch: SafeFetch; 
 
     return {
       send: sending.send,
+      byPhone: (phone) => ({ id: phone, conversation: phone }),
       show: sending.show,
       templates: sending.templates,
       media,

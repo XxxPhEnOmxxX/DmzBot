@@ -5,6 +5,7 @@ import type { ConnectionState, MessengerAbilities, MessengerConnection, OutMedia
 import { pause } from "./network.ts";
 import { askLess, badToken, oneOf, punished, unregistered, WhatsAppCallError, type Answer, type Failed, type WhatsAppOfficialApi } from "./whatsapp-official-api.ts";
 import { USER, type Settled } from "./whatsapp-official-news.ts";
+import { BY_PHONE } from "./whatsapp-official-phones.ts";
 import { asked, templateOf, type OfficialTemplate } from "./whatsapp-official-templates.ts";
 
 const MB = 1_000_000;
@@ -83,6 +84,8 @@ export interface Sending extends Pick<MessengerConnection, "send" | "show">, Req
 export function createSending({ api, sends, phoneNumberId, accountId, stop, times, ...deps }: {
   api: WhatsAppOfficialApi; sends: WhatsAppOfficialApi; phoneNumberId: string; accountId: string; stop: AbortSignal; times: typeof SEND_TIMES;
   account(state: ConnectionState): void; notDelivered(id: string, why: RefusedSend): void;
+  /** A message is about to go to a phone alone. */
+  toPhone(id: string, address: string): void;
 }): Sending {
   const under = new Set<Promise<unknown>>(), people = new Map<string, Person>(), going = new Map<string, Going>(), path = `${phoneNumberId}/messages`;
   let nextOfAll = 0, listed: readonly OfficialTemplate[] | null = null;
@@ -158,9 +161,11 @@ export function createSending({ api, sends, phoneNumberId, accountId, stop, time
     }
     await ofAll();
     if (stop.aborted) return later();
+    const phone = BY_PHONE.test(conversation);
+    if (phone) deps.toPhone(id, conversation);
 
     const answer = await sends.call<{ messages?: { id?: unknown }[] }>("POST", path, {
-      messaging_product: "whatsapp", recipient_type: "individual", recipient: conversation, ...what,
+      messaging_product: "whatsapp", recipient_type: "individual", ...(phone ? { to: conversation.slice(1) } : { recipient: conversation }), ...what,
       ...(replyTo === undefined ? {} : { context: { message_id: replyTo } }), biz_opaque_callback_data: id,
     });
     const given = answer.ok ? answer.result.messages?.[0]?.id : undefined;
@@ -180,7 +185,7 @@ export function createSending({ api, sends, phoneNumberId, accountId, stop, time
     if (stop.aborted) return later();
     const { conversation, id, media, choices, text } = message, wrong = unfit(message, WHATSAPP_OFFICIAL);
     if (wrong) return { is: "refused", why: wrong };
-    if (!USER.test(conversation)) return { is: "refused", why: "gone" };
+    if (!USER.test(conversation) && !BY_PHONE.test(conversation)) return { is: "refused", why: "gone" };
     if (message.template ? media || choices?.length || text : (!media && !text?.trim()) || (media && choices?.length)) return { is: "refused", why: "unsupported" };
     if (media && (text?.length ?? 0) > CAPTION_MAX) return { is: "refused", why: "too-large" };
 
