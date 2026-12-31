@@ -210,6 +210,21 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 
 **Conserto da revisão (B1).** Um “voltar” enviado antes do bloqueio e tratado depois levantava o pedido de parar; agora é consumido sem levantar nem avisar. **Decisão do Chefe por delegação de 31/12:** mensagem comum recebida antes do pedido e ainda na fila não vira turno. As duas com teste vermelho sem o conserto.
 
+## P15 — WhatsApp por QR Code (2026-12-31)
+
+**Feito.** A ligação responde quem tem um telefone (`find`): devolve o identificador oculto e a conversa, "ninguém", ou erro quando o WhatsApp não diz. Cada consulta conta um contato novo do dia **antes** de ser feita; o início que vem dela não conta outra vez; no limite do dia ou com a conta limitada, nada é perguntado. O telefone fica só na memória da consulta.
+
+**Provas por retirada.** Perguntar pelo caminho da biblioteca (`getLIDForPN`) grava o telefone na sessão e derruba o teste. Sem contar a consulta em `seek`, caem o teste do limite em `find` e o do ritmo. Consultar o serviço antes do "sim" (em `messenger-order.ts`) derruba 8 testes da ordem. Todas restauradas.
+
+**Decisão.** J28 (executora, por delegação): consultar um número gasta um contato novo do dia, antes de qualquer envio. Segue valendo como está, pendente de confirmação do usuário.
+
+**Limites.**
+
+- Provado só contra o WhatsApp falso. Que um número sem conta volte sem identificador é comportamento do serviço real, a conferir na prova do P16.
+- Consulta sem resposta ou com erro também conta.
+- A conexão por QR Code ainda não está no registro dos canais (94 e 95): ninguém a alcança pelo produto.
+
+
 ## P11 — Recado ao bot pessoal (2026-12-31, parcial)
 
 **Feito.** No canal de alguém, o desconhecido não é recusado: o servidor guarda o recado, selado, dentro dos limites (3 mensagens e 1.000 caracteres por dia; 20 desconhecidos por dia; do excesso só a contagem; arquivo só tipo e nome; 30 dias, U5) e responde o texto fixo uma vez por dia. O dono é avisado por contagem na caixa pessoal (um por hora, fora do silêncio; um por dia com três dias sem resposta). Sem turno, sem linha de trabalho. `messengers.db` 14, só tabelas novas, sobre o 13 da 96 (2384a17be1). Apagar o contato apaga o recado.
@@ -240,6 +255,16 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 
 **Limite.** Envio de resultado incerto (`in-doubt`) conta como não saído para a apresentação: ela pode se repetir.
 
+## P9 — O próprio bot (exec-97a, 31/12)
+
+**Achado 1, confirmado.** O turno que o servidor acorda saía como resposta (`purpose: "reply"`, `answering` nulo), sem regra de início. Agora, quando ninguém daquele lado escreveu para aquele turno: a usuário vira aviso (`tellUser`, canal preferido, silêncio respeitado); a contato vira início `own` (`messenger-own-start.ts`), só de demanda daquela linha em que o próximo passo é do bot; em grupo, nada sai. Turno acordado que falha ou é parado não diz nada lá. Quem escreveu durante o turno segue respondido.
+
+**Fora da regra.** A demanda fica aguardando autorização, sem cartão, com quem responde pelo bot quando ela não tem pessoa; sem ninguém, para (`stalled`, motivo de acesso).
+
+**Decisões.** D1(a) e D2(a) pela resposta "Todas recomendações" (31/12). D2: só funciona com a linha única ligada; com ela desligada nada acorda o bot e nada muda. J17 desfeita e J22 mantida pelo Chefe, por delegação de 31/12 ("Tome as decisões mais eficientes e que atendas os principios de projeto e do produto"). Grupo cala: decisão do Chefe pela mesma delegação; a 96 B2 abre a passagem em `messenger-reply.ts` (`started`).
+
+**Limites.** O início do bot não tem assunto (`starts.matter` é de `matters`): a insistência conta junto todos os inícios sem assunto do contato. Depois de reiniciar, resposta acordada a usuário que não tinha saído não é avisada de novo (fica na web). Nota de voz de turno acordado não sai.
+
 ## P15 — WhatsApp por QR Code (2026-12-31)
 
 **Feito.** A ligação responde quem tem um telefone (`find`): devolve o identificador oculto e a conversa, "ninguém", ou erro quando o WhatsApp não diz. Cada consulta conta um contato novo do dia **antes** de ser feita; o início que vem dela não conta outra vez; no limite do dia ou com a conta limitada, nada é perguntado. O telefone fica só na memória da consulta.
@@ -264,6 +289,14 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 - Provado por teste (limite 3, três consultados, cinco dias depois: saem 3) e retirando o prazo (o teste cai).
 - Releitura da revisão: a vaga do início pago passa a contar da hora do envio (na virada saíam 6 em 2 h com limite 3); caderno sem a marca é lido com ela vazia. Um teste para cada.
 
+**Conserto da revisão do P9 (exec-rev3).** Em turno acordado só conta como escrita para ele a mensagem chegada depois de o run começar; a anterior, mesmo sem resposta (turno mudo, falho ou parado), não vira resposta.
+
+## Grupo E — telas (2026-12-31)
+
+- **Decisão** (Chefe por delegação): "(a)": campo `left: "free" | "template" | null` em `MessengerStartView` e `start-list.ts`, só quando `state` é `sent`; nulo, a tela diz só "Saiu". Depois do conserto do P10 na branch; só para quem já vê a lista, sem texto nem telefone a mais.
+- Protótipo das duas telas antes do código (`starts-preview.html`), à espera da leitura do Chefe.
+
+
 ## P12a — Automação a gente de fora, campo de evento (2026-12-30, **parcial**)
 
 - **Decisão do Chefe, por delegação, revisável:** a prova da fonte é o campo de evento (P12a) e depois o app conectado (P12b). O gate relatar ao servidor e o servidor chamar a ferramenta-fonte não entram: são mudança de arquitetura e do “naquele turno” da spec.
@@ -278,6 +311,7 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 - Ferramenta como fonte: P12b (app conectado). Servidor MCP próprio segue recusado.
 - O início em si (ferramenta `write_first` para automação, limite do dia, texto não confirmado, repasse, aviso ao responsável): espera o P10, que mexe em `starts.ts` e `messenger-host.ts`.
 - A seção no `MandateDialog`: depois, com protótipo se for D3. Até lá só a API da web a grava.
+
 
 **Para a tela (2026-12-31):** o `GET` do mandato traz `able.writeOutside`, verdadeiro só em canal de entrada (a barreira continua em `check`); o teto de pessoas novas por dia é `WRITE_OUTSIDE_PER_DAY_MAX`. O texto da recusa por tipo de automação mudou por **decisão do Chefe por delegação de 31/12** (“Tome as decisões mais eficientes e que atendas os principios de projeto e do produto”): diz em palavras comuns que só a automação que começa por mensagem recebida num canal pode.
 
@@ -299,3 +333,8 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 - O texto do cartão e das duas frases da nota de voz.
 
 **Limite para o relatório:** responder é pelo nome; desconhecidos sem nome, ou dois com o mesmo nome num serviço sem telefone, não se respondem por ali.
+
+- **Decisão** (Chefe, relatada pela exec-97b): o limite do mandato conta pessoas distintas no dia; o rótulo da tela é "Pessoas por dia".
+- Tela: a lista do que os bots começaram (botão "Começadas por bots", só para quem administra o canal) e, no `MandateDialog`, a autorização de escrever primeiro, só onde o servidor responde `able.writeOutside`. Fonte só por campo do evento até o P12b.
+- 31/12 (exec-97d), decisão do Chefe sobre o A1 da revisão das telas: na lista de inícios o nome de quem pediu só vai a quem passa em seesPerson (personByKey); senão a resposta leva by: null e a tela diz "A pedido de uma pessoa". Vermelho visto na rota e na tela antes do conserto.
+- 31/12 (exec-97d), autorização de escrever primeiro: o campo diz de que é, o motivo tem caixa de três linhas com o limite do esquema à vista; roteiro de navegador autoriza um canal de entrada de verdade. E2e que tinham falhado sem DMZ_BROWSER_SANDBOX=0: 20 passam com a variável; bot-tools-ui:167 e control-dmz-ui:224 falham igual na base b55a5623a2.
