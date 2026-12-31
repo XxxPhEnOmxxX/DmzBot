@@ -245,6 +245,12 @@ O texto não aparece em nenhum campo. A linha de um envio terminado há mais de 
 - **Teste vermelho:** só pela web; pela conversa, por bot e por automação: recusado; número da fonte autorizada, naquele turno, sai; de outra ferramenta, de outro turno, do evento quando a fonte é a ferramenta, escrito pelo modelo ou com um dígito trocado: não; limite do dia; classe retirada, responsável sem permissão e corte por texto não confirmado seguram; fora da regra avisa o responsável uma vez por execução; repasse a outro bot não amplia.
 - **Commit:** `feat(integracoes-e-servicos): automação autorizada avisa gente de fora (2026-12-27-97)`.
 
+**Emenda de 2026-12-30: P12a e P12b** (aprovada pelo Chefe, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md); revisável). O servidor só prova de onde veio um número que passa por ele.
+
+- **P12a, campo de evento.** A fonte é um campo do evento de um canal de entrada: vale o valor que um evento de fora trouxe aos avisos do run que está chamando. Evento escrito por bot, valor guardado de evento anterior e evento de outro run não valem. Rotina, webhook simples e evento de app não guardam o evento e são recusados já ao autorizar. A fonte `tool` fica no contrato, recusada ao autorizar e ao enviar. Arquivos a mais: `server/event-channels/{batches,store}.ts`, `server/routes/automation-mandate.ts`. Entrega **parcial**: o início em si espera o P10 (`starts.ts`), e a seção na tela vem depois.
+- **P12b, app conectado.** Depois do P12a na `main`: o servidor anota, só em memória e só pelo turno, os valores com formato de telefone da resposta da ferramenta autorizada em `/api/internal/connectors/mcp`. Nunca em disco nem em log. Servidor MCP próprio segue recusado.
+- **Fora:** o gate relatar resultado ao servidor e o servidor chamar a ferramenta-fonte ao enviar (mudança de arquitetura e do “naquele turno” da spec). Limitação: rotina que lê de MCP próprio não escreve a contato novo; a saída é um canal de entrada com poll.
+
 ### P13 — Operador
 
 - **Espera:** P15 da 84.

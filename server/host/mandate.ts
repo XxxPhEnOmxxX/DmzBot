@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 
 import type { ActionClass } from "../../shared/action-class.ts";
+import { userErrorThrown } from "../user-errors.ts";
 import { mandateSchema, type ActionAsk, type Mandate, type MandateAnswer, type PageAnswer, type MandateRefusal, type SettledAnswer, type TurnRef, type UnattendedTurn, type WorkSubject } from "../../shared/mandate.ts";
 import type { Permission } from "../../shared/identity/permissions.ts";
 import type { AuditEntry } from "../identity/audit.ts";
@@ -31,6 +32,9 @@ const MESSAGES: Record<MandateRefusal, string> = {
 };
 const refuse = (reason: MandateRefusal): Extract<MandateAnswer, { kind: "refuse" }> => ({ kind: "refuse", reason, message: MESSAGES[reason] });
 const forbidden = (message: string): Error => Object.assign(new Error(message), { status: 403 });
+const unwritten = (key: "serverError.mandate.writeOutsideWeb" | "serverError.mandate.writeOutsideToolLater" | "serverError.mandate.writeOutsideEventOnly"): Error => Object.assign(userErrorThrown(key), { status: 403 });
+/** Who changes a mandate. `screen`: the person themself, on the web screen. */
+export interface MandateAuthor { person: string; unattended: boolean; screen?: true }
 
 export interface MandateDeps {
   file: string;
@@ -103,10 +107,16 @@ export interface DemandWork {
 export type DemandSource = (turn: TurnRef) => DemandWork | undefined;
 interface Behind { item?: AutomationItem; subject?: WorkSubject; link?: LinkWork; demand?: DemandWork }
 
+/** Whether writing to people outside stays as it was, but for a lower limit, or is taken away. */
+function writesNoMore(next: Mandate["writeOutside"], was: Mandate["writeOutside"]): boolean {
+  if (!next) return true;
+  return Boolean(was) && next.to === was!.to && next.reason === was!.reason && JSON.stringify(next.source) === JSON.stringify(was!.source) && next.perDay <= was!.perDay;
+}
+
 /** Whether `next` lets the automation do nothing that `was` did not. */
 export function narrows(next: Mandate, was: Mandate): boolean {
   const within = <T>(some: readonly T[] | undefined, all: readonly T[] | undefined) => (some ?? []).every((one) => all?.some((other) => JSON.stringify(other) === JSON.stringify(one)));
-  return within(next.classes, was.classes) && within(next.mayAsk, was.mayAsk) && within(next.overrides, was.overrides) && within(next.publicPages, was.publicPages)
+  return within(next.classes, was.classes) && within(next.mayAsk, was.mayAsk) && within(next.overrides, was.overrides) && within(next.publicPages, was.publicPages) && writesNoMore(next.writeOutside, was.writeOutside)
     && (next.native === "refused" || was.native === "free")
     && (next.outside === "refuse" || (was.outside === "wait" && (next.waitMinutes ?? WAIT_MINUTES) <= (was.waitMinutes ?? WAIT_MINUTES)));
 }
@@ -437,11 +447,18 @@ export function createMandate(deps: MandateDeps) {
   }
 
   /** Throws what `give` would, and changes nothing. */
-  function check(id: string, asked: Mandate, by: { person: string; unattended: boolean }) {
+  function check(id: string, asked: Mandate, by: MandateAuthor) {
     const mandate = mandateSchema.parse(asked);
     const item = deps.authority.item(id), subject = item && deps.authority.subjectOf(id);
     if (!item || !subject || item.createdBy !== by.person) throw forbidden("Only the person responsible for this automation gives its mandate.");
     if (deps.standing?.(id)) throw forbidden("What a channel lets whoever is unknown ask for is set with the channel.");
+    // Security (ADR 0021, amendment of 2026-12-28): writing first to people outside is given and widened on the screen alone.
+    if (!writesNoMore(mandate.writeOutside, current(item).writeOutside)) {
+      if (!by.screen) throw unwritten("serverError.mandate.writeOutsideWeb");
+      // Nothing proves yet where a tool's number came from, and only an entry channel keeps its events: it would never send.
+      if (mandate.writeOutside!.source.kind !== "event") throw unwritten("serverError.mandate.writeOutsideToolLater");
+      if (subject.kind !== "channel") throw unwritten("serverError.mandate.writeOutsideEventOnly");
+    }
     const bots = item.botIds ?? [item.botId];
     // Security: a new name is one the screen offers, so nobody names an agent they have not been shown.
     const known = new Set([...(current(item).mayAsk ?? []).map((one) => `${one.kind}/${one.id}`), ...(deps.peersOf?.(bots) ?? []).map((one) => `bot/${one.id}`)]);
@@ -450,7 +467,7 @@ export function createMandate(deps: MandateDeps) {
       if (!narrows(mandate, current(item))) throw forbidden("Work nobody is watching can't widen a mandate.");
     } else {
       // Asking another agent alone is acting alone, as a class is.
-      const classes = mandate.classes.length > 0 || Boolean(mandate.mayAsk?.length) || mandate.overrides?.some((one) => one.cls === "read");
+      const classes = mandate.classes.length > 0 || Boolean(mandate.writeOutside) || Boolean(mandate.mayAsk?.length) || mandate.overrides?.some((one) => one.cls === "read");
       if (classes && !bots.every((botId) => mayAuthorise(by.person, botId))) throw forbidden("Letting this run alone needs the bots.trust permission, or that the bot is your own agent.");
       if (mandate.native === "free" && !bots.every((botId) => mayFree(by.person, botId))) throw forbidden("Commands, files and the browser alone need the bots.trust permission.");
       for (const page of mandate.publicPages ?? []) {
@@ -535,17 +552,17 @@ export function createMandate(deps: MandateDeps) {
     },
     /** The responsible sets the mandate. A turn nobody watches may only narrow it; the card a widening by conversation asks
      * for is host/mandate-tool.ts's. */
-    give(id: string, asked: Mandate, by: { person: string; unattended: boolean }): void {
+    give(id: string, asked: Mandate, by: MandateAuthor): void {
       const { mandate, subject } = check(id, asked, by);
       mandates.set(id, { mandate, by: by.person });
       deps.audit({
         actor: deps.personId(by.person) ?? "system", event: "agents.mandate-changed",
-        details: { automation: id, kind: subject.kind, classes: mandate.classes.join(","), native: mandate.native, outside: mandate.outside },
+        details: { automation: id, kind: subject.kind, classes: mandate.classes.join(","), native: mandate.native, outside: mandate.outside, ...(mandate.writeOutside && { writeOutsidePerDay: mandate.writeOutside.perDay }) },
       });
     },
-    check: (id: string, asked: Mandate, by: { person: string; unattended: boolean }): void => void check(id, asked, by),
+    check: (id: string, asked: Mandate, by: MandateAuthor): void => void check(id, asked, by),
     /** What the automation's responsible may give it now, for the screen. */
-    able(id: string): { classes: boolean; native: boolean; botAsksFirst: boolean; wait: boolean; pages: boolean; peers?: { id: string; name: string }[] } {
+    able(id: string): { classes: boolean; native: boolean; botAsksFirst: boolean; wait: boolean; pages: boolean; writeOutside: boolean; peers?: { id: string; name: string }[] } {
       const item = deps.authority.item(id), person = item?.createdBy;
       const bots = item ? item.botIds ?? [item.botId] : [];
       // What it may name, and what it already names though the link is gone.
@@ -559,6 +576,8 @@ export function createMandate(deps: MandateDeps) {
         // An agent from outside and a messenger's contact have no run of ours to go on after an answer: what would wait is refused.
         wait: !["external-agent", "messenger"].includes(deps.authority.subjectOf(id)?.kind ?? ""),
         pages: Boolean(person && item) && mayPublish(person!) && mayAuthorise(person!, item!.botId),
+        // For the screen to offer it; `check` refuses it on its own.
+        writeOutside: deps.authority.subjectOf(id)?.kind === "channel",
       };
     },
     /** The automation was deleted or changed hands. */
