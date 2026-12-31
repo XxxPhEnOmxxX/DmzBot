@@ -286,11 +286,12 @@ export function createMessengerGroups(db: DatabaseSync, messengers: Messengers, 
     /** The bot was put in it. Whoever is there may be others now, so it is asked again, whatever was decided before. */
     back: (id: string): void => moved(id, "agents.messenger-group-back", ({ state }) => (state === "refused" ? null : "pending")),
 
-    /** Someone there asked it to speak only when called (G11). The new revision, the first time; else null. */
-    quiet: (id: string): number | null => withTransaction(db, () => {
+    /** Someone there asked it to speak only when called (G11). The new revision, the first time; else null. `asked`: who,
+     * where the server itself read the request: their account when they have one, and their number in the group. */
+    quiet: (id: string, asked?: { person: string | null; member: number }): number | null => withTransaction(db, () => {
       const at = channelOf(id), was = at && stored(id, at.id);
       if (!was || was.state !== "active" || was.mode !== "acts" || was.initiativePausedAt !== null) return null;
-      record("system", "agents.messenger-group-changed", at, { group: id, changed: "initiative" });
+      record(asked?.person ?? "system", "agents.messenger-group-changed", at, { group: id, changed: "initiative", ...(asked ? { member: asked.member } : {}) });
       put({ ...was, initiativePausedAt: now(), revision: was.revision + 1 });
       return was.revision + 1;
     }),

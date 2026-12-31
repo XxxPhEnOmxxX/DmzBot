@@ -401,6 +401,17 @@ describe("asked for quiet by someone there", () => {
     groups.resumeInitiative(admin, "g", 3);
     expect(groups.quiet("g")).toBe(5);
   });
+
+  // Never a name: who is outside is told apart by the number they have in the group.
+  it("keeps who asked, by their account when they have one and by their number in the group", () => {
+    const { groups, admin, audited } = fixture({ whole: true });
+    groups.activate(admin, "g", 0, { ...CALLED, mode: "acts" });
+    groups.quiet("g", { person: admin, member: 2 });
+    expect(audited().at(-1)).toMatchObject({ actor: admin, details: { changed: "initiative", member: 2 } });
+    groups.resumeInitiative(admin, "g", 2);
+    groups.quiet("g", { person: null, member: 4 });
+    expect(audited().at(-1)).toMatchObject({ actor: "system", details: { changed: "initiative", member: 4 } });
+  });
 });
 
 describe("the audit of a group", () => {
