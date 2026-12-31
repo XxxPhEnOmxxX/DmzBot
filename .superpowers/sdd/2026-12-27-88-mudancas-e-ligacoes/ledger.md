@@ -182,3 +182,8 @@ Impacto visual **D1** (textos na caixa de entrada). Decisões do Chefe por deleg
 - **Porta do mandato:** a conversa do leitor anterior continua recusada, mas nada dela é gravado na ligação (`LinkWork.silent`). Retiradas: cada uma das três portas (turno, uso de app, mandato) derruba o teste dela.
 - **Grupo que pede a uma pessoa ou bot:** quem responde pelo grupo que pede é avisado. Texto aprovado pelo Chefe: “texto do item 3 APROVADO, pt e en como você mandou”.
 - **Quem é nomeado** — Chefe: “APROVADO — "A administração"/"The administration", "uma pessoa"/"a person", "um bot"/"a bot" […] regra de quem vê: person-sight.ts para pessoa, o "sees" do agent_link para bot” e “o aviso não pode esconder de um lado o que a lista do agent_link já mostra a esse mesmo lado”. Como a lista nomeia sempre as duas pontas, o aviso também; só o administrador e quem pede a retirada saem sem nome para quem não os encontra no mapa. Por isso “um bot” não entrou no catálogo.
+
+## Bot apagado no Histórico (2026-12-31, exec-88c)
+
+- **Decisão do usuário, 31/12** (“Todas recomendações”), preparo decisão 1: “Somar o responsável do grupo tocado pela mudança, lendo “um bot apagado”: a spec (U6) lhe dá as mudanças dos grupos que gerencia, e hoje ele perde a linha quando o bot é apagado. Não vaza nome. Amplia leitura: é do usuário.”
+- Vale para as operações que nomeiam o bot sob a estrutura (`move_bot`, `set_coordinator`); o que só o autor lê do bot continua só dele. Outro grupo que a pessoa não vê continua fora. Vermelho lido antes do código.
