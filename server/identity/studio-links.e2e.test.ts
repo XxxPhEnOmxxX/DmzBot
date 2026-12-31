@@ -172,12 +172,18 @@ describe("a link of the administration made on the map", () => {
 
   it("reaches a person, with notices alone at first, read by who is asked, and only for who administers", async () => {
     await endAll();
+    // Rui must find another person on the map, or nothing would be offered to them whatever the rule.
+    await ok(owner, "PUT", `/api/org/units/${pay}/people/${(await me(gil)).id}`, { role: "member" });
+    expect((await studio(rui)).nodes.map((node) => node.id)).toContain(await personNode(gil));
     const [from, to] = [await personNode(rui), await personNode(lia)];
     const asked = { op: "create_agent_link", from: { kind: "person", id: (await me(rui)).id }, to: { kind: "person", id: (await me(lia)).id }, administration: true };
     expect((await targets(owner, from)).find((one) => one.node === to)).toEqual({ node: to, allowed: true, operation: asked });
     expect((await targets(rui, from)).filter((one) => one.node.startsWith("person:")), "no person is offered to who does not administer").toEqual([]);
     expect((await preview(rui, asked)).status).toBe(403);
     expect((await preview(owner, { ...asked, administration: undefined })).status, "never by not saying so").toBe(403);
+    // From one's own node too: between people's agents the screen invites nobody (Q793).
+    const mine = { op: "create_agent_link", from: { kind: "person", id: (await me(owner)).id }, to: asked.to };
+    expect((await preview(owner, mine)).status, "one's own node, without the administration").toBe(403);
     expect(texts((await preview(owner, asked)).body)).toContain("reads what is asked and answered; you see only the terms.");
     await apply(owner, asked);
     expect(rows()).toMatchObject([{ origin: "administration", reader_id: asked.to.id, state: "active", can: "notify" }]);
