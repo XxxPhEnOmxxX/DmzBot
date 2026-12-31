@@ -81,4 +81,35 @@ describe("what a stranger leaves", () => {
     box.left.drop("c", box.ref("eve"));
     expect(box.texts()).toEqual(["two"]);
   });
+
+  it("counts what was past the limits, without keeping it", () => {
+    const box = fixture();
+    for (let n = 0; n < 20; n++) box.add(`s${n}`, { text: "hi" });
+    box.add("late", { text: "never stored" });
+    box.add("s0", { text: "x".repeat(1_000) });
+    box.add("s0", { text: "nothing left" });
+    expect(box.left.excess("c")).toBe(2);
+    vi.setSystemTime(Date.now() + DAY);
+    expect(box.left.excess("c")).toBe(0);
+  });
+
+  it("is not kept from who the owner ignores, and the channel may take none", () => {
+    const box = fixture();
+    box.left.ignore("c", box.ref("eve"));
+    expect([box.add("eve", { text: "hi" }), box.add("mallory", { text: "hi" })]).toEqual(["over", "kept"]);
+    expect([box.left.excess("c"), box.texts()]).toEqual([0, ["hi"]]);
+    expect(box.left.settings("c")).toEqual({ off: false, every: null });
+    box.left.configure("c", { off: true });
+    box.left.configure("c", { every: DAY });
+    expect([box.left.settings("c"), box.left.settings("d")]).toEqual([{ off: true, every: DAY }, { off: false, every: null }]);
+    box.left.configure("c", { off: false, every: null });
+    expect(box.left.settings("c")).toEqual({ off: false, every: null });
+  });
+
+  it("drops what already waited of who is ignored", () => {
+    const box = fixture();
+    box.add("eve", { text: "before" });
+    box.left.ignore("c", box.ref("eve"));
+    expect(box.texts()).toEqual([]);
+  });
 });

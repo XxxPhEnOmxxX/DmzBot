@@ -98,6 +98,17 @@ describe("what a stranger leaves", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it("follows what its owner chose: none taken, or told as often as they said", () => {
+    const box = fixture();
+    box.host.configure("mine", { every: DAY });
+    box.leave("eve");
+    vi.setSystemTime(Date.now() + HOUR);
+    box.leave("mallory");
+    expect(box.told).toHaveLength(1);
+    box.host.configure("mine", { off: true });
+    expect(box.leave("trent"), "refused as before the channel took any").toBeNull();
+  });
+
   it("ends the notice when none is left", () => {
     const box = fixture();
     box.leave("eve");

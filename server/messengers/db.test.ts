@@ -118,11 +118,11 @@ describe("the database of the messengers", () => {
   });
 });
 
-const TRIGGERS = ["trigger_events", "trigger_overflow", "trigger_lines", "trigger_outages", "held", "reminders"], noTriggers = TRIGGERS.map((name) => `DROP TABLE ${name};`).join(" ");
+const TRIGGERS = ["trigger_events", "trigger_overflow", "trigger_lines", "trigger_outages", "held", "reminders"], noTriggers = [...TRIGGERS, "left_settings", "left_ignored"].map((name) => `DROP TABLE ${name};`).join(" ");
 
 describe.each([1, 2, 3, 4, 5])("a database of the messengers of version %i", (from) => {
   const tables = (db: DatabaseSync) => db.prepare("SELECT type, name, sql FROM sqlite_master ORDER BY type, name").all().map((row) => ({ ...row }));
-  const LATER = [...TRIGGERS, "group_blocks", "group_leaves", "group_calls", "contact_refs", "starts", "matters", "same_texts", "messages_left", "held_links", "stops", ...(from < 5 ? ["group_ids", "group_members", "group_marks", "group_reads", "group_notices"] : []), ...(from < 4 ? ["pauses"] : []), ...(from < 3 ? ["sessions", "accounts", "reconfirmed"] : []), ...(from < 2 ? ["addresses"] : [])];
+  const LATER = [...TRIGGERS, "group_blocks", "group_leaves", "group_calls", "contact_refs", "starts", "matters", "same_texts", "messages_left", "held_links", "stops", "left_settings", "left_ignored", ...(from < 5 ? ["group_ids", "group_members", "group_marks", "group_reads", "group_notices"] : []), ...(from < 4 ? ["pauses"] : []), ...(from < 3 ? ["sessions", "accounts", "reconfirmed"] : []), ...(from < 2 ? ["addresses"] : [])];
   const all = (db: DatabaseSync) => Object.fromEntries(tables(db).filter(({ type, name }) => type === "table" && !String(name).startsWith("sqlite_") && !LATER.includes(String(name))).map(({ name }) => [name, db.prepare(`SELECT * FROM ${String(name)}`).all().map((row) => ({ ...row }))]));
   const REFUSALS = `DROP TABLE refusals;
     CREATE TABLE refusals (channel TEXT PRIMARY KEY, why TEXT NOT NULL CHECK (why IN ('banned', 'signed-out', 'credentials'${from < 2 ? "" : ", 'in-use'"})), at INTEGER NOT NULL) STRICT;`;
@@ -156,7 +156,7 @@ describe.each([1, 2, 3, 4, 5])("a database of the messengers of version %i", (fr
     expect(asked, "who asked for no more is still not written to there").toEqual({ scope: "channel/ch_1", ref: blocks![0]!.ref, at: 5 });
     expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
     expect(had.refusals).toEqual([{ channel: "ch_2", why: "banned", at: 7 }]);
-    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 13 });
+    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 14 });
     expect(db.prepare("SELECT channel, ref, conversation FROM group_ids").all(), "a group is found by the id it had").toEqual(db.prepare("SELECT channel, ref, id AS conversation FROM conversations WHERE kind = 'group'").all());
     expect(db.prepare("SELECT id, pending FROM conversations WHERE kind = 'group'").all()).toEqual([{ id: "g1", pending: 1 }]);
     db.exec("INSERT INTO refusals VALUES ('ch_3', 'in-use', 8), ('ch_4', 'unpaired', 9)");
@@ -211,7 +211,7 @@ it("a database of the messengers of version 8 gets whose each turn in a group is
   const { db } = open(dir), sql = (from: DatabaseSync) => from.prepare("SELECT name, sql FROM sqlite_master ORDER BY name").all();
   expect(rows(db)).toEqual(had);
   expect(sql(db)).toEqual(sql(open(folder()).db));
-  expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 13 });
+  expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 14 });
 });
 
 it("a database of the messengers of version 9 gets what wakes a bot from a channel, and keeps the rest", () => {
@@ -229,7 +229,7 @@ it("a database of the messengers of version 10 gets what waits for someone to wr
   const dir = folder(), one = openMessengers(dir);
   fill(one);
   const rows = (db: DatabaseSync) => ["contacts", "conversations", "outbox", "trigger_events"].map((table) => db.prepare(`SELECT * FROM ${table}`).all()), had = rows(one.db);
-  one.db.exec("DROP TABLE held; DROP TABLE reminders; DROP TABLE group_leaves; DROP TABLE group_blocks; PRAGMA user_version = 10");
+  one.db.exec("DROP TABLE held; DROP TABLE reminders; DROP TABLE group_leaves; DROP TABLE group_blocks; DROP TABLE left_settings; DROP TABLE left_ignored; PRAGMA user_version = 10");
   one.close();
   const { db } = open(dir), sql = (from: DatabaseSync) => from.prepare("SELECT name, sql FROM sqlite_master ORDER BY name").all();
   expect(rows(db)).toEqual(had);
@@ -240,11 +240,11 @@ it("a database of the messengers of version 11 gets the groups still to be left,
   const dir = folder(), one = openMessengers(dir);
   fill(one);
   const rows = (db: DatabaseSync) => ["contacts", "conversations", "outbox", "held"].map((table) => db.prepare(`SELECT * FROM ${table}`).all()), had = rows(one.db);
-  one.db.exec("DROP TABLE group_leaves; DROP TABLE group_blocks; PRAGMA user_version = 11");
+  one.db.exec("DROP TABLE group_leaves; DROP TABLE group_blocks; DROP TABLE left_settings; DROP TABLE left_ignored; PRAGMA user_version = 11");
   one.close();
   const { db } = open(dir), sql = (from: DatabaseSync) => from.prepare("SELECT name, sql FROM sqlite_master ORDER BY name").all();
   expect(rows(db)).toEqual(had);
-  expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 13 });
+  expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 14 });
   expect(sql(db)).toEqual(sql(open(folder()).db));
 });
 
@@ -347,10 +347,10 @@ it("a database of the messengers of version 12 gets where each message of a grou
   const dir = folder(), one = openMessengers(dir);
   fill(one);
   const rows = (db: DatabaseSync) => ["contacts", "conversations", "outbox", "held"].map((table) => db.prepare(`SELECT * FROM ${table}`).all()), had = rows(one.db);
-  one.db.exec("DROP TABLE group_blocks; PRAGMA user_version = 12");
+  one.db.exec("DROP TABLE group_blocks; DROP TABLE left_settings; DROP TABLE left_ignored; PRAGMA user_version = 12");
   one.close();
   const { db } = open(dir), sql = (from: DatabaseSync) => from.prepare("SELECT name, sql FROM sqlite_master ORDER BY name").all();
   expect(rows(db)).toEqual(had);
-  expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 13 });
+  expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 14 });
   expect(sql(db)).toEqual(sql(open(folder()).db));
 });

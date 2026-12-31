@@ -7,6 +7,7 @@ import { shownName } from "./sender.ts";
 export interface LeftWords { text?: string; files?: readonly { kind: MediaKind; name?: string }[] }
 /** `ref`: of who left it, in the space of the channel. */
 export interface Left extends LeftWords { number: number; ref: string; name: string; at: number }
+export interface LeftSettings { off: boolean; /** How long at least between notices; null: an hour, or a day with none answered. */ every: number | null }
 /** "over": past what one may leave. "full": past how many may in the channel. */
 export type Kept = "kept" | "over" | "full";
 
@@ -25,16 +26,43 @@ export function createMessagesLeft({ db, seal, open }: Pick<MessengerDb, "db" | 
   };
   const rowsOf = (channel: string) => db.prepare("SELECT number, ref, sealed, at FROM messages_left WHERE channel = ? ORDER BY number").all(channel);
 
+  const settings = (channel: string): LeftSettings => {
+    const row = db.prepare("SELECT off, every FROM left_settings WHERE channel = ?").get(channel);
+    return { off: row?.off === 1, every: (row?.every as number | null | undefined) ?? null };
+  };
+  /** Only how many: nothing of them is kept. Counted for a day from the first. */
+  const past = (channel: string, why: "over" | "full"): Kept => {
+    const now = Date.now();
+    db.prepare(`INSERT INTO left_settings (channel, excess, excess_at) VALUES (?, 1, ?) ON CONFLICT (channel) DO UPDATE SET
+      excess = CASE WHEN excess_at > ? THEN excess + 1 ELSE 1 END, excess_at = CASE WHEN excess_at > ? THEN excess_at ELSE ? END`).run(channel, now, now - DAY, now - DAY, now);
+    return why;
+  };
+
   return {
+    settings,
+    configure(channel: string, { off, every }: Partial<LeftSettings>): void {
+      db.prepare("INSERT OR IGNORE INTO left_settings (channel) VALUES (?)").run(channel);
+      if (off !== undefined) db.prepare("UPDATE left_settings SET off = ? WHERE channel = ?").run(off ? 1 : 0, channel);
+      if (every !== undefined) db.prepare("UPDATE left_settings SET every = ? WHERE channel = ?").run(every, channel);
+    },
+    excess(channel: string): number {
+      return Number(db.prepare("SELECT excess FROM left_settings WHERE channel = ? AND excess_at > ?").get(channel, Date.now() - DAY)?.excess ?? 0);
+    },
+    /** What waited of them goes, and nothing more of theirs is kept. */
+    ignore(channel: string, ref: string): void {
+      db.prepare("INSERT OR IGNORE INTO left_ignored (channel, ref, at) VALUES (?, ?, ?)").run(channel, ref, Date.now());
+      db.prepare("DELETE FROM messages_left WHERE channel = ? AND ref = ?").run(channel, ref);
+    },
     add(channel: string, ref: string, name: string, { text, files }: LeftWords): Kept {
       expire();
+      if (db.prepare("SELECT 1 FROM left_ignored WHERE channel = ? AND ref = ?").get(channel, ref)) return "over";
       const since = Date.now() - DAY;
       const own = rowsOf(channel).filter((row) => row.ref === ref && Number(row.at) > since).flatMap((row) => read(channel, row));
-      if (own.length >= EACH_MESSAGES) return "over";
-      if (!own.length && Number(db.prepare("SELECT count(DISTINCT ref) AS n FROM messages_left WHERE channel = ? AND at > ?").get(channel, since)!.n) >= STRANGERS) return "full";
+      if (own.length >= EACH_MESSAGES) return past(channel, "over");
+      if (!own.length && Number(db.prepare("SELECT count(DISTINCT ref) AS n FROM messages_left WHERE channel = ? AND at > ?").get(channel, since)!.n) >= STRANGERS) return past(channel, "full");
       const room = EACH_CHARACTERS - own.reduce((sum, one) => sum + [...one.text ?? ""].length, 0);
       const words = [...text ?? ""].slice(0, Math.max(room, 0)).join("");
-      if (!words && !files?.length) return "over";
+      if (!words && !files?.length) return past(channel, "over");
       const kept = { name: shownName(name), ...(words ? { text: words } : {}), ...(files?.length ? { files: files.slice(0, FILES).map((file) => ({ kind: file.kind, ...(file.name ? { name: shownName(file.name) } : {}) })) } : {}) };
       const number = Number(db.prepare("INSERT INTO messages_left (channel, ref, sealed, at) VALUES (?, ?, x'00', ?)").run(channel, ref, Date.now()).lastInsertRowid);
       db.prepare("UPDATE messages_left SET sealed = ? WHERE number = ?").run(seal("message-left", bound(channel, number), JSON.stringify(kept)), number);

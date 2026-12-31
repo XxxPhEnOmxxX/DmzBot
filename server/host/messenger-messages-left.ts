@@ -29,7 +29,7 @@ export function createMessengerMessagesLeft(deps: MessagesLeftDeps) {
   function tell(channel: string, owner: string): void {
     const { total, untold, told, since } = left.pending(channel), now = Date.now();
     if (!total) return deps.inbox().over(about(channel));
-    const every = since !== null && now - since >= UNANSWERED_MS ? DAY : HOUR;
+    const every = left.settings(channel).every ?? (since !== null && now - since >= UNANSWERED_MS ? DAY : HOUR);
     if (!untold || (told !== null && now - told < every)) return;
     const person = personKeyOf(owner);
     if (deps.quietUntil(person, now) !== null) return;
@@ -60,13 +60,14 @@ export function createMessengerMessagesLeft(deps: MessagesLeftDeps) {
     /** Null when the channel is nobody's own. */
     leave(channel: string, ref: string, name: string, words: LeftWords): Kept | null {
       const owner = deps.channels.channel(channel)?.owner;
-      if (owner === null || owner === undefined) return null;
+      if (owner === null || owner === undefined || left.settings(channel).off) return null;
       const kept = left.add(channel, ref, name, words);
       if (kept === "kept") tell(channel, owner);
       return kept;
     },
     sweep,
     list: left.list,
+    configure: left.configure,
   };
 }
 export type MessengerMessagesLeft = ReturnType<typeof createMessengerMessagesLeft>;
