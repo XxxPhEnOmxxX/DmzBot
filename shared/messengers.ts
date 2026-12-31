@@ -196,6 +196,9 @@ export interface MessengerView {
   groupBots?: GroupBot[];
 }
 
+/** How long what waits for the person to write again is kept before it is given up (messengers/outbox.ts). */
+export const WINDOW_HELD_DAYS = 7;
+
 /** A message the service approved beforehand, turned on for the bots of a channel as it was seen then (`mark`: of its
  * text). `reminder`: the one that says something waits. */
 export interface ChosenTemplate { name: string; language: string; mark: string; category: string; reminder: boolean }
