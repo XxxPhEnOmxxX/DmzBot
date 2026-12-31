@@ -49,3 +49,7 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canal-do-telegram.
 - Antes do P9 (2026-12-28, exec-84a): documentos adiantados com o sim do Chefe, que são a tabela do contrato na spec da 84, o charter e o roteiro em `prova-real.md`. Relatório e fechamento (P10) ficam para depois da prova.
 - U3, lida em 2026-12-28 na VM de desenvolvimento, sem mudar nada: a raiz é ext4 sobre LVM, sem camada de cifra, e o swap fica nela. Se o provedor cifra por baixo, não se vê de dentro. Decisão do usuário no mesmo dia, relatada pelo Chefe: a VM é só de desenvolvimento, sem canal real com contato de fora; cifra em repouso, com chave à parte, é requisito do servidor de canais de verdade.
 - Falta para o P9, sem passo no plano até aqui: a linha do registro só entra por mudança de código, e a partir dela toda instalação atualizada mostra o Telegram a quem administra canais.
+
+## Janela de conectar (31/12)
+
+Feita junto com a 95 (ledger dela, “Janela de conectar e nó”; `3a882b9d03` e `19cd50e2b3`). Para o Telegram: passo a passo e nota do @BotFather, campo “Token do bot”, “Conectado como @nome” a quem administra, recusas próprias e o aviso do disco. Provado só por testes e capturas com respostas de mentira. P9 (bot real) segue não provado: é do usuário.

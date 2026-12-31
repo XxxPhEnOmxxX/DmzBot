@@ -149,3 +149,5 @@ Delegação do usuário (31/12 00:05 UTC, citação literal): "Todas recomendaç
 - Decisão do Chefe por delegação de 31/12: o aceite vai como detalhe `risk: accepted` em `agents.messenger-changed`, sem telefone no detalhe.
 - Ruling: o aceite é pedido em todo pedido de conectar, porque é o único caminho que pode gerar código; "Começar de novo" volta aos campos em vez de parear sozinho.
 - Ruling: o tipo declara o risco (`risky`) e cada limite (`limit`); a janela e a rota não conhecem o serviço.
+- Nota da revisora, acertada pelo Chefe: a janela desmarca o aceite a cada pedido de conectar (`19cd50e2b3`), inclusive na volta por “sem câmera” e depois de um pedido recusado.
+- Anotado, sem mudar: não há teto ao afrouxar um limite (só piso e aviso), e quem administra recebe o telefone inteiro da conta em `address`. O teto vai ao usuário como opção.
