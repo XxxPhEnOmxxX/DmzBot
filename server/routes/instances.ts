@@ -127,12 +127,17 @@ function memberInstances(described: unknown): unknown[] {
 
 /** Says on one Codex engine, the built-in one when listed, that deleted conversations' words are still on this server
  * (host/codex-thread-delete.ts). A member never gets the field (memberInstances). */
+function unerased(): { unerasedConversations?: number; unerasedBlocked?: number } {
+  const { total, blocked } = stuckCodexDeletes(DATA_DIR);
+  return total ? { unerasedConversations: total, ...(blocked ? { unerasedBlocked: blocked } : {}) } : {};
+}
+
 function withUnerased(described: unknown): unknown {
-  const count = stuckCodexDeletes(DATA_DIR);
-  if (!count || !Array.isArray(described)) return described;
+  const fields = unerased();
+  if (!fields.unerasedConversations || !Array.isArray(described)) return described;
   const rows = described as Array<{ instanceId: string; driverKind: string }>;
   const on = rows.find((row) => row.instanceId === "codex") ?? rows.find((row) => row.driverKind === "codex");
-  return rows.map((row) => (row === on ? { ...row, unerasedConversations: count } : row));
+  return rows.map((row) => (row === on ? { ...row, ...fields } : row));
 }
 
 /** The Claude sign-in a viewer is offered: always the page's own two steps. The Terminal way is gone (ADR 0016),
@@ -190,8 +195,8 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
       void modelManifest().refreshOnDemand().catch(() => {});
       const instances = await withOwnStatus(await describeInstances(), { auth }, deps.ownSignIns);
       // With no Codex engine listed there is no card to carry it: what is pending is said all the same.
-      const unlisted = Array.isArray(instances) && instances.some((one) => (one as { driverKind?: string }).driverKind === "codex") ? 0 : stuckCodexDeletes(DATA_DIR);
-      return json(res, 200, { instances, claudeSignIn: CLAUDE_SIGN_IN, ...(unlisted ? { unerasedConversations: unlisted } : {}) });
+      const listed = Array.isArray(instances) && instances.some((one) => (one as { driverKind?: string }).driverKind === "codex");
+      return json(res, 200, { instances, claudeSignIn: CLAUDE_SIGN_IN, ...(listed ? {} : unerased()) });
     }
     if (method === "GET" && path === "/api/instances/ollama") {
       if (!may(auth, "providers.manage")) return json(res, 403, { error: "Only the owner of this server can look for Ollama." });

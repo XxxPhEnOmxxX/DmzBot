@@ -438,6 +438,8 @@ export interface InstanceInfo extends InstanceEndpointInfo {
   trialCredit?: "active" | "used_up" | "ended";
   /** On one Codex engine: deleted conversations whose words the server could not erase from Codex's databases yet. */
   unerasedConversations?: number;
+  /** Of those, the ones waiting will not erase. */
+  unerasedBlocked?: number;
   snapshot: {
     state: "available" | "unavailable";
     reason?: string; /** `reason` as a code this app translates; absent from older servers and for reasons without one. */ reasonCode?: EngineCliReason;

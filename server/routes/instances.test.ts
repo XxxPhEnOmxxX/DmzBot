@@ -616,14 +616,14 @@ describe("an instance's light model", () => {
 
   it("says on one Codex engine how many deleted conversations still have their words on this server", async () => {
     const file = join(DATA_DIR, "codex-pending-delete.json");
-    const entry = (conversation: string, attempts: number) => ({ session: conversation, conversation, home: "/nowhere", attempts });
+    const entry = (conversation: string, attempts: number, blocked?: boolean) => ({ session: conversation, conversation, home: "/nowhere", attempts, blocked });
     mkdirSync(DATA_DIR, { recursive: true });
-    writeFileSync(file, JSON.stringify({ pending: [entry("t1", 3), entry("t2", 4), entry("t3", 1)] }));
+    writeFileSync(file, JSON.stringify({ pending: [entry("t1", 3), entry("t2", 4, true), entry("t3", 1, true)] }));
     try {
       const codex = (instanceId: string) => ({ instanceId, driverKind: "codex", snapshot: {}, models: { default: "", options: [] } });
       const { call } = await serve({ describeInstances: (async () => [codex("first"), codex("codex")]) as unknown as InstanceRouteDeps["describeInstances"] });
       const rows = (await call("GET", "/api/instances")).instances as Array<Record<string, unknown>>;
-      expect(rows.map((row) => row.unerasedConversations)).toEqual([undefined, 2]);
+      expect(rows.map((row) => [row.unerasedConversations, row.unerasedBlocked])).toEqual([[undefined, undefined], [2, 1]]);
     } finally { rmSync(file, { force: true }); }
   });
 

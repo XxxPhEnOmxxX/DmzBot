@@ -383,7 +383,7 @@ export function AccountsCard({ group, accounts, advanced, bare = false }: { grou
     if (gone.length) setSigningIn((current) => current.filter((id) => !gone.includes(id)));
   });
   const primary = accounts[0]!;
-  const unerased = accounts.find((instance) => instance.unerasedConversations)?.unerasedConversations;
+  const unerased = accounts.find((instance) => instance.unerasedConversations);
   const listed = group === "antigravity" || accounts.some((instance) => instance.snapshot.state === "available");
   // Only the browser sign-in can be refused by a ChatGPT organization; Codex's own device-code sign-in is not.
   const browserAccounts = group === "chatgpt" && accounts.some((instance) => instance.snapshot.chatgptPlan === true || instance.authentication?.method === "browser-pkce");
@@ -412,7 +412,7 @@ export function AccountsCard({ group, accounts, advanced, bare = false }: { grou
       )}
       <EngineUpdate instance={primary} className="mt-3" />
       {primary.snapshot.warning && <EngineWarningNotice warning={primary.snapshot.warning} className="mt-3" />}
-      {unerased ? <CodexUnerasedNotice count={unerased} className="mt-3" /> : null}
+      {unerased ? <CodexUnerasedNotice unerased={unerased} className="mt-3" /> : null}
       {advanced}
     </EngineCard>
   );

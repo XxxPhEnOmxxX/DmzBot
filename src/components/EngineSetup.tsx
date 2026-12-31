@@ -5,6 +5,7 @@ import { useStoreActions, useStoreDispatch } from "@/state/store-select";
 import { cn } from "@/lib/cn";
 import { useSignInStarted } from "@/lib/connect-ai-events";
 import { intlLocale, t } from "@/lib/i18n";
+import type { LocaleKey } from "@/locales";
 import { localizedEngineCliReason } from "@/lib/engine-cli-reason";
 import { engineDisplayName } from "@/lib/engine-name";
 import { copyText } from "@/lib/copy-text";
@@ -215,24 +216,42 @@ export function EngineWarningNotice({
   );
 }
 
-export function CodexUnerasedNotice({ count, className }: { count: number; className?: string }) {
-  return (
+type Unerased = Pick<InstanceInfo, "unerasedConversations" | "unerasedBlocked">;
+
+/** Deleted conversations whose words are still on this server: those still being tried, and those a person has to erase. */
+export function CodexUnerasedNotice({ unerased, className }: { unerased: Unerased; className?: string }) {
+  const blocked = unerased.unerasedBlocked ?? 0, trying = (unerased.unerasedConversations ?? 0) - blocked;
+  const line = (count: number, one: LocaleKey, other: LocaleKey) => count > 0 && (
     <div data-codex-unerased className={cn("flex items-start gap-2 rounded-xl border border-warning/25 bg-warning/5 p-2.5", className)}>
       <AlertTriangle size={14} className="mt-0.5 shrink-0 text-warning" aria-hidden="true" />
-      <p className="text-[12px] leading-relaxed text-ink-secondary">{t(count === 1 ? "engines.codexUnerased.one" : "engines.codexUnerased.other", { count })}</p>
+      <p className="text-[12px] leading-relaxed text-ink-secondary">{t(count === 1 ? one : other, { count })}</p>
     </div>
+  );
+  return <>
+    {line(trying, "engines.codexUnerased.one", "engines.codexUnerased.other")}
+    {line(blocked, "engines.codexUnerasedBlocked.one", "engines.codexUnerasedBlocked.other")}
+  </>;
+}
+
+/** The one line a closed provider card says, before anything is opened. */
+export function CodexUnerasedShort({ count }: { count: number }) {
+  return (
+    <span data-codex-unerased-short className="flex items-start gap-1.5 text-[12px] leading-[18px] text-ink-secondary">
+      <AlertTriangle size={13} className="mt-0.5 shrink-0 text-warning" aria-hidden="true" />
+      {t(count === 1 ? "engines.codexUnerasedShort.one" : "engines.codexUnerasedShort.other", { count })}
+    </span>
   );
 }
 
 /** The same notice where no Codex engine is listed to carry it. */
 export function UnlistedCodexUnerased() {
-  const [count, setCount] = useState(0);
+  const [unerased, setUnerased] = useState<Unerased>({});
   useEffect(() => {
     let live = true;
-    void api<{ unerasedConversations?: number }>("/api/instances").then((answer) => { if (live) setCount(answer.unerasedConversations ?? 0); }, () => {});
+    void api<Unerased>("/api/instances").then((answer) => { if (live) setUnerased(answer); }, () => {});
     return () => { live = false; };
   }, []);
-  return count ? <div className="px-4"><CodexUnerasedNotice count={count} /></div> : null;
+  return unerased.unerasedConversations ? <div className="space-y-2 px-4"><CodexUnerasedNotice unerased={unerased} /></div> : null;
 }
 
 /** An Antigravity account on Google's native CLI: the one it runs, or, while it runs none, the one its path names. */

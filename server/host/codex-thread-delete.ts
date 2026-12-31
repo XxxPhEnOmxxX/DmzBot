@@ -7,7 +7,7 @@
 // notify). So the app-server here runs in a home of its own with no config and no sign-in, holding links to nothing but
 // that home's databases and session folders, each checked to be a real folder or a real file with one name.
 import { spawn } from "node:child_process";
-import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -21,9 +21,12 @@ const PENDING_FILE = "codex-pending-delete.json";
 const SESSION_FOLDERS = ["sessions", "archived_sessions"] as const;
 /** Security: the only files ever opened for writing, by codex-cli 0.177.4's own names, so nothing else that lies in a
  * folder a home names is touched. Its diagnostic log, which never held a conversation's words, is left out. */
-const DATABASES = ["state_5.sqlite", "thread_history_1.sqlite", "goals_1.sqlite", "memories_1.sqlite", "queue_1.sqlite", "turn_metadata_1.sqlite"];
+const DATABASES = ["state_5.sqlite", "thread_history_1.sqlite", "goals_1.sqlite", "memories_1.sqlite", "queue_1.sqlite", "turn_metadata_1.sqlite", "agent_message_board_1.sqlite"];
 /** The chat list, under any version's name. */
 const CHAT_LIST = /^state_\d+\.sqlite$/;
+/** Codex names its databases `<what>_<version>.sqlite`. One not listed above is never written, and never passed off as
+ * erased; the log database holds no conversation. */
+const unknownDatabase = (name: string) => /^[a-z][a-z_]*_\d+\.sqlite$/.test(name) && !DATABASES.includes(name) && !/^logs_\d+\.sqlite$/.test(name);
 const RETRY_MS = [60_000, 600_000, 3_600_000];
 const RPC_TIMEOUT_MS = 60_000;
 const COMPACT_TIMEOUT_MS = 300_000;
@@ -38,7 +41,11 @@ interface Pending {
   conversation: string;
   home: string;
   attempts: number;
+  /** Waiting will not erase it: a person has to (a link in the way, or a database this server does not write). */
+  blocked?: boolean;
 }
+
+class Blocked extends Error {}
 
 export interface CodexCommand {
   cli: string;
@@ -101,9 +108,9 @@ function databaseHomes(dataDir: string, home: string, environments: ReadonlyArra
   return { folders: [...new Set([home, ...outside.map((one) => resolve(one))])], unread: null };
 }
 
-/** The sessions a rollout is named after. */
+/** The sessions a rollout is named after. Links are looked through for names only, never opened or written. */
 function rolloutSessions(dir: string, found: Set<string>, depth = 0): void {
-  if (depth > 6 || !realFolder(dir)) return;
+  if (depth > 6 || !isFolder(dir)) return;
   for (const name of names(dir)) {
     const id = SESSION_ID.exec(name)?.[0]?.toLowerCase();
     if (id) found.add(id);
@@ -123,12 +130,22 @@ function listed(file: string): string[] {
   }
 }
 
-/** Which of these sessions `home` has, looked for once for all of them. A home that is a link is only looked through for
- * rollouts, as the removal beside this one does: its databases are not opened. */
-function held(home: string, dbHomes: readonly string[], sessions: Iterable<string>): string[] {
-  if (!isFolder(home)) return [];
+const rollouts = (home: string): Set<string> => {
   const found = new Set<string>();
   for (const folder of SESSION_FOLDERS) rolloutSessions(join(home, folder), found);
+  return found;
+};
+
+/** A link whose target is gone holds nothing any more. */
+const databaseNames = (dir: string) => names(dir).filter((name) => (DATABASES.includes(name) || unknownDatabase(name)) && existsSync(join(dir, name)));
+
+/** Which of these sessions `home` has, looked for once for all of them. A home that is a link is only looked through for
+ * rollouts: its databases are not opened. */
+function held(home: string, dbHomes: readonly string[], sessions: Iterable<string>): string[] {
+  if (!isFolder(home)) return [];
+  const found = rollouts(home);
+  // A database this server cannot read may have any of them.
+  if (dbHomes.some((dbHome) => databaseNames(dbHome).some(unknownDatabase))) return [...sessions];
   if (realFolder(home)) {
     for (const dbHome of dbHomes) {
       for (const name of databases(dbHome).filter((one) => CHAT_LIST.test(one))) for (const id of listed(join(dbHome, name))) found.add(id);
@@ -138,12 +155,11 @@ function held(home: string, dbHomes: readonly string[], sessions: Iterable<strin
 }
 
 /** Why some of these sessions' words may stay where the server will not write: said, never passed off as erased. */
-function outOfReach(dbHome: string, sessions: readonly string[]): string | null {
+function outOfReach(dbHome: string): string | null {
   if (stats(dbHome) && !realFolder(dbHome)) return "the databases' folder is a link";
-  for (const name of names(dbHome).filter((one) => DATABASES.includes(one) || CHAT_LIST.test(one))) {
-    const file = join(dbHome, name);
-    if (!openable(file)) return `${name} is a link, or has a second name`;
-    if (!DATABASES.includes(name) && listed(file).some((id) => sessions.includes(id))) return `${name} is from a Codex version this server does not erase`;
+  for (const name of databaseNames(dbHome)) {
+    if (unknownDatabase(name)) return `${name} is a database this server does not erase`;
+    if (!openable(join(dbHome, name))) return `${name} is a link, or has a second name`;
   }
   return null;
 }
@@ -241,9 +257,12 @@ function read(file: string): Pending[] {
   }
 }
 
-/** How many deleted conversations still have their words on this server after repeated tries. */
-export function stuckCodexDeletes(dataDir: string): number {
-  return new Set(read(join(dataDir, PENDING_FILE)).filter((one) => one.attempts >= STUCK_AFTER).map((one) => one.conversation)).size;
+/** How many deleted conversations still have their words on this server after repeated tries, and of those how many
+ * waiting will not help. */
+export function stuckCodexDeletes(dataDir: string): { total: number; blocked: number } {
+  const stuck = read(join(dataDir, PENDING_FILE)).filter((one) => one.attempts >= STUCK_AFTER);
+  const count = (entries: readonly Pending[]) => new Set(entries.map((one) => one.conversation)).size;
+  return { total: count(stuck), blocked: count(stuck.filter((one) => one.blocked)) };
 }
 
 export type CodexThreadDelete = ReturnType<typeof createCodexThreadDelete>;
@@ -271,10 +290,16 @@ export function createCodexThreadDelete(deps: CodexThreadDeleteDeps) {
 
   async function erase(home: string, entries: readonly Pending[]): Promise<void> {
     if (!stats(home)) return;
-    if (!realFolder(home)) throw new Error("the Codex home is a link");
     const commands = deps.commands();
     const { folders, unread } = databaseHomes(dataDir, home, environments(commands));
     const sessions = entries.map((one) => one.session);
+    const rolloutLeft = () => { const found = rollouts(home); return sessions.some((session) => found.has(session)); };
+    if (!realFolder(home)) {
+      // Nothing is written through the link; once a person has removed the files by hand, nothing is left.
+      if (rolloutLeft() || folders.some((folder) => databaseNames(folder).length)) throw new Blocked("the Codex home is a link");
+      if (unread) throw new Error(unread);
+      return;
+    }
     for (const dbHome of folders.filter((folder) => stats(folder))) {
       let failure: unknown = new Error("no Codex program on this server");
       let done = false;
@@ -290,8 +315,10 @@ export function createCodexThreadDelete(deps: CodexThreadDeleteDeps) {
       if (!done) throw failure;
       await compact(databases(dbHome).map((name) => join(dbHome, name)));
     }
-    const left = unread ?? folders.map((folder) => outOfReach(folder, sessions)).find(Boolean);
-    if (left) throw new Error(left);
+    const left = folders.map((folder) => outOfReach(folder)).find(Boolean) ?? (rolloutLeft() ? "a rollout of the session is still there" : null);
+    if (left) throw new Blocked(left);
+    // Removing files would not say where the databases are: this is tried again, and clears once config.toml is read.
+    if (unread) throw new Error(unread);
   }
 
   async function pass(): Promise<void> {
@@ -304,7 +331,11 @@ export function createCodexThreadDelete(deps: CodexThreadDeleteDeps) {
         await erase(home, entries);
         pending = pending.filter((one) => !tried.has(key(one)));
       } catch (error) {
-        for (const one of pending) if (tried.has(key(one))) one.attempts++;
+        for (const one of pending) {
+          if (!tried.has(key(one))) continue;
+          one.attempts++;
+          one.blocked = error instanceof Blocked || undefined;
+        }
         warn(`codex delete: the words of ${tried.size} deleted session(s) are still in ${home}: ${error instanceof Error ? error.message : String(error)}`);
       }
       save();

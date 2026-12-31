@@ -59,6 +59,24 @@ describe("Settings → Codex accounts", () => {
     expect(said()).toEqual(["Text from 1 deleted conversation is still on this server. The server keeps trying to erase it."]);
   });
 
+  it("says it on the closed card, before anything is opened", async () => {
+    await act(async () => {
+      fixture.state = { instances: [{ ...codex(), unerasedConversations: 2 }], bots: [], config: {} };
+      root.render(createElement(EnginesSettings, { simple: true, more: { id: "more", open: false, onToggle: () => {} } }));
+    });
+    expect(container.querySelector("[data-provider-fold]")).toBeNull();
+    expect(container.querySelector("[data-codex-unerased-short]")?.textContent).toBe("Text from 2 deleted conversations is still on this server.");
+  });
+
+  it("says when waiting will not help, and what to do then", async () => {
+    await render([{ ...codex(), unerasedConversations: 3, unerasedBlocked: 1 }]);
+    const said = [...container.querySelectorAll("[data-codex-unerased]")].map((note) => note.textContent);
+    expect(said).toEqual([
+      "Text from 2 deleted conversations is still on this server. The server keeps trying to erase it.",
+      expect.stringContaining("The server can't erase the text of 1 deleted conversation:"),
+    ]);
+  });
+
   it("says it with no Codex engine listed too", async () => {
     fixture.listed = { unerasedConversations: 2 };
     try {

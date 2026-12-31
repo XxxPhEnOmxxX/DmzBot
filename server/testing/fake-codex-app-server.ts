@@ -271,6 +271,9 @@ function deleteThread(threadId: string): { code: number; message: string } | nul
   }
   const fail = process.env.FAKE_CODEX_DELETE_FAIL_FILE;
   if (fail && existsSync(fail)) return { code: readFileSync(fail, "utf8") === "unsupported" ? -32601 : -32000, message: "offline fixture refusal" };
+  for (const folder of ["sessions", "archived_sessions"].map((name) => join(home, name)).filter((path) => existsSync(path))) {
+    for (const file of readdirSync(folder, { recursive: true }) as string[]) if (file.includes(threadId)) unlinkSync(join(folder, file));
+  }
   const file = join(process.env.CODEX_SQLITE_HOME ?? home, "state_5.sqlite");
   if (!existsSync(file)) return { code: -32600, message: `no rollout found for thread id ${threadId}` };
   const db = new DatabaseSync(file);
