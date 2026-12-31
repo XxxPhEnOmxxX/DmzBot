@@ -4,6 +4,7 @@
 import { createHash } from "node:crypto";
 
 import type { McpChangeRequest } from "../../shared/mcp-request.ts";
+import type { StudioAsk } from "../../shared/studio-asks.ts";
 import type { MandateAnswer } from "../../shared/mandate.ts";
 import type { Permission } from "../../shared/identity/permissions.ts";
 import { mcpResource, type ResourceKey } from "../../shared/resource-grants.ts";
@@ -225,7 +226,64 @@ export function createMcpShare(deps: McpShareDeps) {
     return { status: 202, text: deps.propose({ action: "release_address", name: address, subtitle, targetHash: ipsHash(checked.entry) }).text };
   }
 
+  type Asked = Pick<McpChangeRequest, "name" | "targetHash" | "bots"> & { action: string };
+
+  /** What the yes to a release card would write now; null when what it names changed since it was asked. */
+  async function released({ name, targetHash, bots = [] }: Asked) {
+    const resource = await resourceOf(name);
+    if (!resource || targetOf(resource) !== targetHash) return null;
+    const groups = bots.filter((one) => one.startsWith(GROUP)).map((one) => one.slice(GROUP.length));
+    if (groups.some((id) => !deps.groups().some((group) => group.id === id))) return null;
+    const ids = bots.filter((one) => one !== "all" && !one.startsWith(GROUP));
+    const all = bots.includes("all"), nodes = all ? ["company"] : [...ids.map((id) => `bot:${id}`), ...groups.map((id) => `unit:${id}`)];
+    return { resource, all, ids, groups, nodes };
+  }
+
+  /** The same for an internal address; null when it no longer reaches what the card showed. */
+  async function addressed({ name, targetHash }: Asked) {
+    const list = deps.addresses();
+    const checked = list ? await list.check("mcp", name) : null;
+    return list && checked?.ok && ipsHash(checked.entry) === targetHash ? { list, entry: checked.entry } : null;
+  }
+
+  /** What the yes of a card that gives access would do, as `person` sees it now; null where it would apply nothing. */
+  async function told(request: Asked, person: string): Promise<Pick<StudioAsk, "nodes" | "preview"> | null> {
+    const language = deps.language(), empty = { mark: "", confirm: true, shown: [], gains: [], losses: [], hidden: false };
+    if (request.action === "release_address") {
+      const found = await addressed(request);
+      if (!found) return null;
+      const lines = [serverLine(language, "server.mcp.card.releaseAddress", { name: request.name }), serverLine(language, "server.mcp.card.address", { ips: found.entry.addresses.join(", ") })];
+      // It can be closed again, though not by the Studio's undo: nothing to warn of.
+      return { nodes: [], preview: { ...empty, lines, undoable: true } };
+    }
+    const found = await released(request), studio = found && deps.studio?.(person);
+    if (!found || !studio) return null;
+    const family = found.resource.slice(0, found.resource.indexOf(":")), name = found.resource.slice(family.length + 1);
+    // Each node is an operation alone in its call, as the yes applies them.
+    const each = await Promise.all(found.nodes.map((node) => studio.operations.preview(studio.viewer, [{ op: "release_resource", family, name, node }], "bot")));
+    const phrases = each.flatMap((one) => one.phrases ?? []);
+    return {
+      nodes: found.nodes,
+      preview: {
+        ...empty, lines: [...new Set(each.flatMap((one) => one.lines))], ...(phrases.length ? { phrases } : {}), shown: each.flatMap((one) => one.shown),
+        gains: each.flatMap((one) => one.gains), losses: each.flatMap((one) => one.losses), hidden: each.some((one) => one.hidden), undoable: each.every((one) => one.undoable),
+      },
+    };
+  }
+
   return {
+    /** For the map: what the yes of a card that gives access would do, as `person` (their id) sees it now; null where it
+     * would apply nothing. */
+    async seen(request: Asked, person: string): Promise<Pick<StudioAsk, "nodes" | "preview"> | null> {
+      try {
+        return await told(request, person);
+      } catch (error) {
+        // One card's preview never takes the other requests of the map with it.
+        if (!(error instanceof StudioRefusal)) console.error(`studio: a release card's preview could not be read (${error instanceof Error ? error.message : "unknown"})`);
+        return null;
+      }
+    },
+
     act: (action: ShareAction, body: Record<string, unknown>): Promise<ShareOutcome> =>
       action === "release" || action === "withdraw" ? changeRelease(action, body) : changeAddress(action, body),
 
@@ -244,29 +302,24 @@ export function createMcpShare(deps: McpShareDeps) {
     },
 
     /** A release the person allowed on its card, as `person`, checked against what it is now. */
-    async apply(request: Pick<McpChangeRequest, "name" | "targetHash" | "bots"> & { action: string }, person: string): Promise<McpApplied> {
+    async apply(request: Asked, person: string): Promise<McpApplied> {
       const { name } = request;
       const language = deps.language();
       const changed: McpApplied = { state: "failed", text: `${name} changed since you were asked, so nothing was applied.`, note: serverLine(language, "server.mcp.card.changedSince", { name }) };
       if (request.action === "release_address") {
-        const list = deps.addresses();
-        const checked = list ? await list.check("mcp", name) : null;
-        if (!list || !checked?.ok || ipsHash(checked.entry) !== request.targetHash) return changed;
-        const put = list.put(person, checked.entry);
+        const found = await addressed(request);
+        if (!found) return changed;
+        const put = found.list.put(person, found.entry);
         return put === "done" || put === "exists" ? { state: "applied", text: `Released ${name} to MCP servers.` } : changed;
       }
-      const resource = await resourceOf(name);
-      if (!resource || targetOf(resource) !== request.targetHash) return changed;
-      const bots = request.bots ?? [];
-      const groups = bots.filter((one) => one.startsWith(GROUP)).map((one) => one.slice(GROUP.length));
-      if (groups.some((id) => !deps.groups().some((group) => group.id === id))) return changed;
-      const ids = bots.filter((one) => one !== "all" && !one.startsWith(GROUP));
+      const found = await released(request);
+      if (!found) return changed;
+      const { resource, all, ids, groups, nodes } = found;
       const studio = deps.studio?.(person);
       if (studio) {
-        const nodes = bots.includes("all") ? ["company"] : [...ids.map((id) => `bot:${id}`), ...groups.map((id) => `unit:${id}`)];
         const out = await byStudio(studio, "release_resource", resource, nodes);
         if ("error" in out) return { state: "failed", text: out.error };
-      } else give(resource, bots.includes("all"), ids, groups, person);
+      } else give(resource, all, ids, groups, person);
       return { state: "applied", text: `Released ${name}. Its tools arrive on each bot's next turn.` };
     },
   };

@@ -14,7 +14,7 @@ import { createInternalStudioRoutes } from "../routes/internal-studio.ts";
 import type { RouteHandler } from "../routes/pass.ts";
 import type { Store } from "../store.ts";
 import { cardMarks, watchCards } from "../studio/card-marks.ts";
-import { createAskList, groupAsk } from "../studio/asks.ts";
+import { createAskList, groupAsk, releaseAsk } from "../studio/asks.ts";
 import { createStudioRequests, type StudioTurn } from "../studio/requests.ts";
 import { createUndoneCards } from "../studio/undone-cards.ts";
 import { createThreadReaders } from "../studio/thread-readers.ts";
@@ -35,6 +35,8 @@ export interface StudioToolHostDeps {
   readOutside(threadId: string): boolean;
   denials: Pick<AgentDenials, "deny">;
   language(person: string): string | undefined;
+  /** Why the card's own answer would refuse a yes of this request's person, or null (server/index.ts). */
+  cardRefusal(auth: RequestAuth, threadId: string, requestId: string): string | null;
 }
 
 /** What the internal block of one call hands in. */
@@ -48,7 +50,7 @@ export interface StudioCall {
   owns(botId: string, threadId: string): boolean;
 }
 
-export function createStudioToolHost({ dataDir, studio, store, identity, turns, readOutside, denials, language }: StudioToolHostDeps) {
+export function createStudioToolHost({ dataDir, studio, store, identity, turns, readOutside, denials, language, cardRefusal }: StudioToolHostDeps) {
   // The cards a turn applies at once, outside the executor.
   watchCards(cardMarks({ marks: studio.marks, turns }));
   const readersOf = createThreadReaders({
@@ -63,7 +65,13 @@ export function createStudioToolHost({ dataDir, studio, store, identity, turns, 
     return owner && isPersonKey(owner) ? owner : null;
   };
   const requests = createStudioRequests({ ownerOf, history: studio.history, changes: studio.changes, operations: studio.operations, viewer: studio.viewer, read: studio.read, readersOf, unitsAbove: (botId) => unitLine(identity.org.read().units, store.bot(botId)?.unitId), store, carded: createUndoneCards({ changes: studio.changes, store, also: studio.marks.carded }), language });
-  const waiting = createAskList({ file: join(dataDir, "studio-asks.json"), onChange: (listener) => void store.onChange(listener), pending: (ask) => (store.messagesFor(ask.threadId).some(({ card }) => card?.requestId === ask.requestId && card.orgRequest) ? groupAsk(ask) : requests.pending(ask)) });
+  const waiting = createAskList({
+    file: join(dataDir, "studio-asks.json"), onChange: (listener) => void store.onChange(listener), refusal: cardRefusal,
+    pending: (ask) => {
+      const card = store.messagesFor(ask.threadId).find(({ card }) => card?.requestId === ask.requestId)?.card;
+      return card?.orgRequest ? groupAsk(ask) : card?.mcpRequest ? releaseAsk(ask) : requests.pending(ask);
+    },
+  });
   studio.asks.serve(waiting.of);
 
   return {

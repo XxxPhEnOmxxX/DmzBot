@@ -1,5 +1,6 @@
 // Who a release or a withdrawal by the conversation is made as, in the Studio's history (2026-12-27-91).
-import { afterEach, describe, expect, it } from "vitest";
+import { createHash } from "node:crypto";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { botTarget, mcpResource } from "../../shared/resource-grants.ts";
 import { createResourceGrants } from "../identity/resource-grants.ts";
@@ -12,7 +13,7 @@ afterEach(() => { for (const close of closes.splice(0)) close(); });
 
 const BOT = { id: "b-fig", name: "Fig" };
 
-function fixture({ inactive = false } = {}) {
+function fixture({ inactive = false, broken = false } = {}) {
   const { db, close } = temporaryIdentity();
   closes.push(close);
   const grants = createResourceGrants(db);
@@ -34,7 +35,7 @@ function fixture({ inactive = false } = {}) {
     studio: () => ({
       viewer: (key: string) => { asked.push(key); return { person: key } as never; },
       operations: {
-        preview: async () => ({ mark: "m" }) as never,
+        preview: async () => { if (broken) throw new TypeError("broken"); return { mark: "m" } as never; },
         apply: async (viewer: { person: string }) => { made.push(viewer.person); return { change: "c", undoable: true }; },
       } as never,
     }),
@@ -66,5 +67,17 @@ describe("who the Studio's history says made it", () => {
     await t.share("g1").act("withdraw", { name: "erp", bots: ["Fig"] });
     expect([t.asked, t.made]).toEqual([[], []]);
     expect(t.grants.list()).toEqual([]);
+  });
+});
+
+describe("what the map is told a release card would do", () => {
+  it("comes without its preview, rather than failing, when reading it breaks", async () => {
+    const t = fixture({ broken: true });
+    t.grants.setTargets(mcpResource("erp"), [], "cli");
+    const targetHash = createHash("sha256").update("https://erp.example/mcp").digest("hex");
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await t.share().seen({ name: "erp", targetHash, bots: [BOT.id], action: "release" }, "person-bo")).toBeNull();
+    expect(logged).toHaveBeenCalledWith(expect.stringContaining("broken"));
+    logged.mockRestore();
   });
 });

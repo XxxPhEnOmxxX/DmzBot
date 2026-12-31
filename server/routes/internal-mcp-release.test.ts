@@ -247,6 +247,14 @@ describe("internal addresses", () => {
     expect(t.entries()).toEqual([]);
   });
 
+  it("shows the map no preview of an address that now leads elsewhere", async () => {
+    const t = fixture();
+    await t.share.act("release_address", { address });
+    await expect(t.share.seen(t.cards[0]!, "person-bo")).resolves.toMatchObject({ nodes: [], preview: { confirm: true } });
+    t.dns["erp.lan"] = ["10.0.0.9"];
+    await expect(t.share.seen(t.cards[0]!, "person-bo")).resolves.toBeNull();
+  });
+
   it("never makes a card for an address that can't be released", async () => {
     const t = fixture();
     for (const bad of ["http://meta.lan:80", "http://unknown.lan:80", "not an address"]) {

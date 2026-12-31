@@ -187,8 +187,9 @@ export function createOrgSetupRequests({ org, bots, store, changes, personId, st
           gains: moves.flatMap((one) => one?.gains ?? []), losses: moves.flatMap((one) => one?.losses ?? []), hidden: moves.some((one) => !one || one.hidden),
         } };
       } catch (error) {
-        if (error instanceof OrgError || error instanceof OrgSetupError) return unread;
-        throw error;
+        // One card's preview never takes the other requests of the map with it.
+        if (!(error instanceof OrgError || error instanceof OrgSetupError)) console.error(`studio: a groups card's preview could not be read (${error instanceof Error ? error.message : "unknown"})`);
+        return unread;
       }
     },
 
