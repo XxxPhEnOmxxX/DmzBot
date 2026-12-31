@@ -32,14 +32,14 @@ function setup(over: Partial<MandateDeps> = {}, at = ++files) {
   const permissions = new Map<string, Set<Permission>>([[MARCOS, new Set(["routines.create", "bots.trust", "mandate.own"])], [ANA, new Set(["routines.create", "mandate.own"])]]);
   /** generation to what the server recorded about the turn. */
   const turns = new Map<string, { automation?: string; askers?: string[]; runId?: string }>([["auto", { automation: "r1", runId: "run1" }], ["chat", { askers: [ANA] }]]);
-  const blocked = new Set<string>(), ownAgents = new Set<string>(), channels = new Set<string>();
+  const blocked = new Set<string>(), ownAgents = new Set<string>(), channels = new Set<string>(), kinds = new Map<string, "webhook" | "app">();
   const audits: AuditEntry[] = [], refused: unknown[] = [], waiting: unknown[] = [];
   const log = createAutomationLog({ file: join(folder, `log-${at}.json`) });
   const mandates = createMandate({
     file: join(folder, `mandates-${at}.json`), pendingFile: join(folder, `pending-${at}.json`), log,
     authority: {
       item: (id) => items.get(id),
-      subjectOf: (id) => (items.has(id) ? { kind: channels.has(id) ? "channel" : "routine", id } : undefined),
+      subjectOf: (id) => (items.has(id) ? { kind: kinds.get(id) ?? (channels.has(id) ? "channel" : "routine"), id } : undefined),
       blocked: (_kind, item) => (blocked.has((item as AutomationItem).id) ? "author-lacks-access" : undefined),
     },
     turns: {
@@ -63,7 +63,7 @@ function setup(over: Partial<MandateDeps> = {}, at = ++files) {
     audit: (entry) => { audits.push(entry); },
     ...over,
   });
-  return { mandates, items, permissions, turns, blocked, ownAgents, channels, audits, refused, waiting, log, at };
+  return { mandates, items, permissions, turns, blocked, ownAgents, channels, kinds, audits, refused, waiting, log, at };
 }
 const turn = (generation = "auto", threadId = "t1"): TurnRef => ({ botId: "bot", threadId, generation });
 const action = (cls: ActionAsk["cls"] = "send-pay", more: Partial<ActionAsk> = {}): ActionAsk => ({ ...turn(), cls, tool: "send_mail", ...more });
@@ -329,6 +329,18 @@ describe("who authorises writing first to people outside", () => {
     const { mandates, items } = entry();
     items.set("r1", { ...items.get("r1")!, createdBy: ANA });
     expect(() => mandates.give("r1", mandate({ writeOutside }), { person: ANA, unattended: false, screen: true })).toThrow(/bots.trust/);
+  });
+
+  it.each(["webhook", "app"] as const)("is given to an automation a %s event starts, with the field named as a path of keys", (kind) => {
+    const made = setup();
+    made.kinds.set("r1", kind);
+    expect(made.mandates.able("r1").writeOutside).toBe(true);
+    const at = (field: string) => mandate({ classes: ["send-pay"], writeOutside: { ...writeOutside, source: { kind: "event", field } } });
+    for (const field of ["data.customer.*", "data.list[0]", "data..phone", ".phone", "phone.", "a.b.c.d.e.f", "data. phone"]) {
+      expect(() => made.mandates.give("r1", at(field), screen), field).toThrow(expect.objectContaining({ status: 403, errorKey: "serverError.mandate.writeOutsideFieldPath" }));
+    }
+    made.mandates.give("r1", at("data.customer.phone"), screen);
+    expect(made.mandates.get("r1")!.writeOutside!.source).toEqual({ kind: "event", field: "data.customer.phone" });
   });
 
   it("is not given where no message could ever go: a tool as the source, or an automation with no event", () => {

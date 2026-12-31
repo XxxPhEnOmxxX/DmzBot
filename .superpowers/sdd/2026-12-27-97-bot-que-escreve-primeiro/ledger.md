@@ -360,3 +360,10 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 - **Limite conhecido (relatório final):** sistema que entrega o número completo sem `+` (ex.: `5527999990001`) não escreve; a saída futura é uma declaração própria (“os números já vêm com o código do país”), fora desta frente. A ajuda do campo diz isso a quem autoriza.
 - C1: o e2e manda a segunda mensagem à mesma pessoa e, com limite 2, ainda escreve a outra.
 - Tela (rótulo, ajuda do campo): exec-97d.
+
+## P12c — Telefone vindo de webhook simples ou de evento de app (2026-12-31)
+
+- **Decisão por delegação de 31/12** (Chefe, sobre D10(a)): o campo é um caminho de chaves por ponto (ex.: `data.customer.phone`), sem lista nem curinga, até 5 níveis, e o valor nele tem de ser só o telefone. Rodada manual e teste do gatilho não escrevem a telefone de evento; conversa continuada por uma pessoa segue a regra da ordem; valem os limites da automação de canal de entrada.
+- **O que se guarda** (`server/routine-sources.ts`): só o valor no caminho declarado, só enquanto o run está aberto (na fila, rodando ou esperando), em `routines.json` à parte do run, que os clientes leem. Sobrevive a reinício com o run na fila. Sem caminho declarado na hora da chegada, nada se guarda. Sem versão de banco.
+- **Quem chama** (`server/host/automation-run.ts`): a mesma prova do run de canal (`ownRunOf`); o P12b usa o mesmo fornecedor, também para rotina agendada, e o tipo é recusado pelo mandato.
+- **Limite:** evento que chegou antes de a automação ser autorizada não prova nada.
