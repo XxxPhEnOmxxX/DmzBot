@@ -660,8 +660,9 @@ describe("the credential", () => {
 });
 
 describe("a device of the account", () => {
-  const paired = async (signOut: NonNullable<MessengerDriver["signOut"]>) => {
-    const f = fixture({ signOut }), supervisor = f.make();
+  const paired = async (signOut: NonNullable<MessengerDriver["signOut"]>, can?: MessengerAbilities) => {
+    const f = fixture({ signOut, can }), supervisor = f.make();
+    if (can?.needsPublicAddress) f.io.call = { url: "https://bots.example.com/hooks/", token: "made-up" };
     supervisor.start();
     await pass();
     f.contexts[0]!.session.commit({ write: [{ name: "creds/main", value: Buffer.from("key") }] });
@@ -716,6 +717,12 @@ describe("a device of the account", () => {
       expect(f.rows()).toBe(0);
     }
     expect(JSON.stringify(vi.mocked(console.warn).mock.calls), "Security: nothing of the error").not.toContain("5511900000001");
+  });
+
+  it("says that what may stay is this server's address, for a kind the service calls", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const f = await paired(async () => false, { ...createSimulated().can, needsPublicAddress: true });
+    expect(await f.removed()).toEqual({ stays: true, address: true });
   });
 
   it("is waited for ten seconds and no more, and writes nothing after", async () => {

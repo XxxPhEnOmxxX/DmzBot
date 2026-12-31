@@ -39,7 +39,7 @@ function fixture({ language }: { language?: string } = {}) {
     bot: (id) => bots[id] ?? null, ownBotOf: (person) => Object.keys(bots).find((id) => bots[id]!.own && bots[id]!.owner === person) ?? null,
     gaps: (kind) => kind === "simulated" ? {} : kind === "mute" ? { media: "no-media" } : null,
   });
-  const disconnect = vi.fn(async (_id: string) => ({ stays: false })), changed = vi.fn(), waiting = { links: new Set<string>(), all: false }, letLink = vi.fn(), letAll = vi.fn();
+  const disconnect = vi.fn(async (_id: string): Promise<{ stays: boolean; address?: true }> => ({ stays: false })), changed = vi.fn(), waiting = { links: new Set<string>(), all: false }, letLink = vi.fn(), letAll = vi.fn();
   const starting = { held: (link: string) => (waiting.links.has(link) ? "same-text" as const : null), heldAfterRestore: () => waiting.all, letLink, letAll };
   const service = createStudioOperations({
     families: [messengerFamily({
@@ -176,6 +176,13 @@ describe("removing a channel", () => {
     disconnect.mockResolvedValueOnce({ stays: true });
     const done = await yes(boss, { op: "remove_channel", channel: id, revision: 1 });
     expect(done).toEqual({ change: expect.any(String), undoable: false, notice: expect.stringMatching(/Front desk.*connected devices/) });
+  });
+
+  it("says to take the address off in the service's dashboard when the service calls this server", async () => {
+    const { boss, shared, yes, disconnect } = fixture(), { id } = shared();
+    disconnect.mockResolvedValueOnce({ stays: true, address: true });
+    const done = await yes(boss, { op: "remove_channel", channel: id, revision: 1 });
+    expect(done).toEqual({ change: expect.any(String), undoable: false, notice: expect.stringMatching(/Front desk.*address.*service's dashboard/) });
   });
 });
 
