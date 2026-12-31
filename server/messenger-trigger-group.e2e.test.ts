@@ -69,7 +69,9 @@ describe.skipIf(!WHOLE_READS)("a trigger of a group", () => {
     folder = mkdtempSync(join(tmpdir(), "dmz-group-trigger-"));
     writeFileSync(at("tools.json"), JSON.stringify([{ name: "save_order", inputSchema: { type: "object" } }]));
     writeFileSync(at("replies.json"), JSON.stringify({ [ASKED]: ANSWER }));
-    writeFileSync(at("calls.json"), JSON.stringify({ [ASKED]: [{ name: "Bash", input: { command: "sleep" }, hold: true }] }));
+    const held = [{ name: "Bash", input: { command: "sleep" }, hold: true }];
+    // The second is how the server tells the turn that goes on after an answer (mandate-wait.ts).
+    writeFileSync(at("calls.json"), JSON.stringify({ [ASKED]: held, "The person responsible allowed": held }));
     telegram = await startTelegram(TOKEN, { groups: true, readsAll: true });
     server = await startIdentityServer({
       ...telegram.env, FAKE_CLAUDE_VERSION: "2.1.284", FAKE_CLAUDE_MARKERS_LATEST: "1", FAKE_CLAUDE_MARKER_REPLIES: at("replies.json"), FAKE_CLAUDE_TOOL_CALLS_FILE: at("calls.json"), FAKE_CLAUDE_RELEASE: at("release"),
