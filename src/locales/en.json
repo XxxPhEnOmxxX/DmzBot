@@ -4921,6 +4921,8 @@
   "automations.event.data-egress": "Sent data out",
   "automations.event.group-without-responsible": "Group has nobody responsible",
   "automations.why.outside-mandate": "outside the mandate",
+  "automations.why.no-country-code": "the number came without its country code",
+  "automations.why.invalid-number": "the number is not valid",
   "automations.why.outside-link": "outside what the link allows",
   "automations.why.responsible-lacks": "the responsible person may not",
   "automations.why.owner-lacks": "the bot's owner may not",
