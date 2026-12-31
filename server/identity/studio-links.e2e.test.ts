@@ -2,7 +2,8 @@
 // applied with a yes, undone, and kept in the history also when a route or a conversation made them.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { studioViewSchema, type StudioView } from "../../shared/studio.ts";
+import { nodeId, studioViewSchema, type StudioView } from "../../shared/studio.ts";
+import { personKeyOf } from "../person-key.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
 
 let server: IdentityServer;
@@ -158,4 +159,46 @@ describe("a link asked for on the map", () => {
     expect((await listed(rui)).length).toBe(1);
     await ok(rui, "POST", `/api/agent-links/${(await listed(rui))[0].id}/end`);
   }, 60_000);
+});
+
+describe("a link of the administration made on the map", () => {
+  const rows = () => server.database((db) => db.prepare("SELECT origin, reader_id, can, state, from_id, to_id FROM agent_links WHERE state <> 'ended'").all() as Record<string, string>[]);
+  const me = async (cookie: string) => (await ok(cookie, "GET", "/api/identity/me")).person as { id: string };
+  const personNode = async (cookie: string) => nodeId("person", personKeyOf((await me(cookie)).id));
+  const targets = async (cookie: string, from: string) => (await ok(cookie, "GET", `/api/studio/link-targets?from=${encodeURIComponent(from)}`)).targets as any[];
+  const endAll = async () => {
+    for (const link of await listed(owner)) await apply(owner, { op: "end_agent_link", link: link.id });
+  };
+
+  it("reaches a person, with notices alone at first, read by who is asked, and only for who administers", async () => {
+    await endAll();
+    const [from, to] = [await personNode(rui), await personNode(lia)];
+    const asked = { op: "create_agent_link", from: { kind: "person", id: (await me(rui)).id }, to: { kind: "person", id: (await me(lia)).id }, administration: true };
+    expect((await targets(owner, from)).find((one) => one.node === to)).toEqual({ node: to, allowed: true, operation: asked });
+    expect((await targets(rui, from)).filter((one) => one.node.startsWith("person:")), "no person is offered to who does not administer").toEqual([]);
+    expect((await preview(rui, asked)).status).toBe(403);
+    expect((await preview(owner, { ...asked, administration: undefined })).status, "never by not saying so").toBe(403);
+    expect(texts((await preview(owner, asked)).body)).toContain("reads what is asked and answered; you see only the terms.");
+    await apply(owner, asked);
+    expect(rows()).toMatchObject([{ origin: "administration", reader_id: asked.to.id, state: "active", can: "notify" }]);
+  }, 90_000);
+
+  it("says who administers may also ask it themselves, when the line leaves their own node", async () => {
+    await endAll();
+    const [mine, to] = [await personNode(owner), await personNode(lia)];
+    expect((await targets(owner, mine)).find((one) => one.node === to)).toMatchObject({ allowed: true, mayAsk: true });
+  }, 60_000);
+
+  it("between two groups one does not answer for is the administration's, and undoing its end makes it so again", async () => {
+    await endAll();
+    const made = (await targets(owner, `unit:${pay}`)).find((one) => one.node === `unit:${tax}`);
+    expect(made.operation).toEqual({ ...between(), administration: true });
+    await apply(owner, made.operation);
+    expect(rows()).toMatchObject([{ origin: "administration", state: "active" }]);
+    const ended = await ok(owner, "POST", "/api/studio/apply", { operations: [{ op: "end_agent_link", link: (await listed(owner))[0].id }] });
+    expect(rows()).toEqual([]);
+    const undo = await ok(owner, "POST", `/api/studio/changes/${ended.change}/preview`);
+    await ok(owner, "POST", `/api/studio/changes/${ended.change}/undo`, { mark: undo.mark });
+    expect(rows()).toMatchObject([{ origin: "administration", state: "active" }]);
+  }, 90_000);
 });

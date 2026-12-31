@@ -18,9 +18,12 @@ import { StudioRefusal, type FamilyOutcome, type OperationFamily } from "./apply
 import type { StoredOperation } from "./changes.ts";
 import type { StudioViewer } from "./structure.ts";
 
-export type LinkAsk =
-  | { fromGroup: string; toGroup: string; allBots?: boolean; can?: LinkAbility[]; rounds?: number; days?: number }
-  | { toBot: string; from: { kind: "group" | "bot" | "person"; id: string }; can?: LinkAbility[]; rounds?: number; days?: number };
+/** `administration`: asked on the map as a link of the administration (ADR 0038); it counts only where who asks does not
+ * grant, and a person is reached no other way. */
+export type LinkAsk = { can?: LinkAbility[]; rounds?: number; days?: number; administration?: true } & (
+  | { fromGroup: string; toGroup: string; allBots?: boolean }
+  | { toBot: string; from: { kind: "group" | "bot" | "person"; id: string } }
+  | { toPerson: string; from: { kind: "bot" | "person"; id: string } });
 
 export interface LinkFamilyDeps {
   store: AgentLinkStore;
@@ -44,13 +47,13 @@ const terms = {
   days: z.number().int().min(1).max(3650).optional(),
 };
 const link = z.string().min(1).max(64);
-const createSchema = z.object({ op: z.literal("create_agent_link"), from: end, to: end, allBots: z.boolean().optional(), bothWays: z.boolean().optional(), ...terms }).strict();
+const createSchema = z.object({ op: z.literal("create_agent_link"), from: end, to: end, allBots: z.boolean().optional(), bothWays: z.boolean().optional(), administration: z.literal(true).optional(), ...terms }).strict();
 const changeSchema = z.object({ op: z.literal("change_agent_link"), link, ...terms }).strict()
   .refine(({ can, rounds, days }) => can !== undefined || rounds !== undefined || days !== undefined);
 const toggle = <O extends "pause_agent_link" | "resume_agent_link" | "end_agent_link">(op: O) => z.object({ op: z.literal(op), link }).strict();
 
 /** What undoing writes; the schemas above refuse its fields. */
-type Restore = { op: "create_agent_link"; restore: { from: LinkEnd; to: LinkEnd; can: LinkAbility[]; maxRounds: number | null; expiresAt: number | null } };
+type Restore = { op: "create_agent_link"; restore: { from: LinkEnd; to: LinkEnd; can: LinkAbility[]; maxRounds: number | null; expiresAt: number | null; administration?: true } };
 type PutBack = { op: "change_agent_link"; link: string; terms: { can: LinkAbility[]; maxRounds: number | null; expiresAt: number | null } };
 type Asked = z.infer<typeof createSchema> | z.infer<typeof changeSchema> | { op: "pause_agent_link" | "resume_agent_link" | "end_agent_link"; link: string } | Restore | PutBack;
 
@@ -97,15 +100,18 @@ export function linkFamily({ store, facts, proposal, offered, names, told, langu
       const restore = "restore" in asked ? asked.restore : null;
       const from = restore ? restore.from : (asked as z.infer<typeof createSchema>).from, to = restore ? restore.to : (asked as z.infer<typeof createSchema>).to;
       const { can, rounds, days, allBots } = restore ? { can: restore.can, rounds: undefined, days: undefined, allBots: restore.from.kind === "group" && restore.from.scope === "bots-all" } : asked as z.infer<typeof createSchema>;
+      const { administration } = restore ?? (asked as z.infer<typeof createSchema>);
       let ask: LinkAsk;
-      if (to.kind === "group") {
+      if (to.kind === "person") {
+        if (from.kind === "group") throw invalid();
+        ask = { toPerson: to.id, from: { kind: from.kind as "bot" | "person", id: from.id }, can, rounds, days };
+      } else if (to.kind === "group") {
         if (from.kind !== "group") throw invalid();
         ask = { fromGroup: from.id, toGroup: to.id, allBots, can, rounds, days };
-      } else if (to.kind === "bot") ask = { toBot: to.id, from: { kind: from.kind as "group" | "bot" | "person", id: from.id }, can, rounds, days };
-      else throw invalid();
-      const found = proposal(viewer.auth, ask);
+      } else ask = { toBot: to.id, from: { kind: from.kind as "group" | "bot" | "person", id: from.id }, can, rounds, days };
+      const found = proposal(viewer.auth, administration ? { ...ask, administration } : ask);
       if (!found) throw denied();
-      return done(ops.request(found.viewer, { from: found.from, to: found.to, ...found.input, ...(restore ? { maxRounds: restore.maxRounds, expiresAt: restore.expiresAt } : {}) }), null, found.viewer);
+      return done(ops.request(found.viewer, { from: found.from, to: found.to, administration, ...found.input, ...(restore ? { maxRounds: restore.maxRounds, expiresAt: restore.expiresAt } : {}) }), null, found.viewer);
     }
     const may = offered(viewer.auth, asked.link), before = links.get(asked.link);
     if (!may || !before || before.state === "ended") throw missing();
@@ -137,7 +143,8 @@ export function linkFamily({ store, facts, proposal, offered, names, told, langu
       ...(asked.op === "end_agent_link" ? [] : [
         ...(standing.status === "pending" ? [say(standing.reason === "awaiting-admin" ? "server.studio.link.awaitsAdmin" : "server.studio.link.awaitsAccept", params)] : []),
         ...(standing.status === "paused" && standing.reason === "no-coordinator" ? [say("server.studio.link.noCoordinator")] : []),
-        ...(asked.op === "create_agent_link" ? [say(after.from.kind === "group" && after.to.kind === "group" ? "server.studio.link.readsGroups" : "server.studio.link.readsManager", params)] : []),
+        ...(asked.op === "create_agent_link" ? [say(after.from.kind === "group" && after.to.kind === "group" ? "server.studio.link.readsGroups"
+          : after.origin === "administration" ? "server.studio.link.readsAdministered" : "server.studio.link.readsManager", params)] : []),
       ]),
     ];
     const change = linkChange(before, after);

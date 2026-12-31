@@ -20,7 +20,8 @@ export function linkChange(before: AgentLink | null, after: AgentLink): LinkChan
   // A yes, the admin's too, and what stopped being released are not taken back by this: ending the link is how.
   const agreed = !made && (before.grantedBy !== after.grantedBy || before.adminBy !== after.adminBy || JSON.stringify(before.released) !== JSON.stringify(after.released));
   const undo: StoredOperation[] | null = made ? [{ op: "end_agent_link", link }]
-    : ended ? [{ op: "create_agent_link", restore: { from: before.from, to: before.to, can: before.can, maxRounds: before.maxRounds, expiresAt: before.expiresAt } }]
+    : ended ? [{ op: "create_agent_link", restore: { from: before.from, to: before.to, can: before.can, maxRounds: before.maxRounds, expiresAt: before.expiresAt,
+      ...(before.origin === "administration" ? { administration: true as const } : {}) } }]
       : op === "pause_agent_link" ? [{ op: "resume_agent_link", link }]
         : op === "resume_agent_link" ? [{ op: "pause_agent_link", link }]
           : agreed ? null : [{ op: "change_agent_link", link, terms: { can: before.can, maxRounds: before.maxRounds, expiresAt: before.expiresAt } }];

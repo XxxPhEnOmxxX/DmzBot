@@ -1,6 +1,6 @@
 // What the web's reading of the links between agents (server/routes/agent-links.ts) takes from this server.
 import { agentLinks } from "../agent-links/links.ts";
-import { groupPair, linkStatus } from "../agent-links/policy.ts";
+import { allowedBetween, groupPair, linkStatus } from "../agent-links/policy.ts";
 import { LINK_ROUNDS } from "../agent-links/turn.ts";
 import { exchangeOf, type ExchangeLine } from "../agent-links/exchange.ts";
 import { requestsOf, type RequestLine } from "../agent-links/requests.ts";
@@ -9,6 +9,7 @@ import type { BotLinkInput, GroupLinkInput, LinkAskers, LinkLimit, LinkView, Lin
 import { linkReader, type AgentLink, type LinkEnd, type LinkTermsInput } from "../../shared/agent-link.ts";
 import type { OrgView } from "../../shared/org.ts";
 import type { RequestAuth } from "../request-auth.ts";
+import type { LinkAsk } from "../studio/link-operations.ts";
 import { defaultBotPerson } from "../../shared/default-bot.ts";
 import type { AgentLinkStore } from "../identity/agent-links.ts";
 import type { PeopleDirectory } from "../identity/people-directory.ts";
@@ -140,9 +141,18 @@ export function createAgentLinkViewHost(deps: AgentLinkViewHostDeps) {
     };
   };
   /** Who asks and what they ask, as the rules take it; null when the web offers them no such link to ask for. */
-  const proposal = (auth: RequestAuth, asked: GroupLinkInput | BotLinkInput) => {
+  const proposal = (auth: RequestAuth, asked: GroupLinkInput | BotLinkInput | LinkAsk) => {
     const { can, rounds, days } = asked;
     const input: LinkTermsInput = { can: can ?? ["ask"], maxRounds: rounds ?? null, expiresAt: days === undefined ? null : Date.now() + days * DAY };
+    if ("toPerson" in asked) {
+      const { toPerson, from } = asked, viewer = viewerOf(auth);
+      // Security invariant: a person is reached from the screen by the administration alone (Q793, ADR 0038).
+      if (!viewer || !("administration" in asked) || !asked.administration || toPerson === viewer.id || !facts.personActive(toPerson)) return null;
+      const bot = from.kind === "bot" ? deps.bots().find((one) => one.id === from.id) : null;
+      if (from.kind === "bot" ? !bot || bot.hidden || defaultBotPerson(bot) || !deps.sees(viewer.key, bot.id) : !facts.personActive(from.id)) return null;
+      const asking: LinkEnd = { kind: from.kind, id: from.id }, to: LinkEnd = { kind: "person", id: toPerson };
+      return { viewer: viewer.id, from: asking, to, input: { ...input, can: can ?? [allowedBetween(facts, asking, to).can[0]!] } };
+    }
     if ("toBot" in asked) {
       const { toBot, from } = asked, may = askersOf(auth, toBot);
       const choices = may && { group: may.askers.groups, bot: may.askers.bots, person: may.askers.people }[from.kind];
