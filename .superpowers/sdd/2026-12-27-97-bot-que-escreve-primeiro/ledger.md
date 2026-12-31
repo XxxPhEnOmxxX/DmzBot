@@ -345,3 +345,17 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 
 **Idade dos outros caminhos (item c).** Retomada por login: a mesma chave, só até 24 h e sem escrita nova (`sign-in-resume.test`). Falta de memória: uma vez, 30 s, sem escrita nova (`team-notices-retry.test`). Limite do provedor: o reenvio não pega o turno do próprio contato (`peer-limit-resend.test`). Todos passam pela mesma conta de falas e de idade.
 
+
+## 31/12, F1: cada turno do contato lê e age só sobre o assunto dele (exec-97c)
+
+- **Causa** (preparo D3, limite anotado no P8): a conversa do contato é uma só, e o motor mantinha o processo dela entre os turnos. O que se falou do assunto de uma pessoa chegava ao turno do assunto de outra sem aparecer no pedido.
+- **Feito** (desenho aprovado pelo Chefe): a chave de cada mensagem do contato fica no registro selado do assunto, sem coluna; o turno preso a assunto recebe só as linhas do assunto da mensagem que responde (`messenger-matter-context.ts`); quando o assunto muda, a sessão do motor não é retomada; linha sem assunto, resumo e digest ficam de fora; o relato e o "fora do assunto" valem pelo assunto da mensagem do turno.
+- **Retiradas:** o filtro, o fim da sessão e o assunto da mensagem, cada uma derruba o e2e de duas pessoas. O `followUp: "queue"` que se acrescentou não derrubava nada (a conversa do contato já é lida por mais de um e põe na fila): retirado.
+- **Limite:** ao passar a conversa a outro bot, a nota de abertura vem da linha anterior e não é filtrada por assunto.
+
+## 31/12, anotados da revisão do P11 (exec-97c)
+
+- O áudio convertido fica sob a pasta que a partida apaga, também o que o transcritor converte.
+- **Decisão do Chefe:** na hora de baixar não há um "bot que vai ler"; baixa-se se alguma ligação do canal tem `media`, a transcrição fica à parte (`files[].said`, selada) e só vai a bot cuja ligação tem `media`, no `left_read` e na linha que a ordem abre.
+- Segunda nota do dia (por pessoa que deixou o recado) e nota de mais de 2 minutos dizem o motivo próprio; textos aprovados pelo Chefe.
+- `handed-work-restart`: `passed: true` restringe (o trabalho passado não lê os recados) e é certo seguir depois de reiniciar; só o esperado do teste mudou.
