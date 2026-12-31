@@ -1,6 +1,6 @@
 # 2026-12-27-90 — relatório (rascunho)
 
-Studio S6: as pessoas aparecem no Studio como nós, com os canais por onde falam com o bot. **A mudança não está entregue:** o nó da pessoa aberto ainda não está ligado ao mapa, à lista nem ao teclado. O detalhe de cada passo está no `ledger.md`.
+Studio S6: as pessoas aparecem no Studio como nós, com os canais por onde falam com o bot. **A mudança não está entregue:** o nó da pessoa aberto está ligado, na branch da mudança, e falta o Chefe liberar as capturas e a revisora ler. O detalhe de cada passo está no `ledger.md`.
 
 ## O que está feito
 
@@ -11,15 +11,17 @@ Studio S6: as pessoas aparecem no Studio como nós, com os canais por onde falam
 | Tela (T8, T9) | Outras pessoas, papel e canais no mapa e na lista; janela Nova pessoa | #1141, #1161 |
 | Componentes do nó aberto (parte da T10) | `PersonOpen` e `PersonChannels`, e desfazer e convidar pela chave do mapa | na base da mudança |
 | Correção e preparo da ligação | a conta é achada pela chave do mapa; Settings → People abre a pessoa que outra tela pedir | branch da mudança |
+| Nó da pessoa aberto (T10 e T11) | abre pelo mapa, pela lista, pelo Enter e como página no celular; cada leitor vê só a sua parte | branch da mudança |
 | Prova real | [roteiro](../../../docs/contexts/identidade-e-acesso/plans/2026-12-30-prova-real-das-pessoas-e-seus-canais.md), não executado | branch da mudança |
 
 ## O que falta
 
-- Ligar o nó da pessoa no mapa e a página no celular (T10).
-- A linha da pessoa na lista e o Enter no mapa, o roteiro de navegador com o nó aberto, `DESIGN.md` §18 e as capturas (T11).
 - A prova real, com o usuário presente (T12). Depende das provas da 2026-12-27-94 e da 2026-12-27-95.
+- O teclado virtual de um celular real com o nó aberto.
 
-A ligação e a lista esperam respostas do usuário sobre a janela da pessoa (protótipo), o que ela mostra no modo Simples e o toque na linha de quem tem bot pessoal.
+## Decisões
+
+O usuário respondeu “Todas recomendações” em 31/12: o prazo do convite da conta aparece a quem administra pessoas; a própria pessoa vê “Web: ativo” e desfaz o vínculo também no modo Simples; “Desfazer vínculo” fica no bloco por conta; tocar na pessoa a abre, e o bot pessoal se mostra por uma seta à parte.
 
 ## Desempenho
 
