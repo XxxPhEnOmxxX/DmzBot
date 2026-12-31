@@ -12,6 +12,8 @@ export interface LinkFacts {
   leadsGroup(personId: string, groupId: string): boolean;
   /** Whether this active person is a responsible of the group or of one above it: never by a permission. */
   answersFor(personId: string, groupId: string): boolean;
+  /** Who is active and responsible for the group, or, when it has nobody, for the nearest one above that has. */
+  responsiblesOf(groupId: string): readonly string[];
   /** The group exists and is not archived. */
   groupLives(groupId: string): boolean;
   /** The groups whose people this person is one of, now. */
@@ -62,10 +64,22 @@ export function isGoverned(facts: LinkFacts, from: LinkEnd, to: LinkEnd): boolea
   return asking !== null && answering !== null && asking !== answering;
 }
 
+/** Whether the reader of a link of the administration may still be who reads it: active, and of a group still answering
+ * for it. */
+export function stillReads(link: AgentLink, facts: LinkFacts): boolean {
+  const reader = link.readerId;
+  if (reader === null) return false;
+  return link.to.kind === "group" ? facts.answersFor(reader, link.to.id) : facts.personActive(reader);
+}
+
 /** Whether who granted the link may no longer grant it: it waits for another who may (links.ts, `accept`). */
 export function lostGrant(link: AgentLink, facts: LinkFacts): boolean {
   const by = link.grantedBy;
-  return by !== null && !(facts.personActive(by) && grants(facts, by, link.to) && facts.holds(by, link.released));
+  if (by === null) return false;
+  if (!facts.personActive(by)) return true;
+  // One of the administration rests on the permission of who made it, not on anything of their own (ADR 0038, item 5).
+  if (link.origin === "agreed") return !(grants(facts, by, link.to) && facts.holds(by, link.released));
+  return !(facts.isAdmin(by) && stillReads(link, facts));
 }
 
 export function linkStatus(link: AgentLink, facts: LinkFacts, policy: LinkPolicy, now: number): LinkStanding {

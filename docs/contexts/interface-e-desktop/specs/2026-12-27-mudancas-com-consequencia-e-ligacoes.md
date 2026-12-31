@@ -170,6 +170,15 @@ A lista avisa e não impede. Bot que a pessoa não vê não é nomeado nem conta
 - O administrador não libera nada do dono, nem ao criar nem depois.
 - Quem a criou sai ou perde a permissão: a ligação pausa, e outro administrador a assume, como na ADR 0023, item 2.5.
 
+**Setor como destino** (emenda de 2026-12-30, decidida pelo Chefe por delegação do usuário; o usuário pode revê-la). “Dono do destino” é quem concederia pelo caminho comum.
+
+- Lê a conversa um responsável ativo do setor de destino, ou, sem nenhum, do setor de cima mais próximo que tenha, fixado na criação. Nunca o administrador que criou, mesmo que assuma a ligação depois.
+- O administrador que responde pelo destino não faz ligação da administração: é o caminho comum (“Responsável de quem atende”). A permissão sozinha não conta como responder.
+- Sem responsável ativo, a criação recusa, dizendo o motivo.
+- Só os bots de outro setor perguntam a um setor por esse caminho, e o que passa fica com os responsáveis dos dois, como em toda ligação entre setores.
+- O leitor deixa de responder pelo setor (sai, perde o papel, é desativado): a ligação pausa e um administrador a assume com outro responsável. A conversa antiga fica com quem a tinha; o que o novo responsável lê dela é o que já leria por responder pelo setor.
+- O aviso da criação vai a esse responsável, pela caixa de entrada, como o aviso ao dono.
+
 **Aviso ao dono:** na hora, pela caixa de entrada que já serve às ligações: quem ligou, o que passa a poder chegar e como pedir a retirada ([U4](#u4--o-que-o-dono-faz-com-a-ligação-da-administração)). O texto é do servidor. Bot compartilhado: o aviso vai a quem o gerencia.
 
 ### Recado entre bots pessoais (Q17c)

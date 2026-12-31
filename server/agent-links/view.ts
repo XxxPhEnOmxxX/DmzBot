@@ -1,7 +1,7 @@
 // Who sees which links between agents, and what of each (2026-12-13-14, L5a). Security invariant: a side of a link sees
 // its structure (a group's member counts as one, without what happened on it), who administers sees every link's
 // structure, anyone else sees nothing of it; the conversation and the
-// name of a refused tool go only to who granted the link, who reads that conversation anyway.
+// name of a refused tool go only to who reads that conversation anyway (`linkReader`).
 import { linkReader, type AgentLink, type LinkEnd, type LinkPolicy, type Released } from "../../shared/agent-link.ts";
 import type { LinkView, LinkViewEnd, LinkWebAction, OutsideEntry } from "../../shared/agent-link-view.ts";
 import { appsReleased, classesReleased, usesReleased } from "./apps.ts";
@@ -45,6 +45,8 @@ export function requestReader(link: AgentLink, viewer: string, facts: LinkFacts)
   if (link.state === "ended") return null;
   if (betweenGroups(link)) return facts.answersFor(viewer, link.from.id) || facts.answersFor(viewer, link.to.id) ? () => true : null;
   if (linkReader(link) === viewer || controls(facts, viewer, link.to)) return () => true;
+  // Of one of the administration, managing the shared bot that asks gives nothing of what the person answered.
+  if (link.origin === "administration" && link.from.kind === "bot" && facts.personalOwner(link.from.id) === null) return null;
   const member = link.from.kind === "group" && facts.groupsOf(viewer).includes(link.from.id);
   return member || controls(facts, viewer, link.from) ? (botId) => controls(facts, viewer, { kind: "bot", id: botId }) : null;
 }
@@ -54,6 +56,8 @@ export function requestReader(link: AgentLink, viewer: string, facts: LinkFacts)
  * refuses whatever is not offered here. */
 export function webActions(link: AgentLink, viewer: string, facts: LinkFacts, policy: LinkPolicy): LinkWebAction[] {
   if (link.state === "ended") return [];
+  // Security invariant (ADR 0038, item 4): only who administers acts on one of the administration.
+  if (link.origin === "administration") return facts.isAdmin(viewer) ? ["limit", link.fromPausedBy !== null || link.toPausedBy !== null ? "resume" : "pause", "end"] : [];
   if (betweenGroups(link)) {
     const asking = controls(facts, viewer, link.from), answering = controls(facts, viewer, link.to);
     const accept: LinkWebAction[] = answering && link.grantedBy === null && facts.personActive(link.requestedBy) ? ["accept"] : [];
@@ -86,20 +90,22 @@ export function linkViews(links: readonly AgentLink[], viewer: string, deps: Lin
     const side = controls(facts, viewer, link.from) || controls(facts, viewer, link.to) || grants(facts, viewer, link.to);
     const party = side || from.member === true;
     if (!party && !administers) return [];
-    const granted = link.grantedBy === viewer;
-    const onlyMember = !side && !administers;
-    const conversation = onlyMember ? null : deps.conversation(link);
-    const refused = onlyMember ? null : deps.refusals(link.id);
-    const running = onlyMember ? null : deps.running?.(link.id) ?? null;
+    const reads = linkReader(link) === viewer;
+    // Of one of the administration, who only administers it sees that it is there and its terms, nothing that passed.
+    const answers = link.to.kind === "group" ? facts.answersFor(viewer, link.to.id) : controls(facts, viewer, link.to);
+    const onlyTerms = (!side && !administers) || (link.origin === "administration" && !reads && !answers);
+    const conversation = onlyTerms ? null : deps.conversation(link);
+    const refused = onlyTerms ? null : deps.refusals(link.id);
+    const running = onlyTerms ? null : deps.running?.(link.id) ?? null;
     const actions = webActions(link, viewer, facts, deps.policy);
-    const writes = granted ? writesOf(link.released) : undefined;
+    const writes = reads ? writesOf(link.released) : undefined;
     return [{
       id: link.id, from, to: endOf(link.to), side: party ? "mine" as const : "network" as const,
       can: link.can, reads: usesReleased(link.released), ...(writes ? { writes } : {}), rounds: link.maxRounds ?? deps.rounds, expiresAt: link.expiresAt,
       standing: linkStatus(link, facts, deps.policy, deps.now),
       ...(conversation?.lastAt === undefined ? {} : { lastUsedAt: conversation.lastAt }),
-      ...(refused ? { refusals: { count: refused.count, lastAt: refused.lastAt, ...(granted && refused.tool ? { tool: refused.tool } : {}) } } : {}),
-      ...(granted && conversation ? { conversation: { botId: conversation.botId, threadId: conversation.threadId } } : {}),
+      ...(refused ? { refusals: { count: refused.count, lastAt: refused.lastAt, ...(reads && refused.tool ? { tool: refused.tool } : {}) } } : {}),
+      ...(reads && conversation ? { conversation: { botId: conversation.botId, threadId: conversation.threadId } } : {}),
       ...(actions.length ? { actions } : {}),
       // The names are for who manages the bot; a path leaves the server for nobody.
       ...(actions.length && link.to.kind === "bot" && link.released.files ? { files: link.released.files.map((file) => file.name) } : {}),

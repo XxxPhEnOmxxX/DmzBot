@@ -140,3 +140,13 @@ Aprovado pelo Chefe no que não aguarda o usuário. Nenhum código começado: es
   - `history.set(false)` depois da junção com a 87: `useConfigAsk` e `onSetting` passam por `toMap()`; o primeiro tem teste (`StudioPage.dom.test.ts`).
   - **Decisão do Chefe por delegação de 31/12** (“Tome as decisões mais eficientes e que atendas os principios de projeto e do produto”): textos aprovados (frase de `server.org.undoLate` e o botão `approval.applied.openHistory`); os dois cartões ganham o botão, em duas entregas, o de `studio` depois da T13 da 91.
   - **Decisão do Chefe por delegação de 31/12** (mesma citação): o cartão atrasado não mostra “Desfazer”, só “Abrir no histórico” e “Detalhes”; botão que só sabe recusar não fica na tela. O Studio não tem porta de permissão (`/api/studio/changes` é de todos), então não há quem veja o cartão e não abra o Histórico.
+
+
+## T12a — regras do servidor da ligação da administração (2026-12-30, exec-85b)
+
+- **Como se pede:** `agentLinks().request` com `administration: true`. Só vale quando quem pede não concede pelo destino; sem o campo, ser administrador não basta (U1).
+- **O que grava:** `origin: administration`, `madeBy` e `readerId`. O esquema exige `granted_by` em ligação ativa, então `grantedBy` guarda o administrador; todo leitor de conversa, ferramenta recusada e responsável passou a usar `linkReader`.
+- **Quem age:** só quem tem `bots.manage` pausa, retoma, muda, assume e encerra; dono recusa com `administration` (U4). Nada se libera, nem ao ampliar.
+- **Setor como destino** — decisão do Chefe por delegação, revisável pelo usuário. Base: spec, seção “Ligação da administração” (a conversa que atende é do dono do destino; o administrador nunca lê pedido, resposta nem ferramenta recusada). Emenda escrita na mesma seção.
+- **Pergunta aberta ao usuário (vai no relatório):** a leitura da ligação da administração entre setores é a dos responsáveis, como fixado acima?
+
