@@ -57,7 +57,12 @@ export function requestReader(link: AgentLink, viewer: string, facts: LinkFacts)
 export function webActions(link: AgentLink, viewer: string, facts: LinkFacts, policy: LinkPolicy): LinkWebAction[] {
   if (link.state === "ended") return [];
   // Security invariant (ADR 0038, item 4): only who administers acts on one of the administration.
-  if (link.origin === "administration") return facts.isAdmin(viewer) ? ["limit", link.fromPausedBy !== null || link.toPausedBy !== null ? "resume" : "pause", "end"] : [];
+  if (link.origin === "administration") {
+    if (!facts.isAdmin(viewer)) return [];
+    // Taken over only from who no longer administers: while they do, it is theirs.
+    const by = link.grantedBy, left = by !== null && !(facts.personActive(by) && facts.isAdmin(by));
+    return [...(left ? ["accept" as const] : []), "limit", link.fromPausedBy !== null || link.toPausedBy !== null ? "resume" : "pause", "end"];
+  }
   if (betweenGroups(link)) {
     const asking = controls(facts, viewer, link.from), answering = controls(facts, viewer, link.to);
     const accept: LinkWebAction[] = answering && link.grantedBy === null && facts.personActive(link.requestedBy) ? ["accept"] : [];
@@ -101,6 +106,7 @@ export function linkViews(links: readonly AgentLink[], viewer: string, deps: Lin
     const writes = reads ? writesOf(link.released) : undefined;
     return [{
       id: link.id, from, to: endOf(link.to), side: party ? "mine" as const : "network" as const,
+      ...(link.origin === "administration" ? { administration: true as const } : {}),
       can: link.can, reads: usesReleased(link.released), ...(writes ? { writes } : {}), rounds: link.maxRounds ?? deps.rounds, expiresAt: link.expiresAt,
       standing: linkStatus(link, facts, deps.policy, deps.now),
       ...(conversation?.lastAt === undefined ? {} : { lastUsedAt: conversation.lastAt }),

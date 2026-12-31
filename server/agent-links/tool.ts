@@ -96,6 +96,7 @@ const REFUSALS: Record<LinkRefusal, string> = {
   "no-reader": "Nobody active is responsible for that group, so there is nobody to read what would pass. Name a responsible first. Nothing changed.",
   "personal-only": "Between two people's own agents there is only notify and ask: no work is handed over and nothing of theirs is released. To have something done, send them a note with coordinate_bots and reply none. Nothing changed.",
 };
+const ON_THE_MAP = "This link belongs to the administration. To widen, take over or resume it, use Links, on the map, which shows what changes before you confirm.";
 const NEEDS_FROM_GROUP = "A group is asked only by another group's bots: give from_group too. Nothing changed.";
 const ALL_BOTS_ONLY = "all_bots is only for a link from one group to another. Nothing changed.";
 const NOT_ADMIN = "Only who administers this installation reads or changes these settings. Nothing changed.";
@@ -245,10 +246,20 @@ export function createLinkTool(deps: LinkToolDeps) {
     return { ok: true, text: `${line(link, me)}\n${active ? "It holds now." : "Sent. It holds once they say yes to their own agent."}` };
   }
 
+  /** The terms a call names, as the operations take them. */
+  const termsAsked = (args: z.infer<typeof argsSchema>) => ({
+    ...(args.can ? { can: args.can } : {}),
+    ...(args.rounds !== undefined ? { maxRounds: args.rounds } : {}),
+    ...(args.days !== undefined ? { expiresAt: clock() + args.days * DAY } : {}),
+  });
+
   function act(me: string, turn: LinkTurn, args: z.infer<typeof argsSchema>): LinkAnswer {
     const link = args.link ? deps.store.get(args.link) : null;
     const involved = link && (controls(deps.facts, me, link.from) || controls(deps.facts, me, link.to) || grants(deps.facts, me, link.to)
       || (deps.facts.isAdmin(me) && linkStatus(link, deps.facts, deps.store.policy(), clock()).status === "pending"));
+    // Security: what gives or gives back on one of the administration is done on the map, which first says what changes.
+    if (link?.origin === "administration" && link.state !== "ended" && deps.facts.isAdmin(me) && (args.action === "accept" || args.action === "resume"
+      || (args.action === "limit" && !onlyNarrows(link, { ...link, ...termsAsked(args) })))) return { ok: false, text: ON_THE_MAP };
     if (!link || !involved) return { ok: false, text: NO_LINK };
     // A person's own apps go only to their own agent: a bot others use would read them into its answers. A shared bot's
     // link releases files of that bot, by who manages it, talking with it (Q863).
@@ -268,12 +279,7 @@ export function createLinkTool(deps: LinkToolDeps) {
       if ("refused" in next) return { ok: false, text: next.refused };
       if (releasing || (!takeover && link.mode === "granted")) release = { mode: "granted", released: next.released };
     }
-    const over = {
-      ...release,
-      ...(args.can ? { can: args.can } : {}),
-      ...(args.rounds !== undefined ? { maxRounds: args.rounds } : {}),
-      ...(args.days !== undefined ? { expiresAt: clock() + args.days * DAY } : {}),
-    };
+    const over = { ...release, ...termsAsked(args) };
     let said: LinkSaid, news: LinkNews, result: LinkResult;
     if (args.action === "accept") {
       if (!clean(turn.threadId)) return { ok: false, text: OUTSIDE };

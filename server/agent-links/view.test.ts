@@ -287,3 +287,20 @@ it("offers no accept of an invite whose asker is no longer active", () => {
   at.inactive.add("sam");
   expect(webActions(groups, "gina", factsOf(at), "owners")).not.toContain("accept");
 });
+
+describe("a link of the administration on the web", () => {
+  const made = (over: Partial<AgentLink> = {}) => linkRecord({ origin: "administration", readerId: "bruno", grantedBy: "adm", ...over });
+
+  it("says it is the administration's on every row of it, and of no other", () => {
+    expect(views("adm", [made()])[0]).toMatchObject({ administration: true });
+    expect(views("bruno", [made()])[0]).toMatchObject({ administration: true });
+    expect(views("bruno", [ofBruno])[0]).not.toHaveProperty("administration");
+  });
+
+  it("offers to take it over only to who administers, and only when who made it lost the permission", () => {
+    const facts = factsOf(world());
+    expect(webActions(made(), "adm", facts, "owners")).toEqual(["limit", "pause", "end"]);
+    expect(webActions(made({ grantedBy: "gina" }), "adm", facts, "owners")).toEqual(["accept", "limit", "pause", "end"]);
+    for (const viewer of ["ana", "bruno", "gina", "sam"]) expect(webActions(made({ grantedBy: "gina" }), viewer, facts, "owners")).toEqual([]);
+  });
+});
