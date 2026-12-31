@@ -8749,7 +8749,7 @@
   "serverError.lines.ended": "Esta conversa terminou. Quando a pessoa escrever de novo, outra se abre.",
   "serverError.mandate.writeOutsideWeb": "Escrever primeiro a gente de fora só se autoriza na web, por quem responde pela automação.",
   "serverError.mandate.writeOutsideToolLater": "Por enquanto o número só pode vir de um campo do evento de um canal de entrada: uma ferramenta ainda não pode ser a fonte.",
-  "serverError.mandate.writeOutsideEventOnly": "Por enquanto só um canal de entrada pode escrever primeiro a gente de fora: rotinas, webhooks e eventos de app não guardam o evento em que o número veio.",
+  "serverError.mandate.writeOutsideEventOnly": "Esta automação não pode escrever primeiro a pessoas de fora. Por enquanto, só a que começa por uma mensagem recebida num canal pode.",
   "serverError.lines.askedForNoMore": "Esta pessoa pediu para não receber mensagens. Você pode responder se ela escrever.",
   "serverError.lines.startNotAllowed": "A conversa terminou, e este canal não permite escrever primeiro aqui.",
   "serverError.lines.startLimit": "A conversa terminou, e não dá para iniciar uma mensagem com essa pessoa agora. Tente mais tarde.",

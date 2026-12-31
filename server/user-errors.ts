@@ -179,7 +179,7 @@ export const USER_ERROR = {
   "serverError.lines.ended": "This conversation has ended. When they write again, another one opens.",
   "serverError.mandate.writeOutsideWeb": "Writing first to people outside is authorised only on the web, by whoever answers for the automation.",
   "serverError.mandate.writeOutsideToolLater": "For now the number can only come from a field of an entry channel's event: a tool cannot be the source yet.",
-  "serverError.mandate.writeOutsideEventOnly": "For now only an entry channel can write first to people outside: routines, webhooks and app events do not keep the event the number came in.",
+  "serverError.mandate.writeOutsideEventOnly": "This automation cannot write first to people outside. For now, only one that starts from a message received on a channel can.",
   "serverError.lines.askedForNoMore": "This person asked not to receive messages. You can answer if they write.",
   "serverError.lines.startNotAllowed": "The conversation ended, and this channel does not allow writing first here.",
   "serverError.lines.startLimit": "The conversation ended, and no new message can be started with this person now. Try again later.",
