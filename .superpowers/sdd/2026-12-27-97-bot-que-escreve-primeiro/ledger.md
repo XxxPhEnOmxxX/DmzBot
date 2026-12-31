@@ -192,3 +192,7 @@ Provado num servidor inteiro com motor falso (`server/handed-work-restart.e2e.te
 - Ferramenta como fonte: P12b (app conectado). Servidor MCP próprio segue recusado.
 - O início em si (ferramenta `write_first` para automação, limite do dia, texto não confirmado, repasse, aviso ao responsável): espera o P10, que mexe em `starts.ts` e `messenger-host.ts`.
 - A seção no `MandateDialog`: depois, com protótipo se for D3. Até lá só a API da web a grava.
+
+**Para a tela (2026-12-31):** o `GET` do mandato traz `able.writeOutside`, verdadeiro só em canal de entrada (a barreira continua em `check`); o teto de pessoas novas por dia é `WRITE_OUTSIDE_PER_DAY_MAX`. O texto da recusa por tipo de automação mudou por **decisão do Chefe por delegação de 31/12** (“Tome as decisões mais eficientes e que atendas os principios de projeto e do produto”): diz em palavras comuns que só a automação que começa por mensagem recebida num canal pode.
+
+**Provado retirando:** a recusa fora da tela, a fonte ferramenta (ao autorizar e ao provar), a automação sem canal de entrada, o `bots.trust`, a classe “Enviar e pagar”, o run da própria automação, a marca `outside` (na prova e no lote), o valor guardado e a preservação pelo cartão da conversa. Retirar a regra de `narrows` não derrubava nada, porque a recusa da tela vem antes; ganhou teste direto.
