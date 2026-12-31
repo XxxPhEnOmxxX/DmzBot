@@ -21,14 +21,14 @@ const AGREED = say("server.messengers.orderAgreed"), DO_NOT = say("server.messen
 
 let lines: Message[], origin: StartOrigin | null, links: ReturnType<MessengerOrderDeps["ways"]>, read: { kind: "connector"; name?: string }[];
 let templates: MessageTemplate[];
-let restored: boolean, sees: boolean, hangs: boolean, dir: string;
+let restored: boolean, sees: boolean, hangs: boolean, dir: string, starting: () => void;
 let started: Parameters<MessengerOrderDeps["start"]>[0][], reached: Reached, reachedFor: object[], told: object[], person: string, named: ReturnType<MessengerOrderDeps["named"]>, open: string | null, needed: string | null, owed: boolean, mine: { id: string; name: string }[], ended: string[], result: ReturnType<MessengerOrderDeps["start"]>;
 
 beforeEach(() => {
   vi.useFakeTimers({ now: 1_800_000_000_000 });
   lines = [{ id: "m1", role: "user", kind: "text", text: `Ask Rui, ${PHONE}, whether the part arrived`, sender: { id: "p_ana" } } as Message];
   origin = { way: "order", person: "p_ana" };
-  restored = false; sees = true; hangs = false;
+  restored = false; sees = true; hangs = false; starting = () => {};
   dir = mkdtempSync(join(tmpdir(), "dmz-orders-"));
   links = [{ channel: "c", name: "Front desk", finds: true }];
   templates = [VISIT];
@@ -45,9 +45,9 @@ const order = () => createMessengerOrder({
     appendMessage: (_thread, message) => { const line = { id: `m${lines.length + 1}`, at: Date.now(), ...message } as unknown as Message; lines.push(line); return line; },
     patchMessage: (_thread, id, patch) => { lines = lines.map((one) => (one.id === id ? { ...one, ...patch } as Message : one)); return lines.find((one) => one.id === id)!; },
   },
-  pending: createPendingOrders(dir), sees: () => sees, restored: () => restored, originOf: () => origin, ways: () => links, templatesOn: async () => templates, named: () => named, openMatter: () => open, readOf: () => read, mine: (bot, by, matter) => (bot === "orders" && by === "p_ana" && matter === "The part" ? mine : []), end: (id) => { ended.push(id); },
+  pending: createPendingOrders(dir, (conversation) => (conversation === "talk" ? "k" : null)), sees: () => sees, restored: () => restored, originOf: () => origin, ways: () => links, templatesOn: async () => templates, named: () => named, openMatter: () => open, readOf: () => read, mine: (bot, by, matter) => (bot === "orders" && by === "p_ana" && matter === "The part" ? mine : []), end: (id) => { ended.push(id); },
   async reach(asked) { reachedFor.push(asked); return hangs ? new Promise<Reached>(() => {}) : reached; },
-  start: (asked) => { started.push(asked); return result; },
+  start: (asked) => { starting(); started.push(asked); return result; },
   toUser: (asked) => { told.push(asked); return true; },
   personOf: () => person, language: () => "en",
   introduce: ({ text }) => `INTRO\n\n${text}\n\nSTOPLINE`, introductionNeeded: () => needed, owesStop: () => owed,
@@ -386,6 +386,15 @@ describe("a server that stops between the yes and the outcome", () => {
       order().recover();
       expect(notices(), "once").toHaveLength(1);
     }
+  });
+
+  it("keeps whom a new recipient turned out to be, so that forgetting the contact before it is back takes the note", async () => {
+    let kept: unknown, after: unknown;
+    starting = () => { kept = left(); createPendingOrders(dir).dropContact("k"); after = left(); };
+    await ask();
+    await answer(GAVE);
+    expect(kept).toEqual([{ request: card().requestId, thread: T, bot: "orders", person: "p_ana", conversation: "talk", contact: "k" }]);
+    expect(after).toEqual([]);
   });
 
   it("keeps nothing of an order that had its outcome, nor says anything of a card that is gone", async () => {
