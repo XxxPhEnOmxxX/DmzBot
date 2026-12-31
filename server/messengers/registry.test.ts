@@ -4,6 +4,7 @@ import { safeFetch } from "../safe-fetch.ts";
 import type { MessengerDriver } from "./driver.ts";
 import { simulated } from "./drivers/simulated.ts";
 import { createTelegram } from "./drivers/telegram.ts";
+import { createWhatsAppOfficial } from "./drivers/whatsapp-official.ts";
 import { createRegistry, driverOf, kinds } from "./registry.ts";
 import { PROFILES } from "./testing/profiles.ts";
 
@@ -26,6 +27,12 @@ describe("the registry of connections", () => {
   it("ships without Telegram, whose line is ready", () => {
     expect(kinds).toEqual(["simulated"]);
     expect(createRegistry([simulated, createTelegram({ fetch: safeFetch })]).kinds).toEqual(["simulated", "telegram"]);
+  });
+
+  // The official WhatsApp mode enters the registry with the real proof (P15 of 2026-12-27-98), with the user present.
+  it("ships without the official WhatsApp mode, whose line is ready", () => {
+    expect(kinds).not.toContain("whatsapp-official");
+    expect(createRegistry([simulated, createWhatsAppOfficial({ fetch: safeFetch })]).kinds).toEqual(["simulated", "whatsapp-official"]);
   });
 
   it("refuses one the service calls that cannot tell its calls from anyone else's", () => {

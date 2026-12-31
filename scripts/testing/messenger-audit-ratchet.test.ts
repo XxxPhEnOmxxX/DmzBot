@@ -47,6 +47,7 @@ const ALLOWED: Record<string, string> = {
   'changed: changed.join(", ")': "words of ours: the names of what changed",
   'changed: ["connection", ...(same(settings, at.settings) ? [] : ["settings"]), ...(at.on ? [] : ["on"])].join(", ")': "words of ours",
   'changed: "on"': "a word of ours",
+  '...(accepted ? { risk: "accepted" } : {})': "a word of ours: who connected accepted the risk the service puts on the account",
   'changed: "responsible"': "a word of ours",
   "...named(made)": "the server's own id of a trigger, its kind in a word of ours, and its bot by name and id: never its name nor what it waits for",
   "...named(was)": "the same",

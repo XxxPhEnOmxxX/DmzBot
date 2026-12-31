@@ -98,6 +98,7 @@ const REFUSALS = {
   connection: [400, "the bot has no such connection, or it was named twice"],
   unreadable: [409, "what this connection reads could not be told"],
   batch: [400, "a batch cannot be of that size"],
+  address: [409, "this server has no public address a service could call"],
   template: [400, "this template cannot be turned on"],
   trigger: [400, "this is no trigger, or its kind cannot change"],
   group: [400, "there is no such group on this channel"],
@@ -347,14 +348,14 @@ export function createMessengers(db: DatabaseSync, readOrg: () => OrgSnapshot, n
     },
 
     /** Wanted on, with these settings. Written also when it was on already, since a new credential comes with it. */
-    connect(by: string, id: string, revision: number, settings: Record<string, string>): MessengerChannel {
+    connect(by: string, id: string, revision: number, settings: Record<string, string>, accepted = false): MessengerChannel {
       return changing(by, id, revision, (at) => {
         if (at.owner !== null && !allows(policy(), at.kind)) refuse("policy");
         if (!linksOf(id).some((link) => link.default)) refuse("default");
         db.prepare("UPDATE messenger_channels SET settings = ?, is_on = 1 WHERE id = ?").run(JSON.stringify(settings), id);
         if (!at.on) cameOn(id);
         bump(id);
-        record(by, "agents.messenger-changed", at, { changed: ["connection", ...(same(settings, at.settings) ? [] : ["settings"]), ...(at.on ? [] : ["on"])].join(", ") });
+        record(by, "agents.messenger-changed", at, { changed: ["connection", ...(same(settings, at.settings) ? [] : ["settings"]), ...(at.on ? [] : ["on"])].join(", "), ...(accepted ? { risk: "accepted" } : {}) });
         return channel(id)!;
       });
     },

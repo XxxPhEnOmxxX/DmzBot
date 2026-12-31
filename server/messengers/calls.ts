@@ -128,6 +128,11 @@ export function createCalls({ store, channel, kinds, driverOf, connectionOf, rec
 
   return {
     door,
+    /** Whether a service could call this server at all. */
+    public(): boolean {
+      const { available, baseUrl } = receiver();
+      return available && reachable(baseUrl) !== null;
+    },
     /** Where the service calls the channel. Null while it could not. Security: with the code, someone may point another
      * account's calls here, so it goes only to the service and to who administers the channel. */
     addressOf(id: string): CallAddress | null {
