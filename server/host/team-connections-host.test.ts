@@ -9,6 +9,9 @@ import type { McpServerSpec } from "../contracts.ts";
 import { McpOAuthManager } from "../mcp-oauth.ts";
 import { personKey } from "../person-key.ts";
 import { appsFromCreator } from "../inherited-apps.ts";
+import { neverWiderThan } from "../never-wider.ts";
+import { Store } from "../store.ts";
+import { CONNECTION_IDS, connectionsOf } from "../../shared/connections.ts";
 import { APP_TOOLS_ENV } from "../connector-app-tools.ts";
 import { createTeamConnectionsHost } from "./team-connections-host.ts";
 
@@ -226,16 +229,38 @@ describe("apps each person connects", () => {
     expect(gone.host.relayActor({ threadId: "ada-chat", generation: "g", connectorsFor: ADA }).refusal).toMatch(/own apps aren't connected here any more.*"Connect your apps again here: https:\/\/cloud.example.test\/cloud\/team\/team-acme-1"/);
   });
 
-  it("gives a bot a Chief made the Chief's grants, never a connection: each turn still gets only its own person's", async () => {
-    const { host, dataDir, composio } = setup({ requester: { "main-chat": CLEO } });
-    adaConnected(host, dataDir);
-    const inherited = appsFromCreator({ createdBy: "ada@acme.test", connectorTools: { gmail: { tools: "*" } } }, { createdBy: "ada@acme.test" });
-    const made = { id: "scout-helper", name: "Scout's helper", ...inherited };
+  /** A turn in Ada's chat, Cleo's and the main one: every context carries the Chief's list, and only Ada's her connection. */
+  async function getsOnlyEachPersonsOwn(made: Parameters<ReturnType<typeof setup>["host"]["appsIntegrations"]>[0], { host, composio }: ReturnType<typeof setup>) {
     for (const thread of ["ada-chat", "cleo-chat", "main-chat"]) await host.appsIntegrations(made, thread, "gen-1");
     const contexts = composio.mcpIntegration.mock.calls.map(([, context]) => context as typeof context & { threadId: string; connectorTools?: unknown });
     expect(contexts.every((context) => JSON.stringify(context.connectorTools) === JSON.stringify({ gmail: { tools: "*" } }))).toBe(true);
     expect(contexts.filter((context) => context.as).map((context) => [context.threadId, context.as])).toEqual([["ada-chat", ADA_ACCESS]]);
     expect(await host.callRefusal({ threadId: "cleo-chat", generation: "gen-1" }, [{ slug: "GMAIL_FETCH_EMAILS" }]), "Cleo's chat never reaches Ada's Gmail").toMatch(/Connect your Gmail/);
+  }
+
+  it("gives a bot a Chief made the Chief's grants, never a connection: each turn still gets only its own person's", async () => {
+    const team = setup({ requester: { "main-chat": CLEO } });
+    adaConnected(team.host, team.dataDir);
+    const chief = { createdBy: "ada@acme.test", connectorTools: { gmail: { tools: "*" as const } } };
+    // As the store makes one: what appsFromCreator copies, then the maker's limits on top.
+    const inherited = appsFromCreator(chief, { createdBy: "ada@acme.test" });
+    const made = { id: "scout-helper", name: "Scout's helper", ...inherited, ...neverWiderThan(inherited, chief) };
+    await getsOnlyEachPersonsOwn(made, team);
+  });
+
+  it("the bot the store creates for a Chief takes the Chief's list of apps and none of its connections", async () => {
+    const store = new Store(() => ({ instanceId: "claude", model: "claude-sonnet-5" }));
+    const chief = store.createBot({ name: "Ada's Chief", createdBy: "ada@acme.test", connections: [...CONNECTION_IDS] });
+    store.patchBot(chief.id, { connectorTools: { gmail: { tools: "*" } } });
+    store.applyTeamSetup({ version: 1, requestId: "setup-helper", botId: chief.id, threadId: chief.threadId, reason: "Requested", createdAt: 1, requesterRevision: "fixture", newTeams: [],
+      operations: [{ action: "create", botId: "scout-helper", threadId: "scout-helper-thread", fields: { name: "Scout's helper", modelSelection: { instanceId: "claude", model: "claude-sonnet-5" } } }] });
+    const made = store.bot("scout-helper")!;
+    expect(connectionsOf(store.bot(chief.id)!), "the Chief has connections to give").toEqual([...CONNECTION_IDS]);
+    expect(connectionsOf(made)).toEqual([]);
+    expect(made.connectorTools).toEqual({ gmail: { tools: "*" } });
+    const team = setup({ requester: { "main-chat": CLEO } });
+    adaConnected(team.host, team.dataDir);
+    await getsOnlyEachPersonsOwn(made, team);
   });
 
   it("offers a bot with app grants the apps' sandbox only in a turn at Full access, never while its scopes limit its apps", async () => {
