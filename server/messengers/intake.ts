@@ -14,7 +14,7 @@ import { createGroupRounds, type GroupHooks } from "./group-rounds.ts";
 import type { Brought } from "./invites.ts";
 import { shownName } from "./sender.ts";
 import type { TriggerHeard } from "./trigger-heard.ts";
-import type { Kept, LeftWords } from "./messages-left.ts";
+import type { Kept, LeftWords, Unheard } from "./messages-left.ts";
 import { createWho, type Who } from "./who.ts";
 
 /** What another bot had, in a conversation it passed on. "message": what they wrote and it left for the other to answer, with
@@ -79,6 +79,8 @@ export interface IntakeDeps {
   deliver: Deliver;
   /** Keeps what a stranger wrote on the channel of someone's own. Null: the channel is nobody's own, and they are refused. */
   leave?(channel: string, ref: string, name: string, words: LeftWords): Kept | null;
+  /** A stranger's voice note in words, or why not. Without it, only that it came is kept. */
+  hearLeft?(channel: string, ref: string, voice: IncomingMedia): Promise<{ text: string } | { unheard: Unheard }>;
   notice(conversation: string, what: IntakeNotice): void;
   /** They asked for no more messages: what is open with them ends. When it rejects, it is asked again. */
   ended(channel: string, contact: string): Promise<void>;
@@ -228,12 +230,28 @@ export function createIntake(deps: IntakeDeps) {
     };
   };
 
+  type Voices = ReadonlyMap<Entry, { text: string } | { unheard: Unheard }>;
+  /** The first voice note among these is heard; any other is only said to have come. */
+  async function voicesOf(channel: string, sender: Sender, entries: readonly Entry[]): Promise<Voices> {
+    const found: Array<[Entry, IncomingMedia]> = entries.flatMap((entry) => {
+      const voice = entry.first.news.is === "message" ? entry.first.news.media?.find(({ kind }) => kind === "voice") : undefined;
+      return voice ? [[entry, voice]] : [];
+    });
+    if (!found.length || !deps.hearLeft) return new Map();
+    const [[entry, voice], ...others] = found as [[Entry, IncomingMedia], ...Array<[Entry, IncomingMedia]>];
+    const heard = await deps.hearLeft(channel, refOf(deps.service(channel).space, sender.id), voice);
+    return new Map([[entry, heard], ...others.map(([other]) => [other, { unheard: "failed" as const }] as const)]);
+  }
+
   /** Null when the channel is nobody's own. */
-  function leftBy(channel: string, sender: Sender, entries: readonly Entry[]): Kept[] | null {
+  function leftBy(channel: string, sender: Sender, entries: readonly Entry[], voices: Voices): Kept[] | null {
     const ref = refOf(deps.service(channel).space, sender.id), kept: Kept[] = [];
-    for (const { first: { news }, text } of entries) {
+    for (const entry of entries) {
+      const { first: { news }, text } = entry;
       if (news.is !== "message") continue;
-      const done = deps.leave!(channel, ref, sender.name ?? "", { ...(text ? { text } : {}), ...(news.media?.length ? { files: news.media.map(({ kind, name }) => ({ kind, ...(name ? { name } : {}) })) } : {}) });
+      const heard = voices.get(entry), words = [text, heard && "text" in heard ? heard.text : undefined].filter(Boolean).join("\n");
+      const files = news.media?.map(({ kind, name }) => ({ kind, ...(name ? { name } : {}), ...(kind === "voice" && heard && "unheard" in heard ? { unheard: heard.unheard } : {}) }));
+      const done = deps.leave!(channel, ref, sender.name ?? "", { ...(words ? { text: words } : {}), ...(files?.length ? { files } : {}) });
       if (done === null) return null;
       kept.push(done);
     }
@@ -335,9 +353,12 @@ export function createIntake(deps: IntakeDeps) {
     if ("refuse" in attend) {
       if (left.length) deps.unwanted?.(conversation, left.map(({ first }) => first.ref));
       const stranger = attend.refuse === "strangers" && person === null && !waits && deps.leave !== undefined;
+      const voices = stranger ? await voicesOf(channel, sender, left) : new Map();
+      // Blocked by an admin while it was being heard: nothing of theirs is kept.
+      if (stranger && blocks.standing(channel, contact).admin) return forget(rows);
       return forget(rows, () => {
         if (!left.length) return;
-        const kept = stranger ? leftBy(channel, sender, left) : null;
+        const kept = stranger ? leftBy(channel, sender, left, voices) : null;
         // It says the words were noted, so it is not said of those past a limit.
         if (kept === null) refuse(conversation, contact, waits ? "invited" : "refused");
         else if (kept.includes("kept")) refuse(conversation, contact, "left");

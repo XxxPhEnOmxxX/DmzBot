@@ -232,6 +232,13 @@ describe("a link between a bot and a channel", () => {
     expect(applied()).toEqual([{ op: "change_link", channel: "c1", revision: 7, link: "l1", strangers: false }]);
   });
 
+  it("says a person answers for unknown people when the server gives no name", async () => {
+    channels = [channel({ links: [link({ strangers: true, mandate: { classes: [], native: "refused", outside: "refuse" }, mandateBy: null })] })];
+    await node();
+    await open();
+    expect(document.body.textContent).toContain("Unknown people are answered. A person answers for this.");
+  });
+
   it("has no unknown people on a channel of someone's own", async () => {
     channels = [channel({ own: true })];
     await node();

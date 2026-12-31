@@ -203,6 +203,19 @@ describe("turning it on", () => {
     expect([now().author, mandates.get(id)?.by]).toEqual([keyOf(second), keyOf(second)]);
   });
 
+  it("keeps whom it may write to outside when it is turned on with a mandate that does not say, and takes it with nothing alone", async () => {
+    const { yes, at, mandates, id } = world();
+    const writeOutside = { to: "patients", reason: "they asked", source: { kind: "event" as const, field: "phone" }, perDay: 15 };
+    const given = () => mandates.set(id, { mandate: { ...WRITES, writeOutside }, by: keyOf(maker) });
+    given();
+    await yes(maker, { ...at(), ...TURN });
+    expect(mandates.get(id)!.mandate).toEqual({ ...WRITES, writeOutside });
+    await yes(maker, { ...at(), ...TURN, to: "paused" });
+    given();
+    await yes(maker, { ...at(), ...TURN, mandate: null });
+    expect(mandates.get(id)!.mandate.writeOutside).toBeUndefined();
+  });
+
   it("only to watch wakes nobody, so it asks for no mandate", async () => {
     const { yes, at, now } = world();
     await yes(maker, { ...at(), op: "turn_event_channel", to: "watching" });

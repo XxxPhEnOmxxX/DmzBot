@@ -38,6 +38,7 @@ import { settingFields } from "../messengers/secrets.ts";
 import { viewOfTemplates, type TemplateCatalog } from "../messengers/templates.ts";
 import { openSender } from "../messengers/sender.ts";
 import type { Supervisor } from "../messengers/supervisor.ts";
+import { personKeyOf } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { serverLine, type ServerLineKey } from "../server-lines.ts";
 import { userError } from "../user-errors.ts";
@@ -53,7 +54,7 @@ export interface MessengerRouteDeps {
   blocks: Pick<Blocks, "standing">;
   groups: { botsFor(channel: string): GroupBot[]; views(channel: string): MessengerGroupView[]; /** Those the service lists and nothing is kept of. */ listed(channel: string): Promise<readonly { found: string; name?: string }[]> };
   /** What wakes the bot of a link, as this reader may see it. */
-  triggers(link: string, reader: { id: string; manages: boolean }): MessengerTriggerView[];
+  triggers(link: string, reader: { id: string; manages: boolean; sees(person: string): boolean }): MessengerTriggerView[];
   templates: Pick<TemplateCatalog, "read">;
   starting: { limits: Pick<StartLimits, "today" | "held">; heldAfterRestore(): boolean };
   /** On the database of the messengers' registry. */
@@ -129,6 +130,8 @@ export function createMessengerRoutes(deps: MessengerRouteDeps): RouteHandler {
     const state = connections.stateOf(channel.id), driver = registry.driverOf(channel.kind), manages = messengers.mayManage(me, channel.id);
     const target = (to: LinkTarget) => ("bot" in to ? { bot: to.bot, name: names.bot(to.bot) ?? "" } : { own: true as const });
     const seen = (bot: string) => deps.seesBot(auth, bot);
+    // Security: seeing the channel is not seeing the people who answer for what is on it.
+    const sees = (person: string) => deps.personByKey(auth, me, personKeyOf(person)) !== null;
     const groups = () => ({
       groupBots: deps.groups.botsFor(channel.id).filter(({ bot }) => seen(bot)),
       groups: deps.groups.views(channel.id).map((group) => ({ ...group, bots: group.bots.filter(seen), tools: group.tools.filter(({ bot }) => seen(bot)), ...(group.bots.every(seen) ? {} : { hidden: true as const }) })),
@@ -142,8 +145,8 @@ export function createMessengerRoutes(deps: MessengerRouteDeps): RouteHandler {
       revision: channel.revision, manages, ...(manages ? { settings: channel.settings } : {}), gaps: driver ? permissionGaps(driver.can) : {}, hidden: links.length < all.length,
       links: links.map((link) => ({
         id: link.id, to: target(link.to), permissions: link.permissions, preset: presetOf(link.permissions), strangers: link.strangers, mandate: link.mandate,
-        mandateBy: link.mandateBy === null ? null : names.person(link.mandateBy), start: starts(link.permissions) ? ruleOf(link) : null, startedToday: deps.starting.limits.today(link.id), startsHeld: deps.starting.limits.held(link.id), default: link.default, idleHours: link.idleHours, serves: !("bot" in link.to) || messengers.linkFor(channel.id, link.to.bot) !== null,
-        triggers: deps.triggers(link.id, { id: me, manages }),
+        mandateBy: link.mandateBy !== null && sees(link.mandateBy) ? names.person(link.mandateBy) : null, start: starts(link.permissions) ? ruleOf(link) : null, startedToday: deps.starting.limits.today(link.id), startsHeld: deps.starting.limits.held(link.id), default: link.default, idleHours: link.idleHours, serves: !("bot" in link.to) || messengers.linkFor(channel.id, link.to.bot) !== null,
+        triggers: deps.triggers(link.id, { id: me, manages, sees }),
       })),
     };
   }

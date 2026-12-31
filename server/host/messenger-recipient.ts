@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import type { Blocks } from "../messengers/blocks.ts";
 import type { MessengerDb } from "../messengers/db.ts";
 import type { Finder } from "../messengers/finder.ts";
+import { KEPT_MS } from "../messengers/messages-left.ts";
 import { openSender, shownName } from "../messengers/sender.ts";
 import type { StartLimits, StartWait } from "../messengers/starts.ts";
 import type { createWho } from "../messengers/who.ts";
@@ -52,7 +53,9 @@ export function createRecipients({ store, blocks, who, limits, spaceOf, personOf
   return {
     /** Those of that name who talk with this bot there. What others talk with is not told. */
     named(channel: string, bot: string, name: string): { conversation: string; name: string; since: number }[] {
-      return db.prepare("SELECT v.id, k.id AS contact, k.sealed, k.first_at FROM conversations v JOIN contacts k ON k.id = v.contact WHERE v.channel = ? AND v.kind = 'direct' AND v.owner = ? AND k.last_at IS NOT NULL").all(channel, bot).flatMap((row) => {
+      // With no bot yet, only who left a message is found: the channel is then the asker's own, the one kind a message is left on.
+      return db.prepare(`SELECT v.id, k.id AS contact, k.sealed, k.first_at FROM conversations v JOIN contacts k ON k.id = v.contact WHERE v.channel = ? AND v.kind = 'direct' AND k.last_at IS NOT NULL
+        AND (v.owner = ? OR (v.owner IS NULL AND EXISTS (SELECT 1 FROM messages_left m WHERE m.channel = v.channel AND m.ref = k.ref AND m.at > ?)))`).all(channel, bot, Date.now() - KEPT_MS).flatMap((row) => {
         const known = openSender(store, "contact", String(row.contact), row.sealed as Uint8Array)?.name;
         return known !== undefined && same(known, name) ? [{ conversation: String(row.id), name: known, since: Number(row.first_at) }] : [];
       });

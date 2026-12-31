@@ -74,13 +74,14 @@ export function createTriggerHost({ store, triggers, messengers, authority, audi
     runs: { threadOf: work.threadOf, prompt, runChanged: work.runChanged, whereTo: work.whereTo, authorOf: work.authorOf },
     family: { triggers, followed: held.followed, mandates },
     /** Security: the words, what it is told to do and the names of its groups go to who manages the channel alone. */
-    viewsOf(link: string, reader: { id: string; manages: boolean }): MessengerTriggerView[] {
+    viewsOf(link: string, reader: { id: string; manages: boolean; /** Whether the reader sees this person; unanswered is no. */ sees?(person: string): boolean }): MessengerTriggerView[] {
       return triggers.of(link).map((one) => {
         const standing = triggers.standingOf(one.id) ?? { is: "off" as const }, changes = reader.manages && edits(reader.id, one.bot);
+        const name = personName(one.responsible), unseen = name !== null && !reader.sees?.(one.responsible);
         return {
           id: one.id, kind: one.kind, name: one.name, perPerson: one.perPerson, perGroup: one.perGroup, groups: one.groups.map((id) => ({ id, name: reader.manages ? groupName(id) : null })),
           ...(reader.manages ? { words: one.words, instructions: one.instructions } : {}), state: standing.is, ...("why" in standing ? { why: standing.why } : {}),
-          responsible: personName(one.responsible), ...events.countOf(one.id), ...silentOf(one.id), revision: one.revision, can: { change: changes, stop: reader.manages },
+          responsible: unseen ? null : name, ...(unseen ? { hiddenResponsible: true as const } : {}), ...events.countOf(one.id), ...silentOf(one.id), revision: one.revision, can: { change: changes, stop: reader.manages },
         };
       });
     },
