@@ -2,7 +2,7 @@
 
 Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canais-em-grupo.md`.
 
-| Passo | Estado (2026-12-31, em `mudanca/2026-12-27-96`, 6fde8e3de6) |
+| Passo | Estado (2026-12-31, em `mudanca/2026-12-27-96`, 978198687d) |
 | --- | --- |
 | P1 a P7 | na `main`; **a primeira prova (P1) passou** |
 | P8, Acompanha | código completo, **desligado no produto** (`WHOLE_READS = false` em `shared/messengers.ts`) |
@@ -446,3 +446,8 @@ Retiradas (uma vez, juntas, cada uma num teste diferente): sem o corte na rota, 
 
 - A saída anotada diz que o bot ainda está no grupo e oferece “Autorizar…” também com o canal desligado, porque autorizar cancela a saída (e2e para tirar e para recusar). Recusado, fora e saída anotada não mostram como o bot participa.
 - Falha isolada de `messenger-group-forget.e2e` (“has the bot leave, and leaves in no byte…”): caiu 1 vez em 7, não se repetiu em 20 rodadas, causa não encontrada. O teste passou a tratar como inexistente o arquivo que some entre a listagem e a leitura, e as checagens do fim têm rótulo.
+
+## Skill do MCP pessoal do dono em conversa vinda de fora (31/12, exec-96a)
+
+- Decisão do Chefe: a skill importada do MCP pessoal do dono fica fora de toda conversa que um canal abre (contato, grupo, canal de entrada, demanda, canal caído) e de tudo que dela sai (`outsideBorn`), inclusive o que uma entrega de webhook abre. O dono também não a vê ao escrever ele mesmo numa dessas conversas.
+- Limite: a regra é um fato do nascimento da conversa; uma execução de webhook que escreve numa conversa já existente do bot não é alcançada. Visto por leitura.

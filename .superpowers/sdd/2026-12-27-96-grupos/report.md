@@ -6,13 +6,13 @@
 
 Um bot participa, em **Chamado**, de um grupo que alguém autorizou. Os modos **Acompanha** e **Atua** estão escritos e desligados no produto (`WHOLE_READS = false`). O registro de conexões do produto só tem o canal simulado, então nenhum grupo real é alcançado hoje.
 
-P1 a P13 entraram na `main` pelos pull requests citados no ledger. O restante está em `mudanca/2026-12-27-96` (6fde8e3de6): exclusão depois de lida, palavra de parar, filtro do endereço, textos e telas do grupo C, saída anotada, ponta a ponta local e o roteiro da prova com motor real.
+P1 a P13 entraram na `main` pelos pull requests citados no ledger. O restante está em `mudanca/2026-12-27-96` (978198687d): skill do MCP pessoal do dono fora de toda conversa vinda de fora, exclusão depois de lida, palavra de parar, filtro do endereço, textos e telas do grupo C, saída anotada, ponta a ponta local e o roteiro da prova com motor real.
 
 ### A entrar antes de fechar
 
 | Entrega | Estado |
 | --- | --- |
-| skill do MCP pessoal do dono fora de trabalho aberto de fora (exec-96a, 0a84f3d601) | em revisão; commit e resultado: a preencher |
+| skill do MCP pessoal do dono fora de conversa vinda de fora (exec-96a) | **entrou** (978198687d); os testes dela são da entrega dela, ver o ledger |
 | filtro do endereço na fala por gatilho (exec-96a) | a preencher |
 
 ## Testes e gate
