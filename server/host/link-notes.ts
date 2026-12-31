@@ -27,7 +27,7 @@ export interface LinkNotesHostDeps extends Omit<LinkNotesDeps, "deliver" | "offe
   store: Pick<Store, "messagesFor" | "patchMessage" | "appendMessage" | "botByThread">;
   inbox: Pick<PersonInbox, "deliver" | "personOf" | "done" | "refresh"> & { home(person: string): { threadId: string } | null };
   /** `features.singleLine`, and a demand opened as the person would at the screen. */
-  tasks: { on(): boolean; open(person: string, botId: string, title: string): boolean };
+  tasks: { on(): boolean; open(person: string, botId: string, title: string, heard: string): boolean };
   language(threadId: string): Parameters<typeof serverLine>[0];
   /** The key of who answers. */
   personOf(auth: RequestAuth): string | null;
@@ -128,7 +128,7 @@ export function createLinkNotesHost(deps: LinkNotesHostDeps): LinkNotesHost {
       inbox.refresh(threadId);
       // The note's own words, without the name of who sent it.
       const prefix = `${line.inbox.from.name}: `, words = line.text?.startsWith(prefix) ? line.text.slice(prefix.length) : line.text ?? "";
-      if (!no && !deps.tasks.open(person, botId, clip(words, TITLE_MAX))) {
+      if (!no && !deps.tasks.open(person, botId, clip(words, TITLE_MAX), threadId)) {
         store.appendMessage(threadId, { role: "bot", kind: "activity", tool: { name: `notice: ${serverLine(deps.language(threadId), "server.links.note.notOpened")}`, ok: false } });
       }
       return { status: 200, body: { ok: true, outcome: no ? "denied" : "answered" } };

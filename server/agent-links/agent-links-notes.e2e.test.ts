@@ -12,6 +12,8 @@ import { startIdentityServer, type IdentityServer } from "../testing/identity-se
 type Bot = { id: string; threadId: string; defaultBot?: { person?: string }; tasks?: Array<{ busy?: boolean }> };
 type Dump = { prompt: unknown; mcpConfig?: { mcpServers: Record<string, { env: Record<string, string> }> } };
 const NOTE = "PLANTED-NOTE bring the signed papers";
+/** Who sends, by a name that nothing else writes. */
+const SENDER = "PLANTED-SENDER";
 
 describe("a note between two people's own agents", () => {
   let server: IdentityServer;
@@ -53,6 +55,8 @@ describe("a note between two people's own agents", () => {
     /** A hand the server took comes back as one more turn of whoever asked. */
     const handing = async (answer: Promise<{ status: number; text: string }>) => { const got = await answer; handed ||= got.status < 300; return got; };
     return {
+      thread: env.DMZ_THREAD_ID,
+      demands: (args: Record<string, unknown>) => post("/api/internal/demands", args),
       link: (args: Record<string, unknown>) => post("/api/internal/agent-links", args),
       hand: (message: string, more: Record<string, unknown> = {}) => handing(post("/api/internal/coordinate-bots", { botIds: [brunos.id], message, reply: "none", ...more })),
       // The next message waits for that turn, or it would be queued behind it and reach no engine of its own.
@@ -64,7 +68,7 @@ describe("a note between two people's own agents", () => {
   }
 
   beforeAll(async () => {
-    server = await startIdentityServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate, FAKE_CLAUDE_VERSION: "2.1.284" });
+    server = await startIdentityServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate, FAKE_CLAUDE_VERSION: "2.1.284" }, { features: { singleLine: true } });
     const owner = server.ownerCookie();
     const wrapper = join(dir, "claude-per-process.mjs");
     writeFileSync(wrapper, [
@@ -75,6 +79,7 @@ describe("a note between two people's own agents", () => {
     expect((await server.answer("PATCH", "/api/instances/claude", owner, {}, { cli: wrapper })).status).toBeLessThan(300);
     ana = server.cookieFor(["bots.create"]);
     bruno = server.cookieFor(["bots.create"]);
+    server.database((db) => db.prepare("UPDATE people SET name = ? WHERE email = ?").run(SENDER, "person1@example.test"));
     anas = await dmzBot(ana);
     brunos = await dmzBot(bruno);
   }, 180_000);
@@ -105,18 +110,79 @@ describe("a note between two people's own agents", () => {
     await telling.finish();
 
     const got = await inbox(bruno);
-    expect(got.rows.filter((row) => row.text.includes(NOTE))).toMatchObject([{ kind: "message" }]);
+    expect(got.rows.filter((row) => row.text.includes(NOTE))).toMatchObject([{ kind: "ask", text: `${SENDER}: ${NOTE}` }]);
     expect(dumps().filter((one) => JSON.stringify(one.prompt).includes(NOTE)), "no engine was given the note").toEqual([]);
     expect(JSON.stringify((await server.answer("GET", "/api/studio", bruno)).body)).not.toContain(NOTE);
     expect(server.database((db) => JSON.stringify(db.prepare("SELECT * FROM org_changes").all()))).not.toContain("PLANTED-NOTE");
 
     await fresh(bruno, { ...brunos, id: got.botId });
+    /** The forms that say who sent the note; the name alone is also that person's own, in their own records. */
+    const sender = [`Note from ${SENDER}`, `"from":{"name":"${SENDER}"}`, `"kind":"link","name":"${SENDER}"`];
+    const naming = () => sender.flatMap((form) => holding(dirname(server.dumpPath), form).map((file) => `${form} in ${file}`));
     expect(holding(dirname(server.dumpPath), "PLANTED-NOTE").length).toBeGreaterThan(0);
+    expect(naming().length).toBeGreaterThan(0);
     const gone = await server.answer("DELETE", `/api/bots/${got.botId}/tasks/${got.threadId}`, bruno);
     expect(gone.status, JSON.stringify(gone.body)).toBeLessThan(300);
     // The search index is rewritten shortly after a deletion (2026-12-28-05).
     await expect.poll(() => holding(dirname(server.dumpPath), "PLANTED-NOTE"), { timeout: 40_000, interval: 500 }).toEqual([]);
     expect((await inbox(bruno)).rows).toEqual([]);
+    await expect.poll(naming, { timeout: 40_000, interval: 500 }).toEqual([]);
+  }, 240_000);
+
+  type Line = { text?: string; card?: { requestId: string; answered?: string; dismissed?: boolean } };
+  const lines = async (threadId: string) => (await server.answer("GET", `/api/threads/${threadId}/messages?limit=100`, bruno)).body.messages as Line[];
+  type Made = Array<{ id: string; title?: string }>;
+  /** Open and closed: the bot it wakes may have closed one already. */
+  const demands = async () => (await Promise.all(["", "?closed=1"].map(async (which) => (await server.answer("GET", `/api/demands/mine${which}`, bruno)).body.demands as Made))).flat().filter((one, at, all) => all.findIndex((other) => other.id === one.id) === at);
+  /** Ana tells Bruno `text`: the card of the line it lands as. */
+  async function told(text: string) {
+    const telling = await asks(ana, await fresh(ana, anas), `Tell Bruno: ${text.split(" ")[0]}`);
+    const sent = await telling.hand(text);
+    expect(sent.status, sent.text).toBe(200);
+    await telling.finish();
+    const { threadId, botId } = await inbox(bruno);
+    const card = (await lines(threadId)).find((line) => line.text?.includes(text))!.card!;
+    return { threadId, botId, requestId: card.requestId };
+  }
+  const ROUTES = {
+    conversation: (at: { threadId: string; botId: string }) => ({ path: `/api/threads/${at.threadId}/respond`, more: {} }),
+    bot: (at: { threadId: string; botId: string }) => ({ path: `/api/bots/${at.botId}/respond`, more: { threadId: at.threadId } }),
+  };
+
+  it.each([
+    ["conversation", "Open as a task"], ["conversation", "Not now"], ["bot", "Open as a task"], ["bot", "Not now"],
+  ] as const)("takes the answer to its card by the %s route: %s", async (route, option) => {
+    const text = `PLANTED-CARD-${route}-${option.split(" ")[0]} call the notary`;
+    const at = await told(text);
+    const said = dumps().length;
+    const { path, more } = ROUTES[route](at);
+    const answered = await server.answer("POST", path, bruno, {}, { ...more, requestId: at.requestId, behavior: "answer", message: option });
+    expect(answered.status, JSON.stringify(answered.body)).toBe(200);
+    const after = await lines(at.threadId);
+    expect(after.find((line) => line.card?.requestId === at.requestId)!.card).toMatchObject(option === "Not now" ? { answered: "deny", dismissed: true } : { answered: "answer" });
+    expect(after.filter((line) => line.text === option), "the option is no message of theirs").toEqual([]);
+    const made = (await demands()).filter((one) => one.title?.includes(text));
+    expect(made, "the task takes the note's words, only on a yes").toHaveLength(option === "Not now" ? 0 : 1);
+    if (option === "Not now") expect(dumps(), "no turn ran").toHaveLength(said);
+  }, 240_000);
+
+  it("keeps the mark of outside words on the task opened from a note, also once its conversation is gone", async () => {
+    const text = "PLANTED-MARKED renew the contract";
+    const at = await told(text);
+    expect((await server.answer("POST", `/api/threads/${at.threadId}/respond`, bruno, {}, { requestId: at.requestId, behavior: "answer", message: "Open as a task" })).status).toBe(200);
+    const id = (await demands()).find((one) => one.title?.includes("PLANTED-MARKED"))!.id;
+    const marked = () => JSON.parse(readFileSync(join(dirname(server.dumpPath), "turn-taint.json"), "utf8")) as unknown;
+    async function elsewhere(say: string) {
+      const turn = await asks(bruno, await fresh(bruno, brunos), say);
+      expect(JSON.stringify(marked())).not.toContain(turn.thread);
+      expect((await turn.demands({ action: "read", id })).text).toContain("PLANTED-MARKED");
+      await vi.waitFor(() => expect(JSON.stringify(marked())).toContain(turn.thread));
+      await turn.finish();
+    }
+    await elsewhere("What is open");
+    const gone = await server.answer("DELETE", `/api/bots/${at.botId}/tasks/${at.threadId}`, bruno);
+    expect(gone.status, JSON.stringify(gone.body)).toBeLessThan(300);
+    await elsewhere("And now what is open");
   }, 240_000);
 
   it("neither tells nor asks without the connection for work between bots", async () => {

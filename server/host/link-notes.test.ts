@@ -44,7 +44,7 @@ function host(over: Partial<LinkNotesHostDeps> = {}) {
     nameOfPerson: (id) => id[0]!.toUpperCase() + id.slice(1),
     language: () => "en",
     markOutside: () => {},
-    tasks: { on: () => true, open: (person, bot, title) => { opened.push([person, bot, title]); return true; } },
+    tasks: { on: () => true, open: (person, bot, title, heard) => { opened.push([person, bot, title, heard]); return true; } },
     personOf: (auth) => (auth as unknown as { key: string }).key,
     now: () => clock,
     ...over,
@@ -111,7 +111,7 @@ describe("the card that offers a task", () => {
     at.notes.deliverNote(send);
     expect(at.opened).toEqual([]);
     expect((await at.answer("answer", "Open as a task"))?.status).toBe(200);
-    expect(at.opened).toEqual([["p_bruno", "bruno-bot", "Send me the report"]]);
+    expect(at.opened).toEqual([["p_bruno", "bruno-bot", "Send me the report", "inbox"]]);
     expect(at.lines[0]!.card).toMatchObject({ answered: "answer" });
     expect(at.refreshed).toEqual(["inbox"]);
     expect((await at.answer("answer", "Open as a task"))?.status).toBe(409);
