@@ -1,6 +1,6 @@
 # Plano — Mudanças com consequência e ligações no mapa (2026-12-27-88)
 
-**Aprovado pelo Chefe em 2026-12-28, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md).** [Spec](../specs/2026-12-27-mudancas-com-consequencia-e-ligacoes.md), aprovada por ele em 2026-12-28, com U1 a U6 decididas pelo usuário no mesmo dia · [registro](../../../changes/registro/2026-12-27-88.md) · [ledger](../../../../.superpowers/sdd/2026-12-27-88-mudancas-e-ligacoes/ledger.md).
+**Aprovado pelo Chefe em 2026-12-28, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md).** [Spec](../specs/2026-12-27-mudancas-com-consequencia-e-ligacoes.md), aprovada por ele em 2026-12-28, com U1 a U6 decididas pelo usuário no mesmo dia; as decisões de 2026-12-31 sobre o que o plano deixou em aberto estão no [relatório](../../../../.superpowers/sdd/2026-12-27-88-mudancas-e-ligacoes/report.md) · [registro](../../../changes/registro/2026-12-27-88.md) · [ledger](../../../../.superpowers/sdd/2026-12-27-88-mudancas-e-ligacoes/ledger.md).
 
 **Objetivo:** mudar a estrutura no mapa vendo o efeito antes, ativar uma equipe só quando estiver pronta, ligar bots por uma linha e desfazer qualquer mudança, uma a uma.
 
