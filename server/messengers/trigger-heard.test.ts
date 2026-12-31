@@ -2,7 +2,7 @@
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { GroupMode } from "../../shared/messengers.ts";
 import { createMessengerGroups } from "../identity/messenger-groups.ts";
@@ -12,6 +12,7 @@ import { createOrg } from "../identity/org.ts";
 import { activePerson, temporaryIdentity } from "../identity/test-fixtures.ts";
 import { createBlocks } from "./blocks.ts";
 import { openMessengers } from "./db.ts";
+import { sealSender } from "./sender.ts";
 import type { Incoming } from "./driver.ts";
 import { createIntake } from "./intake.ts";
 import { createTriggerEvents } from "./trigger-events.ts";
@@ -80,7 +81,7 @@ function fixture() {
   const fired = () => rows().map(({ number, sealed }) => JSON.parse(store.open("trigger-event", `trigger/${number}`, sealed as Uint8Array)!.toString("utf8")) as object);
   const bytes = () => [...readdirSync(dir).map((name) => readFileSync(join(dir, name)).toString("latin1")), ...logged].join("\n");
   const inbox = () => Number(store.db.prepare("SELECT count(*) AS n FROM inbox").get()!.n);
-  return { ana, main, other, store, groups, triggers, events, blocks, intake, linked, uses, ours, asked, changes, logged, emptied, expiry, confined, says, enters, follow, rows, fired, bytes, inbox, groupOf };
+  return { ana, heard, main, other, store, groups, triggers, events, blocks, intake, linked, uses, ours, asked, changes, logged, emptied, expiry, confined, says, enters, follow, rows, fired, bytes, inbox, groupOf };
 }
 
 describe("a word in a group", () => {
@@ -217,6 +218,33 @@ describe("someone new in a group", () => {
     await at.enters(...((how(at) || [NOA]) as Parameters<typeof at.enters>));
     expect([at.rows(), at.changes, at.logged, groups()]).toEqual([[], [], [], had]);
     expect(at.bytes()).not.toContain("Noa");
+  });
+
+  /** Blocked by an admin while the service named them by the phone alone, on another day. */
+  const blockByPhone = (at: ReturnType<typeof fixture>) => {
+    const before = { id: "day/yesterday", phone: "+5511900000007", passing: true as const };
+    at.store.db.prepare("INSERT INTO contacts (id, channel, ref, sealed, first_at, last_at) VALUES ('p', ?, ?, ?, 1, 1)").run(at.main, at.store.refOf("one", before.id), sealSender(at.store, "contact", "p", before));
+    at.blocks.block(at.main, "p", "admin", at.ana);
+  };
+
+  it("wakes nobody for someone blocked who is known by the phone alone", async () => {
+    const at = fixture();
+    await at.follow("follows", { kind: "newcomer" });
+    blockByPhone(at);
+    await at.enters({ id: "day/today", phone: "+5511900000007", passing: true });
+    expect([at.rows(), at.changes, at.logged]).toEqual([[], [], []]);
+    await at.enters({ id: "day/other", phone: "+5511900000008", passing: true });
+    expect(at.rows()).toHaveLength(1);
+  });
+
+  it("goes on to the triggers without the phone, which is written and logged nowhere", async () => {
+    const at = fixture();
+    await at.follow("follows", { kind: "newcomer" });
+    const entered = vi.spyOn(at.heard, "entered");
+    await at.enters({ id: "new-lid", aliases: ["day/today"], phone: "+5511900000007", name: "Noa" });
+    expect(entered.mock.calls.map(([, message]) => message.from)).toEqual([{ id: "new-lid", aliases: ["day/today"], name: "Noa" }]);
+    expect(at.rows()).toHaveLength(1);
+    expect(at.bytes()).not.toContain("5511900000007");
   });
 
   it("wakes nobody by what waits for a word, and a word wakes none that waits for someone new", async () => {

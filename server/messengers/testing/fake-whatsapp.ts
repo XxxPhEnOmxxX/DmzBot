@@ -411,11 +411,11 @@ export async function startFakeWhatsApp({ confirmed, refs = 3 }: { confirmed?: (
       group.members.delete(lid);
       tellGroup(group, { tag: "remove", attrs: {}, content: [{ tag: "participant", attrs: { jid: lid } }] }, by);
     },
-    /** Puts someone else in the group, and tells it. */
-    addMember(id: string, lid: string, by: string): void {
+    /** Puts someone else in the group, and tells it. `more`: the other address WhatsApp says they also go by. */
+    addMember(id: string, jid: string, by: string, more: { phone_number?: string; lid?: string } = {}): void {
       const group = groups.get(id)!;
-      group.members.add(lid);
-      tellGroup(group, { tag: "add", attrs: {}, content: [{ tag: "participant", attrs: { jid: lid } }] }, by);
+      group.members.add(jid);
+      tellGroup(group, { tag: "add", attrs: {}, content: [{ tag: "participant", attrs: { jid, ...more } }] }, by);
     },
     /** Only administrators write, or everyone again. */
     announce(id: string, on: boolean, by: string): void {

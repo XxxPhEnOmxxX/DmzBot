@@ -413,7 +413,9 @@ export function createIntake(deps: IntakeDeps) {
       const group = found?.by === ref ? found.id : null;
       const standing = group === null ? null : standingOf(group);
       if (standing?.is !== "active" || standing.readsSince === null || message.at < standing.readsSince || isBlocked(channel, message.from)) return;
-      deps.triggers?.entered({ channel, group: group!, standing }, message);
+      // Security: the phone serves the check above and goes no further.
+      const { phone: _checked, ...from } = message.from;
+      deps.triggers?.entered({ channel, group: group!, standing }, { ...message, from });
     });
   }
 

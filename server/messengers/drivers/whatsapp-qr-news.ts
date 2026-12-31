@@ -121,6 +121,32 @@ function placeOf(account: string, key: Fields, at: number, name: string | undefi
   return { conversation: group ? { id: `${account}/${chat}`, kind: "group" } : { id: onDay(directOf(account, lid, phone), at), kind: "direct" }, from };
 }
 
+/** `GROUP_PARTICIPANT_ADD`, `_INVITE` and `_ADD_REQUEST_JOIN`, which the library takes for the same thing. */
+const CAME_IN = new Set([27, 31, 71]);
+export interface Entry { id: string; at: number; from: Pick<Sender, "id" | "aliases" | "passing" | "phone"> }
+
+/** Who came into a group, out of the stub message the library writes of the notice; null when it tells of nobody.
+ * Privacy: a phone says who only through `passingId`. It goes apart, for the check of who is blocked, as with a message.
+ * The same notice gives the same ids. */
+export function entriesOf(stub: unknown, account: string, isMe: (jid: string) => boolean): { group: string; entries: Entry[] } | null {
+  const { key, messageStubType, messageTimestamp, messageStubParameters: told } = fields(stub), { remoteJid: group, id: notice } = fields(key);
+  if (!isGroupAddress(group) || !CAME_IN.has(messageStubType as number) || !Array.isArray(told)) return null;
+  const at = timeOf(Number(messageTimestamp) * 1000) ?? Date.now();
+  const entries = told.flatMap((one: unknown): Entry[] => {
+    let participant: Fields;
+    try { participant = fields(JSON.parse(String(one))); } catch { return []; }
+    const given = [participant.id, participant.lid, participant.phoneNumber];
+    if (given.some((jid) => typeof jid === "string" && isMe(jid))) return [];
+    const addresses = given.map(addressOf), lid = addresses.find((found) => found?.by === "lid")?.user, phone = addresses.find((found) => found?.by === "phone")?.user;
+    const known = phone === undefined ? undefined : passingId(account, phone, at);
+    if (!lid && !known) return [];
+    const from = { ...(lid ? { id: lid, ...(known ? { aliases: [known] } : {}) } : { id: known!, passing: true as const }), ...(phone ? { phone: `+${phone}` } : {}) };
+    // Without the id of the notice, the minute is what tells one coming in from the next.
+    return [{ id: words(notice) ? `join/${notice as string}/${from.id}` : `join/${group}/${from.id}/${Math.floor(at / 60_000)}`, at, from }];
+  });
+  return entries.length ? { group, entries } : null;
+}
+
 /** `account` is the channel's own account, by the id it is known by. */
 export function readNews(entry: unknown, account: string): Read {
   const { key: keyed, at: sentAt, name: shown, message, unopened } = fields(entry), key = fields(keyed), id = words(key.id), chat = words(key.remoteJid);
