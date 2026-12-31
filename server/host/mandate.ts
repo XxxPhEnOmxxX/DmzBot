@@ -110,7 +110,8 @@ interface Behind { item?: AutomationItem; subject?: WorkSubject; link?: LinkWork
 /** Whether writing to people outside stays as it was, but for a lower limit, or is taken away. */
 function writesNoMore(next: Mandate["writeOutside"], was: Mandate["writeOutside"]): boolean {
   if (!next) return true;
-  return Boolean(was) && next.to === was!.to && next.reason === was!.reason && JSON.stringify(next.source) === JSON.stringify(was!.source) && next.perDay <= was!.perDay;
+  return Boolean(was) && next.to === was!.to && next.reason === was!.reason && JSON.stringify(next.source) === JSON.stringify(was!.source) && next.perDay <= was!.perDay
+    && (next.defaultCountry === undefined || next.defaultCountry === was!.defaultCountry);
 }
 
 /** Whether `next` lets the automation do nothing that `was` did not. */
@@ -612,9 +613,9 @@ export function createMandate(deps: MandateDeps) {
       if (about) record("mandate-refused", about, turn.threadId, "send-pay", PAGE_TOOL, reason);
     },
     /** An automation's first word to someone outside did not leave by what authorises it: once in each run. */
-    writeRefused(turn: TurnRef): void {
+    writeRefused(turn: TurnRef, why?: "no-country" | "invalid-number"): void {
       const about = unattended(turn);
-      if (about && deps.log.claimAny([`write:${about.runId ?? `${turn.threadId}/${turn.generation}`}`])) record("mandate-refused", about, turn.threadId, "send-pay", "write_first", "outside-mandate");
+      if (about && deps.log.claimAny([`write:${about.runId ?? `${turn.threadId}/${turn.generation}`}`])) record("mandate-refused", about, turn.threadId, "send-pay", "write_first", why === "no-country" ? "no-country-code" : why ?? "outside-mandate");
     },
     /** A page went public, or its public copy changed, under the mandate. */
     pagePublished(turn: TurnRef): void {

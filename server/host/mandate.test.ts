@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 
-import type { ActionAsk, Mandate, TurnRef } from "../../shared/mandate.ts";
+import { mandateSchema, type ActionAsk, type Mandate, type TurnRef } from "../../shared/mandate.ts";
 import type { Permission } from "../../shared/identity/permissions.ts";
 import type { AuditEntry } from "../identity/audit.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
@@ -279,6 +279,16 @@ describe("who authorises writing first to people outside", () => {
     for (const same of [next({}), next({ perDay: 5 }), mandate({ classes: ["send-pay"] })]) expect(narrows(same, was), JSON.stringify(same)).toBe(true);
     for (const wider of [next({ perDay: 16 }), next({ to: "everyone" }), next({ reason: "other" }), next({ source: { kind: "event", field: "other" } })]) expect(narrows(wider, was), JSON.stringify(wider)).toBe(false);
     expect(narrows(was, mandate({ classes: ["send-pay"] }))).toBe(false);
+  });
+
+  it("counts a country declared for numbers without a code as widening, and taking it away as not", () => {
+    const next = (defaultCountry?: string) => mandate({ classes: ["send-pay"], writeOutside: { ...writeOutside, ...(defaultCountry ? { defaultCountry } : {}) } });
+    expect(narrows(next(), next("55"))).toBe(true);
+    for (const defaultCountry of ["1", "55", "351"]) expect(mandateSchema.parse(next(defaultCountry)).writeOutside!.defaultCountry).toBe(defaultCountry);
+    expect(narrows(next("55"), next("55"))).toBe(true);
+    expect(narrows(next("55"), next())).toBe(false);
+    expect(narrows(next("27"), next("55"))).toBe(false);
+    for (const defaultCountry of ["+55", "0", "00", "055", "5555", "br", "", "99", "210", "999"]) expect(() => mandateSchema.parse(mandate({ classes: ["send-pay"], writeOutside: { ...writeOutside, defaultCountry } })), defaultCountry).toThrow();
   });
 
   it("tells the screen which automation may have it: the one of an entry channel alone", () => {
@@ -628,6 +638,18 @@ describe("asking another agent through a link (2026-12-13-14 L8)", () => {
     mandates.writeRefused(turn("chat"));
     // One line a run: the second call of the first added nothing, and a turn with no automation none.
     expect(log.events().map((line) => [line.runId, line.count])).toEqual([["run1", 1], ["run2", 1]]);
+  });
+
+  it("tells who answers when the number came without its country code", () => {
+    const { mandates, log } = setup();
+    mandates.writeRefused(turn(), "no-country");
+    expect(log.events()).toMatchObject([{ type: "mandate-refused", tool: "write_first", reason: "no-country-code", needsAttention: true }]);
+  });
+
+  it("tells who answers when the number is not a valid one", () => {
+    const { mandates, log } = setup();
+    mandates.writeRefused(turn(), "invalid-number");
+    expect(log.events()).toMatchObject([{ type: "mandate-refused", tool: "write_first", reason: "invalid-number" }]);
   });
 
   it("notes on the automation whom it asked", () => {

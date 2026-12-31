@@ -227,8 +227,11 @@ describe("a bot that writes first to someone outside, by a person's order", () =
   }, 180_000);
 
   it("lets an automation write, with no card, to the number the event of its run brought and to no other", async () => {
-    const [client, stranger, second] = ["5527999990001", "+5527999990002", "5527999990003"];
-    for (const [phone, id] of [[client, "client"], [stranger, "stranger"], [second, "second"]]) appendFileSync(at("in.jsonl"), `${JSON.stringify({ channel, knows: { phone: `+${phone!.replace("+", "")}`, id, conversation: id } })}\n`);
+    // The events bring the numbers without a code; the model writes them with one.
+    const [client, stranger, second] = ["+5527999990001", "+5527999990002", "+5527999990003"];
+    // Each run is of an order of its own: the same number, punctuated another way.
+    const [bare, coded, unserved, unmandated, later] = ["27999990001", "27-99999-0001", "27.99999.0001", "2799999-0001", "27999990003"];
+    for (const [phone, id] of [[client, "client"], [stranger, "stranger"], [second, "second"]]) appendFileSync(at("in.jsonl"), `${JSON.stringify({ channel, knows: { phone, id, conversation: id } })}\n`);
     await studio({ op: "change_link", channel, revision: (await ok("GET", `/api/messengers/${channel}`)).revision, link, permissions: ["reply-direct", "write-contact"], start: { ways: ["order", "automation"], orders: "users", perDay: 20 } });
 
     const flow = JSON.parse(readFileSync(new URL("./testing/fixtures/event-flows/format-1/work-orders.json", import.meta.url), "utf8")) as FlowDocument;
@@ -248,40 +251,59 @@ describe("a bot that writes first to someone outside, by a person's order", () =
       rmSync(at("release"), { force: true }); rmSync(server.dumpPath, { force: true });
       const body = { event: "OrderChanged", eventId, sentAt: "2026-12-23T12:00:00Z", order: { id: order, status: "new", assigneeId: null, region: "north", updatedAt: new Date(Date.UTC(2026, 11, 23, 12, ++minute)).toISOString() } };
       expect((await fetch(`http://127.0.0.1:${server.port() + 1}/hooks/${id}`, { method: "POST", headers: { "x-dmzbot-secret": secret, "content-type": "application/json" }, body: JSON.stringify(body) })).status).toBe(202);
-      await vi.waitFor(() => { expect(readFileSync(server.dumpPath, "utf8"), server.output().slice(-2_000)).toContain(order); }, WAIT);
+      await vi.waitFor(() => { expect(existsSync(server.dumpPath) ? readFileSync(server.dumpPath, "utf8") : "", `${eventId} ${server.output().slice(-2_000)}`).toContain(order); }, WAIT);
       expect(env().DMZ_WRITE_FIRST).toBe(listed ? "1" : undefined);
       token = env().DMZ_COMMS_TOKEN!;
       try { await work(); } finally { await end(); }
     };
-    const had = out().length, write = (to: string) => tool({ to, text: "Your report is ready.", matter: "Report" });
+    const had = out().length, write = (to: string, text = "Your report is ready.") => tool({ to, text, matter: "Report" });
 
-    await run(client!, async () => {
+    // A number without its country code is nobody's until the authorisation says of which country such numbers are.
+    await run(bare!, async () => {
+      for (const to of ["+27999990001", client!]) expect((await write(to)).body.error).toContain("country code");
+      expect(out()).toHaveLength(had);
+    });
+    await ok("PUT", `/api/automations/${id}/mandate`, { ...mandate, writeOutside: { ...mandate.writeOutside, defaultCountry: "55" } });
+    await run(coded!, async () => {
+      expect((await write("+27999990001")).body.error).toContain("did not come");
       expect(await write(stranger!)).toMatchObject({ status: 409 });
       expect(out()).toHaveLength(had);
-      expect(await write(`+${client}`)).toMatchObject({ status: 200 });
+      expect(await write(client!)).toMatchObject({ status: 200 });
       await vi.waitFor(() => { expect(out().slice(had), server.output().slice(-2_000)).toEqual([expect.objectContaining({ conversation: "client" })]); }, WAIT);
+      // A second message to the same person does not take another of the day's one.
+      expect(await write(client!, "It can be picked up.")).toMatchObject({ status: 200 });
+      await vi.waitFor(() => { expect(out().slice(had), server.output().slice(-2_000)).toHaveLength(2); }, WAIT);
     });
-    expect((await cards()).filter(({ card }) => !card!.answered && card!.subtitle.includes(client!))).toEqual([]);
+    expect((await cards()).filter(({ card }) => !card!.answered && card!.subtitle.includes(client!.slice(1)))).toEqual([]);
     // One person a day.
-    await run(second!, async () => {
-      expect((await write(`+${second}`)).body.error).toContain("as many people");
+    await run(later!, async () => {
+      expect((await write(second!)).body.error).toContain("as many people");
     });
-    expect(out()).toHaveLength(had + 1);
+    expect(out()).toHaveLength(had + 2);
+    // Two messages to one person are one person: with room for two, another one still gets theirs, and a third does not.
+    await ok("PUT", `/api/automations/${id}/mandate`, { ...mandate, writeOutside: { ...mandate.writeOutside, defaultCountry: "55", perDay: 2 } });
+    await run("27-99999-0003", async () => {
+      expect(await write(second!)).toMatchObject({ status: 200 });
+      await vi.waitFor(() => { expect(out().slice(had), server.output().slice(-2_000)).toHaveLength(3); }, WAIT);
+    });
+    await run("27999990002", async () => {
+      expect((await write(stranger!)).body.error).toContain("as many people");
+    });
     // The link stops taking automations while one is running, offered the tool and all: its rule for orders does not serve them.
-    await run(client!, async () => {
+    await run(unserved!, async () => {
       await studio({ op: "change_link", channel, revision: (await ok("GET", `/api/messengers/${channel}`)).revision, link, permissions: ["reply-direct", "write-contact"], start: { ways: ["order"], orders: "users", perDay: 20 } });
       // Refused before the service is asked about anyone, not only when it would leave.
-      expect((await write(`+${client}`)).body.error).toContain("by any such channel");
-      expect(out()).toHaveLength(had + 1);
-    }, "no-way");
+      expect((await write(client!)).body.error).toContain("by any such channel");
+      expect(out()).toHaveLength(had + 3);
+    });
     // And a mandate that says nothing of writing outside offers nothing, on a link that would take it.
     await studio({ op: "change_link", channel, revision: (await ok("GET", `/api/messengers/${channel}`)).revision, link, permissions: ["reply-direct", "write-contact"], start: { ways: ["order", "automation"], orders: "users", perDay: 20 } });
     const { writeOutside: _none, ...without } = mandate;
     await ok("PUT", `/api/automations/${id}/mandate`, without);
-    await run(client!, async () => {
-      expect((await write(`+${client}`)).status).toBeGreaterThanOrEqual(400);
-    }, "no-mandate", false);
-    expect(out()).toHaveLength(had + 1);
+    await run(unmandated!, async () => {
+      expect((await write(client!)).status).toBeGreaterThanOrEqual(400);
+    }, unmandated!, false);
+    expect(out()).toHaveLength(had + 3);
   }, 240_000);
 
   it("on a person's own channel introduces any bot of theirs as they chose, and not as the organization's", async () => {

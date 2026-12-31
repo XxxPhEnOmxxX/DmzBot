@@ -39,6 +39,8 @@ const SAID: Record<OutsideRule, string> = {
   "tool-source": "a tool cannot be the source of a number yet.",
   "no-run": "only the run that received the event can write to the number it brought.",
   "not-in-source": "that number did not come in the events of this run, so it cannot be written to. Never write a number from anywhere else.",
+  "no-country": "the number in this run's events came without its country code, so it cannot be written to. Never add one yourself: whoever answers for the automation can say on the web which country such numbers are of.",
+  "invalid-number": "the number in this run's events is not a valid phone number, so it cannot be written to.",
   "no-channel": "this automation may not write first to people outside by any such channel.",
   "day-limit": "this automation already wrote to as many people as its authorisation allows in a day.",
 };

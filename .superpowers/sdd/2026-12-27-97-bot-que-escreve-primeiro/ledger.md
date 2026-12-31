@@ -326,3 +326,14 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 - Tela: a lista do que os bots começaram (botão "Começadas por bots", só para quem administra o canal) e, no `MandateDialog`, a autorização de escrever primeiro, só onde o servidor responde `able.writeOutside`. Fonte só por campo do evento até o P12b.
 - 31/12 (exec-97d), decisão do Chefe sobre o A1 da revisão das telas: na lista de inícios o nome de quem pediu só vai a quem passa em seesPerson (personByKey); senão a resposta leva by: null e a tela diz "A pedido de uma pessoa". Vermelho visto na rota e na tela antes do conserto.
 - 31/12 (exec-97d), autorização de escrever primeiro: o campo diz de que é, o motivo tem caixa de três linhas com o limite do esquema à vista; roteiro de navegador autoriza um canal de entrada de verdade. E2e que tinham falhado sem DMZ_BROWSER_SANDBOX=0: 20 passam com a variável; bot-tools-ui:167 e control-dmz-ui:224 falham igual na base b55a5623a2.
+
+## P12 início, conserto da revisão: o país nunca é adivinhado (2026-12-31)
+
+- Achado B1 (exec-rev2): evento com `27999990001` (sem +55) recusava `+5527999990001` e provava `+27999990001`, outro país.
+- **Decisão** (Chefe por delegação): valor com `+` vale como veio; sem `+` só vale se a autorização declarar `writeOutside.defaultCountry`, e o número completo lido com ele é o provado; sem país declarado, recusa com motivo próprio (`no-country`; no registro, `no-country-code`). Pôr ou trocar o país é ampliação (só na tela); tirar é estreitar. O código tem de existir (`shared/calling-codes.ts`).
+- Vale para número JSON: nunca traz `+`; o país declarado vai na frente mesmo que o número já comece por esses dígitos.
+- A regra mora em `fullNumber` (`server/host/messenger-source.ts`) e vale para as três fontes (evento de canal, app conectado, webhook e evento de app).
+- O número lido passa pelo limite do E.164 (15 dígitos no total); acima, recusa `invalid-number`.
+- **Limite conhecido (relatório final):** sistema que entrega o número completo sem `+` (ex.: `5527999990001`) não escreve; a saída futura é uma declaração própria (“os números já vêm com o código do país”), fora desta frente. A ajuda do campo diz isso a quem autoriza.
+- C1: o e2e manda a segunda mensagem à mesma pessoa com limite 1.
+- Tela (rótulo, ajuda do campo): exec-97d.
