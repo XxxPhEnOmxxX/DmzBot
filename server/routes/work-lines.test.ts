@@ -37,7 +37,7 @@ function world() {
     { id: "c2", at: 2, role: "bot", kind: "text", text: block("a bot quoting it") },
     { id: "c3", at: 3, role: "user", kind: "text", text: block("an operator quoting it"), operator: "person" },
   ];
-  const outs = new Set(["m9"]);
+  const outs = new Set(["m9"]), failed = new Map<string, number>();
   const answered = vi.fn((_person: string, _line: string, text: string, _sendId: string): LineReplied => ({ ok: true, repeated: false, thread: "t-contact", message: { id: "m9", at: 9, role: "user", kind: "text", text, operator: "person", sender: { name: "Olga", id: "op" } } as never }));
   open("t-op", "person", "op");
   open("t-hall", "room", "op");
@@ -50,7 +50,7 @@ function world() {
     registry: () => (broken ? null : registry), bot: (id) => id === "orders", sees: (auth) => auth.kind === "session" && auth.session.id !== "bo", person: (auth) => (auth.kind === "session" ? auth.session.id : null),
     linesOf: (bot) => registry.linesOf(bot), sessionsOf: (line) => registry.sessionsOf(line.id), stateOf: (_line, thread) => { const state = registry.stateOf(thread); return queued.has(thread) ? { ...state!, status: "queued" as const, at: 1 } : state; },
     shows: (person, line) => person === "op" || (person === "ana" && (line.id === ids.ana || line.id === ids.item)), reachLine: reached,
-    reply: answered, outOf: (_thread, { id }) => (outs.has(id) ? { is: "failed", why: "blocked" } : null), transfer: passed as never, mayTransfer: (person) => person === "op", act: acted, can: () => ["pause"], holdOf: (line) => ({ paused: line.id === ids.contact, takenBy: line.id === ids.item ? { person: "op", at: 7 } : null }), personName: (key) => (key === "op" ? "Olga" : key),
+    reply: answered, outOf: (_thread, { id }) => (outs.has(id) ? { is: "failed", why: "blocked" } : null), failedOuts: (thread) => failed.get(thread) ?? 0, transfer: passed as never, mayTransfer: (person) => person === "op", act: acted, can: () => ["pause"], holdOf: (line) => ({ paused: line.id === ids.contact, takenBy: line.id === ids.item ? { person: "op", at: 7 } : null }), personName: (key) => (key === "op" ? "Olga" : key),
     handedOn: (_person, line) => (line.id === ids.item ? [{ bot: "Scale", room: null }, { bot: "Packer", room: "Yard" }] : []),
     nameOf: (line) => (line.origin === "person" ? "Ana" : null), notes: (line) => (line.id === ids.item ? "- Fragile" : ""),
     page: (thread, before, limit) => (thread === "t-contact" || thread === "t-ana" ? { messages: framed as never, hasMore: false } : thread === "t-item-2" ? { messages: messages.filter(({ id }) => !before || id < before).slice(-limit) as never, hasMore: before === undefined && limit < 3 } : { messages: [], hasMore: false }),
@@ -60,7 +60,7 @@ function world() {
   const post = (who: RequestAuth, line: string, body: unknown) => callRoute(route, { method: "POST", path: `/api/bots/orders/lines/${line}/actions`, auth: who, body });
   const pass = (who: RequestAuth, line: string, body: unknown) => callRoute(route, { method: "POST", path: `/api/bots/orders/lines/${line}/transfer`, auth: who, body });
   const say = (who: RequestAuth, line: string, body: unknown) => callRoute(route, { method: "POST", path: `/api/bots/orders/lines/${line}/reply`, auth: who, body });
-  return { outs, answered, say, passed, pass, queued, registry, ids, get, post, acted, reached, messages, framed, block, breakIt: () => { broken = true; }, turn: (on: boolean) => { off = !on; } };
+  return { outs, failed, answered, say, passed, pass, queued, registry, ids, get, post, acted, reached, messages, framed, block, breakIt: () => { broken = true; }, turn: (on: boolean) => { off = !on; } };
 }
 
 it("tells whom the work of a line was handed to, and nothing of what it is", async () => {
@@ -101,6 +101,18 @@ it("sends on what whoever took a line writes, says whether it left, and why not"
   outs.add("m1");
   const first = async (who: string) => ((await get(as(who), `/${ids.item}?session=t-item-2`)).body.messages as { out?: object }[])[0]!.out;
   expect([await first("op"), await first("ana")], "for who operates the bot alone").toEqual([{ is: "failed", why: "blocked" }, undefined]);
+});
+
+it("counts for who operates the bot alone what did not leave, by line and with nothing of it", async () => {
+  const { get, ids, failed } = world();
+  const counts = async (who: string) => {
+    const listed = (await get(as(who))).body.lines as { id: string; failedOuts?: number }[], one = (await get(as(who), `/${ids.item}`)).body.line as { failedOuts?: number };
+    return [listed.find(({ id }) => id === ids.item)!.failedOuts, one.failedOuts];
+  };
+  expect(await counts("op"), "no number where nothing failed").toEqual([undefined, undefined]);
+  failed.set("t-item", 1).set("t-item-2", 2);
+  expect(await counts("op")).toEqual([3, 3]);
+  expect(await counts("ana")).toEqual([undefined, undefined]);
 });
 
 it("lists the lines who asks may see, with where each stands and no content", async () => {
