@@ -63,8 +63,8 @@ export function ChannelTemplates({ channel, hold, changed }: { channel: Messenge
         {open === key && <div className="mt-2 text-[12px] leading-4">
           <p className="whitespace-pre-wrap break-words rounded-lg bg-inset p-2"><bdi>{template.text}</bdi></p>
           {template.category !== "UTILITY" && <p className={`mt-1 ${NOTE}`}>{t("studio.templates.marketingCounts")}</p>}
-          {usable && !template.saysStop && <p className={`mt-2 ${NOTE}`}>{t("studio.templates.addStop", { text: t("studio.templates.stopText") })}{" "}
-            <button type="button" className={SMALL} onClick={() => void copyText(t("studio.templates.stopText")).then(() => setCopied(true))}>{t(copied ? "studio.templates.copied" : "common.copy")}</button></p>}
+          {usable && !template.saysStop && <p className={`mt-2 ${NOTE}`}>{t("studio.templates.addStop", { text: t("studio.templates.stopText") })}
+            <button type="button" className={`mt-1 block ${SMALL}`} onClick={() => void copyText(t("studio.templates.stopText")).then(() => setCopied(true))}>{t(copied ? "studio.templates.copied" : "common.copy")}</button></p>}
           {template.on && !template.reminder && template.fields.length === 0 && <p className="mt-2">
             <button type="button" className={SMALL} disabled={busy} onClick={() => choose(at, (one) => (one.on ? { ...chosenOf(one), reminder: keyOf(one) === key } : null))}>{t("studio.templates.makeReminder")}</button></p>}
         </div>}

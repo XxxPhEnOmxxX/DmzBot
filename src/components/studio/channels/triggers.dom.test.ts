@@ -125,7 +125,8 @@ describe("the triggers of a link, by who reads them", () => {
     expect(row("t1").textContent).toContain(t("automations.channel.someWord", { where: t("automations.channel.unseenGroup") }));
     expect(row("t1").querySelectorAll("button, [role=switch]")).toHaveLength(0);
     expect(button(t("studio.channels.trigger.add"))).toBeUndefined();
-    expect(paths()).toEqual(NODE);
+    // The kinds are asked for by anyone: they say whether this channel has templates to count, and nothing of it.
+    expect(paths()).toEqual(["/api/messengers", "/api/me/messengers", "/api/messengers/kinds"]);
   });
 
   it("asks nothing about a channel the person does not see", async () => {

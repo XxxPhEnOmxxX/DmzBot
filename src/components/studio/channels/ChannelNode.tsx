@@ -8,6 +8,7 @@ import { LoadFailed, Loading } from "../../LoadFailed";
 import { NodeRow } from "../open/NodeRow";
 import { reasonText } from "../use-studio-changes";
 import { ChannelLink } from "./ChannelLink";
+import { ChannelTemplates } from "./ChannelTemplates";
 import { ConnectModal } from "./ConnectModal";
 import { ContactsModal } from "./ContactsModal";
 import { FindGroups } from "./FindGroups";
@@ -47,8 +48,8 @@ function Messenger({ node, view, hold, reload, id }: ChannelNodeProps & { id: st
   const seen = view.nodes.find((one) => one.id === node), channel = seen && list?.channels.find((one) => one.id === id);
   const [modal, setModal] = useState<"connect" | "contacts" | "test" | "find" | null>(null), close = () => setModal(null);
   const [group, setGroup] = useState<string | null>(null);
-  // Only who manages a channel may write a test into it, and only into a simulated one.
-  const { kinds } = useKinds(Boolean(channel?.manages));
+  // What the kind does says what the node shows; only who manages may write a test, and only into a simulated one.
+  const { kinds } = useKinds(Boolean(channel));
   const kind = kinds?.find((one) => one.kind === channel?.kind);
   const simulated = Boolean(kind?.simulated), takesGroups = Boolean(kind?.can?.groups) && kind?.can?.groups !== "none";
 
@@ -75,6 +76,7 @@ function Messenger({ node, view, hold, reload, id }: ChannelNodeProps & { id: st
     {channel.hidden && <p className="px-3 py-2 text-[12px] leading-4 text-ink-secondary">{t("studio.channels.hidden")}</p>}
     {why && <p className="border-t border-hairline px-3 py-2 text-[12px] leading-4 text-ink-secondary">{reasonText(why)}</p>}
     {groups && (groups.length > 0 || takesGroups) && <GroupList channel={channel} groups={groups} connected={connected} onOpen={setGroup} onFind={takesGroups && connected ? () => setModal("find") : undefined} />}
+    {kind?.can?.starts === "template" && <ChannelTemplates channel={channel} hold={hold} changed={changed} />}
     <LinkMine channel={channel.id} embedded />
     <div className="flex flex-wrap gap-2 border-t border-hairline p-3">
       {channel.manages && <button type="button" className="ui-button ui-button-sm touch:min-h-11" onClick={() => setModal("connect")}>{t("studio.channels.connect")}</button>}
