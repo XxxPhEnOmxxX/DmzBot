@@ -45,6 +45,20 @@ describe("a skill from the owner's own MCP server in a turn with someone from ou
     return JSON.stringify(await answer.json());
   };
   const read = (name: string) => internal(`skill-read?name=${name}`);
+  /** skill_manage, asked by name: turning off, deleting, renaming and writing over. */
+  const manage = async (name: string) => Promise.all([
+    { action: "disable" }, { action: "delete" }, { action: "rename", new_name: "outro-nome" },
+    { action: "update", skill_md: skillMd(name, "Changed."), source: "conversation" },
+  ].map(async (asked) => {
+    const answer = await fetch(`http://127.0.0.1:${server.port()}/api/internal/skills/stage`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ ...asked, skill_name: name }) });
+    return { status: answer.status, body: await answer.json() as Any };
+  }));
+  /** Every card about a skill, in every conversation of the bot's. */
+  const skillCards = async () => {
+    const mine = ((await ok("GET", "/api/bots")).bots as Any[]).find(({ id }) => id === bot.id)!, found: Any[] = [];
+    for (const { threadId } of mine.tasks as { threadId: string }[]) for (const { card } of (await ok("GET", `/api/threads/${threadId}/messages?limit=50`)).messages as Any[]) if (card?.skillRequest) found.push(card);
+    return found;
+  };
   const releaseAndWait = async () => {
     const before = telegram.fake.calls.filter(({ method }) => method === "sendMessage").length;
     letGo();
@@ -104,6 +118,11 @@ describe("a skill from the owner's own MCP server in a turn with someone from ou
     const listing = await internal("skills");
     expect.soft(listing, "the listing of the skill tools answers").toContain(SHARED);
     expect.soft(listing.includes(MINE), "nor by the listing of the skill tools").toBe(false);
+    // Turning it off or changing it by its name is answered as for a skill that does not exist, with no card to anyone.
+    const answers = await manage(MINE);
+    expect(answers.map(({ status }) => status)).toEqual([403, 403, 403, 403]);
+    expect(answers).toEqual(await manage("nao-existe"));
+    expect(await skillCards()).toEqual([]);
     const { cwd } = JSON.parse(told) as { cwd: string };
     expect.soft(existsSync(join(cwd, ".claude", "skills", MINE)), "nor linked into the turn's folder").toBe(false);
   };
@@ -129,5 +148,16 @@ describe("a skill from the owner's own MCP server in a turn with someone from ou
     telegram.fake.tell({ message: { message_id: number += 1, date: now(), chat: { id: EVE.id, type: "private" }, from: EVE, text: "hold-contact" } });
     await theirs(await turnOf("hold-contact"));
     await releaseAndWait();
+  }, 240_000);
+
+  // The control of the two above: the same request is taken where the owner asks it.
+  it("is turned off by its name only from the owner's own conversation", async () => {
+    hold();
+    await ok("POST", `/api/bots/${bot.id}/messages`, { text: "hold-manage", threadId: bot.threadId });
+    await turnOf("hold-manage");
+    const [off] = await manage(MINE);
+    expect(off, JSON.stringify(off)).toMatchObject({ status: 201 });
+    expect((await skillCards()).map(({ skillRequest }) => skillRequest.name)).toContain(MINE);
+    letGo();
   }, 240_000);
 });
