@@ -1,6 +1,6 @@
 # Spec — Curador de skills por uso (2026-12-27-92)
 
-**Aprovada pelo Chefe em 2026-12-29,** por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md), com D1 a D7 e três emendas (origem do formato gravado, chave numa arquivada e dependência da 87). U1 a U3 seguem com o usuário. Grilling: [duas rodadas, respondidas em 2026-12-29](../../../../.superpowers/sdd/2026-12-27-92-curador-de-skills/grilling.md) (P1 a P5 e P8 a P15). Registro: [2026-12-27-92](../../../changes/registro/2026-12-27-92.md). Plano: [2026-12-27-curador-de-skills](../plans/2026-12-27-curador-de-skills.md).
+**Aprovada pelo Chefe em 2026-12-29,** por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md), com D1 a D7 e três emendas (origem do formato gravado, chave numa arquivada e dependência da 87). U1 a U3 foram respondidas pelo usuário em 2026-12-29 ([Do usuário](#do-usuário)). Grilling: [duas rodadas, respondidas em 2026-12-29](../../../../.superpowers/sdd/2026-12-27-92-curador-de-skills/grilling.md) (P1 a P5 e P8 a P15). Registro: [2026-12-27-92](../../../changes/registro/2026-12-27-92.md). Plano: [2026-12-27-curador-de-skills](../plans/2026-12-27-curador-de-skills.md).
 
 Fatos do código lidos na `main` em 52b30ca6fc, sem execução.
 
@@ -183,9 +183,9 @@ Aceitas em 2026-12-29.
 
 ## Do usuário
 
-Pontos que as respostas não cobrem. O padrão vale até a resposta e não bloqueia a execução.
+Pontos que o grilling não cobria. **Respondidas em 2026-12-29.** **Citação:** “Prossiga com as recomendações das decisões pendentes” (aplicada pelo Chefe a estas três; pode ser desfeita). Vale a recomendação de cada linha, que é também o padrão com que foram executadas. A U1 foi depois ampliada pelas emendas de 2026-12-31 (§4).
 
-| Nº | Pergunta | Recomendação | Padrão até a resposta |
+| Nº | Pergunta | Recomendação (vale) | Padrão enquanto pendente |
 | --- | --- | --- | --- |
 | U1 | A rotina que cita `/nome` protege a skill. A citação nas instruções do bot e nas de um canal de entrada também deve proteger? | Sim: são o mesmo caso, trabalho sem ninguém olhando | Protege |
 | U2 | Skill que alguém desligou deve envelhecer e ser arquivada? | Não: desligada já não pesa no prompt, e arquivar esconderia uma escolha da pessoa | Não envelhece |
