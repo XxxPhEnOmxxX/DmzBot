@@ -209,7 +209,7 @@ Nascer sem uma capacidade não é limite de ninguém, então conectá-la não co
 
 **A ferramenta** `request_connection` `{ item, reason }`. `item` é um id do catálogo ou o nome exato de um servidor ou app da empresa; `reason`, até 200 caracteres. Ela só registra: nunca conecta. A resposta ao bot diz que está pedido e manda seguir com o que dá.
 
-**O registro.** Um pedido aberto por bot e item, com motivo, data, conversa de origem e quem pediu o trabalho. Repetir atualiza o motivo, sem aviso novo. Fecha quando o item é conectado, quando alguém recusa ou quando o bot é apagado. Um item recusado não gera outro aviso por 30 dias, mas a ficha o mostra. São no máximo 20 abertos por bot. Motivo e conversa são sempre do mesmo pedido, o último, e saem quando ele fecha. De alguém de fora guarda-se só “de fora”, nunca quem.
+**O registro.** Um pedido aberto por bot e item, com motivo, data, conversa de origem e quem pediu o trabalho. Repetir atualiza o motivo, sem aviso novo. Fecha quando o item é conectado, quando alguém recusa ou quando o bot é apagado. Um item recusado não gera outro aviso por 30 dias, mas a ficha o mostra. São no máximo 20 abertos por bot. Motivo e conversa são sempre do mesmo pedido, o último, e saem quando ele fecha; a exceção: um pedido de alguém de fora não substitui nada do que uma pessoa de dentro pediu. De alguém de fora guarda-se só “de fora”, nunca quem.
 
 **O que acontece, conforme quem está na conversa:**
 
