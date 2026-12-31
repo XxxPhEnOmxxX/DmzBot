@@ -19,8 +19,8 @@ function stopped(keeps: boolean): string[] {
   createPendingOrders(dir).begin({ request: "messenger-start-1", thread: "t", bot: "orders", person: "p_ana" });
   const lines = [{ id: "m1", role: "bot", kind: "options", card: { requestId: "messenger-start-1", startRequest: { name: "Rui" } } } as unknown as Message];
   createOrderHost({
-    db, dataDir: dir, keeps: (person, bot) => keeps && person === "p_ana" && bot === "orders", language: () => "en",
-    store: { messagesFor: () => lines, appendMessage: (_thread, message) => { lines.push(message as Message); return message as Message; }, patchMessage: () => lines[0]! },
+    db, dataDir: dir, keeps: (person: string, bot: string) => keeps && person === "p_ana" && bot === "orders", language: () => "en",
+    store: { messagesFor: () => lines, appendMessage: (_thread: string, message: Message) => { lines.push(message); return message; }, patchMessage: () => lines[0]! },
     blocks: { onWish: () => {} }, onOutcome: () => {},
   } as unknown as OrderHostDeps).recover();
   return lines.slice(1).map(({ tool }) => tool!.name);
