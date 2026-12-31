@@ -93,6 +93,7 @@ export function AutomationPanel({ automation, sentence, onClose, onEdit, onDelet
         )}
         {trigger && <div className="flex flex-wrap items-center gap-2 text-[13px]">
           {automation.authorName && <p className="text-ink-secondary">{t("automations.channel.responsible", { name: automation.authorName })}</p>}
+          {trigger.view.hiddenResponsible && <p className="text-ink-secondary">{t("automations.channel.responsibleAPerson")}</p>}
           <button type="button" onClick={() => { askStudioNode(nodeId("channel", trigger.channelId)); dispatch({ type: "showStudio" }); }} className="ui-button ui-button-sm">{t("automations.channel.openStudio")}</button>
           {trigger.view.state === "paused" && trigger.view.can.change && <button type="button" disabled={Boolean(actions.busy)} onClick={() => void actions.take(automation)} className="ui-button ui-button-sm">{t("automations.take.button")}</button>}
         </div>}

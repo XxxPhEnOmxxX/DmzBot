@@ -152,3 +152,13 @@ it("says on the trigger since when it no longer speaks in its group, what was se
   await click(row("t3").querySelector("button"));
   expect(panel()).not.toContain("Stopped speaking");
 });
+
+it("says in the list and in the panel that a person answers for one whose responsible the reader does not see", async () => {
+  await show(trigger("t1", { responsible: null, hiddenResponsible: true }), trigger("t2", { responsible: null }));
+  expect(row("t1").textContent).toContain("A person answers for it");
+  expect(row("t2").textContent).not.toContain("answers for it");
+  await click(row("t1").querySelector("button"));
+  expect(container.querySelector("aside")!.textContent).toContain("A person answers for it");
+  await click(row("t2").querySelector("button"));
+  expect(container.querySelector("aside")!.textContent).not.toContain("answers for it");
+});
