@@ -263,6 +263,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/messenger-group-acts.e2e.test.ts",
   "server/messenger-group-expiry.e2e.test.ts",
   "server/messenger-trigger.e2e.test.ts",
+  "server/messenger-triggers.e2e.test.ts",
   "server/mandate-yes-once.e2e.test.ts",
   "server/demands-board.e2e.test.ts",
   "server/demands-prompt.e2e.test.ts",

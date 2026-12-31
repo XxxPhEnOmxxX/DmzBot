@@ -130,9 +130,10 @@ export function createTriggerWork({ events, triggers, channelName, check, runs, 
   }
 
   function over({ id, status, threadId, webhookId }: Run): void {
-    events.ended(id);
+    // Noted last: a stop in the middle leaves the run as running, and the start of the server ends it again.
     if (threadId) close(threadId, status);
     if (!letGo.delete(id) && (status === "failed" || status === "missed") && webhookId !== undefined) news("failed", webhookId);
+    events.ended(id);
     schedule();
   }
 

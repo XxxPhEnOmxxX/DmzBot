@@ -55,10 +55,27 @@ describe("a channel that fell", () => {
     made.outage.out("one", "banned");
     made.reopen();
     made.outage.out("one", "down");
-    expect([made.work(), made.notice.out.mock.calls.length]).toEqual([[], 4]);
+    expect([made.work(), made.notice.out.mock.calls.map(([, why]) => why)], "the same reason is not said twice").toEqual([[], ["down", "banned", "down"]]);
     made.outage.over("one");
     made.outage.out("one", "down");
     expect(made.work(), "another outage").toHaveLength(2);
+  });
+
+  it("says nothing when the start of the server finds what was already told, and says what never was", () => {
+    const made = fixture();
+    made.outage.out("one", "signed-out");
+    expect(made.work()).toHaveLength(2);
+    for (const _start of [1, 2]) { made.reopen(); made.outage.out("one", "signed-out"); }
+    expect([made.work(), made.notice.out.mock.calls]).toEqual([[], [["one", "signed-out"]]]);
+  });
+
+  it("says again, on the next try, a notice that could not be left", () => {
+    const { outage, notice, work } = fixture();
+    notice.out.mockImplementationOnce(() => { throw new Error("inbox"); });
+    expect(() => outage.out("one", "down")).toThrow("inbox");
+    expect(work()).toHaveLength(2);
+    outage.out("one", "down");
+    expect([work(), notice.out.mock.calls.length]).toEqual([[], 2]);
   });
 
   it("does not when the service only limits it, which ends an outage as being back does", () => {
