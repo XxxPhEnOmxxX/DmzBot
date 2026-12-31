@@ -26,7 +26,7 @@ const item = (family: "mcp" | "app", name: string, more: Partial<StudioItem> = {
 const account = (id: string, alias: string) => ({ id, alias, status: "ACTIVE" });
 const OFF = { origin: { kind: "blocked" as const, from: "unit:buy" } };
 
-let gives: Give | null, host: HTMLDivElement, root: Root, items: StudioItem[], unavailable: string[], has: StudioNode["has"], stale: boolean, services: Record<string, unknown>, servers: unknown[], released: { mcp: unknown[]; apps: unknown[]; personApps?: string[] }, personApps: string[], email: unknown;
+let gives: Give | null, host: HTMLDivElement, root: Root, items: StudioItem[], unavailable: string[], has: StudioNode["has"], stale: boolean, services: Record<string, unknown>, servers: unknown[], released: { mcp: unknown[]; apps: unknown[] }, personApps: string[], email: unknown;
 let calls: { method: string; path: string; body?: any }[], reload: ReturnType<typeof vi.fn<() => void>>, refuse: string | null;
 
 const settle = () => act(async () => { for (let turn = 0; turn < 60; turn += 1) await Promise.resolve(); await new Promise((go) => setTimeout(go, 0)); });
@@ -336,11 +336,11 @@ describe("a first limit, with apps each person connects for themselves", () => {
     expect(Object.keys(wrote().at(-1)!.body.connectorTools).toSorted()).toEqual(["gmail", "outlook", "slack"]);
   });
 
-  it("nor for who only gives less", async () => {
+  it("leaves them to the server for who only gives less, who is not told their names", async () => {
     fixture.manages = false;
-    released = { mcp: [], apps: [{ slug: "slack", released: true, on: true, level: "write", accounts: [] }], personApps: ["gmail", "outlook"] };
+    released = { mcp: [], apps: [{ slug: "slack", released: true, on: true, level: "write", accounts: [] }] };
     await press(button("Read", await openSlack()));
-    expect(wrote().at(-1)!.body.connectorScopes.apps).toEqual({ slack: "read", email: "write", ...PERSONS });
+    expect(wrote().at(-1)!.body).toEqual({ connectorScopes: { apps: { slack: "read", email: "write" } }, keepPersonApps: true });
   });
 });
 
@@ -410,7 +410,7 @@ describe("who edits the bot and does not manage connections", () => {
     expect(modal.textContent).toContain(LESS);
     expect(button("Read & write", modal)!.disabled).toBe(false);
     await press(button("Read", modal));
-    expect(sent()).toEqual([{ connectorScopes: { apps: { gmail: "write", notion: "write", email: "write", slack: "read" } } }]);
+    expect(sent()).toEqual([{ connectorScopes: { apps: { gmail: "write", notion: "write", email: "write", slack: "read" } }, keepPersonApps: true }]);
     await draw();
     expect(button("Undo", modal)).toBeUndefined();
     expect(button("Read & write", modal)!.disabled).toBe(true);
