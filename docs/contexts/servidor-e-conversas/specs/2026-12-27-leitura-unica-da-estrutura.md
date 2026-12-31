@@ -123,7 +123,7 @@ A leitura mostra o alcance **real**. Skill de grupo vale só para os bots do pr�
 
 ### Ao vivo
 
-- Toda mudança que afeta a leitura emite `{ kind: "studio" }`, sem dizer o quê. Só sessão de pessoa recebe, como o quadro `org`. Mudanças próximas saem num quadro só (50 ms, a janela que a tela já usa).
+- Toda mudança que afeta a leitura emite `{ kind: "studio" }`, sem dizer o quê, salvo as duas da emenda de 2026-12-31 (abaixo). Só sessão de pessoa recebe, como o quadro `org`. Mudanças próximas saem num quadro só (50 ms, a janela que a tela já usa).
 - O cliente relê com `If-None-Match`; se a projeção dele não mudou, recebe 304. A versão é o resumo do que aquela pessoa vê, então uma mudança oculta não a altera.
 - Quem reconecta ou perde quadros relê (ADR 0014, 6.3).
 
@@ -179,6 +179,7 @@ Um só para a organização (Q7), no servidor: por nó, o pai em que foi arrumad
 - `org_changes(id PRIMARY KEY, at, by, via, bot_id, operations, undo, org_version, undone_at, undone_by)`: o que foi feito, por quem, por qual caminho, e o que desfaz. Sem texto de contexto nem de instrução. A 88 lista e desfaz uma a uma a partir dela (L12).
 
 Desfazer segue a regra de hoje: recusa se a estrutura mudou depois, confere a permissão de quem desfaz e vale uma vez. Arquivar grupo e trocar contexto ou padrões não têm desfazer por aqui; o contexto tem o próprio.
+- **Emenda de 2026-12-31** (usuário: “Todas recomendações”). Duas mudanças não emitem o quadro e aparecem na próxima leitura: um app conectado no serviço de fora, que não avisa, e um arquivo que o próprio bot grava, que só se veria vigiando o disco de cada bot, ao custo da velocidade da leitura.
 
 ## Interfaces e UX
 
@@ -194,9 +195,11 @@ Todas na tabela central com regra `base` (ADR 0010): a rota aceita qualquer pess
 ## Segurança e operação
 
 - **Vazamento** é o risco principal. A leitura parte do recorte, não de uma lista completa filtrada no fim. O teste de paridade compara com as rotas atuais por perfil: dono, administrador, só `org.manage`, só `connectors.manage`, responsável, membro, pessoa sem grupo e dono de bot pessoal.
+  - **Exceção aceita em 2026-12-31** (usuário: “Todas recomendações”): arquivar um setor que só tem bots que a pessoa não vê é recusado dizendo que ele não está vazio, sem nome nem número.
 - **Auditoria:** a que cada escrita já faz, mais a linha de `org_changes`. O registro de uma mudança não leva conteúdo.
 - **Limites:** os da ADR 0014 (5 níveis, 500 grupos, 2.000 pessoas) e 40 operações por chamada, como hoje.
-- **Desempenho:** alvo de resposta em até 300 ms e 1 MB com 300 bots e 20 itens cada. É alvo, não medida; o plano mede com 30, 300 e 1.200 nós, os tamanhos do experimento do canvas. Se passar, os itens de ramos recolhidos passam a vir por ramo, no mesmo formato.
+- **Desempenho:** alvo de resposta em até 300 ms com 100 bots, o máximo que o produto aceita, e 1 MB com 300 bots e 20 itens cada (emenda de 2026-12-31, abaixo; antes os 300 ms eram também com 300 bots). É alvo, não medida; o plano mede com 30, 300 e 1.200 nós, os tamanhos do experimento do canvas. Se passar, os itens de ramos recolhidos passam a vir por ramo, no mesmo formato.
+  - **Emenda de 2026-12-31** (usuário: “Todas recomendações”). O tempo se mede com 100 bots; com 302 é só informação. Quando o teto de 100 subir, mede-se de novo.
   - **Acionado em 2026-12-28.** Inteira, a leitura deu 1,76 MB com 300 bots (0,15 MB com 25; 1,59 MB com 270; 6,39 MB com 1.090). O alvo não mudou.
   - **Como ficou:** `GET /api/studio?open=<nó>,<nó>` traz inteiros só os itens dos bots pedidos. O bot não pedido leva `has`, os nomes do que tem por família, para a árvore, a busca e a contagem seguirem completas. Sem `open`, vem tudo. Um bot que a pessoa não vê e um que não existe dão a mesma resposta.
   - **Medida nova, com 20 bots abertos:** 0,12 MB com 25 bots; 0,36 MB com 270; 0,39 MB com 300; 1,17 MB com 1.090.
