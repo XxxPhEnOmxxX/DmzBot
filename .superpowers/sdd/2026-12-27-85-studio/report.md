@@ -66,7 +66,7 @@ Já valem na base, decididas por delegação ou pela executora; o usuário não 
 4. Ao mover, ganhos e perdas nomeiam só o que a pessoa pode ler; do resto, um aviso único.
 5. Desfazer a saída do bot coordenador devolve a coordenação, se ninguém assumiu.
 6. O mapa carrega os detalhes só dos bots abertos.
-7. Permissões, pessoas e habilidades são lidas uma vez por abertura do mapa, nunca guardadas entre aberturas. Não há registro aqui de revisão independente dos cortes 2 e 4, anotados como de risco médio.
+7. Permissões, pessoas e habilidades são lidas uma vez por abertura do mapa, nunca guardadas entre aberturas. Os cortes 2 e 4 passaram por revisão independente em 31/12: sem defeito no código, e as duas barreiras que não tinham prova ganharam teste. Ressalva: a memória dos canais é guardada pela pessoa dona, e o bot é lido de novo a cada vez; o teste dela fixa que cada resposta começa uma memória nova, não uma troca de dono que hoje apareceria na tela.
 8. O computador de um bot só aparece a quem tem a permissão de confiança, mesmo que seja o dono.
 9. O mapa é às vezes mais restrito que as listas atuais, mostra o nome tirado do próprio e-mail e o `MEMORY.md`, e a quem só conversa mostra as próprias rotinas.
 10. O responsável arruma a ordem dentro do setor dele, não a posição do setor entre os vizinhos.
