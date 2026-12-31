@@ -311,10 +311,12 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
     found,
     listed,
     meet,
-    /** Has the bot leave the group; false when the service did not let it, or the channel is not connected. */
+    /** Has the bot leave the group; false when the service did not let it, or the channel is not connected. With the
+     * channel down, the leaving is owed until it is back. */
     async leave(group: string): Promise<boolean> {
       const from = channelOf(group), id = from === null ? undefined : kept(group)?.id;
       if (typeof id !== "string") return false;
+      if (offline(group)) { deps.leavesLater(from!, id); return false; }
       leaving.add(group);
       try { return await deps.leaves(from!, id); } finally { leaving.delete(group); }
     },

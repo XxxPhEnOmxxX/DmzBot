@@ -532,6 +532,13 @@ describe("what was deleted by who wrote it", () => {
   });
 });
 
+it("owes the leaving of a group that was asked for while its channel is down", async () => {
+  leaves = async () => false;
+  expect([await host.leave("sales"), owed]).toEqual([false, []]);
+  up = false;
+  expect([await host.leave("sales"), owed]).toEqual([false, [["office", "-100"]]]);
+});
+
 it("writes down the leaving of a group only while its channel is down", () => {
   expect([host.later("sales"), owed]).toEqual([false, []]);
   up = false;

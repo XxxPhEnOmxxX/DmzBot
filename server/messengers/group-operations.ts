@@ -107,6 +107,8 @@ export function messengerGroupFamily({ groups, connectionView, leave, forget, of
     const botNamed = (bot: string) => (viewer.visible.bot(bot) ? names.bot(bot) : null) ?? say("server.messengers.change.anotherBot");
     const viewOf = (bot: string, connection: string) => views.get(bot)?.find((one) => one.connection === connection);
     const at = { op: asked.op, group: asked.group };
+    // The bot cannot leave through a channel that is down; it does once the channel is back.
+    const owed = (id: string): string[] => (offline(id) ? [say("server.messengers.group.leavesLater")] : []);
 
     /** The marks with the reads that were shown, once whoever asks is known to be one who may. */
     const withReads = (marks: z.infer<typeof tools>): GroupDecision["tools"] => marks.map((one) => ({ ...one, reads: viewOf(one.bot, one.connection)?.reads ?? null }));
@@ -156,11 +158,11 @@ export function messengerGroupFamily({ groups, connectionView, leave, forget, of
       case "take_out_messenger_group": {
         const before = groups.group(asked.group), after = groups.stop(by, asked.group, asked.revision), out = asked.op === "take_out_messenger_group";
         if (!out && before?.revision === after.revision) return { lines: [], confirm: false, kept: [] };
-        return { lines: [say(out ? "server.messengers.group.takenOut" : "server.messengers.group.stopped", { group })], confirm: out, kept: [at] };
+        return { lines: [say(out ? "server.messengers.group.takenOut" : "server.messengers.group.stopped", { group }), ...(out ? owed(asked.group) : [])], confirm: out, kept: [at] };
       }
       case "refuse_messenger_group":
         groups.refuse(by, asked.group, asked.revision);
-        return { lines: [say("server.messengers.group.refused", { group })], confirm: true, kept: [at] };
+        return { lines: [say("server.messengers.group.refused", { group }), ...owed(asked.group)], confirm: true, kept: [at] };
       case "resend_messenger_presentation":
         groups.presentable(by, asked.group, asked.revision);
         return { lines: [say("server.messengers.group.resent", { group })], confirm: true, kept: [at] };

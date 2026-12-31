@@ -221,6 +221,16 @@ describe("stopping, refusing and taking the bot out", () => {
     }
   });
 
+  it.each(["refuse_messenger_group", "take_out_messenger_group"])("%s with the channel down says that the bot leaves later", async (op) => {
+    const later = "The channel is disconnected: the bot leaves the group when the channel is back. Until then it stays silent.";
+    const { service, boss, yes, channelDown } = fixture();
+    await yes(ACTIVATE);
+    const asked = [{ op, group: "g", revision: 1 }];
+    expect((await service.preview(boss, asked)).lines).not.toContain(later);
+    channelDown.is = true;
+    expect((await service.preview(boss, asked)).lines).toContain(later);
+  });
+
   it("is out once the service let it go, and stopped while it did not", async () => {
     for (const [left, state] of [[async () => true, "out"], [async () => false, "stopped"], [async () => { throw new Error("no"); }, "stopped"]] as const) {
       const { yes, groups, leave } = fixture();
