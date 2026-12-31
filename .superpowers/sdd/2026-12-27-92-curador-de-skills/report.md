@@ -29,7 +29,7 @@ Nível D2. Página real a 1440 e 390 px, Midnight e Daylight, em pt-br, com dado
 - Emenda de 2026-12-31 à spec (respostas 1 a 3): bot que não lista as arquivadas não tem nada arquivado; regras de todos os bots, texto do grupo e gatilho de canal também protegem.
 - `server/drivers/codex.ts` mudou, pela leitura de um agente filho.
 - A linha da Atividade não diz a pedido de quem a habilidade voltou.
-- A prévia de religar chama de “skill” o que a lista chama de “habilidade” (observação do Chefe; texto não mudado).
+- A prévia e o histórico do Studio em pt-br diziam “skill” onde a lista diz “habilidade”; passaram a dizer “habilidade”.
 
 ## Decisões do usuário (2026-12-31)
 

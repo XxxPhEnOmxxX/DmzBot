@@ -113,13 +113,15 @@ export function configureUnitContext(next: typeof source): void {
   source = next;
 }
 
-/** The shared text one bot reads: its groups', or for a bot in no group the server's General one. */
-export function teamContextPrompt(bot: { id?: string; unitId?: string; defaultBot?: unknown }): string {
-  if (!bot.unitId) return generalContextPrompt();
+/** The shared text one bot reads: its groups', or for a bot in no group the server's General one. A text that cannot be
+ * read is left out, or with `strict` thrown, for what must not act without it (the skill curator). */
+export function teamContextPrompt(bot: { id?: string; unitId?: string; defaultBot?: unknown }, strict = false): string {
+  if (!bot.unitId) return generalContextPrompt(strict);
   if (!source || bot.defaultBot) return "";
   try {
     return source.contexts.prompt(source.units(), bot.unitId) + (bot.id === undefined ? "" : source.workLine?.(bot.id) ?? "");
   } catch (error) {
+    if (strict) throw error;
     console.warn(`[groups] The groups' context could not be read and was left out: ${(error as Error).message}`);
     return "";
   }

@@ -215,3 +215,13 @@ Decisão do Chefe por delegação de 31/12. **Citação:** “Tome as decisões 
 - **Vermelho lido antes:** um teste em `SkillsNode.dom.test.ts` e um em `choice-operations.test.ts`.
 
 Isto corrige os dois defeitos da seção “capturas na página real”.
+
+## Mural da sala, setor ilegível e a palavra da prévia (2026-12-31, exec-92c)
+
+Decisão do Chefe por delegação. **Citação:** “Tome as decisões mais eficientes e que atendas os principios de projeto e do produto”. Vem da releitura da revisora sobre 945ce28caa (pergunta 1 e anotação 2).
+
+- **Mural:** `skillCitations` soma o `bulletin` das salas em que o bot é membro. Sala alheia não entra.
+- **Leitura que falha:** `teamContextPrompt(bot, true)` lança, para o setor e para o texto geral do bot sem setor; o curador não muda nada daquele bot e tenta de novo na hora seguinte. O prompt do turno segue como antes (texto fica fora, com aviso). Isto substitui o limite anotado em “Correções das respostas”.
+- **Palavra:** em pt-br, `server.studio.impact.skill`, `server.studio.skills.blocked` e `.unblocked`, `server.studio.refused.unread` e `server.studio.history.skillsChanged` dizem “habilidade”. O inglês não muda.
+- **Junção:** a ponta da 89 (6b6826a65f) entrou antes, sem conflito.
+- `server/index.ts`: uma linha, em commit isolado.

@@ -4247,7 +4247,7 @@ const lineReview = createLineReview({
 const skillCurator = createSkillCurator({
   dataDir: DATA_DIR, bots: () => store.bots.map((bot) => bot.id), busy: botHasActiveTurn, enabled: () => skillCuratorEnabled(cfg), lists: (botId) => listsSkills(store.bot(botId)),
   citations: (botId) => skillCitations(store.bot(botId) ?? { id: botId }, {
-    routines: routines?.listRoutines() ?? [], webhooks: webhooks.list(), triggers: appTriggers.manager.list(), channels: eventChannels.channels.list(), groups: store.groups, shared: [cfg.everyBotRules ?? "", teamContextPrompt(store.bot(botId) ?? {})], wired: identity.messengers.channels().flatMap((one) => identity.messengerTriggers.forChannel(one.id)),
+    routines: routines?.listRoutines() ?? [], webhooks: webhooks.list(), triggers: appTriggers.manager.list(), channels: eventChannels.channels.list(), groups: store.groups, shared: [cfg.everyBotRules ?? "", teamContextPrompt(store.bot(botId) ?? {}, true)], wired: identity.messengers.channels().flatMap((one) => identity.messengerTriggers.forChannel(one.id)),
   }),
 });
 skillCurator.start();

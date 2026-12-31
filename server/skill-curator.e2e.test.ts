@@ -78,9 +78,10 @@ const idleDays = (bot: Bot, name: string) => curation(bot, name).idleDays;
 
 it("archives what the bot did not use in 30 working days, and gives it back when read", async () => {
   const works = await newBot("Works"), rests = await newBot("Rests");
-  await learn(works, ["send-invoice", "weekly-recap", "ruled-recap", "woken-recap"]);
+  await learn(works, ["send-invoice", "weekly-recap", "ruled-recap", "woken-recap", "posted-recap"]);
   await learn(rests, ["weekly-recap"]);
-  // What else holds a skill: the rules of every bot, and a channel trigger that wakes this one.
+  // What else holds a skill: the rules of every bot, the bulletin of its room, and a channel trigger that wakes this one.
+  await ok("POST", "/api/groups", { name: "Desk", memberIds: [works.id], setup: { bulletin: "Close the day with /posted-recap.", defaultResponder: { kind: "mentions" } } });
   await ok("PUT", "/api/config", { everyBotRules: "Each evening, /ruled-recap." });
   server.database((db) => {
     // The server pauses a trigger whose author cannot answer for it.
@@ -114,8 +115,15 @@ it("archives what the bot did not use in 30 working days, and gives it back when
     }
   }
   expect(prompt).toContain("weekly-recap");
+  // While the group's text cannot be read, nothing of the bot that reads it is archived. The other bot shows the pass ran.
+  const context = join(dirname(server.dumpPath), "section-contexts.json"), counted = curation(rests, "weekly-recap").countedSince;
+  writeFileSync(context, "{broken");
   hourOver();
-  await expect.poll(() => skills(works), WAIT).toEqual({ "send-invoice": "in use", "weekly-recap": "archived 30" });
+  await expect.poll(() => curation(rests, "weekly-recap").countedSince, WAIT).toBeGreaterThan(counted);
+  expect(await skills(works)).toEqual({ "send-invoice": "in use", "weekly-recap": "in use" });
+  rmSync(context);
+  // A mark that finds a pass running, or the bot busy, does nothing: it is given again until the pass is seen.
+  await expect.poll(() => { hourOver(); return skills(works); }, { ...WAIT, interval: 500 }).toEqual({ "send-invoice": "in use", "weekly-recap": "archived 30" });
   expect(await skills(rests)).toEqual({ "weekly-recap": "in use" });
   expect((await ok("GET", `/api/bots/${works.id}/skills`)).skills.filter((one: Skill) => one.archived).map((one: Skill) => one.name)).toEqual(["weekly-recap"]);
   // Its count began again at this pass, not at the first.

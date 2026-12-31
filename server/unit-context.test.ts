@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { generalContextPrompt, writeGeneralContext } from "./general-context.ts";
+import { GENERAL_CONTEXTS_FILE, generalContextPrompt, writeGeneralContext } from "./general-context.ts";
 import { configureUnitContext, createUnitContexts, teamContextPrompt, UNIT_CONTEXT_MAX_BYTES } from "./unit-context.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "dmz-unit-context-"));
@@ -67,6 +67,18 @@ describe("a group's context in a bot's prompt", () => {
     contexts.write("store", "  ", "p1");
     expect(Object.keys(JSON.parse(readFileSync(file, "utf8")).contexts)).toEqual(["south"]);
     expect(() => contexts.write("south", "é".repeat(UNIT_CONTEXT_MAX_BYTES / 2 + 1), "p1")).toThrow();
+  });
+
+  it("says it cannot read, to whoever asks to be told", () => {
+    setUp();
+    writeFileSync(file, "{broken");
+    expect(() => teamContextPrompt({ unitId: "south" }, true)).toThrow();
+    writeGeneralContext("Open at nine.");
+    writeFileSync(GENERAL_CONTEXTS_FILE, "{broken");
+    expect(() => teamContextPrompt({}, true)).toThrow();
+    expect(teamContextPrompt({})).toBe("");
+    rmSync(GENERAL_CONTEXTS_FILE);
+    expect(teamContextPrompt({}, true)).toBe("");
   });
 
   it("never overwrites a file it cannot read", () => {
