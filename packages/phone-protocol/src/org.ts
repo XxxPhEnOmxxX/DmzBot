@@ -99,6 +99,8 @@ export interface OrgRequestCard {
   undo?: (OrgOperation | ArrangeOperation)[];
   /** The change it made, as `/api/studio/changes/:id/undo` takes it. */
   change?: string;
+  /** The card no longer undoes it, since that gives back access: it leads to the line of the history. */
+  undoLate?: boolean;
   result?: { state: "applied" | "denied" | "failed"; error?: string };
 }
 
