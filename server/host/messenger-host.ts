@@ -83,6 +83,7 @@ import { isReply } from "./line-reply.ts";
 import { createMessengerOperator, createOperatorStart } from "./messenger-operator.ts";
 import { createMessengerPerson } from "./messenger-person.ts";
 import { createMessengerReply, outFiles, type SettledReply } from "./messenger-reply.ts";
+import { createOwnStart, type OwnDemands } from "./messenger-own-start.ts";
 import { createMessengerStarts } from "./messenger-starts.ts";
 import { personOperator } from "../../shared/bot-operators.ts";
 import { finderOf } from "../messengers/finder.ts";
@@ -164,6 +165,7 @@ export interface MessengerHostDeps {
   originOf: MessengerOrderDeps["originOf"];
   /** What the turn that ends there was woken for by the server; null when a person or something else began it. */
   wokenFor(threadId: string): Extract<StartOrigin, { way: "own" }> | null;
+  own: OwnDemands;
   preferences: Pick<NotifyDeps, "preferred" | "quietUntil">;
   /** How their own bot introduces itself, and whether they were asked once (2026-12-27-97). */
   introductions: { read(person: string): { introduction?: string; introductionAsked?: true }; asked(person: string): void };
@@ -496,6 +498,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     // What came of a call in a group is told there by a turn that no message began.
     store, conversationOf: (key) => callers.answeredIn(key, trace.conversationOf(key)), quotesOf: (key) => callers.of(key)?.quotes, answeredInGroup: (conversation, text) => groups.answered(conversation, text), personId: idOf, contact: contacts.has, alreadyOut: trace.alreadyOut, saidSince: trace.saidSince, enqueue: outbox.enqueue, say: notices.work, ownerOf: (conversation) => (trace.isGroup(conversation) ? undefined : owners.ownerOf(conversation)),
     instead: (threadId, bot) => (contacts.has(threadId) ? matter.instead(threadId, bot) : undefined),
+    own: createOwnStart({ demands: deps.own, live: (threadId) => deps.wokenFor(threadId) !== null, start: starts.start }),
     undone: deps.undone, finished(conversation, key, bot, text, failed) { if (owners.finished(conversation, key, bot, text, failed)) intake.wake(conversation); },
     file: fileAt,
   });
