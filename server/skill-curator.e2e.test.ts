@@ -73,12 +73,24 @@ const skills = async (bot: Bot): Promise<Record<string, string>> => Object.fromE
   .filter((one) => ["send-invoice", "weekly-recap"].includes(one.name)).map((one) => [one.name, one.archived ? `archived ${one.archived.workDays}` : one.enabled ? "in use" : "off"]));
 const hourOver = () => writeFileSync(join(folder, "hour-over"), randomUUID());
 /** The unused days the last pass wrote down: a pass that changes nothing else is only seen there. */
-const idleDays = (bot: Bot, name: string) => JSON.parse(readFileSync(join(dirname(server.dumpPath), "skill-state", bot.id, "skill-curator.json"), "utf8")).skills[name].idleDays;
+const curation = (bot: Bot, name: string) => JSON.parse(readFileSync(join(dirname(server.dumpPath), "skill-state", bot.id, "skill-curator.json"), "utf8")).skills[name];
+const idleDays = (bot: Bot, name: string) => curation(bot, name).idleDays;
 
 it("archives what the bot did not use in 30 working days, and gives it back when read", async () => {
   const works = await newBot("Works"), rests = await newBot("Rests");
-  await learn(works, ["send-invoice", "weekly-recap"]);
+  await learn(works, ["send-invoice", "weekly-recap", "ruled-recap", "woken-recap"]);
   await learn(rests, ["weekly-recap"]);
+  // What else holds a skill: the rules of every bot, and a channel trigger that wakes this one.
+  await ok("PUT", "/api/config", { everyBotRules: "Each evening, /ruled-recap." });
+  server.database((db) => {
+    // The server pauses a trigger whose author cannot answer for it.
+    const author = String(db.prepare("SELECT id FROM people WHERE profile_id = 'owner'").get()!.id);
+    db.prepare("INSERT INTO messenger_channels (id, kind, name, place, created_by, created_at, updated_at) VALUES ('c', 'free', 'Yard', 'company', 'x', 1, 1)").run();
+    db.prepare("INSERT INTO messenger_links (id, channel, bot_id, permissions, created_by, created_at, updated_at) VALUES ('l', 'c', ?, '[]', 'x', 1, 1)").run(works.id);
+    db.prepare("INSERT INTO messenger_triggers (id, link_id, kind, name, words, per_person, per_group, instructions, created_by, enabled, created_at, updated_at) VALUES ('t', 'l', 'word', 'Orders', '[\"order\"]', 1, 1, 'Run /woken-recap.', ?, 1, 1, 1)").run(author);
+  });
+  // It can no longer list what would be archived.
+  await ok("PATCH", `/api/bots/${rests.id}`, { toolScope: { deny: ["mcp:agents:skills_list"] } });
 
   let prompt = "";
   for (let day = 1; day <= 30; day++) {
@@ -105,6 +117,9 @@ it("archives what the bot did not use in 30 working days, and gives it back when
   hourOver();
   await expect.poll(() => skills(works), WAIT).toEqual({ "send-invoice": "in use", "weekly-recap": "archived 30" });
   expect(await skills(rests)).toEqual({ "weekly-recap": "in use" });
+  expect((await ok("GET", `/api/bots/${works.id}/skills`)).skills.filter((one: Skill) => one.archived).map((one: Skill) => one.name)).toEqual(["weekly-recap"]);
+  // Its count began again at this pass, not at the first.
+  expect(curation(rests, "weekly-recap").countedSince).toBeGreaterThan(curation(works, "send-invoice").countedSince + 20 * 86_400_000);
 
   await server.restart();
   expect(await skills(works)).toEqual({ "send-invoice": "in use", "weekly-recap": "archived 30" });

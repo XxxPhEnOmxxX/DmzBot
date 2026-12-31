@@ -9,7 +9,7 @@ import { installSkill, listSkills, setSharedSkillMark, setSkillEnabled, stageSki
 import { appendUsage, flushUsageLedger, type UsageRow } from "../usage-ledger.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { learnedSkillMd, learnSkill } from "../testing/learned-skills.ts";
-import { createSkillCurator, skillCitations } from "./host.ts";
+import { createSkillCurator, listsSkills, skillCitations } from "./host.ts";
 import { forgetSkill, noteSkillUse, readCuration, restartCount } from "./state.ts";
 
 const DAY = 86_400_000, HOUR = 3_600_000, START = Date.UTC(2026, 0, 10, 12);
@@ -21,9 +21,9 @@ afterEach(async () => { vi.restoreAllMocks(); vi.useRealTimers(); for (const fol
 
 function world(bots: string[]) {
   const dataDir = newFolder();
-  const state = { now: START, busy: new Set<string>(), on: true, cited: {} as Record<string, string[]>, reads: 0, fail: new Set<string>() };
+  const state = { now: START, busy: new Set<string>(), on: true, cited: {} as Record<string, string[]>, reads: 0, fail: new Set<string>(), unlisted: new Set<string>() };
   const curator = createSkillCurator({
-    dataDir, bots: () => bots, busy: (bot) => state.busy.has(bot), enabled: () => state.on, now: () => state.now,
+    dataDir, bots: () => bots, busy: (bot) => state.busy.has(bot), enabled: () => state.on, now: () => state.now, lists: (bot) => !state.unlisted.has(bot),
     citations: (bot) => { if (state.fail.has(bot)) throw new Error("no citations"); return state.cited[bot] ?? []; },
     onLedgerRead: () => { state.reads += 1; },
   });
@@ -99,6 +99,19 @@ describe("the curator's daily pass", () => {
     expect([w.stateOf(bot), w.stateOf(bot, "recap")]).toEqual(["in use", "in use"]);
   });
 
+  it("archives nothing of a bot that cannot list what was archived, and counts from when it can again", async () => {
+    const bot = newBot(), w = world([bot]); skillFrom(bot); noteSkillUse(bot, ["invoice"], START);
+    w.state.unlisted.add(bot);
+    await w.work(bot, range(60)); await w.sweepOn(61);
+    expect([w.stateOf(bot), readCuration(bot).invoice]).toEqual(["in use", { countedSince: START + 61 * DAY }]);
+    expect(await w.curator.preview()).toEqual([]);
+    w.state.unlisted.clear();
+    await w.work(bot, range(29, 62)); await w.sweepOn(91);
+    expect(w.stateOf(bot)).toBe("idle 29");
+    await w.work(bot, [92]); await w.sweepOn(92);
+    expect(w.stateOf(bot)).toBe("archived 30");
+  });
+
   it("does nothing while it is switched off", async () => {
     const bot = newBot(), w = world([bot]); skillFrom(bot); w.state.on = false;
     const before = readCuration(bot);
@@ -138,7 +151,7 @@ describe("the curator's daily pass", () => {
     const bot = newBot(), w = world([bot]); skillFrom(bot); skillFrom(bot, "recap"); noteSkillUse(bot, ["recap"], START + 20 * DAY);
     await w.work(bot, range(40)); await w.sweepOn(40);
     const before = readCuration(bot);
-    const again = createSkillCurator({ dataDir: w.dataDir, bots: () => [bot], busy: () => false, enabled: () => true, now: () => w.state.now + HOUR, citations: () => [] });
+    const again = createSkillCurator({ dataDir: w.dataDir, bots: () => [bot], busy: () => false, enabled: () => true, now: () => w.state.now + HOUR, citations: () => [], lists: () => true });
     await again.sweep();
     expect(readCuration(bot)).toEqual(before);
     expect(Object.keys(before).map((name) => w.stateOf(bot, name))).toEqual(["archived 40", "idle 20"]);
@@ -154,7 +167,7 @@ describe("the curator's daily pass", () => {
   it("first passes an hour after the start, then looks every hour, and stops", async () => {
     vi.useFakeTimers();
     const bot = newBot(); let asked = 0;
-    const curator = createSkillCurator({ dataDir: newFolder(), bots: () => { asked += 1; return [bot]; }, busy: () => true, enabled: () => true, now: () => START, citations: () => [] });
+    const curator = createSkillCurator({ dataDir: newFolder(), bots: () => { asked += 1; return [bot]; }, busy: () => true, enabled: () => true, now: () => START, citations: () => [], lists: () => true });
     curator.start();
     await vi.advanceTimersByTimeAsync(HOUR - 1_000); expect(asked).toBe(0);
     await vi.advanceTimersByTimeAsync(2_000); expect(asked).toBeGreaterThan(0);
@@ -170,7 +183,24 @@ describe("the texts that keep a skill in use", () => {
       webhooks: [{ enabled: true, botId: "b", prompt: "/hook" }, { enabled: false, botId: "b", prompt: "/hook-off" }], triggers: [{ enabled: true, botId: "b", prompt: "/app" }],
       channels: [{ state: "on", flow: { nodes: [{ instructions: "On a sale, /channel" }] } }, { state: "paused", flow: { instructions: "/channel-off" } }],
       groups: [{ id: "g", memberIds: ["b", "other"] }],
+      shared: ["Rules for every bot: /for-all", "Purchasing always runs /for-the-group"],
+      wired: [
+        { bot: "b", enabled: true, pausedReason: null, instructions: "/by-trigger" }, { bot: "b", enabled: false, pausedReason: null, instructions: "/trigger-off" },
+        { bot: "b", enabled: true, pausedReason: "author", instructions: "/trigger-paused" }, { bot: "other", enabled: true, pausedReason: null, instructions: "/trigger-of-other" },
+      ],
     }).join("\n");
-    expect([...texts.matchAll(/\/[a-z-]+/g)].map(String).sort()).toEqual(["/app", "/channel", "/from-description", "/from-soul", "/hook", "/lane", "/own", "/room"]);
+    expect([...texts.matchAll(/\/[a-z-]+/g)].map(String).sort()).toEqual(["/app", "/by-trigger", "/channel", "/for-all", "/for-the-group", "/from-description", "/from-soul", "/hook", "/lane", "/own", "/room"]);
+  });
+});
+
+describe("whether a bot can list what was archived", () => {
+  it("only with skill writing connected, not turned off and not left out of its tools", () => {
+    const connected = { connections: ["skill-authoring" as const] };
+    expect(listsSkills(connected)).toBe(true);
+    expect(listsSkills({})).toBe(false);
+    expect(listsSkills({ ...connected, toolsOff: ["skill-authoring"] })).toBe(false);
+    expect(listsSkills({ ...connected, toolScope: { deny: ["mcp:agents:skills_list"] } })).toBe(false);
+    expect(listsSkills({ ...connected, toolScope: "nonsense" as never })).toBe(false);
+    expect(listsSkills(undefined)).toBe(false);
   });
 });

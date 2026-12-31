@@ -6,10 +6,10 @@ Mudança: 2026-12-27-92
 Responsável: exec-92; server/skill-curator/, server/host/turn-usage-booking.ts, server/drivers/skill-read-formats/ e o que o plano lista por passo
 Base: 2026-12-29, branch dev/2026-12-29-exec-92-inicio, a partir de d594e3b3b3
 Autorização: spec e plano aprovados pelo Chefe em 2026-12-29, por delegação do usuário; goal de 2026-12-29; captura com motor real contra API falsa autorizada pelo Chefe no mesmo dia, com condições
-Progresso: P1 a P6, P8 e a chave na main (#1134); rota, nó e prévia do P7 prontos; falta a prova na página real
+Progresso: P1 a P6, P8, a chave e a tela do P7 na main (#1134, #1150); em 2026-12-30, capturas na página real e relatório feitos; a chave continua desligada
 Evidência: ver P1 a P8 abaixo; suíte, typecheck inteiro e e2e inteiro não rodaram aqui, ficam para a ponta
-Bloqueios: prova na página e ligar a chave esperam a T13 da 2026-12-27-87 abrir o nó Skills; ligar a chave espera ainda o sim do Chefe, que leva a prévia ao usuário
-Próxima ação: quando a T13 abrir o nó, capturas na página real; ligar a chave só com o sim do Chefe
+Bloqueios: ligar a chave espera a prova do usuário com o Claude real
+Próxima ação: revisão do grupo B e dos textos de 2026-12-31
 
 GitHub: ponta de `bcd0c23773` (run 52455209773) vermelha por um erro de tipo em `turn-reads.ts`; suíte e e2e verdes. Corrigido; ponta nova pedida para P1 a P6 e P8. Sem pull request ainda.
 
@@ -183,3 +183,35 @@ No ambiente funcional, com um bot no motor Claude:
 
 A do Codex segue o mesmo roteiro e também é do usuário.
 
+## P7 — capturas na página real (2026-12-30)
+
+`node --experimental-strip-types scripts/verify-skill-curator.ts <pasta>`: app real, servidor real, motor falso, Chrome sem janela. O estado de parada e arquivada é semeado na pasta de dados pelas funções do próprio servidor, com a chave desligada. As capturas ficam fora do repositório.
+
+- **Estados, a 1440 e 390 px, Midnight e Daylight, em pt-br:** sem nenhuma habilidade; parada; arquivada ligada e desligada, no fim da lista; bot só com arquivadas; nome longo.
+- **Bot pessoal:** quem não tem permissão nenhuma abre o nó do próprio DmzBot, vê as notas e restaura (A10).
+- **Chave numa arquivada (A11b):** desligar e religar muda só `enabled`; segue arquivada.
+- **Restaurar só com o teclado:** Tab até o menu da linha, Enter, Restaurar, Enter; a 1440 e a 390; a desligada volta desligada (A11); o foco fica no botão do menu da linha.
+- **Não coberto:** as linhas na Atividade não foram abertas na tela (A13 segue provado por teste); leitor de tela; alvos de toque em ponteiro grosso; inglês.
+
+**Defeitos de tela achados, sem conserto** (avisados ao Chefe): restaurar uma arquivada desligada diz “{nome} voltou a valer”, e ela segue desligada; religar uma arquivada pede confirmação dizendo que o bot “passa a usar” a habilidade, e ela segue arquivada. Observado também: nome longo é cortado com reticências, e dois que só diferem no fim ficam iguais na lista.
+
+## Correções das respostas de 2026-12-31 (grupo B)
+
+**Citação:** “Todas recomendações”, itens 1 a 3 do [registro](../../../docs/changes/registro/2026-12-27-92.md).
+
+- **Bot que não lista as arquivadas** (`listsSkills`: conexão `skill-authoring`, não desligada, `skills_list` na seleção; seleção ilegível conta como não): nada parado nem arquivado, e a contagem recomeça a cada passada. A prévia também não o nomeia.
+- **Citações novas:** regras de todos os bots, texto de grupo que o bot recebe em todo turno (`teamContextPrompt`) e gatilho do Telegram ou WhatsApp ligado, não pausado, do próprio bot. Canal desligado não desliga a proteção: o erro possível é manter uma skill a mais. Só os nomes citados são usados; o texto não vai a log, Atividade nem tela.
+- **Vermelho lido antes:** três testes em `host.test.ts`.
+- **Limites:** com a chave do curador desligada não há passada, então um bot que ficou sem a conexão e a recuperou antes de ligá-la mantém a contagem antiga. Se o texto do grupo não puder ser lido num turno da passada, ele vem vazio (com aviso no log) e não protege naquele dia.
+
+## Textos de tela (2026-12-31)
+
+Decisão do Chefe por delegação de 31/12. **Citação:** “Tome as decisões mais eficientes e que atendas os principios de projeto e do produto”.
+
+- Os textos do curador ficam como estão; o produto já diz “habilidade”.
+- Restaurar uma arquivada desligada diz “{nome} saiu do arquivo e segue desligada.”
+- A prévia de religar uma arquivada ganha “Ela segue arquivada: restaure para o bot usar.” (`server/studio/choice-operations.ts`, também no desfazer). Ligar não restaura (P14).
+- Nome longo cortado não muda (é da linha de item, anterior). Para rever depois, fora desta mudança: a prévia diz ‘a skill “x”’ e a lista diz “habilidade”.
+- **Vermelho lido antes:** um teste em `SkillsNode.dom.test.ts` e um em `choice-operations.test.ts`.
+
+Isto corrige os dois defeitos da seção “capturas na página real”.

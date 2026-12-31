@@ -21,14 +21,14 @@ it("names what the first pass would archive on aged data, writes nothing, and th
   restartCount(bot, "old", START); restartCount(bot, "recent", START + 30 * DAY);
   for (let day = 1; day <= 40; day++) void appendUsage(dataDir, { at: new Date(START + day * DAY).toISOString(), turn: true, botId: bot, botName: bot, threadId: "t", instanceId: "i", driverKind: "claudeAgent", model: "m", input: 1, output: 1, costUsd: null, trigger: { kind: "user" } });
   await flushUsageLedger(dataDir);
-  const curator = createSkillCurator({ dataDir, bots: () => [bot], busy: () => false, enabled: () => false, citations: () => [], now: () => START + 41 * DAY });
+  const curator = createSkillCurator({ dataDir, bots: () => [bot], busy: () => false, enabled: () => false, citations: () => [], lists: () => true, now: () => START + 41 * DAY });
 
   const before = readCuration(bot);
   expect(await curator.preview()).toEqual([{ botId: bot, name: "old", workDays: 40 }]);
   expect(readCuration(bot)).toEqual(before);
   expect(listSkills(bot).filter((skill) => skill.archived)).toEqual([]);
 
-  const on = createSkillCurator({ dataDir, bots: () => [bot], busy: () => false, enabled: () => true, citations: () => [], now: () => START + 41 * DAY });
+  const on = createSkillCurator({ dataDir, bots: () => [bot], busy: () => false, enabled: () => true, citations: () => [], lists: () => true, now: () => START + 41 * DAY });
   await on.sweep();
   expect(listSkills(bot).filter((skill) => skill.archived).map((skill) => skill.name)).toEqual(["old"]);
 });

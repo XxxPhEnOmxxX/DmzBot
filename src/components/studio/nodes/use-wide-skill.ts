@@ -80,8 +80,9 @@ export function useWideSkill({ hold, changed }: { hold: () => () => void; change
 
   /** Brings an archived skill back to the bot. */
   const restore = useCallback((bot: string, skill: string) => { setAsking(null); void once(skill, async () => {
-    await api(`/api/bots/${encodeURIComponent(bot)}/skills/${encodeURIComponent(skill)}/restore`, { method: "POST" });
-    return { text: t("studio.skills.restored", { name: skill }) };
+    const { skill: now } = await api<{ skill?: { enabled: boolean } }>(`/api/bots/${encodeURIComponent(bot)}/skills/${encodeURIComponent(skill)}/restore`, { method: "POST" });
+    // Restoring does not switch it on.
+    return { text: t(now?.enabled === false ? "studio.skills.restoredOff" : "studio.skills.restored", { name: skill }) };
   }); }, [once]);
 
   /** `others`: how many more bots of the person's there are. */
