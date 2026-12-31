@@ -155,6 +155,12 @@ describe("the history of changes", () => {
     expect(read({ ...boss, sees: ["unit:tax"] }).rows[0]).toMatchObject({ lines: ["Activated the group an archived group."], undoable: true });
   });
 
+  it("offers no undo of a release taken back from a group archived since: it could only refuse", () => {
+    gone = new Set(["unit:pay"]);
+    did([{ op: "withdraw_resource", family: "mcp", name: "notas", node: "unit:pay" }]);
+    expect(read({ ...boss, sees: ["unit:tax"] }).rows[0]).toMatchObject({ lines: ["Withdrew notas from an archived group."], undoable: false });
+  });
+
   it("hides who did and undid it from who does not see them", () => {
     const id = did([{ op: "activate_unit", group: "tax" }]);
     changes.undone(id, "boss");
