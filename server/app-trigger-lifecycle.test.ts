@@ -133,6 +133,6 @@ it("hands an app event's data to the run it opens or joins, and nothing of a tes
   const { manager, enqueue, options } = await harness({ poll: async () => ({ events, cursor: 2 }) });
   options.runs.merge = merge;
   await manager.pollOnce();
-  expect(enqueue.mock.calls.map(([input]) => (input as { data?: unknown }).data)).toEqual([{ phone: "+55 11 9000-0000" }, undefined]);
-  expect(merge.mock.calls.map((call) => (call as unknown[])[5])).toEqual([{ phone: "+55 11 9000-0000" }, undefined]);
+  expect((enqueue.mock.calls as unknown[][]).map(([input]) => (input as { data?: unknown }).data)).toEqual([{ phone: "+55 11 9000-0000" }, undefined]);
+  expect((merge.mock.calls as unknown[][]).map((call) => call[5])).toEqual([{ phone: "+55 11 9000-0000" }, undefined]);
 });
