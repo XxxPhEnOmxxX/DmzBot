@@ -28,9 +28,11 @@ export interface GroupFenceDeps {
   decide(row: Parameters<typeof appendDecision>[1]): void;
   /** Whether who writes there is answered only about a matter: their link takes nobody else it does not know. */
   matterOnly?(threadId: string): boolean;
+  /** Whether it is the work of a trigger of a group, which runs as a turn of that group does (spec 2026-12-27-99). */
+  confinedTrigger?(threadId: string): boolean;
 }
 
-export function createGroupFence({ store, lines, respond, release, decide, matterOnly }: GroupFenceDeps) {
+export function createGroupFence({ store, lines, respond, release, decide, matterOnly, confinedTrigger }: GroupFenceDeps) {
   /** A line that cannot be told counts as a group's. */
   function ofGroup(threadId: string): boolean {
     try {
@@ -47,7 +49,10 @@ export function createGroupFence({ store, lines, respond, release, decide, matte
       return matterOnly?.(threadId) ?? false;
     } catch { return true; }
   }
-  const holds = (threadId: string): boolean => isContactThread(store, threadId) && (ofGroup(threadId) || apart(threadId));
+  function triggers(threadId: string): boolean {
+    try { return confinedTrigger?.(threadId) === true; } catch { return true; }
+  }
+  const holds = (threadId: string): boolean => triggers(threadId) || (isContactThread(store, threadId) && (ofGroup(threadId) || apart(threadId)));
   return {
     holds,
     apart,

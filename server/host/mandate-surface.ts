@@ -61,6 +61,15 @@ export function createMandateSurface(deps: MandateSurfaceDeps) {
     return Boolean(app && seen.bot(app.botId) && seen.automationShown(app as never));
   }
 
+  /** Security: what the work of a channel trigger waits for is answered by who answers for it, who is in none of the
+   * lists above, while they still see its bot. Of the yes or no alone: it shows them nothing its runs said, and what it
+   * may do alone is changed only where the trigger is turned on. */
+  function answers(auth: RequestAuth, id: string): boolean {
+    if (sees(auth, id)) return true;
+    const one = deps.authority.subjectOf(id)?.kind === "messenger-trigger" ? item(id) : undefined;
+    return Boolean(one && one.createdBy === personOf(auth) && deps.visible(auth).bot(one.botId));
+  }
+
   /** Whether this person sees it only in summary: the follow-up then tells them how many, and nothing else. */
   function summary(auth: RequestAuth, id: string): boolean {
     const one = byId(deps.routines(), id) ?? byId(deps.webhooks(), id) ?? deps.apps(id);
@@ -117,7 +126,7 @@ export function createMandateSurface(deps: MandateSurfaceDeps) {
     choice: createMandateChoice({ tool, item, get: (id) => deps.mandates.get(id), unattended: (turn) => deps.mandates.unattended(turn) !== null }),
     routes: [
       createAutomationMandateRoutes({ item, sees, summary, personOf, nameOf: (key) => deps.nameOf(key) ?? null, mandates: deps.mandates }),
-      createAutomationActivityRoutes({ item, sees, summary, results, personOf, events: deps.log.events, mandates: deps.mandates }),
+      createAutomationActivityRoutes({ item, sees, answers, summary, results, personOf, events: deps.log.events, mandates: deps.mandates }),
       createAutomationTakeRoutes({ take }),
       createAutomationConfirmRoutes({ item, sees, personOf, confirm(id, seen, person) {
         const kind = deps.authority.subjectOf(id)?.kind;

@@ -22,6 +22,7 @@ function setup(now: { author?: string; blind?: boolean; summary?: boolean } = {}
   const handler = createAutomationActivityRoutes({
     item: (id) => (id === "r1" || id === "r2" ? { id, name: "Digest", botId: "bot", createdBy: now.author ?? MARCOS, enabled: true } : undefined),
     sees: (auth, id) => { const person = (auth as { person?: string }).person; if (now.blind) return false; return person === MARCOS || (person === ANA && id === "r1"); },
+    answers: (auth, id) => { const person = (auth as { person?: string }).person; return !now.blind && (person === MARCOS || (person === ANA && id === "r1")); },
     summary: () => Boolean(now.summary),
     results: (_auth, id) => (id === "r1" ? [{ id: "run-1", at: 7, status: "completed", answer: "OUTPUT-BLIND" }] : []),
     personOf: (auth) => (auth as { person?: string }).person,
@@ -126,7 +127,7 @@ describe("a resource taken from the automation's bot", () => {
   it("names the resource to its responsible and to who manages connections, not to whoever only sees the automation", async () => {
     const who = async (person: string, permissions: string[] = []) => {
       const handler = createAutomationActivityRoutes({
-        item: (id) => ({ id, name: "Digest", botId: "bot", createdBy: MARCOS, enabled: true }), sees: () => true, summary: () => false, results: () => [],
+        item: (id) => ({ id, name: "Digest", botId: "bot", createdBy: MARCOS, enabled: true }), sees: () => true, answers: () => true, summary: () => false, results: () => [],
         personOf: () => person, events: () => [revoked()], mandates: { pendings: () => [], answer: () => false },
       });
       let body: any;

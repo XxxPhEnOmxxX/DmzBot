@@ -6,7 +6,7 @@ import { createIncomingFiles } from "./whatsapp-qr-files.ts";
 import { createGroupKeys } from "./whatsapp-qr-group-keys.ts";
 import { createJournal } from "./whatsapp-qr-journal.ts";
 import { openLink, type LineSays, type Link, type LinkOptions } from "./whatsapp-qr-link.ts";
-import { isGroupAddress, readNews } from "./whatsapp-qr-news.ts";
+import { isGroupAddress, readNews, type Entry } from "./whatsapp-qr-news.ts";
 import { createSending, type Sending } from "./whatsapp-qr-send.ts";
 import { createUnopened } from "./whatsapp-qr-unopened.ts";
 
@@ -14,7 +14,7 @@ const KIND = MESSENGER_KIND.whatsappQr;
 const FILE = 16e6, DOCUMENT = 100e6;
 const MEDIA: MediaLimits = { image: FILE, audio: FILE, voice: FILE, document: DOCUMENT };
 const can: MessengerAbilities = {
-  starts: "free", replyWindowMs: null, groups: "existing", groupReads: "all", tellsNewcomers: false, choices: 0, text: { max: 65_536, style: "messenger" },
+  starts: "free", replyWindowMs: null, groups: "existing", groupReads: "all", tellsNewcomers: true, choices: 0, text: { max: 65_536, style: "messenger" },
   media: { in: MEDIA, out: MEDIA }, soundAlone: true, signals: { read: true, typing: true }, extras: ["edits"], needsPublicAddress: false, sameIdOnRetry: true, opensBy: "text-link", service: "whatsapp",
 };
 
@@ -87,6 +87,13 @@ export function createWhatsAppQr({ thread, unopenedMs, speed, settleMs = SETTLE_
         }
       });
     }
+    /** After what was said of the group itself. Not kept: the core drops those of a group it does not know. */
+    function tellEntries(id: string, entries: Entry[]): void {
+      told = told.then(async () => {
+        const me = await known.promise;
+        for (const entry of entries) await context.receive({ is: "joined", bot: false, conversation: { id: `${me}/${id}`, kind: "group" }, ...entry });
+      }).catch(() => { console.warn(`channels: who came into a group could not be told (${context.channel.id})`); });
+    }
     /** What was asked of the thread and has no answer yet. */
     const asked = new Map<number, (value: Extract<LineSays, { say: "asked" }>["value"]) => void>();
     let asks = 0;
@@ -155,6 +162,7 @@ export function createWhatsAppQr({ thread, unopenedMs, speed, settleMs = SETTLE_
       else if (what.say === "account") owned(what.lid, what.phone);
       else if (what.say === "group") tellGroup({ say: "room", id: what.id, what: "seen" });
       else if (what.say === "room") tellGroup(what);
+      else if (what.say === "entered") tellEntries(what.id, what.entries);
       else if (what.say === "asked") { asked.get(what.ask)?.(what.value); asked.delete(what.ask); }
       else if (what.say === "unopened") {
         // Not kept, it is only that nobody is told.

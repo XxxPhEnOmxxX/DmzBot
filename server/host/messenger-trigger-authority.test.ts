@@ -39,7 +39,7 @@ function fixture() {
   const messengers = createMessengers(db, createOrg(db).read), groups = createMessengerGroups(db, messengers), registry = createMessengerTriggers(db, messengers, groups);
   messengers.judgeWith({ bot: (id) => bots[id] ?? null, ownBotOf: () => "of-lia", gaps: () => ({}) });
   const levels = new Map<string, BotAccessLevel>([[`${ana} quotes`, "edit"], [`${diego} quotes`, "edit"], [`${lia} of-lia`, "edit"]]);
-  registry.judgeWith({ edits: (person, bot) => levels.get(`${person} ${bot}`) === "edit", expires: () => true });
+  registry.judgeWith({ edits: (person, bot) => levels.get(`${person} ${bot}`) === "edit", expires: () => true, confines: () => true });
   const company = messengers.add(ana, { kind: "simulated", name: "Front desk", place: { at: "company" }, default: { bot: "quotes" } }).id;
   const own = messengers.add(lia, { kind: "simulated", name: "Mine", place: { at: "bot", id: "of-lia" } }).id;
   for (const [by, id] of [[ana, company], [lia, own]] as const) messengers.change(by, id, messengers.channel(id)!.revision, { on: true });

@@ -70,7 +70,7 @@ describe("one that fired", () => {
     expect(waiting(), "read once").toBe(0);
     expect(opened[0]![4], "whom it is of: a subject, and no person").toMatchObject({ kind: "channel", botId: "quotes" });
     const line = lines.registry()!.lineOfThread(threadId)!;
-    expect(line).toMatchObject({ bot: "quotes", origin: "group", source: "messenger-trigger:a", ref: expect.stringMatching(/^[\w-]{43}$/) });
+    expect(line).toMatchObject({ bot: "quotes", origin: "group", source: "messenger-trigger:down:a", ref: expect.stringMatching(/^[\w-]{43}$/) });
     expect(work.authorOf(threadId)).toBe(personKeyOf("p_ana"));
     expect(host.store.taskByThread("quotes", threadId)!.closedBy).toBeUndefined();
     expect(end(runs[0]!)).toBe(true);
@@ -231,7 +231,7 @@ it("says where a run would work before it has a conversation, so that a line som
   const { runs, fell, work, start, lines } = fixture();
   fell();
   const at = work.whereTo(runs[0]!) as { key: never };
-  expect(at).toMatchObject({ key: { bot: "quotes", origin: "group", source: "messenger-trigger:a" } });
+  expect(at).toMatchObject({ key: { bot: "quotes", origin: "group", source: "messenger-trigger:down:a" } });
   const { threadId } = start(runs[0]!)!;
   expect(lines.registry()!.lineAt(at.key)!.id).toBe(lines.registry()!.lineOfThread(threadId)!.id);
 });
@@ -254,4 +254,39 @@ it("tells which line a conversation of a trigger is of, and about which of its g
   expect(work.lineOf(threadId), "a group it no longer watches").toMatchObject({ group: null });
   triggers.delete("a");
   expect(work.lineOf(threadId), "a line outlives its trigger, and stays marked").toMatchObject({ group: null });
+});
+
+describe("whether the work of a conversation is confined (spec section 5)", () => {
+  const ofGroup = (kind: MessengerTrigger["kind"]) => {
+    const made = fixture();
+    made.triggers.set("a", trigger("a", { kind, groups: ["ch_1"] }));
+    made.fell();
+    vi.advanceTimersByTime(180_000);
+    return Object.assign(made, { threadId: made.start(made.runs[0]!)!.threadId });
+  };
+
+  it("is so for a trigger of a group, and not for a channel that falls or a conversation of no trigger", () => {
+    for (const kind of ["word", "newcomer"] as const) {
+      const { work, threadId } = ofGroup(kind);
+      expect(work.confinedOf(threadId), kind).toBe(true);
+      expect(work.confinedOf("elsewhere")).toBe(false);
+    }
+    const down = ofGroup("down");
+    expect(down.work.confinedOf(down.threadId)).toBe(false);
+  });
+
+  it("is so whenever it cannot be read what the conversation is for", () => {
+    const gone = ofGroup("down");
+    gone.triggers.delete("a");
+    expect(gone.work.confinedOf(gone.threadId), "a trigger that is no more").toBe(true);
+
+    const unlined = ofGroup("down");
+    vi.spyOn(unlined.lines, "registry").mockReturnValue(null);
+    expect(unlined.work.confinedOf(unlined.threadId), "no lines of work").toBe(true);
+
+    const broken = ofGroup("down");
+    vi.spyOn(broken.host.store, "botByThread").mockImplementation(() => { throw new Error("unread"); });
+    broken.restart();
+    expect(broken.work.confinedOf(broken.threadId), "no store").toBe(true);
+  });
 });

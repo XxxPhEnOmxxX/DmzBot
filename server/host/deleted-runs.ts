@@ -4,6 +4,7 @@
 import type { BurstManager } from "../burst/manager.ts";
 import type { ConnectionRequests } from "../connection-requests.ts";
 import type { Coordinator } from "../coordinator.ts";
+import type { RoutineManager } from "../routines.ts";
 import { serverLine } from "../server-lines.ts";
 import type { Store } from "../store.ts";
 
@@ -12,10 +13,11 @@ export interface DeletedRunsDeps {
   coordinator: Pick<Coordinator, "stopWaitedFor" | "forgetThreads">;
   bursts: Pick<BurstManager, "forgetThreads">;
   connectionRequests: Pick<ConnectionRequests, "forgetThreads">;
+  routines: Pick<RoutineManager, "forgetTriggerFailures">;
   language(threadId: string): string | undefined;
 }
 
-export function createDeletedRuns({ store, coordinator, bursts, connectionRequests, language }: DeletedRunsDeps) {
+export function createDeletedRuns({ store, coordinator, bursts, connectionRequests, routines, language }: DeletedRunsDeps) {
   /** The other bot's conversation says why its work stopped. Security: never of which conversation, nor who deleted it. */
   function told(stopped: readonly { threadId: string }[]): void {
     for (const { threadId } of stopped) {
@@ -31,6 +33,7 @@ export function createDeletedRuns({ store, coordinator, bursts, connectionReques
     connectionRequests.forgetThreads(threadIds);
     told(coordinator.forgetThreads(threadIds));
     bursts.forgetThreads(threadIds);
+    routines.forgetTriggerFailures(threadIds);
     before(threadIds);
   };
 
