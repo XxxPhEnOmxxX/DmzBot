@@ -403,6 +403,12 @@ Junção com a 99 P9 (#1188): o `speak` do grupo foi ligado nos gatilhos (`speec
 - Edição depois de lida segue como antes: entra como correção.
 - A emenda da seção 3 está aprovada pelo usuário em 2026-12-31: "Todas recomendações", decisão 96.1, opção a (resposta à lista de decisões em aberto).
 
+## Palavra fixa para pedir silêncio (2026-12-31, exec-96a)
+
+- O usuário, em 2026-12-31: "Todas recomendações" (96.4: somar um jeito fixo que o servidor reconhece).
+- Decisão do Chefe por delegação de 31/12 ("Tome as decisões mais eficientes e que atendas os principios de projeto e do produto"): a lista é a que o servidor já reconhece nas conversas diretas (`messengers/blocks.ts`); vale em grupo que Atua, de qualquer membro, quando a mensagem chama o bot e o texto sem as menções é uma das frases; o turno segue; retoma-se na web. Textos da apresentação e da spec (seção 8) aprovados por ele.
+- A auditoria guarda quando e quem: a conta, se vinculada, e o número do membro no grupo; nunca nome. Não há tela que mostre quem pediu: o nó do grupo continua a dizer só que está em pausa.
+
 ## Conserto da revisão do apagado depois de lido (2026-12-31, exec-96a; `revisao-96-a.md` da exec-rev3)
 
 - Conserto 1: o anexo que só o bloco cortado citava entra na lista devida do prazo (`group-expiry.json`) antes do corte; a passagem de hora em hora o remove, se nada mais o cita.

@@ -8,6 +8,7 @@ import type { DirectSendInput, DirectSendReceipt } from "../direct-send.ts";
 import type { GroupFacts, MessengerGroups } from "../identity/messenger-groups.ts";
 import { messengerKeyOf, messengerSendId } from "../messenger-lines.ts";
 import { withTransaction } from "../identity/db.ts";
+import { wishOf } from "../messengers/blocks.ts";
 import { createGroupBlocks, type GroupBlock } from "../messengers/group-blocks.ts";
 import { createGroupPace } from "../messengers/group-pace.ts";
 import { readSaid } from "../messengers/group-said.ts";
@@ -124,8 +125,8 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
 
   const pace = createGroupPace({ db, enqueue: deps.enqueue, groups: { standing, group: groups.group }, limited: (group) => { const id = channelOf(group); return id === null || deps.limited(id); } });
   const acts = (group: string): boolean => { const found = standing(group); return found?.is === "active" && found.mode === "acts"; };
-  function restIfAsked(group: string): void {
-    const revision = groups.quiet(group);
+  function restIfAsked(group: string, asked?: { person: string | null; member: number }): void {
+    const revision = groups.quiet(group, asked);
     if (revision !== null) notices.tell(group, "silenced", revision);
   }
 
@@ -202,6 +203,9 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
     if (!first) return;
     const threadId = talk.groupThread(conversation, bot), sendId = messengerSendId(first.key), item = { conversation, bot, messages };
     if (talks.messagesFor(threadId).some((line) => line.sendId === sendId)) return;
+    // The server reads the word to stop itself, so it holds whatever the engine makes of it (spec, section 8; G11).
+    const stop = acts(conversation) ? messages.find(({ text, forwarded, media }) => wishOf({ text: text.replace(/@\S+/g, " "), forwarded, media: media && [...media] }) === "stop") : undefined;
+    if (stop) restIfAsked(conversation, { person: stop.linked && "person" in reach ? reach.person : null, member: stop.member });
     const withFiles = [...before, ...messages].map(({ key, media = [], quoted }) => ({ key, media: [...media, ...quoted?.media ?? []] })), some = withFiles.some(({ media }) => media.length);
     const taken: Taken = some ? await deps.files({ channel: from, conversation, bot, messages: withFiles }) : new Map<string, readonly TakenFile[]>();
     // Files take a while to come. Security: the bot may be out of the group by now, or whoever asked without the bot.

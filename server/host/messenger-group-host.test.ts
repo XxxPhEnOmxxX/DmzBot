@@ -23,17 +23,18 @@ let broken: boolean, up: boolean, owed: unknown[][], files: Record<string, Taken
 
 let listing: { id: string; name?: string }[];
 let forgot: string[];
+let askers: unknown[];
 let waiting: boolean, breaks: Error | null;
 let enqueued: OutItem[], heard: (outcome: Outcome) => void;
 beforeEach(() => {
   [up, owed] = [true, []];
   dir = mkdtempSync(join(tmpdir(), "dmz-group-host-")); lines = openWorkLines(dir); channels = openMessengers(dir);
   channels.db.prepare("INSERT INTO conversations (id, channel, ref, kind, sealed, last_at) VALUES ('sales', 'office', ?, 'group', ?, 1), ('lia', 'office', ?, 'direct', x'00', 1)").run(channels.refOf("c", "sales"), channels.seal("conversation", "sales", JSON.stringify({ id: "-100", name: "Vendas" })), channels.refOf("c", "lia"));
-  standing = { is: "active", mode: "called", bots: ["orders"], readsSince: 1 }; sent = []; kept = []; left = []; stopped = []; state = "active"; revision = 3; held = false; leaves = async () => true; marks = []; enqueued = []; failing = []; broken = false; busy = new Set(); queue = new Set(); said = {}; files = {}; whileFetching = () => {}; users = new Set(["ana"]); outside = []; told = []; inbox = []; listing = []; forgot = []; waiting = false; breaks = null;
+  standing = { is: "active", mode: "called", bots: ["orders"], readsSince: 1 }; sent = []; kept = []; left = []; stopped = []; state = "active"; revision = 3; held = false; leaves = async () => true; marks = []; enqueued = []; failing = []; broken = false; busy = new Set(); queue = new Set(); said = {}; files = {}; whileFetching = () => {}; users = new Set(["ana"]); outside = []; told = []; inbox = []; listing = []; forgot = []; askers = []; waiting = false; breaks = null;
   const tasks: (TaskRecord & { bot: string })[] = [];
   host = createMessengerGroupHost({
     store: channels, enqueue: (item) => { enqueued.push(item); return `o${enqueued.length}`; }, onOutcome: (listener) => { heard = listener; return () => {}; }, callers: { keep: (...one) => { kept.push(one); }, of: (key) => (kept.find(([known]) => known === key)?.[1] ?? null) as never }, limited: () => false, channel: (id) => (id === "office" ? { id, name: "Office" } : null), nameOf: (bot) => ({ orders: "Orders" })[bot] ?? null,
-    groups: { judgeWith(given: GroupFacts) { facts = given; }, standing: () => standing, group: () => ({ state, revision, initiativePausedAt: null, bots: ["orders"], mode: standing?.is === "active" ? standing.mode : null, readsSince: standing?.is === "active" ? standing.readsSince : null }), presented: (id: string) => { marks.push(`presented ${id}`); }, quiet: (id: string) => { marks.push(`quiet ${id}`); return 7; }, left: (id: string) => { marks.push(`left ${id}`); if (state !== "refused") { state = "out"; revision += 1; } }, back: (id: string) => { marks.push(`back ${id}`); state = "pending"; }, toTellOfGroup: () => ["resp"], responsibleOf: () => "resp" } as never as MessengerGroups,
+    groups: { judgeWith(given: GroupFacts) { facts = given; }, standing: () => standing, group: () => ({ state, revision, initiativePausedAt: null, bots: ["orders"], mode: standing?.is === "active" ? standing.mode : null, readsSince: standing?.is === "active" ? standing.readsSince : null }), presented: (id: string) => { marks.push(`presented ${id}`); }, quiet: (id: string, asked?: unknown) => { marks.push(`quiet ${id}`); if (asked) askers.push(asked); return 7; }, left: (id: string) => { marks.push(`left ${id}`); if (state !== "refused") { state = "out"; revision += 1; } }, back: (id: string) => { marks.push(`back ${id}`); state = "pending"; }, toTellOfGroup: () => ["resp"], responsibleOf: () => "resp" } as never as MessengerGroups,
     confines: (bot) => bot === "orders", connects: (bot, connection) => bot === "orders" && connection === "crm", uses: (_channel, person) => users.has(person), emailOf: (person) => `${person}@acme.test`,
     lines: { registry: () => lines, refusal: () => new Error("unreadable") } as never, language: () => "en", threadLanguage: () => "en",
     talks: {
@@ -286,6 +287,14 @@ describe("a bot in a group", () => {
 describe("what was said there with nobody calling", () => {
   const read = (messages: CalledInGroup[]) => host.hooks.read({ channel: "office", conversation: "sales", bot: "orders", messages });
 
+  it("cuts what was deleted also when the send of the batch fails after the row was written", async () => {
+    const key = "k1".padEnd(43, "x");
+    host.hooks.deleted!("sales", key);
+    breaks = new Error("after the row");
+    await expect(read([say(key, "the code is 4471")])).rejects.toThrow("after the row");
+    expect(said[sent[0]!.threadId]![0]!.text).not.toContain("4471");
+  });
+
   it("goes to the line as nobody's, and nothing of it is answered", async () => {
     await read([say("k1", "cement is late"), say("k2", "still late", { member: 2, name: "Bia" })]);
     const [{ threadId, text, sendId, sender, personPresent, followUp }] = sent as [DirectSendInput];
@@ -393,6 +402,31 @@ describe("where the bot speaks first", () => {
     expect(inbox).toHaveLength(1);
     expect(host.answered("sales", "Sure.\n[SILENCE ASKED]")).toBe("Sure.");
     expect(host.answered("lia", "Sure.\n[SILENCE ASKED]")).toBe("Sure.\n[SILENCE ASKED]");
+  });
+
+  // The server reads this one itself, so it holds whatever the engine makes of it (G11).
+  it("rests when somebody calls the bot with the word to stop, whatever it answers", async () => {
+    acting();
+    await called([say("k1", "@orders_bot PARAR!")]);
+    expect([marks.filter((one) => one === "quiet sales").length, inbox.length, sent.length]).toEqual([1, 1, 1]);
+    expect(askers).toEqual([{ person: null, member: 1 }]);
+  });
+
+  it("counts it as theirs when whoever asked has an account", async () => {
+    acting();
+    await called([say("k1", "@orders_bot stop", { linked: true })], { person: "ana" });
+    expect(askers).toEqual([{ person: "ana", member: 1 }]);
+  });
+
+  it("does not take a longer request, or one passed on, for the word to stop", async () => {
+    acting();
+    await called([say("k1", "@orders_bot stop the report"), say("k2", "parar", { forwarded: true }), say("k3", "@orders_bot")]);
+    expect(marks).not.toContain("quiet sales");
+  });
+
+  it("takes the word to stop for nothing where the bot never speaks first", async () => {
+    await called([say("k1", "parar")]);
+    expect(marks).not.toContain("quiet sales");
   });
 });
 
