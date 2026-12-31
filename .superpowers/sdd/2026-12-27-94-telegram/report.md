@@ -20,14 +20,18 @@ Janela de conectar: capturas em Midnight e Daylight, larga e estreita, dos compo
 
 A conferência da janela contra o falso passou do P8 para a T20 da 87 (Chefe, 28/12), e foi nessa passagem que os textos ficaram sem leitor; entraram em 31/12. A linha do registro virou o P9b, depois da prova (Chefe, 29/12).
 
+## Limites para quem puser a linha no registro
+
+No Telegram a chave já existe na conexão (`createTelegram`, `groups`), mas vem ligada, e a linha escrita no plano (P9b) e no `registry.test.ts` não a passa: só essa linha abriria os grupos. Quem a puser (94 P9b) precisa passar `groups: false`, como faz a branch de prova, salvo decisão do usuário em contrário. Para o WhatsApp: A chave que desliga os grupos do WhatsApp por QR Code (resposta 5 de 31/12) e o teste `server/messenger-whatsapp-groups-off.e2e.test.ts` só existem na branch de prova. Quem puser a linha no registro (95 P11) precisa trazer junto a conexão com os grupos desligados e esse teste: nesta mudança a conexão declara grupos, e só a linha os abriria.
+
 ## Com o usuário
 
 - **94 P9:** prova com um bot criado só para teste, com o token digitado por ele. Não provado.
 - **95 P10:** prova com um número descartável e dois celulares, lendo o QR Code. Não provado.
 - **Áudio da 84:** na mesma hora, pelo [roteiro](../2026-12-27-84-canais/prova-de-audio.md). Não provado.
-- **Versão de prova no ambiente funcional:** `origin/prova/2026-12-27-94-95` (`9465860a6d`) tem as linhas do registro, com grupos desligados, mas é anterior à janela de conectar e hoje conflita com ela em `whatsapp-qr.ts` e `registry.test.ts`. Precisa ser juntada de novo antes da prova.
+- **Versão de prova no ambiente funcional:** `origin/prova/2026-12-27-94-95` (`5b115fa854`) contém a mudança inteira (`1b72f1bbe9`) mais as linhas do Telegram e do WhatsApp no registro, com grupos desligados; não há mais conflito. Fica fora da mudança e da integração, para a prova do usuário no ambiente funcional.
 - **Teto ao afrouxar um limite de envio:** hoje não há; a tela avisa e o servidor só recusa número inválido. Criar um teto é escolha dele.
-- **Ramo velho `bfdb6d19`:** o conserto já está na base; apagar é exclusão e espera o sim dele, na limpeza final.
+- **Ramo velho `bfdb6d19`:** apagado em 31/12 com o sim do usuário (“Apagar o ramo velho da 94/95: SIM”); era só local, e o mesmo conserto está em `e2f728c5cf`.
 
 ## Rastreabilidade da entrega
 
