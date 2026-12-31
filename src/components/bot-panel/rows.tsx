@@ -56,7 +56,7 @@ export const labelIconButtonCls = "flex size-6 shrink-0 items-center justify-cen
 
 export const panelCardSurfaceCls = (advanced: boolean) => cn(
   "overflow-hidden max-md:rounded-[16px] max-md:border-hairline max-md:bg-card",
-  advanced ? "rounded-[12px] border border-ink/[0.04] bg-ink/[0.03]" : "rounded-[12px] bg-composer ring-1 ring-inset ring-ink/[0.06] max-md:border max-md:ring-0",
+  advanced ? "rounded-[12px] border border-ink/[0.04] bg-ink/[0.03]" : "rounded-[12px] bg-composer inset-ring-1 inset-ring-ink/[0.06] max-md:border max-md:inset-ring-0",
 );
 
 export function Card({ label, action, anchor, children }: { label?: ReactNode; action?: ReactNode; anchor?: string; children: ReactNode }) {

@@ -122,7 +122,7 @@ export function ComputerCard({ bot }: { bot: Bot }) {
         className={cn(rowCls, "w-full text-start hover:bg-ink/[0.03] focus-visible:outline-none focus-visible:inset-ring-2 focus-visible:inset-ring-accent-border")}
       >
         <RowText title={t("remoteDesktop.title", { name: bot.name })} hint={state} />
-        <span className="relative flex h-10 w-16 shrink-0 items-center justify-center overflow-hidden rounded-md bg-inset ring-1 ring-inset ring-ink/[0.06]">
+        <span className="relative flex h-10 w-16 shrink-0 items-center justify-center overflow-hidden rounded-md bg-inset inset-ring-1 inset-ring-ink/[0.06]">
           {screenSrc
             ? <img src={screenSrc} alt="" className="absolute inset-0 size-full object-cover" />
             : <span className="opacity-60"><BotAvatar bot={bot} size={24} state={bot.busy ? undefined : "sleeping"} animated={false} /></span>}
