@@ -89,7 +89,8 @@ export function readChannels({ person, auth }: StudioViewer, { messengers, state
         const serves = group.state === "active" && messengers.linkFor(channel.id, bot)?.permissions.includes("groups");
         out.links.push({ id: line, from: at, to, kind: "channel-group", state: serves ? "active" : "stopped", can: change() });
         for (const tool of group.tools) {
-          if (tool.bot === bot) out.items.push({ id: `${line}/group-connection/${tool.connection}`, holder: line, family: "group-connection", name: tool.connection, state: tool.mark, meaning: "assigned", origin: { kind: "own" }, can: change() });
+          // Who only sees the channel is told what each group is, and nothing of how it is set up.
+          if (tool.bot === bot && changes) out.items.push({ id: `${line}/group-connection/${tool.connection}`, holder: line, family: "group-connection", name: tool.connection, state: tool.mark, meaning: "assigned", origin: { kind: "own" }, can: change() });
         }
       }
     }
