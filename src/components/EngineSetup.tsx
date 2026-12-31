@@ -246,7 +246,7 @@ function CodexUnerasedPlaces() {
   }, []);
   const folders = places.unerasedFolders ?? [], links = places.unerasedLinks ?? [];
   if (!folders.length) return null;
-  const text = "block select-all break-all font-mono text-[11px]";
+  const text = "block select-all font-mono text-[11px] [overflow-wrap:anywhere]";
   return (
     <div data-codex-unerased-places className="mt-1.5 text-[12px] leading-relaxed text-ink-secondary">
       {links.map(({ link, target }) => <code key={link} className={text}>{t("engines.codexUnerasedLink", { link, target })}</code>)}
