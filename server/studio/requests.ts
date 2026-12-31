@@ -61,6 +61,8 @@ export type StudioDone =
 export interface StudioAnswer { status: number; body: Record<string, unknown> }
 export type StudioUndone = { claimed: false } | { claimed: true; state: "undone" | "already_undone" } | { claimed: true; state: "invalid"; error: string; status: number; stale?: true };
 
+/** Of the asker's History view, how many pages one listing reads where others read too. */
+const PAGES_BACK = 10;
 /** `look` with this word lists the past changes. */
 const CHANGES = "changes";
 type Instant = string;
@@ -166,7 +168,8 @@ export function createStudioRequests({ operations, history, changes, viewer, rea
 
   type Here = Awaited<ReturnType<typeof here>>;
 
-  /** The rows of the History view that every reader of the conversation has too: as far back as fills a page of them. */
+  /** The rows of the History view that every reader of the conversation has too: as far back as fills a page of them, and
+   * no further than `PAGES_BACK`. */
   async function past({ who, readers }: Here, ask: { ids?: readonly string[] } = {}): Promise<StudioHistory> {
     const read = async (from: { ids?: readonly string[]; before?: string }) => {
       const page = await history(who, from, who.person);
@@ -178,7 +181,7 @@ export function createStudioRequests({ operations, history, changes, viewer, rea
       return { rows, next: page.next };
     };
     let { rows, next } = await read(ask);
-    while (next !== undefined && rows.length < PAGE) {
+    for (let pages = 1; pages < PAGES_BACK && next !== undefined && rows.length < PAGE; pages++) {
       const older = await read({ before: next });
       rows = [...rows, ...older.rows];
       next = older.next;
@@ -379,8 +382,8 @@ export function createStudioRequests({ operations, history, changes, viewer, rea
     /** With no words, the shape of the structure; `changes`, what was changed last. */
     async look(turn: StudioTurn, query?: string): Promise<BotLook | ReturnType<typeof summary> | PastChanges> {
       const at = await here(turn), words = query?.trim();
-      // A bot or a group of that very name is what is being looked for.
-      if (words === CHANGES && !at.mine.nodes.some(({ kind, name }) => (kind === "bot" || kind === "unit") && name.trim().toLowerCase() === CHANGES)) {
+      // A bot or a group of that very name, which every reader sees, is what is being looked for.
+      if (words === CHANGES && !at.shared.nodes.some(({ kind, name }) => (kind === "bot" || kind === "unit") && name.trim().toLowerCase() === CHANGES)) {
         const { rows, next } = await past(at);
         return { more: next !== undefined, changes: rows.map(({ at: made, undone, ...row }) => ({ ...row, at: instant(made), ...(undone ? { undone: { at: instant(undone.at), by: undone.by } } : {}) })) };
       }

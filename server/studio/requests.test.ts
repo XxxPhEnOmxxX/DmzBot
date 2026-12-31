@@ -482,6 +482,21 @@ describe("the changes of the past, by the conversation", () => {
     expect(await make().look(turn(), "changes")).toMatchObject({ nodes: [{ id: "bot:odd" }] });
   });
 
+  it("lists, where the bot of that name is one a reader does not see", async () => {
+    bots.push({ id: "odd", name: "Changes", unitId: "ops" });
+    readers = [ana, rui];
+    people[rui]!.unseen.add("odd");
+    expect(await make().look(turn(), "changes")).toMatchObject({ changes: [] });
+    expect(await make().look(turn(), "bot:odd")).toMatchObject({ nodes: [] });
+  });
+
+  it("goes back no more than ten pages at a time, and says there is more", async () => {
+    record([{ op: "set_group_context", group: "ops" }]);
+    for (let n = 0; n < 301; n++) record([{ op: "pause", node: "bot:till", paused: true }]);
+    readers = [ana, rui];
+    expect(await listOf()).toEqual({ changes: [], more: true });
+  });
+
   it("waits on a card when it takes access away", async () => {
     Object.assign(bots.find(({ id }) => id === "till")!, { mcpServers: ["erp"] });
     const service = make();
