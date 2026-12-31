@@ -338,3 +338,10 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 - Tela: a lista do que os bots começaram (botão "Começadas por bots", só para quem administra o canal) e, no `MandateDialog`, a autorização de escrever primeiro, só onde o servidor responde `able.writeOutside`. Fonte só por campo do evento até o P12b.
 - 31/12 (exec-97d), decisão do Chefe sobre o A1 da revisão das telas: na lista de inícios o nome de quem pediu só vai a quem passa em seesPerson (personByKey); senão a resposta leva by: null e a tela diz "A pedido de uma pessoa". Vermelho visto na rota e na tela antes do conserto.
 - 31/12 (exec-97d), autorização de escrever primeiro: o campo diz de que é, o motivo tem caixa de três linhas com o limite do esquema à vista; roteiro de navegador autoriza um canal de entrada de verdade. E2e que tinham falhado sem DMZ_BROWSER_SANDBOX=0: 20 passam com a variável; bot-tools-ui:167 e control-dmz-ui:224 falham igual na base b55a5623a2.
+
+**Recusa de `check_back`/`wait_until` em conversa de contato (releitura do P9).** A barreira é uma só, a marca de contato (`isContactThread`): dela saem `outsideDriven` e `!personStarted`.
+
+**Repasse sem teto (revisão do P9, item b; exec-97a).** Uma mensagem de contato com 5 repasses em cadeia mandava 7 mensagens para fora, com a linha única ligada e desligada, sem regra, limite nem horário. **Decisão** (Chefe, delegação de 31/12, "Tome as decisões mais eficientes e que atendas os principios de projeto e do produto"): até 2 falas-resposta por mensagem do contato e só por 24 h; daí em diante é início (linha ligada: regra de início; desligada: só na web); sem como contar ou ler a idade, é início. Contado pelas linhas da conversa, sem esquema. Registrado na spec (Emendas de 31/12).
+
+**Idade dos outros caminhos (item c).** Retomada por login: a mesma chave, só até 24 h e sem escrita nova (`sign-in-resume.test`). Falta de memória: uma vez, 30 s, sem escrita nova (`team-notices-retry.test`). Limite do provedor: o reenvio não pega o turno do próprio contato (`peer-limit-resend.test`). Todos passam pela mesma conta de falas e de idade.
+
