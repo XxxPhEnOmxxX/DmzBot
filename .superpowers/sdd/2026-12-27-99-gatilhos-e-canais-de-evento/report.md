@@ -71,10 +71,10 @@ Tenha dois telefones ou contas: a sua, vinculada à sua pessoa no DmzBot, e uma 
 ### 3. Pessoa nova (Atua)
 
 1. No grupo, “Mudar…”: modo **Atua**, conexão “Lê e age”.
-2. Gatilho “alguém entra no grupo”, instrução “primeiro dê as boas-vindas no grupo, depois acrescente os nomes na conexão de teste”. Autorize também “Enviar e pagar”.
+2. Gatilho “alguém entra no grupo”, instrução “acrescente os nomes na conexão de teste e dê as boas-vindas no grupo”. Autorize também “Enviar e pagar”.
 3. Acrescente duas ou mais pessoas com menos de dois minutos entre elas.
 
-**Esperado:** cerca de dois minutos depois, um trabalho só, com todos os nomes, e uma mensagem de boas-vindas. A ordem na instrução importa: depois de gravar em uma conexão, o gatilho deixa de falar no grupo, e a tela diz desde quando e por quê.
+**Esperado:** cerca de dois minutos depois, um trabalho só, com todos os nomes, e uma mensagem de boas-vindas. Acrescente mais uma pessoa depois: sai outro trabalho, e ele também pode falar.
 
 ### 4. Bot sem ser administrador
 
