@@ -26,7 +26,7 @@ import { patchGroupTask } from "./thread-edits"; import { unreadBeyondFrame, who
 import type { EngineInstall } from "./engine-install"; import { holdRestoredUnread, launchNavigation } from "./read-visible";
 import { leafAfterOptimisticRollback, optimisticMessageId, optimisticUserMessage, sendArrived, sendReconciled } from "./optimistic-send";
 import { patchedGroups, roomAnswers, snapshotPatch } from "./room-frames";
-import { savedStateAction, type SavedOwner, type SavedSnapshot } from "./saved-state";
+import { savedStateAction, type SavedOwner, type SavedSnapshot } from "./saved-state"; import { isPlaceId } from "../../shared/place-ids";
 import { hydratedSelectedId, keepBotNavigation, keepGroupNavigation, navigatedSince, botBranchLeaf, setBotBranchLeaf, switchBotBranch, visibleMessages } from "./snapshot-navigation";
 export { visibleMessages } from "./snapshot-navigation";
 export { awayFromMainThread, botOpensTo, markedThread, openBot, openBotRow, openBotThread, openRoomThread, openThread, visibleNotificationThread, type ThreadTarget } from "./thread-navigation";
@@ -64,8 +64,8 @@ import type { ComputerStart } from "@/lib/computer-start";
 import { parseComputerHelp } from "@/lib/computer-control";
 import { dismissResponse, skillAnswerResponse, skillDecisionFields, type SkillDecisions } from "@/lib/card-answer";
 import { forgetLiveTurns, noteRuntimeTurn, sendStop } from "@/lib/stop-turn";
+import type { PageId } from "@/components/bot-panel/panel-link";
 import { readLastConversation, rememberConversation } from "@/lib/last-conversation"; import { landing, openingOn } from "@/lib/studio/home"; import { type Home, openingConversation, openingView, placeBehind, readPlace, rememberPlace } from "@/lib/studio/place";
-import { readLastBotSection, rememberBotSection } from "@/lib/last-bot-section";
 import { showNotification } from "@/lib/notify";
 import { randomUuid } from "@/lib/random-uuid";
 import { useShowThreads } from "@/lib/thread-preferences";
@@ -129,7 +129,7 @@ export type SecretRequestCardData = Omit<import("../../shared/wire").SecretReque
 
 export type ComputerControlState = { held: boolean; helpReason: string | null; help?: import("../../shared/wire").ComputerHelpRef | null };
 
-export interface Message extends Pick<import("../../shared/wire").WireMessage, "widget" | "app" | "automated" | "waitId" | "fromApp" | "pointed" | "routedBy" | "quickModel" | "automation" | "publishedPage" | "template" | "media" | "sender" | "setupSuggestion" | "settingsCard" | "emailDraft" | "draftBlock" | "helperIntro" | "helperFollowup" | "setupOffer" | "savedSteps" | "setupChoices" | "setupChoicesPending" | "setupChoicesUpdating" | "setupRequest" | "relay" | "inbox" | "reach" | "handoffRefused" | "sentDirectly" | "doneWhen" | "checkBack" | "checkRound" | "handoff" | "engineCompaction" | "itemId" | "stoppedBy" | "askedBy" | "spawn" | "subagent"> {
+export interface Message extends Pick<import("../../shared/wire").WireMessage, "widget" | "app" | "automated" | "waitId" | "fromApp" | "pointed" | "routedBy" | "quickModel" | "automation" | "publishedPage" | "template" | "media" | "sender" | "setupSuggestion" | "settingsCard" | "connectionAsk" | "emailDraft" | "draftBlock" | "helperIntro" | "helperFollowup" | "setupOffer" | "savedSteps" | "setupChoices" | "setupChoicesPending" | "setupChoicesUpdating" | "setupRequest" | "relay" | "inbox" | "reach" | "handoffRefused" | "sentDirectly" | "doneWhen" | "checkBack" | "checkRound" | "handoff" | "engineCompaction" | "itemId" | "stoppedBy" | "askedBy" | "spawn" | "subagent"> {
   /** What was selected on the map when the person wrote, as this reader sees it. The live frame brings none. */
   studioNodes?: { id: string; kind: string; name: string }[];
   id: string;
@@ -330,7 +330,7 @@ export interface Bot extends DefaultBotFields, Pick<WireBot, "avatarId" | "lastI
   approvalMode?: ApprovalMode;
   alwaysAllow?: string[];
   speakReplies?: boolean;
-  replyStyle?: import("../../shared/wire").WireBot["replyStyle"]; lightPeerTurns?: boolean;
+  replyStyle?: import("../../shared/wire").WireBot["replyStyle"]; lightPeerTurns?: boolean; connections?: import("../../shared/wire").WireBot["connections"];
   voice?: string; liveVoice?: string; // liveVoice: the bot's own Live call voice; "" or absent: the app's
   voiceNotes?: boolean; xResearch?: boolean; teamFilesEdit?: boolean; toolsOff?: import("../../shared/tool-groups").ToolGroup[]; toolsOn?: import("../../shared/wire").WireBot["toolsOn"]; capabilityProfile?: import("../../shared/wire").WireBot["capabilityProfile"]; voiceNoteEveryReply?: boolean | null; // null or absent: follows the Voice setting
   memoryEnabled?: boolean;
@@ -490,6 +490,8 @@ export type AppSettingsSection = SettingsPageId
 export type SettingsPageId = "overview" | "devices" | "ai" | "bots" | "desktops" | "vault" | "usage" | "transfer" | "storage" | "data" | "people" | "groups"
   | "installations" | "account" | "app" | "general" | "appearance" | "privacy" | "features" | "security" | "profiles" | "audit";
 
+/** A place of a bot's configuration to be taken to. A new object each time, so that the same link goes there again. */
+export interface ConfigAsk { botId: string; section: BotSettingsSection; page?: PageId; anchor?: string }
 export type BotSettingsSection =
   | "overview"
   | "identity"
@@ -539,7 +541,10 @@ export interface AppState {
   webhooks: WebhookTrigger[]; webhooksLoadState: "loading" | "ready" | "error";
   webhookAttempts: WebhookAttempt[];
   webhookIngress: WebhookIngressStatus | null;
-  settingsOpen: boolean;
+  /** The bot configuration somebody asked for, until the map takes them there. */
+  configAsk: ConfigAsk | null;
+  /** The map is over the conversation where both do not fit, for the configuration. */
+  mapOver: boolean;
   pluginsOpen: boolean;
   pluginsSurface: "apps" | "mcp";
   botCreationPending: boolean;
@@ -556,10 +561,6 @@ export interface AppState {
   shortcutsOpen: boolean;
   welcomeOpen: boolean;
   tourOpen: boolean;
-  botSettingsSection: BotSettingsSection;
-  botSettingsExpandAccordion: boolean;
-  botSettingsSectionStored: boolean;
-  botSettingsExpandRemembered: boolean;
   computerStarts: Record<string, ComputerStart>;
   deletingBots: Record<string, true>;
   computerControl: Record<string, ComputerControlState>;
@@ -604,6 +605,7 @@ export type Action =
   | { type: "botsOrdered"; botIds: string[] } | { type: "groupsOrdered"; groupIds: string[] }
   | { type: "showRoutines"; section?: "schedule" | "logs"; view?: "calendar" | "list"; botId?: string; routineId?: string; runStatus?: RoutineRunStatusFilter }
   | { type: "showStudio" } | { type: "showPublishedApps" } | { type: "showSkillBurgers" } | { type: "showTeamFiles" } | { type: "showAnnouncements" } | { type: "showWebPanel"; id: string }
+  | { type: "configure"; section: BotSettingsSection; botId?: string; page?: PageId; anchor?: string } | { type: "configured"; ask: ConfigAsk }
   | { type: "showChat" } | { type: "leavePage" }
   | { type: "peripheralSnapshot"; snapshot: Action; updates: readonly Action[] }
   | { type: "routinesHydrated"; routines: Routine[]; runs: RoutineRun[]; since?: number; runLimits?: RoutineRunLimits }
@@ -747,7 +749,6 @@ export type Action =
   | { type: "error"; message: string | null }
   | { type: "notice"; notice: AppState["notice"] }
   | { type: "revealThread"; threadId: string }
-  | { type: "toggleSettings"; open?: boolean; section?: BotSettingsSection; botId?: string }
   | { type: "togglePlugins"; open?: boolean; surface?: "apps" | "mcp" }
   | { type: "toggleComputer"; open?: boolean; botId?: string }
   | { type: "openDataResult"; botId: string; cardId: string }
@@ -919,7 +920,6 @@ function reduceApp(state: AppState, action: Action): AppState {
         ...state,
         activeView: "routines", behind: placeBehind(state),
         routinesFocus: { section: action.section, view: action.view, botId: action.botId, routineId: action.routineId, runStatus: action.runStatus, nonce: state.routinesFocus.nonce + 1 },
-        settingsOpen: false,
         computerOpen: false,
         inspectorOpen: false,
         activityOpen: false,
@@ -928,21 +928,28 @@ function reduceApp(state: AppState, action: Action): AppState {
         pluginsOpen: false,
       };
     case "showChat":
-      return state.activeView === "chat" ? state : { ...state, activeView: "chat" };
+      return state.activeView === "chat" && !state.mapOver ? state : { ...state, activeView: "chat", mapOver: false };
+    case "configure": {
+      const { type: _type, botId = state.selectedId, ...ask } = action;
+      if (isPlaceId(botId)) return state;
+      return { ...state, configAsk: { ...ask, botId }, mapOver: true, activeView: placeBehind(state), appSettingsOpen: false, pluginsOpen: false, shortcutsOpen: false };
+    }
+    case "configured":
+      return state.configAsk === action.ask ? { ...state, configAsk: null } : state;
     case "leavePage": return { ...state, activeView: placeBehind(state) };
     case "forkMessage": case "openForkPanel": case "forkPanelLoaded": case "forkPanelLoadFailed":
     case "forkPanelMessage": case "forkPanelActive": case "forkPanelResync": case "closeForkPanel":
       return reduceForkPanel(state, action);
     // Closing the conversation closes what stands beside it: a thread left in the panel would go on being read.
     case "showStudio":
-      return { ...state, activeView: "studio", forkPanel: null, settingsOpen: false, computerOpen: false, inspectorOpen: false, activityOpen: false, appSettingsOpen: false, pluginsOpen: false };
+      return { ...state, activeView: "studio", mapOver: false, forkPanel: null, computerOpen: false, inspectorOpen: false, activityOpen: false, appSettingsOpen: false, pluginsOpen: false };
     case "showWebPanel": case "showPublishedApps": case "showSkillBurgers": case "showTeamFiles": case "showAnnouncements":
       return {
         ...state,
         activeView: action.type === "showWebPanel" ? "web-panel" : action.type === "showPublishedApps" ? "published-apps" : action.type === "showSkillBurgers" ? "skill-burgers" : action.type === "showTeamFiles" ? "team-files" : "announcements",
         behind: placeBehind(state),
         webPanelId: action.type === "showWebPanel" ? action.id : state.webPanelId,
-        settingsOpen: false, computerOpen: false, inspectorOpen: false, activityOpen: false, appSettingsOpen: false, pluginsOpen: false,
+        computerOpen: false, inspectorOpen: false, activityOpen: false, appSettingsOpen: false, pluginsOpen: false,
       };
     case "peripheralSnapshot":
       return action.updates.reduce(reducer, reducer(state, action.snapshot));
@@ -1038,6 +1045,7 @@ function reduceApp(state: AppState, action: Action): AppState {
             room.tasks?.find((task) => task.threadId === room.threadId)?.unread ?? room.unread,
             room.messages, room.lastReadMessageId, room.hasMore),
           activeView: "chat",
+          mapOver: false,
           selectedId: action.id,
           forkPanel: action.keepPanel && state.forkPanel?.ownerId === action.id ? state.forkPanel : null,
           groups: state.groups.map((g) => {
@@ -1055,6 +1063,7 @@ function reduceApp(state: AppState, action: Action): AppState {
             ? openedUnreadDivider(state, opened.threadId, threadOpensUnread(opened), visibleMessages(opened), threadReadCursor(opened), opened.hasMore)
             : state.unreadDivider,
           activeView: "chat",
+          mapOver: false,
           selectedId: action.id,
           forkPanel: action.keepPanel && state.forkPanel?.ownerId === action.id ? state.forkPanel : null,
         },
@@ -1089,7 +1098,7 @@ function reduceApp(state: AppState, action: Action): AppState {
         ...(action.preserveSelection || action.bot.id === state.selectedId ? state : closeUnpinnedTray(state)),
         // The HTTP response and its SSE broadcast race; fold both without showing the bot twice.
         bots: [action.bot.messages ? action.bot : { ...action.bot, messages: [] }, ...state.bots.filter((bot) => bot.id !== action.bot.id)],
-        ...(action.preserveSelection ? {} : { activeView: "chat" as const, selectedId: action.bot.id }),
+        ...(action.preserveSelection ? {} : { activeView: "chat" as const, mapOver: false, selectedId: action.bot.id }),
       };
     case "deleteBot": {
       const bots = state.bots.filter((b) => b.id !== action.botId);
@@ -1335,31 +1344,13 @@ function reduceApp(state: AppState, action: Action): AppState {
         ...state,
         error: action.message,
       };
-    case "toggleSettings": {
-      if (action.botId !== undefined && !state.bots.some((bot) => bot.id === action.botId && !bot.hidden)) return state;
-      const selectedId = action.botId ?? state.selectedId;
-      const open = action.open ?? (action.botId !== undefined || !state.settingsOpen);
-      const freshOpen = open && !state.settingsOpen;
-      const named = action.section !== undefined;
-      return {
-        ...state,
-        selectedId,
-        settingsOpen: open,
-        activityOpen: open ? false : state.activityOpen,
-        botSettingsSection: action.section ?? state.botSettingsSection,
-        botSettingsExpandAccordion: open ? named || (freshOpen && state.botSettingsSectionStored) : false,
-        botSettingsExpandRemembered: open ? !named && freshOpen && state.botSettingsSectionStored : false,
-        botSettingsSectionStored: named || state.botSettingsSectionStored,
-        appSettingsOpen: open ? false : state.appSettingsOpen,
-      };
-    }
     case "togglePlugins": {
       const open = action.open ?? !state.pluginsOpen;
       return {
         ...state,
         pluginsOpen: open,
         pluginsSurface: action.surface ?? state.pluginsSurface,
-        ...(open ? { settingsOpen: false, appSettingsOpen: false, shortcutsOpen: false } : {}),
+        ...(open ? { appSettingsOpen: false, shortcutsOpen: false } : {}),
       };
     }
     case "botCreationPending":
@@ -1406,7 +1397,6 @@ function reduceApp(state: AppState, action: Action): AppState {
       return {
         ...state, selectedId: action.botId !== undefined && state.bots.some((bot) => bot.id === action.botId) ? action.botId : state.selectedId,
         computerOpen: open,
-        settingsOpen: open ? false : state.settingsOpen,
         inspectorOpen: open ? false : state.inspectorOpen,
         activityOpen: open ? false : state.activityOpen,
         appSettingsOpen: open ? false : state.appSettingsOpen,
@@ -1418,7 +1408,6 @@ function reduceApp(state: AppState, action: Action): AppState {
       return {
         ...state,
         inspectorOpen: open,
-        settingsOpen: open ? false : state.settingsOpen,
         computerOpen: open ? false : state.computerOpen,
         activityOpen: open ? false : state.activityOpen,
         appSettingsOpen: open ? false : state.appSettingsOpen,
@@ -1430,7 +1419,6 @@ function reduceApp(state: AppState, action: Action): AppState {
       return {
         ...state,
         activityOpen: open,
-        settingsOpen: open ? false : state.settingsOpen,
         computerOpen: open ? false : state.computerOpen,
         inspectorOpen: open ? false : state.inspectorOpen,
         appSettingsOpen: open ? false : state.appSettingsOpen,
@@ -1442,7 +1430,6 @@ function reduceApp(state: AppState, action: Action): AppState {
       return {
         ...state,
         notificationsOpen: open,
-        settingsOpen: open ? false : state.settingsOpen,
         computerOpen: open ? false : state.computerOpen,
         inspectorOpen: open ? false : state.inspectorOpen,
         activityOpen: open ? false : state.activityOpen,
@@ -1458,7 +1445,6 @@ function reduceApp(state: AppState, action: Action): AppState {
         appSettingsOpen: open,
         activityOpen: open ? false : state.activityOpen,
         appSettingsSection: action.section ?? (open ? "overview" : state.appSettingsSection),
-        settingsOpen: open ? false : state.settingsOpen,
         computerOpen: open ? false : state.computerOpen,
         inspectorOpen: open ? false : state.inspectorOpen,
         pluginsOpen: open ? false : state.pluginsOpen,
@@ -1626,10 +1612,10 @@ function reduceApp(state: AppState, action: Action): AppState {
     case "regenerateTaskTitle":
       return state;
     case "newTask":
-      return action.cwd !== undefined ? state : { ...closeUnpinnedTray(state), selectedId: action.botId, activeView: "chat" };
+      return action.cwd !== undefined ? state : { ...closeUnpinnedTray(state), selectedId: action.botId, activeView: "chat", mapOver: false };
     case "switchTask": {
       const { [action.threadId]: _old, ...backgroundThreadEvents } = state.backgroundThreadEvents;
-      return updateBot({ ...closeTrayUnlessShown(state, action.botId, action.threadId), backgroundThreadEvents, selectedId: action.botId, forkPanel: null, activeView: "chat", revealThread: { threadId: action.threadId, nonce: (state.revealThread?.nonce ?? 0) + 1 } }, action.botId,
+      return updateBot({ ...closeTrayUnlessShown(state, action.botId, action.threadId), backgroundThreadEvents, selectedId: action.botId, forkPanel: null, activeView: "chat", mapOver: false, revealThread: { threadId: action.threadId, nonce: (state.revealThread?.nonce ?? 0) + 1 } }, action.botId,
         (bot) => ({ ...bot, switchingTo: action.threadId }));
     }
     case "switchTaskFailed":
@@ -1676,7 +1662,7 @@ function reduceApp(state: AppState, action: Action): AppState {
       return reconcileModelVariantSessions(reconcileSnapshotQueues(switched, [action.bot]));
     }
     case "newBot":
-      return action.preserveSelection ? state : { ...state, settingsOpen: false, appSettingsOpen: false, pluginsOpen: false, shortcutsOpen: false };
+      return action.preserveSelection ? state : { ...state, appSettingsOpen: false, pluginsOpen: false, shortcutsOpen: false };
     case "duplicateBot":
     case "createProject":
     case "updateProject":
@@ -1766,7 +1752,8 @@ export const initialState: AppState = {
   webhooks: [], webhooksLoadState: "loading",
   webhookAttempts: [],
   webhookIngress: null,
-  settingsOpen: false,
+  configAsk: null,
+  mapOver: false,
   pluginsOpen: false,
   pluginsSurface: "apps",
   botCreationPending: false,
@@ -1782,10 +1769,6 @@ export const initialState: AppState = {
   shortcutsOpen: false,
   welcomeOpen: false,
   tourOpen: false,
-  botSettingsSection: "overview",
-  botSettingsExpandAccordion: false,
-  botSettingsSectionStored: false,
-  botSettingsExpandRemembered: false,
   computerStarts: {},
   deletingBots: {},
   computerControl: {},
@@ -1885,18 +1868,13 @@ export function runtimeFrameAction(event: RuntimeEvent): Action | null {
 
 export { StoreContext } from "./store-context";
 
-function restoreBotSettingsSection(state: AppState): AppState {
-  const section = readLastBotSection();
-  return section ? { ...state, botSettingsSection: section, botSettingsSectionStored: true } : state;
-}
-
 export function StoreProvider({ children }: { children: ReactNode }) {
   const taskWrites = useRef(new Map<string, { botId: string; updatesDefault: boolean; promise: Promise<BotAnnouncement>; execution: Promise<unknown>; patch: TaskUpdatePatch }>()).current;
   const withTaskWrites = (bot: BotAnnouncement): BotAnnouncement => ({
     ...bot,
     tasks: bot.tasks?.map((task) => ({ ...task, ...taskPatchFields(taskWrites.get(task.threadId)?.patch ?? {}) })),
   });
-  const [store] = useState(() => createAppStore<AppState, Action, ServerFrame>(reducer, withRememberedTrayPin(restoreBotSettingsSection({ ...initialState, activeView: openingView() }))));
+  const [store] = useState(() => createAppStore<AppState, Action, ServerFrame>(reducer, withRememberedTrayPin({ ...initialState, activeView: openingView() })));
   const rawDispatch = store.dispatch, state = useSyncExternalStore(store.subscribe, store.getState, store.getState);
   const stateRef = useRef(state), selectionRevision = useRef(0);
   stateRef.current = state;
@@ -1911,9 +1889,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (state.selectedId) rememberConversation(state.selectedId);
   }, [state.selectedId]);
   useEffect(() => { if (state.hydrated) rememberPlace(state); }, [state.hydrated, state.activeView, state.behind, state.selectedId]);
-  useEffect(() => {
-    if (state.settingsOpen && state.botSettingsExpandAccordion) rememberBotSection(state.botSettingsSection);
-  }, [state.settingsOpen, state.botSettingsExpandAccordion, state.botSettingsSection]);
   const botPatchQueue = useMemo(
     () =>
       createBotPatchQueue({

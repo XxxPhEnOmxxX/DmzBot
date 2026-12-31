@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { removeTempDir } from "../testing/cleanup.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "dmz-agent-denials-"));
 const dump = join(folder, "spawn.json");
@@ -45,7 +46,7 @@ beforeAll(async () => {
   server = await startIdentityServer({ FAKE_CLAUDE_DUMP: dump, FAKE_CLAUDE_MODE: "hang" });
   owner = server.ownerCookie();
   ana = server.cookieFor(["routines.create"]);
-  bot = ((await server.answer("POST", "/api/bots", owner, {}, { name: "Nova", visibility: "everyone" })).body.bot as { id: string }).id;
+  bot = ((await server.answer("POST", "/api/bots", owner, {}, withOnly({ name: "Nova", visibility: "everyone" }, "pages"))).body.bot as { id: string }).id;
   expect((await server.answer("PUT", `/api/bots/${bot}/access`, owner, {}, { everyone: "chat", people: {} })).status).toBe(200);
 }, 120_000);
 afterAll(async () => { await server?.stop(); await removeTempDir(folder); });

@@ -571,3 +571,23 @@ describe("a bot no computer is connected to", () => {
     expect([effectivePlace(undefined, true), effectivePlace("cloud", false), effectivePlace("off", true, false)]).toEqual([undefined, "cloud", "off"]);
   });
 });
+
+// Decision of 2026-12-29 (2026-12-27-89): "not connected" is said only of what is not connected.
+describe("a bot with no computer and no browser to give it", () => {
+  const noteFor = (browserConnected: boolean, destination: "local" | "vm" | "cloud" | "off" | undefined) =>
+    resolveSurface({ destination, browserOn: false, computerOn: false, browserConnected }).note;
+
+  // Its browser is off in the app, or its AI cannot use one: neither is Off, and neither is "not connected".
+  it("hears that its connected browser is not available, wherever it was set to work", () => {
+    for (const saved of ["local", "vm", "cloud", undefined] as const) {
+      expect(noteFor(true, saved), String(saved)).toContain("The built-in browser is connected to you but is not available this turn");
+    }
+    expect(noteFor(true, "off")).toContain("\"Works on\" setting is Off");
+  });
+
+  it("hears that nothing is connected when nothing is", () => {
+    for (const saved of ["local", "vm"] as const) {
+      expect(noteFor(false, saved), saved).toContain("No computer and no built-in browser are connected to you");
+    }
+  });
+});

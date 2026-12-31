@@ -1,3 +1,4 @@
+import { hasBrowser, hasComputer } from "./connections.ts";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -90,7 +91,8 @@ describe("importing a whole team", () => {
     expect(lead.avatarId).toBe("estacao-ipe.lupi.neve");
     expect(lead.avatarUrl).toMatch(/^\/api\/attachments\/[\w-]+\.png$/);
     // The file says nothing of limits: the bot asks, and the level its author suggests stays a suggestion.
-    expect(lead).toMatchObject({ approvalMode: "ask", autoApprove: false, computer: "off", browser: false });
+    expect(lead).toMatchObject({ approvalMode: "ask", autoApprove: false });
+    expect([hasBrowser(lead), hasComputer(lead)]).toEqual([false, false]);
     expect(lead.installedPackage?.installId).toMatch(/^[0-9a-f-]{36}$/);
     expect(new Set(result.bots.map((bot) => bot.installedPackage?.installId)).size).toBe(1);
     expect(app.sections.readGeneralContext()).toBeNull();
@@ -263,5 +265,106 @@ describe("importing past five bots, and the workspace's ceiling", () => {
     const presets = { register: vi.fn(() => ({ added: [], existing: [], skipped: [] })) };
     expect(() => app.importer.importPackageDocument(library, { trust: "file", mode: "add" }, { ...app.deps, presets: presets as never })).not.toThrow();
     expect(presets.register).toHaveBeenCalledOnce();
+  });
+});
+
+// 2026-12-27-89, T12: a package's list is third-party data. It never connects anything by itself.
+describe("what a package asks to have connected", () => {
+  async function add(options: { agreed?: boolean; holds?: boolean; maker?: boolean; needs?: unknown } = {}) {
+    const app = await installation(), source = fixture("full-team.v2.json") as any;
+    source.package.agents[0].needs = options.needs ?? ["web", "browser", "computer"];
+    const missing: Array<[string, readonly string[]]> = [];
+    const connect = { who: () => ({ person: "p1", holds: () => options.holds ?? false, edits: true, responds: true }), held: null, floor: undefined, profileOff: () => [] };
+    const maker = options.maker ? app.store.createBot({ name: "Maker" }) : undefined;
+    const result = app.importer.importPackageDocument(app.parsePackageDocument(source), { trust: "file", mode: "add", ...(options.agreed ? { agreed: true } : {}) },
+      { ...app.deps, connect, missing: (bot: string, items: readonly string[]) => void missing.push([bot, items]), ...(maker ? { maker } : {}) });
+    if (result.alreadyAdded) throw new Error("unexpected");
+    const [first] = result.bots.map(({ id }) => app.store.bot(id)!);
+    return { first: first!, missing };
+  }
+
+  it("connects nothing without the person's yes, leaves no switch for a later connection to run into, and writes all of it down", async () => {
+    const { first, missing } = await add();
+    expect(first.connections).toBeUndefined();
+    expect([hasBrowser(first), hasComputer(first), first.browser, first.computer]).toEqual([false, false, undefined, undefined]);
+    // Connected afterwards, each is the bot's: nothing the import wrote stays in the way.
+    const later = { ...first, connections: ["browser", "computer"] as const };
+    expect([hasBrowser(later), hasComputer(later)]).toEqual([true, true]);
+    expect(missing).toEqual([[first.id, ["web", "browser", "computer"]]]);
+  });
+
+  it("connects, of what was agreed to, only what the person may, and writes down the rest", async () => {
+    const { first, missing } = await add({ agreed: true });
+    expect(first.connections).toEqual(["web", "browser"]);
+    // Off is a place, which would close the browser too: the computer stays away for want of its connection.
+    expect([first.computer, hasComputer(first), hasBrowser(first)]).toEqual([undefined, false, true]);
+    expect(missing).toEqual([[first.id, ["computer"]]]);
+  });
+
+  it("connects nothing for a bot that brings a package in, agreed or not", async () => {
+    const { first, missing } = await add({ agreed: true, holds: true, maker: true });
+    expect(first.connections).toBeUndefined();
+    expect(missing).toEqual([[first.id, ["web", "browser", "computer"]]]);
+  });
+});
+
+// Undoing the line that put connections in effect (connections.ts) must give an imported bot nothing it did not have.
+describe("an imported bot under the reading from before connections", () => {
+  async function underTheOldReading() {
+    vi.doMock("./connections.ts", async () => {
+      const actual = await vi.importActual<typeof import("./connections.ts")>("./connections.ts");
+      return { ...actual, ...actual.readBy(() => true) };
+    });
+    return installation();
+  }
+  afterEach(() => void vi.doUnmock("./connections.ts"));
+
+  it("is written without a browser or a computer when its package asks for nothing", async () => {
+    const app = await underTheOldReading();
+    const result = app.importer.importPackageDocument(app.parsePackageDocument(fixture("full-team.v2.json")), { trust: "file", mode: "add" }, app.deps);
+    if (result.alreadyAdded) throw new Error("unexpected");
+    for (const { id } of result.bots) expect(app.store.bot(id)).toMatchObject({ browser: false, computer: "off" });
+  });
+
+  it("is written so too when it comes from a team manifest", async () => {
+    const app = await underTheOldReading();
+    const { parseTeamManifest } = await import("./team-manifest.ts");
+    const manifest = parseTeamManifest({ format: "dmzbot.team", version: 2, team: { name: "Desk", members: [{ key: "helper", name: "Helper", appearance: { color: "blue" } }] } });
+    app.importer.importTeamManifest(manifest, { mode: "add", cwd: null }, app.deps);
+    expect(app.store.bots.length).toBeGreaterThan(0);
+    for (const bot of app.store.bots) expect(bot).toMatchObject({ browser: false, computer: "off" });
+  });
+});
+
+// The person's yes is for the list they read: another list, or a file that changed since, is a 409 and nothing is made.
+describe("the yes to what a package asks for", () => {
+  async function folder() {
+    const app = await installation(), source = fixture("full-team.v2.json") as any;
+    source.package.agents[0].needs = ["web"];
+    const { addTemplate, needsShown, confirmedOf } = await import("./routes/share.ts");
+    const missing: string[][] = [];
+    const deps = { ...app.deps, connect: { who: () => ({ person: "p1", holds: () => false, edits: true, responds: true }), held: null, floor: undefined, profileOff: () => [] }, missing: (_bot: string, items: readonly string[]) => void missing.push([...items]) };
+    const view = { publicBot: (bot: any) => bot, publicGroup: (group: any) => group, broadcast: () => {} };
+    const file = { kind: "package" as const, scope: "team" as const, document: app.parsePackageDocument(source) };
+    return { app, file, shown: needsShown(file as never), add: (body: unknown) => addTemplate(file as never, deps, view, undefined, confirmedOf(body)), missing };
+  }
+
+  it("shows it bot by bot", async () => {
+    const { shown, file } = await folder();
+    expect(shown).toEqual([{ agent: "lead", name: file.document.package.agents[0]!.name, needs: ["web"] }]);
+  });
+
+  it("connects with the yes to that list", async () => {
+    const { app, add, missing } = await folder();
+    add({ needs: { lead: ["web"] } });
+    expect(app.store.bots.find((bot) => bot.installedPackage?.agentKey === "lead")!.connections).toEqual(["web"]);
+    expect(missing).toEqual([]);
+  });
+
+  it.each([["another list", { lead: ["web", "browser"] }], ["another bot", { scout: ["web"] }], ["less than what was shown", {}]])("refuses a yes to %s, and makes nothing", async (_name, needs) => {
+    const { app, add } = await folder();
+    const before = app.snapshot();
+    expect(() => add({ needs })).toThrowError(expect.objectContaining({ status: 409 }));
+    expect(app.snapshot()).toBe(before);
   });
 });

@@ -32,6 +32,7 @@ import {
   type PackageRoutine,
   type PackageRoutineSchedule,
 } from "../shared/package-format.ts";
+import { connectionsOf } from "../shared/connections.ts";
 import type { ServerTextParams } from "../shared/server-text.ts";
 import { USER_ERROR, userError, type UserErrorKey, shownError } from "./user-errors.ts";
 
@@ -608,6 +609,9 @@ export function createTeamPackageExport(input: TeamExportInput): TeamExportResul
     if (assignedSkills?.length) agent.skills = assignedSkills;
     const assignedConnections = agentConnections.get(bot.id);
     if (assignedConnections?.length) agent.connections = assignedConnections;
+    // Ids of our own closed list: whoever imports it is asked, and nothing is given by the file (package-import.ts).
+    const needs = connectionsOf(bot);
+    if (needs.length) agent.needs = needs;
     const memory: Record<string, string> = {};
     let files = 0;
     let total = 0;

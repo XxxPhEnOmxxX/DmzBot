@@ -50,6 +50,11 @@ it("lists a bot none of the groups its person turned off, from its next conversa
     expect(groups).not.toContain("email");
     // Both have it all: what is missing is then only what was turned off.
     const quiet = (await cli("new-bot", "--connect", EVERYTHING.join(","), "--name", "Quiet")).bot, busy = (await cli("new-bot", "--connect", EVERYTHING.join(","), "--name", "Busy")).bot;
+    // A computer takes bots.trust, which the fixture's command line does not hold: the person connects it.
+    for (const bot of [quiet, busy]) {
+      const operations = [{ op: "connect_bot", bot: bot.id, items: ["computer"] }];
+      await api("/api/studio/apply", { operations, mark: (await api("/api/studio/preview", { operations })).mark });
+    }
     for (const bot of [quiet, busy]) await api(`/api/bots/${bot.id}`, { computer: "off" }, "PATCH");
 
     const before = await turn(quiet);

@@ -188,4 +188,10 @@ describe("the checked-work pair", () => {
     for (const none of [null, undefined]) expect(checkerTemplate(template, none)).toBe(template);
     expect(template.profile.modelSelection).toEqual({ instanceId: "claude", model: "opus" });
   });
+
+  // The built-in skills with no capability come only where the work is theirs (2026-12-27-89).
+  it("connects social-posts to the social bot and dmzbot-docs to the assistant, and neither to the others", () => {
+    const having = (skill: string) => Object.entries(READY_BOT_MODELS).filter(([, model]) => (model.connections as readonly string[]).includes(skill)).map(([id]) => id);
+    expect([having("social-posts"), having("dmzbot-docs")]).toEqual([["social"], ["assistant"]]);
+  });
 });

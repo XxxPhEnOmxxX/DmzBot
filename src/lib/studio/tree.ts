@@ -17,6 +17,8 @@ export interface TreeNode {
   children: string[];
   /** From 1, the company's. */
   level: number;
+  /** Connections a bot waits for. */
+  asks?: number;
   /** Which side of the company it is drawn on; the company has none. */
   side?: Side;
   /** What it is where it is, such as who coordinates a unit. */
@@ -54,7 +56,7 @@ const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "bas
 const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const byName = (a: { id: string; name: string }, b: { id: string; name: string }) => collator.compare(a.name, b.name) || byText(a.id, b.id);
 
-interface Entry { id: string; kind: string; name: string; role?: string; side?: Side; order?: number; missing?: true; count?: number }
+interface Entry { id: string; kind: string; name: string; role?: string; side?: Side; order?: number; missing?: true; count?: number; asks?: number }
 
 /** What is right under each node. Every node ends up under the company, whatever is missing or goes round in the places. */
 function branches(view: StudioView): Map<string, Entry[]> {
@@ -156,7 +158,7 @@ export function buildTree(view: StudioView): StudioTree {
 
   /** Gives how many things of the structure the branch has, itself included. */
   const add = (entry: Entry, key: string, parent: TreeNode | null, above: ReadonlySet<string>): number => {
-    const node: TreeNode = { key, id: entry.id, kind: entry.kind, name: entry.name, parent: parent?.key ?? null, children: [], level: (parent?.level ?? 0) + 1, ...(entry.role !== undefined && { role: entry.role }), ...(entry.missing && { missing: true }), ...(entry.count !== undefined && { count: entry.count }) };
+    const node: TreeNode = { key, id: entry.id, kind: entry.kind, name: entry.name, parent: parent?.key ?? null, children: [], level: (parent?.level ?? 0) + 1, ...(entry.role !== undefined && { role: entry.role }), ...(entry.missing && { missing: true }), ...(entry.count !== undefined && { count: entry.count }), ...(entry.asks && { asks: entry.asks }) };
     nodes.set(key, node);
     places.set(entry.id, [...(places.get(entry.id) ?? []), key]);
     if (entry.side) saved.set(key, entry.side);

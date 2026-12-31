@@ -200,5 +200,12 @@ describe("taking control never waits for the screen preview", () => {
 
     releaseShots();
     expect((await first).status).toBe(200);
+    // Nobody connected a computer to it: the group's comes with the group, and no route asks for a connection (2026-12-27-89).
+    const { bot: bare } = await apiOk("POST", "/api/bots", { name: "Bare" });
+    await apiOk("PATCH", `/api/bots/${bare.id}`, { browser: false, modelSelection: { instanceId: "engine", model: "claude-sonnet-5" } });
+    const seen = await api("POST", `/api/bots/${bare.id}/computer/screenshot?threadId=${bare.threadId}`, {});
+    expect(seen.status, JSON.stringify(seen.body)).toBe(200);
+    const opened = await api("POST", `/api/bots/${bare.id}/computer/join?threadId=${bare.threadId}`, {});
+    expect(opened.body.errorKey, JSON.stringify(opened.body)).not.toBe("serverError.computer.connectFirst");
   }, 60_000);
 });

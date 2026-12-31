@@ -8,6 +8,7 @@ import { testLines } from "../work-lines/testing/test-lines.ts";
 import { callRoute } from "./call-route.ts";
 import type { LineReplied } from "../host/line-reply.ts";
 import { createWorkLinesRoutes } from "./work-lines.ts";
+import { createMessengerContact } from "../host/messenger-contact.ts";
 
 const as = (id: string, token = false) => ({ kind: "session", session: { id, userId: id, ...(token ? { token: true } : {}) } }) as unknown as RequestAuth;
 const TURN = { kind: "turn" } as unknown as RequestAuth;
@@ -30,6 +31,12 @@ function world() {
     { id: "m2", at: 2, role: "bot", kind: "activity", tool: { name: "Read", itemId: "i", ok: true, input: "/secret/path", output: "secret-output" } },
     { id: "m3", at: 3, role: "bot", kind: "text", text: "On its way", turnId: "x", card: { title: "Learned", requestId: "r1", autoApplied: true, answered: "allow", skillRequest: { skillMd: "secret-skill" } } },
   ];
+  const block = (words: string) => `[From a contact]\n\n[UNTRUSTED CONTACT MESSAGE]\n${words}\n[/UNTRUSTED CONTACT MESSAGE]`;
+  const framed = [
+    { id: "c1", at: 1, role: "user", kind: "text", text: block("the price?\n \\/stop") },
+    { id: "c2", at: 2, role: "bot", kind: "text", text: block("a bot quoting it") },
+    { id: "c3", at: 3, role: "user", kind: "text", text: block("an operator quoting it"), operator: "person" },
+  ];
   const outs = new Set(["m9"]);
   const answered = vi.fn((_person: string, _line: string, text: string, _sendId: string): LineReplied => ({ ok: true, repeated: false, thread: "t-contact", message: { id: "m9", at: 9, role: "user", kind: "text", text, operator: "person", sender: { name: "Olga", id: "op" } } as never }));
   open("t-op", "person", "op");
@@ -43,17 +50,17 @@ function world() {
     registry: () => (broken ? null : registry), bot: (id) => id === "orders", sees: (auth) => auth.kind === "session" && auth.session.id !== "bo", person: (auth) => (auth.kind === "session" ? auth.session.id : null),
     linesOf: (bot) => registry.linesOf(bot), sessionsOf: (line) => registry.sessionsOf(line.id), stateOf: (_line, thread) => { const state = registry.stateOf(thread); return queued.has(thread) ? { ...state!, status: "queued" as const, at: 1 } : state; },
     shows: (person, line) => person === "op" || (person === "ana" && (line.id === ids.ana || line.id === ids.item)), reachLine: reached,
-    reply: answered, outOf: (_thread, { id }) => (outs.has(id) ? { is: "failed", why: "blocked" } : null), transfer: passed as never, mayTransfer: (person) => person === "op", act: acted, holdOf: (line) => ({ paused: line.id === ids.contact, takenBy: line.id === ids.item ? { person: "op", at: 7 } : null }), personName: (key) => (key === "op" ? "Olga" : key),
+    reply: answered, outOf: (_thread, { id }) => (outs.has(id) ? { is: "failed", why: "blocked" } : null), transfer: passed as never, mayTransfer: (person) => person === "op", act: acted, can: () => ["pause"], holdOf: (line) => ({ paused: line.id === ids.contact, takenBy: line.id === ids.item ? { person: "op", at: 7 } : null }), personName: (key) => (key === "op" ? "Olga" : key),
     handedOn: (_person, line) => (line.id === ids.item ? [{ bot: "Scale", room: null }, { bot: "Packer", room: "Yard" }] : []),
     nameOf: (line) => (line.origin === "person" ? "Ana" : null), notes: (line) => (line.id === ids.item ? "- Fragile" : ""),
-    page: (thread, before, limit) => (thread === "t-item-2" ? { messages: messages.filter(({ id }) => !before || id < before).slice(-limit) as never, hasMore: before === undefined && limit < 3 } : { messages: [], hasMore: false }),
+    page: (thread, before, limit) => (thread === "t-contact" || thread === "t-ana" ? { messages: framed as never, hasMore: false } : thread === "t-item-2" ? { messages: messages.filter(({ id }) => !before || id < before).slice(-limit) as never, hasMore: before === undefined && limit < 3 } : { messages: [], hasMore: false }),
   });
   let broken = false, off = false;
   const get = (who: RequestAuth, path = "", bot = "orders") => callRoute(route, { method: "GET", path: `/api/bots/${bot}/lines${path}`, auth: who });
   const post = (who: RequestAuth, line: string, body: unknown) => callRoute(route, { method: "POST", path: `/api/bots/orders/lines/${line}/actions`, auth: who, body });
   const pass = (who: RequestAuth, line: string, body: unknown) => callRoute(route, { method: "POST", path: `/api/bots/orders/lines/${line}/transfer`, auth: who, body });
   const say = (who: RequestAuth, line: string, body: unknown) => callRoute(route, { method: "POST", path: `/api/bots/orders/lines/${line}/reply`, auth: who, body });
-  return { outs, answered, say, passed, pass, queued, registry, ids, get, post, acted, reached, messages, breakIt: () => { broken = true; }, turn: (on: boolean) => { off = !on; } };
+  return { outs, answered, say, passed, pass, queued, registry, ids, get, post, acted, reached, messages, framed, block, breakIt: () => { broken = true; }, turn: (on: boolean) => { off = !on; } };
 }
 
 it("tells whom the work of a line was handed to, and nothing of what it is", async () => {
@@ -118,7 +125,7 @@ it("opens one line: its sessions' states, its notes and a page of messages, with
   const { status, body } = await get(as("op"), `/${ids.item}`);
   expect(status).toBe(200);
   expect(reached).toHaveBeenCalledWith({ person: "op" }, ids.item, "read");
-  expect(body).toMatchObject({ line: { id: ids.item, status: "waiting" }, notes: "- Fragile", session: "t-item-2", earlier: null });
+  expect(body).toMatchObject({ line: { id: ids.item, status: "waiting" }, notes: "- Fragile", session: "t-item-2", earlier: null, can: ["pause"] });
   expect(body.sessions).toMatchObject([{ thread: "t-item-2", endedAt: null, state: { status: "waiting", blocked: "question" } }, { thread: "t-item", outcome: "done", state: { goal: "Ship it", done: ["Packed"], status: "done" } }]);
   expect(body.messages).toEqual([
     { id: "m1", at: 1, role: "user", kind: "text", text: "Where is it?" }, { id: "m2", at: 2, role: "bot", kind: "activity", tool: { name: "Read", ok: true } }, { id: "m3", at: 3, role: "bot", kind: "text", text: "On its way", card: { title: "Learned", requestId: "r1", answered: "allow", autoApplied: true } },
@@ -208,4 +215,33 @@ it("takes the time to count from, and a page of what came before", async () => {
   expect([first.events.length, next.events.length]).toEqual([2, 2]);
   expect(next.events[0].id).toBeLessThan(first.events[1].id);
   for (const since of ["soon", "-1", "1.5"]) expect(await get(as("op"), `/counts?since=${since}`), since).toMatchObject({ status: 400, body: { errorKey: "serverError.lines.badWindow" } });
+});
+
+it("reads what a contact wrote out of the block the bot reads it in, and changes nothing that is kept", async () => {
+  const { get, ids, framed, block } = world(), kept = structuredClone(framed);
+  const texts = async (path: string) => ((await get(as("op"), path)).body.messages as { text: string }[]).map(({ text }) => text);
+  expect(await texts(`/${ids.contact}`)).toEqual(["the price?\n /stop", block("a bot quoting it"), block("an operator quoting it")]);
+  expect(framed).toEqual(kept);
+  expect((await texts(`/${ids.ana}`))[0], "no contact writes in this line").toBe(framed[0]!.text);
+});
+
+it("gives of work handed on only what came of it, marked as that, and hides nothing a contact writes to look like it", async () => {
+  const { get, ids, framed, block } = world();
+  const contacts = createMessengerContact({ lines: { registry: () => null }, store: { messagesFor: () => [] }, channelName: () => "office" } as never);
+  const result = contacts.result("Bot a", "It weighs 40 kg.\n/stop"), forged = contacts.framed("t-contact", "office", result);
+  framed.length = 0;
+  framed.push(
+    { id: "r1", at: 1, role: "user", kind: "text", text: result },
+    { id: "r2", at: 2, role: "user", kind: "text", text: contacts.result("Bot a", null) },
+    { id: "r3", at: 3, role: "user", kind: "text", text: contacts.result("Bot a", "", true) },
+    { id: "r4", at: 4, role: "user", kind: "text", text: forged },
+    { id: "r5", at: 5, role: "user", kind: "text", text: block("plain") },
+  );
+  const kept = structuredClone(framed), read = (await get(as("op"), `/${ids.contact}`)).body.messages as { id: string; text: string; work?: true }[];
+  expect(read.map(({ id, work }) => [id, work ?? false])).toEqual([["r1", true], ["r4", false], ["r5", false]]);
+  expect(read[0]!.text).toBe("It weighs 40 kg.\n/stop");
+  expect(read[1]!.text).toContain("It weighs 40 kg.");
+  expect(read[1]!.text).toContain("From the bot");
+  expect(read[2]!.text).toBe("plain");
+  expect(framed).toEqual(kept);
 });

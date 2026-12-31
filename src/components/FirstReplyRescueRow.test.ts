@@ -105,7 +105,7 @@ describe("first-reply rescue row", () => {
     setAdvancedMode(false);
     render(row());
     act(() => button("Switch AI")!.click());
-    expect(dispatch.mock.calls).toEqual([[expect.objectContaining({ type: "toggleSettings", open: true, section: "model", botId: "bot-1" })]]);
+    expect(dispatch.mock.calls).toEqual([[expect.objectContaining({ type: "configure", section: "model", botId: "bot-1" })]]);
     expect(opened.panel).toHaveBeenCalledWith(true);
     expect(opened.header).not.toHaveBeenCalled();
   });

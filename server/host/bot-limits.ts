@@ -4,7 +4,7 @@
 import { AGENTS_TOOL_ALIASES } from "../../shared/agents-tool-names.ts";
 import type { CapabilityId } from "../../shared/capabilities.ts";
 import { allowsTool, canUseMcpServer } from "../../shared/tool-scope.ts";
-import { serverTurnedOff, toolsOffNames } from "../drivers/agents-tool-groups.ts";
+import { COMPUTER_TOOLS, serverTurnedOff, toolsOffNames } from "../drivers/agents-tool-groups.ts";
 import type { RouteUse } from "../identity/internal-route-permissions.ts";
 import { userError } from "../user-errors.ts";
 
@@ -13,6 +13,8 @@ export interface BotLimits {
   off: readonly CapabilityId[];
   /** The bot's selection of tools (`Bot.toolScope`), as it is saved. */
   scope: unknown;
+  /** The bot has a computer, connected to it or shared by its group. */
+  computer: boolean;
 }
 
 const record = (value: unknown): Record<string, unknown> => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
@@ -40,7 +42,7 @@ export async function missingTool(use: RouteUse, limits: BotLimits | null, readB
     if (typeof name !== "string") return server;
     return allowsTool(scope, { kind: "mcp", server, name }, args ?? {}) ? null : name.slice(0, 100);
   }
-  const without = toolsOffNames(off);
+  const without = limits.computer ? toolsOffNames(off) : new Set([...toolsOffNames(off), ...COMPUTER_TOOLS]);
   if (!without.size && scope === undefined) return null;
   const body = use.named ? record(await readBody()) : undefined;
   const said = body && use.named!(body);

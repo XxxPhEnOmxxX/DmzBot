@@ -14,6 +14,7 @@ import { z } from "zod";
 import { boundRetentionDays } from "../decision-log.ts";
 import type { LineReply } from "../host/line-reply.ts";
 import { pageSize } from "../host/message-pages.ts";
+import { lineWords } from "../host/messenger-contact.ts";
 import type { Transferred } from "../host/messenger-transfer.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { sendIdSchema } from "../send-idempotency.ts";
@@ -31,7 +32,7 @@ const LINES = /^\/api\/bots\/([\w-]{1,128})\/lines(?:\/(counts|[\w-]{1,128})(?:\
 const BODY = z.object({ action: z.enum(["guide", "pause", "resume", "cancel", "take", "return"]), text: z.string().max(20_000).optional(), session: z.string().max(128).optional() }).strict();
 const TRANSFER = z.object({ to: z.string().min(1).max(200), summary: z.boolean().optional() }).strict();
 const REPLY = z.object({ text: z.string().max(20_000), sendId: sendIdSchema }).strict();
-const NOT_SAID = { "not-taken": "serverError.lines.notTaken", "no-session": "serverError.lines.ended", conflict: "serverError.send.idReused", asked: "serverError.lines.askedForNoMore", blocked: "serverError.lines.blockedByAdmin" } as const;
+const NOT_SAID = { "not-taken": "serverError.lines.notTaken", "no-session": "serverError.lines.ended", conflict: "serverError.send.idReused", asked: "serverError.lines.askedForNoMore", blocked: "serverError.lines.blockedByAdmin", "not-allowed": "serverError.lines.startNotAllowed", limit: "serverError.lines.startLimit" } as const;
 const NOT_PASSED = { "no-bot": "serverError.messengers.transferNoBot", "not-here": "serverError.messengers.transferNotHere", "not-owner": "serverError.messengers.transferNotOwner", "back-and-forth": "serverError.messengers.transferNotOwner" } as const;
 const REFUSED = { here: [409, "serverError.lines.badAction"], "no-words": [400, "serverError.lines.noWords"], "no-session": [409, "serverError.lines.noSession"], room: [409, "serverError.lines.room"] } as const;
 const DAY_MS = 24 * 60 * 60_000, WINDOW_MS = 30 * DAY_MS, EVENTS_MAX = 200;
@@ -54,6 +55,8 @@ export interface WorkLinesRouteDeps {
   shows(person: string, line: Line): boolean;
   reachLine(who: Asker, line: string, action: LineAction): Reach;
   act: LineActions;
+  /** What `act` would take from them now, with nothing recorded. */
+  can(who: Asker, line: string): LineDetail["can"];
   /** Whether they may pass on who writes in this line: whoever could take it over. */
   mayTransfer(person: string, line: Line): boolean;
   transfer?(person: string, line: Line, to: string, summary?: boolean): Transferred;
@@ -148,7 +151,12 @@ export function createWorkLinesRoutes(deps: WorkLinesRouteDeps): RouteHandler {
     return json(res, 200, {
       line: view(line, sessions), notes: session === null ? "" : deps.notes(line, session, person), session,
       sessions: latest.slice(0, SESSIONS).map(({ thread, openedAt, endedAt, outcome }) => ({ thread, openedAt, endedAt, outcome, state: deps.stateOf(line, thread) })),
-      messages: page.messages.map((message) => told(session ?? "", message)), earlier: page.hasMore ? page.messages[0]?.id ?? null : null,
+      // What a contact wrote, and what came of work handed on, are kept as the bot reads them; a person reads the words alone.
+      messages: page.messages.flatMap((message) => {
+        if (line.origin !== "contact" || message.role !== "user" || message.operator || !message.text) return [told(session ?? "", message)];
+        const words = lineWords(message.text);
+        return words ? [{ ...told(session ?? "", { ...message, text: words.text }), ...(words.work ? { work: words.work } : {}) }] : [];
+      }), can: deps.can({ person }, line.id), earlier: page.hasMore ? page.messages[0]?.id ?? null : null,
     } satisfies LineDetail);
   };
 }

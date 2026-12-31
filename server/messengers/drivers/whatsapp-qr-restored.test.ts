@@ -28,7 +28,7 @@ function up(f: Fixture) {
   const store = openMessengers(f.dir), states: ConnectionState[] = [], open = vi.spyOn(f.driver, "open");
   const supervisor = createSupervisor({
     store, channels: { channel: (id) => f.channels.get(id) ?? null, channels: () => [...f.channels.values()], mayManage: () => true }, driverOf: () => f.driver,
-    receive: async () => {}, callAt: () => null, notDelivered: () => {}, mayResend: () => false, changed: (id, state) => { if (id === "one") states.push(state); }, out: () => {}, over: () => {}, accountChanged: () => {}, bannedSessionEnded: () => {},
+    receive: async () => {}, callAt: () => null, notDelivered: () => {}, mayResend: () => false, changed: (id, state) => { if (id === "one") states.push(state); }, out: () => {}, over: () => {}, connected: () => {}, accountChanged: () => {}, bannedSessionEnded: () => {},
   });
   f.ends(async () => { await supervisor.stop(); store.close(); });
   supervisor.start();

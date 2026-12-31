@@ -19,6 +19,7 @@ import {
 import type { ModelSelection } from "./contracts.ts";
 import * as mdb from "./message-db.ts";
 import { flushLaterSaves } from "./save-batch.ts";
+import { appsComeByGrant } from "./inherited-apps.ts";
 import { Store, toWireTask, type BotRecord, type Message } from "./store.ts";
 import type { TeamSetupRequest } from "../shared/team-setup.ts";
 import { allowsTool } from "../shared/tool-scope.ts";
@@ -2434,7 +2435,9 @@ describe("soul", () => {
       connectorTools: { gmail: { tools: ["GMAIL_FETCH_EMAILS"] }, slack: { tools: "*" } },
       connectorScopes: { apps: { gmail: "read", slack: "write" } } });
     const helper = createdBy(store, chief, "helper");
-    expect(grantsOf(helper)).toEqual({ composio: true, mcpServers: ["notes"],
+    // With connections in effect nothing is copied and only the Chief's limits reach the bot: the switch is left as born.
+    const composio = appsComeByGrant() ? undefined : true;
+    expect(grantsOf(helper)).toEqual({ composio, mcpServers: ["notes"],
       connectorTools: { gmail: { tools: ["GMAIL_FETCH_EMAILS"] }, slack: { tools: "*" } },
       connectorScopes: { apps: { gmail: "read", slack: "write" } } });
     expect(grantsOf(new Store(selection).bot("helper")!)).toEqual(grantsOf(helper));
@@ -2446,12 +2449,12 @@ describe("soul", () => {
 
     store.patchBot(chief.id, { connectorScopes: { apps: { slack: "read" } }, connectorTools: { slack: { tools: ["SLACK_LIST_CHANNELS"] } }, mcpServers: [] });
     const later = createdBy(store, chief, "later");
-    expect(grantsOf(later), "what the Chief has when the bot is made").toEqual({ composio: true, mcpServers: [],
+    expect(grantsOf(later), "what the Chief has when the bot is made").toEqual({ composio, mcpServers: [],
       connectorTools: { slack: { tools: ["SLACK_LIST_CHANNELS"] } }, connectorScopes: { apps: { slack: "read" } } });
     expect(grantsOf(helper).connectorScopes, "a bot made earlier keeps its own").toEqual({ apps: { gmail: "read", slack: "write" } });
 
     store.patchBot(chief.id, { composio: false, connectorTools: undefined, connectorScopes: undefined, mcpServers: undefined });
-    expect(grantsOf(createdBy(store, chief, "off")), "off stays off, even once the switch is turned on").toEqual({ composio: false, connectorTools: {} });
+    expect(grantsOf(createdBy(store, chief, "off")), "off stays off, even once the switch is turned on").toEqual({ composio: false, connectorTools: composio === undefined ? undefined : {} });
   });
 
   it("leaves a bot the person creates with today's defaults, whatever a Chief has", () => {

@@ -1,5 +1,9 @@
 # Bot settings
 
+> The settings window and the bot panel were removed on 2026-12-30 (2026-12-27-87, T16): a bot is configured on its
+> card and nodes in the Studio. The steps below that drive the window no longer apply; `src/testing/bot-settings.tsx` and
+> `scripts/verify-bot-settings.ts` are kept until the maintainer says whether to retire or rebuild them.
+
 Launch the isolated renderer fixture directly:
 
 ```sh
@@ -189,7 +193,7 @@ Check these user paths:
 
 Not proven by this run: real connected apps and real signed-in sites need a
 Composio account and a signed-in browser, which the fixture does not have.
-Their rows are covered by `src/components/BotSettingsDialog.simple.test.ts` and
+Their rows are covered by `src/components/studio/nodes/ToolsNode.dom.test.ts` and
 `src/lib/bot-app-access.test.ts`.
 
 ## Earlier settings verification

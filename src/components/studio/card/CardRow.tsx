@@ -37,9 +37,9 @@ export function CardRow({ id, label, value, mark, note, proposed = false, onEdit
         <div className="text-[12px] leading-4 text-ink-secondary">{label}</div>
         {children ?? (value !== undefined && <div className="mt-0.5 line-clamp-3 whitespace-pre-line break-words text-[13px] leading-[18px]"><bdi>{value}</bdi></div>)}
       </div>
-      {onEdit && <RowButton label={t("studio.card.editNamed", { name: label })} onClick={onEdit}><Pencil size={14} aria-hidden /></RowButton>}
+      {onEdit && <RowButton window label={t("studio.card.editNamed", { name: label })} onClick={onEdit}><Pencil size={14} aria-hidden /></RowButton>}
       {onOpen && <RowButton label={t("studio.card.openNamed", { name: label })} onClick={onOpen}><ExternalLink size={14} aria-hidden className="rtl:-scale-x-100" /></RowButton>}
-      {onRead && <RowButton read label={label} onClick={onRead}><ChevronRight size={14} aria-hidden className="rtl:-scale-x-100" /></RowButton>}
+      {onRead && <RowButton window read label={label} onClick={onRead}><ChevronRight size={14} aria-hidden className="rtl:-scale-x-100" /></RowButton>}
     </div>
     {note && <p className="mt-1 text-[12px] leading-4 text-ink-secondary">{note}</p>}
     {mark && <p className="mt-1 text-[12px] leading-4 text-warning">{mark}</p>}
@@ -48,8 +48,8 @@ export function CardRow({ id, label, value, mark, note, proposed = false, onEdit
   </div>;
 }
 
-function RowButton({ label, read, onClick, children }: { label: string; /** It changes nothing. */ read?: true; onClick: () => void; children: ReactNode }) {
-  return <button type="button" data-card-read={read} onClick={onClick} aria-label={label} title={label} className="flex size-7 shrink-0 items-center justify-center rounded-md text-ink-secondary hover:bg-ink/[0.06] hover:text-ink touch:size-10">{children}</button>;
+function RowButton({ label, window, read, onClick, children }: { label: string; /** What a link to more than the row presses. */ window?: true; /** It changes nothing. */ read?: true; onClick: () => void; children: ReactNode }) {
+  return <button type="button" data-card-window={window} data-card-read={read} onClick={onClick} aria-label={label} title={label} className="flex size-7 shrink-0 items-center justify-center rounded-md text-ink-secondary hover:bg-ink/[0.06] hover:text-ink touch:size-10">{children}</button>;
 }
 
 /** A setting shared with the bot's window, with its own title and help, without the card it has there. */

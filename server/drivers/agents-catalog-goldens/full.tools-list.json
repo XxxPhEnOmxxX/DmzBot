@@ -816,7 +816,7 @@
     },
     {
       "name": "create_bot",
-      "description": "Add a specialist beside you now; the person can undo it. instructions become its soul. Omit modelSelection for the workspace default, or use exact IDs from list_team_setup. It starts with your connected apps, at the default access level. Assign work with coordinate_bots. At most four per turn.",
+      "description": "Add a specialist beside you now; the person can undo it. instructions become its soul. Omit modelSelection for the workspace default, or use exact IDs from list_team_setup. It starts with the minimum every bot has plus the connections you ask for, at the default access level; apps reach it only by a grant. Assign work with coordinate_bots. At most four per turn.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -857,6 +857,17 @@
               "instanceId",
               "model"
             ]
+          },
+          "connections": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Born connected to, e.g. email, browser; reply names what it lacks."
+          },
+          "model": {
+            "type": "string",
+            "description": "Bot template, e.g. new or research; not the AI model."
           },
           "cwd": {
             "type": "string",
@@ -977,6 +988,17 @@
                         "type": "string"
                       },
                       "description": "update: the bot's full MCP server list by name."
+                    },
+                    "connections": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "create: as in create_bot."
+                    },
+                    "model": {
+                      "type": "string",
+                      "description": "create: bot template; not the AI model."
                     }
                   }
                 }
@@ -1119,6 +1141,28 @@
             "description": "true if the saved one is wrong: asks again."
           }
         }
+      }
+    },
+    {
+      "name": "request_connection",
+      "description": "Ask for something not connected to you that the work needs. It only leaves the request for someone who can connect it: go on without it, and don't wait.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "item": {
+            "type": "string",
+            "description": "The id in parentheses in \"Not connected to you\", or the exact name of a company server or app."
+          },
+          "reason": {
+            "type": "string",
+            "description": "What for, in one line the person reads."
+          }
+        },
+        "required": [
+          "item",
+          "reason"
+        ]
       }
     },
     {

@@ -38,7 +38,7 @@ export function closeCompanies(): void {
 /** A company of `bots` bots, ten to a group, read by who manages all of it, which is the longest reading there is. `whole`:
  * with the library of skills on, and to each bot a routine, a webhook and a link, besides the 20 items. `people`: how many are in no
  * group, each with the web and linked on the three channels of the company. */
-export function studioCompany(bots: number, { whole = false, people = 0 }: { whole?: boolean; people?: number } = {}) {
+export function studioCompany(bots: number, { whole = false, people = 0, asks }: { whole?: boolean; people?: number; asks?: StudioDeps["asks"] } = {}) {
   const units = new Map(Array.from({ length: Math.ceil(bots / 10) }, (_, at) => [`g${at}`, { parentId: at % 5 ? `g${at - (at % 5)}` : null, name: `Setor de atendimento ${at}`, archived: false, defaultLevel: "chat" as const }]));
   const list = Array.from({ length: bots }, (_, at) => {
     const id: string = randomUUID(), topics = join(workspaceDir(id), "memory");
@@ -98,7 +98,15 @@ export function studioCompany(bots: number, { whole = false, people = 0 }: { who
     },
     automations: () => ({ routines: () => (whole ? list.map(automation("r")) : []), webhooks: () => (whole ? list.map(automation("w")) : []), appTriggers: () => [] }) as never,
     links: async () => ({ links: whole ? list.map(({ id }) => ({ id: `l-${id}`, standing: { status: "active" } })) : [], ends: (id: string) => ({ from: { kind: "bot", id: id.slice(2) }, to: { kind: "bot", id: list[0]!.id } }), personalOwner: () => null }) as never,
-    layout: createLayout(db),
+    layout: createLayout(db), ...(asks ? { asks } : {}),
   };
-  return { ids: list.map(({ id }) => id), read: (open?: ReadonlySet<string>) => studioView({ person: LIA, auth, visible }, deps, open) };
+  return {
+    ids: list.map(({ id }) => id), read: (open?: ReadonlySet<string>) => studioView({ person: LIA, auth, visible }, deps, open),
+    /** Read by another member, who manages nothing: `level` is what they were given on every bot. */
+    readAs: (name: string, level: "chat" | "edit") => {
+      const person = personKeyOf(name), other = { kind: "session", via: "cookie", session: { id: name, userId: name, identityPerson: true }, principal: { permissions: new Set() } } as unknown as RequestAuth;
+      const given = new VisibleSet(list, [], { kind: "member", person, org: true }, undefined, { of: () => undefined, person, ownerActive: () => true });
+      return studioView({ person, auth: other, visible: Object.assign(Object.create(given) as VisibleSet, { level: () => level }) }, deps);
+    },
+  };
 }

@@ -175,14 +175,17 @@ type BotRecord = {
     await expect.poll(() => present('aside[aria-label="Desktops"]')).toBe(false);
     await evaluate(studioLook("structure"));
 
-    // A bot's settings open over the map, from its menu.
+    // A bot's card opens in its place on the map, from its menu, and "Default model" goes to that row of it.
+    const card = `[data-studio-open="bot:${ben.id}"][data-studio-what=card]`;
     await choose(`bot:${ben.id}`, "Configure");
-    await expect.poll(snapshot, { timeout: 15_000 }).toContain('dialog "Ben"');
+    await expect.poll(() => present(card), { timeout: 15_000 }).toBe(true);
     expect(await evaluate(STUDIO_SHOWN)).toBe(true);
-    await click("Close settings");
+    await evaluate(`document.querySelector(${JSON.stringify(`${card} button[aria-label^="Close"]`)}).click(); true`);
+    await expect.poll(() => present(card)).toBe(false);
     await choose(`bot:${ben.id}`, "Default model");
-    await expect.poll(() => evaluate("document.querySelector('[data-bot-settings-section=model] > button')?.getAttribute('aria-expanded')"), { timeout: 10_000 }).toBe("true");
-    await click("Close settings");
+    await expect.poll(() => evaluate(`Boolean(document.activeElement?.closest(${JSON.stringify(`${card} [data-card-row=model]`)}))`), { timeout: 15_000 }).toBe(true);
+    await evaluate(`document.querySelector(${JSON.stringify(`${card} button[aria-label^="Close"]`)}).click(); true`);
+    await expect.poll(() => present(card)).toBe(false);
 
     // A group's instructions, by keyboard: closing them gives the focus back to its place.
     await choose(`unit:${engineering}`, "Shared instructions");

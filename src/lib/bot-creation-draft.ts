@@ -1,3 +1,4 @@
+import type { ConnectionId } from "../../shared/connections";
 import type { NewBotDefaults, BotDefaultsProfile, BotRoutineTemplate } from "../../shared/new-bot-defaults";
 import { api, type Bot, type ModelSelection } from "@/state/store";
 import type { BotUpdatePatch } from "@/state/bot-patch-queue";
@@ -23,6 +24,8 @@ export class BotCreationDraft {
   routines: Routine[];
   preset?: ChosenPreset;
   role?: string;
+  /** What is left of a model's connections once some were taken out; it holds for that model only. */
+  left?: { model: string; connections: ConnectionId[] };
   avatarFile?: File;
   private avatarObjectUrl?: string;
   private startedWith: BotDefaultsProfile;
@@ -80,6 +83,11 @@ export class BotCreationDraft {
 
   chooseRole(role: string | undefined) {
     this.role = role;
+    this.changed();
+  }
+
+  leave(model: string, connections: ConnectionId[]) {
+    this.left = { model, connections };
     this.changed();
   }
 

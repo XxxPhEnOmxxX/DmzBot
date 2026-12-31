@@ -5,6 +5,7 @@ import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 it("applies the bot's own alert and voice changes at once, refuses a stale Undo, and supersedes credential requests in an isolated conversation", async () => {
   const gates = mkdtempSync(join(tmpdir(), "dmz-profile-cards-"));
@@ -27,7 +28,7 @@ it("applies the bot's own alert and voice changes at once, refuses a stale Undo,
     return result;
   };
   try {
-    const bot = (await api("POST", "/api/bots", { name: "Profile fixture" }, 201)).bot;
+    const bot = (await api("POST", "/api/bots", withOnly({ name: "Profile fixture" }, "credentials", "setup"), 201)).bot;
     await control("send", "--bot", bot.id, "--task", bot.threadId, "--text", "Review my profile preferences.");
     let token = "";
     await expect.poll(() => {

@@ -36,7 +36,8 @@ import { requireSender, type RequestAuth } from "../request-auth.ts";
 import { may } from "../request-auth.ts";
 import { mayRunCommands, permissionRefusal } from "../identity/trust-fields.ts";
 import { PASS, type RouteHandler } from "./table.ts";
-import { checkConfirmed, confirmedOf, intoGroup, type ShareRouteDeps } from "./share.ts";
+import { checkConfirmed, checkNeeds, confirmedOf, intoGroup, type ShareRouteDeps } from "./share.ts";
+import { needsOf } from "../package-needs.ts";
 import { ShareError } from "../share.ts";
 import { refusalBody, userError } from "../user-errors.ts";
 import { asFile } from "../harness/http.ts";
@@ -161,7 +162,7 @@ export function createTeamRoutes(deps: TeamRouteDeps): RouteHandler {
     if (m && method === "GET") {
       const outcome = orgLibrary?.preview(m[1]!);
       if (!outcome) return json(res, 404, { error: "This package is not in your organization's library.", code: "not_listed" });
-      return outcome.ok ? json(res, 200, { ...outcome.value, creates: Boolean(inGroupFor()) }) : json(res, outcome.status, { error: outcome.error, code: outcome.code });
+      return outcome.ok ? json(res, 200, { ...outcome.value, creates: Boolean(inGroupFor()), ...(needsOf(outcome.value.document).length ? { needs: needsOf(outcome.value.document) } : {}) }) : json(res, outcome.status, { error: outcome.error, code: outcome.code });
     }
     if (method === "POST" && path === "/api/org-library/add") {
       const body = await readBody(req);
@@ -174,11 +175,12 @@ export function createTeamRoutes(deps: TeamRouteDeps): RouteHandler {
       try {
         confirmed = confirmedOf(body);
         checkConfirmed(confirmed, team, Boolean(inGroup));
+        checkNeeds(confirmed.needs, shelf.ok ? needsOf(shelf.value.document) : []);
       } catch (error) {
         if (error instanceof ShareError) return json(res, error.status, { error: error.message });
         throw error;
       }
-      const outcome = orgLibrary.add(packageId, { ...packageImportDeps(await defaultSelection()), ...teamCreator(auth), author: editorOf(auth) });
+      const outcome = orgLibrary.add(packageId, { ...packageImportDeps(await defaultSelection()), ...teamCreator(auth), author: editorOf(auth), connect: restoring(auth) }, confirmed.needs);
       if (!outcome.ok) return json(res, outcome.status, { error: outcome.error, code: outcome.code });
       if (outcome.value.alreadyAdded) return json(res, 200, outcome.value);
       const imported = outcome.value.result;
@@ -261,7 +263,7 @@ export function createTeamRoutes(deps: TeamRouteDeps): RouteHandler {
       // The folder was judged before the body; asked again of who the sender is now.
       if (projectCwd !== null && !mayRunCommands(requireSender(req, auth))) return json(res, 403, permissionRefusal("bots.trust"));
       const preview = url.searchParams.has("preview");
-      if (preview && body?.format !== "dmzbot.backup") return json(res, 400, userError("serverError.bot.previewNotBackup"));
+      if (preview && body?.format !== "dmzbot.backup" && !isBotPackage(body)) return json(res, 400, userError("serverError.bot.previewNotBackup"));
       if (body?.format === "dmzbot.backup") {
         if (importMode !== "add") return json(res, 400, { error: "Import backups alongside your existing bots; project mode is only for templates" });
         try {
@@ -297,8 +299,21 @@ export function createTeamRoutes(deps: TeamRouteDeps): RouteHandler {
       } catch (error) {
         return json(res, 400, { error: error instanceof Error ? error.message : "Invalid bot package" });
       }
-      const deps = { ...packageImportDeps(await defaultSelection()), ...teamCreator(auth), author: editorOf(auth) };
+      // What the package asks to have connected: shown first, and the yes repeats it in the address, never in the file.
+      const needs = packageDocument ? needsOf(packageDocument) : [];
+      if (preview && packageDocument) return json(res, 200, { preview: true, needs, apps: packageDocument.package.requirements.apps });
+      let agreed: ReturnType<typeof confirmedOf>["needs"];
+      try {
+        const said = url.searchParams.get("needs");
+        agreed = said === null ? undefined : confirmedOf({ needs: JSON.parse(said) }).needs;
+        checkNeeds(agreed, needs);
+      } catch (error) {
+        if (!(error instanceof ShareError) && !(error instanceof SyntaxError)) throw error;
+        return json(res, error instanceof ShareError ? error.status : 400, { error: error.message });
+      }
+      const deps = { ...packageImportDeps(await defaultSelection()), ...teamCreator(auth), author: editorOf(auth), connect: restoring(requireSender(req, auth)) };
       const options = {
+        ...(agreed ? { agreed: true } : {}),
         mode: importMode as "add" | "project",
         cwd: projectCwd,
         room: url.searchParams.get("room") ?? undefined,

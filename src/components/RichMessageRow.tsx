@@ -2,6 +2,7 @@ import { AppWindow, Crosshair, MessageSquare, Network } from "lucide-react";
 import type { Message } from "@/state/store";
 import { activeLocale, t } from "@/lib/i18n";
 import { BurstCard } from "./BurstCard";
+import { ConnectionAskCard } from "./ConnectionAskCard";
 import { DraftBlockCard } from "./DraftBlockCard";
 import { EmailDraftCard } from "./EmailDraftCard";
 import { GoalRunRow } from "./GoalRunCard";
@@ -13,7 +14,7 @@ import { SettingsCard } from "./SettingsCard";
 export function richRowKind(message: Message): Message["kind"] {
   // DmzBot's follow-up is text the model reads, drawn under its intro's card row (OptionsCardRow).
   if (message.helperFollowup) return "options";
-  if (message.setupSuggestion || message.settingsCard || message.emailDraft || message.draftBlock || (message.kind === "goal.run" && message.goalRun) || (message.kind === "burst" && message.burst)) return "widget";
+  if (message.setupSuggestion || message.settingsCard || message.connectionAsk || message.emailDraft || message.draftBlock || (message.kind === "goal.run" && message.goalRun) || (message.kind === "burst" && message.burst)) return "widget";
   if (message.kind === "widget" && !message.widget) return "text";
   if (message.kind === "app" && !message.app) return "text";
   return message.kind;
@@ -29,6 +30,8 @@ export function RichMessageRow({ botId, botName, threadId, groupId, message, roo
         ? <DraftBlockCard botId={botId} threadId={threadId} message={message} viewOnly={room} />
         : message.settingsCard
         ? <SettingsCard message={message} />
+        : message.connectionAsk
+        ? <ConnectionAskCard message={message} />
         : message.setupSuggestion
         ? <HelperKeySuggestion threadId={threadId} message={message} />
         : message.kind === "burst" && message.burst

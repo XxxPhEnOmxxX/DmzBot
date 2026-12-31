@@ -54,7 +54,7 @@ it("remembers at once, learns only what the person said, forgets everywhere, and
   const learnerPrompts = () => existsSync(learnerLog) ? readFileSync(learnerLog, "utf8").trim().split("\n").filter(Boolean).map((line) => String(JSON.parse(line).prompt)) : [];
   try {
     await api("/api/config", "PUT", { memory: { captureQuietMs: 1_000 } });
-    const { bot } = await cli("new-bot", "--connect", "automations", "--name", "Memo");
+    const { bot } = await cli("new-bot", "--connect", "automations,pages", "--name", "Memo");
 
     // Every bot is told how to talk: the preview and a real turn's prompt both carry it, with the memory habits.
     const preview = await api<{ sections: Array<{ id: string; text: string }> }>(`/api/bots/${bot.id}/system-prompt`);
@@ -103,7 +103,7 @@ it("remembers at once, learns only what the person said, forgets everywhere, and
 
     // 5. Remember and forget in one breath: the learner reads both and still keeps nothing.
     await api("/api/config", "PUT", { memory: { captureQuietMs: 8_000 } });
-    const { bot: second } = await cli("new-bot", "--connect", "automations", "--name", "Memo Two");
+    const { bot: second } = await cli("new-bot", "--connect", "automations,pages", "--name", "Memo Two");
     const sinceRace = await captured(second.id);
     await turn(second, "Remember: I prefer short answers and I'm in India (IST).", [
       { tool: "memory_update", arguments: { action: "append", text: "The person prefers short answers" } },

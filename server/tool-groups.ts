@@ -1,9 +1,10 @@
 // What a person turned off for a bot, as the bot's prompt and the app's Settings see it.
 import { CAPABILITIES, CAPABILITY_IDS, leavesOut, type CapabilityId } from "../shared/capabilities.ts";
+import type { ConnectionId } from "../shared/connections.ts";
 import { isToolGroup, type ToolGroup } from "../shared/tool-groups.ts";
 import type { SendTurnInput } from "./contracts.ts";
 
-type SwitchedBot = { toolsOff?: readonly string[]; memoryEnabled?: boolean; xResearch?: boolean } | null | undefined;
+type SwitchedBot = { toolsOff?: readonly string[]; notConnected?: readonly ConnectionId[]; memoryEnabled?: boolean; xResearch?: boolean } | null | undefined;
 
 /** The capabilities `bot` has off: its `toolsOff`, and Memory by its own switch. `xResearch: false` is a permission taken
  * away by whoever manages bots, with a refusal of its own, so it is not one of them. */
@@ -30,17 +31,25 @@ export function capabilitiesWithout(bot: SwitchedBot): CapabilityId[] {
   return bot?.xResearch === false ? CAPABILITY_IDS.filter((id) => id === "research" || off.includes(id)) : off;
 }
 
-/** The prompt part that tells a bot what is turned off for it and where that is turned back on, so it can say so instead
- * of guessing. `outside`: a conversation that came from outside, whose reader may be a customer with no settings to open, so
- * the bot says only that it can't be done there. */
+const NOT_A_CAPABILITY: Readonly<Partial<Record<ConnectionId, string>>> = { browser: "Built-in browser", computer: "A computer of its own", "dmzbot-docs": "DmzBot Docs skill", "social-posts": "Social Post Previews skill" };
+const labelOf = (id: ConnectionId | CapabilityId): string => NOT_A_CAPABILITY[id as ConnectionId] ?? CAPABILITIES[id as CapabilityId].label;
+
+/** The prompt part that tells a bot what it goes without, so it can say so instead of guessing: what nobody connected, which
+ * it may ask for, and what someone turned off, with where that is turned back on. `outside`: a conversation that came from
+ * outside, whose reader may be a customer with no settings to open, so the bot says only that it can't be done there. */
 export function toolsOffPart(bot: SwitchedBot, driverKind?: string, outside = false): { id: string; label: string; text: string } {
-  const off = offOnEngine(capabilitiesWithout(bot), driverKind);
-  const names = off.map((id) => CAPABILITIES[id].label).join(", ");
-  const text = off.length === 0 ? "" : outside
-    ? ` Not available here: ${names}. If asked for one, say in one line you can't do that here; never mention settings or that it is off.`
-    : ` Turned off for you: ${names}. If asked, one line must say both: it is off and turns back on under Capabilities in this bot's settings${off.includes("setup") ? "" : ", or by you with app_settings"}.`;
-  return { id: "tools-off", label: "Tools turned off", text };
+  const missing = (bot?.notConnected ?? []).filter((id) => !(id === "research" && bot?.xResearch === false) && (NOT_A_CAPABILITY[id] !== undefined || leavesOut(driverKind, id as CapabilityId)));
+  const off = offOnEngine(capabilitiesWithout(bot), driverKind).filter((id) => !(missing as readonly string[]).includes(id));
+  const names = off.map(labelOf).join(", ");
+  if (outside) {
+    const all = [...off, ...missing].map(labelOf).join(", ");
+    return part(all && ` Not available here: ${all}. If asked for one, say in one line you can't do that here; never mention settings or that it is off.`);
+  }
+  const asks = missing.length ? ` Not connected to you: ${missing.map((id) => `${labelOf(id)} (${id})`).join(", ")}. When the work needs one, ask for it once with request_connection and go on without it.` : "";
+  const turned = off.length ? ` Turned off for you: ${names}. If asked, one line must say both: it is off and turns back on under Capabilities in this bot's settings${off.includes("setup") || (missing as readonly string[]).includes("setup") ? "" : ", or by you with app_settings"}.` : "";
+  return part(asks + turned);
 }
+const part = (text: string) => ({ id: "tools-off", label: "Tools turned off", text });
 
 /** The groups this workspace has that depend on what it has installed, and Pages. */
 export function availableToolGroups(has: { data: boolean; images: boolean; email: boolean }): ToolGroup[] {

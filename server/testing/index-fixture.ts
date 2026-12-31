@@ -596,6 +596,8 @@ export function useIndexServer(options: { env?: Readonly<Record<string, string>>
         {
           id: "test-bot-a",
           threadId: "test-bot-a-thread",
+          // It changes rooms as the Chief (index-2.test.ts).
+          connections: ["setup", "teamwork"],
           name: "Test bot A",
           title: "",
           description: "",

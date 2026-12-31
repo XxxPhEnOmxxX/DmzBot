@@ -1,5 +1,5 @@
 // Where a link to a bot's settings lands in the Studio (2026-12-27-87): one of its nodes, or a row of its card.
-import type { PageId } from "@/components/bot-panel/page-registry";
+import type { PageId } from "@/components/bot-panel/panel-link";
 import type { BotSettingsSection } from "@/state/store";
 import type { OpenWhat } from "./open-nodes";
 
@@ -26,12 +26,20 @@ const SECTION: Readonly<Record<BotSettingsSection, ConfigTarget>> = {
 
 const PAGE: Readonly<Record<PageId, ConfigTarget>> = {
   settings: CARD, overview: CARD, setup: row("missing"), blurb: row("description"), instructions: within("instructions"), prompt: within("prompt"),
-  model: row("model"), where: row("where"), android: row("where"), browser: row("browser"), approvals: row("approval"), always: within("always"), tools: within("capabilities"),
+  model: row("model"), where: row("where"), connections: row("connections"), android: row("where"), browser: row("browser"), approvals: row("approval"), always: within("always"), tools: within("capabilities"),
   vault: within("vault"), voice: row("voice"), visibility: row("people"), team: row("unit"), webhooks: row("webhooks"), history: within("history"), threads: within("threads"),
   apps: TOOLS, mcp: TOOLS, folder: FOLDERS, memory: MEMORY, skills: SKILLS, routines: ROUTINES, links: LINKS,
 };
 
 const ANCHOR: ReadonlyMap<string, ConfigTarget> = new Map([["conversations", within("threads")], ["logins", within("logins")]]);
+
+/** Where `target` lands for someone who is not shown what the bot has: their own notes for the memory, and otherwise its
+ * card, on the row that says the folder there. */
+export function landing(target: ConfigTarget, withheld: boolean): ConfigTarget {
+  if (!withheld || target.open === "card") return target;
+  if (target.open === "memory") return { open: "memory", row: "mine" };
+  return target.open === "folders" ? row("folder") : CARD;
+}
 
 /** The closest place the link names: its page, then its card, then its section. */
 export function configTarget(section: BotSettingsSection, { page, anchor }: { page?: PageId; anchor?: string } = {}): ConfigTarget {

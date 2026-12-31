@@ -1,5 +1,6 @@
 // The connection to Telegram: a bot of the company's own, made at @BotFather, that asks Telegram for its messages, so it
 // needs no public address. It changes nothing of the bot: its name, commands, privacy and webhook are its owner's.
+import { MESSENGER_KIND } from "../../../shared/messengers.ts";
 import type { SafeFetch } from "../../safe-fetch.ts";
 import type { ConnectionState, DriverContext, MessengerConnection, MessengerDriver, RefusedBecause } from "../driver.ts";
 import { pause } from "./network.ts";
@@ -142,7 +143,7 @@ export function createTelegram({ fetch, now = Date.now, times: given, groups = t
   }
 
   return {
-    kind: "telegram", can: groups ? { ...TELEGRAM, groups: "existing", tellsNewcomers: true } : TELEGRAM, setup: [{ name: "token", secret: true }],
+    kind: MESSENGER_KIND.telegram, can: groups ? { ...TELEGRAM, groups: "existing", tellsNewcomers: true } : TELEGRAM, setup: [{ name: "token", secret: true }],
     /** Someone's id is the same for every bot. */
     identitySpace: () => "telegram",
     link: ({ address }, text) => (address !== undefined && NAME.test(address) && START.test(text) ? `https://t.me/${address}?start=${text}` : null),

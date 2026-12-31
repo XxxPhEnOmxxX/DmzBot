@@ -4,6 +4,7 @@ import { expect, it, beforeAll, afterAll } from "vitest";
 
 import { launchVerificationServer } from "../scripts/control-dmz.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const CAPABILITY_KEY = "post-to-room-limits-fixture-key-000000";
 let fixture: Awaited<ReturnType<typeof launchVerificationServer>>;
@@ -26,7 +27,7 @@ const personSays = async (roomId: string, text: string) => { await ok("POST", `/
 
 /** A bot, and the room it speaks from, where the person has written so a turn there has someone behind it. */
 const poster = async (name: string) => {
-  const { bot } = await ok("POST", "/api/bots", { name });
+  const { bot } = await ok("POST", "/api/bots", withOnly({ name }, "teamwork"));
   const desk = await room(`${name} desk`, [bot.id]);
   await personSays(desk.id, "your desk");
   return { id: bot.id as string, desk: desk.threadId };

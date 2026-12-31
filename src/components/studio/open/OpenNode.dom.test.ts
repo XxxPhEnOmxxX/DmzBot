@@ -4,9 +4,10 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StudioItem, StudioNode, StudioView } from "../../../../shared/studio";
-import { setLocale } from "@/lib/i18n";
+import { setLocale, t } from "@/lib/i18n";
 import { setAdvancedMode } from "@/lib/interface-mode";
 import { createCamera, type Camera } from "@/lib/studio/camera";
+import { openSize } from "@/lib/studio/config/open-nodes";
 import type { OpenPlace } from "@/lib/studio/config/open-tree";
 import type { OpenedChoice } from "@/lib/studio/opened";
 import { StudioTreeView } from "../StudioTreeView";
@@ -29,11 +30,13 @@ const rect = HTMLElement.prototype.getBoundingClientRect, offset = Object.getOwn
 const NOTHING: never[] = [];
 const happenings = { get: () => NOTHING, subscribe: () => () => {} };
 
+/** One function for as long as the page, as the screen's own is. */
+const renderBody = (place: OpenPlace) => body(place);
 function Page() {
   const [now, setNow] = useState<OpenedChoice>(choice);
   useEscapeLayers(useConfigLayers(config));
   useUnsavedGuard(config.drafts);
-  return h(StudioTreeView, { view, camera, look: "structure", bots: new Map(), happenings, choice: now, onChoice: setNow, onChoose: () => {}, onOpen: () => {}, onRetry: () => {}, config, renderOpen: (place: OpenPlace) => body(place) });
+  return h(StudioTreeView, { view, camera, look: "structure", bots: new Map(), happenings, choice: now, onChoice: setNow, onChoose: () => {}, onOpen: () => {}, onRetry: () => {}, config, renderOpen: renderBody });
 }
 const draw = () => flushSync(() => root.render(h(Page)));
 const settle = async () => { for (let turn = 0; turn < 4; turn++) { await new Promise((resolve) => setTimeout(resolve, 0)); flushSync(() => {}); } };
@@ -254,4 +257,65 @@ it("Escape closes the reading card, then the node, one at a time", async () => {
   press("Escape");
   await settle();
   expect(config.nodes.of("bot:law")).toBeNull();
+});
+
+// The card of a bot is some thirty rows: each drawing of it costs a frame (2026-12-27-87, T15).
+describe("what draws what is inside", () => {
+  let drawn: Record<string, number>;
+  function Inside({ bot }: { bot: string }) {
+    drawn[bot] = (drawn[bot] ?? 0) + 1;
+    return h("p", null, bot);
+  }
+  beforeEach(() => { drawn = {}; body = ({ bot }) => h(Inside, { bot }); });
+
+  it("is drawn once when it opens, however many times the node is placed and measured", async () => {
+    await open("bot:led", "card");
+    expect(drawn).toEqual({ "bot:led": 1 });
+  });
+
+  it("is not drawn again when another opens or closes, nor while the map is moved and zoomed", async () => {
+    await open("bot:led", "card");
+    drawn = {};
+    await open("bot:law", "card");
+    expect(drawn).toEqual({ "bot:law": 1 });
+    drawn = {};
+    for (let step = 0; step < 4; step++) flushSync(() => camera.shift({ x: -40, y: -25 }));
+    await zoom(0.9);
+    await zoom(1);
+    flushSync(() => config.nodes.close("bot:law"));
+    await settle();
+    expect(drawn["bot:led"] ?? 0).toBe(0);
+  });
+});
+
+// Left to the ResizeObserver, the height comes after the first drawing: the map is then held by another node than the one
+// looked at, and lands on an empty part of it (seen with many open at once, T15).
+describe("the height of an open node", () => {
+  it("counts from the first drawing, before the browser reports anything", async () => {
+    await open("bot:led", "card");
+    expect(itemOf("bot:led").style.height).toBe(`${openSize("card", { height: TALL + 2 }, SIZE).height}px`);
+  });
+
+  it("is read in the drawing only the first time: what is drawn again takes the height it had", async () => {
+    await open("bot:led", "card");
+    let reads = 0;
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", { configurable: true, get(this: HTMLElement) { if (!this.matches("[data-studio-open-content]")) return 0; if (this.closest("[data-studio-open]")!.getAttribute("data-studio-open") === "bot:led") reads += 1; return TALL; } });
+    // Another that opens makes a new place for this one.
+    await open("bot:law", "card");
+    expect(reads).toBe(0);
+  });
+});
+
+// The account's language arrives after the first drawing, and what is inside is kept from being drawn with the node.
+describe("the language of what is inside", () => {
+  it("follows a language that changes after the node was drawn", async () => {
+    const Inside = () => h("p", { "data-said": true }, t("common.close"));
+    body = () => h(Inside);
+    await open("bot:led", "card");
+    const said = () => face("bot:led")!.querySelector("[data-said]")!.textContent;
+    expect(said()).toBe("Close");
+    flushSync(() => setLocale("pt-br"));
+    await settle();
+    expect(said()).toBe("Fechar");
+  });
 });

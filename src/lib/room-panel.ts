@@ -78,18 +78,15 @@ export function useRoomData(): RoomData | null {
   return useSyncExternalStore(subscribe, () => openData, () => null);
 }
 
-/** Whether the shell draws the open room's panel, or its Data panel, which Advanced mode has too. Another room, another view, a bot panel or a mode change closes it. */
+/** Whether the shell draws the open room's panel, or its Data panel, which Advanced mode has too. Another room, another view or a mode change closes it. */
 export function useRoomPanelShown({ group, state, simple }: {
   group: Pick<Group, "id"> | undefined;
-  state: Pick<AppState, "selectedId" | "activeView" | "settingsOpen">;
+  state: Pick<AppState, "selectedId" | "activeView">;
   simple: boolean;
 }): boolean {
   const open = useRoomPanel();
   const data = useRoomData();
   useEffect(() => closeRoomPanel(), [state.selectedId, state.activeView, simple]);
-  useEffect(() => {
-    if (state.settingsOpen) closeRoomPanel();
-  }, [state.settingsOpen]);
   return (simple || data !== null) && state.activeView === "chat" && group !== undefined && open === group.id;
 }
 

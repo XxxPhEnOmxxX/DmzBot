@@ -6,6 +6,7 @@ import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 it("a bot's turn reads its accounts' usage limits through its own capability, and nothing else may", async () => {
   const folder = mkdtempSync(join(tmpdir(), "dmz-engine-limits-"));
@@ -13,7 +14,7 @@ it("a bot's turn reads its accounts' usage limits through its own capability, an
   const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate });
   try {
     const request = (path: string, init: RequestInit = {}) => fixtureFetch(fixture.info.url + path, { ...init, headers: { "content-type": "application/json", ...init.headers } }, fixture.auth!);
-    const { bot } = await (await request("/api/bots", { method: "POST", body: JSON.stringify({ name: "Scout" }) })).json() as { bot: { id: string; threadId: string } };
+    const { bot } = await (await request("/api/bots", { method: "POST", body: JSON.stringify(withOnly({ name: "Scout" }, "setup")) })).json() as { bot: { id: string; threadId: string } };
     await runControlDmz(["send", "--bot", bot.id, "--task", bot.threadId, "--text", "How much Claude is left?"], { env: fixture.auth!.env });
     let token = "";
     await expect.poll(() => {

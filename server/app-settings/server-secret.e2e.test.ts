@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { removeTempDir } from "../testing/cleanup.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 type Launch = { url: string; token: string; threadId?: string };
 type Answer = { status: number; body: Record<string, unknown> };
@@ -27,7 +28,7 @@ beforeAll(async () => {
   owner = server.ownerCookie();
   ana = server.cookieFor(["providers.manage"]);
   beto = server.cookieFor([]);
-  bot = (await server.answer("POST", "/api/bots", owner, {}, { name: "Nova", visibility: "everyone" })).body.bot as { id: string };
+  bot = (await server.answer("POST", "/api/bots", owner, {}, withOnly({ name: "Nova", visibility: "everyone" }, "setup"))).body.bot as { id: string };
   expect((await server.answer("PUT", `/api/bots/${bot.id}/access`, owner, {}, { everyone: "chat", people: {} })).status).toBe(200);
 }, 120_000);
 afterAll(async () => { await server?.stop(); await removeTempDir(folder); });

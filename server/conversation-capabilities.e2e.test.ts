@@ -31,7 +31,7 @@ async function api(path: string, body?: unknown, method = "POST"): Promise<any> 
 const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
 
 async function newBot(name: string, patch: Record<string, unknown> = {}) {
-  const bot = (await cli("new-bot", "--connect", "pages", "--name", name)).bot;
+  const bot = (await cli("new-bot", "--connect", "pages,files", "--name", name)).bot;
   await api(`/api/bots/${bot.id}`, { computer: "off", ...patch }, "PATCH");
   return bot;
 }

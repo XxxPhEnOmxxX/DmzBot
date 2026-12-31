@@ -9,6 +9,7 @@ import type { Permission } from "../../shared/identity/permissions.ts";
 import { NO_PERSON } from "../routes/internal-org.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 type Item = { id: string; name: string; enabled: boolean; createdBy?: string; pausedReason?: string };
 
@@ -28,7 +29,7 @@ beforeAll(async () => {
   diego = server.cookieFor(["routines.create", "bots.create", "bots.manage", "webhooks.create"]);
   carla = server.cookieFor(["routines.create"]);
   ana = server.cookieFor(["routines.create", "bots.manage", "webhooks.create"]);
-  bot = (await server.answer("POST", "/api/bots", owner, {}, { name: "Nova", visibility: "everyone" })).body.bot as { id: string };
+  bot = (await server.answer("POST", "/api/bots", owner, {}, withOnly({ name: "Nova", visibility: "everyone" }, "setup"))).body.bot as { id: string };
   expect((await server.answer("PUT", `/api/bots/${bot.id}/access`, owner, {}, { everyone: "chat", people: {} })).status).toBe(200);
 }, 120_000);
 afterAll(async () => { await server?.stop(); await removeTempDir(folder); });
@@ -187,7 +188,7 @@ describe("an author on a server", () => {
     // A group holds bots only once somebody answers for it.
     const gina = ((await server.answer("GET", "/api/identity/me", server.cookieFor([]))).body.person as { id: string }).id;
     expect((await server.answer("PUT", `/api/org/units/${unitId}/people/${gina}`, owner, {}, { role: "responsible" })).status).toBeLessThan(300);
-    const lead = (await server.answer("POST", "/api/bots", owner, {}, { name: "Lead", visibility: "everyone" })).body.bot as { id: string };
+    const lead = (await server.answer("POST", "/api/bots", owner, {}, withOnly({ name: "Lead", visibility: "everyone" }, "setup"))).body.bot as { id: string };
     expect((await server.answer("PUT", `/api/bots/${lead.id}/unit`, owner, {}, { unitId })).status).toBeLessThan(300);
     const set = await server.answer("PUT", `/api/org/units/${unitId}/coordinator`, owner, {}, { botId: lead.id });
     expect(set.status, JSON.stringify(set.body)).toBeLessThan(300);
@@ -246,7 +247,7 @@ describe("an author on a server", () => {
   it("stops when its author may no longer use the bot, and comes back only with the access", async () => {
     const bia = server.cookieFor(["routines.create"]);
     const hers = await keyOf(bia);
-    const theirs = (await server.answer("POST", "/api/bots", owner, {}, { name: "Ledger of Ana" })).body.bot as { id: string };
+    const theirs = (await server.answer("POST", "/api/bots", owner, {}, withOnly({ name: "Ledger of Ana" }, "setup"))).body.bot as { id: string };
     const access = async (people: Record<string, string>) => expect((await server.answer("PUT", `/api/bots/${theirs.id}/access`, owner, {}, { everyone: "none", people })).status).toBe(200);
     await access({ [hers]: "chat" });
     const made = await server.answer("POST", "/api/routines", bia, {}, { name: "digest", prompt: "Read the ledger aloud.", botId: theirs.id, enabled: true, schedule: LATER() });

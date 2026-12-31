@@ -101,10 +101,10 @@ function launch(args: string[]): Promise<Launched> {
 const ui = (verb: string, handle: string, ...args: string[]) =>
   runControlDmz(["ui", verb, "--ui", handle, ...args]) as Promise<Record<string, any>>;
 
-/** The bot panel's ⋯ holds Find in conversation, the Inspector and this thread's other actions. The panel is a lazy
- * chunk, so wait for its ⋯ to paint, then open the menu (other ⋯ buttons on the page share its name). */
-const openPanelMore = (handle: string) => expect.poll(async () => (await ui("eval", handle, "--js", `(() => {
-  const more = document.querySelector('[data-panel-more]')?.closest('button');
+/** The chat header's ⋯ holds Find in conversation, the Inspector and this thread's other actions (other ⋯ buttons on
+ * the page share its name, so it is found by its mark). */
+const openChatMore = (handle: string) => expect.poll(async () => (await ui("eval", handle, "--js", `(() => {
+  const more = document.querySelector('[data-testid="chat-more"]')?.closest('button');
   if (!more) return false;
   if (more.getAttribute('aria-expanded') !== 'true') more.click();
   return true;
@@ -132,9 +132,7 @@ describe("control-dmz ui drives the real renderer", () => {
     await ui("type", info.ui, "--name", "Message Pepper", "--text", "Find the striped zebra");
     await ui("press", info.ui, "--keys", "Enter");
     await ui("wait-settle", info.ui, "--timeout", "60");
-    // The chat's ⋯ items live in the bot panel's ⋯, which the chat header's pill opens.
-    await ui("click", info.ui, "--name", "Open Pepper's profile");
-    await openPanelMore(info.ui);
+    await openChatMore(info.ui);
     await ui("click", info.ui, "--name", "Find in conversation");
     // The ring flashes for 1.8 s, less than a slow runner takes to snapshot and screenshot: watched from before the search.
     await ui("eval", info.ui, "--js", "(() => { window.__searchRing = false; new MutationObserver(() => { const row = [...document.querySelectorAll('[data-mid]')].find(el => el.textContent.includes('Find the striped zebra')); const bubble = row?.querySelector('[data-chat-bubble]'); if (bubble && row.querySelector('.ring-2') === bubble && bubble.getBoundingClientRect().width < row.lastElementChild.getBoundingClientRect().width) window.__searchRing = true; }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] }); return true; })()");
@@ -370,8 +368,7 @@ describe("control-dmz ui drives the real renderer", () => {
     expect(png.length).toBeGreaterThan(1_000);
     expect(png.subarray(0, 8)).toEqual(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
 
-    await ui("click", info.ui, "--name", "Open Pepper's profile");
-    await openPanelMore(info.ui);
+    await openChatMore(info.ui);
     await ui("click", info.ui, "--name", "Inspector");
     // A local page fetches a screen when it opens, so the panel arrives just after the click.
     const inspected = await vi.waitFor(async () => {

@@ -14,6 +14,7 @@ import { startIdentityServer, type IdentityServer } from "../testing/identity-se
 import { openDemands } from "../demands/store.ts";
 import { openRuntimeStore } from "../runtime/store.ts";
 import { WORK_LINES_DB_FILE } from "./db.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 const flow = JSON.parse(readFileSync(new URL("../testing/fixtures/event-flows/format-1/work-orders.json", import.meta.url), "utf8")) as FlowDocument;
 const folder = mkdtempSync(join(tmpdir(), "dmz-line-procedure-")), gate = join(folder, "finish"), routes = join(folder, "routes.json"), asides = join(folder, "one-shots.jsonl");
@@ -109,9 +110,9 @@ beforeAll(async () => {
   owner = server.ownerCookie();
   [operator, stranger, elsewhere] = [server.cookieFor([]), server.cookieFor([]), server.cookieFor([])];
   await ok("PUT", "/api/config", { features: { skillAuthoring: true, skillReview: true, skillReviewSteps: 3 } });
-  bot = (await ok("POST", "/api/bots", { name: "Sorter", visibility: "everyone" })).bot.id;
-  other = (await ok("POST", "/api/bots", { name: "Packer", visibility: "everyone" })).bot.id;
-  third = (await ok("POST", "/api/bots", { name: "Loader", visibility: "everyone" })).bot.id;
+  bot = (await ok("POST", "/api/bots", withOnly({ name: "Sorter", visibility: "everyone" }, "skill-authoring", "setup", "automations", "teamwork", "files"))).bot.id;
+  other = (await ok("POST", "/api/bots", withOnly({ name: "Packer", visibility: "everyone" }, "skill-authoring", "setup", "automations", "teamwork", "files"))).bot.id;
+  third = (await ok("POST", "/api/bots", withOnly({ name: "Loader", visibility: "everyone" }, "skill-authoring", "setup", "automations", "teamwork", "files"))).bot.id;
   await ok("PUT", `/api/bots/${bot}/operators`, { operators: [`person:${await keyOf(operator)}`] });
   await ok("PUT", `/api/bots/${other}/operators`, { operators: [`person:${await keyOf(elsewhere)}`] });
   // A coordinator, which may plan for its group.

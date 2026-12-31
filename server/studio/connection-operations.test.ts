@@ -186,6 +186,45 @@ describe("who manages the bot connecting what was closed on it", () => {
   });
 });
 
+describe("connecting what was also switched off, when that is what was asked", () => {
+  const open = (...items: string[]) => [{ op: "connect_bot", bot: "till", items, opens: true }];
+
+  it("switches it on too, says so before the yes, and is undone whole", async () => {
+    const service = make(), owner = viewer("owner");
+    Object.assign(bot, { toolsOff: ["images", "voice"], browser: false });
+    const { lines } = await service.preview(owner, open("images", "browser"));
+    expect(lines.filter((line) => /switches it on again/u.test(line))).toEqual([expect.stringContaining("Images and video"), expect.stringContaining("the built-in browser")]);
+    expect(lines.join()).not.toMatch(/stays off|whoever manages/u);
+    const { change } = await yes(service, owner, open("images", "browser"));
+    expect([bot.connections, bot.toolsOff, bot.browser]).toEqual([["images", "browser"], ["voice"], undefined]);
+    await service.undo(owner, change!);
+    expect([bot.connections ?? [], bot.toolsOff, bot.browser]).toEqual([[], ["images", "voice"], false]);
+  });
+
+  it("opens the bot's profile for that item alone", async () => {
+    const service = make(), owner = viewer("owner");
+    bot.capabilityProfile = "support";
+    expect((await service.preview(owner, open("images"))).lines.join()).toMatch(/profile.*this alone/u);
+    await yes(service, owner, open("images"));
+    expect([bot.toolsOn, bot.capabilityProfile]).toEqual([["images"], "support"]);
+  });
+
+  it("switches on one already connected, and changes nothing when it is on", async () => {
+    const service = make(), owner = viewer("owner");
+    Object.assign(bot, { connections: ["images"], toolsOff: ["images"] });
+    await yes(service, owner, open("images"));
+    expect([bot.toolsOff, saves]).toEqual([[], 1]);
+    expect(await service.preview(owner, open("images"))).toMatchObject({ confirm: false, gains: [] });
+  });
+
+  it("never goes past what who manages the bot closed", async () => {
+    const service = make();
+    Object.assign(bot, { toolsOff: ["images"], managerLimits: { toolsOff: ["images"] } });
+    expect(await refused(service.preview(viewer("owner"), open("images")))).toMatchObject({ status: 403 });
+    expect(saves).toBe(0);
+  });
+});
+
 describe("disconnecting", () => {
   beforeEach(() => { bot.connections = ["images", "browser", "computer"]; });
 
@@ -230,5 +269,26 @@ describe("disconnecting", () => {
     const service = make(), { change } = await service.apply(viewer("owner"), disconnect("images"));
     bot.toolsOff = ["pages"];
     expect(await refused(service.undo(viewer("owner"), change!))).toMatchObject({ status: 409, code: "stale" });
+  });
+});
+
+// A built-in skill is connected like a capability (2026-12-27-89), but it is only text: who manages a bot sets no floor on it.
+describe("a built-in skill", () => {
+  it("is connected by its name, and disconnected", async () => {
+    const service = make(), owner = viewer("owner"), preview = await service.preview(owner, connect("social-posts"));
+    expect(preview.gains).toEqual([{ family: "capability", meaning: "assigned", text: expect.stringContaining("Social post previews") }]);
+    await service.apply(owner, connect("social-posts"), preview.mark);
+    expect(bot.connections).toEqual(["social-posts"]);
+    await yes(service, owner, disconnect("social-posts"));
+    expect(bot.connections).toEqual([]);
+  });
+
+  it("taken by who manages the bot leaves no limit, so its owner connects it again", async () => {
+    const service = make();
+    bot.connections = ["dmzbot-docs", "images"];
+    await yes(service, viewer("boss", "bots.manage"), disconnect("dmzbot-docs", "images"));
+    expect(bot).toMatchObject({ connections: [], toolsOff: ["images"] });
+    await yes(service, viewer("owner"), connect("dmzbot-docs"));
+    expect(bot.connections).toEqual(["dmzbot-docs"]);
   });
 });

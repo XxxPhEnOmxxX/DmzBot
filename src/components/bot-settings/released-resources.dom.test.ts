@@ -25,7 +25,6 @@ vi.mock("./ToolBudgetLine", () => ({ ToolBudgetLine: () => null }));
 
 vi.mock("./useBotApps", async (original) => ({ ...await original<typeof import("./useBotApps")>(), useBotApps: () => fixture.apps }));
 
-import { AppsPage } from "../bot-panel/pages";
 import { McpServersCard } from "./McpServersCard";
 
 const bot = { id: "scout", name: "Scout" } as Bot;
@@ -92,23 +91,9 @@ describe("a bot's MCP servers", () => {
 
 describe("a bot's apps", () => {
   const app = (slug: string, label: string) => ({ slug, label, blurb: "", card: { logo: null, domain: null, label }, scope: "write" as const });
-  const page = async () => {
-    const derived = { patch: fixture.patch, canUseConnectedApps: true } as never;
-    await act(async () => root.render(createElement(AppsPage, { bot, derived } as never)));
-    await settle();
-  };
-  const appRow = (slug: string) => host.querySelector<HTMLElement>(`[data-simple-app="${slug}"]`)!;
-
   beforeEach(() => {
     fixture.apps = { phase: "ready", apps: [app("apollo", "Apollo"), app("slack", "Slack")], connectedSlugs: ["apollo", "slack"] };
     answer = { mcp: [{ name: "crm", released: true }, { name: "notes", released: false }], apps: [{ slug: "apollo", released: false }] };
-  });
-
-  it("switches the first app off without taking away the ones each person connects for themselves", async () => {
-    fixture.apps = { ...fixture.apps as object, personApps: ["gmail", "outlook"] };
-    await page();
-    await act(async () => appRow("slack").querySelector<HTMLElement>('[role="switch"]')!.click());
-    expect(fixture.patch.mock.lastCall![0].connectorScopes).toEqual({ apps: { apollo: "write", gmail: "write", outlook: "write" }, off: { slack: { level: "write" } } });
   });
 
   it("picks the first tools of one app without taking away those of the apps each person connects", async () => {
@@ -121,15 +106,5 @@ describe("a bot's apps", () => {
     await press([...host.querySelectorAll<HTMLElement>("button[aria-expanded]")].find((one) => one.textContent!.startsWith("slack")));
     await press([...host.querySelectorAll<HTMLElement>("button")].find((one) => one.textContent === "All tools"));
     expect(Object.keys(fixture.patch.mock.lastCall![0].connectorTools).toSorted()).toEqual(["apollo", "gmail", "outlook", "slack"]);
-  });
-
-  it("gives no switch for an app or server not released to the bot, however its own lists are set", async () => {
-    await page();
-    expect(appRow("apollo").querySelector('[role="switch"]')).toBeNull();
-    expect(appRow("apollo").textContent).toContain("Ask an administrator");
-    // Not an app of the company (a person's own, Email): nothing to release.
-    expect(appRow("slack").querySelector('[role="switch"]')).not.toBeNull();
-    expect(host.querySelector('[data-simple-mcp="notes"] [role="switch"]')).toBeNull();
-    expect(host.querySelector('[data-simple-mcp="crm"] [role="switch"]')).not.toBeNull();
   });
 });

@@ -14,6 +14,7 @@ const OVER_EVERY_BOT: Record<string, string> = {
   "server/host/org-setup-host.ts": "a plan moving a bot: the permission over every bot, or else the responsibility for both ends (mayMoveBot)",
   "server/host/bot-manages.ts": "the per-bot rule itself",
   "server/host/bot-floor.ts": "an owner who answers for the group too is still held by what a manager closed; the responsibility is asked beside it",
+  "server/host/born-host.ts": "a new bot is in no group yet: whoever manages every bot stands as its editor, and the responsibility is asked beside it",
   "server/host/may-connect.ts": "the responsibility is asked beside it, and an owner who answers for the group too is still held by what a manager closed",
   "server/host/bot-owner-gate.ts": "asks the responsibility right after; its second check keeps the owner's view of others' conversations",
   "server/host/bot-delete-refusal.ts": "after mayManageBot refused: the owner's way, or the plain refusal",

@@ -5,6 +5,7 @@
 // person says yes to the name shown, and neither does an invitation opened, since a link can be forwarded; nobody is linked without having proven their e-mail; an identity is one person's,
 // and who asks is not told whose; codes, tokens, ids, phones and names are kept only as keyed references or sealed.
 import { randomBytes, randomInt, randomUUID } from "node:crypto";
+import type { LinkedHow, MyMessengers } from "../../shared/messengers.ts";
 
 import type { MessengerRef, Sender } from "../messengers/driver.ts";
 import type { Seal } from "../messengers/seal.ts";
@@ -57,7 +58,7 @@ export interface MessengerPeopleDeps extends Seal {
   contactsAmong(channelId: string, refs: readonly string[]): ReadonlySet<string>;
 }
 
-export type LinkedHow = "code" | "invite" | "hand";
+export type { LinkedHow, MyMessengers };
 /** `none`: it is no code of this channel, so it is an ordinary message. */
 export type Offer = "offered" | "limit" | "none";
 /** `invited`: it waits for its person's yes on the web. `bot`: whom the invitation gives the conversation to. `ref`: the sender, in their identity space. */
@@ -65,15 +66,6 @@ export type Accepted = { is: "linked"; person: string; bot: string | null; ref: 
 /** `email`: a code went to the person's address, and has to come with the next try. */
 export type Confirmed = { is: "linked"; id: string } | { is: "email"; until: number };
 
-export interface MyMessengers {
-  linked: { id: string; name: string | null; how: LinkedHow; at: number; channels: string[] }[];
-  /** The codes still open, the invitations someone opened, and the accounts to confirm again. `from` is who sent it, for the person to say whether it
-   * was them; `by` who invited them; `at` when it was asked for or opened; `kind` and `name` of the channel. */
-  codes: { id: string; channel: string; kind: string | null; name: string | null; at: number; until: number; how: "code" | "invite" | "again"; by?: string; from: { name: string | null; phoneEnd: string | null } | null }[];
-  /** `again`: linked, and to be confirmed again by every account of theirs there. `asked`: whoever invited them to the
-   * server asked for it, and it is not linked. */
-  channels: { id: string; name: string; kind: string; linked: boolean; again?: true; asked?: true }[];
-}
 
 const refuse = (code: MessengerRefusal): never => { throw new MessengerError(code); };
 const sixDigits = () => String(randomInt(0, 1_000_000)).padStart(6, "0");

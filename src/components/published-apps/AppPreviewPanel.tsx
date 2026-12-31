@@ -13,7 +13,7 @@ import { SiteFrame } from "../lazy-views";
 export function AppPreviewPanel() {
   const preview = useAppPreview();
   const { otherPanel, activeView } = useStoreSelector((s) => ({
-    otherPanel: s.computerOpen || s.settingsOpen || s.inspectorOpen || s.activityOpen,
+    otherPanel: s.computerOpen || s.inspectorOpen || s.activityOpen,
     activeView: s.activeView,
   }), sameFields);
   const hadOtherPanel = useRef(otherPanel);

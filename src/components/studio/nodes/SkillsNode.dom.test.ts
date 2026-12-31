@@ -9,12 +9,15 @@ import { createStudioConfig, OpenNodeContext } from "../open/studio-config";
 
 const fixture = vi.hoisted(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  return { bots: [] as Record<string, unknown>[], may: new Set<string>(), mine: true, library: true };
+  return { bots: [] as Record<string, unknown>[], may: new Set<string>(), mine: true, library: true, dispatched: [] as unknown[] };
 });
 const state = () => ({ bots: fixture.bots, config: { features: { skillsLibrary: fixture.library } } });
-vi.mock("@/state/store-select", async (original) => ({ ...await original<typeof import("@/state/store-select")>(), useStoreDispatch: () => () => {}, useStoreSelector: (pick: (from: unknown) => unknown) => pick(state()) }));
+vi.mock("@/state/store-select", async (original) => ({ ...await original<typeof import("@/state/store-select")>(), useStoreDispatch: () => (action: unknown) => { fixture.dispatched.push(action); }, useStoreSelector: (pick: (from: unknown) => unknown) => pick(state()) }));
 vi.mock("@/lib/use-permission", async (original) => ({ ...await original<typeof import("@/lib/use-permission")>(), useCan: (...asked: string[]) => asked.every((one) => fixture.may.has(one)) }));
 vi.mock("@/state/team-people", async (original) => ({ ...await original<typeof import("@/state/team-people")>(), useYourBot: () => fixture.mine }));
+vi.mock("@/lib/app-links", async (original) => ({ ...await original<typeof import("@/lib/app-links")>(), openExternalLink: vi.fn() }));
+import { openExternalLink } from "@/lib/app-links";
+import { CONFIG_MATRIX } from "@/testing/bot-config-matrix";
 import { SkillsNode } from "./SkillsNode";
 
 const may = [{ op: "set_bot_skill" as const, allowed: true }];
@@ -46,7 +49,7 @@ beforeEach(() => {
   setLocale("en");
   fixture.may = new Set(["bots.manage", "server.manage"]); fixture.mine = true; fixture.library = true;
   fixture.bots = [{ id: "led", name: "Cotações", threadId: "t1", createdBy: "p1", tasks: [], messages: [] }, { id: "b2", name: "Two", createdBy: "p1" }, { id: "b3", name: "Three", createdBy: "p1" }, { id: "b4", name: "Other", createdBy: "p2" }];
-  items = []; skills = []; pool = []; staged = []; unavailable = []; has = undefined; stale = false; calls = []; refuse = {}; reload = vi.fn<() => void>();
+  fixture.dispatched = []; items = []; skills = []; pool = []; staged = []; unavailable = []; has = undefined; stale = false; calls = []; refuse = {}; reload = vi.fn<() => void>();
   library = { pesquisa: { enabled: true, everyBot: false, bots: ["led", "b2"], text: "Library text" } };
   vi.stubGlobal("confirm", vi.fn(() => true));
   vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => {
@@ -334,6 +337,38 @@ it("brings one in by its address, and says it comes turned off", async () => {
   expect(reload).toHaveBeenCalled();
 });
 
+it("offers the organization's skills where one is added, and reads the list again after", async () => {
+  const served = globalThis.fetch;
+  let added = false;
+  vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => {
+    if (!path.startsWith("/api/org-library/skills")) return served(path, init);
+    added ||= init?.method === "POST";
+    return new Response(JSON.stringify({ organization: { name: "Acme" }, skills: [{ installId: "i1", name: "triage", description: "Sorts", packageName: "Kit", release: "1.0.0", publisher: "Acme", added }] }), { status: 200, headers: { "content-type": "application/json" } });
+  }));
+  await draw();
+  await press(named("Add a skill…"));
+  const modal = document.querySelector("[data-studio-modal]")!;
+  await press(named("Add triage to this bot", modal));
+  expect(added).toBe(true);
+  expect(reload).toHaveBeenCalled();
+});
+
+it("goes to the library to look for one, as the panel does, where there is a library", async () => {
+  await draw();
+  await press(named("Add a skill…"));
+  await press(named("Browse skills", document.querySelector("[data-studio-modal]")!));
+  expect(fixture.dispatched).toContainEqual({ type: "toggleAppSettings", open: true, section: "skills" });
+});
+
+it("goes to the public site to look for one where there is no library", async () => {
+  fixture.library = false;
+  await draw();
+  await press(named("Add a skill…"));
+  await press(named("Browse skills", document.querySelector("[data-studio-modal]")!));
+  expect(openExternalLink).toHaveBeenCalledWith("https://skills.sh");
+  expect(fixture.dispatched).toEqual([]);
+});
+
 describe("a skill that stopped being used", () => {
   const JAN = Date.UTC(2026, 0, 12, 12);
   const archived = (name: string, more: Partial<ManagedSkill> = {}) => skill(name, { curation: { state: "archived", since: JAN, workDays: 30 }, ...more });
@@ -378,4 +413,23 @@ describe("a skill that stopped being used", () => {
     expect(row("alfa").textContent).toContain("Not allowed here");
     expect(row("alfa").textContent).toContain("Archived on January 12");
   });
+});
+
+it("removes from every bot and turns a library skill off for all only for who the matrix and its permission say", async () => {
+  const row_ = (id: string) => CONFIG_MATRIX.find((one) => one.id === id)!;
+  expect([row_("skills.library-switch").needs, row_("skills.organization").needs]).toEqual(["server.manage", "server.manage"]);
+  for (const who of row_("skills.remove").changes!) {
+    for (const manages of [false, true]) {
+      await act(async () => root.unmount()); root = createRoot(host);
+      fixture.may = new Set([...(who === "manager" ? ["bots.manage"] : []), ...(manages ? ["server.manage"] : [])]);
+      items = [item("vinda"), item("pesquisa")]; skills = [skill("vinda", { origin: "imported" }), skill("pesquisa", { origin: "library" })];
+      await draw();
+      expect((await menu("vinda")).includes("Remove from every bot"), `skills.remove-every-bot ${who}`).toBe(row_("skills.remove-every-bot").changes!.includes(who));
+      await act(async () => root.unmount()); root = createRoot(host);
+      await draw();
+      // Without the permission there may be nothing left to offer, and then no menu at all.
+      const offered = named("Actions for pesquisa", row("pesquisa")) ? await menu("pesquisa") : [];
+      expect(offered.includes("Turn off for every bot"), `skills.library-switch ${who} ${manages}`).toBe(manages);
+    }
+  }
 });
