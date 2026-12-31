@@ -8,6 +8,7 @@ import { createBlocks } from "./blocks.ts";
 import { openMessengers } from "./db.ts";
 import type { Incoming, Sender } from "./driver.ts";
 import { createIntake, type IntakeDeps, type Received } from "./intake.ts";
+import { createOwners } from "./owner.ts";
 import { goBy, stillClock } from "./testing/clock.ts";
 
 const LIA: Sender = { id: "lia" }, EVE: Sender = { id: "eve" };
@@ -244,5 +245,30 @@ describe("someone who blocks the bot on the service", () => {
     await queued(box, "are you there?");
     // The other person's is delivered; theirs is not.
     expect([box.delivered.length, box.waiting(), box.unwanted.mock.calls.length]).toEqual([2, 0, 1]);
+  });
+
+  it("has what a bot passed on of before they blocked, and still waited, given to no bot", async () => {
+    const box = fixture();
+    await box.writes("hello");
+    const [{ conversation, messages }] = box.delivered as [Received];
+    createOwners(box.store).move({ conversation, from: "orders", to: "other", by: "person", passed: [{ key: messages[0]!.key, what: "message", by: "orders", text: "hello" }] });
+    vi.setSystemTime(Date.now() + 1_000);
+    await box.intake.receive("c", blocked().news);
+    box.intake.resume();
+    await box.settle(5_000);
+    expect([box.delivered.length, box.waiting()]).toEqual([1, 0]);
+  });
+
+  it("has a change of theirs that still waited shown to no bot", async () => {
+    // Only the bot that has the conversation is shown a change.
+    const box = fixture({ attends: () => ({ bot: "orders", link: "l1", by: "owner", as: "contact" }) });
+    await box.writes("hello", { id: "first" });
+    const talk = { id: "v-eve", kind: "direct" as const };
+    await box.intake.receive("c", { is: "message", id: "a", at: Date.now(), conversation: { id: "v-ana", kind: "direct" }, from: { id: "ana" }, text: "hi", forwarded: false, mentioned: false, ownNumber: false });
+    await box.intake.receive("c", { is: "edit", id: "e1", at: Date.now(), conversation: talk, from: EVE, of: "first", text: "changed" });
+    vi.setSystemTime(Date.now() + 1_000);
+    await box.intake.receive("c", blocked().news);
+    await box.settle(5_000);
+    expect([box.delivered.flatMap(({ changes }) => changes), box.waiting()]).toEqual([[], 0]);
   });
 });

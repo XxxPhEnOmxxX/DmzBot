@@ -1,6 +1,8 @@
 // The pace that protects the number: what the bot starts goes slowly, to few people it never wrote to, and not at all
 // while WhatsApp has the account under a limit. An answer never waits. Every number here is our choice or common
 // practice: WhatsApp publishes none, and no pace makes a message that nobody asked for safe.
+import { randomUUID } from "node:crypto";
+
 import type { Outgoing } from "../driver.ts";
 
 const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
@@ -44,6 +46,8 @@ interface Kept {
   recent: { id: string; to: string; at: number; drawn: number }[];
   /** When each person who had not written was first written to. */
   begun: Record<string, number>;
+  /** Who was asked about and found, to the question in `begun` that counted them. */
+  sought: Record<string, string>;
   cap: CapStatus;
   locked: number;
 }
@@ -52,8 +56,8 @@ export function createPace({ notebook, limits, knows, now = Date.now, random = M
   const read = (): Kept => {
     const kept = notebook.read();
     const found = kept && JSON.parse(kept.toString()) as Kept;
-    if (found) return found;
-    const fresh: Kept = { v: 1, since: now(), seen: now(), recent: [], begun: {}, cap: { level: 0, until: null }, locked: 0 };
+    if (found) return { ...found, sought: found.sought ?? {} };
+    const fresh: Kept = { v: 1, since: now(), seen: now(), recent: [], begun: {}, sought: {}, cap: { level: 0, until: null }, locked: 0 };
     write(fresh);
     return fresh;
   };
@@ -96,7 +100,10 @@ export function createPace({ notebook, limits, knows, now = Date.now, random = M
       if (message.reply) return { go: true };
       const at = tick(), { gapMs: [least, most], perHour } = limits(), { conversation: to, id } = message;
       const recent = state.recent.filter((one) => one.at > at - HOUR), last = state.recent.at(-1), counted = recent.some((one) => one.id === id);
-      const theirs = recent.filter((one) => one.to === to), isNew = state.begun[to] === undefined && !knows(to);
+      const theirs = recent.filter((one) => one.to === to), unwritten = state.begun[to] === undefined && !knows(to);
+      // A question stands for its start for a day only: kept for longer, starts asked about on many days would go at once.
+      const asked = state.sought[to], askedAt = asked === undefined ? undefined : state.begun[asked];
+      const paid = unwritten && askedAt !== undefined && askedAt > at - DAY, isNew = unwritten && !paid;
       const waits = [
         state.locked - at,
         capped(at) === 2 ? (state.cap.until === null ? HOUR : state.cap.until - at) : 0,
@@ -108,11 +115,28 @@ export function createPace({ notebook, limits, knows, now = Date.now, random = M
       if (afterMs > 0) return { go: false, afterMs };
       if (counted && last?.id === id) return { go: true };
       const begun = Object.fromEntries(Object.entries(state.begun).filter(([, when]) => when > at - REMEMBERED));
+      if (paid) delete begun[asked!];
+      if (unwritten) begun[to] = at;
+      const sought = Object.fromEntries(Object.entries(state.sought).filter(([who, question]) => who !== to && begun[question] !== undefined));
       write(state = {
-        ...state, begun: isNew ? { ...begun, [to]: at } : begun,
+        ...state, begun, sought,
         recent: [...recent.filter((one) => one.id !== id), { id, to, at, drawn: random() }],
       });
       return { go: true };
+    },
+    /** One phone asked about: a person sought out, counted before it is asked, so that asking is no way to tell which
+     * numbers exist. Null when nobody more may be sought now. `found`: the conversation it turned out to be, whose start
+     * within the day then counts nothing more. */
+    seek(): { found(to: string): void } | null {
+      const at = tick();
+      if (state.locked > at || capped(at) === 2 || untilNew(at) > 0) return null;
+      const asked = `?${randomUUID()}`;
+      write(state = { ...state, begun: { ...state.begun, [asked]: at } });
+      return {
+        found(to) {
+          write(state = { ...state, sought: { ...state.sought, [to]: asked } });
+        },
+      };
     },
     /** What keeps the bot from starting anything now, whoever it is to; null, nothing does. */
     limit(): { until: number | null } | null {

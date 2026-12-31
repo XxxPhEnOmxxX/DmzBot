@@ -48,5 +48,14 @@ export function preferenceEntries(deps: PeoplePreferences, writable: (spec: Writ
       read: () => (asker() ? own().channel ?? `not chosen (channels: ${deps.channels().join(", ")})` : NOBODY),
       write: (channel: string) => save({ channel: channel || null }),
     }),
+    writable({
+      ...shared, id: "profile.introduction", label: "How my bot introduces itself",
+      help: "What this person's own bot says of itself in the first message to someone outside: a name or a sentence of theirs, or nothing. It goes as written, on one line.",
+      synonyms: ["introduce", "presentation", "signature", "who is writing", "apresentação"],
+      value: z.string().trim().max(200), allowed: `one line of up to 200 characters; "none" to say nothing; empty for not chosen`,
+      current: () => { const { introduction } = own(); return introduction === undefined ? "" : introduction || "none"; },
+      read: () => { if (!asker()) return NOBODY; const { introduction } = own(); return introduction === undefined ? "not chosen" : introduction || "none"; },
+      write: (words: string) => save({ introduction: words === "" ? null : words === "none" ? "" : words }),
+    }),
   ];
 }

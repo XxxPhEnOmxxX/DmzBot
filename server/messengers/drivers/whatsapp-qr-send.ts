@@ -151,6 +151,8 @@ export function createSending({ session, account, notebook, settings, can, order
   return {
     send,
     show: show satisfies MessengerConnection["show"],
+    /** A phone is about to be asked about (`createPace.seek`). */
+    seek: () => (closed ? null : pace.seek()),
     /** What keeps the bot from starting now. */
     limit: (): Limit => told,
 

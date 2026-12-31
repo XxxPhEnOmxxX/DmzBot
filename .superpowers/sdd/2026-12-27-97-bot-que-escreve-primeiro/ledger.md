@@ -5,9 +5,9 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-bot-que-escreve-pr
 | Passo | Estado |
 | --- | --- |
 | P1 | na `main` (#934); **a primeira prova passou** |
-| P2 | feito na branch `dev/2026-12-28-97-contrato`, sobre a do P1 |
-| P3 | feito na branch `dev/2026-12-28-97-pedido-de-parar` |
-| P4 em diante | a seguir |
+| P2 a P8b | na `main` (P7 #1153, P8 #1180, P8b #1194) |
+| P10 | feito na branch `dev/2026-12-27-97-p10` |
+| P9, P11 a P16 | a seguir |
 
 ## Resultado do P1
 
@@ -168,6 +168,38 @@ Provado num servidor inteiro com motor falso (`server/handed-work-restart.e2e.te
 - A ação de fechar só aparece onde `write_first` aparece. Sem a permissão de escrever a contato, o assunto fecha aos 7 dias.
 - A promessa não cumprida segura o assunto sem prazo; quem mandou pode fechá-lo.
 
+## P10 — Apresentação e linha de saída (2026-12-29)
+
+- `server/messengers/introduction.ts` põe em volta do texto, só no que vai a contato, a apresentação (na primeira mensagem) e a linha fixa de saída (na primeira e na primeira depois de 30 dias), sem migração: as datas saem de `starts`. `starts.ts` compara o texto igual e guarda no assunto só o texto do bot.
+- O cartão do sim mostra a mensagem como ela sai, e o sim manda exatamente o que foi mostrado (`sends`).
+- Bot pessoal é o DmzBot da própria pessoa (`defaultBot.person`). A preferência é `profile.introduction`; o primeiro envio por ordem, sem preferência, pede ao bot que pergunte, uma vez.
+- O nome da organização é o nome do servidor (`computerName`), o mesmo que o Studio mostra.
+- Ordem por telefone: o cartão acha quem é pelo telefone que o servidor já guarda, sem perguntar ao serviço antes do sim. Contato sem telefone guardado (o serviço o esconde) recebe a apresentação e a linha de novo; o cartão mostra o que sai.
+- Modelo aprovado do WhatsApp oficial (95 P9, juntado aqui) sai como o serviço o aprovou: sem apresentação nem linha de saída em volta, e sem a pergunta de como se apresentar. A primeira mensagem por modelo já exige que ele diga como parar; a repetição da linha depois de 30 dias não vale para modelo.
+- Caso de borda: telefone que acaba sendo de usuário: o cartão mostra a apresentação e a linha, e o que vai ao usuário é só o texto.
+
+## P14 — Telegram (exec-d, branch `dev/2026-12-27-97-p14-telegram`, 88805ddff2)
+
+403 ou "chat not found" numa conversa de pessoa marca fora de alcance na sessão do canal, e nada mais é pedido ao Telegram para ela até ela escrever; falha de leitura segura a saída. 429 num início vira espera "paced" e não segura resposta. "Quem nunca escreveu" já era recusado no núcleo (`starts.ts`, `never-wrote`), provado por retirada. Falso: `stranger`, `blocks`, `writes`. A recusa de exemplo do teste de contrato passou a recusar só a mensagem.
+
+Pendente, fora do P14: bloquear o bot valer como pedido de parar (spec, seção 6) não existe; o Chefe foi avisado.
+
+## P13 — Operador e quem pediu para parar (exec-c, c23c1727bc)
+
+Resposta só por 24 h depois que a pessoa volta a escrever (sessão aberta ou fechada), conferida de novo na saída da fila; bloqueio do admin corta tudo; escrever com sessão fechada a quem nunca pediu é início por ordem do operador (regra, limite, `starts`); linha assumida segura o início do bot também sem sessão aberta.
+
+## P10 × P13 — o que o operador escreve primeiro (exec-97a)
+
+Decisão do Chefe por delegação de 31/12 ("Tome as decisões mais eficientes e que atendas os principios de projeto e do produto"): o texto escrito pelo operador sai sem a apresentação automática e com a linha de saída quando devida (U6); o primeiro início do bot a esse contato leva a apresentação mesmo que o operador já tenha aberto a conversa. Sem coluna nova: início do operador é `way = 'order'` sem assunto (`matter` nulo), e todo início do bot por ordem tem assunto. Assunto apagado junto da conversa faz o bot se apresentar de novo, que é o lado seguro.
+
+## P10 — entrada: D4 a D8 (exec-97a, 31/12)
+
+Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo).
+
+- D4: modelo aprovado sem a palavra de saída não vai a quem está de fora e nunca recebeu um início (`neverStarted`), conferido no cartão, antes do sim, e de novo na saída.
+- D5: no canal pessoal, a apresentação e a pergunta "como se apresentar" são as do dono do canal, seja qual for o bot.
+- D6: frases fixas como estão. D7 e D8: aceitos; D7 está emendado na spec.
+
 ## P14b — Bloquear o bot no Telegram vale como “parar” (2026-12-31)
 
 **Feito.** O conector do Telegram avisa o núcleo (`Incoming` `blocked`) quando a pessoa bloqueia o bot na conversa direta; a conversa fica fora de alcance até ela escrever; a entrada grava o pedido de parar pelo relógio do servidor e encerra o que está aberto com ela. Não sai aviso e não se cria conversa de quem nunca escreveu. Com bloqueio de administrador, nada é encerrado.
@@ -177,6 +209,47 @@ Provado num servidor inteiro com motor falso (`server/handed-work-restart.e2e.te
 **Provado retirando:** o aviso no conector, a marca de fora de alcance, o tratamento na entrada, a trava do bloqueio de administrador e a de não criar conversa.
 
 **Conserto da revisão (B1).** Um “voltar” enviado antes do bloqueio e tratado depois levantava o pedido de parar; agora é consumido sem levantar nem avisar. **Decisão do Chefe por delegação de 31/12:** mensagem comum recebida antes do pedido e ainda na fila não vira turno. As duas com teste vermelho sem o conserto.
+
+## P11 — Recado ao bot pessoal (2026-12-31, parcial)
+
+**Feito.** No canal de alguém, o desconhecido não é recusado: o servidor guarda o recado, selado, dentro dos limites (3 mensagens e 1.000 caracteres por dia; 20 desconhecidos por dia; do excesso só a contagem; arquivo só tipo e nome; 30 dias, U5) e responde o texto fixo uma vez por dia. O dono é avisado por contagem na caixa pessoal (um por hora, fora do silêncio; um por dia com três dias sem resposta). Sem turno, sem linha de trabalho. `messengers.db` 14, só tabelas novas, sobre o 13 da 96 (2384a17be1). Apagar o contato apaga o recado.
+
+**Decisões do Chefe por delegação de 31/12** (“Tome as decisões mais eficientes e que atendas os principios de projeto e do produto”): o registro é o aviso na caixa pessoal, e ele é só texto do servidor, sem nada do desconhecido (seção 7 emendada); esquema 14; textos do aviso com o ajuste dele; `messenger` listada também no turno do dono de bot pessoal com canal pessoal (ainda não feito).
+
+**Também:** edição e mensagem transferida que ficaram na fila antes do pedido de parar não chegam a bot.
+
+**Achado para o relatório:** a linha da caixa pessoal (`kind: "text"` com `inbox`) entra no contexto do modelo; `isContextMessage` não olha `inbox`. Não mexido aqui.
+
+**Falta:** ações da ferramenta `messenger` (ler, cercado e marcado como leitura de fora; ignorar, bloquear, frequência, desligar), depois da ponta final da 89; responder abre a linha com o recado; transcrição da nota de voz; o aviso de um canal removido não se encerra sozinho.
+
+## P10 — conserto da revisão (B1) e modelo aprovado (2026-12-31)
+
+**B1.** A apresentação, a linha de saída e a D4 passam a contar só o que saiu (`sent` ou referência do serviço). `starts.left_as` (`free`, `template`, `none`; `messengers.db` 14, coluna da exec-97c em 58825f5904) guarda o que falhou sem sair, para não voltar a contar quando a fila esquece a linha. Linha antiga (NULL) conta como antes; aviso a usuário nasce `none`. Empilhado sobre 58825f5904, que traz o P11 parcial e o grupo A da 96.
+
+**Decisão do Chefe por delegação de 31/12** (“Tome as decisões mais eficientes e que atendas os principios de projeto e do produto”): modelo aprovado não conta como apresentação; a primeira mensagem de texto livre leva quem escreve e a linha de saída.
+
+**Limite.** Envio de resultado incerto (`in-doubt`) conta como não saído para a apresentação: ela pode se repetir.
+
+## P15 — WhatsApp por QR Code (2026-12-31)
+
+**Feito.** A ligação responde quem tem um telefone (`find`): devolve o identificador oculto e a conversa, "ninguém", ou erro quando o WhatsApp não diz. Cada consulta conta um contato novo do dia **antes** de ser feita; o início que vem dela não conta outra vez; no limite do dia ou com a conta limitada, nada é perguntado. O telefone fica só na memória da consulta.
+
+**Provas por retirada.** Perguntar pelo caminho da biblioteca (`getLIDForPN`) grava o telefone na sessão e derruba o teste. Sem contar a consulta em `seek`, caem o teste do limite em `find` e o do ritmo. Consultar o serviço antes do "sim" (em `messenger-order.ts`) derruba 8 testes da ordem. Todas restauradas.
+
+**Decisão.** J28 (executora, por delegação): consultar um número gasta um contato novo do dia, antes de qualquer envio. Segue valendo como está, pendente de confirmação do usuário.
+
+**Limites.**
+
+- Provado só contra o WhatsApp falso. Que um número sem conta volte sem identificador é comportamento do serviço real, a conferir na prova do P16.
+- Consulta sem resposta ou com erro também conta.
+- A conexão por QR Code ainda não está no registro dos canais (94 e 95): ninguém a alcança pelo produto.
+
+## P15, conserto da revisão — o crédito da consulta vale 24 h (2026-12-31)
+
+- Achado da revisão: o início adiado (ordem com `at`, até 30 dias) saía como conhecido, fora do limite de contatos novos do número. Sonda com limite 3: 6 em 24 h.
+- **Decisão** (ordem do Chefe, dentro do J28): "o crédito vale 24 h". Depois disso o envio conta como novo. A marca do crédito é separada de `begun`, para não reabrir quem já recebeu.
+- Provado por teste (limite 3, três consultados, cinco dias depois: saem 3) e retirando o prazo (o teste cai).
+- Releitura da revisão: a vaga do início pago passa a contar da hora do envio (na virada saíam 6 em 2 h com limite 3); caderno sem a marca é lido com ela vazia. Um teste para cada.
 
 ## P12a — Automação a gente de fora, campo de evento (2026-12-30, **parcial**)
 
