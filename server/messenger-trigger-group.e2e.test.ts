@@ -8,7 +8,6 @@ import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { WHOLE_READS } from "../shared/messengers.ts";
 import { readSeal } from "./messengers/seal.ts";
 import { sealSender } from "./messengers/sender.ts";
 import { startTelegram, type TelegramServer } from "./messengers/testing/telegram-server.ts";
@@ -21,8 +20,9 @@ const GROUP = { id: -7_005_550_123, type: "group", title: "Harbour crew" };
 const EVE = { id: 7_001_234_567, is_bot: false, first_name: "Eve" }, BOT = { id: 123456789, is_bot: true, first_name: "Bot", username: "caixa_bot" };
 const OUTSIDE = "zzfora7731", AGAIN = "zzdenovo4418", LATER = "zzdepois2205", ANSWER = "zzresposta9914", ASKED = "hold-trigger", FAILED = "zzfalha3317";
 
-// A word trigger needs a group that is read whole, which no server allows yet: this runs by itself once one does.
-describe.skipIf(!WHOLE_READS)("a trigger of a group", () => {
+// A word trigger needs a group that is read whole, which the product keeps off: it is turned on in the server under test
+// alone (group-whole-reads-hooks.mjs).
+describe("a trigger of a group", () => {
   let folder: string, telegram: TelegramServer, server: IdentityServer, bot: string, channel: string, group: string, link: string, data = "", number = 10;
   const at = (name: string) => join(folder, name), tail = () => server.output().slice(-2_500);
   const ok = async (method: string, path: string, body?: unknown) => {
@@ -81,7 +81,7 @@ describe.skipIf(!WHOLE_READS)("a trigger of a group", () => {
     writeFileSync(at("calls.json"), JSON.stringify({ [ASKED]: held, "The person responsible allowed": held }));
     telegram = await startTelegram(TOKEN, { groups: true, readsAll: true });
     server = await startIdentityServer({
-      ...telegram.env, FAKE_CLAUDE_VERSION: "2.1.284", FAKE_CLAUDE_MARKERS_LATEST: "1", FAKE_CLAUDE_MARKER_REPLIES: at("replies.json"), FAKE_CLAUDE_TOOL_CALLS_FILE: at("calls.json"), FAKE_CLAUDE_RELEASE: at("release"),
+      ...telegram.env, NODE_OPTIONS: `${telegram.env.NODE_OPTIONS} --import=${new URL("./testing/group-whole-reads-hooks.mjs", import.meta.url).href}`, FAKE_CLAUDE_VERSION: "2.1.284", FAKE_CLAUDE_MARKERS_LATEST: "1", FAKE_CLAUDE_MARKER_REPLIES: at("replies.json"), FAKE_CLAUDE_TOOL_CALLS_FILE: at("calls.json"), FAKE_CLAUDE_RELEASE: at("release"),
     }, {
       features: { singleLine: true },
       mcpServers: { crm: { command: process.execPath, args: [fileURLToPath(new URL("./testing/fake-mcp-server.ts", import.meta.url))], env: { FAKE_MCP_TOOLS_FILE: at("tools.json"), FAKE_MCP_CALL_FILE: at("called.json") } } },
