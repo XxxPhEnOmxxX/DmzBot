@@ -37,7 +37,7 @@ const OFFERED: Record<MessengerGroupView["state"], readonly string[]> = {
 };
 const offered = (one: { state: MessengerGroupView["state"]; initiativePaused: boolean }) => [...OFFERED[one.state], ...(one.state === "active" && one.initiativePaused ? ["resume_messenger_initiative"] : [])];
 let allowed: (op: string) => boolean;
-const view = (): StudioView => ({ version: "1", root: "company", places: [], unavailable: [], links: [], items: [], nodes: [{ id: "channel:c1", kind: "channel", name: "Front desk", can: [] },
+const view = (): StudioView => ({ version: "1", root: "company", places: [], unavailable: [], links: [], items: [], nodes: [{ id: "channel:c1", kind: "channel", name: "Front desk", can: manages ? [] : [{ op: "change_channel", allowed: false, reason: "connectors.manage" }] },
   ...groups.map((one) => ({ id: `channel-group:${one.id}`, kind: "channel-group" as const, name: one.name ?? "", can: offered(one).map((op) => ({ op, allowed: allowed(op) })) }))] });
 const settle = () => act(async () => { for (let turn = 0; turn < 60; turn += 1) await Promise.resolve(); await new Promise((go) => setTimeout(go, 0)); });
 const draw = async () => { await act(async () => root.render(h(ChannelNode, { node: "channel:c1", view: view(), hold: () => () => {}, reload: () => {} }))); await settle(); };
@@ -90,9 +90,10 @@ describe("the groups of a channel", () => {
     await draw();
     expect(text()).toContain("Groups · 1");
     expect(button("Find groups")).toBeUndefined();
+    expect(text()).toContain("You can see this channel but cannot change it. Only people who manage connections can.");
     await open();
     for (const said of ["Suppliers", "Active", "Called", "Quotes", "Ana"]) expect(text(), said).toContain(said);
-    for (const never of ["Change…", "Stop…", "Delete group…", "Refuse…", "Take the bot out…"]) expect(button(never), never).toBeUndefined();
+    for (const never of ["Change…", "Stop…", "Delete group…", "Leave and stay out…", "Take the bot out…"]) expect(button(never), never).toBeUndefined();
     for (const never of ["Last activity", "Waiting to be read", "takes it out of the line", "Invalid"]) expect(text(), never).not.toContain(never);
   });
 
@@ -229,18 +230,40 @@ describe("the groups of a channel", () => {
     expect(text()).not.toContain(HOSTILE);
   });
 
-  it.each(["active", "stopped"] as const)("may be refused while %s", async (of) => {
+  it.each(["active", "stopped"] as const)("may be left for good while %s", async (of) => {
     groups = [group({ state: of as never })];
     await draw(); await open();
-    await press("Refuse…");
+    expect(button("Refuse…")).toBeUndefined();
+    await press("Leave and stay out…");
     expect(operations()).toContainEqual(expect.objectContaining({ op: "refuse_messenger_group", group: "g1", revision: 3 }));
+  });
+
+  it("is refused by that name while it waits for a decision", async () => {
+    groups = [group({ state: "pending" as never })];
+    await draw(); await open();
+    expect(button("Refuse…")).toBeTruthy();
+    expect(button("Leave and stay out…")).toBeUndefined();
+  });
+
+  it("keeps the deleting of a group apart from the rest, as what destroys", async () => {
+    await draw(); await open();
+    const forget = button("Delete group…")!;
+    expect(forget.className).toContain("text-danger");
+    expect(forget.parentElement).not.toBe(button("Stop…")!.parentElement);
+  });
+
+  it("says what the service gives the bot and whether it can write, in whole words", async () => {
+    groups = [group({ readsAll: false, writes: true } as never)];
+    await draw(); await open();
+    expect(text()).toContain("The service gives the botOnly those that call it");
+    expect(text()).toContain("The bot can write in the groupYes");
   });
 
   it("offers only what the reading allows", async () => {
     allowed = (op) => op !== "refuse_messenger_group" && op !== "stop_messenger_group";
     await draw(); await open();
     expect(button("Change…")).toBeTruthy();
-    expect(button("Refuse…")).toBeUndefined();
+    expect(button("Leave and stay out…")).toBeUndefined();
     expect(button("Stop…")).toBeUndefined();
   });
 

@@ -147,7 +147,7 @@ describe("a channel's node", () => {
     expect(button(t("studio.channels.remove"))).toBeUndefined();
     expect(button(t("studio.channels.link"))).toBeUndefined();
     expect(button(t("studio.channels.rename"))).toBeUndefined();
-    expect(host.textContent).toContain(t("studio.why.connections"));
+    expect(host.textContent).toContain(t("studio.channels.readOnly"));
   });
 
   it("renames it and links another bot", async () => {

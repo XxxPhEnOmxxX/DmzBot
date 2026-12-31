@@ -71,7 +71,7 @@ export function GroupNode({ channel, group, can, connected, hold, changed, onBac
       {group.mode && group.state !== "pending" && fact(t("studio.groups.fact.mode"), t(`studio.groups.mode.${group.mode}`))}
       {fact(t("studio.groups.fact.bots"), [group.bots.map(botName).join(", "), group.hidden ? t("studio.groups.others") : null].filter(Boolean).join(" ") || t("studio.groups.noBot"))}
       {fact(t("studio.groups.fact.responsible"), group.responsible ?? t("studio.groups.nobody"))}
-      {group.readsAll !== undefined && fact(t("studio.groups.fact.readsAll"), t(group.readsAll ? "studio.groups.yes" : "studio.groups.no"))}
+      {group.readsAll !== undefined && fact(t("studio.groups.fact.readsAll"), t(group.readsAll ? "studio.groups.delivers.all" : "studio.groups.delivers.called"))}
       {group.writes !== undefined && fact(t("studio.groups.fact.writes"), t(group.writes ? "studio.groups.yes" : "studio.groups.adminsOnly"))}
       {group.waiting !== undefined && fact(t("studio.groups.fact.waiting"), String(group.waiting))}
       {group.lastAt !== undefined && fact(t("studio.groups.fact.lastAt"), lastSeen(group.lastAt))}
@@ -82,11 +82,14 @@ export function GroupNode({ channel, group, can, connected, hold, changed, onBac
       {may("activate_messenger_group") && connected && action(t(group.state === "stopped" ? "studio.groups.authorizeAgain" : "studio.groups.authorize"), () => setDeciding(true))}
       {may("change_messenger_group") && action(t("studio.groups.change"), () => setDeciding(true))}
       {may("stop_messenger_group") && action(t("studio.groups.stop"), () => setStopping(true))}
-      {may("refuse_messenger_group") && action(t("studio.groups.refuse"), () => run("refuse_messenger_group"))}
+      {may("refuse_messenger_group") && action(t(group.state === "pending" ? "studio.groups.refuse" : "studio.groups.leave"), () => run("refuse_messenger_group"))}
       {may("take_out_messenger_group") && connected && action(t("studio.groups.takeOut"), () => run("take_out_messenger_group"))}
       {may("resume_messenger_initiative") && action(t("studio.groups.resume"), () => run("resume_messenger_initiative"))}
       {group.state === "active" && group.mode !== "called" && connected && action(t("studio.groups.resend"), () => run("resend_messenger_presentation"))}
-      {action(t("studio.groups.forget"), () => run("forget_messenger_group"))}
+    </div>}
+    {/* What destroys stands apart from what only changes. */}
+    {channel.manages && <div className="border-t border-hairline p-3">
+      <button type="button" className={`${BUTTON} text-danger`} disabled={busy} onClick={() => run("forget_messenger_group")}>{t("studio.groups.forget")}</button>
     </div>}
     <div className="px-3 pb-3 empty:hidden">{under(at, title)}</div>
     {stopping && <NodeModal onClose={() => setStopping(false)} steps={[{
