@@ -12,12 +12,13 @@ import { readRecipient, type Reached } from "./messenger-recipient.ts";
 import type { SourceAnswer } from "./messenger-source.ts";
 
 type Automation = Extract<StartOrigin, { way: "automation" }>;
-export interface AutomationTurn extends TurnRef { botId: string }
+/** `run`: the entry channel's run behind this turn (routes/channel-event.ts, `channelRunOf`). */
+export interface AutomationTurn extends TurnRef { botId: string; run?(): { id: string; channel: string } | null }
 /** Why the responsible is told: it did not reach the person. */
 export type OutsideRule = Exclude<SourceAnswer, "proven"> | "no-channel" | "day-limit";
 
 export interface AutomationStartDeps {
-  proves(turn: TurnRef, automation: string, phone: string): SourceAnswer;
+  proves(turn: AutomationTurn, automation: string, phone: string): SourceAnswer;
   /** The mandate's number of the day; absent: none. */
   perDay(automation: string): number | undefined;
   /** The distinct people this automation wrote first in the last day, and whether this phone on the channel is one. */
@@ -25,7 +26,7 @@ export interface AutomationStartDeps {
   /** The channels where this automation of this person may write to people outside now. */
   ways(bot: string, person: string, automation: string): Way[];
   templatesOn(channel: string): Promise<readonly MessageTemplate[]>;
-  reach(asked: { channel: string; bot: string; by: string; phone: string }): Promise<Reached>;
+  reach(asked: { channel: string; bot: string; by: string; phone: string; automation: string }): Promise<Reached>;
   start(asked: { conversation: string; bot: string; origin: Automation; text: string; matter: string; thread: string; template?: StartRequest["template"] }): { ok: true; id: string; until?: number } | { ok: false; why: NotStarted; at?: number };
   toUser(asked: { person: string; bot: string; text: string; origin: Automation }): boolean;
   /** Tells who answers for the automation, once in each run. */
@@ -92,7 +93,7 @@ export function createAutomationStart(deps: AutomationStartDeps) {
         template = { ...found[0]!, values };
       }
 
-      const reached = await deps.reach({ channel: way.channel, bot, by: person, phone });
+      const reached = await deps.reach({ channel: way.channel, bot, by: person, phone, automation });
       const second = stands(way.channel);
       if (typeof second === "string") return refuse(second);
       if (reached.is === "no") return no(reached.why === "not-found" ? "nobody at that service has that phone." : `that person cannot be written to (${reached.why}).`);

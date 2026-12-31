@@ -33,7 +33,8 @@ describe("an automation writing first", () => {
   it("writes to the number its source brought, in the name of who answers for it", async () => {
     const made = setup();
     expect(await made.say()).toMatchObject({ ok: true });
-    expect(made.calls.reached).toEqual([{ channel: "tg", bot: "bot", by: "p_marta", phone: PHONE }]);
+    // The automation too: whether it may is another question than whether its author may by an order.
+    expect(made.calls.reached).toEqual([{ channel: "tg", bot: "bot", by: "p_marta", phone: PHONE, automation: "ch" }]);
     expect(made.calls.started).toEqual([{ conversation: "c1", bot: "bot", origin, text: ask.text, matter: "report", thread: "t" }]);
   });
 
