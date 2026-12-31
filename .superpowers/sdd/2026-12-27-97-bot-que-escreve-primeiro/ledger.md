@@ -5,9 +5,9 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-bot-que-escreve-pr
 | Passo | Estado |
 | --- | --- |
 | P1 | na `main` (#934); **a primeira prova passou** |
-| P2 | feito na branch `dev/2026-12-28-97-contrato`, sobre a do P1 |
-| P3 | feito na branch `dev/2026-12-28-97-pedido-de-parar` |
-| P4 em diante | a seguir |
+| P2 a P8b | na `main` (P7 #1153, P8 #1180, P8b #1194) |
+| P10 | feito na branch `dev/2026-12-27-97-p10` |
+| P9, P11 a P16 | a seguir |
 
 ## Resultado do P1
 
@@ -167,3 +167,23 @@ Provado num servidor inteiro com motor falso (`server/handed-work-restart.e2e.te
 - Fechar não tira da fila uma mensagem marcada para depois: ela ainda sai.
 - A ação de fechar só aparece onde `write_first` aparece. Sem a permissão de escrever a contato, o assunto fecha aos 7 dias.
 - A promessa não cumprida segura o assunto sem prazo; quem mandou pode fechá-lo.
+
+## P10 — Apresentação e linha de saída (2026-12-29)
+
+- `server/messengers/introduction.ts` põe em volta do texto, só no que vai a contato, a apresentação (na primeira mensagem) e a linha fixa de saída (na primeira e na primeira depois de 30 dias), sem migração: as datas saem de `starts`. `starts.ts` compara o texto igual e guarda no assunto só o texto do bot.
+- O cartão do sim mostra a mensagem como ela sai, e o sim manda exatamente o que foi mostrado (`sends`).
+- Bot pessoal é o DmzBot da própria pessoa (`defaultBot.person`). A preferência é `profile.introduction`; o primeiro envio por ordem, sem preferência, pede ao bot que pergunte, uma vez.
+- O nome da organização é o nome do servidor (`computerName`), o mesmo que o Studio mostra.
+- Ordem por telefone: o cartão acha quem é pelo telefone que o servidor já guarda, sem perguntar ao serviço antes do sim. Contato sem telefone guardado (o serviço o esconde) recebe a apresentação e a linha de novo; o cartão mostra o que sai.
+- Modelo aprovado do WhatsApp oficial (95 P9, juntado aqui) sai como o serviço o aprovou: sem apresentação nem linha de saída em volta, e sem a pergunta de como se apresentar. A primeira mensagem por modelo já exige que ele diga como parar; a repetição da linha depois de 30 dias não vale para modelo.
+- Caso de borda: telefone que acaba sendo de usuário: o cartão mostra a apresentação e a linha, e o que vai ao usuário é só o texto.
+
+## P14 — Telegram (exec-d, branch `dev/2026-12-27-97-p14-telegram`, 88805ddff2)
+
+403 ou "chat not found" numa conversa de pessoa marca fora de alcance na sessão do canal, e nada mais é pedido ao Telegram para ela até ela escrever; falha de leitura segura a saída. 429 num início vira espera "paced" e não segura resposta. "Quem nunca escreveu" já era recusado no núcleo (`starts.ts`, `never-wrote`), provado por retirada. Falso: `stranger`, `blocks`, `writes`. A recusa de exemplo do teste de contrato passou a recusar só a mensagem.
+
+Pendente, fora do P14: bloquear o bot valer como pedido de parar (spec, seção 6) não existe; o Chefe foi avisado.
+
+## P13 — Operador e quem pediu para parar (exec-c, c23c1727bc)
+
+Resposta só por 24 h depois que a pessoa volta a escrever (sessão aberta ou fechada), conferida de novo na saída da fila; bloqueio do admin corta tudo; escrever com sessão fechada a quem nunca pediu é início por ordem do operador (regra, limite, `starts`); linha assumida segura o início do bot também sem sessão aberta.
