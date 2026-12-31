@@ -11,11 +11,12 @@
 | Marca no mapa (T7 a T9) | contorno, “Mudou agora”, aviso por pedido com a frase do Histórico, “Desfazer” e “Ver no mapa” |
 | Desfazer pela conversa (T13) | lista as últimas mudanças e desfaz uma, com o sim quando dá ou tira acesso |
 | Retirar e liberar recurso pelo bot (T11a) | pelo executor, com histórico e desfazer — PARCIAL |
+| “Desfazer” no cartão aceito; etiqueta da seleção em linhas; contorno no nó aberto | o cartão respondido com sim se desfaz pela mesma autoridade do recibo |
 | Pedidos pendentes para o mapa (T10, servidor, parte 1) | só os da ferramenta `studio` — PARCIAL |
 
 ## O que falta
 
-- **Entregas:** a tela do pedido do bot no mapa e o resto do servidor dela (T10); a correção de permissão do “montar equipe” (91.7, ver “Decisões”); T11b, T12 e o cartão de “sim quando atinge várias pessoas ou bots”, com a emenda da spec; o “Desfazer” no cartão aceito e o contorno do nó aberto, entregues à branch e esperando a junção.
+- **Entregas:** a tela do pedido do bot no mapa e o resto do servidor dela (T10); a correção de permissão do “montar equipe” (91.7, ver “Decisões”); T11b, T12 e o cartão de “sim quando atinge várias pessoas ou bots”, com a emenda da spec; a revisão do cartão aceito que passa a “Desfeito” (anotado 2, abaixo).
 - **Fechamento:** rodada no Chrome nos três papéis e nos dois idiomas, registro e ledger finais.
 - Nenhum gate, suíte inteira, typecheck ou lint inteiros rodou sobre a mudança; só testes focados, tipos e lint dos arquivos tocados.
 
@@ -69,6 +70,47 @@ Tomadas por delegação antes de 31/12 e sem resposta sua; seguem como estão.
 - **Texto difícil de ler:** “Concedido: vem do grupo, também para quem entrar depois” (`studio.meaning.granted`) aparece em cinco telas. Não foi trocado; sugestão: reescrever nas cinco, em mudança à parte.
 - **Desfazer do “montar equipe” difere da tela:** na tela, quem pediu volta o que acabou de fazer; aqui, desfazer que amplia pede “gerenciar conexões”.
 - **Microfone do compositor** aparece em cores diferentes entre capturas. Não foi investigado.
+
+## Anotados da revisão do “Desfazer” no cartão aceito
+
+1. O cartão da ferramenta `studio` mantém um “Desfazer” que só recusa depois do prazo para desfazer o que devolve acesso (“Undo it on the Studio”). A regra da 88 que tira o botão vale só para o cartão de grupo. Vai para a exec-88c.
+2. Desfazer pelo Histórico não atualizava o cartão: o botão ficava até ser clicado. Consertado: `identity.db` 21 (`org_changes.origin`, só os ids da conversa e do pedido) e o cartão passa a “Desfeito” por qualquer caminho, sem dizer quem desfez. Mudança feita antes da versão 21 não marca o cartão.
+3. Duas conferências do desfazer pelo cartão são redundantes (retirá-las não derruba teste). Nada a fazer.
+
+## Decisões conferidas contra a ponta `a9bcccc0b7` (31/12)
+
+Lidas no commit, sem rodar os testes citados. `P` = linha da tabela de `preparo-91.md`; `D` = decisão do Chefe por delegação de 31/12 (“Tome as decisões mais eficientes e que atendas os principios de projeto e do produto”). `S/` = `server/`, `C/` = `src/components/studio/`.
+
+| Decisão | Onde está no código e no teste |
+| --- | --- |
+| P1 spec e plano valem | sem código |
+| P2 quem usa um bot: pela conversa só tirar | **FALTA** (T12); em curso, exec-91b |
+| P3 conversa que leu de fora: tudo espera o sim | `S/studio/requests.ts:271`; `requests.test.ts:338`, `:550` |
+| P4 na hora para um alvo, sim quando atinge várias pessoas ou bots, com emenda da spec | **FALTA** (T12); em curso, exec-91b |
+| P5 retirar recurso pede gerenciar conexões e recusa bot que não se vê | `S/studio/resource-operations.ts:261`; `resource-operations.test.ts:94`; `internal-mcp-release.test.ts:453` |
+| P6 e D 91.6: “de todos” igual à tela, nó a nó | `S/routes/internal-mcp-release.ts`; `internal-mcp-release.test.ts:391` |
+| P7 e D 91.7: montar equipe com a autoridade da tela, no pedir e no aprovar; turno sem pessoa não amplia; nome não liberado não é gravado | `S/host/team-setup-reach.ts`, `S/team-setup-requests.ts` (`releasedOf`); `team-setup-reach.test.ts`, `S/identity/team-setup-connections.e2e.test.ts` |
+| P8 operação interna para a lista de servidores do cartão de equipe passar pelo histórico | **FALTA**: o conserto confere a autoridade no próprio montar equipe, sem linha no Histórico do Studio; em curso, exec-91b |
+| P9 telas da marca e do pedido no mapa | liberadas (D 91.9 e D 91 T10); sem código |
+| P10 mudança que a pessoa não vê não gera aviso | `C/use-change-marks.ts:45`; `use-change-marks.dom.test.ts:49` |
+| P11 e D 91.11: o aviso diz o que mudou, um por pedido | `C/use-change-marks.ts:102-104`; `use-change-marks.dom.test.ts:112`, `:117` |
+| P12 palavra dentro do cartão; desfazer no mapa marca o cartão | `C/ChangeMark.tsx`; `S/studio/requests.ts:450` |
+| P13 “Desfazer” no cartão aceito; etiqueta em linhas | `ApprovalCard.tsx`, `RichMessageRow.tsx` e os testes deles |
+| P14 ligações e conexões ficam nas ferramentas próprias, motivo na tabela | **PARCIAL**: motivo das ligações em `S/studio/bot-tools.ts:39`; a lista PENDING (`bot-tools.test.ts:26`) ainda não fechou (T12); em curso, exec-91b |
+| P15 prova com modelo real no fim | **FALTA** (com o usuário presente) |
+| P16 só o DmzBot de cada pessoa; trabalho repassado só lê e restringe; duas pessoas no mesmo turno recusadas | `S/team-powers.ts:71`; `S/studio/requests.ts:268`; `S/host/turn-actor.ts:256`; `requests.test.ts:192`, `turn-actor.test.ts:502` |
+| P17 bot operado; fechada em grupo de mensageiro | `S/studio/thread-readers.ts:28`, `thread-readers.test.ts:25`; `S/drivers/agents-catalog.ts:941` |
+| P18 envio em seu nome, pesquisa paga e “sempre permitido” só restringem; liberar e desbloquear com sim | liberar e desbloquear: `resource-operations.test.ts:258`, `:292`. Os três campos: **FALTA** (T12); em curso, exec-91b |
+| D 91.4 cartão de “sim quando atinge várias” | **FALTA** (T12, igual a P4); em curso, exec-91b |
+| D 91.9 três ajustes da marca | commits `2caa8b5ce9`, `7a7f199e06`; `StudioPage.marks` e testes de `OpenNode` |
+| D desfazer de várias marcas: “{done} de {total} desfeitas” | `src/locales/pt-br.json:13014`; `use-change-marks.dom.test.ts:75` |
+| D 91 T10 tela do pedido no mapa, com os três ajustes de texto e do celular | **FALTA** na ponta (exec-91c) |
+| D 91 T10 sem rota nova de resposta | `S/routes/studio.ts` só lê os pedidos (`GET /api/studio/asks`) |
+| D 91.7 desfazer que devolve pede gerenciar conexões | `team-setup-connections.e2e.test.ts` (“is undone, when it narrowed…”) |
+| D 91 “retirar de todos” e a correção da frase | `server.studio.resource.unseenKeeps`; `internal-mcp-release.test.ts:422` |
+| D 91.7 o resultado diz ao bot quais servidores ficaram de fora e por quê | **FALTA**: em curso, exec-91b |
+| D cartão reflete o desfazer (coluna de origem) | **FALTA** na ponta; entregue a seguir (anotado 2) |
+| D 88 T16 botão “Abrir no histórico” no cartão da ferramenta `studio` | **FALTA** na ponta (exec-88c) |
 
 ## Limites conhecidos
 
