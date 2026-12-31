@@ -38,7 +38,8 @@ a contact writes, someone takes the line, answers through the channel and gives 
 `studio-people-ui` runs the app over a real server with two simulated messengers and a loopback mail server: from a group's
 node, whoever answers for it is created with both channels, and a second person with the keyboard alone; before they accept
 they are under **Other people** by their address; after, they are in the group, and in Advanced mode the channels are under
-them. The window is checked in Midnight and right to left, and the list at 360px (2026-12-27-90).
+them. The window is checked in Midnight and right to left, and the list at 360px. It then opens a person's node: as who
+administers, by pointer and Enter; on a phone, coming back to the same scroll; and as the person, on their own (2026-12-27-90).
 
 `src/components/studio/parity.dom.test.ts` has a case for each thing the old team map did. `src/lib/studio/scale.test.ts`
 holds the ceiling of nodes on the page for 30, 300 and 1,200 nodes, in every look.
