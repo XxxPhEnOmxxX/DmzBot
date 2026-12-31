@@ -62,7 +62,7 @@ Conferido por leitura contra `mudanca/2026-12-27-88` em 447db690a8 e as branches
 | No cartão de `studio`, quando o desfazer tira acesso, frase própria | c192e03c5d (integração) |
 | Tarefa aberta de um recado guarda o texto e leva a marca de fora | `agent-links-notes.e2e.test.ts`, “keeps the mark of outside words on the task opened from a note” |
 | A rodada do recado só é gasta quando a entrega acontece | `server/agent-links/note.ts` (`spend` depois da linha) / `note.test.ts` |
-| O lembrete não dispara com a ligação encerrada ou pausada | `server/host/link-notes.ts`, `due()` / **sem teste do lembrete** (os testes com pausa cobrem a entrega, não o lembrete) |
+| O lembrete não dispara com a ligação encerrada ou pausada | `server/host/link-notes.ts`, `due()` / `link-notes.test.ts`, “is not reminded once the link is %s” (encerrada, removida, pausada) |
 | “Conexão que falta”: os textos e uma linha por bot, sem dizer qual | T17 |
 | `ask_removal`, um pedido por ligação, avisos aos dois lados | **falta** (T12b) |
 | Depois da troca de leitor a conversa antiga não age; bot de administrador não amplia, assume nem retoma | **falta** (T12b) |
