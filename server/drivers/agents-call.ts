@@ -507,7 +507,8 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
     });
     const completed = completedProposalResult(result, deleting ? "the requested bot deletion" : "the requested team setup");
     if (completed) return completed;
-    return { text: `One review card is visible: ${String(result.title)}. Nothing has been applied. End this turn; the decision and structured result resume you automatically once. Do not ask again, poll, or repeat this proposal.` };
+    const left = ((result.notReleased ?? []) as Array<{ botId: string; mcpServers: string[] }>).map((one) => ` Left out, not released to that bot: ${one.mcpServers.join(", ")} (bot ${one.botId}).`).join("");
+    return { text: `One review card is visible: ${String(result.title)}. Nothing has been applied.${left} End this turn; the decision and structured result resume you automatically once. Do not ask again, poll, or repeat this proposal.` };
   }
   if (name === "create_bot") return createBot(args);
   if (member === "create_room") {

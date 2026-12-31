@@ -174,6 +174,12 @@ describe("team creation with every optional field filled in", () => {
     expect(calls[0].body.plan.operations).toEqual(operations);
   });
 
+  it("propose_team_setup says which servers were left out of a waiting card", async () => {
+    const out = await callTool("propose_team_setup", { reason: "r", operations: [{ action: "update", botId: "b-1", fields: { mcpServers: ["erp", "crm"] } }] },
+      recording([], { state: "pending", title: "Team", notReleased: [{ botId: "b-1", mcpServers: ["erp", "crm"] }] }));
+    expect(out.text).toContain("Left out, not released to that bot: erp, crm (bot b-1).");
+  });
+
   it("create_bot drops blank effort and variant from the model choice", async () => {
     const calls: Array<{ path: string; body: any }> = [];
     await callTool("create_bot", { name: "Scout", role: "Ops", instructions: "Work.", modelSelection: { instanceId: "codex", model: "gpt-5", effort: "", variant: "  " } },
