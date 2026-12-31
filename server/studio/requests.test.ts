@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { STUDIO_ROOT, type StudioNode, type StudioView } from "../../shared/studio.ts";
 import { createChanges, type NewChange, type StoredOperation } from "./changes.ts";
 import { createStudioHistory } from "./history-reader.ts";
-import "../server-line-packs.ts";
 import { createStudioOperations, type OperationFamily } from "./apply.ts";
 import type { BotLook } from "./bot-look.ts";
 import { resourceFamily } from "./resource-operations.ts";
