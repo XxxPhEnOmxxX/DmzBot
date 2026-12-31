@@ -15,6 +15,7 @@ import { deskRecording } from "./desk-record.ts";
 import type { DeskSnapshot } from "./desk.ts";
 import { applyEdit, editUndo, insertFix } from "./edit.ts";
 import type { RunHistory } from "./history.ts";
+import { type BurgerBot, notRunWarning } from "./limits.ts";
 import { may, type RequestAuth } from "../request-auth.ts";
 import { PASS, type RouteHandler } from "../routes/table.ts";
 import { findWorkflowSkill, listWorkflowSkills, readWorkflowSkill, removeWorkflowSkill, renameWorkflowSkill, replaceWorkflowSkill, saveWorkflowSkill, saverOf } from "./store.ts";
@@ -39,6 +40,8 @@ export interface SkillBurgerRouteDeps {
   actorOf?(auth: RequestAuth): string | null;
   /** A teammate a run handed work to, by the id or name it used: its name and role now. */
   teammate?(idOrName: string): { id?: string; name: string; role?: string } | undefined;
+  /** The bot a burger was made with, as a turn of it in this conversation would find it. */
+  burgerBot?(botId: string, threadId: string): BurgerBot | undefined;
   /** Each burger's recent runs. */
   history?: Pick<RunHistory, "list">;
   /** The desktop calls of the thread's last finished request, as the computer saw them. */
@@ -135,6 +138,14 @@ export function createSkillBurgerRoutes(deps: SkillBurgerRouteDeps): RouteHandle
     const actor = deps.actorOf?.(auth);
     return Boolean(actor && saverOf(name, deps.root) === actor);
   };
+  /** The steps the burger's own bot cannot run, added to a save or a change. Security: nothing of a bot the person does
+   * not see, and what it goes without only to whoever may configure it. */
+  const warned = async (auth: RequestAuth, botId: string | undefined, threadId: string, workflow: Workflow | undefined) => {
+    const held = botId ? level(auth, botId) : "none";
+    const bot = held === "none" ? undefined : deps.burgerBot?.(botId!, threadId);
+    const notRun = bot && workflow ? await notRunWarning(workflow, bot, held === "edit") : undefined;
+    return notRun ? { notRun } : {};
+  };
   const drafted = (threadId: string, messages: readonly RunMessage[], summary?: string) => {
     const desk = deskRecording(messages, deps.desk?.(threadId) ?? null);
     return draftWorkflow(messages, { ...(summary ? { summary } : {}), ...(deps.teammate ? { teammate: deps.teammate } : {}), ...(desk ? { desk } : {}) });
@@ -198,7 +209,7 @@ export function createSkillBurgerRoutes(deps: SkillBurgerRouteDeps): RouteHandle
         saved = saveWorkflowSkill({ workflow: chosen, name, origin: botId, savedBy, botIds, root: deps.root });
       }
       if ("error" in saved) return json(res, saved.taken ? 409 : 422, { error: saved.error });
-      return json(res, 201, { skill: saved });
+      return json(res, 201, { skill: saved, ...(await warned(auth, saved.botId, "threadId" in body.data ? body.data.threadId : "", readWorkflowSkill(saved.name, deps.root)?.workflow)) });
     }
     let name: string;
     try { name = decodeURIComponent(path.slice(SKILL_BURGERS_PATH.length + 1)); } catch { return json(res, 404, { error: "No such skill." }); }
@@ -221,7 +232,7 @@ export function createSkillBurgerRoutes(deps: SkillBurgerRouteDeps): RouteHandle
       const saved = replaceWorkflowSkill({ name: burger, workflow: next, sha256, root: deps.root });
       if ("stale" in saved) return stale();
       if ("error" in saved) return json(res, 422, saved);
-      return json(res, 200, { skill: saved, undo: editUndo.keep(burger, found.workflow, saved.sha256) });
+      return json(res, 200, { skill: saved, undo: editUndo.keep(burger, found.workflow, saved.sha256), ...(await warned(auth, saved.botId, threadId, next)) });
     }
     if (method === "POST" && name.endsWith("/paths")) {
       const body = pathBody.safeParse(await readBody(req));
@@ -241,7 +252,7 @@ export function createSkillBurgerRoutes(deps: SkillBurgerRouteDeps): RouteHandle
       const saved = replaceWorkflowSkill({ name: burger, workflow: next, sha256, root: deps.root });
       if ("stale" in saved) return stale();
       if ("error" in saved) return json(res, 422, saved);
-      return json(res, 200, { skill: saved, undo: editUndo.keep(burger, found.workflow, saved.sha256) });
+      return json(res, 200, { skill: saved, undo: editUndo.keep(burger, found.workflow, saved.sha256), ...(await warned(auth, saved.botId, threadId, next)) });
     }
     if (method === "GET" && name.endsWith("/runs")) {
       // A burger's recent runs, by the bots this person can see.

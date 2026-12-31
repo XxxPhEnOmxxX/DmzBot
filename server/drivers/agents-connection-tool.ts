@@ -12,7 +12,7 @@ export async function callRequestConnectionTool(args: Json, context: ToolCallCon
 
 export const REQUEST_CONNECTION_TOOL_DEFINITION = {
   name: REQUEST_CONNECTION_TOOL,
-  description: "Ask for something not connected to you that the work needs. It only leaves the request for someone who can connect it: go on without it, and don't wait.",
+  description: "Ask for what the work needs and isn't connected to you. It only leaves a request: go on without it.",
   inputSchema: {
     type: "object",
     additionalProperties: false,

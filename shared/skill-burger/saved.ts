@@ -26,6 +26,16 @@ export interface SavedWorkflow {
   canChange?: boolean;
 }
 
+/** What a step needs that its bot goes without. */
+export type StepNeed = "teamwork" | "browser" | "computer" | "approval";
+
+/** The steps of a saved or changed burger its bot cannot run. */
+export interface NotRun {
+  bot: string;
+  /** `needs` is left out for someone who may not configure the bot. */
+  steps: Array<{ step: string; needs?: StepNeed[] }>;
+}
+
 /** The source a saved burger records: the bot it was made with. */
 export const burgerSource = (botId: string) => `skill-burger:${botId}`;
 export function burgerBotOf(source: string): string | undefined {
