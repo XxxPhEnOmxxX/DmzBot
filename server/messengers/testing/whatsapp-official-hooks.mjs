@@ -12,15 +12,30 @@ if (address) {
       if (url !== target) return result;
       const source = String(result.source);
       if (!source.includes(made)) throw new Error("whatsapp-official-hooks.mjs no longer knows how the registry is made.");
-      return { ...result, source: `import { createWhatsAppOfficial } from "./drivers/whatsapp-official.ts";
-${source.replace(made, "createRegistry([simulated, createWhatsAppOfficial({ fetch: testFetch })])")}
+      return { ...result, source: `import { existsSync, readFileSync, rmSync } from "node:fs";
+import { createWhatsAppOfficial } from "./drivers/whatsapp-official.ts";
+${source.replace(made, "createRegistry([simulated, dying(createWhatsAppOfficial({ fetch: testFetch }))])")}
+/** Dies, with no goodbye, the first time the words of the file arrive: read and proven at the door, and written nowhere. */
+function dying(driver: ReturnType<typeof createWhatsAppOfficial>) {
+  return { ...driver, open: (context: Parameters<typeof driver.open>[0]) => driver.open({ ...context, async receive(message) {
+    const file = process.env.DMZ_TEST_DIE_ON_RECEIVE!;
+    if (message.is === "message" && existsSync(file) && message.text?.includes(readFileSync(file, "utf8"))) {
+      rmSync(file);
+      process.kill(process.pid, "SIGKILL");
+      await new Promise(() => {});
+    }
+    await context.receive(message);
+  } }) };
+}
 const ORIGINS = { "https://graph.facebook.com": "/graph", "https://lookaside.fbsbx.com": "/files" };
 async function testFetch(input: string | URL | Request, init: Record<string, any> = {}): Promise<Response> {
   const { stream, maxRedirects, headers, ...rest } = init, url = new URL(String(input)), under = ORIGINS[url.origin as keyof typeof ORIGINS];
   if (!under || maxRedirects !== 0) throw new Error("The connection went elsewhere.");
   const parts: Uint8Array[] = [];
   if (stream) for await (const part of stream.read()) parts.push(part);
-  return fetch(${JSON.stringify(address)} + under + url.pathname + url.search, { ...rest, headers, ...(stream ? { body: Buffer.concat(parts) } : {}) });
+  const answer = await fetch(${JSON.stringify(address)} + under + url.pathname + url.search, { ...rest, headers, ...(stream ? { body: Buffer.concat(parts) } : {}) });
+  if (answer.headers.get("x-test-die")) { process.kill(process.pid, "SIGKILL"); await new Promise(() => {}); }
+  return answer;
 }
 ` };
     },
