@@ -56,7 +56,7 @@ export function createPace({ notebook, limits, knows, now = Date.now, random = M
   const read = (): Kept => {
     const kept = notebook.read();
     const found = kept && JSON.parse(kept.toString()) as Kept;
-    if (found) return found;
+    if (found) return { ...found, sought: found.sought ?? {} };
     const fresh: Kept = { v: 1, since: now(), seen: now(), recent: [], begun: {}, sought: {}, cap: { level: 0, until: null }, locked: 0 };
     write(fresh);
     return fresh;
@@ -116,7 +116,7 @@ export function createPace({ notebook, limits, knows, now = Date.now, random = M
       if (counted && last?.id === id) return { go: true };
       const begun = Object.fromEntries(Object.entries(state.begun).filter(([, when]) => when > at - REMEMBERED));
       if (paid) delete begun[asked!];
-      if (unwritten) begun[to] = paid ? askedAt : at;
+      if (unwritten) begun[to] = at;
       const sought = Object.fromEntries(Object.entries(state.sought).filter(([who, question]) => who !== to && begun[question] !== undefined));
       write(state = {
         ...state, begun, sought,

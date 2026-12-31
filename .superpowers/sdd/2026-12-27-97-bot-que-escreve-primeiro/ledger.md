@@ -197,3 +197,4 @@ Provado num servidor inteiro com motor falso (`server/handed-work-restart.e2e.te
 - Achado da revisão: o início adiado (ordem com `at`, até 30 dias) saía como conhecido, fora do limite de contatos novos do número. Sonda com limite 3: 6 em 24 h.
 - **Decisão** (ordem do Chefe, dentro do J28): "o crédito vale 24 h". Depois disso o envio conta como novo. A marca do crédito é separada de `begun`, para não reabrir quem já recebeu.
 - Provado por teste (limite 3, três consultados, cinco dias depois: saem 3) e retirando o prazo (o teste cai).
+- Releitura da revisão: a vaga do início pago passa a contar da hora do envio (na virada saíam 6 em 2 h com limite 3); caderno sem a marca é lido com ela vazia. Um teste para cada.

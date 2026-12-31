@@ -62,6 +62,22 @@ describe("asking who has a phone", () => {
     expect(f.start("ana")).toBeNull();
   });
 
+  it("counts the start it paid for from when it goes, so that the turn of the day lets no more through", () => {
+    const f = fixture({ limits: LIMITS });
+    for (const to of ["ana", "bo", "cy"]) f.pace().seek()!.found(to);
+    f.pass(23 * HOUR);
+    for (const to of ["ana", "bo", "cy"]) { expect(f.start(to), to).toBeNull(); f.pass(MINUTE); }
+    f.pass(2 * HOUR);
+    expect(f.newOnes("new")).toBe(0);
+  });
+
+  it("goes on with what was written down before anybody was marked as asked about", () => {
+    const f = fixture({ limits: LIMITS });
+    f.box.kept = Buffer.from(JSON.stringify({ v: 1, since: START, seen: START, recent: [], begun: {}, cap: { level: 0, until: null }, locked: 0 }));
+    f.again();
+    expect(f.start("ana")).toBeNull();
+  });
+
   it("is refused while WhatsApp limits the account", () => {
     const f = fixture();
     f.pace().lock(START + HOUR);
