@@ -6,12 +6,12 @@ import { usePhoneLayer } from "@/lib/phone-layers";
 import type { GroupOperation } from "@/lib/studio/change-api";
 import { useStoreSelector } from "@/state/store-select";
 import type { StudioAction } from "../../../../shared/studio";
-import { MESSENGER_KIND, type MessengerGroupView, type MessengerView } from "../../../../shared/messengers";
+import { MESSENGER_KIND, type MessengerGroupSummary, type MessengerGroupView, type MessengerView } from "../../../../shared/messengers";
 import { NodeModal } from "../open/NodeModal";
 import { GroupDecisionModal } from "./GroupDecisionModal";
 import { useChannelChanges } from "./use-channel-changes";
 
-type Group = MessengerGroupView & { hidden?: true };
+type Group = MessengerGroupSummary & { hidden?: true };
 const BUTTON = "ui-button ui-button-sm touch:min-h-11";
 const NOTE = "text-[12px] leading-4 text-ink-secondary";
 /** A group as named by whoever made it: text from outside, never markup. */
@@ -35,7 +35,7 @@ export function GroupList({ channel, groups, connected, onOpen, onFind }: { chan
           <span className="block truncate text-[13px] leading-[18px]"><bdi>{nameOf(group)}</bdi></span>
           <span className={`block truncate text-[12px] leading-4 ${group.state === "pending" ? "text-warning" : "text-ink-secondary"}`}>{[stateOf(group), group.mode && group.state !== "pending" ? t(`studio.groups.mode.${group.mode}`) : null].filter(Boolean).join(" · ")}</span>
           {troubleOf(group) && <span className="block text-[12px] leading-4 text-warning">{troubleOf(group)}</span>}
-          <span className={`block ${NOTE}`}>{[group.waiting ? t("studio.groups.waiting", { count: group.waiting }) : null, lastSeen(group.lastAt)].filter(Boolean).join(" · ")}</span>
+          {group.lastAt !== undefined && <span className={`block ${NOTE}`}>{[group.waiting ? t("studio.groups.waiting", { count: group.waiting }) : null, lastSeen(group.lastAt)].filter(Boolean).join(" · ")}</span>}
         </button>
       </li>)}</ul>}
     {onFind && <div className="border-t border-hairline p-3"><button type="button" className={BUTTON} onClick={onFind}>{t("studio.groups.find")}</button></div>}
@@ -74,11 +74,11 @@ export function GroupNode({ channel, group, can, connected, hold, changed, onBac
       {group.readsAll !== undefined && fact(t("studio.groups.fact.readsAll"), t(group.readsAll ? "studio.groups.yes" : "studio.groups.no"))}
       {group.writes !== undefined && fact(t("studio.groups.fact.writes"), t(group.writes ? "studio.groups.yes" : "studio.groups.adminsOnly"))}
       {group.waiting !== undefined && fact(t("studio.groups.fact.waiting"), String(group.waiting))}
-      {fact(t("studio.groups.fact.lastAt"), lastSeen(group.lastAt))}
+      {group.lastAt !== undefined && fact(t("studio.groups.fact.lastAt"), lastSeen(group.lastAt))}
     </dl>
     {/* Telegram tells of no deletion, so nothing is promised of it there. */}
-    {group.state === "active" && channel.kind !== MESSENGER_KIND.telegram && <p className={`px-3 pt-2 ${NOTE}`}>{t("studio.groups.deletedLimit")}</p>}
-    <div className="flex flex-wrap gap-2 p-3">
+    {channel.manages && group.state === "active" && channel.kind !== MESSENGER_KIND.telegram && <p className={`px-3 pt-2 ${NOTE}`}>{t("studio.groups.deletedLimit")}</p>}
+    {channel.manages && <div className="flex flex-wrap gap-2 p-3">
       {may("activate_messenger_group") && connected && action(t(group.state === "stopped" ? "studio.groups.authorizeAgain" : "studio.groups.authorize"), () => setDeciding(true))}
       {may("change_messenger_group") && action(t("studio.groups.change"), () => setDeciding(true))}
       {may("stop_messenger_group") && action(t("studio.groups.stop"), () => setStopping(true))}
@@ -87,7 +87,7 @@ export function GroupNode({ channel, group, can, connected, hold, changed, onBac
       {may("resume_messenger_initiative") && action(t("studio.groups.resume"), () => run("resume_messenger_initiative"))}
       {group.state === "active" && group.mode !== "called" && connected && action(t("studio.groups.resend"), () => run("resend_messenger_presentation"))}
       {action(t("studio.groups.forget"), () => run("forget_messenger_group"))}
-    </div>
+    </div>}
     <div className="px-3 pb-3 empty:hidden">{under(at, title)}</div>
     {stopping && <NodeModal onClose={() => setStopping(false)} steps={[{
       title: t("studio.groups.stopTitle"), body: <p>{t("studio.groups.stopBody")}</p>,
@@ -96,6 +96,6 @@ export function GroupNode({ channel, group, can, connected, hold, changed, onBac
         <button type="button" className={`${BUTTON} ui-button-primary`} onClick={() => { setStopping(false); run("stop_messenger_group"); }}>{t("studio.groups.stopYes")}</button>
       </>,
     }]} />}
-    {deciding && <GroupDecisionModal channel={channel} group={group} botName={botName} changed={changed} onClose={() => setDeciding(false)} />}
+    {deciding && <GroupDecisionModal channel={channel} group={group as MessengerGroupView} botName={botName} changed={changed} onClose={() => setDeciding(false)} />}
   </>;
 }

@@ -11,6 +11,7 @@ import { ChannelLink } from "./ChannelLink";
 import { ConnectModal } from "./ConnectModal";
 import { ContactsModal } from "./ContactsModal";
 import { FindGroups } from "./FindGroups";
+import { MESSENGER_KIND } from "../../../../shared/messengers";
 import { GroupList, GroupNode } from "./GroupNode";
 import { LinkMine } from "./LinkMine";
 import { TestChat } from "./TestChat";
@@ -56,8 +57,8 @@ function Messenger({ node, view, hold, reload, id }: ChannelNodeProps & { id: st
   const author = channel.connectedBy ? t("studio.channels.connectedBy", { name: channel.connectedBy }) : channel.createdBy ? t("studio.channels.createdBy", { name: channel.createdBy }) : null;
   const link = channel.links.find((one) => one.id === open);
   if (link) return <ChannelLink channel={channel} link={link} view={view} hold={hold} changed={changed} onBack={() => setOpen(null)} />;
-  // What the server sends of a group goes to who manages the channel; nobody else is shown one, or how many there are.
-  const groups = channel.manages ? channel.groups : undefined, connected = channel.state === "on";
+  // Who does not manage the channel is sent little of each group, and is offered nothing over it.
+  const groups = channel.groups, connected = channel.state === "on";
   const opened = groups?.find((one) => one.id === group);
   if (opened) return <GroupNode key={opened.id} channel={channel} group={opened} can={view.nodes.find((one) => one.id === `channel-group:${opened.id}`)?.can ?? []} connected={connected} hold={hold} changed={changed} onBack={() => setGroup(null)} />;
 
@@ -73,7 +74,7 @@ function Messenger({ node, view, hold, reload, id }: ChannelNodeProps & { id: st
     <ul className="divide-y divide-hairline border-t border-hairline">{channel.links.map((one) => <NodeRow key={one.id} data-studio-row={one.id} name={linkName(one)} out={!one.serves} note={one.default ? t("studio.channels.default") : undefined} onOpen={() => setOpen(one.id)} />)}</ul>
     {channel.hidden && <p className="px-3 py-2 text-[12px] leading-4 text-ink-secondary">{t("studio.channels.hidden")}</p>}
     {why && <p className="border-t border-hairline px-3 py-2 text-[12px] leading-4 text-ink-secondary">{reasonText(why)}</p>}
-    {groups && (groups.length > 0 || takesGroups) && <GroupList channel={channel} groups={groups} connected={connected} onOpen={setGroup} onFind={takesGroups && connected ? () => setModal("find") : undefined} />}
+    {groups && (groups.length > 0 || takesGroups) && <GroupList channel={channel} groups={groups} connected={connected} onOpen={setGroup} onFind={takesGroups && connected && channel.kind !== MESSENGER_KIND.telegram ? () => setModal("find") : undefined} />}
     <LinkMine channel={channel.id} embedded />
     <div className="flex flex-wrap gap-2 border-t border-hairline p-3">
       {channel.manages && <button type="button" className="ui-button ui-button-sm touch:min-h-11" onClick={() => setModal("connect")}>{t("studio.channels.connect")}</button>}

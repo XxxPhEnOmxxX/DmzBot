@@ -15,7 +15,7 @@ vi.mock("@/state/store-select", async (original) => ({ ...await original<typeof 
 vi.mock("@/lib/mcp-servers", async (original) => ({ ...await original<typeof import("@/lib/mcp-servers")>(), useMcpServers: () => ({ servers: fixture.servers, error: false, refresh: async () => fixture.servers }) }));
 
 import { ChannelNode } from "./ChannelNode";
-import { MESSENGER_KIND, type MessengerFoundGroups, type MessengerKindView } from "../../../../shared/messengers";
+import { type MessengerFoundGroups, type MessengerKindView } from "../../../../shared/messengers";
 import type { McpServerSummary } from "@/lib/mcp-servers";
 
 const HOSTILE = "<img src=x onerror=alert(1)> Tower B";
@@ -59,7 +59,7 @@ beforeEach(() => {
     const method = init?.method ?? "GET", body = init?.body ? JSON.parse(String(init.body)) : undefined;
     calls.push({ method, path, ...(body ? { body } : {}) });
     if (path === "/api/messengers") return reply({ channels: [channel()], policy: "allow" });
-    if (path === "/api/messengers/kinds") return reply({ kinds: [{ kind: MESSENGER_KIND.telegram, fields: [], simulated: false, can: { groups: "existing" } }] satisfies MessengerKindView[] });
+    if (path === "/api/messengers/kinds") return reply({ kinds: [{ kind, fields: [], simulated: false, can: { groups: "existing" } }] satisfies MessengerKindView[] });
     if (path === "/api/me/messengers") return reply({ linked: [], codes: [], channels: [] });
     if (path === "/api/messengers/c1/groups") return reply({ groups: found } satisfies MessengerFoundGroups);
     if (refused && body) return reply({ error: refused }, 409);
@@ -83,11 +83,40 @@ describe("the groups of a channel", () => {
     expect(document.querySelector("img")).toBeNull();
   });
 
-  it("shows who does not manage the channel no group, no count and no search", async () => {
-    manages = false; leaked = true;
+  it("shows who does not manage the channel each group, with no search and nothing to press", async () => {
+    manages = false; leaked = true; kind = "whatsapp";
+    // What the server sends to them: what each is, and who answers for it.
+    groups = [{ id: "g1", name: "Suppliers", state: "active", mode: "called", bots: ["quotes"], responsible: "Ana" } as never];
     await draw();
-    expect(text()).not.toContain("Groups");
+    expect(text()).toContain("Groups · 1");
     expect(button("Find groups")).toBeUndefined();
+    await open();
+    for (const said of ["Suppliers", "Active", "Called", "Quotes", "Ana"]) expect(text(), said).toContain(said);
+    for (const never of ["Change…", "Stop…", "Delete group…", "Refuse…", "Take the bot out…"]) expect(button(never), never).toBeUndefined();
+    for (const never of ["Last activity", "Waiting to be read", "takes it out of the line", "Invalid"]) expect(text(), never).not.toContain(never);
+  });
+
+  it("offers no search of groups where the service lists none", async () => {
+    await draw();
+    expect(text()).toContain("Groups · 1");
+    expect(button("Find groups")).toBeUndefined();
+    await act(async () => root.unmount());
+    root = createRoot(document.body.appendChild(document.createElement("div")));
+    kind = "whatsapp";
+    await draw();
+    expect(button("Find groups")).toBeTruthy();
+  });
+
+  it("tells, before a group is authorized, what the deciding does not undo", async () => {
+    groups = [group({ state: "pending" as never, mode: null as never, responsible: null as never, revision: 0 })];
+    await draw();
+    await open();
+    await press("Authorize…");
+    for (const said of [
+      "What you delete here stays in the backups until they are replaced, today in about five weeks.",
+      "An answer given to someone who linked their account may repeat what another person in the group said, and that answer is not deleted.",
+      "The bot may tell anyone in the group, including people from outside the company, what it knows in common: its instructions, skills and shared memory.",
+    ]) expect(text(), said).toContain(said);
   });
 
   it("opens one with what is known of it", async () => {
@@ -117,7 +146,7 @@ describe("the groups of a channel", () => {
   });
 
   it("offers nothing that needs the connection while it is down", async () => {
-    state = "down";
+    state = "down"; kind = "whatsapp";
     await draw();
     await open();
     expect(button("Change…")).toBeTruthy();
@@ -190,6 +219,7 @@ describe("the groups of a channel", () => {
   it("finds groups and adds one, keeping nothing of the list after closing", async () => {
     found = [{ found: "f1", name: HOSTILE }];
     confirm = false;
+    kind = "whatsapp";
     await draw();
     await press("Find groups");
     expect(text()).toContain(HOSTILE);

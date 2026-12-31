@@ -64,6 +64,8 @@ export type GroupMark = (typeof GROUP_MARKS)[number];
 export interface GroupBot { bot: string; why?: "permission" | "engine" }
 
 /** A group as the Studio shows it, under its channel; never what was written there. */
+/** A group as who only sees the channel is told of it: what it is, and who answers for it. */
+export type MessengerGroupSummary = Pick<MessengerGroupView, "id" | "name" | "state" | "mode" | "bots" | "responsible"> & Partial<MessengerGroupView>;
 export interface MessengerGroupView {
   /** The channels' own id of it, never the service's. */
   id: string;
@@ -192,7 +194,8 @@ export interface MessengerView {
   /** It has links to bots the reader does not see. */
   hidden: boolean;
   /** Its groups, and which of its bots may go to one, for who manages it. `hidden`: one has bots the reader does not see. */
-  groups?: (MessengerGroupView & { hidden?: true })[];
+  /** To who only answers for the unit of the channel, each group has nothing but what MessengerGroupSummary requires. */
+  groups?: (MessengerGroupSummary & { hidden?: true })[];
   groupBots?: GroupBot[];
 }
 
