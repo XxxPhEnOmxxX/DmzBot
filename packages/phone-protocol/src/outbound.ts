@@ -42,9 +42,27 @@ const SENT_NOUNS = new Set(["MESSAGE", "COMMENT", "POST", "EMAIL", "MAIL", "INVO
 /** Telnyx's hosted server reaches its whole API through one tool, so any call of it may ring, text or buy. */
 const RAW_API_ACTION = /^mcp__.+__invoke_api_endpoint$|^mcp_.+_invoke_api_endpoint$/;
 
-/** A read verb first means the rest of the name is what is being read:
- * REDDIT_GET_POST fetches a post, it does not post. */
 const READ_VERBS = new Set(["GET", "LIST", "FETCH", "SEARCH", "READ", "FIND", "RETRIEVE", "LOOKUP", "DOWNLOAD", "VIEW", "CHECK", "COUNT"]);
+/** Words that name removing something. */
+export const DELETE_WORDS: ReadonlySet<string> = new Set(["DELETE", "REMOVE", "DESTROY", "PURGE", "TRASH", "ERASE", "DROP", "WIPE", "UNPUBLISH"]);
+/** Verbs that, right after a read verb, change what they name (FIND_REPLACE). TRASH there is what is read (LIST_TRASH). */
+const CHANGE_VERBS = new Set([...[...DELETE_WORDS].filter((word) => word !== "TRASH"), "ADD", "APPEND", "CLEAR", "CREATE", "INSERT", "MARK", "MODIFY", "MOVE", "RENAME", "REPLACE", "SET", "UPDATE", "UPSERT"]);
+/** After AND or OR a word may be a second verb, even one that is often the thing being read (GET_POST, GET_MERGE_REQUEST). */
+const JOINED_VERBS = new Set([...CHANGE_VERBS, ...SEND_VERBS, ...DELETE_WORDS, "ARCHIVE", "ASSIGN", "BLOCK", "CANCEL", "CLOSE", "DISABLE", "EDIT", "ENABLE",
+  "GRANT", "IMPORT", "MERGE", "PATCH", "REVOKE", "UNSUBSCRIBE", "UPLOAD", "WRITE"]);
+
+/** Does an action that begins by reading go on to change something? `words` are the action's, verb first. */
+export function goesOnToChange(words: readonly string[]): boolean {
+  const rest = words.slice(1);
+  const joined = rest.findIndex((word) => word === "AND" || word === "OR");
+  return CHANGE_VERBS.has(rest[0] ?? "") || (joined >= 0 && rest.slice(joined + 1).some((word) => JOINED_VERBS.has(word)));
+}
+
+/** Do these words of an action, verb first, only read? A read verb first means the rest of the name is what is being read
+ * (REDDIT_GET_POST fetches a post), unless it goes on to change something. */
+export function wordsOnlyRead(words: readonly string[]): boolean {
+  return words.length > 0 && READ_VERBS.has(words[0]!) && !goesOnToChange(words);
+}
 
 /** Composio reads known by slug, since some put the noun first (GOOGLECALENDAR_EVENTS_LIST lists events). */
 export const KNOWN_READ_SLUGS: ReadonlySet<string> = new Set([
@@ -92,8 +110,7 @@ export function actionTokens(name: string): string[] {
  * become reads merely because they send nothing to another person. */
 export function isReadOnlyTool(name: string): boolean {
   if (KNOWN_READ_SLUGS.has(name.replace(/^mcp(?:__|_)(?:composio|own_apps)(?:__|_)/, ""))) return true;
-  const tokens = actionTokens(name);
-  return tokens.length > 0 && READ_VERBS.has(tokens[0]);
+  return wordsOnlyRead(actionTokens(name));
 }
 
 /** The built-in agents server's X research tools only read X: x_post reads a post, it does not post one. */
