@@ -309,11 +309,13 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     if (!channel) throw new Error("There is no such channel.");
     return reachOf(channel, driverOf(channel.kind)?.can.service);
   });
+  // Security: of who it was, only the id the server gave the contact: no name, phone or words.
+  blocks.onWish((wish, channel, contact) => identity.recordAudit({ actor: "system", event: wish === "asked" ? "agents.messenger-stop-asked" : "agents.messenger-stop-returned", details: { ...channelNamed(messengers.channel(channel) ?? { id: channel, name: "" }), ...(contact === null ? {} : { contact }) } }));
   const starting = createMessengerStarts({
     dataDir: deps.dataDir, store: db, channels: messengers, inbox: deps.inbox, language: deps.personLanguage, botName: nameOf, idOf, recordAudit: identity.recordAudit,
     resumed(channel) { for (const id of channel === null ? messengers.channels().map((one) => one.id) : [channel]) outbox.changed(id); },
   });
-  const matters = createMatters(db);
+  const matters = createMatters(db, (out) => { outbox.cancel(out); });
   const gate = createGate({ store: db, blocks, messengers, service, personOf, accountBefore: signedIn.before, startWaits: starting.limits.waits, groups: messengerGroups, uses, initiative: (group, written) => groups.mayLeaveFirst(group, written), matter: matters.answers });
   const templates = createTemplateCatalog({ connectionOf: (channel) => supervisor.connectionOf(channel), chosenOf: messengers.templatesOf });
   const outbox = createOutbox({
@@ -563,7 +565,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       deps.introductions.asked(person);
       return personName(person) ?? "";
     },
-    store, db, messengers, service, findIn: finderOf(supervisor.connectionOf), templatesOn: templates.usableOn, blocks, limits: starting.limits, start: starts.start, onOutcome: outbox.onOutcome, originOf: deps.originOf, readOf: deps.readOf, language: deps.personLanguage,
+    store, db, messengers, service, findIn: finderOf(supervisor.connectionOf), templatesOn: templates.usableOn, blocks, limits: starting.limits, start: starts.start, onOutcome: outbox.onOutcome, cancel: outbox.cancel, originOf: deps.originOf, readOf: deps.readOf, language: deps.personLanguage,
     personAt: personOf, idOf: (key) => (people.byKey(key)?.state === "active" ? idOf(key) : null), uses: (key, bot) => atLeast(deps.level(key, bot), "chat"), keeps,
     taken: (channel, bot, contact) => contacts.held(channel, bot, contact, deps.heldBy),
     personOf: (auth) => (auth.kind === "session" ? personKey(auth.session) : null),
