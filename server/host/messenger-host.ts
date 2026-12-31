@@ -351,8 +351,8 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   const notify = createMessengerNotify({ ...deps.preferences, placesOf: toldPlacesOf(db.db, { channels: messengers.channels, serves: (channel, bot, personId) => messengers.linkFor(channel, bot, personId) !== null, spaceOf: (channel) => service(channel).space, refsOf: accounts.refsOf }), start: starts.start });
   const fileAt = (path: string) => { const ref = basename(path), found = openStoredFile(ref); return found && { ref, bytes: found.size }; };
   /** Beside the web, where it is already. Why it stayed there is told once, until one goes. */
-  function tellUser(bot: BotRecord, threadId: string, line: Message, origin: Told["origin"], files: readonly Message[] = [line]): void {
-    const key = deps.mainOf(threadId, bot), id = key === null ? null : idOf(key), text = line.text?.trim();
+  function tellUser(bot: BotRecord, threadId: string, line: Message, origin: Told["origin"], files: readonly Message[] = [line], key = deps.mainOf(threadId, bot)): void {
+    const id = key === null ? null : idOf(key), text = line.text?.trim();
     if (key === null || id === null || !text) return;
     const done = notify({ bot: bot.id, person: { key, id }, origin, text, files: outFiles(files, fileAt), from: { thread: threadId, message: line.id } }), about = `messenger-notify:${key}:${bot.id}`;
     if (done.is === "going") deps.inbox().over(about);
@@ -451,10 +451,14 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     },
     // Security: what someone outside said reaches who asked as something read from outside, quoted, and starts no turn.
     tell({ person, thread, bot, contact, title, text, quote }) {
-      if (store.botByThread(thread)?.id !== bot) return false;
+      const known = store.botByThread(thread);
+      if (known?.id !== bot) return false;
       const quoted = (quote ?? "").split("\n").filter(Boolean).map((line) => `> ${line}`).join("\n");
-      store.appendMessage(thread, { role: "bot", kind: "text", text: [say(person, "server.messengers.matterReport", { contact, title, text }), quoted].filter(Boolean).join("\n\n") });
+      const said = store.appendMessage(thread, { role: "bot", kind: "text", text: [say(person, "server.messengers.matterReport", { contact, title, text }), quoted].filter(Boolean).join("\n\n") });
       deps.markRead(thread, { kind: "messenger" });
+      // Who asked is told also where they prefer, whichever of their conversations they asked in.
+      try { tellUser(known, thread, said, { way: "order", person }, [said], person); }
+      catch (error) { console.error(`messengers: a report was not told (${error instanceof Error ? error.name : "unknown"})`); }
       return true;
     },
   });
