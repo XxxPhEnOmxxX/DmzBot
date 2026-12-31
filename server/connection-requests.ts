@@ -111,6 +111,8 @@ export function createConnectionRequests({ file, closed, changed, now = Date.now
     ask(bot: string, item: string, { reason, threadId, asked, readOutside, opens }: Asked): AskOutcome {
       const all = readable(), was = all.find((one) => one.bot === bot && one.item === item);
       if (!was && all.filter((one) => one.bot === bot).length >= MAX_OPEN_REQUESTS) return { state: "full", quiet: true };
+      // Security: what somebody outside brought never takes the place of what a person asked for, reason and all.
+      if (asked === ASKED_OUTSIDE && was?.asked && was.asked !== ASKED_OUTSIDE) return { state: "updated", quiet: true };
       const request: Stored = { bot, item, origin: "bot", ...(reason ? { reason } : {}), threadId, ...(asked ? { asked } : {}), ...(readOutside ? { readOutside } : {}), ...(opens ? { opens } : {}), at: now() };
       save(was ? all.map((one) => (one === was ? request : one)) : [...all, request]);
       return { state: was ? "updated" : "opened", quiet: Boolean(was) || quietly(bot, item) };

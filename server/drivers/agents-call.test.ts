@@ -119,7 +119,7 @@ describe("create_bot connections", () => {
     for (const connections of [null, "", undefined]) expect(await sent("create_bot", { ...scout, connections })).toBeUndefined();
   });
 
-  // The ids are not listed: they cost the tight CLI budget a cut in every tool's words. The server's refusal names them.
+  // create_bot lists the ids (agents-catalog-connections.test.ts); the group operation, whose words say "as in create_bot", does not.
   it("takes connections in both tools' schemas", () => {
     const create = (fullInputSchema("create_bot") as { properties: object }).properties as Record<string, { items?: { type?: string } }>;
     expect(create.connections?.items?.type).toBe("string");

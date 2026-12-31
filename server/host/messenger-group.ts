@@ -15,7 +15,7 @@ import type { WorkLinesHost } from "./work-lines-host.ts";
 export interface MessengerGroupDeps {
   db: MessengerDb["db"];
   refOf: MessengerDb["refOf"];
-  store: Pick<Store, "bot" | "bots" | "tasks" | "taskByThread" | "createTask" | "setTaskClosedBy" | "messagesFor">;
+  store: Pick<Store, "bot" | "bots" | "tasks" | "taskByThread" | "createTask" | "setTaskClosedBy" | "messagesFor" | "cutMessage" | "forgetResumeCursors">;
   lines: Pick<WorkLinesHost, "registry" | "refusal">;
   channelName(channel: string): string | null;
   busy(bot: string, threadId: string): boolean;

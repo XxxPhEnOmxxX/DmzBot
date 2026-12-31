@@ -8,6 +8,7 @@ import type { DirectSendInput, DirectSendReceipt } from "../direct-send.ts";
 import type { GroupFacts, MessengerGroups } from "../identity/messenger-groups.ts";
 import { messengerKeyOf, messengerSendId } from "../messenger-lines.ts";
 import { withTransaction } from "../identity/db.ts";
+import { createGroupBlocks, type GroupBlock } from "../messengers/group-blocks.ts";
 import { createGroupPace } from "../messengers/group-pace.ts";
 import { readSaid } from "../messengers/group-said.ts";
 import type { MessengerDb } from "../messengers/db.ts";
@@ -19,6 +20,7 @@ import type { CalledInGroup, GroupHooks, ReadInGroup, ReceivedInGroup } from "..
 import type { Taken, TakenFile, WithFiles } from "../messengers/media.ts";
 import { createWho } from "../messengers/who.ts";
 import { serverLine, type LineLanguage } from "../server-lines.ts";
+import { cutBlock } from "./messenger-group-cut.ts";
 import { createMessengerGroup, type MessengerGroupDeps, type SaidInGroup } from "./messenger-group.ts";
 import { createMessengerGroupNotices, type MessengerGroupNoticesDeps } from "./messenger-group-notices.ts";
 import { createRefusals, type RefusalsDeps } from "./messenger-refusals.ts";
@@ -124,6 +126,24 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
   }
 
   const refusals = createRefusals(deps);
+  const blocks = createGroupBlocks(db);
+  /** Where each of these goes in the row of a turn, numbered as `framed` numbers them. */
+  const placed = (messages: readonly CalledInGroup[]): GroupBlock[] => messages.flatMap(({ key, at, quoted, quotedKey }, index) => [
+    { ref: key, position: index + 1, quoted: false, at }, ...(quoted && quotedKey ? [{ ref: quotedKey, position: index + 1, quoted: true, at }] : []),
+  ]);
+  /** Takes out of the rows of a line what was deleted by who wrote it (spec, section 5).
+   * Security: the engine resumes a session with what it was given, so it is made to read the line again, as it now is. */
+  function cutDeleted(botId: string, threadId: string): void {
+    const due = blocks.due(threadId);
+    if (!due.length) return;
+    const marker = serverLine(deps.threadLanguage(threadId), "server.messengers.group.deleted");
+    for (const line of talks.messagesFor(threadId)) {
+      let text = line.text ?? "";
+      for (const { sendId, position, quoted } of due) if (line.sendId === sendId) text = cutBlock(text, position, quoted, marker) ?? text;
+      if (text !== (line.text ?? "")) talks.cutMessage(threadId, { ...line, text });
+    }
+    talks.forgetResumeCursors(botId, threadId);
+  }
   /** What is being handed over now, by the conversation of the bot. */
   const handing = new Map<string, { conversation: string; bot: string }>();
 
@@ -154,10 +174,12 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
     if (some && !(standing?.is === "active" && standing.bots.includes(bot))) throw new Error("This group is no longer this bot's to read.");
     const images = imageRoom(), text = talk.framed(threadId, from, [], messages.map((message) => saidOf(threadId, message, taken, images)), acts(conversation));
     deps.readOutside(threadId);
+    blocks.keep(conversation, threadId, sendId, placed(messages));
     deps.callers.keep(first.key, { conversation, reach: { nobody: true }, silent: true });
     const asker = groups.responsibleOf(conversation), email = asker === null ? null : deps.emailOf(asker), label = channel(from)?.name;
     // Security: "queue", as in `deliver`.
     await deps.send({ botId: bot, threadId, text, sendId, trigger: { kind: "routine", ...(label === undefined ? {} : { label }), ...(email === null ? {} : { email }) }, personPresent: false, followUp: "queue" });
+    cutDeleted(bot, threadId);
   }
 
   async function deliver({ channel: from, conversation, bot, reach, messages, before: earlier = [] }: ReceivedInGroup): Promise<void> {
@@ -174,6 +196,7 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
     const images = imageRoom(), said = (list: readonly CalledInGroup[]) => list.map((message) => saidOf(threadId, message, taken, images));
     const earlierSaid = said(before), text = talk.framed(threadId, from, said(messages), earlierSaid, acts(conversation));
     deps.readOutside(threadId);
+    blocks.keep(conversation, threadId, sendId, placed([...before, ...messages]));
     deps.callers.keep(first.key, { conversation, reach, quotes: messages.at(-1)!.id });
     const asker = "person" in reach ? reach.person : groups.responsibleOf(conversation), email = asker === null ? null : deps.emailOf(asker), label = channel(from)?.name;
     handing.set(threadId, { conversation, bot });
@@ -181,6 +204,7 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
       // Security: "queue", so it never joins a turn that runs, which may be somebody else's.
       await deps.send({ botId: bot, threadId, text, sendId, trigger: { kind: "routine", ...(label === undefined ? {} : { label }), ...(email === null ? {} : { email }) }, personPresent: false, followUp: "queue" });
       refusals.took(first.key);
+      cutDeleted(bot, threadId);
     } catch (error) {
       refusals.refused(error, first.key, item);
     } finally { handing.delete(threadId); }
@@ -216,6 +240,12 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
   }
 
   const hooks: GroupHooks = {
+    deleted(group, key) {
+      blocks.deleted(group, key, Date.now());
+      const reached = new Set(blocks.threads(group, key));
+      if (!reached.size) return;
+      for (const { bot, sessions } of talk.linesOf(group)) for (const { thread } of sessions) if (reached.has(thread)) cutDeleted(bot, thread);
+    },
     decided: (group) => (groups.group(group)?.revision ?? 0) > 0, left: (group) => { outOf(group, "out"); }, joined: (group) => { outOf(group, "joined"); }, back: groups.back, changed: () => { deps.changed(); },
     standing, readable: (group) => { presentation.present(group); }, nameOf: deps.nameOf, uses: deps.uses, deliver, read, pending: notices.pending, endless: (group) => { notices.tell(group, "endless"); },
     taken(conversation, bot) {
@@ -233,6 +263,7 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
     mayLeaveFirst: pace.mayLeave,
     /** A turn ended well in a conversation. Of a batch that was read where the bot speaks first, what it chose to say leaves. */
     settled({ botId, threadId, turnId }: { botId: string; threadId: string; turnId: string }): void {
+      cutDeleted(botId, threadId);
       const path = talks.messagesFor(threadId), at = path.findLastIndex((line) => line.role === "bot" && line.kind === "text" && line.turnId === turnId);
       const asked = path.slice(0, at).findLast((line) => line.role === "user"), key = asked && messengerKeyOf(asked.sendId), caller = key ? deps.callers.of(key) : null;
       if (at < 0 || !caller?.silent) return;

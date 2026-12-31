@@ -77,6 +77,14 @@ describe("a contact forgotten", () => {
     expect(blocks.standing("a", wrote("a", "lia")), "the same person, when they write again").toEqual({ asked: 5, admin: true });
   });
 
+  it("takes what they left for the owner with them", async () => {
+    const { wrote, forgetContact, store, count } = fixture(), lia = wrote("a", "lia");
+    const leave = store.db.prepare("INSERT INTO messages_left (channel, ref, sealed, at) VALUES (?, ?, x'00', 1)");
+    for (const [channel, who] of [["a", "lia"], ["a", "rui"], ["b", "lia"]] as const) leave.run(channel, store.refOf("one", who));
+    await forgetContact("p_admin", lia);
+    expect(count("messages_left")).toBe(2);
+  });
+
   it("asked again fails nothing and writes nothing down", async () => {
     const { wrote, forgetContact, calls } = fixture(), lia = wrote("a", "lia");
     await forgetContact("p_admin", lia);
