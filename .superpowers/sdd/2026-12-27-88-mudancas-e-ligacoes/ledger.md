@@ -164,6 +164,25 @@ Aprovado pelo Chefe no que não aguarda o usuário. Nenhum código começado: es
   - A regra de quem é contado fica em `server/studio/unconnected.ts`; barreiras (gerenciar, ver, marca da página) provadas por retirada.
   - A recusa `tool-to-bot` e o texto dela saíram.
 
+## T12b — aviso, pedido de retirada e conversa do leitor anterior (2026-12-31, exec-88a)
+
+Impacto visual **D1** (textos na caixa de entrada). Decisões do Chefe por delegação de 31/12 (“Tome as decisões mais eficientes e que atendas os principios de projeto e do produto”):
+
+- Retirada: ação nova `ask_removal` em `agent_link`; `end` segue recusando com o motivo (U4). Só por um lado da ligação ou o leitor, pelo bot próprio ou um bot da ligação; pede e não muda nada. Um pedido aberto por ligação: `claimNotice` com a ligação e `updatedAt`, sem coluna. Vai a quem a criou, se ainda administra, ou a outro administrador.
+- Textos aprovados (`server.links.news.administered`, `administeredOwn`, `administeredGroup`, `administeredGroups`, `removalAsked`). “Seu bot”, a palavra de tela do produto; as chaves antigas de ligação que dizem “seu agente” ficam, como achado de vocabulário para o relatório.
+- Mudança, pausa e fim feitos por quem administra avisam os dois lados.
+- Conversa do leitor anterior: a spec só diz que fica com quem a tinha. Fica para ler; uma recusa ali não conta na ligação nem avisa o novo leitor.
+- **Limite:** grupo que pede a uma pessoa, pela administração: o lado que pede não recebe aviso (não há texto aprovado; o aviso da spec é ao dono do destino).
+- **Para a T12c:** pelo `agent_link`, numa ligação da administração, o que só estreita continua; ampliar, assumir e retomar passam a ser recusados e mandam fazer no mapa, onde há a prévia com o sim (spec, “Quem pode ligar o quê”, a emendar com essa linha). Entra junto com a T12c, para o administrador não ficar sem caminho. Texto: “Isso amplia uma ligação feita pela administração: faça no mapa, onde você vê o que muda antes de confirmar”.
+
+## T12b — conserto depois da revisão (2026-12-31, exec-88a)
+
+- Revisão da exec-rev3, dois itens e um limite (`revisao-88-t12b.md`). Vermelho lido antes: 3 casos do caminho do bot e 2 da porta do mandato.
+- **Pelo bot:** mudança, pausa, retomada e fim de uma ligação da administração avisam os dois lados, em nome de quem administra, como pela tela.
+- **Porta do mandato:** a conversa do leitor anterior continua recusada, mas nada dela é gravado na ligação (`LinkWork.silent`). Retiradas: cada uma das três portas (turno, uso de app, mandato) derruba o teste dela.
+- **Grupo que pede a uma pessoa ou bot:** quem responde pelo grupo que pede é avisado. Texto aprovado pelo Chefe: “texto do item 3 APROVADO, pt e en como você mandou”.
+- **Quem é nomeado** — Chefe: “APROVADO — "A administração"/"The administration", "uma pessoa"/"a person", "um bot"/"a bot" […] regra de quem vê: person-sight.ts para pessoa, o "sees" do agent_link para bot” e “o aviso não pode esconder de um lado o que a lista do agent_link já mostra a esse mesmo lado”. Como a lista nomeia sempre as duas pontas, o aviso também; só o administrador e quem pede a retirada saem sem nome para quem não os encontra no mapa. Por isso “um bot” não entrou no catálogo.
+
 ## Bot apagado no Histórico (2026-12-31, exec-88c)
 
 - **Decisão do usuário, 31/12** (“Todas recomendações”), preparo decisão 1: “Somar o responsável do grupo tocado pela mudança, lendo “um bot apagado”: a spec (U6) lhe dá as mudanças dos grupos que gerencia, e hoje ele perde a linha quando o bot é apagado. Não vaza nome. Amplia leitura: é do usuário.”

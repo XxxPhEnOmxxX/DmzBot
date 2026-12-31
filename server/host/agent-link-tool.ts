@@ -3,10 +3,11 @@ import type { LinkAbility, LinkEnd, LinkPolicy } from "../../shared/agent-link.t
 import { defaultBotPerson } from "../../shared/default-bot.ts";
 import { pointFile } from "../agent-links/files.ts";
 import { newlyPaused } from "../agent-links/pauses.ts";
-import { createLinkTool, type LinkNews, type LinkSaid, type LinkToolDeps, type LinkTurn } from "../agent-links/tool.ts";
+import { createLinkTool, type LinkName, type LinkNews, type LinkSaid, type LinkToolDeps, type LinkTurn } from "../agent-links/tool.ts";
 import { noticeTool, type ChatNoticeKey } from "../chat-notices.ts";
 import type { AgentLinkStore } from "../identity/agent-links.ts";
 import type { PeopleDirectory } from "../identity/people-directory.ts";
+import { seesPerson } from "../identity/person-sight.ts";
 import { PASS } from "../routes/table.ts";
 import { serverLine, type ServerLineKey } from "../server-lines.ts";
 import type { BotRecord, Message } from "../store.ts";
@@ -38,6 +39,8 @@ export interface AgentLinkToolHostDeps {
   fileRoots?(botId: string, threadId: string): string[];
   /** A line in the person's Inbox. */
   deliver(personKey: string, news: { title: string; text: string; botId: string }): void;
+  /** True the first time a key is asked for. */
+  claimNotice(key: string): boolean;
   language(personKey: string): string | undefined;
 }
 
@@ -63,11 +66,16 @@ const SAID: Record<LinkSaid, ChatNoticeKey> = {
   invite: "chat.notice.linkInvited", accept: "chat.notice.linkAccepted", approve: "chat.notice.linkApproved", refuse: "chat.notice.linkDeclined",
   limit: "chat.notice.linkChanged", pause: "chat.notice.linkPaused", resume: "chat.notice.linkResumed", end: "chat.notice.linkEnded",
 };
+const UNSEEN: Record<Extract<LinkName, object>["unseen"], ServerLineKey> = {
+  administration: "server.links.someAdministration", person: "server.links.somePerson",
+};
 const CAN: Record<LinkAbility, ServerLineKey> = { ask: "server.links.can.ask", work: "server.links.can.work", notify: "server.links.can.notify" };
 const NEWS: Record<LinkNews, ServerLineKey> = {
   invited: "server.links.news.invited", accepted: "server.links.news.accepted", awaitingAdmin: "server.links.news.awaitingAdmin", added: "server.links.news.added",
   refused: "server.links.news.refused", changed: "server.links.news.changed", paused: "server.links.news.paused",
   resumed: "server.links.news.resumed", ended: "server.links.news.ended",
+  administered: "server.links.news.administered", administeredOwn: "server.links.news.administeredOwn", administeredGroup: "server.links.news.administeredGroup",
+  administeredGroups: "server.links.news.administeredGroups", administeredFromGroup: "server.links.news.administeredFromGroup", removalAsked: "server.links.news.removalAsked",
 };
 
 export function createAgentLinkToolHost(deps: AgentLinkToolHostDeps) {
@@ -118,13 +126,28 @@ export function createAgentLinkToolHost(deps: AgentLinkToolHostDeps) {
     saySettings: (threadId, { rounds, policy }) => {
       deps.appendMessage(threadId, { role: "bot", kind: "activity", tool: noticeTool("chat.notice.linkSettings", { rounds, why: POLICY[policy] }, { ok: true }) });
     },
-    tell: (personId, news, { name, can }) => {
+    claim: (key) => deps.claimNotice(key),
+    seesPerson: (viewerId, personId) => {
+      const who = person(viewerId), snapshot = deps.org?.read();
+      if (!who) return false;
+      // As the map (identity/person-sight.ts), for who is not the one asking: their permission is read here.
+      if (viewerId === personId || deps.people.permissionsOf(who.key)?.has("people.manage")) return true;
+      return Boolean(snapshot && seesPerson(snapshot, { kind: "turn" }, viewerId, personId));
+    },
+    tell: (personId, news, { name, can, from, to }) => {
       const who = person(personId);
       if (!who) return;
       const language = deps.language(who.key);
       const allowed = can ? ABILITY_ORDER.filter((one) => can.includes(one)).map((one) => serverLine(language, CAN[one])).join(", ") : "";
-      const text = serverLine(language, NEWS[news], { name, can: allowed });
       const own = ownAgent(who.key, who.email);
+      const mine = own?.name ?? "DmzBot";
+      // An unnamed one stands as a mark first, so that it is written with a capital where it opens a sentence.
+      const unseen: ServerLineKey[] = [];
+      const word = (one: LinkName) => (typeof one === "string" ? one : `\u0001${unseen.push(UNSEEN[one.unseen]) - 1}\u0001`);
+      const said = (at: string) => serverLine(language, unseen[Number(at)]!);
+      const text = serverLine(language, NEWS[news], { name: word(name), can: allowed, from: word(from ?? mine), to: word(to ?? mine) })
+        .replace(/(?<=^|\. )\u0001(\d)\u0001/g, (_, at: string) => said(at)[0]!.toUpperCase() + said(at).slice(1))
+        .replace(/\u0001(\d)\u0001/g, (_, at: string) => said(at));
       deps.deliver(who.key, { title: serverLine(language, "server.links.news.title"), text, botId: own?.id ?? "" });
       // A personal DmzBot's main conversation is its first one, whichever is open now.
       const main = own && [...deps.tasks(own.id)].sort((a, b) => a.createdAt - b.createdAt)[0]?.threadId;
