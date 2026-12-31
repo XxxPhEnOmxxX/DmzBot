@@ -52,7 +52,7 @@ function readAs(key: string, world: World, permissions: Permission[] = [], over:
   const deps: ItemsDeps = {
     bots: () => bots, servers: release.servers, apps: ["gmail", "slack"], grants, lineOf,
     appReleased: (botId, slug) => grants.granted(botId, appResource(slug)),
-    skills: (one, who) => shownSkills({ cfg: { features: { skillsLibrary: true } } as AppConfig, listBotSkills: (each) => listSkills(each.id) }, one, who, one.threadId),
+    skills: (one, who, names) => shownSkills({ cfg: { features: { skillsLibrary: true } } as AppConfig, listBotSkills: (each) => listSkills(each.id) }, one, who, one.threadId, names),
     profileOff: () => [],
     memory: () => [{ path: "memory/clients.md", name: "clients.md", bytes: 1, modifiedAt: 1 }],
     computer: () => world.computer,
@@ -143,6 +143,18 @@ describe("the skills, memory, folders, computer and coordination of a bot", () =
     expect(["refused", "all-round", "given"].map((name) => item(read, "bot:a", "skill", name)?.can)).toEqual([[{ op: "set_bot_skill", allowed: true }], [{ op: "set_bot_skill", allowed: true }], []]);
     expect(has(readAs(LIA, world), "skill", "refused")).toEqual({ meaning: "granted", origin: { kind: "blocked" } });
     expect(JSON.stringify(read)).not.toContain("SECRET-BODY");
+  });
+
+  it("names the library's skills as they are in each answer, for a bot told only the names", () => {
+    const world = { bots: [bot("a")] }, names = () => readAs(LIA, world, [], { open: new Set() });
+    library("before-read");
+    setLibrarySkillEveryBot("before-read", true);
+    expect(has(names(), "skill", "before-read")).toBeDefined();
+    library("after-read");
+    setLibrarySkillEveryBot("after-read", true);
+    expect(has(names(), "skill", "after-read")).toBeDefined();
+    setLibrarySkillEveryBot("before-read", false);
+    expect(has(names(), "skill", "before-read")).toBeUndefined();
   });
 
   it("assigns memory, folder and coordination to the bot itself", () => {

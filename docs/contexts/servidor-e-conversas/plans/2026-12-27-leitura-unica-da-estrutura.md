@@ -127,6 +127,7 @@ Emenda do Chefe de 2026-12-29, revisável pelo usuário. **O alvo de 300 ms fica
 - **Arquivos:** `server/studio/{view,items,links}.ts`, `server/studio/view.work.test.ts`, `server/studio/view.scale.test.ts` e o que o perfil apontar.
 - **Teste vermelho:** cada corte começa por um teto em `server/studio/view.work.test.ts`, que conta leituras de disco e consultas, e não tempo. A paridade da F5, nos oito perfis, segue verde: nenhum corte mostra ou esconde algo.
 - **Pronto:** mediana de até 300 ms no cenário grande, com os números e o perfil no relatório.
+- **Emenda de 2026-12-31** (usuário: “Todas recomendações”): o alvo vale com 100 bots; o cenário de 302 é informação. Os cortes 6 e 7 ficam de fora se a medida couber no alvo.
 - **Se não der:** com o perfil na mão e os cortes feitos, os números vão ao usuário. A saída que a spec já prevê é trazer por ramo os itens dos ramos recolhidos. Ninguém muda o alvo antes disso.
 
 ### F13 — Medição e fechamento

@@ -30,6 +30,11 @@ describe("the automations of a bot", () => {
     expect(readAs("p_lia", { routines: () => [routine({ botId: "hr", createdBy: "p_lia" })] }).items).toEqual([]);
   });
 
+  it.each([["webhook", "webhooks"], ["app event", "appTriggers"]] as const)("leaves out a %s of a bot they see, when it is not theirs to see or posts to a room they don't", (_name, list) => {
+    expect(readAs("p_lia", { [list]: () => [routine()] }).items).toEqual([]);
+    expect(readAs("p_rui", { [list]: () => [routine({ groupId: "g-unseen" })] }).items).toEqual([]);
+  });
+
   it("does the same for webhooks and app events, and says a paused one", () => {
     const read = readAs("p_rui", { webhooks: () => [routine({ enabled: false })], appTriggers: () => [routine({ id: "t1", name: "New mail" })] });
     expect(read.items).toEqual([item("webhook", "Close the month", "paused"), item("app-event", "New mail", "on", "t1")]);

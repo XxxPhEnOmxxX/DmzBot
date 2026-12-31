@@ -7,6 +7,7 @@ import { createMessengers } from "../identity/messengers.ts";
 import { createOrg } from "../identity/org.ts";
 import { activePerson, temporaryIdentity } from "../identity/test-fixtures.ts";
 import { personKeyOf } from "../person-key.ts";
+import { once } from "../reading-memo.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { readChannels, type ChannelsDeps } from "./channels.ts";
 import type { StudioViewer } from "./structure.ts";
@@ -50,6 +51,18 @@ describe("a channel in the Studio", () => {
     expect(of(GINA)[0]!.can).toEqual(["change_trigger", "take_trigger", "turn_trigger", "remove_trigger"].map((op) => may(op, false, "connectors.manage")));
     expect(asked).toEqual([{ id: admin, manages: true }, { id: expect.any(String), manages: false }]);
     expect(read(ANA).links[0]!.can).toContainEqual(may("add_trigger", true));
+  });
+
+  // Security invariant: what one answer asked about a bot's owner is not told in the next one.
+  it("offers adding a channel by who owns the bot now, asked again in each answer", () => {
+    const { read, deps, bots, gina, lia, LIA } = fixture();
+    deps.ownerOf = (bot, reading) => once(reading, bot, () => bots[bot]?.owner ?? null);
+    const offered = () => read(LIA).actions.has("bot:of-lia");
+    expect(offered()).toBe(true);
+    bots["of-lia"]!.owner = gina;
+    expect(offered()).toBe(false);
+    bots["of-lia"]!.owner = lia;
+    expect(offered()).toBe(true);
   });
 
   it("is a node under the company, its group or its owner's bot, in the state of its connection", () => {
