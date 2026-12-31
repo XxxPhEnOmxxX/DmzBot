@@ -5738,7 +5738,7 @@ function drainQueuedSendsNow() {
     // Provider completion can precede its dispatch promise: keep the queue until that exact handshake releases its claim.
     (botId, threadId, head) => mustWait(botId, threadId) || botPlaces.waits(botId, threadId, head) || roomTurnHolds(activeGroupTurnForBot(botId, threadId), threadId, !head.peerAsk)
       || directRootQueued(threadId) || (!head.peerAsk?.incident && parksBehindCoordination(botId, threadId)),
-    (person, ids) => studioFocus.lead(person, ids),
+    (person, ids) => studioFocus.lead(person, ids), (botId, sendId) => messengerHost.apart(botId, sendId),
   );
 }
 
