@@ -11,6 +11,7 @@ import { launchVerificationServer, verificationServerArgs, verificationServerEnv
 import { waitForExit } from "./testing/cleanup.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 import { readRegistry, writeRegistry } from "./testing/registry.ts";
+import { ownerAt, seedIdentity } from "./testing/server-fixture.ts";
 import { openSse } from "./testing/sse.ts";
 import { SERVER_READY_MS } from "./testing/server-ready.ts";
 import { withOnly } from "./testing/bot-with-everything.ts";
@@ -414,3 +415,31 @@ it("the person's own photo comes from a file in the bot's workspace, a file outs
     rmSync(elsewhere, { recursive: true, force: true });
   }
 }, 90_000);
+
+// The checker is judged by what the person who asks reaches (server/index.ts gives the registry that answer). The write
+// goes through as the server itself, which manages every bot, so for who holds server.manage and not bots.manage the
+// registry's question is the only one that knows the bot is not theirs to name.
+it("a checker the person cannot reach is refused, and one they reach is taken", async () => {
+  const reached = (await api("POST", "/api/bots", withOnly({ name: "Verifier Kept Apart" }, "setup"), 201)).bot;
+  const check = (botId: string, checker: string) => ({ action: "set", id: "bots.settings", value: JSON.stringify({ botId, checkWork: { checker } }) });
+  await start("CHECKER", [step(check(bot.id, reached.id))], 60_000);
+  const [taken] = results(await finished("CHECKER"));
+  expect(taken).toMatchObject({ isError: false });
+  expect((await botNow()).checkWork).toEqual({ checker: reached.id });
+
+  const member = ownerAt(seedIdentity({ dataDir, people: [{ permissions: ["server.manage"] }] })[0]!, url);
+  const theirs = ((await member.api("GET", "/api/bots")).body as any).bots;
+  expect(theirs.map((one: any) => one.id), "they do not see the company's bot").not.toContain(reached.id);
+  const own = theirs[0];
+  plans[own.id] = { script: [{ key: "UNSEEN", match: ["UNSEEN"], steps: [step(check(own.id, reached.id), true)], reply: "Done: UNSEEN", timeoutMs: 60_000 }] };
+  writeFileSync(planPath, JSON.stringify(plans));
+  expect((await member.api("POST", `/api/bots/${own.id}/messages`, { threadId: own.threadId, text: "UNSEEN: please change my settings." })).status).toBe(202);
+  let turn: any;
+  await expect.poll(() => (turn = providerTurns().find((one) => one.planKey === "UNSEEN")) !== undefined, { timeout: 30_000 }).toBe(true);
+  const [refused] = results(turn);
+  expect(refused).toMatchObject({ isError: true, text: expect.stringContaining("checkWork.checker must be another bot here that you can reach") });
+  // Its name is told neither in the answer nor in their conversation.
+  expect(refused.text).not.toContain(reached.name);
+  const said = (await member.api("GET", `/api/threads/${own.threadId}/messages?limit=200`)).body;
+  expect(JSON.stringify(said)).not.toContain(reached.name);
+}, 120_000);

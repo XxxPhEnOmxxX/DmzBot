@@ -4,7 +4,6 @@ import type { BotAccess } from "../../shared/bot-access.ts";
 import { temporaryIdentity, activePerson } from "../identity/test-fixtures.ts";
 import { personKeyOf } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
-import "../server-line-packs.ts";
 import { createStudioOperations, StudioRefusal } from "./apply.ts";
 import { audienceFamily } from "./audience-operations.ts";
 import { createChanges } from "./changes.ts";

@@ -8,15 +8,20 @@ import type { StudioTree } from "@/lib/studio/tree";
 
 export const changedWord = ({ own }: MarkedPlace) => (own ? t("studio.mark.now") : t("studio.mark.inside"));
 
-/** On the map, what the bot just changed: an outline with the words, never the colour alone. The notice says it aloud. */
-export function ChangeMarks({ tree, layout, detail, nodes, open }: { tree: StudioTree; layout: StudioLayout; detail: Detail; nodes: ReadonlySet<string>;
+/** What a request that waits for a yes draws on a node: where it would act, or that it waits behind a question. */
+export type AskMark = "preview" | "waiting";
+export const askWord = (ask: AskMark) => t(ask === "preview" ? "studio.ask.preview" : "studio.ask.waiting");
+
+/** On the map, what the bot just changed, or with `ask` what it asks to change: an outline with the words, never the colour
+ * alone. The notice and the request say it aloud. */
+export function ChangeMarks({ tree, layout, detail, nodes, open, ask }: { ask?: AskMark; tree: StudioTree; layout: StudioLayout; detail: Detail; nodes: ReadonlySet<string>;
   /** The places drawn open, by key: each says it on its own card (OpenNode). */
   open?: Pick<ReadonlyMap<string, unknown>, "has"> }) {
   const places = useMemo(() => markedPlaces(tree, (key) => layout.boxes.has(key), nodes), [tree, layout, nodes]);
-  return [...places].filter(([key]) => !open?.has(key)).map(([key, place]) => <Mark key={key} at={key} place={place} box={layout.boxes.get(key)!} larger={enlargement(detail)} />);
+  return [...places].filter(([key]) => !open?.has(key)).map(([key, place]) => <Mark key={key} at={key} ask={ask} place={place} box={layout.boxes.get(key)!} larger={enlargement(detail)} />);
 }
 
-function Mark({ at, place, box, larger }: { at: string; place: MarkedPlace; box: Box; larger: number }) {
+function Mark({ at, place, box, larger, ask }: { ask?: AskMark; at: string; place: MarkedPlace; box: Box; larger: number }) {
   const own = useRef<HTMLDivElement>(null), [start, setStart] = useState<number>();
   // Where the node's own words start, which its kind and what it shows decide: read from the node as it is drawn.
   useLayoutEffect(() => {
@@ -27,9 +32,9 @@ function Mark({ at, place, box, larger }: { at: string; place: MarkedPlace; box:
     setStart(Math.round((rtl ? all.right - text.right : text.left - all.left) * box.width / all.width));
   });
   const { x, y, width, height } = box, out = 3 * larger, under = 3 * larger;
-  return <div ref={own} aria-hidden data-studio-changed={place.own ? "own" : "inside"} className="pointer-events-none absolute rounded-2xl border-accent motion-safe:animate-fade-in"
+  return <div ref={own} aria-hidden data-studio-changed={ask ? undefined : place.own ? "own" : "inside"} data-studio-asked={ask} className={`pointer-events-none absolute rounded-2xl border-accent motion-safe:animate-fade-in ${ask === "preview" ? "border-dashed" : ""}`}
     style={{ left: x - out, top: y - out, width: width + 2 * out, height: height + 2 * out + under, borderWidth: 2 * larger }}>
-    <span className="absolute whitespace-nowrap font-semibold text-accent-text" style={{ insetInlineStart: start === undefined ? 11 * larger : start + larger, bottom: under, fontSize: 12 * larger, lineHeight: `${14 * larger}px` }}>{changedWord(place)}</span>
+    <span className="absolute whitespace-nowrap font-semibold text-accent-text" style={{ insetInlineStart: start === undefined ? 11 * larger : start + larger, bottom: under, fontSize: 12 * larger, lineHeight: `${14 * larger}px` }}>{ask ? askWord(ask) : changedWord(place)}</span>
   </div>;
 }
 

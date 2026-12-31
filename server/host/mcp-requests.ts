@@ -20,6 +20,9 @@ export const MCP_KEY_EXPIRED = "The key expired. Ask for it again with request_c
 const RESTARTED = "DmzBot restarted, so this request expired. Ask again if you still need it.";
 
 /** The negative option is "Cancel": phones send deny only for Deny, Cancel, Dismiss or Skip. */
+/** What the yes to `action` takes of who answers. */
+const permissionFor = (action: McpChangeRequest["action"]) => (action === "release_address" ? "agents.network" : "connectors.manage");
+
 const CARDS: Record<McpChangeRequest["action"], { title: ServerLineKey; option: string; denied: (name: string) => string }> = {
   enable: { title: "server.mcp.card.turnOn", option: "Turn on", denied: () => "The person kept it off. Don't add it again unless they ask." },
   update: { title: "server.mcp.card.change", option: "Change", denied: (name) => `The person kept ${name} as it was. Don't change it again unless they ask.` },
@@ -94,6 +97,14 @@ export class McpRequestService {
     return { requestId, messageId: message.id, text: MCP_CARD_PROPOSED };
   }
 
+  /** A card that gives access and still waits, for the map: "closed" when there is nothing left to answer, null when the
+   * yes of who `holds` these permissions would be refused. */
+  waiting(threadId: string, requestId: string, holds: (permission: ReturnType<typeof permissionFor>) => boolean): McpChangeRequest | "closed" | null {
+    const card = this.find(threadId, requestId)?.card, request = card?.mcpRequest;
+    if (!card || !request || card.answered || card.dismissed || card.expired || request.result) return "closed";
+    return holds(permissionFor(request.action)) ? request : null;
+  }
+
   /** Null when no MCP card has this id. */
   async respond(args: McpCardAnswer): Promise<Respond | null> {
     const message = this.find(args.threadId, args.requestId);
@@ -106,7 +117,7 @@ export class McpRequestService {
     if (args.behavior === "allow" && !duplicate) {
       // Lowering how a tool counts widens what the bot does without asking: it is giving too.
       const giving = request.action === "release" || request.action === "release_address" || request.action === "classify";
-      const permission = request.action === "release_address" ? "agents.network" : "connectors.manage";
+      const permission = permissionFor(request.action);
       const holds = request.action === "release_address" ? args.network : args.manages;
       if (holds !== true && (giving || this.options.needsManager?.(request))) return { status: 403, body: agentPermissionRefusal(permission) };
       // Giving access is a person's own act in the app, never a script's holding their token.
