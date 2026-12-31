@@ -5,7 +5,6 @@ import type { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { linkRecord } from "../agent-links/fixtures.ts";
-import "../server-line-packs.ts";
 import { agentLinkStore } from "../identity/agent-links.ts";
 import { openIdentityDb } from "../identity/db.ts";
 import { createAgentLinkToolHost, type AgentLinkToolHostDeps } from "./agent-link-tool.ts";
@@ -32,7 +31,7 @@ describe("what each side of a link of the administration is told", () => {
   it("names the recipient's own bot, in the person's inbox", () => {
     const delivered: [string, string][] = [];
     const host = createAgentLinkToolHost({
-      store: agentLinkStore(db), manages: undefined, org: undefined, appendMessage: () => {}, language: () => "pt-br",
+      store: agentLinkStore(db), manages: undefined, org: undefined, appendMessage: () => {}, language: () => "en",
       people: {
         active: () => everyone, byId: (id: string) => everyone.find((one) => one.id === id) ?? null, byKey: (key: string) => everyone.find((one) => one.key === key) ?? null,
         keyOfEmail: (email: string) => everyone.find((one) => one.email === email)?.key ?? null, canManageBots: () => false,
@@ -42,8 +41,8 @@ describe("what each side of a link of the administration is told", () => {
     } satisfies Partial<AgentLinkToolHostDeps> as unknown as AgentLinkToolHostDeps);
     host.announce("adm", linkRecord({ origin: "administration", madeBy: "adm", readerId: "bruno", grantedBy: "adm" }), "added");
     expect(delivered).toEqual([
-      [everyone[1]!.key, "Carla ligou Ana ao seu bot Bru pela administração (perguntas). Para pedir a retirada, diga ao seu bot."],
-      [everyone[0]!.key, "Carla ligou o seu bot Aninha a Bruno pela administração (perguntas). Para pedir a retirada, diga ao seu bot."],
+      [everyone[1]!.key, "Carla linked Ana to your bot Bru through the administration (questions). To ask for it to be removed, tell your bot."],
+      [everyone[0]!.key, "Carla linked your bot Aninha to Bruno through the administration (questions). To ask for it to be removed, tell your bot."],
     ]);
   });
 });
