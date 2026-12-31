@@ -171,6 +171,26 @@ describe("what may be decided", () => {
   });
 });
 
+// The constant that keeps the two modes off is asked where a decision is written. A row may have them all the same: an
+// edited database, a copy of a server that had them on, or the commit that turned them on undone.
+describe("a group kept in a mode that reads everything while the server keeps those off", () => {
+  it.each([["acts", 5], ["acts", null], ["follows", 5]] as const)("stands as one that answers when called (%s, told at %s)", (mode, told) => {
+    const { db, groups, admin } = fixture();
+    groups.activate(admin, "g", 0, CALLED);
+    db.prepare("UPDATE messenger_groups SET mode = ?, reads_since = ?, updated_at = 7").run(mode, told);
+    expect(groups.standing("g")).toMatchObject({ is: "active", mode: "called", readsSince: told ?? 7 });
+    expect(groups.group("g")).toMatchObject({ mode: "called" });
+    expect(groups.quiet("g")).toBeNull();
+  });
+
+  it("is in that mode again once the server offers it", () => {
+    const { db, groups, admin } = fixture({ whole: true });
+    groups.activate(admin, "g", 0, CALLED);
+    db.prepare("UPDATE messenger_groups SET mode = 'acts', reads_since = 5").run();
+    expect(groups.standing("g")).toMatchObject({ is: "active", mode: "acts", readsSince: 5 });
+  });
+});
+
 describe("since when it reads", () => {
   it("is from the moment it is let in, and later again each time it comes back", () => {
     const { groups, admin, clock } = fixture(), since = () => { const now = groups.standing("g"); return now?.is === "active" ? now.readsSince : "not active"; };
