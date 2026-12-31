@@ -65,6 +65,13 @@ describe.skipIf(!WHOLE_READS)("a trigger of a group", () => {
     try { expect(Number(db.prepare("SELECT count(*) AS n FROM trigger_events WHERE batch IS NOT NULL").get()!.n), tail()).toBe(0); } finally { db.close(); }
   }, WAIT);
 
+  /** Waits until the turn told this word has answered. Only then has the engine seen that it was let go: a pending is
+   * there before that, and holding again takes the release file back. */
+  const replied = (word: string) => vi.waitFor(() => {
+    const db = new DatabaseSync(join(data, "messages.db"), { readOnly: true });
+    try { expect(Number(db.prepare("SELECT count(*) AS n FROM messages WHERE role = 'bot' AND kind = 'text' AND instr(text, ?) AND thread_id IN (SELECT thread_id FROM messages WHERE instr(json, ?))").get(ANSWER, word)!.n), tail()).toBeGreaterThan(0); } finally { db.close(); }
+  }, WAIT);
+
   beforeAll(async () => {
     folder = mkdtempSync(join(tmpdir(), "dmz-group-trigger-"));
     writeFileSync(at("tools.json"), JSON.stringify([{ name: "save_order", inputSchema: { type: "object" } }]));
@@ -144,6 +151,7 @@ describe.skipIf(!WHOLE_READS)("a trigger of a group", () => {
     const pendings = async () => (await ok("GET", `/api/automations/${trigger.id}/activity`)).pendings as Any[];
     await vi.waitFor(async () => { expect(await pendings(), tail()).toHaveLength(1); }, WAIT);
     const [pending] = await pendings();
+    await replied(LATER);
     hold();
     await ok("POST", `/api/automations/${trigger.id}/pendings/${pending!.id}`, { allow: true });
     const again = await resumed();
