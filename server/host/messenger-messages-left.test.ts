@@ -302,3 +302,16 @@ describe("a voice note that a stranger left", () => {
     expect(box.opened[0]![3]).toBe("Left a voice note; this channel does not take files.\nLeft a voice note that could not be turned into text.\nsaid aloud");
   });
 });
+
+describe("who left the message of a number", () => {
+  it("is told with their phone, only for a channel of the owner's own that the bot answers on", () => {
+    const box = fixture();
+    box.talk("eve");
+    const sealed = box.store.seal("contact", "k-eve", JSON.stringify({ id: "eve", phone: "+5511966600013" }));
+    box.store.db.prepare("UPDATE contacts SET sealed = ? WHERE id = 'k-eve'").run(sealed);
+    box.leave("eve");
+    const number = box.host.list("mine")[0]!.number;
+    expect(box.host.who("p_lia", "assistant", number)).toEqual({ name: "Name eve +5511999990000", phone: "+5511966600013" });
+    expect([box.host.who("p_lia", "another", number), box.host.who("p_bo", "assistant", number), box.host.who("p_lia", "assistant", number + 1)]).toEqual([null, null, null]);
+  });
+});

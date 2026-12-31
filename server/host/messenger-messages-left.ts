@@ -4,6 +4,7 @@
 import type { TurnRef } from "../../shared/mandate.ts";
 import type { MessengerDb } from "../messengers/db.ts";
 import type { IncomingMedia } from "../messengers/driver.ts";
+import { openSender } from "../messengers/sender.ts";
 import { createMessagesLeft, type Kept, type Left, type LeftWords, type Unheard } from "../messengers/messages-left.ts";
 import type { Outbox } from "../messengers/outbox.ts";
 import type { StartOrigin } from "../messengers/start-rule.ts";
@@ -129,7 +130,20 @@ export function createMessengerMessagesLeft(deps: MessagesLeftDeps) {
     if (order) answered(conversation, String(order.bot));
   });
 
+  /** Who left the message of this number, to the owner the number is shown to. */
+  function who(owner: string, bot: string, number: number): { name: string; phone?: string } | null {
+    for (const channel of channelsOf(owner, bot)) {
+      const found = left.list(channel).find((one) => one.number === number);
+      if (!found) continue;
+      const contact = deps.store.db.prepare("SELECT id, sealed FROM contacts WHERE channel = ? AND ref = ?").get(channel, found.ref);
+      const phone = contact && openSender(deps.store, "contact", String(contact.id), contact.sealed as Uint8Array)?.phone;
+      return { name: found.name, ...(phone ? { phone } : {}) };
+    }
+    return null;
+  }
+
   return {
+    who,
     start(): void {
       timer ??= setInterval(sweep, SWEEP_MS).unref();
     },
@@ -173,7 +187,7 @@ export function createMessengerMessagesLeft(deps: MessagesLeftDeps) {
 export type MessengerMessagesLeft = ReturnType<typeof createMessengerMessagesLeft>;
 
 export interface LeftDoorDeps {
-  left: Pick<MessengerMessagesLeft, "has" | "act">;
+  left: Pick<MessengerMessagesLeft, "has" | "act" | "who">;
   botByThread(threadId: string): BotRecord | null | undefined;
   /** The conversation is with someone outside, or is a group's. */
   notOwn(threadId: string): boolean;
@@ -193,6 +207,11 @@ export function createLeftDoor({ left, botByThread, notOwn, mainOf, idOf, origin
   };
   return {
     listed,
+    /** For the card of a yes: null where this conversation may not read what was left. */
+    who(threadId: string, number: number) {
+      const bot = botByThread(threadId), key = bot && listed(threadId) ? mainOf(threadId, bot) : null, id = key === null ? null : idOf(key);
+      return bot && id !== null ? left.who(id, bot.id, number) : null;
+    },
     /** Asked again at each call. Null: this turn may not. */
     async ask({ botId, threadId, generation }: TurnRef, ask: LeftAsk): Promise<LeftDone | null> {
       const origin = listed(threadId) && botByThread(threadId)?.id === botId ? originOf({ botId, threadId, generation }) : null;
