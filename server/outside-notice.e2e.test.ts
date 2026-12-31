@@ -56,7 +56,7 @@ it("keeps one notice for a conversation a webhook opened, whoever writes in it",
 
   expect((await write(bot.threadId)).stable, "a person's own chat").toContain("Turned off for you: Pages and apps.");
 
-  // A bot with the minimum, woken from outside, is told to keep the request, and nothing of it shows in the conversation.
+  // A bot with the minimum, woken from outside, is told to keep the request, and its call is kept.
   const plain = (await api("/api/bots", { name: "Back desk" }, "POST")).bot;
   await api(`/api/bots/${plain.id}`, { approvalMode: "auto" }, "PATCH");
   writeFileSync(planPath, JSON.stringify({ [plain.id]: { steps: [{ tool: "request_connection", arguments: { item: "automations", reason: "A reminder was asked." } }], reply: "I can't do that here." } }));
