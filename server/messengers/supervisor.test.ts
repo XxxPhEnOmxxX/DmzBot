@@ -662,7 +662,7 @@ describe("the credential", () => {
 describe("a device of the account", () => {
   const paired = async (signOut: NonNullable<MessengerDriver["signOut"]>, can?: MessengerAbilities) => {
     const f = fixture({ signOut, can }), supervisor = f.make();
-    if (can?.needsPublicAddress) f.io.call = { url: "https://bots.example.com/hooks/", token: "made-up" };
+    if (can?.needsPublicAddress) f.io.call = { url: "https://bots.example.com/hooks/", token: "made-up", ours: () => "this" };
     supervisor.start();
     await pass();
     f.contexts[0]!.session.commit({ write: [{ name: "creds/main", value: Buffer.from("key") }] });
