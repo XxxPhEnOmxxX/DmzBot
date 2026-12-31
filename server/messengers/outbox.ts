@@ -288,7 +288,7 @@ export function createOutbox(deps: OutboxDeps) {
     try {
       sent = await connection.send({
         conversation: (JSON.parse(opened.toString("utf8")) as { id: string }).id, id: `${row.id}-${next}`, reply: answers(row.purpose), ...(held.quotes !== undefined && held.quotedIn === place?.ref && next === 0 ? { replyTo: held.quotes } : {}),
-        ...(piece.text === undefined ? {} : { text: piece.text }), ...(media ? { media } : {}), ...(piece.choices ? { choices: piece.choices, openChoices: serverLine(words, "server.messengers.openChoices") } : {}), ...(held.template ? { template: held.template } : {}),
+        ...(piece.text === undefined || held.template ? {} : { text: piece.text }), ...(media ? { media } : {}), ...(piece.choices ? { choices: piece.choices, openChoices: serverLine(words, "server.messengers.openChoices") } : {}), ...(held.template ? { template: held.template } : {}),
       });
     } catch (error) {
       log(`messengers: a connection failed while sending (${error instanceof Error ? error.name : "unknown"})`);

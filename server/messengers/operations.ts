@@ -54,11 +54,14 @@ const STARTS_BY: Record<Exclude<StartWay, "order">, ServerLineKey> = { automatio
 
 export interface MessengerFamilyDeps {
   messengers: Messengers;
+  /** Whether the service of this kind would have to call this server, and could not. */
+  unreachable(kind: string): boolean;
   /** How many conversations of the channel each bot has. */
   held(channel: string): ReadonlyMap<string, number>;
-  /** Closes the connection of a channel turned off or gone; the credential of one gone goes too. `stays`: its device may still
+  /** Closes the connection of a channel turned off or gone; the credential of one gone goes too. `stays`: its device, or with
+   * `address` this server's address at the service, may still
    * be in the account. */
-  disconnect(channel: string): Promise<{ stays: boolean }>;
+  disconnect(channel: string): Promise<{ stays: boolean; address?: true }>;
   /** What holds what bots start, and what lets it go on, which writes down who did. */
   starting: { held(link: string): "same-text" | null; heldAfterRestore(): boolean; letLink(by: string, link: MessengerLink): void; letAll(by: string): void };
   /** On the database of the messengers' registry. */
@@ -87,14 +90,14 @@ type Done = Pick<FamilyOutcome, "lines" | "confirm"> & {
   /** The channels whose connection has to close. */
   closed?: string[];
   /** What is left to the person when the service may still have one of them. */
-  stays?: string;
+  stays?: { device: string; address: string };
   /** Outside that database, once all else is kept. */
   afterwards?(): void;
 };
 
 const same = (one: unknown, other: unknown) => JSON.stringify(one) === JSON.stringify(other);
 
-export function messengerFamily({ messengers, held, disconnect, starting, transaction, offered, personId, names, language, changed }: MessengerFamilyDeps): OperationFamily {
+export function messengerFamily({ messengers, unreachable, held, disconnect, starting, transaction, offered, personId, names, language, changed }: MessengerFamilyDeps): OperationFamily {
   /** Does one operation, inside a transaction. */
   function perform(viewer: StudioViewer, by: string, asked: ChannelOperation): Done {
     const say = (key: ServerLineKey, params?: Record<string, string | number>) => serverLine(language?.(viewer.person), key, params);
@@ -152,6 +155,8 @@ export function messengerFamily({ messengers, held, disconnect, starting, transa
         const first = at.at === "bot" ? { bot: at.id } : bot;
         if (first && !seesTarget(first)) throw new MessengerError("target");
         const made = messengers.add(by, { kind, name: called, place: at, ...(bot ? { default: bot } : {}) });
+        // After the rights are checked; the transaction takes the channel back.
+        if (unreachable(kind)) throw new MessengerError("address");
         return {
           lines: [say("server.messengers.change.added", { channel: made.name, place: placeNamed(at), bot: botNamed(first) })], confirm: false,
           kept: [{ op: "add_channel", channel: made.id, kind, name: made.name, place: at }], undo: [{ op: "remove_channel", channel: made.id, revision: made.revision }],
@@ -180,7 +185,7 @@ export function messengerFamily({ messengers, held, disconnect, starting, transa
       remove_channel({ channel, revision }) {
         const before = channelAt(channel);
         messengers.remove(by, channel, revision);
-        return { lines: [say("server.messengers.change.removed", { channel: before.name })], confirm: true, kept: [{ op: "remove_channel", channel, name: before.name }], undo: [], closed: [channel], stays: say("server.messengers.change.deviceStays", { channel: before.name }) };
+        return { lines: [say("server.messengers.change.removed", { channel: before.name })], confirm: true, kept: [{ op: "remove_channel", channel, name: before.name }], undo: [], closed: [channel], stays: { device: say("server.messengers.change.deviceStays", { channel: before.name }), address: say("server.messengers.change.addressStays", { channel: before.name }) } };
       },
 
       link_bot({ channel, revision, to, permissions, strangers, mandate, start, idleHours, default: first }) {
@@ -315,7 +320,8 @@ export function messengerFamily({ messengers, held, disconnect, starting, transa
       afterwards?.();
       changed();
       const ends = await Promise.all(closed.map((channel) => disconnect(channel)));
-      return stays && ends.some((end) => end.stays) ? { notice: stays } : undefined;
+      const left = ends.find((end) => end.stays);
+      return stays && left ? { notice: left.address ? stays.address : stays.device } : undefined;
     },
   };
 }

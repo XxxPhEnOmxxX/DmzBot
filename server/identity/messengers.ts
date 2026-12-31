@@ -98,6 +98,7 @@ const REFUSALS = {
   connection: [400, "the bot has no such connection, or it was named twice"],
   unreadable: [409, "what this connection reads could not be told"],
   batch: [400, "a batch cannot be of that size"],
+  address: [409, "this server has no public address a service could call"],
   template: [400, "this template cannot be turned on"],
   trigger: [400, "this is no trigger, or its kind cannot change"],
   group: [400, "there is no such group on this channel"],

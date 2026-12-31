@@ -37,7 +37,10 @@ function fixture() {
   const simulated = createSimulated(), plain = createSimulated({ space: "wired" });
   /** A service with a credential and a public setting, and no other side here. */
   const wired: MessengerDriver = { kind: "wired", can: { ...plain.can, groups: "none" }, setup: [{ name: "token", secret: true }, { name: "region", secret: false }, { name: "note", secret: false, optional: true }], identitySpace: plain.identitySpace, link: plain.link, open: plain.open };
-  const registry = createRegistry([simulated, wired]);
+  /** A service that calls this server. */
+  const called: MessengerDriver = { kind: "called", can: { ...plain.can, groups: "none", needsPublicAddress: true }, setup: [], identitySpace: plain.identitySpace, link: plain.link, open: plain.open, calls: { mayRead: () => false, proves: () => null } };
+  const registry = createRegistry([simulated, wired, called]);
+  const reachable = { now: true };
   const bots: Record<string, { name: string; owner: string | null; own: boolean }> = { quotes: { name: "Quotes", owner: null, own: false }, deliveries: { name: "Deliveries", owner: null, own: false }, "of-lia": { name: "Lia's", owner: lia, own: true } };
   const messengers = createMessengers(db, org.read), hidden = new Set<string>(), linked = new Map<string, string>(), started = new Map<string, number>();
   messengers.judgeWith({ bot: (id) => bots[id] ?? null, ownBotOf: () => null, gaps: (kind) => { const driver = registry.driverOf(kind); return driver && permissionGaps(driver.can); } });
@@ -47,6 +50,7 @@ function fixture() {
   const deps: MessengerRouteDeps = {
     groups: { botsFor: () => groupBots, listed: async () => [{ found: "f1", id: "-200", name: "Obra\nnova" }, { found: "f2", id: "-300" }], views: () => (groupBots.length ? [{ id: "g", name: "Site", state: "active", mode: "called", bots: ["quotes", "deliveries"], tools: [{ bot: "deliveries", connection: "crm", mark: "act" }], responsible: "Admin", lastAt: 1, initiativePaused: false, batch: { size: 20, minutes: 10 }, revision: 2 }] : []) },
     triggers: (link, reader) => { asked.push([link, reader]); return []; }, messengers, connections, registry, store, changed, blocks: createBlocks(store, () => "org/one"), transaction: (work) => withTransaction(db, work),
+    callAt: (channel) => (reachable.now ? { url: `https://bots.example.com/hooks/mg_${channel}`, token: "made-up-code", ours: () => null } : null), publicAddress: () => reachable.now,
     templates: { read: async () => [{ name: "order", language: "pt_BR", category: "utility", text: "Ready.", fields: [], usable: true, state: "APPROVED" }] },
     starting: { limits: { today: (link) => started.get(link) ?? 0, held: (link) => (started.has(link) ? "same-text" : null) }, heldAfterRestore: () => started.has("backup") },
     people: { unlinkFrom: vi.fn((by, _channel, person) => { if (person === "p1" || by !== admin) throw new MessengerError("missing"); }), invite: vi.fn(async () => ({ until: 9 })), personOf: (space, ref) => linked.get(`${space}/${ref}`) ?? null },
@@ -69,10 +73,10 @@ function fixture() {
     await vi.waitFor(() => expect(connections.stateOf(id).is).toBe("on"));
     return id;
   };
-  return { db, store, admin, gina, lia, bo, desk, simulated, messengers, connections, deps, hidden, started, linked, changed, groupBots, asked, call, shared, personal, wrote, on };
+  return { db, store, admin, gina, lia, bo, desk, simulated, messengers, connections, deps, hidden, started, linked, changed, groupBots, asked, reachable, call, shared, personal, wrote, on };
 }
 const ROUTES = [["GET", ""], ["GET", "/kinds"], ["GET", "/c1"], ["POST", "/c1/connect"], ["POST", "/c1/disconnect"], ["GET", "/c1/pairing"], ["GET", "/c1/contacts"], ["GET", "/c1/starts"], ["GET", "/c1/templates"], ["GET", "/c1/groups"], ["POST", "/c1/contacts/k1/block"], ["POST", "/c1/contacts/k1/unblock"],
-  ["POST", "/c1/contacts/k1/bind"], ["DELETE", "/c1/contacts/k1"], ["DELETE", "/c1/people/p1"], ["DELETE", "/c1/people/p_lia"], ["POST", "/c1/invites"], ["POST", "/c1/simulate"]] as const;
+  ["POST", "/c1/contacts/k1/bind"], ["DELETE", "/c1/contacts/k1"], ["DELETE", "/c1/people/p1"], ["DELETE", "/c1/people/p_lia"], ["POST", "/c1/invites"], ["POST", "/c1/simulate"], ["GET", "/c1/call-address"]] as const;
 
 describe("/api/messengers", () => {
   it("is for a person's own session: a script token and a bot's turn are refused, and the table has every route", async () => {
@@ -181,9 +185,30 @@ describe("/api/messengers", () => {
 
   it("tells the kinds with what each can do, what it cannot and the fields it asks for", async () => {
     const { call, bo } = fixture(), { kinds } = (await call(bo, "GET", "/kinds")).body as { kinds: { kind: string }[] };
-    expect(kinds.map(({ kind }) => kind)).toEqual(["simulated", "wired"]);
+    expect(kinds.map(({ kind }) => kind)).toEqual(["simulated", "wired", "called"]);
     expect(kinds[1]).toMatchObject({ can: { groups: "none" }, gaps: { groups: "no-groups" }, fields: [{ name: "token", secret: true }, { name: "region", secret: false }, { name: "note", optional: true }], simulated: false });
     expect(kinds[0]).toMatchObject({ simulated: true });
+  });
+
+  it("says a kind that is called from outside is not available without a public address, and why", async () => {
+    const { call, bo, reachable } = fixture();
+    const read = async () => ((await call(bo, "GET", "/kinds")).body.kinds as { kind: string; available: boolean; why?: string }[]).map(({ kind, available, why }) => [kind, available, why]);
+    expect(await read()).toEqual([["simulated", true, undefined], ["wired", true, undefined], ["called", true, undefined]]);
+    reachable.now = false;
+    expect(await read()).toEqual([["simulated", true, undefined], ["wired", true, undefined], ["called", false, "public-address"]]);
+  });
+
+  it("gives the address and the code of a channel that is called to who administers it alone", async () => {
+    const { call, admin, gina, desk, shared, reachable } = fixture(), { id } = shared("called", { at: "unit", id: desk });
+    const read = (who: string) => call(who, "GET", `/${id}/call-address`);
+    expect(await read(admin)).toMatchObject({ status: 200, body: { url: `https://bots.example.com/hooks/mg_${id}`, token: "made-up-code" } });
+    expect((await read(admin)).body).not.toHaveProperty("ours");
+    const only = await read(gina);
+    expect(only.status).toBe(403);
+    expect(JSON.stringify(only)).not.toContain("made-up-code");
+    reachable.now = false;
+    expect(await read(admin)).toMatchObject({ status: 409, body: { code: "address" } });
+    expect((await call(admin, "GET", `/${shared().id}/call-address`)).status).toBe(404);
   });
 });
 
