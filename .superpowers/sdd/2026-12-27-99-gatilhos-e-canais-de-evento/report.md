@@ -13,7 +13,9 @@ Entregue na branch da mudança, sem prova real. Gatilhos de palavra, de pessoa n
 - Canal de evento: o nó não abre no mapa nesta base; o histórico é gravado depois da mudança e pode faltar uma linha para desfazer.
 - Sem a linha única, ninguém lê a conversa do trabalho de “canal caiu”.
 
-**Dois defeitos achados pelo teste de queda forçada, consertados.** Com o servidor morto no meio, um canal recusado podia avisar ou acordar de novo, ou não acordar; e a sessão do trabalho do gatilho podia ficar aberta depois de o trabalho acabar.
+**Três defeitos achados pelos testes de queda forçada, consertados.** Com o servidor morto no meio, um canal recusado podia avisar ou acordar de novo, ou não acordar; a sessão do trabalho do gatilho podia ficar aberta depois de o trabalho acabar; e, morto entre o fim de um trabalho e a gravação da fila, o servidor abria outra conversa, que falhava, e avisava falha de um trabalho que deu certo. O trabalho de grupo é provado com o servidor morto em seis gravações do caminho, no canal simulado.
+
+**Limite do último conserto.** A queda forçada foi provada no fim que chega por um turno; o fim por cancelamento ou por falha antes do turno não foi derrubado no meio.
 
 ## Decisões e respostas
 

@@ -8,6 +8,7 @@ import type { TriggerBatch, TriggerEvents } from "../messengers/trigger-events.t
 import { personKeyOf } from "../person-key.ts";
 import type { EventRunInput } from "../routine-events.ts";
 import type { RoutineRun } from "../routines.ts";
+import { savesOpen } from "../save-batch.ts";
 import type { Store } from "../store.ts";
 import { lineIntro } from "../work-lines/line-intro.ts";
 import type { Line, NamedKey } from "../work-lines/lines.ts";
@@ -129,7 +130,17 @@ export function createTriggerWork({ events, triggers, channelName, check, runs, 
     if (bot && task && !task.closedBy) store.setTaskClosedBy(bot.id, threadId, { botId: bot.id, name: bot.name, at: Date.now() });
   }
 
-  function over({ id, status, threadId, webhookId }: Run): void {
+  // Noted only after the queue's own file says the run is over (save-batch.ts writes it as the pass returns). A stop
+  // before that runs it again, and a conversation closed by then would have another opened for a work that has nothing.
+  function over(run: Run): void {
+    if (!savesOpen()) return noteOver(run);
+    queueMicrotask(() => {
+      try { noteOver(run); }
+      catch (error) { console.error(`channel triggers: could not note the end of run ${run.id} (${nameOf(error)})`); }
+    });
+  }
+
+  function noteOver({ id, status, threadId, webhookId }: Run): void {
     // Noted last: a stop in the middle leaves the run as running, and the start of the server ends it again.
     if (threadId) close(threadId, status);
     if (!letGo.delete(id) && (status === "failed" || status === "missed") && webhookId !== undefined) news("failed", webhookId);

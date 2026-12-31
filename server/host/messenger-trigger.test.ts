@@ -11,6 +11,7 @@ import { openMessengers } from "../messengers/db.ts";
 import { createTriggerEvents } from "../messengers/trigger-events.ts";
 import { personKeyOf } from "../person-key.ts";
 import type { RoutineRun } from "../routines.ts";
+import { batchSaves } from "../save-batch.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { fakeChannelHost } from "../testing/event-channel-host.ts";
 import { testLines } from "../work-lines/testing/test-lines.ts";
@@ -133,6 +134,20 @@ describe("the server stopping", () => {
     vi.spyOn(lines.registry()!, "endSession").mockImplementationOnce(() => { throw new Error("stopped"); });
     expect(() => end(runs[0]!)).toThrow("stopped");
     restart();
+    expect(lines.registry()!.sessionOf(threadId)).toMatchObject({ outcome: "done" });
+  });
+
+  // The queue's file is written when its pass returns (save-batch.ts): until then a stop leaves the run as running.
+  it("before the queue has written that the work is over finds nothing noted, so no other work of it is made", async () => {
+    const { runs, fell, start, end, lines, waiting, events } = fixture(), ended = vi.spyOn(events, "ended");
+    fell();
+    const { threadId } = start(runs[0]!)!;
+    await batchSaves(async () => {
+      end(runs[0]!);
+      expect([ended.mock.calls.length, lines.registry()!.sessionOf(threadId)?.outcome ?? null, waiting()]).toEqual([0, null, 0]);
+    });
+    await Promise.resolve();
+    expect(ended).toHaveBeenCalledWith(runs[0]!.id);
     expect(lines.registry()!.sessionOf(threadId)).toMatchObject({ outcome: "done" });
   });
 
