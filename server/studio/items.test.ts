@@ -52,7 +52,7 @@ function readAs(key: string, world: World, permissions: Permission[] = [], over:
   const deps: ItemsDeps = {
     bots: () => bots, servers: release.servers, apps: ["gmail", "slack"], grants, lineOf,
     appReleased: (botId, slug) => grants.granted(botId, appResource(slug)),
-    skills: (one, who) => shownSkills({ cfg: { features: { skillsLibrary: true } } as AppConfig, listBotSkills: (each) => listSkills(each.id) }, one, who, one.threadId),
+    skills: (one, who, names) => shownSkills({ cfg: { features: { skillsLibrary: true } } as AppConfig, listBotSkills: (each) => listSkills(each.id) }, one, who, one.threadId, names),
     profileOff: () => [],
     memory: () => [{ path: "memory/clients.md", name: "clients.md", bytes: 1, modifiedAt: 1 }],
     computer: () => world.computer,
