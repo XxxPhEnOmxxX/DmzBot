@@ -191,3 +191,11 @@ Resposta só por 24 h depois que a pessoa volta a escrever (sessão aberta ou fe
 ## P10 × P13 — o que o operador escreve primeiro (exec-97a)
 
 Decisão do Chefe por delegação de 31/12 ("Tome as decisões mais eficientes e que atendas os principios de projeto e do produto"): o texto escrito pelo operador sai sem a apresentação automática e com a linha de saída quando devida (U6); o primeiro início do bot a esse contato leva a apresentação mesmo que o operador já tenha aberto a conversa. Sem coluna nova: início do operador é `way = 'order'` sem assunto (`matter` nulo), e todo início do bot por ordem tem assunto. Assunto apagado junto da conversa faz o bot se apresentar de novo, que é o lado seguro.
+
+## P10 — entrada: D4 a D8 (exec-97a, 31/12)
+
+Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo).
+
+- D4: modelo aprovado sem a palavra de saída não vai a quem está de fora e nunca recebeu um início (`neverStarted`), conferido no cartão, antes do sim, e de novo na saída.
+- D5: no canal pessoal, a apresentação e a pergunta "como se apresentar" são as do dono do canal, seja qual for o bot.
+- D6: frases fixas como estão. D7 e D8: aceitos; D7 está emendado na spec.
