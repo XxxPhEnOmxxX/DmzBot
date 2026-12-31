@@ -213,3 +213,5 @@ Provado num servidor inteiro com motor falso (`server/handed-work-restart.e2e.te
 - Provado só contra o WhatsApp falso. Que um número sem conta volte sem identificador é comportamento do serviço real, a conferir na prova do P16.
 - Consulta sem resposta ou com erro também conta.
 - A conexão por QR Code ainda não está no registro dos canais (94 e 95): ninguém a alcança pelo produto.
+- D1 (exec-rev2): o bloqueio pela ferramenta passa a ser o da tela (`contacts.block`): auditoria e fim do que está aberto.
+- Decisões do Chefe (delegação de 31/12): (a) a leitura vale na conversa direta do dono com o bot, também por mensageiro vinculado, nunca em grupo ou sala; (b) ignorar, bloquear e ajustar depois de ler pedem o sim pelo caminho que já existe (`held-actions.ts`; `left_read` isento), e a trava própria "na mesma volta" saiu; (c) a porta compara a pessoa do turno, não a da conversa principal: fica.

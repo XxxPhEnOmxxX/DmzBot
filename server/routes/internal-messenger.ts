@@ -39,7 +39,7 @@ const NOT_YOURS = "Not done: this is only for your person, on their own channel,
 
 export interface InternalMessengerDeps {
   /** What strangers left for the person of this turn (host/messenger-messages-left.ts). Null: it is not theirs to ask. */
-  left?(turn: TriggerTurn, ask: LeftAsk): { ok: boolean; text: string } | null;
+  left?(turn: TriggerTurn, ask: LeftAsk): Promise<{ ok: boolean; text: string } | null>;
   transfer(ask: TransferAsk): Transferred;
   /** False: this conversation is of no messenger. */
   stop(threadId: string, botId: string): boolean;
@@ -78,7 +78,7 @@ export function createInternalMessengerRoutes({ transfer, stop, say, matter, lef
       return stop(threadId, botId) ? json(res, 200, { text: "Done: they were told, and how to have messages again. End your turn; what you write now does not reach them." }) : json(res, 409, { error: NOT_HERE });
     }
     if (parsed.data.action !== "transfer") {
-      const done = left?.({ botId, threadId, generation }, parsed.data) ?? { ok: false, text: NOT_YOURS };
+      const done = await left?.({ botId, threadId, generation }, parsed.data) ?? { ok: false, text: NOT_YOURS };
       return json(res, done.ok ? 200 : 409, done.ok ? { text: done.text } : { error: done.text });
     }
     const { status, body } = told(transfer({ thread: threadId, bot: botId, to: parsed.data.to, by: { bot: botId } }));
