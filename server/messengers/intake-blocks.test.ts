@@ -218,4 +218,31 @@ describe("someone who blocks the bot on the service", () => {
     await box.intake.receive("c", blocked().news);
     expect([box.ended, box.standing().asked !== null]).toEqual([[], true]);
   });
+
+  /** Eve's words wait behind someone else's conversation, and she blocks the bot before they are looked at. */
+  async function queued(box: ReturnType<typeof fixture>, text: string) {
+    const said = (from: Sender) => ({ is: "message" as const, id: `q${++ids}`, at: Date.now(), conversation: { id: `v-${from.id}`, kind: "direct" as const }, from, text, forwarded: false, mentioned: false, ownNumber: false });
+    await box.intake.receive("c", said({ id: "ana" }));
+    await box.intake.receive("c", said(EVE));
+    vi.setSystemTime(Date.now() + 1_000);
+    await box.intake.receive("c", blocked().news);
+    await box.settle(5_000);
+  }
+
+  it("is not let in again by a \"return\" sent before they blocked and looked at after", async () => {
+    const box = fixture();
+    await box.writes("hello");
+    await box.writes("parar");
+    await queued(box, "voltar");
+    expect(box.standing().asked).not.toBeNull();
+    expect([box.notices.filter((what) => what === "returned").length, box.waiting()]).toEqual([0, 0]);
+  });
+
+  it("has what they wrote before blocking, and still waited, given to no bot", async () => {
+    const box = fixture();
+    await box.writes("hello");
+    await queued(box, "are you there?");
+    // The other person's is delivered; theirs is not.
+    expect([box.delivered.length, box.waiting(), box.unwanted.mock.calls.length]).toEqual([2, 0, 1]);
+  });
 });

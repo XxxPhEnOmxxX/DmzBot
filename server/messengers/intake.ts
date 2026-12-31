@@ -236,7 +236,9 @@ export function createIntake(deps: IntakeDeps) {
     const { news, receivedAt } = first, wish = news.is === "message" ? wishOf({ ...news, text }) : null, { asked, admin } = blocks.standing(channel, contact);
     if (wish === null || (wish === "return" && asked === null)) return false;
     if (wish === "return") {
-      forget(rows, () => {
+      // Security: one sent before they last asked, and looked at after, takes nothing back.
+      if (asked !== null && asked > receivedAt) forget(rows);
+      else forget(rows, () => {
         blocks.unblock(channel, contact, "asked");
         if (!admin) notice(conversation, "returned");
       });
@@ -278,6 +280,12 @@ export function createIntake(deps: IntakeDeps) {
         continue;
       }
       if (await wished(conversation, at, entry)) continue;
+      // What they wrote and then asked for no more, before it was looked at, wakes no bot.
+      if ((blocks.standing(channel, contact).asked ?? 0) > entry.first.receivedAt) {
+        deps.unwanted?.(conversation, [entry.first.ref]);
+        forget(entry.rows);
+        continue;
+      }
       const found = brought(channel, news.from, { text: entry.text, startToken: news.startToken });
       // Someone already linked has no code to send here: six digits are what they meant to say.
       if (found === null || (found.is === "limit" && who.linkedTo(channel, news.from) !== null)) { left.push(entry); continue; }
