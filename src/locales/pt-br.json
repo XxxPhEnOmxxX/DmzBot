@@ -4839,6 +4839,7 @@
   "automations.event.data-egress": "Enviou dados para fora",
   "automations.event.group-without-responsible": "Grupo sem responsável",
   "automations.why.outside-mandate": "fora do mandato",
+  "automations.why.app-changed": "O bot alterou o aplicativo antes de consultar o número.",
   "automations.why.no-country-code": "o número veio sem o código do país",
   "automations.why.invalid-number": "o número não é válido",
   "automations.why.outside-link": "fora do que a ligação libera",
