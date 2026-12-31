@@ -164,7 +164,12 @@ export function createMessengerGroups(db: DatabaseSync, messengers: Messengers, 
 
   return {
     /** Once, by the server: until then there is no group. */
-    judgeWith(next: GroupFacts): void { facts = next; },
+    judgeWith(next: GroupFacts): void {
+      facts = next;
+      // Security: the modes kept off are written off the rows too, so a server that offers them later gives back none that
+      // nobody decided on since. Here, once as the server starts, and never on a read.
+      if (!next.wholeReads()) db.prepare("UPDATE messenger_groups SET mode = 'called', reads_since = COALESCE(reads_since, updated_at) WHERE mode != 'called'").run();
+    },
 
     /** Whether whoever asks may look for the groups of this channel and add one: who manages it. */
     adding,
