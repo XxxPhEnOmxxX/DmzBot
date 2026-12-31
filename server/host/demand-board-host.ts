@@ -98,7 +98,7 @@ export function createDemandBoardHost(deps: DemandBoardHostDeps): RouteHandler {
     },
     leadsHere(bot, thread) { const unit = store.groupByThread(thread)?.unitId; return unit !== undefined && leads(bot, unit) ? unit : null; },
     privateTo: (thread, person) => audienceMember(deps.audienceOf(thread)) === person,
-    personName: (key) => deps.personName(key) ?? "", asks: demands.asks,
+    personName: (key) => deps.personName(key) ?? "", contactName: demands.contactName, asks: demands.asks,
   });
   const commands = createDemandCommands({
     life, access, view, now: Date.now, uses, reaches: uses,

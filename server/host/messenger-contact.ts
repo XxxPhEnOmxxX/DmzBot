@@ -27,6 +27,10 @@ export interface MessengerContactDeps {
   dropFiles(threadIds: string[]): Promise<void>;
   deleteTasks(bot: string, threadIds: string[]): unknown;
   now?(): number;
+  /** They asked for no more: what a bot owes them in this conversation is kept for who answers for it. */
+  stopped?(threadId: string): void;
+  /** The name kept of a contact, by its row and seal. */
+  nameOf?(contact: string, sealed: Uint8Array): string | null;
 }
 
 const DATA = "[UNTRUSTED CONTACT MESSAGE]", DATA_END = "[/UNTRUSTED CONTACT MESSAGE]";
@@ -61,7 +65,7 @@ export const isContactThread = (store: Pick<Store, "botByThread" | "taskByThread
   return bot !== undefined && bot !== null && store.taskByThread(bot.id, threadId)?.openedBy?.kind === "contact";
 };
 
-export function createMessengerContact({ db, store, lines, channelName, endSession, busy, dropFiles, deleteTasks, passedOn, now = Date.now }: MessengerContactDeps) {
+export function createMessengerContact({ db, store, lines, channelName, endSession, busy, dropFiles, deleteTasks, passedOn, stopped, nameOf, now = Date.now }: MessengerContactDeps) {
   const refOf = (channel: string, contact: string): string | null => {
     const ref = db.prepare("SELECT ref FROM contacts WHERE id = ? AND channel = ?").get(contact, channel)?.ref;
     return typeof ref === "string" ? ref : null;
@@ -125,6 +129,13 @@ export function createMessengerContact({ db, store, lines, channelName, endSessi
   return {
     has: (threadId: string): boolean => isContactThread(store, threadId),
 
+    /** The name of the contact of this line, as the service or whoever had it written gave it. */
+    contactName(lineId: string): string | null {
+      const line = lines.registry()?.line(lineId);
+      if (line?.origin !== "contact" || line.source === null || line.ref === null) return null;
+      const row = db.prepare("SELECT id, sealed FROM contacts WHERE channel = ? AND (ref = ? OR id = (SELECT contact FROM contact_refs WHERE channel = ? AND ref = ?))").get(line.source, line.ref, line.source, line.ref);
+      return row ? nameOf?.(String(row.id), row.sealed as Uint8Array) ?? null : null;
+    },
     /** The channel and the bot it is of; null while that cannot be read. */
     of(threadId: string): { channel: string; bot: string } | null {
       const line = lines.registry()?.lineOfThread(threadId);
@@ -167,7 +178,11 @@ export function createMessengerContact({ db, store, lines, channelName, endSessi
     async end(channel: string, contact: string, person: string | null): Promise<void> {
       if (!lines.registry()) throw lines.refusal();
       const ref = refOf(channel, contact);
-      if (ref !== null) await ending.end(openIn(linesOf(channel, ref).found), person);
+      if (ref === null) return;
+      const open = openIn(linesOf(channel, ref).found);
+      // With no person it is their own "stop": what is owed them is kept before the session ends and cancels the rest.
+      if (person === null) for (const { thread } of open) stopped?.(thread);
+      await ending.end(open, person);
     },
 
     /** Deletes every conversation of who `ref` is with every bot of the channel. Rejects, with the others gone, when one did

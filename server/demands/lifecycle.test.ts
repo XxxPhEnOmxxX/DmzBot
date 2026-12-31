@@ -428,6 +428,52 @@ describe("a session someone cancelled", () => {
   });
 });
 
+describe("a contact who asked to get no more messages", () => {
+  const owing = async () => {
+    const fx = fixture();
+    fx.sessions.add("t-kiwi");
+    await fx.end(fx.begin("Order 7", { outside: true }), cards());
+    const { id, version } = fx.only();
+    fx.life().demands.update(id, version, { status: "waiting", owes: "bot", reason: "depends", nextCheckAt: fx.now() + DAY }, { kind: "updated", at: fx.now(), by: { kind: "server" } });
+    return fx;
+  };
+
+  it("leaves what the bot owes them stopped for who answers, also as the session ends and after a fall in between", async () => {
+    const fx = await owing();
+    fx.life().askedToStop("t-kiwi", true);
+    expect(fx.only()).toMatchObject({ status: "stalled", reason: "asked-to-stop", nextCheckAt: null });
+    // Asked again, as after a fall before the session ended, and then the session ends.
+    fx.life().askedToStop("t-kiwi", true);
+    fx.life().sessionCancelled("t-kiwi", null);
+    await flush();
+    expect(fx.only()).toMatchObject({ status: "stalled", reason: "asked-to-stop" });
+    expect(fx.life().demands.events(fx.only().id).filter(({ kind }) => kind === "stalled")).toHaveLength(1);
+    await fx.tick(3 * DAY);
+    expect(fx.only()).toMatchObject({ status: "stalled" });
+    fx.sound();
+  });
+
+  it("cancels what the bot did not owe, saying why, and only when the session ends", async () => {
+    const fx = fixture();
+    fx.sessions.add("t-kiwi");
+    await fx.end(fx.begin("Order 7", { outside: true }), cards());
+    fx.life().askedToStop("t-kiwi", false);
+    expect(fx.only()).toMatchObject({ status: "waiting" });
+    fx.life().askedToStop("t-kiwi", true);
+    expect(fx.only()).toMatchObject({ status: "cancelled", reason: "asked-to-stop", nextCheckAt: null });
+    fx.sound();
+  });
+
+  it("is cancelled all the same when a person ends the session", async () => {
+    const fx = await owing();
+    fx.life().askedToStop("t-kiwi", false);
+    fx.life().sessionCancelled("t-kiwi", "p_op");
+    await flush();
+    expect(fx.only()).toMatchObject({ status: "cancelled" });
+    fx.sound();
+  });
+});
+
 describe("a session whose conversation another bot took over", () => {
   const passed = () => {
     const from = new Map<string, string>(), fx = fixture({ passedFrom: (thread) => from.get(thread) ?? null });

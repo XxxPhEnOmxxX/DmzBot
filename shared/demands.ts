@@ -11,7 +11,7 @@ export const isClosed = (status: DemandStatus): boolean => (CLOSED_STATUSES as r
 /** Open and still followed: a stalled demand stays on the boards, but nobody is asked about it again. */
 export const isFollowed = (status: DemandStatus): boolean => status !== "stalled" && !isClosed(status);
 
-export const DEMAND_REASONS = ["question", "no-answer", "failure", "limit", "depends", "access"] as const;
+export const DEMAND_REASONS = ["question", "no-answer", "failure", "limit", "depends", "access", "asked-to-stop"] as const;
 export type DemandReason = (typeof DEMAND_REASONS)[number];
 
 /** Who owes the next step. */
@@ -70,6 +70,8 @@ export interface Demand {
   label: string;
   status: DemandStatus;
   reason: DemandReason | null;
+  /** Who asked for no more (`asked-to-stop`), only to who may read that name; absent otherwise. */
+  who?: string;
   urgent: boolean;
   dueAt: number | null;
   /** When the server looks at it again: set exactly while it is followed. */

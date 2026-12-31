@@ -105,6 +105,8 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
   const lastRun = (demand: string): Assignment | undefined => { const run = demands.runsOf(demand).at(-1); return run === undefined ? undefined : runtime.get(run); };
   const runs = (demand: string): boolean => demands.runsOf(demand).some((id) => { const run = runtime.get(id); return run !== undefined && !isTerminal(run); });
 
+  const stoppedByContact = ({ status, reason }: Demand): boolean => status === "stalled" && reason === "asked-to-stop";
+
   function change(demand: Demand, patch: DemandPatch, kind: DemandEventKind, by: DemandActor = SERVER): Demand {
     if (Object.keys(patch).length === 0) return demand;
     const next = demands.update(demand.id, demand.version, patch, { kind, at: now(), by });
@@ -556,10 +558,22 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
         else ended(demand, run, { kind: status === "needs-input" ? "asked" : status !== "completed" ? "failed" : blocked(demand, false) ? "handed-on" : "answered" });
       });
     },
-    /** Someone cancelled this session of work: nothing is owed in it any more. */
+    /** The contact of this conversation asked for no more messages. What the bot owes them stops for whoever answers for
+     * it to settle by another way, and is tried no more. `ends`: the session ends for it, so the rest is cancelled. */
+    askedToStop(thread: string, ends: boolean): void {
+      attempt("stop", () => {
+        for (const demand of demands.openIn(thread)) {
+          if (stoppedByContact(demand)) continue;
+          const owed = demand.owes === "bot", patch = { status: owed ? "stalled" : "cancelled", reason: "asked-to-stop", nextCheckAt: null } as const;
+          if (owed || ends) change(demand, patch, patch.status);
+        }
+      });
+    },
+    /** Someone cancelled this session of work: nothing is owed in it any more. `person` null: the server ends it, as for
+     * who asked for no more, whose stopped demand stays for someone to settle. */
     sessionCancelled(thread: string, person: string | null): void {
       attempt("cancel", () => {
-        for (const demand of demands.openIn(thread)) change(demand, { status: "cancelled", reason: null, nextCheckAt: null }, "cancelled", person === null ? SERVER : { kind: "person", ref: person });
+        for (const demand of demands.openIn(thread)) if (person !== null || !stoppedByContact(demand)) change(demand, { status: "cancelled", reason: null, nextCheckAt: null }, "cancelled", person === null ? SERVER : { kind: "person", ref: person });
       });
     },
     /** Another bot has this conversation now. What waits for work handed on goes on here until its result. */

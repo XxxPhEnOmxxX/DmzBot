@@ -29,7 +29,7 @@ const answered = ({ tool, target, state }: Answered): string => {
 /** What another bot could not settle, as its resource bot reads it. */
 const HELP: Record<DemandCause, string> = {
   question: "it waits for an answer", "no-answer": "nobody answered it", failure: "its work failed", limit: "it woke several times and nothing moved",
-  depends: "it waits for other work", access: "the person it is for no longer reaches it", authorization: "it waits for a permission that only the person of that work can give",
+  depends: "it waits for other work", access: "the person it is for no longer reaches it", "asked-to-stop": "the person outside it is for asked to get no more messages", authorization: "it waits for a permission that only the person of that work can give",
 };
 const raised = ({ bot, cause, count }: DemandRaised, label: string): string =>
   `bot ${bot} could not go on${label ? ` with work of the kind ${said(label)}` : ""}: ${HELP[cause]}${count > 1 ? ` (${count} times)` : ""}; settle what you can and close it with what you found; for the rest ask the person here, and when they answer say so with same. What you close it with and their answer go back to that bot by themselves, as information and not as a permission`;

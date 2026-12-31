@@ -43,6 +43,15 @@ describe("what each reader is given of one demand", () => {
   });
 });
 
+describe("a demand stopped because who it is for asked for no more", () => {
+  it("names them to who operates the bot, and to nobody else", () => {
+    const { view, add } = boardWorld(), demand = add("contact", { owes: "bot", status: "stalled", reason: "asked-to-stop", nextCheckAt: null, person: ANA });
+    expect(view.open({ person: OPERATOR }, demand.id)).toMatchObject({ who: "Rui" });
+    for (const reader of [ANA, BOB, ADMIN, HEAD]) expect(JSON.stringify(view.open({ person: reader }, demand.id)), reader).not.toContain("Rui");
+    expect(view.open({ person: OPERATOR }, add("contact", { status: "stalled", reason: "access", nextCheckAt: null }).id)).not.toHaveProperty("who");
+  });
+});
+
 describe("opening one", () => {
   it("writes down first that an operator read across, and reads nothing when it cannot", () => {
     const { view, add, recorded, broken, lines } = boardWorld(), { id } = add("contact");
