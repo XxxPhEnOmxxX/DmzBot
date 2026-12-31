@@ -22,7 +22,7 @@ const ME = "p_aaaaaaaaaaaaaaaaaaaaaa", OTHER = "p_bbbbbbbbbbbbbbbbbbbbbb", ANA =
 const SETS_UP: readonly Profile[] = ["owner", "manager", "responsible", "personal-owner"];
 const LEVEL: Partial<Record<Profile, "chat" | "view">> = { chatter: "chat", viewer: "view", connectors: "view", operator: "view" };
 
-let container: HTMLDivElement, root: Root, config: StudioConfig, state: AppState, saved: Record<string, unknown>, writes: [string, unknown][], refused: string[], refuse: string | null, unread = 0, oneLine = false, engine: object = {}, setup: object = {}, vault: object = {}, webhooks: object[] = [], attempts: object[] = [], library: object = {}, driver = "claudeAgent", operators: { key: string; name: string }[] = [], botApi: Record<string, unknown> = {}, profile: Profile, dispatched: { type: string }[];
+let container: HTMLDivElement, root: Root, config: StudioConfig, state: AppState, saved: Record<string, unknown>, writes: [string, unknown][], refused: string[], refuse: string | null, unread = 0, oneLine = false, engine: object = {}, setup: object = {}, vault: object = {}, webhooks: object[] = [], attempts: object[] = [], library: object = {}, driver = "claudeAgent", operators: { key: string; name: string }[] = [], botApi: Record<string, unknown> = {}, profile: Profile, dispatched: { type: string }[], connections: object = {};
 
 function botOf(over: Partial<Bot> = {}): Bot {
   const level = LEVEL[profile] ?? "edit", personal = profile === "personal-owner";
@@ -76,6 +76,7 @@ beforeEach(() => {
   attempts = [{ id: "a1", webhookId: "w1", receivedAt: 5, outcome: "accepted", statusCode: 202, preview: "order 42" }];
   library = { pages: [{ threadId: "t1", messageId: "m1", at: 5, title: "Price page", url: "https://x/p" }], apps: [{ threadId: "t1", messageId: "m2", at: 4, title: "Calculator" }], files: [{ threadId: "t1", messageId: "m3", at: 3, attachments: [{ path: "/w/report.csv", kind: "file" }], links: [] }, { threadId: "t1", messageId: "m4", at: 1, attachments: [{ path: "/w/old.csv", kind: "file" }], links: [] }], folderFiles: [{ threadId: "t1", path: "/w/draft.txt", at: 9 }] };
   operators = [{ key: `person:${ANA}`, name: "Ana" }];
+  connections = { items: [], requests: [] };
   botApi = { enabled: true, url: "https://acme.test/bot/led", callCount: 1, lastCalledAt: 1, calls: [] };
   setTeamPeople({ people: [{ key: ANA, email: "ana@x.test", name: "Ana", role: "member" }, { key: BIA, email: "bia@x.test", name: "Bia", role: "member" }] as never, me: { key: ME, email: "", name: "Lia", role: "member" } as never, admin: false, needsYou: [], perPerson: true });
   vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => {
@@ -103,6 +104,8 @@ beforeEach(() => {
     if (path === "/api/webhooks") return reply(200, { webhooks, attempts, ingress: { available: true } });
     if (path.startsWith("/api/webhooks/")) { const body = JSON.parse(String(init!.body)) as object; writes.push([path, body]); webhooks = webhooks.map((one) => ({ ...one, ...body })); return reply(200, { webhook: webhooks[0] }); }
     if (path.endsWith("/history/rollback")) { writes.push([path, JSON.parse(String(init!.body))]); return reply(200, {}); }
+    if (path === "/api/bots/led/connections") return "items" in connections ? reply(200, connections) : reply(500, {});
+    if (path.startsWith("/api/bots/led/connection-requests/")) { writes.push([path, JSON.parse(String(init!.body))]); return reply(200, {}); }
     if (path === "/api/vault") return reply(200, vault);
     if (path.startsWith("/api/vault/")) { writes.push([`${init?.method} ${path}`, null]); vault = { logins: [], secrets: [] }; return reply(200, {}); }
     if (path === "/api/capability-profiles") return reply(200, { profiles: [{ id: "support", off: ["pages"], measured: true, altered: false, bots: [{ id: "led", name: "Ledger", keeps: [] }, { id: "b2", name: "Two", keeps: [] }, { id: "b3", name: "Three", keeps: [] }] }] });
@@ -928,6 +931,74 @@ describe("what it did", () => {
     await as("manager", {}, [...NEEDS, "usage.manage"]);
     await press(row("usage").querySelector("button"));
     expect(dispatched).toContainEqual({ type: "toggleAppSettings", open: true, section: "usage" });
+  });
+});
+
+describe("what the bot has connected", () => {
+  const items = [
+    { id: "cards", origin: "minimum", on: true, can: false },
+    { id: "web", name: "Web", origin: "own", on: true, can: true },
+    { id: "email", name: "Email", origin: "none", on: false, can: true },
+    { id: "computer", name: "Computer", origin: "none", on: false, can: false },
+  ];
+  const rowOf = (id: string) => $(`[data-connection="${id}"]`)!;
+
+  it("shows each one with where it comes from, and a switch only to who may", async () => {
+    connections = { items, requests: [] };
+    await as("owner");
+    expect([rowOf("web").textContent, rowOf("computer").textContent]).toEqual([expect.stringContaining("its own"), expect.stringContaining("Off")]);
+    expect([rowOf("web").querySelector('[role="switch"]')?.getAttribute("aria-checked"), rowOf("computer").querySelector('[role="switch"]'), rowOf("cards").querySelector('[role="switch"]')]).toEqual(["true", null, null]);
+  });
+
+  it("says under the built-in skills, and only them, that the owner may switch them back on", async () => {
+    connections = { items: [...items, { id: "dmzbot-docs", name: "DmzBot docs skill", origin: "none", on: false, can: true }, { id: "social-posts", name: "Social post previews skill", origin: "own", on: true, can: true }], requests: [] };
+    await as("owner");
+    const said = [...document.querySelectorAll("[data-connection]")].filter((one) => one.textContent!.includes("the bot's owner can switch it back on"));
+    expect(said.map((one) => one.getAttribute("data-connection"))).toEqual(["dmzbot-docs", "social-posts"]);
+  });
+
+  it("names each connection in the screen's own words, not in the sentence the server says it by", async () => {
+    connections = { items: [{ id: "browser", name: "the built-in browser", origin: "none", on: false, can: true }], requests: [{ item: "computer", name: "a computer of its own", origin: "bot", may: true }] };
+    await as("owner");
+    const said = `${$('[data-connection="browser"]')!.textContent} ${$("[data-connection-request]")!.textContent}`;
+    expect(said).not.toContain("the built-in browser");
+    expect(said).not.toContain("a computer of its own");
+    expect(said).toContain("Computer");
+  });
+
+  it("disconnects at once, and connects only after the preview and its yes", async () => {
+    connections = { items, requests: [] };
+    await as("owner");
+    await press(rowOf("web").querySelector<HTMLElement>('[role="switch"]'));
+    expect(writes).toEqual([["/api/studio/apply", { operations: [{ op: "disconnect_bot", bot: "led", items: ["web"] }] }]]);
+    writes = [];
+    await press(rowOf("email").querySelector<HTMLElement>('[role="switch"]'));
+    expect(writes).toEqual([["/api/studio/preview", { operations: [{ op: "connect_bot", bot: "led", items: ["email"], opens: true }] }]]);
+    writes = [];
+    await press(button("Connect", rowOf("email")));
+    expect(writes).toEqual([["/api/studio/apply", { operations: [{ op: "connect_bot", bot: "led", items: ["email"], opens: true }], mark: "m" }]]);
+  });
+
+  it("answers a request: the yes is shown under its capability, and no says so", async () => {
+    connections = { items, requests: [{ item: "email", name: "Email", origin: "bot", reason: "to send it", may: true }, { item: "computer", name: "Computer", origin: "model", model: "new", may: false, who: "trust" }] };
+    await as("owner");
+    const [asked, held] = [...document.querySelectorAll<HTMLElement>("[data-connection-request]")];
+    expect([asked!.textContent, held!.textContent, held!.querySelector("button")]).toEqual([expect.stringContaining("Ledger wrote: “to send it”"), expect.stringContaining("trust permission"), null]);
+    await press(button("Connect Email", asked));
+    expect(writes).toEqual([["/api/studio/preview", { operations: [{ op: "connect_bot", bot: "led", items: ["email"] }] }]]);
+    expect(rowOf("email").querySelector("[data-studio-inline-preview]")).not.toBeNull();
+    writes = [];
+    await press(button("Refuse Email", asked));
+    expect(writes).toEqual([["/api/bots/led/connection-requests/email", { answer: "later" }]]);
+    expect($("[data-connection-requests]")!.textContent).toContain("30 days");
+  });
+
+  it("says nothing changed when it can't be read, and asks nothing for who only talks to the bot", async () => {
+    connections = {};
+    await as("owner");
+    expect($("[data-load-failed]")!.textContent).toContain("No connection changed");
+    await as("chatter");
+    expect($("[data-connection-rows]")).toBeNull();
   });
 });
 

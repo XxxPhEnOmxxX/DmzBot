@@ -233,7 +233,7 @@ it("marks the conversation whose Skill Burger read an app, and the one whose Ski
   // A real Chrome tries an address that resolves nowhere, so nothing leaves this computer; where tests run as root it needs its sandbox off, as the other browser tests do.
   const session = await launchVerificationServer({ ...process.env, ...apps.env, ...COMPANY_APPS, DMZ_BROWSER_SANDBOX: "0" }, undefined, undefined, undefined, { scripted: true });
   try {
-    const bot = (await session.api!("POST", "/api/bots", withOnly({ name: "Paul" }, "data", "skill-authoring"))).body.bot;
+    const bot = (await session.api!("POST", "/api/bots", withOnly({ name: "Paul" }, "data", "skill-authoring", "browser"))).body.bot;
     await session.api!("PATCH", `/api/bots/${bot.id}`, { composio: true, connectorTools: { gmail: { tools: "*" } }, connectorScopes: { apps: { gmail: "read" } } });
     const ran = async (name: string, step: Record<string, unknown>, expectError = false) => {
       const saved = saveWorkflowSkill({ workflow: workflowSchema.parse({ version: 1, summary: name, args: {}, steps: [{ id: "s1", label: name, ...step }] }), botIds: [bot.id], origin: bot.id, name, root: join(session.info.dataDir, "skills-library") });

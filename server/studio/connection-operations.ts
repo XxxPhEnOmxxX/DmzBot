@@ -8,9 +8,9 @@ import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 
 import { CAPABILITIES } from "../../shared/capabilities.ts";
-import { CONNECTION_IDS, connectionsOf, type ConnectionId } from "../../shared/connections.ts";
+import { CONNECTION_IDS, connectionsOf, isConnectableSkill, type ConnectionId } from "../../shared/connections.ts";
 import type { StudioImpactLine } from "../../shared/studio.ts";
-import type { ToolGroup } from "../../shared/tool-groups.ts";
+import { isToolGroup, type ToolGroup } from "../../shared/tool-groups.ts";
 import { allowsTool, canUseMcpServer } from "../../shared/tool-scope.ts";
 import { closedByManager, mayConnect, setsItsFloor, type Connecting } from "../host/may-connect.ts";
 import type { ProfileOff } from "../never-wider.ts";
@@ -41,6 +41,8 @@ export const ITEM_NAME = {
   subagents: "server.studio.connection.item.subagents",
   browser: "server.studio.connection.item.browser",
   computer: "server.studio.connection.item.computer",
+  "dmzbot-docs": "server.studio.connection.item.dmzbot-docs",
+  "social-posts": "server.studio.connection.item.social-posts",
 } as const satisfies Record<ConnectionId, string>;
 
 /** What the two operations write. */
@@ -80,7 +82,7 @@ const switchedOff = (bot: BotRecord, item: ConnectionId): boolean => (item === "
 
 /** Which limit of the bot closes `item` though it is connected, by its line; null when none does. */
 export function stillOff(bot: BotRecord, item: ConnectionId, profileOff: ProfileOff): ServerLineKey | null {
-  if (item === "computer") return null;
+  if (item === "computer" || isConnectableSkill(item)) return null;
   if (switchedOff(bot, item)) return "server.studio.connection.off.switch";
   if (item === "browser") return canUseMcpServer(bot.toolScope, "browser") ? null : "server.studio.connection.off.selection";
   if (item === "research" && bot.xResearch === false) return "server.studio.connection.off.permission";
@@ -122,7 +124,7 @@ export function connectionFamily({ bots, profileOff, responds, save, denied, lan
     return connects ? { gains: lines, losses: [] } : { gains: [], losses: lines };
   };
   /** Whether the bot's profile leaves `item` out, with no exception made for it. */
-  const leftOut = (bot: BotRecord, item: ConnectionId): boolean => item !== "browser" && item !== "computer" && profileOff(bot).includes(item) && !bot.toolsOn?.includes(item);
+  const leftOut = (bot: BotRecord, item: ConnectionId): boolean => isToolGroup(item) && profileOff(bot).includes(item) && !bot.toolsOn?.includes(item);
   /** The limits of `changed` that are there before and not after, each in words. */
   const reopened = (viewer: StudioViewer, bot: BotRecord, after: BotRecord, changed: readonly ConnectionId[]): string[] => changed.flatMap((item) => {
     const params = { who: bot.name, what: named(viewer, item) };
@@ -151,7 +153,8 @@ export function connectionFamily({ bots, profileOff, responds, save, denied, lan
       const outcome = outcomeOf(viewer, connects, bot, asked.items, bot);
       return { bot, patch: null, outcome: { ...outcome, lines: outcome.lines.slice(0, -1), gains: [], losses: [], confirm: false } };
     }
-    const groups = moved.filter((item): item is ConnectionId & ToolGroup => item !== "browser" && item !== "computer");
+    /** A built-in skill is not one of them, so who manages a bot sets no floor on it: it is text, and gives no tool nor access. */
+    const groups = moved.filter((item): item is ConnectionId & ToolGroup => isToolGroup(item));
     const patch: ConnectionPatch = { connections: CONNECTION_IDS.filter((id) => (moved.includes(id) ? connects : has.includes(id))) };
     if (connects) {
       // The floor moves back as the limit does (manager-limits.ts).

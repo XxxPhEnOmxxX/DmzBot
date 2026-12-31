@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { DATA_ROUTES } from "../../shared/data-surface.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 const KEY = "sql-file-access";
 type Any = Record<string, any>;
@@ -34,7 +35,7 @@ beforeAll(async () => {
   personA = server.cookieFor([]);
   const personB = server.cookieFor([]);
   manager = server.cookieFor(["bots.manage"]);
-  bot = ((await server.answer("POST", "/api/bots", server.ownerCookie(), {}, { name: "Helper", visibility: "everyone" })).body as Any).bot;
+  bot = ((await server.answer("POST", "/api/bots", server.ownerCookie(), {}, withOnly({ name: "Helper", visibility: "everyone" }, "data"))).body as Any).bot;
   threadA = await open(personA, "Conversa A");
   threadB = await open(personB, "Conversa B");
   threadManager = await open(manager, "Conversa de quem gerencia bots");

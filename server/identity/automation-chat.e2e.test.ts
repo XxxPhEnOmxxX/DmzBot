@@ -87,7 +87,7 @@ beforeAll(async () => {
   owner = server.ownerCookie();
   bia = server.cookieFor(["routines.create", "bots.manage", "webhooks.create"]);
   carla = server.cookieFor(["routines.create"]);
-  bot = ((await server.answer("POST", "/api/bots", owner, {}, withOnly({ name: "Shared", modelSelection: MODEL }, "browser"))).body.bot as { id: string }).id;
+  bot = ((await server.answer("POST", "/api/bots", owner, {}, withOnly({ name: "Shared", modelSelection: MODEL }, "browser", "credentials"))).body.bot as { id: string }).id;
   expect((await server.answer("PUT", `/api/bots/${bot}/access`, owner, {}, { everyone: "chat", people: {} })).status).toBe(200);
   owners = await ownThings(owner, "owner");
   bias = await ownThings(bia, "bia");

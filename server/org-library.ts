@@ -7,6 +7,8 @@ import {
   openSync,
   readFileSync,
 } from "node:fs";
+import { NEEDS_CHANGED_MESSAGE, needsOf, sameNeeds, type Needs } from "./package-needs.ts";
+import type { ConnectionId } from "../shared/connections.ts";
 import { join } from "node:path";
 import { z } from "zod";
 
@@ -237,6 +239,8 @@ function noteRemovedParts(install: OrgInstall, next: Pick<LiveRecords, "bots" | 
 
 
 export interface OrgLibraryDeps {
+  /** Writes down what a newer release asks to have connected to a bot. */
+  missing?(bot: string, items: readonly ConnectionId[]): void;
   dataDir: string;
   store: Store;
   routines: Pick<RoutineManager, "packageStamps" | "update" | "listRoutines" | "remove"> & Partial<Pick<RoutineManager, "stampInstalledPackage">>;
@@ -782,7 +786,8 @@ export class OrgLibrary {
     return { ok: true, status: 200, value: { package: this.listEntry(entry), document: document.value } };
   }
 
-  add(packageId: string, importDeps: PackageImportDeps):
+  /** `agreed`: the person said yes to what the preview showed the package asks for. */
+  add(packageId: string, importDeps: PackageImportDeps, agreed?: Needs):
     OrgLibraryOutcome<{ alreadyAdded: true; installId: string } | { alreadyAdded: false; result: PackageImportResult }> {
     const library = this.library;
     const entry = this.visibleEntry(packageId);
@@ -804,6 +809,8 @@ export class OrgLibrary {
       if (document.code === "no_release") return document;
       return fail(document, document.code === "blob_unavailable" ? "blob_unavailable" : document.code === "newer_app_required" ? "newer_app_required" : "invalid_package");
     }
+    // Security: asked of the document that is about to be imported; a release may have arrived since the person read one.
+    if (agreed && !sameNeeds(agreed, needsOf(document.value))) return refusal(409, "changed", NEEDS_CHANGED_MESSAGE);
     const release = entry.release!;
     const [slug] = entry.ref.split("/");
     const publisher = { organizationId: entry.publisher.organizationId, slug: slug!, name: entry.publisher.name };
@@ -839,6 +846,7 @@ export class OrgLibrary {
       const imported = importPackageDocument(document.value, {
         trust: "org",
         mode: "add",
+        ...(agreed ? { agreed: true } : {}),
         org: { installId, ref: entry.ref, packageId, sha256: release.sha256, publisher, adminOrigin: library.adminOrigin, organizationId: library.organizationId },
       }, importDeps);
       if (imported.alreadyAdded) {

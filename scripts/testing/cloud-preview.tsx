@@ -151,7 +151,8 @@ window.fetch = async (input, init) => {
 
 function Fixture() {
   const { state, dispatch } = useStore();
-  const bot = state.bots[0];
+  // The one the test made with a computer connected: a bot without one is offered nothing to watch.
+  const bot = state.bots.find((one) => one.connections?.includes("computer"));
   const [busy, setBusy] = useState(false);
   const [generation, setGeneration] = useState(0);
   const [panel, setPanel] = useState("computer");

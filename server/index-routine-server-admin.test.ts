@@ -4,14 +4,15 @@ import { rmSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { api, BASE, fakeClaudeDump, mintTestCapability, serverFetch, useIndexServer } from "./testing/index-fixture.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 describe("a routine's turn in server mode", () => {
   useIndexServer();
 
   it("changes a company server for its author with the permission, and not once it has stopped", async () => {
-    const bot = (await api("POST", "/api/bots", {
+    const bot = (await api("POST", "/api/bots", withOnly({
       modelSelection: { instanceId: "claude", model: "claude-sonnet-5" }, requireAvailableModel: true,
-    })).body.bot;
+    }, "setup"))).body.bot;
     const routine = (await api("POST", "/api/routines", {
       name: "Servers", prompt: "Add the docs server", botId: bot.id, runOn: "computer", enabled: false,
       schedule: { type: "daily", time: "10:00", weekdays: [1] },

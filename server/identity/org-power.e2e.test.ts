@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { removeTempDir } from "../testing/cleanup.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "dmz-org-power-"));
 const dump = join(folder, "spawn.json");
@@ -21,7 +22,7 @@ type Listed = { id: string; name: string; yourAccess?: string; visibility?: unkn
 const me = async (cookie: string) => (await server.answer("GET", "/api/identity/me", cookie)).body.person as { id: string };
 const bots = async (cookie: string) => (await server.answer("GET", "/api/bots", cookie)).body.bots as Listed[];
 const status = async (cookie: string, method: string, path: string, body?: unknown) => (await server.answer(method, path, cookie, {}, body ?? {})).status;
-const makeBot = async (name: string) => ((await server.answer("POST", "/api/bots", owner, {}, { name })).body.bot as { id: string }).id;
+const makeBot = async (name: string) => ((await server.answer("POST", "/api/bots", owner, {}, withOnly({ name }, "skill-authoring", "setup"))).body.bot as { id: string }).id;
 
 async function launched(marker: string): Promise<Turn> {
   let raw = "";

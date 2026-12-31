@@ -17,11 +17,14 @@ export type StudioOperation =
   | { op: "change_group"; group: string; parent: string }
   | { op: "release_resource"; family: "mcp" | "app"; name: string; node: string }
   | { op: "activate_unit"; group: string }
+  | ConnectionOperation
   | LinkOperation
   | ChannelOperation
   | TriggerOperation
   | ItemOperation
   | WorkOperation;
+/** What a bot's connections are changed by; `opens` switches the item on in the bot as well (server/studio/connection-operations.ts). */
+export type ConnectionOperation = { bot: string; items: string[] } & ({ op: "connect_bot"; opens?: true } | { op: "disconnect_bot" });
 /** Who a group turns to and how it gives out demands (2026-12-27-81). */
 export type WorkOperation = Extract<OrgOperation, { op: "set_group_work" }>;
 type OfChannel = { channel: string; revision: number };

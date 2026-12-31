@@ -11,6 +11,9 @@ export function readBotResponsibilityWith(bot: typeof botOf, responds: typeof re
   respondsFor = responds;
 }
 
+/** Whether they answer for a bot made in this group. */
+export const respondsForUnit = (person: string | undefined, unitId: string): boolean => person !== undefined && respondsFor(person, unitId);
+
 /** Responsibility alone, without the permission over every bot. */
 export function respondsForBot(person: string | undefined, botId: string): boolean {
   if (!person) return false;

@@ -63,10 +63,10 @@ interface SavedBot { id: string; name: string; toolScope?: { allow?: string[]; d
       await until(has(SELECT));
     };
     await evaluate(ENABLE_ADVANCED_UI);
-    // Its name in the chat takes the person to the map; the search then brings the bot into sight.
+    // Its name in the chat opens its card on the map. In Advanced the pill is only the box around that button.
     await until(has('textarea[aria-label="Message Pepper"]'));
-    await until(`(() => { const one = document.querySelector("[data-chathead-pill], [data-thread-tabs-bot]"); one?.click(); return Boolean(one); })()`);
-    await until(has('input[aria-label="Find on the map"]'));
+    await until(`(() => { const one = [...document.querySelectorAll("[data-chathead-pill] button, [data-thread-tabs-bot]")].find((button) => button.textContent.trim() === "Pepper"); one?.click(); return Boolean(one); })()`);
+    await until(has(card(first.id)));
     const mode = (value: "all" | "custom") => evaluate(`(() => {
       const select = document.querySelector('select[aria-label="Tool selection"]');
       if (!select || select.disabled) throw new Error('Selection is unavailable');

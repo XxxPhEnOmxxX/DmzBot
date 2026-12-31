@@ -114,7 +114,10 @@ export function packageLimits(bot: BotRecord): Pick<PackageAgent, "tools" | "lim
 
 /** What a package's bot takes before its first save. One that says nothing of limits asks, and nothing it was given travels. */
 export function importedLimits({ name, tools, limits: { network, ...limits } = {} }: Carried): Partial<BotRecord> {
-  return restoredLimits({ name, ...limits, ...(tools?.off.length ? { toolsOff: tools.off } : {}), ...(network ? { networkAllow: [NOWHERE] } : {}) });
+  // A package says nothing of a browser or a computer: the bot goes without each until it is connected (connections.ts), so
+  // no switch is written for that later connection to run into.
+  const { browser: _browser, computer: _computer, ...narrowed } = restoredLimits({ name, ...limits, ...(tools?.off.length ? { toolsOff: tools.off } : {}), ...(network ? { networkAllow: [NOWHERE] } : {}) });
+  return narrowed;
 }
 
 /** Only the tools both allow. */

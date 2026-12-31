@@ -31,8 +31,8 @@ async function fixture(server: RestartableServer) {
     expect(response.status, `${method} ${path}: ${JSON.stringify(parsed)}`).toBeLessThan(300);
     return parsed;
   };
-  const bot = (await api("/api/bots", withOnly({ name: "Postie" }, "credentials"))).bot;
-  const chief = (await api("/api/bots", withOnly({ name: "Clive" }, "credentials"))).bot;
+  const bot = (await api("/api/bots", withOnly({ name: "Postie" }, "credentials", "teamwork"))).bot;
+  const chief = (await api("/api/bots", withOnly({ name: "Clive" }, "credentials", "teamwork"))).bot;
   const task = async (threadId: string, botId = bot.id) => (await api("/api/bots?messages=0")).bots.find((one: any) => one.id === botId).tasks.find((row: any) => row.threadId === threadId);
   const owner = async (botId = bot.id) => (await api("/api/bots?messages=0")).bots.find((one: any) => one.id === botId);
   const notes = async () => (await api("/api/notifications")).notifications as any[];

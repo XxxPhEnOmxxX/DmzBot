@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 import { freePortBlock } from "./testing/ports.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
 import { api, boatRouteCalls, boatStubPort, child, claudePrompts, COMPUTER_FREE_NOTE, COMPUTER_WAIT_CEILING_MS, deferredGate, drainSharedServer, expectStoppedTestServerCleanly, FAKE_CLAUDE_CLI, fakeClaudeDump, fx, home, managedBoatCreateBodies, managedBoatCreatedIds, managedBoatDeleteConfirmations, managedBoatNameForFixture, reachForComputer, readJsonFileWhenReady, ROOT, SERVER_DIR, serverFetch, useIndexServer, waitForIsolatedServer } from "./testing/index-fixture.ts";
@@ -167,7 +168,7 @@ describe("harness HTTP API", () => {
     let botId: string | undefined;
     try {
       expect((await api("PUT", "/api/config", { box: { token: "box_route" } })).status).toBe(200);
-      const bot = (await api("POST", "/api/bots")).body.bot;
+      const bot = (await api("POST", "/api/bots", withOnly({}, "computer"))).body.bot;
       botId = bot.id;
       expect((await api("PATCH", `/api/bots/${bot.id}`, { computer: "cloud" })).body.bot.computer).toBe("cloud");
 

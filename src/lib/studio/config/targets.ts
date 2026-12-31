@@ -26,7 +26,7 @@ const SECTION: Readonly<Record<BotSettingsSection, ConfigTarget>> = {
 
 const PAGE: Readonly<Record<PageId, ConfigTarget>> = {
   settings: CARD, overview: CARD, setup: row("missing"), blurb: row("description"), instructions: within("instructions"), prompt: within("prompt"),
-  model: row("model"), where: row("where"), android: row("where"), browser: row("browser"), approvals: row("approval"), always: within("always"), tools: within("capabilities"),
+  model: row("model"), where: row("where"), connections: row("connections"), android: row("where"), browser: row("browser"), approvals: row("approval"), always: within("always"), tools: within("capabilities"),
   vault: within("vault"), voice: row("voice"), visibility: row("people"), team: row("unit"), webhooks: row("webhooks"), history: within("history"), threads: within("threads"),
   apps: TOOLS, mcp: TOOLS, folder: FOLDERS, memory: MEMORY, skills: SKILLS, routines: ROUTINES, links: LINKS,
 };

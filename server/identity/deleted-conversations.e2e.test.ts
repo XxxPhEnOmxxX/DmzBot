@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { removeTempDir } from "../testing/cleanup.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 let server: IdentityServer;
 let owner: string, ana: string, bia: string;
@@ -27,7 +28,7 @@ beforeAll(async () => {
 afterAll(async () => { await server?.stop(); await removeTempDir(folder); });
 
 async function newBot(name: string): Promise<{ id: string }> {
-  const bot = (await server.answer("POST", "/api/bots", owner, {}, { name, visibility: "everyone" })).body.bot as { id: string };
+  const bot = (await server.answer("POST", "/api/bots", owner, {}, withOnly({ name, visibility: "everyone" }, "automations"))).body.bot as { id: string };
   expect((await server.answer("PUT", `/api/bots/${bot.id}/access`, owner, {}, { everyone: "chat", people: {} })).status).toBe(200);
   return bot;
 }

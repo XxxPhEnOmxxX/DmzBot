@@ -29,8 +29,24 @@ describe("tool groups a bot has off", () => {
     expect(toolsOffPart({ toolsOff: ["research"], notConnected: ["research"], xResearch: false }).text, "a permission taken away is not asked back").toContain("Turned off for you: Research.");
     // To somebody outside it is all one: what can't be done there.
     const there = toolsOffPart(bot, "claudeAgent", true).text;
-    expect(there).toContain("Not available here: Pages and apps, Images and video, Voice, Built-in browser.");
-    expect(there).not.toMatch(/connect|request_connection/u);
+    expect(there).toContain("Not available here: Pages and apps, Images and video (images), Voice (voice), Built-in browser (browser).");
+    expect(there).not.toMatch(/Not connected|Turned off/u);
+  });
+
+  it("outside, has the bot keep a request for what nobody connected, and still say nothing about it there", () => {
+    const { text } = toolsOffPart({ toolsOff: ["pages", "automations"], notConnected: ["automations"] }, "claudeAgent", true);
+    expect(text).toContain("Routines and waits (automations).");
+    expect(text).toContain("first call request_connection once with its id");
+    expect(text).toContain("then say in one line you can't do that here");
+    expect(text).toContain("never mention settings");
+    expect(text).toContain("that you asked");
+    // What someone switched off is not the bot's to ask back.
+    expect(toolsOffPart({ toolsOff: ["pages"] }, "claudeAgent", true).text).not.toContain("request_connection");
+  });
+
+  it("names the settings capability as the app's own, so that asking for another theme reaches it", () => {
+    expect(toolsOffPart({ toolsOff: ["setup"], notConnected: ["setup"] }).text).toContain("This DmzBot app's settings (theme, language) and team setup (setup)");
+    expect(toolsOffPart({ toolsOff: ["setup"] }).text).toContain("Turned off for you: Settings and team setup.");
   });
 
   it("does not say that an AI goes without tools of its own that it cannot leave out", () => {
@@ -106,5 +122,11 @@ describe("tool groups a bot has off", () => {
   it("offers the groups this workspace has, Pages and apps always", () => {
     expect(availableToolGroups({ data: false, images: false, email: false })).toEqual(["pages"]);
     expect(availableToolGroups({ data: true, images: true, email: true })).toEqual(["data", "pages", "images", "email"]);
+  });
+});
+
+describe("a built-in skill nobody connected", () => {
+  it("is named among what the bot may ask for, on every AI", () => {
+    for (const driver of ["claudeAgent", "codex"]) expect(toolsOffPart({ notConnected: ["dmzbot-docs", "social-posts"] }, driver).text).toContain("DmzBot Docs skill (dmzbot-docs), Social Post Previews skill (social-posts)");
   });
 });

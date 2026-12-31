@@ -1,3 +1,4 @@
+import { userError } from "../user-errors.ts";
 import type { CloudComputerAnswering } from "../../shared/cloud-computer-recovery.ts";
 import { boatIdOf } from "../boat.ts";
 import { boatHealth, type BoatHealth } from "../boat-health.ts";
@@ -13,6 +14,7 @@ export interface CloudComputerRecoveryRouteDeps {
   boatRecovery: Pick<BoatRecovery, "status" | "restart" | "replace" | "stuck">;
   computerProviderConfigTransitions: Pick<Set<RemoteComputerProvider>, "has">;
   providerTransitionMessage(provider: RemoteComputerProvider): string;
+  computerOn(bot: BotRecord): boolean;
   botHasActiveTurn(botId: string): boolean;
   botComputerControlKey(bot: BotRecord): string;
   claimBotComputerLifecycle(botId: string, allowPreview?: boolean): () => void;
@@ -52,6 +54,8 @@ export function createCloudComputerRecoveryRoutes(deps: CloudComputerRecoveryRou
     if (action !== "restart" && action !== "replace") return json(res, 400, { error: "action must be restart or replace" });
     if (bot.cloudBackend === "vps") return json(res, 409, { error: "This bot uses a VPS, not a cloud computer." });
     if (owner !== bot.id) return json(res, 409, { error: "Manage this shared computer from the Studio" });
+    // Restart and Replace make a machine work again, which a bot with no computer connected has no use for (2026-12-27-89).
+    if (!deps.computerOn(bot)) return json(res, 409, userError("serverError.computer.connectFirst"));
     if (deps.computerProviderConfigTransitions.has("box")) return json(res, 409, { error: deps.providerTransitionMessage("box") });
     // A turn may be waiting on the computer that stopped answering; a working computer is left alone while it is used.
     if (deps.botHasActiveTurn(bot.id) && !deps.boatRecovery.stuck(owner)) {

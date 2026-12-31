@@ -7,6 +7,7 @@ import { expect, it } from "vitest";
 
 import { ask, claudeModels, internal, launched, launchGated, ok, release } from "./testing/independent-fixture.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 it("tells the Chief what became of each teammate approval, and that an unanswered one did not run", async () => {
   const session = await launchGated();
@@ -15,8 +16,8 @@ it("tells the Chief what became of each teammate approval, and that an unanswere
     const api = session.api!;
     const models = await claudeModels(session);
     expect(models.length).toBeGreaterThanOrEqual(2);
-    const chief = (await ok(api, "POST", "/api/bots", { name: "Release Chief", modelSelection: { instanceId: "claude", model: models[0] } })).bot;
-    const peer = (await ok(api, "POST", "/api/bots", { name: "Release Peer", modelSelection: { instanceId: "claude", model: models[1] } })).bot;
+    const chief = (await ok(api, "POST", "/api/bots", withOnly({ name: "Release Chief", modelSelection: { instanceId: "claude", model: models[0] } }, "teamwork"))).bot;
+    const peer = (await ok(api, "POST", "/api/bots", withOnly({ name: "Release Peer", modelSelection: { instanceId: "claude", model: models[1] } }, "teamwork"))).bot;
     await ok(api, "PATCH", `/api/bots/${peer.id}`, { approvalMode: "ask" });
     await ok(api, "POST", `/api/bots/${chief.id}/messages`, { threadId: chief.threadId, text: "Ask the reviewer to run the release checks, then report back." });
     const token = (await launched(session, models[0]!)).mcpConfig.mcpServers.agents.env.DMZ_COMMS_TOKEN;

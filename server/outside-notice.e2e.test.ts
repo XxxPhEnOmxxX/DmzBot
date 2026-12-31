@@ -1,5 +1,6 @@
 // End to end on a disposable server: a conversation a webhook opened tells its bot only that a turned-off capability can't be
 // done there, and goes on saying the same, on the same engine process, when a person writes in it between two deliveries.
+import { withEverything } from "./testing/bot-with-everything.ts";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
@@ -21,7 +22,8 @@ const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env 
 
 it("keeps one notice for a conversation a webhook opened, whoever writes in it", async () => {
   const planPath = join(session.info.dataDir, "room-plan.json"), evidencePath = `${planPath}.evidence.jsonl`;
-  const bot = (await cli("new-bot", "--connect", "pages", "--name", "Front desk")).bot;
+  // Everything connected, because the line below names only what was turned off: "Turned off for you: Pages and apps." comes out exactly so.
+  const bot = (await api("/api/bots", withEverything({ name: "Front desk" }), "POST")).bot;
   await api(`/api/bots/${bot.id}`, { computer: "off", approvalMode: "auto", toolsOff: ["pages"] }, "PATCH");
   writeFileSync(planPath, JSON.stringify({ [bot.id]: { steps: [], reply: "Done." } }));
   const rows = () => (existsSync(evidencePath) ? readFileSync(evidencePath, "utf8").trim().split("\n").filter(Boolean) : []).map((line) => JSON.parse(line));
@@ -52,5 +54,22 @@ it("keeps one notice for a conversation a webhook opened, whoever writes in it",
   const person = await write(first.threadId), second = await deliver(), again = await write(first.threadId);
   for (const row of [person, second, again]) expect(row).toEqual(first);
 
-  expect((await write(bot.activeTaskId)).stable, "a person's own chat").toContain("Turned off for you: Pages and apps.");
+  expect((await write(bot.threadId)).stable, "a person's own chat").toContain("Turned off for you: Pages and apps.");
+
+  // A bot with the minimum, woken from outside, is told to keep the request, and its call is kept.
+  const plain = (await api("/api/bots", { name: "Back desk" }, "POST")).bot;
+  await api(`/api/bots/${plain.id}`, { approvalMode: "auto" }, "PATCH");
+  writeFileSync(planPath, JSON.stringify({ [plain.id]: { steps: [{ tool: "request_connection", arguments: { item: "automations", reason: "A reminder was asked." } }], reply: "I can't do that here." } }));
+  const other = await api("/api/webhooks", { name: "Reminders", prompt: "Answer the customer.", botId: plain.id, sameConversation: true });
+  await api(`/api/automations/${other.webhook.id}/mandate`, { classes: [], native: "free", outside: "refuse" }, "PUT");
+  const before = rows().length;
+  const response = await fetch(other.credential.url, { method: "POST", headers: { "content-type": "application/json", "idempotency-key": "reminder-1" }, body: JSON.stringify({ text: "Warn me tomorrow." }), signal: AbortSignal.timeout(5_000) });
+  expect(response.status).toBe(202);
+  await expect.poll(() => rows().length, { timeout: 30_000 }).toBe(before + 1);
+  const asked = played();
+  expect((await cli("wait", "--bot", plain.id, "--task", asked.threadId, "--timeout", "30")).status).toBe("settled");
+  expect(asked.stable).toContain("Routines and waits (automations)");
+  expect(asked.stable).toContain("first call request_connection once with its id");
+  // The turn's own call was kept, as somebody outside's.
+  expect(readFileSync(join(session.info.dataDir, "connection-requests.json"), "utf8")).toMatch(/"automations"[^}]*"asked":\s*"outside"/);
 }, 180_000);

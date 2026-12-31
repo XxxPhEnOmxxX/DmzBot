@@ -10,6 +10,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { createHarnessClient } from "./drivers/agents-client.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "dmz-room-coordination-"));
 const gate = join(folder, "finish");
@@ -42,7 +43,7 @@ async function turnOf(cookie: string, path: string, text: string) {
 
 it("a person's turn neither sees nor writes into a room that person does not read, by coordination or room management", async () => {
   const owner = server.ownerCookie(), ana = server.cookieFor(["rooms.create"]);
-  const make = async (name: string) => (await send(owner, "POST", "/api/bots", { name, visibility: "everyone" })).bot as { id: string };
+  const make = async (name: string) => (await send(owner, "POST", "/api/bots", withOnly({ name, visibility: "everyone" }, "teamwork"))).bot as { id: string };
   const chief = await make("Finance"), clerk = await make("Clerk"), vault = await make("Vault");
   // Managing rooms from a turn takes a group's coordinator.
   const unit = (await send(owner, "POST", "/api/org/units", { name: "Finance", label: "Team", parentId: null, defaultLevel: "chat" })).unit.id as string;

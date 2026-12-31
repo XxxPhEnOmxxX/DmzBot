@@ -7,6 +7,7 @@ import { expect, it } from "vitest";
 import { launchVerificationServer } from "../scripts/control-dmz.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 import { releaseMcpServers } from "./testing/mcp-release.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const FAKE_MCP = fileURLToPath(new URL("./testing/fake-mcp-server.ts", import.meta.url));
 
@@ -41,8 +42,8 @@ it("a bot's server from a conversation folder is kept in its own folder, and a s
     } };
   };
   try {
-    const iris = (await api("POST", "/api/bots", { name: "Iris" }, 201)).bot;
-    const paul = (await api("POST", "/api/bots", { name: "Paul" }, 201)).bot;
+    const iris = (await api("POST", "/api/bots", withOnly({ name: "Iris" }, "setup"), 201)).bot;
+    const paul = (await api("POST", "/api/bots", withOnly({ name: "Paul" }, "setup"), 201)).bot;
     const first = await turnOf(iris);
     const token: string = first.mounts.agents.env.DMZ_COMMS_TOKEN;
 

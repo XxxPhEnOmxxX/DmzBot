@@ -18,6 +18,12 @@ describe("what a bot that another bot creates is born connected to", () => {
     expect(born({})).toEqual({ connected: ["pages", "browser"], missing: [] });
   });
 
+  it("takes a built-in skill only from a creator that has it", () => {
+    const answer = born({ asked: ["social-posts", "dmzbot-docs"], creator: ["social-posts"] });
+    expect(answer.connected).toEqual(["social-posts"]);
+    expect(because(answer.missing)).toEqual({ "dmzbot-docs": "creator" });
+  });
+
   it("is nothing when nothing was asked", () => {
     expect(born({ asked: [] })).toEqual({ connected: [], missing: [] });
   });
