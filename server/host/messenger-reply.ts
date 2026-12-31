@@ -47,7 +47,7 @@ export interface MessengerReplyDeps {
   instead?(threadId: string, botId: string): string | null | undefined;
   say(conversation: string, botId: string, what: "failed" | "stopped" | "waits", answering: string | null): void;
   /** What a turn the server woke says to someone (messenger-own-start.ts). Absent: none is woken. */
-  own?: Pick<OwnStart, "woken" | "toContact">;
+  own?: Pick<OwnStart, "woken" | "older" | "toContact">;
 }
 
 const KINDS = { image: "image", file: "document", audio: "audio" } as const;
@@ -69,7 +69,7 @@ export function createMessengerReply(deps: MessengerReplyDeps) {
     const key = line && !line.peerAsk && !line.relayed ? messengerKeyOf(line.sendId) : null;
     const conversation = key === null ? null : deps.conversationOf(key), person = line?.sender?.id === undefined ? null : deps.personId(line.sender.id);
     if (conversation === null) return null;
-    const to = { conversation, answering: alreadyAnswered(read, at) ? null : key, key: key! };
+    const to = { conversation, answering: alreadyAnswered(read, at) || deps.own?.older(threadId, line!.at) ? null : key, key: key! };
     return person !== null ? { ...to, person } : deps.contact(threadId) && !line?.sender ? to : null;
   }
 

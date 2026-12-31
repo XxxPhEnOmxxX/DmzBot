@@ -275,3 +275,5 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 - **Decisão** (ordem do Chefe, dentro do J28): "o crédito vale 24 h". Depois disso o envio conta como novo. A marca do crédito é separada de `begun`, para não reabrir quem já recebeu.
 - Provado por teste (limite 3, três consultados, cinco dias depois: saem 3) e retirando o prazo (o teste cai).
 - Releitura da revisão: a vaga do início pago passa a contar da hora do envio (na virada saíam 6 em 2 h com limite 3); caderno sem a marca é lido com ela vazia. Um teste para cada.
+
+**Conserto da revisão do P9 (exec-rev3).** Em turno acordado só conta como escrita para ele a mensagem chegada depois de o run começar; a anterior, mesmo sem resposta (turno mudo, falho ou parado), não vira resposta.

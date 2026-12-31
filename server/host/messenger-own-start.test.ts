@@ -7,14 +7,14 @@ import { createOwnStart } from "./messenger-own-start.ts";
 const demand = (more: Partial<Demand> = {}): Demand => ({ id: "d", line: "line", owner: "bot", owes: "bot", status: "active", person: "p_ana", ...more }) as Demand;
 const said = { conversation: "talk", bot: "bot", threadId: "thread", message: "m", text: "It arrived." };
 
-let owed: Demand[], asked: StartRequest[], kept: string[], refuses: boolean, live: boolean, woke: boolean;
+let owed: Demand[], asked: StartRequest[], kept: string[], refuses: boolean, live: boolean, woke: boolean, began: number | null;
 const make = () => createOwnStart({
-  demands: { woke: () => woke, at: () => owed, line: () => "line", kept: (all) => { kept.push(...all.map(({ id }) => id)); } },
+  demands: { woke: () => woke, began: () => began, at: () => owed, line: () => "line", kept: (all) => { kept.push(...all.map(({ id }) => id)); } },
   live: () => live,
   start: (request) => { asked.push(request); return refuses ? { ok: false, why: "no-permission" } : { ok: true, id: "o" }; },
 });
 
-beforeEach(() => { owed = [demand()]; asked = []; kept = []; refuses = false; live = false; woke = true; });
+beforeEach(() => { owed = [demand()]; asked = []; kept = []; refuses = false; live = false; woke = true; began = 10; });
 
 describe("what the bot itself owes someone outside (2026-12-27-97, P9, E5)", () => {
   it("is woken as the live record or the kept one says", () => {
@@ -23,6 +23,14 @@ describe("what the bot itself owes someone outside (2026-12-27-97, P9, E5)", () 
     expect(make().woken("thread")).toBe(false);
     live = true;
     expect(make().woken("thread")).toBe(true);
+  });
+
+  it("takes what was written before a woken turn began for older than it, and all of it when that is not known", () => {
+    expect([make().older("thread", 9), make().older("thread", 10)]).toEqual([true, false]);
+    began = null;
+    expect(make().older("thread", 10)).toBe(true);
+    woke = false;
+    expect(make().older("thread", 9)).toBe(false);
   });
 
   it("starts as the bot's own, about that demand, with who answers for it", () => {

@@ -535,10 +535,10 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
     /** The demands of the turns running in this conversation. */
     demandsOfTurn: (thread: string): string[] => [...new Set(runtime.all({ nonTerminal: true, assigneeThreadId: thread })
       .filter(({ status }) => status === "running").flatMap(({ id }) => demands.demandsOfRun(id).map((demand) => demand.id)))],
-    /** Whether the server woke the bot for the last execution begun in this conversation. */
-    wokeLast(thread: string): boolean {
+    /** The last execution begun in this conversation: when, and whether the server woke the bot for it. */
+    lastBegun(thread: string): { at: number; woke: boolean } | null {
       const run = runtime.all({ assigneeThreadId: thread }).at(-1);
-      return run !== undefined && demands.woke(run.id);
+      return run ? { at: run.createdAt, woke: demands.woke(run.id) } : null;
     },
     /** Those of the last execution begun in this conversation by then, ended or not. */
     demandsAt(thread: string, at: number): Demand[] {

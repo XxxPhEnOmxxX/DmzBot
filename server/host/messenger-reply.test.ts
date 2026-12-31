@@ -381,7 +381,8 @@ describe("a turn that did not get there", () => {
 
 describe("a turn the server woke, which nobody there wrote to begin (2026-12-27-97, P9)", () => {
   let began: unknown[];
-  const woken = (): MessengerReplyDeps => ({ ...deps(), own: { woken: () => true, toContact: (one) => { began.push(one); } } });
+  /** The turn began at 10: what was written before it was not written for it. */
+  const woken = (): MessengerReplyDeps => ({ ...deps(), own: { woken: () => true, older: (_thread, at) => at < 10, toContact: (one) => { began.push(one); } } });
   const answeredAlready = () => [far("q"), last("a", { turnId: "t0" }), last("ANY", { turnId: "t" })];
   beforeEach(() => { began = []; });
 
@@ -417,8 +418,22 @@ describe("a turn the server woke, which nobody there wrote to begin (2026-12-27-
     expect([out, began, reply.unasked("main", "t")]).toEqual([[], [], null]);
   });
 
+  it.each([
+    ["said nothing", [] as Message[]],
+    ["failed", [line("broke", { kind: "activity", turnId: "t0" })]],
+    ["was stopped by the person", [line("half", { turnId: "t0" })]],
+  ])("is no answer to a message whose own turn %s", (_what, left) => {
+    contact = true;
+    path = [far("q", KEY, { sender: undefined }), ...left, last("LATE")];
+    const reply = createMessengerReply(woken());
+    reply.turnSettled(turn);
+    reply.turnSettled({ ...turn, ...failed() });
+    expect([out, told, reply.answered("main")]).toEqual([[], [], null]);
+    expect(began).toMatchObject([{ message: "LATE" }]);
+  });
+
   it("still answers who wrote while it ran", () => {
-    path = [far("q"), last("a", { turnId: "t0" }), far("again", OTHER), last("Here.")];
+    path = [far("q"), last("a", { turnId: "t0" }), far("again", OTHER, { at: 11 }), last("Here.")];
     createMessengerReply(woken()).turnSettled(turn);
     expect(out.map(({ text }) => text)).toEqual(["Here."]);
   });

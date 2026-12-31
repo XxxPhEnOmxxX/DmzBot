@@ -8,6 +8,8 @@ import type { Starts } from "../messengers/starts.ts";
 export interface OwnDemands {
   /** Whether the server woke the bot for the execution that ran last in this conversation. Kept across restarts. */
   woke(threadId: string): boolean;
+  /** When that execution began; null when that cannot be told. */
+  began(threadId: string): number | null;
   /** The demands of that execution. */
   at(threadId: string): Demand[];
   /** The line this conversation is of. */
@@ -29,8 +31,16 @@ export interface OwnWords { conversation: string; bot: string; threadId: string;
 const SAYS_NOTHING: ReadonlySet<Demand["status"]> = new Set(["unassigned", "authorization", "cancelled", "transferred"]);
 
 export function createOwnStart({ demands, live, start }: OwnStartDeps) {
+  const woken = (threadId: string): boolean => live(threadId) || demands.woke(threadId);
   return {
-    woken: (threadId: string): boolean => live(threadId) || demands.woke(threadId),
+    woken,
+    /** Security invariant: a turn the server woke answers only what was written after it began. A message before it had its
+     * own turn, also one that said nothing, failed or was stopped, and gives this one nobody to answer. */
+    older(threadId: string, at: number): boolean {
+      if (!woken(threadId)) return false;
+      const began = demands.began(threadId);
+      return began === null || at < began;
+    },
     toContact({ conversation, bot, threadId, message, text = "", files }: OwnWords): void {
       const line = demands.line(threadId);
       const owed = demands.at(threadId).filter((one) => one.owner === bot && one.line === line && one.owes === "bot" && !SAYS_NOTHING.has(one.status));

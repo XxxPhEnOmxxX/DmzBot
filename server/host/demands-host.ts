@@ -202,7 +202,8 @@ export function createDemandsHost({ on, conversationLost, lines, store, actors, 
     ofEndedTurn: (threadId: string): string[] => life?.demandsAt(threadId, Date.now()).map(({ id }) => id) ?? [],
     /** What a turn the server woke owes someone outside, for what it says there (messenger-own-start.ts). */
     own: {
-      woke: (threadId: string): boolean => life?.wokeLast(threadId) === true,
+      woke: (threadId: string): boolean => life?.lastBegun(threadId)?.woke === true,
+      began: (threadId: string): number | null => life?.lastBegun(threadId)?.at ?? null,
       at: (threadId: string): Demand[] => life?.demandsAt(threadId, Date.now()) ?? [],
       line: (threadId: string): string | null => lines.registry()?.lineOfThread(threadId)?.id ?? null,
       /** With nobody to say yes, it stops and says so on the board. */
