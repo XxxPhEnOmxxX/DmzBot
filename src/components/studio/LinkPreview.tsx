@@ -1,5 +1,9 @@
+import { useState, type ReactNode } from "react";
+import { Segmented } from "@/components/bot-panel/rows";
+import { myDefaultBot, DEFAULT_BOT_NAME, useViewerEmail } from "@/lib/default-bot";
 import { t } from "@/lib/i18n";
 import type { LinkOperation, LinkTerms } from "@/lib/studio/link-drag";
+import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { MovePreview } from "./MovePreview";
 import type { Asking } from "./use-studio-changes";
 
@@ -7,16 +11,35 @@ const CAN = ["ask", "work", "notify"] as const;
 const WORDS = { ask: "agentLinks.can.ask", work: "agentLinks.can.work", notify: "agentLinks.can.notify" } as const;
 const numberOf = (value: string, most: number) => (/^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= most ? Number(value) : undefined);
 
+type Words = Pick<Asking, "preview" | "error" | "sending"> & { from: string; to: string; operation: LinkOperation; onTerms: (terms: LinkTerms) => void; onApply: () => void; onCancel: () => void };
+
+/** From one's own node the line may also be asked as anyone asks it: in chat, with one's own bot. That is chosen first,
+ * so the administration's is never made by mistake. */
+function AskOrAdminister(props: Words) {
+  const [how, setHow] = useState<"ask" | "administration">("ask");
+  const viewer = useViewerEmail(), bot = useStoreSelector((state) => myDefaultBot(state.bots, viewer)), dispatch = useStoreDispatch();
+  const choice = <Segmented label={t("studio.link.how")} attr="data-link-how" value={how} onChange={setHow} options={[
+    { value: "ask", label: t("studio.link.how.ask") }, { value: "administration", label: t("studio.link.how.administration") },
+  ]} />;
+  if (how === "administration") return <Administered {...props}><div className="mt-3">{choice}</div></Administered>;
+  const open = () => { if (bot) dispatch({ type: "select", id: bot.id }); props.onCancel(); };
+  return <MovePreview plain title={t("studio.link.ask", { from: props.from, to: props.to })} applyLabel={t("studio.link.openChat")} name={props.from} to={props.to}
+    preview={props.preview} error={undefined} sending={props.sending} onApply={open} onCancel={props.onCancel}>
+    <div className="mt-3 flex flex-col gap-2">{choice}
+      <p className="text-[13px] leading-[18px] text-ink-secondary">{t("studio.link.askThrough", { bot: bot?.name ?? DEFAULT_BOT_NAME, to: props.to })}</p>
+    </div>
+  </MovePreview>;
+}
+
 /** A link asked for on the map: what it would let through, and the terms it is asked with. Nothing here releases anything. */
-export function LinkPreview({ from, to, operation, preview, error, sending, onTerms, onApply, onCancel }: Pick<Asking, "preview" | "error" | "sending"> & {
-  from: string;
-  to: string;
-  operation: LinkOperation;
-  onTerms: (terms: LinkTerms) => void;
-  onApply: () => void;
-  onCancel: () => void;
-}) {
-  const can = operation.can ?? ["ask"], units = operation.from.kind === "group" && operation.to.kind === "group";
+export function LinkPreview({ mayAsk, ...props }: Words & { mayAsk?: boolean }) {
+  return mayAsk ? <AskOrAdminister {...props} /> : <Administered {...props} />;
+}
+
+function Administered({ from, to, operation, preview, error, sending, onTerms, onApply, onCancel, children }: Words & { children?: ReactNode }) {
+  // Between two people's own agents there is only telling and asking, and it begins with telling (U5).
+  const people = operation.from.kind === "person" && operation.to.kind === "person";
+  const can = operation.can ?? [people ? "notify" : "ask"], offered = people ? CAN.filter((one) => one !== "work") : CAN, units = operation.from.kind === "group" && operation.to.kind === "group";
   const box = (label: string, checked: boolean, onChange: (checked: boolean) => void) => <label className="flex min-h-8 items-center gap-2 text-[13px] leading-[18px] touch:min-h-10">
     <input type="checkbox" checked={checked} disabled={sending} onChange={(event) => onChange(event.target.checked)} />{label}
   </label>;
@@ -25,9 +48,10 @@ export function LinkPreview({ from, to, operation, preview, error, sending, onTe
       onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} className="w-full rounded-lg border border-hairline bg-inset px-2.5 py-1.5 text-[13px] outline-none focus-visible:outline-2 focus-visible:outline-focus" />
   </label>;
   return <MovePreview tall title={t("studio.link.ask", { from, to })} applyLabel={t("studio.link.make")} name={from} to={to} preview={preview} error={error} sending={sending} onApply={onApply} onCancel={onCancel}>
+    {children}
     <fieldset className="mt-3 flex flex-col gap-2">
       <legend className="text-[13px] font-medium leading-[18px]">{t("agentLinks.limitCan")}</legend>
-      <div className="flex flex-wrap gap-x-4">{CAN.map((one) => <span key={one}>{box(t(WORDS[one]), can.includes(one), (checked) => {
+      <div className="flex flex-wrap gap-x-4">{offered.map((one) => <span key={one}>{box(t(WORDS[one]), can.includes(one), (checked) => {
         const next = CAN.filter((each) => (each === one ? checked : can.includes(each)));
         // A link that lets nothing through is none.
         if (next.length) onTerms({ can: next });

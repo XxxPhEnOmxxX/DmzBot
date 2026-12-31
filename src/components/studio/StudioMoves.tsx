@@ -20,7 +20,7 @@ export interface StudioMoves {
   /** Where a line pulled from this node may land; null where it could not be read. */
   targets: typeof fetchLinkTargets;
   /** A line pulled to where it may land. An entry channel's brings no operation: its slot is asked first. */
-  onLink: (from: string, to: string, operation?: LinkOperation) => void;
+  onLink: (from: string, to: string, operation?: LinkOperation, mayAsk?: true) => void;
   /** The link that waits for a yes, by the ids of its ends. */
   linking: { from: string; to: string } | null;
   /** Keeps the reading still during the gesture. */
@@ -51,16 +51,16 @@ export function useStudioMoves({ view, hold, onGroup, onResource }: { view: Stud
     return {
       onDrop: drop, hold, activating,
       targets: async (from) => (isEventSource(from) ? eventLinkTargets(view, from) : fetchLinkTargets(from)),
-      onLink: (from, to, operation) => {
+      onLink: (from, to, operation, mayAsk) => {
         if (isEventSource(from)) setPicking({ from, to });
-        else if (operation) link(from, to, operation);
+        else if (operation) link(from, to, operation, mayAsk);
       },
       linking: picking ?? (asking?.link ? { from: asking.node, to: asking.link.to } : null),
       landing: asking && asking.activated === undefined && !asking.link && !isEventSource(asking.node) ? { node: asking.node, unit: asking.unit } : null,
       question: picking
         ? <EventChannelPull id={parseNodeId(picking.from)!.id} view={view} to={picking.to} onClose={() => setPicking(null)} onChoose={(operation) => change(operation, { node: picking.from, text: t("studio.channels.saved") })} />
         : asking && (asking.link
-        ? <LinkPreview from={name(asking.node)} to={name(asking.link.to)} operation={asking.link.operation} preview={asking.preview} error={asking.error} sending={asking.sending} onTerms={revise} onApply={apply} onCancel={cancel} />
+        ? <LinkPreview from={name(asking.node)} to={name(asking.link.to)} operation={asking.link.operation} mayAsk={asking.link.mayAsk} preview={asking.preview} error={asking.error} sending={asking.sending} onTerms={revise} onApply={apply} onCancel={cancel} />
         : isEventSource(asking.node)
         ? <MovePreview title={t("studio.channels.event.changing", { channel: name(asking.node) })} name={name(asking.node)} to={null} preview={asking.preview} error={asking.error} sending={asking.sending} onApply={apply} onCancel={cancel} />
         : asking.activated !== undefined
