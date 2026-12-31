@@ -1707,6 +1707,8 @@
   "settings.noMatch": "Nenhum resultado para “{query}”",
   "settings.section.general": "Geral",
   "cloudAccount.actionFailed": "Não foi possível concluir esta ação do Cloud. Verifique sua conexão e tente novamente.",
+  "engines.codexUnerased.one": "O texto de 1 conversa apagada ainda está no servidor. O servidor continua tentando apagar.",
+  "engines.codexUnerased.other": "O texto de {count} conversas apagadas ainda está no servidor. O servidor continua tentando apagar.",
   "engines.trialCredit": "Incluído no teste grátis. Os bots do Cloud usam esse crédito até você entrar com sua própria conta do Claude ou do ChatGPT, ou adicionar uma chave de API.",
   "engines.trialCreditOwn": "Sua própria IA está conectada. Os bots usam essa IA em vez do crédito do teste para o Claude.",
   "engines.trialCreditUsedUp": "Seu crédito do teste para o Claude acabou. Para os bots continuarem trabalhando, entre com sua própria conta do Claude ou do ChatGPT, ou adicione uma chave de API.",

@@ -1700,6 +1700,8 @@
   "settings.noMatch": "Nothing matches “{query}”",
   "settings.section.general": "General",
   "cloudAccount.actionFailed": "Could not complete this Cloud action. Check your connection and try again.",
+  "engines.codexUnerased.one": "Text from 1 deleted conversation is still on this server. The server keeps trying to erase it.",
+  "engines.codexUnerased.other": "Text from {count} deleted conversations is still on this server. The server keeps trying to erase it.",
   "engines.trialCredit": "Included with your free trial. Cloud bots use it until you sign in with your own Claude or ChatGPT account, or add an API key.",
   "engines.trialCreditOwn": "Your own AI is connected, so bots use it instead of the trial Claude credit.",
   "engines.trialCreditUsedUp": "Your trial Claude credit is used up. Sign in with your own Claude or ChatGPT account, or add an API key, to keep your bots working.",
