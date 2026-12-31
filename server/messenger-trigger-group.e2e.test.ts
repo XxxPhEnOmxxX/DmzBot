@@ -16,7 +16,7 @@ const WAIT = { timeout: 150_000, interval: 150 };
 const TOKEN = `123456789:${["AAE", "x7".repeat(16)].join("")}`, DAY = 24 * 60 * 60_000;
 const GROUP = { id: -7_005_550_123, type: "group", title: "Harbour crew" };
 const EVE = { id: 7_001_234_567, is_bot: false, first_name: "Eve" }, BOT = { id: 123456789, is_bot: true, first_name: "Bot", username: "caixa_bot" };
-const OUTSIDE = "zzfora7731", AGAIN = "zzdenovo4418", ANSWER = "zzresposta9914", ASKED = "hold-trigger";
+const OUTSIDE = "zzfora7731", AGAIN = "zzdenovo4418", LATER = "zzdepois2205", ANSWER = "zzresposta9914", ASKED = "hold-trigger";
 
 describe("a trigger of a group", () => {
   let folder: string, telegram: TelegramServer, server: IdentityServer, bot: string, channel: string, group: string, link: string, data = "", number = 10;
@@ -37,14 +37,23 @@ describe("a trigger of a group", () => {
   const holding = (word: string) => files(data).filter((file) => !file.endsWith("fake-claude-dump.json") && readFileSync(file).includes(word)).map((file) => file.slice(data.length + 1));
   const triggerLines = () => { const db = new DatabaseSync(join(data, "work-lines.db"), { readOnly: true }); try { return Number(db.prepare("SELECT count(*) AS n FROM lines WHERE source LIKE 'messenger-trigger:%'").get()!.n); } finally { db.close(); } };
   const dump = () => JSON.parse(readFileSync(server.dumpPath, "utf8")) as Any;
-  /** Waits for the turn of the work, which the engine holds, and gives what its tools speak to the server with. */
-  const working = async (word: string): Promise<(path: string, body?: object) => Promise<{ status: number; body: Any }>> => {
-    await vi.waitFor(() => { const told = readFileSync(server.dumpPath, "utf8"); expect(told, tail()).toContain(word); expect(told).toContain(ASKED); }, WAIT);
+  type Internal = (path: string, body?: object) => Promise<{ status: number; body: Any }>;
+  const speaking = (): Internal => {
     const token = (JSON.parse(dump().mcpConfig.mcpServers.agents.env.DMZ_GATE_UPSTREAM).env as Record<string, string>).DMZ_COMMS_TOKEN!;
     return async (path, body) => {
       const answer = await fetch(`http://127.0.0.1:${server.port()}/api/internal/${path}`, { method: body ? "POST" : "GET", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) });
       return { status: answer.status, body: await answer.json() as Any };
     };
+  };
+  /** Waits for the turn of the work, which the engine holds, and gives what its tools speak to the server with. */
+  const working = async (word: string): Promise<Internal> => {
+    await vi.waitFor(() => { const told = readFileSync(server.dumpPath, "utf8"); expect(told, tail()).toContain(word); expect(told).toContain(ASKED); }, WAIT);
+    return speaking();
+  };
+  /** The same of the turn that goes on after an answer, which is told in other words. */
+  const resumed = async (): Promise<Internal> => {
+    await vi.waitFor(() => { expect(dump().mcpConfig.mcpServers.agents.env.DMZ_GATE_UPSTREAM, tail()).toBeTruthy(); }, WAIT);
+    return speaking();
   };
   const hold = () => { rmSync(at("release"), { force: true }); rmSync(server.dumpPath, { force: true }); }, letGo = () => writeFileSync(at("release"), "");
   const finished = () => vi.waitFor(() => {
@@ -95,6 +104,9 @@ describe("a trigger of a group", () => {
     says(`${OUTSIDE} there is a leak`);
     const internal = await working(OUTSIDE);
     expect(Object.keys(dump().mcpConfig.mcpServers), "no connection of its own").toEqual(["agents"]);
+    expect(JSON.parse(dump().mcpConfig.mcpServers.agents.env.DMZ_GATE_UPSTREAM).env, "the tools of a trigger's work").toMatchObject({ DMZ_MESSENGER_GROUP: "trigger" });
+    expect((await internal("messenger", { action: "speak", text: "On it." })).body, "it may ask to speak").not.toMatchObject({ code: "not_in_group" });
+    expect(await internal("messenger", { action: "transfer" }), "and nothing else of the messenger").toMatchObject({ status: 403, body: { code: "not_in_group" } });
     for (const path of ["threads", "lines"]) expect(await internal(path), path).toMatchObject({ status: 403, body: { code: "not_in_group" } });
     expect(await internal("coordinate-bots", { botIds: [bot], message: "x" }), "nothing is handed on").toMatchObject({ status: 403, body: { code: "not_in_group" } });
     expect((await internal("group-connections", { action: "call", connection: "crm", tool: "save_order", arguments: { client: "Rui" } })).status).toBe(200);
@@ -103,6 +115,30 @@ describe("a trigger of a group", () => {
     await finished();
     expect(inGroup(), "nothing of it is said there").toEqual([]);
     expect(triggerLines()).toBe(1);
+  }, 280_000);
+
+  it("waits for who answers for it on what its mandate does not cover, and goes on confined once allowed", async () => {
+    await studio({ op: "add_trigger", link, trigger: { kind: "word", name: "Floods", groups: [group], words: ["flood"], instructions: `${ASKED}: open an order.` } });
+    const trigger = ((await channelNow()).links[0].triggers as Any[]).find((one) => one.name === "Floods")!;
+    await studio({ op: "turn_trigger", trigger: trigger.id, revision: trigger.revision, on: true, mandate: { classes: [], native: "refused", outside: "wait" } });
+    rmSync(at("called.json"), { force: true });
+    hold();
+    says(`${LATER} a flood`);
+    const internal = await working(LATER), save = { action: "call", connection: "crm", tool: "save_order", arguments: { client: "Bia" } };
+    expect(await internal("group-connections", save)).toMatchObject({ status: 200, body: { text: expect.stringContaining("who answers for this work") } });
+    expect(existsSync(at("called.json")), "nothing is done before the answer").toBe(false);
+    letGo();
+    const pendings = async () => (await ok("GET", `/api/automations/${trigger.id}/activity`)).pendings as Any[];
+    await vi.waitFor(async () => { expect(await pendings(), tail()).toHaveLength(1); }, WAIT);
+    const [pending] = await pendings();
+    hold();
+    await ok("POST", `/api/automations/${trigger.id}/pendings/${pending!.id}`, { allow: true });
+    const again = await resumed();
+    expect(await again("coordinate-bots", { botIds: [bot], message: "x" }), "still confined").toMatchObject({ status: 403, body: { code: "not_in_group" } });
+    expect((await again("group-connections", save)).status).toBe(200);
+    expect(JSON.parse(readFileSync(at("called.json"), "utf8"))).toMatchObject({ name: "save_order", arguments: { client: "Bia" } });
+    letGo();
+    await finished();
   }, 280_000);
 
   it("leaves in no byte what was said, past the term, and has it all there a day before", async () => {
