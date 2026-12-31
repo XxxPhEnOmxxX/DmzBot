@@ -118,6 +118,20 @@ describe("what the link rules learn about groups", () => {
     expect(grouped.answersFor("gina", "sales")).toBe(false);
   });
 
+  it("names who reads for a group: its active responsibles, or those of the nearest one above that has", () => {
+    const listed = new Map([
+      ...members,
+      ["south", new Map([["bruno", "responsible" as const]])],
+    ]);
+    const tree = new Map([...units, unit("south", "sales")]);
+    const named = linkFacts({ people, bot: (id) => bots[id] as never, org: { read: () => ({ units: tree, people: listed, coordinators: new Map() }) } });
+    expect(named.responsiblesOf("sales")).toEqual(["gina"]);
+    expect(named.responsiblesOf("north")).toEqual(["gina"]);
+    // Bruno is disabled: a responsible who is not active reads nothing, and the one above does.
+    expect(named.responsiblesOf("south")).toEqual(["gina"]);
+    expect([named.responsiblesOf("old"), named.responsiblesOf("gone"), facts.responsiblesOf("sales")]).toEqual([[], [], []]);
+  });
+
   // Passing the responsibles to the rules widens nothing for who manages nothing.
   it("answers who manages a bot as before for anyone the groups do not name", () => {
     for (const bot of ["billing", "stock", "mine", "gone"]) for (const id of ["ana", "bruno", "gina"]) expect(grouped.managesBot(id, bot), `${id} ${bot}`).toBe(facts.managesBot(id, bot));

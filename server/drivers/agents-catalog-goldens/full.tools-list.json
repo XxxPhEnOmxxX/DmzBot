@@ -103,6 +103,10 @@
             "type": "string",
             "description": "Required outcome, up to 1000 characters."
           },
+          "remind_at": {
+            "type": "string",
+            "description": "Notice to a person: when to remind, ISO 8601 with offset."
+          },
           "answers": {
             "type": "string",
             "description": "Only to answer a teammate's question: the assignment id its note names; message is the answer."

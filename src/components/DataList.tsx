@@ -8,6 +8,8 @@ export interface DataListRow {
   title: string;
   /** What to know at a glance, one line: role, place, last use. */
   meta?: string;
+  /** A sentence of its own under the meta, such as why the row stopped. */
+  note?: string;
   /** A mark beside the title ("This device", a state). */
   badge?: ReactNode;
   actions?: ReactNode;
@@ -51,6 +53,7 @@ function RowText({ row }: { row: DataListRow }) {
             {row.badge}
           </span>
           {row.meta ? <span dir="auto" className="block break-words text-[12px] text-ink-secondary">{row.meta}</span> : null}
+          {row.note ? <span data-data-list-note dir="auto" className="block break-words text-[12px] text-ink">{row.note}</span> : null}
         </span>
         {row.columns ? (
           <span className="flex min-w-0 flex-wrap items-center gap-x-2 text-[12px] text-ink-secondary sm:shrink-0 sm:flex-nowrap sm:gap-x-4">
@@ -107,6 +110,7 @@ export function DataList({ label, rows, empty, loading, flush = false, className
                   {row.badge}
                 </p>
                 {row.meta ? <p dir="auto" className="break-words text-[12px] text-ink-secondary">{row.meta}</p> : null}
+                {row.note ? <p data-data-list-note dir="auto" className="break-words text-[12px] text-ink">{row.note}</p> : null}
               </div>
               {row.actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{row.actions}</div> : null}
             </li>

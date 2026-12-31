@@ -9,7 +9,7 @@ import type { LocaleKey } from "@/locales";
 
 const REASONS: Readonly<Record<string, LocaleKey>> = {
   personal: "studio.why.personal", "manages-bot": "studio.why.managesBot", "manages-group": "studio.why.managesGroup", "bots.manage": "studio.why.everyBot", "apps-off": "studio.why.appsOff", "server.manage": "studio.why.server", "connectors.manage": "studio.why.connections",
-  "inside-itself": "studio.why.insideItself", "tool-to-bot": "studio.why.toolToBot", "has-tool": "studio.why.hasTool",
+  "inside-itself": "studio.why.insideItself", "has-tool": "studio.why.hasTool",
 };
 /** Why something may not be done, from the code that came with it. */
 export const reasonText = (code: string | undefined): string => t(code !== undefined && Object.hasOwn(REASONS, code) ? REASONS[code]! : "studio.why.other");
@@ -27,7 +27,7 @@ export interface Asking {
   /** Whether it is a tool that is given to the unit, or to the whole company. */
   release?: true;
   /** Of a link being asked for: where it goes, and the terms it is asked with. */
-  link?: { to: string; operation: LinkOperation };
+  link?: { to: string; operation: LinkOperation; mayAsk?: true };
   /** Of a unit being put together: what to say once it is activated. */
   activated?: string;
   /** Null while it is being asked for. */
@@ -125,11 +125,11 @@ export function useStudioChanges({ hold }: { hold: () => () => void }) {
   }, [ask, close]);
 
   /** A line pulled to where it may land: shown first, like a move. */
-  const link = useCallback((node: string, to: string, operation: LinkOperation) => {
+  const link = useCallback((node: string, to: string, operation: LinkOperation, mayAsk?: true) => {
     if (busy.current) return;
     close();
     setNotice(null);
-    ask(operation, { node, unit: null, link: { to, operation } });
+    ask(operation, { node, unit: null, link: { to, operation, mayAsk } });
   }, [ask, close]);
 
   /** Other terms are another question: what was shown no longer stands. */

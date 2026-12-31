@@ -193,6 +193,13 @@ describe("bot setup and tools in the real renderer", () => {
     const fixtureSwitch = () => evaluate(`document.querySelector(${JSON.stringify(`[aria-label="${useFixture}"]`)})?.getAttribute('aria-checked') ?? null`);
     await openTools();
     await expect.poll(fixtureSwitch, { timeout: 10_000 }).toBe("true");
+    // The minimap floats over the foot of an open node in this short window: scroll the row up inside the node.
+    await evaluate(`(() => {
+      const row = document.querySelector('[aria-label="${useFixture}"]');
+      const list = row.closest('.overflow-y-auto');
+      list.scrollTop += row.getBoundingClientRect().top - list.getBoundingClientRect().top - list.clientHeight / 2;
+      return true;
+    })()`);
     await click(useFixture);
     await expect.poll(async () => (await bots()).find((bot) => bot.id === created[0].id)?.mcpServers, { timeout: 10_000 }).toEqual([]);
     await press("Escape");

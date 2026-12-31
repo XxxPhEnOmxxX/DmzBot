@@ -84,6 +84,15 @@ export function linkFacts({ people, bot, manages, org, appHeld }: LinkFactsDeps)
       return [...snapshot.people].filter(([groupId, listed]) => listed.has(id) && livingUnit(groupId) !== null).map(([groupId]) => groupId);
     },
     botGroup,
+    responsiblesOf(groupId: string): string[] {
+      const snapshot = org?.read();
+      for (let id: string | null = groupId; snapshot && id !== null; id = snapshot.units.get(id)?.parentId ?? null) {
+        if (livingUnit(id) === null) break;
+        const active = [...snapshot.people.get(id) ?? []].filter(([person, role]) => role === "responsible" && byId(person)?.state === "active").map(([person]) => person);
+        if (active.length) return active;
+      }
+      return [];
+    },
     groupHasCoordinator(groupId: string): boolean {
       const coordinator = org?.read().coordinators.get(groupId);
       return coordinator !== undefined && botGroup(coordinator)?.id === groupId;

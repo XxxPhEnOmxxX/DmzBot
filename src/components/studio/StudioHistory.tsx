@@ -18,8 +18,17 @@ const byWhichWay = ({ via, bot }: StudioHistoryRow) =>
 const undoneText = ({ by, at }: NonNullable<StudioHistoryRow["undone"]>) =>
   by === null ? t("studio.history.undone", { when: when(at) }) : t("studio.history.undoneBy", { name: by, when: when(at) });
 
-function Row({ row, onGo, onUndo }: { row: StudioHistoryRow; onGo: (node: string) => void; onUndo: () => void }) {
-  return <li data-change={row.id} className="px-3 py-2.5">
+/** How far back the line asked for is looked for: ten pages. */
+const LOOKED_AT = 300;
+
+function Row({ row, asked, onGo, onUndo }: { row: StudioHistoryRow; asked: boolean; onGo: (node: string) => void; onUndo: () => void }) {
+  const line = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (!asked) return;
+    line.current!.focus({ preventScroll: true });
+    line.current!.scrollIntoView({ block: "center" });
+  }, [asked]);
+  return <li ref={line} data-change={row.id} tabIndex={asked ? -1 : undefined} aria-current={asked || undefined} className={`px-3 py-2.5 outline-none${asked ? " bg-ink/[0.06]" : ""}`}>
     <ul className={`text-[13px] leading-[18px] ${row.undone ? "text-ink-secondary" : "text-ink"}`}>{row.lines.map((line, at) => <li key={at} className="break-words">{line}</li>)}</ul>
     <p className="mt-0.5 text-[12px] leading-4 text-ink-secondary">{[row.by, when(row.at), byWhichWay(row)].filter(Boolean).join(" · ")}</p>
     {row.undone && <p className="text-[12px] leading-4 text-ink-secondary">{undoneText(row.undone)}</p>}
@@ -87,21 +96,24 @@ function UndoDialog({ change, onDone, onCancel }: { change: string; onDone: (not
   </Layer>;
 }
 
-/** `node`: the one in focus, which narrows the list until the person asks for all of it. */
-export function StudioHistory({ node, onGo }: { node?: { id: string; name: string }; onGo: (node: string) => void }) {
-  const [all, setAll] = useState<string | null>(null), filter = node && all !== node.id ? node : undefined;
+/** `node`: the one in focus, which narrows the list until the person asks for all of it. `change`: the line to open on. */
+export function StudioHistory({ node, change, onGo }: { node?: { id: string; name: string }; change?: string; onGo: (node: string) => void }) {
+  const [all, setAll] = useState<string | null>(null), filter = node && change === undefined && all !== node.id ? node : undefined;
   const { rows, more, failed, older, reload } = useHistory(filter?.id);
+  useEffect(() => {
+    if (change !== undefined && more && rows && rows.length < LOOKED_AT && !rows.some((row) => row.id === change)) older();
+  }, [change, rows, more, older]);
   const [asking, setAsking] = useState<string | null>(null), [notice, setNotice] = useState("");
   const cancel = useCallback(() => { setAsking(null); reload(); }, [reload]);
   return <div data-studio-history className="size-full overflow-y-auto">
-    <div className="mx-auto w-full max-w-[720px]">
+    <div className="mx-auto w-full max-w-[720px] pb-24">
       {filter && <p className="flex flex-wrap items-center gap-2 px-3 py-2 text-[13px] leading-[18px]"><span className="min-w-0 break-words">{t("studio.history.onlyOf", { name: filter.name })}</span>
         <button type="button" onClick={() => setAll(filter.id)} className="ui-button ui-button-sm touch:min-h-10">{t("studio.history.all")}</button></p>}
       <p role="status" className="whitespace-pre-line px-3 text-[13px] leading-[18px] text-ink-secondary empty:hidden">{notice}</p>
       {failed && <LoadFailed onRetry={reload} className="px-3 py-3" />}
       {rows === null ? !failed && <Loading className="px-3 py-3" />
         : rows.length === 0 ? <p className="px-3 py-3 text-[13px] text-ink-secondary">{t("studio.history.none")}</p>
-          : <ul aria-label={t("studio.history.label")} className="divide-y divide-hairline">{rows.map((row) => <Row key={row.id} row={row} onGo={onGo} onUndo={() => { setNotice(""); setAsking(row.id); }} />)}</ul>}
+          : <ul aria-label={t("studio.history.label")} className="divide-y divide-hairline">{rows.map((row) => <Row key={row.id} row={row} asked={row.id === change} onGo={onGo} onUndo={() => { setNotice(""); setAsking(row.id); }} />)}</ul>}
       {more && <div className="border-t border-hairline p-3"><button type="button" onClick={older} className="ui-button ui-button-sm touch:min-h-10">{t("studio.history.older")}</button></div>}
     </div>
     {asking !== null && <UndoDialog change={asking} onCancel={cancel} onDone={(said) => { setNotice(said); setAsking(null); reload(); }} />}

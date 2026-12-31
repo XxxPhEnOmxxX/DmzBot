@@ -227,3 +227,26 @@ describe("a notice that ends by itself", () => {
     expect(f.team.inbox.tellOnce(ben, "channel:one", out)).not.toBeNull();
   });
 });
+
+describe("what a note between two people's bots asks of the inbox", () => {
+  const note = { kind: "message" as const, from: { name: "Ana" }, text: "Ana: the report", title: "Note from Ana", notify: "mention" as const };
+
+  it("says whether a line was marked done", () => {
+    const f = fixture();
+    const item = f.team.inbox.deliver(key(BEN.email), note)!;
+    expect(f.team.inbox.done(key(BEN.email), item.id)).toBe(false);
+    f.team.inbox.markDone(key(BEN.email), item.id);
+    expect(f.team.inbox.done(key(BEN.email), item.id)).toBe(true);
+    expect(f.team.inbox.done(key(CLEO.email), item.id)).toBe(false);
+  });
+
+  it("drops the words of a conversation's lines before it is deleted", () => {
+    const f = fixture();
+    const item = f.team.inbox.deliver(key(BEN.email), note)!;
+    const kept = () => readFileSync(join(f.dataDir, PERSON_INBOX_FILE), "utf8");
+    expect(kept()).toContain("the report");
+    f.team.inbox.forgetThreads([item.threadId]);
+    expect(kept()).not.toContain("the report");
+    expect(kept()).not.toContain("Ana");
+  });
+});

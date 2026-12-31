@@ -1,6 +1,6 @@
 // The rules of the links between agents (ADR 0023, items 2 and 3): who speaks for an end, who grants, and how a link
 // stands now. Pure: what it needs to know about people, bots and groups is handed in.
-import type { AgentLink, LinkAbility, LinkEnd, LinkPolicy, LinkStanding, Released } from "../../shared/agent-link.ts";
+import { LINK_ABILITIES, type AgentLink, type LinkAbility, type LinkEnd, type LinkPolicy, type LinkStanding, type Released } from "../../shared/agent-link.ts";
 
 export interface LinkFacts {
   personActive(personId: string): boolean;
@@ -12,6 +12,8 @@ export interface LinkFacts {
   leadsGroup(personId: string, groupId: string): boolean;
   /** Whether this active person is a responsible of the group or of one above it: never by a permission. */
   answersFor(personId: string, groupId: string): boolean;
+  /** Who is active and responsible for the group, or, when it has nobody, for the nearest one above that has. */
+  responsiblesOf(groupId: string): readonly string[];
   /** The group exists and is not archived. */
   groupLives(groupId: string): boolean;
   /** The groups whose people this person is one of, now. */
@@ -44,6 +46,15 @@ export const grants = (facts: LinkFacts, person: string, to: LinkEnd): boolean =
 export const ownerOf = (facts: LinkFacts, end: LinkEnd): string | null =>
   end.kind === "person" ? end.id : end.kind === "bot" ? facts.personalOwner(end.id) : null;
 
+/** Both ends are one person's own agent; the people of a group ask with their own. */
+export const betweenPersonal = (facts: LinkFacts, from: LinkEnd, to: LinkEnd): boolean =>
+  ownerOf(facts, to) !== null && (ownerOf(facts, from) !== null || (from.kind === "group" && from.scope === "people"));
+
+/** What a link between these ends may let, whatever is recorded in it (2026-12-27-88, U5): between two people's own
+ * agents only telling and asking, and nothing of either is released. Asked by who records a link and by who uses it. */
+export const allowedBetween = (facts: LinkFacts, from: LinkEnd, to: LinkEnd): { can: readonly LinkAbility[]; releases: boolean } =>
+  (betweenPersonal(facts, from, to) ? { can: ["notify", "ask"], releases: false } : { can: LINK_ABILITIES, releases: true });
+
 export function isGoverned(facts: LinkFacts, from: LinkEnd, to: LinkEnd): boolean {
   if (from.kind === "group" && to.kind === "group") return true;
   const asking = ownerOf(facts, from);
@@ -53,10 +64,33 @@ export function isGoverned(facts: LinkFacts, from: LinkEnd, to: LinkEnd): boolea
   return asking !== null && answering !== null && asking !== answering;
 }
 
+/** Whether the reader of a link of the administration may still be who reads it: active, and of a group still answering
+ * for it. */
+export function stillReads(link: AgentLink, facts: LinkFacts): boolean {
+  const reader = link.readerId;
+  if (reader === null) return false;
+  return link.to.kind === "group" ? facts.answersFor(reader, link.to.id) : facts.personActive(reader);
+}
+
+/** Who would read the answering conversation of a link of the administration: the owner of who answers, or, of a group,
+ * someone responsible for it. Never who made it (ADR 0038, item 2). */
+export function readerOf(facts: LinkFacts, to: LinkEnd, ...never: (string | null)[]): string | null {
+  return to.kind === "group" ? facts.responsiblesOf(to.id).find((one) => !never.includes(one)) ?? null : ownerOf(facts, to);
+}
+
+/** Who reads it once `person` takes it over: who reads it now, while they still may. */
+export function takeOverReader(link: AgentLink, facts: LinkFacts, person: string): string | null {
+  return stillReads(link, facts) ? link.readerId : readerOf(facts, link.to, link.requestedBy, link.madeBy, person);
+}
+
 /** Whether who granted the link may no longer grant it: it waits for another who may (links.ts, `accept`). */
 export function lostGrant(link: AgentLink, facts: LinkFacts): boolean {
   const by = link.grantedBy;
-  return by !== null && !(facts.personActive(by) && grants(facts, by, link.to) && facts.holds(by, link.released));
+  if (by === null) return false;
+  if (!facts.personActive(by)) return true;
+  // One of the administration rests on the permission of who made it, not on anything of their own (ADR 0038, item 5).
+  if (link.origin === "agreed") return !(grants(facts, by, link.to) && facts.holds(by, link.released));
+  return !(facts.isAdmin(by) && stillReads(link, facts));
 }
 
 export function linkStatus(link: AgentLink, facts: LinkFacts, policy: LinkPolicy, now: number): LinkStanding {
@@ -71,6 +105,8 @@ export function linkStatus(link: AgentLink, facts: LinkFacts, policy: LinkPolicy
   if ([link.from, link.to].some((end) => end.kind === "group" && !facts.groupLives(end.id))) return { status: "paused", reason: "no-group" };
   const idle = [link.from, link.to].some((end) => end.kind === "group" && end.scope === "bots-coordinator" && !facts.groupHasCoordinator(end.id));
   if (idle) return { status: "paused", reason: "no-coordinator" };
+  const { can } = allowedBetween(facts, link.from, link.to);
+  if (!link.can.some((ability) => can.includes(ability))) return { status: "paused", reason: "personal" };
   if (lostGrant(link, facts)) return { status: "paused", reason: "grantor" };
   return { status: "active" };
 }
@@ -78,15 +114,19 @@ export function linkStatus(link: AgentLink, facts: LinkFacts, policy: LinkPolicy
 const within = <T>(next: readonly T[] | undefined, current: readonly T[] | undefined) => (next ?? []).every((value) => current?.includes(value));
 const noHigher = (next: number | null, current: number | null) => current === null || (next !== null && next <= current);
 
-/** Whether `next` allows nothing `current` did not: what either side may do at once. Another mode never counts. */
-export function onlyNarrows(current: AgentLink, next: AgentLink): boolean {
+/** How many times one request may go through a link that names no limit, where the installation set none either. */
+export const LINK_ROUNDS = 4;
+
+/** Whether `next` allows nothing `current` did not: what either side may do at once. Another mode never counts.
+ * `rounds`: the installation's, which a link that keeps no number holds; with none kept is not without a limit. */
+export function onlyNarrows(current: AgentLink, next: AgentLink, rounds: number): boolean {
   return next.mode === current.mode
     && within(next.can, current.can)
     && within(next.released.sources, current.released.sources)
     && within(next.released.classes, current.released.classes)
     && within(next.released.recipients, current.released.recipients)
     && within(next.released.files?.map((file) => file.path), current.released.files?.map((file) => file.path))
-    && noHigher(next.maxRounds, current.maxRounds)
+    && (next.maxRounds ?? rounds) <= (current.maxRounds ?? rounds)
     && noHigher(next.expiresAt, current.expiresAt);
 }
 
@@ -106,5 +146,6 @@ export function coveringLink(
   if (turn.servingLink) return null;
   return links.find((link) => sameDirection(link, request.from, request.to)
     && link.can.includes(request.ability)
+    && allowedBetween(facts, link.from, link.to).can.includes(request.ability)
     && linkStatus(link, facts, policy, now).status === "active") ?? null;
 }

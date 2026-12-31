@@ -1,6 +1,6 @@
 # Spec — Mudanças com consequência e ligações no mapa (2026-12-27-88)
 
-Mudança [2026-12-27-88](../../../changes/registro/2026-12-27-88.md), Studio S4. Decisões: [grilling do Studio](../../../../.superpowers/sdd/2026-12-27-85-studio/grilling.md) (Q e D) e [grilling dos canais](../../../../.superpowers/sdd/2026-12-27-84-canais/grilling.md) (L). **Aprovada pelo Chefe em 2026-12-28, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md).** Os seis pontos que cabiam ao usuário (U1 a U6) foram decididos por ele no mesmo dia, em resposta relatada pelo Chefe. [Plano](../plans/2026-12-27-mudancas-com-consequencia-e-ligacoes.md).
+Mudança [2026-12-27-88](../../../changes/registro/2026-12-27-88.md), Studio S4. Decisões: [grilling do Studio](../../../../.superpowers/sdd/2026-12-27-85-studio/grilling.md) (Q e D) e [grilling dos canais](../../../../.superpowers/sdd/2026-12-27-84-canais/grilling.md) (L). **Aprovada pelo Chefe em 2026-12-28, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md).** Os seis pontos que cabiam ao usuário (U1 a U6) foram decididos por ele no mesmo dia, em resposta relatada pelo Chefe. Emendada de 2026-12-29 a 2026-12-31; cada emenda está marcada no ponto, com quem a decidiu. [Plano](../plans/2026-12-27-mudancas-com-consequencia-e-ligacoes.md).
 
 Contratos usados: a [leitura e as operações da 85](../../servidor-e-conversas/specs/2026-12-27-leitura-unica-da-estrutura.md), o [Studio da 86](2026-12-27-studio-como-pagina-inicial.md), os [nós e a ficha da 87](2026-12-27-nos-que-abrem-no-lugar-e-ficha-do-bot.md), as [conexões da 89](../../provedores-e-ferramentas/specs/2026-12-27-bot-com-o-minimo-e-conexoes.md), o bot de recurso das [demandas da 81](../../servidor-e-conversas/specs/2026-12-27-demandas-e-despertar.md) e as [ligações entre agentes](../../servidor-e-conversas/specs/2026-12-24-ligacoes-entre-agentes.md).
 
@@ -27,7 +27,7 @@ Contratos usados: a [leitura e as operações da 85](../../servidor-e-conversas/
 | P7 | O que é equipe nova? | Todo grupo criado, pela tela ou por um bot. Nasce pausado, “em montagem”, marca distinta da pausa comum. |
 | P8 | A lista do que falta impede ativar? | Não, só avisa. Ativa quem gerencia o grupo. |
 | P9 | Quando o desfazer é recusado? | Só quando mudou o que aquela mudança tocou, dizendo o quê. Permissão e prévia são conferidas de novo no servidor, **dentro do gravar**. O que não tem desfazer aparece sem o botão. |
-| P10 | O que faz soltar uma ferramenta? | Sobre um bot, abre a prévia do `connect_bot` da 89. Sobre um grupo, usa `release_resource`. Os passos do bot ficam por último e dependem da 89. |
+| P10 | O que faz soltar uma ferramenta? | Sobre um bot ou um grupo, usa `release_resource` no nó dele (emenda de 2026-12-31, decisão do usuário: ferramenta arrastável é recurso liberado, não conexão; `connect_bot` segue na ficha e no “+”). |
 | P11 | Qual é a trilha? | Feature. |
 
 Premissas aceitas: ligação criada no mapa começa no mínimo, sem nada liberado e sem validade; pôr setor dentro de outro por arraste usa `change_group`; a ADR nova recebe o próximo número livre no dia.
@@ -112,7 +112,7 @@ O que a pessoa não pode ler continua resumido em “algo mais muda”, sem nome
 | arrastar setor para dentro de outro | `change_group` com `parent` | menu “Mover para” |
 | puxar linha de um nó a outro | `create_agent_link` | menu “Ligar a…” |
 | soltar ferramenta sobre um setor ou a empresa | `release_resource` | menu “Conceder a…” |
-| soltar ferramenta sobre um bot | `connect_bot`, da 89 (P10) | ficha do bot |
+| soltar ferramenta sobre um bot | `release_resource` no nó do bot (P10) | ficha do bot |
 
 - **Setor sobre setor:** no meio do cartão, entra; entre irmãos, muda a ordem, como hoje. O próprio setor e os que estão abaixo dele esmaecem, com o motivo.
 - **Puxar linha:** o ponto de saída aparece no nó em foco. Ao começar, a tela pede os destinos ao servidor; os válidos acendem, os outros esmaecem com o motivo. Só entram nós que a pessoa já vê.
@@ -122,8 +122,7 @@ O que a pessoa não pode ler continua resumido em “algo mais muda”, sem nome
 ### Ferramentas soltas (P10)
 
 - **Sobre setor ou empresa:** `release_resource`, que já existe. Pede `connectors.manage`, como hoje.
-- **Sobre um bot:** abre a prévia do `connect_bot`. A 88 não cria outro caminho de conexão nem decide quem conecta: vale a tabela da 89. Se o recurso precisa antes ser concedido, a prévia diz isso e quem pode conceder.
-- Até a 89 estar na `main`, o bot esmaece como destino. Os passos ficam por último no plano.
+- **Sobre um bot:** `release_resource` no nó dele, a mesma operação que a ficha usa. Pede `connectors.manage`; quem já o tem (próprio, do grupo ou da empresa) não é destino. A 88 não conecta nada: conectar é da ficha e do “+” (89). (Emenda de 2026-12-31: antes dizia `connect_bot`.)
 
 ### Equipe em montagem (P7, P8)
 
@@ -145,7 +144,7 @@ O que a pessoa não pode ler continua resumido em “algo mais muda”, sem nome
 | Sem bots | nenhum bot no grupo | criar ou mover |
 | Sem coordenador | há bots e nenhum coordena | escolher |
 | Sem bot de recurso | a regra da 81, `no-resource` | escolher |
-| Bot com conexão faltando | `missing` da 89 | a ficha do bot |
+| Bot com conexão faltando | pedido aberto da 89, só de grupo que a pessoa gerencia e de bot que ela vê; uma linha por bot, sem dizer qual conexão | a ficha do bot |
 
 A lista avisa e não impede. Bot que a pessoa não vê não é nomeado nem contado. O último item entra com a 89.
 
@@ -170,6 +169,15 @@ A lista avisa e não impede. Bot que a pessoa não vê não é nomeado nem conta
 - O administrador não libera nada do dono, nem ao criar nem depois.
 - Quem a criou sai ou perde a permissão: a ligação pausa, e outro administrador a assume, como na ADR 0023, item 2.5.
 
+**Setor como destino** (emenda de 2026-12-30, decidida pelo Chefe por delegação do usuário; o usuário pode revê-la). “Dono do destino” é quem concederia pelo caminho comum.
+
+- Lê a conversa um responsável ativo do setor de destino, ou, sem nenhum, do setor de cima mais próximo que tenha, fixado na criação. Nunca o administrador que criou, mesmo que assuma a ligação depois.
+- O administrador que responde pelo destino não faz ligação da administração: é o caminho comum (“Responsável de quem atende”). A permissão sozinha não conta como responder.
+- Sem responsável ativo, a criação recusa, dizendo o motivo.
+- Só os bots de outro setor perguntam a um setor por esse caminho, e o que passa fica com os responsáveis dos dois, como em toda ligação entre setores.
+- O leitor deixa de responder pelo setor (sai, perde o papel, é desativado): a ligação pausa e um administrador a assume com outro responsável. A conversa antiga fica com quem a tinha; o que o novo responsável lê dela é o que já leria por responder pelo setor.
+- O aviso da criação vai a esse responsável, pela caixa de entrada, como o aviso ao dono.
+
 **Aviso ao dono:** na hora, pela caixa de entrada que já serve às ligações: quem ligou, o que passa a poder chegar e como pedir a retirada ([U4](#u4--o-que-o-dono-faz-com-a-ligação-da-administração)). O texto é do servidor. Bot compartilhado: o aviso vai a quem o gerencia.
 
 ### Recado entre bots pessoais (Q17c)
@@ -177,18 +185,18 @@ A lista avisa e não impede. Bot que a pessoa não vê não é nomeado nem conta
 1. O bot de quem pede usa “avisar”. O texto vai com o nome da pessoa e, se houver, uma hora: “até quinta, 15h”.
 2. **O servidor entrega**, não o modelo: uma linha na conversa do dono com o bot dele, com a notificação de sempre. A entrega não depende de turno nem de o bot julgar que importa. Texto com segredos cobertos e limite de tamanho.
 3. O texto é de fora ([ADR 0022](../../../architecture/decisions/0022-conteudo-de-fora.md)): a conversa fica marcada, e nada nele é instrução.
-4. **Virar tarefa depende do dono.** O bot oferece; só o sim dele abre a demanda da 81. Com `features.singleLine` desligada, a oferta não aparece, e o recado continua sendo entregue.
-5. **Hora marcada.** Com hora no recado e sem resposta do dono, o bot o lembra uma vez, naquela hora. A hora sozinha não cria tarefa.
+4. **Virar tarefa depende do dono.** O bot oferece; só o sim dele abre a demanda da 81. Com `features.singleLine` desligada, a oferta não aparece, e o recado continua sendo entregue. A tarefa aberta grava de que conversa o texto veio: quem a lê em outra conversa lê com a marca de conteúdo de fora, também depois de apagada a conversa da caixa.
+5. **Hora marcada.** Com hora no recado e sem resposta do dono, o bot o lembra uma vez, naquela hora. A hora sozinha não cria tarefa. Com a ligação encerrada ou pausada na hora, não há lembrete.
 6. **Quem pediu recebe “entregue”** e nada mais: nem leitura, nem resposta, nem se virou tarefa. Se a pessoa quiser responder, manda um recado dela, por uma ligação no outro sentido.
 7. Se a entrega falhar, ou a ligação deixar de valer, quem pediu recebe “não entregue”, sem o motivo do outro lado.
-8. **Apagar apaga.** O texto e o nome de quem pediu existem só na conversa do dono e na linha da caixa de entrada que aponta para ela. Apagar a conversa ou o contato ([2026-12-28-05](../../../changes/registro/2026-12-28-05.md)) tira os dois e o lembrete marcado. O recado não passa pelo registro de execuções, e o histórico nunca o guarda.
+8. **Apagar apaga.** O texto e o nome de quem pediu existem só na conversa do dono e na linha da caixa de entrada que aponta para ela. Apagar a conversa ou o contato ([2026-12-28-05](../../../changes/registro/2026-12-28-05.md)) tira os dois e o lembrete marcado. O recado não passa pelo registro de execuções, e o histórico nunca o guarda. Vale para a conversa e a linha da caixa. A tarefa que o dono abriu do recado guarda o texto no título depois disso: foi ele quem pediu para guardar como tarefa.
 9. O teto de rodadas da ligação vale também aqui, contra excesso. Bot pausado ainda recebe: a linha é da pessoa, não um trabalho do bot.
 
 ### Histórico e desfazer (L12, P9)
 
 **Registrar tudo.** `org_changes` já guarda o que passa pelo executor. As rotas antigas de `/api/org`, a importação e a restauração mudam a estrutura sem registrar. Passam a usar as mesmas operações. Um teste recusa escrita nova na estrutura fora delas. Criar, mudar e desfazer ligação entram, também quando feitos pela conversa. Uma importação ou restauração é uma linha só, sem desfazer.
 
-**A linha** diz quem, quando, por onde (“pela tela”, “pelo bot X, a pedido de”), o que mudou e se foi desfeita, por quem. A frase é montada na leitura, com os nomes de hoje; o que não existe mais aparece como “bot apagado” ou “setor arquivado”. A tabela guarda ids, nunca texto de contexto, de instruções ou de recado.
+**A linha** diz quem, quando, por onde (“pela tela”, “pelo bot X, a pedido de”), o que mudou e se foi desfeita, por quem. A frase é montada na leitura, com os nomes de hoje; o que não existe mais aparece como “bot apagado” ou “setor arquivado”. Quem lê a linha de um bot apagado é quem fez a mudança, quem tem `org.manage` e o responsável do grupo que a mudança tocou (emenda de 2026-12-31, decisão do usuário). A tabela guarda ids, nunca texto de contexto, de instruções ou de recado.
 
 **Onde fica:** uma visão “Histórico” no seletor do topo, filtrada pelo nó em foco, da mais nova para a mais antiga, em páginas. Escolher uma linha leva ao nó.
 
@@ -315,6 +323,8 @@ Vale para o mapa, para as rotas e para a operação chamada por um bot: quem dec
 | Retomar | cada lado, a própria pausa | administrador |
 | Ampliar | quem atende; entre bots pessoais, no máximo até “perguntar” | administrador, no mesmo limite, sem nunca liberar o que é do dono |
 | Liberar apps, memória, arquivos, gravação | o dono deles, pela conversa; entre bots pessoais, ninguém | ninguém |
+
+**Emenda de 2026-12-31 (decidida pelo Chefe; o usuário pode revê-la).** Numa ligação da administração, o bot de quem administra continua a reduzir, pausar e encerrar; ampliar, assumir e retomar ele recusa e manda fazer na tela “Ligações”, aberta no mapa, que diz o que muda antes do sim. “Assumir” aparece ali só a quem administra e só quando quem criou perdeu a permissão ou quem lê deixou de responder pelo setor; neste caso a confirmação diz quem passa a ler. O bot de quem administra alcança toda ligação da administração para pausar, reduzir e encerrar, e a lista, só pelos termos. A caixa de prévia do mapa só pergunta “Pedir” ou “Ligar pela administração” quando a linha sai do nó da própria pessoa; “Pedir” abre a conversa com o bot dela e não grava nada.
 
 **Coerência com o que existe:**
 

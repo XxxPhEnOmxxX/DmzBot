@@ -100,6 +100,7 @@ const FULL = "skills+shared+voice+x+team+images+hosting+video";
 
 /** Bytes when the budget was last set; a profile may move at most 2% either way (lower it to lock in a win). */
 // 2026-12-13-12, F5: mcp_server's release actions, 439 bytes of the 500 its spec allows, raised where 2% had no room left.
+// 2026-12-27-88: remind_at on coordinate_bots, raised where the profiles it met had no room left.
 const BUDGET_BASELINE: Record<string, number> = {
   "default": 64797,
   "voice": 66025,
@@ -113,19 +114,19 @@ const BUDGET_BASELINE: Record<string, number> = {
   "voice+non-chief": 58646,
   "shared+non-chief": 57418,
   "shared+voice+non-chief": 58646,
-  "skills+non-chief": 60502,
-  "skills+voice+non-chief": 61730,
-  "skills+shared+non-chief": 60502,
-  "skills+shared+voice+non-chief": 61730,
+  "skills+non-chief": 61802,
+  "skills+voice+non-chief": 63030,
+  "skills+shared+non-chief": 61802,
+  "skills+shared+voice+non-chief": 63030,
   "default+legacy-switches": 64797,
   "default+dmzbot": 66804,
   "skills+shared+voice+dmzbot": 73098,
   "skills+shared+voice+x": 74491,
   "skills+shared+voice+x+team": 76106,
   "default+no-computer-pick": 63660,
-  "default+channel": 63949,
+  "default+channel": 65281,
   "non-chief+channel": 56629,
-  "default+room": 59053,
+  "default+room": 60326,
   "non-chief+room": 51674,
   "skills+shared+voice+x+team+images": 78424,
   "default+images": 67115,
@@ -140,7 +141,7 @@ const BUDGET_BASELINE: Record<string, number> = {
   "default+own-mcp": 65016,
   "default+org": 65428,
   "non-chief+org": 57281,
-  "default+studio": 64978,
+  "default+studio": 66371,
   "non-chief+studio": 57235,
 };
 
@@ -283,7 +284,7 @@ describe("agents proxy tools/list golden", () => {
       for (const alias of ["delegate_bot", "ask_bot", "send_to_bot", "check_delegation", "wait_delegation"]) expect(tools.has(alias), `${name}: ${alias}`).toBe(false);
       expect(JSON.stringify([...tools.values()])).not.toMatch(/Deprecated alias|works for this release/);
       const coordinate = tools.get("coordinate_bots")!.inputSchema.properties;
-      expect(Object.keys(coordinate)).toEqual(["group_id", "bot_ids", "message", "reason", "rework", "thread", "title", "in_my_folder", "reply", "consult", "model_tier", "done_when", "answers", "files"]);
+      expect(Object.keys(coordinate)).toEqual(["group_id", "bot_ids", "message", "reason", "rework", "thread", "title", "in_my_folder", "reply", "consult", "model_tier", "done_when", "remind_at", "answers", "files"]);
       expect(coordinate.thread).toMatchObject({ type: "string", description: expect.stringContaining("threadId") });
       expect(coordinate.thread!.enum).toBeUndefined();
       expect(coordinate.reply!.enum).toEqual(["resume", "none"]);

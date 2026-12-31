@@ -22,6 +22,8 @@ export type CoordinateBotsCall = {
   consult: boolean;
   /** consult and reply none: "light" (the default) may run on the recipient's light model (ADR 0018); "default" never does. */
   modelTier?: "light" | "default";
+  /** When the asked person is reminded of a note (agent-links/note.ts). */
+  remindAt?: number;
   inMyFolder?: boolean;
   doneWhen?: string;
   title?: string;

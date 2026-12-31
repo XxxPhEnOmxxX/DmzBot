@@ -48,6 +48,13 @@ export const factsOf = (at: World): LinkFacts => ({
     for (let id: string | undefined = group; id !== undefined; id = at.parents.get(id)) if (at.leads.get(id) === person) return true;
     return false;
   },
+  responsiblesOf: (group) => {
+    for (let id: string | undefined = group; id !== undefined; id = at.parents.get(id)) {
+      const lead = at.leads.get(id);
+      if (lead !== undefined && !at.inactive.has(lead)) return [lead];
+    }
+    return [];
+  },
   groupHasCoordinator: (group) => at.coordinated.has(group),
   groupLives: (group) => !at.archived.has(group),
   botGroup: (bot) => {

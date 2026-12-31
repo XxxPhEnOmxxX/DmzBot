@@ -610,6 +610,16 @@ describe("a turn answering a link", () => {
     return made;
   };
 
+  // A conversation of a former reader of a link of the administration serves the link no longer (ADR 0038).
+  it("is refused all the same and counts nothing on the link, where the conversation serves it no longer", () => {
+    const { mandates, log } = setup();
+    mandates.registerLinkSource(() => ({ subject: { kind: "link", id: "l1" }, classes: [], silent: true }));
+    expect(mandates.ask(action("write"))).toMatchObject({ kind: "refuse", reason: "outside-link" });
+    expect(mandates.unattended(turn())).not.toBeNull();
+    expect(mandates.unattended(turn())).not.toHaveProperty("subject");
+    expect(log.events()).toEqual([]);
+  });
+
   it("may do a released class and nothing else, and never native work or giving access", () => {
     const { mandates, waiting } = linked(["write"]);
     expect(mandates.ask(action("write"))).toEqual({ kind: "allow" });

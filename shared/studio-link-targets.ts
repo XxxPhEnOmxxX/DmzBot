@@ -7,5 +7,7 @@ export interface StudioLinkTarget {
   /** Why not, in the reader's language. */
   reason?: string;
   /** What to preview and apply; only where it is allowed. */
-  operation?: { op: "create_agent_link"; from: StudioLinkEnd; to: StudioLinkEnd };
+  operation?: { op: "create_agent_link"; from: StudioLinkEnd; to: StudioLinkEnd; administration?: true };
+  /** Who administers may also ask this one themselves, by conversation: it leaves their own person. */
+  mayAsk?: true;
 }

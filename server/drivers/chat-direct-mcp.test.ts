@@ -83,7 +83,7 @@ describe("in-process direct MCP transport for built-in proxies", () => {
       expect(tryCreateDirectMcpClient({ command: process.execPath, args: [SPAWNED_PROXIES.harnessMcp, kind], env: {} }, {})).toBeInstanceOf(InProcessMcpClient);
     }
     expect(tryCreateDirectMcpClient({ command: process.execPath, args: [SPAWNED_PROXIES.harnessMcp, "unknown"], env: {} }, {})).toBeNull();
-    expect(tryCreateDirectMcpClient({ command: "/usr/bin/node", args: [SPAWNED_PROXIES.agents], env: {} }, {})).toBeNull();
+    expect(tryCreateDirectMcpClient({ command: `${process.execPath}-other`, args: [SPAWNED_PROXIES.agents], env: {} }, {})).toBeNull();
     expect(tryCreateDirectMcpClient({ command: process.execPath, args: ["custom-server.mjs"], env: {} }, {})).toBeNull();
   });
 

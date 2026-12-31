@@ -311,9 +311,15 @@ export function createDemandCommands(deps: DemandCommandsDeps) {
   }
 
   return {
-    runDemand(who: DemandAsker, command: DemandCommand): DemandResult {
+    /** `heard`, from the server alone: a conversation holding the words this work is opened from, so whoever reads the
+     *  work carries the marks of that conversation, or counts as having read outside once it is gone. */
+    runDemand(who: DemandAsker, command: DemandCommand, heard?: string): DemandResult {
       try {
-        const demand = write.together(() => run(who, command));
+        const demand = write.together(() => {
+          const made = run(who, command);
+          if (heard !== undefined) demands.addHeard(made.id, heard);
+          return made;
+        });
         if (command.do === "create" && who.self !== undefined && demand.owes === "person") deps.noted(who.thread!, demand);
         if (command.do === "cancel" || (command.do === "undo" && demand.status === "cancelled")) for (const { bot, thread } of life.onlyFor(demand.id)) if (thread !== who.thread) deps.stop(bot, thread, who.person);
         return { ok: true, demand };

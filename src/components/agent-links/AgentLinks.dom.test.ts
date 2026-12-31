@@ -253,3 +253,113 @@ describe("the files a shared bot's link releases", () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 });
+
+// Of one of the administration (ADR 0038): giving back or giving more is said before it is done.
+describe("a link of the administration on the list", () => {
+  const made = (over: Partial<LinkView> = {}) => link({
+    administration: true, side: "network", from: { kind: "person", name: "Ana", mine: false }, to: { kind: "person", name: "Lia", mine: false },
+    can: ["notify"], rounds: 4, expiresAt: null, conversation: undefined, refusals: undefined, lastUsedAt: undefined, reads: [],
+    actions: ["limit", "pause", "end"], ...over,
+  });
+  const button = (text: string) => [...document.querySelectorAll("button")].find((one) => one.textContent === text);
+  const press = (text: string) => flushSync(() => button(text)!.click());
+  const said = () => document.querySelector("[role=alertdialog]")?.textContent ?? "";
+  const boxes = () => [...document.querySelectorAll<HTMLInputElement>("input[type=checkbox]")];
+  const fields = () => [...document.querySelectorAll<HTMLInputElement>("input:not([type=checkbox])")];
+
+  it("is marked as the administration's", () => {
+    expect(show([made()])).toContain("From the administration");
+    expect(show([link()])).not.toContain("From the administration");
+  });
+
+  it("is taken over after saying what comes back", () => {
+    show([made({ actions: ["accept", "limit", "pause", "end"], standing: { status: "paused", reason: "grantor" } })]);
+    expect(button("Accept")).toBeUndefined();
+    press("Take over");
+    expect(act).not.toHaveBeenCalled();
+    expect(said()).toContain("Take over this link?");
+    expect(said()).toContain("You start answering for it, and Ana can again send Lia: notify. What passes is still read on Lia's side; you see only the terms.");
+    flushSync(() => [...document.querySelectorAll("[role=alertdialog] button")].find((one) => one.textContent === "Take over")!.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    expect(act).toHaveBeenCalledWith("l1", "accept");
+  });
+
+  it.each([[{ name: "Sam" }, "Sam starts reading what passes"], [{}, "Who is responsible for Lia starts reading what passes"]])("is taken over saying who starts reading it (%o)", (nextReader, says) => {
+    show([made({ actions: ["accept", "limit", "pause", "end"], nextReader, standing: { status: "paused", reason: "grantor" } })]);
+    press("Take over");
+    expect(said()).toContain(`You start answering for it, and Ana can again send Lia: notify. ${says}; you see only the terms.`);
+    expect(said()).not.toContain("still read");
+  });
+
+  // Taking over does not lift a pause somebody put by hand: the row then offers "resume" too.
+  it.each([
+    [undefined, "What passes is still read on Lia's side; you see only the terms."],
+    [{ name: "Sam" }, "Sam starts reading what passes; you see only the terms."],
+  ])("is taken over while paused by hand, saying it stays paused (%o)", (nextReader, reads) => {
+    show([made({ actions: ["accept", "limit", "resume", "end"], nextReader, standing: { status: "paused", reason: "grantor" } })]);
+    press("Take over");
+    expect(said()).toContain(`You become responsible for it. It stays paused until you resume it. ${reads}`);
+    expect(said()).not.toContain("can again send");
+  });
+
+  // Lifting the pause of one nobody answers for frees nothing by itself: somebody has to take it over first.
+  it.each([
+    [["accept", "limit", "resume", "end"] as const, false, "The pause is lifted, but Ana can send to Lia again only once someone takes over this link."],
+    [["limit", "resume", "end"] as const, true, "The pause is lifted, but Ana can send to Lia again only once the group has someone responsible to take over this link."],
+    [["limit", "resume", "end"] as const, false, "Ana can again send Lia: notify."],
+  ])("says before resuming what resuming gives (%o, %o)", (actions, noReader, says) => {
+    show([made({ actions: [...actions], ...(noReader ? { noReader: true as const } : {}), standing: { status: "paused", reason: "grantor" } })]);
+    press("Resume");
+    expect(said()).toContain(says);
+    expect(said().includes("can again send")).toBe(says.startsWith("Ana can again"));
+  });
+
+  it("says of one nobody can read why it stopped and what frees it", () => {
+    const to = { kind: "group" as const, name: "Sales", mine: false, scope: "bots-coordinator" as const };
+    const text = show([made({ to, noReader: true, standing: { status: "paused", reason: "grantor" } })]);
+    const why = "Nobody is responsible for Sales. Give the group someone responsible to take it over.";
+    // On a line of its own, under the terms; the chip alone names the state.
+    expect([...host.querySelectorAll("[data-data-list-note]")].map((note) => note.textContent)).toEqual([why]);
+    expect(text).not.toContain("Stopped");
+    expect(show([made({ to, standing: { status: "paused", reason: "grantor" } })])).not.toContain("Nobody is responsible");
+  });
+
+  it("is resumed after saying what it may again", () => {
+    show([made({ actions: ["limit", "resume", "end"], standing: { status: "paused", reason: "paused" } })]);
+    press("Resume");
+    expect(act).not.toHaveBeenCalled();
+    expect(said()).toContain("Ana can again send Lia: notify.");
+    flushSync(() => [...document.querySelectorAll<HTMLButtonElement>("[role=alertdialog] button")].find((one) => one.textContent === "Resume")!.click());
+    expect(act).toHaveBeenCalledWith("l1", "resume");
+  });
+
+  it("is widened after saying what changed, and narrowed at once", () => {
+    show([made()]);
+    press("Change limits");
+    flushSync(() => boxes()[0]!.click());
+    type(fields()[0]!, "9");
+    type(fields()[1]!, "1");
+    press("Save");
+    expect(said()).toContain("Widen this link?");
+    expect(said()).toContain("Ana can now send Lia: ask, notify. Rounds per request: 9.");
+    // A term where there was none narrows: it is not said among what is gained.
+    expect(said()).not.toContain("Ends in");
+    expect(act).not.toHaveBeenCalled();
+    flushSync(() => [...document.querySelectorAll<HTMLButtonElement>("[role=alertdialog] button")].find((one) => one.textContent === "Widen")!.click());
+    expect(act).toHaveBeenCalledWith("l1", "limit", { can: ["ask", "notify"], rounds: 9, days: 1 });
+
+    act.mockClear();
+    press("Change limits");
+    type(fields()[0]!, "2");
+    press("Save");
+    expect(said()).toBe("");
+    expect(act).toHaveBeenCalledWith("l1", "limit", { rounds: 2 });
+  });
+
+  it("says a term that grew, in the singular for one day", () => {
+    show([made({ expiresAt: Date.now() + 3_600_000 })]);
+    press("Change limits");
+    type(fields()[1]!, "1");
+    press("Save");
+    expect(said()).toContain("Ana can now send Lia: notify. Ends in 1 day.");
+  });
+});
