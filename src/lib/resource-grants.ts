@@ -76,15 +76,13 @@ export interface BotResources {
   mcp: Array<{ name: string; released: boolean }>;
   /** `on` and what follows it only for who edits the bot: the accounts are those it uses, and never that there are others. */
   apps: Array<{ slug: string; released: boolean; on?: boolean; level?: "read" | "write"; accounts?: Array<{ id: string; name?: string }> }>;
-  /** The apps each person connects for themselves, for who edits the bot. */
-  personApps?: string[];
 }
 const ofBot = new Map<string, BotResources>();
 
 async function loadBotResources(botId: string): Promise<void> {
   const answer = await api(`/api/bots/${botId}/resources`).catch(() => null) as Partial<BotResources> | null;
   if (!answer?.mcp || !answer.apps) return;
-  ofBot.set(botId, { mcp: answer.mcp, apps: answer.apps, personApps: answer.personApps });
+  ofBot.set(botId, { mcp: answer.mcp, apps: answer.apps });
   set({ ...cached });
 }
 

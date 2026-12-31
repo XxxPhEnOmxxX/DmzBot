@@ -188,9 +188,9 @@ export function removeWorkflowSkill(name: string, sha256: string | undefined, ro
 }
 
 /** The burger a bot runs by this name: the one every chat uses, else (not moved yet) one of the bot's own. */
-export function findWorkflowSkill(botId: string, name: string, root: string = skillsLibraryRoot()): { workflow: Workflow; sha256: string } | null {
+export function findWorkflowSkill(botId: string, name: string, root: string = skillsLibraryRoot()): { workflow: Workflow; sha256: string; botId?: string } | null {
   const found = readAt(GLOBAL, name, root) ?? readAt({ botId }, name, root);
-  return found ? { workflow: found.workflow, sha256: found.sha256 } : null;
+  return found ? { workflow: found.workflow, sha256: found.sha256, ...(found.botId ? { botId: found.botId } : {}) } : null;
 }
 
 /** Puts a changed workflow in place of the copy with `sha256`, under the same name; the old copy comes back if the new

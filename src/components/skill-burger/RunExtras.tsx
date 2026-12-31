@@ -6,7 +6,8 @@ import { useEffect, useState } from "react";
 import type { RowDetail } from "../../../shared/skill-burger/run-view";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { fetchBurgerRuns, keepBurgerFix, type BurgerRunRecord } from "@/lib/skill-burger";
+import { fetchBurgerRuns, keepBurgerFix, type BurgerRunRecord, type NotRun } from "@/lib/skill-burger";
+import { NotRunNote } from "./NotRunNote";
 
 const QUIET = "text-[11px] text-ink-tertiary";
 
@@ -53,6 +54,7 @@ const ago = (at: number) => {
 export function RunHistory({ name, botId, threadId, refreshKey }: { name: string; botId: string; threadId: string; refreshKey: string }) {
   const [runs, setRuns] = useState<BurgerRunRecord[] | null>(null);
   const [kept, setKept] = useState<"idle" | "saving" | "done" | "error">("idle");
+  const [notRun, setNotRun] = useState<NotRun>();
   useEffect(() => {
     let current = true;
     void fetchBurgerRuns(name).then((found) => { if (current) setRuns(found); });
@@ -64,7 +66,7 @@ export function RunHistory({ name, botId, threadId, refreshKey }: { name: string
     if (!fixed?.fixedBy || kept === "saving") return;
     setKept("saving");
     try {
-      await keepBurgerFix({ name, runBotId: botId, threadId, run: fixed.run, step: fixed.fixedBy });
+      setNotRun((await keepBurgerFix({ name, runBotId: botId, threadId, run: fixed.run, step: fixed.fixedBy })).notRun);
       setKept("done");
     } catch {
       setKept("error");
@@ -79,6 +81,7 @@ export function RunHistory({ name, botId, threadId, refreshKey }: { name: string
         </button>
       )}
       {kept === "done" && <p className="px-3 text-[12px] text-ink-secondary">{t("skillBurger.run.fixKept")}</p>}
+      <NotRunNote notRun={notRun} />
       {kept === "error" && <p role="alert" className="px-3 text-[12px] text-danger">{t("skillBurger.run.addPathFailed")}</p>}
       <details className="burger-layer burger-open rounded-[8px] bg-card px-3 py-1.5 text-[12px] shadow-sm" data-burger-history>
         <summary className="cursor-pointer text-ink-secondary outline-none focus-visible:ring-2 focus-visible:ring-accent/60">{t("skillBurger.run.history")}</summary>
