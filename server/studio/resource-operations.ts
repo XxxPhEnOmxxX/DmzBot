@@ -33,7 +33,7 @@ export interface ResourceFamilyDeps {
   cutTakesEffect(server: string): "now" | "next-turn";
   /** Whether who asks may leave the bot with what `patch` gives back: its floor and managing connections (host/bot-floor.ts).
    * The screen is told as it saves; a change by a bot is asked while it is planned, so that the bot's owner is asked too. */
-  opens(viewer: StudioViewer, bot: ResourceBot, patch: { mcpServers: string[] }): boolean;
+  opens(viewer: StudioViewer, bot: ResourceBot, patch: { mcpServers: string[] | undefined }): boolean;
   /** Saves and records which servers the bot uses; undefined is every one. `back`: its author puts back a change just made. */
   saveServers(viewer: StudioViewer, bot: ResourceBot, servers: string[] | undefined, back?: boolean): void;
   pauses: {
@@ -193,7 +193,7 @@ export function resourceFamily(deps: ResourceFamilyDeps): OperationFamily {
 
   /** Puts back what a change replaced, for who may make that change. */
   function puttingBack(viewer: StudioViewer, asked: PutBack, key: ResourceKey | null): Planned {
-    if (asked.op === "set_bot_servers" || asked.op === "set_bot_server_list") {
+    if ("bot" in asked) {
       const bot = botSeen(viewer, asked.bot);
       if (viewer.visible.level(bot.id) !== "edit") throw denied();
       if (!isDeepStrictEqual(bot.mcpServers ?? null, asked.now)) throw stale();

@@ -18,6 +18,7 @@ import { holdsTeamTools, manages, managesSetup, OUTSIDE_BRANCH } from "./unit-le
 import { dataCleanupOn } from "./data/cleanup.ts";
 import { appsComeByGrant } from "./inherited-apps.ts";
 import { CONNECTION_IDS, type ConnectionId } from "../shared/connections.ts";
+import type { ServerLists } from "./host/team-setup-reach.ts";
 import type { NewBotMissing, TeamSetupFields, TeamSetupOperation, TeamSetupRequest, TeamSetupGroup, TeamSetupResult, TeamSetupUndo } from "../shared/team-setup.ts";
 
 const FIELD_LABELS: Record<string, string> = { name: "Name", title: "Title", description: "Description", cwd: "Working folder", connections: "Connections asked for", model: "Bot model" };
@@ -145,7 +146,7 @@ interface Options {
   /** Whether this server of the company is released to this bot (ADR 0025). One that is not is left out of its list. */
   mcpServerReleased?(name: string, botId: string): boolean;
   /** What a plan may open, by who asked for it and by who answers or undoes it (host/team-setup-reach.ts). */
-  reach?: { asked(request: TeamSetupRequest): string | null; answered(auth: RequestAuth, request: TeamSetupRequest): string | null };
+  reach?: { asked(request: TeamSetupRequest): string | null; answered(auth: RequestAuth, request: TeamSetupRequest): string | null; told(threadId: string, botIds: readonly string[]): boolean; recorded(request: TeamSetupRequest, auth: RequestAuth | undefined, lists: ServerLists): void };
   maxBots: number;
   ownsThread(botId: string, threadId: string): boolean;
   /** `request` only for a reviewed deletion; Undo of a creation deletes without one. */

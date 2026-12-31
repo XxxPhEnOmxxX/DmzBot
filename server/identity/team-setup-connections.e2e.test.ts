@@ -159,6 +159,8 @@ describe("a team setup in the History", () => {
     await plan(await leadTurn(approver), []);
     const change = await lastChange(approver);
     expect(change.lines.join(" ")).toContain("Cotador");
+    // The line is its author's alone.
+    expect(((await ok(owner, "GET", "/api/studio/changes")).rows as Seen[]).map((row) => row.id)).not.toContain(change.id);
     const refusedBack = await takeBack(approver, change.id);
     expect(refusedBack.status, JSON.stringify(refusedBack.body)).toBe(403);
     // Refused before any yes is asked for.
