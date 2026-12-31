@@ -290,7 +290,7 @@ export function createAgentLinkViewHost(deps: AgentLinkViewHostDeps) {
   return {
     routes, listed, active, seen,
     /** What the Studio's operations on links are made of (server/studio/link-operations.ts). */
-    studio: { store: deps.store, facts, proposal, offered: offers, names: (auth: RequestAuth, link: AgentLink) => namesOf(auth, link) ?? { from: "?", to: "?" }, told },
+    studio: { store: deps.store, facts, proposal, offered: offers, names: (auth: RequestAuth, link: AgentLink) => namesOf(auth, link) ?? { from: "?", to: "?" }, groupName: (id: string) => naming().groupName(id) ?? "?", told },
     /** Between whom a link is; null when there is none. */
     ends: (linkId: string): Pick<AgentLink, "from" | "to"> | null => deps.store.get(linkId),
     personalOwner: facts.personalOwner,

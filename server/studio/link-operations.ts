@@ -35,6 +35,8 @@ export interface LinkFamilyDeps {
   offered(auth: RequestAuth, linkId: string): { viewer: string; actions: readonly LinkWebAction[] } | null;
   /** The names of its two ends, as this person reads them. */
   names(auth: RequestAuth, link: AgentLink): { from: string; to: string };
+  /** The name of a group a link would ask, which does not exist yet to be read by `names`. */
+  groupName(groupId: string): string;
   /** The other side hears of what was done, as after a route. */
   told(viewer: string, link: AgentLink, news: "invited" | "accepted" | "added" | "changed" | "paused" | "resumed" | "ended"): void;
   language?(person: string): string | undefined;
@@ -63,7 +65,11 @@ const CAN = { ask: "server.studio.link.can.ask", work: "server.studio.link.can.w
 const missing = () => new StudioRefusal(404, "missing", "server.studio.refused.missing");
 const denied = () => new StudioRefusal(403, "denied", "server.org.failed.denied");
 const invalid = () => new StudioRefusal(400, "invalid", "server.studio.refused.invalid");
-const refusal = (reason: LinkRefusal): StudioRefusal => {
+/** Of one of the administration the refusal says whose it is, not only that this person may not. */
+const administrations = () => new StudioRefusal(403, "administration", "server.studio.link.isAdministrations");
+const refusal = (reason: LinkRefusal, to = ""): StudioRefusal => {
+  if (reason === "administration") return administrations();
+  if (reason === "no-reader") return new StudioRefusal(409, "no-reader", "server.studio.link.noReader", undefined, { to });
   if (reason === "exists") return new StudioRefusal(409, "exists", "server.studio.link.exists");
   if (reason === "personal-only") return new StudioRefusal(403, "personal", "server.studio.link.personalOnly");
   if (reason === "policy") return new StudioRefusal(403, "policy", "server.studio.link.policy");
@@ -86,14 +92,16 @@ function rehearsalOf(store: AgentLinkStore): AgentLinkStore {
   };
 }
 
-export function linkFamily({ store, facts, proposal, offered, names, told, language }: LinkFamilyDeps): OperationFamily {
+export function linkFamily({ store, facts, proposal, offered, names, groupName, told, language }: LinkFamilyDeps): OperationFamily {
   const sayTo = (viewer: StudioViewer) => (key: ServerLineKey, params?: Record<string, string>) => serverLine(language?.(viewer.person), key, params);
 
   /** The rules, run over `links`: what the link was and what it is after. */
   function act(viewer: StudioViewer, asked: Asked, links: AgentLinkStore): { before: AgentLink | null; after: AgentLink; who: string } {
     const ops = agentLinks({ store: links, facts });
+    /** The group a link being made asks, for the refusal that names it. */
+    let askedGroup = "";
     const done = (result: LinkResult, before: AgentLink | null, who: string) => {
-      if (!result.ok) throw refusal(result.reason);
+      if (!result.ok) throw refusal(result.reason, askedGroup);
       return { before, after: result.link, who };
     };
     if (asked.op === "create_agent_link") {
@@ -111,12 +119,13 @@ export function linkFamily({ store, facts, proposal, offered, names, told, langu
       } else ask = { toBot: to.id, from: { kind: from.kind as "group" | "bot" | "person", id: from.id }, can, rounds, days };
       const found = proposal(viewer.auth, administration ? { ...ask, administration } : ask);
       if (!found) throw denied();
+      if (found.to.kind === "group") askedGroup = groupName(found.to.id);
       return done(ops.request(found.viewer, { from: found.from, to: found.to, administration, ...found.input, ...(restore ? { maxRounds: restore.maxRounds, expiresAt: restore.expiresAt } : {}) }), null, found.viewer);
     }
     const may = offered(viewer.auth, asked.link), before = links.get(asked.link);
     if (!may || !before || before.state === "ended") throw missing();
     const action = asked.op === "change_agent_link" ? "limit" : asked.op === "pause_agent_link" ? "pause" : asked.op === "resume_agent_link" ? "resume" : "end";
-    if (!may.actions.includes(action)) throw denied();
+    if (!may.actions.includes(action)) throw before.origin === "administration" ? administrations() : denied();
     if (asked.op !== "change_agent_link") return done(ops[action as "pause" | "resume" | "end"](may.viewer, before.id), before, may.viewer);
     const over: Partial<LinkTermsInput> = "terms" in asked ? asked.terms : {
       ...(asked.can ? { can: asked.can } : {}), ...(asked.rounds !== undefined ? { maxRounds: asked.rounds } : {}),

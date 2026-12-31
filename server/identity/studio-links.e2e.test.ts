@@ -209,6 +209,17 @@ describe("a link of the administration made on the map", () => {
     }
   }, 90_000);
 
+  it("refuses in words that say whose the link is, and that nobody would read it", async () => {
+    await endAll();
+    await apply(owner, { ...between(), administration: true });
+    const link = (await listed(owner))[0].id;
+    expect(await preview(lia, { op: "end_agent_link", link })).toMatchObject({ status: 403, body: { error: "This link belongs to the administration: only an administrator changes or ends it." } });
+    await endAll();
+    const empty = (await ok(owner, "POST", "/api/org/units", { name: "Deserted" })).unit.id as string;
+    const asked = { op: "create_agent_link", from: { kind: "group", id: pay }, to: { kind: "group", id: empty }, administration: true };
+    expect(await preview(owner, asked)).toMatchObject({ status: 409, body: { error: "Nobody active is responsible for Deserted, so nobody can read what would pass. Choose someone responsible first." } });
+  }, 90_000);
+
   it("says who administers may also ask it themselves, when the line leaves their own node", async () => {
     await endAll();
     const [mine, to] = [await personNode(owner), await personNode(lia)];
