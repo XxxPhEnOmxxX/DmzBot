@@ -28,10 +28,10 @@ const show = (id: string, state: BotState, more: Partial<Bot> = {}, line?: strin
 const shows = new Map([show("led", "working", { unread: true }, "Conferi os boletos."), show("rev", "needs-you"), show("help", "ready")]);
 
 let root: Root, host: HTMLElement, chosen: string[], choice: OpenedChoice;
-function Held({ goTo, of = view, bots = shows, activating, people }: { people?: PeopleActions; goTo?: { key: string }; of?: StudioView; bots?: Map<string, BotShow>; activating?: (id: string) => (() => void) | undefined }) {
+function Held({ botAsked, goTo, of = view, bots = shows, activating, people }: { botAsked?: { nodes: ReadonlySet<string>; waiting: boolean }; people?: PeopleActions; goTo?: { key: string }; of?: StudioView; bots?: Map<string, BotShow>; activating?: (id: string) => (() => void) | undefined }) {
   const [opened, setOpened] = useState<OpenedChoice>(new Map());
   choice = opened;
-  return h(StudioList, { view: of, tree: buildTree(of), bots, choice: opened, onChoice: setOpened, chosen: [], goTo, activating, people, onChoose: ({ id }) => chosen.push(id) });
+  return h(StudioList, { view: of, tree: buildTree(of), bots, choice: opened, onChoice: setOpened, chosen: [], goTo, activating, people, botAsked, onChoose: ({ id }) => chosen.push(id) });
 }
 const draw = (props: Parameters<typeof Held>[0] = {}) => act(() => root.render(h(Held, props)));
 const row = (id: string) => [...host.querySelectorAll<HTMLElement>("[data-studio-row]")].find(({ dataset }) => dataset.key!.endsWith(id));
@@ -177,4 +177,11 @@ it("offers a new person at the top to who may invite, with no group chosen, sinc
   expect(host.querySelector("[data-new-person]")!.getAttribute("data-new-person")).toBe("none");
   act(() => host.querySelector<HTMLButtonElement>("[data-new-person]")!.click());
   expect(host.querySelector("[data-new-person]")).toBeNull();
+});
+
+it("says on the row where a request of a bot would act, and that it waits", () => {
+  draw({ botAsked: { nodes: new Set(["bot:led"]), waiting: false } });
+  expect(row("bot:led")!.textContent).toContain("Preview");
+  draw({ botAsked: { nodes: new Set(["bot:led"]), waiting: true } });
+  expect(row("bot:led")!.textContent).toContain("A bot's request is waiting");
 });
