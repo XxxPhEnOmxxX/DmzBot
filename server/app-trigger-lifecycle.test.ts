@@ -126,3 +126,13 @@ it("runs on the bot's own computer by default, and never overwrites a file holdi
   await expect(reloaded.create({ botId: "bot", name: "Watch", prompt: "Summarize", app: "slack", event: "SLACK_CHANNEL_MESSAGE_RECEIVED" })).rejects.toThrow();
   expect(readFileSync(file, "utf8")).toBe(retired);
 });
+
+it("hands an app event's data to the run it opens or joins, and nothing of a test event", async () => {
+  const events = ["message", "test"].map((kind, index) => ({ id: kind, seq: index + 1, kind: kind as "message" | "test", triggerId: "remote", receivedAt: Date.now(), event: { data: { phone: `+55 11 9000-000${index}` } } }));
+  const merge = vi.fn(() => null as { id: string } | null);
+  const { manager, enqueue, options } = await harness({ poll: async () => ({ events, cursor: 2 }) });
+  options.runs.merge = merge;
+  await manager.pollOnce();
+  expect(enqueue.mock.calls.map(([input]) => (input as { data?: unknown }).data)).toEqual([{ phone: "+55 11 9000-0000" }, undefined]);
+  expect(merge.mock.calls.map((call) => (call as unknown[])[5])).toEqual([{ phone: "+55 11 9000-0000" }, undefined]);
+});

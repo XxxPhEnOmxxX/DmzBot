@@ -334,3 +334,57 @@ describe("event runs without a subject or a batch", () => {
     expect(run(h.manager, free.id).status).toBe("running");
   });
 });
+
+describe("the phone an outside event brought, kept for its run", () => {
+  const PHONE = "+55 11 98888-7777", OTHER = "+55 11 97777-6666";
+  const kept = (value: unknown) => [{ type: null, at: null, outside: true, fields: [{ name: "data.customer.phone", value }] }];
+  const event = (h: Harness, data: unknown, webhookId = "hook") => h.manager.enqueueWebhook({ ...base, webhookId, prompt: "Handle it", deliveryId: `phone-${++deliveries}`, data });
+  const body = (phone: unknown) => ({ data: { customer: { phone, name: "Ana" } } });
+  function sourced(field: string | null = "data.customer.phone") {
+    const h = harness();
+    h.options.sourceField = (id) => (id === "hook" ? field ?? undefined : undefined);
+    return { ...h, manager: h.reopen() };
+  }
+
+  it("is only the value at the declared path, and only while the run is open", async () => {
+    const h = sourced(), { id } = event(h, body(PHONE)), other = event(h, body(OTHER));
+    await h.manager.tick();
+    expect(h.manager.sourceEvents(id)).toEqual(kept(PHONE));
+    expect(h.manager.sourceEvents(other.id)).toEqual(kept(OTHER));
+    expect(JSON.stringify(h.manager.listRuns())).not.toContain("outside");
+    done(h, run(h.manager, id).threadId!);
+    expect(h.manager.sourceEvents(id)).toBeNull();
+    h.manager.close();
+    expect(h.disk()).not.toContain("98888-7777");
+  });
+
+  it.each([
+    ["no path declared", null, body(PHONE)],
+    ["another path", "data.customer.mobile", body(PHONE)],
+    ["a list on the way", "data.customer.0.phone", { data: { customer: [{ phone: PHONE }] } }],
+    ["more than five levels", "a.b.c.d.e.f", { a: { b: { c: { d: { e: { f: PHONE } } } } } }],
+    ["what every object has", "data.constructor.name", body(PHONE)],
+    ["an object there", "data.customer", body(PHONE)],
+    ["a text too long to be a phone", "data.customer.phone", body(`call me at ${PHONE} when you can, thanks a lot`)],
+    ["a payload that is text", "data.customer.phone", PHONE],
+  ])("is nothing with %s", async (_name, field, data) => {
+    const h = sourced(field), { id } = event(h, data);
+    await h.manager.tick();
+    expect(h.manager.sourceEvents(id)).toEqual([]);
+  });
+
+  it("is kept over a restart while the run waits its turn", async () => {
+    const h = sourced(), { id } = event(h, body(PHONE));
+    h.manager.close();
+    const again = h.reopen();
+    await again.tick();
+    expect(again.sourceEvents(id)).toEqual(kept(PHONE));
+  });
+
+  it("adds up for events that joined one run", async () => {
+    const h = sourced(), { id } = event(h, body(PHONE));
+    expect(h.manager.mergeIntoQueuedRun("hook", "joined", false, (prompt) => `${prompt}!`, undefined, body(OTHER))).toEqual({ id });
+    await h.manager.tick();
+    expect(h.manager.sourceEvents(id)).toEqual([...kept(PHONE), ...kept(OTHER)]);
+  });
+});

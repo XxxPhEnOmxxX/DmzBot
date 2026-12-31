@@ -32,7 +32,11 @@ const MESSAGES: Record<MandateRefusal, string> = {
 };
 const refuse = (reason: MandateRefusal): Extract<MandateAnswer, { kind: "refuse" }> => ({ kind: "refuse", reason, message: MESSAGES[reason] });
 const forbidden = (message: string): Error => Object.assign(new Error(message), { status: 403 });
-const unwritten = (key: "serverError.mandate.writeOutsideWeb" | "serverError.mandate.writeOutsideToolLater" | "serverError.mandate.writeOutsideEventOnly"): Error => Object.assign(userErrorThrown(key), { status: 403 });
+const unwritten = (key: "serverError.mandate.writeOutsideWeb" | "serverError.mandate.writeOutsideToolLater" | "serverError.mandate.writeOutsideEventOnly" | "serverError.mandate.writeOutsideFieldPath"): Error => Object.assign(userErrorThrown(key), { status: 403 });
+/** The automations whose run starts from an event the server keeps a number of: what a source "event" can name. */
+const EVENT_STARTED: ReadonlySet<string> = new Set<WorkSubject["kind"]>(["channel", "webhook", "app"]);
+/** A webhook's or an app event's field is a path of keys (routine-sources.ts): no list, no wildcard, five levels at most. */
+const sourcePath = (field: string): boolean => /^[^.\s*\[\]]+(\.[^.\s*\[\]]+){0,4}$/.test(field);
 /** Who changes a mandate. `screen`: the person themself, on the web screen. */
 export interface MandateAuthor { person: string; unattended: boolean; screen?: true }
 
@@ -455,9 +459,10 @@ export function createMandate(deps: MandateDeps) {
     // Security (ADR 0021, amendment of 2026-12-28): writing first to people outside is given and widened on the screen alone.
     if (!writesNoMore(mandate.writeOutside, current(item).writeOutside)) {
       if (!by.screen) throw unwritten("serverError.mandate.writeOutsideWeb");
-      // Nothing proves yet where a tool's number came from, and only an entry channel keeps its events: it would never send.
+      // Nothing proves yet where a tool's number came from, and only an event's run keeps one: it would never send.
       if (mandate.writeOutside!.source.kind !== "event") throw unwritten("serverError.mandate.writeOutsideToolLater");
-      if (subject.kind !== "channel") throw unwritten("serverError.mandate.writeOutsideEventOnly");
+      if (!EVENT_STARTED.has(subject.kind)) throw unwritten("serverError.mandate.writeOutsideEventOnly");
+      if (subject.kind !== "channel" && !sourcePath(mandate.writeOutside!.source.field)) throw unwritten("serverError.mandate.writeOutsideFieldPath");
     }
     const bots = item.botIds ?? [item.botId];
     // Security: a new name is one the screen offers, so nobody names an agent they have not been shown.
@@ -577,7 +582,7 @@ export function createMandate(deps: MandateDeps) {
         wait: !["external-agent", "messenger"].includes(deps.authority.subjectOf(id)?.kind ?? ""),
         pages: Boolean(person && item) && mayPublish(person!) && mayAuthorise(person!, item!.botId),
         // For the screen to offer it; `check` refuses it on its own.
-        writeOutside: deps.authority.subjectOf(id)?.kind === "channel",
+        writeOutside: EVENT_STARTED.has(deps.authority.subjectOf(id)?.kind ?? ""),
       };
     },
     /** The automation was deleted or changed hands. */

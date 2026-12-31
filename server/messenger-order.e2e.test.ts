@@ -284,6 +284,30 @@ describe("a bot that writes first to someone outside, by a person's order", () =
     expect(out()).toHaveLength(had + 1);
   }, 240_000);
 
+  it("lets a webhook's run write to the phone at the declared path of its event, and to no other", async () => {
+    const [client, stranger] = ["5527999990021", "5527999990022"];
+    for (const [phone, id] of [[client, "hooked"], [stranger, "other-hooked"]]) appendFileSync(at("in.jsonl"), `${JSON.stringify({ channel, knows: { phone: `+${phone}`, id, conversation: id } })}\n`);
+    await studio({ op: "change_link", channel, revision: (await ok("GET", `/api/messengers/${channel}`)).revision, link, permissions: ["reply-direct", "write-contact"], start: { ways: ["order", "automation"], orders: "users", perDay: 20 } });
+    const made = await ok("POST", "/api/webhooks", { name: "Reports", prompt: `hold- tell the client, never +${stranger}`, botId: bot.id });
+    const { id, endpointId } = made.webhook as { id: string; endpointId: string };
+    await ok("PUT", `/api/automations/${id}/mandate`, { classes: ["send-pay"], native: "refused", outside: "refuse", writeOutside: { to: "clients", reason: "they asked", source: { kind: "event", field: "data.customer.phone" }, perDay: 5 } });
+    rmSync(at("release"), { force: true }); rmSync(server.dumpPath, { force: true });
+    const body = { data: { customer: { phone: `+${client}` }, note: `call +${stranger}` } };
+    expect((await fetch(`http://127.0.0.1:${server.port() + 1}/hooks/${endpointId}`, { method: "POST", headers: { "x-dmzbot-secret": made.secret, "content-type": "application/json" }, body: JSON.stringify(body) })).status).toBe(202);
+    await vi.waitFor(() => { expect(readFileSync(server.dumpPath, "utf8"), server.output().slice(-2_000)).toContain("tell the client"); }, WAIT);
+    expect(env().DMZ_WRITE_FIRST).toBe("1");
+    token = env().DMZ_COMMS_TOKEN!;
+    const had = out().length, write = (to: string) => tool({ to, text: "Your report is ready.", matter: "Report" });
+    expect(await write(`+${stranger}`)).toMatchObject({ status: 409 });
+    expect(out()).toHaveLength(had);
+    expect(await write(`+${client}`)).toMatchObject({ status: 200 });
+    await vi.waitFor(() => { expect(out().slice(had), server.output().slice(-2_000)).toEqual([expect.objectContaining({ conversation: "hooked" })]); }, WAIT);
+    await end();
+    // Once the run is over its bearer proves nothing, and the number is not kept.
+    expect((await write(`+${client}`)).status).toBeGreaterThanOrEqual(400);
+    await vi.waitFor(() => { expect(readFileSync(join(dirname(server.dumpPath), "routines.json"), "utf8")).not.toContain("runSources"); }, WAIT);
+  }, 180_000);
+
   it("on a person's own channel introduces any bot of theirs as they chose, and not as the organization's", async () => {
     bot = (await ok("POST", "/api/bots", { name: "helper" })).bot;
     await studio({ op: "add_channel", kind: "simulated", name: "Mine", place: { at: "bot", id: bot.id }, bot: { bot: bot.id } });
