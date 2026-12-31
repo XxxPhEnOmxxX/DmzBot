@@ -1,5 +1,6 @@
 // A trigger of a group, on a real server with a fake engine and a fake Telegram (spec 2026-12-27-99, section 5; U3): its
 // work runs confined, and what was said leaves every byte of the server's data at the term, or when the group is deleted.
+import { randomUUID } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,6 +9,8 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { WHOLE_READS } from "../shared/messengers.ts";
+import { readSeal } from "./messengers/seal.ts";
+import { sealSender } from "./messengers/sender.ts";
 import { startTelegram, type TelegramServer } from "./messengers/testing/telegram-server.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
 
@@ -93,7 +96,13 @@ describe.skipIf(!WHOLE_READS)("a trigger of a group", () => {
     const trigger = await triggerNow();
     await studio({ op: "turn_trigger", trigger: trigger.id, revision: trigger.revision, on: true, mandate: { classes: ["write"], native: "refused", outside: "refuse" } });
     await vi.waitFor(async () => { expect(await triggerNow(), tail()).toMatchObject({ state: "on" }); }, WAIT);
-    await server.restart((dataDir) => { data = dataDir; });
+    // A word wakes a bot only of somebody the server knows: Eve is linked by hand, to the only person there is.
+    await server.restart((dataDir) => server.database((db) => {
+      data = dataDir;
+      const person = String(db.prepare("SELECT id FROM people LIMIT 1").get()!.id), seal = readSeal(dataDir)!, row = randomUUID(), account = String(EVE.id);
+      db.prepare("INSERT INTO messenger_people (id, space, ref, person_id, sealed, how, created_by, created_at) VALUES (?, 'telegram', ?, ?, ?, 'hand', ?, ?)")
+        .run(row, seal.refOf("telegram", account), person, sealSender(seal, "person", row, { id: account }), person, Date.now());
+    }));
     await vi.waitFor(async () => { expect(await channelNow()).toMatchObject({ state: "on" }); }, WAIT);
     const since = now();
     await vi.waitFor(() => { expect(now()).toBeGreaterThan(since); }, WAIT);
@@ -102,6 +111,7 @@ describe.skipIf(!WHOLE_READS)("a trigger of a group", () => {
 
   it("works confined as a turn of the group does, doing without a card what its mandate covers", async () => {
     hold();
+    const already = inGroup().length;
     says(`${OUTSIDE} there is a leak`);
     const internal = await working(OUTSIDE);
     expect(Object.keys(dump().mcpConfig.mcpServers), "no connection of its own").toEqual(["agents"]);
@@ -114,7 +124,7 @@ describe.skipIf(!WHOLE_READS)("a trigger of a group", () => {
     expect(JSON.parse(readFileSync(at("called.json"), "utf8"))).toMatchObject({ name: "save_order", arguments: { client: "Rui" } });
     letGo();
     await finished();
-    expect(inGroup(), "nothing of it is said there").toEqual([]);
+    expect(inGroup().slice(already), "nothing of it is said there").toEqual([]);
     expect(triggerLines()).toBe(1);
   }, 280_000);
 
