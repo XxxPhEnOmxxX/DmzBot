@@ -147,6 +147,14 @@ describe("the history of changes", () => {
     for (const who of [gina, boss]) expect(read(who).rows[0]).toMatchObject({ undoable: false });
   });
 
+  // Some of them still undo (studio-history.e2e.test.ts): only a deleted bot takes the button away.
+  it("keeps the undo of a line that names a group that is gone", () => {
+    gone = new Set(["unit:pay"]);
+    did([{ op: "activate_unit", group: "pay" }]);
+    // An archived group is on no screen.
+    expect(read({ ...boss, sees: ["unit:tax"] }).rows[0]).toMatchObject({ lines: ["Activated the group an archived group."], undoable: true });
+  });
+
   it("hides who did and undid it from who does not see them", () => {
     const id = did([{ op: "activate_unit", group: "tax" }]);
     changes.undone(id, "boss");
