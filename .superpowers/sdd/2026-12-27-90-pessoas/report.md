@@ -36,7 +36,7 @@ No nó próprio há um bloco só, “Meus canais” (decisão do Chefe por deleg
 - **Erro inesperado ao aplicar o convite (9).** Quem convidou é avisado na hora, com o texto que já existia e que não nomeia nada, e o servidor tenta de novo em 1 minuto, 10 minutos e depois de hora em hora. Quando termina com falha, sai o aviso do que não foi feito. Com quem convidou desativado, o aviso vai a quem administra pessoas. Tentativas e “já avisado” ficam na memória: depois de um reinício, um erro que continua avisa de novo.
 - **Nova pessoa no celular (17).** A lista do Studio tem “Nova pessoa” no topo, para quem pode convidar, com o mesmo convite do mapa: grupo e canais.
 
-**E-mail no diretório (pergunta 20): decidido em 31/12.** Qualquer pessoa conectada recebia nome e e-mail de todos os ativos. Fica: `GET /api/team/people` dá o e-mail só a quem administra (“Todas recomendações”, item G18; o Chefe também registra esta pergunta pela recomendação, por delegação do usuário). Correção própria aberta em 31/12 na branch das correções (`dev/2026-12-31-13-email-diretorio`), fora da 90, **sem prova ainda**.
+**E-mail no diretório (pergunta 20): decidido em 31/12.** Qualquer pessoa conectada recebia nome e e-mail de todos os ativos. O usuário já tinha decidido que `GET /api/team/people` dá o e-mail só a quem administra (“Todas recomendações”, item G18). **Decidido por delegação em 31/12:** o e-mail vai só a quem tem `people.manage` (e à própria pessoa), e a web, a presença e o responsável de sala passam a usar a chave da pessoa, porque hoje o e-mail é a identidade dela na web. É **mudança própria**, a abrir depois do gate desta frente; **nenhum código ainda**. Ver “Limites conhecidos”.
 
 ### Para confirmar
 
@@ -70,6 +70,7 @@ Com 302 bots e 2.000 pessoas de três canais cada, a leitura do mapa tem 735.942
 
 ## Limites conhecidos
 
+- **E-mail no diretório (pergunta 20).** Até lá continua o comportamento de hoje: o e-mail de todos os ativos sai pelo diretório, pelos quadros de presença e por `GET /api/groups/:id/tasks/:thread/owners`.
 - No celular não há menu de nó: de lá, o convite sai pelo botão no topo da lista, sem grupo já escolhido.
 - A busca do mapa não acha um canal sob uma pessoa fechada.
 - Uma pessoa em mais de um lugar abre no primeiro, como um bot.
