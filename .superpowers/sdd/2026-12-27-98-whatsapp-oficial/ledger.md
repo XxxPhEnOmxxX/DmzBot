@@ -221,3 +221,9 @@ Próxima ação: P14 (componentes primeiro), P16; P15 e P17 com o usuário
 - `/api/messengers/kinds`, para quem só vê o canal: o catálogo fixo dos tipos (o que cada um faz, nomes dos campos sem valores, se é simulado ou de risco) e se o tipo pode ser ligado neste servidor (`available`/`why`). Nada do canal além da contagem, que vem de `/templates`.
 - Texto de modelo vindo do serviço é cortado no driver (anotado da exec-rev3): nome e idioma que passem de 512/32 caracteres ou não sejam uma linha não são listados (são a chave de envio, não dá para cortar); texto acima de 4096 é cortado e o modelo não pode ser ligado; categoria e estado em 64.
 - Retiradas feitas pela exec-rev3 no P14 parte 1 (orquestracao/revisao-98-p14.md), cada uma derruba teste: ramo `!manages` dos modelos; `operates` na contagem de falhas; `accept` no servidor; `mayManage` na operação; `if (!manages) throw` da rota.
+
+## Faltas de tela F2 e F5 (31/12, exec-98b)
+
+- **F2, cadastrar contato:** protótipo visto e liberado pelo Chefe por delegação de 31/12 (decisão 98.5). Passo dentro da janela “Contatos”, só a quem administra e só em tipo que inicia por modelo (`can.starts === "template"`; o servidor recusa de todo modo). A lista não muda para quem só vê o canal. Um par de botões por vez; sucesso diz “Contato cadastrado.”; número já cadastrado mostra a linha do servidor sem “Aplicar”; número sem código do país marca o campo e devolve o foco.
+- **F5, “Mandar de novo” (decisão do Chefe por delegação de 31/12):** aparece na mensagem que falhou pela janela, só a quem assumiu a linha e só onde há texto; põe o texto na caixa, sem enviar. Caixa com texto: o botão espera e diz por quê. Sem rota nova.
+- **Falha tardia pela janela (decisão do Chefe por delegação de 31/12):** motivo próprio `window-late` e frase própria; antes a tela dizia que a mensagem tinha esperado 7 dias.
