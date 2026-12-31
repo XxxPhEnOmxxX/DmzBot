@@ -24,7 +24,7 @@ const FAMILIES: Record<FamilyName, OperationFamily> = {
 const every = Object.values(FAMILIES);
 /** Operations a bot does not reach yet, though the table says by which tool. It only gets shorter. */
 const PENDING = ["agent-links/change_agent_link", "agent-links/create_agent_link", "agent-links/end_agent_link", "agent-links/pause_agent_link", "agent-links/resume_agent_link",
-  "connections/connect_bot", "connections/disconnect_bot", "resources/release_resource", "resources/withdraw_resource"];
+  "connections/connect_bot", "connections/disconnect_bot"];
 
 describe("each operation of the Studio", () => {
   it("has a tool that does it, or a written reason to have none", () => {

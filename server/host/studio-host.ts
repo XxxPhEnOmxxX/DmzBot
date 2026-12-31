@@ -22,6 +22,7 @@ import { createStudioHistory } from "../studio/history-reader.ts";
 import type { Store } from "../store.ts";
 import { createStudioOperations, StudioRefusal } from "../studio/apply.ts";
 import { createStudioMarks, markingApply } from "../studio/marks.ts";
+import { createStudioAsks } from "../studio/asks.ts";
 import type { BotRecord } from "../store.ts";
 import { respondsForBot } from "../bot-responsibility.ts";
 import { heldToFloor } from "./bot-floor.ts";
@@ -232,7 +233,7 @@ export function createStudioHost({ store, identity, visible, resources, computer
     },
   });
   const viewer = (auth: Extract<RequestAuth, { kind: "session" }>): StudioViewer => ({ person: personKey(auth.session), auth, visible: visible(auth) });
-  const marks = createStudioMarks({ tell: marked });
+  const marks = createStudioMarks({ tell: marked }), asks = createStudioAsks();
   /** Whether the node is nowhere any more; of a kind not asked here, it is taken to be there, and so is left out. */
   const gone = (node: string): boolean => {
     const at = node.indexOf(":"), kind = node.slice(0, at), id = node.slice(at + 1);
@@ -246,10 +247,10 @@ export function createStudioHost({ store, identity, visible, resources, computer
   });
   return {
     operations, viewer, viewerOf,
-    routes: createStudioRoutes({ studio, operations, marks, history, language, linkTargets: createLinkTargets({ nodes: async (viewer) => (await studioView(viewer, studio, new Set())).nodes, personalOwner: links.personalOwner, personId, preview: operations.preview, language }), viewer }),
+    routes: createStudioRoutes({ studio, operations, marks, asks, history, language, linkTargets: createLinkTargets({ nodes: async (viewer) => (await studioView(viewer, studio, new Set())).nodes, personalOwner: links.personalOwner, personId, preview: operations.preview, language }), viewer }),
     /** What the tool of a bot's turn takes (studio-tool-host.ts). */
     tool: { operations: markingApply(operations, identity.studio.changes, marks), marks, viewer: viewerOf, read: (viewer: StudioViewer) => studioView(viewer, studio),
-      history, changes: identity.studio.changes },
+      history, changes: identity.studio.changes, asks },
     /** What a message's selection is read by (studio-focus-host.ts). */
     focus: { viewer: viewerOf, read: (viewer: StudioViewer) => studioViewNow(viewer, studio) },
   };

@@ -357,9 +357,10 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
           patch.connectorScopes = scopes;
         }
       }
+      // null: no rule of its own, so sends follow the approval level again (who may say `allow` may say this: same field).
       if (body.outbound !== undefined) {
-        const policy = normalizeOutboundPolicy(body.outbound);
-        if (!policy) return json(res, 400, { error: "outbound must be { policy: ask | allow }" });
+        const policy = body.outbound === null ? undefined : normalizeOutboundPolicy(body.outbound);
+        if (policy === null) return json(res, 400, { error: "outbound must be { policy: ask | allow }, or null" });
         patch.outbound = policy;
       }
       if (body.composio !== undefined) {

@@ -76,6 +76,21 @@ beforeEach(() => {
 afterEach(() => { identity.close(); });
 
 describe("releasing and withdrawing a resource", () => {
+  it("asks the yes to withdraw on the screen and none by a bot, which takes at the root what the screen takes", async () => {
+    const held = [botTarget("tax"), groupTarget("ops")];
+    grants.setTargets(mcpResource("notas"), held, "cli");
+    const service = make(), bot = { via: "bot" as const, botId: "till" };
+    expect(await refused(service.apply(keeper(), withdraw("unit:ops")))).toMatchObject({ status: 409, code: "confirm" });
+    expect(await service.preview(keeper(), withdraw("unit:ops"), "bot")).toMatchObject({ confirm: false });
+    expect(await service.preview(keeper(), release("unit:desk"), "bot")).toMatchObject({ confirm: true });
+    await yes(service, keeper(), [{ op: "release_resource", family: "mcp", name: "notas", node: "company" }]);
+    await service.apply(keeper(), withdraw("company"), undefined, bot);
+    expect(targets(mcpResource("notas"))).toEqual([]);
+    grants.setTargets(mcpResource("notas"), held, "cli");
+    await service.apply(keeper(), withdraw("company"), undefined, bot);
+    expect(targets(mcpResource("notas"))).toEqual([...held].sort());
+  });
+
   it("writes nothing for who does not manage connections: not with a yes someone else was shown, not to undo, not by a bot", async () => {
     grants.setTargets(mcpResource("notas"), [botTarget("tax")], "cli");
     const service = make(), before = [botTarget("tax")];
@@ -86,7 +101,7 @@ describe("releasing and withdrawing a resource", () => {
         expect(await refused(service.preview(who, asked))).toMatchObject({ status: 403, code: "denied" });
         expect(await refused(service.apply(who, asked, mark))).toMatchObject({ status: 403, code: "denied" });
       }
-      for (const who of [keeper(), ...others]) expect(await refused(service.apply(who, asked, mark, { via: "bot", botId: "till" }))).toMatchObject({ status: 403, code: "wrong-path" });
+      for (const who of others) expect(await refused(service.apply(who, asked, mark, { via: "bot", botId: "till" }))).toMatchObject({ status: 403, code: "denied" });
       expect(targets(mcpResource("notas"))).toEqual(before);
     }
     const { change } = await yes(service, keeper(), release("bot:till")), after = targets(mcpResource("notas"));
@@ -348,11 +363,10 @@ describe("pausing", () => {
   });
 });
 
-it("goes alone in its call, and a bot neither releases nor withdraws by it", async () => {
+it("goes alone in its call", async () => {
   const service = make();
   for (const one of [release("unit:ops"), withdraw("unit:ops"), servers_(true), [{ op: "pause", node: "unit:ops", paused: true }]]) {
     for (const beside of [{ op: "move_bot" }, one[0]]) expect(await refused(service.apply(keeper(), [one[0], beside]))).toMatchObject({ status: 400, code: "mixed" });
-    if ("family" in one[0]!) expect(await refused(service.preview(keeper(), one, "bot"))).toMatchObject({ status: 403, code: "wrong-path" });
   }
 });
 
@@ -399,5 +413,49 @@ describe("the same operation by a bot", () => {
     between = () => {}; asNow = (one) => one;
     expect(await service.apply(who, pause(), undefined, { ...byBot, owner: owner("server.manage") })).toMatchObject({ undoable: true });
     expect([[...paused], rows(), stopped]).toEqual([["bot:till"], 1, ["till"]]);
+  });
+});
+
+describe("undoing by the path of a bot", () => {
+  const by = { via: "bot" as const };
+  const boss = () => viewer("connectors.manage", "server.manage");
+  const blockedByBot = async (service: ReturnType<typeof make>) => {
+    grants.setTargets(mcpResource("notas"), [botTarget("till")], "cli");
+    return (await service.apply(boss(), servers_(true), undefined, by)).change!;
+  };
+
+  it("asks the yes of giving back what was withdrawn", async () => {
+    const service = make();
+    await yes(service, keeper(), release("bot:till"));
+    const { change } = await service.apply(boss(), withdraw("bot:till"), undefined, by);
+    expect(await refused(service.undo(boss(), change!, undefined, by))).toMatchObject({ status: 409, code: "confirm" });
+    expect(targets(mcpResource("notas"))).toEqual([]);
+    expect(await service.previewUndo(boss(), change!, by)).toMatchObject({ confirm: true });
+  });
+
+  it("asks the yes of what gives back even to who has just taken it, and takes it for that preview alone", async () => {
+    const service = make(), change = await blockedByBot(service);
+    expect(await refused(service.undo(boss(), change, undefined, by))).toMatchObject({ status: 409, code: "confirm" });
+    const seen = await service.previewUndo(boss(), change, by);
+    expect(await refused(service.undo(boss(), change, "another", by))).toMatchObject({ status: 409, code: "changed" });
+    await service.undo(boss(), change, seen.mark, by);
+    expect(bots[0]!.mcpServers).toBeUndefined();
+  });
+
+  it("asks it of anything once the conversation read from outside", async () => {
+    const service = make(), { change } = await service.apply(boss(), [{ op: "pause", node: "bot:till", paused: true }], undefined, by);
+    expect(await service.previewUndo(boss(), change!, by)).toMatchObject({ confirm: false });
+    const outside = { ...by, readOutside: true };
+    expect(await service.previewUndo(boss(), change!, outside)).toMatchObject({ confirm: true });
+    expect(await refused(service.undo(boss(), change!, undefined, outside))).toMatchObject({ code: "confirm" });
+    expect([...paused]).toEqual(["bot:till"]);
+  });
+
+  it("does not go past what the bot's owner may do", async () => {
+    const service = make(), { change } = await service.apply(boss(), [{ op: "pause", node: "bot:till", paused: true }], undefined, by);
+    const owner = viewer("connectors.manage");
+    expect(await refused(service.previewUndo(boss(), change!, { ...by, owner }))).toMatchObject({ status: 403, code: "denied" });
+    expect(await refused(service.undo(boss(), change!, undefined, { ...by, owner }))).toMatchObject({ status: 403, code: "denied" });
+    expect([...paused]).toEqual(["bot:till"]);
   });
 });

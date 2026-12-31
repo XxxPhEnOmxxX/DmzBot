@@ -11,6 +11,7 @@ it("names what was selected on the map under the person's line", async () => {
   const message = { id: "m", role: "user", kind: "text", at: 1, text: "isso", studioNodes: [{ id: "unit:pay", kind: "unit", name: "Contas a pagar" }, { id: "bot:a", kind: "bot", name: "Auditor" }] } as Message;
   await act(async () => root.render(createElement(UserLineNote, { message })));
   expect(host.querySelector("[data-studio-note]")?.textContent).toBe("About Contas a pagar and Auditor");
+  expect(host.querySelector("[data-studio-note] bdi")?.classList).not.toContain("truncate");
   await act(async () => root.unmount());
   vi.unstubAllGlobals();
 });

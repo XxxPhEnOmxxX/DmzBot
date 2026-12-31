@@ -4,6 +4,7 @@
 import { randomUUID } from "node:crypto";
 
 import type { StudioOperations } from "./apply.ts";
+import { callTurn } from "./call-turn.ts";
 import type { Changes } from "./changes.ts";
 import { nodesOf } from "./nodes-of.ts";
 
@@ -14,6 +15,10 @@ export interface StudioMark {
   nodes: string[];
   /** What the screen takes it back by; null when nothing does. */
   undo: { change: string; threadId?: string; requestId?: string } | { threadId: string; requestId: string } | null;
+  /** The change of the history it was, which is what says it in words when it is read. */
+  change?: string;
+  /** The turn that asked: the marks of one are told together. */
+  request?: string;
 }
 
 export function createStudioMarks({ tell, now = Date.now }: { tell(person: string, id: string): void; now?(): number }) {
@@ -23,11 +28,11 @@ export function createStudioMarks({ tell, now = Date.now }: { tell(person: strin
   };
   return {
     /** `person` is the key of who asked. A change that touched no node is not marked. */
-    add({ person, nodes, undo }: Omit<StudioMark, "id"> & { person: string }): void {
+    add({ person, nodes, ...rest }: Omit<StudioMark, "id"> & { person: string }): void {
       forget();
       if (!nodes.length) return;
       const id = randomUUID();
-      kept.set(id, { person, at: now(), mark: { id, nodes, undo } });
+      kept.set(id, { person, at: now(), mark: { id, nodes, ...rest } });
       tell(person, id);
     },
     /** The conversation now has a receipt for that change: taken back by it, the card shows as undone too. */
@@ -53,7 +58,8 @@ export function markingApply(operations: StudioOperations, changes: Pick<Changes
       // The change is made: a mark that fails is only not shown.
       try {
         const nodes = [...new Set(changes.find(done.change)!.operations.flatMap(nodesOf))];
-        marks.add({ person: viewer.person, nodes, undo: done.undoable ? { change: done.change } : null });
+        const request = callTurn()?.generation;
+        marks.add({ person: viewer.person, nodes, undo: done.undoable ? { change: done.change } : null, change: done.change, ...(request === undefined ? {} : { request }) });
       } catch (error) {
         console.error(`studio: a change was made and not marked (${error instanceof Error ? error.message : "unknown"})`);
       }

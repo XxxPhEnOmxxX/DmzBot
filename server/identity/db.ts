@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { EVERYDAY_PERMISSIONS, PERMISSIONS } from "../../shared/identity/permissions.ts";
 import { noteWrite } from "../request-context.ts";
 
-export const IDENTITY_SCHEMA_VERSION = 20;
+export const IDENTITY_SCHEMA_VERSION = 21;
 
 /** The schema of version 1, as the 07 shipped it. A new file is born with it and then migrated like an old one. */
 export const SCHEMA_V1 = `
@@ -614,6 +614,13 @@ function migrateToV20(db: DatabaseSync): void {
   db.exec("ALTER TABLE messenger_channels ADD COLUMN connected_by TEXT; ALTER TABLE messenger_channels ADD COLUMN connected_at INTEGER");
 }
 
+/** Version 20 to 21 (2026-12-27-91). Additive: where the card of a change of the structure is, by ids. Null: it has none,
+ * or was made before this. */
+function migrateToV21(db: DatabaseSync): void {
+  if (db.prepare("SELECT 1 FROM pragma_table_info('org_changes') WHERE name = 'origin'").get()) return;
+  db.exec("ALTER TABLE org_changes ADD COLUMN origin TEXT");
+}
+
 const schemaVersion = (db: DatabaseSync): number => Number(db.prepare("PRAGMA user_version").get()!.user_version);
 
 /** Has every changing statement of `db` ask whether the request at hand may write. */
@@ -831,6 +838,15 @@ export function openIdentityDb(dataDir: string): DatabaseSync {
           throw new Error(`identity.db could not be upgraded to schema 20 (${file}); it stays at schema 19: ${error instanceof Error ? error.message : String(error)}`);
         }
         db.exec("PRAGMA user_version = 20");
+        at = 20;
+      }
+      if (at === 20) {
+        try {
+          migrateToV21(db);
+        } catch (error) {
+          throw new Error(`identity.db could not be upgraded to schema 21 (${file}); it stays at schema 20: ${error instanceof Error ? error.message : String(error)}`);
+        }
+        db.exec("PRAGMA user_version = 21");
       }
     });
     guardWrites(db);

@@ -17,7 +17,8 @@ import type { BotShow } from "./BotNode";
 import { BotStateMark } from "./BotStateMark";
 import { BranchNote } from "./BranchNote";
 import { channelState } from "./channels/channel-words";
-import { changedWord } from "./ChangeMark";
+import type { Asked } from "./BotAsk";
+import { askWord, changedWord } from "./ChangeMark";
 import { NodeMenu } from "./NodeMenu";
 import { NewPersonModal } from "./people/NewPersonModal";
 import { linkChoices } from "./use-link-drag";
@@ -37,7 +38,9 @@ function Unread() {
 
 /** The organisation as a list by team: the same tree, choices and words as the map, for a narrow screen, for reading in
  * order and for a screen reader. What a bot has stays on the map. */
-export function StudioList({ view, tree: whole, bots, person, choice, onChoice, chosen, goTo, activating, moves, onChoose, onConfigure, marked, people }: {
+export function StudioList({ view, tree: whole, bots, person, choice, onChoice, chosen, goTo, activating, moves, onChoose, onConfigure, marked, people, botAsked }: {
+  /** Where a request of a bot would act. */
+  botAsked?: Asked | null;
   view: StudioView;
   /** The whole tree. */
   tree: StudioTree;
@@ -75,9 +78,10 @@ export function StudioList({ view, tree: whole, bots, person, choice, onChoice, 
   }, [tree]);
 
   const places = useMemo(() => markedPlaces(tree, (key) => key !== tree.root && branchTo(tree, key).every((above) => above === tree.root || opened.has(above) || tree.nodes.get(above)!.kind === "bot"), marked ?? []), [tree, opened, marked]);
+  const wantedAt = useMemo(() => markedPlaces(tree, (key) => key !== tree.root && branchTo(tree, key).every((above) => above === tree.root || opened.has(above) || tree.nodes.get(above)!.kind === "bot"), botAsked?.nodes ?? []), [tree, opened, botAsked]);
   const mark = (key: string) => {
-    const place = places.get(key);
-    return place && <span className={cn("block font-semibold text-accent-text", NODE_NOTE)}>{changedWord(place)}</span>;
+    const place = places.get(key), word = wantedAt.has(key) ? askWord(botAsked!.waiting ? "waiting" : "preview") : place && changedWord(place);
+    return word && <span className={cn("block font-semibold text-accent-text", NODE_NOTE)}>{word}</span>;
   };
   const changed = (key: string) => { const place = places.get(key); return place && (place.own ? "own" : "inside"); };
   // Not a ring: the project has a colour named `inset`, which `ring-inset` would paint it with.

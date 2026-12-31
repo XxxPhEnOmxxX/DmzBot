@@ -48,11 +48,12 @@ export function cardFor<T extends Partial<SetupCard>>(card: T, level: LevelOf): 
     operations: team!.operations.map(({ expectedRevision: _revision, ...operation }) => ({ ...operation, fields: emptied(operation.fields) })) } };
 }
 
-/** The tools whose call carries the texts a card shows. Who may read them has the card beside the step. */
-const TELLS = /(?:^|__|[.:/])(?:propose_profile|propose_team_setup|create_bot|group_setup)$/u;
+/** The tools whose call, and whose answer, carry what a card shows. Who may read it has the card beside the step. */
+export const TELLS = /(?:^|__|[.:/])(?:propose_profile|propose_team_setup|create_bot|group_setup)$/u;
 
-/** Everything a person is sent, whatever it is part of, with each such card as they may read it and no such call's input.
- * The same object when nothing changes. */
+/** What is sent, with each card in it as this person may read it, and without the input or answer of any such call that
+ * stands beside its tool's name. The same object when nothing changes. A live event that ends a step names no tool:
+ * harness/public-reply.ts cuts that one. */
 export function setupCardsFor<T>(value: T, level: LevelOf): T {
   if (!value || typeof value !== "object") return value;
   if (Array.isArray(value)) {
@@ -70,8 +71,8 @@ export function setupCardsFor<T>(value: T, level: LevelOf): T {
     // A row of the inbox repeats its card's words beside it.
     if (shown !== card && typeof record.text === "string") put("text", shown.subtitle);
   }
-  if (record.input !== undefined && [record.name, record.title, record.toolName].some((name) => typeof name === "string" && TELLS.test(name))) {
-    const { input: _input, ...rest } = out ?? record;
+  if ((record.input !== undefined || record.output !== undefined) && [record.name, record.title, record.toolName].some((name) => typeof name === "string" && TELLS.test(name))) {
+    const { input: _input, output: _output, ...rest } = out ?? record;
     return rest as T;
   }
   return (out ?? record) as T;

@@ -29,6 +29,7 @@ export const BOT_TOOLS: Readonly<Record<`${FamilyName}/${string}`, BotTool>> = {
   "arrange/arrange": GROUPS,
   "resources/pause": STUDIO,
   "resources/set_bot_servers": STUDIO,
+  "resources/set_bot_server_list": { tool: "propose_team_setup" },
   "resources/release_resource": SERVERS,
   "resources/withdraw_resource": SERVERS,
   "choices/set_bot_app": STUDIO,
