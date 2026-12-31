@@ -30,9 +30,11 @@ describe("a group that is deleted", () => {
   const inGroup = (chat: typeof GROUP) => telegram.fake.calls.filter(({ method, params }) => method === "sendMessage" && Number(params.chat_id) === chat.id);
   const groups = async () => ((await ok("GET", `/api/messengers/${channel}`)) as Any).groups as Any[];
   const named = async (title: string) => (await groups()).find((one) => one.name === title);
-  const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? files(join(dir, entry.name)) : entry.isFile() ? [join(dir, entry.name)] : []));
+  // The server is running: what it removes between the listing and the reading (a -wal, a temporary) is no longer there.
+  const unlessGone = <T>(read: () => T, gone: T): T => { try { return read(); } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; return gone; } };
+  const files = (dir: string): string[] => unlessGone(() => readdirSync(dir, { withFileTypes: true }), []).flatMap((entry) => (entry.isDirectory() ? files(join(dir, entry.name)) : entry.isFile() ? [join(dir, entry.name)] : []));
   /** Every file of the server's data that holds the word; what the fake engine was told is the test's own. */
-  const holding = (word: string) => files(data).filter((file) => !file.endsWith("fake-claude-dump.json") && readFileSync(file).includes(word)).map((file) => file.slice(data.length + 1));
+  const holding = (word: string) => files(data).filter((file) => !file.endsWith("fake-claude-dump.json") && unlessGone(() => readFileSync(file).includes(word), false)).map((file) => file.slice(data.length + 1));
 
   beforeAll(async () => {
     folder = mkdtempSync(join(tmpdir(), "dmz-group-forget-"));
@@ -74,11 +76,11 @@ describe("a group that is deleted", () => {
       for (const word of [SAID, ANSWER, GROUP.title]) expect(holding(word), `${word}\n${tail()}`).toEqual([]);
     }, WAIT);
     // Who spoke there also spoke in the other group, whose rows keep them.
-    expect(holding(THERE)).not.toEqual([]);
-    expect(holding(THERE_ANSWER)).not.toEqual([]);
+    expect(holding(THERE), THERE).not.toEqual([]);
+    expect(holding(THERE_ANSWER), THERE_ANSWER).not.toEqual([]);
     const count = (file: string, sql: string) => { const db = new DatabaseSync(join(data, file), { readOnly: true }); try { return Number(db.prepare(sql).get()!.n); } finally { db.close(); } };
-    expect(count("messengers.db", "SELECT count(*) AS n FROM group_members")).toBe(1);
-    expect(count("work-lines.db", "SELECT count(*) AS n FROM lines WHERE origin = 'group'")).toBe(1);
+    expect(count("messengers.db", "SELECT count(*) AS n FROM group_members"), "group_members").toBe(1);
+    expect(count("work-lines.db", "SELECT count(*) AS n FROM lines WHERE origin = 'group'"), "group lines").toBe(1);
   }, 240_000);
 
   it("is a new one when the bot is put there again", async () => {
@@ -131,20 +133,63 @@ describe("a group that is deleted", () => {
       await vi.waitFor(async () => { expect((await ok("GET", `/api/messengers/${channel}`) as Any).state, tail()).toBe("on"); }, WAIT);
     };
     await activate();
-    await down();
-    await decide("take_out_messenger_group");
-    await activate();
-    await back();
-    const since = now();
-    await vi.waitFor(() => { expect(now()).toBeGreaterThan(since); }, WAIT);
-    const heard = inGroup(GROUP).length;
-    says(GROUP, "are you still there?");
-    await vi.waitFor(() => { expect(inGroup(GROUP).length, tail()).toBeGreaterThan(heard); }, WAIT);
-    expect([left(), (await named(GROUP.title))!.state]).toEqual([was, "active"]);
+    // Taken out and refused alike: either one owes the leaving while the channel is down.
+    for (const decision of ["take_out_messenger_group", "refuse_messenger_group"]) {
+      await down();
+      await decide(decision);
+      await activate();
+      await back();
+      const since = now();
+      await vi.waitFor(() => { expect(now()).toBeGreaterThan(since); }, WAIT);
+      const heard = inGroup(GROUP).length;
+      says(GROUP, "are you still there?");
+      await vi.waitFor(() => { expect(inGroup(GROUP).length, tail()).toBeGreaterThan(heard); }, WAIT);
+      expect([left(), (await named(GROUP.title))!.state], decision).toEqual([was, "active"]);
+    }
 
     await down();
     await decide("take_out_messenger_group");
     await back();
     await vi.waitFor(async () => { expect([left(), (await named(GROUP.title))!.state], tail()).toEqual([was + 1, "out"]); }, WAIT);
+  }, 280_000);
+
+  // Authorized with the request to leave already sent, the bot leaves all the same: the group says why it is out.
+  it.each(["with its channel back", "with its channel up"])("says why a group authorized while the bot was leaving is out, %s", async (how) => {
+    const bot = ((await ok("GET", "/api/bots?messages=0")).bots as Any[]).find((one) => one.name === "sales")!.id;
+    const decide = async (op: string, more: object = {}) => { const { id, revision } = (await named(GROUP.title))!; await studio({ op, group: id, revision, ...more }); };
+    const activate = () => decide("activate_messenger_group", { mode: "called", bots: [bot], tools: [] });
+    const putBack = async () => {
+      // Telegram tells the second alone, and what is of the second the bot left in is let go as late.
+      const since = now();
+      await vi.waitFor(() => { expect(now()).toBeGreaterThan(since); }, WAIT);
+      telegram.fake.tell({ my_chat_member: { chat: GROUP, from: EVE, date: now(), old_chat_member: { user: BOT, status: "left" }, new_chat_member: { user: BOT, status: "member" } } });
+    };
+    const stands = async (state: string, why: true | undefined) => { await vi.waitFor(async () => { const one = (await named(GROUP.title))!; expect([one.state, one.leftWhileAuthorized], tail()).toEqual([state, why]); }, WAIT); };
+    await putBack();
+    await stands("pending", undefined);
+    await activate();
+    const owed = how === "with its channel back";
+    if (owed) {
+      for (const method of ["getUpdates", "getMe"] as const) telegram.fake.on(method, () => ({ code: 500, description: "Internal Server Error" }));
+      await vi.waitFor(async () => { expect((await ok("GET", `/api/messengers/${channel}`) as Any).state, tail()).not.toBe("on"); }, WAIT);
+    }
+    let release: (() => void) | undefined;
+    telegram.fake.on("leaveChat", () => new Promise((answer) => { release = () => answer({ result: true }); }));
+    let taking = decide("take_out_messenger_group");
+    if (owed) {
+      await taking;
+      for (const method of ["getUpdates", "getMe"] as const) telegram.fake.usual(method);
+      taking = Promise.resolve();
+    }
+    await vi.waitFor(() => { expect(release, tail()).toBeDefined(); }, WAIT);
+    await activate();
+    await stands("active", undefined);
+    release!();
+    await taking;
+    telegram.fake.usual("leaveChat");
+    await stands("out", true);
+    // Put there again, it waits for a decision like any other, with nothing left of why it was out.
+    await putBack();
+    await stands("pending", undefined);
   }, 280_000);
 });

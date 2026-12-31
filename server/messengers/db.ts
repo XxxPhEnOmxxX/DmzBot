@@ -150,7 +150,8 @@ CREATE TABLE group_blocks (
   send_id TEXT NOT NULL, position INTEGER NOT NULL, quoted INTEGER NOT NULL CHECK (quoted IN (0, 1)), at INTEGER NOT NULL,
   PRIMARY KEY (conversation, ref, thread, send_id, position, quoted)
 ) STRICT;
-CREATE INDEX group_blocks_thread ON group_blocks(thread);`;
+CREATE INDEX group_blocks_thread ON group_blocks(thread);
+ALTER TABLE conversations ADD COLUMN bot_was_leaving INTEGER NOT NULL DEFAULT 0 CHECK (bot_was_leaving IN (0, 1));`;
 const HELD = `
 CREATE TABLE held (
   out TEXT PRIMARY KEY REFERENCES outbox(id) ON DELETE CASCADE, why TEXT NOT NULL CHECK (why IN ('window', 'confirm')), until INTEGER NOT NULL
@@ -211,7 +212,8 @@ const versionOf = (db: DatabaseSync) => Number((db.prepare("PRAGMA user_version"
  * all that is known is the channel it was asked on. 6 to 7 (2026-12-27-84) brought how often bots passed a conversation on,
  * 7 to 8 (2026-12-27-95) the ids a contact was known by before, 8 to 9 (2026-12-27-96) whose each turn in a group is,
  * 9 to 10 (2026-12-27-99) what wakes a bot from a channel, 10 to 11 (2026-12-27-98) what waits to be let out,
- * 11 to 12 (2026-12-27-96) the groups still to be left, and 12 to 13 (2026-12-27-96) where each message of a group went.
+ * 11 to 12 (2026-12-27-96) the groups still to be left, and 12 to 13 (2026-12-27-96) where each message of a group went
+ * and whether its bot left while being authorized.
  * One step for each version, with the tables of that version. */
 function migrate(db: DatabaseSync, from: number): void {
   if (from < 2) db.exec(ADDRESSES);

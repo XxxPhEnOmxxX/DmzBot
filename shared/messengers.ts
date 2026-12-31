@@ -86,6 +86,10 @@ export interface MessengerGroupView {
   waiting?: number;
   lastAt: number;
   initiativePaused: boolean;
+  /** Of one that is out: the bot was already leaving when it was authorized. */
+  leftWhileAuthorized?: true;
+  /** The bot is still in it: it leaves once the channel is back. */
+  leaveOwed?: true;
   batch: { size: number; minutes: number };
   /** Sent back with each change. */
   revision: number;

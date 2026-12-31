@@ -20,7 +20,7 @@ export function createGroupLeaves({ store: { db, refOf, seal, open }, leave, lef
   const refIn = (channel: string, group: string) => refOf(`conversation/${channel}`, group);
   const rowOf = (channel: string, ref: string) => db.prepare("SELECT left_at FROM group_leaves WHERE channel = ? AND ref = ?").get(channel, ref);
   const drop = (channel: string, ref: string) => { db.prepare("DELETE FROM group_leaves WHERE channel = ? AND ref = ?").run(channel, ref); };
-  const under = new Set<string>();
+  const under = new Set<string>(), asking = new Set<string>();
 
   function add(channel: string, group: string): void {
     const ref = refIn(channel, group);
@@ -39,7 +39,9 @@ export function createGroupLeaves({ store: { db, refOf, seal, open }, leave, lef
         // Called off while another was being asked.
         if (!rowOf(channel, ref)) continue;
         const group = open("group-leave", JSON.stringify([channel, ref]), row.sealed as Uint8Array);
-        if (!group || !await leave(channel, group.toString("utf8"))) continue;
+        if (!group) continue;
+        asking.add(ref);
+        if (!await leave(channel, group.toString("utf8")).finally(() => { asking.delete(ref); })) continue;
         db.prepare("UPDATE group_leaves SET left_at = ? WHERE channel = ? AND ref = ?").run(now(), channel, ref);
         left?.(channel, group.toString("utf8"));
       }
@@ -51,8 +53,13 @@ export function createGroupLeaves({ store: { db, refOf, seal, open }, leave, lef
   return {
     add,
     settle,
-    /** The bot is to stay after all: the leaving is no longer owed. */
-    cancel(channel: string, group: string): void { drop(channel, refIn(channel, group)); },
+    /** The bot is to stay after all: the leaving is no longer owed. True when it was already being asked of the service,
+     * which nothing calls back. */
+    cancel(channel: string, group: string): boolean {
+      const ref = refIn(channel, group);
+      drop(channel, ref);
+      return asking.has(ref);
+    },
     /** Whether what the service tells of a group is to be let go, with nothing of it written. */
     heard(channel: string, message: Incoming): boolean {
       const ref = refIn(channel, message.conversation.id), row = rowOf(channel, ref);

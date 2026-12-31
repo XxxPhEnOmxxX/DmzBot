@@ -2,19 +2,21 @@
 
 Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canais-em-grupo.md`.
 
-| Passo | Estado (2026-12-30, em `mudanca/2026-12-27-96` a partir de e1d85f98af: a `main` do #1232 mais a 89) |
+| Passo | Estado (2026-12-31, em `mudanca/2026-12-27-96`, 978198687d) |
 | --- | --- |
 | P1 a P7 | na `main`; **a primeira prova (P1) passou** |
-| P8, Acompanha | na `main` (#1157, #1218), **não liberado** (`WHOLE_READS = false` em `shared/messengers.ts`) |
-| P8, o apagado depois de lido | em entrega (`dev/2026-12-30-96-exclusao`, `messengers.db` 13); a emenda da spec aprovada em 2026-12-31 |
-| P9, prazo | na `main` (#1172) |
-| P10, apagar grupo | na `main` (#1184); com o canal desconectado, #1220 |
-| P11, Atua | na `main` (#1207, #1208), desligado pela mesma constante |
+| P8, Acompanha | código completo, **desligado no produto** (`WHOLE_READS = false` em `shared/messengers.ts`) |
+| P8, o apagado depois de lido | na branch da mudança (`messengers.db` 13); emenda da spec aprovada em 2026-12-31 |
+| P9, prazo | na `main` (#1172); o nome de quem é de fora, na branch (grupo C) |
+| P10, apagar grupo | na `main` (#1184, #1220); a saída anotada e os avisos, na branch |
+| P11, Atua | na `main` (#1207, #1208), desligado pela mesma constante; a palavra de parar, na branch |
 | P12, Telegram | na `main`; o registro de conexões do produto só tem o canal simulado |
 | P13 e P13b, WhatsApp | na `main` (#1171, #1190) |
-| "procurar grupos" | na `main` (#1165) |
-| P14, ponta a ponta local | fora da base (`dev/2026-12-30-96-ponta-a-ponta`) |
-| P14, prova real e fechamento | só o roteiro na `main` (#1179); a prova é do usuário; sem `report.md` |
+| "procurar grupos" | na `main` (#1165); fora de canal Telegram, na branch |
+| P14, ponta a ponta local | na branch, em Chamado (`server/messenger-groups.e2e.test.ts`) |
+| Prova com o Claude real (96.3) | feita em 2026-12-31, canal simulado, 10 de 10; o roteiro está na branch |
+| P14, prova com serviços reais | não feita; é do usuário |
+| Fechamento | [`report.md`](report.md) |
 
 ## Resultado do P1
 
@@ -436,5 +438,16 @@ Retiradas (uma vez, juntas, cada uma num teste diferente): sem o corte na rota, 
 ## Limites da saída devida, a levar ao report (31/12, exec-96d, releitura da exec-rev)
 
 - A saída cancelada enquanto a de outro grupo é pedida não é mais pedida (teste em `group-leaves.test.ts`).
-- Com o pedido de saída já enviado ao serviço, autorizar o grupo não o segura: o grupo aparece "autorizado" e, respondido o pedido, passa a "fora", sem aviso. Visto por sonda no e2e de `messenger-group-forget` (não versionada), com o Telegram falso segurando o `leaveChat`. A janela é a de uma chamada; posto o bot de volta, o grupo espera decisão.
+- Com o pedido de saída já enviado ao serviço, autorizar o grupo não o segura: respondido o pedido, o grupo passa a "fora" e a tela diz por quê (decisão do Chefe por delegação, 31/12; coluna `conversations.bot_was_leaving`, passo 13 do `messengers.db`). Base de desenvolvimento já na versão 13 ou acima não ganha a coluna. Se o serviço não confirmar a saída e só avisar o "left", o grupo fica "fora" sem a explicação.
 - Grupo que o serviço renumerou ("moved") com saída devida: o cancelamento usa o id guardado no grupo, não o novo; só importa se autorizarem depois que o canal voltar e antes de a renumeração chegar ao grupo. Visto por leitura.
+- Tela: alargar a janela de 390 para 1440 fecha o painel do grupo aberto (visto nas capturas; fica como limite). Sem a 2026-12-29-31 o painel não abre em tela larga.
+
+## Saída na tela, falha isolada e fecho (2026-12-31, exec-96d)
+
+- A saída anotada diz que o bot ainda está no grupo e oferece “Autorizar…” também com o canal desligado, porque autorizar cancela a saída (e2e para tirar e para recusar). Recusado, fora e saída anotada não mostram como o bot participa.
+- Falha isolada de `messenger-group-forget.e2e` (“has the bot leave, and leaves in no byte…”): caiu 1 vez em 7, não se repetiu em 20 rodadas, causa não encontrada. O teste passou a tratar como inexistente o arquivo que some entre a listagem e a leitura, e as checagens do fim têm rótulo.
+
+## Skill do MCP pessoal do dono em conversa vinda de fora (31/12, exec-96a)
+
+- Decisão do Chefe: a skill importada do MCP pessoal do dono fica fora de toda conversa que um canal abre (contato, grupo, canal de entrada, demanda, canal caído) e de tudo que dela sai (`outsideBorn`), inclusive o que uma entrega de webhook abre. O dono também não a vê ao escrever ele mesmo numa dessas conversas.
+- Limite: a regra é um fato do nascimento da conversa; uma execução de webhook que escreve numa conversa já existente do bot não é alcançada. Visto por leitura.
