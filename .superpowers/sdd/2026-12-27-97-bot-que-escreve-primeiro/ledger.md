@@ -177,3 +177,17 @@ Provado num servidor inteiro com motor falso (`server/handed-work-restart.e2e.te
 **Provado retirando:** o aviso no conector, a marca de fora de alcance, o tratamento na entrada, a trava do bloqueio de administrador e a de não criar conversa.
 
 **Conserto da revisão (B1).** Um “voltar” enviado antes do bloqueio e tratado depois levantava o pedido de parar; agora é consumido sem levantar nem avisar. **Decisão do Chefe por delegação de 31/12:** mensagem comum recebida antes do pedido e ainda na fila não vira turno. As duas com teste vermelho sem o conserto.
+
+## P15 — WhatsApp por QR Code (2026-12-31)
+
+**Feito.** A ligação responde quem tem um telefone (`find`): devolve o identificador oculto e a conversa, "ninguém", ou erro quando o WhatsApp não diz. Cada consulta conta um contato novo do dia **antes** de ser feita; o início que vem dela não conta outra vez; no limite do dia ou com a conta limitada, nada é perguntado. O telefone fica só na memória da consulta.
+
+**Provas por retirada.** Perguntar pelo caminho da biblioteca (`getLIDForPN`) grava o telefone na sessão e derruba o teste. Sem contar a consulta em `seek`, caem o teste do limite em `find` e o do ritmo. Consultar o serviço antes do "sim" (em `messenger-order.ts`) derruba 8 testes da ordem. Todas restauradas.
+
+**Decisão.** J28 (executora, por delegação): consultar um número gasta um contato novo do dia, antes de qualquer envio. Segue valendo como está, pendente de confirmação do usuário.
+
+**Limites.**
+
+- Provado só contra o WhatsApp falso. Que um número sem conta volte sem identificador é comportamento do serviço real, a conferir na prova do P16.
+- Consulta sem resposta ou com erro também conta.
+- A conexão por QR Code ainda não está no registro dos canais (94 e 95): ninguém a alcança pelo produto.
