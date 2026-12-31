@@ -5141,7 +5141,7 @@
   "automations.mandate.writeOutside.to": "Who it writes to",
   "automations.mandate.writeOutside.reason": "Why they expect the message",
   "automations.mandate.writeOutside.field": "Field name",
-  "automations.mandate.writeOutside.perDay": "New people a day",
+  "automations.mandate.writeOutside.perDay": "People a day",
   "automations.mandate.writeOutside.perDayHelp": "From 1 to {max}.",
   "automations.mandate.writeOutside.word": "write first to people outside",
   "automations.followUp.publicPage": "Make the page public",
