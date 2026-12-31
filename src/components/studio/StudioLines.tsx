@@ -36,9 +36,10 @@ const WORK = {
 const workLooks = (queued: boolean) => WORK[queued ? "queued" : "running"];
 
 /** One link in a sentence, by the names of its ends. */
-export function linkSentence(tree: StudioTree, { from, to, state }: StudioLink): string {
+export function linkSentence(tree: StudioTree, { from, to, state, administration }: StudioLink): string {
   const name = (id: string) => nodeName(tree, tree.nodes.get(tree.places.get(id)![0]!)!);
-  return t("studio.link.sentence", { from: name(from), to: name(to), state: linkWord(state) });
+  const sentence = t("studio.link.sentence", { from: name(from), to: name(to), state: linkWord(state) });
+  return administration ? `${sentence}. ${t("agentLinks.administration")}` : sentence;
 }
 
 /** Its dashes start as far into the pattern as the length left out before it, so that they stay in place when another part of it is drawn. */
@@ -49,8 +50,8 @@ function dashesFrom(pattern: string | undefined, before: number): { strokeDashar
 }
 
 /** What the note of a line says: how many it stands for, and in what state it is where the legend does not tell. */
-function noteOf({ count, inUse, state }: DrawnLink, worded: boolean, working: boolean): string[] {
-  return [...(count > 1 ? [String(count)] : []), ...(inUse ? [t(working ? WORK.running.word : "studio.link.inUse")] : worded && state !== "active" ? [linkWord(state)] : [])];
+function noteOf({ count, inUse, state, links }: DrawnLink, worded: boolean, working: boolean): string[] {
+  return [...(count > 1 ? [String(count)] : []), ...(links.some((link) => link.administration) ? [t("agentLinks.administration")] : []), ...(inUse ? [t(working ? WORK.running.word : "studio.link.inUse")] : worded && state !== "active" ? [linkWord(state)] : [])];
 }
 
 /** The lines under the nodes: from each one to its branch, the permissions between them and the work under way. `lit` is what does not
@@ -90,11 +91,11 @@ export const StudioLines = memo(function StudioLines({ tree, shown, layout, seen
   const drawn = links.flatMap((link) => near(link, "link", focus !== null && !link.inUse && !isOf(link, tree, focus)));
   const going = work.flatMap((one) => near(one, "work", focus !== null && !isWorkOf(one, tree, focus)));
   const noted = [
-    ...drawn.map(({ one: link, key, faded, line }) => ({ key, faded, line, says: noteOf(link, focus !== null && !faded, over.has(link)), of: "link", title: link.links.map((one) => linkSentence(tree, one)).join("\n") })),
-    ...going.map(({ one, key, faded, line }) => ({ key: `work\n${key}`, faded, line, says: [...(one.count > 1 ? [String(one.count)] : []), ...(one.queued ? [t(WORK.queued.word)] : [])], of: "work", title: undefined })),
+    ...drawn.map(({ one: link, key, faded, line }) => ({ key, faded, line, says: noteOf(link, focus !== null && !faded, over.has(link)), byEnds: link.links.some((one) => one.administration) || undefined, of: "link", title: link.links.map((one) => linkSentence(tree, one)).join("\n") })),
+    ...going.map(({ one, key, faded, line }) => ({ key: `work\n${key}`, faded, line, says: [...(one.count > 1 ? [String(one.count)] : []), ...(one.queued ? [t(WORK.queued.word)] : [])], byEnds: undefined, of: "work", title: undefined })),
   ].filter(({ says }) => says.length > 0);
   // Wide enough for the words, by eye: the text is not measured.
-  const at = placeNotes(noted.map(({ line, says }) => ({ line, width: (22 + says.join(" ").length * 7.5) * larger, height: 24 * larger })), [...boxes.values()]);
+  const at = placeNotes(noted.map(({ line, says, byEnds }) => ({ line, byEnds, width: (22 + says.join(" ").length * 7.5) * larger, height: 24 * larger })), [...boxes.values()]);
   const head = 7 * larger, arrow = (x: number, y: number, out: number) => `M${x + head * out} ${y - head * 0.6}L${x} ${y}L${x + head * out} ${y + head * 0.6}`;
   const heads = ({ x1, y1, x2, y2 }: Curve, out1: number, out2: number, both: boolean) => arrow(x2, y2, out2) + (both ? arrow(x1, y1, out1) : "");
   const dashes = (pattern: string | undefined) => pattern?.split(" ").map((dash) => Number(dash) * larger).join(" ");

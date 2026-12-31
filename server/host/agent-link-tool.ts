@@ -70,6 +70,12 @@ const UNSEEN: Record<Extract<LinkName, object>["unseen"], ServerLineKey> = {
   administration: "server.links.someAdministration", person: "server.links.somePerson",
 };
 const CAN: Record<LinkAbility, ServerLineKey> = { ask: "server.links.can.ask", work: "server.links.can.work", notify: "server.links.can.notify" };
+/** The same news where who administers goes unnamed: the sentence opens with "the administration" and does not repeat it. */
+const UNNAMED: Partial<Record<LinkNews, ServerLineKey>> = {
+  administered: "server.links.news.administeredUnnamed", administeredOwn: "server.links.news.administeredOwnUnnamed", administeredGroup: "server.links.news.administeredGroupUnnamed",
+  administeredGroups: "server.links.news.administeredGroupsUnnamed", administeredFromGroup: "server.links.news.administeredFromGroupUnnamed",
+};
+
 const NEWS: Record<LinkNews, ServerLineKey> = {
   invited: "server.links.news.invited", accepted: "server.links.news.accepted", awaitingAdmin: "server.links.news.awaitingAdmin", added: "server.links.news.added",
   refused: "server.links.news.refused", changed: "server.links.news.changed", paused: "server.links.news.paused",
@@ -145,7 +151,7 @@ export function createAgentLinkToolHost(deps: AgentLinkToolHostDeps) {
       const unseen: ServerLineKey[] = [];
       const word = (one: LinkName) => (typeof one === "string" ? one : `\u0001${unseen.push(UNSEEN[one.unseen]) - 1}\u0001`);
       const said = (at: string) => serverLine(language, unseen[Number(at)]!);
-      const text = serverLine(language, NEWS[news], { name: word(name), can: allowed, from: word(from ?? mine), to: word(to ?? mine) })
+      const text = serverLine(language, typeof name !== "string" && name.unseen === "administration" ? UNNAMED[news] ?? NEWS[news] : NEWS[news], { name: word(name), can: allowed, from: word(from ?? mine), to: word(to ?? mine) })
         .replace(/(?<=^|\. )\u0001(\d)\u0001/g, (_, at: string) => said(at)[0]!.toUpperCase() + said(at).slice(1))
         .replace(/\u0001(\d)\u0001/g, (_, at: string) => said(at));
       deps.deliver(who.key, { title: serverLine(language, "server.links.news.title"), text, botId: own?.id ?? "" });

@@ -62,8 +62,8 @@ export interface StudioItem {
   can: StudioAction[];
 }
 
-/** A line of permission outside the tree. */
-export interface StudioLink { id: string; from: string; to: string; kind: string; state: string; can: StudioAction[] }
+/** A line of permission outside the tree. `administration`: an agent link made by who administers (ADR 0038). */
+export interface StudioLink { id: string; from: string; to: string; kind: string; state: string; administration?: true; can: StudioAction[] }
 
 export interface StudioView {
   /** Digest of what this reader gets; also the ETag. */
@@ -140,6 +140,6 @@ export const studioViewSchema: z.ZodType<StudioView> = z.object({
     filter: z.union([z.enum(["all", "many"]), z.array(z.array(z.looseObject({ field: z.string(), is: z.string() })))]).optional(),
     can,
   })),
-  links: z.array(z.object({ id, from: id, to: id, kind: id, state: z.string(), can })),
+  links: z.array(z.object({ id, from: id, to: id, kind: id, state: z.string(), administration: z.literal(true).optional(), can })),
   unavailable: z.array(z.string()),
 });

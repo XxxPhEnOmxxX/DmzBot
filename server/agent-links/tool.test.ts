@@ -612,6 +612,59 @@ describe("a link of the administration, in conversation", () => {
     return at;
   };
 
+  // What gives or gives back is done where it says first what changes (the Links window).
+  const ON_THE_MAP = "This link belongs to the administration. To widen, take over or resume it, use Links, on the map, which shows what changes before you confirm.";
+  it.each([
+    ["widen", { action: "limit", days: 90 }, { expiresAt: 1 + 10 * 86_400_000 }],
+    ["take over", { action: "accept" }, { grantedBy: "ana" }],
+    ["resume", { action: "resume" }, { toPausedBy: "adm" }],
+  ] as const)("sends who administers to the map to %s it, a side of it or not", (_what, asked, over) => {
+    const at = server();
+    at.store.insert(linkRecord({ origin: "administration", madeBy: "adm", readerId: "bruno", grantedBy: "adm", adminBy: "adm", adminAt: 1, ...over }));
+    const before = at.store.get("l1");
+    expect(at.as("adm")({ ...asked, link: "l1" })).toEqual({ ok: false, text: ON_THE_MAP });
+    expect(at.store.get("l1")).toEqual(before);
+    // Who does not administer is told whose it is, never where to change it.
+    expect(at.as("bruno")({ ...asked, link: "l1" }).text).not.toBe(ON_THE_MAP);
+    expect(at.store.get("l1")).toEqual(before);
+  });
+
+  // Delegation of 2026-12-31: the bot of who administers reaches them to narrow, on either side or not.
+  it.each([["pause", {}], ["limit", { days: 1 }], ["end", {}]] as const)("lets who administers %s it from the bot, on neither side, and no other link nor person", (action, terms) => {
+    const at = administered();
+    // Another, agreed between two people: none of the administrator's business.
+    at.store.insert(linkRecord({ id: "l2", from: { kind: "person", id: "bruno" }, to: { kind: "person", id: "ana" }, grantedBy: "ana" }));
+    const listed = at.as("adm")({ action: "list" }).text;
+    expect([listed.includes("l1:"), listed.includes("l2:")]).toEqual([true, false]);
+    expect(at.as("adm")({ action, link: "l2", ...terms })).toMatchObject({ ok: false, text: expect.stringContaining("no such link") });
+    at.at.admins = new Set();
+    expect(at.as("adm")({ action: "list" }).text, "nor listed to who does not administer").not.toContain("l1:");
+    expect(at.as("adm")({ action, link: "l1", ...terms }), "who does not administer").toMatchObject({ ok: false, text: expect.stringContaining("no such link") });
+    at.at.admins = new Set(["adm"]);
+    const answer = at.as("adm")({ action, link: "l1", ...terms });
+    expect(answer.ok).toBe(true);
+    // Terms alone: nothing of what passed over it.
+    expect(answer.text).toMatch(action === "end" ? /^Undone\.$/ : /^l1: .* asks .* \| can: [a-z, ]+ \| [^\n]*made by the administration$/);
+  });
+
+  // With no number kept, the link holds the installation's: above that is more, whoever asks and however it is written.
+  it.each([[null, 5], [9, 10]] as const)("takes rounds above what holds (default %s) as widening, from who administers and from the asking side", (kept, more) => {
+    const holds = kept ?? 4;
+    const at = administered();
+    if (kept !== null) at.store.setRounds(kept);
+    expect(at.as("adm")({ action: "limit", link: "l1", rounds: more })).toEqual({ ok: false, text: ON_THE_MAP });
+    expect(at.as("adm")({ action: "limit", link: "l1", rounds: 100 })).toEqual({ ok: false, text: ON_THE_MAP });
+    expect(at.store.get("l1")?.maxRounds).toBeNull();
+    // Up to what holds narrows nothing and widens nothing.
+    expect(at.as("adm")({ action: "limit", link: "l1", rounds: holds }).ok).toBe(true);
+    const agreed = server();
+    if (kept !== null) agreed.store.setRounds(kept);
+    agreed.store.insert(linkRecord({ grantedBy: "bruno" }));
+    expect(agreed.as("ana")({ action: "limit", link: "l1", rounds: more }).ok, "the asking side").toBe(false);
+    expect(agreed.store.get("l1")?.maxRounds).toBeNull();
+    expect(agreed.as("ana")({ action: "limit", link: "l1", rounds: 2 }).ok).toBe(true);
+  });
+
   it("is listed as such to both its sides", () => {
     const at = administered();
     for (const who of ["ana", "bruno"]) expect(at.as(who)({ action: "list" }).text).toMatch(/l1: .* \| made by the administration/);

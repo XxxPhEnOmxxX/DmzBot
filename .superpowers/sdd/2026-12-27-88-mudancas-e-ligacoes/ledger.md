@@ -187,6 +187,16 @@ Impacto visual **D1** (textos na caixa de entrada). Decisões do Chefe por deleg
 
 - **Decisão do usuário, 31/12** (“Todas recomendações”), preparo decisão 1: “Somar o responsável do grupo tocado pela mudança, lendo “um bot apagado”: a spec (U6) lhe dá as mudanças dos grupos que gerencia, e hoje ele perde a linha quando o bot é apagado. Não vaza nome. Amplia leitura: é do usuário.”
 - Vale para as operações que nomeiam o bot sob a estrutura (`move_bot`, `set_coordinator`); o que só o autor lê do bot continua só dele. Outro grupo que a pessoa não vê continua fora. Vermelho lido antes do código.
+
+## T12c — operações do Studio, mapa e janela Ligações (2026-12-31, exec-88a)
+
+- **Mapa:** pessoas viram destino só para quem administra e só como ligação da administração; a linha entre setores pede pela administração primeiro (a permissão sozinha não conta como responder). Entre pessoas começa em avisar e não oferece “pedir trabalho” (G22). Desfazer o fim de uma ligação da administração recria como da administração.
+- **Escolha (G24):** só quando a linha sai do nó da própria pessoa; começa em “Pedir”, que abre a conversa e não grava.
+- **Caminho de ampliar, assumir e retomar** — Chefe, decisão 1 (a): “o caminho é a janela "Ligações" (aberta do nó da empresa). Entra ali "Assumir", só quando quem criou perdeu a permissão e só a quem administra.” Condições: confirmação que diz o que muda; “Assumir” provado por retirada; componentes que a janela já usa.
+- **Textos** — Chefe aprovou T1 a T6 e C1 a C3 (“textos C1, C2 e C3 da janela Ligações APROVADOS como vieram”; no C2, o prazo só quando mudou, no singular com 1 dia).
+- **Delegação de 31/12 (L1)** — Chefe: “"Assumir" também quando a ligação parou porque quem LÊ deixou de responder pelo setor [...] a confirmação tem de dizer QUEM passa a ler (nome, se quem confirma pode vê-lo; senão "quem responde por {to}")”.
+- **Delegação de 31/12 (L2)** — Chefe: “o bot do administrador alcança as ligações de origem administração para pausar, reduzir e encerrar (só os três verbos que ESTREITAM [...])”. Para ter o id, `list` passa a mostrá-las a quem administra, só pelos termos.
+
 - **C1 e A1 da revisão (exec-rev2):** testes prendem que só `move_bot` e `set_coordinator` guardam o lugar do bot apagado (e só de bot); linha que nomeia bot apagado não oferece desfazer. Retiradas lidas.
 
 - **Desfazer com grupo arquivado (2026-12-31, exec-88c; decisões do Chefe pela delegação de 31/12).** Desfazer a retirada de uma liberação recusa como liberar (a linha não oferece “Desfazer”); desfazer a pausa de uma ligação com ponta arquivada recusa com o motivo, em vez de responder que desfez. Limites conhecidos, para o relatório: mudar ou retomar essa ligação direto continua aceito (não dá acesso); a linha de uma ligação viva com grupo arquivado não aparece no Histórico, e o desfazer só existe pela API. Vermelho lido antes.
@@ -197,3 +207,6 @@ Impacto visual **D1** (textos na caixa de entrada). Decisões do Chefe por deleg
 - **Achado:** o cartão atrasado da ferramenta `studio` (6b470e9da0, c192e03c5d, 548d9b972a) não está em `mudanca/2026-12-27-88` nem em `integracao/2026-12-30`.
 - **Falta:** T12c no relatório, charters e ajuda; rodada no Chrome; ledger final; avisar a 99.
 
+- **Textos aprovados depois (31/12, Chefe):** a variante do C1 quando outra pessoa passa a ler (“{reader} passa a ler o que passa”, com “Quem responde por {to}” para quem não a vê) e a linha da ligação parada sem quem leia. Em inglês a linha diz “someone responsible” (o guarda recusa “responsible” como substantivo) e a conexão chama-se “Work between bots”, como no catálogo.
+- Verificação sobre 5ee39ed6af: focados 126 arquivos/2003, conjunto fixo 65/554 (3 todo), tipos de servidor e web sem erro, i18n, contraste, contexto e oxlint sem erro.
+- **Conserto da revisão (exec-rev3, 31/12):** rodadas comparadas pelo que vale (o da ligação, ou o da instalação): acima disso é ampliar, pelo bot de quem administra, pelo lado que pede numa combinada e na prévia do Studio.

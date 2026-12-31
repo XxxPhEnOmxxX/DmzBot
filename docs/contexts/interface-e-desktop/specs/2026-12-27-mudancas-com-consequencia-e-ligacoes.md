@@ -324,6 +324,8 @@ Vale para o mapa, para as rotas e para a operação chamada por um bot: quem dec
 | Ampliar | quem atende; entre bots pessoais, no máximo até “perguntar” | administrador, no mesmo limite, sem nunca liberar o que é do dono |
 | Liberar apps, memória, arquivos, gravação | o dono deles, pela conversa; entre bots pessoais, ninguém | ninguém |
 
+**Emenda de 2026-12-31 (decidida pelo Chefe; o usuário pode revê-la).** Numa ligação da administração, o bot de quem administra continua a reduzir, pausar e encerrar; ampliar, assumir e retomar ele recusa e manda fazer na tela “Ligações”, aberta no mapa, que diz o que muda antes do sim. “Assumir” aparece ali só a quem administra e só quando quem criou perdeu a permissão ou quem lê deixou de responder pelo setor; neste caso a confirmação diz quem passa a ler. O bot de quem administra alcança toda ligação da administração para pausar, reduzir e encerrar, e a lista, só pelos termos. A caixa de prévia do mapa só pergunta “Pedir” ou “Ligar pela administração” quando a linha sai do nó da própria pessoa; “Pedir” abre a conversa com o bot dela e não grava nada.
+
 **Coerência com o que existe:**
 
 - Setor → setor e quem pede → bot compartilhado repetem o que a web já faz (`webActions`, `askersOf`). Muda: o administrador deixa de precisar do aceite do outro setor.

@@ -2,7 +2,8 @@
 // applied with a yes, undone, and kept in the history also when a route or a conversation made them.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { studioViewSchema, type StudioView } from "../../shared/studio.ts";
+import { nodeId, studioViewSchema, type StudioView } from "../../shared/studio.ts";
+import { personKeyOf } from "../person-key.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
 
 let server: IdentityServer;
@@ -158,4 +159,109 @@ describe("a link asked for on the map", () => {
     expect((await listed(rui)).length).toBe(1);
     await ok(rui, "POST", `/api/agent-links/${(await listed(rui))[0].id}/end`);
   }, 60_000);
+});
+
+describe("a link of the administration made on the map", () => {
+  const rows = () => server.database((db) => db.prepare("SELECT origin, reader_id, can, state, from_id, to_id FROM agent_links WHERE state <> 'ended'").all() as Record<string, string>[]);
+  const me = async (cookie: string) => (await ok(cookie, "GET", "/api/identity/me")).person as { id: string };
+  const personNode = async (cookie: string) => nodeId("person", personKeyOf((await me(cookie)).id));
+  const targets = async (cookie: string, from: string) => (await ok(cookie, "GET", `/api/studio/link-targets?from=${encodeURIComponent(from)}`)).targets as any[];
+  const endAll = async () => {
+    for (const link of await listed(owner)) await apply(owner, { op: "end_agent_link", link: link.id });
+  };
+
+  it("reaches a person, with notices alone at first, read by who is asked, and only for who administers", async () => {
+    await endAll();
+    // Rui must find another person on the map, or nothing would be offered to them whatever the rule.
+    await ok(owner, "PUT", `/api/org/units/${pay}/people/${(await me(gil)).id}`, { role: "member" });
+    expect((await studio(rui)).nodes.map((node) => node.id)).toContain(await personNode(gil));
+    const [from, to] = [await personNode(rui), await personNode(lia)];
+    const asked = { op: "create_agent_link", from: { kind: "person", id: (await me(rui)).id }, to: { kind: "person", id: (await me(lia)).id }, administration: true };
+    expect((await targets(owner, from)).find((one) => one.node === to)).toEqual({ node: to, allowed: true, operation: asked });
+    expect((await targets(rui, from)).filter((one) => one.node.startsWith("person:")), "no person is offered to who does not administer").toEqual([]);
+    expect((await preview(rui, asked)).status).toBe(403);
+    expect((await preview(owner, { ...asked, administration: undefined })).status, "never by not saying so").toBe(403);
+    // From one's own node too: between people's agents the screen invites nobody (Q793).
+    const mine = { op: "create_agent_link", from: { kind: "person", id: (await me(owner)).id }, to: asked.to };
+    expect((await preview(owner, mine)).status, "one's own node, without the administration").toBe(403);
+    expect(texts((await preview(owner, asked)).body)).toContain("reads what is asked and answered; you see only the terms.");
+    await apply(owner, asked);
+    expect(rows()).toMatchObject([{ origin: "administration", reader_id: asked.to.id, state: "active", can: "notify" }]);
+  }, 90_000);
+
+  // Delegation of 2026-12-31: who reads left the group, and who made it still administers.
+  it("is taken over when its reader no longer answers, saying who reads from then on", async () => {
+    await endAll();
+    await apply(owner, { ...between(), administration: true });
+    const link = (await listed(owner))[0];
+    expect(link.actions).toEqual(["limit", "pause", "end"]);
+    const [was, next] = [(await me(lia)).id, (await me(gil)).id];
+    await ok(owner, "PUT", `/api/org/units/${tax}/people/${next}`, { role: "responsible" });
+    await ok(owner, "PUT", `/api/org/units/${tax}/people/${was}`, { role: "member" });
+    try {
+      const stopped = (await listed(owner))[0];
+      expect(stopped.actions).toEqual(["accept", "limit", "pause", "end"]);
+      expect(stopped.nextReader).toEqual({ name: expect.stringMatching(/./) });
+      await ok(owner, "POST", `/api/agent-links/${link.id}/accept`);
+      expect(rows()).toMatchObject([{ reader_id: next, state: "active" }]);
+      // Taking it over opens nothing of what passes: the terms, and no way to a word of it (ADR 0038, item 2).
+      const mine = (await listed(owner))[0];
+      expect(["conversation", "exchange", "history", "running", "refusals", "writes"].filter((key) => key in mine)).toEqual([]);
+      for (const route of ["exchange", "requests"]) expect((await call(owner, "GET", `/api/agent-links/${link.id}/${route}`)).status, route).toBeOneOf([403, 404]);
+    } finally {
+      await ok(owner, "PUT", `/api/org/units/${tax}/people/${was}`, { role: "responsible" });
+    }
+  }, 90_000);
+
+  it("refuses in words that say whose the link is, and that nobody would read it", async () => {
+    await endAll();
+    await apply(owner, { ...between(), administration: true });
+    const link = (await listed(owner))[0].id;
+    expect(await preview(lia, { op: "end_agent_link", link })).toMatchObject({ status: 403, body: { error: "This link belongs to the administration: only an administrator changes or ends it." } });
+    await endAll();
+    const empty = (await ok(owner, "POST", "/api/org/units", { name: "Deserted" })).unit.id as string;
+    const asked = { op: "create_agent_link", from: { kind: "group", id: pay }, to: { kind: "group", id: empty }, administration: true };
+    expect(await preview(owner, asked)).toMatchObject({ status: 409, body: { error: "Nobody active is responsible for Deserted, so nobody can read what would pass. Choose someone responsible first." } });
+  }, 90_000);
+
+  // G23: a bot without “Teamwork” keeps the link it is given and cannot send over it.
+  it("warns before the yes that the bot asking cannot send, until it is connected", async () => {
+    await endAll();
+    const asked = { op: "create_agent_link", from: { kind: "bot", id: till }, to: { kind: "person", id: (await me(lia)).id }, administration: true };
+    const teamwork = async (op: string) => { await apply(owner, { op, bot: till, items: ["teamwork"] }); };
+    await teamwork("disconnect_bot");
+    try {
+      expect((await preview(owner, asked)).body.warnings).toEqual([{ code: "no-teamwork", group: "", bot: till }]);
+    } finally {
+      await teamwork("connect_bot");
+    }
+    expect((await preview(owner, asked)).body.warnings).toBeUndefined();
+  }, 90_000);
+
+  it("asks a yes for rounds above the installation's on a link that keeps no number of its own", async () => {
+    await endAll();
+    await apply(owner, { ...between(), administration: true });
+    const link = (await listed(owner))[0].id, change = (rounds: number) => preview(owner, { op: "change_agent_link", link, rounds });
+    expect((await change(100)).body).toMatchObject({ confirm: true });
+    expect((await change(2)).body).toMatchObject({ confirm: false });
+  }, 90_000);
+
+  it("says who administers may also ask it themselves, when the line leaves their own node", async () => {
+    await endAll();
+    const [mine, to] = [await personNode(owner), await personNode(lia)];
+    expect((await targets(owner, mine)).find((one) => one.node === to)).toMatchObject({ allowed: true, mayAsk: true });
+  }, 60_000);
+
+  it("between two groups one does not answer for is the administration's, and undoing its end makes it so again", async () => {
+    await endAll();
+    const made = (await targets(owner, `unit:${pay}`)).find((one) => one.node === `unit:${tax}`);
+    expect(made.operation).toEqual({ ...between(), administration: true });
+    await apply(owner, made.operation);
+    expect(rows()).toMatchObject([{ origin: "administration", state: "active" }]);
+    const ended = await ok(owner, "POST", "/api/studio/apply", { operations: [{ op: "end_agent_link", link: (await listed(owner))[0].id }] });
+    expect(rows()).toEqual([]);
+    const undo = await ok(owner, "POST", `/api/studio/changes/${ended.change}/preview`);
+    await ok(owner, "POST", `/api/studio/changes/${ended.change}/undo`, { mark: undo.mark });
+    expect(rows()).toMatchObject([{ origin: "administration", state: "active" }]);
+  }, 90_000);
 });

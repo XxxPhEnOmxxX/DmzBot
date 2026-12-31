@@ -22,9 +22,9 @@ export interface Pull {
 /** The destinations of a node, for its menu: the same question the gesture asks. */
 export async function linkChoices(tree: StudioTree, moves: StudioMoves, from: string): Promise<LinkChoice[] | null> {
   const targets = await moves.targets(from);
-  return targets && targets.flatMap(({ node, allowed, reason, operation }) => {
+  return targets && targets.flatMap(({ node, allowed, reason, operation, mayAsk }) => {
     const place = tree.places.get(node)?.[0];
-    return place === undefined ? [] : [{ key: node, name: tree.nodes.get(place)!.name, off: !allowed, reason, onClick: () => moves.onLink(from, node, operation) }];
+    return place === undefined ? [] : [{ key: node, name: tree.nodes.get(place)!.name, off: !allowed, reason, onClick: () => moves.onLink(from, node, operation, mayAsk) }];
   });
 }
 
@@ -76,7 +76,7 @@ export function useLinkDrag({ camera, tree, layout, moves }: { camera: Camera; t
       if (now.pointerId !== pointerId) return;
       const { target } = held;
       // Asked before the reading is let go, so that nothing changes between the two.
-      if (target?.operation || (target?.allowed && isEventSource(id))) latest.current.moves?.onLink(id, target.node, target.operation);
+      if (target?.operation || (target?.allowed && isEventSource(id))) latest.current.moves?.onLink(id, target.node, target.operation, target.mayAsk);
       end();
     };
     const onKey = (now: KeyboardEvent) => {

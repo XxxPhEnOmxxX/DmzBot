@@ -72,6 +72,17 @@ export function stillReads(link: AgentLink, facts: LinkFacts): boolean {
   return link.to.kind === "group" ? facts.answersFor(reader, link.to.id) : facts.personActive(reader);
 }
 
+/** Who would read the answering conversation of a link of the administration: the owner of who answers, or, of a group,
+ * someone responsible for it. Never who made it (ADR 0038, item 2). */
+export function readerOf(facts: LinkFacts, to: LinkEnd, ...never: (string | null)[]): string | null {
+  return to.kind === "group" ? facts.responsiblesOf(to.id).find((one) => !never.includes(one)) ?? null : ownerOf(facts, to);
+}
+
+/** Who reads it once `person` takes it over: who reads it now, while they still may. */
+export function takeOverReader(link: AgentLink, facts: LinkFacts, person: string): string | null {
+  return stillReads(link, facts) ? link.readerId : readerOf(facts, link.to, link.requestedBy, link.madeBy, person);
+}
+
 /** Whether who granted the link may no longer grant it: it waits for another who may (links.ts, `accept`). */
 export function lostGrant(link: AgentLink, facts: LinkFacts): boolean {
   const by = link.grantedBy;
@@ -103,15 +114,19 @@ export function linkStatus(link: AgentLink, facts: LinkFacts, policy: LinkPolicy
 const within = <T>(next: readonly T[] | undefined, current: readonly T[] | undefined) => (next ?? []).every((value) => current?.includes(value));
 const noHigher = (next: number | null, current: number | null) => current === null || (next !== null && next <= current);
 
-/** Whether `next` allows nothing `current` did not: what either side may do at once. Another mode never counts. */
-export function onlyNarrows(current: AgentLink, next: AgentLink): boolean {
+/** How many times one request may go through a link that names no limit, where the installation set none either. */
+export const LINK_ROUNDS = 4;
+
+/** Whether `next` allows nothing `current` did not: what either side may do at once. Another mode never counts.
+ * `rounds`: the installation's, which a link that keeps no number holds; with none kept is not without a limit. */
+export function onlyNarrows(current: AgentLink, next: AgentLink, rounds: number): boolean {
   return next.mode === current.mode
     && within(next.can, current.can)
     && within(next.released.sources, current.released.sources)
     && within(next.released.classes, current.released.classes)
     && within(next.released.recipients, current.released.recipients)
     && within(next.released.files?.map((file) => file.path), current.released.files?.map((file) => file.path))
-    && noHigher(next.maxRounds, current.maxRounds)
+    && (next.maxRounds ?? rounds) <= (current.maxRounds ?? rounds)
     && noHigher(next.expiresAt, current.expiresAt);
 }
 

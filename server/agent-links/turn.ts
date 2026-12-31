@@ -16,10 +16,10 @@ import { peerName, type RosterMember } from "../peer-roster.ts";
 import { appsReleased, classesReleased, memoryReleased, relayRefusal, writesIn, type LinkApp, type LinkClass, type LinkWrites } from "./apps.ts";
 import type { TurnRef } from "../../shared/mandate.ts";
 import type { LinkWork } from "../host/mandate.ts";
+import { LINK_ROUNDS } from "./policy.ts";
 import type { Message, TaskRecord } from "../store.ts";
 
-/** How many times one request may go through a link that names no limit, where the installation set none either. */
-export const LINK_ROUNDS = 4;
+export { LINK_ROUNDS };
 
 type RequestOpened = Extract<RuntimeEvent, { type: "request.opened" }>;
 type OpenedBy = NonNullable<TaskRecord["openedBy"]>;
