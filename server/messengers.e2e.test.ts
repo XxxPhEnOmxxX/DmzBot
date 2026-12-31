@@ -291,9 +291,11 @@ describe("people and suppliers by three messengers at once", () => {
     const inRoom = await running("asked in the room");
     expect(inRoom.listed).toBeUndefined();
     expect(await inRoom.call({ action: "left_read" })).toMatch(/^409 (?!.*quiet recado)/);
-    await letGo();
-    // A room with no conversation of its own would stop the backup below from being read back.
+    // Let go until the room is over: `letGo` looks at the bots' own conversations only. It goes then, since a room with no
+    // conversation of its own would stop the backup below from being read back.
+    writeFileSync(at("release"), "");
     await vi.waitFor(async () => { await ok(lia, "DELETE", `/api/groups/${room.id}`); }, WAIT);
+    rmSync(at("release"), { force: true });
 
     // Their own direct conversation by a messenger is theirs as the web is, and reading asks no yes again.
     writes("own", LIA, "anything on my phone");
