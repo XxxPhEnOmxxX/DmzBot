@@ -288,6 +288,25 @@ describe("what a boxed turn can plant in its own home", () => {
     expect(stuckCodexDeletes(dataDir)).toEqual({ total: 1, blocked: 1 });
   });
 
+  it("the journal left beside a removed database still holds the words: it stays noted", async () => {
+    const { sandbox, dataDir, start } = fixture();
+    const person = join(sandbox, "person");
+    put(join(person, "future_board_1.sqlite"), "");
+    const cleaner = start();
+    cleaner.remove(conversations([GONE, "t1"]), [person]);
+    await cleaner.idle();
+    await cleaner.retry();
+    await cleaner.retry();
+    // A person removes the databases by hand and leaves a write-ahead log behind.
+    rmSync(join(person, "future_board_1.sqlite"));
+    const journal = put(join(person, "state_5.sqlite-wal"), WORDS);
+    await cleaner.retry();
+    expect(stuckCodexDeletes(dataDir)).toEqual({ total: 1, blocked: 1 });
+    rmSync(journal);
+    await cleaner.retry();
+    expect(stuckCodexDeletes(dataDir)).toEqual({ total: 0, blocked: 0 });
+  });
+
   it.skipIf(process.platform === "win32")("a database link whose target a person removed holds nothing any more", async () => {
     const { sandbox, dataDir, start } = fixture();
     const person = join(sandbox, "person"), outside = join(sandbox, "outside");

@@ -136,6 +136,12 @@ const rollouts = (home: string): Set<string> => {
   return found;
 };
 
+/** The logs a removed database left behind: its words can still be in them, and no database is there to empty them. */
+const orphanJournals = (dir: string) => names(dir).filter((name) => {
+  const base = /^(.+\.sqlite)-(?:wal|journal)$/.exec(name)?.[1];
+  return base !== undefined && (DATABASES.includes(base) || unknownDatabase(base)) && !existsSync(join(dir, base)) && existsSync(join(dir, name));
+});
+
 /** A link whose target is gone holds nothing any more. */
 const databaseNames = (dir: string) => names(dir).filter((name) => (DATABASES.includes(name) || unknownDatabase(name)) && existsSync(join(dir, name)));
 
@@ -145,7 +151,7 @@ function held(home: string, dbHomes: readonly string[], sessions: Iterable<strin
   if (!isFolder(home)) return [];
   const found = rollouts(home);
   // A database this server cannot read may have any of them.
-  if (dbHomes.some((dbHome) => databaseNames(dbHome).some(unknownDatabase))) return [...sessions];
+  if (dbHomes.some((dbHome) => orphanJournals(dbHome).length || databaseNames(dbHome).some(unknownDatabase))) return [...sessions];
   if (realFolder(home)) {
     for (const dbHome of dbHomes) {
       for (const name of databases(dbHome).filter((one) => CHAT_LIST.test(one))) for (const id of listed(join(dbHome, name))) found.add(id);
@@ -157,6 +163,7 @@ function held(home: string, dbHomes: readonly string[], sessions: Iterable<strin
 /** Why some of these sessions' words may stay where the server will not write: said, never passed off as erased. */
 function outOfReach(dbHome: string): string | null {
   if (stats(dbHome) && !realFolder(dbHome)) return "the databases' folder is a link";
+  if (orphanJournals(dbHome).length) return "the log of a removed database is still there";
   for (const name of databaseNames(dbHome)) {
     if (unknownDatabase(name)) return `${name} is a database this server does not erase`;
     if (!openable(join(dbHome, name))) return `${name} is a link, or has a second name`;
@@ -296,7 +303,7 @@ export function createCodexThreadDelete(deps: CodexThreadDeleteDeps) {
     const rolloutLeft = () => { const found = rollouts(home); return sessions.some((session) => found.has(session)); };
     if (!realFolder(home)) {
       // Nothing is written through the link; once a person has removed the files by hand, nothing is left.
-      if (rolloutLeft() || folders.some((folder) => databaseNames(folder).length)) throw new Blocked("the Codex home is a link");
+      if (rolloutLeft() || folders.some((folder) => databaseNames(folder).length || orphanJournals(folder).length)) throw new Blocked("the Codex home is a link");
       if (unread) throw new Error(unread);
       return;
     }
