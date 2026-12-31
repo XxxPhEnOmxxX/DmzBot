@@ -64,7 +64,12 @@ it("blocks at once, and asks on a card for what gives back and what would stop t
   const asked = await block(false);
   expect(asked, JSON.stringify(asked.body)).toMatchObject({ status: 201, body: { applied: false, state: "pending" } });
   expect(await servers()).not.toContain("notas");
+  // The map shows the same card to who asked, and to nobody else; its yes is the card's own answer.
+  const waiting = async (cookie = owner) => (await ok(cookie, "GET", "/api/studio/asks")).asks as { requestId: string }[];
+  expect(await waiting()).toMatchObject([{ threadId: turn.threadId, requestId: asked.body.requestId, nodes: [`bot:${till}`], preview: { confirm: true } }]);
+  expect(await waiting(rui)).toEqual([]);
   expect(await answer(asked.body.requestId, "allow")).toMatchObject({ outcome: "allowed-once" });
+  expect(await waiting()).toEqual([]);
   expect(await servers() ?? ["notas"]).toContain("notas");
   expect(await turn.card(asked.body.requestId)).toMatchObject({ answered: "allow", studioRequest: { result: { state: "applied" } } });
   const own = await turn.change(pause(`bot:${turn.botId}`));

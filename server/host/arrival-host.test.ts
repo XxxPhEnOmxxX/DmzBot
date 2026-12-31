@@ -50,7 +50,9 @@ function fixture(more: Partial<ArrivalHostDeps> = {}) {
   const did: string[] = [], notices: { to: string; title: string; text: string }[] = [], failed: unknown[] = [], linked = new Set<string>();
   const refusals = new Map<string, () => unknown>();
   const named = new Map([[owner, "owner"], [rui, "rui"], [ada, "ada"], [lia, "lia"], [mia, "mia"]].map(([id, name]) => [personKeyOf(id!), name!]));
+  const scheduled: { ms: number; run(): void }[] = [];
   const deps: ArrivalHostDeps = {
+    later: (run, ms) => { scheduled.push({ run, ms }); },
     identity: { arrivals, people, org, manages, messengers }, write: setup.studio.write, changed: () => {},
     ensureOwn: (key) => { did.push(`bot of ${key === personKeyOf(newcomer) ? "the newcomer" : key}`); return {}; },
     channels: () => ({
@@ -70,7 +72,9 @@ function fixture(more: Partial<ArrivalHostDeps> = {}) {
   const states = () => { const kept = arrivals.of(newcomer)!; return [kept.unitState, ...kept.channels.map(({ state }) => state)]; };
   const history = () => db.prepare("SELECT id FROM org_changes ORDER BY at, rowid").all().map(({ id }) => changes.find(String(id)));
   const role = () => org.read().people.get(buying)?.get(newcomer);
-  return { db, host, deps, org, arrivals, buying, sales, support, owner, rui, ada, lia, mia, newcomer, did, notices, failed, linked, refusals, ask, enter, comeIn, disable, refuse, told, states, role, history };
+  /** The next try, run to its end. */
+  const again = async () => { scheduled.shift()!.run(); await host.arrived(newcomer); };
+  return { again, scheduled, db, host, deps, org, arrivals, buying, sales, support, owner, rui, ada, lia, mia, newcomer, did, notices, failed, linked, refusals, ask, enter, comeIn, disable, refuse, told, states, role, history };
 }
 
 describe("once a person came in", () => {
@@ -113,7 +117,7 @@ describe("once a person came in", () => {
   it("never fails whoever says they came in, whatever breaks", async () => {
     const f = fixture(), broken = createArrivalHost({ ...f.deps, identity: { ...f.deps.identity, arrivals: { ...f.arrivals, of: () => { throw new Error("disk"); } } } });
     await expect(broken.arrived(f.newcomer)).resolves.toBeUndefined();
-    expect(f.failed).toHaveLength(1);
+    expect([f.failed.length, f.scheduled.length, f.notices]).toEqual([1, 1, []]);
   });
 
   it("does it once when two ask at the same time", async () => {
@@ -163,11 +167,11 @@ describe("what could not be done", () => {
     expect([f.states(), f.role(), f.did]).toEqual([["inviter", "inviter"], undefined, []]);
   });
 
-  it("goes on after what nobody foresaw, which waits for the next start", async () => {
+  it("goes on after what nobody foresaw, which keeps what a start takes up again", async () => {
     const f = fixture();
     f.refusals.set(f.sales, () => new Error("disk"));
     await f.comeIn({ unit: f.buying, channels: [f.sales, f.support] });
-    expect([f.states(), f.failed.length, f.notices]).toEqual([["done", "waits", "done"], 1, []]);
+    expect([f.states(), f.failed.length, f.told()]).toEqual([["done", "waits", "done"], 1, [["rui", GENERIC]]]);
     f.refusals.clear();
     await createArrivalHost(f.deps).resume();
     expect(f.states()).toEqual(["done", "done", "done"]);
@@ -193,13 +197,13 @@ describe("what could not be done", () => {
     const f = fixture({ ensureOwn: () => { throw new Error("disk"); } });
     f.refuse(f.sales, "never-in");
     await f.comeIn({ channels: [f.sales, f.support] });
-    expect([f.states(), f.notices]).toEqual([[null, "waits", "done"], []]);
+    expect([f.states(), f.told()]).toEqual([[null, "waits", "done"], [["rui", GENERIC]]]);
   });
 
   it("leaves the channels waiting while they do not work on this server", async () => {
     const f = fixture({ channels: () => null });
     await f.comeIn({ unit: f.buying, channels: [f.sales] });
-    expect([f.states(), f.notices]).toEqual([["done", "waits"], []]);
+    expect([f.states(), f.notices, f.scheduled]).toEqual([["done", "waits"], [], []]);
   });
 });
 
@@ -257,5 +261,47 @@ describe("who is told, once for each arrival", () => {
     f.enter();
     await f.host.arrived(f.newcomer);
     expect([f.states(), f.told()]).toEqual([["archived"], [["rui", GENERIC]]]);
+  });
+});
+
+describe("after what nobody foresaw", () => {
+  const broken = async (wish: (f: ReturnType<typeof fixture>) => Arrival = (f) => ({ unit: f.buying, channels: [f.sales] })) => {
+    const f = fixture();
+    f.refusals.set(f.sales, () => new Error("disk"));
+    await f.comeIn(wish(f));
+    return f;
+  };
+
+  it("tries again without waiting for a restart, with longer waits, and tells whoever invited only once", async () => {
+    const f = await broken(), waits: number[] = [];
+    for (let i = 0; i < 4; i++) { waits.push(f.scheduled[0]!.ms); await f.again(); }
+    expect(waits).toEqual([60_000, 600_000, 3_600_000, 3_600_000]);
+    expect([f.scheduled.length, f.told()]).toEqual([1, [["rui", GENERIC]]]);
+    f.refusals.clear();
+    await f.again();
+    expect([f.states(), f.scheduled.length, f.told()]).toEqual([["done", "done"], 0, [["rui", GENERIC]]]);
+  });
+
+  it("says what was not done and why when a later try ends it", async () => {
+    const f = await broken();
+    f.refuse(f.sales, "off");
+    await f.again();
+    expect([f.states(), f.scheduled.length]).toEqual([["done", "off"], 0]);
+    expect(f.notices.map(({ text }) => text)).toEqual([GENERIC, "New Buyer came in. Not done: channel Sales (the channel is off)."]);
+  });
+
+  it("does not repeat the same words at the end to who may not be told more", async () => {
+    const f = await broken();
+    f.org.removePerson(f.owner, f.buying, f.rui); f.refuse(f.sales, "off");
+    await f.again();
+    expect([f.states(), f.told()]).toEqual([["done", "off"], [["rui", GENERIC]]]);
+  });
+
+  it("tells who manages people, by name of nothing, when whoever invited is turned off", async () => {
+    const f = fixture({ channels: () => ({ of: () => { throw new Error("disk"); }, invite: async () => ({ until: 1 }) }) });
+    f.ask({ channels: [f.sales] });
+    f.enter(); f.disable(f.rui);
+    await f.host.arrived(f.newcomer);
+    expect(f.told()).toEqual([["ada", GENERIC], ["owner", GENERIC]]);
   });
 });
