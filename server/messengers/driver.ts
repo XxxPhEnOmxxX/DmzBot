@@ -150,6 +150,10 @@ export interface MessengerConnection {
    * Only where the service tells. Rejects when it could not ask. Privacy: it writes to nobody, and the core asks it only of
    * someone a person ordered written to, for a service holds many such questions against the account. */
   find?(phone: string): Promise<{ id: string; conversation: string } | null>;
+  /** Where a phone, in full international form, is written to, at a service that does not tell who has one: nothing is
+   * asked of it, and nothing here says anybody is there. Who is found so is only theirs once the service says their id.
+   * Never beside `find`. */
+  byPhone?(phone: string): { id: string; conversation: string };
   /** Takes the bot's account out of a group. False when it could not, and it may still be there. */
   leave?(conversation: string): Promise<boolean>;
   /** The groups the account is in, where the service lists them. Rejects when it could not ask. */

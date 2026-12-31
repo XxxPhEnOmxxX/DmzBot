@@ -198,7 +198,7 @@ function createService(can: MessengerAbilities, lists: boolean) {
 type Service = ReturnType<typeof createService>;
 export type SimulatedService = Service["outside"];
 
-async function connect(service: Service, context: DriverContext, can: MessengerAbilities): Promise<MessengerConnection> {
+async function connect(service: Service, context: DriverContext, can: MessengerAbilities, byPhone = false): Promise<MessengerConnection> {
   const { signal, cursor } = context, stop = new AbortController();
   signal.throwIfAborted();
   const refused = () => {
@@ -258,7 +258,9 @@ async function connect(service: Service, context: DriverContext, can: MessengerA
       sending.add(one);
       try { return await one; } finally { sending.delete(one); }
     },
-    async find(phone) { stop.signal.throwIfAborted(); return service.person(phone); },
+    ...(byPhone
+      ? { byPhone: (phone: string) => ({ id: phone, conversation: phone }) }
+      : { async find(phone: string) { stop.signal.throwIfAborted(); return service.person(phone); } }),
     ...(can.needsPublicAddress ? {
       async called(body: Buffer) {
         stop.signal.throwIfAborted();
@@ -294,7 +296,7 @@ export interface SimulatedDriver extends MessengerDriver {
 }
 
 /** `lists`: whether it tells which groups the account is in. `address`: what each connection finds out of its own account as it opens; until then `link` knows none. */
-export function createSimulated({ can = EVERYTHING, space = "simulated", address, lists = true }: { can?: MessengerAbilities; space?: string; address?: string; lists?: boolean } = {}): SimulatedDriver {
+export function createSimulated({ can = EVERYTHING, space = "simulated", address, lists = true, byPhone = false }: { can?: MessengerAbilities; space?: string; address?: string; lists?: boolean; /** As a service that writes to a phone and does not tell who has one. */ byPhone?: boolean } = {}): SimulatedDriver {
   const services = new Map<string, Service>();
   const serviceOf = (channel: string): Service => {
     let own = services.get(channel);
@@ -309,7 +311,7 @@ export function createSimulated({ can = EVERYTHING, space = "simulated", address
       return at === undefined ? null : `${at}?${new URLSearchParams({ [can.opensBy === "start-link" ? "start" : "text"]: text })}`;
     },
     async open(context) {
-      const connection = await connect(serviceOf(context.channel.id), context, can);
+      const connection = await connect(serviceOf(context.channel.id), context, can, byPhone);
       if (address !== undefined) context.address(address);
       return connection;
     },
