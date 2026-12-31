@@ -115,14 +115,14 @@ Decidido pelo Chefe e marcado como revisável pelo usuário:
 
 ## Anotado, sem conserto aqui
 
-- **Assumir uma ligação também pausada à mão — resolvido (31/12).** A confirmação dizia que o lado que pede “volta a poder mandar”, mas ela seguia pausada até “Retomar” (visto na rodada no Chrome). Agora diz “Você passa a responder por ela. Ela continua pausada até você retomar.”; “Assumir” continua sem desfazer a pausa.
+- **Assumir uma ligação também pausada à mão — resolvido (31/12).** A confirmação dizia que o lado que pede “volta a poder mandar”, mas ela seguia pausada até “Retomar” (visto na rodada no Chrome). Agora diz “Você passa a responder por ela. Ela continua pausada até você retomar.”; “Assumir” continua sem desfazer a pausa. No caso espelho (revisão da exec-rev3), “Retomar” numa ligação que ainda pede quem assuma diz “A pausa sai, mas … só volta a mandar … depois que alguém assumir esta ligação.”
 - A marca da ligação no mapa só se vê na visão “Ligações”, que é do modo avançado. No celular, a janela “Ligações” se abre pelo mapa, não pela lista.
 - **Fora da frente:** a introdução da janela (`agentLinks.note`, desde a 2026-12-13-14) diz “agentes” onde a tela diz “bots”.
 
 - **Roteiro a vigiar no gate:** `scripts/testing/control-dmz-ui.e2e.test.ts`, “saves a key on Enter”, falha igual na base com a VM carregada (4 de 4); classificado como prazo curto.
 - O minimapa cobre cerca de 23 px do pé de um nó aberto em janela baixa (1280×577); rolar o nó ou arrastar o mapa resolve.
 - Sete chaves antigas de ligação dizem “agente”, e a palavra de tela é “bot”: `server.links.news.invited`, `.accepted`, `.added`, `agentLinks.empty`, `agentLinks.note`, `agentLinks.writesChange`, `server.automations.linkPausedNotice`.
-- Os avisos de ligação da administração (`server.links.news.administeredGroup` e variantes, em pt-BR) dizem “setor” onde a tela diz “grupo” (visto na rodada dos papéis).
+- A confirmação de “Assumir” (sem pausa) ainda promete que o bot volta a poder mandar quando há outra trava: sem grupo, sem coordenador ou política da instalação.
 - No celular, o aviso de Desfazer cobre por alguns segundos o nome do primeiro grupo da lista.
 
 ## Pendências

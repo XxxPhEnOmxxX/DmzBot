@@ -218,6 +218,8 @@ Impacto visual **D1** (textos na caixa de entrada). Decisões do Chefe por deleg
 - **Achado, resolvido:** ligação pausada à mão e sem quem leia: “Assumir” não tira a pausa, e a confirmação dizia que volta a poder mandar.
   - **Decisão (31/12, por delegação, “88 T12c, assumir uma ligação pausada à mão”):** “assumir não desfaz a pausa que alguém pôs; a confirmação diz "Você passa a responder por ela. Ela continua pausada até você retomar." (antes prometia que o bot voltava a poder mandar, e a ligação seguia pausada).”
   - Código em `cd679caa9a` (`AgentLinksList.tsx`, chaves `agentLinks.takeOver.bodyPaused` e `bodyPausedReader`), com teste vermelho lido antes (2 casos). Recaptura no Chrome, dois temas.
+  - **Revisão (exec-rev3, 31/12):** “Retomar” na ligação sem quem responda por ela e pausada à mão prometia o que não dava. Texto decidido pelo Chefe: “A pausa sai, mas {from} só volta a mandar a {to} depois que alguém assumir esta ligação.” (`agentLinks.resume.bodyAwaitingTakeOver`). Teste vermelho antes, nos dois casos. Teste de servidor novo: assumir mantém `fromPausedBy`/`toPausedBy`, provado por retirada.
+  - **Termo (Chefe, 31/12):** os seis avisos pt-BR `server.links.news.administered*` passam de “setor” a “grupo”.
 - **Os outros dois papéis e o inglês (31/12, sobre `cd679caa9a`):** rodados; o que cada um vê e não vê está no relatório. Chrome fechado em `finally`, nenhum processo restante.
 - O cartão atrasado da ferramenta `studio` entra na integração, depois da 91.
 - **Fora da frente:** `agentLinks.note` diz “agentes” onde a tela diz “bots”.
