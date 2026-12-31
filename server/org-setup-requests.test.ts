@@ -128,7 +128,7 @@ describe("what applies at once", () => {
     expect(done).toMatchObject({ applied: true, state: "applied" });
     expect(names()).toEqual(["Sul", "Financeiro"]);
     expect(card()).toMatchObject({ answered: "allow", autoApplied: true, options: [] });
-    expect(noted.mock.calls).toEqual([[{ threadId: "t1", requestId: card().requestId, nodes: host.units().map((unit) => `unit:${unit.id}`), undoable: true }]]);
+    expect(noted.mock.calls).toEqual([[{ threadId: "t1", requestId: card().requestId, nodes: host.units().map((unit) => `unit:${unit.id}`), undoable: true, change: expect.any(String) }]]);
     unwatch();
     expect(requests.undo({ threadId: "t1", requestId: card().requestId!, person: boss.key })).toMatchObject({ state: "undone" });
     expect(names()).toEqual([]);

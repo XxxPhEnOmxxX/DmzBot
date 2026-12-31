@@ -40,7 +40,13 @@ export function useChangeMarks(view: StudioView) {
       if (frame.kind === "studio-mark") {
         // In the order they were told, whichever is answered first. One that is gone is only not shown.
         const read = api<ChangeMarkRead>(`/api/studio/marks/${encodeURIComponent(frame.id)}`);
-        last = last.then(() => read).then((mark) => { if (here && mark.nodes.length) setHeld((now) => ({ marks: [...(now.after ? [] : now.marks), mark] })); }, () => {});
+        last = last.then(() => read).then((mark) => {
+          if (here && mark.nodes.length) setHeld((now) => {
+            // Another request takes the place of the notice and of the outlines: what it replaces is undone in the conversation.
+            const held = now.after ? [] : now.marks, same = mark.request !== undefined && held.at(-1)?.request === mark.request;
+            return same ? { ...now, marks: [...held, mark] } : { marks: [mark] };
+          });
+        }, () => {});
         return;
       }
       const card = frame.kind === "message.patch" ? (frame as UndoneFrame).message?.card : undefined;
@@ -70,9 +76,16 @@ export function useChangeMarks(view: StudioView) {
         left.unshift(mark);
         reason ||= answer?.message ?? "";
       }
-      setHeld({ marks: left, after: left.length
-        ? { text: t("studio.mark.someUndone", { done: marks.length - left.length, total: marks.length, reason }).trim(), stays: true }
-        : { text: t("studio.undone"), stays: false } });
+      if (left.some(({ undo }) => !undo)) reason ||= t("studio.mark.noUndo");
+      setHeld((now) => {
+        // Another request took its place meanwhile.
+        if (!now.sending) return now;
+        const later = now.marks.filter((mark) => !marks.includes(mark));
+        if (later.length) return { marks: [...left, ...later] };
+        return { marks: left, after: left.length
+          ? { text: t("studio.mark.someUndone", { done: marks.length - left.length, total: marks.length, reason }).trim(), stays: true }
+          : { text: t("studio.undone"), stays: false } };
+      });
     })();
   }, []);
   const dismiss = useCallback(() => setHeld(NOTHING), []);
@@ -83,8 +96,10 @@ export function useChangeMarks(view: StudioView) {
   else if (held.marks.length) {
     // The mark can come before the reading has a node that was just made: the name is waited for.
     const first = held.marks[0]!.nodes[0], name = view.nodes.find(({ id }) => id === first)?.name;
-    if (held.marks.length > 1 || name !== undefined) notice = {
-      text: held.marks.length > 1 ? t("studio.mark.many", { count: held.marks.length }) : t("studio.mark.one", { name: name! }),
+    // One change is told as the history tells it, when it has a line there.
+    const told = held.marks.length === 1 ? held.marks[0]!.lines?.join("\n") : undefined;
+    if (held.marks.length > 1 || told || name !== undefined) notice = {
+      text: held.marks.length > 1 ? t("studio.mark.many", { count: held.marks.length }) : told || t("studio.mark.one", { name: name! }),
       canSee: held.marks.at(-1)!.nodes[0]!,
       canUndo: held.marks.some((mark) => mark.undo), stays: false, sending: Boolean(held.sending),
     };
