@@ -35,11 +35,11 @@ describe("who answers what the work of a channel trigger waits for (2026-12-27-9
   const answered: unknown[] = [], session = (name: string) => ({ id: name, email: `${name}@example.test`, userId: name, identityPerson: true });
   const trigger = { id: "t1", name: "Leaks", botId: "bot", createdBy: personKey(session("ana")), enabled: true };
   const wait = { id: "p1", subject: { kind: "messenger-trigger", id: "t1" }, state: "waiting", cls: "write", tool: "save", reason: "outside-mandate", responsible: personKey(session("ana")), at: 1, expiresAt: 9 };
-  const made = (botShown = true) => createMandateSurface({
+  const made = (botShown = true, asked = wait.responsible) => createMandateSurface({
     routines: () => [], webhooks: () => [], apps: () => null, runs: () => [], channels: { get: () => undefined },
     visible: () => ({ bot: () => botShown, automationLevel: () => "whole" }),
     authority: { item: (id: string) => (id === "t1" ? trigger : undefined), subjectOf: (id: string) => (id === "t1" ? { kind: "messenger-trigger", id } : undefined) },
-    mandates: { pendings: () => [wait], answer: (...given: unknown[]) => { answered.push(given); return true; }, get: () => undefined },
+    mandates: { pendings: () => [{ ...wait, responsible: asked }], answer: (...given: unknown[]) => { answered.push(given); return true; }, get: () => undefined },
     log: { events: () => [] }, turns: {}, store: {},
   } as unknown as MandateSurfaceDeps);
   const call = async (surface: ReturnType<typeof made>, account: string, path: string, body?: unknown) => {
@@ -53,8 +53,10 @@ describe("who answers what the work of a channel trigger waits for (2026-12-27-9
     const answer = { allow: true }, path = "/api/automations/t1/pendings/p1";
     expect(await call(made(), "ana", path, answer)).toBe(200);
     expect(answered).toHaveLength(1);
-    expect(await call(made(), "bia", path, answer)).not.toBe(200);
-    expect(await call(made(false), "ana", path, answer)).toBe(403);
+    expect(await call(made(), "bia", path, answer), "another is not even told there is one").toBe(404);
+    expect(await call(made(true, personKey(session("bia"))), "ana", path, answer), "a wait asked of who answered for it before").toBe(403);
+    expect(await call(made(true, personKey(session("bia"))), "bia", path, answer)).toBe(404);
+    expect(await call(made(false), "ana", path, answer), "who no longer sees the bot").toBe(403);
     expect(answered).toHaveLength(1);
   });
 
