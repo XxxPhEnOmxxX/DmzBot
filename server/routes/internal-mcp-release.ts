@@ -107,11 +107,11 @@ export function createMcpShare(deps: McpShareDeps) {
   /** One operation of the Studio for each node, each alone in its call. All are rehearsed before the first is written; what
    * was written stays in the history when a later one fails. With `some`, a node the person does not see or may not change
    * is left alone, unless that leaves none. */
-  async function byStudio({ operations, viewer, botId }: Studio, op: "release_resource" | "withdraw_resource", resource: ResourceKey, nodes: readonly string[], some = false): Promise<{ status: number; error: string } | { done: string[] }> {
+  async function byStudio({ operations, viewer, botId }: Studio, op: "release_resource" | "withdraw_resource", resource: ResourceKey, nodes: readonly string[], some = false): Promise<{ status: number; error: string } | { done: string[]; skipped: boolean }> {
     const family = resource.slice(0, resource.indexOf(":")), name = resource.slice(family.length + 1);
     const asked: { node: string; one: unknown[] }[] = [], done: string[] = [];
+    let refusal: StudioRefusal | undefined;
     try {
-      let refusal: StudioRefusal | undefined;
       for (const node of nodes) {
         const one = [{ op, family, name, node }];
         try {
@@ -134,7 +134,7 @@ export function createMcpShare(deps: McpShareDeps) {
       const before = done.length ? `Only ${done.length} of ${asked.length} were done. ` : "Nothing changed. ";
       return { status: error.status, error: before + serverLine("en", error.line, error.params) };
     }
-    return { done };
+    return { done, skipped: Boolean(refusal) };
   }
 
   async function withdraw(resource: ResourceKey, name: string, named: { all: boolean; ids: string[]; groups: string[] }): Promise<ShareOutcome> {
@@ -147,7 +147,7 @@ export function createMcpShare(deps: McpShareDeps) {
       `${nameOf(bot)} has it through ${GROUP}${groupName(id)}; withdraw ${GROUP}${groupName(id)} to take it from every bot there.`));
     if (!removed) return { status: 200, text: through.length ? `Nothing changed. ${through.join(" ")}` : `Those bots didn't have ${name}, so nothing changed.` };
     const studio = deps.unattended() ? null : deps.studio?.(null);
-    let from = "";
+    let from = "", unseen: string[] = [];
     if (studio) {
       const nodes = named.all
         ? [...(state.all ? ["company"] : []), ...state.bots.map((id) => `bot:${id}`), ...held.map((id) => `unit:${id}`)]
@@ -155,10 +155,12 @@ export function createMcpShare(deps: McpShareDeps) {
       const out = await byStudio(studio, "withdraw_resource", resource, nodes, named.all);
       if ("error" in out) return out;
       if (named.all && out.done.length) from = ` from ${out.done.map(nodeSaid).join(", ")}`;
+      // The screen's line: what stays is neither named nor counted.
+      if (out.skipped) unseen = [serverLine("en", "server.studio.impact.hidden")];
     }
     const takesEffect = studio ? release.takesEffect(resource) : release.set(resource, bots, deps.actor(), groups).takesEffect;
     const when = takesEffect === "next-turn" ? " It takes effect from each bot's next turn." : " It takes effect now.";
-    return { status: 200, text: [`Withdrew ${name}${from}.${when}`, ...through].join(" ") };
+    return { status: 200, text: [`Withdrew ${name}${from}.${when}`, ...unseen, ...through].join(" ") };
   }
 
   /** The bots and groups that have it once `bots` and `groups` are added to who already does. */

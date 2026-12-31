@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { appResource, botTarget, groupTarget, mcpResource } from "../../shared/resource-grants.ts";
 import type { MandateAnswer } from "../../shared/mandate.ts";
 import { createResourceGrants } from "../identity/resource-grants.ts";
+import { StudioRefusal, type StudioOperations } from "../studio/apply.ts";
 import { activePerson, temporaryIdentity } from "../identity/test-fixtures.ts";
 import { personKeyOf } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
@@ -37,7 +38,7 @@ const GROUPS = [{ id: "g-sales", name: "Sales" }, { id: "g-desk", name: "Desk" }
 /** Kiwi sits in Desk, inside Sales. */
 const LINES: Record<string, string[]> = { "b-kiwi": ["g-desk", "g-sales"] };
 
-function fixture(options: Options = {}) {
+function fixture(options: Options = {}, through: (operations: StudioOperations) => StudioOperations = (operations) => operations) {
   const { db, close } = temporaryIdentity();
   closes.push(close);
   const grants = createResourceGrants(db);
@@ -85,7 +86,7 @@ function fixture(options: Options = {}) {
     release,
     studio: (person) => {
       answered.push(person);
-      return options.studio ? { operations, viewer, botId: "b-kiwi" } : null;
+      return options.studio ? { operations: through(operations), viewer, botId: "b-kiwi" } : null;
     },
     bots: () => BOTS,
     groups: () => GROUPS,
@@ -412,8 +413,32 @@ describe("by the Studio's executor", () => {
     const out = await t.share.act("withdraw", { name: "erp", bots: ["all"] });
     expect(out).toMatchObject({ status: 200, text: expect.stringContaining("Withdrew erp from Fig.") });
     expect((out as { text: string }).text).not.toContain("Kiwi");
+    expect((out as { text: string }).text).toContain("Something else changes, something you can't see.");
     expect(targets(t)).toEqual(["bot:b-kiwi"]);
     expect(t.history().map((row) => row.node)).toEqual(["bot:b-fig"]);
+  });
+
+  it("says nothing of what is unseen when all it was released to was taken", async () => {
+    const t = fixture(manager);
+    t.grants.setTargets(mcpResource("erp"), [botTarget("b-kiwi"), botTarget("b-fig")], "cli");
+    const out = await t.share.act("withdraw", { name: "erp", bots: ["all"] });
+    expect((out as { text: string }).text).not.toContain("you can't see");
+    expect(targets(t)).toEqual([]);
+  });
+
+  it("keeps what was written, and can undo it, when a later node fails", async () => {
+    let writes = 0;
+    const t = fixture(manager, (operations) => ({ ...operations, apply: (...asked: Parameters<typeof operations.apply>) => {
+      if (++writes === 2) throw new StudioRefusal(409, "stale", "server.studio.since.hidden");
+      return operations.apply(...asked);
+    } }));
+    t.grants.setTargets(mcpResource("erp"), [botTarget("b-kiwi"), botTarget("b-fig")], "cli");
+    const out = await t.share.act("withdraw", { name: "erp", bots: ["all"] });
+    expect(out).toMatchObject({ status: 409, error: expect.stringContaining("Only 1 of 2 were done. ") });
+    expect(targets(t)).toHaveLength(1);
+    expect(t.history()).toHaveLength(1);
+    await t.operations.undo(t.viewer, t.lastChange());
+    expect(targets(t)).toEqual(["bot:b-fig", "bot:b-kiwi"]);
   });
 
   it("takes nothing from all for who does not manage connections", async () => {
