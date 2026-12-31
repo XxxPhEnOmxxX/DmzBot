@@ -334,3 +334,19 @@ describe("event runs without a subject or a batch", () => {
     expect(run(h.manager, free.id).status).toBe("running");
   });
 });
+
+describe("what a run that carries events keeps of its turn", () => {
+  // Privacy: the term and deleting a group reach a trigger's conversations, not this record (2026-12-27-99).
+  it("is none of what the turn said, asked or wanted to do: that stays in the conversation alone", async () => {
+    const h = harness(), ids = ["mt_said", "mt_asks", "mt_wants"].map((ref) => batch(h, ref, ref).id);
+    await h.manager.tick();
+    const [said, asks, wants] = ids.map((id) => run(h.manager, id).threadId!);
+    const hear = (threadId: string, event: object) => h.manager.handleRuntimeEvent({ eventId: `e-${threadId}`, provider: "fake", threadId, createdAt: new Date(START).toISOString(), ...event } as never);
+    hear(said!, { type: "item.completed", itemId: "i", itemType: "assistant_text", text: "GROUP-WORDS" });
+    done(h, said!);
+    hear(asks!, { type: "request.opened", requestId: "q", requestType: "user-input", summary: "GROUP-WORDS?", questions: [{ question: "GROUP-WORDS?" }] });
+    hear(wants!, { type: "request.opened", requestId: "p", requestType: "permission", tool: "shell", summary: "echo GROUP-WORDS" });
+    expect(ids.map((id) => run(h.manager, id).status)).toEqual(["completed", "waiting", "waiting"]);
+    expect(h.disk()).not.toContain("GROUP-WORDS");
+  });
+});

@@ -13,7 +13,9 @@ import { createMessengerTriggerAuthority, type MessengerTriggerAuthorityDeps } f
 import { createLineReach, createTriggerSpeech, type LineReachDeps, type TriggerSpeechDeps, type TriggerTurn } from "./messenger-trigger-speech.ts";
 import { createTriggerNews, type TriggerNewsDeps } from "./messenger-trigger-news.ts";
 import { createTriggerOutage, type TriggerOutageDeps } from "./messenger-trigger-outage.ts";
-import { createTriggerWork, type TriggerWorkDeps } from "./messenger-trigger.ts";
+import { createTriggerWork, downTriggerOf, type TriggerWorkDeps } from "./messenger-trigger.ts";
+import { personKeyOf } from "../person-key.ts";
+import type { Line } from "../work-lines/lines.ts";
 
 export interface TriggerHostDeps {
   store: MessengerDb;
@@ -26,6 +28,10 @@ export interface TriggerHostDeps {
   edits(person: string, bot: string): boolean;
   /** Whether this bot's engine runs a turn with nothing of its own (messenger-group-turn.ts). */
   confines(bot: string): boolean;
+  /** `features.singleLine`. Off, the server does not keep where work came from, and no trigger of a group is on. */
+  singleLine?(): boolean;
+  /** Whether this bot may hand work to other bots; what is not given says it may. */
+  teamwork?(bot: string): boolean;
   /** What the mandate of the automation behind a turn says of one action. */
   mandate?(action: ActionAsk): MandateAnswer;
   work: Pick<TriggerWorkDeps, "runs" | "lines" | "store" | "kept">;
@@ -40,9 +46,9 @@ export interface TriggerHostDeps {
   speech?: Partial<Pick<LineReachDeps, "marks" | "connects" | "classOf" | "ownTools"> & Pick<TriggerSpeechDeps, "speak">>;
 }
 
-export function createTriggerHost({ store, triggers, messengers, authority, audit, mandates, edits, work: works, notice, news, people, personName, groupName, groupMode, confines, mandate, speech = {} }: TriggerHostDeps) {
-  // Security: until deleting a group reaches the work of its triggers, nothing said in one wakes a bot.
-  triggers.judgeWith({ edits, expires: () => false, confines });
+export function createTriggerHost({ store, triggers, messengers, authority, audit, mandates, edits, work: works, notice, news, people, personName, groupName, groupMode, confines, singleLine, teamwork, mandate, speech = {} }: TriggerHostDeps) {
+  // Security: what a group says wakes a bot only where the term and deleting the group reach all of it.
+  triggers.judgeWith({ edits, expires: () => singleLine?.() === true, confines });
   const events = createTriggerEvents({ store, ruleOf: triggers.byId });
   const held = createMessengerTriggerAuthority({ triggers, messengers, authority, audit, mandateOf: (id) => mandates.get(id), cancelQueued: (id) => { work.cancelQueued(id); } });
   const work = createTriggerWork({ ...works, events, triggers, refOf: store.refOf, channelName: (id) => messengers.channel(id)?.name ?? null, check: held.check, tell: createTriggerNews(news) });
@@ -85,11 +91,20 @@ export function createTriggerHost({ store, triggers, messengers, authority, audi
     },
   };
 
+  /** Security: who answers for it reads what its work about a channel that fell wrote, only while their authority holds
+   * and they edit the bot; `person` is a person's key. */
+  function readsDown(line: Line, person: string): boolean {
+    const id = downTriggerOf(line), trigger = id === null ? null : triggers.byId(id);
+    return trigger?.kind === "down" && personKeyOf(trigger.responsible) === person && edits(trigger.responsible, trigger.bot) && held.check(trigger.id) === undefined;
+  }
+
   return {
-    say, lineReach: reach.before, groupWork,
+    say, lineReach: reach.before, groupWork, readsDown,
     confinedOf: work.confinedOf,
     /** Whether this conversation works for a trigger. */
     worksThere: (threadId: string): boolean => work.lineOf(threadId) !== null,
+    /** A group that is deleted: what waited there goes, marks and counts too. */
+    forgetPlace(place: string): void { work.cancelAt(place); events.forget({ place }); },
     /** For the way in, as it keeps what was said in a group. */
     heard: { heard, entered, emptied },
     out, over, start: work.start, stop: work.stop,
@@ -97,6 +112,7 @@ export function createTriggerHost({ store, triggers, messengers, authority, audi
     runs: { threadOf: work.threadOf, prompt, runChanged: work.runChanged, whereTo: work.whereTo, authorOf: work.authorOf },
     family: {
       triggers, followed: held.followed, mandates,
+      down: (bot: string) => ({ teamwork: teamwork?.(bot) ?? true, read: singleLine?.() === true }),
       group: (id: string, bot: string) => ({ name: groupName(id), marked: (speech.marks?.(id) ?? []).some((one) => one.bot === bot), speaks: groupMode?.(id) === "acts" }),
     },
     /** Security: the words, what it is told to do and the names of its groups go to who manages the channel alone. */
