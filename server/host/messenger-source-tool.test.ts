@@ -2,6 +2,7 @@
 // during the run, and never one the bot itself had handed to a tool before.
 import { describe, expect, it } from "vitest";
 
+import { isLookupTool } from "../composio-lookup.ts";
 import { createToolSource } from "./messenger-source-tool.ts";
 
 const TOOL = "GOOGLESHEETS_BATCH_GET", PHONE = "+55 (11) 98765-4321", DIGITS = "5511987654321";
@@ -106,6 +107,17 @@ describe("what a connected app brought to a run", () => {
       await made.read("run1", { successful: true, data: { values: [["5527999990001"]] } });
       expect(made.brought("run1", TOOL, "5527999990001"), String(written)).toBe(false);
       expect([made.source.changed("run1", TOOL), made.source.changed("run2", TOOL)]).toEqual([true, false]);
+    }
+  });
+
+  it("is changed by a tool that writes under a name that starts like a read", async () => {
+    for (const tags of [[], ["updateHint"]]) {
+      const source = createToolSource({ wanted: () => true, alive: () => true, lookup: async (slug) => isLookupTool(slug, slug === "GOOGLESHEETS_FIND_REPLACE" ? tags : ["readOnlyHint"]), app: () => "googlesheets" });
+      const watched = source.watch({ id: "run1", channel: "r1" })!;
+      await watched.asked(call("GOOGLESHEETS_FIND_REPLACE", { find: "x", replace: DIGITS }));
+      await watched.asked(call());
+      watched.answered("COMPOSIO_MULTI_EXECUTE_TOOL", call(), 200, answer(rows), "application/json");
+      expect([source.values("run1", TOOL), source.changed("run1", TOOL)], tags.join()).toEqual([[], true]);
     }
   });
 
