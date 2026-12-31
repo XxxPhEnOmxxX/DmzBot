@@ -147,3 +147,5 @@ Citações do usuário: "Todas recomendações" e "Tome as decisões mais eficie
 - Decisão do Chefe (99.7, 99.8 e texto da 99.6): frases como estão nos catálogos.
 - P10, Ruling: a linha de "canal caiu" diz isso na própria `source` (`messenger-trigger:down:<id>`), porque o tipo de um gatilho não muda. Vale também com o canal removido, sem coluna nova. Linhas de queda criadas antes venceriam como de grupo: não há instalação em produção.
 - P10, limite: a leitura é só a regra de acesso à linha; nenhuma tela nova lista essa conversa para quem responde.
+- Decisão do Chefe por delegação: `waits.engine` diz o mesmo motivo que a 99c ("o modelo do bot traz ferramentas próprias que o servidor não consegue desligar"); `saw.engine` diz "o modelo do bot"; `saw.command` como estava.
+- P10, limite: gatilho de palavra e de pessoa nova só liga em grupo lido por inteiro (`WHOLE_READS`, da 96). O e2e da ligação fica pulado até lá; provado numa árvore descartável com a constante ligada só ali.

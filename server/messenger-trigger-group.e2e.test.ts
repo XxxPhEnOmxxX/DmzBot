@@ -8,6 +8,7 @@ import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { WHOLE_READS } from "../shared/messengers.ts";
 import { startTelegram, type TelegramServer } from "./messengers/testing/telegram-server.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
 
@@ -18,7 +19,8 @@ const GROUP = { id: -7_005_550_123, type: "group", title: "Harbour crew" };
 const EVE = { id: 7_001_234_567, is_bot: false, first_name: "Eve" }, BOT = { id: 123456789, is_bot: true, first_name: "Bot", username: "caixa_bot" };
 const OUTSIDE = "zzfora7731", AGAIN = "zzdenovo4418", LATER = "zzdepois2205", ANSWER = "zzresposta9914", ASKED = "hold-trigger";
 
-describe("a trigger of a group", () => {
+// A word trigger needs a group that is read whole, which no server allows yet: this runs by itself once one does.
+describe.skipIf(!WHOLE_READS)("a trigger of a group", () => {
   let folder: string, telegram: TelegramServer, server: IdentityServer, bot: string, channel: string, group: string, link: string, data = "", number = 10;
   const at = (name: string) => join(folder, name), tail = () => server.output().slice(-2_500);
   const ok = async (method: string, path: string, body?: unknown) => {
