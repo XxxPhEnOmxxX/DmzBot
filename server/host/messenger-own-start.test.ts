@@ -28,7 +28,7 @@ describe("what the bot itself owes someone outside (2026-12-27-97, P9, E5)", () 
   it("starts as the bot's own, about that demand, with who answers for it", () => {
     owed = [demand({ automation: "routine" })];
     make().toContact(said);
-    expect(asked).toEqual([{ conversation: "talk", purpose: "to-contact", bot: "bot", origin: { way: "own", demand: "d", person: "p_ana", automation: "routine" }, matter: "d", text: "It arrived.", from: { thread: "thread", message: "m" } }]);
+    expect(asked).toEqual([{ conversation: "talk", purpose: "to-contact", bot: "bot", origin: { way: "own", demand: "d", person: "p_ana", automation: "routine" }, text: "It arrived.", from: { thread: "thread", message: "m" } }]);
     expect(kept).toEqual([]);
   });
 

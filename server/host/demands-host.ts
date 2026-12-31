@@ -207,9 +207,10 @@ export function createDemandsHost({ on, conversationLost, lines, store, actors, 
       line: (threadId: string): string | null => lines.registry()?.lineOfThread(threadId)?.id ?? null,
       /** With nobody to say yes, it stops and says so on the board. */
       kept(all: readonly Demand[]): void {
-        for (const { id, person } of all) {
-          if (person === null) life?.halt(life.demands.get(id)!, "access");
-          else life?.askedYes([id], person);
+        for (const demand of all) {
+          const person = demand.person ?? (demand.owner === null ? null : gate?.answersFor(demand.owner, demand.unit) ?? null);
+          if (person === null) life?.halt(demand, "access");
+          else life?.askedYes([demand.id], person);
         }
       },
     },

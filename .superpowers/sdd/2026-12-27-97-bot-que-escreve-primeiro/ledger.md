@@ -243,3 +243,13 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 **Decisão do Chefe por delegação de 31/12** (“Tome as decisões mais eficientes e que atendas os principios de projeto e do produto”): modelo aprovado não conta como apresentação; a primeira mensagem de texto livre leva quem escreve e a linha de saída.
 
 **Limite.** Envio de resultado incerto (`in-doubt`) conta como não saído para a apresentação: ela pode se repetir.
+
+## P9 — O próprio bot (exec-97a, 31/12)
+
+**Achado 1, confirmado.** O turno que o servidor acorda saía como resposta (`purpose: "reply"`, `answering` nulo), sem regra de início. Agora, quando ninguém daquele lado escreveu para aquele turno: a usuário vira aviso (`tellUser`, canal preferido, silêncio respeitado); a contato vira início `own` (`messenger-own-start.ts`), só de demanda daquela linha em que o próximo passo é do bot; em grupo, nada sai. Turno acordado que falha ou é parado não diz nada lá. Quem escreveu durante o turno segue respondido.
+
+**Fora da regra.** A demanda fica aguardando autorização, sem cartão, com quem responde pelo bot quando ela não tem pessoa; sem ninguém, para (`stalled`, motivo de acesso).
+
+**Decisões.** D1(a) e D2(a) pela resposta "Todas recomendações" (31/12). D2: só funciona com a linha única ligada; com ela desligada nada acorda o bot e nada muda. J17 desfeita e J22 mantida pelo Chefe, por delegação de 31/12 ("Tome as decisões mais eficientes e que atendas os principios de projeto e do produto"). Grupo cala: decisão do Chefe pela mesma delegação; a 96 B2 abre a passagem em `messenger-reply.ts` (`started`).
+
+**Limites.** O início do bot não tem assunto (`starts.matter` é de `matters`): a insistência conta junto todos os inícios sem assunto do contato. Depois de reiniciar, resposta acordada a usuário que não tinha saído não é avisada de novo (fica na web). Nota de voz de turno acordado não sai.

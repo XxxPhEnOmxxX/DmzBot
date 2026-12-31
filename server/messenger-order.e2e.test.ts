@@ -222,7 +222,7 @@ describe("a bot that writes first to someone outside, by a person's order", () =
     const card = (await cards()).at(-1)!, had = out().length;
     expect((await respond(card, DEALT)).status).toBe(200);
     await vi.waitFor(async () => { expect((await lines()).map(({ tool: one }) => one?.name)).toContain(`notice: ${serverLine("en", "server.messengers.orderNotAllowed")}`); }, WAIT);
-    expect([out().length, kept("starts").length]).toEqual([had, 3]);
+    expect([out().length, kept("starts").length]).toEqual([had, 4]);
   }, 180_000);
 
   it("on a person's own channel introduces any bot of theirs as they chose, and not as the organization's", async () => {

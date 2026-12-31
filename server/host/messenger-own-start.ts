@@ -37,7 +37,8 @@ export function createOwnStart({ demands, live, start }: OwnStartDeps) {
       const [demand] = owed;
       if (!demand) return;
       const origin = { way: "own" as const, demand: demand.id, ...(demand.person === null ? {} : { person: demand.person }), ...(demand.automation === undefined ? {} : { automation: demand.automation }) };
-      const done = start({ conversation, purpose: "to-contact", bot, origin, matter: demand.id, text, ...(files ? { files } : {}), from: { thread: threadId, message } });
+      // No matter: a demand is none (`starts.matter`), so what the bot starts by itself is counted together.
+      const done = start({ conversation, purpose: "to-contact", bot, origin, text, ...(files ? { files } : {}), from: { thread: threadId, message } });
       if (!done.ok) demands.kept(owed);
     },
   };
