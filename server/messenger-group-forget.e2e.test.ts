@@ -113,4 +113,38 @@ describe("a group that is deleted", () => {
     const count = () => { const db = new DatabaseSync(join(data, "messengers.db"), { readOnly: true }); try { return Number(db.prepare("SELECT count(*) AS n FROM group_leaves WHERE left_at IS NULL").get()!.n); } finally { db.close(); } };
     await vi.waitFor(() => { expect(count(), tail()).toBe(0); }, WAIT);
   }, 280_000);
+
+  // The last thing decided holds: a leaving owed to a channel that is down is called off by authorizing the group again,
+  // and one that is carried out leaves the group as out.
+  it("calls off the leaving owed by a group authorized again, and shows as out one the bot left once back", async () => {
+    const left = () => telegram.fake.calls.filter(({ method, params }) => method === "leaveChat" && Number(params.chat_id) === GROUP.id).length;
+    const broken = () => ({ code: 500, description: "Internal Server Error" }), was = left();
+    const bot = ((await ok("GET", "/api/bots?messages=0")).bots as Any[]).find((one) => one.name === "sales")!.id;
+    const decide = async (op: string, more: object = {}) => { const { id, revision } = (await named(GROUP.title))!; await studio({ op, group: id, revision, ...more }); };
+    const activate = () => decide("activate_messenger_group", { mode: "called", bots: [bot], tools: [] });
+    const down = async () => {
+      for (const method of ["getUpdates", "getMe"] as const) telegram.fake.on(method, broken);
+      await vi.waitFor(async () => { expect((await ok("GET", `/api/messengers/${channel}`) as Any).state, tail()).not.toBe("on"); }, WAIT);
+    };
+    const back = async () => {
+      for (const method of ["getUpdates", "getMe"] as const) telegram.fake.usual(method);
+      await vi.waitFor(async () => { expect((await ok("GET", `/api/messengers/${channel}`) as Any).state, tail()).toBe("on"); }, WAIT);
+    };
+    await activate();
+    await down();
+    await decide("take_out_messenger_group");
+    await activate();
+    await back();
+    const since = now();
+    await vi.waitFor(() => { expect(now()).toBeGreaterThan(since); }, WAIT);
+    const heard = inGroup(GROUP).length;
+    says(GROUP, "are you still there?");
+    await vi.waitFor(() => { expect(inGroup(GROUP).length, tail()).toBeGreaterThan(heard); }, WAIT);
+    expect([left(), (await named(GROUP.title))!.state]).toEqual([was, "active"]);
+
+    await down();
+    await decide("take_out_messenger_group");
+    await back();
+    await vi.waitFor(async () => { expect([left(), (await named(GROUP.title))!.state], tail()).toEqual([was + 1, "out"]); }, WAIT);
+  }, 280_000);
 });

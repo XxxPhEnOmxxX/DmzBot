@@ -21,6 +21,7 @@ import type { CalledInGroup, GroupHooks, ReadInGroup, ReceivedInGroup } from "..
 import type { Taken, TakenFile, WithFiles } from "../messengers/media.ts";
 import { createWho } from "../messengers/who.ts";
 import { serverLine, type LineLanguage } from "../server-lines.ts";
+import { withoutOwnAddress } from "./messenger-group-address.ts";
 import { cutBlock } from "./messenger-group-cut.ts";
 import { createMessengerGroup, type MessengerGroupDeps, type SaidInGroup } from "./messenger-group.ts";
 import { oweUploads, uploadNames } from "./messenger-group-expiry.ts";
@@ -39,6 +40,8 @@ export interface MessengerGroupHostDeps extends Pick<MessengerGroupDeps, "lines"
   channel(id: string): { id: string; name: string } | null;
   inbox: MessengerGroupNoticesDeps["inbox"];
   language: LineLanguage;
+  /** Where this server is reached from outside; a group is never told. */
+  publicUrl(): string | null;
   enqueue: GroupPresentationDeps["enqueue"];
   onOutcome: GroupPresentationDeps["onOutcome"];
   threadLanguage(threadId: string): string | undefined;
@@ -58,6 +61,8 @@ export interface MessengerGroupHostDeps extends Pick<MessengerGroupDeps, "lines"
   connected(channel: string): boolean;
   /** Writes down that the account is to leave once the channel is back. */
   leavesLater(channel: string, id: string): void;
+  /** The bot is to stay in it: a leaving owed to it is called off. */
+  stays(channel: string, id: string): void;
   /** Whether an operator took this conversation over from its bot. */
   taken(threadId: string): boolean;
   /** Ends the turn that runs in this conversation, and what waits behind it. */
@@ -278,6 +283,7 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
       return threadId !== null && (deps.busy(bot, threadId) || deps.queued(bot, threadId));
     },
   };
+  const unaddressed = (text: string): string => withoutOwnAddress(text, deps.publicUrl(), serverLine(deps.language(), "server.messengers.group.addressHidden"));
   return {
     hooks,
     speak: pace.speak,
@@ -290,14 +296,15 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
       if (at < 0 || !caller?.silent) return;
       const { say, quiet } = readSaid(path[at]!.text ?? "");
       if (quiet) restIfAsked(caller.conversation);
-      else if (say !== null) pace.speak(caller.conversation, botId, say, { wait: true });
+      else if (say !== null) pace.speak(caller.conversation, botId, unaddressed(say), { wait: true });
     },
     /** What a bot answers in a conversation, without the mark that asks for quiet; of a group, it rests when it is there. */
     answered(conversation: string, text: string): string {
+      if (db.prepare("SELECT kind FROM conversations WHERE id = ?").get(conversation)?.kind !== "group") return text;
       const { quiet, rest } = readSaid(text);
-      if (!quiet || db.prepare("SELECT kind FROM conversations WHERE id = ?").get(conversation)?.kind !== "group") return text;
+      if (!quiet) return unaddressed(text);
       restIfAsked(conversation);
-      return rest;
+      return unaddressed(rest);
     },
     of: talk.of,
     groupOf: talk.groupOf,
@@ -306,10 +313,12 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
     found,
     listed,
     meet,
-    /** Has the bot leave the group; false when the service did not let it, or the channel is not connected. */
+    /** Has the bot leave the group; false when the service did not let it, or the channel is not connected. With the
+     * channel down, the leaving is owed until it is back. */
     async leave(group: string): Promise<boolean> {
       const from = channelOf(group), id = from === null ? undefined : kept(group)?.id;
       if (typeof id !== "string") return false;
+      if (offline(group)) { deps.leavesLater(from!, id); return false; }
       leaving.add(group);
       try { return await deps.leaves(from!, id); } finally { leaving.delete(group); }
     },
@@ -335,7 +344,19 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
       const from = handing.get(threadId);
       if (from) deps.waits(from.conversation, from.bot);
     },
-    present: (group: string, again: boolean): void => { presentation.present(group, { again }); },
+    /** The bot was let in, or how it takes part changed: the last thing decided holds, over a leaving still owed. */
+    present(group: string, again: boolean): void {
+      const from = channelOf(group), id = from === null ? undefined : kept(group)?.id;
+      if (typeof id === "string") deps.stays(from!, id);
+      presentation.present(group, { again });
+    },
+    /** A leaving that was owed is done: the group the bot had is one it is out of. */
+    leftBehind(from: string, id: string): void {
+      const group = db.prepare("SELECT conversation FROM group_ids WHERE channel = ? AND ref = ?").get(from, refOf(`conversation/${from}`, id))?.conversation;
+      if (typeof group !== "string") return;
+      groups.left(group);
+      deps.changed(from);
+    },
     start(): void {
       notices.start();
       // What was to be told and was not, or whose end was not kept when the server stopped.

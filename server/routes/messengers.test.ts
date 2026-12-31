@@ -115,14 +115,19 @@ describe("/api/messengers", () => {
     }
   });
 
-  it("shows its groups, and which bots may go to one, only to who manages it, and no bot out of sight", async () => {
+  it("shows its groups whole, and which bots may go to one, only to who manages it, and no bot out of sight", async () => {
     const { call, admin, gina, shared, hidden, desk, groupBots } = fixture(), { id } = shared("simulated", { at: "unit", id: desk });
     groupBots.push({ bot: "quotes" }, { bot: "deliveries", why: "engine" });
     const { body } = await call(admin, "GET", `/${id}`);
     expect([body.groupBots, body.groups]).toEqual([groupBots, [expect.objectContaining({ id: "g", bots: ["quotes", "deliveries"] })]]);
     const seen = (await call(gina, "GET", `/${id}`)).body;
     expect(seen).toMatchObject({ id, manages: false });
-    expect(seen).not.toHaveProperty("groups"); expect(seen).not.toHaveProperty("groupBots");
+    // Who only answers for its unit is told what each is and who answers for it, and nothing of how it is set up or used.
+    expect(seen.groups).toEqual([{ id: "g", name: "Site", state: "active", mode: "called", bots: ["quotes", "deliveries"], responsible: "Admin" }]);
+    expect(seen).not.toHaveProperty("groupBots");
+    hidden.add("deliveries");
+    expect((await call(gina, "GET", `/${id}`)).body.groups).toEqual([{ id: "g", name: "Site", state: "active", mode: "called", bots: ["quotes"], responsible: "Admin", hidden: true }]);
+    hidden.delete("deliveries");
     hidden.add("deliveries");
     const less = (await call(admin, "GET", `/${id}`)).body;
     expect([less.groupBots, less.groups]).toEqual([[{ bot: "quotes" }], [expect.objectContaining({ bots: ["quotes"], tools: [], hidden: true })]]);

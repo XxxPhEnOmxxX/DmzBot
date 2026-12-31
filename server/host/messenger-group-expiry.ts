@@ -85,7 +85,7 @@ export interface GroupExpiryDeps {
   /** What else holds words of these conversations in messages.db (message-db.ts). */
   forgetCopies(threadIds: readonly string[]): void;
   /** The queues of the messengers: what waited from a group for the whole term is stale. */
-  queues: Pick<MessengerDb, "db"> | null;
+  queues: Pick<MessengerDb, "db" | "seal" | "open"> | null;
   threadLanguage(threadId: string): string | undefined;
   now?(): number;
 }
@@ -120,10 +120,25 @@ export function createGroupExpiry(deps: GroupExpiryDeps) {
     if (deps.queues) createGroupBlocks(deps.queues.db).expire(now() - TERM_MS);
   }
 
+  /** Who is from outside and wrote nothing for the whole term loses the name. The row stays, so that their number in the
+   * group is nobody else's, and the name comes back with them. A mark that is not there counts as from outside. */
+  function forgetNames(): void {
+    const queues = deps.queues;
+    if (!queues) return;
+    const keep = queues.db.prepare("UPDATE group_members SET sealed = ? WHERE conversation = ? AND ref = ?");
+    for (const row of queues.db.prepare("SELECT conversation, ref, sealed FROM group_members WHERE last_at <= ?").all(now() - TERM_MS)) {
+      const conversation = String(row.conversation), ref = String(row.ref), at = `${conversation}/${ref}`;
+      const opened = queues.open("member", at, row.sealed as Uint8Array);
+      const { name, linked } = opened ? JSON.parse(opened.toString("utf8")) as { name?: string; linked?: true } : {} as { name?: string; linked?: true };
+      if (name !== undefined && !linked) keep.run(queues.seal("member", at, "{}"), conversation, ref);
+    }
+  }
+
   /** At the start and every hour. The cut itself is done when this returns; the promise is for the uploads. */
   function expire(): { sessions: number; uploads: Promise<void> } {
     let sessions = 0;
     dropStale();
+    forgetNames();
     const registry = deps.lines.registry();
     if (registry) for (const bot of deps.store.bots) {
       for (const line of registry.linesOf(bot.id).filter(isGroupLine)) {

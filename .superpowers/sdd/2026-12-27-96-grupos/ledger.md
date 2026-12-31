@@ -420,3 +420,15 @@ Junção com a 99 P9 (#1188): o `speak` do grupo foi ligado nos gatilhos (`speec
 - Nos testes, os modos são ligados só no processo de teste (`server/testing/group-whole-reads-hooks.mjs`, carregado com `--import`); `scripts/testing/whole-reads-hook-ratchet.test.ts` falha se o produto nomear o gancho ou atribuir a constante em outro lugar.
 - Turno acordado em grupo: o de demanda é calado pelo P9 da 97; um turno de grupo não marca lembrete, espera nem demanda (o servidor responde 403 `not_in_group` ao token do próprio turno, provado no e2e dos modos), por isso nada novo foi recusado aqui.
 - Do membro de fora, a auditoria guarda só o número dele no grupo, junto do canal (o nome dado pelo administrador) e do id interno do grupo; apagado o grupo, nada liga o número a alguém (provado no mesmo e2e).
+
+## Grupo C: textos, endereço na saída, nomes e o que cada um vê (2026-12-31, exec-96d)
+
+Decisões do usuário de 31/12 ("Todas recomendações", respostas 96.5 a 96.10) e do Chefe pela delegação do mesmo dia ("Tome as decisões mais eficientes e que atendas os principios de projeto e do produto"), que fixou os textos.
+
+- 96.5 (decisão do usuário, exceção à recomendação do preparo): quem só responde pelo setor vê os grupos, sem botões. O corte é no servidor: recebe nome, estado, modo, bot e quem responde.
+- 96.6: o endereço público do DmzBot escrito pelo bot num grupo sai como "(endereço não mostrado aqui)". Vale na resposta e na fala por iniciativa. Não vale para a conversa direta, para o que um operador escreve nem para a nota de voz.
+- 96.7: três avisos na janela de autorizar e de mudar o grupo.
+- 96.8: o nome de quem é de fora e não escreve há 30 dias é apagado; a linha do membro fica, com o número dele. A marca de vinculado vai dentro do selo, sem coluna nova; linha sem marca conta como de fora.
+- 96.10: "Procurar grupos" não aparece em canal do Telegram.
+
+Retiradas (uma vez, juntas, cada uma num teste diferente): sem o corte na rota, sem a troca do endereço e sem o apagar do nome, 4 testes ficam vermelhos.

@@ -17,7 +17,7 @@ vi.mock("@/lib/mcp-servers", async (original) => ({ ...await original<typeof imp
 vi.mock("../../../../shared/messengers", async (original) => ({ ...await original<typeof import("../../../../shared/messengers")>(), get WHOLE_READS() { return fixture.reading.whole; } }));
 
 import { ChannelNode } from "./ChannelNode";
-import { MESSENGER_KIND, type MessengerFoundGroups, type MessengerKindView } from "../../../../shared/messengers";
+import { type MessengerFoundGroups, type MessengerKindView } from "../../../../shared/messengers";
 import type { McpServerSummary } from "@/lib/mcp-servers";
 
 const HOSTILE = "<img src=x onerror=alert(1)> Tower B";
@@ -39,7 +39,7 @@ const OFFERED: Record<MessengerGroupView["state"], readonly string[]> = {
 };
 const offered = (one: { state: MessengerGroupView["state"]; initiativePaused: boolean }) => [...OFFERED[one.state], ...(one.state === "active" && one.initiativePaused ? ["resume_messenger_initiative"] : [])];
 let allowed: (op: string) => boolean;
-const view = (): StudioView => ({ version: "1", root: "company", places: [], unavailable: [], links: [], items: [], nodes: [{ id: "channel:c1", kind: "channel", name: "Front desk", can: [] },
+const view = (): StudioView => ({ version: "1", root: "company", places: [], unavailable: [], links: [], items: [], nodes: [{ id: "channel:c1", kind: "channel", name: "Front desk", can: manages ? [] : [{ op: "change_channel", allowed: false, reason: "connectors.manage" }] },
   ...groups.map((one) => ({ id: `channel-group:${one.id}`, kind: "channel-group" as const, name: one.name ?? "", can: offered(one).map((op) => ({ op, allowed: allowed(op) })) }))] });
 const settle = () => act(async () => { for (let turn = 0; turn < 60; turn += 1) await Promise.resolve(); await new Promise((go) => setTimeout(go, 0)); });
 const draw = async () => { await act(async () => root.render(h(ChannelNode, { node: "channel:c1", view: view(), hold: () => () => {}, reload: () => {} }))); await settle(); };
@@ -61,7 +61,7 @@ beforeEach(() => {
     const method = init?.method ?? "GET", body = init?.body ? JSON.parse(String(init.body)) : undefined;
     calls.push({ method, path, ...(body ? { body } : {}) });
     if (path === "/api/messengers") return reply({ channels: [channel()], policy: "allow" });
-    if (path === "/api/messengers/kinds") return reply({ kinds: [{ kind: MESSENGER_KIND.telegram, fields: [], simulated: false, can: { groups: "existing" } }] satisfies MessengerKindView[] });
+    if (path === "/api/messengers/kinds") return reply({ kinds: [{ kind, fields: [], simulated: false, can: { groups: "existing" } }] satisfies MessengerKindView[] });
     if (path === "/api/me/messengers") return reply({ linked: [], codes: [], channels: [] });
     if (path === "/api/messengers/c1/groups") return reply({ groups: found } satisfies MessengerFoundGroups);
     if (refused && body) return reply({ error: refused }, 409);
@@ -85,11 +85,41 @@ describe("the groups of a channel", () => {
     expect(document.querySelector("img")).toBeNull();
   });
 
-  it("shows who does not manage the channel no group, no count and no search", async () => {
-    manages = false; leaked = true;
+  it("shows who does not manage the channel each group, with no search and nothing to press", async () => {
+    manages = false; leaked = true; kind = "whatsapp";
+    // What the server sends to them: what each is, and who answers for it.
+    groups = [{ id: "g1", name: "Suppliers", state: "active", mode: "called", bots: ["quotes"], responsible: "Ana" } as never];
     await draw();
-    expect(text()).not.toContain("Groups");
+    expect(text()).toContain("Groups · 1");
     expect(button("Find groups")).toBeUndefined();
+    expect(text()).toContain("You can see this channel but cannot change it. Only people who manage connections can.");
+    await open();
+    for (const said of ["Suppliers", "Active", "Called", "Quotes", "Ana"]) expect(text(), said).toContain(said);
+    for (const never of ["Change…", "Stop…", "Delete group…", "Leave and stay out…", "Take the bot out…"]) expect(button(never), never).toBeUndefined();
+    for (const never of ["Last activity", "Waiting to be read", "takes it out of the line", "Invalid"]) expect(text(), never).not.toContain(never);
+  });
+
+  it("offers no search of groups where the service lists none", async () => {
+    await draw();
+    expect(text()).toContain("Groups · 1");
+    expect(button("Find groups")).toBeUndefined();
+    await act(async () => root.unmount());
+    root = createRoot(document.body.appendChild(document.createElement("div")));
+    kind = "whatsapp";
+    await draw();
+    expect(button("Find groups")).toBeTruthy();
+  });
+
+  it("tells, before a group is authorized, what the deciding does not undo", async () => {
+    groups = [group({ state: "pending" as never, mode: null as never, responsible: null as never, revision: 0 })];
+    await draw();
+    await open();
+    await press("Authorize…");
+    for (const said of [
+      "What you delete here stays in the backups until they are replaced, today in about five weeks.",
+      "An answer given to someone who linked their account may repeat what another person in the group said, and that answer is not deleted.",
+      "The bot may tell anyone in the group, including people from outside the company, what it knows in common: its instructions, skills and shared memory.",
+    ]) expect(text(), said).toContain(said);
   });
 
   it("opens one with what is known of it", async () => {
@@ -119,7 +149,7 @@ describe("the groups of a channel", () => {
   });
 
   it("offers nothing that needs the connection while it is down", async () => {
-    state = "down";
+    state = "down"; kind = "whatsapp";
     await draw();
     await open();
     expect(button("Change…")).toBeTruthy();
@@ -138,14 +168,38 @@ describe("the groups of a channel", () => {
     expect(applied()).toMatchObject([{ op: "stop_messenger_group", group: "g1", revision: 3 }]);
   });
 
-  it.each([["Delete group…", "forget_messenger_group"], ["Take the bot out…", "take_out_messenger_group"]])("%s shows the server's words before the yes", async (name, op) => {
+  it.each([
+    ["Delete group…", "forget_messenger_group", "Delete Suppliers?", "Delete"],
+    ["Take the bot out…", "take_out_messenger_group", "Take the bot out of Suppliers?", "Take out"],
+    ["Leave and stay out…", "refuse_messenger_group", "Leave Suppliers and stay out?", "Leave"],
+  ])("%s asks by the act and shows the server's words before the yes", async (name, op, asked, yes) => {
     await draw();
     await open();
     await press(name);
+    const card = document.querySelector("[data-studio-inline-preview]")!;
+    expect(card.querySelector("h3")!.textContent).toBe(asked);
     expect(text()).toContain("Server says what changes");
+    // Of what destroys, the server's own words say that it cannot be undone; the common line, which says "from here", stays out.
+    expect(card.textContent!.includes("This can't be undone here.")).toBe(op !== "forget_messenger_group");
     expect(applied()).toEqual([]);
-    await press("Apply");
+    expect(button(yes)!.className.includes("bg-danger")).toBe(op === "forget_messenger_group");
+    await press(yes);
     expect(applied()).toMatchObject([{ op, group: "g1", revision: 3 }]);
+  });
+
+  it("refuses a group that waits for a decision by that verb", async () => {
+    groups = [group({ state: "pending" as never, mode: null as never })];
+    await draw(); await open();
+    await press("Refuse…");
+    expect(document.querySelector("[data-studio-inline-preview] h3")!.textContent).toBe("Refuse Suppliers?");
+    expect(button("Refuse")!.className).not.toContain("bg-danger");
+  });
+
+  it("names the group in what it asks before stopping", async () => {
+    await draw();
+    await open();
+    await press("Stop…");
+    expect(text()).toContain("Stop in Suppliers?");
   });
 
   it("offers reading the whole group, with what each way does, once the server does", async () => {
@@ -204,6 +258,7 @@ describe("the groups of a channel", () => {
   it("finds groups and adds one, keeping nothing of the list after closing", async () => {
     found = [{ found: "f1", name: HOSTILE }];
     confirm = false;
+    kind = "whatsapp";
     await draw();
     await press("Find groups");
     expect(text()).toContain(HOSTILE);
@@ -213,18 +268,40 @@ describe("the groups of a channel", () => {
     expect(text()).not.toContain(HOSTILE);
   });
 
-  it.each(["active", "stopped"] as const)("may be refused while %s", async (of) => {
+  it.each(["active", "stopped"] as const)("may be left for good while %s", async (of) => {
     groups = [group({ state: of as never })];
     await draw(); await open();
-    await press("Refuse…");
+    expect(button("Refuse…")).toBeUndefined();
+    await press("Leave and stay out…");
     expect(operations()).toContainEqual(expect.objectContaining({ op: "refuse_messenger_group", group: "g1", revision: 3 }));
+  });
+
+  it("is refused by that name while it waits for a decision", async () => {
+    groups = [group({ state: "pending" as never })];
+    await draw(); await open();
+    expect(button("Refuse…")).toBeTruthy();
+    expect(button("Leave and stay out…")).toBeUndefined();
+  });
+
+  it("keeps the deleting of a group apart from the rest, as what destroys", async () => {
+    await draw(); await open();
+    const forget = button("Delete group…")!;
+    expect(forget.className).toContain("text-danger");
+    expect(forget.parentElement).not.toBe(button("Stop…")!.parentElement);
+  });
+
+  it("says what the service gives the bot and whether it can write, in whole words", async () => {
+    groups = [group({ readsAll: false, writes: true } as never)];
+    await draw(); await open();
+    expect(text()).toContain("The service gives the botOnly those that call it");
+    expect(text()).toContain("The bot can write in the groupYes");
   });
 
   it("offers only what the reading allows", async () => {
     allowed = (op) => op !== "refuse_messenger_group" && op !== "stop_messenger_group";
     await draw(); await open();
     expect(button("Change…")).toBeTruthy();
-    expect(button("Refuse…")).toBeUndefined();
+    expect(button("Leave and stay out…")).toBeUndefined();
     expect(button("Stop…")).toBeUndefined();
   });
 
