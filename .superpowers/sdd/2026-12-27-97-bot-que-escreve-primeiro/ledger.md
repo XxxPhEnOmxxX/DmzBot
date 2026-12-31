@@ -224,6 +224,7 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 - Consulta sem resposta ou com erro também conta.
 - A conexão por QR Code ainda não está no registro dos canais (94 e 95): ninguém a alcança pelo produto.
 
+
 ## P11 — Recado ao bot pessoal (2026-12-31, parcial)
 
 **Feito.** No canal de alguém, o desconhecido não é recusado: o servidor guarda o recado, selado, dentro dos limites (3 mensagens e 1.000 caracteres por dia; 20 desconhecidos por dia; do excesso só a contagem; arquivo só tipo e nome; 30 dias, U5) e responde o texto fixo uma vez por dia. O dono é avisado por contagem na caixa pessoal (um por hora, fora do silêncio; um por dia com três dias sem resposta). Sem turno, sem linha de trabalho. `messengers.db` 14, só tabelas novas, sobre o 13 da 96 (2384a17be1). Apagar o contato apaga o recado.
@@ -253,3 +254,24 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 **Decisões.** D1(a) e D2(a) pela resposta "Todas recomendações" (31/12). D2: só funciona com a linha única ligada; com ela desligada nada acorda o bot e nada muda. J17 desfeita e J22 mantida pelo Chefe, por delegação de 31/12 ("Tome as decisões mais eficientes e que atendas os principios de projeto e do produto"). Grupo cala: decisão do Chefe pela mesma delegação; a 96 B2 abre a passagem em `messenger-reply.ts` (`started`).
 
 **Limites.** O início do bot não tem assunto (`starts.matter` é de `matters`): a insistência conta junto todos os inícios sem assunto do contato. Depois de reiniciar, resposta acordada a usuário que não tinha saído não é avisada de novo (fica na web). Nota de voz de turno acordado não sai.
+
+## P15 — WhatsApp por QR Code (2026-12-31)
+
+**Feito.** A ligação responde quem tem um telefone (`find`): devolve o identificador oculto e a conversa, "ninguém", ou erro quando o WhatsApp não diz. Cada consulta conta um contato novo do dia **antes** de ser feita; o início que vem dela não conta outra vez; no limite do dia ou com a conta limitada, nada é perguntado. O telefone fica só na memória da consulta.
+
+**Provas por retirada.** Perguntar pelo caminho da biblioteca (`getLIDForPN`) grava o telefone na sessão e derruba o teste. Sem contar a consulta em `seek`, caem o teste do limite em `find` e o do ritmo. Consultar o serviço antes do "sim" (em `messenger-order.ts`) derruba 8 testes da ordem. Todas restauradas.
+
+**Decisão.** J28 (executora, por delegação): consultar um número gasta um contato novo do dia, antes de qualquer envio. Segue valendo como está, pendente de confirmação do usuário.
+
+**Limites.**
+
+- Provado só contra o WhatsApp falso. Que um número sem conta volte sem identificador é comportamento do serviço real, a conferir na prova do P16.
+- Consulta sem resposta ou com erro também conta.
+- A conexão por QR Code ainda não está no registro dos canais (94 e 95): ninguém a alcança pelo produto.
+
+## P15, conserto da revisão — o crédito da consulta vale 24 h (2026-12-31)
+
+- Achado da revisão: o início adiado (ordem com `at`, até 30 dias) saía como conhecido, fora do limite de contatos novos do número. Sonda com limite 3: 6 em 24 h.
+- **Decisão** (ordem do Chefe, dentro do J28): "o crédito vale 24 h". Depois disso o envio conta como novo. A marca do crédito é separada de `begun`, para não reabrir quem já recebeu.
+- Provado por teste (limite 3, três consultados, cinco dias depois: saem 3) e retirando o prazo (o teste cai).
+- Releitura da revisão: a vaga do início pago passa a contar da hora do envio (na virada saíam 6 em 2 h com limite 3); caderno sem a marca é lido com ela vazia. Um teste para cada.

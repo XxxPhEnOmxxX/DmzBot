@@ -9,6 +9,7 @@ import { createBlocks } from "./blocks.ts";
 import { openMessengers } from "./db.ts";
 import type { MessageTemplate, MessengerAbilities, MessengerConnection, Outgoing, Sent } from "./driver.ts";
 import { createGate } from "./gate.ts";
+import { createMessengerNotify } from "../host/messenger-notify.ts";
 import { createIntroduction, type Introduce } from "./introduction.ts";
 import { createOutbox, type Outcome } from "./outbox.ts";
 import type { StartOrigin } from "./start-rule.ts";
@@ -594,6 +595,22 @@ describe("what counts as having said who writes and how to stop (2026-12-27-97, 
     box.now.intro = (_text, asked) => introduce(asked!);
   }
   const WHOLE = (text: string) => `introOrgFor\n\n${text}\n\nstopLine`;
+
+  it.each([["while the outbox has it", false], ["once the outbox forgot it", true]])("is not what a user was told as a user, %s", async (_when, forgotten) => {
+    const box = fixture();
+    real(box);
+    box.known("rui");
+    box.now.linked.add("rui");
+    // The way a bot tells a user (host/messenger-notify.ts), which is where an order to a number of theirs ends.
+    const notify = createMessengerNotify({ preferred: () => "simulated", quietUntil: () => null, placesOf: () => [box.place("rui")], start: (asked) => box.starts.start(asked) });
+    expect(notify({ person: { key: "p_rui", id: "rui" }, bot: "orders", origin: ORDER, text: "Yours." })).toEqual({ is: "going" });
+    await box.settle(2 * DAY);
+    if (forgotten) box.store.db.prepare("DELETE FROM outbox").run();
+    box.now.linked.clear();
+    box.ask("rui", { text: "Now.", matter: box.matter("m1", "rui") });
+    await box.settle();
+    expect(box.texts()).toEqual(["Yours.", WHOLE("Now.")]);
+  });
 
   it("is not one that still waits and then fails", async () => {
     const box = fixture();
