@@ -20,6 +20,7 @@ import { AREA_SETTINGS, OWNER_SETTINGS, SELF_SETTINGS, settingNeeds, settingPerm
 import type { TakenPicture } from "./picture-file.ts";
 import { advancedOnlyPlace, findPlaces, placePath, placesList } from "./places.ts";
 import { findSettings, personOnly, type SettingEntry, type WritableEntry } from "./registry.ts";
+import { noteCard } from "../studio/card-marks.ts";
 
 export const TOOL = "app_settings";
 export const WRITE_BUDGET = 10;
@@ -169,6 +170,8 @@ export function createAppSettings(deps: AppSettingsDeps) {
         options: [], requestId, tool: TOOL, fixedOptions: true, appSettingRequest, answered: "allow", dismissed: true, autoApplied: true },
     });
     undoable.set(requestId, { entry, before, after, as: settingsAs.getStore() });
+    const botIds = botsOf(value, before);
+    if (botIds.length) noteCard({ threadId: turn.threadId, requestId, botIds, undoable: before !== undefined });
     // Security invariant: in server mode the log, which `audit.view` reads, names the setting and never its value.
     const summary = deps.server ? entry.id : `${entry.id}: ${said(shown)}`;
     appendDecision(deps.dataDir, { threadId: turn.threadId, requestId, botId: turn.botId, botName: bot.name, tool: TOOL, summary, decision: "auto-approved", source: "app-settings", ...(actor ? { actor } : {}) });
@@ -398,6 +401,13 @@ export function createAppSettings(deps: AppSettingsDeps) {
       store.patchMessage(args.threadId, message.id, { card: { ...current, undone: true } });
       return { claimed: true, state: "undone" };
     }
+}
+
+/** The bots a change was made on; none for a setting that is not a bot's. A change across many keeps each one's value. */
+function botsOf(value: unknown, before: unknown): string[] {
+  const restore = (before as { restore?: unknown } | null | undefined)?.restore;
+  const named: unknown[] = Array.isArray(restore) ? restore : [value];
+  return named.flatMap((one) => { const id = (one as { botId?: unknown } | null | undefined)?.botId; return typeof id === "string" ? [id] : []; });
 }
 
 /** Server mode: whoever clicks Undo needs what making the change and setting the earlier value back take, as of now. */

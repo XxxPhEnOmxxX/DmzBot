@@ -104,31 +104,34 @@ export function Administered({ person, items, invite }: { person: string; items:
 /** As `GET /api/me/messengers` answers, of what is used here. */
 interface Mine { linked: { id: string; name: string | null; channels: string[]; stopped?: string[] }[]; channels: { id: string; name: string; kind: string }[] }
 
-/** The person's own accounts that are linked: undone, or taking messages again where they asked to stop. */
-export function MyAccounts({ onChanged }: { onChanged: () => void }) {
+/** The person's own channels, in one block: what still waits, the accounts that are linked, one a line with the channels it
+ * serves (undone, or taking messages again where they asked to stop), and the web. */
+export function MyAccounts({ pending, web, onChanged }: { pending: ReactNode; web: ReactNode; onChanged: () => void }) {
   const { data, failed, load } = useRead<Mine>("/api/me/messengers");
   const { send, busy, refused, clear, dialog } = useSend();
   const [said, setSaid] = useState(""), [undoing, setUndoing] = useState<Mine["linked"][number] | null>(null);
-  if (!data) return failed ? <LoadFailed onRetry={() => void load()} className="p-3" /> : null;
-  const channel = (id: string) => data.channels.find((one) => one.id === id);
-  const named = (ids: readonly string[]) => ids.flatMap((id) => channel(id)?.name ?? []).join(", ");
+  // An account says the channels it is of by name; where it asked to stop is said by id.
+  const named = (id: string) => data?.channels.find((one) => one.id === id)?.name ?? "";
+  const telegram = (names: readonly string[]) => data?.channels.some((one) => one.kind === "telegram" && names.includes(one.name));
   const nameOf = (one: Mine["linked"][number]) => one.name ?? t("studio.personOpen.unnamed");
   const changed = (words: string) => { setSaid(words); setUndoing(null); void load(); onChanged(); };
-  if (!data.linked.length && !said) return null;
   return <>
     <Group label={t("studio.personOpen.mine")}>
-      <ul className="divide-y divide-hairline">{data.linked.map((one) => <NodeRow key={one.id} name={nameOf(one)} note={named(one.channels) || undefined}
+      {pending}
+      {!data && failed && <LoadFailed onRetry={() => void load()} className="p-3" />}
+      <ul className="divide-y divide-hairline">{data?.linked.map((one) => <NodeRow key={one.id} name={one.channels.join(", ") || nameOf(one)} note={one.channels.length ? nameOf(one) : undefined}
         menu={<button type="button" className={SMALL} aria-label={t("studio.personOpen.undoAccount", { name: nameOf(one) })} onClick={() => { clear(); setUndoing(one); }}>{t("studio.personOpen.undo")}</button>}
         below={one.stopped?.map((id) => <p key={id} className="mt-1 flex flex-wrap items-center justify-between gap-2 text-[12px] leading-4 text-ink-secondary">
-          <span>{t("studio.personOpen.stopped", { channel: named([id]) })}</span>
-          <button type="button" className={SMALL} disabled={busy} aria-label={t("studio.personOpen.again", { channel: named([id]) })}
+          <span>{t("studio.personOpen.stopped", { channel: named(id) })}</span>
+          <button type="button" className={SMALL} disabled={busy} aria-label={t("studio.personOpen.again", { channel: named(id) })}
             onClick={() => void send(() => identityPost(`/api/me/messengers/${encodeURIComponent(one.id)}/return`, { channel: id }), () => changed(t("studio.personOpen.back")))}>{t("studio.personOpen.againShort")}</button>
         </p>)} />)}</ul>
       {!undoing && <div className="px-3"><Refused words={refused} /></div>}
       <Said words={said} />
+      {web}
     </Group>
     {undoing && <Question title={t("studio.personOpen.undoAccountTitle", { name: nameOf(undoing) })} yes={t("studio.personOpen.undo")} busy={busy} refused={refused}
-      body={t(undoing.channels.some((id) => channel(id)?.kind === "telegram") ? "studio.personOpen.telegramMine" : "studio.personOpen.oneChannel")}
+      body={t(telegram(undoing.channels) ? "studio.personOpen.telegramMine" : "studio.personOpen.oneChannel")}
       onYes={() => void send(() => identityDelete(`/api/me/messengers/${encodeURIComponent(undoing.id)}`), () => changed(t("studio.personOpen.undoneAccount", { name: nameOf(undoing) })))}
       onClose={() => { setUndoing(null); clear(); }} />}
     {dialog}

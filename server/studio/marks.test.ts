@@ -62,3 +62,13 @@ it("keeps the change done when the screen cannot be told", async () => {
   await expect(markingApply(applyOf(done) as never, changes, marks).apply(viewer, [], undefined, { via: "bot" })).resolves.toBe(done);
   expect(logged).toHaveBeenCalled();
 });
+
+it("is undone by the receipt once the conversation has one for the change", () => {
+  const { marks, tell } = setup();
+  marks.add(mine);
+  marks.add({ person: "p_ana", nodes: ["bot:b"], undo: null });
+  marks.carded({ change: "c1", threadId: "t", requestId: "r" });
+  marks.carded({ change: "other", threadId: "t", requestId: "r2" });
+  const [first, second] = tell.mock.calls.map(([, id]) => marks.get("p_ana", id)!.undo);
+  expect([first, second]).toEqual([{ change: "c1", threadId: "t", requestId: "r" }, null]);
+});
