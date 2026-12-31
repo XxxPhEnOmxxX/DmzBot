@@ -24,16 +24,25 @@ interface Sealed { title?: string; text?: string; picked?: number; held?: Held }
 
 const plain = (title: string) => title.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
 
-export function createMatters({ db, seal, open }: Pick<MessengerDb, "db" | "seal" | "open">) {
+/** `cancel`: takes back a message of the outbox that was to leave later. */
+export function createMatters({ db, seal, open }: Pick<MessengerDb, "db" | "seal" | "open">, cancel: (out: string) => void = () => {}) {
   const kept = (id: string, sealed: unknown) => JSON.parse(open("matter", id, sealed as Uint8Array)?.toString("utf8") ?? "{}") as Sealed;
   const titleOf = (id: string, sealed: unknown) => kept(id, sealed).title ?? "";
 
-  /** `done`: the bot concluded it; `asked`: who had it written said it is enough. */
-  function close(id: string, why: "done" | "asked" | "idle"): void { db.prepare("UPDATE matters SET closed_at = ?, why = ? WHERE id = ? AND closed_at IS NULL").run(Date.now(), why, id); }
+  /** `done`: the bot concluded it; `asked`: who had it written said it is enough; `stopped`: whom it is with asked for no
+   * more. Whatever of it was to leave later does not leave. */
+  function close(id: string, why: "done" | "asked" | "idle" | "stopped"): void {
+    const now = Date.now();
+    if (!db.prepare("UPDATE matters SET closed_at = ?, why = ? WHERE id = ? AND closed_at IS NULL").run(now, why, id).changes) return;
+    for (const row of db.prepare("SELECT s.out FROM starts s JOIN outbox o ON o.id = s.out WHERE s.matter = ? AND o.state = 'waiting' AND o.attempts = 0 AND o.due_at > ?").all(id, now)) cancel(String(row.out));
+  }
 
   /** Those of this bot there that are still open and whose message is on the way or gone, the newest first. */
   function openOf(conversation: string, bot: string): OpenMatter[] {
-    for (const row of db.prepare("SELECT id FROM matters WHERE conversation = ? AND closed_at IS NULL AND owes = 0 AND spoke_at < ?").all(conversation, Date.now() - IDLE_MS)) close(String(row.id), "idle");
+    // The seven days count from the last thing said there, which may be one that was to leave later.
+    const idle = Date.now() - IDLE_MS;
+    for (const row of db.prepare(`SELECT id FROM matters m WHERE conversation = ? AND closed_at IS NULL AND owes = 0 AND spoke_at < ?
+      AND NOT EXISTS (SELECT 1 FROM starts s JOIN outbox o ON o.id = s.out WHERE s.matter = m.id AND (o.state IN ('waiting', 'sending') OR ifnull(o.settled_at, o.due_at) >= ?))`).all(conversation, idle, idle)) close(String(row.id), "idle");
     return db.prepare(`SELECT id, sealed, by, thread FROM matters m WHERE conversation = ? AND bot = ? AND closed_at IS NULL AND EXISTS (SELECT 1 FROM starts s WHERE s.matter = m.id AND s.out IS NOT NULL
       AND NOT EXISTS (SELECT 1 FROM outbox o WHERE o.id = s.out AND o.state = 'failed')) ORDER BY opened_at DESC`).all(conversation, bot)
       .map((row) => {
@@ -67,6 +76,18 @@ export function createMatters({ db, seal, open }: Pick<MessengerDb, "db" | "seal
   return {
     openOf,
     close,
+    /** Closes every open one of a conversation that `isStopped`, and says who is told: those a person ordered whose
+     * message was on the way or gone. */
+    stopped(isStopped: (conversation: string) => boolean): { thread: string; person: string; title: string }[] {
+      const told: { thread: string; person: string; title: string }[] = [];
+      for (const row of db.prepare(`SELECT id, conversation, way, by, thread, sealed, EXISTS (SELECT 1 FROM starts s JOIN outbox o ON o.id = s.out WHERE s.matter = m.id AND o.state <> 'failed') AS went
+        FROM matters m WHERE closed_at IS NULL ORDER BY opened_at DESC, rowid DESC`).all()) {
+        if (!isStopped(String(row.conversation))) continue;
+        close(String(row.id), "stopped");
+        if (row.way === "order" && row.thread !== null && row.went === 1) told.push({ thread: String(row.thread), person: String(row.by), title: titleOf(String(row.id), row.sealed) });
+      }
+      return told;
+    },
     /** Whether this bot still answers there: a matter is open, or it concluded one a moment ago. */
     answers: (conversation: string, bot: string): boolean => openOf(conversation, bot).length > 0
       || db.prepare("SELECT 1 FROM matters WHERE conversation = ? AND bot = ? AND why = 'done' AND closed_at > ?").get(conversation, bot, Date.now() - LAST_WORD_MS) !== undefined,
@@ -122,10 +143,10 @@ export function createMatters({ db, seal, open }: Pick<MessengerDb, "db" | "seal
     drop(id: string): void { db.prepare("DELETE FROM matters WHERE id = ?").run(id); },
     /** The bot wrote there: the conversation is its own, unless another bot has it. */
     began(conversation: string, bot: string): void { db.prepare("UPDATE conversations SET owner = ?, owner_since = ? WHERE id = ? AND kind = 'direct' AND owner IS NULL").run(bot, Date.now(), conversation); },
-    /** Who is told what became of this row of the outbox. */
-    ofMessage(out: string): { thread: string; person: string } | null {
-      const row = db.prepare("SELECT m.thread, m.by FROM starts s JOIN matters m ON m.id = s.matter WHERE s.out = ? AND m.way = 'order' AND m.thread IS NOT NULL").get(out);
-      return row ? { thread: String(row.thread), person: String(row.by) } : null;
+    /** Who is told what became of this row of the outbox. `closed`: why its matter is, when it is. */
+    ofMessage(out: string): { thread: string; person: string; closed?: string } | null {
+      const row = db.prepare("SELECT m.thread, m.by, m.why FROM starts s JOIN matters m ON m.id = s.matter WHERE s.out = ? AND m.way = 'order' AND m.thread IS NOT NULL").get(out);
+      return row ? { thread: String(row.thread), person: String(row.by), ...(row.why === null ? {} : { closed: String(row.why) }) } : null;
     },
   };
 }
