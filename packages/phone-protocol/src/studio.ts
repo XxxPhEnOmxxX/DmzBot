@@ -140,6 +140,6 @@ export const studioViewSchema: z.ZodType<StudioView> = z.object({
     filter: z.union([z.enum(["all", "many"]), z.array(z.array(z.looseObject({ field: z.string(), is: z.string() })))]).optional(),
     can,
   })),
-  links: z.array(z.object({ id, from: id, to: id, kind: id, state: z.string(), can })),
+  links: z.array(z.object({ id, from: id, to: id, kind: id, state: z.string(), administration: z.literal(true).optional(), can })),
   unavailable: z.array(z.string()),
 });
