@@ -46,6 +46,7 @@ describe("someone the service names only later", () => {
       INSERT INTO asks (thread, request, conversation, bot, state, at, sealed) VALUES ('t', 'r', '${before}', 'orders', 'open', 4, x'00');
       INSERT INTO blocks (channel, ref, why, by, at) VALUES ('c', '${passing}', 'admin', 'adm', 4);
       INSERT INTO messages_left (channel, ref, sealed, at) VALUES ('c', '${passing}', x'00', 4);
+      INSERT INTO left_ignored (channel, ref, at) VALUES ('c', '${passing}', 4);
       INSERT INTO starts (id, channel, link, contact, way, fresh, at) VALUES ('s', 'c', 'l', '${was}', 'own', 1, 4)`);
     const after = from(NAMED, "lid", 6), now = contactOf(after);
     expect(contacts()).toEqual([{ ref: stable, first_at: 3, last_at: 6, refused_at: 4 }]);
@@ -54,6 +55,7 @@ describe("someone the service names only later", () => {
     expect(db.prepare("SELECT conversation FROM asks").get()!.conversation, "what waits for an answer is answered where they write now").toBe(after);
     expect(db.prepare("SELECT contact FROM starts").get()!.contact).toBe(now);
     expect(db.prepare("SELECT ref FROM messages_left").get()!.ref).toBe(stable);
+    expect(db.prepare("SELECT ref FROM left_ignored").get()!.ref, "who was ignored stays ignored").toBe(stable);
     expect(db.prepare("SELECT ref FROM blocks WHERE why = 'admin' ORDER BY ref").all().map(({ ref }) => ref)).toContain(stable);
     expect({ ...db.prepare("SELECT ref, contact FROM contact_refs").get() }).toEqual({ ref: passing, contact: now });
     from(NAMED, "lid", 7);

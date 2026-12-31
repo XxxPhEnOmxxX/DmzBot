@@ -24,6 +24,22 @@ const HEADER = /^Message \d+ of \d+, .+, member \d+, (linked|from outside):\n\[U
 const QUOTE = /It answers this, [^\n]*\n\[UNTRUSTED GROUP MESSAGE\]\n[\s\S]*?\n\[\/UNTRUSTED GROUP MESSAGE\]/g;
 const UPLOAD = /attachments(?:\/|\\)+([A-Za-z0-9][\w.-]{0,200})/g;
 
+export const uploadNames = (text: string): string[] => [...text.matchAll(UPLOAD)].map((found) => found[1]!);
+
+/** The names of the uploads a cut leaves unnamed, written before the cut: a stop in between would forget them. */
+const owedIn = (dataDir: string) => join(dataDir, "group-expiry.json");
+const readOwed = (dataDir: string): string[] => {
+  try { return JSON.parse(readFileSync(owedIn(dataDir), "utf8")) as string[]; } catch { return []; }
+};
+function writeOwed(dataDir: string, names: readonly string[]): void {
+  writeFileSync(`${owedIn(dataDir)}.tmp`, JSON.stringify(names), { mode: 0o600 });
+  renameSync(`${owedIn(dataDir)}.tmp`, owedIn(dataDir));
+}
+/** Has the next pass of the term remove those of these uploads that no message names any more. */
+export function oweUploads(dataDir: string, names: Iterable<string>): void {
+  writeOwed(dataDir, [...new Set([...readOwed(dataDir), ...names])]);
+}
+
 /** What stays of a row whose words went: what places it in the conversation. */
 const bare = ({ id, at, role, parentId, replyToId, turnId, sendId, requestMessageId, turnTerminal, turnSucceeded }: Message, text: string): Message =>
   Object.fromEntries(Object.entries({ id, at, role, kind: "text", text, parentId, replyToId, turnId, sendId, requestMessageId, turnTerminal, turnSucceeded }).filter(([, value]) => value !== undefined)) as unknown as Message;
@@ -78,15 +94,6 @@ export function createGroupExpiry(deps: GroupExpiryDeps) {
   const now = deps.now ?? Date.now;
   /** Sessions with nothing left to lose, so that each pass does not load them all again. */
   const done = new Set<string>();
-  /** The names of the uploads a cut leaves unnamed, written before the cut: a stop in between would forget them. */
-  const owed = join(deps.dataDir, "group-expiry.json");
-  const readOwed = (): string[] => {
-    try { return JSON.parse(readFileSync(owed, "utf8")) as string[]; } catch { return []; }
-  };
-  const writeOwed = (names: readonly string[]) => {
-    writeFileSync(`${owed}.tmp`, JSON.stringify(names), { mode: 0o600 });
-    renameSync(`${owed}.tmp`, owed);
-  };
 
   function cutSession(botId: string, threadId: string): boolean {
     const marker = serverLine(deps.threadLanguage(threadId), "server.messengers.group.cut");
@@ -95,10 +102,8 @@ export function createGroupExpiry(deps: GroupExpiryDeps) {
     deps.forgetRuns([threadId]);
     const forgotten = deps.forgetSessions([{ botId, threadId }]);
     if (cuts.length) {
-      const names = new Set(readOwed());
       const cut = new Set(cuts.map(({ id }) => id));
-      for (const message of messages) if (cut.has(message.id)) for (const found of JSON.stringify(message).matchAll(UPLOAD)) names.add(found[1]!);
-      writeOwed([...names]);
+      oweUploads(deps.dataDir, messages.filter(({ id }) => cut.has(id)).flatMap((message) => uploadNames(JSON.stringify(message))));
       for (const message of cuts) deps.store.cutMessage(threadId, message);
     }
     // After the cut: it is what rewrites the database's journal, which still holds the words the rows had.
@@ -139,8 +144,14 @@ export function createGroupExpiry(deps: GroupExpiryDeps) {
         }
       }
     }
-    const names = readOwed();
-    const uploads = names.length ? deps.removeUploads(new Set(names)).then(() => rmSync(owed, { force: true })) : Promise.resolve();
+    const names = readOwed(deps.dataDir);
+    // What a deleted message handed over while these went waits for the next pass.
+    const settled = () => {
+      const left = readOwed(deps.dataDir).filter((name) => !names.includes(name));
+      if (left.length) writeOwed(deps.dataDir, left);
+      else rmSync(owedIn(deps.dataDir), { force: true });
+    };
+    const uploads = names.length ? deps.removeUploads(new Set(names)).then(settled) : Promise.resolve();
     return { sessions, uploads };
   }
 

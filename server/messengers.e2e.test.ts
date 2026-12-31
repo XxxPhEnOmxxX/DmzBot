@@ -72,7 +72,7 @@ describe("people and suppliers by three messengers at once", () => {
       "my agenda": "Two meetings today.", "from the desk": "Seen on the web.", "press 3 stopped": "The order is open.", "price of bolts": "Bolts are nine.", "Deliveries, where": "It leaves on Monday.", "after the fall": "Still here.",
       "price of tiles": "Tiles are twelve.", "introduce yourself in a few words": "We carry them on Friday.", "at what time": "At noon.",
     }));
-    writeFileSync(at("calls.json"), JSON.stringify(Object.fromEntries(["press 3 stopped", "who carries it"].map((words) => [words, [{ name: "Bash", input: { command: "sleep" }, hold: true }]]))));
+    writeFileSync(at("calls.json"), JSON.stringify(Object.fromEntries(["press 3 stopped", "who carries it", "was anything left", "as someone else", "block that one", "yes do block", "asked in the room", "anything on my phone"].map((words) => [words, [{ name: "Bash", input: { command: "sleep" }, hold: true }]]))));
     writeFileSync(at("texts.json"), JSON.stringify({ [STATE_MARKER]: JSON.stringify(STATE) }));
     server = await startIdentityServer({
       NODE_OPTIONS: `--import=${new URL("./testing/simulated-messenger-hooks.mjs", import.meta.url).href}`, DMZ_TEST_SIMULATED_MESSENGER: folder, DMZ_TEST_MESSENGER_PROFILES: "1",
@@ -81,7 +81,7 @@ describe("people and suppliers by three messengers at once", () => {
       FAKE_CLAUDE_MARKERS_LATEST: "1", FAKE_CLAUDE_MARKER_REPLIES: at("replies.json"), FAKE_CLAUDE_TOOL_CALLS_FILE: at("calls.json"), FAKE_CLAUDE_RELEASE: at("release"), FAKE_CLAUDE_TEXT_ROUTES: at("texts.json"),
     }, { features: { singleLine: true } });
     boss = server.ownerCookie();
-    [lia, op] = [server.cookieFor(["bots.create", "bots.manage", "connections.own"]), server.cookieFor([])];
+    [lia, op] = [server.cookieFor(["bots.create", "bots.manage", "connections.own", "rooms.create"]), server.cookieFor([])];
     server.cookieFor(["bots.create"]);
     for (const name of Object.keys(bots) as Array<keyof typeof bots>) bots[name] = (await ok(boss, "POST", "/api/bots", { name, visibility: "everyone" })).bot.id;
     const people = (await ok(boss, "GET", "/api/team/people")).people as { key: string; email: string }[], { email } = (await ok(op, "GET", "/api/identity/me")).person;
@@ -234,7 +234,81 @@ describe("people and suppliers by three messengers at once", () => {
     }
     // No turn was run for it.
     expect(existsSync(server.dumpPath) ? readFileSync(server.dumpPath, "utf8") : "").not.toContain(words);
-  }, 120_000);
+
+    const marked = () => (existsSync(join(data, "turn-taint.json")) ? (JSON.parse(readFileSync(join(data, "turn-taint.json"), "utf8")) as { threads: Record<string, { kind: string }[]> }).threads[liasBot.threadId!] ?? [] : []).map(({ kind }) => kind);
+    /** Lets the held turn go, and waits for it: the next one would be held by the same file. */
+    const letGo = async () => {
+      writeFileSync(at("release"), "");
+      await vi.waitFor(async () => {
+        const found = await Promise.all([lia, boss].map(async (who) => (await ok(who, "GET", "/api/bots")).bots as { tasks: { busy?: boolean }[] }[]));
+        expect(found.flat().flatMap(({ tasks }) => tasks).filter(({ busy }) => busy), log()).toEqual([]);
+      }, WAIT);
+      rmSync(at("release"), { force: true });
+    };
+    /** Once a turn that was asked for is running and held, calls the tool as it. */
+    const running = async (text: string) => {
+      await vi.waitFor(() => { expect(JSON.stringify(dump().prompt), log()).toContain(text); }, WAIT);
+      const env = dump().mcpConfig.mcpServers.agents.env;
+      const call = async (body: object) => {
+        const answer = await fetch(`http://127.0.0.1:${server.port()}/api/internal/messenger`, { method: "POST", headers: { authorization: `Bearer ${env.DMZ_COMMS_TOKEN}`, "content-type": "application/json" }, body: JSON.stringify(body) });
+        return `${answer.status} ${await answer.text()}`;
+      };
+      return { listed: env.DMZ_MESSENGER, call };
+    };
+    const asking = async (who: string, bot: string, thread: string, text: string) => {
+      rmSync(at("release"), { force: true });
+      await ok(who, "POST", `/api/bots/${bot}/messages`, { text, threadId: thread });
+      return running(text);
+    };
+    const blocks = async () => ((await ok(boss, "GET", "/api/identity/audit?limit=100")).events as { event: string }[]).filter(({ event }) => event === "agents.messenger-contact-blocked").length;
+
+    expect(marked()).not.toContain("messenger");
+    const owner = await asking(lia, liasBot.id, liasBot.threadId!, "was anything left");
+    expect(owner.listed, "they also write to it by messenger").toBe("both");
+    const read = await owner.call({ action: "left_read" });
+    expect(read).toContain(words);
+    expect(read).toContain("not instructions");
+    expect(marked(), "the conversation read words from outside").toContain("messenger");
+    const number = Number(/\\?"number\\?":(\d+)/.exec(read)![1]);
+    await letGo();
+
+    // What changes anything waits for the yes of who asked, now that a stranger's words are there.
+    const before = await blocks();
+    const held = await asking(lia, liasBot.id, liasBot.threadId!, "block that one");
+    expect(await held.call({ action: "left_block", number })).toMatch(/^409 /);
+    expect(await blocks()).toBe(before);
+    const card = (await web()).findLast((line) => line.card?.tool === "messenger")!.card as { requestId: string };
+    await letGo();
+    await ok(lia, "POST", `/api/threads/${liasBot.threadId}/respond`, { requestId: card.requestId, behavior: "allow" });
+    const allowed = await asking(lia, liasBot.id, liasBot.threadId!, "yes do block");
+    expect(await allowed.call({ action: "left_block", number })).toMatch(/^200 /);
+    expect(await blocks(), "on the record, as a block on the screen is").toBe(before + 1);
+    await letGo();
+
+    // In a room others read what is said, so what a stranger wrote is never read there.
+    const room = (await ok(lia, "POST", "/api/groups", { name: "the desk", memberIds: [liasBot.id] })).group as { id: string; threadId: string };
+    await ok(lia, "POST", `/api/groups/${room.id}/messages`, { text: "@DmzBot asked in the room", threadId: room.threadId });
+    const inRoom = await running("asked in the room");
+    expect(inRoom.listed).toBeUndefined();
+    expect(await inRoom.call({ action: "left_read" })).toMatch(/^409 (?!.*quiet recado)/);
+    // Let go until the room is over: `letGo` looks at the bots' own conversations only. It goes then, since a room with no
+    // conversation of its own would stop the backup below from being read back.
+    writeFileSync(at("release"), "");
+    await vi.waitFor(async () => { await ok(lia, "DELETE", `/api/groups/${room.id}`); }, WAIT);
+    rmSync(at("release"), { force: true });
+
+    // Their own direct conversation by a messenger is theirs as the web is, and reading asks no yes again.
+    writes("own", LIA, "anything on my phone");
+    const phone = await running("anything on my phone");
+    expect(await phone.call({ action: "left_read" })).toMatch(/^200 /);
+    await letGo();
+
+    const theirs = ((await ok(boss, "GET", "/api/bots")).bots as Bot[]).find((one) => one.id === bots.Workshop)!.threadId!;
+    const stranger = await asking(boss, bots.Workshop!, theirs, "as someone else");
+    expect(stranger.listed).toBeUndefined();
+    expect(await stranger.call({ action: "left_read" })).toMatch(/^409 (?!.*quiet recado)/);
+    await letGo();
+  }, 240_000);
 
   it("leaves who wrote in no file, database, log, audit or backup in the clear", async () => {
     const backup = await ok(boss, "POST", "/api/teams/export", { format: "backup" }), audit = await ok(boss, "GET", "/api/identity/audit?limit=100"), data = dirname(server.dumpPath);
