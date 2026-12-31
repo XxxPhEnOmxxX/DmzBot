@@ -18,7 +18,7 @@ import { holdsTeamTools, manages, managesSetup, OUTSIDE_BRANCH } from "./unit-le
 import { dataCleanupOn } from "./data/cleanup.ts";
 import { appsComeByGrant } from "./inherited-apps.ts";
 import { CONNECTION_IDS, type ConnectionId } from "../shared/connections.ts";
-import type { NewBotMissing, TeamSetupFields, TeamSetupOperation, TeamSetupRequest, TeamSetupGroup, TeamSetupNotReleased, TeamSetupResult, TeamSetupUndo } from "../shared/team-setup.ts";
+import type { NewBotMissing, TeamSetupFields, TeamSetupOperation, TeamSetupRequest, TeamSetupGroup, TeamSetupResult, TeamSetupUndo } from "../shared/team-setup.ts";
 
 const FIELD_LABELS: Record<string, string> = { name: "Name", title: "Title", description: "Description", cwd: "Working folder", connections: "Connections asked for", model: "Bot model" };
 const modelSelectionText = (selection: ModelSelection) =>
@@ -160,8 +160,10 @@ type DeletionArgs = { botId: string; threadId: string; targetBotId: string; reas
 /** Server-only invocation lease. Never saved on a request or approval card. */
 type SubmitAuthority = { canCommit?: () => boolean };
 
+type NotReleased = { botId: string; mcpServers: string[] };
+
 /** Names asked for one bot and not kept in its list, added to that bot's line. */
-function noteLeftOut(into: TeamSetupNotReleased[], botId: string, asked: unknown, kept: unknown): void {
+function noteLeftOut(into: NotReleased[], botId: string, asked: unknown, kept: unknown): void {
   if (!Array.isArray(asked) || !Array.isArray(kept)) return;
   const out = [...new Set(asked as string[])].filter((name) => !kept.includes(name));
   if (out.length) into.push({ botId, mcpServers: out });
@@ -169,6 +171,8 @@ function noteLeftOut(into: TeamSetupNotReleased[], botId: string, asked: unknown
 
 export class TeamSetupRequestService {
   private readonly resolving = new Set<string>();
+  /** The names a plan lost when it was read, by the request it made: never stored (setup-card-view.ts). */
+  private readonly leftOut = new WeakMap<TeamSetupRequest, NotReleased[]>();
   private readonly options: Options;
   constructor(options: Options) { this.options = options; }
 
@@ -297,7 +301,7 @@ export class TeamSetupRequestService {
     }
     const entries = [...combined.values()];
     if (entries.filter((operation) => operation.action === "create").length > MAX_NEW_BOTS) throw new TeamSetupError(`Review at most ${MAX_NEW_BOTS} new bots in one setup`);
-    const notReleased: TeamSetupNotReleased[] = [];
+    const notReleased: NotReleased[] = [];
     const operations: TeamSetupOperation[] = entries.map((operation) => {
       const target = operation.action === "update" ? this.options.store.bot(operation.botId) : undefined;
       const { soulAppend, ...requested } = operation.fields;
@@ -326,7 +330,8 @@ export class TeamSetupRequestService {
     for (const operation of operations) if (operation.botId === lead.id) Object.assign(requesterScope, operation.fields);
     const request: TeamSetupRequest = { version: 1, requestId: newId(), botId: args.botId, threadId: args.threadId,
       reason: redactSecretsInText(parsed.data.reason), createdAt: Date.now(), requesterRevision: teamSetupRevision(lead, requesterScope),
-      newTeams: [], operations, ...(args.group ? { group: args.group } : {}), ...(notReleased.length ? { notReleased } : {}) };
+      newTeams: [], operations, ...(args.group ? { group: args.group } : {}) };
+    if (notReleased.length) this.leftOut.set(request, notReleased);
     this.validate(request, false);
     return request;
   }
@@ -357,9 +362,11 @@ export class TeamSetupRequestService {
   private async submitted(request: TeamSetupRequest, args: SubmitAuthority & { from?: RequestFrom }) {
     const past = this.options.reach?.asked(request);
     if (past) throw closedTo(past);
-    const grant = this.grant(request);
-    if (grant) return { ...await this.applyImmediately(request, args.from, args.canCommit), appliedBy: grant };
-    const { notReleased } = request;
+    // Told to the bot in this answer alone.
+    const lost = this.leftOut.get(request), grant = this.grant(request);
+    const named = lost && this.options.reach?.told(request.threadId, lost.map((one) => one.botId)) === true;
+    const notReleased = lost && (named ? lost : lost.map(({ botId }) => ({ botId })));
+    if (grant) return { ...await this.applyImmediately(request, args.from, args.canCommit), appliedBy: grant, ...(notReleased ? { notReleased } : {}) };
     return { ...this.card(request, args.from), applied: false, state: "pending" as const, ...(notReleased ? { notReleased } : {}) };
   }
 
@@ -450,7 +457,7 @@ export class TeamSetupRequestService {
       return { ...operation, fields: { ...fields, ...(answer?.connected.length ? { connections: answer.connected } : {}) } };
     }) };
     // Released when the card was made is not released now.
-    const notReleased = [...request.notReleased ?? []];
+    const notReleased = [...this.leftOut.get(request) ?? []];
     if (via !== "revert") decided.operations = decided.operations.map((operation) => {
       const bot = operation.action === "update" ? this.options.store.bot(operation.botId) : undefined, names = operation.fields.mcpServers;
       if (!bot || !Array.isArray(names)) return operation;
@@ -470,7 +477,7 @@ export class TeamSetupRequestService {
       const bot = this.options.store.bot(id);
       if (bot) recordProfileChange(id, actor, via, profile, profileSnapshot(bot));
     }
-    if (via !== "revert" && notReleased.length) result.notReleased = notReleased;
+    if (via !== "revert" && notReleased.length) result.serversLeftOut = [...new Set(notReleased.map((one) => one.botId))];
     if (via !== "revert") try {
       this.options.reach?.recorded(request, auth, before.map(({ id, servers }) => ({ botId: id, before: servers, after: this.options.store.bot(id)?.mcpServers ?? null })));
     } catch (error) {

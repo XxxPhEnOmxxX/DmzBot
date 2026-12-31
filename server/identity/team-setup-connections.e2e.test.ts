@@ -129,6 +129,9 @@ describe("a team setup that applies with no card", () => {
   it("keeps a server that was not released to the bot out of its list, and a turn starts only the released one", async () => {
     const card = await plan(await leadTurn(owner), ["liberado", "nao-liberado"]);
     expect(card.state).toBe("applied");
+    // Others read the room, and not all of them may read the clerk's servers: the bot is told, and no name.
+    expect(card.notReleased).toEqual([{ botId: clerk.id }]);
+    expect(JSON.stringify(card)).not.toContain("nao-liberado");
     expect(await serversOf(clerk.id)).toEqual(["liberado"]);
     const started = await clerkStarts();
     expect(started).toContain("liberado");

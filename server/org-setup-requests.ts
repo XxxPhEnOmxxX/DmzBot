@@ -9,6 +9,7 @@ import { newId } from "./contracts.ts";
 import type { OrgHost } from "./host/org-host.ts";
 import { OrgError } from "./identity/org.ts";
 import { serverLine, type ServerLineKey } from "./server-lines.ts";
+import type { StudioAsk } from "../shared/studio-asks.ts";
 import { asksYes, LAYOUT_REFUSALS, OWN_UNDO_MS, type FamilyOutcome } from "./studio/apply.ts";
 import { arrangeSchema, type ArrangeFamily } from "./studio/arrange-operations.ts";
 import type { Changes, StoredOperation } from "./studio/changes.ts";
@@ -114,13 +115,13 @@ export function createOrgSetupRequests({ org, bots, store, changes, personId, st
     ? arrange(person, (family, viewer) => family.rehearse(viewer, operations, "bot")) : groups.rehearse(person, operations as OrgOperation[], "bot", { sees: seenBy(person), moving }));
   /** What the plan would do, with what its moves give and take as the screen tells it. Security (P4): what the person may
    * not read is said once, whatever it is and however much. */
-  function look(person: string, operations: readonly Operation[]): { preview: FamilyOutcome | Outcome; brings: string[]; gives: boolean } {
+  function look(person: string, operations: readonly Operation[]): { preview: FamilyOutcome | Outcome; moves: (Impact | null)[]; brings: string[]; gives: boolean } {
     const made = studio(), viewer = made?.viewer(person), moves: (Impact | null)[] = [];
     const preview = rehearse(person, operations, (move) => void moves.push(made && viewer ? made.impact(viewer, move) : null));
     const told = moves.flatMap((one) => [...one?.gains ?? [], ...one?.losses ?? []].map((line) => line.text));
     // What can't be read here may be something it gives.
     const gives = ("gives" in preview && preview.gives) || moves.some((one) => !one || one.hidden || one.gains.length > 0);
-    return { preview, gives, brings: [...told, ...(moves.some((one) => !one || one.hidden) ? [sayTo(person)("server.studio.impact.hidden")] : [])] };
+    return { preview, moves, gives, brings: [...told, ...(moves.some((one) => !one || one.hidden) ? [sayTo(person)("server.studio.impact.hidden")] : [])] };
   }
   const run = (person: string, operations: readonly Operation[], record: (outcome: FamilyOutcome | Outcome) => void): void => {
     if (operations.some(isArrange)) arrange(person, (family, viewer) => family.run(viewer, operations, { expect: () => {}, record }, "bot", personId(person)));
@@ -171,6 +172,26 @@ export function createOrgSetupRequests({ org, bots, store, changes, personId, st
       return { requestId: request.requestId, messageId, title: say("server.org.changedTitle"), summary: say("server.org.changedTitle"), detail, applied: true, state: "applied" as const };
     },
 
+    /** A groups card that waits, for who asked: what its yes would do now. Security: told to who may answer it on the
+     * conversation and to nobody else; null to them. `closed` once there is nothing to answer. */
+    pending({ threadId, requestId, person }: { threadId: string; requestId: string; person: string }): StudioAsk | "closed" | null {
+      const card = find(threadId, requestId)?.card, request = card?.orgRequest;
+      if (!card || !request || card.answered || card.dismissed || card.expired) return "closed";
+      if (request.person !== person || !studio()?.viewer(person)?.visible.thread(threadId)) return null;
+      const unread: StudioAsk = { threadId, requestId, reason: request.reason, nodes: [], preview: null };
+      try {
+        const { preview, moves } = look(person, request.operations);
+        return { ...unread, nodes: [...new Set((preview.kept as StoredOperation[]).flatMap(nodesOf))], preview: {
+          // No mark: the yes is the card's own answer.
+          mark: "", confirm: true, lines: preview.lines, shown: preview.shown, undoable: preview.undoable, warnings: preview.warnings,
+          gains: moves.flatMap((one) => one?.gains ?? []), losses: moves.flatMap((one) => one?.losses ?? []), hidden: moves.some((one) => !one || one.hidden),
+        } };
+      } catch (error) {
+        if (error instanceof OrgError || error instanceof OrgSetupError) return unread;
+        throw error;
+      }
+    },
+
     /** Null when no groups card has this id. */
     respond({ threadId, requestId, behavior, person }: { threadId: string; requestId: string; behavior: string; person: string }): Answer | null {
       const message = find(threadId, requestId), card = message?.card, request = card?.orgRequest;
@@ -212,7 +233,10 @@ export function createOrgSetupRequests({ org, bots, store, changes, personId, st
       const moved = since(person, request.change);
       if (moved !== null) return no(moved, 409, true);
       try {
-        if ((!made || now() - made.at > OWN_UNDO_MS) && look(person, request.undo).gives) return no(sayTo(person)("server.org.undoLate"));
+        if ((!made || now() - made.at > OWN_UNDO_MS) && look(person, request.undo).gives) {
+          if (made) store.patchMessage(threadId, message.id, { card: { ...card, orgRequest: { ...request, undoLate: true } } });
+          return no(sayTo(person)("server.org.undoLate"));
+        }
         run(person, request.undo, ({ notices = [] }) => {
           changes.undone(request.change!, personId(person));
           note = notices.join("\n");

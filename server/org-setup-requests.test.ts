@@ -64,7 +64,7 @@ const stored = () => {
   return { changes: createChanges(identity.db), personId: idOf, now: () => Date.now() + later, studio: () => ({ family, impact: ({ person: who }: StudioViewer, move: object) => {
     const { gains = [], losses = [], hidden = false } = impact(who, move), line = (text: string) => ({ family: "mcp", meaning: "granted" as const, text });
     return { gains: gains.map(line), losses: losses.map(line), hidden, stays: "" };
-  }, viewer: (key: string) => ({ person: key, visible: { bot: (id: string) => !unseen.get(key)?.has(id) } }) as unknown as StudioViewer }) };
+  }, viewer: (key: string) => ({ person: key, visible: { bot: (id: string) => !unseen.get(key)?.has(id), thread: () => !unseen.get(key)?.has("thread") } }) as unknown as StudioViewer }) };
 };
 const kept = () => identity.db.prepare('SELECT "by", via, bot_id, operations, undone_at FROM org_changes ORDER BY rowid').all().map((row) => ({ by: row.by, via: row.via, bot: row.bot_id, operations: JSON.parse(String(row.operations)), undone: row.undone_at !== null }));
 
@@ -229,6 +229,37 @@ describe("what waits for a yes", () => {
   });
 });
 
+describe("a groups card that waits, for the map", () => {
+  it("is told to who asked while they read the conversation, with what its yes would do now, and is over once answered", () => {
+    const boss = person("admin@x.test", "admin"), gina = person("gina@x.test"), other = person("other@x.test", "admin");
+    const unit = host.createUnit(boss.key, { name: "Sul" }).id;
+    impact = () => ({ gains: ["Notas"], hidden: true });
+    submit(boss, [{ op: "add_person", group: "Sul", person: gina.email, role: "responsible" }]);
+    const ask = () => ({ threadId: "t1", requestId: card().requestId!, person: boss.key });
+    expect(requests.pending(ask())).toMatchObject({ reason: "asked", nodes: [`unit:${unit}`], preview: { confirm: true, lines: [expect.stringContaining("gina@x.test")] } });
+    expect(requests.pending({ ...ask(), person: other.key })).toBeNull();
+    unseen.set(boss.key, new Set(["thread"]));
+    expect(requests.pending(ask())).toBeNull();
+    unseen.clear();
+    expect([host.view(boss.key).units[0]!.people, kept()]).toEqual([[], []]);
+    requests.respond({ ...ask(), behavior: "allow" });
+    expect(requests.pending(ask())).toBe("closed");
+  });
+
+  it("shows what moving a bot gives, says that part is kept from who asks, and has no preview where it no longer applies", () => {
+    const boss = person("admin@x.test", "admin");
+    const unit = host.createUnit(boss.key, { name: "Sul" }).id;
+    host.setPerson(boss.key, unit, person("gina@x.test").id, "responsible");
+    gains = () => ["Notas"];
+    impact = () => ({ gains: ["Notas"], hidden: true });
+    submit(boss, [{ op: "move_bot", bot: "till", group: unit }]);
+    const ask = { threadId: "t1", requestId: card().requestId!, person: boss.key };
+    expect(requests.pending(ask)).toMatchObject({ nodes: ["bot:till", `unit:${unit}`], preview: { gains: [{ text: "Notas" }], hidden: true } });
+    bots.splice(0, 1);
+    expect(requests.pending(ask)).toMatchObject({ preview: null, nodes: [] });
+  });
+});
+
 describe("authority", () => {
   it("refuses what the person cannot do, and what the bot's owner cannot do", () => {
     const boss = person("admin@x.test", "admin"), gina = person("gina@x.test"), ana = person("ana@x.test"), caio = person("caio@x.test");
@@ -357,6 +388,8 @@ describe("Undo on the card, once some time has passed", () => {
       later = LATE;
       expect(undo(boss), operation.op).toMatchObject({ state: "invalid", status: 409, error: expect.stringMatching(/gives access back/) });
       expect([state(), card().undone]).toEqual([after, undefined]);
+      // The card keeps that it is late, so it can lead to the line of the history.
+      expect(card().orgRequest?.undoLate, operation.op).toBe(true);
       later = OWN_UNDO_MS - 5_000;
       expect(undo(boss), operation.op).toMatchObject({ state: "undone" });
       expect(state()).toEqual(before);

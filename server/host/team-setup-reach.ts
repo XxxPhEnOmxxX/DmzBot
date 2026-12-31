@@ -8,6 +8,7 @@ import { widensConnections } from "../manager-limits.ts";
 import { personKey } from "../person-key.ts";
 import type { Changes } from "../studio/changes.ts";
 import { serverListChange } from "../studio/resource-operations.ts";
+import { createThreadReaders, type ThreadReadersDeps } from "../studio/thread-readers.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { BotRecord } from "../store.ts";
 import { heldToFloor, type BotFloorDeps } from "./bot-floor.ts";
@@ -18,6 +19,8 @@ export interface TeamSetupReachDeps extends BotFloorDeps {
   requester(botId: string, threadId: string): string | null;
   /** The Studio's History; without it a setup leaves no line. */
   history?: { changes: Pick<Changes, "recordChange">; version(): number; personId(person: string): string | undefined };
+  /** Who reads a conversation, and whether each of them may read a bot's setup; without it nothing is named. */
+  conversation?: ThreadReadersDeps & { edits(person: string, botId: string): boolean };
 }
 
 export type ServerLists = readonly { botId: string; before: string[] | null; after: string[] | null }[];
@@ -36,7 +39,12 @@ export function createTeamSetupReach(deps: TeamSetupReachDeps) {
     return null;
   };
   const by = (auth: RequestAuth) => (bot: BotRecord, patch: Partial<BotRecord>) => heldToFloor(floor, auth, bot, patch);
+  const readersOf = deps.conversation && createThreadReaders(deps.conversation);
   return {
+    /** Security: what the bot is told it may repeat to the conversation, so a server is named there only when everyone who
+     * reads it may read the list of every bot concerned. */
+    told: (threadId: string, botIds: readonly string[]): boolean =>
+      readersOf?.(threadId)?.every((person) => botIds.every((botId) => deps.conversation!.edits(person, botId))) === true,
     /** Security: a turn with no person opens nothing. */
     asked(request: TeamSetupRequest): string | null {
       const person = deps.requester(request.botId, request.threadId);

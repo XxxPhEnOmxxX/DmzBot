@@ -56,3 +56,20 @@ describe("the line a team setup leaves in the History", () => {
     expect(kept).toEqual([]);
   });
 });
+
+describe("whether the answer to the bot may name what was left out", () => {
+  const conversation = (readers: string[]) => createTeamSetupReach({
+    people: { permissionsOf: () => new Set() }, profileOff: () => [], bot: () => clerk, requester: () => "ana",
+    conversation: { people: () => readers, reads: () => true, botsOf: () => ["lead"], operators: () => [], seesBot: () => true, edits: (person) => person === "ana" },
+  });
+
+  it("does only where everyone who reads the conversation may read the bot's list", () => {
+    expect(conversation(["ana"]).told("t", ["clerk"])).toBe(true);
+    expect(conversation(["ana", "bia"]).told("t", ["clerk"])).toBe(false);
+  });
+
+  it("does not where who reads cannot be told", () => {
+    expect(conversation([]).told("t", ["clerk"])).toBe(false);
+    expect(reach("keeper").told("t", ["clerk"])).toBe(false);
+  });
+});

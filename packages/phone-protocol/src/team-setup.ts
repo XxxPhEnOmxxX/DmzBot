@@ -46,11 +46,10 @@ export interface TeamSetupResult {
   bots: Array<{ id: string; name: string; action: "created" | "updated" | "deleted"; modelSelection?: ModelSelection; chiefOfStaff?: boolean; missing?: NewBotMissing[] }>;
   newTeams: string[];
   error?: string;
-  /** MCP servers the plan asked for and left out, because they are not released to that bot. */
-  notReleased?: TeamSetupNotReleased[];
+  /** Bots a server asked for was left out of, because it is not released to them. Security: the card is read by people who
+   * may not read a bot's servers, so no name is kept. */
+  serversLeftOut?: string[];
 }
-
-export type TeamSetupNotReleased = { botId: string; mcpServers: string[] };
 
 /** The complete, reviewed operation. Of the execution permissions it changes only a bot's MCP server list. */
 export interface TeamSetupRequest {
@@ -66,8 +65,6 @@ export interface TeamSetupRequest {
   group?: TeamSetupGroup;
   deletion?: { botId: string; name: string; expectedRevision: string };
   result?: TeamSetupResult;
-  /** Left out when the plan was read; the result repeats it with what was left out on applying. */
-  notReleased?: TeamSetupNotReleased[];
   resumed?: boolean;
   /** Set when the setup applied on its own (direct-apply.ts) and Undo can reverse it. */
   undo?: TeamSetupUndo;

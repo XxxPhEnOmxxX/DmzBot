@@ -180,6 +180,18 @@ describe("team creation with every optional field filled in", () => {
     expect(out.text).toContain("Left out, not released to that bot: erp, crm (bot b-1).");
   });
 
+  it("propose_team_setup says which servers were left out of a setup applied at once", async () => {
+    const out = await callTool("propose_team_setup", { reason: "r", operations: [{ action: "update", botId: "b-1", fields: { mcpServers: ["erp"] } }] },
+      recording([], { state: "applied", result: { state: "applied" }, notReleased: [{ botId: "b-1", mcpServers: ["erp"] }] }));
+    expect(out.text).toContain("Left out, not released to that bot: erp (bot b-1).");
+  });
+
+  it("propose_team_setup names nothing left out when the answer names nothing", async () => {
+    const out = await callTool("propose_team_setup", { reason: "r", operations: [{ action: "update", botId: "b-1", fields: { mcpServers: ["erp"] } }] },
+      recording([], { state: "pending", title: "Team", notReleased: [{ botId: "b-1" }] }));
+    expect(out.text).toContain("Some of the requested servers are not released to bot b-1 and were left out. Which ones is not said here, since others read this conversation.");
+  });
+
   it("create_bot drops blank effort and variant from the model choice", async () => {
     const calls: Array<{ path: string; body: any }> = [];
     await callTool("create_bot", { name: "Scout", role: "Ops", instructions: "Work.", modelSelection: { instanceId: "codex", model: "gpt-5", effort: "", variant: "  " } },
