@@ -113,3 +113,46 @@ describe("someone by their phone, after the yes", () => {
     expect(await reach()).toEqual({ is: "no", why: "taken" });
   });
 });
+
+// The service writes to a phone and tells nobody who has one (spec 2026-12-27-98, section 7).
+describe("someone by their phone, where the service does not tell who has one", () => {
+  const byPhone = () => createRecipients({
+    store, blocks: blocks(), who: who(), limits: createStartLimits({ store, restored: () => false }), spaceOf: () => "one",
+    personOf: (_channel, _space, ref) => Object.entries(users).find(([id]) => store.refOf("one", id) === ref)?.[1] ?? null,
+    findIn: () => null, registersByPhone: () => true, taken: (_channel, _bot, contact) => held.includes(contact),
+  });
+  const to = (over: object = {}) => byPhone().reach({ channel: "c", link: "l1", perDay: 20, bot: "orders", by: "p_ana", phone: PHONE, name: "Rui", ...over });
+  const register = () => who().register("c", { id: PHONE, conversation: PHONE }, PHONE, "Rui", "adm");
+
+  // Security: a phone said in a conversation is written to only where someone who administers the channel put it there.
+  it("is nobody unless they wrote or were registered, and no row and no start come of it", async () => {
+    expect(await to()).toEqual({ is: "no", why: "not-found" });
+    expect([rows("contacts"), rows("conversations"), rows("starts")]).toEqual([[], [], []]);
+  });
+
+  it("is who was registered, who never wrote", async () => {
+    const { contact } = register();
+    expect(await to()).toEqual({ is: "contact", contact, conversation: String(rows("conversations")[0]!.id), fresh: true });
+    expect(rows("starts")).toEqual([]);
+  });
+
+  it("is who already wrote with that phone", async () => {
+    const conversation = wrote();
+    expect(await to()).toMatchObject({ is: "contact", conversation, fresh: false });
+  });
+
+  it("is not written to when the phone or their id asked for no more, and another bot's conversation stays its own", async () => {
+    register();
+    store.db.prepare("UPDATE conversations SET owner = 'another'").run();
+    expect(await to()).toEqual({ is: "no", why: "not-owner" });
+    store.db.prepare("UPDATE conversations SET owner = NULL").run();
+    blocks().block("c", String(rows("contacts")[0]!.id), "asked", null);
+    expect(await to()).toEqual({ is: "no", why: "asked" });
+  });
+
+  it("is reached through their own conversation when they use the bot", async () => {
+    wrote();
+    users = { [RUI.id]: "p_rui" };
+    expect(await to()).toEqual({ is: "user", person: "p_rui" });
+  });
+});

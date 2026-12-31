@@ -9,3 +9,6 @@ export const finderOf = (connectionOf: (channel: string) => MessengerConnection 
   const connection = connectionOf(channel);
   return connection?.find ? (phone) => connection.find!(phone) : null;
 };
+
+/** Whether the service writes to a phone and does not tell who has one. False also while the channel is not on. */
+export const byPhoneOf = (connectionOf: (channel: string) => MessengerConnection | null) => (channel: string): boolean => Boolean(connectionOf(channel)?.byPhone);
