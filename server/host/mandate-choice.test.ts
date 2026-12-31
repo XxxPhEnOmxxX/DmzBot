@@ -44,7 +44,7 @@ describe("the mandate a bot's automation call asks for", () => {
 
   it("keeps what only the screen sets, which a conversation cannot write", () => {
     const made = fixture();
-    const hidden = { publicPages: [{ bot: "bot", source: "site", days: 7 }], mayAsk: [{ kind: "bot", id: "other" }], overrides: [{ tool: "send", cls: "read" }] };
+    const hidden = { publicPages: [{ bot: "bot", source: "site", days: 7 }], mayAsk: [{ kind: "bot", id: "other" }], overrides: [{ tool: "send", cls: "read" }], writeOutside: { to: "patients", reason: "they asked", source: { kind: "event", field: "phone" }, perDay: 15 } };
     made.given.set("mine", { classes: [], native: "refused", outside: "refuse", ...hidden });
     made.say({ mandate: operate }, 201, { state: "applied", resultId: "mine" });
     expect(made.asked[0]![2]).toEqual({ ...operate, ...hidden });

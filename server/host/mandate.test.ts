@@ -13,7 +13,7 @@ import { removeTempDir } from "../testing/cleanup.ts";
 import type { AutomationItem } from "./automation-authority.ts";
 import { createAutomationLog } from "./automation-log.ts";
 import { createMandateGate } from "../mandate-gate.ts";
-import { createMandate, type MandateDeps } from "./mandate.ts";
+import { createMandate, narrows, type MandateDeps } from "./mandate.ts";
 
 const ANA = `p_${"a".repeat(22)}`, MARCOS = `p_${"m".repeat(22)}`;
 const folder = mkdtempSync(join(tmpdir(), "dmz-mandate-"));
@@ -32,14 +32,14 @@ function setup(over: Partial<MandateDeps> = {}, at = ++files) {
   const permissions = new Map<string, Set<Permission>>([[MARCOS, new Set(["routines.create", "bots.trust", "mandate.own"])], [ANA, new Set(["routines.create", "mandate.own"])]]);
   /** generation to what the server recorded about the turn. */
   const turns = new Map<string, { automation?: string; askers?: string[]; runId?: string }>([["auto", { automation: "r1", runId: "run1" }], ["chat", { askers: [ANA] }]]);
-  const blocked = new Set<string>(), ownAgents = new Set<string>();
+  const blocked = new Set<string>(), ownAgents = new Set<string>(), channels = new Set<string>();
   const audits: AuditEntry[] = [], refused: unknown[] = [], waiting: unknown[] = [];
   const log = createAutomationLog({ file: join(folder, `log-${at}.json`) });
   const mandates = createMandate({
     file: join(folder, `mandates-${at}.json`), pendingFile: join(folder, `pending-${at}.json`), log,
     authority: {
       item: (id) => items.get(id),
-      subjectOf: (id) => (items.has(id) ? { kind: "routine", id } : undefined),
+      subjectOf: (id) => (items.has(id) ? { kind: channels.has(id) ? "channel" : "routine", id } : undefined),
       blocked: (_kind, item) => (blocked.has((item as AutomationItem).id) ? "author-lacks-access" : undefined),
     },
     turns: {
@@ -63,7 +63,7 @@ function setup(over: Partial<MandateDeps> = {}, at = ++files) {
     audit: (entry) => { audits.push(entry); },
     ...over,
   });
-  return { mandates, items, permissions, turns, blocked, ownAgents, audits, refused, waiting, log, at };
+  return { mandates, items, permissions, turns, blocked, ownAgents, channels, audits, refused, waiting, log, at };
 }
 const turn = (generation = "auto", threadId = "t1"): TurnRef => ({ botId: "bot", threadId, generation });
 const action = (cls: ActionAsk["cls"] = "send-pay", more: Partial<ActionAsk> = {}): ActionAsk => ({ ...turn(), cls, tool: "send_mail", ...more });
@@ -264,6 +264,68 @@ describe("who gives a mandate", () => {
     const { mandates, audits } = setup();
     mandates.give("r1", mandate({ classes: ["write"] }), marcos);
     expect(audits).toEqual([{ actor: "id-m", event: "agents.mandate-changed", details: { automation: "r1", kind: "routine", classes: "write", native: "refused", outside: "refuse" } }]);
+  });
+});
+
+// Spec 2026-12-27-97, U2 (ADR 0021, amendment of 2026-12-28): writing first to someone outside is authorised on the screen only.
+describe("who authorises writing first to people outside", () => {
+  const writeOutside = { to: "patients with a ready report", reason: "they asked to be told", source: { kind: "event" as const, field: "phone" }, perDay: 15 };
+  const given = () => mandate({ classes: ["send-pay"], writeOutside });
+  const screen = { ...marcos, screen: true as const };
+  const entry = () => { const made = setup(); made.channels.add("r1"); return made; };
+
+  it("counts only a lower limit, or taking it away, as narrowing", () => {
+    const was = given(), next = (more: object) => mandate({ classes: ["send-pay"], writeOutside: { ...writeOutside, ...more } });
+    for (const same of [next({}), next({ perDay: 5 }), mandate({ classes: ["send-pay"] })]) expect(narrows(same, was), JSON.stringify(same)).toBe(true);
+    for (const wider of [next({ perDay: 16 }), next({ to: "everyone" }), next({ reason: "other" }), next({ source: { kind: "event", field: "other" } })]) expect(narrows(wider, was), JSON.stringify(wider)).toBe(false);
+    expect(narrows(was, mandate({ classes: ["send-pay"] }))).toBe(false);
+  });
+
+  it("tells the screen which automation may have it: the one of an entry channel alone", () => {
+    expect(entry().mandates.able("r1").writeOutside).toBe(true);
+    expect(setup().mandates.able("r1").writeOutside).toBe(false);
+    expect(entry().mandates.able("unknown").writeOutside).toBe(false);
+  });
+
+  it("takes it from the responsible on the screen, and keeps it", () => {
+    const { mandates } = entry();
+    mandates.give("r1", given(), screen);
+    expect(mandates.get("r1")!.writeOutside).toEqual(writeOutside);
+  });
+
+  it("refuses it from a conversation, a bot or an automation, new or changed", () => {
+    const { mandates } = entry();
+    for (const by of [marcos, { person: MARCOS, unattended: true }]) {
+      expect(() => mandates.give("r1", given(), by)).toThrow(expect.objectContaining({ status: 403, errorKey: "serverError.mandate.writeOutsideWeb" }));
+    }
+    expect(mandates.get("r1")).toBeUndefined();
+    mandates.give("r1", given(), screen);
+    for (const wider of [{ ...writeOutside, perDay: 16 }, { ...writeOutside, to: "everyone" }, { ...writeOutside, source: { kind: "event" as const, field: "other" } }]) {
+      expect(() => mandates.check("r1", mandate({ classes: ["send-pay"], writeOutside: wider }), marcos), JSON.stringify(wider)).toThrow(/web/);
+    }
+  });
+
+  it("lets anyone who may change the mandate leave it as it is, lower it or take it away", () => {
+    const { mandates } = entry();
+    mandates.give("r1", given(), screen);
+    mandates.give("r1", given(), marcos);
+    mandates.give("r1", mandate({ classes: ["send-pay"], writeOutside: { ...writeOutside, perDay: 5 } }), { person: MARCOS, unattended: true });
+    expect(mandates.get("r1")!.writeOutside!.perDay).toBe(5);
+    mandates.give("r1", mandate({ classes: ["send-pay"] }), { person: MARCOS, unattended: true });
+    expect(mandates.get("r1")!.writeOutside).toBeUndefined();
+  });
+
+  it("is acting alone: it takes bots.trust or the person's own agent", () => {
+    const { mandates, items } = entry();
+    items.set("r1", { ...items.get("r1")!, createdBy: ANA });
+    expect(() => mandates.give("r1", mandate({ writeOutside }), { person: ANA, unattended: false, screen: true })).toThrow(/bots.trust/);
+  });
+
+  it("is not given where no message could ever go: a tool as the source, or an automation with no event", () => {
+    const channel = entry(), routine = setup();
+    const tool = mandate({ classes: ["send-pay"], writeOutside: { ...writeOutside, source: { kind: "tool", server: "lab", tool: "ready_reports" } } });
+    expect(() => channel.mandates.give("r1", tool, screen)).toThrow(expect.objectContaining({ errorKey: "serverError.mandate.writeOutsideToolLater" }));
+    expect(() => routine.mandates.give("r1", given(), screen)).toThrow(expect.objectContaining({ errorKey: "serverError.mandate.writeOutsideEventOnly" }));
   });
 });
 

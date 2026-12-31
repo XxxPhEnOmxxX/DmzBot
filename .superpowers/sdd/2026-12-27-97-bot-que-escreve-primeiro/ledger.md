@@ -263,3 +263,22 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 - **Decisão** (ordem do Chefe, dentro do J28): "o crédito vale 24 h". Depois disso o envio conta como novo. A marca do crédito é separada de `begun`, para não reabrir quem já recebeu.
 - Provado por teste (limite 3, três consultados, cinco dias depois: saem 3) e retirando o prazo (o teste cai).
 - Releitura da revisão: a vaga do início pago passa a contar da hora do envio (na virada saíam 6 em 2 h com limite 3); caderno sem a marca é lido com ela vazia. Um teste para cada.
+
+## P12a — Automação a gente de fora, campo de evento (2026-12-30, **parcial**)
+
+- **Decisão do Chefe, por delegação, revisável:** a prova da fonte é o campo de evento (P12a) e depois o app conectado (P12b). O gate relatar ao servidor e o servidor chamar a ferramenta-fonte não entram: são mudança de arquitetura e do “naquele turno” da spec.
+- **Limitação:** rotina que lê de servidor MCP próprio não escreve a contato novo; a saída é um canal de entrada com poll.
+- **Respondida (D9, 31/12):** a limitação é aceita (a saída é canal de entrada que consulta o sistema). Citação literal do usuário: “Todas recomendações”.
+
+**O que o P12a entrega:** o campo `writeOutside` no mandato, dado e ampliado só na tela (`server/host/mandate.ts`); a prova da fonte (`server/host/messenger-source.ts`), ainda sem quem a chame; a marca `outside` em cada evento de fora do lote (no que já se grava, sem versão de banco; evento salvo antes não prova nada).
+
+**PARCIAL, o que fica recusado nesta fatia:**
+
+- Webhook simples e evento de app (a spec os cobre como “campo do evento”): o servidor não guarda o evento deles depois de montar o texto. Não cabe no P12b, que é outro mecanismo: pede passo próprio, **P12c**, guardando o evento pelo tempo do run.
+- Ferramenta como fonte: P12b (app conectado). Servidor MCP próprio segue recusado.
+- O início em si (ferramenta `write_first` para automação, limite do dia, texto não confirmado, repasse, aviso ao responsável): espera o P10, que mexe em `starts.ts` e `messenger-host.ts`.
+- A seção no `MandateDialog`: depois, com protótipo se for D3. Até lá só a API da web a grava.
+
+**Para a tela (2026-12-31):** o `GET` do mandato traz `able.writeOutside`, verdadeiro só em canal de entrada (a barreira continua em `check`); o teto de pessoas novas por dia é `WRITE_OUTSIDE_PER_DAY_MAX`. O texto da recusa por tipo de automação mudou por **decisão do Chefe por delegação de 31/12** (“Tome as decisões mais eficientes e que atendas os principios de projeto e do produto”): diz em palavras comuns que só a automação que começa por mensagem recebida num canal pode.
+
+**Provado retirando:** a recusa fora da tela, a fonte ferramenta (ao autorizar e ao provar), a automação sem canal de entrada, o `bots.trust`, a classe “Enviar e pagar”, o run da própria automação, a marca `outside` (na prova e no lote), o valor guardado e a preservação pelo cartão da conversa. Retirar a regra de `narrows` não derrubava nada, porque a recusa da tela vem antes; ganhou teste direto.
