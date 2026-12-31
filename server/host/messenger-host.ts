@@ -222,6 +222,7 @@ export interface MessengerHost {
   /** The write_first tool, for one turn, and whether the bot may list it in this conversation. */
   writeFirst(turn: WriteFirstTurn): RouteHandler;
   listsWriteFirst(bot: BotRecord, threadId: string, automation?: string): boolean | "templates";
+  takesTemplates(botId: string, person: string, automation: string): boolean;
   /** Whether the turn there answers a conversation of a messenger (host/held-actions.ts). */
   answersThere(threadId: string): boolean;
   /** An operator passes on who writes in one of these conversations, the last that a messenger's came in. */
@@ -270,7 +271,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   try { db = openMessengers(deps.dataDir); }
   catch (error) {
     console.error(`messengers: not started. ${error instanceof Error ? error.message : String(error)}`);
-    return { routes: NOT_WORKING, queues: null, door: closedDoor, start() {}, async stop() {}, release() {}, turnStarted() {}, matterOnly: () => true, turnSettled() {}, workLost() {}, reported() {}, noteLanded() {}, botGone(botId, name) { messengers.botGone(botId, name); }, sessionEnded() {}, operatorWrote() {}, groupTurn: { began() {} }, groupTool: () => async () => PASS, tool: () => async () => PASS, listsTool: () => false, writeFirst: () => async () => PASS, listsWriteFirst: () => false, answersThere: () => false, leftWho: () => null, transfer: () => ({ ok: false, why: "not-here" }), passAnswered: () => null,
+    return { routes: NOT_WORKING, queues: null, door: closedDoor, start() {}, async stop() {}, release() {}, turnStarted() {}, matterOnly: () => true, turnSettled() {}, workLost() {}, reported() {}, noteLanded() {}, botGone(botId, name) { messengers.botGone(botId, name); }, sessionEnded() {}, operatorWrote() {}, groupTurn: { began() {} }, groupTool: () => async () => PASS, tool: () => async () => PASS, listsTool: () => false, writeFirst: () => async () => PASS, listsWriteFirst: () => false, takesTemplates: () => false, answersThere: () => false, leftWho: () => null, transfer: () => ({ ok: false, why: "not-here" }), passAnswered: () => null,
       ways: { routes: ROUTES, cameBy: () => null, files: () => false, outOf: (_threadId, message) => (isReply(message) ? { is: "failed", why: "unreadable" } : null), isOut: () => false, barred: () => null }, contactOf: (threadId) => (isContactThread(store, threadId) ? { person: null } : undefined), quiet: { waits: ({ origin }) => origin === "contact", idleHours }, responsible: () => undefined, standing: () => undefined };
   }
 
@@ -665,6 +666,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     tool: createInternalMessengerRoutes({ transfer: transfers.transfer, stop: stopMessages, matter: matter.act, say: triggers.say, left: leftDoor.ask }),
     writeFirst: createInternalWriteFirstRoutes(ordered.ask),
     // Whoever is outside orders nothing, and a group has nobody to say yes.
+    takesTemplates: (botId, person, automation) => ordered.takesTemplates(botId, person, automation),
     listsWriteFirst: (bot, threadId, automation) => groups.of(threadId) === null && !contacts.has(threadId) && ordered.lists(bot.id, automation === undefined ? bot.defaultBot?.person ?? null : null, automation),
     answersThere: (threadId) => transfers.asked(threadId) !== null,
     leftWho: leftDoor.who,
