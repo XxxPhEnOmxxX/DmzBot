@@ -120,10 +120,10 @@ export function GroupBots({ view, unit, onChanged }: { view: OrgView; unit: OrgU
 }
 
 /** The group of a bot about to be created, for who manages every bot; the caller puts it there once it exists. */
-export function NewBotGroup({ name, onChange }: { name: string; onChange: (unitId: string | null) => void }) {
+export function NewBotGroup({ name, initial, onChange }: { name: string; initial?: string; onChange: (unitId: string | null) => void }) {
   const everyBot = useCan("bots.manage") === true;
   const [view, setView] = useState<OrgView | null>(null);
-  const [chosen, setChosen] = useState("");
+  const [chosen, setChosen] = useState(initial ?? "");
   const [asking, setAsking] = useState<{ unit: OrgUnitView; gains: string[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(async () => {

@@ -2,7 +2,7 @@
 // component names are shortened by the minifier, but its files keep their module's name (App, SettingsModal, ...), and a
 // component stack names the file each component came from. Only a name from CRASH_AREAS leaves; any other is "other".
 export const CRASH_AREAS = [
-  "App", "index", "rail", "ActivityPanel", "AnnouncementsPage", "AppEventEditor", "BotSettingsDialog",
+  "App", "index", "rail", "ActivityPanel", "AnnouncementsPage", "AppEventEditor",
   "BrowserDesktop", "BrowserPanel", "BrowserProfilesManager", "CloudAddDialog", "CommandAllowlistDialog",
   "ComputerFilesPane", "ComputerPanel", "DataPanel", "DesktopViewer", "EnginesSettings",
   "ImportDialog", "InboxPanel", "InspectorPanel", "KeyboardShortcutsModal",

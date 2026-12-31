@@ -59,34 +59,16 @@ describe("bot setup and tools in the real renderer", () => {
     const press = (keys: string) => ui("press", "--keys", keys);
     const bots = async (): Promise<SavedBot[]> => (await fixtureFetch(`${info.url}/api/bots`, {}, asOwner(info)).then((response) => response.json())).bots;
     const snapshot = async () => (await ui("snapshot")).snapshot as string;
-    // The bot's panel opens from the chat header's pill; click it only while closed.
-    const openPanel = () => expect.poll(() => evaluate(`(() => {
-      if (document.querySelector('[data-chathead-pill][aria-expanded="true"]')) return true;
-      document.querySelector('[data-chathead-pill]')?.click();
-      return false;
-    })()`), { timeout: 10_000 }).toBe(true);
-    // The panel's ⋯ opens once the panel, a lazy chunk, has painted; other ⋯ buttons on the page share its name. A
-    // setting's pop-up (Apps, say) sits over the panel, so close it first.
-    const openPanelMore = () => expect.poll(() => evaluate(`(() => {
-      const popupClose = document.querySelector('[data-setting-popup] [data-setting-popup-close]');
-      if (popupClose) { popupClose.click(); return false; }
-      const more = document.querySelector('[data-panel-more]')?.closest('button');
-      if (!more) return false;
-      if (more.getAttribute('aria-expanded') !== 'true') more.click();
-      return true;
-    })()`), { timeout: 10_000 }).toBe(true);
-    // Its MCP servers are on Bot settings (the panel's gear) → Apps it can use, a pop-up over the panel.
-    const openApps = async () => {
-      await openPanel();
+    // The bot's name in the chat opens its card on the map, whose "Tools" opens the node with its apps and MCP servers.
+    const openTools = async () => {
       await expect.poll(() => evaluate(`(() => {
-        if (document.querySelector('[data-panel-page-view="settings"]')) return true;
-        const gear = document.querySelector('[data-panel-gear]');
-        if (gear) gear.click();
+        if (document.querySelector('[data-studio-what=tools]')) return true;
+        const tools = [...document.querySelectorAll('[data-studio-what=card] [data-card-families] button')].find((button) => button.textContent.trim().startsWith('Tools'));
+        if (tools) tools.click();
+        else if (!document.querySelector('[data-studio-what=card]')) document.querySelector('[data-chathead-pill]')?.click();
         return false;
-      })()`), { timeout: 10_000 }).toBe(true);
-      await expect.poll(() => evaluate("Boolean(document.querySelector('[data-panel-page=\"apps\"]'))"), { timeout: 10_000 }).toBe(true);
-      await evaluate("document.querySelector('[data-panel-page=\"apps\"]').click(); true");
-      await expect.poll(snapshot, { timeout: 10_000 }).toContain("Connect another app");
+      })()`), { timeout: 60_000, interval: 500 }).toBe(true);
+      await expect.poll(snapshot, { timeout: 10_000 }).toContain("Add an MCP server…");
     };
     const reviewReadyBot = async (name: string, title: string) => {
       await expect.poll(() => evaluate(OPEN_BOT_LIST), { timeout: 10_000 }).toBe(true);
@@ -137,14 +119,19 @@ describe("bot setup and tools in the real renderer", () => {
     // exercises the same external open action as the shipped chat header.
     await runControlDmz(["send", "--bot", created[0].id, "--text", "Reply briefly for the sidebar test.", "--url", info.url], { env: asOwner(info).env });
     expect((await runControlDmz(["wait", "--bot", created[0].id, "--timeout", "20", "--url", info.url], { env: asOwner(info).env }) as { status: string }).status).toBe("settled");
-    await openApps();
-    expect(await evaluate("Boolean(document.querySelector('[data-simple-mcp]'))")).toBe(false);
+    await openTools();
     const settingsPage = () => evaluate("document.querySelector('[data-settings-page][aria-current=\"page\"]')?.getAttribute('data-settings-page') ?? null");
     const searchValue = () => evaluate("document.querySelector('[data-settings-search]')?.value ?? null");
-    // Usage in the panel's ⋯ shows what this bot has spent and opens Settings on Spending, in Advanced mode.
-    const openPanelUsage = async () => {
-      await openPanel();
-      await openPanelMore();
+    // Usage in the chat's ⋯ shows what this bot has spent and opens Settings on Spending, in Advanced mode.
+    const openChatUsage = async () => {
+      await expect.poll(() => evaluate(`(() => {
+        const back = document.querySelector('[data-studio-back-to-chat]');
+        if (back) { back.click(); return false; }
+        const more = document.querySelector('[data-chathead-controls] button[aria-label="More"]');
+        if (!more) return false;
+        if (more.getAttribute('aria-expanded') !== 'true') more.click();
+        return true;
+      })()`), { timeout: 10_000 }).toBe(true);
       const usageItems = async () => Object.entries((await ui("snapshot", "--interactive")).refs as Record<string, { role: string; name: string }>)
         .filter(([, entry]) => (entry.role === "menuitem" || entry.role === "button") && entry.name.startsWith("Usage") && entry.name.includes("$0.01"));
       await expect.poll(async () => (await usageItems()).length, { timeout: 10_000 }).toBe(1);
@@ -152,14 +139,13 @@ describe("bot setup and tools in the real renderer", () => {
       await ui("click", "--ref", `@${cost[0][0]}`);
       await expect.poll(settingsPage, { timeout: 10_000 }).toBe("usage");
     };
-    // The bot panel's close button has the same name, so press the one in the Settings dialog.
     const closeSettings = async () => {
       // Spending is an Advanced page, so opening it turned Advanced mode on; Simple's chat head comes back with it off.
       await evaluate("document.querySelector('[data-settings-advanced-switch][aria-checked=\"true\"]')?.click(); true");
       await evaluate("document.querySelector('[data-settings-search]').closest('[role=dialog]').querySelector('button[aria-label=\"Close settings\"]').click(); true");
       await expect.poll(() => evaluate("Boolean(document.querySelector('[data-settings-search]'))"), { timeout: 10_000 }).toBe(false);
     };
-    await openPanelUsage();
+    await openChatUsage();
     await ui("screenshot", "--out", `${info.logPath}.settings.png`);
     const search = await ui("snapshot", "--interactive");
     const searchRef = Object.entries(search.refs as Record<string, { role: string; name: string }>)
@@ -168,17 +154,16 @@ describe("bot setup and tools in the real renderer", () => {
     await ui("type", "--ref", `@${searchRef![0]}`, "--text", "standing");
     expect(await searchValue()).toBe("standing");
     await closeSettings();
-    await openPanelUsage(); // a stale search must not hide an external target
+    await openChatUsage(); // a stale search must not hide an external target
     expect(await searchValue()).toBe("");
     await closeSettings();
 
-    // Add the server where every app is added, from the panel's Connect another app.
-    await openApps();
-    await evaluate("document.querySelector('[data-panel-link=\"add-app\"]').click(); true");
-    await click("MCP servers");
+    // Add the server where every app is added, from the node's own button.
+    await openTools();
+    await evaluate("[...document.querySelectorAll('[data-studio-what=tools] button')].find((button) => button.textContent.trim() === 'Add an MCP server…').click(); true");
     // The registry loads on mount; Add MCP server is disabled until it finishes.
-    await expect.poll(() => evaluate("[...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Add MCP server')?.disabled"), { timeout: 10_000 }).toBe(false);
-    await click("Add MCP server");
+    await expect.poll(() => evaluate("[...document.querySelectorAll('button')].findLast(b => b.textContent.trim() === 'Add MCP server')?.disabled"), { timeout: 10_000 }).toBe(false);
+    await evaluate("[...document.querySelectorAll('button')].findLast(b => b.textContent.trim() === 'Add MCP server').click(); true"); // the node under it has one too
     await expect.poll(() => evaluate("Boolean(document.querySelector('textarea[aria-label=\"Server link or setup command\"]'))"), { timeout: 10_000 }).toBe(true);
     const pasted = await ui("snapshot", "--interactive");
     const textarea = Object.entries(pasted.refs as Record<string, { role: string; name: string }>)
@@ -204,14 +189,14 @@ describe("bot setup and tools in the real renderer", () => {
     await expect.poll(registry, { timeout: 10_000 }).toMatchObject([{ name: "fixture", enabled: true }]);
     await press("Escape");
     releaseMcpServers(info.dataDir, ["fixture"]); // the company releases it (ADR 0025): the bot's access lists only those
-    const useFixture = `${created[0].name} can use fixture`;
+    const useFixture = "fixture on this bot";
     const fixtureSwitch = () => evaluate(`document.querySelector(${JSON.stringify(`[aria-label="${useFixture}"]`)})?.getAttribute('aria-checked') ?? null`);
-    await openApps();
+    await openTools();
     await expect.poll(fixtureSwitch, { timeout: 10_000 }).toBe("true");
     await click(useFixture);
     await expect.poll(async () => (await bots()).find((bot) => bot.id === created[0].id)?.mcpServers, { timeout: 10_000 }).toEqual([]);
     await press("Escape");
-    await openApps();
+    await openTools();
     await expect.poll(fixtureSwitch, { timeout: 10_000 }).toBe("false");
 
     // New bot from above settings puts the new bot's chat in front: no

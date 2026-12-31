@@ -78,7 +78,6 @@ function ScreenUnavailable() {
 }
 
 export const ActivityPanel = lazyScreen("ActivityPanel", async () => (await import("./ActivityPanel")).ActivityPanel);
-export const BotSettingsDialog = pureScreen(lazyScreen("BotSettingsDialog", async () => (await import("./BotSettingsDialog")).BotSettingsDialog));
 export const ComputerPanel = lazyScreen("ComputerPanel", async () => (await import("./ComputerPanel")).ComputerPanel);
 export const InspectorPanel = lazyScreen("InspectorPanel", async () => (await import("./InspectorPanel")).InspectorPanel);
 export const KeyboardShortcutsModal = lazyScreen("KeyboardShortcutsModal", async () => (await import("./KeyboardShortcutsModal")).KeyboardShortcutsModal);
@@ -110,7 +109,7 @@ export const TeamFilesPage = lazyScreen("TeamFilesPage", async () => (await impo
 
 // Most opened first: a Cloud page fetches these in this order.
 const SCREENS = [
-  StudioPage, SettingsModal, BotSettingsDialog, PluginsPanel, ComputerPanel, TriggersPage, ActivityPanel, InspectorPanel, KeyboardShortcutsModal,
+  StudioPage, SettingsModal, PluginsPanel, ComputerPanel, TriggersPage, ActivityPanel, InspectorPanel, KeyboardShortcutsModal,
   NewBotDialog, RemoteAgentSettingsPanel, RoomPanel, RoomDataPanel, PublishedAppsPage, SkillBurgersPage, InboxPanel,
   TeamSettingsDialog, VoiceSetupDialog, TraceDialog, ShareBotDialog, CommandAllowlistDialog,
 ];

@@ -24,6 +24,24 @@ export const botModels = (cfg: Saved, edits: boolean): BotModel[] =>
 
 export const modelResources = (model: BotModel): ResourceKey[] => [...model.apps.map(appResource), ...model.servers.map(mcpResource)];
 
+/** Where the company's apps and servers stand for a bot being made. */
+export interface ResourceReach {
+  granted(botId: string, resource: ResourceKey): boolean;
+  personApps(): readonly string[];
+  /** The person's own apps serve this bot. */
+  ownAppsServe(person: string, botId: string): boolean;
+}
+
+/** Security: a model gives none of the company's apps and servers; what the bot does not already have is missing. */
+export function resourcesLacked(items: readonly ResourceKey[], botId: string, person: string | undefined, reach: ResourceReach) {
+  const { personApps } = reach;
+  return items.flatMap((item) => {
+    const personal = item.startsWith("app:") && personApps().includes(item.slice("app:".length));
+    if (personal ? person !== undefined && reach.ownAppsServe(person, botId) : reach.granted(botId, item)) return [];
+    return [{ item, because: "resource", who: personal ? "connections.own" : "connectors.manage" }];
+  });
+}
+
 /** What a personal bot is made with: its model, less what the administrator's default, already on `bot`, closed. */
 export function personalStart(cfg: Saved, bot: BotRecord, profileOff: ProfileOff): ConnectionId[] {
   const wanted = botModel(cfg, PERSONAL_BOT_MODEL)!.connections;

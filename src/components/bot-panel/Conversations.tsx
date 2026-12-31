@@ -4,13 +4,12 @@ import { ChevronDown, MessageSquare, Plus, Search } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
 import { useAdvancedMode } from "@/lib/interface-mode";
-import { SIDEBAR_INLINE, useMediaQuery } from "@/lib/use-media-query";
 import type { LocaleKey } from "@/locales";
 import { api, currentTaskBot, openBotThread, visibleMessages, type Bot, type Message } from "@/state/store";
 import { lastLine } from "../sidebar-preview";
 import { formatUpdatedAt, isArchived, isWorking, mainThreadFirst, orderedThreadList, SidebarThreadRow, stampClock, threadRecency, threadRowActions, threadUpdatedLabel, useRelativeNow } from "../SidebarThreadRow";
 import { filterTasks } from "../TaskPicker";
-import type { SimplePageId } from "./page-registry";
+import type { PageId } from "./panel-link";
 import { labelIconButtonCls, ListHeading, panelCardSurfaceCls, RowIcon, rowCls, ShowMoreRow } from "./rows";
 import { localizedTaskTitle } from "@/lib/task-title";
 import { useSettingsPlace } from "../settings/settings-place";
@@ -198,13 +197,11 @@ export function forgetConversationLines(): void {
 
 function useStartNewThread(bot: Bot, onStarted?: () => void): (() => void) | undefined {
   const dispatch = useStoreDispatch();
-  const phone = !useMediaQuery(SIDEBAR_INLINE, true);
   if (!canChat(bot)) return undefined;
   const project = bot.projects?.find((folder) => folder.id === bot.tasks?.find((task) => task.threadId === bot.threadId)?.projectId);
   return () => {
     dispatch({ type: "newTask", botId: bot.id, ...(project ? { projectId: project.id } : {}) });
     if (onStarted) onStarted();
-    else if (phone) dispatch({ type: "toggleSettings", open: false });
   };
 }
 
@@ -221,7 +218,6 @@ export function NewThreadButton({ bot, className, iconSize, onStarted }: { bot: 
 
 function useBotThreads(bot: Bot, onOpened?: () => void) {
   const state = useStoreSelector((s) => ({ instances: s.instances, pendingQueued: s.pendingQueued, transcriptGeneration: s.transcriptGeneration }), sameFields), dispatch = useStoreDispatch();
-  const phone = !useMediaQuery(SIDEBAR_INLINE, true);
   const tasks = bot.tasks ?? [{ threadId: bot.threadId, title: t("task.newShort"), createdAt: 0 }];
   const threads = tasks
     .filter((task) => !task.routineRunId)
@@ -236,17 +232,13 @@ function useBotThreads(bot: Bot, onOpened?: () => void) {
   const conversations = mainThreadFirst(orderedThreadList(threads.filter((task) => kept(task) || (!isArchived(task) && !task.closedBy))), bot.mainThreadId);
   const ended = orderedThreadList(threads.filter((task) => !kept(task) && !isArchived(task) && Boolean(task.closedBy)));
   const archived = orderedThreadList(threads.filter((task) => isArchived(task) && !kept(task)));
-  const latest = useRef({ bot, phone, onOpened });
-  latest.current = { bot, phone, onOpened };
-  const closeOnPhone = useCallback(() => {
-    if (latest.current.phone) dispatch({ type: "toggleSettings", open: false });
-  }, [dispatch]);
+  const latest = useRef({ bot, onOpened });
+  latest.current = { bot, onOpened };
   const select = useCallback((task: { threadId: string }) => {
     const { bot: current, onOpened: opened } = latest.current;
     if (opened) { openBotThread(dispatch, current, task.threadId, false); opened(); return; }
     if (task.threadId !== current.threadId) openBotThread(dispatch, current, task.threadId, false);
-    closeOnPhone();
-  }, [dispatch, closeOnPhone]);
+  }, [dispatch]);
   return { conversations, ended, archived, select, instances: state.instances, transcriptGeneration: state.transcriptGeneration };
 }
 type PanelThread = ReturnType<typeof useBotThreads>["conversations"][number];
@@ -304,7 +296,7 @@ function ThreadLine({ task, current, now, onSelect }: { task: PanelThread; curre
   );
 }
 
-export function BotConversations({ bot, onOpen }: { bot: Bot; onOpen: (page: SimplePageId) => void }) {
+export function BotConversations({ bot, onOpen }: { bot: Bot; onOpen: (page: PageId) => void }) {
   const { conversations, ended, archived, select } = useBotThreads(bot);
   const top = conversations.slice(0, CONVERSATIONS_SHOWN);
   const open = conversations.find((task) => task.threadId === bot.threadId);

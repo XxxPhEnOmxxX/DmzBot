@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { intlLocale } from "./i18n";
-import { intervalLabel, scheduleLabel, scheduleSentence, whenLabel } from "./schedule-label";
+import { intervalLabel, scheduleLabel, scheduleSentence, warmWhenLabels, whenLabel } from "./schedule-label";
 
 describe("schedule labels", () => {
   it.each([
@@ -54,5 +54,24 @@ describe("schedule labels", () => {
     expect(whenLabel(lastYear.getTime())).toBe(
       lastYear.toLocaleDateString(intlLocale(), { month: "short", day: "numeric" }),
     );
+  });
+});
+
+describe("warming the words for when", () => {
+  it("makes the browser's date and time words once it is idle, not before, and not after it was called off", () => {
+    let run: (() => void) | undefined;
+    vi.stubGlobal("requestIdleCallback", (work: () => void) => { run = work; return 7; });
+    const off = vi.fn();
+    vi.stubGlobal("cancelIdleCallback", off);
+    const date = vi.spyOn(Date.prototype, "toLocaleDateString"), time = vi.spyOn(Date.prototype, "toLocaleTimeString");
+    const stop = warmWhenLabels();
+    expect(date).not.toHaveBeenCalled();
+    run!();
+    expect(date).toHaveBeenCalledTimes(1);
+    expect(time).toHaveBeenCalledTimes(1);
+    stop();
+    expect(off).toHaveBeenCalledWith(7);
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 });

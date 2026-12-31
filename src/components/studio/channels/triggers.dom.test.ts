@@ -56,6 +56,9 @@ const open = async () => {
 };
 const row = (id: string) => document.querySelector<HTMLElement>(`[data-trigger="${id}"]`)!;
 const paths = () => calls.map(({ path }) => path);
+/** What the open node asks by itself, before anything about a link. */
+const NODE = ["/api/messengers", "/api/me/messengers"];
+const kindsAsked = () => paths().filter((path) => path === "/api/messengers/kinds").length;
 const applied = () => calls.filter(({ path }) => path === "/api/studio/apply").map(({ body }) => body.operations[0]);
 const add = () => press(button(t("studio.channels.trigger.add")));
 const save = () => press(button(t("studio.channels.trigger.saveOff")));
@@ -82,6 +85,7 @@ beforeEach(() => {
     channels = [{ id: "c1", kind: "simulated", name: "Front desk", place: { at: "company" }, own: false, on: true, state: "on", revision: 7, manages, gaps, links: [link(held, permissions)], hidden: false }];
     if (path === "/api/messengers") return reply({ channels, policy: "allow" });
     if (path === "/api/messengers/kinds") return reply({ kinds: [{ kind: "simulated", can: { tellsNewcomers } }] });
+    if (path === "/api/me/messengers") return reply({ linked: [], codes: [], channels: [] });
     const given = answer(path, body);
     if (given) return reply(given.body, given.status);
     if (path === "/api/studio/preview") return reply({ mark: "m1", confirm: false, lines: ["Server line"], shown: [], gains: [], losses: [], hidden: false, undoable: true });
@@ -121,7 +125,7 @@ describe("the triggers of a link, by who reads them", () => {
     expect(row("t1").textContent).toContain(t("automations.channel.someWord", { where: t("automations.channel.unseenGroup") }));
     expect(row("t1").querySelectorAll("button, [role=switch]")).toHaveLength(0);
     expect(button(t("studio.channels.trigger.add"))).toBeUndefined();
-    expect(paths()).toEqual(["/api/messengers"]);
+    expect(paths()).toEqual(NODE);
   });
 
   it("asks nothing about a channel the person does not see", async () => {
@@ -261,8 +265,8 @@ describe("the form", () => {
 
   it("asks what each service tells only when the form opens", async () => {
     await open();
-    expect(paths()).toEqual(["/api/messengers"]);
+    expect(kindsAsked()).toBe(1);
     await add();
-    expect(paths()).toContain("/api/messengers/kinds");
+    expect(kindsAsked()).toBe(2);
   });
 });

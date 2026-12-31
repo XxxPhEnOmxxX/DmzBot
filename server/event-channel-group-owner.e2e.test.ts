@@ -9,6 +9,7 @@ import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import type { FlowDocument } from "../shared/event-channel.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { type IdentityServer, startIdentityServer } from "./testing/identity-server.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const flow = JSON.parse(readFileSync(new URL("./testing/fixtures/event-flows/format-1/work-orders.json", import.meta.url), "utf8")) as FlowDocument;
 const folder = mkdtempSync(join(tmpdir(), "dmz-channel-owner-e2e-")), dump = join(folder, "turn.json"), release = join(folder, "release");
@@ -56,7 +57,7 @@ async function toolOf(cookie: string, botId: string, marker: string) {
 it("belongs to its group: its responsibles and the administrator alone, until its author stops responding for it", async () => {
   const south = await unit("Sul", [gina, dan], [eva]);
   await unit("Norte", [caio]);
-  const bot = (await ok(owner, "POST", "/api/bots", { name: "Balcao" })).bot.id as string;
+  const bot = (await ok(owner, "POST", "/api/bots", withOnly({ name: "Balcao" }, "automations"))).bot.id as string;
   await ok(owner, "PUT", `/api/bots/${bot}/unit`, { unitId: south });
 
   const nodes = flow.nodes.map(({ needs: _needs, ...node }) => (node.type === "wait" ? { ...node, ms: 500 } : node));

@@ -12,7 +12,7 @@ import { FIXTURE_PUBLIC_URL } from "../../server/testing/fixture-fetch.ts";
 import { devProxy } from "../dev-proxy.ts";
 import { UI_TOOLS_DIR, type UiHandle } from "./control-dmz-ui.ts";
 import { mountPreview, type MountedPreview } from "./preview-fixture.ts";
-import { previewOf } from "./ui-owner.ts";
+import { ownerRequest, previewOf } from "./ui-owner.ts";
 import { stopAfterTest } from "./ui-launcher.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -64,6 +64,8 @@ describe("cloud preview recovery in the real renderer", () => {
     const frameVisible = () => evaluate("Array.from(document.querySelectorAll('img')).some(img => img.src === window.cloudPreviewFixture.screenshot && img.complete && img.naturalWidth > 1 && getComputedStyle(img).visibility === 'visible')");
     const stat = (key: string) => evaluate(`window.cloudPreviewFixture.${key}`);
     const pause = (ms: number) => evaluate(`new Promise(resolve => setTimeout(() => resolve(true), ${ms}))`);
+
+    await ownerRequest(info!, "/api/bots", { method: "POST", body: JSON.stringify({ name: "Watched", connections: ["computer"] }) });
 
     preview = await mountPreview(previewOf(info!), {
       entry: "/scripts/testing/cloud-preview.tsx", route: "/__cloud-preview.html", title: "Isolated cloud preview regression", logLevel: "silent",

@@ -14,6 +14,7 @@ import { createMessengers } from "./identity/messengers.ts";
 import { readSeal } from "./messengers/seal.ts";
 import { sealSender } from "./messengers/sender.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 type Dump = { askSocket: string; prompt: unknown; systemPrompt?: string; mcpConfig: { mcpServers: { agents: { env: { DMZ_COMMS_TOKEN: string } } } } };
 const WAIT = { timeout: 90_000, interval: 150 };
@@ -92,7 +93,7 @@ describe("someone outside who writes to a bot", () => {
     owner = server.ownerCookie();
     boss = server.cookieFor(["connectors.manage", "bots.trust", "bots.manage"]);
     [op, ana] = [server.cookieFor([]), server.cookieFor(["bots.create", "connections.own"])];
-    for (const name of ["sales", "stock"] as const) bots[name] = (await ok(owner, "POST", "/api/bots", { name, visibility: "everyone" })).bot.id;
+    for (const name of ["sales", "stock"] as const) bots[name] = (await ok(owner, "POST", "/api/bots", withOnly({ name, visibility: "everyone" }, "automations", "data", "setup", "skill-authoring", "files"))).bot.id;
     const people = (await ok(owner, "GET", "/api/team/people")).people as { key: string; email: string }[], { email } = (await ok(op, "GET", "/api/identity/me")).person;
     for (const bot of Object.values(bots)) await ok(owner, "PUT", `/api/bots/${bot}/operators`, { operators: [`person:${people.find((one) => one.email === email)!.key}`] });
     own = ((await ok(ana, "GET", "/api/bots")).bots as Array<{ id: string; defaultBot?: object }>).find((one) => one.defaultBot)!.id;
@@ -120,7 +121,7 @@ describe("someone outside who writes to a bot", () => {
     await vi.waitFor(() => { expect(out("lia", "shop")).toEqual(["Plums are ten."]); }, WAIT);
     expect([(await lines()).length, (await lines(bots.stock)).length]).toEqual([2, 1]);
     const line = await lineWith("LIA-SECRET"), thread = (await detail(line)).sessions[0]!.thread, messages = await messagesOf(line);
-    expect(messages.find(({ role }) => role === "user")!.text).toContain("[UNTRUSTED CONTACT MESSAGE]\nplum price? LIA-SECRET\n[/UNTRUSTED CONTACT MESSAGE]");
+    expect(messages.find(({ role }) => role === "user")!.text).toBe("plum price? LIA-SECRET");
     // Not even who opened the channel to them, without operating the bot.
     for (const cookie of [boss, ana]) for (const path of [`/api/bots/${bots.sales}/lines/${line}`, `/api/threads/${thread}/messages`]) expect((await server.answer("GET", path, cookie)).status, path).toBe(404);
     expect(server.output()).not.toMatch(/LIA-SECRET|Name of lia/);

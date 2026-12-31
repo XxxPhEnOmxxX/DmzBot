@@ -1,6 +1,9 @@
 // What a connection to a messaging service is, to the core (ADR 0035, item 2): what it declares it can do, and how
 // messages come and go. The core never asks which service it is. testing/contract.ts is the battery each one passes.
 
+import type { RefusedBecause } from "../../shared/messengers.ts";
+export type { RefusedBecause };
+
 export type MediaKind = "image" | "document" | "audio" | "voice";
 /** The most bytes a file of each kind may have; 0 where the service takes none. */
 export type MediaLimits = Readonly<Record<MediaKind, number>>;
@@ -75,9 +78,6 @@ export interface MessengerDriver {
   signOut?(context: Pick<DriverContext, "channel" | "session" | "secrets" | "call" | "signal"> & { reason: "removed" | "disabled" }): Promise<boolean>;
 }
 
-/** `in-use`: the credential is good, but another system reads the messages of the account. `unpaired`: nobody took the
- * pairing step in time, and none is made again until someone asks. */
-export type RefusedBecause = "banned" | "signed-out" | "credentials" | "in-use" | "unpaired";
 /** After `down` or `refused` a connection does nothing more: the core closes it, and opens another when it is time.
  * `limited`: the service lets the account answer, but not start; `until` null when it does not say when that ends. It lasts
  * until the connection says `on` again without it. `why`: what ends it, where that is for someone to do. */

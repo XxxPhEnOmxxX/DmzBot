@@ -39,6 +39,8 @@ export interface SupervisorDeps {
   out(channel: string, why: Outage): void;
   /** The channel is on again, or nobody wants it on. */
   over(channel: string): void;
+  /** A connection that `by` asked for is on. */
+  connected(channel: string, by: string): void;
   /** `by` made the channel be of another account. When it throws, the account does not change. */
   accountChanged(channel: string, by: string): void;
   /** The service banned the account and its session was deleted. When it throws, the session stays until the next start. */
@@ -279,7 +281,10 @@ export function createSupervisor(deps: SupervisorDeps) {
       if (attempt.over) return connection;
       attempt.onAt ??= Date.now();
       stopClock(line);
+      const by = line.asked;
       line.asked = null;
+      // Before it is said to be on, so that whoever reads then finds it.
+      if (by !== null) tell(line.id, () => deps.connected(line.id, by));
       live(line, attempt.limited);
       return connection;
     }, (error: unknown) => {

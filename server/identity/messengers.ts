@@ -40,6 +40,9 @@ export interface MessengerChannel {
   revision: number;
   createdBy: string;
   createdAt: number;
+  /** Who last connected it with success, and when; null until someone did. */
+  connectedBy: string | null;
+  connectedAt: number | null;
 }
 
 export interface MessengerLink {
@@ -159,6 +162,7 @@ export function createMessengers(db: DatabaseSync, readOrg: () => OrgSnapshot, n
     place: row.place === "company" ? { at: "company" } : { at: row.place as "unit" | "bot", id: String(row.place_id) },
     owner: row.owner as string | null, settings: JSON.parse(String(row.settings)) as Record<string, string>, on: row.is_on === 1,
     revision: Number(row.revision), createdBy: String(row.created_by), createdAt: Number(row.created_at),
+    connectedBy: row.connected_by as string | null, connectedAt: row.connected_at as number | null,
   });
   const linkOf = (row: Record<string, unknown>): MessengerLink => ({
     id: String(row.id), channel: String(row.channel), to: row.bot_id === null ? { own: true } : { bot: String(row.bot_id) },
@@ -354,6 +358,12 @@ export function createMessengers(db: DatabaseSync, readOrg: () => OrgSnapshot, n
         record(by, "agents.messenger-changed", at, { changed: ["connection", ...(same(settings, at.settings) ? [] : ["settings"]), ...(at.on ? [] : ["on"])].join(", ") });
         return channel(id)!;
       });
+    },
+
+    /** Said by whoever holds the connections, once one that `by` asked for is on. The revision stays: nothing a person
+     * edits changed. */
+    connected(by: string, id: string): void {
+      db.prepare("UPDATE messenger_channels SET connected_by = ?, connected_at = ? WHERE id = ?").run(by, now(), id);
     },
 
     /** The channel goes, and with it its links and open codes. Whom it linked stays linked in its space. */

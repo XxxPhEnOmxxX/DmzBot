@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 type Room = { id: string; threadId: string };
 type Entry = { kind: string; threadId: string; forPerson?: string; title: string; body: string };
@@ -13,7 +14,7 @@ const CAUSE = "owner-provider-account is overloaded";
 
 async function roomWith(server: IdentityServer, name: string) {
   const owner = server.ownerCookie();
-  const bot = (await server.answer("POST", "/api/bots", owner, {}, { name, visibility: "everyone" })).body.bot as { id: string };
+  const bot = (await server.answer("POST", "/api/bots", owner, {}, withOnly({ name, visibility: "everyone" }, "credentials"))).body.bot as { id: string };
   expect((await server.answer("PUT", `/api/bots/${bot.id}/access`, owner, {}, { everyone: "chat", people: {} })).status).toBe(200);
   const made = await server.answer("POST", "/api/groups", owner, {}, { name: `Hall ${name}`, memberIds: [bot.id] });
   expect(made.status, JSON.stringify(made.body)).toBeLessThan(300);

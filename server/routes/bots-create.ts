@@ -16,11 +16,11 @@ import { MAX_MCP_SERVERS_TOTAL, mcpServerNameError } from "../mcp-registry.ts";
 import { journalMemoryWrite } from "../memory-journal.ts";
 import { mergeBotCreationDefaults } from "../bot-creation-defaults.ts";
 import { resolveBotCreationDefaults } from "../new-bot-defaults.ts";
-import { botModel, modelResources } from "../bot-models.ts";
+import { botModel, modelResources, resourcesLacked } from "../bot-models.ts";
 import { NEW_BOT_MODEL } from "../../shared/bot-models.ts";
 import { floorOf } from "../manager-limits.ts";
 import { isConnectionId, type ConnectionId } from "../../shared/connections.ts";
-import { respondsForBot } from "../bot-responsibility.ts";
+import { respondsForBot, respondsForUnit } from "../bot-responsibility.ts";
 import type { ConnectionRequests } from "../connection-requests.ts";
 import { connectAllowed } from "../host/may-connect.ts";
 import { ASKED_CLOSED, neverWiderThan, onlyNarrows } from "../never-wider.ts";
@@ -153,7 +153,13 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
       // The default's own AI goes only to who may take the defaults whole.
       const named = may(auth, "bots.manage") ? mergeBotCreationDefaults(cfg.newBotDefaults, group)?.profile.modelSelection : undefined;
       const engine = deps.engineOf((named?.instanceId ? named : await defaultSelection()).instanceId);
-      return json(res, 200, await newBotAnswer(auth, newBotStart(auth, cfg.newBotDefaults, group), group, unitId, deps.company(), store.profileOff ?? (() => []), engine));
+      const start = newBotStart(auth, cfg.newBotDefaults, group), asked = url.searchParams.get("model"), model = asked === null ? undefined : botModel(cfg, asked);
+      if (asked !== null && (!model || model.kind === "personal")) return json(res, 400, userError("serverError.bot.noModel"));
+      const person = auth.kind === "session" ? personKey(auth.session) : null;
+      // The bot as the creation would hold it, before it has a name or an id.
+      const draft = { id: "", ...(person ? { createdBy: person } : {}), ...(unitId ? { unitId } : {}), ...(may(auth, "bots.manage") ? {} : { managerLimits: floorOf({ ...start.limits, ...(group?.capabilityProfile ? { capabilityProfile: group.capabilityProfile } : {}) }) }) } as BotRecord;
+      const who = { person, holds: (permission: Permission) => may(auth, permission), edits: person !== null, responds: unitId !== undefined && respondsForUnit(person ?? undefined, unitId) };
+      return json(res, 200, await newBotAnswer(auth, start, group, unitId, deps.company(), store.profileOff ?? (() => []), engine, model && { model, who, draft }));
     }
     if (method === "POST" && path === "/api/bots") {
       let body = await readBody(req);
@@ -297,13 +303,8 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
         // Security: with its limits and its floor already on it, and before anyone sees it.
         const who = { person: creator ?? null, holds: (permission: Permission) => may(auth, permission), edits: creator !== undefined, responds: respondsForBot(creator, made.id) };
         const allowed = connectAllowed(who, store.bot(made.id) ?? made, wanted, store.profileOff ?? (() => []));
-        // Security: a model gives none of the company's apps and servers; what the bot does not already have is missing.
         const { grants, personApps } = deps.company().resources;
-        missing = [...allowed.missing, ...resources.flatMap((item) => {
-          const personal = item.startsWith("app:") && personApps().includes(item.slice("app:".length));
-          if (personal ? creator !== undefined && deps.ownAppsServe(creator, made.id) : grants.granted(made.id, item)) return [];
-          return [{ item, because: "resource", who: personal ? "connections.own" : "connectors.manage" }];
-        })];
+        missing = [...allowed.missing, ...resourcesLacked(resources, made.id, creator, { granted: (id, item) => grants.granted(id, item), personApps, ownAppsServe: deps.ownAppsServe })];
         if (allowed.connected.length) store.patchBot(made.id, { connections: allowed.connected });
         if (missing.length) deps.connectionRequests.open(made.id, missing.map(({ item }) => item), "model", model?.id);
       } });

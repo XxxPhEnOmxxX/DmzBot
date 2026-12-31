@@ -8,6 +8,7 @@ import type { MessengerDb } from "./db.ts";
 import type { MessengerAbilities } from "./driver.ts";
 import type { Standing } from "./group-intake.ts";
 import { INITIATIVE, type GroupPace } from "./group-pace.ts";
+import { PRESENTATION } from "./group-presentation.ts";
 import { ruleOf } from "./start-rule.ts";
 import type { StartLimits, StartWait } from "./starts.ts";
 
@@ -25,6 +26,8 @@ export interface Leaving { conversation: string; purpose: Purpose; /** None: the
   start?: string;
   /** When it was written. */
   written?: number;
+  /** A person at the keyboard wrote it (host/messenger-operator.ts). */
+  byPerson?: true;
   /** The message it is of the web, or what the server's own is (outbox.ts). */
   message?: string;
 }
@@ -34,7 +37,7 @@ export type Leave = { ok: true; channel: string; link: MessengerLink | null; med
 
 export interface GateDeps {
   store: Pick<MessengerDb, "db">;
-  blocks: Pick<Blocks, "standing">;
+  blocks: Pick<Blocks, "standing" | "keptFromPeople">;
   messengers: { channel(id: string): Pick<MessengerChannel, "id" | "on"> | null; linkFor: Messengers["linkFor"] };
   service(channel: string): { space: string; can: MessengerAbilities };
   /** Who an identity speaks for on the channel now. */
@@ -102,6 +105,9 @@ export function createGate({ store: { db }, blocks, messengers, service, personO
 
       const inside = direct ? null : letIn(conversation);
       if (inside && !(bot === undefined ? inside.length : inside.includes(bot))) return no("no-permission");
+      // What says that the bot reads all of a group no longer holds once it answers only who calls.
+      const stands = inside && leaving.message === PRESENTATION ? groups?.standing(conversation) : null;
+      if (stands?.is === "active" && stands.mode === "called") return no("no-permission");
 
       let link: MessengerLink | null = null;
       if (bot !== undefined) {
@@ -123,6 +129,8 @@ export function createGate({ store: { db }, blocks, messengers, service, personO
         const { asked, admin } = blocks.standing(channel.id, String(place.contact));
         if (admin) return no("blocked");
         if (asked !== null && !answersAfter(asked, leaving)) return no("asked");
+        // It may have waited past the day their writing again gave.
+        if (leaving.byPerson && blocks.keptFromPeople(channel.id, String(place.contact))) return no("asked");
       }
       if (direct && bot !== undefined && place.owner !== bot && !(place.owner === null && !answers(purpose))) return no("not-owner");
       const early = purpose === "to-group" && leaving.message === INITIATIVE ? initiative ? initiative(conversation, leaving.written ?? 0) : { why: "no-permission" as const, at: null } : null;

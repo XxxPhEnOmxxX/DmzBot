@@ -124,6 +124,15 @@ describe("one conversation's agents tools", () => {
     expect((await everyTurn(CHAT))[0]!.env.DMZ_TOOLS_OFF).toBe("");
   });
 
+  it("lists none of the computer's tools to a bot with no computer connected or shared with it", async () => {
+    const names = async (conversation: AgentsConversation) =>
+      (JSON.parse((await everyTurn(conversation))[0]!.wire) as { tools: Array<{ name: string }> }).tools.map((tool) => tool.name);
+    const computers = ["select_computer", "vm_exec", "reset_cloud_computer"];
+    const able = { ...CHAT, host: { ...HOST, meetings: true } };
+    expect(await names(able)).toEqual(expect.arrayContaining(computers));
+    for (const tool of computers) expect(await names({ ...able, noComputer: true })).not.toContain(tool);
+  });
+
   it("leaves select_computer out only where the conversation can never pick a computer", async () => {
     const selects = async (conversation: AgentsConversation) => (await everyTurn(conversation))[0]!.wire.includes('"name":"select_computer"');
     expect(await selects({ ...CHAT, bot: { ...CHAT.bot, computer: "off" } })).toBe(false);

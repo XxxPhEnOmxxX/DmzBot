@@ -6,6 +6,7 @@ import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
 import { readHandoffs } from "./testing/handoff-rows.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const WAIT = { timeout: 90_000, interval: 150 };
 type Answer = { status: number; body: Record<string, any> };
@@ -45,7 +46,7 @@ const LESS = inFile("mandates.json", (saved, id) => { saved.mandates[id].mandate
 async function handedOn(hook: boolean, meanwhile?: (dataDir: string, id: string) => void, before = 201, kill = false) {
   rmSync(at("release"), { force: true });
   const kind = `${++works}x`;
-  const make = async (called: string) => (await server.answer("POST", "/api/bots", ana, {}, { name: called })).body.bot as { id: string; threadId: string };
+  const make = async (called: string) => (await server.answer("POST", "/api/bots", ana, {}, withOnly({ name: called }, "setup", "teamwork", "files"))).body.bot as { id: string; threadId: string };
   const chief = await make(`Chief ${kind}`), peer = await make(`Peer ${kind}`);
   const made = await server.answer("POST", hook ? "/api/webhooks" : "/api/routines", ana, {}, {
     name: `Orders ${kind}`, prompt: `hold-parent-${kind}`, botId: chief.id, ...(hook ? {} : { schedule: { type: "interval", everyMinutes: 1440, anchorAt: Date.now() + 86_400_000 } }),

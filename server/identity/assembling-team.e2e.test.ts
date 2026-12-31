@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { withOnly } from "../testing/bot-with-everything.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
 
@@ -73,8 +74,9 @@ beforeAll(async () => {
     await ok(owner, "PUT", `/api/org/units/${group}/people/${person}`, { role });
   }
   await activate(owner, open);
+  // "Fora" is the one that hands work on and asks for the group to be activated.
   const bot = async (name: string, unitId: string) => {
-    const made = (await ok(owner, "POST", "/api/bots", { name, modelSelection: MODEL })).bot as Json;
+    const made = (await ok(owner, "POST", "/api/bots", withOnly({ name, modelSelection: MODEL }, ...(unitId === open ? ["setup", "teamwork"] as const : [])))).bot as Json;
     await ok(owner, "PUT", `/api/bots/${made.id}/unit`, { unitId });
     return made;
   };

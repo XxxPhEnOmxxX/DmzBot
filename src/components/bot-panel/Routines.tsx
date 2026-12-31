@@ -13,7 +13,7 @@ import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-se
 import { RoutineEditor } from "../RoutinesPage";
 import { RoutineList } from "../routines/RoutineList";
 import type { useBotSettingsDerived } from "../bot-settings/useBotSettingsDerived";
-import type { SimplePageId } from "./page-registry";
+import type { PageId } from "./panel-link";
 import { BotSwitch, headerIconButtonCls, labelIconButtonCls, ListHeading, NoteRow, panelCardSurfaceCls, RowIcon, rowCls, ShowMoreRow } from "./rows";
 
 const ROUTINES_SHOWN = 3;
@@ -64,7 +64,7 @@ export function useRoutinesFailure() {
   return useStoreSelector((s) => s.config?.routinesUnreadable ? "unreadable" as const : s.routinesLoadState === "error" ? "error" as const : null);
 }
 
-export function RoutinesCard({ bot, routines, onOpen }: { bot: Bot; routines: readonly Routine[]; onOpen: (page: SimplePageId) => void }) {
+export function RoutinesCard({ bot, routines, onOpen }: { bot: Bot; routines: readonly Routine[]; onOpen: (page: PageId) => void }) {
   const [editing, setEditing] = useState<Editing>(null);
   const failure = useRoutinesFailure();
   const title = t("botSettings.simple.routines");

@@ -44,6 +44,9 @@ const OFF_NOTE =
 const NOWHERE_NOTE =
   " No computer and no built-in browser are connected to you, so you cannot open a page, click, or type on any screen this turn. If the user asks for something that needs one, tell them it has to be connected to you first — never claim to have done it.";
 
+const UNAVAILABLE_BROWSER_NOTE =
+  " The built-in browser is connected to you but is not available this turn, and no computer is connected to you, so you cannot open a page, click, or type on any screen. If the user asks for something that needs one, say so — never claim to have done it.";
+
 const NO_COMPUTER_NOTE =
   " This work was set to a cloud computer, but no computer is connected to you, so only the built-in browser is available this turn. If the task needs a computer, say so instead of guessing.";
 
@@ -76,17 +79,20 @@ export function resolveSurface(input: {
   browserOn: boolean;
   /** False when the bot has no computer (connections.ts). */
   computerOn?: boolean;
+  /** The bot has the browser connected, whether or not the app has it on. */
+  browserConnected?: boolean;
   botOpened?: boolean;
 }): SurfacePlan {
   const plan = placeOf(input);
   return input.botOpened ? { ...plan, botOpened: true } : plan;
 }
 
-function placeOf(input: { destination: Destination; pinnedSurface?: Surface | null; browserOn: boolean; computerOn?: boolean }): SurfacePlan {
-  const { browserOn, computerOn = true } = input;
+function placeOf(input: { destination: Destination; pinnedSurface?: Surface | null; browserOn: boolean; computerOn?: boolean; browserConnected?: boolean }): SurfacePlan {
+  const { browserOn, computerOn = true, browserConnected } = input;
   if (!computerOn && input.destination !== "off") {
     const pinnedSurface = heldPin(input.pinnedSurface, computerOn), place = effectivePlace(input.destination, browserOn, computerOn);
-    if (!pinnedSurface && place === "off") return { computer: "off", browser: false, pinned: null, note: NOWHERE_NOTE };
+    // A connected browser that the app or the AI leaves out this turn is not "not connected".
+    if (!pinnedSurface && place === "off") return { computer: "off", browser: false, pinned: null, note: browserConnected ? UNAVAILABLE_BROWSER_NOTE : NOWHERE_NOTE };
     const plan = placeOf({ destination: place, pinnedSurface, browserOn });
     const asked = input.pinnedSurface ? input.pinnedSurface === "cloud" : input.destination === "cloud";
     return asked ? { ...plan, note: plan.browser ? NO_COMPUTER_NOTE : plan.note } : plan;

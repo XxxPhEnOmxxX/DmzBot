@@ -1,7 +1,7 @@
 /** The client-visible wire model for tasks, bots, messages and rooms. A field
  * here is one the server emits in every response and SSE frame that carries
  * the shape. */
-import type { AvatarId } from "./ipe-avatar.ts";
+import type { AvatarId } from "./ipe-avatar.ts"; import type { ConnectionAskField } from "./connection-ask.ts";
 import type { PresenceFrame } from "./team-presence.ts"; import type { DefaultGroupKind } from "./bot-units.ts"; import type { BoardItemFrame } from "./board.ts"; import type { HandoffCardFields } from "./sign-in-request.ts";
 import type { DataBroadcast } from "./data-surface.ts"; import type { DemandsFrame } from "./demands.ts";
 import type { ApprovalMode } from "./approval-mode.ts";
@@ -447,7 +447,7 @@ export type CardAnswerer = (
 export const EXCERPT_SUMMARY_HEADER = "Historical excerpts in chronological order; newer corrections override older requests. These excerpts may omit earlier details.";
 
 /** One transcript line, serialized as stored. */
-export interface WireMessage extends ServerTextLine, HelperIntroField, SetupCardFields, WaitLineField, CheckBackLineField, HandoffStatusField, EmailDraftField, DraftBlockField {
+export interface WireMessage extends ServerTextLine, HelperIntroField, SetupCardFields, WaitLineField, CheckBackLineField, HandoffStatusField, EmailDraftField, DraftBlockField, ConnectionAskField {
   roomRequest?: { id: string; phase: "request" | "result" };
   id: string;
   role: "bot" | "user";

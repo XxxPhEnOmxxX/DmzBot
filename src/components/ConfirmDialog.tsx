@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
+import { addPhoneWindow } from "@/lib/phone-layers";
 import { AlertTriangle } from "lucide-react";
 
 import { cn } from "@/lib/cn";
@@ -65,7 +66,9 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
       }
     };
     window.addEventListener("keydown", onKey);
+    const closed = addPhoneWindow(() => cancelAction.current());
     return () => {
+      closed();
       window.removeEventListener("keydown", onKey);
       const target = opener?.isConnected && opener !== document.body ? opener : returnFocusRef?.current;
       target?.focus();

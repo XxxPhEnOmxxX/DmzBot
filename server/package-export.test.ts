@@ -1,3 +1,4 @@
+import { publicTemplate } from "./share-allow-list.ts";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { redactSecretsInText } from "./redact.ts";
@@ -332,6 +333,18 @@ describe("whole-team export (package v2)", () => {
     input.bots[1] = { ...input.bots[1]!, recordBrowserSteps: true };
     const agents = createTeamPackageExport(input).document.package.agents;
     expect(agents.map((agent) => agent.recordBrowserSteps)).toEqual([undefined, true]);
+  });
+
+  // 2026-12-27-89, T12: without the list, the product's own package would arrive with the minimum and nothing to say what it needs.
+  it("carries what is connected to each bot, and keeps it in a published template", () => {
+    const input = fixture();
+    const [first, ...rest] = input.bots.filter((bot) => !bot.hidden);
+    const bots = [{ ...first!, connections: ["web", "browser"] as const }, ...rest.map(({ connections: _connections, ...bot }) => bot)];
+    const exported = createTeamPackageExport({ ...input, bots: bots as typeof input.bots }).document;
+    for (const agents of [exported.package.agents, publicTemplate(exported).document.package.agents]) {
+      expect(agents.find((agent) => agent.name === first!.name)!.needs).toEqual(["web", "browser"]);
+      expect(agents.filter((agent) => agent.needs)).toHaveLength(1);
+    }
   });
 
   it("adds starter notes only when asked, within the caps", () => {

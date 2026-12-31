@@ -1,5 +1,6 @@
 import { BotAvatar } from "@/components/Avatar";
 import { cn } from "@/lib/cn";
+import { t } from "@/lib/i18n";
 import type { Gesture } from "@/lib/ipe-motion/types";
 import { CARD_HEIGHT } from "@/lib/studio/detail";
 import { mascotOf, stateWord, type BotState, type Held } from "@/lib/studio/bot-state";
@@ -46,7 +47,7 @@ export function BotNode({ show, held, balloon, gesture, onChoose, ...placed }: P
           <span className="min-w-0 flex-1">
             <span className="block truncate text-[13px] font-medium leading-[18px]"><bdi>{name}</bdi></span>
             <BotStateMark state={state} word className={cn("flex", NODE_NOTE)} />
-            {browsing ? <span aria-hidden className={cn("block", NODE_NOTE)}>&nbsp;</span> : line && <span className={cn("block truncate text-ink-tertiary", NODE_NOTE)}><bdi>{line}</bdi></span>}
+            {browsing ? <span aria-hidden className={cn("block", NODE_NOTE)}>&nbsp;</span> : placed.node.asks ? <span className={cn("block truncate text-warning", NODE_NOTE)}>{t(placed.node.asks === 1 ? "studio.node.asks.one" : "studio.node.asks", { count: placed.node.asks })}</span> : line && <span className={cn("block truncate text-ink-tertiary", NODE_NOTE)}><bdi>{line}</bdi></span>}
           </span>
         </NodeFace>}
       {sent && <span key={sent} data-studio-sent aria-hidden className="pointer-events-none absolute -inset-px animate-sent-border rounded-[inherit] border-2 border-accent" />}

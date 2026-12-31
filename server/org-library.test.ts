@@ -109,7 +109,8 @@ async function installation(from?: string) {
   };
   const posted: any[] = [];
   const stamps = vi.fn(skills.skillPackageStamps);
-  const open = (over: { read?: (botId: string, name: string) => string | null; installOrg?: typeof skills.installOrgSkill } = {}) => new OrgLibrary({
+  const open = (over: { read?: (botId: string, name: string) => string | null; installOrg?: typeof skills.installOrgSkill; missing?: (bot: string, items: readonly string[]) => void } = {}) => new OrgLibrary({
+    ...(over.missing ? { missing: over.missing } : {}),
     dataDir: DATA_DIR,
     store,
     routines,
@@ -684,6 +685,45 @@ describe("a newer release of an added team", () => {
     await update(closing("1.5.0", { limits: { approvalMode: "full", helperModel: false, network: "closed" } }));
     expect(botOf("lead")).toMatchObject({ approvalMode: "auto", toolsOff: ["images", "web"], toolScope: { deny: ["native:Write", "native:Bash"] },
       helperModel: true, voiceNotes: false, networkAllow: ["example.com"] });
+  });
+
+  // 2026-12-27-89, T12: the organization's package is third-party data too.
+  it("connects what a package asks only with the person's yes", async () => {
+    for (const agreed of [false, true]) {
+      const app = await installation();
+      const asked: string[][] = [];
+      const library = app.open();
+      const first = release("full-team.v2.json", (document) => { document.package.agents[0].needs = ["web"]; });
+      app.writeBlob(first.bytes);
+      library.applyRelay(relay(catalog([entry(TEAM_ID, first)])));
+      await library.settled();
+      const deps = { ...app.importDeps, connect: { who: () => ({ person: "p1", holds: () => false, edits: true, responds: true }), held: null, floor: undefined, profileOff: () => [] }, missing: (_bot: string, items: readonly string[]) => void asked.push([...items]) };
+      // A yes to another list than the release about to be imported asks for: nothing is made.
+      expect(library.add(TEAM_ID, deps, { lead: ["web", "browser"] })).toMatchObject({ ok: false, status: 409, code: "changed" });
+      expect(app.store.bots.some((bot) => bot.installedPackage)).toBe(false);
+      library.add(TEAM_ID, deps, agreed ? { lead: ["web"] } : undefined);
+      const lead = app.store.bots.find((bot) => bot.installedPackage?.agentKey === "lead")!;
+      expect([lead.connections, asked]).toEqual(agreed ? [["web"], []] : [undefined, [["web"]]]);
+    }
+  });
+
+  // 2026-12-27-89, T12: a newer release that asks for more never connects it; it asks.
+  it("writes down what a newer release asks for and was not asked before, and connects nothing", async () => {
+    const asked: Array<[string, readonly string[]]> = [];
+    const { app, botOf, update } = await addedTeam({ missing: (bot, items) => void asked.push([bot, items]) });
+    const lead = botOf("lead");
+    app.store.patchBot(lead.id, { connections: ["images"] });
+    const asking = (release_: string, needs: string[]) => release("full-team.v2.json", (document) => {
+      NEXT(document);
+      document.package.release = release_;
+      document.package.agents.find((one: any) => one.key === "lead").needs = needs;
+    });
+    await update(asking("1.4.0", ["web", "images"]));
+    expect(asked).toEqual([[lead.id, ["web"]]]);
+    expect(botOf("lead").connections).toEqual(["images"]);
+    await update(asking("1.5.0", ["web", "images", "browser"]));
+    expect(asked.at(-1)).toEqual([lead.id, ["browser"]]);
+    expect(botOf("lead").connections).toEqual(["images"]);
   });
 
   it("adds a skill new to a bot in this release, never one the person took off, and keeps a skill switched off", async () => {

@@ -44,7 +44,7 @@ function fixture() {
   const bots: Record<string, { name: string; owner: string | null; own: boolean }> = { quotes: { name: "Quotes", owner: null, own: false }, deliveries: { name: "Deliveries", owner: null, own: false }, "of-lia": { name: "Lia's", owner: lia, own: true } };
   const messengers = createMessengers(db, org.read), hidden = new Set<string>(), linked = new Map<string, string>(), started = new Map<string, number>();
   messengers.judgeWith({ bot: (id) => bots[id] ?? null, ownBotOf: () => null, gaps: (kind) => { const driver = registry.driverOf(kind); return driver && permissionGaps(driver.can); } });
-  const connections = createSupervisor({ store, channels: messengers, driverOf: registry.driverOf, receive: async () => undefined, callAt: () => null, notDelivered: () => {}, mayResend: () => false, out: () => undefined, over: () => undefined, accountChanged: () => undefined, bannedSessionEnded: () => undefined });
+  const connections = createSupervisor({ store, channels: messengers, driverOf: registry.driverOf, connected: (channel, by) => messengers.connected(by, channel), receive: async () => undefined, callAt: () => null, notDelivered: () => {}, mayResend: () => false, out: () => undefined, over: () => undefined, accountChanged: () => undefined, bannedSessionEnded: () => undefined });
   closes.push(() => connections.stop());
   const changed = vi.fn(), groupBots: GroupBot[] = [], asked: unknown[] = [];
   const deps: MessengerRouteDeps = {
@@ -259,6 +259,21 @@ describe("connecting", () => {
     expect(await call(admin, "POST", `/${id}/disconnect`, { revision: messengers.channel(id)!.revision })).toMatchObject({ status: 200, body: { on: false, state: "off" } });
     expect(connections.connectionOf(id)).toBeNull();
     expect(store.db.prepare("SELECT count(*) AS n FROM secrets").get()).toEqual({ n: 1 });
+  });
+
+  it("says who connected it last, and who made it until then, only to who manages it", async () => {
+    const { call, admin, gina, shared, desk, connections } = fixture(), { id } = shared("simulated", { at: "unit", id: desk });
+    const view = async (who: string) => (await call(who, "GET", `/${id}`)).body;
+    expect(await view(admin)).toMatchObject({ createdBy: "Admin" });
+    expect(await view(admin)).not.toHaveProperty("connectedBy");
+    await call(admin, "POST", `/${id}/connect`, { revision: 1, fields: {} });
+    await vi.waitFor(() => expect(connections.stateOf(id).is).toBe("on"));
+    const after = await view(admin);
+    expect(after).toMatchObject({ connectedBy: "Admin", revision: 2 });
+    expect(after).not.toHaveProperty("createdBy");
+    const seen = await view(gina);
+    expect(seen).toMatchObject({ manages: false });
+    expect(seen).not.toHaveProperty("connectedBy"); expect(seen).not.toHaveProperty("createdBy");
   });
 
   it("shows the pairing step while it waits", async () => {

@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { HostedDesktopsSection } from "../../src/components/HostedDesktopsSection";
 import { ComputerPanel } from "../../src/components/ComputerPanel";
-import { BotSettingsDialog } from "../../src/components/BotSettingsDialog";
 import { StoreProvider, useStore, type Bot } from "../../src/state/store";
 import { rememberComputerPanelOpen } from "../../src/lib/computer-panel-focus";
 import { applySkin, readSkin } from "../../src/lib/skins";
@@ -152,7 +151,8 @@ window.fetch = async (input, init) => {
 
 function Fixture() {
   const { state, dispatch } = useStore();
-  const bot = state.bots[0];
+  // The one the test made with a computer connected: a bot without one is offered nothing to watch.
+  const bot = state.bots.find((one) => one.connections?.includes("computer"));
   const [busy, setBusy] = useState(false);
   const [generation, setGeneration] = useState(0);
   const [panel, setPanel] = useState("computer");
@@ -211,7 +211,6 @@ function Fixture() {
         kind: "screen", botId: fixtureBot.id, threadId: fixtureBot.threadId, png: frame("New live frame", "#312e81"), mime: "image/png",
       })}>Publish live frame</button>
     </div>
-    {state.settingsOpen && bot && <BotSettingsDialog key={bot.id} bot={bot} />}
     {state.computerOpen && fixtureBot && (panel === "computer"
       ? <ComputerPanel key={generation} bot={fixtureBot} />
       : panel === "settings" ? <div className="w-[720px] overflow-y-auto"><HostedDesktopsSection /></div>

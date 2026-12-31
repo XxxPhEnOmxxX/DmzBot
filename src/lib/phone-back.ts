@@ -15,9 +15,11 @@ export interface PhoneBackPlace {
   drawerSteps: number;
   /** Screens between what is on and the one back leaves the app from (stepsHome). */
   home: number;
+  /** Levels open inside the screen (phone-layers). */
+  layers?: number;
 }
 
-export type PhoneBackStep = "calendar" | "drawer" | "panels" | "apps-page" | "home";
+export type PhoneBackStep = "calendar" | "drawer" | "panels" | "layer" | "apps-page" | "home";
 
 /** How far the Studio is: a page goes back to what it covers, and a conversation to the Studio. `opensOnChat`: the
  * conversation is the first screen itself. */
@@ -27,7 +29,7 @@ export function stepsHome(state: Pick<AppState, "activeView" | "behind">, opensO
 }
 
 export function phoneBackSteps(place: PhoneBackPlace): number {
-  return (place.calendar ? 1 : 0) + (place.panelOpen || place.preview ? 1 : 0) + place.drawerSteps + place.home;
+  return (place.calendar ? 1 : 0) + (place.panelOpen || place.preview ? 1 : 0) + place.drawerSteps + place.home + (place.layers ?? 0);
 }
 
 /**
@@ -38,6 +40,7 @@ export function phoneBackStep(place: PhoneBackPlace): PhoneBackStep {
   if (place.calendar) return "calendar";
   if (place.drawerOpen) return place.drawerSteps > 0 || place.home === 0 ? "drawer" : "home";
   if (place.panelOpen || place.preview) return "panels";
+  if (place.layers) return "layer";
   if (place.appsPage && (place.drawerSteps > 0 || place.home > 0)) return "apps-page";
   return place.drawerSteps > 0 || place.home === 0 ? "drawer" : "home";
 }

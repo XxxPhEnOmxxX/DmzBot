@@ -19,12 +19,12 @@ const needs = (connections: readonly ConnectionId[], apps: readonly string[] = [
 
 /** Whoever has routines has `automations` too, to change them when asked. */
 export const READY_BOT_MODELS = {
-  assistant: needs(["data", "pages", "automations", "images", "files", "web", "browser"]),
+  assistant: needs(["data", "pages", "automations", "images", "files", "web", "browser", "dmzbot-docs"]),
   inbox: needs(["automations", "email"], ["gmail"]),
   research: needs(["data", "pages", "research", "files", "web", "subagents", "browser"]),
   coder: needs(["files", "web", "subagents", "browser"], ["github"]),
   community: needs(["automations", "web", "browser"], ["discord", "slack"]),
-  social: needs(["pages", "automations", "images", "files", "web"], [], ["postiz"]),
+  social: needs(["pages", "automations", "images", "files", "web", "social-posts"], [], ["postiz"]),
   ops: needs(["automations", "email"], ["googlecalendar", "notion", "linear"]),
   writer: needs(["pages", "files", "web"]),
   // Its checks go to a teammate, or to another model (`list_models`, in `setup`).

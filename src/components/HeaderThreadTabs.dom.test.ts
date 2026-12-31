@@ -106,8 +106,9 @@ describe("thread tab strip", () => {
     render(kiwi(FIVE, "launch"));
     const chip = document.querySelector<HTMLButtonElement>("[data-thread-tabs-bot]")!;
     expect(chip.textContent).toBe("Kiwi");
+    expect(chip.hasAttribute("aria-expanded"), "it goes to the map: nothing opens here").toBe(false);
     act(() => chip.click());
-    expect(sent()).toEqual([{ type: "toggleSettings", open: true }]);
+    expect(sent()).toEqual([{ type: "configure", section: "overview" }]);
   });
 
   it("opens a tab on click and makes a new thread with +", () => {

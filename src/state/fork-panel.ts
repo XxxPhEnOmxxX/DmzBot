@@ -58,7 +58,7 @@ export function reduceForkPanel(state: AppState, action: ForkPanelAction): AppSt
   switch (action.type) {
     case "forkMessage": return state;
     case "openForkPanel":
-      return { ...state, settingsOpen: false, computerOpen: false, inspectorOpen: false, activityOpen: false,
+      return { ...state, computerOpen: false, inspectorOpen: false, activityOpen: false,
         forkPanel: { kind: action.kind, ownerId: action.ownerId, threadId: action.threadId, messages: [], activeLeafId: null,
           loading: true, loadId: action.loadId ?? "", loadFailed: false, focusComposer: action.focusComposer } };
     case "forkPanelLoaded": {

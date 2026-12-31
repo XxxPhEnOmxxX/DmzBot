@@ -21,10 +21,10 @@ function Chat() {
   useEffect(() => { chatMounts++; }, []);
   return h("main", { "data-beside": beside }, h("textarea"), h("button", { id: "attach", onClick: () => setFiles(files + 1) }, `${files} files`), h(ChatPaneButtons));
 }
-let props: { chat: boolean; sidePanel: boolean };
+let props: { chat: boolean; sidePanel: boolean; mapOver: boolean }, back: Mock<() => void>;
 const draw = (more: Partial<typeof props> = {}) => {
   props = { ...props, ...more };
-  flushSync(() => root.render(h(StudioShell, { chat: props.chat ? h(Chat) : null, sidePanel: props.sidePanel, onCloseChat: close })));
+  flushSync(() => root.render(h(StudioShell, { chat: props.chat ? h(Chat) : null, sidePanel: props.sidePanel, onCloseChat: close, mapOver: props.mapOver, onBackToChat: back })));
 };
 const resize = (next: number) => { width = next; flushSync(() => measure()); };
 const $ = <T extends HTMLElement>(selector: string) => container.querySelector<T>(selector);
@@ -36,7 +36,7 @@ beforeEach(() => {
   setLocale("en");
   localStorage.clear();
   Object.assign(map, { broken: false, mounts: 0, seen: [] });
-  width = 1100; chatMounts = 0; close = vi.fn(); props = { chat: false, sidePanel: false };
+  width = 1100; chatMounts = 0; close = vi.fn(); back = vi.fn(); props = { chat: false, sidePanel: false, mapOver: false };
   vi.stubGlobal("ResizeObserver", class { constructor(run: () => void) { measure = run; } observe() {} disconnect() {} });
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => new DOMRect(0, 0, width, 800));
   container = document.body.appendChild(document.createElement("div"));
@@ -116,4 +116,49 @@ it("leaves the conversation working when the map breaks, and tries the map again
   map.broken = false;
   press("[role=alert] button");
   expect($("#map")).not.toBeNull();
+});
+
+it("puts the map over a conversation that has its place, as it was, and offers the way back", () => {
+  width = 700;
+  draw({ chat: true });
+  press("#attach");
+  const text = $<HTMLTextAreaElement>("textarea")!;
+  text.value = "half a message";
+  draw({ mapOver: true });
+  expect([mapShown(), map.seen.at(-1)]).toMatchObject([true, { shown: true, chatOpen: true }]);
+  const chat = $("[data-studio-chat]")!;
+  expect(chat.inert).toBe(true);
+  // Hidden, it would lose where it was scrolled to.
+  expect(chat.className).toMatch(/\binvisible\b/);
+  expect(chat.className).not.toMatch(/\bhidden\b/);
+  press("[data-studio-back-to-chat]");
+  expect(back).toHaveBeenCalledOnce();
+  draw({ mapOver: false });
+  expect([mapShown(), chatPlace(), chat.inert, $("#attach")!.textContent, text.value, chatMounts]).toEqual([false, "full", false, "1 files", "half a message", 1]);
+});
+
+it("needs no way back where both fit, or with no conversation", () => {
+  draw({ chat: true, mapOver: true });
+  expect([chatPlace(), $("[data-studio-chat]")!.inert, $("[data-studio-back-to-chat]")]).toEqual(["beside", false, null]);
+  width = 700;
+  resize(700);
+  expect($("[data-studio-back-to-chat]")).not.toBeNull();
+  draw({ chat: false });
+  expect($("[data-studio-back-to-chat]")).toBeNull();
+});
+
+it("gives the room back to a conversation the person goes on using beside the map", () => {
+  draw({ chat: true, mapOver: true });
+  const text = $<HTMLTextAreaElement>("textarea")!;
+  // Focus alone may be a window giving it back.
+  flushSync(() => text.focus());
+  expect(back).not.toHaveBeenCalled();
+  flushSync(() => text.dispatchEvent(new KeyboardEvent("keydown", { key: "h", bubbles: true })));
+  flushSync(() => text.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
+  expect(back).toHaveBeenCalledTimes(2);
+  // With nothing over it there is nothing to give back.
+  back.mockClear();
+  draw({ mapOver: false });
+  flushSync(() => text.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
+  expect(back).not.toHaveBeenCalled();
 });

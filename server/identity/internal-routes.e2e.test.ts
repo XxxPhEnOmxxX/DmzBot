@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { AGENTS_ENV_HEADER } from "../routes/own-mcp-http-path.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 type Launch = { url: string; token: string; threadId?: string };
 type Answer = { status: number; body: Record<string, unknown> };
@@ -27,7 +28,7 @@ beforeAll(async () => {
   server = await startIdentityServer({ FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_RELEASE: release, DMZ_TEST_INTERNAL_CAPABILITY_KEY: KEY });
   owner = server.ownerCookie();
   ana = server.cookieFor([]);
-  bot = (await server.answer("POST", "/api/bots", owner, {}, { name: "Nova", visibility: "everyone" })).body.bot as { id: string };
+  bot = (await server.answer("POST", "/api/bots", owner, {}, withOnly({ name: "Nova", visibility: "everyone" }, "setup", "automations", "teamwork", "browser", "pages", "computer"))).body.bot as { id: string };
   expect((await server.answer("PUT", `/api/bots/${bot.id}/access`, owner, {}, { everyone: "chat", people: {} })).status).toBe(200);
 }, 120_000);
 afterAll(async () => { await server?.stop(); await removeTempDir(folder); });
@@ -148,7 +149,7 @@ describe("what is already saved on the server", () => {
 describe("a turn a member asked for in a conversation of their own", () => {
   it("keeps notes there, and changes the bot only when it is theirs", async () => {
     const diego = server.cookieFor(["bots.create"]);
-    const own = (await server.answer("POST", "/api/bots", diego, {}, { name: "Ledger" })).body.bot as { id: string };
+    const own = (await server.answer("POST", "/api/bots", diego, {}, withOnly({ name: "Ledger" }, "setup", "automations", "teamwork", "browser", "pages", "computer"))).body.bot as { id: string };
     const privately = async (cookie: string, who: { id: string }, text: string) => {
       const opened = await server.answer("POST", `/api/bots/${who.id}/tasks`, cookie, {}, { title: "Alone" });
       const { threadId } = opened.body.task as { threadId: string };
@@ -215,7 +216,7 @@ describe("the test route that makes a turn's bearer", () => {
 
 describe("the credential a conversation's turns carry", () => {
   it("is honoured only while a turn runs, and is retired on Stop, a lower approval level and bot deletion", async () => {
-    const made = (await server.answer("POST", "/api/bots", owner, {}, { name: "Vesta" })).body.bot as { id: string; threadId: string };
+    const made = (await server.answer("POST", "/api/bots", owner, {}, withOnly({ name: "Vesta" }, "setup", "automations", "teamwork", "browser", "pages", "computer"))).body.bot as { id: string; threadId: string };
     const conversation = `/api/bots/${made.id}/tasks/${made.threadId}`;
     const line = (text: string) => started(() => server.answer("POST", `/api/bots/${made.id}/messages`, owner, {}, { text, threadId: made.threadId, sendId: randomUUID() }), text);
     const agents = async (launch: Launch) => (await call(launch, "GET", "/api/internal/agents")).status;

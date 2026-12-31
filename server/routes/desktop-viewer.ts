@@ -4,6 +4,7 @@ import { request, type IncomingMessage } from "node:http";
 import type { Socket } from "node:net";
 import type { Duplex } from "node:stream";
 import { isSameOrigin, may, type RequestAuth } from "../request-auth.ts";
+import { userError, type UserErrorKey } from "../user-errors.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 import { createUpgrades, type Upgrades } from "./upgrades.ts";
 
@@ -35,6 +36,8 @@ interface Viewer { socket: Socket; close: () => void; check: () => boolean; owne
 
 export function createDesktopViewer(deps: {
   target: (id: string) => DesktopTarget | undefined;
+  /** Why this desktop is not to be opened or kept open, when it is not. */
+  refusal?: (id: string) => UserErrorKey | null;
   live: (auth: RequestAuth) => boolean;
   /** The server's shared upgrade gate; a viewer made without one keeps its own. */
   upgrades?: Upgrades;
@@ -57,6 +60,8 @@ export function createDesktopViewer(deps: {
     if (!allowed() || !isSameOrigin(req)) return json(res, 403, { error: "forbidden" });
     const target = deps.target(match[1]);
     if (!target) return json(res, 404, { error: "Desktop not found" });
+    const shut = deps.refusal?.(match[1]);
+    if (shut) return json(res, 409, userError(shut));
     const pending = upgrades.pending(req);
     if (pending && stopped) { pending.socket.destroy(); return; }
     let upgrade: Viewer | undefined;
@@ -76,7 +81,7 @@ export function createDesktopViewer(deps: {
     }
     // Inspection may outlive a closed tab or the handshake deadline.
     if (res.destroyed || upgrade?.socket.destroyed) return;
-    const live = () => deps.live(auth) && allowed() && deps.target(match[1])?.key === target.key && (connection.live?.() ?? true);
+    const live = () => deps.live(auth) && allowed() && deps.target(match[1])?.key === target.key && !deps.refusal?.(match[1]) && (connection.live?.() ?? true);
     if (upgrade) upgrade.check = live;
     if (!live()) return json(res, 401, { error: "Viewer access expired" });
     if (!Number.isInteger(connection.port) || connection.port < 1 || connection.port > 65535) {
