@@ -9830,6 +9830,8 @@
   "server.messengers.orderHeld": "Not sent: the same text went to many people, so new messages wait for who manages the channel.",
   "server.messengers.orderNoUser": "Not sent: this person has an account here, and does not use this bot.",
   "server.messengers.orderNotAllowed": "Not sent: this bot may not write to this person now by this channel.",
+  "server.messengers.orderUnsure": "DmzBot stopped right after your yes, and I cannot confirm the message to {name} went out. I did not send it again. Check the conversation with {name} and ask me again if needed.",
+  "server.messengers.orderUnsureBlind": "DmzBot stopped right after your yes, and I cannot confirm the message to {name} went out. I did not send it again. Ask me again if needed.",
   "server.messengers.orderFailed": "Your message could not be sent. Ask again to try once more.",
   "server.messengers.orderNeedsTemplate": "Not sent: this service takes only an approved template for someone who never wrote.",
   "server.messengers.orderTemplate": "Not sent: the approved template can no longer be used as shown. Ask again.",
