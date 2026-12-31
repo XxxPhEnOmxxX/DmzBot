@@ -7,6 +7,7 @@ import { z } from "zod";
 
 import type { StudioAsk } from "../../shared/studio-asks.ts";
 import { writeFileAtomic } from "../atomic.ts";
+import type { RequestAuth } from "../request-auth.ts";
 import type { StoreChange } from "../store.ts";
 
 const keptSchema = z.array(z.object({ threadId: z.string(), requestId: z.string() }));
@@ -17,9 +18,11 @@ export interface AskListDeps {
   onChange(listener: (change: StoreChange) => void): void;
   /** `closed`: there is nothing to answer any more. Null: not this person's. */
   pending(ask: Kept & { person: string }): Promise<StudioAsk | "closed" | null>;
+  /** The refusal the card's own answer would give a yes, or null: what would be refused is not offered. */
+  refusal(auth: RequestAuth, threadId: string, requestId: string): string | null;
 }
 
-export function createAskList({ file, onChange, pending }: AskListDeps) {
+export function createAskList({ file, onChange, pending, refusal }: AskListDeps) {
   const read = (): Kept[] => {
     try {
       return keptSchema.parse(JSON.parse(readFileSync(file, "utf8")));
@@ -45,11 +48,12 @@ export function createAskList({ file, onChange, pending }: AskListDeps) {
     keep([...kept, { threadId: change.threadId, requestId }]);
   });
   return {
-    async of(person: string): Promise<StudioAsk[]> {
+    async of(person: string, auth: RequestAuth): Promise<StudioAsk[]> {
       const found = await Promise.all(kept.map(async (one) => ({ one, ask: await pending({ ...one, person }) })));
       const over = new Set(found.flatMap(({ one, ask }) => (ask === "closed" ? [one.requestId] : [])));
       if (over.size) keep(kept.filter(({ requestId }) => !over.has(requestId)));
-      return found.flatMap(({ ask }) => (ask && ask !== "closed" ? [ask] : []));
+      // Of every kind of card at once: the map offers no yes that the conversation would refuse.
+      return found.flatMap(({ ask }) => (ask && ask !== "closed" && !refusal(auth, ask.threadId, ask.requestId) ? [ask] : []));
     },
   };
 }
@@ -68,10 +72,10 @@ export const releaseAsk: AskListDeps["pending"] = async (ask) => releases?.(ask)
 
 /** Where the route asks for them: the tool's host, which is made after the Studio's, hands them in. */
 export function createStudioAsks() {
-  let served: ((person: string) => Promise<StudioAsk[]>) | null = null;
+  let served: ((person: string, auth: RequestAuth) => Promise<StudioAsk[]>) | null = null;
   return {
-    serve(by: (person: string) => Promise<StudioAsk[]>): void { served = by; },
-    of: async (person: string): Promise<StudioAsk[]> => served?.(person) ?? [],
+    serve(by: (person: string, auth: RequestAuth) => Promise<StudioAsk[]>): void { served = by; },
+    of: async (person: string, auth: RequestAuth): Promise<StudioAsk[]> => served?.(person, auth) ?? [],
   };
 }
 export type StudioAsks = ReturnType<typeof createStudioAsks>;

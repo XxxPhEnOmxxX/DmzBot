@@ -69,7 +69,7 @@ export function createStudioRoutes({ studio, operations, marks, asks: waiting, l
     if (auth.kind !== "session" || auth.session.token || !auth.session.userId) return json(res, 403, userError("serverError.identity.forbidden"));
     const who = viewer(auth);
     if (reads) return read(ctx, who);
-    if (awaited) return json(res, 200, { asks: await waiting.of(who.person) });
+    if (awaited) return json(res, 200, { asks: await waiting.of(who.person, auth) });
     if (marked) {
       const found = marks.get(who.person, marked);
       if (!found) return json(res, 404, { error: serverLine(language?.(who.person), "server.studio.refused.missing"), code: "missing" });

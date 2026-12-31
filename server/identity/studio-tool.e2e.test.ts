@@ -1,6 +1,7 @@
 // The tool `studio` on the real server in server mode (2026-12-27-91): what a bot changes for the person who asked, with
 // the authority of the screen and no more.
-import { mkdtempSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
@@ -12,7 +13,7 @@ import { studioToolBench } from "../testing/studio-tool.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "dmz-studio-tool-")), dump = join(folder, "spawn.json");
 let server: IdentityServer, owner: string, rui: string, group: string, till: string;
-const { call, ok, turnOf, stateOf } = studioToolBench(() => server, dump);
+const { call, ok, launched, turnOf, stateOf } = studioToolBench(() => server, dump);
 const pause = (node: string, paused = true) => ({ op: "pause", node, paused });
 const lastChange = () => server.database((db) => ({ ...db.prepare('SELECT "by", via, bot_id, operations, undo FROM org_changes ORDER BY rowid DESC LIMIT 1').get() })) as Record<string, string | null>;
 const changes = () => server.database((db) => (db.prepare("SELECT count(*) AS n FROM org_changes").get() as { n: number }).n);
@@ -144,6 +145,26 @@ it("shows the map the cards of mcp_server that give access, to who could say yes
   await ok(owner, "POST", `/api/threads/${turn.threadId}/respond`, { requestId: stale, behavior: "deny" });
   expect(await waiting()).toEqual([]);
 }, 120_000);
+
+it("keeps a card off the map of who reads the room and would be refused its yes", async () => {
+  const waiting = async (cookie: string) => (await ok(cookie, "GET", "/api/studio/asks")).asks as { requestId: string }[];
+  const shared = (await ok(owner, "POST", "/api/bots", { name: "Partilhado" })).bot.id as string;
+  await ok(owner, "PATCH", `/api/bots/${shared}`, { visibility: "everyone" });
+  // A new bot has nothing connected: the tool that asks for a release is connected to it as the Studio would.
+  const connect = [{ op: "connect_bot", bot: shared, items: ["setup"], opens: true }];
+  await ok(owner, "POST", "/api/studio/apply", { operations: connect, mark: (await ok(owner, "POST", "/api/studio/preview", { operations: connect })).mark });
+  const room = (await ok(owner, "POST", "/api/groups", { name: "Sala", memberIds: [shared] })).group as { id: string; threadId: string };
+  const reader = server.cookieFor(["connectors.manage"]);
+  rmSync(dump, { force: true });
+  await ok(owner, "POST", `/api/groups/${room.id}/messages`, { text: "notes to the shop, in the room", threadId: room.threadId, sendId: randomUUID() });
+  const turn = await launched("notes to the shop, in the room");
+  const answer = await turn.internal("POST", "mcp-servers", { action: "release", name: "notas", bots: ["Partilhado"] });
+  expect(answer.status, JSON.stringify(answer.body)).toBe(202);
+  const [asked] = await waiting(owner);
+  expect(await waiting(reader)).toEqual([]);
+  expect((await call(reader, "POST", `/api/threads/${room.threadId}/respond`, { requestId: asked!.requestId, behavior: "allow" })).status).toBe(403);
+  await ok(owner, "POST", `/api/threads/${room.threadId}/respond`, { requestId: asked!.requestId, behavior: "deny" });
+}, 90_000);
 
 it("is listed to a person's main bot alone, and answers nothing to a bot that had it left out", async () => {
   const main = await turnOf(owner, "what is there"), other = await turnOf(owner, "and you", till);
