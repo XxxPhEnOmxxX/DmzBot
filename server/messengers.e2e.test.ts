@@ -72,7 +72,7 @@ describe("people and suppliers by three messengers at once", () => {
       "my agenda": "Two meetings today.", "from the desk": "Seen on the web.", "press 3 stopped": "The order is open.", "price of bolts": "Bolts are nine.", "Deliveries, where": "It leaves on Monday.", "after the fall": "Still here.",
       "price of tiles": "Tiles are twelve.", "introduce yourself in a few words": "We carry them on Friday.", "at what time": "At noon.",
     }));
-    writeFileSync(at("calls.json"), JSON.stringify(Object.fromEntries(["press 3 stopped", "who carries it", "was anything left", "as someone else", "block that one", "yes do block", "asked in the room", "anything on my phone"].map((words) => [words, [{ name: "Bash", input: { command: "sleep" }, hold: true }]]))));
+    writeFileSync(at("calls.json"), JSON.stringify(Object.fromEntries(["press 3 stopped", "who carries it", "was anything left", "as someone else", "block that one", "yes do block", "asked in the room", "anything on my phone", "answer who wrote"].map((words) => [words, [{ name: "Bash", input: { command: "sleep" }, hold: true }]]))));
     writeFileSync(at("texts.json"), JSON.stringify({ [STATE_MARKER]: JSON.stringify(STATE) }));
     server = await startIdentityServer({
       NODE_OPTIONS: `--import=${new URL("./testing/simulated-messenger-hooks.mjs", import.meta.url).href}`, DMZ_TEST_SIMULATED_MESSENGER: folder, DMZ_TEST_MESSENGER_PROFILES: "1",
@@ -308,6 +308,45 @@ describe("people and suppliers by three messengers at once", () => {
     expect(stranger.listed).toBeUndefined();
     expect(await stranger.call({ action: "left_read" })).toMatch(/^409 (?!.*quiet recado)/);
     await letGo();
+  }, 240_000);
+
+  it("has the owner's bot answer who left a message, by their order, and opens their line with it", async () => {
+    const yara = { id: "phone-yara-7010", name: "Yaraci Pontes", phone: "+5511966600012" }, left = "is the saw still for sale";
+    const [mine] = ((await ok(lia, "GET", "/api/messengers")).channels as Any[]).filter(({ name }) => name === "mine");
+    const operation = { op: "change_link", channel: mine.id, revision: mine.revision, link: mine.links[0].id, permissions: [...mine.links[0].permissions, "write-contact"] };
+    const { mark } = await ok(lia, "POST", "/api/studio/preview", { operations: [operation] });
+    await ok(lia, "POST", "/api/studio/apply", { operations: [operation], mark });
+    writes("mine", yara, left);
+    await comes(yara, serverLine("en", "server.messengers.messageTaken"));
+
+    rmSync(at("release"), { force: true });
+    await ok(lia, "POST", `/api/bots/${liasBot.id}/messages`, { text: "answer who wrote", threadId: liasBot.threadId });
+    await vi.waitFor(() => { expect(JSON.stringify(dump().prompt), log()).toContain("answer who wrote"); }, WAIT);
+    const env = dump().mcpConfig.mcpServers.agents.env;
+    const tool = async (path: string, body: object) => {
+      const answer = await fetch(`http://127.0.0.1:${server.port()}/api/internal/${path}`, { method: "POST", headers: { authorization: `Bearer ${env.DMZ_COMMS_TOKEN}`, "content-type": "application/json" }, body: JSON.stringify(body) });
+      return `${answer.status} ${await answer.text()}`;
+    };
+    expect(env.DMZ_WRITE_FIRST).toBe("1");
+    const order = { to: yara.name, text: "It is. Want to see it?", matter: "The saw" };
+    // Someone's own bot asks, once, how it should introduce itself.
+    expect(await tool("write-first", order)).toContain("introduce yourself");
+    expect(await tool("write-first", order)).toMatch(/^200 .*Nothing was sent/);
+    const card = (await web()).findLast((line) => line.card?.startRequest)!.card as { requestId: string; subtitle: string };
+    expect(card.subtitle).toContain(yara.name);
+    expect(out(yara).map(({ text }) => text).join()).not.toContain(order.text);
+    const waiting = async () => /Yaraci/.test(await tool("messenger", { action: "left_read" }));
+    expect(await waiting(), "still listed before the yes").toBe(true);
+    writeFileSync(at("release"), "");
+    await ok(lia, "POST", `/api/threads/${liasBot.threadId}/respond`, { requestId: card.requestId, behavior: "answer", message: serverLine("en", "server.messengers.orderSend") });
+    const sent = await comes(yara, order.text);
+    expect(sent.text).toContain(serverLine("en", "server.messengers.stopLine"));
+    await vi.waitFor(async () => {
+      const lines = ((await ok(lia, "GET", `/api/bots/${liasBot.id}/lines`)).lines as LineView[]).filter(({ origin }) => origin === "contact");
+      const said = await Promise.all(lines.map(async ({ id }) => (await ok(lia, "GET", `/api/bots/${liasBot.id}/lines/${id}`) as LineDetail).messages as Any[]));
+      expect(said.flat().map(({ role, text }) => `${role} ${text}`), log()).toContain(`user ${left}`);
+    }, WAIT);
+    rmSync(at("release"), { force: true });
   }, 240_000);
 
   it("leaves who wrote in no file, database, log, audit or backup in the clear", async () => {
