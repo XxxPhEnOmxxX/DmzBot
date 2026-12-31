@@ -152,7 +152,7 @@ export interface StartDeps {
   /** On the identity audit. What it throws stops the start. */
   record(entry: StartRecord): void;
   /** What goes to a contact: the text with who is writing and how to make it stop (introduction.ts). */
-  introduce(asked: { contact: string; bot: string; origin: StartOrigin; text: string; at: number }): string;
+  introduce(asked: { contact: string; bot: string; origin: StartOrigin; text: string; at: number; byPerson?: boolean }): string;
   /** A link was stopped for one text to many. */
   stopped(link: MessengerLink): void;
 }
@@ -205,7 +205,7 @@ export function createStarts({ store, limits, gate, service, enqueue, join, onOu
 
       // Compared above, and kept with the matter: the text alone. What leaves has what goes around it, unless it is an approved
       // template, which goes as the service approved it.
-      const leaving = purpose === "to-contact" && !template ? sends ?? introduce({ contact, bot, origin, text: words, at: when }) : words;
+      const leaving = purpose === "to-contact" && !template ? sends ?? introduce({ contact, bot, origin, text: words, at: when, byPerson: signed !== undefined }) : words;
       const id = randomUUID();
       record({ event: "started", origin, channel, bot, start: id, contact, fresh, ...(relation ? { relation } : {}) });
       return store.transaction(() => {

@@ -21,7 +21,7 @@ export interface IntroductionDeps {
   say(key: ServerLineKey, vars?: Record<string, string>): string;
 }
 
-export interface Framed { /** The row of the contact; null: there is none yet. */ contact: string | null; bot: string; origin: StartOrigin; text: string; at: number }
+export interface Framed { /** The row of the contact; null: there is none yet. */ contact: string | null; bot: string; origin: StartOrigin; text: string; at: number; /** A person wrote it: nothing says an automatic assistant did. */ byPerson?: boolean }
 
 const oneLine = (words: string): string => words.replace(/\s+/g, " ").replace(/[\p{Cc}\p{Cf}]/gu, "").replace(/\[/g, "(").replace(/\]/g, ")").trim();
 
@@ -34,13 +34,15 @@ export function createIntroduction({ db, ownerOf, chosen, botName, personName, o
     return person === null ? say("server.messengers.introOrg", named) : say("server.messengers.introOrgFor", { ...named, person: oneLine(person) });
   }
 
-  return ({ contact, bot, origin, text, at }: Framed): string => {
-    const times = contact === null ? [] : db.prepare(`SELECT time FROM (${WENT} AND s.contact = ? AND o.purpose IS NOT 'notify-user') ORDER BY time`).all(contact).map((row) => Number(row.time));
+  return ({ contact, bot, origin, text, at, byPerson }: Framed): string => {
+    // What an operator wrote first is an order with no matter, which every start of a bot by order has.
+    const went = contact === null ? [] : db.prepare(`SELECT time, matter IS NULL AND way = 'order' AS person FROM (SELECT w.time, w.matter, t.way FROM (${WENT} AND s.contact = ? AND o.purpose IS NOT 'notify-user') w JOIN starts t ON t.rowid = w.row) ORDER BY time`).all(contact);
+    const times = went.map((row) => Number(row.time)), presented = went.some((row) => !row.person);
     // When the way to stop last went: with the first, and with the first of each month or more after it.
     let told: number | null = null;
     for (const time of times) if (told === null || time - told >= AGAIN_MS) told = time;
     const stops = told === null || at - told >= AGAIN_MS;
-    return [times.length ? "" : presentation(bot, origin), text, stops ? say("server.messengers.stopLine") : ""].filter(Boolean).join("\n\n");
+    return [byPerson || presented ? "" : presentation(bot, origin), text, stops ? say("server.messengers.stopLine") : ""].filter(Boolean).join("\n\n");
   };
 }
 export type Introduce = ReturnType<typeof createIntroduction>;

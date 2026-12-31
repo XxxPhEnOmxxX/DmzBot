@@ -187,3 +187,7 @@ Pendente, fora do P14: bloquear o bot valer como pedido de parar (spec, seção 
 ## P13 — Operador e quem pediu para parar (exec-c, c23c1727bc)
 
 Resposta só por 24 h depois que a pessoa volta a escrever (sessão aberta ou fechada), conferida de novo na saída da fila; bloqueio do admin corta tudo; escrever com sessão fechada a quem nunca pediu é início por ordem do operador (regra, limite, `starts`); linha assumida segura o início do bot também sem sessão aberta.
+
+## P10 × P13 — o que o operador escreve primeiro (exec-97a)
+
+Decisão do Chefe por delegação de 31/12 ("Tome as decisões mais eficientes e que atendas os principios de projeto e do produto"): o texto escrito pelo operador sai sem a apresentação automática e com a linha de saída quando devida (U6); o primeiro início do bot a esse contato leva a apresentação mesmo que o operador já tenha aberto a conversa. Sem coluna nova: início do operador é `way = 'order'` sem assunto (`matter` nulo), e todo início do bot por ordem tem assunto. Assunto apagado junto da conversa faz o bot se apresentar de novo, que é o lado seguro.
