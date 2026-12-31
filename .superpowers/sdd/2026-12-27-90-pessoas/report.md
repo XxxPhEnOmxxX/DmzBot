@@ -24,7 +24,6 @@ Studio S6: as pessoas aparecem no Studio como nós, com os canais por onde falam
 1. **A prova real (T12),** com você presente, pelo [roteiro](../../../docs/contexts/identidade-e-acesso/plans/2026-12-30-prova-real-das-pessoas-e-seus-canais.md). Vem depois das provas da 2026-12-27-94 e da 2026-12-27-95.
 2. **O teclado virtual de um celular real** com o nó da pessoa aberto.
 3. **Confirmar ou desfazer** as perguntas de “Para confirmar”, mais abaixo.
-4. **Pergunta 20, em destaque:** hoje qualquer pessoa conectada recebe o **nome e o e-mail de todos os ativos**, mais do que o mapa mostra (diretório, desde 13/12). Recomendação: tirar o e-mail de quem não administra pessoas, em mudança à parte. Não conferimos o que as telas usam dele.
 
 ## Decisões
 
@@ -36,6 +35,8 @@ No nó próprio há um bloco só, “Meus canais” (decisão do Chefe por deleg
 
 - **Erro inesperado ao aplicar o convite (9).** Quem convidou é avisado na hora, com o texto que já existia e que não nomeia nada, e o servidor tenta de novo em 1 minuto, 10 minutos e depois de hora em hora. Quando termina com falha, sai o aviso do que não foi feito. Com quem convidou desativado, o aviso vai a quem administra pessoas. Tentativas e “já avisado” ficam na memória: depois de um reinício, um erro que continua avisa de novo.
 - **Nova pessoa no celular (17).** A lista do Studio tem “Nova pessoa” no topo, para quem pode convidar, com o mesmo convite do mapa: grupo e canais.
+
+**E-mail no diretório (pergunta 20): decidido em 31/12.** Qualquer pessoa conectada recebia nome e e-mail de todos os ativos. Fica: `GET /api/team/people` dá o e-mail só a quem administra (“Todas recomendações”, item G18; o Chefe também registra esta pergunta pela recomendação, por delegação do usuário). Correção própria aberta em 31/12 na branch das correções (`dev/2026-12-31-13-email-diretorio`), fora da 90, **sem prova ainda**.
 
 ### Para confirmar
 
@@ -56,7 +57,6 @@ Seguem como estão na base, sem resposta do usuário:
 | 16 | A 90 fecha com a leitura do mapa acima de 0,3 s, que fica para a 2026-12-27-85 |
 | 18 | A 90 é “entregue” antes da prova com Telegram e WhatsApp reais |
 | 19 | A spec e o plano aprovados pelo Chefe em 28/12 continuam valendo |
-| **20** | **Qualquer pessoa conectada recebe nome e e-mail de todos os ativos.** Não foi mexido: é mudança à parte (ver “O que é do usuário”) |
 
 ## Achados no fim, consertados
 

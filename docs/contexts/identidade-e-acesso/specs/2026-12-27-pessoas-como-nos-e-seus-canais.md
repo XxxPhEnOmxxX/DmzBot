@@ -104,6 +104,8 @@ Botão **Nova pessoa** no menu da empresa, do setor e de Outras pessoas, para qu
 
 `POST /api/identity/invites` ganha o campo opcional `arrival: { unit?, role?, channels? } | null`. A resposta e a reautenticação `person.invite` não mudam. Campo ausente mantém o pedido anterior de um convite renovado; `null` o apaga. Setor, papel ou canal que quem convida não pode dar recusa o envio inteiro, antes do e-mail.
 
+**Na lista (emenda de 2026-12-31).** A lista do Studio, que é como ele abre no celular e não tem menu de nó, leva **Nova pessoa** no topo para quem pode convidar, com o mesmo convite do mapa: grupo e canais (decisão 17 do Chefe, por delegação do usuário).
+
 **Só pela tela.** A S-Q10 diz que toda ação do Studio serve também ao bot. Aqui prevalece a N3, posterior: toda concessão de permissão e o vínculo de número são feitos só pela web, por quem tem permissão, e criar a pessoa dá um perfil e escolhe canais. Convidar também já exige senha de novo, que nenhum turno pode dar. Incluir num setor quem já é usuário continua disponível ao bot por `add_person`. Isto não muda ADR: nenhum convite passa por bot hoje.
 
 **O envio é o sim.** `add_person` marca a entrada no setor como mudança que pede confirmação. O modal diz a pessoa, o setor, o papel e o que ela passa a alcançar, e o envio, com senha de novo, é esse sim. Ele vale só para o setor e o papel mostrados; na chegada nada mais é perguntado. Se o setor mudou de nome ou de lugar até lá, vale o mesmo setor, pelo id; se foi arquivado, a parte é recusada.
@@ -139,6 +141,8 @@ Cada parte é independente e gravada ao terminar. Se o servidor para no meio, a 
 O mapa não mostra a falha (U2). Quem administra o canal pode **Convidar** pelo nó, em nome próprio.
 
 Na primeira abertura da web, a pessoa vê em **Meus canais** os que foram pedidos e pode vincular ali mesmo por código, sem esperar o e-mail.
+
+**Erro inesperado (emenda de 2026-12-31).** Um erro que não é um dos motivos acima deixa a parte em `waits`. Quem convidou é avisado na hora, com o texto que não nomeia setor, canal nem motivo (se não está ativo, o aviso vai a quem tem `people.manage`), e o servidor tenta de novo em 1 minuto, 10 minutos e depois de hora em hora. Se terminar em recusa, sai também o aviso do que não foi feito, além do primeiro. Tentativas e “já avisado” ficam na memória: depois de um reinício, um erro que continua avisa de novo (decisão 9 do Chefe, por delegação do usuário).
 
 ### 5. O nó aberto
 
