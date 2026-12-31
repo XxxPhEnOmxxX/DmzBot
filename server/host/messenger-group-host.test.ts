@@ -287,6 +287,14 @@ describe("a bot in a group", () => {
 describe("what was said there with nobody calling", () => {
   const read = (messages: CalledInGroup[]) => host.hooks.read({ channel: "office", conversation: "sales", bot: "orders", messages });
 
+  it("cuts what was deleted also when the send of the batch fails after the row was written", async () => {
+    const key = "k1".padEnd(43, "x");
+    host.hooks.deleted!("sales", key);
+    breaks = new Error("after the row");
+    await expect(read([say(key, "the code is 4471")])).rejects.toThrow("after the row");
+    expect(said[sent[0]!.threadId]![0]!.text).not.toContain("4471");
+  });
+
   it("goes to the line as nobody's, and nothing of it is answered", async () => {
     await read([say("k1", "cement is late"), say("k2", "still late", { member: 2, name: "Bia" })]);
     const [{ threadId, text, sendId, sender, personPresent, followUp }] = sent as [DirectSendInput];
