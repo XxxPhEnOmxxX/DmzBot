@@ -82,13 +82,16 @@ describe("a bot that writes first to someone outside, by a person's order", () =
     expect(await tool()).toMatchObject({ status: 200 });
     await end();
     const [card] = await cards();
-    for (const shown of [PHONE, "Rui", "Office", "Did the part arrive?"]) expect(card!.card!.subtitle).toContain(shown);
+    const stop = serverLine("en", "server.messengers.stopLine");
+    for (const shown of [PHONE, "Rui", "Office", "Did the part arrive?", "the automated assistant of", stop]) expect(card!.card!.subtitle).toContain(shown);
     expect([kept("contacts"), kept("starts"), kept("matters"), out()]).toEqual([[], [], [], []]);
 
     expect((await respond(card!, DEALT, member)).status).toBeGreaterThanOrEqual(400);
     expect(out()).toEqual([]);
     expect((await respond(card!, DEALT)).status).toBe(200);
-    await vi.waitFor(() => { expect(out(), server.output().slice(-2_000)).toEqual([expect.objectContaining({ conversation: "rui", text: expect.stringMatching(/Did the part arrive\?$/) })]); }, WAIT);
+    await vi.waitFor(() => { expect(out(), server.output().slice(-2_000)).toEqual([expect.objectContaining({ conversation: "rui", text: expect.stringMatching(/^I am [\s\S]*\n\nDid the part arrive\?\n\n/) })]); }, WAIT);
+    expect(card!.card!.subtitle).toContain(out()[0]!.text);
+    expect(out()[0]!.text).toMatch(new RegExp(`${stop.replace(/\./g, "\\.")}$`));
     expect((await respond(card!, DEALT)).status).toBeGreaterThanOrEqual(400);
     expect(JSON.stringify(out())).not.toContain("OWNER-SECRET");
     expect([kept("contacts").length, kept("starts").length, kept("matters").length, kept("conversations")[0]!.owner]).toEqual([1, 1, 1, bot.id]);
@@ -103,7 +106,7 @@ describe("a bot that writes first to someone outside, by a person's order", () =
     const noted = await fetch(`http://127.0.0.1:${server.port()}/api/internal/memory`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ action: "append", text: "PLANTED-MEMORY" }) });
     expect(noted.status, await noted.text()).toBe(200);
     await end();
-    const had = out().length, writes = (from: string, text: string) => appendFileSync(at("in.jsonl"), `${JSON.stringify({ channel, news: { is: "message", id: randomUUID(), at: Date.now(), conversation: { id: from, kind: "direct" }, from: { id: from, name: `Name of ${from}` }, text } })}\n`);
+    const had = out().length, writes = (from: string, text: string) => appendFileSync(at("in.jsonl"), `${JSON.stringify({ channel, news: { is: "message", id: randomUUID(), at: Date.now(), conversation: { id: from, kind: "direct" }, from: { id: from, name: `Name of ${from}`, ...(from === "rui" ? { phone: PHONE } : {}) }, text } })}\n`);
     rmSync(at("release"), { force: true }); rmSync(server.dumpPath, { force: true });
     writes("rui", "hold- it arrived, thanks");
     await vi.waitFor(() => { expect(readFileSync(server.dumpPath, "utf8"), server.output().slice(-2_000)).toContain("it arrived, thanks"); }, WAIT);
@@ -146,8 +149,8 @@ describe("a bot that writes first to someone outside, by a person's order", () =
     await end();
     const before = out().length;
     expect((await respond((await cards()).at(-1)!, DEALT)).status).toBe(200);
-    await vi.waitFor(() => { expect(out().slice(before).map(({ text }) => text)).toEqual([expect.stringContaining("Did the box arrive?")]); }, WAIT);
-    const had = out().length, writes = (text: string) => appendFileSync(at("in.jsonl"), `${JSON.stringify({ channel, news: { is: "message", id: randomUUID(), at: Date.now(), conversation: { id: "rui", kind: "direct" }, from: { id: "rui", name: "Name of rui" }, text } })}\n`);
+    await vi.waitFor(() => { expect(out().slice(before).map(({ text }) => text)).toEqual(["Did the box arrive?"]); }, WAIT);
+    const had = out().length, writes = (text: string) => appendFileSync(at("in.jsonl"), `${JSON.stringify({ channel, news: { is: "message", id: randomUUID(), at: Date.now(), conversation: { id: "rui", kind: "direct" }, from: { id: "rui", name: "Name of rui", phone: PHONE }, text } })}\n`);
     rmSync(server.dumpPath, { force: true });
     writes("hold- yes, it came");
     await vi.waitFor(() => { expect(out().slice(had).map(({ text }) => text), server.output().slice(-2_000)).toEqual([expect.stringContaining(serverLine("en", "server.messengers.matterWhich"))]); }, WAIT);
@@ -166,7 +169,7 @@ describe("a bot that writes first to someone outside, by a person's order", () =
 
   it("concludes a matter with their own words, and the person who had it written closes the other", async () => {
     const open = () => (kept("matters") as { closed_at: number | null; why: string | null }[]).filter(({ closed_at }) => closed_at === null).length;
-    const writes = (text: string) => appendFileSync(at("in.jsonl"), `${JSON.stringify({ channel, news: { is: "message", id: randomUUID(), at: Date.now(), conversation: { id: "rui", kind: "direct" }, from: { id: "rui", name: "Name of rui" }, text } })}\n`);
+    const writes = (text: string) => appendFileSync(at("in.jsonl"), `${JSON.stringify({ channel, news: { is: "message", id: randomUUID(), at: Date.now(), conversation: { id: "rui", kind: "direct" }, from: { id: "rui", name: "Name of rui", phone: PHONE }, text } })}\n`);
     const before = open(), had = out().length;
     expect(before).toBe(2);
     rmSync(at("release"), { force: true }); rmSync(server.dumpPath, { force: true });
@@ -195,5 +198,23 @@ describe("a bot that writes first to someone outside, by a person's order", () =
     expect((await respond(card, DEALT)).status).toBe(200);
     await vi.waitFor(async () => { expect((await lines()).map(({ tool: one }) => one?.name)).toContain(`notice: ${serverLine("en", "server.messengers.orderNotAllowed")}`); }, WAIT);
     expect([out().length, kept("starts").length]).toEqual([had, 2]);
+  }, 180_000);
+
+  it("on a person's own channel introduces any bot of theirs as they chose, and not as the organization's", async () => {
+    bot = (await ok("POST", "/api/bots", { name: "helper" })).bot;
+    await studio({ op: "add_channel", kind: "simulated", name: "Mine", place: { at: "bot", id: bot.id }, bot: { bot: bot.id } });
+    const made = ((await ok("GET", "/api/messengers")).channels as Array<{ id: string; name: string; links: { id: string }[] }>).find(({ name }) => name === "Mine")!;
+    [channel, link] = [made.id, made.links[0]!.id];
+    await ok("POST", `/api/messengers/${channel}/connect`, { revision: (await ok("GET", `/api/messengers/${channel}`)).revision, fields: {} });
+    await vi.waitFor(async () => { expect((await ok("GET", `/api/messengers/${channel}`)).state).toBe("on"); }, WAIT);
+    await allow(["reply-direct", "write-contact"]);
+    await turn(`own channel, ${PHONE}`);
+    // Asked once how to introduce itself, as their DmzBot is.
+    expect((await tool()).body.error).toContain("profile.introduction");
+    expect(await tool()).toMatchObject({ status: 200 });
+    await end();
+    const card = (await cards()).at(-1)!;
+    expect(card.card!.subtitle).toContain(serverLine("en", "server.messengers.stopLine"));
+    expect(card.card!.subtitle).not.toContain("the automated assistant of");
   }, 180_000);
 });

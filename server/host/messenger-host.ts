@@ -40,6 +40,7 @@ import { createOutbox } from "../messengers/outbox.ts";
 import { createTemplateCatalog } from "../messengers/templates.ts";
 import { createRename } from "../messengers/rename.ts";
 import type { StartOrigin } from "../messengers/start-rule.ts";
+import { createIntroduction } from "../messengers/introduction.ts";
 import { createStarts } from "../messengers/starts.ts";
 import { createOwners } from "../messengers/owner.ts";
 import { heldBy } from "../messengers/operations.ts";
@@ -164,6 +165,8 @@ export interface MessengerHostDeps {
   /** What the turn that ends there was woken for by the server; null when a person or something else began it. */
   wokenFor(threadId: string): Extract<StartOrigin, { way: "own" }> | null;
   preferences: Pick<NotifyDeps, "preferred" | "quietUntil">;
+  /** How their own bot introduces itself, and whether they were asked once (2026-12-27-97). */
+  introductions: { read(person: string): { introduction?: string; introductionAsked?: true }; asked(person: string): void };
   /** What transcribes; null with no key for it. */
   hearing(): Hearing | null | "over-limit";
 }
@@ -324,8 +327,14 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     mayUse: async (channel, { name, language }) => (await templates.usableOn(channel)).some((one) => one.name === name && one.language === language),
   });
   const keeps = (key: string, bot: string) => deps.level(key, bot) === "edit" || identity.botOperators.isOperator(bot, personOperator(key));
+  const ownerOfOwn = (bot: string) => store.bot(bot)?.defaultBot?.person ?? null, personName = (key: string) => people.byKey(key)?.name ?? null;
+  const channelOwner = (channel: string) => { const owner = messengers.channel(channel)?.owner; return owner ? personKeyOf(owner) : null; };
+  const introduce = createIntroduction({
+    db: db.db, ownerOf: ownerOfOwn, channelOwner, chosen: (person) => deps.introductions.read(person).introduction, botName: nameOf, personName, organization: serverName,
+    say: (key, vars) => serverLine(languageOf(), key, vars),
+  });
   const starts = createStarts({
-    store: db, limits: starting.limits, gate, service, enqueue: outbox.enqueue, join: outbox.join, onOutcome: outbox.onOutcome, record: starting.record, stopped: starting.stopped,
+    store: db, limits: starting.limits, gate, service, enqueue: outbox.enqueue, join: outbox.join, onOutcome: outbox.onOutcome, record: starting.record, stopped: starting.stopped, introduce,
     keeps,
   });
   const notify = createMessengerNotify({ ...deps.preferences, placesOf: toldPlacesOf(db.db, { channels: messengers.channels, serves: (channel, bot, personId) => messengers.linkFor(channel, bot, personId) !== null, spaceOf: (channel) => service(channel).space, refsOf: accounts.refsOf }), start: starts.start });
@@ -543,7 +552,14 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       } catch (error) { console.error(`messengers: an answer from before the restart was not looked for (${error instanceof Error ? error.name : "unknown"})`); }
     }
   }
-  const ordered = createOrderHost({
+  const ordered = createOrderHost({ introduce,
+    introductionNeeded(bot, person, channel) {
+      if ((channelOwner(channel) ?? ownerOfOwn(bot)) !== person) return null;
+      const known = deps.introductions.read(person);
+      if (known.introduction !== undefined || known.introductionAsked) return null;
+      deps.introductions.asked(person);
+      return personName(person) ?? "";
+    },
     store, db, messengers, service, findIn: finderOf(supervisor.connectionOf), templatesOn: templates.usableOn, blocks, limits: starting.limits, start: starts.start, onOutcome: outbox.onOutcome, originOf: deps.originOf, readOf: deps.readOf, language: deps.personLanguage,
     personAt: personOf, idOf: (key) => (people.byKey(key)?.state === "active" ? idOf(key) : null), uses: (key, bot) => atLeast(deps.level(key, bot), "chat"), keeps,
     taken: (channel, bot, contact) => contacts.held(channel, bot, contact, deps.heldBy),
