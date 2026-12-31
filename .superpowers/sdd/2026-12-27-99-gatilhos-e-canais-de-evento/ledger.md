@@ -154,3 +154,4 @@ Citações do usuário: "Todas recomendações" e "Tome as decisões mais eficie
 - P13, limites: a entrada não passa pelo diário, então a que chegar com o servidor caindo se perde.
 - P13, desvio do plano, **decisão do Chefe por delegação de 31/12** (usuário: "Tome as decisões mais eficientes e que atendas os principios de projeto e do produto"): a notícia de entrada leva o telefone só em memória, até a checagem de bloqueio, como as mensagens já fazem; o núcleo o tira antes de passar aos gatilhos, e ele não vai a banco nem a log. Motivo: bloqueio de administrador vale também para quem só é conhecido pelo telefone. O plano dizia que o telefone não chega ao núcleo.
 
+- Decisão do Chefe por delegação (guarda `everyday-words`): o motivo de prazo e o de motor dizem "o app", não "o servidor"; sem exceção em `ALLOWED`. A frase de `server.messengers.trigger.unread` a guarda não acusa e fica.
