@@ -18,12 +18,12 @@ beforeEach(() => {
 afterEach(() => { store.close(); rmSync(dir, { recursive: true, force: true }); });
 
 /** A start to `k` that left `ago` before now. The bot's has a matter; what an operator wrote first has none. */
-function went(id: string, ago: number, state = "sent", purpose = "to-contact", matter: string | null = "m"): void {
+function went(id: string, ago: number, state = "sent", purpose = "to-contact", matter: string | null = "m", as: "text" | "template" = "text"): void {
   const at = NOW - ago;
   store.db.prepare("INSERT OR IGNORE INTO conversations (id, channel, ref, kind, sealed) VALUES ('v', 'c', ?, 'direct', x'00')").run(store.refOf("c", "v"));
   store.db.exec("INSERT OR IGNORE INTO matters (id, conversation, bot, way, sealed, opened_at, spoke_at) VALUES ('m', 'v', 'sales', 'order', x'00', 1, 1)");
   store.db.prepare("INSERT INTO outbox (id, conversation, purpose, state, created_at, due_at, settled_at) VALUES (?, 'v', ?, ?, ?, ?, ?)").run(id, purpose, state, at, at, at);
-  store.db.prepare("INSERT INTO starts (id, channel, link, contact, matter, way, by, out, fresh, at) VALUES (?, 'c', 'l', 'k', ?, 'order', 'p_ana', ?, 1, ?)").run(`s-${id}`, matter, id, at);
+  store.db.prepare("INSERT INTO starts (id, channel, link, contact, matter, way, by, out, fresh, at, kind) VALUES (?, 'c', 'l', 'k', ?, 'order', 'p_ana', ?, 1, ?, ?)").run(`s-${id}`, matter, id, at, purpose === "notify-user" ? null : state === "sent" ? `sent-${as}` : as);
 }
 function introduction({ owner = null as string | null, chosen = undefined as string | undefined, personal = null as string | null } = {}) {
   const frame = createIntroduction({
@@ -73,6 +73,16 @@ describe("the messages after it", () => {
   it("count the thirty days from the last time it went, not from the last message", () => {
     went("o1", 40 * DAY); went("o2", 25 * DAY); went("o3", 15 * DAY);
     expect(introduction()()).toContain(STOP);
+  });
+
+  it("take an approved template for no word of who writes, nor of how to stop", () => {
+    went("o1", DAY, "sent", "to-contact", "m", "template");
+    expect(introduction()()).toBe(`${ORG}\n\nDid the part arrive?\n\n${STOP}`);
+  });
+
+  it("take what still waits for nothing", () => {
+    went("o1", DAY, "waiting");
+    expect(introduction()()).toBe(`${ORG}\n\nDid the part arrive?\n\n${STOP}`);
   });
 
   it("take what never left for nothing, and what went to a user for none of it", () => {

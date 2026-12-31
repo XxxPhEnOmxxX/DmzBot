@@ -9,6 +9,7 @@ import { createBlocks } from "./blocks.ts";
 import { openMessengers } from "./db.ts";
 import type { MessageTemplate, MessengerAbilities, MessengerConnection, Outgoing, Sent } from "./driver.ts";
 import { createGate } from "./gate.ts";
+import { createIntroduction, type Introduce } from "./introduction.ts";
 import { createOutbox, type Outcome } from "./outbox.ts";
 import type { StartOrigin } from "./start-rule.ts";
 import { createStartLimits, createStarts, type StartRequest } from "./starts.ts";
@@ -30,7 +31,7 @@ afterEach(() => { for (const end of ends.splice(0)) end(); vi.useRealTimers(); }
 function fixture({ perDay = 1_000, can = PROFILES.free as MessengerAbilities } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "dmz-starts-"));
   let store = openMessengers(dir), messages = 0;
-  const now = { linked: new Set<string>(), restored: false, keeps: true, uses: true, audit: true, crash: "", intro: (text: string) => text };
+  const now = { linked: new Set<string>(), restored: false, keeps: true, uses: true, audit: true, crash: "", intro: (text: string, _asked?: Parameters<Introduce>[0]) => text };
   const link = testLink({ id: "l1", permissions: ["reply-direct", "start-user", "write-contact"], start: { ...ALL, perDay } });
   const audit: object[] = [], told: string[] = [], sent: Outgoing[] = [], answers: Sent[] = [], outcomes: Outcome[] = [];
   const connection = { send: async (message: Outgoing) => { sent.push(message); return answers.shift() ?? { is: "sent", id: `s${++messages}` }; } } as unknown as MessengerConnection;
@@ -42,7 +43,7 @@ function fixture({ perDay = 1_000, can = PROFILES.free as MessengerAbilities } =
     const outbox = createOutbox({ store, gate, service, connectionOf: () => connection, signatureOf: () => null, webOf: () => null, language: () => "en", fileOf: () => null, log: () => {} });
     outbox.onOutcome((one) => { outcomes.push(one); });
     const starts = createStarts({
-      store, limits, gate, service, enqueue: outbox.enqueue, join: outbox.join, onOutcome: outbox.onOutcome, keeps: () => now.keeps, introduce: ({ text }) => now.intro(text),
+      store, limits, gate, service, enqueue: outbox.enqueue, join: outbox.join, onOutcome: outbox.onOutcome, keeps: () => now.keeps, introduce: (asked) => now.intro(asked.text, asked),
       record: (entry) => { if (!now.audit) throw new Error("no audit"); audit.push(entry); }, stopped: (one) => { told.push(one.id); },
     });
     return { limits, outbox, starts };
@@ -581,5 +582,50 @@ describe("where the service takes only approved templates from who never heard f
     const box = fixture({ can: PROFILES.templates, perDay: 2 });
     for (const to of ["a", "b"]) expect(said(box.ask(to, from()))).toBe("yes");
     expect(box.ask("c", from())).toMatchObject({ ok: true, until: TEN + DAY });
+  });
+});
+
+describe("what counts as having said who writes and how to stop (2026-12-27-97, P10)", () => {
+  function real(box: ReturnType<typeof fixture>): void {
+    const introduce = createIntroduction({ db: box.store.db, ownerOf: () => null, channelOwner: () => null, chosen: () => undefined, botName: () => "Sales", personName: () => "Ana", organization: () => "Acme", say: (key) => key.split(".").at(-1)! });
+    box.now.intro = (_text, asked) => introduce(asked!);
+  }
+  const WHOLE = (text: string) => `introOrgFor\n\n${text}\n\nstopLine`;
+
+  it("is not one that still waits and then fails", async () => {
+    const box = fixture();
+    real(box);
+    box.known("rui");
+    box.ask("rui", { text: "Later.", matter: box.matter("m1", "rui"), notBefore: TEN + 5 * HOUR });
+    box.ask("rui", { text: "Now.", matter: box.matter("m2", "rui") });
+    await box.settle();
+    expect(box.texts()).toEqual([WHOLE("Now.")]);
+  });
+
+  it("is not one that failed, also once the outbox forgot it", async () => {
+    const box = fixture();
+    real(box);
+    box.known("rui");
+    box.answers.push({ is: "refused", why: "rejected" } as Sent);
+    box.ask("rui", { text: "Lost.", matter: box.matter("m1", "rui") });
+    await box.settle();
+    expect(box.whys()).not.toContain("sent");
+    await box.settle(31 * DAY);
+    box.store.db.prepare("DELETE FROM outbox").run();
+    box.ask("rui", { text: "Now.", matter: box.matter("m2", "rui") });
+    await box.settle();
+    expect(box.texts().at(-1)).toBe(WHOLE("Now."));
+  });
+
+  it("is one that left, also once the outbox forgot it", async () => {
+    const box = fixture();
+    real(box);
+    box.known("rui");
+    box.ask("rui", { text: "First.", matter: box.matter("m1", "rui") });
+    await box.settle(2 * DAY);
+    box.store.db.prepare("DELETE FROM outbox").run();
+    box.ask("rui", { text: "Now.", matter: box.matter("m2", "rui") });
+    await box.settle();
+    expect(box.texts()).toEqual([WHOLE("First."), "Now."]);
   });
 });
