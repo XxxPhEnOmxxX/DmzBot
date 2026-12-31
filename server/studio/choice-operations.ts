@@ -12,6 +12,7 @@ import { EMAIL_SLUG } from "../../shared/email.ts";
 import type { StudioImpactLine } from "../../shared/studio.ts";
 import { canonicalToolkitSlug } from "../composio-project.ts";
 import { serverLine, type ServerLineKey } from "../server-lines.ts";
+import { archivedSkills } from "../skill-curator/state.ts";
 import type { BotRecord } from "../store.ts";
 import { StudioRefusal, type FamilyOutcome, type OperationFamily } from "./apply.ts";
 import type { StoredOperation } from "./changes.ts";
@@ -141,6 +142,10 @@ export function choiceFamily({ bots, opens, apps, skills, language }: ChoiceFami
     }, () => save(viewer, bot, to));
   }
 
+  /** Switching one on does not restore it (2026-12-27-92): said where it is switched on. */
+  const staysArchived = (viewer: StudioViewer, bot: BotRecord, skill: SkillFacts, blocked: boolean): string[] =>
+    !blocked && skill.kind === "own" && Object.hasOwn(archivedSkills(bot.id), skill.name) ? [sayTo(viewer)("server.studio.skills.archivedStays")] : [];
+
   function choosingSkill(viewer: StudioViewer, { bot: id, skill: name, blocked }: z.infer<typeof skillSchema>): Planned {
     const say = sayTo(viewer), bot = forSkills(viewer, id), skill = skills.find(viewer, bot, name);
     if (!skill) throw missing();
@@ -151,7 +156,7 @@ export function choiceFamily({ bots, opens, apps, skills, language }: ChoiceFami
     if (reads && !shown) throw new StudioRefusal(409, "unread", "server.studio.refused.unread");
     const impact = [told(viewer, !blocked, "skill", name, bot.name)];
     return planned({
-      lines: [line], shown: shown ? [shown] : [], confirm: !blocked, ...(blocked ? { losses: impact } : { gains: impact }),
+      lines: [line, ...staysArchived(viewer, bot, skill, blocked)], shown: shown ? [shown] : [], confirm: !blocked, ...(blocked ? { losses: impact } : { gains: impact }),
       undo: [stored({ op: "set_bot_skill", bot: id, skill: name, to: !blocked, stamp: skill.stamp })], kept: [{ op: "set_bot_skill", bot: id, skill: name, blocked }],
     }, () => { if (!skills.set(viewer, bot, skill, blocked)) throw stale(); });
   }
@@ -177,7 +182,7 @@ export function choiceFamily({ bots, opens, apps, skills, language }: ChoiceFami
     if (reads && !shown) throw new StudioRefusal(409, "unread", "server.studio.refused.unread");
     const impact = [told(viewer, !blocked, "skill", name, bot.name)];
     return planned({
-      lines: [say(blocked ? "server.studio.skills.blocked" : "server.studio.skills.unblocked", { who: bot.name, name })], shown: shown ? [shown] : [], confirm: !blocked, ...(blocked ? { losses: impact } : { gains: impact }),
+      lines: [say(blocked ? "server.studio.skills.blocked" : "server.studio.skills.unblocked", { who: bot.name, name }), ...staysArchived(viewer, bot, skill, blocked)], shown: shown ? [shown] : [], confirm: !blocked, ...(blocked ? { losses: impact } : { gains: impact }),
     }, () => { if (!skills.set(viewer, bot, skill, asked.to)) throw stale(); });
   }
 

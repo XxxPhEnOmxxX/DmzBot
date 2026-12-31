@@ -347,7 +347,7 @@ import { applyStagedSkillWrite, applySkillWriteWithReceipt, getStagedSkillWrite,
 import { setSkillOwnerView } from "./skills-owner-view.ts";
 import { fetchSkillFromSource, skillImportToken } from "./skill-fetch.ts"; import { readScriptSkill } from "./skill-burger/script/skill.ts";
 import { ensureTaskWorkspaceWithSkills } from "./skill-task-links.ts"; import { noteTurnTypingSession, sendingSession } from "./sending-sessions.ts";
-import { importedSkillRequest, parseSkillManageReferences, previousSkillVersion, skillCardCopy, skillRequestData, skillStagesForMessage } from "./skill-request-card.ts"; import { rulesByOf, skillWriteRequest } from "./skill-patch.ts"; import { createSkillCurator, skillCitations } from "./skill-curator/host.ts"; import { skillInUse } from "./skill-curator/state.ts"; import { personRuleSkillTexts } from "./skills-index.ts";
+import { importedSkillRequest, parseSkillManageReferences, previousSkillVersion, skillCardCopy, skillRequestData, skillStagesForMessage } from "./skill-request-card.ts"; import { rulesByOf, skillWriteRequest } from "./skill-patch.ts"; import { createSkillCurator, listsSkills, skillCitations } from "./skill-curator/host.ts"; import { skillInUse } from "./skill-curator/state.ts"; import { personRuleSkillTexts } from "./skills-index.ts";
 import { skillReferencesSha256 } from "./skill-storage.ts";
 import { createSkillsLibraryHost } from "./host/skills-library.ts"; import { startSkillUsageHost } from "./host/skill-usage-host.ts";
 import { skillExport } from "./skill-export.ts";
@@ -4245,9 +4245,9 @@ const lineReview = createLineReview({
   mayPropose: skillProposalPersistence, propose: appendSkillRequestCard, applyOwn: applyOwnStagedSkill,
 }), skillReview = skillReviewHost.review, skillUsage = startSkillUsageHost({ bus, store, cfg: () => cfg, ignore: shouldIgnoreProviderEvent });
 const skillCurator = createSkillCurator({
-  dataDir: DATA_DIR, bots: () => store.bots.map((bot) => bot.id), busy: botHasActiveTurn, enabled: () => skillCuratorEnabled(cfg),
+  dataDir: DATA_DIR, bots: () => store.bots.map((bot) => bot.id), busy: botHasActiveTurn, enabled: () => skillCuratorEnabled(cfg), lists: (botId) => listsSkills(store.bot(botId)),
   citations: (botId) => skillCitations(store.bot(botId) ?? { id: botId }, {
-    routines: routines?.listRoutines() ?? [], webhooks: webhooks.list(), triggers: appTriggers.manager.list(), channels: eventChannels.channels.list(), groups: store.groups,
+    routines: routines?.listRoutines() ?? [], webhooks: webhooks.list(), triggers: appTriggers.manager.list(), channels: eventChannels.channels.list(), groups: store.groups, shared: [cfg.everyBotRules ?? "", teamContextPrompt(store.bot(botId) ?? {}, true)], wired: identity.messengers.channels().flatMap((one) => identity.messengerTriggers.forChannel(one.id)),
   }),
 });
 skillCurator.start();

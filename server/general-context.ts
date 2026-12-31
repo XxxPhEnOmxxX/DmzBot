@@ -52,8 +52,8 @@ function saveFile(data: SectionContextFile): void {
 }
 
 /** The server's General context, read by bots in no group (a group's is unit-context.ts). */
-export function readGeneralContext(): GeneralContextRecord | null {
-  const record = loadFile().contexts[""];
+export function readGeneralContext(strict = false): GeneralContextRecord | null {
+  const record = loadFile(strict).contexts[""];
   return record ? { ...record } : null;
 }
 
@@ -69,8 +69,8 @@ export function writeGeneralContext(text: string, now = Date.now()): GeneralCont
 }
 
 /** Contains no file path, so agents cannot discover or mutate the backing store through this prompt. */
-export function generalContextPrompt(): string {
-  const record = readGeneralContext();
+export function generalContextPrompt(strict = false): string {
+  const record = readGeneralContext(strict);
   if (!record?.text.trim()) return "";
   const label = "General";
   return (
