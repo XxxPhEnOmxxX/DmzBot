@@ -317,6 +317,23 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 
 **Provado retirando:** a recusa fora da tela, a fonte ferramenta (ao autorizar e ao provar), a automação sem canal de entrada, o `bots.trust`, a classe “Enviar e pagar”, o run da própria automação, a marca `outside` (na prova e no lote), o valor guardado e a preservação pelo cartão da conversa. Retirar a regra de `narrows` não derrubava nada, porque a recusa da tela vem antes; ganhou teste direto.
 
+## P11, o resto: responder, nota de voz e o cartão (31/12)
+
+**Responder.** Quem deixou recado no canal pessoal passa a ser achado pelo nome na ordem do dono (`messenger-recipient.ts`). A ordem é a de sempre: cartão, sim, apresentação, linha de parar, bloqueio, horário e ritmo; nada do caminho do início mudou. O recado abre a linha do contato e sai da lista só quando a mensagem da ordem sai (`outbox.onOutcome`, `sent`, caminho `order`); falhou ou espera, fica.
+
+**Nota de voz.** A primeira de cada desconhecido no dia é baixada (só `voice`; outro arquivo não), transcrita pelo caminho do produto e apagada; fica só o texto, selado. Até 2 minutos e o tamanho que a conexão aceita.
+
+**Cartão.** `left_block` e `left_ignore` segurados dizem o número, o nome como o desconhecido se apresentou (entre aspas e dito como de fora) e o telefone.
+
+**Decisões por delegação (Chefe, 31/12, “Tome as decisões mais eficientes e que atendas os principios de projeto e do produto”):**
+
+- O áudio não se guarda: transcreve e apaga, com sucesso ou falha, sem nova tentativa.
+- Sem a permissão `media` numa ligação do canal pessoal, nada é baixado nem transcrito; o dono lê a frase “Deixou uma nota de voz; este canal não recebe arquivos.” na linha.
+- Dois desconhecidos com o mesmo nome e sem telefone: o bot diz que há mais de um e não escolhe.
+- O texto do cartão e das duas frases da nota de voz.
+
+**Limite para o relatório:** responder é pelo nome; desconhecidos sem nome, ou dois com o mesmo nome num serviço sem telefone, não se respondem por ali.
+
 - **Decisão** (Chefe, relatada pela exec-97b): o limite do mandato conta pessoas distintas no dia; o rótulo da tela é "Pessoas por dia".
 - Tela: a lista do que os bots começaram (botão "Começadas por bots", só para quem administra o canal) e, no `MandateDialog`, a autorização de escrever primeiro, só onde o servidor responde `able.writeOutside`. Fonte só por campo do evento até o P12b.
 - 31/12 (exec-97d), decisão do Chefe sobre o A1 da revisão das telas: na lista de inícios o nome de quem pediu só vai a quem passa em seesPerson (personByKey); senão a resposta leva by: null e a tela diz "A pedido de uma pessoa". Vermelho visto na rota e na tela antes do conserto.

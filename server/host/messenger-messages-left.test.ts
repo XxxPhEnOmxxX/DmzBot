@@ -17,14 +17,18 @@ afterEach(() => { for (const end of ends.splice(0)) end(); vi.useRealTimers(); }
 function fixture() {
   const dir = mkdtempSync(join(tmpdir(), "dmz-left-host-")), store = openMessengers(dir);
   const told: { to: string; title: string; text: string }[] = [], over: string[] = [], quiet = { until: null as number | null };
-  const open = new Set<string>(), blocked: unknown[][] = [], removed = new Set<string>();
+  const open = new Set<string>(), blocked: unknown[][] = [], removed = new Set<string>(), opened: unknown[][] = [], broken = { on: false }, files = { on: true, words: "said aloud" as string | null }, fetched: unknown[][] = [], heard: Parameters<Parameters<typeof createMessengerMessagesLeft>[0]["onOutcome"]>[0][] = [];
   const host = createMessengerMessagesLeft({
     store,
     channels: {
       channel: (id) => (removed.has(id) ? null : { owner: id === "shop" ? null : "p_lia" }), channels: () => [{ id: "mine", owner: "p_lia" }, { id: "shop", owner: null }],
       linkFor: (channel, bot) => (channel === "mine" && bot === "assistant" ? {} : null),
+      linksOf: (channel) => (channel === "mine" ? [{ permissions: files.on ? ["reply-direct", "media"] : ["reply-direct"] }] : []),
     },
     block: async (channel, contact, by) => { blocked.push([channel, contact, by]); },
+    openLine: (channel, bot, contact, words) => { if (broken.on) throw new Error("no lines"); opened.push([channel, bot, contact, words]); },
+    hearVoice: async (channel, { ref }) => { fetched.push([channel, ref]); return files.words; },
+    onOutcome: (listener) => { heard.push(listener); return () => {}; },
     inbox: () => ({
       tellOnce: (to, about, { title, text }) => { if (open.has(about)) return null; open.add(about); told.push({ to, title, text }); return null; },
       over: (about) => { if (open.delete(about)) over.push(about); },
@@ -33,7 +37,16 @@ function fixture() {
   });
   ends.push(() => { store.close(); rmSync(dir, { recursive: true, force: true }); });
   const contact = (who: string) => store.db.prepare("INSERT INTO contacts (id, channel, ref, sealed, first_at) VALUES (?, 'mine', ?, x'00', 1)").run(`k-${who}`, store.refOf("one", who));
-  return { host, told, over, quiet, store, blocked, contact, remove: (channel: string) => removed.add(channel), leave: (who: string, text = `words of ${who}`, channel = "mine") => host.leave(channel, store.refOf("one", who), `Name ${who} +5511999990000`, { text }) };
+  /** The conversation the channel keeps of who left it. */
+  const talk = (who: string) => { contact(who); store.db.prepare("INSERT INTO conversations (id, channel, ref, kind, contact, sealed) VALUES (?, 'mine', ?, 'direct', ?, x'00')").run(`t-${who}`, store.refOf("talk", who), `k-${who}`); return `t-${who}`; };
+  /** A message a start put in the queue leaves, or fails to. */
+  const settles = (conversation: string, way: "order" | "automation", state: "sent" | "failed") => {
+    const id = `${conversation}-${way}-${state}`;
+    store.db.prepare("INSERT INTO outbox (id, conversation, purpose, bot, created_at, due_at, state) VALUES (?, ?, 'to-contact', 'assistant', 1, 1, ?)").run(id, conversation, state);
+    store.db.prepare("INSERT INTO starts (id, channel, link, way, out, fresh, at) VALUES (?, 'mine', 'l', ?, ?, 0, 1)").run(id, way, id);
+    for (const listener of heard) listener({ id, conversation, purpose: "to-contact", state });
+  };
+  return { host, told, over, quiet, store, blocked, contact, talk, opened, settles, broken, files, fetched, remove: (channel: string) => removed.add(channel), leave: (who: string, text = `words of ${who}`, channel = "mine") => host.leave(channel, store.refOf("one", who), `Name ${who} +5511999990000`, { text }) };
 }
 
 describe("what a stranger leaves", () => {
@@ -196,7 +209,7 @@ describe("who may ask for what strangers left", () => {
   function door(more: Partial<Door> = {}) {
     const act = vi.fn(async (..._args: unknown[]) => ({ ok: true, text: "Left.", outside: true as const })), markRead = vi.fn();
     const made = createLeftDoor({
-      left: { has: (owner, bot) => owner === "p_lia" && bot === "assistant", act }, botByThread: () => ({ id: "assistant" }) as never, notOwn: () => false,
+      left: { has: (owner, bot) => owner === "p_lia" && bot === "assistant", act, who: () => null }, botByThread: () => ({ id: "assistant" }) as never, notOwn: () => false,
       mainOf: () => "lia", idOf: (key) => `p_${key}`, originOf: () => ({ way: "order", person: "lia" }), markRead, ...more,
     });
     return { made, act, markRead };
@@ -228,5 +241,77 @@ describe("who may ask for what strangers left", () => {
   it("is not a bot other than the one of the conversation", async () => {
     const { made, act } = door();
     expect([await made.ask({ ...turn, botId: "another" }, { action: "left_read" }), act.mock.calls]).toEqual([null, []]);
+  });
+});
+
+describe("answering who left a message", () => {
+  it("opens their line with what they left once the order's message is out, and takes it off the list", () => {
+    const box = fixture(), talk = box.talk("eve");
+    box.leave("eve", "first words");
+    box.host.leave("mine", box.store.refOf("one", "eve"), "Name eve", { files: [{ kind: "document", name: "bill.pdf" }, { kind: "image" }] });
+    box.leave("mallory");
+    box.settles(talk, "order", "failed");
+    box.settles(talk, "automation", "sent");
+    expect([box.opened, box.host.list("mine").length], "not by what failed, nor by what nobody ordered").toEqual([[], 3]);
+    box.settles(talk, "order", "sent");
+    expect(box.opened).toEqual([["mine", "assistant", "k-eve", "first words\n[document bill.pdf]\n[image]"]]);
+    expect(box.host.list("mine").map(({ text }) => text)).toEqual(["words of mallory"]);
+  });
+
+  it("keeps it in the list when the line cannot be opened", () => {
+    const box = fixture(), talk = box.talk("eve");
+    box.leave("eve");
+    box.broken.on = true;
+    expect(() => box.settles(talk, "order", "sent")).not.toThrow();
+    expect(box.host.list("mine")).toHaveLength(1);
+  });
+});
+
+describe("a voice note that a stranger left", () => {
+  const VOICE = { ref: "f1", kind: "voice" as const }, voiceOf = (box: ReturnType<typeof fixture>, who = "eve", channel = "mine") => box.host.voice(channel, box.store.refOf("one", who), VOICE);
+
+  it("is neither fetched nor transcribed without the permission for files", async () => {
+    const box = fixture();
+    box.files.on = false;
+    expect(await voiceOf(box)).toEqual({ unheard: "no-files" });
+    expect(box.fetched).toEqual([]);
+    box.files.on = true;
+    expect(await voiceOf(box)).toEqual({ text: "said aloud" });
+    expect(box.fetched).toEqual([["mine", "f1"]]);
+  });
+
+  it("is not fetched where nothing of it would be kept", async () => {
+    const box = fixture();
+    box.host.leave("mine", box.store.refOf("one", "eve"), "Eve", { text: "one", files: [{ kind: "voice" }] });
+    for (const who of ["a", "b", "c"]) box.leave("trent", who);
+    for (let n = 0; n < 18; n++) box.leave(`s${n}`);
+    // Eve has one already, trent has all of one day, and the channel has all of its strangers.
+    for (const who of ["eve", "trent", "new"]) expect(await voiceOf(box, who), who).toEqual({ unheard: "failed" });
+    expect(await voiceOf(box, "eve", "shop")).toEqual({ unheard: "failed" });
+    box.host.configure("mine", { off: true });
+    expect(await voiceOf(box, "s0")).toEqual({ unheard: "failed" });
+    expect(box.fetched).toEqual([]);
+  });
+
+  it("says in plain words in their line why it is not there", () => {
+    const box = fixture(), talk = box.talk("eve");
+    box.host.leave("mine", box.store.refOf("one", "eve"), "Eve", { files: [{ kind: "voice", unheard: "no-files" }] });
+    box.host.leave("mine", box.store.refOf("one", "eve"), "Eve", { files: [{ kind: "voice", unheard: "failed" }] });
+    box.host.leave("mine", box.store.refOf("one", "eve"), "Eve", { text: "said aloud", files: [{ kind: "voice" }] });
+    box.settles(talk, "order", "sent");
+    expect(box.opened[0]![3]).toBe("Left a voice note; this channel does not take files.\nLeft a voice note that could not be turned into text.\nsaid aloud");
+  });
+});
+
+describe("who left the message of a number", () => {
+  it("is told with their phone, only for a channel of the owner's own that the bot answers on", () => {
+    const box = fixture();
+    box.talk("eve");
+    const sealed = box.store.seal("contact", "k-eve", JSON.stringify({ id: "eve", phone: "+5511966600013" }));
+    box.store.db.prepare("UPDATE contacts SET sealed = ? WHERE id = 'k-eve'").run(sealed);
+    box.leave("eve");
+    const number = box.host.list("mine")[0]!.number;
+    expect(box.host.who("p_lia", "assistant", number)).toEqual({ name: "Name eve +5511999990000", phone: "+5511966600013" });
+    expect([box.host.who("p_lia", "another", number), box.host.who("p_bo", "assistant", number), box.host.who("p_lia", "assistant", number + 1)]).toEqual([null, null, null]);
   });
 });
