@@ -24,6 +24,8 @@ export interface StructureDeps {
   person(key: string): { id: string; name: string } | null;
   bots(): readonly StructureBot[];
   holds: Pick<BotHolds, "heldBots" | "groupPause" | "assemblingOf">;
+  /** How many connections the bot asked for and was not given. */
+  asks?(botId: string): number;
 }
 
 /** `reason`: the permission the person lacks, or a code for what else is missing. */
@@ -59,8 +61,9 @@ export function readStructure(viewer: StudioViewer, deps: StructureDeps): Pick<S
 
   for (const unit of units) {
     const id = nodeId("unit", unit.id);
+    const inside = deps.bots().filter((bot) => !bot.hidden && !bot.defaultBot && visible.bot(bot.id) && visible.groupOf(bot.id) === unit.id);
     const missing = unit.manages ? missingOf({
-      bots: deps.bots().some((bot) => !bot.hidden && !bot.defaultBot && visible.bot(bot.id) && visible.groupOf(bot.id) === unit.id),
+      bots: inside.length > 0, unconnected: inside.some((bot) => (deps.asks?.(bot.id) ?? 0) > 0),
       coordinator: unit.coordinatorId !== undefined, resource: unit.work?.resource,
     }, unit.assembling === true) : [];
     nodes.push({

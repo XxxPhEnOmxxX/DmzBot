@@ -27,7 +27,7 @@ Contratos usados: a [leitura e as operações da 85](../../servidor-e-conversas/
 | P7 | O que é equipe nova? | Todo grupo criado, pela tela ou por um bot. Nasce pausado, “em montagem”, marca distinta da pausa comum. |
 | P8 | A lista do que falta impede ativar? | Não, só avisa. Ativa quem gerencia o grupo. |
 | P9 | Quando o desfazer é recusado? | Só quando mudou o que aquela mudança tocou, dizendo o quê. Permissão e prévia são conferidas de novo no servidor, **dentro do gravar**. O que não tem desfazer aparece sem o botão. |
-| P10 | O que faz soltar uma ferramenta? | Sobre um bot, abre a prévia do `connect_bot` da 89. Sobre um grupo, usa `release_resource`. Os passos do bot ficam por último e dependem da 89. |
+| P10 | O que faz soltar uma ferramenta? | Sobre um bot ou um grupo, usa `release_resource` no nó dele (emenda de 2026-12-31, decisão do usuário: ferramenta arrastável é recurso liberado, não conexão; `connect_bot` segue na ficha e no “+”). |
 | P11 | Qual é a trilha? | Feature. |
 
 Premissas aceitas: ligação criada no mapa começa no mínimo, sem nada liberado e sem validade; pôr setor dentro de outro por arraste usa `change_group`; a ADR nova recebe o próximo número livre no dia.
@@ -112,7 +112,7 @@ O que a pessoa não pode ler continua resumido em “algo mais muda”, sem nome
 | arrastar setor para dentro de outro | `change_group` com `parent` | menu “Mover para” |
 | puxar linha de um nó a outro | `create_agent_link` | menu “Ligar a…” |
 | soltar ferramenta sobre um setor ou a empresa | `release_resource` | menu “Conceder a…” |
-| soltar ferramenta sobre um bot | `connect_bot`, da 89 (P10) | ficha do bot |
+| soltar ferramenta sobre um bot | `release_resource` no nó do bot (P10) | ficha do bot |
 
 - **Setor sobre setor:** no meio do cartão, entra; entre irmãos, muda a ordem, como hoje. O próprio setor e os que estão abaixo dele esmaecem, com o motivo.
 - **Puxar linha:** o ponto de saída aparece no nó em foco. Ao começar, a tela pede os destinos ao servidor; os válidos acendem, os outros esmaecem com o motivo. Só entram nós que a pessoa já vê.
@@ -122,8 +122,7 @@ O que a pessoa não pode ler continua resumido em “algo mais muda”, sem nome
 ### Ferramentas soltas (P10)
 
 - **Sobre setor ou empresa:** `release_resource`, que já existe. Pede `connectors.manage`, como hoje.
-- **Sobre um bot:** abre a prévia do `connect_bot`. A 88 não cria outro caminho de conexão nem decide quem conecta: vale a tabela da 89. Se o recurso precisa antes ser concedido, a prévia diz isso e quem pode conceder.
-- Até a 89 estar na `main`, o bot esmaece como destino. Os passos ficam por último no plano.
+- **Sobre um bot:** `release_resource` no nó dele, a mesma operação que a ficha usa. Pede `connectors.manage`; quem já o tem (próprio, do grupo ou da empresa) não é destino. A 88 não conecta nada: conectar é da ficha e do “+” (89). (Emenda de 2026-12-31: antes dizia `connect_bot`.)
 
 ### Equipe em montagem (P7, P8)
 
@@ -145,7 +144,7 @@ O que a pessoa não pode ler continua resumido em “algo mais muda”, sem nome
 | Sem bots | nenhum bot no grupo | criar ou mover |
 | Sem coordenador | há bots e nenhum coordena | escolher |
 | Sem bot de recurso | a regra da 81, `no-resource` | escolher |
-| Bot com conexão faltando | `missing` da 89 | a ficha do bot |
+| Bot com conexão faltando | pedido aberto da 89, só de grupo que a pessoa gerencia e de bot que ela vê; uma linha por bot, sem dizer qual conexão | a ficha do bot |
 
 A lista avisa e não impede. Bot que a pessoa não vê não é nomeado nem contado. O último item entra com a 89.
 

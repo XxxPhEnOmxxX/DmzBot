@@ -60,7 +60,8 @@ export interface OrgView {
   movable?: OrgBot[];
 }
 
-export interface OrgBot { id: string; name: string; unitId: string | null; subgroups?: true }
+/** `unconnected`: it asked for a connection it was not given; only for who manages its group (2026-12-27-88). */
+export interface OrgBot { id: string; name: string; unitId: string | null; subgroups?: true; unconnected?: true }
 
 /** One change to the groups as a bot asks for it. A group is its id, or the name of a living one. */
 export type OrgOperation =

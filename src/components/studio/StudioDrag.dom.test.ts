@@ -179,20 +179,20 @@ describe("a unit and a tool", () => {
     expect(document.querySelector("[role=dialog]")!.textContent).toContain("Move Ensaios to Contas a pagar?");
     expect(await sentBy(() => byMenu(LAB, "Move to…", "Contas a pagar"))).toEqual(asked);
   });
-  it("a tool is given to a unit by the drag as by the menu, and no bot takes it", async () => {
+  it("a tool is given to a unit by the drag as by the menu, and to a bot by the drag", async () => {
     choice = new Map([[A, true], [FAMILY, true]]);
     show();
     const asked = [["/api/studio/preview", [{ op: "release_resource", family: "mcp", name: "notas", node: "unit:tax" }]]], at = middle(TAX);
     expect(await sentBy(() => {
       drag(NOTES, at);
       expect(ghost()!.textContent).toContain("Give to Fiscal");
-      for (const key of [B, T]) expect(faded()).toContain(key);
-      expect(faded()).not.toContain(TAX);
+      expect(faded()).toContain(A);
+      for (const key of [TAX, B, T]) expect(faded()).not.toContain(key);
       return release(NOTES, at);
     })).toEqual(asked);
     expect(document.querySelector("[role=dialog]")!.textContent).toContain("Give notas to Fiscal?");
     expect(await sentBy(() => byMenu(NOTES, "Give to…", "Fiscal"))).toEqual(asked);
-    expect(await sentBy(() => { drag(NOTES, middle(B)); expect(ghost()!.textContent).toContain("A tool is given to a group or to the whole company"); return release(NOTES, middle(B)); })).toEqual([]);
+    expect(await sentBy(() => { drag(NOTES, middle(B)); expect(ghost()!.textContent).toContain("Give to "); return release(NOTES, middle(B)); })).toEqual([["/api/studio/preview", [{ op: "release_resource", family: "mcp", name: "notas", node: "bot:b" }]]]);
   });
 });
 

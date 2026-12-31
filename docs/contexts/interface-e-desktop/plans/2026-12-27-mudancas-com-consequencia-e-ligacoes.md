@@ -188,8 +188,8 @@ Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `t
 ### T17 — Soltar ferramenta sobre um bot e conexão que falta [srv] [loc]
 
 - **Depende da 89 na `main`:** T7 (`connect_bot`), T8 (registro do que falta) e T15 (família de capacidades no mapa). Segue as respostas do usuário à 89.
-- **Arquivos:** `src/lib/studio/drag.ts`, `src/components/studio/StudioMoves.tsx`, `server/studio/missing.ts` e testes.
-- **Teste vermelho:** soltar sobre o bot abre a prévia do `connect_bot` e nada mais grava; recurso ainda não concedido diz quem concede; quem não pode vê o bot esmaecido, com o motivo da 89; `missing` do bot aparece na lista da equipe só a quem gerencia, com o nome do bot só se ele o vê.
+- **Arquivos:** `src/lib/studio/drag.ts`, `src/components/studio/{StudioMoves,AssemblyNote}.tsx`, `shared/group-missing.ts`, `server/studio/{structure,operations,unconnected}.ts` e testes.
+- **Teste vermelho:** soltar sobre o bot abre a prévia de `release_resource` no nó dele e nada mais grava; bot que já tem a ferramenta, ou que a pessoa não pode receber, esmaece com o motivo (emenda de 2026-12-31); `missing` do bot aparece na lista da equipe só a quem gerencia, com o nome do bot só se ele o vê.
 
 ### T18 — Fechamento [ds]
 
