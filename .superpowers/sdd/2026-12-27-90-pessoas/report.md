@@ -1,6 +1,6 @@
-# 2026-12-27-90 — relatório (rascunho)
+# 2026-12-27-90 — relatório
 
-Studio S6: as pessoas aparecem no Studio como nós, com os canais por onde falam com o bot. **A mudança não está entregue:** o nó da pessoa aberto está ligado, na branch da mudança, e falta o Chefe liberar as capturas e a revisora ler. O detalhe de cada passo está no `ledger.md`.
+Studio S6: as pessoas aparecem no Studio como nós, com os canais por onde falam com o bot. **O código está completo na branch da mudança e ainda não está na `main`.** O nó da pessoa aberto passou pela revisora, e o Chefe leu as capturas. O detalhe de cada passo está no `ledger.md`.
 
 ## O que está feito
 
@@ -16,12 +16,23 @@ Studio S6: as pessoas aparecem no Studio como nós, com os canais por onde falam
 
 ## O que falta
 
+- Entrar na `main`: gate e pull request são do Chefe. Nenhum gate, suíte completa, typecheck ou lint inteiros rodou sobre o nó aberto; só os testes focados, as catracas, os tipos e o lint dos arquivos tocados e o roteiro `studio-people-ui`.
 - A prova real, com o usuário presente (T12). Depende das provas da 2026-12-27-94 e da 2026-12-27-95.
 - O teclado virtual de um celular real com o nó aberto.
 
 ## Decisões
 
 O usuário respondeu “Todas recomendações” em 31/12: o prazo do convite da conta aparece a quem administra pessoas; a própria pessoa vê “Web: ativo” e desfaz o vínculo também no modo Simples; “Desfazer vínculo” fica no bloco por conta; tocar na pessoa a abre, e o bot pessoal se mostra por uma seta à parte.
+
+No nó próprio há um bloco só, “Meus canais” (decisão do Chefe por delegação de 31/12).
+
+As perguntas 5 a 20 do preparo, já decididas por delegação, não estavam na lista respondida: seguem como estão na base, sem confirmação do usuário. Entre elas, pôr “Nova pessoa” na lista do celular, que não foi feito.
+
+## Achados no fim, consertados
+
+- A conta da pessoa aberta era procurada pelo id com a chave do mapa, e saía vazia.
+- As contas vinculadas procuravam por id os canais que vêm por nome: não diziam o canal, e desfazer no Telegram não avisava que vale para todos.
+- Escolhido na lista com o mapa afastado, o nó aberto não aparecia; com o canal isso já acontecia antes.
 
 ## Desempenho
 
