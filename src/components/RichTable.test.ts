@@ -98,7 +98,7 @@ describe("Simple mode's table card", () => {
   it("gives the search band the header row's height and focuses the whole field, icon and text", () => {
     const html = card(12);
     const field = html.match(/<label class="([^"]*)"/)?.[1].split(" ") ?? [];
-    expect(field).toEqual(expect.arrayContaining(["h-8", "rounded-lg", "focus-within:ring-focus"]));
+    expect(field).toEqual(expect.arrayContaining(["h-8", "rounded-lg", "focus-within:inset-ring-focus"]));
     expect(html).toMatch(/<div class="flex h-10 [^"]*"><label/);
     expect(html).not.toContain("focus-visible:ring-1");
     expect(html).toContain('title="12 of 12 rows · 2 columns"');

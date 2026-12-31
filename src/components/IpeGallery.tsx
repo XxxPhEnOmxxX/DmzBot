@@ -121,7 +121,7 @@ export function IpeGallery({ bot, busy = false, automatic = false, onPatch, entr
             onClick={() => onPatch({ avatarId: id, avatarCrop: "mascot" })}
             className={cn(
               "flex min-w-0 flex-col items-center gap-0.5 rounded-xl px-1 py-1.5 text-[12px] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-accent",
-              chosen === id ? "bg-ink/[0.08] text-ink ring-[1.5px] ring-inset ring-ink/25" : "text-ink-secondary hover:bg-ink/[0.05] hover:text-ink",
+              chosen === id ? "bg-ink/[0.08] text-ink inset-ring-[1.5px] inset-ring-ink/25" : "text-ink-secondary hover:bg-ink/[0.05] hover:text-ink",
             )}
           >
             <img src={artworkFor(id).preview} alt="" width={52} height={52} draggable={false} />

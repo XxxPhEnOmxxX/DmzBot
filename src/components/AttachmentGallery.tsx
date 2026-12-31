@@ -383,7 +383,7 @@ export function VideoAttachment({ file, message, firstFrame, bare = false }: { f
             }}
             aria-label={failed ? t("chat.retry") : t("media.openVideoAria", { name: file.name })}
             className={cn(
-              "absolute inset-0 flex flex-col items-center justify-center gap-2 p-3 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60 disabled:cursor-default",
+              "absolute inset-0 flex flex-col items-center justify-center gap-2 p-3 text-center transition-colors focus-visible:outline-none focus-visible:inset-ring-2 focus-visible:inset-ring-accent/60 disabled:cursor-default",
               framed ? "bg-black/20 text-white hover:bg-black/30" : "text-ink-secondary hover:bg-raised/60 hover:text-ink",
             )}
           >
