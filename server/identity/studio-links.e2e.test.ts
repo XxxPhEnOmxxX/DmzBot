@@ -204,6 +204,10 @@ describe("a link of the administration made on the map", () => {
       expect(stopped.nextReader).toEqual({ name: expect.stringMatching(/./) });
       await ok(owner, "POST", `/api/agent-links/${link.id}/accept`);
       expect(rows()).toMatchObject([{ reader_id: next, state: "active" }]);
+      // Taking it over opens nothing of what passes: the terms, and no way to a word of it (ADR 0038, item 2).
+      const mine = (await listed(owner))[0];
+      expect(["conversation", "exchange", "history", "running", "refusals", "writes"].filter((key) => key in mine)).toEqual([]);
+      for (const route of ["exchange", "requests"]) expect((await call(owner, "GET", `/api/agent-links/${link.id}/${route}`)).status, route).toBeOneOf([403, 404]);
     } finally {
       await ok(owner, "PUT", `/api/org/units/${tax}/people/${was}`, { role: "responsible" });
     }
