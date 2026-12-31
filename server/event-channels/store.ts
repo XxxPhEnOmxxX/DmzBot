@@ -149,10 +149,10 @@ export interface EventChannels {
   nextDue(): number | null;
   /** Ties a batch to its queued run. Events still join it until it starts. */
   queued(batch: string, run: string): void;
-  /** What the turn of a run is told, read as it starts and the same when it starts again. Later events make the next
-   * batch. Null when the run has no batch. */
   /** What a run that began is about, its own events alone; null once it ended. */
   events(run: string): BatchEvent[] | null;
+  /** What the turn of a run is told, read as it starts and the same when it starts again. Later events make the next
+   * batch. Null when the run has no batch. */
   start(run: string): { batch: ReadyBatch; events: BatchEvent[]; omitted: number; missed: MissedCount | null } | null;
   /** The run ended for good: nothing of its batch is left in the file. */
   /** A failure's event, if the flow takes one, goes in with its end or not at all; the questions of a run that failed or was
