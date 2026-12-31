@@ -244,6 +244,25 @@ const has = (selector: string) => `Boolean(document.querySelector(${JSON.stringi
     await until(says("[data-studio-list]", "New Buyer"), 60_000);
     expect(await noSidewaysScroll()).toBe(true);
     await shot("6-phone");
+
+    // There is no menu of the company there: the list offers the whole invitation itself, group and channels.
+    for (const skin of ["daylight", "midnight"]) {
+      await evaluate(`localStorage.setItem("dmz-skin", "${skin}")`);
+      await open(390, 844);
+      await until(`document.documentElement.dataset.skin === "${skin}"`, 20_000);
+      await until(`${has("[data-studio-list]")} || (document.querySelector("[data-studio-swap]")?.click(), false)`, 60_000);
+      await until(`document.querySelector("[data-studio-list]")?.textContent.includes("New person")`, 60_000);
+      await shot(`10-phone-list-${skin}`);
+      await until(pressText("New person"), 10_000);
+      await until(`Boolean(${field("Group")}) && Boolean(document.querySelector("fieldset"))`, 30_000);
+      expect(await noSidewaysScroll()).toBe(true);
+      // The window fades in: the picture waits until nothing of the list shows through it.
+      await until(`(() => { let one = document.querySelector("fieldset"); while (one && getComputedStyle(one).opacity === "1") one = one.parentElement; return !one; })()`, 5000);
+      await until(`document.getAnimations().every((one) => one.playState === "finished" || one.effect.getTiming().iterations === Infinity)`, 5000);
+      await shot(`11-phone-new-person-${skin}`);
+      await key("Escape", 27);
+      await until(`!${has("fieldset")}`, 10_000);
+    }
   } catch (error) {
     if (page) {
       const file = join(process.env.DMZ_STUDIO_SHOTS ?? tmpdir(), "studio-people-failure.png");
