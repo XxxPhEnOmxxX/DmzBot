@@ -28,17 +28,19 @@ export type ServerLists = readonly { botId: string; before: string[] | null; aft
 /** The field that goes further than who asks may take it; null when the plan stays within them. */
 export function createTeamSetupReach(deps: TeamSetupReachDeps) {
   const floor = { people: deps.people, profileOff: deps.profileOff };
-  const closed = (request: TeamSetupRequest, held: (bot: BotRecord, patch: Partial<BotRecord>) => ReturnType<typeof heldToFloor>): string | null => {
+  const closed = (request: TeamSetupRequest, held: (bot: BotRecord, patch: Partial<BotRecord>) => string | null): string | null => {
     for (const operation of request.operations) {
       const bot = operation.action === "update" ? deps.bot(operation.botId) : undefined;
       if (!bot) continue;
-      const out = held(bot, operation.fields as Partial<BotRecord>);
-      if ("connections" in out) return out.connections;
-      if ("past" in out) return out.past;
+      const field = held(bot, operation.fields as Partial<BotRecord>);
+      if (field) return field;
     }
     return null;
   };
-  const by = (auth: RequestAuth) => (bot: BotRecord, patch: Partial<BotRecord>) => heldToFloor(floor, auth, bot, patch);
+  const by = (auth: RequestAuth) => (bot: BotRecord, patch: Partial<BotRecord>): string | null => {
+    const out = heldToFloor(floor, auth, bot, patch);
+    return "connections" in out ? out.connections : "past" in out ? out.past : null;
+  };
   const readersOf = deps.conversation && createThreadReaders(deps.conversation);
   return {
     /** Security: what the bot is told it may repeat to the conversation, so a server is named there only when everyone who
@@ -50,8 +52,7 @@ export function createTeamSetupReach(deps: TeamSetupReachDeps) {
       const person = deps.requester(request.botId, request.threadId);
       return closed(request, (bot, patch) => {
         if (person) return settingsAs.run({ person, ownOnly: true }, () => by({ kind: "turn" })(bot, patch));
-        const field = widensConnections(bot, patch);
-        return field ? { connections: field } : { patch };
+        return widensConnections(bot, patch);
       });
     },
     answered: (auth: RequestAuth, request: TeamSetupRequest): string | null => closed(request, by(auth)),
