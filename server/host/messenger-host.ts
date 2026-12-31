@@ -175,7 +175,7 @@ export interface MessengerHost {
    * the module is shut. */
   studio?: NonNullable<StudioHostDeps["messengers"]> & { accounts: Pick<MessengerPeople, "of" | "invite"> };
   /** The module's database, for what the term of a group empties in its queues. */
-  queues: Pick<ReturnType<typeof openMessengers>, "db"> | null;
+  queues: Pick<ReturnType<typeof openMessengers>, "db" | "seal" | "open"> | null;
   /** Once deliveries can be taken. */
   start(): void;
   /** Nothing is taken in or sent from here on, and it resolves once its connections are closed. A turn that starts still
@@ -353,7 +353,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   const groupLeaves = createGroupLeaves({ store: db, leave: (channel, id) => supervisor.leave(channel, id) });
   const groups = createMessengerGroupHost({
     store: db, callers, limited: (id) => { const state = supervisor.stateOf(id); return state.is === "on" && state.limited !== undefined; }, enqueue: outbox.enqueue, onOutcome: outbox.onOutcome, talks: store, lines: deps.lines, busy: deps.busy, groups: messengerGroups, channel: messengers.channel, nameOf, confines: deps.confines, connects: deps.connects,
-    uses: usesInGroup, leaves: (channel, id) => supervisor.leave(channel, id), connected: (channel) => supervisor.connectionOf(channel) !== null, leavesLater: (channel, id) => { groupLeaves.add(channel, id); },
+    publicUrl: deps.publicUrl, uses: usesInGroup, leaves: (channel, id) => supervisor.leave(channel, id), connected: (channel) => supervisor.connectionOf(channel) !== null, leavesLater: (channel, id) => { groupLeaves.add(channel, id); },
     async lists(channel) {
       const connection = supervisor.connectionOf(channel);
       if (!connection) throw new MessengerError("off");
