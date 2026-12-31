@@ -14,6 +14,7 @@ import { profileRevision, profileSnapshot } from "./profile-revision.ts";
 import { recordProfileChange } from "./profile-versions.ts";
 import { redactSecretsInText } from "./redact.ts";
 import type { BotRecord } from "./store.ts";
+import { noteCard } from "./studio/card-marks.ts";
 
 const MAX_REASON = 500;
 const STALE = "This bot's profile changed after this card was prepared. Ask the bot to review it and propose again.";
@@ -380,6 +381,7 @@ export class ProfileRequestService {
           profileRequest: { ...card.profileRequest, ...(exactBefore ? { undo: { appliedRevision: profileRevision(target) } } : {}) },
         },
       });
+      noteCard({ threadId, requestId: card.requestId!, botIds: [targetBotId], undoable: exactBefore });
     } catch {
     }
   }

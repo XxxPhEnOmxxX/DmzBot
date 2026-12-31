@@ -5,7 +5,7 @@ import { useNoticeTime } from "./use-notice-time";
 import type { Notice } from "./use-studio-changes";
 
 /** What was just done on the map, with its undo, or why it was not done. It stays while the pointer or the focus is on it, or until it is closed when something is left to do. */
-export function UndoNotice({ text, node, change, failed, stays = false, sending = false, onUndo, onDone }: Omit<Notice, "key"> & { onUndo: () => void; onDone: () => void }) {
+export function UndoNotice({ text, node, change, failed, stays = false, sending = false, onUndo, onDone, onSee }: Omit<Notice, "key"> & { onUndo: () => void; onDone: () => void; /** Takes the map to what it is about. */ onSee?: () => void }) {
   const warns = failed || stays, time = useNoticeTime(sending || stays, onDone);
   const own = useRef<HTMLDivElement>(null);
   // Gone with the focus in it, the focus goes to what it was about, or to the tree: once React listens again, or the
@@ -26,6 +26,7 @@ export function UndoNotice({ text, node, change, failed, stays = false, sending 
     {warns && <CircleAlert size={14} aria-hidden className="shrink-0 text-warning" />}
     <span className="min-w-0 whitespace-pre-line break-words">{text}</span>
     {change !== undefined && <button type="button" onClick={onUndo} aria-disabled={sending || undefined} className="shrink-0 rounded-md px-2 py-1 font-medium text-accent-text hover:bg-ink/[0.06] aria-disabled:opacity-50 touch:py-2.5">{t("common.undo")}</button>}
+    {onSee && <button type="button" onClick={onSee} className="shrink-0 rounded-md px-2 py-1 font-medium text-accent-text hover:bg-ink/[0.06] touch:py-2.5">{t("studio.mark.see")}</button>}
     <button type="button" onClick={onDone} aria-label={t("common.close")} title={t("common.close")} className="flex size-7 shrink-0 items-center justify-center rounded-md text-ink-secondary hover:bg-ink/[0.06] hover:text-ink touch:size-10"><X size={14} aria-hidden /></button>
   </div>;
 }
