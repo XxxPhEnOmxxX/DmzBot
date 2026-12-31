@@ -1,4 +1,5 @@
 // What the Studio's reading (server/studio/view.ts) takes from this server: the functions its other screens ask.
+import type { BotAccess } from "../../shared/bot-access.ts";
 import { readGeneralContext } from "../general-context.ts";
 import { createResourceRelease, type ResourceReleaseDeps } from "../resource-release.ts";
 import type { ResourceGrants } from "../identity/resource-grants.ts";
@@ -41,6 +42,7 @@ import { createImpact, readsBot } from "../studio/impact.ts";
 import type { Layout } from "../studio/layout.ts";
 import { createOperations } from "../studio/operations.ts";
 import { resourceFamily } from "../studio/resource-operations.ts";
+import { audienceFamily } from "../studio/audience-operations.ts";
 import { readStructure, type StudioViewer } from "../studio/structure.ts";
 import { readImportedSkills, setImportedSkillEnabled } from "../imported-skills.ts";
 import { setNativeSkillEnabled } from "../native-skill-choices.ts";
@@ -83,9 +85,11 @@ export interface StudioHostDeps extends Pick<StudioDeps, "company" | "holds">, P
   pauses: Pick<BotHoldRouteDeps, "holds" | "groups" | "stop" | "audit">;
   /** A row of the admin activity log. */
   record(auth: RequestAuth, row: ReturnType<typeof botChangeRows>[number]): void;
+  /** Writes and records a bot's sharing as its route does (routes/bot-access.ts). */
+  shareBot(auth: RequestAuth, bot: BotRecord, access: BotAccess): void;
 }
 
-export function createStudioHost({ store, identity, visible, resources, computers, links, channels, mandates, marked, automations, cfg, listBotSkills, readBotSkillFile, company, org, holds, pauses, record, messengers, connectionRequests }: StudioHostDeps) {
+export function createStudioHost({ store, identity, visible, resources, computers, links, channels, mandates, marked, automations, cfg, listBotSkills, readBotSkillFile, company, org, holds, pauses, record, messengers, connectionRequests, shareBot }: StudioHostDeps) {
   const release = createResourceRelease(resources);
   onConfigSaved((before, after) => {
     if (OF_CONFIG.some((key) => JSON.stringify(before[key]) !== JSON.stringify(after[key]))) studioChanged();
@@ -207,6 +211,10 @@ export function createStudioHost({ store, identity, visible, resources, computer
             return true;
           },
         },
+      }),
+      audienceFamily({
+        bot: (id) => store.bot(id), language, write: ({ auth }, id, access) => shareBot(auth, store.bot(id)!, access),
+        personName: (entry) => identity.people.byKey(entry)?.name ?? null, isActive: (entry) => identity.people.byKey(entry)?.state === "active",
       }),
       resourceFamily({
         release, bots: () => store.bots, units: () => identity.org.read().units, cutTakesEffect: resources.cutTakesEffect, language, opens,
