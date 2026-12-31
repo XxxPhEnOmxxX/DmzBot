@@ -176,7 +176,8 @@ export function createHistory({ changes, gone, personName, say }: HistoryDeps) {
   function rowOf(reader: HistoryReader, change: Change): { row: StudioHistoryRow; nodes: ReadonlySet<string> } | null {
     const words = say(reader), mine = change.by === reader.id;
     const lines: string[] = [], nodes = new Set<string>();
-    let whole = true;
+    // `orphan`: a line names a deleted bot, and undoing it could only refuse.
+    let whole = true, orphan = false;
     for (const op of change.operations) {
       const told = Object.hasOwn(TABLE, op.op) ? TABLE[op.op]!({ op, change, reader, mine }) : null;
       const params: Record<string, string> = { ...told?.words };
@@ -193,6 +194,7 @@ export function createHistory({ changes, gone, personName, say }: HistoryDeps) {
         whole = false;
         continue;
       }
+      orphan ||= Object.values(told.nodes ?? {}).some((node) => node.startsWith("bot:") && !reader.seen.has(node) && gone(node));
       lines.push(words(told.line, params));
       for (const node of Object.values(told.nodes ?? {})) nodes.add(node);
     }
@@ -208,7 +210,7 @@ export function createHistory({ changes, gone, personName, say }: HistoryDeps) {
         id: change.id, at: change.at, by: named(change.by), via: change.via, ...(through === undefined ? {} : { bot: through }), lines,
         ...(first === undefined ? {} : { node: first }),
         // What is undone is all of it: one who can't read a part is not offered the whole.
-        undoable: whole && change.undo !== null && change.touched.length > 0 && change.undoneAt === null,
+        undoable: whole && !orphan && change.undo !== null && change.touched.length > 0 && change.undoneAt === null,
         ...(change.undoneAt === null ? {} : { undone: { at: change.undoneAt, by: change.undoneBy === null ? null : named(change.undoneBy) } }),
       },
     };

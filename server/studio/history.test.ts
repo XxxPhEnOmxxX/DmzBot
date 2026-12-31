@@ -128,6 +128,25 @@ describe("the history of changes", () => {
     expect(lines(gina)).toEqual([]);
   });
 
+  it("keeps a deleted bot's place only where it moves or coordinates: not in a release or in a link", () => {
+    gone = new Set(["bot:old"]);
+    did([{ op: "release_resource", family: "mcp", name: "notas", node: "bot:old" }]);
+    did([{ op: "create_agent_link", link: "l1", from: { kind: "group", id: "tax" }, to: { kind: "bot", id: "old" } }]);
+    expect(lines({ ...gina, may: ["connectors.manage", "bots.manage"], links: { l1: "ended" as const } })).toEqual([]);
+  });
+
+  it("keeps no place for a group that is gone, to who answered for where the bot came from", () => {
+    gone = new Set(["unit:pay"]);
+    did([{ op: "move_bot", bot: "desk", group: "pay", subgroups: false }], { undo: [{ op: "move_bot", bot: "desk", group: "tax" }] });
+    expect(lines(gina)).toEqual([]);
+  });
+
+  it("offers no undo of a line that names a deleted bot: it could only refuse", () => {
+    gone = new Set(["bot:old"]);
+    did([{ op: "move_bot", bot: "old", group: "tax", subgroups: false }]);
+    for (const who of [gina, boss]) expect(read(who).rows[0]).toMatchObject({ undoable: false });
+  });
+
   it("hides who did and undid it from who does not see them", () => {
     const id = did([{ op: "activate_unit", group: "tax" }]);
     changes.undone(id, "boss");

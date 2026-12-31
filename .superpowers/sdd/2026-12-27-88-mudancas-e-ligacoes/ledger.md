@@ -196,3 +196,5 @@ Impacto visual **D1** (textos na caixa de entrada). Decisões do Chefe por deleg
 - **Textos** — Chefe aprovou T1 a T6 e C1 a C3 (“textos C1, C2 e C3 da janela Ligações APROVADOS como vieram”; no C2, o prazo só quando mudou, no singular com 1 dia).
 - **Delegação de 31/12 (L1)** — Chefe: “"Assumir" também quando a ligação parou porque quem LÊ deixou de responder pelo setor [...] a confirmação tem de dizer QUEM passa a ler (nome, se quem confirma pode vê-lo; senão "quem responde por {to}")”.
 - **Delegação de 31/12 (L2)** — Chefe: “o bot do administrador alcança as ligações de origem administração para pausar, reduzir e encerrar (só os três verbos que ESTREITAM [...])”. Para ter o id, `list` passa a mostrá-las a quem administra, só pelos termos.
+
+- **C1 e A1 da revisão (exec-rev2):** testes prendem que só `move_bot` e `set_coordinator` guardam o lugar do bot apagado (e só de bot); linha que nomeia bot apagado não oferece desfazer. Retiradas lidas.
