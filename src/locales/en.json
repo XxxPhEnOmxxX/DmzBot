@@ -12271,6 +12271,7 @@
   "agentLinks.resume.title": "Resume this link?",
   "agentLinks.resume.body": "{from} can again send {to}: {can}.",
   "agentLinks.resume.bodyAwaitingTakeOver": "The pause is lifted, but {from} can send to {to} again only once someone takes over this link.",
+  "agentLinks.resume.bodyNoReader": "The pause is lifted, but {from} can send to {to} again only once the group has someone responsible to take over this link.",
   "agentLinks.widen": "Widen",
   "agentLinks.widen.title": "Widen this link?",
   "agentLinks.widen.body": "{from} can now send {to}: {can}.",

@@ -106,7 +106,7 @@ export function AgentLinksList({ links, onOpen, onAct, empty, noted }: {
       setConfirming(action === "accept"
         // Where somebody else starts reading with the yes, the confirmation says who.
         ? { title: t("agentLinks.takeOver.title"), body: reader ? t(paused ? "agentLinks.takeOver.bodyPausedReader" : "agentLinks.takeOver.bodyReader", { ...words, reader }) : t(paused ? "agentLinks.takeOver.bodyPaused" : "agentLinks.takeOver.body", words), label: t("agentLinks.takeOver"), run: () => onAct(linkId, action) }
-        : { title: t("agentLinks.resume.title"), body: t(actions.includes("accept") ? "agentLinks.resume.bodyAwaitingTakeOver" : "agentLinks.resume.body", words), label: t("agentLinks.resume"), run: () => onAct(linkId, action) });
+        : { title: t("agentLinks.resume.title"), body: t(actions.includes("accept") ? "agentLinks.resume.bodyAwaitingTakeOver" : link.noReader ? "agentLinks.resume.bodyNoReader" : "agentLinks.resume.body", words), label: t("agentLinks.resume"), run: () => onAct(linkId, action) });
     } else onAct(linkId, action);
   };
   const rows = { onOpen, onRead: setReading, onFiles: setFiling, onHistory: setFollowing, onAct: act };
