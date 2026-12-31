@@ -2,7 +2,7 @@
 // the channel turns them on; who only sees it is told how many are on. A template's text is another's: text, never markup.
 import { useCallback, useEffect, useState } from "react";
 import { copyText } from "@/lib/copy-text";
-import { t } from "@/lib/i18n";
+import { activeLocale, t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { api } from "@/state/api";
 import type { ChosenTemplate, MessengerTemplateView, MessengerView } from "../../../../shared/messengers";
@@ -22,6 +22,16 @@ const STATES: Readonly<Record<string, LocaleKey>> = {
 type Read = { templates: MessengerTemplateView[] } | { count: number };
 const keyOf = ({ name, language }: { name: string; language: string }) => `${language}/${name}`;
 const chosenOf = ({ name, language, mark, category, reminder }: MessengerTemplateView): ChosenTemplate => ({ name, language, mark, category, reminder });
+
+/** The language by its name, in the screen's language; a code nobody knows stays as it came. */
+function languageName(code: string): string {
+  try {
+    const name = new Intl.DisplayNames([activeLocale()], { type: "language", languageDisplay: "standard", fallback: "none" }).of(code.replaceAll("_", "-"));
+    return name ? name[0]!.toLocaleUpperCase(activeLocale()) + name.slice(1) : code;
+  } catch {
+    return code;
+  }
+}
 
 /** How it stands, as one line. */
 function said(template: MessengerTemplateView): string {
@@ -57,7 +67,7 @@ export function ChannelTemplates({ channel, hold, changed }: { channel: Messenge
       choose(at, (one) => (keyOf(one) === key ? (template.on ? null : chosenOf(one)) : one.on ? chosenOf(one) : null));
     };
     return <NodeRow key={key} data-template={template.name} name={template.name} out={!usable} onOpen={() => { setCopied(false); setOpen(open === key ? null : key); }}
-      note={<>{[category, template.language, template.reminder ? t("studio.templates.isReminder") : null].filter(Boolean).join(" · ")}<br />{said(template)}</>}
+      note={<>{category} · {languageName(template.language)}<br />{said(template)}{template.reminder && <><br />{t("studio.templates.usedFor")}</>}</>}
       toggle={usable ? { on: template.on, label: t("studio.templates.use", { name: template.name }), busy, onClick: turn } : undefined}
       below={<>
         {open === key && <div className="mt-2 text-[12px] leading-4">

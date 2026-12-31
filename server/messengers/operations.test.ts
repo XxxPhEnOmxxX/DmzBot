@@ -484,7 +484,11 @@ describe("the templates the bots of a channel may use", () => {
     expect(on()).toEqual([]);
     const asked = set(channel, [chosen("order"), chosen("waits", { reminder: true })]), preview = await service.preview(boss, [asked]);
     expect(preview.confirm).toBe(true);
-    expect(preview.lines.join(" ")).toMatch(/order.*waits/);
+    expect(preview.lines).toEqual([
+      expect.stringMatching(/may now send the template “order”.*only to people who already wrote/),
+      expect.stringMatching(/may now send the template “waits”.*only to people who already wrote/),
+      expect.stringMatching(/the template waits says that something waits/),
+    ]);
     const applied = await yes(boss, asked);
     expect(on()).toEqual([["order", false], ["waits", true]]);
     expect(db.prepare("SELECT actor FROM audit WHERE event = 'agents.messenger-templates-set'").all()).toEqual([{ actor: admin }]);
@@ -523,6 +527,17 @@ describe("the templates the bots of a channel may use", () => {
     expect((await refused(service.preview(boss, [set(channel, [chosen("order"), chosen("order")])]))).code).toMatch(/template/);
     offered.now = null;
     expect((await refused(service.preview(boss, [set(channel, [chosen("order")])]))).code).toMatch(/stale/);
+  });
+
+  it("says which one changes, what the change lets the bots do, and nothing of the ones that stay", async () => {
+    const { yes, channel, boss, offered, service, only } = open(), stop = "Reply STOP to stop.";
+    offered.now = [...offered.now!, listed("greeting", { text: stop })];
+    const greeting = chosen("greeting", { mark: markOf(stop) }), waits = chosen("waits", { reminder: true });
+    await yes(boss, set(channel, [waits]));
+    expect((await service.preview(boss, [set(only(), [waits, greeting])])).lines).toEqual([expect.stringMatching(/may now send the template “greeting”, also to people who never wrote\./)]);
+    await yes(boss, set(only(), [waits, greeting]));
+    expect((await service.preview(boss, [set(only(), [waits])])).lines).toEqual([expect.stringMatching(/may no longer send the template “greeting”\./)]);
+    expect((await service.preview(boss, [set(only(), [chosen("waits"), greeting])])).lines).toEqual([expect.stringMatching(/no template says that something waits/)]);
   });
 
   it("keeps what was on without asking the list again, and turns it off without it", async () => {

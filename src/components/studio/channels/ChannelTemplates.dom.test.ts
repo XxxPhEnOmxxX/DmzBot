@@ -18,6 +18,7 @@ const LIST = () => [
   one("odd_state", { usable: "state", state: "SOMETHING_NEW" }),
   one("with_button", { usable: "unsupported" }),
   one("came_back", { changed: true }),
+  one("odd_language", { language: "qq_ZZ" }),
 ];
 
 let root: Root, host: HTMLDivElement, manages: boolean, templates: MessengerTemplateView[], failing: boolean, calls: { path: string; body?: any }[];
@@ -58,9 +59,11 @@ it("tells who only sees the channel how many there are, and nothing of them", as
 
 it("offers a switch only for what may be turned on, and says why not, never in the service's own words", async () => {
   await draw();
-  expect(text()).toContain("Templates: 6");
+  expect(text()).toContain("Templates: 7");
   expect(toggle("order_note")!.getAttribute("aria-checked")).toBe("true");
-  expect(row("order_note").textContent).toContain("Says what waits");
+  expect(row("order_note").textContent).toContain("Used for: saying that something waits");
+  expect(row("order_note").textContent).toContain("Utility · English");
+  expect(row("odd_language").textContent).toContain("qq_ZZ");
   expect([toggle("offers"), toggle("odd_state"), toggle("with_button")]).toEqual([null, null, null]);
   expect(row("offers").textContent).toContain("Unavailable on the service: paused");
   expect(row("odd_state").textContent).toContain("Unavailable on the service.");
@@ -110,7 +113,9 @@ it("has its words in Portuguese", async () => {
   await loadLocale("pt-br");
   setLocale("pt-br");
   await draw();
-  expect(text()).toContain("Modelos: 6");
+  expect(text()).toContain("Modelos: 7");
   expect(row("offers").textContent).toContain("Indisponível no serviço: pausado");
+  expect(row("order_note").textContent).toContain("Usado para: aviso de pendência");
+  expect(row("order_note").textContent).toContain("Inglês");
   setLocale("en");
 });

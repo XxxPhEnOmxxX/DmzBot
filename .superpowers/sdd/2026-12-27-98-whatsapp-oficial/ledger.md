@@ -217,3 +217,5 @@ Próxima ação: P14 (componentes primeiro), P16; P15 e P17 com o usuário
 
 - Lista “Modelos” no nó do canal: interruptor abre o texto na própria linha, com o cartão de confirmação do Studio logo abaixo (decisão do Chefe por delegação de 31/12). Rascunho; o código final espera o olhar do Chefe nas capturas.
 - Quem só vê o canal passa a pedir `/api/messengers/kinds` para saber se há modelos a contar; o teste dos gatilhos passou a listar essa chamada.
+- Ajustes às capturas (decisão do Chefe por delegação de 31/12): idioma pelo nome no idioma da tela; “Usado para: aviso de pendência” (o modelo que o produto envia para dizer que há mensagem esperando); a confirmação diz qual modelo muda e o que os bots passam ou deixam de poder, e se vale para quem ainda não escreveu.
+- `/api/messengers/kinds`, para quem só vê o canal: o catálogo fixo dos tipos (o que cada um faz, nomes dos campos sem valores, se é simulado ou de risco) e se o tipo pode ser ligado neste servidor (`available`/`why`). Nada do canal além da contagem, que vem de `/templates`.

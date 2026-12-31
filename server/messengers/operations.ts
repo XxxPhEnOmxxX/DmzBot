@@ -14,7 +14,7 @@ import type { StudioViewer } from "../studio/structure.ts";
 import type { MessengerDb } from "./db.ts";
 import { mandateWords } from "./mandate-words.ts";
 import { ruleOf, starts, widens } from "./start-rule.ts";
-import { asSeen, refusalToOffer, type OfferedTemplate } from "./templates.ts";
+import { asSeen, refusalToOffer, type OfferedTemplate, saysHowToStop } from "./templates.ts";
 import type { Registration } from "./registration.ts";
 
 const id = z.string().min(1).max(128);
@@ -274,12 +274,16 @@ export function messengerFamily({ messengers, phones, unreachable, held, disconn
         messengers.setTemplates(by, channel, revision, templates);
         const now = revisionOf(channel);
         if (now === at.revision) return { lines: [], confirm: false, kept: [], undo: [] };
-        const named = (ones: readonly { name: string }[]) => ones.map(({ name }) => name).join(", ");
-        const reminder = templates.find((one) => one.reminder);
+        const on = added.filter((one) => !had.some((was) => key(was) === key(one) && was.mark === one.mark && was.category === one.category));
+        const off = had.filter((was) => !templates.some((one) => key(one) === key(was)));
+        const reminder = templates.find((one) => one.reminder), before = had.find((one) => one.reminder);
+        const moved = (reminder && key(reminder)) !== (before && key(before));
         return {
+          // Each one that changes, by name, and what that lets the bots do: without saying how to stop, a text never starts a conversation.
           lines: [
-            templates.length ? say("server.messengers.change.templates", { channel: at.name, names: named(templates) }) : say("server.messengers.change.templatesNone", { channel: at.name }),
-            ...(reminder ? [say("server.messengers.change.reminder", { channel: at.name, name: reminder.name })] : []),
+            ...on.map((one) => say(saysHowToStop(list.find((other) => key(other) === key(one))!.text) ? "server.messengers.change.templateOn" : "server.messengers.change.templateOnKnown", { channel: at.name, name: one.name })),
+            ...off.map(({ name }) => say("server.messengers.change.templateOff", { channel: at.name, name })),
+            ...(!moved ? [] : [reminder ? say("server.messengers.change.reminder", { channel: at.name, name: reminder.name }) : say("server.messengers.change.reminderNone", { channel: at.name })]),
           ],
           // Turning one on lets bots write with it.
           confirm: added.length > 0, kept: [{ op: "set_channel_templates", channel, templates }], undo: [{ op: "set_channel_templates", channel, revision: now, templates: had }],
