@@ -12,7 +12,7 @@ import type { PointedFile } from "./files.ts";
 import { MAX_RECIPIENTS, recipientsOf, type RecipientRefusal } from "./recipients.ts";
 import { peerName } from "../peer-roster.ts";
 import { agentLinks, type LinkRefusal, type LinkResult } from "./links.ts";
-import { groupPair, controls, grants, linkStatus, lostGrant, onlyNarrows, ownerOf, type LinkFacts } from "./policy.ts";
+import { allowedBetween, betweenPersonal, groupPair, controls, grants, linkStatus, lostGrant, onlyNarrows, ownerOf, type LinkFacts } from "./policy.ts";
 import { LINK_ROUNDS } from "./turn.ts";
 
 /** A line in the conversation of who acted, by what they did. */
@@ -80,6 +80,7 @@ const REFUSALS: Record<LinkRefusal, string> = {
   "not-held": "That app can't be released: the person has to connect it, under Apps, first. Nothing changed.", inactive: CANT_LINK, policy: CANT_LINK,
   exists: "There is already a link in that direction. Use list to see it.", "not-pending": "That link is not waiting for this answer. Nothing changed.",
   "not-paused": "That link was not paused by this side. Nothing changed.", ended: "That link was already undone.",
+  "personal-only": "Between two people's own agents there is only notify and ask: no work is handed over and nothing of theirs is released. To have something done, send them a note with coordinate_bots and reply none. Nothing changed.",
 };
 const NEEDS_FROM_GROUP = "A group is asked only by another group's bots: give from_group too. Nothing changed.";
 const ALL_BOTS_ONLY = "all_bots is only for a link from one group to another. Nothing changed.";
@@ -218,7 +219,7 @@ export function createLinkTool(deps: LinkToolDeps) {
       from = to.kind === "group" ? groupPair(groups[0]!.id, to.id, args.all_bots).from : { kind: "group", id: groups[0]!.id, scope: "people" };
     }
     const result = ops.request(me, {
-      from, to, can: args.can ?? ["ask"], maxRounds: args.rounds ?? null,
+      from, to, can: args.can ?? [betweenPersonal(deps.facts, from, to) ? "notify" as const : "ask" as const], maxRounds: args.rounds ?? null,
       expiresAt: args.days === undefined ? null : clock() + args.days * DAY,
     });
     if (!result.ok) return { ok: false, text: result.reason === "not-yours" ? CANT_LINK : REFUSALS[result.reason] };
@@ -237,6 +238,7 @@ export function createLinkTool(deps: LinkToolDeps) {
     // A person's own apps go only to their own agent: a bot others use would read them into its answers. A shared bot's
     // link releases files of that bot, by who manages it, talking with it (Q863).
     const releasing = Boolean(args.use?.length), shared = link.to.kind === "bot";
+    if (releasing && !allowedBetween(deps.facts, link.from, link.to).releases) return { ok: false, text: REFUSALS["personal-only"] };
     if (releasing && !((shared || (link.to.kind === "person" && link.to.id === me)) && grants(deps.facts, me, link.to))) return { ok: false, text: OWN_ONLY };
     if (releasing && shared && !args.use!.every((one) => one.startsWith(FILE))) return { ok: false, text: FILES_ONLY };
     if (releasing && shared && turn.botId !== link.to.id) return { ok: false, text: ASK_THAT_BOT };

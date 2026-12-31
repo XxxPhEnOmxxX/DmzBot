@@ -87,7 +87,7 @@ describe("invite and accept", () => {
   });
 
   it("does not let who accepts release what they do not hold", () => {
-    invite();
+    service().request("gina", { from: bot("billing"), to: person("bruno"), ...terms });
     at.notHeld.add("bruno:calendar");
     expect(service().accept("bruno", "l1", { can: ["ask"], mode: "granted", released: { sources: ["calendar"] } })).toEqual({ ok: false, reason: "not-held" });
   });
@@ -172,13 +172,13 @@ describe("without a person", () => {
 describe("change, pause and undo", () => {
   beforeEach(() => {
     invite();
-    service().accept("bruno", "l1", { can: ["ask", "work"] });
+    service().accept("bruno", "l1", { can: ["ask", "notify"] });
   });
 
   it("lets either side narrow and only the granting side widen", () => {
     expect(service().change("ana", "l1", { can: ["ask"] })).toMatchObject({ ok: true, link: { can: ["ask"], grantedBy: "bruno" } });
-    expect(service().change("ana", "l1", { can: ["ask", "work"] })).toEqual({ ok: false, reason: "not-yours" });
-    expect(service().change("bruno", "l1", { can: ["ask", "work"] })).toMatchObject({ ok: true });
+    expect(service().change("ana", "l1", { can: ["ask", "notify"] })).toEqual({ ok: false, reason: "not-yours" });
+    expect(service().change("bruno", "l1", { can: ["ask", "notify"] })).toMatchObject({ ok: true });
     expect(service().change("sam", "l1", { can: ["ask"] })).toEqual({ ok: false, reason: "not-yours" });
   });
 
@@ -217,7 +217,7 @@ describe("the installation setting (Q779)", () => {
     expect(service().approve("bruno", "l1")).toEqual({ ok: false, reason: "not-yours" });
     expect(service().accept("bruno", "l1")).toMatchObject({ ok: true, link: { state: "pending", grantedBy: "bruno" } });
     expect(service().approve("adm", "l1")).toMatchObject({ ok: true, link: { state: "active", adminBy: "adm" } });
-    expect(service().change("bruno", "l1", { can: ["ask", "work"] })).toMatchObject({ ok: true, link: { state: "pending", adminBy: null } });
+    expect(service().change("bruno", "l1", { can: ["ask", "notify"] })).toMatchObject({ ok: true, link: { state: "pending", adminBy: null } });
   });
 
   it("admin first, then the owner, also works", () => {
@@ -225,5 +225,27 @@ describe("the installation setting (Q779)", () => {
     invite();
     expect(service().approve("adm", "l1")).toMatchObject({ ok: true, link: { state: "pending" } });
     expect(service().accept("bruno", "l1")).toMatchObject({ ok: true, link: { state: "active", adminBy: "adm" } });
+  });
+});
+
+describe("between two people's own agents (U5)", () => {
+  const refused = { ok: false, reason: "personal-only" };
+
+  it("is never asked, accepted or widened to giving work or releasing anything", () => {
+    expect(service().request("ana", { from: person("ana"), to: person("bruno"), can: ["work"] })).toEqual(refused);
+    expect(service().request("bruno", { from: person("ana"), to: person("bruno"), can: ["ask"], mode: "granted", released: { sources: ["memory"] } })).toEqual(refused);
+    service().request("ana", { from: person("ana"), to: person("bruno"), can: ["notify"] });
+    expect(service().accept("bruno", "l1", { can: ["notify", "work"] })).toEqual(refused);
+    expect(service().accept("bruno", "l1", { can: ["notify", "ask"] })).toMatchObject({ ok: true });
+    expect(service().change("bruno", "l1", { can: ["ask", "work"] })).toEqual(refused);
+    expect(service().change("bruno", "l1", { mode: "granted", released: { sources: ["memory"] } })).toEqual(refused);
+    expect(service().change("bruno", "l1", { can: ["notify"] })).toMatchObject({ ok: true });
+  });
+
+  it("lets a link recorded before be narrowed, whatever is left in it", () => {
+    service().request("ana", { from: person("ana"), to: person("bruno"), can: ["ask"] });
+    const store = agentLinkStore(db);
+    store.save({ ...store.get("l1")!, can: ["ask", "work"], state: "active", grantedBy: "bruno", grantedAt: 1 });
+    expect(service().change("bruno", "l1", { maxRounds: 2 })).toMatchObject({ ok: true });
   });
 });

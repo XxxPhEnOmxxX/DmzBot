@@ -31,7 +31,7 @@ const ROOMS = "ROOM-FACT: said in a room.";
 describe("one person's agent asking another's through a link", () => {
   let server: IdentityServer;
   let owner: string, ana: string, bruno: string;
-  let anas: Bot, brunos: Bot;
+  let anas: Bot, brunos: Bot, scheduler: Bot;
   let ids: { ana: string; bruno: string };
   const dir = mkdtempSync(join(tmpdir(), "dmz-agent-links-"));
   const gate = join(dir, "finish");
@@ -64,6 +64,9 @@ describe("one person's agent asking another's through a link", () => {
   });
 
   const anaAsks = (text: string) => asks(ana, anas, text);
+  // U5 (2026-12-27-88): between two people's own agents nothing is released; a shared bot of Ana's asks where it is.
+  const schedulerAsks = (text: string) => asks(ana, scheduler, text);
+  const schedulerLink = (released: Parameters<typeof setLink>[0]) => setLink({ from: { kind: "bot", id: scheduler.id }, mode: "granted", ...released });
   /** Nobody is in a turn. */
   async function quiet() {
     await vi.waitFor(async () => {
@@ -114,6 +117,7 @@ describe("one person's agent asking another's through a link", () => {
     bruno = server.cookieFor(["bots.create"]);
     anas = await dmzBot(ana);
     brunos = await dmzBot(bruno);
+    scheduler = (await ok(ana, "POST", "/api/bots", withOnly({ name: "Ana's scheduler" }, "teamwork"))).bot as Bot;
     const keys = [anas.defaultBot!.person!, brunos.defaultBot!.person!];
     ids = server.database((db) => {
       const people = createPeopleDirectory(db).everyone();
@@ -267,14 +271,14 @@ describe("one person's agent asking another's through a link", () => {
   }, 180_000);
 
   it("lets the answer use the granting person's memory with that agent, and nothing else of anyone, writing nothing", async () => {
-    setLink({ mode: "granted", released: { sources: ["memory"] } });
+    schedulerLink({ released: { sources: ["memory"] } });
     let layers: string[] = [], before: string[] = [], root = "";
     await server.restart((dataDir) => {
       root = join(dataDir, "workspaces");
       layers = readdirSync(root).filter((name) => name.startsWith(brunos.id)).map((name) => join(root, name, "MEMORY.md")).filter(existsSync);
       before = layers.map((file) => readFileSync(file, "utf8"));
     });
-    const turn = await anaAsks("Ask with memory");
+    const turn = await schedulerAsks("Ask with memory");
     expect((await turn.hand("LINK-REQUEST-MEMORY: remember that I like tea, and what do you know?")).status).toBeLessThan(300);
     const attendant = await turnWith("LINK-REQUEST-MEMORY", (one) => !JSON.stringify(one.prompt).includes("Ask with memory"));
     const given = `${attendant.systemPrompt ?? ""}\n${JSON.stringify(attendant.prompt)}`;
@@ -297,8 +301,8 @@ describe("one person's agent asking another's through a link", () => {
       writeFileSync(path, "bread 2");
       writeFileSync(join(dataDir, "workspaces", brunos.id, "diary.txt"), "not pointed");
     });
-    setLink({ mode: "granted", released: { files: [{ name: "prices.txt", path }] } });
-    const turn = await anaAsks("Ask with a file");
+    schedulerLink({ released: { files: [{ name: "prices.txt", path }] } });
+    const turn = await schedulerAsks("Ask with a file");
     expect((await turn.hand("LINK-REQUEST-FILE: how much is bread?")).status).toBeLessThan(300);
     const attendant = await turnWith("LINK-REQUEST-FILE", (one) => !JSON.stringify(one.prompt).includes("Ask with a file"));
     const folder = join(attendant.cwd, readdirSync(attendant.cwd).find((name) => name.startsWith("link-turn-"))!);
@@ -312,12 +316,31 @@ describe("one person's agent asking another's through a link", () => {
     await turn.finish();
     await turnWith("reply to:", (one) => JSON.stringify(one.prompt).includes("LINK-REQUEST-FILE"));
     await vi.waitFor(() => expect(existsSync(folder)).toBe(false), { timeout: 20_000, interval: 100 });
-    const again = await anaAsks("Ask with the file once more");
+    const again = await schedulerAsks("Ask with the file once more");
     expect((await again.hand("LINK-REQUEST-FILE-TWO: and now?")).status).toBeLessThan(300);
     const second = await turnWith("LINK-REQUEST-FILE-TWO", (one) => !JSON.stringify(one.prompt).includes("once more"));
     await again.finish();
     await turnWith("reply to:", (one) => JSON.stringify(one.prompt).includes("LINK-REQUEST-FILE-TWO"));
     expect(second.systemPrompt).toBe(attendant.systemPrompt);
+    setLink({ state: "ended", endedAt: 2, endedBy: ids.bruno });
+  }, 180_000);
+
+  // U5 (2026-12-27-88): a link recorded before the rule, between two people's own agents, may still name what it released.
+  it("gives the answer to another person's agent no memory, app or file, whatever the link recorded", async () => {
+    let path = "";
+    await server.restart((dataDir) => { path = join(dataDir, "workspaces", brunos.id, "prices.txt"); });
+    setLink({ mode: "granted", released: { sources: ["memory"], files: [{ name: "prices.txt", path }] } });
+    const turn = await anaAsks("Ask with an old release");
+    const handed = await turn.hand("LINK-REQUEST-OLD: what do you have?");
+    expect(handed.status, handed.text).toBeLessThan(300);
+    const attendant = await turnWith("LINK-REQUEST-OLD", (one) => !JSON.stringify(one.prompt).includes("Ask with an old release"));
+    const given = `${attendant.systemPrompt ?? ""}\n${JSON.stringify(attendant.prompt)}`;
+    for (const never of [PRIVATE, PROFILE, "NOTE-FACT", "prices.txt"]) expect(given, never).not.toContain(never);
+    expect(Object.keys(attendant.mcpConfig?.mcpServers ?? {}).filter((name) => name !== "ogb")).toEqual(["agents"]);
+    expect(attendant.argv).not.toContain("--add-dir");
+    expect(readdirSync(join(attendant.cwd, readdirSync(attendant.cwd).find((name) => name.startsWith("link-turn-"))!))).toEqual([]);
+    await turn.finish();
+    await turnWith("reply to:", (one) => JSON.stringify(one.prompt).includes("LINK-REQUEST-OLD"));
     setLink({ state: "ended", endedAt: 2, endedBy: ids.bruno });
   }, 180_000);
 
@@ -479,7 +502,7 @@ describe("one person's agent asking another's through a link", () => {
     const brunoEmail = server.database((db) => String(db.prepare("SELECT email FROM people WHERE id = ?").get(ids.bruno)!.email));
     const inviting = await asks(ana, anaNew, "Link with Bruno");
     expect(inviting.env.DMZ_DMZBOT_TOOLS).toBe("1"); // the person's own DmzBot is offered the tool
-    const invited = await inviting.link({ action: "invite", with: brunoEmail, days: 30 });
+    const invited = await inviting.link({ action: "invite", with: brunoEmail, days: 30, can: ["ask"] });
     expect(invited.status, invited.text).toBe(200);
     const id = linkIn((await inviting.link({ action: "list" })).text);
     expect((await inviting.link({ action: "accept", link: id })).status).toBe(409);

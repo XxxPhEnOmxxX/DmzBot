@@ -51,6 +51,11 @@ beforeAll(async () => {
 afterAll(async () => { await server?.stop(); });
 
 describe("a link asked for on the map", () => {
+  it("says in a whole sentence what each ability lets the asking end do", async () => {
+    const seen = (await preview(rui, { ...between(), can: ["ask", "work", "notify"] })).body;
+    for (const sentence of ["Contas will be able to ask Fiscal questions.", "Contas will be able to ask Fiscal to do work.", "Contas will be able to send Fiscal notices."]) expect(JSON.stringify(seen)).toContain(sentence);
+  });
+
   it("between two groups waits for the other side when only who asks asks, and is refused to who is neither", async () => {
     expect(await preview(gil, between())).toMatchObject({ status: 403 });
     const seen = (await preview(rui, between())).body;

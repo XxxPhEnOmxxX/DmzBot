@@ -41,6 +41,8 @@ export interface LinkTurnsDeps {
   standing?(link: AgentLink): boolean;
   /** The installation's own number of rounds, when an admin set one. */
   defaultRounds?(): number | null;
+  /** Both ends are one person's own agent now (policy.ts `betweenPersonal`): no work, and nothing released. */
+  personalPair?(link: AgentLink): boolean;
   keyOfPerson(personId: string): string | null;
   nameOfPerson(personId: string): string | null;
   personalOwner(botId: string): string | null;
@@ -105,7 +107,7 @@ export function createLinkTurns(deps: LinkTurnsDeps) {
    * own agent, in force. Null otherwise. */
   function granting(threadId: string): { person: string; released: Released } | null {
     const id = linkIdOf(threadId), link = id === null ? null : deps.linkOf(id);
-    if (!link?.grantedBy || link.mode !== "granted" || link.to.kind !== "person" || link.to.id !== link.grantedBy || !deps.standing?.(link)) return null;
+    if (!link?.grantedBy || link.mode !== "granted" || link.to.kind !== "person" || link.to.id !== link.grantedBy || deps.personalPair?.(link) || !deps.standing?.(link)) return null;
     const person = deps.keyOfPerson(link.grantedBy);
     return person ? { person, released: link.released } : null;
   }
@@ -127,7 +129,7 @@ export function createLinkTurns(deps: LinkTurnsDeps) {
   function releasedFiles(threadId: string): PointedFile[] {
     const id = linkIdOf(threadId), link = id === null ? null : deps.linkOf(id);
     if (link?.to.kind !== "bot") return granting(threadId)?.released.files ?? [];
-    return link.grantedBy && link.mode === "granted" && deps.standing?.(link) ? link.released.files ?? [] : [];
+    return link.grantedBy && link.mode === "granted" && !deps.personalPair?.(link) && deps.standing?.(link) ? link.released.files ?? [] : [];
   }
 
   const releasesMemory = (threadId: string): string | null => {
@@ -223,10 +225,24 @@ export function createLinkTurns(deps: LinkTurnsDeps) {
       }
     },
 
+    /** Whether the link still has a round for this work; takes nothing. */
+    hasRound(link: AgentLink, rootId: string): boolean {
+      return (rounds.get(`${link.id}\n${rootId}`) ?? 0) < (link.maxRounds ?? deps.defaultRounds?.() ?? LINK_ROUNDS);
+    },
+
+    /** Takes one of the link's rounds for this work; false once they are spent. */
+    spend(link: AgentLink, rootId: string): boolean {
+      const request = `${link.id}\n${rootId}`, done = rounds.get(request) ?? 0;
+      if (!this.hasRound(link, rootId)) return false;
+      rounds.set(request, done + 1);
+      if (rounds.size > ROUNDS_KEPT) rounds.delete(rounds.keys().next().value!);
+      return true;
+    },
+
     /** The conversation this work runs in; throws with the sentence for the asking bot when it may not be sent. */
     open(link: AgentLink, send: LinkSend): TaskRecord {
       const refuse = (key: LinkKey): Error => new Error(deps.line(send.fromThreadId, key, { name: peerName(send.target.name) }));
-      if (!link.can.includes(ABILITY[send.mode])) throw refuse("server.links.notAllowed");
+      if (!link.can.includes(ABILITY[send.mode]) || (send.mode === "work" && deps.personalPair?.(link))) throw refuse("server.links.notAllowed");
       if (send.room) throw refuse("server.links.notInRoom");
       if (send.files > 0) throw refuse("server.links.noFiles");
       if (!deps.confinedEngine(send.target.id)) throw refuse("server.links.engine");
