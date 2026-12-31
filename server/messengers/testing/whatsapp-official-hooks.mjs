@@ -1,0 +1,28 @@
+// Loaded with --import by whatsapp-official-server.ts, with DMZ_TEST_WHATSAPP_OFFICIAL the address of its fake service: the
+// registry of the server under test gets the connection, over a `fetch` that goes there. As it ships, the server has neither
+// this nor any setting that changes where the connection goes. A process that is not the server loads it as a no-op.
+import { registerHooks } from "node:module";
+
+const address = process.env.DMZ_TEST_WHATSAPP_OFFICIAL;
+if (address) {
+  const target = new URL("../registry.ts", import.meta.url).href, made = "createRegistry([simulated])";
+  registerHooks({
+    load(url, context, nextLoad) {
+      const result = nextLoad(url, context);
+      if (url !== target) return result;
+      const source = String(result.source);
+      if (!source.includes(made)) throw new Error("whatsapp-official-hooks.mjs no longer knows how the registry is made.");
+      return { ...result, source: `import { createWhatsAppOfficial } from "./drivers/whatsapp-official.ts";
+${source.replace(made, "createRegistry([simulated, createWhatsAppOfficial({ fetch: testFetch })])")}
+const ORIGINS = { "https://graph.facebook.com": "/graph", "https://lookaside.fbsbx.com": "/files" };
+async function testFetch(input: string | URL | Request, init: Record<string, any> = {}): Promise<Response> {
+  const { stream, maxRedirects, headers, ...rest } = init, url = new URL(String(input)), under = ORIGINS[url.origin as keyof typeof ORIGINS];
+  if (!under || maxRedirects !== 0) throw new Error("The connection went elsewhere.");
+  const parts: Uint8Array[] = [];
+  if (stream) for await (const part of stream.read()) parts.push(part);
+  return fetch(${JSON.stringify(address)} + under + url.pathname + url.search, { ...rest, headers, ...(stream ? { body: Buffer.concat(parts) } : {}) });
+}
+` };
+    },
+  });
+}
