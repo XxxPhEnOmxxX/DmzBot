@@ -14,7 +14,7 @@ const OWN_WARNING = "Meta restricts general-purpose assistants in this mode.";
 const channel = (more: Partial<MessengerView> = {}): MessengerView => ({
   id: "c1", kind: MESSENGER_KIND.whatsappOfficial, name: "Sales", place: { at: "company" }, own: false, on: false, state: "off", revision: 1, manages: true, settings: {}, gaps: {}, links: [], hidden: false, ...more,
 });
-let root: Root, available: boolean, calls: string[], copied: string[];
+let root: Root, available: boolean, calls: string[], copied: string[], state: "on" | "refused", view: Partial<MessengerView>;
 const settle = () => act(async () => { for (let turn = 0; turn < 40; turn += 1) await Promise.resolve(); await new Promise((go) => setTimeout(go, 0)); });
 const draw = async (of = channel()) => { await act(async () => root.render(h(ConnectModal, { channel: of, onClose: () => {}, changed: () => {}, every: 5 }))); await settle(); };
 const dialog = () => document.querySelector("[data-studio-modal]")!.textContent ?? "";
@@ -29,14 +29,15 @@ const set = async (element: HTMLInputElement | HTMLSelectElement, value: string)
 
 beforeEach(() => {
   setLocale("en"); available = true; calls = []; copied = [];
+  state = "refused"; view = { on: true, state: "refused", why: "credentials" };
   Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (text: string) => { copied.push(text); } } });
   vi.stubGlobal("fetch", vi.fn(async (path: string) => {
     const reply = (body: object) => new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
     calls.push(path);
-    if (path === "/api/messengers/kinds") return reply({ kinds: [{ kind: MESSENGER_KIND.whatsappOfficial, fields: [{ name: "token", secret: true }], simulated: false, ...(available ? { available: true } : { available: false, why: "public-address" as const }) }] satisfies MessengerKindView[] });
+    if (path === "/api/messengers/kinds") return reply({ kinds: [MESSENGER_KIND.whatsappOfficial, MESSENGER_KIND.telegram].map((kind) => ({ kind, fields: [{ name: "token", secret: true }], simulated: false, ...(available ? { available: true } : { available: false, why: "public-address" as const }) })) satisfies Partial<MessengerKindView>[] });
     if (path.endsWith("/call-address")) return reply({ url: "https://example.test/hooks/mg_c1", token: "check-this" });
-    if (path === "/api/messengers/c1/pairing") return reply({ state: "refused", step: null });
-    if (path === "/api/messengers/c1") return reply(channel({ on: true, state: "refused", why: "credentials" }));
+    if (path === "/api/messengers/c1/pairing") return reply({ state, step: null });
+    if (path === "/api/messengers/c1") return reply(channel(view));
     return reply({});
   }));
   root = createRoot(document.body.appendChild(document.createElement("div")));
@@ -72,6 +73,31 @@ it("shows the address again, and not what comes before, for a channel off that s
   expect(dialog()).not.toContain("Before you start");
   expect(dialog()).toContain("https://example.test/hooks/mg_c1");
   expect(document.querySelector("input")).toBeNull();
+});
+
+it("ends with the name the service verified and the number, each only when there is one, and for that kind alone", async () => {
+  state = "on";
+  const ended = async (kind: string, more: Partial<MessengerView>) => {
+    view = { kind, on: true, state: "on", ...more };
+    await draw(channel({ kind, on: true, state: "on" }));
+    const said = dialog();
+    await act(async () => root.unmount());
+    root = createRoot(document.body.appendChild(document.createElement("div")));
+    return said;
+  };
+  const full = await ended(MESSENGER_KIND.whatsappOfficial, { address: "551155550100", accountName: "Acme Goods" });
+  expect(full).toContain("Connected.");
+  expect(full).toContain("Verified name: Acme Goods");
+  expect(full).toContain("Number: +551155550100");
+  const unnamed = await ended(MESSENGER_KIND.whatsappOfficial, { address: "551155550100" });
+  expect(unnamed).toContain("Number: +551155550100");
+  expect(unnamed).not.toContain("Verified name");
+  const bare = await ended(MESSENGER_KIND.whatsappOfficial, {});
+  expect(bare).not.toContain("Number:");
+  const other = await ended(MESSENGER_KIND.telegram, { address: "front_desk_bot", accountName: "Acme Goods" });
+  expect(other).toContain("@front_desk_bot");
+  expect(other).not.toContain("Verified name");
+  expect(other).not.toContain("Number:");
 });
 
 it("warns when the channel answers with each person's own bot", async () => {
