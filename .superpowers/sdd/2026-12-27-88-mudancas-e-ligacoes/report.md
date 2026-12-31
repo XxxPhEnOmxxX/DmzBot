@@ -2,7 +2,7 @@
 
 Studio S4: mudanças com consequência e ligações no mapa. O detalhe de cada passo, com o que ficou vermelho antes e o que foi provado retirando, está no [ledger](ledger.md). [Registro](../../../docs/changes/registro/2026-12-27-88.md) · [spec](../../../docs/contexts/interface-e-desktop/specs/2026-12-27-mudancas-com-consequencia-e-ligacoes.md) · [plano](../../../docs/contexts/interface-e-desktop/plans/2026-12-27-mudancas-com-consequencia-e-ligacoes.md).
 
-Rascunho sobre `mudanca/2026-12-27-88` em 447db690a8. **Ainda não entraram:** T12b (aviso ao dono e ao leitor, pedido de retirada, `agent_link`), T12c (operações da ligação da administração no Studio, tela e e2e de leitura) e o cartão atrasado da ferramenta `studio` (em revisão, depende também da 91). Este arquivo se completa quando entrarem.
+Rascunho sobre `mudanca/2026-12-27-88` em 447db690a8. **Ainda não entraram:** T12b (aviso ao dono e ao leitor, pedido de retirada, `agent_link`), T12c (operações da ligação da administração no Studio, tela e e2e de leitura) o cartão atrasado da ferramenta `studio` (na integração, depende também da 91) e a linha de bot apagado para o responsável do grupo (em revisão). Este arquivo se completa quando entrarem.
 
 ## Resultado
 
@@ -35,27 +35,39 @@ Rascunho sobre `mudanca/2026-12-27-88` em 447db690a8. **Ainda não entraram:** T
 - Setor como destino da ligação da administração: emenda na spec (ver “Para confirmar”).
 - A recusa tardia do desfazer no cartão leva à visão Histórico, não mais à página dos grupos.
 
-## Decisões de 31/12
+## Decisões de 31/12: onde está cada uma
 
-**Do usuário**, citação literal “Todas recomendações” (preparo da 88):
+Conferido por leitura contra `mudanca/2026-12-27-88` em 447db690a8 e as branches citadas; nenhum teste rodado só para esta tabela. “Falta” é dívida da mudança, não pendência de decisão.
 
-| Nº | Decisão | Situação na branch |
+**Do usuário**, citação literal “Todas recomendações” (preparo da 88, §5):
+
+| Nº | Decisão | Onde está (código / teste) |
 | --- | --- | --- |
-| 1 | No Histórico, o responsável do grupo tocado também vê a linha de um bot apagado, como “um bot apagado” | **não feito** (`server/studio/history.ts`: só quem fez ou `org.manage`) |
-| 2 | Ligação da administração entre setores: leitor é um responsável do destino, fixado na criação | feito (T12a) |
-| 3 | Soltar ferramenta sobre um bot é `release_resource` no nó dele | feito (T17) |
-| 4 | “Conexão que falta” na lista do grupo, só a quem o gerencia e de bot que vê | feito (T17) |
-| 5 | A prévia do mapa não oferece “pedir trabalho” entre pessoas | **não feito**; é da T12c |
-| 6 | Bot antigo sem “Trabalho entre bots” não envia; a ligação diz por quê e oferece conectar | o não enviar está feito (T13); **o motivo e o “conectar” não** |
-| 7 | T12c: a escolha “pedir” × “ligar pela administração” fica no cartão de prévia; sem cobertura no DESIGN.md, protótipo | T12c |
+| 1 (G14) | Responsável do grupo tocado vê a linha de um bot apagado | `server/studio/history.ts` / `history.test.ts`, a15815dfe2 (em revisão) |
+| 2 (G15) | Manter: leitor da ligação setor → setor é um responsável do destino, fixado na criação | `server/agent-links/policy.ts` (`readsExchange`) / `administration.test.ts` (T12a) |
+| 3 (G20) | Soltar sobre um bot é `release_resource` no nó dele | T17 / roteiros e testes do Studio citados no ledger |
+| 4 (G21) | “Conexão que falta” a quem gerencia o grupo | T17 (`group-missing`, a partir de `openFor`) |
+| 5 (G22) | A prévia não oferece “pedir trabalho” entre pessoas | **falta** (T12c, exec-88a) |
+| 6 (G23) | Bot sem “Trabalho entre bots” não envia | `agent-links-notes.e2e.test.ts`, “neither tells nor asks without the connection for work between bots” |
+| 6 (G23) | A ligação diz o motivo e oferece “conectar” | **falta** (T12c, exec-88a) |
+| 7 (G24) | Escolha “pedir” × “ligar pela administração” no cartão de prévia; sem cobertura no DESIGN.md, protótipo | **falta** (T12c) |
 
 **Do Chefe, por delegação de 31/12**, citação literal “Tome as decisões mais eficientes e que atendas os principios de projeto e do produto”:
 
-- **Cartão com o prazo do desfazer vencido:** a frase `server.org.undoLate` e o botão “Open in history” nos dois cartões (grupo e `studio`); o “Desfazer” sai.
-- **T12b:** pedir a retirada é uma ação nova do bot (`ask_removal`), que só pede; “encerrar” continua recusando. Um pedido aberto por ligação, reaberto quando a administração muda a ligação. Mudança, pausa e fim feitos pelo administrador avisam os dois lados.
-- **Ligação da administração pelo bot:** depois da troca de leitor, a conversa do anterior fica para ele ler, mas nada escrito nela age na ligação nem avisa o novo. O bot de um administrador corta, pausa e encerra; ampliar, assumir e retomar são recusados pelo bot e feitos no mapa. Ligações combinadas não mudam.
-- **Textos de “conexão que falta”:** “{bot} is missing a connection it asked for” e “Open its card”, sem dizer qual conexão.
-- **Tarefa aberta de um recado:** guarda o texto depois de apagada a conversa da caixa, com a marca de conteúdo de fora.
+| Decisão | Onde está (código / teste) |
+| --- | --- |
+| Frase do desfazer vencido e botão “Open in history” no cartão de grupo | `server/org-setup-requests.ts`, `src/components/ApprovalCard.tsx` / `ApprovalCard.org.dom.test.ts` |
+| O mesmo no cartão da ferramenta `studio` | `server/studio/requests.ts` / `requests.test.ts`, 6b470e9da0 (integração) |
+| Cartão atrasado não mostra “Desfazer” | idem, nos dois cartões |
+| No cartão de `studio`, quando o desfazer tira acesso, frase própria | c192e03c5d (integração) |
+| Tarefa aberta de um recado guarda o texto e leva a marca de fora | `agent-links-notes.e2e.test.ts`, “keeps the mark of outside words on the task opened from a note” |
+| A rodada do recado só é gasta quando a entrega acontece | `server/agent-links/note.ts` (`spend` depois da linha) / `note.test.ts` |
+| O lembrete não dispara com a ligação encerrada ou pausada | `server/host/link-notes.ts`, `due()` / **sem teste do lembrete** (os testes com pausa cobrem a entrega, não o lembrete) |
+| “Conexão que falta”: os textos e uma linha por bot, sem dizer qual | T17 |
+| `ask_removal`, um pedido por ligação, avisos aos dois lados | **falta** (T12b) |
+| Depois da troca de leitor a conversa antiga não age; bot de administrador não amplia, assume nem retoma | **falta** (T12b) |
+
+As outras decisões por delegação da base (comando `team apply --activate`, cartão do bot, quem vê cada linha do Histórico, setor como destino) estão no [ledger](ledger.md) com o código que as cumpre.
 
 ## Com o usuário
 
@@ -101,7 +113,7 @@ Decidido pelo Chefe e marcado como revisável pelo usuário:
 
 ## Pendências
 
-- T12b e T12c; cartão atrasado da ferramenta `studio`; decisões 1, 5 e 6 acima.
+- O que está como “falta” na tabela de decisões; juntar as branches do cartão atrasado e do bot apagado.
 - T18: rodada no Chrome, registro, ledger final, avisar a 99.
 
 ## Rastreabilidade
