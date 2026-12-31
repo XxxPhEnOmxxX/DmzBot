@@ -8,6 +8,7 @@ import { writeFileAtomic } from "./atomic.ts";
 import { DATA_DIR } from "./config.ts";
 import { importedSkillsSwitchedOff, readImportedSkills, removedImportedSkills, switchImportedSkillBackOn } from "./imported-skills.ts";
 import { isSkillName } from "../shared/skill-md.ts";
+import { studioChanged } from "./studio/live.ts";
 
 const choicesPath = (botId: string) => join(DATA_DIR, "skill-state", botId, "native-skills.json");
 const choicesSchema = z.object({ off: z.array(z.string()) });
@@ -59,6 +60,7 @@ export function setNativeSkillEnabled(botId: string, name: string, enabled: bool
   const next = enabled ? off : [...off, name].sort();
   mkdirSync(dirname(choicesPath(botId)), { recursive: true, mode: 0o700 });
   writeFileAtomic(choicesPath(botId), `${JSON.stringify({ off: next }, null, 2)}\n`, { mode: 0o600 });
+  studioChanged();
   if (enabled) switchImportedSkillBackOn(botId, name);
   return { off: next };
 }
