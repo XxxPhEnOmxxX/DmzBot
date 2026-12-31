@@ -10,10 +10,10 @@ const PHONE = "+55 (11) 98765-4321", ASKED = "5511987654321";
 const event = (value: string | number, more: Partial<BatchEvent> = {}, field: object = {}): BatchEvent => ({ type: "ReportReady", at: null, outside: true, fields: [{ name: "phone", value, ...field }, { name: "other", value: "+5511911112222" }], ...more });
 const authorised: Mandate = { classes: ["send-pay"], native: "refused", outside: "refuse", writeOutside: { to: "patients", reason: "they asked", source: { kind: "event", field: "phone" }, perDay: 15 } };
 
-function setup(mandate: Mandate | undefined = authorised) {
+function setup(mandate: Mandate | undefined = authorised, answered: (run: string, tool: string) => readonly unknown[] = () => [], changed: (run: string, tool: string) => boolean = () => false) {
   const events = new Map<string, BatchEvent[]>([["run1", [event(PHONE)]], ["run2", [event("+5511900000001")]]]);
   const turns: Record<string, { id: string; channel: string }> = { g1: { id: "run1", channel: "ch" }, g2: { id: "run2", channel: "ch" }, gone: { id: "run9", channel: "ch" }, other: { id: "run1", channel: "another" } };
-  const source = createMessengerSource({ mandate: (id) => (id === "ch" ? mandate : undefined), runOf: ({ generation }) => turns[generation] ?? null, events: (run) => events.get(run) ?? null });
+  const source = createMessengerSource({ mandate: (id) => (id === "ch" ? mandate : undefined), runOf: ({ generation }) => turns[generation] ?? null, events: (run) => events.get(run) ?? null, answered, changed });
   return { events, proves: (phone = ASKED, generation = "g1", automation = "ch") => source({ botId: "bot", threadId: "t", generation }, automation, phone) };
 }
 
@@ -81,7 +81,29 @@ describe("the source a number must come from", () => {
     }
   });
 
-  it("refuses a tool as the source, should one be saved", () => {
-    expect(setup({ ...authorised, writeOutside: { ...authorised.writeOutside!, source: { kind: "tool", tool: "ready_reports" } } }).proves()).toBe("tool-source");
+  it("proves by a connected app only what its tool brought to this run, by the same rule of numbers", () => {
+    const app: Mandate = { ...authorised, writeOutside: { ...authorised.writeOutside!, source: { kind: "tool", server: "composio", tool: "GOOGLESHEETS_BATCH_GET" }, defaultCountry: "55" } };
+    const one = setup(app, (run, tool) => (run === "run1" && tool === "GOOGLESHEETS_BATCH_GET" ? ["(11) 98765-4321"] : []));
+    expect(one.proves()).toBe("proven");
+    expect(one.proves("5511900000001")).toBe("not-in-source");
+    expect(one.proves(ASKED, "g2")).toBe("not-in-source");
+    expect(one.proves(ASKED, "chat")).toBe("no-run");
+    expect(one.proves(ASKED, "other")).toBe("no-run");
+    expect(setup({ ...app, writeOutside: { ...app.writeOutside!, defaultCountry: undefined } }, () => ["(11) 98765-4321"]).proves()).toBe("no-country");
+  });
+
+  it("says the bot changed the app, rather than that the number did not come", () => {
+    const app: Mandate = { ...authorised, writeOutside: { ...authorised.writeOutside!, source: { kind: "tool", server: "composio", tool: "GOOGLESHEETS_BATCH_GET" } } };
+    const changed = (run: string, tool: string) => run === "run1" && tool === "GOOGLESHEETS_BATCH_GET";
+    expect(setup(app, () => [], changed).proves()).toBe("app-changed");
+    // A number read before the change still stands.
+    expect(setup(app, () => [PHONE], changed).proves()).toBe("proven");
+  });
+
+  it("refuses a tool of an MCP server of their own, should one be saved", () => {
+    for (const server of ["lab", undefined]) {
+      const own: Mandate = { ...authorised, writeOutside: { ...authorised.writeOutside!, source: { kind: "tool", tool: "ready_reports", ...(server ? { server } : {}) } } };
+      expect(setup(own, () => [PHONE]).proves(), String(server)).toBe("tool-source");
+    }
   });
 });
