@@ -36,3 +36,16 @@ describe("a reply as it goes out", () => {
     expect(publicReplyEvent(thinking, "b2")).toBe(thinking);
   });
 });
+
+describe("a live step of a tool whose answer a card shows", () => {
+  const step = (type: "item.started" | "item.completed", itemId: string, more: object) => ({ eventId: `${type}-${itemId}`, type, itemType: "tool", itemId, threadId: "t1", createdAt: "2026-12-31T00:00:00.000Z", ...more }) as unknown as RuntimeEvent;
+
+  it("goes without its input and its answer, and no other step does", () => {
+    expect(publicReplyEvent(step("item.started", "a", { title: "mcp__agents__propose_team_setup", input: "erp" }))).not.toHaveProperty("input");
+    const other = step("item.started", "b", { title: "WebFetch", input: "a url" });
+    expect(publicReplyEvent(other)).toBe(other);
+    expect(publicReplyEvent(step("item.completed", "a", { ok: true, output: "Left out: erp" }))).not.toHaveProperty("output");
+    const done = step("item.completed", "b", { ok: true, output: "a page" });
+    expect(publicReplyEvent(done)).toBe(done);
+  });
+});
