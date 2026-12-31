@@ -135,6 +135,9 @@ describe("a channel's node", () => {
     await press(button(t("studio.channels.remove")));
     expect(document.body.textContent).toContain(t("studio.move.final"));
     expect(applied()).toEqual([{ op: "remove_channel", channel: "c1", revision: 7 }]);
+    // A card that is not a group's keeps the common word and colour.
+    expect(button(t("studio.move.apply"))!.className).toContain("ui-button-primary");
+    expect(button(t("studio.move.apply"))!.className).not.toContain("bg-danger");
     await press(button(t("studio.move.apply")));
     expect(applied()).toHaveLength(2);
     expect(reload).toHaveBeenCalled();
@@ -147,7 +150,7 @@ describe("a channel's node", () => {
     expect(button(t("studio.channels.remove"))).toBeUndefined();
     expect(button(t("studio.channels.link"))).toBeUndefined();
     expect(button(t("studio.channels.rename"))).toBeUndefined();
-    expect(host.textContent).toContain(t("studio.why.connections"));
+    expect(host.textContent).toContain(t("studio.channels.readOnly"));
   });
 
   it("renames it and links another bot", async () => {

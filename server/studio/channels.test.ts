@@ -163,6 +163,15 @@ describe("a group in the Studio", () => {
     expect(ops({ state: "pending" }, LIA)).toBeUndefined();
   });
 
+  it("tells who only answers for the unit nothing of the connections of the group", () => {
+    const { add, deps, read, desk, GINA } = fixture(), { id } = add({ at: "unit", id: desk });
+    deps.groups = (channel) => (channel === id ? [view()] : []);
+    const seen = read(GINA);
+    expect(seen.nodes.find(({ kind }) => kind === "channel-group")).toMatchObject({ name: "Vendas", state: "active" });
+    expect(seen.items.filter(({ family }) => family === "group-connection")).toEqual([]);
+    expect(JSON.stringify(seen)).not.toMatch(/crm|routes|read-act/);
+  });
+
   it("leaves out whole a bot out of sight", () => {
     const { add, deps, read, all, ANA } = fixture();
     add({ at: "company" });

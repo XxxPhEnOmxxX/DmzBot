@@ -58,7 +58,7 @@ import { createMyMessengersRoutes } from "../routes/my-messengers.ts";
 import { isStopCommand } from "../room-holds.ts";
 import { serverLine, type ServerLineKey } from "../server-lines.ts";
 import type { BotRecord, Message, Store } from "../store.ts";
-import { dropQueuedMessages } from "../steer-queue.ts";
+import { dropQueuedMessages, rewriteQueuedMessages } from "../steer-queue.ts";
 import { studioChanged } from "../studio/live.ts";
 import type { Hearing } from "../tts/hearing.ts";
 import { userError } from "../user-errors.ts";
@@ -100,7 +100,7 @@ import type { TurnRecords } from "./turn-actor.ts";
 export interface MessengerHostDeps {
   dataDir: string;
   identity: Pick<ServerIdentity, "people" | "messengers" | "messengerGroups" | "messengerTriggers" | "messengerPeople" | "serverName" | "recordAudit" | "org" | "botOperators"> & Pick<IdentityServices, "sensitive">;
-  store: Pick<Store, "bot" | "bots" | "messagesFor" | "activePath" | "appendMessage" | "patchMessage" | "botByThread" | "onChange"> & MessengerContactDeps["store"] & TriggerHostDeps["work"]["store"];
+  store: Pick<Store, "bot" | "bots" | "messagesFor" | "activePath" | "appendMessage" | "patchMessage" | "botByThread" | "onChange" | "cutMessage" | "forgetResumeCursors"> & MessengerContactDeps["store"] & TriggerHostDeps["work"]["store"];
   lines: MessengerContactDeps["lines"] & TriggerHostDeps["work"]["lines"];
   authority: Pick<AutomationAuthority, "register" | "check" | "blocked"> & TriggerHostDeps["authority"];
   mandates: TriggerHostDeps["mandates"];
@@ -175,7 +175,7 @@ export interface MessengerHost {
    * the module is shut. */
   studio?: NonNullable<StudioHostDeps["messengers"]> & { accounts: Pick<MessengerPeople, "of" | "invite"> };
   /** The module's database, for what the term of a group empties in its queues. */
-  queues: Pick<ReturnType<typeof openMessengers>, "db"> | null;
+  queues: Pick<ReturnType<typeof openMessengers>, "db" | "seal" | "open"> | null;
   /** Once deliveries can be taken. */
   start(): void;
   /** Nothing is taken in or sent from here on, and it resolves once its connections are closed. A turn that starts still
@@ -350,10 +350,10 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     tell: (conversation, bot) => { if (!trace.isGroup(conversation)) notices.work(conversation, bot, "noFiles"); },
   });
   const callers = createGroupCallers(db);
-  const groupLeaves = createGroupLeaves({ store: db, leave: (channel, id) => supervisor.leave(channel, id) });
+  const groupLeaves = createGroupLeaves({ store: db, leave: (channel, id) => supervisor.leave(channel, id), left: (channel, id) => { groups.leftBehind(channel, id); } });
   const groups = createMessengerGroupHost({
     store: db, callers, limited: (id) => { const state = supervisor.stateOf(id); return state.is === "on" && state.limited !== undefined; }, enqueue: outbox.enqueue, onOutcome: outbox.onOutcome, talks: store, lines: deps.lines, busy: deps.busy, groups: messengerGroups, channel: messengers.channel, nameOf, confines: deps.confines, connects: deps.connects,
-    uses: usesInGroup, leaves: (channel, id) => supervisor.leave(channel, id), connected: (channel) => supervisor.connectionOf(channel) !== null, leavesLater: (channel, id) => { groupLeaves.add(channel, id); },
+    publicUrl: deps.publicUrl, uses: usesInGroup, leaves: (channel, id) => supervisor.leave(channel, id), connected: (channel) => supervisor.connectionOf(channel) !== null, leavesLater: (channel, id) => { groupLeaves.add(channel, id); }, stays: (channel, id) => groupLeaves.cancel(channel, id),
     async lists(channel) {
       const connection = supervisor.connectionOf(channel);
       if (!connection) throw new MessengerError("off");
@@ -361,6 +361,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       return connection.groups();
     },
     inbox: deps.inbox, language: deps.personLanguage, threadLanguage: deps.threadLanguage, emailOf: (id) => people.byKey(personKeyOf(id))?.email ?? null, send: deps.send, readOutside: (threadId) => deps.markRead(threadId, { kind: "messenger" }),
+    dataDir: deps.dataDir, rewriteQueued: rewriteQueuedMessages,
     queued(bot, threadId) { let some = false; deps.takeQueued(bot, threadId, () => { some = true; return null; }); return some; },
     files: media.take, drop: media.drop, waits: (conversation, bot) => notices.work(conversation, bot, "waits"), failed: (conversation, bot) => notices.work(conversation, bot, "failed"),
     over: (thread) => { groupTurns.letGo({ thread }); }, taken: deps.taken, changed(out) { if (out !== undefined) outbox.changed(out); studioChanged(); },

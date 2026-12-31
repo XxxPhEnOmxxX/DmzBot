@@ -46,7 +46,7 @@ function fixture({ whole = false }: { whole?: boolean } = {}) {
   const disable = (id: string) => db.prepare("UPDATE people SET state = 'disabled' WHERE id = ?").run(id);
   const demote = (id: string) => db.prepare("UPDATE people SET profile_id = 'member' WHERE id = ?").run(id);
   const revision = (group = "g") => groups.group(group)!.revision;
-  return { db, clock, admin, second, gina, lia, bo, bots, messengers, groups, channels, company, unit, own, grant, audited, disable, demote, lapsed, loose, revision, connections };
+  return { db, clock, admin, second, gina, lia, bo, bots, messengers, groups, channels, company, unit, own, grant, audited, disable, demote, lapsed, loose, revision, connections, facts };
 }
 const refusal = (work: () => unknown): [number, string] | "done" => {
   try { work(); } catch (error) { if (error instanceof MessengerError) return [error.status, error.code]; throw error; }
@@ -168,6 +168,39 @@ describe("what may be decided", () => {
     groups.left("g");
     expect(refusal(() => groups.activate(admin, "g", 2, CALLED)), "it is not in the group").toEqual([409, "state"]);
     expect(refusal(() => groups.refuse(admin, "g", 2))).toEqual([409, "state"]);
+  });
+});
+
+// The constant that keeps the two modes off is asked where a decision is written. A row may have them all the same: an
+// edited database, a copy of a server that had them on, or the commit that turned them on undone.
+describe("a group kept in a mode that reads everything while the server keeps those off", () => {
+  it.each([["acts", 5], ["acts", null], ["follows", 5]] as const)("stands as one that answers when called (%s, told at %s)", (mode, told) => {
+    const { db, groups, admin } = fixture();
+    groups.activate(admin, "g", 0, CALLED);
+    db.prepare("UPDATE messenger_groups SET mode = ?, reads_since = ?, updated_at = 7").run(mode, told);
+    expect(groups.standing("g")).toMatchObject({ is: "active", mode: "called", readsSince: told ?? 7 });
+    expect(groups.group("g")).toMatchObject({ mode: "called" });
+    expect(groups.quiet("g")).toBeNull();
+  });
+
+  // The server says what it offers once, as it starts: what it keeps off is written down then, so turning the modes on in
+  // a later version gives no group back what nobody decided on this one.
+  it.each([["acts", 5, 5], ["acts", null, 7], ["follows", 5, 5]] as const)("stays answering when called after the server offers the modes again (%s, told at %s)", (mode, told, since) => {
+    const { db, groups, admin, facts } = fixture();
+    groups.activate(admin, "g", 0, CALLED);
+    db.prepare("UPDATE messenger_groups SET mode = ?, reads_since = ?, updated_at = 7").run(mode, told);
+    groups.judgeWith(facts);
+    groups.judgeWith({ ...facts, wholeReads: () => true });
+    expect(groups.standing("g")).toMatchObject({ is: "active", mode: "called", readsSince: since });
+    expect(groups.group("g")).toMatchObject({ mode: "called", revision: 1 });
+  });
+
+  it("is left in its mode by a server that offers it", () => {
+    const { db, groups, admin, facts } = fixture({ whole: true });
+    groups.activate(admin, "g", 0, CALLED);
+    db.prepare("UPDATE messenger_groups SET mode = 'acts', reads_since = 5").run();
+    groups.judgeWith(facts);
+    expect(groups.standing("g")).toMatchObject({ is: "active", mode: "acts", readsSince: 5 });
   });
 });
 
@@ -400,6 +433,17 @@ describe("asked for quiet by someone there", () => {
     expect(verifyAudit(db).ok).toBe(true);
     groups.resumeInitiative(admin, "g", 3);
     expect(groups.quiet("g")).toBe(5);
+  });
+
+  // Never a name: who is outside is told apart by the number they have in the group.
+  it("keeps who asked, by their account when they have one and by their number in the group", () => {
+    const { groups, admin, audited } = fixture({ whole: true });
+    groups.activate(admin, "g", 0, { ...CALLED, mode: "acts" });
+    groups.quiet("g", { person: admin, member: 2 });
+    expect(audited().at(-1)).toMatchObject({ actor: admin, details: { changed: "initiative", member: 2 } });
+    groups.resumeInitiative(admin, "g", 2);
+    groups.quiet("g", { person: null, member: 4 });
+    expect(audited().at(-1)).toMatchObject({ actor: "system", details: { changed: "initiative", member: 4 } });
   });
 });
 

@@ -11,14 +11,16 @@ export interface GroupLeavesDeps {
   store: Pick<MessengerDb, "db" | "refOf" | "seal" | "open">;
   /** Has the account leave, by the service's own id of the group; false when it may still be there. */
   leave(channel: string, group: string): Promise<boolean>;
+  /** The bot is out of one whose leaving was owed. */
+  left?(channel: string, group: string): void;
   now?(): number;
 }
 
-export function createGroupLeaves({ store: { db, refOf, seal, open }, leave, now = Date.now }: GroupLeavesDeps) {
+export function createGroupLeaves({ store: { db, refOf, seal, open }, leave, left, now = Date.now }: GroupLeavesDeps) {
   const refIn = (channel: string, group: string) => refOf(`conversation/${channel}`, group);
   const rowOf = (channel: string, ref: string) => db.prepare("SELECT left_at FROM group_leaves WHERE channel = ? AND ref = ?").get(channel, ref);
   const drop = (channel: string, ref: string) => { db.prepare("DELETE FROM group_leaves WHERE channel = ? AND ref = ?").run(channel, ref); };
-  const under = new Set<string>();
+  const under = new Set<string>(), asking = new Set<string>();
 
   function add(channel: string, group: string): void {
     const ref = refIn(channel, group);
@@ -33,8 +35,15 @@ export function createGroupLeaves({ store: { db, refOf, seal, open }, leave, now
     try {
       db.prepare("DELETE FROM group_leaves WHERE left_at < ?").run(now() - LATE_MS);
       for (const row of db.prepare("SELECT ref, sealed FROM group_leaves WHERE channel = ? AND left_at IS NULL").all(channel)) {
-        const ref = String(row.ref), group = open("group-leave", JSON.stringify([channel, ref]), row.sealed as Uint8Array);
-        if (group && await leave(channel, group.toString("utf8"))) db.prepare("UPDATE group_leaves SET left_at = ? WHERE channel = ? AND ref = ?").run(now(), channel, ref);
+        const ref = String(row.ref);
+        // Called off while another was being asked.
+        if (!rowOf(channel, ref)) continue;
+        const group = open("group-leave", JSON.stringify([channel, ref]), row.sealed as Uint8Array);
+        if (!group) continue;
+        asking.add(ref);
+        if (!await leave(channel, group.toString("utf8")).finally(() => { asking.delete(ref); })) continue;
+        db.prepare("UPDATE group_leaves SET left_at = ? WHERE channel = ? AND ref = ?").run(now(), channel, ref);
+        left?.(channel, group.toString("utf8"));
       }
     } catch (error) {
       console.warn(`channels: a bot could not leave a deleted group yet (${channel}: ${error instanceof Error ? error.name : "unknown"})`);
@@ -44,11 +53,18 @@ export function createGroupLeaves({ store: { db, refOf, seal, open }, leave, now
   return {
     add,
     settle,
+    /** The bot is to stay after all: the leaving is no longer owed. True when it was already being asked of the service,
+     * which nothing calls back. */
+    cancel(channel: string, group: string): boolean {
+      const ref = refIn(channel, group);
+      drop(channel, ref);
+      return asking.has(ref);
+    },
     /** Whether what the service tells of a group is to be let go, with nothing of it written. */
     heard(channel: string, message: Incoming): boolean {
       const ref = refIn(channel, message.conversation.id), row = rowOf(channel, ref);
       if (!row) return false;
-      if (message.is === "left") drop(channel, ref);
+      if (message.is === "left") { drop(channel, ref); left?.(channel, message.conversation.id); }
       // Since the bot left, so it was put there again: a group like any other.
       else if (row.left_at !== null && message.at > Number(row.left_at)) { drop(channel, ref); return false; }
       else if (row.left_at === null) {

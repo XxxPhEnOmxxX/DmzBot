@@ -2,17 +2,21 @@
 
 Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canais-em-grupo.md`.
 
-| Passo | Estado (2026-12-29, sobre a main do #1194) |
+| Passo | Estado (2026-12-31, em `mudanca/2026-12-27-96`, 978198687d) |
 | --- | --- |
 | P1 a P7 | na `main`; **a primeira prova (P1) passou** |
-| P8, Acompanha | na `main`, **não liberado** (`wholeReads: () => false` em `server/host/messenger-group-host.ts`) |
-| P9, prazo | na `main` (#1172) |
-| P10, apagar grupo | na `main` (#1184) |
-| P11, Atua | escrito, em entrega; desligado pelo mesmo `wholeReads` |
-| P12, Telegram | na `main` |
+| P8, Acompanha | código completo, **desligado no produto** (`WHOLE_READS = false` em `shared/messengers.ts`) |
+| P8, o apagado depois de lido | na branch da mudança (`messengers.db` 13); emenda da spec aprovada em 2026-12-31 |
+| P9, prazo | na `main` (#1172); o nome de quem é de fora, na branch (grupo C) |
+| P10, apagar grupo | na `main` (#1184, #1220); a saída anotada e os avisos, na branch |
+| P11, Atua | na `main` (#1207, #1208), desligado pela mesma constante; a palavra de parar, na branch |
+| P12, Telegram | na `main`; o registro de conexões do produto só tem o canal simulado |
 | P13 e P13b, WhatsApp | na `main` (#1171, #1190) |
-| "procurar grupos" | na `main` (#1165) |
-| P14, prova real e fechamento | só o roteiro na `main` (#1179) |
+| "procurar grupos" | na `main` (#1165); fora de canal Telegram, na branch |
+| P14, ponta a ponta local | na branch, em Chamado (`server/messenger-groups.e2e.test.ts`) |
+| Prova com o Claude real (96.3) | feita em 2026-12-31, canal simulado, 10 de 10; o roteiro está na branch |
+| P14, prova com serviços reais | não feita; é do usuário |
+| Fechamento | [`report.md`](report.md) |
 
 ## Resultado do P1
 
@@ -386,3 +390,64 @@ Toca `server/messengers/drivers/whatsapp-qr*.ts`, o falso, e, por decisão do Ch
 Mutantes (retirada de cada barreira, uma por vez, 2026-12-29): 10 de 10 mortos — no ritmo, modo, silêncio pedido, limite por hora, permissão na saída e validade de 1 h; no gate, a recusa antecipada e o fechado quando a dependência falta; no host, fala só de turno silencioso e a linha de silêncio só em conversa de grupo; na identidade, silêncio só em grupo que atua.
 
 Junção com a 99 P9 (#1188): o `speak` do grupo foi ligado nos gatilhos (`speech.speak` em `messenger-host.ts`). Só o typecheck confere essa linha: com `wholeReads` falso nenhum grupo entra em Atua, então não há teste que a atravesse; o e2e da liberação deve cobrir um gatilho que fala.
+
+## Depois do P11 (2026-12-30; levantado dos commits já na `main`)
+
+- #1208: o grupo lê o lote que quem o ativou escolheu (`identity/messenger-groups.ts`); antes, não. E2e do modo Atua com o Telegram falso (`server/messenger-group-acts.e2e.test.ts`).
+- #1218: a apresentação na fila não sai do grupo que passou a só atender quem chama (devido do P8). E2e do modo Acompanha, no mesmo arquivo.
+- Os dois e2e ligam o modo direto no banco, porque o produto o recusa. A ativação pela operação só se prova com `WHOLE_READS` ligado.
+
+## Exclusão depois de lida (2026-12-30, exec-84b)
+
+- Decisão do Chefe (por delegação, revisável): índice próprio (`group_blocks`, messengers.db 13): id oculto da mensagem, conversa, sessão, envio e posição; nenhum texto, nome ou número. Sai no prazo de 30 dias e com o grupo.
+- A exclusão corta o bloco da linha (e a citação dele em outra), com o `cutMessage` do prazo, e faz a sessão ser relida em vez de retomada. Vale também em grupo parado. Uma exclusão que chega antes da linha ser gravada é guardada e aplicada depois.
+- Limite declarado (spec, seção 3, emenda, e a tela de grupo da 87, chave `studio.groups.deletedLimit`, fora de canal Telegram): respostas e anotações do bot não são retiradas pela exclusão; o histórico do motor fica por até 30 dias. O Telegram não avisa exclusão.
+- Edição depois de lida segue como antes: entra como correção.
+- A emenda da seção 3 está aprovada pelo usuário em 2026-12-31: "Todas recomendações", decisão 96.1, opção a (resposta à lista de decisões em aberto).
+
+## Palavra fixa para pedir silêncio (2026-12-31, exec-96a)
+
+- O usuário, em 2026-12-31: "Todas recomendações" (96.4: somar um jeito fixo que o servidor reconhece).
+- Decisão do Chefe por delegação de 31/12 ("Tome as decisões mais eficientes e que atendas os principios de projeto e do produto"): a lista é a que o servidor já reconhece nas conversas diretas (`messengers/blocks.ts`); vale em grupo que Atua, de qualquer membro, quando a mensagem chama o bot e o texto sem as menções é uma das frases; o turno segue; retoma-se na web. Textos da apresentação e da spec (seção 8) aprovados por ele.
+- A auditoria guarda quando e quem: a conta, se vinculada, e o número do membro no grupo; nunca nome. Não há tela que mostre quem pediu: o nó do grupo continua a dizer só que está em pausa.
+
+## Conserto da revisão do apagado depois de lido (2026-12-31, exec-96a; `revisao-96-a.md` da exec-rev3)
+
+- Conserto 1: o anexo que só o bloco cortado citava entra na lista devida do prazo (`group-expiry.json`) antes do corte; a passagem de hora em hora o remove, se nada mais o cita.
+- Decisões do Chefe por delegação de 31/12 ("Tome as decisões mais eficientes e que atendas os principios de projeto e do produto"): mensagem na fila do bot é cortada na própria fila, antes de ir ao motor; o corte roda também quando o envio falha; as cópias nos registros técnicos do servidor ficam até o prazo e são declaradas na emenda (o recolhimento por sessão pede ligação nova no `server/index.ts`, fora deste conserto). O item 4 da revisão (quem pode apagar é o que o serviço disser) fica anotado.
+
+## Acompanha e Atua prontos e desligados (2026-12-31, exec-96a)
+
+- Decisão do Chefe por delegação de 31/12 ("Tome as decisões mais eficientes e que atendas os principios de projeto e do produto"): o B2 sai em duas partes. A primeira traz testes e registro com `WHOLE_READS` ainda `false` e pode entrar; a segunda só liga, e espera o sim do usuário à estimativa da prova com o Claude real e a prova passar.
+- Nos testes, os modos são ligados só no processo de teste (`server/testing/group-whole-reads-hooks.mjs`, carregado com `--import`); `scripts/testing/whole-reads-hook-ratchet.test.ts` falha se o produto nomear o gancho ou atribuir a constante em outro lugar.
+- Turno acordado em grupo: o de demanda é calado pelo P9 da 97; um turno de grupo não marca lembrete, espera nem demanda (o servidor responde 403 `not_in_group` ao token do próprio turno, provado no e2e dos modos), por isso nada novo foi recusado aqui.
+- Do membro de fora, a auditoria guarda só o número dele no grupo, junto do canal (o nome dado pelo administrador) e do id interno do grupo; apagado o grupo, nada liga o número a alguém (provado no mesmo e2e).
+
+## Grupo C: textos, endereço na saída, nomes e o que cada um vê (2026-12-31, exec-96d)
+
+Decisões do usuário de 31/12 ("Todas recomendações", respostas 96.5 a 96.10) e do Chefe pela delegação do mesmo dia ("Tome as decisões mais eficientes e que atendas os principios de projeto e do produto"), que fixou os textos.
+
+- 96.5 (decisão do usuário, exceção à recomendação do preparo): quem só responde pelo setor vê os grupos, sem botões. O corte é no servidor: recebe nome, estado, modo, bot e quem responde.
+- 96.6: o endereço público do DmzBot escrito pelo bot num grupo sai como "(endereço não mostrado aqui)". Vale na resposta e na fala por iniciativa. Não vale para a conversa direta, para o que um operador escreve nem para a nota de voz.
+- 96.7: três avisos na janela de autorizar e de mudar o grupo.
+- 96.8: o nome de quem é de fora e não escreve há 30 dias é apagado; a linha do membro fica, com o número dele. A marca de vinculado vai dentro do selo, sem coluna nova; linha sem marca conta como de fora.
+- 96.10: "Procurar grupos" não aparece em canal do Telegram.
+
+Retiradas (uma vez, juntas, cada uma num teste diferente): sem o corte na rota, sem a troca do endereço e sem o apagar do nome, 4 testes ficam vermelhos.
+
+## Limites da saída devida, a levar ao report (31/12, exec-96d, releitura da exec-rev)
+
+- A saída cancelada enquanto a de outro grupo é pedida não é mais pedida (teste em `group-leaves.test.ts`).
+- Com o pedido de saída já enviado ao serviço, autorizar o grupo não o segura: respondido o pedido, o grupo passa a "fora" e a tela diz por quê (decisão do Chefe por delegação, 31/12; coluna `conversations.bot_was_leaving`, passo 13 do `messengers.db`). Base de desenvolvimento já na versão 13 ou acima não ganha a coluna. Se o serviço não confirmar a saída e só avisar o "left", o grupo fica "fora" sem a explicação.
+- Grupo que o serviço renumerou ("moved") com saída devida: o cancelamento usa o id guardado no grupo, não o novo; só importa se autorizarem depois que o canal voltar e antes de a renumeração chegar ao grupo. Visto por leitura.
+- Tela: alargar a janela de 390 para 1440 fecha o painel do grupo aberto (visto nas capturas; fica como limite). Sem a 2026-12-29-31 o painel não abre em tela larga.
+
+## Saída na tela, falha isolada e fecho (2026-12-31, exec-96d)
+
+- A saída anotada diz que o bot ainda está no grupo e oferece “Autorizar…” também com o canal desligado, porque autorizar cancela a saída (e2e para tirar e para recusar). Recusado, fora e saída anotada não mostram como o bot participa.
+- Falha isolada de `messenger-group-forget.e2e` (“has the bot leave, and leaves in no byte…”): caiu 1 vez em 7, não se repetiu em 20 rodadas, causa não encontrada. O teste passou a tratar como inexistente o arquivo que some entre a listagem e a leitura, e as checagens do fim têm rótulo.
+
+## Skill do MCP pessoal do dono em conversa vinda de fora (31/12, exec-96a)
+
+- Decisão do Chefe: a skill importada do MCP pessoal do dono fica fora de toda conversa que um canal abre (contato, grupo, canal de entrada, demanda, canal caído) e de tudo que dela sai (`outsideBorn`), inclusive o que uma entrega de webhook abre. O dono também não a vê ao escrever ele mesmo numa dessas conversas.
+- Limite: a regra é um fato do nascimento da conversa; uma execução de webhook que escreve numa conversa já existente do bot não é alcançada. Visto por leitura.

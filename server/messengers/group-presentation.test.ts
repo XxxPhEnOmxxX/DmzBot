@@ -46,8 +46,8 @@ describe("the presentation", () => {
     group.mode = "acts";
     store.db.exec("DELETE FROM outbox");
     make().present("sales");
-    expect(out[0]!.text).not.toContain("quiet");
-    expect(out[1]!.text).toContain("quiet");
+    expect(out[0]!.text).not.toContain("write STOP");
+    expect(out[1]!.text).toContain("write STOP");
   });
 
   it("does not start the mode when it could not be sent, which is told", () => {

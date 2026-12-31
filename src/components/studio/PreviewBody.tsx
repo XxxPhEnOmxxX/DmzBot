@@ -19,7 +19,7 @@ function Lines({ icon: Icon, tone, title, lines }: { icon: LucideIcon; tone: str
 }
 
 /** What a change would do, with the server's words: all that the yes to it covers. `preview` is null while it is asked for. */
-export function PreviewBody({ preview, error }: { preview: StudioPreview | null; error?: string }) {
+export function PreviewBody({ preview, error, finalSaid }: { preview: StudioPreview | null; error?: string; /** The preview's own words already say that it cannot be undone. */ finalSaid?: boolean }) {
   return <>
     {error && <p role="alert" className="mt-2 flex gap-2 text-[13px] leading-[18px]"><CircleAlert size={14} aria-hidden className="mt-0.5 shrink-0 text-warning" /><span className="min-w-0 break-words">{error}</span></p>}
     {preview ? <div aria-live="polite">
@@ -30,7 +30,7 @@ export function PreviewBody({ preview, error }: { preview: StudioPreview | null;
       <Lines icon={Minus} tone="text-warning" title={t("studio.move.losses")} lines={preview.losses} />
       {preview.stays && <p className="mt-3 text-[13px] leading-[18px] text-ink-secondary">{preview.stays}</p>}
       {preview.hidden && <p className="mt-3 text-[13px] leading-[18px] text-ink-secondary">{t("studio.move.hidden")}</p>}
-      {!preview.undoable && <p className="mt-3 text-[13px] leading-[18px] text-ink-secondary">{t("studio.move.final")}</p>}
+      {!preview.undoable && !finalSaid && <p className="mt-3 text-[13px] leading-[18px] text-ink-secondary">{t("studio.move.final")}</p>}
     </div> : <p role="status" className="mt-2 text-[13px] leading-[18px] text-ink-secondary">{t("studio.move.asking")}</p>}
   </>;
 }
