@@ -3,10 +3,14 @@
 // Security invariants: the authority is the person's and the bot's owner's, both asked again where it is written; a turn
 // nobody began changes and reads nothing, and work a bot passed on only restricts and opens no card; an id the person does
 // not see is answered as one that does not exist, and nothing is said that a reader of the conversation does not see. A card
-// is only what was shown: everything is asked again at the yes, which is to that preview and to no other.
+// is only what was shown: everything is asked again at the yes, which is to that preview and to no other. A past change is
+// there only for who the History view gives it to, and is taken back only as far as a bot may do each part of it.
+import { isDeepStrictEqual } from "node:util";
+
 import { z } from "zod";
 
 import type { StudioRequestCard } from "../../shared/org.ts";
+import type { StudioHistory, StudioHistoryRow } from "../../shared/studio-history.ts";
 import type { StudioPreview, StudioView } from "../../shared/studio.ts";
 import { newId } from "../contracts.ts";
 import { serverLine, type ServerLineKey } from "../server-lines.ts";
@@ -14,6 +18,8 @@ import type { Message, Store } from "../store.ts";
 import { StudioRefusal, type StudioOperations } from "./apply.ts";
 import { candidates, lookFor, sharedView, sharedViewer, summary, type BotLook, type Candidate } from "./bot-look.ts";
 import { botToolNamed } from "./bot-tools.ts";
+import type { Changes, StoredOperation } from "./changes.ts";
+import { PAGE } from "./history.ts";
 import { MAX_OPERATIONS } from "./limits.ts";
 import type { StudioViewer } from "./structure.ts";
 import type { ReadersOf } from "./thread-readers.ts";
@@ -55,7 +61,17 @@ export type StudioDone =
 export interface StudioAnswer { status: number; body: Record<string, unknown> }
 export type StudioUndone = { claimed: false } | { claimed: true; state: "undone" | "already_undone" } | { claimed: true; state: "invalid"; error: string; status: number; stale?: true };
 
+/** Of the asker's History view, how many pages one listing reads where others read too. */
+const PAGES_BACK = 10;
+/** `look` with this word lists the past changes. */
+const CHANGES = "changes";
+type Instant = string;
+export interface PastChange extends Omit<StudioHistoryRow, "at" | "undone"> { at: Instant; undone?: { at: Instant; by: string | null } }
+/** `more`: there are older ones. */
+export interface PastChanges { changes: PastChange[]; more: boolean }
+
 type Asked = { op: string } & Record<string, unknown>;
+const undoSchema = z.object({ op: z.literal("undo"), change: z.string().min(1).max(64) }).strict();
 const planSchema = z.object({ reason: z.string().trim().min(1).max(500), operations: z.array(z.looseObject({ op: z.string().min(1).max(60) })).min(1).max(MAX_OPERATIONS) }).strict();
 
 /** Security: a closed list of what only takes away. */
@@ -74,9 +90,33 @@ const UNREAD = "Not done: DmzBot could not check who reads this conversation. Tr
 const CONFIRM = "Not done: what this changes is no longer as it was when you asked. Call studio again.";
 const WEB_ONLY = "Not done: no tool changes channels. The person does it on the Studio, in channels.";
 const INVALID = "Not done: the call is not well formed. Call studio with no fields to read the operations.";
+const STUDIO_ONLY = "Not done: no tool takes this change back. The person does it on the Studio, in the history of changes.";
+
+/** The fields of a kept operation that may name a node. */
+const NAMING = ["node", "bot", "group", "parent", "coordinator", "after"] as const;
+/** Whether any of them names what the view does not have. */
+function namesBeyond({ nodes }: StudioView, operations: readonly StoredOperation[]): boolean {
+  const ids = new Set(nodes.map(({ id }) => id));
+  return operations.some((one) => NAMING.some((field) => {
+    const value = one[field];
+    return typeof value === "string" && value !== "top" && value !== "none" && ![value, `bot:${value}`, `unit:${value}`].some((id) => ids.has(id));
+  }));
+}
+
+/** A row as the asker reads it, without what another reader is not told the same. */
+function common({ by, bot, node, undone, undoable, ...row }: StudioHistoryRow, theirs: StudioHistoryRow): StudioHistoryRow {
+  return {
+    ...row, by: by === theirs.by ? by : null, ...(bot !== undefined && bot === theirs.bot ? { bot } : {}), ...(node !== undefined && node === theirs.node ? { node } : {}),
+    undoable: undoable && theirs.undoable, ...(undone ? { undone: { at: undone.at, by: undone.by === theirs.undone?.by ? undone.by : null } } : {}),
+  };
+}
+const instant = (at: number): Instant => new Date(at).toISOString();
 
 export interface StudioRequestsDeps {
-  operations: Pick<StudioOperations, "preview" | "apply" | "undo">;
+  operations: Pick<StudioOperations, "preview" | "apply" | "undo" | "previewUndo">;
+  /** The History view's own reading, its lines in the language of `spokenTo`. */
+  history(viewer: StudioViewer, ask: { ids?: readonly string[]; before?: string }, spokenTo: string): Promise<StudioHistory>;
+  changes: Pick<Changes, "find">;
   /** What a person may see and do now; null for one with no active account. */
   viewer(person: string): StudioViewer | null;
   read(viewer: StudioViewer): Promise<StudioView>;
@@ -91,7 +131,7 @@ export interface StudioRequestsDeps {
   carded?(receipt: { change: string; threadId: string; requestId: string }): void;
 }
 
-export function createStudioRequests({ operations, viewer, read, readersOf, unitsAbove, ownerOf, store, language, carded }: StudioRequestsDeps) {
+export function createStudioRequests({ operations, history, changes, viewer, read, readersOf, unitsAbove, ownerOf, store, language, carded }: StudioRequestsDeps) {
   const no = (status: number, code: string, text: string, found?: Candidate[]) => new StudioToolRefusal(status, code, text, found);
 
   /** The person of the turn, what they see and what everyone who reads the conversation sees. */
@@ -126,6 +166,62 @@ export function createStudioRequests({ operations, viewer, read, readersOf, unit
     return error.status === 403 ? no(403, error.code, DENIED) : no(error.status, error.code, `Not done: ${serverLine("en", error.line, error.params)}`);
   }
 
+  type Here = Awaited<ReturnType<typeof here>>;
+
+  /** The rows of the History view that every reader of the conversation has too: as far back as fills a page of them, and
+   * no further than `PAGES_BACK`. */
+  async function past({ who, readers }: Here, ask: { ids?: readonly string[] } = {}): Promise<StudioHistory> {
+    const read = async (from: { ids?: readonly string[]; before?: string }) => {
+      const page = await history(who, from, who.person);
+      let rows = page.rows;
+      for (const reader of readers) {
+        const theirs = new Map((await history(reader, { ids: rows.map(({ id }) => id) }, who.person)).rows.map((row) => [row.id, row]));
+        rows = rows.flatMap((row) => { const one = theirs.get(row.id); return one && isDeepStrictEqual(one.lines, row.lines) ? [common(row, one)] : []; });
+      }
+      return { rows, next: page.next };
+    };
+    let { rows, next } = await read(ask);
+    for (let pages = 1; pages < PAGES_BACK && next !== undefined && rows.length < PAGE; pages++) {
+      const older = await read({ before: next });
+      rows = [...rows, ...older.rows];
+      next = older.next;
+    }
+    const more = rows.length > PAGE ? rows[PAGE - 1]!.id : next;
+    return { rows: rows.slice(0, PAGE), ...(more !== undefined ? { next: more } : {}) };
+  }
+
+  /** Why something changed names a node, which a reader may not see. */
+  async function unnaming<T>({ readers, shared }: Here, work: () => Promise<T>): Promise<T> {
+    try {
+      return await work();
+    } catch (error) {
+      const name = error instanceof StudioRefusal && error.code === "stale" ? error.params?.name : undefined;
+      if (name === undefined || !readers.length || shared.nodes.some((node) => node.name === name)) throw error;
+      throw new StudioRefusal(409, "stale", "server.studio.since.hidden");
+    }
+  }
+
+  const keptUndo = (id: string): readonly StoredOperation[] => changes.find(id)?.undo ?? [];
+  /** What a request would do to the structure, by operation. */
+  const affected = (operations: readonly Asked[]): readonly Asked[] => (operations[0]?.op === "undo" ? keptUndo(String(operations[0].change)) : operations);
+
+  /** A past change the person and every reader are offered, and what taking it back by this bot would do now. */
+  async function takingBack(at: Here, id: string, ownerKey: string | null, readOutside: boolean) {
+    const { who, readers, shared } = at;
+    if (!(await history(who, { ids: [id] }, who.person)).rows.length) throw no(404, "missing", MISSING);
+    const [row] = (await past(at, { ids: [id] })).rows;
+    if (!row) throw no(409, "elsewhere", ELSEWHERE);
+    const back = keptUndo(id);
+    if (back.some(({ op }) => { const by = botToolNamed(op); return by !== null && "none" in by; })) throw no(403, "web-only", WEB_ONLY);
+    if (!row.undoable && !row.undone) throw no(409, "not-undoable", `Not done: ${serverLine("en", "server.studio.refused.notUndoable")}`);
+    if (readers.length && namesBeyond(shared, [...back, ...changes.find(id)!.operations])) throw no(409, "elsewhere", ELSEWHERE);
+    const { by, owner } = bounds(ownerKey, who, readers), terms = { via: "bot" as const, readOutside, ...(owner ? { owner } : {}) };
+    const seen = await unnaming(at, () => operations.previewUndo(by, id, terms));
+    // What it shows is a whole text, which no reading of the structure says who else may see.
+    if (seen.hidden || (readers.length && seen.shown.length)) throw no(409, "elsewhere", ELSEWHERE);
+    return { back, seen, undo: () => unnaming(at, () => operations.undo(by, id, seen.mark, terms)) };
+  }
+
   const receipts = (threadId: string) => store.messagesFor(threadId).filter(({ card }) => card?.studioRequest);
   const doneBy = ({ requestId, undoable = false, result }: StudioRequestCard, detail: string): StudioDone =>
     (result?.state === "applied" ? { applied: true, undoable, detail, requestId } : { applied: false, state: "pending", detail, requestId });
@@ -141,7 +237,7 @@ export function createStudioRequests({ operations, viewer, read, readersOf, unit
   /** A card that waits for the yes to `preview`. */
   function asking(request: StudioRequestCard, preview: StudioPreview, from?: Message["from"]): { detail: string; requestId: string } {
     const line = say(request.person), detail = [line("server.org.why", { reason: request.reason }), ...preview.lines].join("\n"), requestId = newId();
-    const itself = stopsItself(request.botId, request.operations as Asked[]) ? [line("server.studio.itself")] : [];
+    const itself = stopsItself(request.botId, affected(request.operations as Asked[])) ? [line("server.studio.itself")] : [];
     store.appendMessage(request.threadId, { role: "bot", kind: "options", ...(from ? { from } : {}), card: {
       title: line("server.studio.changeTitle"), subtitle: [detail, ...preview.shown, ...itself].join("\n"), options: ["Confirm", "Cancel"], fixedOptions: true, requestId, tool: "studio",
       studioRequest: { ...request, requestId, mark: preview.mark },
@@ -160,6 +256,7 @@ export function createStudioRequests({ operations, viewer, read, readersOf, unit
     const parsed = planSchema.safeParse(body);
     if (!parsed.success) throw no(400, "invalid", INVALID);
     const { reason } = parsed.data, asked = parsed.data.operations as Asked[];
+    if (asked.some(({ op }) => op === "undo")) return takeBack(turn, reason, asked);
     for (const { op } of asked) {
       const by = botToolNamed(op);
       if (!by) throw no(400, "invalid", INVALID);
@@ -182,14 +279,59 @@ export function createStudioRequests({ operations, viewer, read, readersOf, unit
       const line = say(who.person), detail = [line("server.org.why", { reason }), ...seen.lines].join("\n");
       if (made === null) return { applied: true, already: true, undoable: false, detail };
       const receipt: StudioRequestCard = { ...request, change: made, undoable, result: { state: "applied" } };
-      store.appendMessage(turn.threadId, { role: "bot", kind: "options", ...(turn.from ? { from: turn.from } : {}), card: {
-        title: line("server.studio.changedTitle"), subtitle: detail, options: [], answered: "allow", autoApplied: true, requestId: receipt.requestId, tool: "studio", studioRequest: receipt,
-      } });
+      receipted(receipt, detail, turn.from);
       carded?.({ change: made, threadId: turn.threadId, requestId: receipt.requestId });
       return doneBy(receipt, detail);
     } catch (error) {
       throw said(error);
     }
+  }
+
+  /** The card of what was applied at once. */
+  function receipted(receipt: StudioRequestCard, detail: string, from?: Message["from"]): void {
+    store.appendMessage(receipt.threadId, { role: "bot", kind: "options", ...(from ? { from } : {}), card: {
+      title: say(receipt.person)("server.studio.changedTitle"), subtitle: detail, options: [], answered: "allow", autoApplied: true, requestId: receipt.requestId, tool: "studio", studioRequest: receipt,
+    } });
+  }
+
+  /** `{ op: "undo", change }`, alone in its call. What gives or takes access waits for the yes, the author's own too. */
+  async function takeBack(turn: StudioTurn, reason: string, asked: Asked[]): Promise<StudioDone> {
+    const parsed = undoSchema.safeParse(asked[0]);
+    if (asked.length !== 1 || !parsed.success) throw no(400, "invalid", INVALID);
+    if (turn.origin !== "own") throw no(403, "own-turn", OWN_TURN);
+    const at = await here(turn), { readOutside } = turn, { change: id } = parsed.data;
+    try {
+      const { back, seen, undo } = await takingBack(at, id, turn.owner, readOutside);
+      const request = { requestId: newId(), botId: turn.botId, threadId: turn.threadId, person: at.who.person, reason, operations: [parsed.data], ...(readOutside ? { readOutside } : {}), ...(turn.callId ? { callId: turn.callId } : {}) };
+      if (seen.confirm || seen.gains.length || seen.losses.length || stopsItself(turn.botId, back)) return { applied: false, state: "pending", ...asking(request, seen, turn.from) };
+      const { notice } = await undo();
+      const detail = [say(at.who.person)("server.org.why", { reason }), ...seen.lines, ...(notice ? [notice] : [])].join("\n");
+      const receipt: StudioRequestCard = { ...request, change: id, undoable: false, result: { state: "applied" } };
+      receipted(receipt, detail, turn.from);
+      return doneBy(receipt, detail);
+    } catch (error) {
+      if (error instanceof StudioRefusal && error.code === "wrong-path") throw no(403, "wrong-path", STUDIO_ONLY);
+      throw said(error);
+    }
+  }
+
+  /** What the card of a request would do now, and how its yes does it. */
+  async function carriedOut(at: Here, request: StudioRequestCard): Promise<{ seen: StudioPreview; apply(): Promise<{ done: Partial<StudioRequestCard>; notice?: string }> }> {
+    const { botId, readOutside = false } = request, asked = request.operations as Asked[];
+    if (asked[0]?.op === "undo") {
+      const id = String(asked[0].change), { seen, undo } = await takingBack(at, id, ownerOf(botId), readOutside);
+      return { seen, apply: async () => {
+        const { notice } = await undo();
+        return { done: { change: id, undoable: false }, ...(notice ? { notice } : {}) };
+      } };
+    }
+    const wanted = asked.map((one) => aimed(one, at.mine, at.shared));
+    const { by, owner } = bounds(ownerOf(botId), at.who, at.readers);
+    const seen = await operations.preview(by, wanted, "bot", { readOutside, owner });
+    return { seen, async apply() {
+      const { change: made, undoable } = await operations.apply(by, wanted, request.mark, { via: "bot", botId, readOutside, ...(owner ? { owner } : {}) });
+      return { done: { ...(made === null ? {} : { change: made }), undoable } };
+    } };
   }
 
   /** Why a yes was not taken, in the person's words. */
@@ -213,15 +355,11 @@ export function createStudioRequests({ operations, viewer, read, readersOf, unit
       return { status: 409, body: { error } };
     };
     try {
-      const { who, readers, mine, shared } = await here({ origin: "own", person, threadId });
-      const wanted = (request.operations as Asked[]).map((one) => aimed(one, mine, shared));
-      const { by, owner } = bounds(ownerOf(request.botId), who, readers), { readOutside = false, botId } = request;
-      const seen = await operations.preview(by, wanted, "bot", { readOutside, owner });
+      const { seen, apply } = await carriedOut(await here({ origin: "own", person, threadId }), request);
       if (seen.hidden) throw no(409, "elsewhere", "");
       if (seen.mark !== request.mark) return swap(seen);
-      const { change: made, undoable } = await operations.apply(by, wanted, request.mark, { via: "bot", botId, readOutside, ...(owner ? { owner } : {}) });
-      const done: Partial<StudioRequestCard> = { ...(made === null ? {} : { change: made }), undoable, result: { state: "applied" } };
-      close({ answered: "allow" }, done);
+      const { done, notice } = await apply();
+      close({ answered: "allow", ...(notice ? { subtitle: `${card.subtitle}\n${notice}` } : {}) }, { ...done, result: { state: "applied" } });
       return answered("applied");
     } catch (error) {
       if (error instanceof StudioRefusal && error.code === "changed" && error.preview) return swap(error.preview);
@@ -241,10 +379,15 @@ export function createStudioRequests({ operations, viewer, read, readersOf, unit
   const underWay = new Map<string, Promise<StudioDone>>();
 
   return {
-    /** With no words, the shape of the structure. */
-    async look(turn: StudioTurn, query?: string): Promise<BotLook | ReturnType<typeof summary>> {
-      const { shared } = await here(turn);
-      return query?.trim() ? lookFor(shared, query) : summary(shared);
+    /** With no words, the shape of the structure; `changes`, what was changed last. */
+    async look(turn: StudioTurn, query?: string): Promise<BotLook | ReturnType<typeof summary> | PastChanges> {
+      const at = await here(turn), words = query?.trim();
+      // A bot or a group of that very name, which every reader sees, is what is being looked for.
+      if (words === CHANGES && !at.shared.nodes.some(({ kind, name }) => (kind === "bot" || kind === "unit") && name.trim().toLowerCase() === CHANGES)) {
+        const { rows, next } = await past(at);
+        return { more: next !== undefined, changes: rows.map(({ at: made, undone, ...row }) => ({ ...row, at: instant(made), ...(undone ? { undone: { at: instant(undone.at), by: undone.by } } : {}) })) };
+      }
+      return words ? lookFor(at.shared, words) : summary(at.shared);
     },
 
     async submit(turn: StudioTurn, body: unknown): Promise<StudioDone> {

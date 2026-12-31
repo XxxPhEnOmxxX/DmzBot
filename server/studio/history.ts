@@ -19,6 +19,8 @@ export interface HistoryReader {
   may(permission: Permission): boolean;
   /** What the screen shows them now, by node id, with its name. */
   seen: ReadonlyMap<string, string>;
+  /** The key of who the lines are said to, when it is not the reader: what two people read is compared in one language. */
+  spokenTo?: string;
   /** The groups they manage: those whose people they read. */
   manages: ReadonlySet<string>;
   /** `ended`: the link no longer is, so no screen can show it. */
@@ -26,7 +28,7 @@ export interface HistoryReader {
 }
 
 export interface HistoryDeps {
-  changes: Pick<Changes, "page">;
+  changes: Pick<Changes, "page" | "find">;
   /** Whether the node is nowhere any more. */
   gone(node: string): boolean;
   personName(id: string): string | null;
@@ -213,8 +215,15 @@ export function createHistory({ changes, gone, personName, say }: HistoryDeps) {
   }
 
   return {
-    /** Newest first. `before`: the `next` of the page before it. `node`: only what names it. */
-    read(reader: HistoryReader, { node, before }: { node?: string; before?: string } = {}): StudioHistory {
+    /** Newest first. `before`: the `next` of the page before it. `node`: only what names it. `ids`: those changes alone,
+     * in the order given, however old. */
+    read(reader: HistoryReader, { node, before, ids }: { node?: string; before?: string; ids?: readonly string[] } = {}): StudioHistory {
+      if (ids) {
+        return { rows: ids.flatMap((id) => {
+          const change = changes.find(id), found = change && rowOf(reader, change);
+          return found ? [found.row] : [];
+        }) };
+      }
       if (node !== undefined && !reader.seen.has(node)) return { rows: [] };
       const rows: StudioHistoryRow[] = [];
       for (let from = before, batch = changes.page(from, BATCH); batch.length; from = batch.at(-1)!.id, batch = changes.page(from, BATCH)) {

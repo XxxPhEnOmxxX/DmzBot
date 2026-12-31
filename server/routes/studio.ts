@@ -72,7 +72,7 @@ export function createStudioRoutes({ studio, operations, marks, linkTargets, his
       const view = studioViewNow(who, studio), seen = new Set([view.root, ...view.nodes.map(({ id }) => id)]);
       const { change: made, ...mark } = found;
       // In words only what their history says of it now: the mark keeps no name.
-      const lines = made === undefined ? undefined : (await history(who, {})).rows.find((row) => row.id === made)?.lines;
+      const lines = made === undefined ? undefined : (await history(who, { ids: [made] })).rows[0]?.lines;
       return json(res, 200, { ...mark, nodes: mark.nodes.filter((id) => seen.has(id)), ...(lines ? { lines } : {}) });
     }
     if (past) {

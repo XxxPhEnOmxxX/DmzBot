@@ -14,7 +14,7 @@ import { createStudioRoutes } from "./studio.ts";
 const session = (more: object = {}) => ({ kind: "session", via: "cookie", session: { id: "s", userId: "lia", identityPerson: true, ...more }, principal: { permissions: new Set() } }) as unknown as RequestAuth;
 afterEach(() => { vi.restoreAllMocks(); });
 
-function setup(over: Partial<StudioDeps> = {}, operations: Partial<StudioOperations> = {}, marks: Partial<StudioMarks> = {}, history: () => Promise<unknown> = async () => ({ rows: [] })) {
+function setup(over: Partial<StudioDeps> = {}, operations: Partial<StudioOperations> = {}, marks: Partial<StudioMarks> = {}, history: (who?: unknown, ask?: { ids?: string[] }) => Promise<unknown> = async () => ({ rows: [] })) {
   const bots: (VisibilityBot & { name: string })[] = [{ id: "a", name: "Till", threadId: "t-a", visibility: "everyone" }];
   const deps: StudioDeps = {
     company: () => "Office", org: { view: () => ({ units: [] }) as never }, person: () => ({ id: "lia", name: "Lia" }),
@@ -165,8 +165,8 @@ describe("GET /api/studio/marks/:id", () => {
 
   it("says it with the lines the history gives this person for that change, and nothing of the change otherwise", async () => {
     const told = { ...kept, change: "c1", request: "turn-1" };
-    const rows = [{ id: "c0", lines: ["Outra."] }, { id: "c1", lines: ["Pausou Conciliador."] }];
-    const get = (found: object) => setup({}, {}, { get: () => found as never }, async () => ({ rows })).get(session(), {}, "/api/studio/marks/m1");
+    const rows: Record<string, object> = { c1: { id: "c1", lines: ["Pausou Conciliador."] } };
+    const get = (found: object) => setup({}, {}, { get: () => found as never }, async (_who?: unknown, ask?: { ids?: string[] }) => ({ rows: (ask?.ids ?? []).flatMap((id) => rows[id] ?? []) })).get(session(), {}, "/api/studio/marks/m1");
     const answer = await get(told);
     expect(answer.body).toEqual({ id: "m1", nodes: ["bot:a", STUDIO_ROOT], undo: { change: "c1" }, request: "turn-1", lines: ["Pausou Conciliador."] });
     expect((await get({ ...told, change: "c7" })).body).not.toHaveProperty("lines");
@@ -174,7 +174,8 @@ describe("GET /api/studio/marks/:id", () => {
 
   it("says nothing in words of a node the person does not see, by the history's own reading", async () => {
     const operations = [{ op: "pause", node: "bot:a", paused: true }, { op: "pause", node: "bot:gone", paused: true }];
-    const changes = { page: (before?: string) => (before ? [] : [{ id: "c1", at: 1, by: "u", via: "bot", botId: null, operations, undo: null, touched: [], undoneAt: null, undoneBy: null }]) };
+    const made = { id: "c1", at: 1, by: "u", via: "bot", botId: null, operations, undo: null, touched: [], undoneAt: null, undoneBy: null };
+    const changes = { page: () => [], find: (id: string) => (id === "c1" ? made : undefined) };
     const read = createStudioHistory({
       changes: changes as never, view: async () => ({ nodes: [{ id: "bot:a", name: "Cobrança" }], links: [], items: [] }) as never, groups: () => [],
       linkEnded: () => false, gone: () => false, personName: () => "Lia", personId: () => "u", language: () => "pt-BR",
