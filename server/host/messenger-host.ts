@@ -457,7 +457,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       classOf: (connection, tool, call) => mcpCallClass(connection, tool, { readOnlyHint: call.readOnlyHint === true }, deps.calls.savedClass(connection, tool)),
     },
   });
-  const messagesLeft = createMessengerMessagesLeft({ store: db, blocks, channels: messengers, inbox: deps.inbox, language: deps.personLanguage, quietUntil: (person, at) => deps.preferences?.quietUntil(person, at) ?? null });
+  const messagesLeft = createMessengerMessagesLeft({ store: db, block: (channel, contact, by) => outside.block(channel, contact, "admin", by), channels: messengers, inbox: deps.inbox, language: deps.personLanguage, quietUntil: (person, at) => deps.preferences?.quietUntil(person, at) ?? null });
   const leftDoor = createLeftDoor({
     left: messagesLeft, botByThread: (threadId) => store.botByThread(threadId), notOwn: (threadId) => groups.of(threadId) !== null || contacts.has(threadId), mainOf: (threadId, bot) => deps.mainOf(threadId, bot), idOf,
     originOf: (turn) => deps.originOf(turn), markRead: (threadId) => deps.markRead(threadId, { kind: "messenger" }),
