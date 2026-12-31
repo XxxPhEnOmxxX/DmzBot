@@ -351,8 +351,8 @@ export function createSupervisor(deps: SupervisorDeps) {
 
     /** Closes the channel and signs it out, once the registry has it off or gone. Gone, its credential goes too; `stays`: the
      * service may still have something of it, for someone to take off by hand. */
-    async disconnect(id: string): Promise<{ stays: boolean }> {
-      const line = lineOf(id), left = { stays: false };
+    async disconnect(id: string): Promise<{ stays: boolean; address?: true }> {
+      const line = lineOf(id), left: { stays: boolean; address?: true } = { stays: false };
       await run(line, async () => {
         quiet(line);
         await end(line);
@@ -364,6 +364,7 @@ export function createSupervisor(deps: SupervisorDeps) {
           return;
         }
         left.stays = !await signOut(line, "removed");
+        if (left.stays && line.channel && deps.driverOf(line.channel.kind)?.can.needsPublicAddress) left.address = true;
         vault.forget(id);
         lines.delete(id);
       });
