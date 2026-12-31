@@ -184,7 +184,7 @@ const has = (selector: string) => `Boolean(document.querySelector(${JSON.stringi
     const person = `person:${personKeyOf(idOf(BUYER))}`, opened = `[data-studio-open="${person}"]`;
     await until(`(() => { const one = document.querySelector(${JSON.stringify(`${nodeOf(BUYER)} button[title]`)}); one?.click(); return Boolean(one); })()`, 30_000);
     await until(says(opened, BUYER), 30_000);
-    for (const words of ["Channels you administer", "Undo link", "Invite to a channel", "Open in People"]) await until(says(opened, words), 10_000);
+    for (const words of ["Channels you manage", "Undo link", "Invite to a channel", "Open in People"]) await until(says(opened, words), 10_000);
     await shot("7-open-admin");
     await key("Escape", 27);
     await until(`!${has(opened)}`, 10_000);
@@ -215,11 +215,11 @@ const has = (selector: string) => `Boolean(document.querySelector(${JSON.stringi
     await evaluate(`localStorage.clear()`);
     await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
     await send("Page.navigate", { url: own.previewUrl });
-    await until(STUDIO_SHOWN, 300_000);
-    await onMap(has(nodeOf(BUYER)));
-    await until(`(() => { const one = document.querySelector(${JSON.stringify(`${nodeOf(BUYER)} button[title]`)}); one?.click(); return Boolean(one); })()`, 30_000);
+    // Their map holds two groups' worth of nodes, too few to tell by the zoom what shows: the list takes them there.
+    await until(`${has("[data-studio-list]")} || (document.querySelector("[data-studio-swap]")?.click(), false)`, 300_000);
+    await until(`(() => { const one = document.querySelector(${JSON.stringify(row)}); one?.click(); return Boolean(one); })()`, 60_000);
     for (const words of ["Web: active", "Linked accounts", "Yard", "Office"]) await until(says(opened, words), 30_000);
-    expect(await evaluate(says(opened, "Channels you administer"))).toBe(false);
+    expect(await evaluate(says(opened, "Channels you manage"))).toBe(false);
     await shot("9-open-own");
 
     // Right to left and dark: the window is whole on the screen and nothing scrolls sideways.

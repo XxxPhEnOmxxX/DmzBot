@@ -206,6 +206,21 @@ describe("a person", () => {
       expect(Boolean(row())).toBe(narrow);
     }
   });
+
+  it("is brought close when chosen in the list while the map was left far out", async () => {
+    await open({ view: lia });
+    const swap = async () => { flushSync(() => container.querySelector<HTMLElement>("[data-studio-swap]")!.click()); await settle(); };
+    flushSync(() => item("unit:pay")!.focus());
+    for (let step = 0; step < 12; step += 1) flushSync(() => item("unit:pay")!.dispatchEvent(new KeyboardEvent("keydown", { key: "-", bubbles: true, cancelable: true })));
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(item("person:lia")).toBeUndefined();
+    await swap();
+    flushSync(() => [...container.querySelectorAll<HTMLElement>("[data-studio-row]")].find(({ dataset }) => dataset.key?.endsWith("/person:lia"))!.click());
+    await settle();
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    await settle();
+    expect(inside()).toBe("person person:lia");
+  });
 });
 
 describe("the selection", () => {
