@@ -326,7 +326,8 @@ function AppliedChangeLine({
   const config = useContext(StoreContext)?.state.config ?? null;
   // The undo route refuses a team-memory card to anyone without bots.manage (person-cards.ts), so only /me's yes shows it.
   const reviewsTeamMemory = useCan("bots.manage") === true;
-  const canUndo = summary.canUndo && (!card.teamMemoryRequest || reviewsTeamMemory);
+  // Late, the card only refuses: the way to undo is the line of the history.
+  const canUndo = summary.canUndo && !card.orgRequest?.undoLate && (!card.teamMemoryRequest || reviewsTeamMemory);
   const undone = card.undone === true;
   const cancels = summary.cancels === true;
   const skill = card.skillRequest;
