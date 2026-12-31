@@ -202,12 +202,13 @@ it.each([1, 2, 10])("groups %i composed fields with their app step and leaves ou
 });
 
 it.each([
-  [["teamwork", "approval"], "The step “Ask Kiwi” won't run with Ana: it needs the “Work between bots” connection and the “Full access” approval level."],
-  [["browser"], "The step “Ask Kiwi” won't run with Ana: it needs the built-in browser."],
-  [undefined, "The step “Ask Kiwi” won't run with Ana. Ask whoever manages the bot."],
-])("says on the saved card which step will not run (%s)", async (needs, line) => {
+  ["both", ["teamwork", "approval"], "The step “Ask Kiwi” won't run with Ana: it needs the “Work between bots” connection and the “Full access” approval level."],
+  ["browser", ["browser"], "The step “Ask Kiwi” won't run with Ana: it needs the built-in browser."],
+  ["ask", undefined, "The step “Ask Kiwi” won't run with Ana. Ask whoever manages the bot."],
+])("says on the saved card which step will not run (%s)", async (id, needs, line) => {
   fixture.api.mockImplementation(async () => ({ skill: saved, notRun: { bot: "Ana", steps: [{ step: "Ask Kiwi", ...(needs ? { needs } : {}) }] } }));
-  await render([ask, app("m1", "GOOGLESHEETS_BATCH_GET"), app("m2", "GMAIL_SEND_EMAIL")]);
+  // Its own run: a card remembers the save of the run it showed.
+  await render([ask, app(`${id}1`, "GOOGLESHEETS_BATCH_GET"), app(`${id}2`, "GMAIL_SEND_EMAIL")]);
   await act(async () => button("Add Skill Burger")!.click());
   expect(burger()?.dataset.skillBurger).toBe("saved");
   expect(host.querySelector("[data-burger-not-run]")?.textContent).toBe(line);

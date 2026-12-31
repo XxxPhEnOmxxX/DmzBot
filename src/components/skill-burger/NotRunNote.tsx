@@ -15,7 +15,7 @@ export function NotRunNote({ notRun }: { notRun?: NotRun }) {
   if (!notRun) return null;
   const list = new Intl.ListFormat(activeLocale(), { type: "conjunction" });
   return (
-    <div role="status" data-burger-not-run className="flex flex-col gap-1 rounded-[8px] bg-raised px-3 py-2 text-[12px] text-warning shadow-sm">
+    <div role="status" data-burger-not-run className="flex flex-col gap-1 rounded-[8px] bg-card px-3 py-2 text-[12px] text-warning shadow-sm">
       {notRun.steps.map(({ step, needs }, index) => (
         <p key={index}>
           {needs
