@@ -170,6 +170,59 @@ describe("a channel", () => {
   });
 });
 
+describe("a person", () => {
+  const lia: StudioView = { ...view, nodes: [...view.nodes, node("person:lia", "Lia Moura")], places: [...view.places, { node: "person:lia", parent: "company" }] };
+  const inside = () => container.querySelector("[data-inside]")?.getAttribute("data-inside");
+
+  it("opens in their own place with one click and with Enter, and no conversation with it", async () => {
+    await open({ view: lia });
+    flushSync(() => [...item("person:lia")!.querySelectorAll("button")].find((found) => found.textContent?.includes("Lia Moura"))!.click());
+    await settle();
+    expect(inside()).toBe("person person:lia");
+    flushSync(() => root.unmount());
+    root = createRoot(container);
+    await open({ view: lia });
+    flushSync(() => item("person:lia")!.focus());
+    flushSync(() => item("person:lia")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
+    await settle();
+    expect(inside()).toBe("person person:lia");
+    expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: "select" }));
+  });
+
+  it("opens from the list: on the map of a wide screen, and as a page on a phone", async () => {
+    const phone = (is: boolean) => vi.stubGlobal("matchMedia", (query: string) => ({ matches: is && query === PHONE_LAYOUT, addEventListener() {}, removeEventListener() {} }));
+    const row = () => [...container.querySelectorAll<HTMLElement>("[data-studio-row]")].find(({ dataset }) => dataset.key?.endsWith("/person:lia"));
+    for (const narrow of [false, true]) {
+      phone(narrow);
+      sessionStorage.clear();
+      flushSync(() => root.unmount());
+      root = createRoot(container);
+      await open({ view: lia });
+      if (!narrow) { flushSync(() => container.querySelector<HTMLElement>("[data-studio-swap]")!.click()); await settle(); }
+      flushSync(() => row()!.click());
+      await settle();
+      expect(inside()).toBe("person person:lia");
+      expect(Boolean(container.querySelector("[data-bot-page]"))).toBe(narrow);
+      expect(Boolean(row())).toBe(narrow);
+    }
+  });
+
+  it("is brought close when chosen in the list while the map was left far out", async () => {
+    await open({ view: lia });
+    const swap = async () => { flushSync(() => container.querySelector<HTMLElement>("[data-studio-swap]")!.click()); await settle(); };
+    flushSync(() => item("unit:pay")!.focus());
+    for (let step = 0; step < 12; step += 1) flushSync(() => item("unit:pay")!.dispatchEvent(new KeyboardEvent("keydown", { key: "-", bubbles: true, cancelable: true })));
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(item("person:lia")).toBeUndefined();
+    await swap();
+    flushSync(() => [...container.querySelectorAll<HTMLElement>("[data-studio-row]")].find(({ dataset }) => dataset.key?.endsWith("/person:lia"))!.click());
+    await settle();
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    await settle();
+    expect(inside()).toBe("person person:lia");
+  });
+});
+
 describe("the selection", () => {
   const press = (key: string, on: Element = document.activeElement!) => flushSync(() => { on.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })); });
   const selected = () => [...container.querySelectorAll<HTMLElement>("[role=treeitem][aria-selected=true]")].map(({ dataset }) => dataset.key!.split("/").at(-1));

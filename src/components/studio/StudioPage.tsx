@@ -270,10 +270,10 @@ function StudioMap({ view, scope, choice, choose, shown, chatOpen, onRetry, hold
 
   const open = ({ kind, id }: TreeNode) => {
     if (kind === "bot") openTreeBot(parseNodeId(id)?.id ?? "");
-    else if (kind === "channel") {
-      // The list has no nodes: a wide screen goes to the map, where the channel opens.
-      if (listed && !onPhone) show(false);
-      config.nodes.open(id, "channel");
+    else if (kind === "channel" || kind === "person") {
+      // The list has no nodes: a wide screen goes to the map, where it opens, and the map goes to it however far out it was.
+      if (listed && !onPhone) { show(false); goToConfig(config, id, { open: kind }); }
+      else config.nodes.open(id, kind);
     }
   };
   return <div ref={page} className="flex size-full flex-col">

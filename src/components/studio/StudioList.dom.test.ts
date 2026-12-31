@@ -70,11 +70,24 @@ it("says on a closed team that something inside is unread", () => {
   expect(row("unit:pay")!.textContent).toContain("Unread");
 });
 
-it("opens a bot's conversation, and nothing for a person without bots", () => {
+it("opens a bot's conversation, and a person from their row, with no button beside one who has no bot", () => {
   draw();
   press("bot:led");
-  expect(chosen).toEqual(["bot:led"]);
-  expect(row("person:lia")!.tagName).toBe("DIV");
+  press("person:lia");
+  expect(chosen).toEqual(["bot:led", "person:lia"]);
+  expect(row("person:lia")!.parentElement!.querySelector("button[aria-expanded]")).toBeNull();
+});
+
+it("opens a person who has a bot from their row, and shows or hides the bot from a button beside it", () => {
+  draw({ of: { ...view, nodes: [...view.nodes, node("bot:own", "Ajudante da Lia")], places: [...view.places, { node: "bot:own", parent: "person:lia" }] } });
+  press("person:lia");
+  expect(chosen).toEqual(["person:lia"]);
+  expect(row("bot:own")).toBeUndefined();
+  act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Open Lia Moura, 1 inside"]')!.click());
+  expect(row("bot:own")).toBeDefined();
+  act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Close Lia Moura"]')!.click());
+  expect(row("bot:own")).toBeUndefined();
+  expect(chosen).toEqual(["person:lia"]);
 });
 
 it("opens the way to a place that was searched for and gives it the focus", () => {

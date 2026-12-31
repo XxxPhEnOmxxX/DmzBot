@@ -156,7 +156,7 @@ export function useTreeKeys({ camera, whole, tree, opened, layout, showing, pers
           if (!event.shiftKey && goInto(event.target as Element)) return true;
           if (event.shiftKey) { if (branch && node.key !== tree.root) onToggle(node); }
           else if (node.missing) onRetry();
-          else if (node.kind === "bot") onOpen(node);
+          else if (node.kind === "bot" || node.kind === "person") onOpen(node);
           else if (branch && node.key !== tree.root) onToggle(node);
           else if (isStructure(node.kind)) onSelect(node);
           return true;

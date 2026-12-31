@@ -644,5 +644,8 @@ The organisation as a tree on a canvas, and the app's first page (change 2026-12
 - **A connection is a row with its origin in words** and a switch only for who may flip it; who may not reads On or Off.
   Off holds at once, with Undo; on, or a yes to a request, is shown under the row first and then applied. A request says
   whose words the reason is, and a bot's node says in words that it has requests, only to who configures it.
+- **A person opens in place** (change 2026-12-27-90): their role and groups on top, then only the reader's own part,
+  under its heading: their channels to the person, the links it may undo to who administers channels, the account to who
+  administers people. In the list and with Enter a person opens; a bot of theirs shows from a button beside the row.
 - **One node open per bot.** A switch or a short choice is changed in place, reading opens a card beside it, and long
   text, many fields or long lists open a modal born from the node. A modal never opens another modal.

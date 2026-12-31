@@ -32,3 +32,17 @@ it("signing someone out ends their sessions and revokes their script tokens, nob
   expect(db.prepare("SELECT revoked_at FROM script_tokens WHERE person_id = ?").get(member.id)!.revoked_at).toBe(clock.now());
   expect(db.prepare("SELECT count(*) AS n FROM audit WHERE event = 'sessions.ended' AND target = ?").get(member.id)!.n).toBe(1);
 });
+
+it("says until when the invitation of somebody still invited is good, and nothing of the others", () => {
+  const service = createAdministration(identityContext(db, recordingMail(), clock.now), {});
+  const invited = activePerson(db, "new@example.test", "member");
+  db.prepare("UPDATE people SET state = 'invited' WHERE id = ?").run(invited.id);
+  const link = db.prepare("INSERT INTO links (id, kind, person_id, token_hash, created_by, created_at, expires_at, used_at) VALUES (?, ?, ?, ?, 'cli', 0, ?, ?)");
+  link.run("l1", "invite", invited.id, "h1", 1_000, null);
+  link.run("l2", "invite", invited.id, "h2", 5_000, null);
+  link.run("l3", "reset", invited.id, "h3", 9_000, null);
+  link.run("l4", "invite", member.id, "h4", 7_000, null);
+  const until = new Map(service.people(admin.id).map((person) => [person.id, person.inviteUntil]));
+  expect(until.get(invited.id)).toBe(5_000);
+  expect(until.get(member.id)).toBeUndefined();
+});

@@ -12462,7 +12462,7 @@
   "studio.personOpen.invite": "Invite to a channel",
   "studio.personOpen.invited": "Invitation sent, not accepted yet",
   "studio.personOpen.linked": "Linked",
-  "studio.personOpen.mine": "Linked accounts",
+  "studio.personOpen.mine": "My channels",
   "studio.personOpen.oneChannel": "Only this channel.",
   "studio.personOpen.openPeople": "Open in People",
   "studio.personOpen.replaces": "A new invitation cancels this person's earlier one on this channel, if there is one.",
