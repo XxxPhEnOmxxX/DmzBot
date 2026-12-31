@@ -42,7 +42,7 @@ describe("sent", () => {
     fake.account("1");
     fake.number("2", { account: "1" });
     const api = createWhatsAppOfficialApi({ token: TOKEN, fetch: fake.fetch, signal: stop.signal });
-    sending = createSending({ api, sends: api, phoneNumberId: "2", accountId: "1", stop: stop.signal, times: { ...SEND_TIMES, channelMs: 0, deliveredMs: 0, noticeMs: 10 }, account: (state) => { said.push(state); }, notDelivered: () => {} });
+    sending = createSending({ api, sends: api, phoneNumberId: "2", accountId: "1", stop: stop.signal, times: { ...SEND_TIMES, channelMs: 0, deliveredMs: 0, noticeMs: 10 }, account: (state) => { said.push(state); }, notDelivered: () => {}, toPhone: () => {} });
   });
   afterEach(() => { stop.abort(); fake.check(); });
   const write = (values: Record<string, string> = { who: "Lia", day: "segunda" }, name = "visit", more: Partial<Outgoing> = {}) => sending.send({ conversation: ANA, id: `m${ids += 1}`, reply: false, template: { name, language: "pt_BR", values }, ...more });
