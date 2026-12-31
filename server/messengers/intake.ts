@@ -412,7 +412,9 @@ export function createIntake(deps: IntakeDeps) {
       // By the id it goes by now alone.
       const group = found?.by === ref ? found.id : null;
       const standing = group === null ? null : standingOf(group);
-      if (standing?.is !== "active" || standing.readsSince === null || message.at < standing.readsSince || isBlocked(channel, message.from)) return;
+      if (standing?.is !== "active" || standing.readsSince === null || message.at < standing.readsSince) return;
+      // Security: the ids they went by are read too, since nothing here joins them to the id of now, as a conversation does.
+      if ([message.from, ...(message.from.aliases ?? []).map((id) => ({ id }))].some((one) => isBlocked(channel, one))) return;
       // Security: the phone serves the check above and goes no further.
       const { phone: _checked, ...from } = message.from;
       deps.triggers?.entered({ channel, group: group!, standing }, { ...message, from });

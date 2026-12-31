@@ -237,6 +237,14 @@ describe("someone new in a group", () => {
     expect(at.rows()).toHaveLength(1);
   });
 
+  it("wakes nobody for someone the service now names, who was blocked under an id they went by", async () => {
+    const at = fixture();
+    await at.follow("follows", { kind: "newcomer" });
+    blockByPhone(at);
+    await at.enters({ id: "new-lid", aliases: ["day/yesterday"], phone: "+5511900000007" });
+    expect([at.rows(), at.changes, at.logged]).toEqual([[], [], []]);
+  });
+
   it("goes on to the triggers without the phone, which is written and logged nowhere", async () => {
     const at = fixture();
     await at.follow("follows", { kind: "newcomer" });
