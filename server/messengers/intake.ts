@@ -283,24 +283,30 @@ export function createIntake(deps: IntakeDeps) {
       deps.unwanted?.(conversation, entries.flatMap(({ first }) => (first.news.is === "message" ? first.ref : [])));
       return forget(entries.flatMap((entry) => entry.rows));
     }
+    // What they wrote and then asked for no more, before it was looked at, wakes no bot.
+    const stale = ({ first }: Entry) => (blocks.standing(channel, contact).asked ?? 0) > first.receivedAt;
+    const drop = ({ rows, first }: Entry) => {
+      deps.unwanted?.(conversation, [first.ref]);
+      forget(rows);
+    };
     for (const entry of entries) {
       const { news } = entry.first;
-      if (news.is !== "message") { changes.push({ of: keyOf(conversation, news.of), text: news.is === "edit" ? news.text : null }); continue; }
+      if (news.is !== "message") {
+        if (stale(entry)) { drop(entry); continue; }
+        changes.push({ of: keyOf(conversation, news.of), text: news.is === "edit" ? news.text : null });
+        continue;
+      }
       if (entry.gone) continue;
       sender = news.from;
       if (entry.first.passed) {
+        if (entry.first.passed.what === "message" && stale(entry)) { drop(entry); continue; }
         // What it asks of the server was dealt with when it came. What a bot finished is told to nobody once they asked for no more.
         if (entry.first.passed.what === "message" || blocks.standing(channel, contact).asked === null) left.push(entry);
         else { forget(entry.rows); deps.untold?.(entry.first.passed.by, channel); }
         continue;
       }
       if (await wished(conversation, at, entry)) continue;
-      // What they wrote and then asked for no more, before it was looked at, wakes no bot.
-      if ((blocks.standing(channel, contact).asked ?? 0) > entry.first.receivedAt) {
-        deps.unwanted?.(conversation, [entry.first.ref]);
-        forget(entry.rows);
-        continue;
-      }
+      if (stale(entry)) { drop(entry); continue; }
       const found = brought(channel, news.from, { text: entry.text, startToken: news.startToken });
       // Someone already linked has no code to send here: six digits are what they meant to say.
       if (found === null || (found.is === "limit" && who.linkedTo(channel, news.from) !== null)) { left.push(entry); continue; }
