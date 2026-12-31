@@ -357,6 +357,8 @@ describe("Undo on the card, once some time has passed", () => {
       later = LATE;
       expect(undo(boss), operation.op).toMatchObject({ state: "invalid", status: 409, error: expect.stringMatching(/gives access back/) });
       expect([state(), card().undone]).toEqual([after, undefined]);
+      // The card keeps that it is late, so it can lead to the line of the history.
+      expect(card().orgRequest?.undoLate, operation.op).toBe(true);
       later = OWN_UNDO_MS - 5_000;
       expect(undo(boss), operation.op).toMatchObject({ state: "undone" });
       expect(state()).toEqual(before);
