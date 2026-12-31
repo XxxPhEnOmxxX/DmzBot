@@ -9,7 +9,7 @@ import type { LocaleKey } from "@/locales";
 
 const REASONS: Readonly<Record<string, LocaleKey>> = {
   personal: "studio.why.personal", "manages-bot": "studio.why.managesBot", "manages-group": "studio.why.managesGroup", "bots.manage": "studio.why.everyBot", "apps-off": "studio.why.appsOff", "server.manage": "studio.why.server", "connectors.manage": "studio.why.connections",
-  "inside-itself": "studio.why.insideItself", "tool-to-bot": "studio.why.toolToBot", "has-tool": "studio.why.hasTool",
+  "inside-itself": "studio.why.insideItself", "has-tool": "studio.why.hasTool",
 };
 /** Why something may not be done, from the code that came with it. */
 export const reasonText = (code: string | undefined): string => t(code !== undefined && Object.hasOwn(REASONS, code) ? REASONS[code]! : "studio.why.other");
