@@ -282,3 +282,20 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 **Para a tela (2026-12-31):** o `GET` do mandato traz `able.writeOutside`, verdadeiro só em canal de entrada (a barreira continua em `check`); o teto de pessoas novas por dia é `WRITE_OUTSIDE_PER_DAY_MAX`. O texto da recusa por tipo de automação mudou por **decisão do Chefe por delegação de 31/12** (“Tome as decisões mais eficientes e que atendas os principios de projeto e do produto”): diz em palavras comuns que só a automação que começa por mensagem recebida num canal pode.
 
 **Provado retirando:** a recusa fora da tela, a fonte ferramenta (ao autorizar e ao provar), a automação sem canal de entrada, o `bots.trust`, a classe “Enviar e pagar”, o run da própria automação, a marca `outside` (na prova e no lote), o valor guardado e a preservação pelo cartão da conversa. Retirar a regra de `narrows` não derrubava nada, porque a recusa da tela vem antes; ganhou teste direto.
+
+## P11, o resto: responder, nota de voz e o cartão (31/12)
+
+**Responder.** Quem deixou recado no canal pessoal passa a ser achado pelo nome na ordem do dono (`messenger-recipient.ts`). A ordem é a de sempre: cartão, sim, apresentação, linha de parar, bloqueio, horário e ritmo; nada do caminho do início mudou. O recado abre a linha do contato e sai da lista só quando a mensagem da ordem sai (`outbox.onOutcome`, `sent`, caminho `order`); falhou ou espera, fica.
+
+**Nota de voz.** A primeira de cada desconhecido no dia é baixada (só `voice`; outro arquivo não), transcrita pelo caminho do produto e apagada; fica só o texto, selado. Até 2 minutos e o tamanho que a conexão aceita.
+
+**Cartão.** `left_block` e `left_ignore` segurados dizem o número, o nome como o desconhecido se apresentou (entre aspas e dito como de fora) e o telefone.
+
+**Decisões por delegação (Chefe, 31/12, “Tome as decisões mais eficientes e que atendas os principios de projeto e do produto”):**
+
+- O áudio não se guarda: transcreve e apaga, com sucesso ou falha, sem nova tentativa.
+- Sem a permissão `media` numa ligação do canal pessoal, nada é baixado nem transcrito; o dono lê a frase “Deixou uma nota de voz; este canal não recebe arquivos.” na linha.
+- Dois desconhecidos com o mesmo nome e sem telefone: o bot diz que há mais de um e não escolhe.
+- O texto do cartão e das duas frases da nota de voz.
+
+**Limite para o relatório:** responder é pelo nome; desconhecidos sem nome, ou dois com o mesmo nome num serviço sem telefone, não se respondem por ali.
