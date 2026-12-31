@@ -438,3 +438,8 @@ Retiradas (uma vez, juntas, cada uma num teste diferente): sem o corte na rota, 
 - A saída cancelada enquanto a de outro grupo é pedida não é mais pedida (teste em `group-leaves.test.ts`).
 - Com o pedido de saída já enviado ao serviço, autorizar o grupo não o segura: o grupo aparece "autorizado" e, respondido o pedido, passa a "fora", sem aviso. Visto por sonda no e2e de `messenger-group-forget` (não versionada), com o Telegram falso segurando o `leaveChat`. A janela é a de uma chamada; posto o bot de volta, o grupo espera decisão.
 - Grupo que o serviço renumerou ("moved") com saída devida: o cancelamento usa o id guardado no grupo, não o novo; só importa se autorizarem depois que o canal voltar e antes de a renumeração chegar ao grupo. Visto por leitura.
+
+## Skill do MCP pessoal do dono em conversa vinda de fora (31/12, exec-96a)
+
+- Decisão do Chefe: a skill importada do MCP pessoal do dono fica fora de toda conversa que um canal abre (contato, grupo, canal de entrada, demanda, canal caído) e de tudo que dela sai (`outsideBorn`), inclusive o que uma entrega de webhook abre. O dono também não a vê ao escrever ele mesmo numa dessas conversas.
+- Limite: a regra é um fato do nascimento da conversa; uma execução de webhook que escreve numa conversa já existente do bot não é alcançada. Visto por leitura.
