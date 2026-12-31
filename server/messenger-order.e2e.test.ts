@@ -242,4 +242,41 @@ describe("a bot that writes first to someone outside, by a person's order", () =
     expect(card.card!.subtitle).toContain(serverLine("en", "server.messengers.stopLine"));
     expect(card.card!.subtitle).not.toContain("the automated assistant of");
   }, 180_000);
+
+  it("closes what was open with whom asks for no more, tells who had it written, and lets nothing marked for later leave", async () => {
+    appendFileSync(at("in.jsonl"), `${JSON.stringify({ channel, knows: { phone: PHONE, id: "rui", conversation: "rui" } })}\n`);
+    const had = out().length;
+    await turn(`stop me, ${PHONE}`);
+    expect(await tool({ text: "Shall I go on?", matter: "Stop me" })).toMatchObject({ status: 200 });
+    await end();
+    expect((await respond((await cards()).at(-1)!, DEALT)).status).toBe(200);
+    await vi.waitFor(() => { expect(out().slice(had), server.output().slice(-2_000)).toHaveLength(1); }, WAIT);
+    await turn(`and later, ${PHONE}`);
+    expect(await tool({ text: "One more thing.", matter: "For later", at: new Date(Date.now() + 2 * 86_400_000).toISOString() })).toMatchObject({ status: 200 });
+    await end();
+    expect((await respond((await cards()).at(-1)!, DEALT)).status).toBe(200);
+    const waiting = () => (kept("outbox") as { state: string; why: string | null; due_at: number }[]).filter(({ due_at }) => due_at > Date.now() + 86_400_000);
+    await vi.waitFor(() => { expect(waiting().map(({ state }) => state)).toEqual(["waiting"]); }, WAIT);
+
+    const writes = (text: string) => appendFileSync(at("in.jsonl"), `${JSON.stringify({ channel, news: { is: "message", id: randomUUID(), at: Date.now(), conversation: { id: "rui", kind: "direct" }, from: { id: "rui", name: "Name of rui", phone: PHONE }, text } })}\n`);
+    writes("parar");
+    const notices = async () => (await lines()).flatMap(({ tool: one }) => (one?.name.startsWith("notice: ") ? [one.name.slice("notice: ".length)] : []));
+    const stopped = (title: string) => serverLine("en", "server.messengers.orderStopped", { title });
+    await vi.waitFor(async () => { expect(await notices(), server.output().slice(-2_000)).toEqual(expect.arrayContaining([stopped("Stop me"), stopped("For later")])); }, WAIT);
+    expect(await notices()).not.toContain(serverLine("en", "server.messengers.orderLost"));
+    expect((kept("matters") as { why: string | null }[]).filter(({ why }) => why === "stopped")).toHaveLength(2);
+    expect(waiting().map(({ state, why }) => [state, why])).toEqual([["failed", "closed"]]);
+
+    const audit = (event: string) => server.database((db) => db.prepare("SELECT * FROM audit WHERE event = ?").all(event)) as Record<string, unknown>[];
+    expect(audit("agents.messenger-stop-asked")).toHaveLength(1);
+    writes("voltar");
+    await vi.waitFor(() => { expect(audit("agents.messenger-stop-returned")).toHaveLength(1); }, WAIT);
+    const contact = (kept("contacts") as { id: string }[]).map(({ id }) => id);
+    for (const event of ["asked", "returned"]) {
+      const written = JSON.stringify(audit(`agents.messenger-stop-${event}`));
+      expect(contact.some((id) => written.includes(id)), event).toBe(true);
+      expect(written).toContain("Mine");
+      expect(written).not.toMatch(/99999|Name of rui|parar|voltar/);
+    }
+  }, 240_000);
 });
