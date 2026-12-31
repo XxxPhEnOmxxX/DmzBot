@@ -381,6 +381,15 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 - `able.writeOutside` passa a ser a lista de fontes aceitas (`"event"`, `"tool"`); a tela só oferece o campo do evento e deixa fonte por app e país como estavam (a opção na tela é da exec-97d).
 - **Limites conhecidos:** gravar por outro app que alcança o mesmo dado (Drive sobre a planilha) não suja a fonte; gravar numa execução e ler na seguinte não é barrado; ferramenta de leitura sem a marca do fornecedor e sem nome de leitura não pode ser fonte; um bot a quem o run delega grava na fonte sem ser visto; a spec diz "naquele turno" e vale o run inteiro; `alive` sempre `true` não muda teste (o esquecimento é só memória); fonte de texto livre prova qualquer telefone que esteja lá; o número gravado por caminho que não é app conectado não é visto; reinício do servidor esquece o que o run leu. Ferramenta que o catálogo marca como leitura mas o nome não diz ainda precisa de classe ou reclassificação no mandato para a chamada rodar.
 
+## Tela do P12 e lista de ferramentas (exec-97d, 31/12, decisões do Chefe por delegação de 31/12)
+
+- A ferramenta da fonte se escolhe numa lista, não em texto livre: "(b), lista agora. O critério do usuário é a qualidade da entrega, não a facilidade: ninguém que autoriza uma automação sabe um slug como GOOGLESHEETS_BATCH_GET."
+- A lista sai do servidor, "(a). O GET do mandato traz able.sourceTools [{app, tools:[{slug,name}]}], montado no servidor só com o que o(s) bot(s) DESTA automação pode(m) chamar numa execução dela, e só para quem responde por ela e pode autorizar", e o salvar recusa slug fora dela. Substituído no mesmo dia, depois da revisão do P12b: "a FONTE só pode ser ferramenta marcada só-leitura no catálogo"; sem nenhuma, a tela diz "Nenhum app conectado a este bot tem uma ferramenta de consulta."
+- Textos aprovados pelo Chefe: ferramenta que sumiu, busca sem resultado, ajuda do seletor e "Conecte um app a este bot para usar esta opção." (com "app", como a tela de apps).
+- A caixa da declaração (98, grupo D) vai à parte, sobre o SHA da exec-85a.
+- Anotado pela exec-rev nas faltas do "parar", sem conserto: bloqueio já guardado com 12 algarismos não é mais achado pelo telefone, só pelo id (sem produção, não há dado antigo).
+- Leitura das capturas (Chefe, 31/12): digitar na busca desfaz a escolha; o campo mostra "nome · aplicativo"; rotina diz de onde vem o número; "Nenhum aplicativo conectado a este bot tem uma ferramenta de consulta." (substitui a frase com "app" acima); falha de leitura com "Tentar de novo". Aceito: aplicativo recém-conectado pode levar até 1 min para aparecer.
+
 ## F3 e F7 — decisões aprovadas sem código (exec-97a, 31/12)
 
 **F3 (§6, restaurar cópia).** Enquanto a marca de cópia restaurada existir, o cartão do sim de uma ordem traz a frase `server.messengers.start.afterRestore`, e o atalho do assunto já aberto não vale: a ordem mostra o cartão. **Decisão** (Chefe, por delegação de 31/12), pela recomendação da executora, sobre o atalho.

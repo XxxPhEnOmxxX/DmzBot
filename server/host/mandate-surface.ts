@@ -5,7 +5,7 @@ import type { RoutineRun } from "../routines.ts";
 import type { EventChannels } from "../event-channels/store.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { createAutomationActivityRoutes } from "../routes/automation-activity.ts";
-import { createAutomationMandateRoutes } from "../routes/automation-mandate.ts";
+import { createAutomationMandateRoutes, type AutomationMandateRouteDeps } from "../routes/automation-mandate.ts";
 import { conversationLanguage } from "../server-lines.ts";
 import type { Store } from "../store.ts";
 import { type AutomationAuthority, editorOf } from "./automation-authority.ts";
@@ -21,6 +21,7 @@ import { createAutomationTakeRoutes } from "../routes/automation-take.ts";
 
 export interface MandateSurfaceDeps {
   mandates: MandateHost;
+  sourceTools: AutomationMandateRouteDeps["sourceTools"];
   log: Pick<AutomationLog, "events">;
   authority: Pick<AutomationAuthority, "item" | "subjectOf" | "mustTake">;
   /** The manager's own update of one of the three, as its screen route does it. */
@@ -116,7 +117,7 @@ export function createMandateSurface(deps: MandateSurfaceDeps) {
     asked,
     choice: createMandateChoice({ tool, item, get: (id) => deps.mandates.get(id), unattended: (turn) => deps.mandates.unattended(turn) !== null }),
     routes: [
-      createAutomationMandateRoutes({ item, sees, summary, personOf, nameOf: (key) => deps.nameOf(key) ?? null, mandates: deps.mandates }),
+      createAutomationMandateRoutes({ item, sees, summary, personOf, nameOf: (key) => deps.nameOf(key) ?? null, mandates: deps.mandates, sourceTools: deps.sourceTools }),
       createAutomationActivityRoutes({ item, sees, summary, results, personOf, events: deps.log.events, mandates: deps.mandates }),
       createAutomationTakeRoutes({ take }),
       createAutomationConfirmRoutes({ item, sees, personOf, confirm(id, seen, person) {

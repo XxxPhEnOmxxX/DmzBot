@@ -271,7 +271,7 @@ describe("who gives a mandate", () => {
 describe("who authorises writing first to people outside", () => {
   const writeOutside = { to: "patients with a ready report", reason: "they asked to be told", source: { kind: "event" as const, field: "phone" }, perDay: 15 };
   const given = () => mandate({ classes: ["send-pay"], writeOutside });
-  const screen = { ...marcos, screen: true as const };
+  const screen = { ...marcos, screen: true as const, sourceTools: ["GOOGLESHEETS_BATCH_GET"] };
   const entry = () => { const made = setup(); made.channels.add("r1"); return made; };
 
   it("counts only a lower limit, or taking it away, as narrowing", () => {
@@ -385,6 +385,20 @@ describe("who authorises writing first to people outside", () => {
     const made = setup();
     made.kinds.set("r1", "external" as never);
     expect(() => made.mandates.give("r1", app, screen)).toThrow(expect.objectContaining({ errorKey: "serverError.mandate.writeOutsideEventOnly" }));
+  });
+
+  it("takes from the screen only a tool it offered for this automation, even to narrow", () => {
+    const app = mandate({ classes: ["send-pay"], writeOutside: { ...writeOutside, source: { kind: "tool", server: "composio", tool: "GOOGLESHEETS_BATCH_GET" } } });
+    const made = setup();
+    for (const sourceTools of [undefined, [], ["GOOGLESHEETS_LOOKUP"]]) {
+      expect(() => made.mandates.give("r1", app, { ...marcos, screen: true, sourceTools }), String(sourceTools)).toThrow(expect.objectContaining({ errorKey: "serverError.mandate.writeOutsideToolGone" }));
+    }
+    made.mandates.give("r1", app, screen);
+    const fewer = { ...app, writeOutside: { ...app.writeOutside!, perDay: 1 } };
+    expect(() => made.mandates.give("r1", fewer, { ...marcos, screen: true })).toThrow(expect.objectContaining({ errorKey: "serverError.mandate.writeOutsideToolGone" }));
+    // A conversation that only narrows it names no tool anew.
+    made.mandates.give("r1", fewer, marcos);
+    expect(made.mandates.get("r1")!.writeOutside!.perDay).toBe(1);
   });
 
   it("takes a connected app as the source, on a routine as on an entry channel", () => {

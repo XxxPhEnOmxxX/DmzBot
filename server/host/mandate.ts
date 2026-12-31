@@ -32,7 +32,7 @@ const MESSAGES: Record<MandateRefusal, string> = {
 };
 const refuse = (reason: MandateRefusal): Extract<MandateAnswer, { kind: "refuse" }> => ({ kind: "refuse", reason, message: MESSAGES[reason] });
 const forbidden = (message: string): Error => Object.assign(new Error(message), { status: 403 });
-const unwritten = (key: "serverError.mandate.writeOutsideWeb" | "serverError.mandate.writeOutsideToolLater" | "serverError.mandate.writeOutsideEventOnly" | "serverError.mandate.writeOutsideFieldPath"): Error => Object.assign(userErrorThrown(key), { status: 403 });
+const unwritten = (key: "serverError.mandate.writeOutsideWeb" | "serverError.mandate.writeOutsideToolLater" | "serverError.mandate.writeOutsideEventOnly" | "serverError.mandate.writeOutsideFieldPath" | "serverError.mandate.writeOutsideToolGone"): Error => Object.assign(userErrorThrown(key), { status: 403 });
 /** The automations whose run starts from an event the server keeps a number of: what a source "event" can name. */
 const EVENT_STARTED: ReadonlySet<string> = new Set<WorkSubject["kind"]>(["channel", "webhook", "app"]);
 /** The kinds whose runs are watched while they call a connected app. */
@@ -42,7 +42,7 @@ const writeSources = (kind: string | undefined): ("event" | "tool")[] => [...(EV
 /** A webhook's or an app event's field is a path of keys (routine-sources.ts): no list, no wildcard, five levels at most. */
 const sourcePath = (field: string): boolean => /^[^.\s*[\]]+(\.[^.\s*[\]]+){0,4}$/.test(field);
 /** Who changes a mandate. `screen`: the person themself, on the web screen. */
-export interface MandateAuthor { person: string; unattended: boolean; screen?: true }
+export interface MandateAuthor { person: string; unattended: boolean; screen?: true; sourceTools?: readonly string[] }
 
 export interface MandateDeps {
   file: string;
@@ -478,6 +478,9 @@ export function createMandate(deps: MandateDeps) {
         if (subject.kind !== "channel" && !sourcePath(source.field)) throw unwritten("serverError.mandate.writeOutsideFieldPath");
       }
     }
+    // Security: a save from the screen names only a tool the screen was given for this automation, also one that stays.
+    const named = mandate.writeOutside?.source;
+    if (by.screen && named?.kind === "tool" && !by.sourceTools?.includes(named.tool)) throw unwritten("serverError.mandate.writeOutsideToolGone");
     const bots = item.botIds ?? [item.botId];
     // Security: a new name is one the screen offers, so nobody names an agent they have not been shown.
     const known = new Set([...(current(item).mayAsk ?? []).map((one) => `${one.kind}/${one.id}`), ...(deps.peersOf?.(bots) ?? []).map((one) => `bot/${one.id}`)]);
