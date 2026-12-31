@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import english from "../../src/locales/en.json" with { type: "json" };
 import { safeFetch } from "../safe-fetch.ts";
 import type { MessengerDriver } from "./driver.ts";
 import { simulated } from "./drivers/simulated.ts";
@@ -33,6 +34,11 @@ describe("the registry of connections", () => {
   it("ships without the official WhatsApp mode, whose line is ready", () => {
     expect(kinds).not.toContain("whatsapp-official");
     expect(createRegistry([simulated, createWhatsAppOfficial({ fetch: safeFetch })]).kinds).toEqual(["simulated", "whatsapp-official"]);
+  });
+
+  // The QR Code warning names the official API as the way out only once that kind is offered (spec of 2026-12-27-95).
+  it("points the warning of the QR Code mode at the official API exactly when that kind is offered", () => {
+    expect(english["messengers.kind.whatsapp-qr.risk"].includes("official API")).toBe(driverOf("whatsapp-official") !== null);
   });
 
   it("refuses one the service calls that cannot tell its calls from anyone else's", () => {
