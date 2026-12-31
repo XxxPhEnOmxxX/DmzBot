@@ -102,7 +102,7 @@ export function AgentLinksList({ links, onOpen, onAct, empty, noted }: {
       const words = { from: endName(link.from), to: endName(link.to), can: canWords(link.can) };
       setConfirming(action === "accept"
         // Where somebody else starts reading with the yes, the confirmation says who.
-        ? { title: t("agentLinks.takeOver.title"), body: link.nextReader ? t("agentLinks.takeOver.bodyReader", { ...words, reader: link.nextReader.name ?? t("agentLinks.takeOver.responsible", { to: words.to }) }) : t("agentLinks.takeOver.body", words), label: t("agentLinks.takeOver"), run: () => onAct(linkId, action) }
+        ? { title: t("agentLinks.takeOver.title"), body: link.nextReader ? t("agentLinks.takeOver.bodyReader", { ...words, reader: link.nextReader.name ?? t("agentLinks.takeOver.responsible", { to: link.to.name }) }) : t("agentLinks.takeOver.body", words), label: t("agentLinks.takeOver"), run: () => onAct(linkId, action) }
         : { title: t("agentLinks.resume.title"), body: t("agentLinks.resume.body", words), label: t("agentLinks.resume"), run: () => onAct(linkId, action) });
     } else onAct(linkId, action);
   };
