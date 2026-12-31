@@ -226,6 +226,9 @@ export interface MessengerKindView {
   simulated: boolean;
   can?: { groups?: string; tellsNewcomers?: boolean };
   gaps?: PermissionGaps;
+  /** False: a new channel of this kind cannot be registered on this server, and `why`. */
+  available?: boolean;
+  why?: "public-address";
 }
 
 /** As `GET /api/messengers/<id>/pairing` answers: how the connection is doing, and what the person does to pair it. Why it

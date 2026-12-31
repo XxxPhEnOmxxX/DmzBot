@@ -38,6 +38,7 @@ const LINES: Record<MessengerRefusal | "stopping", ServerLineKey> = {
   connection: "server.messengers.refused.connection",
   unreadable: "server.messengers.refused.unreadable",
   batch: "server.messengers.refused.batch",
+  address: "server.messengers.refused.address",
   template: "server.messengers.refused.template",
   trigger: "server.messengers.refused.trigger",
   group: "server.messengers.refused.group",

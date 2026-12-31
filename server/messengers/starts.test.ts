@@ -508,7 +508,7 @@ describe("where the service takes only approved templates from who never heard f
     expect([box.rows("starts"), box.rows("outbox")]).toEqual([0, 0]);
     expect(said(box.ask("eve", from()))).toBe("yes");
     await box.settle();
-    expect(box.sent.map(({ text, template }) => [text, template])).toEqual([["We come on Monday. Reply STOP to get no more.", { name: "visit", language: "en", values: { when: "Monday" } }]]);
+    expect(box.sent.map(({ text, template }) => [text, template])).toEqual([[undefined, { name: "visit", language: "en", values: { when: "Monday" } }]]);
   });
 
   it("takes free words to someone who wrote a while ago", () => {

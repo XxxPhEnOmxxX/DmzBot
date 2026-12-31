@@ -7,7 +7,7 @@ Autorização: spec e plano aprovados pelo Chefe em 2026-12-28, por [delegação
 Progresso: P1 a P7 e P9 a P12 na `main` (#1152 e #1191); P8 feito na branch `dev/2026-12-27-98-inicio`, à espera da ponta; U3 (7 dias) feita na branch `dev/2026-12-27-98-janela-7-dias`, empilhada sobre o P8
 Evidência: ver a seção de cada passo
 Bloqueios: a parte de automação do P8 espera o P12 da 97; o nó de canal do P14 espera a T13 e a T19b da 87; P15 espera o usuário presente
-Próxima ação: P13, P14 (componentes primeiro), P16; P15 e P17 com o usuário
+Próxima ação: P14 (componentes primeiro), P16; P15 e P17 com o usuário
 
 [Spec](../../../docs/contexts/integracoes-e-servicos/specs/2026-12-27-canal-do-whatsapp-api-oficial.md) · [plano](../../../docs/contexts/integracoes-e-servicos/plans/2026-12-27-canal-do-whatsapp-api-oficial.md) · [ADR 0035](../../../docs/architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md)
 
@@ -17,7 +17,7 @@ Próxima ação: P13, P14 (componentes primeiro), P16; P15 e P17 com o usuário
 | P8 | feito na branch `dev/2026-12-27-98-inicio`; sem a automação |
 | U3 | feita na branch `dev/2026-12-27-98-janela-7-dias` |
 | P9 a P12 | na `main` |
-| P13 | a fazer |
+| P13 | feito na branch `dev/2026-12-30-98-rotas-a`: rotas, textos e ponta a ponta |
 | P14 | a fazer; protótipo liberado pelo usuário (leitura do Chefe) |
 | P15 e P16 | com o usuário presente |
 | P17 | liberado pela U4; com o usuário |
@@ -183,3 +183,17 @@ Próxima ação: P13, P14 (componentes primeiro), P16; P15 e P17 com o usuário
 
 - O que perdeu a janela falha como `window` aos 7 dias, e não mais às 24 horas, pela resposta do usuário de 2026-12-29. Vermelho lido antes do código.
 - Ruling: ao ficar retida pela janela, a mensagem perde a marca de quando começou a esperar a vez. Sem isso, um aviso com horário, solto dias depois, falhava como `paced` na primeira espera. **Custo se errado:** quem já esperou quase um dia pela vez ganha mais um dia depois de a pessoa escrever.
+
+## P13 — rotas
+
+- `kinds` diz `available` e, sem endereço público, `why: "public-address"`; o cadastro recusa (`address`); `GET /api/messengers/:id/call-address` dá endereço e código só a quem administra o canal. Vermelho lido antes do código; a trava de permissão, retirada, derrubou o teste.
+- O ponta a ponta ficou na seção seguinte.
+
+## P13 — modelo no lugar do texto, textos e ponta a ponta
+
+- **Defeito achado pelo ponta a ponta:** a fila mandava o modelo junto do texto, contra o contrato, e a conexão oficial o recusa: nenhum lembrete nem início por modelo sairia por ela. Sem efeito em uso, porque a conexão não está no registro. Vermelho lido (4 testes) antes da correção de uma linha em `outbox.ts`.
+- Ponta a ponta contra o serviço falso, com motor falso: conectar; assinatura errada; reinício com arquivo e voz num turno só; morte depois de enviar (a resposta sai uma vez a mais, pela regra da fila); morte entre ler e gravar (nada perdido nem dobrado); início por modelo com dois campos; pergunta guardada pela janela e entregue com três botões; transferência entre bots; canal pessoal proibido; varredura em disco, log, auditoria e backup.
+- `registry.test.ts` prova a linha pronta fora do registro (retirada a barreira, cai). A guarda do núcleo é a `core.guard.test.ts` existente.
+- Os textos do tipo (`messengers.kind.whatsapp-official.*`) ficam no P14, com a tela. **Decisão do Chefe por delegação de 31/12.**
+- Textos do endereço (recusa do cadastro e aviso ao remover o canal): **decisão do Chefe por delegação de 31/12** (“Tome as decisões mais eficientes e que atendas os principios de projeto e do produto”), com o texto dele. O aviso ao remover um canal chamado de fora deixa de falar em celular (decisão 4, “Todas recomendações”, 31/12).
+- Dublê: a morte entre ler e gravar entra pelo gancho de teste (`DMZ_TEST_DIE_ON_RECEIVE`), sem nada no produto.
