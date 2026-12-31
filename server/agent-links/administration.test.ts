@@ -165,6 +165,22 @@ const viewDeps: Omit<LinkViewDeps, "facts"> = {
 const seen = (viewer: string, link: AgentLink) => linkViews([link], viewer, { ...viewDeps, facts: factsOf(at) })[0];
 const administered = (over: Partial<AgentLink> = {}) => linkRecord({ origin: "administration", madeBy: "adm", readerId: "bruno", grantedBy: "adm", adminBy: "adm", ...over });
 
+describe("what is offered on it", () => {
+  // Those the web offers actions to on an agreed link: who answers for a group and who manages a shared bot (U4).
+  it("offers nothing to who answers for a group of it, or manages the shared bot asked by it", () => {
+    at.leads = new Map([["finance", "gina"], ["sales", "sam"]]);
+    const between = made(groupEnd("finance"), groupEnd("sales"));
+    const asked: AgentLink = { ...between, id: "l9", from: person("ana"), to: bot("billing") };
+    for (const [link, viewers] of [[between, ["sam", "gina"]], [asked, ["gina"]]] as const) {
+      for (const viewer of viewers) {
+        expect(webActions({ ...link, origin: "agreed" }, viewer, factsOf(at), "owners"), `agreed ${link.id} ${viewer}`).not.toEqual([]);
+        expect(webActions(link, viewer, factsOf(at), "owners"), `${link.id} ${viewer}`).toEqual([]);
+      }
+      expect(webActions(link, "adm2", factsOf(at), "owners")).toEqual(["limit", "pause", "end"]);
+    }
+  });
+});
+
 describe("what is seen of it", () => {
   it("shows who administers that it exists and its terms, never its conversation, refusals, use or requests", () => {
     const view = seen("adm", administered())!;

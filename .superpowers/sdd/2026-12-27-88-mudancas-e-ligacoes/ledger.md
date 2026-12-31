@@ -150,3 +150,10 @@ Aprovado pelo Chefe no que não aguarda o usuário. Nenhum código começado: es
 - **Setor como destino** — decisão do Chefe por delegação, revisável pelo usuário. Base: spec, seção “Ligação da administração” (a conversa que atende é do dono do destino; o administrador nunca lê pedido, resposta nem ferramenta recusada). Emenda escrita na mesma seção.
 - **Pergunta aberta ao usuário (vai no relatório):** a leitura da ligação da administração entre setores é a dos responsáveis, como fixado acima?
 
+
+## T12a — verificada (2026-12-31, exec-88a)
+
+- Sobre `f914e4794b` (grupo A e 89). Impacto visual **D0**.
+- **Conserto de isolamento:** a lista de ligações dava ao novo leitor de uma ligação da administração o id e a data da conversa do leitor anterior (a última usada). Agora só conta a conversa aberta para quem lê hoje (`host/agent-link-view.ts`; uma linha no `index.ts`, cedida pelo Chefe). Vermelho lido antes do código.
+- **Barreiras provadas por retirada:** `linkReader` na visão e no turno; dono não pausa, não encerra, não muda; leitor nunca é quem criou; só os termos a quem só administra; pedidos do bot compartilhado; ações só ao administrador (a retirada não derrubava teste nenhum: caso novo em `administration.test.ts`); nada se libera ao criar nem ao mudar; criar exige `bots.manage`; conversa do leitor anterior não é reaproveitada nem listada.
+- Falta: T12b (aviso ao dono e ao leitor, pedido de retirada, `agent_link`) e T12c (operações do Studio, tela, e2e de leitura).
