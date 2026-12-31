@@ -385,5 +385,7 @@ describe("people and suppliers by three messengers at once", () => {
     for (const mark of [LIA.id, TEC.id, AVA.id, BEN.id, CAL.id, AVA.phone, INVITED, LIA.name, TEC.name]) expect(holding(mark), mark).toEqual([]);
     // What outsiders say and are called is where their conversation is, and nowhere of the server's own.
     for (const mark of [AVA.name, BEN.name, CAL.name, "price of bolts", "price of tiles", STATE.goal]) for (const place of ["the log", "the audit", "messengers.db", "identity.db"]) expect(holding(mark), `${mark} in ${place}`).not.toContain(place);
+    // Who left a message with the owner of a personal bot, the same: name, number and words.
+    for (const mark of ["Zedequias Nobrega", "+5511966600011", "quiet recado", "Yaraci Pontes", "+5511966600012", "is the saw still for sale", "Wanda Furtado", "Walter Brisa"]) for (const place of ["the log", "the audit", "messengers.db", "identity.db"]) expect(holding(mark), `${mark} in ${place}`).not.toContain(place);
   }, 60_000);
 });
