@@ -12,6 +12,7 @@ function notes(over: Partial<LinkNotesDeps> = {}) {
   const deps: LinkNotesDeps = {
     facts: factsOf(world()),
     standing: () => true,
+    hasRound: () => true,
     spend: () => true,
     keyOfPerson: (id) => `p_${id}`,
     nameOfPerson: (id) => id[0]!.toUpperCase() + id.slice(1),
@@ -25,6 +26,14 @@ function notes(over: Partial<LinkNotesDeps> = {}) {
   return { notes: createLinkNotes(deps), delivered, marks, reminders };
 }
 const send = { link, from, rootId: "g1", text: "Send me the report" };
+
+describe("a note's round", () => {
+  it.each([["delivered", {}, 1], ["with no inbox to take it", { deliver: () => null }, 0]] satisfies Array<[string, Partial<LinkNotesDeps>, number]>)("is spent only by a note that is %s", (_how, over, spent) => {
+    let taken = 0;
+    notes({ ...over, spend: () => { taken++; return true; } }).notes.deliverNote(send);
+    expect(taken).toBe(spent);
+  });
+});
 
 describe("a note between two people's own bots", () => {
   it("lands as one line in the asked person's inbox, named after who asks, marked as outside content", () => {
@@ -53,7 +62,7 @@ describe("a note between two people's own bots", () => {
 
   it.each([
     ["the link no longer holds", { standing: () => false }],
-    ["the rounds are spent", { spend: () => false }],
+    ["the rounds are spent", { hasRound: () => false }],
     ["the asked person has no inbox", { deliver: () => null }],
     ["the asked person is gone", { keyOfPerson: () => null }],
   ] satisfies Array<[string, Partial<LinkNotesDeps>]>)("is not delivered when %s", (_why, over) => {

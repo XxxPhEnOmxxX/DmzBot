@@ -154,7 +154,7 @@ export function createLinkTurnsHost(deps: LinkTurnsHostDeps): LinkTurnsHost {
   const notes = createLinkNotesHost({
     dataDir: deps.dataDir, store: deps.store, inbox: deps.inbox, tasks: deps.tasks, personOf: deps.personOf, language: deps.language, facts,
     standing: (link) => linkStatus(link, facts, deps.links.policy(), Date.now()).status === "active",
-    spend: turns.spend, keyOfPerson: facts.keyOfPerson, nameOfPerson: (id) => deps.people.byId(id)?.name ?? null,
+    hasRound: (link, rootId) => turns.hasRound(link, rootId), spend: (link, rootId) => turns.spend(link, rootId), linkOf: (id) => deps.links.list().find((link) => link.id === id) ?? null, keyOfPerson: facts.keyOfPerson, nameOfPerson: (id) => deps.people.byId(id)?.name ?? null,
     markOutside: (threadId, source) => deps.markOutside?.(threadId, source),
   });
   return Object.assign(turns, {

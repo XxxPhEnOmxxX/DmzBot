@@ -225,10 +225,15 @@ export function createLinkTurns(deps: LinkTurnsDeps) {
       }
     },
 
+    /** Whether the link still has a round for this work; takes nothing. */
+    hasRound(link: AgentLink, rootId: string): boolean {
+      return (rounds.get(`${link.id}\n${rootId}`) ?? 0) < (link.maxRounds ?? deps.defaultRounds?.() ?? LINK_ROUNDS);
+    },
+
     /** Takes one of the link's rounds for this work; false once they are spent. */
     spend(link: AgentLink, rootId: string): boolean {
       const request = `${link.id}\n${rootId}`, done = rounds.get(request) ?? 0;
-      if (done >= (link.maxRounds ?? deps.defaultRounds?.() ?? LINK_ROUNDS)) return false;
+      if (!this.hasRound(link, rootId)) return false;
       rounds.set(request, done + 1);
       if (rounds.size > ROUNDS_KEPT) rounds.delete(rounds.keys().next().value!);
       return true;

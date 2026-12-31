@@ -24,6 +24,8 @@ const fileSchema = z.object({ version: z.literal(1), reminders: z.array(reminder
 
 export interface LinkNotesHostDeps extends Omit<LinkNotesDeps, "deliver" | "offersTasks" | "remind" | "language"> {
   dataDir: string;
+  /** The link a reminder came by, as it is now; null once it is gone. */
+  linkOf(id: string): AgentLink | null;
   store: Pick<Store, "messagesFor" | "patchMessage" | "appendMessage" | "botByThread">;
   inbox: Pick<PersonInbox, "deliver" | "personOf" | "done" | "refresh"> & { home(person: string): { threadId: string } | null };
   /** `features.singleLine`, and a demand opened as the person would at the screen. */
@@ -81,6 +83,9 @@ export function createLinkNotesHost(deps: LinkNotesHostDeps): LinkNotesHost {
     // Before anything is told: it is told once.
     tried(() => write(reminders.filter((one) => one.at > now)));
     for (const one of ready) {
+      // An ended or paused link says nothing more.
+      const link = deps.linkOf(one.linkId);
+      if (!link || !deps.standing(link)) continue;
       const lines = store.messagesFor(one.threadId);
       const from = lines.find((line) => line.id === one.id)?.inbox?.from;
       if (!from || answered(one, lines)) continue;

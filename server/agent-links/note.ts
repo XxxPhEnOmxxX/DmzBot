@@ -21,7 +21,9 @@ export interface LinkNotesDeps {
   facts: LinkFacts;
   /** Whether the link is in force now. */
   standing(link: AgentLink): boolean;
-  /** Takes one of the link's rounds for this work; false once they are spent. */
+  /** Whether the link still has a round for this work. */
+  hasRound(link: AgentLink, rootId: string): boolean;
+  /** Takes it: only for a note that was delivered. */
   spend(link: AgentLink, rootId: string): boolean;
   keyOfPerson(personId: string): string | null;
   nameOfPerson(personId: string): string | null;
@@ -47,7 +49,7 @@ export function createLinkNotes(deps: LinkNotesDeps) {
 
     deliverNote({ link, from, rootId, text, at }: NoteSend): "delivered" | "not-delivered" {
       const asked = between(link), person = asked && deps.keyOfPerson(asked);
-      if (!person || !link.can.includes("notify") || !deps.standing(link) || !deps.spend(link, rootId)) return "not-delivered";
+      if (!person || !link.can.includes("notify") || !deps.standing(link) || !deps.hasRound(link, rootId)) return "not-delivered";
       const owner = facts.personalOwner(from.id);
       const name = peerName((owner && deps.nameOfPerson(owner)) || from.name);
       const language = deps.language(person);
@@ -65,6 +67,7 @@ export function createLinkNotes(deps: LinkNotesDeps) {
         } } : {}),
       });
       if (!line) return "not-delivered";
+      deps.spend(link, rootId);
       deps.markOutside(line.threadId, { kind: "link", name });
       if (at !== undefined) deps.remind({ id: line.id, linkId: link.id, person, threadId: line.threadId, at });
       return "delivered";

@@ -39,7 +39,9 @@ function host(over: Partial<LinkNotesHostDeps> = {}) {
     },
     facts: factsOf(world()),
     standing: () => true,
+    hasRound: () => true,
     spend: () => true,
+    linkOf: () => link,
     keyOfPerson: (id) => `p_${id}`,
     nameOfPerson: (id) => id[0]!.toUpperCase() + id.slice(1),
     language: () => "en",
@@ -89,6 +91,19 @@ describe("the hour of a note", () => {
     at.at(5_000);
     at.notes.due();
     expect(at.lines.filter((line) => line.text?.startsWith("Reminder"))).toEqual([]);
+  });
+
+  it.each([
+    ["ended", { linkOf: () => ({ ...link, state: "ended" as const }) }],
+    ["gone", { linkOf: () => null }],
+    ["paused", { standing: () => false }],
+  ] satisfies Array<[string, Partial<LinkNotesHostDeps>]>)("is not reminded once the link is %s", (_how, over) => {
+    const at = host();
+    at.notes.deliverNote({ ...send, at: 5_000 });
+    at.at(5_000);
+    createLinkNotesHost({ ...at.deps, ...over, ...("linkOf" in over ? { standing: (one) => one.state !== "ended" } : {}) }).due();
+    expect(at.lines).toHaveLength(1);
+    expect(at.kept()).not.toContain("inbox");
   });
 
   it("goes with the conversation, and nothing is deleted when that cannot be written", () => {
