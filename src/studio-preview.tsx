@@ -107,7 +107,7 @@ const WORK: readonly Handed[] = [...view.links.filter(({ state }) => state === "
 const config = createStudioConfig(), renderOpen = previewOpen(view, config);
 for (const one of params.get("open")?.split(",") ?? []) {
   const [bot, what] = one.split(":") as [string, OpenWhat];
-  if (what === "card" || what === "channel" || what === "unit" || FAMILIES.includes(what)) config.nodes.open(`bot:${bot}`, what);
+  if (what === "card" || what === "channel" || what === "unit" || what === "person" || FAMILIES.includes(what)) config.nodes.open(`bot:${bot}`, what);
 }
 const actionsOf = ({ id, kind }: TreeNode) => (kind === "bot" ? [{ icon: Settings, label: "Configurar", onClick: () => config.nodes.open(id, "card") }] : []);
 
