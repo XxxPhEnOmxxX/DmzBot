@@ -16,6 +16,7 @@ import type { Store } from "../store.ts";
 import { cardMarks, watchCards } from "../studio/card-marks.ts";
 import { createAskList } from "../studio/asks.ts";
 import { createStudioRequests, type StudioTurn } from "../studio/requests.ts";
+import { createUndoneCards } from "../studio/undone-cards.ts";
 import { createThreadReaders } from "../studio/thread-readers.ts";
 import { unitLine } from "../unit-grants.ts";
 import type { UserError } from "../user-errors.ts";
@@ -61,7 +62,7 @@ export function createStudioToolHost({ dataDir, studio, store, identity, turns, 
     const bot = store.bot(botId), owner = bot && botOwner(bot);
     return owner && isPersonKey(owner) ? owner : null;
   };
-  const requests = createStudioRequests({ ownerOf, history: studio.history, changes: studio.changes, operations: studio.operations, viewer: studio.viewer, read: studio.read, readersOf, unitsAbove: (botId) => unitLine(identity.org.read().units, store.bot(botId)?.unitId), store, carded: studio.marks.carded, language });
+  const requests = createStudioRequests({ ownerOf, history: studio.history, changes: studio.changes, operations: studio.operations, viewer: studio.viewer, read: studio.read, readersOf, unitsAbove: (botId) => unitLine(identity.org.read().units, store.bot(botId)?.unitId), store, carded: createUndoneCards({ changes: studio.changes, store, also: studio.marks.carded }), language });
   const waiting = createAskList({ file: join(dataDir, "studio-asks.json"), onChange: (listener) => void store.onChange(listener), pending: requests.pending });
   studio.asks.serve(waiting.of);
 
