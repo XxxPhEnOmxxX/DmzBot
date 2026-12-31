@@ -157,7 +157,7 @@ describe("the bot in a group", () => {
   });
 
   it("is nothing of a group when it never was in it, or it is a person's block or a channel", () => {
-    for (const [was, is, chat] of [[{ status: "left" }, { status: "restricted", is_member: false }], [{ status: "left" }, { status: "kicked" }], [{}, {}], [{ status: "kicked" }, member, direct], [member, { status: "kicked" }, direct], [{ status: "left" }, { status: "administrator" }, { id: -5, type: "channel" }]] as const) {
+    for (const [was, is, chat] of [[{ status: "left" }, { status: "restricted", is_member: false }], [{ status: "left" }, { status: "kicked" }], [{}, {}], [{ status: "kicked" }, member, direct], [{ status: "left" }, { status: "administrator" }, { id: -5, type: "channel" }]] as const) {
       expect(told(changed(was, is, chat)), JSON.stringify([was, is])).toBe("nothing");
     }
   });
@@ -253,4 +253,10 @@ describe("someone who comes into a group", () => {
   ])("is not someone %s", (_what, was, is) => {
     expect(told(changed(was, is))).toEqual({ is: "nothing" });
   });
+});
+
+it("tells that someone blocked the bot, and nothing of their letting it again", () => {
+  const change = (status: string, was = "member") => ({ update_id: 42, my_chat_member: { chat: direct, from: { id: 7, is_bot: false, first_name: "Lia" }, date: 1_700_000_000, old_chat_member: { status: was }, new_chat_member: { status } } });
+  expect(readUpdate(change("kicked"), { id: 900, username: "caixa_bot", readsAll: false })).toEqual({ is: "news", message: { is: "blocked", id: "b42", at: 1_700_000_000_000, conversation: { id: "900:7", kind: "direct" }, from: { id: "7", name: "Lia" } } });
+  expect(readUpdate(change("member", "kicked"), { id: 900, username: "caixa_bot", readsAll: false })).toEqual({ is: "nothing" });
 });

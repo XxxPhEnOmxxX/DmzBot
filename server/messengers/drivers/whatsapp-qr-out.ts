@@ -1,6 +1,6 @@
 // What goes out by WhatsApp, in the thread: it hands the message to the library and says how WhatsApp answered it, which the
 // library's own way of sending does not wait for.
-import { generateWAMessageContent, isJidGroup, proto, type WAMessageKey, type WASocket } from "baileys";
+import { generateWAMessageContent, isJidGroup, jidDecode, proto, USyncQuery, USyncUser, type WAMessageKey, type WASocket } from "baileys";
 
 import type { LineFile, LineOrder, LineSays } from "./whatsapp-qr-link.ts";
 import type { Files } from "./whatsapp-qr-media.ts";
@@ -94,8 +94,17 @@ export function createOut({ socket, say, ask, files, ackMs = ACK_MS }: OutDeps) 
     return "capped";
   }
 
+  /** Security: asked by hand, for the library's own way writes down whose each hidden id is. */
+  async function whoHas(phone: string): Promise<{ id: string; name: string }[]> {
+    const result = await inTime(socket.executeUSyncQuery(new USyncQuery().withLIDProtocol().withUser(new USyncUser().withId(`${phone}@s.whatsapp.net`))));
+    if (!result) throw new Error("WhatsApp did not answer the question.");
+    const lid = jidDecode((result.list[0] as { lid?: string } | undefined)?.lid)?.user;
+    return lid ? [{ id: lid, name: "" }] : [];
+  }
+
   return {
-    async do(order: Extract<LineOrder, { do: "send" | "typing" | "read" | "limits" }>): Promise<void> {
+    async do(order: Extract<LineOrder, { do: "send" | "typing" | "read" | "limits" | "find" }>): Promise<void> {
+      if (order.do === "find") return say({ say: "asked", ask: order.ask, value: await whoHas(order.phone).catch(() => null) });
       if (order.do === "send") return say({ say: "sent", id: order.id, how: await sendAs(order.id, order.to, order.text, order.file).catch((): How => "unknown") });
       // A signal that was not shown, or a limit not told, is tried again when there is a reason to.
       try {

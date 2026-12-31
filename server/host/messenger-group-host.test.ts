@@ -1,6 +1,6 @@
 // A call in a group, from the hand-over of the way in to what its conversation is sent (spec 2026-12-27-96, sections 4 to 8).
 import "../server-line-packs.ts";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -15,18 +15,21 @@ import type { TakenFile } from "../messengers/media.ts";
 import type { Message, TaskRecord } from "../store.ts";
 import { openWorkLines, type WorkLines } from "../work-lines/lines.ts";
 import { createMessengerGroupHost } from "./messenger-group-host.ts";
+import { drainSteeredMessages, dropQueuedMessages, queueSteeredMessage, rewriteQueuedMessages } from "../steer-queue.ts";
 
 let dir: string, lines: WorkLines, channels: MessengerDb, facts: GroupFacts, standing: Standing | null, sent: DirectSendInput[], failing: unknown[], busy: Set<string>, queue: Set<string>, said: Record<string, Message[]>;
 let kept: unknown[][], left: unknown[][], stopped: string[], state: string, revision: number, held: boolean, leaves: () => Promise<boolean>, marks: string[];
 let broken: boolean, up: boolean, owed: unknown[][], files: Record<string, TakenFile[]>, whileFetching: () => void, users: Set<string>, outside: string[], told: string[], inbox: { to: string; title: string; text: string }[], host: ReturnType<typeof createMessengerGroupHost>;
 
 let listing: { id: string; name?: string }[];
+let forgot: string[];
+let waiting: boolean, breaks: Error | null;
 let enqueued: OutItem[], heard: (outcome: Outcome) => void;
 beforeEach(() => {
   [up, owed] = [true, []];
   dir = mkdtempSync(join(tmpdir(), "dmz-group-host-")); lines = openWorkLines(dir); channels = openMessengers(dir);
   channels.db.prepare("INSERT INTO conversations (id, channel, ref, kind, sealed, last_at) VALUES ('sales', 'office', ?, 'group', ?, 1), ('lia', 'office', ?, 'direct', x'00', 1)").run(channels.refOf("c", "sales"), channels.seal("conversation", "sales", JSON.stringify({ id: "-100", name: "Vendas" })), channels.refOf("c", "lia"));
-  standing = { is: "active", mode: "called", bots: ["orders"], readsSince: 1 }; sent = []; kept = []; left = []; stopped = []; state = "active"; revision = 3; held = false; leaves = async () => true; marks = []; enqueued = []; failing = []; broken = false; busy = new Set(); queue = new Set(); said = {}; files = {}; whileFetching = () => {}; users = new Set(["ana"]); outside = []; told = []; inbox = []; listing = [];
+  standing = { is: "active", mode: "called", bots: ["orders"], readsSince: 1 }; sent = []; kept = []; left = []; stopped = []; state = "active"; revision = 3; held = false; leaves = async () => true; marks = []; enqueued = []; failing = []; broken = false; busy = new Set(); queue = new Set(); said = {}; files = {}; whileFetching = () => {}; users = new Set(["ana"]); outside = []; told = []; inbox = []; listing = []; forgot = []; waiting = false; breaks = null;
   const tasks: (TaskRecord & { bot: string })[] = [];
   host = createMessengerGroupHost({
     store: channels, enqueue: (item) => { enqueued.push(item); return `o${enqueued.length}`; }, onOutcome: (listener) => { heard = listener; return () => {}; }, callers: { keep: (...one) => { kept.push(one); }, of: (key) => (kept.find(([known]) => known === key)?.[1] ?? null) as never }, limited: () => false, channel: (id) => (id === "office" ? { id, name: "Office" } : null), nameOf: (bot) => ({ orders: "Orders" })[bot] ?? null,
@@ -34,8 +37,9 @@ beforeEach(() => {
     confines: (bot) => bot === "orders", connects: (bot, connection) => bot === "orders" && connection === "crm", uses: (_channel, person) => users.has(person), emailOf: (person) => `${person}@acme.test`,
     lines: { registry: () => lines, refusal: () => new Error("unreadable") } as never, language: () => "en", threadLanguage: () => "en",
     talks: {
-      bot: (id: string) => ({ id, name: `Bot ${id}` }), tasks: (bot: string) => tasks.filter((task) => task.bot === bot), messagesFor: (thread: string) => said[thread] ?? [],
+      bots: [{ id: "orders" }], bot: (id: string) => ({ id, name: `Bot ${id}` }), tasks: (bot: string) => tasks.filter((task) => task.bot === bot), messagesFor: (thread: string) => said[thread] ?? [],
       taskByThread: (bot: string, threadId: string) => tasks.find((task) => task.bot === bot && task.threadId === threadId), setTaskClosedBy() {},
+      cutMessage(thread: string, next: Message) { said[thread] = said[thread]!.map((line) => (line.id === next.id ? next : line)); }, forgetResumeCursors(bot: string, thread: string) { forgot.push(`${bot} ${thread}`); },
       createTask(bot: string, title: string, _a: boolean, _p: undefined, openedBy: object, _l: undefined, _m: undefined, _c: undefined, shown: (task: TaskRecord) => void) {
         const task = { bot, threadId: `t${tasks.length}`, title, openedBy } as never as (typeof tasks)[number];
         tasks.push(task); shown(task);
@@ -47,11 +51,14 @@ beforeEach(() => {
       const error = failing.shift();
       if (error) throw error;
       sent.push(input);
+      if (waiting) return { ok: true, queued: true, threadId: input.threadId, queueId: queueSteeredMessage("orders", input.threadId, input.text, { sendId: input.sendId }).id };
       const message = { id: `m${sent.length}`, role: "user", kind: "text", at: 1, text: input.text, sendId: input.sendId } as Message;
       (said[input.threadId] ??= []).push(message);
+      if (breaks) throw breaks;
       return { ok: true, threadId: input.threadId, message };
     },
     lists: async () => listing,
+    dataDir: dir, rewriteQueued: rewriteQueuedMessages,
     leaves: async (...one) => { left.push(one); return leaves(); }, connected: () => up, leavesLater: (...one) => { owed.push(one); }, readOutside: (thread) => { outside.push(thread); },
     async files({ messages }) { whileFetching(); return new Map(messages.flatMap(({ key }) => (files[key] ? [[key, files[key]] as const] : []))); },
     drop: (_group, keys) => { told.push(`drop ${keys.join()}`); }, waits: (group, bot) => { told.push(`waits ${group} ${bot}`); }, failed: (group, bot) => { told.push(`failed ${group} ${bot}`); },
@@ -386,6 +393,80 @@ describe("where the bot speaks first", () => {
     expect(inbox).toHaveLength(1);
     expect(host.answered("sales", "Sure.\n[SILENCE ASKED]")).toBe("Sure.");
     expect(host.answered("lia", "Sure.\n[SILENCE ASKED]")).toBe("Sure.\n[SILENCE ASKED]");
+  });
+});
+
+describe("what was deleted by who wrote it", () => {
+  const row = () => said[sent[0]!.threadId]![0]!.text!;
+  const key = (one: string) => one.padEnd(43, "x");
+  const deliverTwo = () => called([say(key("k1"), "the code is 4471", { quoted: { name: "Ana", text: "which code?" }, quotedKey: key("q1") }), say(key("k2"), "and the hour")]);
+
+  it("leaves the row it went in, alone, and the session is not resumed with it", async () => {
+    await deliverTwo();
+    host.hooks.deleted!("sales", key("k1"));
+    expect(row()).not.toContain("4471");
+    expect(row()).toContain("[Removed: whoever wrote it deleted it.]");
+    expect(row()).toContain("and the hour");
+    expect(row()).toContain("which code?");
+    expect(forgot).toEqual([`orders ${sent[0]!.threadId}`]);
+  });
+
+  it("leaves it too where another quoted it", async () => {
+    await deliverTwo();
+    host.hooks.deleted!("sales", key("q1"));
+    expect(row()).not.toContain("which code?");
+    expect(row()).toContain("4471");
+  });
+
+  it("never enters a row when it was deleted before the row was written", async () => {
+    host.hooks.deleted!("sales", key("k1"));
+    await deliverTwo();
+    expect(row()).not.toContain("4471");
+  });
+
+  const owedUploads = (): string[] => { try { return JSON.parse(readFileSync(join(dir, "group-expiry.json"), "utf8")) as string[]; } catch { return []; } };
+  const document = (name: string) => ({ kind: "document" as const, name, path: `/data/attachments/${name}`, mime: "application/pdf", bytes: 1 });
+  const media = [{ ref: "a", kind: "document" as const }];
+
+  // The row was the only place that named the file: neither the term nor "delete group" would find it again.
+  it("hands the uploads only it named to be removed, and leaves those of what stays", async () => {
+    files[key("k1")] = [document("abc123.pdf")];
+    files[key("k2")] = [document("kept456.pdf")];
+    await called([say(key("k1"), "see this", { media }), say(key("k2"), "and this", { media })]);
+    expect(row()).toContain("abc123.pdf");
+    host.hooks.deleted!("sales", key("k1"));
+    expect([row().includes("abc123.pdf"), owedUploads()]).toEqual([false, ["abc123.pdf"]]);
+  });
+
+  it("does the same with the upload of what was quoted", async () => {
+    files[key("k1")] = [document("quoted789.pdf")];
+    await called([say(key("k1"), "what is this?", { quoted: { name: "Ana", media }, quotedKey: key("q1") })]);
+    host.hooks.deleted!("sales", key("q1"));
+    expect(owedUploads()).toEqual(["quoted789.pdf"]);
+  });
+
+  it("cuts what waits in the queue of the conversation, before the engine is given it", async () => {
+    waiting = true;
+    await called([say(key("k1"), "the code is 4471"), say(key("k2"), "and the hour")]);
+    host.hooks.deleted!("sales", key("k1"));
+    const thread = sent[0]!.threadId, ran: string[] = [], rows: Message[] = [];
+    drainSteeredMessages({ bot: (id) => ({ id, busy: false }) as never, appendMessage: (_thread, message) => { rows.push(message as Message); return { ...message, id: "m1", at: 1 } as Message; }, patchMessage: () => null }, (_bot, _thread, prompt) => { ran.push(prompt); });
+    dropQueuedMessages(thread);
+    expect([ran.length, ran[0]!.includes("4471"), ran[0]!.includes("and the hour"), rows[0]!.text!.includes("4471")]).toEqual([1, false, true, false]);
+  });
+
+  it("cuts also when the send fails after the row was written", async () => {
+    host.hooks.deleted!("sales", key("k1"));
+    breaks = new Error("after the row");
+    await expect(deliverTwo()).rejects.toThrow("after the row");
+    expect(row()).not.toContain("4471");
+  });
+
+  it("touches nothing for a message no line was given", async () => {
+    await deliverTwo();
+    const before = row();
+    host.hooks.deleted!("sales", key("other"));
+    expect([row(), forgot]).toEqual([before, []]);
   });
 });
 

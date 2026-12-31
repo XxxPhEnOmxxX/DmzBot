@@ -67,8 +67,8 @@ export interface AppTriggerManagerOptions {
   /** The account ids of an app a bot may use, from its Access settings; undefined when it may use every account. */
   accountLimit?: (botId: string, app: string) => string[] | undefined;
   runs: {
-    enqueue(input: { createdBy?: string; webhookId: string; webhookName: string; prompt: string; botId: string; runOn: RoutineRunOn; deliveryId: string; receivedAt: number; eventSource: "app"; sameConversation?: boolean; resultsThreadId?: string }): { id: string };
-    merge(triggerId: string, eventId: string, sameConversation: boolean, merge: (prompt: string) => string | null, resultsThreadId?: string): { id: string } | null;
+    enqueue(input: { createdBy?: string; webhookId: string; webhookName: string; prompt: string; botId: string; runOn: RoutineRunOn; deliveryId: string; receivedAt: number; eventSource: "app"; sameConversation?: boolean; resultsThreadId?: string; data?: unknown }): { id: string };
+    merge(triggerId: string, eventId: string, sameConversation: boolean, merge: (prompt: string) => string | null, resultsThreadId?: string, data?: unknown): { id: string } | null;
     receipt(triggerId: string, eventId: string): { id: string } | null;
     pending(triggerId: string): number;
     cancelQueued(triggerId: string, message: string): void;
@@ -626,9 +626,9 @@ export class AppTriggerManager {
         this.record(trigger, event, "duplicate", { runId: seen.id });
         continue;
       }
-      const block = eventBlock(trigger, { id: event.id, receivedAt: event.receivedAt, test: event.kind === "test", data });
+      const block = eventBlock(trigger, { id: event.id, receivedAt: event.receivedAt, test: event.kind === "test", data }), outside = event.kind === "test" ? undefined : data;
       const resultsThreadId = this.resultsThreadId(trigger);
-      const joined = this.options.runs.merge(trigger.id, event.id, trigger.sameConversation === true, (prompt) => mergeEventBlock(prompt, block), resultsThreadId);
+      const joined = this.options.runs.merge(trigger.id, event.id, trigger.sameConversation === true, (prompt) => mergeEventBlock(prompt, block), resultsThreadId, outside);
       let runId = joined?.id;
       if (!runId) {
         if (this.options.runs.pending(trigger.id) >= DEFAULT_MAX_PENDING_RUNS) {
@@ -639,7 +639,7 @@ export class AppTriggerManager {
         runId = this.options.runs.enqueue({
           ...(trigger.createdBy ? { createdBy: trigger.createdBy } : {}), webhookId: trigger.id, webhookName: trigger.name, prompt: eventPrompt(trigger.prompt, block), botId: trigger.botId,
           runOn: trigger.runOn, deliveryId: event.id, receivedAt: event.receivedAt, eventSource: "app",
-          resultsThreadId, sameConversation: trigger.sameConversation,
+          resultsThreadId, sameConversation: trigger.sameConversation, ...(outside === undefined ? {} : { data: outside }),
         }).id;
       }
       trigger.received += 1;

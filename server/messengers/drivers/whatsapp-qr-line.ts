@@ -78,6 +78,7 @@ export function startLine(port: MessagePort, fake?: Pick<SocketConfig, "waWebSoc
       if (rooms) void rooms.ask(message);
       else say({ say: "asked", ask: message.ask, value: message.do === "groups" ? null : false });
     } else if (out) void out.do(message);
+    else if (message.do === "find") say({ say: "asked", ask: message.ask, value: null });
     else if (message.do === "send") say({ say: "sent", id: message.id, how: "failed" });
   });
   const crashed = () => over("crashed");

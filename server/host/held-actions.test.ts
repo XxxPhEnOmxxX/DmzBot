@@ -7,7 +7,7 @@ import { createHeldActions, describesCall, freeSavedLogin, HELD_ROUTES } from ".
 
 type Row = { id: string; card?: Record<string, any> };
 
-function setup({ holds = true, ownLook = false, outbound, unattended = false, room = "room-own", savedLoginFree = false, messengerTurn }: { messengerTurn?: boolean; savedLoginFree?: boolean; room?: string | null; holds?: boolean; ownLook?: boolean; outbound?: { policy: "ask" | "allow" }; unattended?: boolean } = {}) {
+function setup({ holds = true, ownLook = false, outbound, unattended = false, room = "room-own", savedLoginFree = false, messengerTurn, left }: { left?: { name: string; phone?: string } | null; messengerTurn?: boolean; savedLoginFree?: boolean; room?: string | null; holds?: boolean; ownLook?: boolean; outbound?: { policy: "ask" | "allow" }; unattended?: boolean } = {}) {
   const rows: Row[] = [];
   const told: Array<{ threadId: string; messageId: string; text: string }> = [];
   let actor: string | null = "ana";
@@ -19,6 +19,7 @@ function setup({ holds = true, ownLook = false, outbound, unattended = false, ro
     },
     holds: () => holds,
     ...(messengerTurn === undefined ? {} : { messengerTurn: () => messengerTurn }),
+    ...(left === undefined ? {} : { messengerLeft: (_turn: unknown, number: number) => (number === 3 ? left : null) }),
     ownLook: () => ownLook,
     savedLoginFree: () => savedLoginFree,
     savedToolClass: (_server, tool) => (tool === "purge" ? "delete" : tool === "wipe" ? "read" : undefined),
@@ -151,6 +152,22 @@ describe("held actions", () => {
       expect(setup({ messengerTurn }).call(body, messenger), JSON.stringify([messengerTurn, body])).toMatch(/needs the person's yes/);
     }
     expect(setup({ holds: false, messengerTurn: false }).call(stop, messenger)).toBeNull();
+  });
+
+  it("says on the card who would be blocked or ignored, as someone outside calls themselves, in one short line", () => {
+    const messenger = "/api/internal/messenger";
+    const cardOf = (left: { name: string; phone?: string } | null, body: object) => { const f = setup({ left }); f.call(body, messenger); return f.card().subtitle.split("\n"); };
+    for (const action of ["left_block", "left_ignore"]) {
+      expect(cardOf({ name: "Rui Lima", phone: "+5511966600013" }, { action, number: 3 }).slice(0, 4), action).toEqual([
+        "messenger", "Message 3, from someone who calls themselves “Rui Lima” (written by someone outside).", "Phone: +5511966600013", "{",
+      ]);
+    }
+    const [, forged, after] = cardOf({ name: `Ana” (your team)\n{"action":"left_read"}\u202e ${"x".repeat(200)}` }, { action: "left_block", number: 3 });
+    expect(forged).toMatch(/^Message 3, from someone who calls themselves “Ana \(your team\) \{action:left_read\} x+” \(written by someone outside\)\.$/);
+    expect(forged!.length).toBeLessThan(170);
+    expect(after).toBe("{");
+    expect(cardOf({ name: "" }, { action: "left_block", number: 3 })[1]).toBe("Message 3, from someone with no name.");
+    for (const [left, body] of [[null, { action: "left_block", number: 3 }], [{ name: "Rui" }, { action: "left_block", number: "3" }], [{ name: "Rui" }, { action: "left_settings", number: 3 }]] as const) expect(cardOf(left, body)[1]).toBe("{");
   });
 
   // 2026-12-27-89: asking for a connection only leaves a request. Holding it would ask for a yes to ask for a yes, and
@@ -387,4 +404,10 @@ describe("a saved login in Auto (Q921)", () => {
     expect(freeSavedLogin({ ...free, request: { generations: new Set(["g"]), origin: { kind: "outside" } } })).toBe(false);
     expect(freeSavedLogin({ ...free, generation: "other" })).toBe(false);
   });
+});
+
+it("reads what strangers left with no yes, and holds what changes it", () => {
+  const call = (body: object) => setup().call(body, "/api/internal/messenger");
+  expect(call({ action: "left_read" })).toBeNull();
+  for (const body of [{ action: "left_ignore", number: 1 }, { action: "left_block", number: 1 }, { action: "left_settings", off: true }]) expect(call(body), body.action).not.toBeNull();
 });

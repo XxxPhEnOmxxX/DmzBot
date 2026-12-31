@@ -7,8 +7,10 @@ import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import type { FlowDocument } from "../shared/event-channel.ts";
 import { MESSENGERS_DB_FILE } from "./messengers/db.ts";
 import { serverLine } from "./server-lines.ts";
+import { demandFiles } from "./testing/demand-files.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
 
 const WAIT = { timeout: 90_000, interval: 150 }, PHONE = "+5527999990000";
@@ -50,7 +52,11 @@ describe("a bot that writes first to someone outside, by a person's order", () =
   beforeAll(async () => {
     folder = mkdtempSync(join(tmpdir(), "dmz-messenger-order-"));
     writeFileSync(at("calls.json"), JSON.stringify({ "hold-": [{ name: "Bash", input: { command: "sleep" }, hold: true }] }));
+    writeFileSync(at("replies.json"), JSON.stringify({ "Promised box": "IT-ARRIVED" }));
+    // Noon where the server is, whatever hour this runs at: nobody outside is written to at night by the bot itself.
+    const ahead = 12 - new Date().getUTCHours();
     server = await startIdentityServer({
+      TZ: `Etc/GMT${ahead > 0 ? "-" : "+"}${Math.abs(ahead)}`, FAKE_CLAUDE_MARKER_REPLIES: at("replies.json"),
       FAKE_CLAUDE_VERSION: "2.1.284", NODE_OPTIONS: `--import=${new URL("./testing/simulated-messenger-hooks.mjs", import.meta.url).href}`, DMZ_TEST_SIMULATED_MESSENGER: folder,
       FAKE_CLAUDE_MARKERS_LATEST: "1", FAKE_CLAUDE_TOOL_CALLS_FILE: at("calls.json"), FAKE_CLAUDE_RELEASE: at("release"),
     }, { features: { singleLine: true } });
@@ -82,13 +88,16 @@ describe("a bot that writes first to someone outside, by a person's order", () =
     expect(await tool()).toMatchObject({ status: 200 });
     await end();
     const [card] = await cards();
-    for (const shown of [PHONE, "Rui", "Office", "Did the part arrive?"]) expect(card!.card!.subtitle).toContain(shown);
+    const stop = serverLine("en", "server.messengers.stopLine");
+    for (const shown of [PHONE, "Rui", "Office", "Did the part arrive?", "the automated assistant of", stop]) expect(card!.card!.subtitle).toContain(shown);
     expect([kept("contacts"), kept("starts"), kept("matters"), out()]).toEqual([[], [], [], []]);
 
     expect((await respond(card!, DEALT, member)).status).toBeGreaterThanOrEqual(400);
     expect(out()).toEqual([]);
     expect((await respond(card!, DEALT)).status).toBe(200);
-    await vi.waitFor(() => { expect(out(), server.output().slice(-2_000)).toEqual([expect.objectContaining({ conversation: "rui", text: expect.stringMatching(/Did the part arrive\?$/) })]); }, WAIT);
+    await vi.waitFor(() => { expect(out(), server.output().slice(-2_000)).toEqual([expect.objectContaining({ conversation: "rui", text: expect.stringMatching(/^I am [\s\S]*\n\nDid the part arrive\?\n\n/) })]); }, WAIT);
+    expect(card!.card!.subtitle).toContain(out()[0]!.text);
+    expect(out()[0]!.text).toMatch(new RegExp(`${stop.replace(/\./g, "\\.")}$`));
     expect((await respond(card!, DEALT)).status).toBeGreaterThanOrEqual(400);
     expect(JSON.stringify(out())).not.toContain("OWNER-SECRET");
     expect([kept("contacts").length, kept("starts").length, kept("matters").length, kept("conversations")[0]!.owner]).toEqual([1, 1, 1, bot.id]);
@@ -103,7 +112,7 @@ describe("a bot that writes first to someone outside, by a person's order", () =
     const noted = await fetch(`http://127.0.0.1:${server.port()}/api/internal/memory`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ action: "append", text: "PLANTED-MEMORY" }) });
     expect(noted.status, await noted.text()).toBe(200);
     await end();
-    const had = out().length, writes = (from: string, text: string) => appendFileSync(at("in.jsonl"), `${JSON.stringify({ channel, news: { is: "message", id: randomUUID(), at: Date.now(), conversation: { id: from, kind: "direct" }, from: { id: from, name: `Name of ${from}` }, text } })}\n`);
+    const had = out().length, writes = (from: string, text: string) => appendFileSync(at("in.jsonl"), `${JSON.stringify({ channel, news: { is: "message", id: randomUUID(), at: Date.now(), conversation: { id: from, kind: "direct" }, from: { id: from, name: `Name of ${from}`, ...(from === "rui" ? { phone: PHONE } : {}) }, text } })}\n`);
     rmSync(at("release"), { force: true }); rmSync(server.dumpPath, { force: true });
     writes("rui", "hold- it arrived, thanks");
     await vi.waitFor(() => { expect(readFileSync(server.dumpPath, "utf8"), server.output().slice(-2_000)).toContain("it arrived, thanks"); }, WAIT);
@@ -146,8 +155,8 @@ describe("a bot that writes first to someone outside, by a person's order", () =
     await end();
     const before = out().length;
     expect((await respond((await cards()).at(-1)!, DEALT)).status).toBe(200);
-    await vi.waitFor(() => { expect(out().slice(before).map(({ text }) => text)).toEqual([expect.stringContaining("Did the box arrive?")]); }, WAIT);
-    const had = out().length, writes = (text: string) => appendFileSync(at("in.jsonl"), `${JSON.stringify({ channel, news: { is: "message", id: randomUUID(), at: Date.now(), conversation: { id: "rui", kind: "direct" }, from: { id: "rui", name: "Name of rui" }, text } })}\n`);
+    await vi.waitFor(() => { expect(out().slice(before).map(({ text }) => text)).toEqual(["Did the box arrive?"]); }, WAIT);
+    const had = out().length, writes = (text: string) => appendFileSync(at("in.jsonl"), `${JSON.stringify({ channel, news: { is: "message", id: randomUUID(), at: Date.now(), conversation: { id: "rui", kind: "direct" }, from: { id: "rui", name: "Name of rui", phone: PHONE }, text } })}\n`);
     rmSync(server.dumpPath, { force: true });
     writes("hold- yes, it came");
     await vi.waitFor(() => { expect(out().slice(had).map(({ text }) => text), server.output().slice(-2_000)).toEqual([expect.stringContaining(serverLine("en", "server.messengers.matterWhich"))]); }, WAIT);
@@ -166,7 +175,7 @@ describe("a bot that writes first to someone outside, by a person's order", () =
 
   it("concludes a matter with their own words, and the person who had it written closes the other", async () => {
     const open = () => (kept("matters") as { closed_at: number | null; why: string | null }[]).filter(({ closed_at }) => closed_at === null).length;
-    const writes = (text: string) => appendFileSync(at("in.jsonl"), `${JSON.stringify({ channel, news: { is: "message", id: randomUUID(), at: Date.now(), conversation: { id: "rui", kind: "direct" }, from: { id: "rui", name: "Name of rui" }, text } })}\n`);
+    const writes = (text: string) => appendFileSync(at("in.jsonl"), `${JSON.stringify({ channel, news: { is: "message", id: randomUUID(), at: Date.now(), conversation: { id: "rui", kind: "direct" }, from: { id: "rui", name: "Name of rui", phone: PHONE }, text } })}\n`);
     const before = open(), had = out().length;
     expect(before).toBe(2);
     rmSync(at("release"), { force: true }); rmSync(server.dumpPath, { force: true });
@@ -185,6 +194,26 @@ describe("a bot that writes first to someone outside, by a person's order", () =
     expect(open()).toBe(0);
   }, 180_000);
 
+  it("sends what it owes them, woken with nobody there, only as a start of its own", async () => {
+    const files = demandFiles(server), had = out().length, started = () => kept("starts").length, before = started();
+    const theirs = () => files.demands().filter(({ title }) => title === "Promised box");
+    await vi.waitFor(() => { expect(files.demands().every(({ status }) => status === "done")).toBe(true); }, WAIT);
+    const like = files.demands().findLast(({ requester }) => requester.kind !== "person")!;
+    const owe = () => { files.owe(like, 0, { title: "Promised box", quote: "", need: "", owes: "bot", status: "waiting", reason: "depends", askedAt: null }); };
+
+    // The rule of the link takes orders alone: nothing leaves, and it waits for a yes.
+    await server.restart(owe);
+    await vi.waitFor(() => { expect(theirs().map(({ status }) => status), server.output().slice(-2_000)).toEqual(["authorization"]); }, WAIT);
+    expect([out().slice(had), started()]).toEqual([[], before]);
+
+    await studio({ op: "change_link", channel, revision: (await ok("GET", `/api/messengers/${channel}`)).revision, link, start: { ways: ["order", "own"], orders: "users", perDay: 20 } });
+    await server.restart(owe);
+    await vi.waitFor(() => { expect(out().slice(had), server.output().slice(-2_000)).toEqual([expect.objectContaining({ conversation: "rui", text: expect.stringContaining("IT-ARRIVED") })]); }, WAIT);
+    expect((kept("starts") as { way: string }[]).at(-1)!.way).toBe("own");
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    expect(out().slice(had)).toHaveLength(1);
+  }, 240_000);
+
   it("keeps the question through a restart, and starts nothing once the permission is gone", async () => {
     await turn(`again, ${PHONE}`);
     expect(await tool({ text: "Any news?", matter: "News" })).toMatchObject({ status: 200 });
@@ -194,6 +223,130 @@ describe("a bot that writes first to someone outside, by a person's order", () =
     const card = (await cards()).at(-1)!, had = out().length;
     expect((await respond(card, DEALT)).status).toBe(200);
     await vi.waitFor(async () => { expect((await lines()).map(({ tool: one }) => one?.name)).toContain(`notice: ${serverLine("en", "server.messengers.orderNotAllowed")}`); }, WAIT);
-    expect([out().length, kept("starts").length]).toEqual([had, 2]);
+    expect([out().length, kept("starts").length]).toEqual([had, 4]);
+  }, 180_000);
+
+  it("lets an automation write, with no card, to the number the event of its run brought and to no other", async () => {
+    // The events bring the numbers without a code; the model writes them with one.
+    const [client, stranger, second] = ["+5527999990001", "+5527999990002", "+5527999990003"];
+    // Each run is of an order of its own: the same number, punctuated another way.
+    const [bare, coded, unserved, unmandated, later] = ["27999990001", "27-99999-0001", "27.99999.0001", "2799999-0001", "27999990003"];
+    for (const [phone, id] of [[client, "client"], [stranger, "stranger"], [second, "second"]]) appendFileSync(at("in.jsonl"), `${JSON.stringify({ channel, knows: { phone, id, conversation: id } })}\n`);
+    await studio({ op: "change_link", channel, revision: (await ok("GET", `/api/messengers/${channel}`)).revision, link, permissions: ["reply-direct", "write-contact"], start: { ways: ["order", "automation"], orders: "users", perDay: 20 } });
+
+    const flow = JSON.parse(readFileSync(new URL("./testing/fixtures/event-flows/format-1/work-orders.json", import.meta.url), "utf8")) as FlowDocument;
+    const nodes = flow.nodes.map((node) => {
+      const { needs: _needs, ...rest } = node as typeof node & { needs?: unknown };
+      if (rest.type === "source") (rest as unknown as { fields: Record<string, { personal?: true }> }).fields.order!.personal = true;
+      return rest.type === "wait" ? { ...rest, ms: 500 } : rest.type === "wake" ? { ...rest, instructions: "hold- tell the client" } : rest;
+    });
+    const edits = [{ channel: { name: "Lab" } }, ...nodes.map((node) => ({ add: node })), ...flow.links.map((one) => ({ link: one })), { slot: "north-team", to: { bots: [bot.id] } }, { slot: "south-team", to: { bots: [bot.id] } }];
+    const { id } = (await ok("POST", "/api/event-channels", { edits })).channel as { id: string };
+    const { secret } = await ok("POST", `/api/event-channels/${id}/secret`, { revision: 1, confirmed: true });
+    const mandate = { classes: ["send-pay"], native: "refused", outside: "refuse", writeOutside: { to: "clients", reason: "they asked", source: { kind: "event", field: "order" }, perDay: 1 } };
+    await ok("PUT", `/api/automations/${id}/mandate`, mandate);
+    await ok("POST", `/api/event-channels/${id}/state`, { to: "on", revision: 1, confirmed: true });
+    let minute = 0;
+    const run = async (order: string, work: () => Promise<void>, eventId = order, listed = true) => {
+      rmSync(at("release"), { force: true }); rmSync(server.dumpPath, { force: true });
+      const body = { event: "OrderChanged", eventId, sentAt: "2026-12-23T12:00:00Z", order: { id: order, status: "new", assigneeId: null, region: "north", updatedAt: new Date(Date.UTC(2026, 11, 23, 12, ++minute)).toISOString() } };
+      expect((await fetch(`http://127.0.0.1:${server.port() + 1}/hooks/${id}`, { method: "POST", headers: { "x-dmzbot-secret": secret, "content-type": "application/json" }, body: JSON.stringify(body) })).status).toBe(202);
+      await vi.waitFor(() => { expect(existsSync(server.dumpPath) ? readFileSync(server.dumpPath, "utf8") : "", `${eventId} ${server.output().slice(-2_000)}`).toContain(order); }, WAIT);
+      expect(env().DMZ_WRITE_FIRST).toBe(listed ? "1" : undefined);
+      token = env().DMZ_COMMS_TOKEN!;
+      try { await work(); } finally { await end(); }
+    };
+    const had = out().length, write = (to: string, text = "Your report is ready.") => tool({ to, text, matter: "Report" });
+
+    // A number without its country code is nobody's until the authorisation says of which country such numbers are.
+    await run(bare!, async () => {
+      for (const to of ["+27999990001", client!]) expect((await write(to)).body.error).toContain("country code");
+      expect(out()).toHaveLength(had);
+    });
+    // Whoever answers for the automation is told why it did not reach the person.
+    expect((await ok("GET", `/api/automations/${id}/activity`)).events).toContainEqual(expect.objectContaining({ type: "mandate-refused", reason: "no-country-code", needsAttention: true }));
+    await ok("PUT", `/api/automations/${id}/mandate`, { ...mandate, writeOutside: { ...mandate.writeOutside, defaultCountry: "55" } });
+    await run(coded!, async () => {
+      expect((await write("+27999990001")).body.error).toContain("did not come");
+      expect(await write(stranger!)).toMatchObject({ status: 409 });
+      expect(out()).toHaveLength(had);
+      expect(await write(client!)).toMatchObject({ status: 200 });
+      await vi.waitFor(() => { expect(out().slice(had), server.output().slice(-2_000)).toEqual([expect.objectContaining({ conversation: "client" })]); }, WAIT);
+      // A second message to the same person does not take another of the day's one.
+      expect(await write(client!, "It can be picked up.")).toMatchObject({ status: 200 });
+      await vi.waitFor(() => { expect(out().slice(had), server.output().slice(-2_000)).toHaveLength(2); }, WAIT);
+    });
+    expect((await cards()).filter(({ card }) => !card!.answered && card!.subtitle.includes(client!.slice(1)))).toEqual([]);
+    // One person a day.
+    await run(later!, async () => {
+      expect((await write(second!)).body.error).toContain("as many people");
+    });
+    expect(out()).toHaveLength(had + 2);
+    // Two messages to one person are one person: with room for two, another one still gets theirs, and a third does not.
+    await ok("PUT", `/api/automations/${id}/mandate`, { ...mandate, writeOutside: { ...mandate.writeOutside, defaultCountry: "55", perDay: 2 } });
+    await run("27-99999-0003", async () => {
+      expect(await write(second!)).toMatchObject({ status: 200 });
+      await vi.waitFor(() => { expect(out().slice(had), server.output().slice(-2_000)).toHaveLength(3); }, WAIT);
+    });
+    await run("27999990002", async () => {
+      expect((await write(stranger!)).body.error).toContain("as many people");
+    });
+    // The link stops taking automations while one is running, offered the tool and all: its rule for orders does not serve them.
+    await run(unserved!, async () => {
+      await studio({ op: "change_link", channel, revision: (await ok("GET", `/api/messengers/${channel}`)).revision, link, permissions: ["reply-direct", "write-contact"], start: { ways: ["order"], orders: "users", perDay: 20 } });
+      // Refused before the service is asked about anyone, not only when it would leave.
+      expect((await write(client!)).body.error).toContain("by any such channel");
+      expect(out()).toHaveLength(had + 3);
+    });
+    // And a mandate that says nothing of writing outside offers nothing, on a link that would take it.
+    await studio({ op: "change_link", channel, revision: (await ok("GET", `/api/messengers/${channel}`)).revision, link, permissions: ["reply-direct", "write-contact"], start: { ways: ["order", "automation"], orders: "users", perDay: 20 } });
+    const { writeOutside: _none, ...without } = mandate;
+    await ok("PUT", `/api/automations/${id}/mandate`, without);
+    await run(unmandated!, async () => {
+      expect((await write(client!)).status).toBeGreaterThanOrEqual(400);
+    }, unmandated!, false);
+    expect(out()).toHaveLength(had + 3);
+  }, 240_000);
+
+  it("lets a webhook's run write to the phone at the declared path of its event, and to no other", async () => {
+    const [client, stranger] = ["5527999990021", "5527999990022"];
+    for (const [phone, id] of [[client, "hooked"], [stranger, "other-hooked"]]) appendFileSync(at("in.jsonl"), `${JSON.stringify({ channel, knows: { phone: `+${phone}`, id, conversation: id } })}\n`);
+    await studio({ op: "change_link", channel, revision: (await ok("GET", `/api/messengers/${channel}`)).revision, link, permissions: ["reply-direct", "write-contact"], start: { ways: ["order", "automation"], orders: "users", perDay: 20 } });
+    const made = await ok("POST", "/api/webhooks", { name: "Reports", prompt: `hold- tell the client, never +${stranger}`, botId: bot.id });
+    const { id, endpointId } = made.webhook as { id: string; endpointId: string };
+    await ok("PUT", `/api/automations/${id}/mandate`, { classes: ["send-pay"], native: "refused", outside: "refuse", writeOutside: { to: "clients", reason: "they asked", source: { kind: "event", field: "data.customer.phone" }, perDay: 5 } });
+    rmSync(at("release"), { force: true }); rmSync(server.dumpPath, { force: true });
+    const body = { data: { customer: { phone: `+${client}` }, note: `call +${stranger}` } };
+    expect((await fetch(`http://127.0.0.1:${server.port() + 1}/hooks/${endpointId}`, { method: "POST", headers: { "x-dmzbot-secret": made.credential.secret, "content-type": "application/json" }, body: JSON.stringify(body) })).status).toBe(202);
+    await vi.waitFor(() => { expect(readFileSync(server.dumpPath, "utf8"), server.output().slice(-2_000)).toContain("tell the client"); }, WAIT);
+    expect(env().DMZ_WRITE_FIRST).toBe("1");
+    token = env().DMZ_COMMS_TOKEN!;
+    const had = out().length, write = (to: string) => tool({ to, text: "Your report is ready.", matter: "Report" });
+    expect(await write(`+${stranger}`)).toMatchObject({ status: 409 });
+    expect(out()).toHaveLength(had);
+    expect(await write(`+${client}`)).toMatchObject({ status: 200 });
+    await vi.waitFor(() => { expect(out().slice(had), server.output().slice(-2_000)).toEqual([expect.objectContaining({ conversation: "hooked" })]); }, WAIT);
+    await end();
+    // Once the run is over its bearer proves nothing, and the number is not kept.
+    expect((await write(`+${client}`)).status).toBeGreaterThanOrEqual(400);
+    await vi.waitFor(() => { expect(readFileSync(join(dirname(server.dumpPath), "routines.json"), "utf8")).not.toContain("runSources"); }, WAIT);
+  }, 180_000);
+
+  it("on a person's own channel introduces any bot of theirs as they chose, and not as the organization's", async () => {
+    bot = (await ok("POST", "/api/bots", { name: "helper" })).bot;
+    await studio({ op: "add_channel", kind: "simulated", name: "Mine", place: { at: "bot", id: bot.id }, bot: { bot: bot.id } });
+    const made = ((await ok("GET", "/api/messengers")).channels as Array<{ id: string; name: string; links: { id: string }[] }>).find(({ name }) => name === "Mine")!;
+    [channel, link] = [made.id, made.links[0]!.id];
+    await ok("POST", `/api/messengers/${channel}/connect`, { revision: (await ok("GET", `/api/messengers/${channel}`)).revision, fields: {} });
+    await vi.waitFor(async () => { expect((await ok("GET", `/api/messengers/${channel}`)).state).toBe("on"); }, WAIT);
+    await allow(["reply-direct", "write-contact"]);
+    await turn(`own channel, ${PHONE}`);
+    // Asked once how to introduce itself, as their DmzBot is.
+    expect((await tool()).body.error).toContain("profile.introduction");
+    expect(await tool()).toMatchObject({ status: 200 });
+    await end();
+    const card = (await cards()).at(-1)!;
+    expect(card.card!.subtitle).toContain(serverLine("en", "server.messengers.stopLine"));
+    expect(card.card!.subtitle).not.toContain("the automated assistant of");
   }, 180_000);
 });

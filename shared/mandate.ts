@@ -3,6 +3,7 @@
 import { z } from "zod";
 
 import type { ActionClass } from "./action-class.ts";
+import { isCallingCode } from "./calling-codes.ts";
 
 export const MANDATE_CLASSES = ["send-pay", "write", "delete", "grant-access"] as const satisfies readonly ActionClass[];
 const classSchema = z.enum(MANDATE_CLASSES);
@@ -10,6 +11,20 @@ const id = z.string().min(1).max(200);
 /** One page the automation may make public and keep up to date (ADR 0026): this bot, publishing exactly this file or
  * folder of its own, for this many days (null: no date). */
 const publicPage = z.strictObject({ bot: id, source: z.string().min(1).max(1024), days: z.number().int().min(1).max(3650).nullable() });
+
+const words = z.string().trim().min(1).max(300);
+/** The most new people a day one authorisation may name; the screen offers no more. */
+export const WRITE_OUTSIDE_PER_DAY_MAX = 1000;
+/** Writing first to people outside (spec 2026-12-27-97, U2): to whom, why they expect it, where their number comes from
+ * and how many a day. Given on the screen alone; absent, the automation writes to none. */
+const writeOutside = z.strictObject({
+  to: words,
+  reason: words,
+  source: z.discriminatedUnion("kind", [z.strictObject({ kind: z.literal("event"), field: id }), z.strictObject({ kind: z.literal("tool"), tool: id, server: id.optional() })]),
+  perDay: z.number().int().min(1).max(WRITE_OUTSIDE_PER_DAY_MAX),
+  /** The country code of the numbers the source brings without one; absent, such a number proves nothing. */
+  defaultCountry: z.string().refine(isCallingCode, "not a country calling code").optional(),
+});
 
 export const mandateSchema = z.strictObject({
   classes: z.array(classSchema),
@@ -23,6 +38,7 @@ export const mandateSchema = z.strictObject({
   /** Whom it may ask through a link (ADR 0023), read by `askPeer`; the link is still needed. */
   mayAsk: z.array(z.strictObject({ kind: z.enum(["bot", "group"]), id })).optional(),
   publicPages: z.array(publicPage).max(50).optional(),
+  writeOutside: writeOutside.optional(),
 });
 export type Mandate = z.infer<typeof mandateSchema>;
 

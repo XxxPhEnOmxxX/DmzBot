@@ -157,7 +157,7 @@ O servidor sabe a origem do turno. O modelo não a declara nem a muda. Origem de
 | Turno | de pessoa presente, na web ou no mensageiro vinculado; ou o que o servidor despertou para cumprir um pedido dela já aprovado | rotina, webhook, evento, canal de evento | despertado por uma demanda; ou a própria linha do contato |
 | Autoridade | a da pessoa, conferida na hora | o mandato, com a classe “Enviar e pagar”, em nome do responsável | a da demanda, e nada além dela |
 | A usuário | sim | sim, à pessoa que a automação nomeia | sim, sobre uma demanda daquela pessoa |
-| A contato conhecido | sim, com o sim dela (E4) | sim, se autorizado | só no assunto aberto com ele |
+| A contato conhecido | sim, com o sim dela (E4) | só ao telefone provado pela fonte autorizada | só no assunto aberto com ele |
 | A contato novo | sim, com o sim dela | só da fonte autorizada (abaixo) | **nunca** (E5) |
 | Quem confirma cada uma | a pessoa, vendo destino e texto | ninguém: foi autorizado antes | ninguém: por isso o alcance é mínimo |
 | Fora da regra | o bot diz que não pode e por quê | recusa registrada; o responsável é avisado uma vez por execução | a demanda fica aguardando autorização, sem cartão |
@@ -168,6 +168,8 @@ O servidor sabe a origem do turno. O modelo não a declara nem a muda. Origem de
 **Ordem.** O sim mostra o destino como o servidor o conhece (o número inteiro, ou o nome e desde quando se falam), o canal, em nome de quem e o texto exato, já com a apresentação e a linha de saída. Mudar uma letra pede outro sim. Para contato novo, a tela pergunta como a pessoa o conhece, com três respostas: *me deu o contato*, *já tratamos de algo*, *não me conhece*. A terceira cancela. É declaração: o código não confere se é verdade, e ela fica no registro.
 
 O número tem de vir da própria pessoa. Se veio de arquivo, página ou mensagem de terceiro, o sim diz de onde. Pelo mensageiro, o sim segue as regras de pergunta da 84 (I8). “Escreva amanhã às 9h” é aprovado na hora do pedido, com destino e texto; se o texto depender do que acontecer até lá, o bot pede o sim quando o tiver.
+
+**Emenda de 2026-12-31 (decisão do Chefe por delegação do usuário: “Tome as decisões mais eficientes e que atendas os principios de projeto e do produto”).** A automação escreve só a **telefone** provado pela fonte, também a quem já é contato: por nome não há prova. O limite do dia da autorização conta **pessoas distintas** a quem aquela automação escreveu primeiro no dia, não mensagens: a segunda mensagem à mesma pessoa não consome o limite, e a tela diz “Pessoas por dia”. O volume de mensagens já é contido pelo ritmo, pelo horário, pelo texto igual e pela insistência.
 
 **Automação.** A autorização para contato novo aponta uma **fonte**: a ferramenta ou o campo do evento de onde o telefone vem. O servidor só aceita número que apareceu, naquele turno, no resultado dessa fonte. Número escrito pelo modelo, ou lido em outro lugar, é recusado. A fonte pode mentir: quem preenche um formulário pode pôr o telefone de outra pessoa. O limite por contato e por dia contém o estrago, não o evita.
 
@@ -325,7 +327,7 @@ Vale no canal pessoal, no lugar da recusa de hoje. Na ligação “o bot pessoal
 
 Números nossos. O dono pode, conversando, desligar os recados, mudar a frequência do aviso, ignorar ou bloquear alguém (N1). Bloqueado não recebe nem o texto fixo.
 
-**Para não virar canal de injeção.** O aviso é montado pelo servidor e mostrado como citação: “Recado de um desconhecido que diz se chamar …”. Entra na conversa como registro visível, e **não entra no contexto do modelo**. Endereços aparecem como texto, sem abrir. Quando o dono pergunta “quem me escreveu?”, o bot lê os recados por uma ferramenta de leitura; o texto vem cercado como dado e marca a conversa como tendo lido de fora (ADR 0022). Dali em diante, ação de risco naquela conversa pede o sim do dono. “O dono já autorizou”, escrito num recado, é só texto.
+**Para não virar canal de injeção.** O aviso é montado pelo servidor e **não cita nada do desconhecido**: diz só quantos recados há e que o dono pergunte ao bot (emenda de 2026-12-31, decisão do Chefe por delegação; a linha da caixa pessoal entra no contexto do modelo, e nada de fora entra ali sem cerca). Quando o dono pergunta “quem me escreveu?”, o bot lê os recados por uma ferramenta de leitura; o texto vem cercado como dado e marca a conversa como tendo lido de fora (ADR 0022). Dali em diante, ação de risco naquela conversa pede o sim do dono. “O dono já autorizou”, escrito num recado, é só texto. Ignorar, bloquear e mudar o aviso depois disso pedem o sim do dono, como as outras escritas (ler não pede). A leitura vale na conversa direta do dono com o bot, no app ou por mensageiro vinculado; nunca em grupo ou sala.
 
 **Responder** é uma ordem do dono (seção 2), a quem já escreveu: abre a linha do contato, com o recado como primeira mensagem, e o recado sai da lista. Sem resposta, vence em 30 dias (U5).
 
@@ -434,3 +436,15 @@ A preferência do dono nasce com a operação dela, na ferramenta de configuraç
 | o contato não entende que fala com um robô de alguém | apresentação e linha de saída; o bot não nega |
 | dois bots disputam o mesmo contato | um dono; transferência explícita |
 | resposta trocada entre dois assuntos | o servidor pergunta; a citação vai junto; quem pediu pode estranhar e conferir |
+
+## Emendas de 2026-12-31
+
+Do usuário: "Todas recomendações" (31/12), sobre as decisões D4, D5 e D7 do preparo da mudança; a do operador é decisão do Chefe por delegação de 31/12 ("Tome as decisões mais eficientes e que atendas os principios de projeto e do produto"). Onde diferem do texto acima, valem estas.
+
+- **Modelo aprovado e a linha de saída (U6, D4).** O modelo sai como o serviço o aprovou. Por isso, a quem está de fora e nunca recebeu como parar, escreva ou não antes, só vai modelo que traga a palavra de saída.
+- **Canal pessoal (§10, D5).** Num canal pessoal quem fala é a pessoa dona dele: qualquer bot que escreva primeiro por ali se apresenta como ela escolheu, e não como assistente da organização.
+- **Número de quem usa o bot (§Ordem, D7).** O sim mostra o destino como o servidor o conhece antes de consultar o serviço. Se o número for de quem usa o bot, o cartão mostra a apresentação e a linha de saída, e a pessoa recebe só o texto.
+- **Operador (§10).** O que o operador escreve à mão, quando é início, sai sem a apresentação automática e com a linha de saída quando devida. O primeiro início do próprio bot àquele contato ainda leva a apresentação.
+- **O que conta como já apresentado (§10 e U6, B1 da revisão do P10).** Só o que saiu para o serviço. O que ainda espera na fila não conta, e duas mensagens na fila podem repetir a apresentação; o que falhou não volta a contar depois que a fila esquece a linha (`starts.left_as`, no `messengers.db` 14).
+- **Modelo aprovado não é apresentação (§10).** Decisão do Chefe por delegação de 31/12 ("Tome as decisões mais eficientes e que atendas os principios de projeto e do produto"): o modelo sai como foi aprovado, e a primeira mensagem de texto livre do bot àquela pessoa leva quem escreve e a linha de saída, mesmo depois de um modelo. Onde o serviço só aceita modelo para começar, isso acontece na primeira mensagem livre que o bot inicia.
+- **Quantas falas uma mensagem de contato dá direito (§2, o próprio bot, P9).** Decisão do Chefe por delegação de 31/12 ("Tome as decisões mais eficientes e que atendas os principios de projeto e do produto"). Cada mensagem de quem está de fora dá direito a até 2 falas-resposta do bot (o aviso e um resultado) e só até 24 horas depois dela. Uma fala é o resultado de um turno, mesmo que o canal o parta em várias mensagens. Da terceira em diante, ou passadas as 24 horas (inclui o repasse parado), a fala é **início**: com a linha única ligada segue a regra de início inteira (demanda, permissão de escrever primeiro, limite do dia, horário e silêncio; sem permissão fica aguardando autorização); desligada, fica só na web, à vista do dono. Mensagem nova do contato abre nova conta e novo prazo. Sem como contar ou ler a idade, vale como início. A conta sai das linhas da conversa. Não muda o dono na web, a conversa direta dele com o bot nem grupo.

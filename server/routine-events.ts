@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 
 import { EVENT_RETRY_WINDOW_MS, MAX_EVENT_RECEIPTS, type EventRunReceipt } from "./routine-event-receipts.ts";
 import { runRef } from "./routine-lanes.ts";
+import { RoutineSources } from "./routine-sources.ts";
 import { cloneRun } from "./routine-list.ts";
 import type { RoutineManagerOptions, RoutineRun, RoutineRunOn } from "./routines.ts";
 
@@ -12,6 +13,7 @@ export type EventRunInput = {
   eventSource?: "app" | "wait"; waitSetBy?: "owner" | "person"; sameConversation?: boolean; byPerson?: boolean;
   /** Where the run reports, instead of the event's own results chat. */
   resultsThreadId?: string; createdBy?: string;
+  /** What the outside event carried; only the declared phone of it is kept. */ data?: unknown;
   /** Opaque id: this trigger's runs with the same subject take turns, in order. */
   subjectRef?: string; /** Its place in the wait (waiting-order.ts). */ urgent?: boolean; dueAt?: number;
 } & ({ prompt: string; batchRef?: undefined } | { /** Opaque id of the events it carries: its text is `batchPrompt`, built when it starts. */ batchRef: string; prompt?: undefined });
@@ -23,7 +25,7 @@ export interface EventQueueHost {
   held(): EventQueue;
   hold(queue: EventQueue): void;
   now(): number;
-  options(): Pick<RoutineManagerOptions, "botState" | "eventResultsThread" | "authority">;
+  options(): Pick<RoutineManagerOptions, "botState" | "eventResultsThread" | "authority" | "sourceField">;
   assertWritable(): void;
   save(): void;
   saveLater(): void;
@@ -33,6 +35,7 @@ export interface EventQueueHost {
 
 export class RoutineEvents {
   private readonly host: EventQueueHost;
+  readonly sources = new RoutineSources();
 
   constructor(host: EventQueueHost) { this.host = host; }
 
@@ -60,13 +63,13 @@ export class RoutineEvents {
       triggerSource: "webhook", webhookId: input.webhookId, deliveryId: input.deliveryId, attachments: [], createdAt: this.host.now(),
       resultsThreadId: input.resultsThreadId ?? (input.batchRef === undefined ? this.host.options().eventResultsThread?.(input) : undefined), ...(input.eventSource ? { eventSource: input.eventSource } : {}), ...(input.eventSource === "wait" && input.waitSetBy ? { waitSetBy: input.waitSetBy } : {}), ...(input.sameConversation ? { sameConversation: true } : {}), ...(input.byPerson ? { byPerson: true } : {}), ...(input.urgent ? { urgent: true } : {}), ...(input.dueAt === undefined ? {} : { dueAt: input.dueAt }),
     };
-    this.commit(run, input.deliveryId, () => { this.host.held().runs.push(run); });
+    this.commit(run, input.deliveryId, () => { this.host.held().runs.push(run); this.keep(run.id, input.webhookId, input.data); });
     return cloneRun(run);
   }
 
   /** Adds an outside event to its trigger's run that has not started yet, so a burst becomes one run. Null when there
    *  is no such run with the same conversation setting, or `merge` declines (the run is full). */
-  merge(webhookId: string, deliveryId: string, sameConversation: boolean, merge: (prompt: string) => string | null, resultsThreadId?: string): { id: string } | null {
+  merge(webhookId: string, deliveryId: string, sameConversation: boolean, merge: (prompt: string) => string | null, resultsThreadId?: string, data?: unknown): { id: string } | null {
     this.host.assertWritable();
     const existing = this.receipt(webhookId, deliveryId);
     if (existing) return existing;
@@ -74,9 +77,12 @@ export class RoutineEvents {
     const merged = run?.prompt === undefined ? null : merge(run.prompt);
     if (!run || merged === null) return null;
     const before = run.prompt, marked = run.unconfirmed;
-    this.commit(run, deliveryId, () => { Object.assign(run, { prompt: merged }, this.marked(webhookId)); }, () => { run.prompt = before; if (!marked) delete run.unconfirmed; });
+    let drop = () => {};
+    this.commit(run, deliveryId, () => { Object.assign(run, { prompt: merged }, this.marked(webhookId)); drop = this.keep(run.id, webhookId, data); }, () => { run.prompt = before; if (!marked) delete run.unconfirmed; drop(); });
     return { id: run.id };
   }
+
+  private keep(run: string, automation: string, data: unknown): () => void { return this.sources.add(run, this.host.options().sourceField?.(automation), data); }
 
   private marked(id: string): { unconfirmed?: true } { return this.host.options().authority?.unconfirmed(id) ? { unconfirmed: true } : {}; }
 

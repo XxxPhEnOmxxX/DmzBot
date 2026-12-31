@@ -229,6 +229,8 @@ As anotações da linha ficam: decisões, pendências e fatos do trabalho, sem c
 
 **Apagada ou editada por quem escreveu.** Edição troca o texto que ainda não foi lido; depois disso, entra como correção. Exclusão retira o texto da fila e da linha, quando o serviço avisa. O Telegram não avisa.
 
+**Emenda de 2026-12-30 (aprovada pelo usuário em 2026-12-31: "Todas recomendações", decisão 96.1, opção a).** Depois de lida, “retira da linha” quer dizer: o bloco daquela mensagem, e a citação dela em outra, saem da linha com uma marca, e o bot volta a ler a linha já cortada em vez de retomar a sessão. **O limite:** o que o bot já respondeu ou anotou a partir dela não é retirado (as respostas seguem a regra do prazo; as anotações ficam até o grupo ser apagado); o histórico do motor fica por até 30 dias, e os registros técnicos do servidor (o diário da sessão e o diário do banco) guardam o texto apagado até o mesmo prazo. Os anexos que só o bloco apagado citava são removidos na passagem seguinte do prazo (de hora em hora).
+
 ### 4. De quem é a linha
 
 Uma linha por **bot × grupo**: `origin: "group"`, público `subject:<linha>`. Dois bots no mesmo grupo têm duas linhas, e um não vê a do outro.

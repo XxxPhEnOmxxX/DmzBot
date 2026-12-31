@@ -97,6 +97,13 @@ beforeEach(() => {
 afterEach(async () => { await act(async () => root.unmount()); document.body.innerHTML = ""; vi.unstubAllGlobals(); });
 
 describe("the triggers of a link, by who reads them", () => {
+  it("says a person answers for one whose responsible the reader does not see, and nothing once they are gone", async () => {
+    held = [trigger({ responsible: null, hiddenResponsible: true }), trigger({ id: "t2", responsible: null })];
+    await open();
+    expect(row("t1").textContent).toContain("A person answers for it");
+    expect(row("t2").textContent).not.toContain("answers for it");
+  });
+
   it("shows who manages the channel and edits the bot the sentence, the state, the counts and every control", async () => {
     await open();
     const text = row("t1").textContent!;

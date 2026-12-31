@@ -42,6 +42,7 @@ export function createRename({ store, spaceOf, people, outbox, wake, log = (line
     db.prepare("INSERT INTO stops (scope, ref, at) SELECT scope, ?, at FROM stops WHERE ref = ? ON CONFLICT DO UPDATE SET at = max(at, excluded.at)").run(toRef, fromRef);
     db.prepare("DELETE FROM stops WHERE ref = ?").run(fromRef);
     db.prepare("UPDATE messages_left SET ref = ? WHERE channel = ? AND ref = ?").run(toRef, channel, fromRef);
+    db.prepare("UPDATE OR REPLACE left_ignored SET ref = ? WHERE channel = ? AND ref = ?").run(toRef, channel, fromRef);
     const old = db.prepare("SELECT id, sealed FROM contacts WHERE channel = ? AND ref = ?").get(channel, fromRef);
     if (!old) return "same";
     const was = String(old.id), known = openSender(store, "contact", was, old.sealed as Uint8Array);
