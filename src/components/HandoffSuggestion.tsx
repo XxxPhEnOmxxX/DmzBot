@@ -145,7 +145,7 @@ export function HandoffSuggestion({ app, status, request, botName, initialPhase 
   return (
     <div role="group" aria-label={t("handoff.suggest.label", { app: app.label })} data-handoff-suggestion={phase}
       className={cn("mt-3 flex w-full max-w-[560px] items-center gap-2.5 rounded-[18px] p-4 text-start", ELEVATED_CARD)}>
-      <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-composer ring-[0.5px] ring-inset ring-ink/10">
+      <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-composer inset-ring-[0.5px] inset-ring-ink/10">
         <ServiceIcon card={app} className="size-6" />
       </span>
       <div className="min-w-0 flex-1">

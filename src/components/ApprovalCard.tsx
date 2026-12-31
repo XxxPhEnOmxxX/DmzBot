@@ -23,6 +23,7 @@ import { yourComputerAsk } from "@/lib/your-computer";
 import { computerAskWords } from "@/lib/computer-ask";
 import { mcpRequestActionLabel } from "@/lib/mcp-request-label";
 import { useStoreDispatch } from "@/state/store-select";
+import { askStudioChange } from "@/lib/studio/asked";
 import { TriggerCard } from "./TriggerCard";
 import { CardHint } from "./CardHint";
 
@@ -297,6 +298,12 @@ export function appliedDetails(card: OptionCardData, name: string): string {
   return card.skillRequest?.teammates && card.skillRequest.preview ? card.skillRequest.preview : card.subtitle;
 }
 
+/** The way to undo what the card no longer does: its line in the history of the Studio. */
+function HistoryLink({ change }: { change: string }) {
+  const dispatch = useStoreDispatch();
+  return <button type="button" onClick={() => { askStudioChange(change); dispatch({ type: "showStudio" }); }} className={cn(TEXT_ACTION, "text-accent")}>{t("approval.applied.openHistory")}</button>;
+}
+
 function AppliedChangeLine({
   card,
   name,
@@ -319,7 +326,8 @@ function AppliedChangeLine({
   const config = useContext(StoreContext)?.state.config ?? null;
   // The undo route refuses a team-memory card to anyone without bots.manage (person-cards.ts), so only /me's yes shows it.
   const reviewsTeamMemory = useCan("bots.manage") === true;
-  const canUndo = summary.canUndo && (!card.teamMemoryRequest || reviewsTeamMemory);
+  // Late, the card only refuses: the way to undo is the line of the history.
+  const canUndo = summary.canUndo && !card.orgRequest?.undoLate && (!card.teamMemoryRequest || reviewsTeamMemory);
   const undone = card.undone === true;
   const cancels = summary.cancels === true;
   const skill = card.skillRequest;
@@ -368,6 +376,7 @@ function AppliedChangeLine({
           )}
           {undone && !cancels && <span> · {card.undoneNote ?? t("approval.applied.undone")}</span>}
         </span>
+        {!undone && card.orgRequest?.undoLate && card.orgRequest.change && <HistoryLink change={card.orgRequest.change} />}
         {!undone && canUndo && threadId && (
           <button
             type="button"

@@ -618,6 +618,14 @@ describe("a group being put together", () => {
     expect(document.activeElement?.getAttribute("aria-label")).toBe("Coordinator");
   });
 
+  it("says which bot is missing a connection it asked for", async () => {
+    serve(seen({}, [{ ...BOT, unconnected: true }]));
+    await mount();
+    await open("Sul");
+    expect(block()!.textContent).toContain("Caixa is missing a connection it asked for");
+    expect(buttonText(block()!, "Open its card")).not.toBeNull();
+  });
+
   it("is activated after what it does is shown, and says when it could not", async () => {
     serve(seen(), studio);
     await mount();

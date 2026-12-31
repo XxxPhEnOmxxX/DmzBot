@@ -14,7 +14,7 @@ type Fields = BotUpdatePatch & Pick<Bot, "alwaysAllow" | "recordBrowserSteps" | 
 export type FieldPatch = { [Name in keyof Fields]?: Fields[Name] | null } & { cwd?: string | null };
 
 interface Said { key: number; text: string; failed?: boolean; sending?: boolean; undo?: () => Promise<Undone> }
-type Along = Pick<BotUpdatePatch, "keepThreadModels" | "threadId" | "applyToAllThreads">;
+type Along = Pick<BotUpdatePatch, "keepThreadModels" | "threadId" | "applyToAllThreads"> & { keepPersonApps?: true };
 export interface SaveField {
   /** The field on the screen: where `below` says what came of it. */
   at: string;

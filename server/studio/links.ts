@@ -28,7 +28,7 @@ export function readLinks({ links, ends, personalOwner }: LinksDeps, nodes: Read
     const link = ends(view.id);
     if (!link) return [];
     const from = nodeOf(link.from), to = nodeOf(link.to);
-    return nodes.has(from) && nodes.has(to) ? [{ id: nodeId("link", view.id), from, to, kind: "agent", state: view.standing.status,
+    return nodes.has(from) && nodes.has(to) ? [{ id: nodeId("link", view.id), from, to, kind: "agent", state: view.standing.status, ...(view.administration ? { administration: true as const } : {}),
       can: (view.actions ?? []).flatMap((one) => (OPERATIONS[one] ? [action(OPERATIONS[one], true, "")] : [])) }] : [];
   });
 }

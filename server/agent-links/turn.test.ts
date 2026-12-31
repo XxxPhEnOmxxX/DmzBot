@@ -18,6 +18,7 @@ function world(over: Partial<LinkTurnsDeps> = {}) {
   const marks: Array<[string, unknown]> = [];
   const decisions: unknown[] = [];
   const wrote: unknown[] = [], audits: unknown[] = [], refusedUses: unknown[] = [];
+  const openers = new Map<string, string>();
   const deps: LinkTurnsDeps = {
     sayWrote: (threadId, said) => void wrote.push([threadId, said]),
     sayRefused: (threadId, what) => void refusedUses.push([threadId, what]),
@@ -28,8 +29,10 @@ function world(over: Partial<LinkTurnsDeps> = {}) {
       const task = { threadId: `t${tasks.length + 1}`, title, openedBy: openedBy as never };
       tasks.push(task);
       started.push([botId, opener]);
+      openers.set(task.threadId, opener);
       return task as never;
     },
+    openedFor: (threadId) => openers.get(threadId),
     keyOfPerson: (id) => `p_${id}`,
     nameOfPerson: (id) => id[0]!.toUpperCase() + id.slice(1),
     personalOwner: (botId) => (botId === "ana-bot" ? "ana" : botId === "bruno-bot" ? "bruno" : null),
@@ -215,8 +218,15 @@ describe("what reached who asked", () => {
 
 describe("the apps a link's conversation may read", () => {
   const released = (over: Partial<AgentLink> = {}) => link({ mode: "granted", released: { sources: ["app:googlecalendar"] }, ...over });
-  const releasing = (current: () => AgentLink, standing = () => true) => {
-    const at = world({ linkOf: () => current(), standing });
+  // U5: nothing is released between two people's own agents, whatever a link recorded before says.
+  it("releases nothing between two people's own agents", () => {
+    const at = releasing(() => released(), () => true, () => true);
+    expect(at.turns.releases("t1")).toBeNull();
+    expect(at.turns.releasedFiles("t1")).toEqual([]);
+    expect(() => at.turns.open(released({ can: ["work"] }), { ...ask, rootId: "g9", mode: "work" })).toThrow("server.links.notAllowed");
+  });
+  const releasing = (current: () => AgentLink, standing = () => true, personalPair?: LinkTurnsDeps["personalPair"]) => {
+    const at = world({ linkOf: () => current(), standing, ...(personalPair ? { personalPair } : {}) });
     at.turns.open(current(), ask);
     return at;
   };
@@ -357,5 +367,80 @@ describe("the granting person's memory, released by a link", () => {
   it("is never released by a link to a bot others use", () => {
     const now = memory({ to: { kind: "bot", id: "bruno-bot" } });
     expect(world1(() => now, () => true).turns.ownerMemory("bruno-bot", "t1")).toBe("");
+  });
+});
+
+describe("a link of the administration", () => {
+  const administered = () => link({ origin: "administration", madeBy: "adm", readerId: "bruno", grantedBy: "adm" });
+
+  it("is answered in a conversation opened for the owner of who answers, never for who made it", () => {
+    const at = world({ linkOf: administered });
+    at.turns.open(administered(), ask);
+    expect(at.started).toEqual([["bruno-bot", "p_bruno"]]);
+  });
+
+  it("names the reader, not who made it, as who answers for a refusal", () => {
+    const at = world({ linkOf: administered });
+    const task = at.turns.open(administered(), ask);
+    at.turns.answers({ threadId: task.threadId, requestId: "r1", tool: "Bash", summary: "ls", requestType: "tool" } as never, { id: "bruno-bot", name: "Bruno's helper", modelSelection: { instanceId: "i" } } as never, () => {});
+    expect(at.log.record).toHaveBeenCalledWith(expect.objectContaining({ responsible: "p_bruno" }));
+  });
+
+  it("starts another conversation when who reads it changed, and leaves the former one as it was", () => {
+    const at = world({ linkOf: administered });
+    at.turns.open(administered(), ask);
+    at.turns.open(administered(), ask);
+    expect(at.started).toHaveLength(1);
+    at.turns.open({ ...administered(), readerId: "sam" }, ask);
+    expect(at.started).toEqual([["bruno-bot", "p_bruno"], ["bruno-bot", "p_sam"]]);
+  });
+});
+
+// The former reader keeps the conversation that was theirs, to read; it serves the link no longer (ADR 0038).
+describe("a conversation of a link of the administration after its reader changed", () => {
+  const administered = (readerId: string) => link({ origin: "administration", madeBy: "adm", readerId, grantedBy: "adm", to: { kind: "bot", id: "billing" } });
+  const refusedIn = (readerNow: string) => {
+    const tellRefused = vi.fn();
+    let reader = "bruno";
+    const at = world({ linkOf: () => administered(reader), tellRefused });
+    const task = at.turns.open(administered("bruno"), ask);
+    reader = readerNow;
+    const say = vi.fn();
+    const answered = at.turns.answers({ threadId: task.threadId, requestId: "r1", tool: "Bash", summary: "ls", requestType: "tool" } as never, { id: "billing", name: "Billing", modelSelection: { instanceId: "i" } } as never, say);
+    return { at, say, answered, tellRefused };
+  };
+
+  it("counts a refusal on the link and tells who reads it, while the conversation is the reader's", () => {
+    const { at, tellRefused } = refusedIn("bruno");
+    expect(at.log.record).toHaveBeenCalledWith(expect.objectContaining({ type: "gate-refused", responsible: "p_bruno" }));
+    expect(tellRefused).toHaveBeenCalledTimes(1);
+  });
+
+  it("still refuses and says so there, counting nothing on the link and telling the new reader nothing", () => {
+    const { at, say, answered, tellRefused } = refusedIn("sam");
+    expect(answered).toBe(true);
+    expect(say).toHaveBeenCalled();
+    expect(at.log.record).not.toHaveBeenCalled();
+    expect(tellRefused).not.toHaveBeenCalled();
+  });
+
+  it("tells the mandate door to count nothing there, while in the reader's own conversation it counts", () => {
+    let reader = "bruno";
+    const at = world({ linkOf: () => administered(reader) });
+    const turn = { botId: "billing", threadId: at.turns.open(administered("bruno"), ask).threadId, generation: "g" };
+    expect(at.turns.mandateSource(turn)).toEqual({ subject: { kind: "link", id: "l1" }, classes: [] });
+    reader = "sam";
+    expect(at.turns.mandateSource(turn)).toEqual({ subject: { kind: "link", id: "l1" }, classes: [], silent: true });
+  });
+
+  it("does the same with an app use refused there", () => {
+    let reader = "bruno";
+    const at = world({ linkOf: () => administered(reader) });
+    const threadId = at.turns.open(administered("bruno"), ask).threadId;
+    reader = "sam";
+    const call = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "COMPOSIO_MULTI_EXECUTE_TOOL", arguments: { tools: [{ tool_slug: "GOOGLECALENDAR_CREATE_EVENT", arguments: {} }] } } };
+    expect(at.turns.appRefusal({ threadId, botId: "billing", generation: "g7", connectorsFor: "p_bruno" }, call)).not.toBeNull();
+    expect(at.refusedUses).toEqual([[threadId, "GOOGLECALENDAR_CREATE_EVENT"]]);
+    expect(at.log.record).not.toHaveBeenCalled();
   });
 });

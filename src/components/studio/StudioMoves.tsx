@@ -4,7 +4,7 @@ import type { Drop } from "@/lib/studio/drag";
 import { namesIn } from "@/lib/studio/tree";
 import { fetchLinkTargets, isEventSource, type LinkOperation } from "@/lib/studio/link-drag";
 import type { GroupRequest } from "@/lib/open-group";
-import { parseNodeId, type StudioView } from "../../../shared/studio";
+import { nodeId, parseNodeId, type StudioView } from "../../../shared/studio";
 import { EventChannelPull, eventLinkTargets } from "./channels/EventChannelSlot";
 import { AssemblyNote } from "./AssemblyNote";
 import { LinkPreview } from "./LinkPreview";
@@ -20,7 +20,7 @@ export interface StudioMoves {
   /** Where a line pulled from this node may land; null where it could not be read. */
   targets: typeof fetchLinkTargets;
   /** A line pulled to where it may land. An entry channel's brings no operation: its slot is asked first. */
-  onLink: (from: string, to: string, operation?: LinkOperation) => void;
+  onLink: (from: string, to: string, operation?: LinkOperation, mayAsk?: true) => void;
   /** The link that waits for a yes, by the ids of its ends. */
   linking: { from: string; to: string } | null;
   /** Keeps the reading still during the gesture. */
@@ -53,21 +53,21 @@ export function useStudioMoves({ view, hold, onGroup, onResource }: { view: Stud
     return {
       onDrop: drop, hold, activating, speaking: Boolean(picking || asking || notice),
       targets: async (from) => (isEventSource(from) ? eventLinkTargets(view, from) : fetchLinkTargets(from)),
-      onLink: (from, to, operation) => {
+      onLink: (from, to, operation, mayAsk) => {
         if (isEventSource(from)) setPicking({ from, to });
-        else if (operation) link(from, to, operation);
+        else if (operation) link(from, to, operation, mayAsk);
       },
       linking: picking ?? (asking?.link ? { from: asking.node, to: asking.link.to } : null),
       landing: asking && asking.activated === undefined && !asking.link && !isEventSource(asking.node) ? { node: asking.node, unit: asking.unit } : null,
       question: picking
         ? <EventChannelPull id={parseNodeId(picking.from)!.id} view={view} to={picking.to} onClose={() => setPicking(null)} onChoose={(operation) => change(operation, { node: picking.from, text: t("studio.channels.saved") })} />
         : asking && (asking.link
-        ? <LinkPreview from={name(asking.node)} to={name(asking.link.to)} operation={asking.link.operation} preview={asking.preview} error={asking.error} sending={asking.sending} onTerms={revise} onApply={apply} onCancel={cancel} />
+        ? <LinkPreview from={name(asking.node)} to={name(asking.link.to)} operation={asking.link.operation} mayAsk={asking.link.mayAsk} preview={asking.preview} error={asking.error} sending={asking.sending} onTerms={revise} onApply={apply} onCancel={cancel} />
         : isEventSource(asking.node)
         ? <MovePreview title={t("studio.channels.event.changing", { channel: name(asking.node) })} name={name(asking.node)} to={null} preview={asking.preview} error={asking.error} sending={asking.sending} onApply={apply} onCancel={cancel} />
         : asking.activated !== undefined
         ? <MovePreview title={t("studio.assembly.ask", { name: name(asking.node) })} applyLabel={t("studio.assembly.activate")} name={name(asking.node)} to={null} preview={asking.preview} error={asking.error} sending={asking.sending} onApply={apply} onCancel={cancel}>
-          {onGroup && <AssemblyNote told missing={asking.preview?.warnings?.map(({ code }) => code) ?? []} onGo={(block) => { cancel(); onGroup(parseNodeId(asking.node)!.id, block); }} onResource={onResource && (() => { cancel(); onResource(asking.node); })} />}
+          {onGroup && <AssemblyNote told missing={asking.preview?.warnings?.map(({ code }) => code) ?? []} unconnected={asking.preview?.warnings?.flatMap(({ bot }) => (bot ? [{ id: bot, name: name(nodeId("bot", bot)) }] : [])) ?? []} onGo={(block) => { cancel(); onGroup(parseNodeId(asking.node)!.id, block); }} onResource={onResource && (() => { cancel(); onResource(asking.node); })} />}
         </MovePreview>
         : <MovePreview title={asking.release && (asking.unit === null ? t("studio.release.askAll", { name: name(asking.node) }) : t("studio.release.ask", { name: name(asking.node), unit: name(asking.unit) }))} name={name(asking.node)} to={asking.unit === null ? null : name(asking.unit)} preview={asking.preview} error={asking.error} sending={asking.sending} onApply={apply} onCancel={cancel} />),
       over: !asking && notice && <UndoNotice key={notice.key} text={notice.text} node={notice.node} change={notice.change} failed={notice.failed} stays={notice.stays} sending={notice.sending} onUndo={undo} onDone={dismiss} />,

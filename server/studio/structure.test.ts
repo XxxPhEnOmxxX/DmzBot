@@ -17,7 +17,7 @@ const unit = (id: string, more: Partial<OrgUnitView> = {}): OrgUnitView =>
   ({ id, parentId: null, name: `Group ${id}`, label: "", defaultLevel: "chat", manages: false, ...more });
 
 /** What one person reads, with the real visibility over these bots and groups. */
-function readAs(key: string, { bots = [], units = [], permissions = [], held = [], assembling = {} }: { bots?: Bot[]; units?: OrgUnitView[]; permissions?: Permission[]; held?: string[]; assembling?: Record<string, string> }) {
+function readAs(key: string, { bots = [], units = [], permissions = [], held = [], assembling = {}, asking = [] }: { bots?: Bot[]; units?: OrgUnitView[]; permissions?: Permission[]; held?: string[]; assembling?: Record<string, string>; asking?: string[] }) {
   const id = key === LIA ? "lia" : "rui";
   const may = new Set(permissions);
   const auth = { kind: "session", via: "cookie", session: { id: "s", userId: id, identityPerson: true }, principal: { permissions: may } } as unknown as RequestAuth;
@@ -29,6 +29,7 @@ function readAs(key: string, { bots = [], units = [], permissions = [], held = [
     org: { view: () => view },
     person: (one) => ({ id: one === LIA ? "lia" : "rui", name: NAMES[one]! }),
     bots: () => bots,
+    asks: (botId) => (asking.includes(botId) ? 1 : 0),
     holds: { heldBots: () => [...held, ...Object.keys(assembling)], assemblingOf: (id) => assembling[id] ?? null, groupPause: (unitId) => ({ paused: held.includes(unitId), above: null }) },
   };
   return readStructure({ person: key, auth, visible }, deps);
@@ -75,6 +76,14 @@ describe("the tree one person reads", () => {
     expect(warned({ work: undefined }, [inside])).toEqual(["no-coordinator"]);
     expect(warned({ assembling: undefined, work: undefined }, [inside])).toBeUndefined();
     expect(warned({ manages: false, assembling: undefined, work: undefined })).toBeUndefined();
+  });
+
+  it("says a bot of a group being put together is missing a connection, only to who manages it and only of a bot they see", () => {
+    const work = { bot: null, person: null, pick: "load" as const, types: [], resource: true };
+    const warned = (more: Partial<OrgUnitView>, bots: Bot[]) => readAs(LIA, { units: [unit("ops", { manages: true, assembling: true, coordinatorId: "a", work, ...more })], bots, asking: ["a"] }).nodes.find((node) => node.id === "unit:ops")!.warnings;
+    expect(warned({}, [bot("a", { unitId: "ops" })])).toEqual(["no-connection"]);
+    expect(warned({ manages: false }, [bot("a", { unitId: "ops" })])).toBeUndefined();
+    expect(warned({}, [bot("a", { unitId: "ops", visibility: { people: [RUI] } })])).toEqual(["no-bots"]);
   });
 
   describe("whom a resource bot turns to", () => {

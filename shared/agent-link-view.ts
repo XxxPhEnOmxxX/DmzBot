@@ -28,6 +28,12 @@ export interface LinkView {
   to: LinkViewEnd;
   /** "mine": the viewer is a side of it. "network": seen only because they administer. */
   side: "mine" | "network";
+  /** Made by who administers (ADR 0038): marked as such wherever it is shown. */
+  administration?: true;
+  /** Of a take over offered: somebody else starts reading what passes, named only to who finds them. */
+  nextReader?: { name?: string };
+  /** Of a group, stopped with nobody left to read it: who administers cannot take it over until somebody answers. */
+  noReader?: true;
   can: LinkAbility[];
   /** The apps of who answers that it may read. */
   reads: string[];

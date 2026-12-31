@@ -113,7 +113,14 @@ export function createTeamBackup(store: Store, routines: Routine[], name: string
   const beside = new Map(exported.map((bot) => [bot.id, access.beside?.read(bot.id)])), capsHidden = [...beside.values()].filter((one) => one?.capHidden).length;
   if (capsHidden) warnings.push(`${capsHidden} bot(s) have a usage cap you may not see. It is not in this file, so they will come back paused.`);
   const botIds = new Set(exported.map((bot) => bot.id));
-  const groups = store.groups.map((group) => {
+  const unreadRooms = new Set<string>();
+  const groups = store.groups.flatMap((group) => {
+    const tasks = history(group);
+    // Security: a room none of whose conversations the exporter may read stays out whole, its name and bulletin too.
+    if (!tasks.length) {
+      unreadRooms.add(group.id);
+      return [];
+    }
     const memberIds = group.memberIds.filter((id) => botIds.has(id));
     if (group.memberIds.some((id) => !store.bot(id))) warnings.push(`Room “${group.name}” contains deleted bots. Its conversation is included with the remaining members.`);
     return {
@@ -123,8 +130,8 @@ export function createTeamBackup(store: Store, routines: Routine[], name: string
         ? { kind: "mentions" as const }
         : group.defaultResponder.kind === "auto" && group.defaultResponder.fallbackBotId && !memberIds.includes(group.defaultResponder.fallbackBotId)
           ? { kind: "auto" as const } : group.defaultResponder,
-      activeTask: group.threadId,
-      tasks: history(group).map((task, index) =>
+      activeTask: tasks.some((task) => task.key === group.threadId) ? group.threadId : tasks[0]!.key,
+      tasks: tasks.map((task, index) =>
         group.dm && index === 0 && typeof group.turnTimeoutMinutes === "number"
           ? { ...task, turnTimeoutMinutes: group.turnTimeoutMinutes }
           : task,
@@ -133,14 +140,17 @@ export function createTeamBackup(store: Store, routines: Routine[], name: string
   });
   // Of a bot or room that is here and not in this file, only how many: whoever exports may not see their names.
   let elsewhere = 0;
+  // Security: what points to a room left out as unreadable is neither counted nor named.
+  const leftWithRoom = (one: { groupId?: string }) => Boolean(one.groupId && unreadRooms.has(one.groupId));
   const validRoutines = routines.filter((routine) => {
+    if (leftWithRoom(routine)) return false;
     const room = groups.find((group) => group.key === routine.groupId);
     const valid = botIds.has(routine.botId) && (routine.target !== "room-goal" || !routine.groupId || (room && !room.dm && room.memberIds.includes(routine.botId)));
     if (!valid && store.bot(routine.botId) && (!routine.groupId || store.groups.some((one) => one.id === routine.groupId))) elsewhere++;
     else if (!valid) warnings.push(`Routine “${routine.name}” is not included because its bot, room or coordinator was deleted.`);
     return valid;
   });
-  const automations = exportAutomations(ways?.webhooks ?? [], ways?.apps ?? [], botIds, new Set(groups.map((group) => group.key)));
+  const automations = exportAutomations((ways?.webhooks ?? []).filter((one) => !leftWithRoom(one)), ways?.apps ?? [], botIds, new Set(groups.map((group) => group.key)));
   if (automations.elsewhere) warnings.push(`${automations.elsewhere} webhook(s) or app event(s) are not included because their bot or room is not in this backup.`);
   if (automations.webhooks || automations.appEvents) warnings.push(TEAM_BACKUP_WAYS_IN);
   const tree = structure?.read();

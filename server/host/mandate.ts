@@ -82,7 +82,8 @@ export interface MandateDeps {
 export interface AskedPeer { id: string; name?: string; link?: string }
 
 /** A turn answering a link of the agent network (2026-12-13-14): the classes the link releases now, and who answers. */
-export interface LinkWork { subject: WorkSubject; responsible?: string; classes: readonly ActionClass[] }
+/** `silent`: the conversation serves the link no longer, so nothing refused in it is written on the link. */
+export interface LinkWork { subject: WorkSubject; responsible?: string; classes: readonly ActionClass[]; silent?: true }
 export type LinkSource = (turn: TurnRef) => LinkWork | undefined;
 
 /** What the server woke a bot for (demands/authority.ts). `person`: who it is for; null when it cannot be told, and then
@@ -148,7 +149,7 @@ export function createMandate(deps: MandateDeps) {
 
   function behind(turn: TurnRef): Behind | null {
     const link = linkOf?.(turn);
-    if (link) return { subject: link.subject, link };
+    if (link) return link.silent ? { link } : { subject: link.subject, link };
     const demand = demandOf?.(turn);
     if (deps.turns.byAutomation(turn.threadId, turn.generation)) {
       const id = deps.turns.automationOf(turn.threadId, turn.generation);
@@ -293,7 +294,7 @@ export function createMandate(deps: MandateDeps) {
       : !person || !mayAuthorise(person, action.botId) ? "responsible-lacks"
       : action.cls === "send-pay" && deps.botAsksBeforeSending(action.botId) ? "bot-rule" : null;
     if (!reason) return { kind: "allow" };
-    record("gate-refused", { subject: link.subject, ...(person ? { responsible: person } : {}), ...(runId === undefined ? {} : { runId }) }, action.threadId, action.cls, action.tool, reason);
+    record("gate-refused", { subject: link.silent ? undefined : link.subject, ...(person ? { responsible: person } : {}), ...(runId === undefined ? {} : { runId }) }, action.threadId, action.cls, action.tool, reason);
     return refuse(reason);
   }
 

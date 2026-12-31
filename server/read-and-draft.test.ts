@@ -162,6 +162,12 @@ describe("the account a checked run reads and drafts in", () => {
     expect(draft).not.toHaveBeenCalled();
   });
 
+  it("refuses a tool that reads and then changes (2026-12-31-02)", () => {
+    for (const slug of ["GMAIL_GET_OR_CREATE_LABEL", "GOOGLECALENDAR_FIND_AND_UPDATE_EVENT", "gmail_search_replace"]) {
+      expect(refusedConnectorCall(call(slug), () => false), slug).toBe(slug);
+    }
+  });
+
   it("matches tool names in any case, so a lower-case name meets the same rules", () => {
     expect(refusedConnectorCall(named("gmail_fetch_emails", "ca_other"), never, accounts)).toBe("gmail_fetch_emails");
     expect(refusedConnectorCall(named("gmail_fetch_emails", "ca_mail"), never, accounts)).toBeNull();

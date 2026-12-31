@@ -10,7 +10,7 @@ import type { AgentLink, LinkAbility, LinkEnd, LinkTermsInput } from "../../shar
 import type { StudioImpactLine } from "../../shared/studio.ts";
 import { linkChange, linkFactKey, linkTermsNow } from "../agent-links/history.ts";
 import { agentLinks, type LinkRefusal, type LinkResult } from "../agent-links/links.ts";
-import { linkStatus, sameDirection, type LinkFacts } from "../agent-links/policy.ts";
+import { LINK_ROUNDS, linkStatus, sameDirection, type LinkFacts } from "../agent-links/policy.ts";
 import type { AgentLinkStore } from "../identity/agent-links.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { serverLine, type ServerLineKey } from "../server-lines.ts";
@@ -18,9 +18,12 @@ import { StudioRefusal, type FamilyOutcome, type OperationFamily } from "./apply
 import type { StoredOperation } from "./changes.ts";
 import type { StudioViewer } from "./structure.ts";
 
-export type LinkAsk =
-  | { fromGroup: string; toGroup: string; allBots?: boolean; can?: LinkAbility[]; rounds?: number; days?: number }
-  | { toBot: string; from: { kind: "group" | "bot" | "person"; id: string }; can?: LinkAbility[]; rounds?: number; days?: number };
+/** `administration`: asked on the map as a link of the administration (ADR 0038); it counts only where who asks does not
+ * grant, and a person is reached no other way. */
+export type LinkAsk = { can?: LinkAbility[]; rounds?: number; days?: number; administration?: true } & (
+  | { fromGroup: string; toGroup: string; allBots?: boolean }
+  | { toBot: string; from: { kind: "group" | "bot" | "person"; id: string } }
+  | { toPerson: string; from: { kind: "bot" | "person"; id: string } });
 
 export interface LinkFamilyDeps {
   store: AgentLinkStore;
@@ -32,6 +35,10 @@ export interface LinkFamilyDeps {
   offered(auth: RequestAuth, linkId: string): { viewer: string; actions: readonly LinkWebAction[] } | null;
   /** The names of its two ends, as this person reads them. */
   names(auth: RequestAuth, link: AgentLink): { from: string; to: string };
+  /** The name of a group a link would ask, which does not exist yet to be read by `names`. */
+  groupName(groupId: string): string;
+  /** The bot that would send over a link from this end and cannot, without “Teamwork”; null for a group, whose bots are many. */
+  unconnected(from: LinkEnd): string | null;
   /** The other side hears of what was done, as after a route. */
   told(viewer: string, link: AgentLink, news: "invited" | "accepted" | "added" | "changed" | "paused" | "resumed" | "ended"): void;
   language?(person: string): string | undefined;
@@ -44,23 +51,29 @@ const terms = {
   days: z.number().int().min(1).max(3650).optional(),
 };
 const link = z.string().min(1).max(64);
-const createSchema = z.object({ op: z.literal("create_agent_link"), from: end, to: end, allBots: z.boolean().optional(), bothWays: z.boolean().optional(), ...terms }).strict();
+const createSchema = z.object({ op: z.literal("create_agent_link"), from: end, to: end, allBots: z.boolean().optional(), bothWays: z.boolean().optional(), administration: z.literal(true).optional(), ...terms }).strict();
 const changeSchema = z.object({ op: z.literal("change_agent_link"), link, ...terms }).strict()
   .refine(({ can, rounds, days }) => can !== undefined || rounds !== undefined || days !== undefined);
 const toggle = <O extends "pause_agent_link" | "resume_agent_link" | "end_agent_link">(op: O) => z.object({ op: z.literal(op), link }).strict();
 
 /** What undoing writes; the schemas above refuse its fields. */
-type Restore = { op: "create_agent_link"; restore: { from: LinkEnd; to: LinkEnd; can: LinkAbility[]; maxRounds: number | null; expiresAt: number | null } };
+type Restore = { op: "create_agent_link"; restore: { from: LinkEnd; to: LinkEnd; can: LinkAbility[]; maxRounds: number | null; expiresAt: number | null; administration?: true } };
 type PutBack = { op: "change_agent_link"; link: string; terms: { can: LinkAbility[]; maxRounds: number | null; expiresAt: number | null } };
-type Asked = z.infer<typeof createSchema> | z.infer<typeof changeSchema> | { op: "pause_agent_link" | "resume_agent_link" | "end_agent_link"; link: string } | Restore | PutBack;
+type Asked = z.infer<typeof createSchema> | z.infer<typeof changeSchema> | { op: "pause_agent_link" | "resume_agent_link" | "end_agent_link"; link: string; back?: true } | Restore | PutBack;
 
 const DAY = 86_400_000;
-const CAN = { ask: "server.links.can.ask", work: "server.links.can.work", notify: "server.links.can.notify" } as const satisfies Record<LinkAbility, ServerLineKey>;
+/** A whole sentence for each, so that it reads well in every language. */
+const CAN = { ask: "server.studio.link.can.ask", work: "server.studio.link.can.work", notify: "server.studio.link.can.notify" } as const satisfies Record<LinkAbility, ServerLineKey>;
 const missing = () => new StudioRefusal(404, "missing", "server.studio.refused.missing");
 const denied = () => new StudioRefusal(403, "denied", "server.org.failed.denied");
 const invalid = () => new StudioRefusal(400, "invalid", "server.studio.refused.invalid");
-const refusal = (reason: LinkRefusal): StudioRefusal => {
+/** Of one of the administration the refusal says whose it is, not only that this person may not. */
+const administrations = () => new StudioRefusal(403, "administration", "server.studio.link.isAdministrations");
+const refusal = (reason: LinkRefusal, to = ""): StudioRefusal => {
+  if (reason === "administration") return administrations();
+  if (reason === "no-reader") return new StudioRefusal(409, "no-reader", "server.studio.link.noReader", undefined, { to });
   if (reason === "exists") return new StudioRefusal(409, "exists", "server.studio.link.exists");
+  if (reason === "personal-only") return new StudioRefusal(403, "personal", "server.studio.link.personalOnly");
   if (reason === "policy") return new StudioRefusal(403, "policy", "server.studio.link.policy");
   if (reason === "unknown" || reason === "ended") return missing();
   return reason === "invalid" ? invalid() : denied();
@@ -81,34 +94,44 @@ function rehearsalOf(store: AgentLinkStore): AgentLinkStore {
   };
 }
 
-export function linkFamily({ store, facts, proposal, offered, names, told, language }: LinkFamilyDeps): OperationFamily {
+export function linkFamily({ store, facts, proposal, offered, names, groupName, unconnected, told, language }: LinkFamilyDeps): OperationFamily {
   const sayTo = (viewer: StudioViewer) => (key: ServerLineKey, params?: Record<string, string>) => serverLine(language?.(viewer.person), key, params);
 
   /** The rules, run over `links`: what the link was and what it is after. */
   function act(viewer: StudioViewer, asked: Asked, links: AgentLinkStore): { before: AgentLink | null; after: AgentLink; who: string } {
     const ops = agentLinks({ store: links, facts });
+    /** The group a link being made asks, for the refusal that names it. */
+    let askedGroup = "";
     const done = (result: LinkResult, before: AgentLink | null, who: string) => {
-      if (!result.ok) throw refusal(result.reason);
+      if (!result.ok) throw refusal(result.reason, askedGroup);
       return { before, after: result.link, who };
     };
     if (asked.op === "create_agent_link") {
       const restore = "restore" in asked ? asked.restore : null;
       const from = restore ? restore.from : (asked as z.infer<typeof createSchema>).from, to = restore ? restore.to : (asked as z.infer<typeof createSchema>).to;
       const { can, rounds, days, allBots } = restore ? { can: restore.can, rounds: undefined, days: undefined, allBots: restore.from.kind === "group" && restore.from.scope === "bots-all" } : asked as z.infer<typeof createSchema>;
+      const { administration } = restore ?? (asked as z.infer<typeof createSchema>);
       let ask: LinkAsk;
-      if (to.kind === "group") {
+      if (to.kind === "person") {
+        if (from.kind === "group") throw invalid();
+        ask = { toPerson: to.id, from: { kind: from.kind as "bot" | "person", id: from.id }, can, rounds, days };
+      } else if (to.kind === "group") {
         if (from.kind !== "group") throw invalid();
         ask = { fromGroup: from.id, toGroup: to.id, allBots, can, rounds, days };
-      } else if (to.kind === "bot") ask = { toBot: to.id, from: { kind: from.kind as "group" | "bot" | "person", id: from.id }, can, rounds, days };
-      else throw invalid();
-      const found = proposal(viewer.auth, ask);
+      } else ask = { toBot: to.id, from: { kind: from.kind as "group" | "bot" | "person", id: from.id }, can, rounds, days };
+      const found = proposal(viewer.auth, administration ? { ...ask, administration } : ask);
       if (!found) throw denied();
-      return done(ops.request(found.viewer, { from: found.from, to: found.to, ...found.input, ...(restore ? { maxRounds: restore.maxRounds, expiresAt: restore.expiresAt } : {}) }), null, found.viewer);
+      if (found.to.kind === "group") askedGroup = groupName(found.to.id);
+      return done(ops.request(found.viewer, { from: found.from, to: found.to, administration, ...found.input, ...(restore ? { maxRounds: restore.maxRounds, expiresAt: restore.expiresAt } : {}) }), null, found.viewer);
     }
     const may = offered(viewer.auth, asked.link), before = links.get(asked.link);
     if (!may || !before || before.state === "ended") throw missing();
     const action = asked.op === "change_agent_link" ? "limit" : asked.op === "pause_agent_link" ? "pause" : asked.op === "resume_agent_link" ? "resume" : "end";
-    if (!may.actions.includes(action)) throw denied();
+    if (!may.actions.includes(action)) throw before.origin === "administration" ? administrations() : denied();
+    // Undoing a pause of a link to an archived group would answer done and leave it paused: nobody speaks for that end.
+    if (asked.op === "resume_agent_link" && asked.back && [before.from, before.to].some((end) => end.kind === "group" && !facts.groupLives(end.id))) {
+      throw new StudioRefusal(409, "no-group", "server.studio.link.groupArchived");
+    }
     if (asked.op !== "change_agent_link") return done(ops[action as "pause" | "resume" | "end"](may.viewer, before.id), before, may.viewer);
     const over: Partial<LinkTermsInput> = "terms" in asked ? asked.terms : {
       ...(asked.can ? { can: asked.can } : {}), ...(asked.rounds !== undefined ? { maxRounds: asked.rounds } : {}),
@@ -119,16 +142,17 @@ export function linkFamily({ store, facts, proposal, offered, names, told, langu
 
   function outcomeOf(viewer: StudioViewer, asked: Asked, { before, after }: { before: AgentLink | null; after: AgentLink }, links: AgentLinkStore): FamilyOutcome {
     const say = sayTo(viewer), { from, to } = names(viewer.auth, before ?? after);
-    const can = after.can.map((one) => say(CAN[one])).join(", "), params = { from, to, can };
+    const params = { from, to };
     const line = (family: ServerLineKey): StudioImpactLine => ({ family: "link", meaning: "routed", text: say(family, params) });
     const standing = linkStatus(after, facts, links.policy(), Date.now());
-    const wider = before !== null && (after.can.some((one) => !before.can.includes(one)) || (before.maxRounds !== null && (after.maxRounds === null || after.maxRounds > before.maxRounds))
+    // A link with no number of its own holds the installation's.
+    const holds = links.rounds() ?? LINK_ROUNDS;
+    const wider = before !== null && (after.can.some((one) => !before.can.includes(one)) || (after.maxRounds ?? holds) > (before.maxRounds ?? holds)
       || (before.expiresAt !== null && (after.expiresAt === null || after.expiresAt > before.expiresAt)));
     const gives = asked.op === "create_agent_link" || asked.op === "resume_agent_link" || wider;
     const takes = asked.op === "pause_agent_link" || asked.op === "end_agent_link" || (asked.op === "change_agent_link" && !wider);
     const lines = [
-      say(asked.op === "create_agent_link" ? "server.studio.link.created" : asked.op === "change_agent_link" ? "server.studio.link.changed"
-        : asked.op === "pause_agent_link" ? "server.studio.link.paused" : asked.op === "resume_agent_link" ? "server.studio.link.resumed" : "server.studio.link.ended", params),
+      ...(asked.op === "create_agent_link" || asked.op === "change_agent_link" ? after.can.map((one) => say(CAN[one], params)) : [say(asked.op === "pause_agent_link" ? "server.studio.link.paused" : asked.op === "resume_agent_link" ? "server.studio.link.resumed" : "server.studio.link.ended", params)]),
       ...(asked.op === "create_agent_link" || asked.op === "change_agent_link" ? [
         ...(after.maxRounds === null ? [] : [say("server.studio.link.rounds", { rounds: String(after.maxRounds) })]),
         ...(after.expiresAt === null ? [] : [say("server.studio.link.until", { date: new Date(after.expiresAt).toISOString().slice(0, 10) })]),
@@ -136,12 +160,14 @@ export function linkFamily({ store, facts, proposal, offered, names, told, langu
       ...(asked.op === "end_agent_link" ? [] : [
         ...(standing.status === "pending" ? [say(standing.reason === "awaiting-admin" ? "server.studio.link.awaitsAdmin" : "server.studio.link.awaitsAccept", params)] : []),
         ...(standing.status === "paused" && standing.reason === "no-coordinator" ? [say("server.studio.link.noCoordinator")] : []),
-        ...(asked.op === "create_agent_link" ? [say(after.from.kind === "group" && after.to.kind === "group" ? "server.studio.link.readsGroups" : "server.studio.link.readsManager", params)] : []),
+        ...(asked.op === "create_agent_link" ? [say(after.from.kind === "group" && after.to.kind === "group" ? "server.studio.link.readsGroups"
+          : after.origin === "administration" ? "server.studio.link.readsAdministered" : "server.studio.link.readsManager", params)] : []),
       ]),
     ];
-    const change = linkChange(before, after);
+    const change = linkChange(before, after), silent = asked.op === "create_agent_link" ? unconnected(after.from) : null;
     // The id of a link made in a rehearsal is another when it is made: nothing shown or kept for the yes carries it.
     return {
+      ...(silent ? { warnings: [{ code: "no-teamwork", group: "", bot: silent }] } : {}),
       lines, shown: [], gains: gives ? [line("server.studio.link.gain")] : [], losses: takes ? [line("server.studio.link.loss")] : [],
       hidden: false, confirm: gives, undoable: change.undo !== null, undo: change.undo ?? [], kept: change.operations,
     };
@@ -153,6 +179,7 @@ export function linkFamily({ store, facts, proposal, offered, names, told, langu
   /** Several are one preview, one row of history and one undo. */
   const together = ([first, ...more]: FamilyOutcome[]): FamilyOutcome => more.reduce((all, one) => ({
     ...all, lines: [...new Set([...all.lines, ...one.lines])], gains: [...all.gains!, ...one.gains!], losses: [...all.losses!, ...one.losses!],
+    ...(all.warnings || one.warnings ? { warnings: [...(all.warnings ?? []), ...(one.warnings ?? [])] } : {}),
     confirm: all.confirm || one.confirm, undoable: all.undoable && one.undoable, undo: [...all.undo, ...one.undo], kept: [...all.kept, ...one.kept],
   }), first!);
   /** Each is run over `links` in turn, so the second is judged with the first in place. */

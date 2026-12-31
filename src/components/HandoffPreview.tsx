@@ -89,7 +89,7 @@ export function HandoffPreview({ botId, threadId, place, label, onOpen, disabled
       disabled={disabled}
       aria-label={label}
       data-preview-phase={phase}
-      className="group relative block aspect-[16/10] w-full overflow-hidden bg-black text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus disabled:cursor-wait"
+      className="group relative block aspect-[16/10] w-full overflow-hidden bg-black text-white focus-visible:outline-none focus-visible:inset-ring-2 focus-visible:inset-ring-focus disabled:cursor-wait"
     >
       {live && <canvas ref={canvas} aria-hidden="true" className={cn("absolute inset-0 h-full w-full object-contain", phase !== "live" && "opacity-0")} />}
       {!live && frame && <img src={frame} alt="" className="absolute inset-0 h-full w-full object-contain" />}

@@ -615,7 +615,7 @@ The organisation as a tree on a canvas, and the app's first page (change 2026-12
   become one, with the count. The only other line is work under way, in the look of activity alone: a row of beads,
   moving while it runs and still, with its words, while it waits. The legend names every stroke in sight.
 - **The middle goes in, the edge puts in order.** A group let go on the middle half of another's card goes inside it; near
-  the edge it takes its place between the two. A tool goes to a group or to the whole company. What cannot take it fades,
+  the edge it takes its place between the two. A tool goes to a bot, a group or the whole company. What cannot take it fades,
   and the pointer says why. The menu has the same destinations, for the keyboard and for touch.
 - **A link is pulled from the node in focus,** by the point at its corner. Where it may land stays lit, the rest fades,
   and the pointer says why over it; the line is dashed until the yes. "Link to…", in the node's menu and on the row of
@@ -625,7 +625,7 @@ The organisation as a tree on a canvas, and the app's first page (change 2026-12
   under its own heading in the question. When something changes meanwhile, the question is asked again and says so.
 - **A group being put together says so in words,** on the map, in the list and on its page, only to who manages it. Its
   activation is a question like a move's: who starts to work, what is still missing with a way to each, Activate and
-  Cancel, then Undo. What is missing warns and never blocks.
+  Cancel, then Undo. What is missing warns and never blocks; a bot missing a connection it asked for is named to who manages the group, with a way to open its card.
 - **What a bot changed is outlined, with the words** "Changed now", or "Changed now, inside" on what stands for a
   closed branch; in the list, on the row. One notice says it, with Undo and See on the map; the camera moves only on
   that button, and the outline leaves with the notice.
@@ -634,7 +634,9 @@ The organisation as a tree on a canvas, and the app's first page (change 2026-12
   on.
 - **History is a view of its own,** in place of the map and the list: newest first, narrowed to the node in focus with a
   way out. A row says what changed in sentences, who and by which way; its button leads to the node. Undo there always
-  shows the preview and asks for the yes, and a refusal shows the reason alone. What has no undo says so.
+  shows the preview and asks for the yes, and a refusal shows the reason alone. What has no undo says so. A bot's card
+  that no longer undoes, since that gives back access, drops its Undo and offers the way here, to the line
+  of its change.
 - **What wakes a bot stands on the line to it.** A trigger is a row of the link between a channel and a bot: what wakes
   it in a sentence, its state in words and who answers for it. Turning one on asks what it may do alone; who may not
   change it gets the sentence without the words or the names of the groups, and no control.

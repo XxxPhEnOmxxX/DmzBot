@@ -223,3 +223,14 @@ describe("outboundCallsIn", () => {
     expect(isOutboundTool("other", "Run mcp_computer_click")).toBe(false);
   });
 });
+
+describe("a name that begins by reading and then changes (2026-12-31-02)", () => {
+  it("is not a read, and one that makes a message that way is a send", () => {
+    for (const name of ["GOOGLESHEETS_FIND_REPLACE", "mcp__composio__SLACK_FIND_OR_CREATE_MESSAGE", "mcp__crm__getOrCreateContact"]) {
+      expect(isReadOnlyTool(name), name).toBe(false);
+    }
+    expect(isOutboundTool("SLACK_FIND_OR_CREATE_MESSAGE")).toBe(true);
+    expect(isReadOnlyTool("mcp_composio_REDDIT_GET_POST")).toBe(true);
+    expect(isOutboundTool("SLACK_LIST_DELETED_MESSAGES")).toBe(false);
+  });
+});

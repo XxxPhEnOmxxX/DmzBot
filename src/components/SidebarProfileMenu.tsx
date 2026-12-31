@@ -410,7 +410,7 @@ export function SidebarProfileMenu({ circle = false, archived }: { circle?: bool
             data-sidebar-account=""
             className={cn("relative flex size-9 items-center justify-center rounded-full ring-2 transition-shadow", open ? "ring-ink/15" : "ring-transparent hover:ring-ink/10")}
           >
-            <InitialsAvatar initials={initials} avatarUrl={profile?.avatarUrl} size={36} fallback={initials === "?" ? <UserRound size={16} aria-hidden /> : undefined} fontSize={14} className="ring-1 ring-inset ring-ink/[0.04]" />
+            <InitialsAvatar initials={initials} avatarUrl={profile?.avatarUrl} size={36} fallback={initials === "?" ? <UserRound size={16} aria-hidden /> : undefined} fontSize={14} className="inset-ring-1 inset-ring-ink/[0.04]" />
             {dot && <span aria-hidden data-account-dot={dot} className={cn("absolute -end-0.5 -top-0.5 size-2.5 rounded-full ring-2 ring-panel", DOT_COLOR[dot])} />}
           </span>
         )}

@@ -97,6 +97,26 @@ describe("a run", () => {
   });
 });
 
+describe("a bot missing a connection", () => {
+  const warnings = (unconnected: OperationsDeps["bots"]["unconnected"]) => {
+    const id = org.createUnit(boss, { name: "Sul" }).id;
+    bots[0]!.unitId = id;
+    org.setAssembling(boss, id, true);
+    return make({ bots: { all: () => bots, may: () => true, stage: () => {}, unstage: () => {}, place: () => {}, unconnected } })
+      .rehearse(boss, [{ op: "activate_unit", group: id }], "screen");
+  };
+
+  it("is told, by name and by bot, when the group is about to work", () => {
+    const seen = warnings((_person, botId) => botId === "till");
+    expect(seen.warnings).toContainEqual(expect.objectContaining({ code: "no-connection", bot: "till" }));
+    expect(seen.lines.join("\n")).toContain("Caixa");
+  });
+  it("is not told where the gate says no", () => {
+    const seen = warnings(() => false);
+    expect(seen.warnings.map(({ code }) => code)).not.toContain("no-connection");
+  });
+});
+
 describe("taking back a move of the bot that coordinated its group", () => {
   const setUp = () => {
     const [south, north] = ["Sul", "Norte"].map((name) => org.createUnit(boss, { name }).id) as [string, string];

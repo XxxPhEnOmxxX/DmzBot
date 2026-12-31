@@ -107,6 +107,7 @@ describe("linking from the menu", () => {
     await settle();
     press(item("Fiscal"));
     await settle();
+    expect([...dialog()!.querySelectorAll<HTMLInputElement>("input[inputmode=numeric]")].map((one) => one.placeholder), "an empty field says what holds").toEqual(["Installation default", "No end date"]);
     const box = (label: string) => [...dialog()!.querySelectorAll("label")].find((one) => one.textContent === label)!.querySelector("input")!;
     flushSync(() => box("In both directions").click());
     await settle();
@@ -136,6 +137,12 @@ describe("pulling a line", () => {
     expect(container.querySelector("[data-studio-link-refused]")!.textContent).toBe("Only who manages that group may.");
     expect(faded()).toContain(LAB);
     expect(faded()).not.toContain(TAX);
+    // Under the node that refuses, never over a neighbour: it does not follow the pointer.
+    const refusal = () => container.querySelector<HTMLElement>("[data-studio-link-refused]")!.style;
+    const { left, top, height } = one(LAB).style;
+    expect([refusal().left, refusal().top]).toEqual([left, `${parseFloat(top) + parseFloat(height)}px`]);
+    send("pointermove", window as unknown as Element, middle(LAB, 4));
+    expect([refusal().left, refusal().top]).toEqual([left, `${parseFloat(top) + parseFloat(height)}px`]);
     send("pointermove", window as unknown as Element, middle(TAX));
     expect(container.querySelector("[data-studio-link-refused]")).toBeNull();
     send("pointerup", window as unknown as Element, middle(TAX));

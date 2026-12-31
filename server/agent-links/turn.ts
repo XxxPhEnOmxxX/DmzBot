@@ -16,10 +16,10 @@ import { peerName, type RosterMember } from "../peer-roster.ts";
 import { appsReleased, classesReleased, memoryReleased, relayRefusal, writesIn, type LinkApp, type LinkClass, type LinkWrites } from "./apps.ts";
 import type { TurnRef } from "../../shared/mandate.ts";
 import type { LinkWork } from "../host/mandate.ts";
+import { LINK_ROUNDS } from "./policy.ts";
 import type { Message, TaskRecord } from "../store.ts";
 
-/** How many times one request may go through a link that names no limit, where the installation set none either. */
-export const LINK_ROUNDS = 4;
+export { LINK_ROUNDS };
 
 type RequestOpened = Extract<RuntimeEvent, { type: "request.opened" }>;
 type OpenedBy = NonNullable<TaskRecord["openedBy"]>;
@@ -41,6 +41,10 @@ export interface LinkTurnsDeps {
   standing?(link: AgentLink): boolean;
   /** The installation's own number of rounds, when an admin set one. */
   defaultRounds?(): number | null;
+  /** Both ends are one person's own agent now (policy.ts `betweenPersonal`): no work, and nothing released. */
+  personalPair?(link: AgentLink): boolean;
+  /** The person key a conversation was opened for. */
+  openedFor(threadId: string): string | undefined;
   keyOfPerson(personId: string): string | null;
   nameOfPerson(personId: string): string | null;
   personalOwner(botId: string): string | null;
@@ -105,7 +109,7 @@ export function createLinkTurns(deps: LinkTurnsDeps) {
    * own agent, in force. Null otherwise. */
   function granting(threadId: string): { person: string; released: Released } | null {
     const id = linkIdOf(threadId), link = id === null ? null : deps.linkOf(id);
-    if (!link?.grantedBy || link.mode !== "granted" || link.to.kind !== "person" || link.to.id !== link.grantedBy || !deps.standing?.(link)) return null;
+    if (!link?.grantedBy || link.mode !== "granted" || link.to.kind !== "person" || link.to.id !== link.grantedBy || deps.personalPair?.(link) || !deps.standing?.(link)) return null;
     const person = deps.keyOfPerson(link.grantedBy);
     return person ? { person, released: link.released } : null;
   }
@@ -127,7 +131,7 @@ export function createLinkTurns(deps: LinkTurnsDeps) {
   function releasedFiles(threadId: string): PointedFile[] {
     const id = linkIdOf(threadId), link = id === null ? null : deps.linkOf(id);
     if (link?.to.kind !== "bot") return granting(threadId)?.released.files ?? [];
-    return link.grantedBy && link.mode === "granted" && deps.standing?.(link) ? link.released.files ?? [] : [];
+    return link.grantedBy && link.mode === "granted" && !deps.personalPair?.(link) && deps.standing?.(link) ? link.released.files ?? [] : [];
   }
 
   const releasesMemory = (threadId: string): string | null => {
@@ -139,16 +143,23 @@ export function createLinkTurns(deps: LinkTurnsDeps) {
    * nobody: its refusals are on the list of the network. */
   function warn(link: AgentLink | null, threadId: string, botId: string, what: string): void {
     const opened = deps.taskOf(threadId)?.openedBy;
-    if (!link?.grantedBy || link.to.kind === "person" || !opened) return;
-    const person = deps.keyOfPerson(link.grantedBy);
+    const reader = link && linkReader(link);
+    if (!link || !reader || link.to.kind === "person" || !opened) return;
+    const person = deps.keyOfPerson(reader);
     if (!person || !deps.log.claimNotice(`link-release:${link.id}:${link.updatedAt}:${what}`)) return;
     deps.tellRefused?.(person, { name: askedBy({ id: opened.botId, name: opened.name }), botId, what });
   }
 
+  /** Security invariant (ADR 0038): a conversation opened for a former reader of a link of the administration stays
+   * theirs to read, and serves the link no longer: nothing refused in it counts on the link or reaches the new reader. */
+  const formerReaders = (link: AgentLink | null, threadId: string): boolean =>
+    link?.origin === "administration" && deps.openedFor(threadId) !== deps.keyOfPerson(linkReader(link) ?? "");
+
   /** An app use the link does not release counts on it and on the request's history, as a refused approval does. */
   function refusedUse(linkId: string, capability: { threadId: string; generation?: string }, tool: string): void {
-    const granter = deps.linkOf(linkId)?.grantedBy, responsible = granter ? deps.keyOfPerson(granter) : null;
+    const link = deps.linkOf(linkId), reader = link && linkReader(link), responsible = reader ? deps.keyOfPerson(reader) : null;
     deps.sayRefused?.(capability.threadId, tool);
+    if (formerReaders(link, capability.threadId)) return;
     deps.log.record({
       at: clock(), type: "gate-refused", subject: { kind: "link", id: linkId }, ...(responsible ? { responsible } : {}),
       ...(capability.generation ? { runId: capability.generation } : {}), threadId: capability.threadId, tool, reason: "outside-link", needsAttention: true,
@@ -166,6 +177,7 @@ export function createLinkTurns(deps: LinkTurnsDeps) {
     mandateSource(turn: TurnRef): LinkWork | undefined {
       const id = linkIdOf(turn.threadId);
       if (id === null) return undefined;
+      if (formerReaders(deps.linkOf(id), turn.threadId)) return { subject: { kind: "link", id }, classes: [], silent: true };
       const from = granting(turn.threadId);
       return { subject: { kind: "link", id }, ...(from ? { responsible: from.person } : {}), classes: from ? held(turn.threadId, turn.generation, classesReleased(from.released)) : [] };
     },
@@ -223,10 +235,24 @@ export function createLinkTurns(deps: LinkTurnsDeps) {
       }
     },
 
+    /** Whether the link still has a round for this work; takes nothing. */
+    hasRound(link: AgentLink, rootId: string): boolean {
+      return (rounds.get(`${link.id}\n${rootId}`) ?? 0) < (link.maxRounds ?? deps.defaultRounds?.() ?? LINK_ROUNDS);
+    },
+
+    /** Takes one of the link's rounds for this work; false once they are spent. */
+    spend(link: AgentLink, rootId: string): boolean {
+      const request = `${link.id}\n${rootId}`, done = rounds.get(request) ?? 0;
+      if (!this.hasRound(link, rootId)) return false;
+      rounds.set(request, done + 1);
+      if (rounds.size > ROUNDS_KEPT) rounds.delete(rounds.keys().next().value!);
+      return true;
+    },
+
     /** The conversation this work runs in; throws with the sentence for the asking bot when it may not be sent. */
     open(link: AgentLink, send: LinkSend): TaskRecord {
       const refuse = (key: LinkKey): Error => new Error(deps.line(send.fromThreadId, key, { name: peerName(send.target.name) }));
-      if (!link.can.includes(ABILITY[send.mode])) throw refuse("server.links.notAllowed");
+      if (!link.can.includes(ABILITY[send.mode]) || (send.mode === "work" && deps.personalPair?.(link))) throw refuse("server.links.notAllowed");
       if (send.room) throw refuse("server.links.notInRoom");
       if (send.files > 0) throw refuse("server.links.noFiles");
       if (!deps.confinedEngine(send.target.id)) throw refuse("server.links.engine");
@@ -236,7 +262,9 @@ export function createLinkTurns(deps: LinkTurnsDeps) {
       if (!opener) throw refuse("server.links.notAllowed");
       const name = askedBy(send.from);
       const live = deps.tasks(send.target.id).find((task) =>
-        task.openedBy?.kind === "link" && task.openedBy.linkId === link.id && task.openedBy.botId === send.from.id && !task.closedBy && task.archivedAt === undefined);
+        task.openedBy?.kind === "link" && task.openedBy.linkId === link.id && task.openedBy.botId === send.from.id && !task.closedBy && task.archivedAt === undefined
+        // Of one of the administration, a conversation opened for a former reader is theirs: the new one gets another.
+        && (link.origin === "agreed" || deps.openedFor(task.threadId) === opener));
       const task = live ?? deps.open(send.target.id, deps.line(send.fromThreadId, "server.links.title", { name }),
         { botId: send.from.id, name: send.from.name, threadId: send.fromThreadId, at: clock(), kind: "link", linkId: link.id }, opener);
       if (!task) throw refuse("server.links.notAllowed");
@@ -250,17 +278,18 @@ export function createLinkTurns(deps: LinkTurnsDeps) {
     answers(event: RequestOpened, asker: Asker, say: Say): boolean {
       const linkId = linkIdOf(event.threadId);
       if (linkId === null) return false;
-      const link = deps.linkOf(linkId), granter = link?.grantedBy;
-      const responsible = granter ? deps.keyOfPerson(granter) : null;
+      const link = deps.linkOf(linkId), reader = link && linkReader(link);
+      const responsible = reader ? deps.keyOfPerson(reader) : null;
       say({ role: "bot", kind: "activity", tool: noticeTool("chat.notice.linkRefused", { what: event.summary.slice(0, 120) }, { ok: false }) });
       deps.decide({ threadId: event.threadId, requestId: event.requestId, botId: asker.id, botName: asker.name, tool: event.tool, summary: event.summary, decision: "auto-denied", source: "link" });
-      deps.log.record({
+      const former = formerReaders(link, event.threadId);
+      if (!former) deps.log.record({
         at: clock(), type: "gate-refused", subject: { kind: "link", id: linkId }, ...(responsible ? { responsible } : {}),
         ...(event.turnId ? { runId: event.turnId } : {}), threadId: event.threadId, ...(event.tool ? { tool: event.tool } : {}),
         reason: "outside-link", needsAttention: true,
       });
       // A question is the bot asking for an answer, not for something to be released.
-      if (event.requestType !== "question") warn(link, event.threadId, asker.id, event.tool ?? event.requestType);
+      if (!former && event.requestType !== "question") warn(link, event.threadId, asker.id, event.tool ?? event.requestType);
       const behavior = event.requestType === "question" ? "answer" as const : "deny" as const;
       void (async () => {
         if (event.requestId !== undefined) await deps.respond(event.providerInstanceId ?? asker.modelSelection.instanceId, event.threadId, event.requestId, { behavior, message: REFUSAL });
