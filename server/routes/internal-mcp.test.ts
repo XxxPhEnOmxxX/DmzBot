@@ -1198,6 +1198,7 @@ describe("who may use a server", () => {
     releasedTo: (name) => (name === "linear" ? ["Kiwi"] : []),
     apps: async () => [{ name: "app:gmail", releasedTo: ["all"] }],
     apply: async () => ({ state: "applied", text: "Released linear." }),
+    seen: async () => null,
   };
 
   it("hands the release actions on, without asking for a server of the configuration", async () => {
