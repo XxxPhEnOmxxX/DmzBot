@@ -100,6 +100,14 @@ it("ends with the name the service verified and the number, each only when there
   expect(other).not.toContain("Number:");
 });
 
+it("shows no verified name but the one the channel reads now, for the list may still hold one the server forgot", async () => {
+  state = "on";
+  view = { on: true, state: "on", address: "551155550100" };
+  await draw(channel({ on: true, state: "on", accountName: "Old Name" }));
+  expect(dialog()).toContain("Number: +551155550100");
+  expect(dialog()).not.toContain("Old Name");
+});
+
 it("warns when the channel answers with each person's own bot", async () => {
   await draw(channel({ links: [{ id: "l1", to: { own: true }, permissions: [], preset: null, strangers: false, mandate: null, mandateBy: null, start: null, startedToday: 0, startsHeld: null, default: true, idleHours: null, serves: true, triggers: [] }] }));
   expect(dialog()).not.toContain(`${OWN_WARNING} Link`);

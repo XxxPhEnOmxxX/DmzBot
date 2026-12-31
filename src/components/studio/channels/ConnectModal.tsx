@@ -185,7 +185,7 @@ function Steps({ channel, kind, changed, onClose, every }: { channel: MessengerV
   // The pairing says how the connection is doing; why it was refused comes with the channel, read again by then.
   const is = pairing?.state, step = is === "pairing" ? pairing!.step : null, why = read?.why ?? channel.why, address = read?.address ?? channel.address;
   const done = (address !== undefined && kindText(channel.kind, "connected", { address })) || t("studio.connect.done");
-  const name = read?.accountName ?? channel.accountName;
+  const name = read?.accountName;
   const verified = name === undefined ? null : kindText(channel.kind, "verifiedName", { name }), number = address === undefined ? null : kindText(channel.kind, "number", { address });
   const ended = (why && (kindText(channel.kind, `refused.${why}`) ?? t(ENDED[why]))) || t("studio.connect.ended.other"), hint = why ? kindText(channel.kind, `hint.${why}`) : null;
   const again = () => { if (risky) setAccepted(false); if (risky || why === "credentials" || is === "off") setAsking(true); else void send({}); };
