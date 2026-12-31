@@ -8,6 +8,7 @@ import { useAdvancedMode } from "@/lib/interface-mode";
 import { profileInitials } from "@/lib/profile-name";
 import { heldOf, mascotOf } from "@/lib/studio/bot-state";
 import { openedForList, structureOf } from "@/lib/studio/detail";
+import { markedPlaces } from "@/lib/studio/marks";
 import type { OpenedChoice } from "@/lib/studio/opened";
 import { branchTo } from "@/lib/studio/search";
 import type { StudioTree, TreeNode } from "@/lib/studio/tree";
@@ -16,6 +17,7 @@ import type { BotShow } from "./BotNode";
 import { BotStateMark } from "./BotStateMark";
 import { BranchNote } from "./BranchNote";
 import { channelState } from "./channels/channel-words";
+import { changedWord } from "./ChangeMark";
 import { NodeMenu } from "./NodeMenu";
 import { linkChoices } from "./use-link-drag";
 import { linksFrom } from "@/lib/studio/link-drag";
@@ -33,7 +35,7 @@ function Unread() {
 
 /** The organisation as a list by team: the same tree, choices and words as the map, for a narrow screen, for reading in
  * order and for a screen reader. What a bot has stays on the map. */
-export function StudioList({ view, tree: whole, bots, person, choice, onChoice, chosen, goTo, activating, moves, onChoose, onConfigure }: {
+export function StudioList({ view, tree: whole, bots, person, choice, onChoice, chosen, goTo, activating, moves, onChoose, onConfigure, marked }: {
   view: StudioView;
   /** The whole tree. */
   tree: StudioTree;
@@ -53,6 +55,8 @@ export function StudioList({ view, tree: whole, bots, person, choice, onChoice, 
   onChoose: (node: TreeNode) => void;
   /** Asked from a bot's row menu; left out, the row offers no such thing. */
   onConfigure?: (node: TreeNode) => void;
+  /** The ids of the nodes a bot just changed for this person. */
+  marked?: ReadonlySet<string>;
 }) {
   const advanced = useAdvancedMode(), list = useRef<HTMLUListElement>(null);
   const tree = useMemo(() => structureOf(whole, advanced), [whole, advanced]);
@@ -65,6 +69,15 @@ export function StudioList({ view, tree: whole, bots, person, choice, onChoice, 
     for (const { key, id, kind } of tree.nodes.values()) if (kind === "bot") for (const above of branchTo(tree, key)) found.set(above, (found.get(above) ?? new Set()).add(id));
     return found;
   }, [tree]);
+
+  const places = useMemo(() => markedPlaces(tree, (key) => key !== tree.root && branchTo(tree, key).every((above) => above === tree.root || opened.has(above) || tree.nodes.get(above)!.kind === "bot"), marked ?? []), [tree, opened, marked]);
+  const mark = (key: string) => {
+    const place = places.get(key);
+    return place && <span className={cn("block font-semibold text-accent-text", NODE_NOTE)}>{changedWord(place)}</span>;
+  };
+  const changed = (key: string) => { const place = places.get(key); return place && (place.own ? "own" : "inside"); };
+  // Not a ring: the project has a colour named `inset`, which `ring-inset` would paint it with.
+  const ringed = (key: string) => places.has(key) && "outline-2 -outline-offset-2 outline-accent";
 
   const wanted = useRef<string | null>(null);
   useEffect(() => {
@@ -95,13 +108,14 @@ export function StudioList({ view, tree: whole, bots, person, choice, onChoice, 
   const unread = (id: string) => { const bot = bots.get(id)?.bot; return bot !== undefined && botShowsUnread(bot); };
   const botRow = (node: TreeNode) => {
     const { key, id, name } = node, { bot, state, line, target }: BotShow = bots.get(id) ?? { state: held.get(id) ?? "ready" };
-    return <button type="button" data-studio-row data-key={key} aria-current={chosen.includes(key) || undefined} onClick={() => onChoose(node)}
-      className={cn(ROW, "hover:bg-ink/[0.06]", chosen.includes(key) && "bg-ink/[0.08]", target && "ring-2 ring-inset ring-accent")}>
+    return <button type="button" data-studio-row data-key={key} data-studio-changed={changed(key)} aria-current={chosen.includes(key) || undefined} onClick={() => onChoose(node)}
+      className={cn(ROW, "hover:bg-ink/[0.06]", chosen.includes(key) && "bg-ink/[0.08]", target && "ring-2 ring-inset ring-accent", ringed(key))}>
       <BotAvatar {...(bot ? mascotOf(bot, state) : { bot: { id, name, color: "silver" } })} label="" size={36} surface="list" rest />
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-2"><span title={name} className={cn(NAME, "font-medium")}><bdi>{name}</bdi></span>{unread(id) && <Unread />}</span>
         <BotStateMark state={state} word className={cn("flex", NODE_NOTE)} />
         {line && <span className={cn("block truncate text-ink-secondary", NODE_NOTE)}><bdi>{line}</bdi></span>}
+        {mark(key)}
       </span>
     </button>;
   };
@@ -110,7 +124,7 @@ export function StudioList({ view, tree: whole, bots, person, choice, onChoice, 
     const open = opened.has(key), within = [...inside.get(key) ?? []], Arrow = open ? ChevronDown : ChevronRight;
     const part = kind === "people" ? howManyPeople(children.length) : personNote(states.get(id), role);
     const face = <>
-      <Arrow size={16} aria-hidden className={cn("shrink-0 text-ink-secondary", !open && "rtl:-scale-x-100", (!children.length || kind === "channel") && "invisible")} />
+      <Arrow size={16} aria-hidden className={cn("shrink-0 text-ink-secondary", !open && "rtl:-scale-x-100", (!children.length || kind === "channel" || kind === "person") && "invisible")} />
       {kind === "person" && <InitialsAvatar initials={profileInitials({ name })} size={28} fontSize={12} className="bg-control text-[12px]" />}
       {kind === "people" && <Users size={20} aria-hidden className="mx-1 shrink-0 text-ink-secondary" />}
       <span className="min-w-0 flex-1">
@@ -118,15 +132,17 @@ export function StudioList({ view, tree: whole, bots, person, choice, onChoice, 
         {kind === "person" || kind === "people" ? part && <span className={cn("block truncate text-ink-secondary", NODE_NOTE)}>{part}</span>
           : kind === "channel" ? <span className={cn("block truncate text-ink-secondary", NODE_NOTE)}>{channelState({ state: view.nodes.find((one) => one.id === id)?.state ?? "", why: undefined })}</span>
           : <BranchNote bots={within.length} needing={within.filter((bot) => bots.get(bot)?.state === "needs-you").length} held={held.get(id)} />}
+        {mark(key)}
       </span>
     </>;
     const activate = kind === "unit" ? activating?.(id) : undefined;
-    // A channel opens from its row, so what is under it has a button of its own.
-    const channel = kind === "channel";
-    const row = channel ? <button type="button" data-studio-row data-key={key} aria-current={chosen.includes(key) || undefined} onClick={() => onChoose(node)} className={cn(ROW, "hover:bg-ink/[0.06]")}>{face}</button>
-      : children.length ? <button type="button" data-studio-row data-key={key} aria-expanded={open} onClick={() => onChoice(new Map(choice).set(key, !open))} className={cn(ROW, "hover:bg-ink/[0.06]")}>{face}</button>
-      : <div data-studio-row data-key={key} tabIndex={-1} className={ROW}>{face}</div>;
-    const more = actions(node), under = channel && children.length > 0 && <button type="button" aria-expanded={open} aria-label={`${t("studio.groups.title")} · ${name}`} onClick={() => onChoice(new Map(choice).set(key, !open))}
+    // A channel and a person open from their row, so what is under them has a button of its own.
+    const channel = kind === "channel", opens = channel || kind === "person";
+    const row = opens ? <button type="button" data-studio-row data-key={key} data-studio-changed={changed(key)} aria-current={chosen.includes(key) || undefined} onClick={() => onChoose(node)} className={cn(ROW, "hover:bg-ink/[0.06]", ringed(key))}>{face}</button>
+      : children.length ? <button type="button" data-studio-row data-key={key} data-studio-changed={changed(key)} aria-expanded={open} onClick={() => onChoice(new Map(choice).set(key, !open))} className={cn(ROW, "hover:bg-ink/[0.06]", ringed(key))}>{face}</button>
+      : <div data-studio-row data-key={key} data-studio-changed={changed(key)} tabIndex={-1} className={cn(ROW, ringed(key))}>{face}</div>;
+    const more = actions(node), under = opens && children.length > 0 && <button type="button" aria-expanded={open}
+      aria-label={channel ? `${t("studio.groups.title")} · ${name}` : open ? t("studio.close", { name }) : t("studio.open", { name, count: children.length })} onClick={() => onChoice(new Map(choice).set(key, !open))}
       className="ui-button ui-button-sm shrink-0 touch:min-h-10"><Arrow size={16} aria-hidden className={cn(!open && "rtl:-scale-x-100")} /></button>;
     return activate || more || under ? <div className="flex items-center gap-2 pe-2">{row}{activate && <button type="button" onClick={activate} aria-label={t("studio.assembly.activateNamed", { name })} className="ui-button ui-button-sm shrink-0 touch:min-h-10">{t("studio.assembly.activate")}</button>}{under}{more}</div> : row;
   };

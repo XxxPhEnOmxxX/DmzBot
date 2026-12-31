@@ -5,6 +5,7 @@ import { ModelRequestService, type ModelRequestStore, type OptionCardLike } from
 import type { ModelSelection } from "../shared/wire.ts";
 import type { BotRecord } from "./store.ts";
 import { appliesNow, type DirectApplyCheck } from "./direct-apply.ts";
+import { watchCards } from "./studio/card-marks.ts";
 
 interface StoredMessage {
   id: string;
@@ -147,6 +148,7 @@ describe("ModelRequestService", () => {
     const store = new MemoryStore();
     const bot = addBot(store, "Scout");
     const service = new ModelRequestService({ store, autoApply: () => "full-access", driverCapabilities: caps });
+    const noted = vi.fn(), unwatch = watchCards(noted);
     const submitted = service.submit({
       botId: bot.id, threadId: bot.threadId,
       selection: { instanceId: "codex", model: "gpt-fixture" }, reason: "asked",
@@ -157,6 +159,8 @@ describe("ModelRequestService", () => {
     expect(card.options).toEqual([]);
     expect(card.dismissed).toBe(true);
     expect(card.answered).toBe("allow");
+    expect(noted.mock.calls).toEqual([[{ threadId: bot.threadId, requestId: card.requestId, botIds: [bot.id], undoable: true }]]);
+    unwatch();
   });
 
   it("settles idempotently when the requested selection is already live", () => {
