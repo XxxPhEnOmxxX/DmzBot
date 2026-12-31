@@ -1,4 +1,5 @@
 // What the web's reading of the links between agents (server/routes/agent-links.ts) takes from this server.
+import { connectionsOf } from "../../shared/connections.ts";
 import { agentLinks } from "../agent-links/links.ts";
 import { allowedBetween, groupPair, linkStatus } from "../agent-links/policy.ts";
 import { LINK_ROUNDS } from "../agent-links/turn.ts";
@@ -218,6 +219,12 @@ export function createAgentLinkViewHost(deps: AgentLinkViewHostDeps) {
     const viewer = viewerOf(auth), found = viewer && viewOf(viewer.id, link);
     return found ? { from: found.from.name, to: found.to.name } : null;
   };
+  /** Of the bot that asks over a link, or of the person's own, its id when it cannot send: `coordinate_bots` needs “Teamwork”. */
+  const silent = (from: LinkEnd): string | null => {
+    const bot = from.kind === "bot" ? deps.bots().find((one) => one.id === from.id)
+      : from.kind === "person" ? deps.bots().find((one) => one.defaultBot && facts.personalOwner(one.id) === from.id) : undefined;
+    return bot && !connectionsOf(bot).includes("teamwork") ? bot.id : null;
+  };
   /** The names of one link's two ends, as `views` tells this person; null when it is not on their list. */
   const seen = (auth: RequestAuth, linkId: string): { from: string; to: string } | null => {
     const link = deps.store.get(linkId);
@@ -290,7 +297,7 @@ export function createAgentLinkViewHost(deps: AgentLinkViewHostDeps) {
   return {
     routes, listed, active, seen,
     /** What the Studio's operations on links are made of (server/studio/link-operations.ts). */
-    studio: { store: deps.store, facts, proposal, offered: offers, names: (auth: RequestAuth, link: AgentLink) => namesOf(auth, link) ?? { from: "?", to: "?" }, groupName: (id: string) => naming().groupName(id) ?? "?", told },
+    studio: { store: deps.store, facts, proposal, offered: offers, names: (auth: RequestAuth, link: AgentLink) => namesOf(auth, link) ?? { from: "?", to: "?" }, groupName: (id: string) => naming().groupName(id) ?? "?", unconnected: silent, told },
     /** Between whom a link is; null when there is none. */
     ends: (linkId: string): Pick<AgentLink, "from" | "to"> | null => deps.store.get(linkId),
     personalOwner: facts.personalOwner,

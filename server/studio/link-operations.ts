@@ -37,6 +37,8 @@ export interface LinkFamilyDeps {
   names(auth: RequestAuth, link: AgentLink): { from: string; to: string };
   /** The name of a group a link would ask, which does not exist yet to be read by `names`. */
   groupName(groupId: string): string;
+  /** The bot that would send over a link from this end and cannot, without “Teamwork”; null for a group, whose bots are many. */
+  unconnected(from: LinkEnd): string | null;
   /** The other side hears of what was done, as after a route. */
   told(viewer: string, link: AgentLink, news: "invited" | "accepted" | "added" | "changed" | "paused" | "resumed" | "ended"): void;
   language?(person: string): string | undefined;
@@ -92,7 +94,7 @@ function rehearsalOf(store: AgentLinkStore): AgentLinkStore {
   };
 }
 
-export function linkFamily({ store, facts, proposal, offered, names, groupName, told, language }: LinkFamilyDeps): OperationFamily {
+export function linkFamily({ store, facts, proposal, offered, names, groupName, unconnected, told, language }: LinkFamilyDeps): OperationFamily {
   const sayTo = (viewer: StudioViewer) => (key: ServerLineKey, params?: Record<string, string>) => serverLine(language?.(viewer.person), key, params);
 
   /** The rules, run over `links`: what the link was and what it is after. */
@@ -156,9 +158,10 @@ export function linkFamily({ store, facts, proposal, offered, names, groupName, 
           : after.origin === "administration" ? "server.studio.link.readsAdministered" : "server.studio.link.readsManager", params)] : []),
       ]),
     ];
-    const change = linkChange(before, after);
+    const change = linkChange(before, after), silent = asked.op === "create_agent_link" ? unconnected(after.from) : null;
     // The id of a link made in a rehearsal is another when it is made: nothing shown or kept for the yes carries it.
     return {
+      ...(silent ? { warnings: [{ code: "no-teamwork", group: "", bot: silent }] } : {}),
       lines, shown: [], gains: gives ? [line("server.studio.link.gain")] : [], losses: takes ? [line("server.studio.link.loss")] : [],
       hidden: false, confirm: gives, undoable: change.undo !== null, undo: change.undo ?? [], kept: change.operations,
     };
@@ -170,6 +173,7 @@ export function linkFamily({ store, facts, proposal, offered, names, groupName, 
   /** Several are one preview, one row of history and one undo. */
   const together = ([first, ...more]: FamilyOutcome[]): FamilyOutcome => more.reduce((all, one) => ({
     ...all, lines: [...new Set([...all.lines, ...one.lines])], gains: [...all.gains!, ...one.gains!], losses: [...all.losses!, ...one.losses!],
+    ...(all.warnings || one.warnings ? { warnings: [...(all.warnings ?? []), ...(one.warnings ?? [])] } : {}),
     confirm: all.confirm || one.confirm, undoable: all.undoable && one.undoable, undo: [...all.undo, ...one.undo], kept: [...all.kept, ...one.kept],
   }), first!);
   /** Each is run over `links` in turn, so the second is judged with the first in place. */

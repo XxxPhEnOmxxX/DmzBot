@@ -220,6 +220,20 @@ describe("a link of the administration made on the map", () => {
     expect(await preview(owner, asked)).toMatchObject({ status: 409, body: { error: "Nobody active is responsible for Deserted, so nobody can read what would pass. Choose someone responsible first." } });
   }, 90_000);
 
+  // G23: a bot without “Teamwork” keeps the link it is given and cannot send over it.
+  it("warns before the yes that the bot asking cannot send, until it is connected", async () => {
+    await endAll();
+    const asked = { op: "create_agent_link", from: { kind: "bot", id: till }, to: { kind: "person", id: (await me(lia)).id }, administration: true };
+    const teamwork = async (op: string) => { await apply(owner, { op, bot: till, items: ["teamwork"] }); };
+    await teamwork("disconnect_bot");
+    try {
+      expect((await preview(owner, asked)).body.warnings).toEqual([{ code: "no-teamwork", group: "", bot: till }]);
+    } finally {
+      await teamwork("connect_bot");
+    }
+    expect((await preview(owner, asked)).body.warnings).toBeUndefined();
+  }, 90_000);
+
   it("says who administers may also ask it themselves, when the line leaves their own node", async () => {
     await endAll();
     const [mine, to] = [await personNode(owner), await personNode(lia)];

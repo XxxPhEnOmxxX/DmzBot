@@ -1,4 +1,6 @@
 import { useState, type ReactNode } from "react";
+import { CircleAlert } from "lucide-react";
+import { openBotSettings } from "@/components/bot-panel/panel-link";
 import { Segmented } from "@/components/bot-panel/rows";
 import { myDefaultBot, DEFAULT_BOT_NAME, useViewerEmail } from "@/lib/default-bot";
 import { t } from "@/lib/i18n";
@@ -36,6 +38,16 @@ export function LinkPreview({ mayAsk, ...props }: Words & { mayAsk?: boolean }) 
   return mayAsk ? <AskOrAdminister {...props} /> : <Administered {...props} />;
 }
 
+/** Who asks cannot send over the link without “Teamwork” (G23): said, with the way to their bot's card where this person has it. */
+function CannotSend({ bot, from, onCancel }: { bot: string; from: string; onCancel: () => void }) {
+  const listed = useStoreSelector((state) => state.bots.some((one) => one.id === bot)), dispatch = useStoreDispatch();
+  return <p data-link-cannot-send className="mt-2 flex flex-wrap items-center gap-x-2 text-[13px] leading-[18px] text-ink-secondary">
+    <CircleAlert size={14} aria-hidden className="shrink-0 text-warning" />
+    <span className="min-w-0 break-words">{t("studio.link.noTeamwork", { from, connection: t("botAccess.capabilities.teamwork") })}</span>
+    {listed && <button type="button" onClick={() => { openBotSettings(dispatch, "overview", { botId: bot }); onCancel(); }} className="relative rounded-sm font-medium text-accent-text hover:underline touch:before:absolute touch:before:-inset-3">{t("studio.link.connect")}</button>}
+  </p>;
+}
+
 function Administered({ from, to, operation, preview, error, sending, onTerms, onApply, onCancel, children }: Words & { children?: ReactNode }) {
   // Between two people's own agents there is only telling and asking, and it begins with telling (U5).
   const people = operation.from.kind === "person" && operation.to.kind === "person";
@@ -48,6 +60,7 @@ function Administered({ from, to, operation, preview, error, sending, onTerms, o
       onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} className="w-full rounded-lg border border-hairline bg-inset px-2.5 py-1.5 text-[13px] outline-none focus-visible:outline-2 focus-visible:outline-focus" />
   </label>;
   return <MovePreview tall title={t("studio.link.ask", { from, to })} applyLabel={t("studio.link.make")} name={from} to={to} preview={preview} error={error} sending={sending} onApply={onApply} onCancel={onCancel}>
+    {preview?.warnings?.map(({ code, bot }) => code === "no-teamwork" && bot && <CannotSend key={bot} bot={bot} from={from} onCancel={onCancel} />)}
     {children}
     <fieldset className="mt-3 flex flex-col gap-2">
       <legend className="text-[13px] font-medium leading-[18px]">{t("agentLinks.limitCan")}</legend>
