@@ -222,6 +222,17 @@ describe("what needs a yes", () => {
     expect(cards).toHaveLength(1);
   });
 
+  it("comes to the map without its preview, rather than failing, when reading what it would do breaks", async () => {
+    listed();
+    const service = make();
+    await service.submit(turn(), ask(block(false)));
+    between = () => { throw new TypeError("broken"); };
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await service.pending({ threadId: "t", requestId: pending().requestId as string, person: ana })).toMatchObject({ reason: "Pedido", preview: null, nodes: [] });
+    expect(logged).toHaveBeenCalledWith(expect.stringContaining("broken"));
+    logged.mockRestore();
+  });
+
   it("applies on the yes of who asked, and of nobody else", async () => {
     listed();
     const service = make();

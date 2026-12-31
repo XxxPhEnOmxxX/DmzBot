@@ -258,6 +258,18 @@ describe("a groups card that waits, for the map", () => {
     bots.splice(0, 1);
     expect(requests.pending(ask)).toMatchObject({ preview: null, nodes: [] });
   });
+
+  it("comes without its preview, rather than failing, when reading what it would do breaks", () => {
+    const boss = person("admin@x.test", "admin");
+    const unit = host.createUnit(boss.key, { name: "Sul" }).id;
+    host.setPerson(boss.key, unit, person("gina@x.test").id, "responsible");
+    submit(boss, [{ op: "move_bot", bot: "till", group: unit }]);
+    impact = () => { throw new TypeError("broken"); };
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(requests.pending({ threadId: "t1", requestId: card().requestId!, person: boss.key })).toMatchObject({ reason: "asked", preview: null, nodes: [] });
+    expect(logged).toHaveBeenCalledWith(expect.stringContaining("broken"));
+    logged.mockRestore();
+  });
 });
 
 describe("authority", () => {
