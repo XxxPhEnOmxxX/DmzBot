@@ -402,3 +402,9 @@ Junção com a 99 P9 (#1188): o `speak` do grupo foi ligado nos gatilhos (`speec
 - Limite declarado (spec, seção 3, emenda, e a tela de grupo da 87, chave `studio.groups.deletedLimit`, fora de canal Telegram): respostas e anotações do bot não são retiradas pela exclusão; o histórico do motor fica por até 30 dias. O Telegram não avisa exclusão.
 - Edição depois de lida segue como antes: entra como correção.
 - A emenda da seção 3 está aprovada pelo usuário em 2026-12-31: "Todas recomendações", decisão 96.1, opção a (resposta à lista de decisões em aberto).
+
+## Palavra fixa para pedir silêncio (2026-12-31, exec-96a)
+
+- O usuário, em 2026-12-31: "Todas recomendações" (96.4: somar um jeito fixo que o servidor reconhece).
+- Decisão do Chefe por delegação de 31/12 ("Tome as decisões mais eficientes e que atendas os principios de projeto e do produto"): a lista é a que o servidor já reconhece nas conversas diretas (`messengers/blocks.ts`); vale em grupo que Atua, de qualquer membro, quando a mensagem chama o bot e o texto sem as menções é uma das frases; o turno segue; retoma-se na web. Textos da apresentação e da spec (seção 8) aprovados por ele.
+- A auditoria guarda quando e quem: a conta, se vinculada, e o número do membro no grupo; nunca nome. Não há tela que mostre quem pediu: o nó do grupo continua a dizer só que está em pausa.

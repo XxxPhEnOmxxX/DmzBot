@@ -327,7 +327,7 @@ Servidor caído no meio: a mensagem gravada volta ao lote; a que o serviço aind
 | mencionar todos, ou membros que ninguém citou | **Sim.** A saída não cria menção |
 | escrever em conversa direta a um membro porque ele está no grupo | **Sim.** A saída do grupo só vai ao grupo |
 | a mesma mensagem em vários grupos | **Em parte.** O ritmo a torna lenta; o código não compara textos |
-| insistir depois de pedirem silêncio | **Sim** (G11) |
+| insistir depois de pedirem silêncio | **Sim** (G11): chamar o bot e escrever PARAR pausa a iniciativa sem depender do modelo; outras formas de pedir são entendidas pelo modelo |
 | entrar em grupo por link de convite | **Sim.** Não há essa operação |
 
 **Limites do serviço.** O 429 do Telegram é `later`, como hoje. Resposta longa é dividida no menor número de partes; acima de três, vai como arquivo, para não ocupar a conversa.
