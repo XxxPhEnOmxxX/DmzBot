@@ -56,7 +56,9 @@ export interface MessengerOrderDeps {
   /** The text as it would leave, with who is writing and how to make it stop. */
   introduce(asked: { conversation: string | null; channel: string; /** Of whom there is no conversation yet to name. */ phone?: string; bot: string; origin: Order; text: string; at: number }): string;
   /** Of someone's own bot that was not told how to introduce itself: the name to suggest, this once. Null: go on. */
-  introductionNeeded(bot: string, person: string): string | null;
+  introductionNeeded(bot: string, person: string, channel: string): string | null;
+  /** Who has this conversation was never told how to stop. */
+  owesStop(conversation: string): boolean;
   reach(asked: { channel: string; bot: string; by: string; phone: string; name?: string }): Promise<Reached>;
   start(asked: OrderedStart): { ok: true; id: string; until?: number } | { ok: false; why: NotStarted; at?: number };
   /** Tells a user of the bot, in their own conversation with it. False: there is none. */
@@ -147,19 +149,20 @@ export function createMessengerOrder(deps: MessengerOrderDeps) {
       let text = free, template: Request["template"];
       if (chosen && !way.templates) return no("that channel has no templates: give text.");
       if (way.templates && (chosen || !known)) {
-        const all = await deps.templatesOn(way.channel), usable = known ? all : all.filter((one) => saysHowToStop(one.text));
+        const owes = !known || deps.owesStop(known.conversation);
+        const all = await deps.templatesOn(way.channel), usable = owes ? all.filter((one) => saysHowToStop(one.text)) : all;
         const help = usable.length ? `Approved there:\n${listed(usable)}` : "No approved template on that channel may be sent to them.";
         if (!chosen) return no(`that service takes only an approved template for someone who never wrote. Call again with template {name, language, fields}, without text. ${help}`);
         const found = all.filter((one) => one.name === chosen.name && (chosen.language === undefined || one.language === chosen.language));
         if (found.length !== 1) return no(`${found.length ? "that template is in more than one language: give the language." : "there is no such template on there."} ${help}`);
         const values = Object.fromEntries(Object.entries(chosen.fields ?? {}).map(([field, value]) => [field, redactSecretsInText(value.trim())])), filled = rendered(found[0]!, values);
         if (filled === null) return no(`give each field of the template, one line of up to 200 characters, and no other. ${help}`);
-        if (!known && !saysHowToStop(found[0]!.text)) return no(`that template does not say how to stop, so it cannot be the first message. ${help}`);
+        if (owes && !saysHowToStop(found[0]!.text)) return no(`that template does not say how to stop, so it cannot be the first message. ${help}`);
         text = filled;
         template = { name: found[0]!.name, language: found[0]!.language, values };
       }
       // An approved template goes as it is, so there is nothing of theirs to put before it.
-      const suggested = template ? null : deps.introductionNeeded(bot, person);
+      const suggested = template ? null : deps.introductionNeeded(bot, person, way.channel);
       if (suggested !== null) return no(`first ask them, this once, how you should introduce yourself to people outside: with a name, a sentence of theirs, or nothing. Set their answer in the setting profile.introduction, then ask to send again. You may suggest they have you say you are the assistant of ${suggested}.`);
       const asked: Request = {
         person, bot, channel: way.channel, channelName: way.name, text, matter, until: Date.now() + OPEN_MS, ...(template ? { template } : {}),

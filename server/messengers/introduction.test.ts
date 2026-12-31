@@ -25,12 +25,12 @@ function went(id: string, ago: number, state = "sent", purpose = "to-contact", m
   store.db.prepare("INSERT INTO outbox (id, conversation, purpose, state, created_at, due_at, settled_at) VALUES (?, 'v', ?, ?, ?, ?, ?)").run(id, purpose, state, at, at, at);
   store.db.prepare("INSERT INTO starts (id, channel, link, contact, matter, way, by, out, fresh, at) VALUES (?, 'c', 'l', 'k', ?, 'order', 'p_ana', ?, 1, ?)").run(`s-${id}`, matter, id, at);
 }
-function introduction({ owner = null as string | null, chosen = undefined as string | undefined } = {}) {
+function introduction({ owner = null as string | null, chosen = undefined as string | undefined, personal = null as string | null } = {}) {
   const frame = createIntroduction({
-    db: store.db, ownerOf: () => owner, chosen: () => chosen, botName: () => "Sales", personName: (key) => (key === "p_ana" ? "Ana Souza" : null), organization: () => "Acme",
+    db: store.db, ownerOf: () => owner, channelOwner: (channel) => (channel === "mine" ? personal : null), chosen: () => chosen, botName: () => "Sales", personName: (key) => (key === "p_ana" ? "Ana Souza" : null), organization: () => "Acme",
     say: (key, vars) => `${key}${vars ? ` ${JSON.stringify(vars)}` : ""}`,
   });
-  return (origin: StartOrigin = ORDER, contact: string | null = "k", byPerson = false) => frame({ contact, bot: "sales", origin, text: "Did the part arrive?", at: NOW, byPerson });
+  return (origin: StartOrigin = ORDER, contact: string | null = "k", byPerson = false, channel = "c") => frame({ channel, contact, bot: "sales", origin, text: "Did the part arrive?", at: NOW, byPerson });
 }
 const ORG = 'server.messengers.introOrgFor {"bot":"Sales","organization":"Acme","person":"Ana Souza"}', STOP = "server.messengers.stopLine";
 
@@ -44,6 +44,13 @@ describe("the first message to someone outside", () => {
   it("of someone's own bot says what its owner chose, or nothing, and always how to stop", () => {
     expect(introduction({ owner: "p_ana", chosen: "I am Ana's assistant." })()).toBe(`I am Ana's assistant.\n\nDid the part arrive?\n\n${STOP}`);
     for (const chosen of [undefined, ""]) expect(introduction({ owner: "p_ana", chosen })()).toBe(`Did the part arrive?\n\n${STOP}`);
+  });
+
+  it("on someone's personal channel says what that person chose, whichever bot writes", () => {
+    const frame = (chosen?: string) => introduction({ personal: "p_ana", chosen })(ORDER, "k", false, "mine");
+    expect(frame("I am Ana's assistant.")).toBe(`I am Ana's assistant.\n\nDid the part arrive?\n\n${STOP}`);
+    expect(frame()).toBe(`Did the part arrive?\n\n${STOP}`);
+    expect(introduction({ personal: "p_ana" })()).toContain(ORG);
   });
 
   it("keeps the owner's words to one line, with no mark that moves what surrounds them", () => {

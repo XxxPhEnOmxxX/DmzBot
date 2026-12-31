@@ -10,7 +10,7 @@ import type { Introduce } from "../messengers/introduction.ts";
 import { createMatters } from "../messengers/matters.ts";
 import type { Outbox } from "../messengers/outbox.ts";
 import { permits, ruleOf } from "../messengers/start-rule.ts";
-import type { StartLimits, Starts } from "../messengers/starts.ts";
+import { neverStarted, type StartLimits, type Starts } from "../messengers/starts.ts";
 import { createWho } from "../messengers/who.ts";
 import { openSender } from "../messengers/sender.ts";
 import { serverLine } from "../server-lines.ts";
@@ -77,7 +77,8 @@ export function createOrderHost(deps: OrderHostDeps) {
 
   const order = createMessengerOrder({
     ...deps, start, named: recipients.named,
-    introduce: ({ conversation, channel, phone, ...asked }) => deps.introduce({ ...asked, contact: contactOf(conversation, channel, asked.bot, phone) }),
+    introduce: ({ conversation, channel, phone, ...asked }) => deps.introduce({ ...asked, channel, contact: contactOf(conversation, channel, asked.bot, phone) }),
+    owesStop: (conversation) => neverStarted(db.db, String(contactOf(conversation, "", ""))),
     ways: (bot, person) => open(bot, person).map(({ channel, can }) => ({ channel: channel.id, name: channel.name, finds: can.starts !== "never" && deps.findIn(channel.id) !== null, templates: can.starts === "template" })),
     openMatter: ({ matter, ...asked }) => matters.find({ ...asked, title: matter }),
     mine: (bot, person, title) => matters.theirs(bot, person, title).map(({ id, conversation }) => {

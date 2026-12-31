@@ -433,3 +433,12 @@ A preferência do dono nasce com a operação dela, na ferramenta de configuraç
 | o contato não entende que fala com um robô de alguém | apresentação e linha de saída; o bot não nega |
 | dois bots disputam o mesmo contato | um dono; transferência explícita |
 | resposta trocada entre dois assuntos | o servidor pergunta; a citação vai junto; quem pediu pode estranhar e conferir |
+
+## Emendas de 2026-12-31
+
+Do usuário: "Todas recomendações" (31/12), sobre as decisões D4, D5 e D7 do preparo da mudança; a do operador é decisão do Chefe por delegação de 31/12 ("Tome as decisões mais eficientes e que atendas os principios de projeto e do produto"). Onde diferem do texto acima, valem estas.
+
+- **Modelo aprovado e a linha de saída (U6, D4).** O modelo sai como o serviço o aprovou. Por isso, a quem está de fora e nunca recebeu como parar, escreva ou não antes, só vai modelo que traga a palavra de saída.
+- **Canal pessoal (§10, D5).** Num canal pessoal quem fala é a pessoa dona dele: qualquer bot que escreva primeiro por ali se apresenta como ela escolheu, e não como assistente da organização.
+- **Número de quem usa o bot (§Ordem, D7).** O sim mostra o destino como o servidor o conhece antes de consultar o serviço. Se o número for de quem usa o bot, o cartão mostra a apresentação e a linha de saída, e a pessoa recebe só o texto.
+- **Operador (§10).** O que o operador escreve à mão, quando é início, sai sem a apresentação automática e com a linha de saída quando devida. O primeiro início do próprio bot àquele contato ainda leva a apresentação.

@@ -199,4 +199,22 @@ describe("a bot that writes first to someone outside, by a person's order", () =
     await vi.waitFor(async () => { expect((await lines()).map(({ tool: one }) => one?.name)).toContain(`notice: ${serverLine("en", "server.messengers.orderNotAllowed")}`); }, WAIT);
     expect([out().length, kept("starts").length]).toEqual([had, 2]);
   }, 180_000);
+
+  it("on a person's own channel introduces any bot of theirs as they chose, and not as the organization's", async () => {
+    bot = (await ok("POST", "/api/bots", { name: "helper" })).bot;
+    await studio({ op: "add_channel", kind: "simulated", name: "Mine", place: { at: "bot", id: bot.id }, bot: { bot: bot.id } });
+    const made = ((await ok("GET", "/api/messengers")).channels as Array<{ id: string; name: string; links: { id: string }[] }>).find(({ name }) => name === "Mine")!;
+    [channel, link] = [made.id, made.links[0]!.id];
+    await ok("POST", `/api/messengers/${channel}/connect`, { revision: (await ok("GET", `/api/messengers/${channel}`)).revision, fields: {} });
+    await vi.waitFor(async () => { expect((await ok("GET", `/api/messengers/${channel}`)).state).toBe("on"); }, WAIT);
+    await allow(["reply-direct", "write-contact"]);
+    await turn(`own channel, ${PHONE}`);
+    // Asked once how to introduce itself, as their DmzBot is.
+    expect((await tool()).body.error).toContain("profile.introduction");
+    expect(await tool()).toMatchObject({ status: 200 });
+    await end();
+    const card = (await cards()).at(-1)!;
+    expect(card.card!.subtitle).toContain(serverLine("en", "server.messengers.stopLine"));
+    expect(card.card!.subtitle).not.toContain("the automated assistant of");
+  }, 180_000);
 });

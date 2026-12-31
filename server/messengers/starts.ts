@@ -47,6 +47,10 @@ export function inHours(at: number): number {
 export const WENT = `SELECT s.rowid AS row, s.link, s.contact, s.matter, s.id, CASE WHEN o.state IN ('waiting', 'sending') THEN max(o.due_at, s.at) ELSE ifnull(o.settled_at, s.at) END AS time
   FROM starts s LEFT JOIN outbox o ON o.id = s.out WHERE (o.state IS NOT 'failed' OR o.why = 'in-doubt' OR o.sent_ref IS NOT NULL)`;
 
+/** Nothing was ever started to them, so they were never told how to stop. */
+export const neverStarted = (db: MessengerDb["db"], contact: string): boolean =>
+  !db.prepare(`SELECT 1 FROM (${WENT} AND s.contact = ? AND o.purpose IS NOT 'notify-user') LIMIT 1`).get(contact);
+
 export function createStartLimits({ store: { db }, restored }: StartLimitDeps) {
   const held = (link: string): "same-text" | null => (db.prepare("SELECT 1 FROM held_links WHERE link = ?").get(link) ? "same-text" : null);
 
@@ -152,7 +156,7 @@ export interface StartDeps {
   /** On the identity audit. What it throws stops the start. */
   record(entry: StartRecord): void;
   /** What goes to a contact: the text with who is writing and how to make it stop (introduction.ts). */
-  introduce(asked: { contact: string; bot: string; origin: StartOrigin; text: string; at: number; byPerson?: boolean }): string;
+  introduce(asked: { channel: string; contact: string; bot: string; origin: StartOrigin; text: string; at: number; byPerson?: boolean }): string;
   /** A link was stopped for one text to many. */
   stopped(link: MessengerLink): void;
 }
@@ -181,7 +185,7 @@ export function createStarts({ store, limits, gate, service, enqueue, join, onOu
       if (template) {
         const filled = starts === "template" && template.usable === true ? rendered(template, template.values) : null;
         if (filled === null) return no("template");
-        if (fresh && !saysHowToStop(template.text)) return no("no-stop");
+        if (!saysHowToStop(template.text) && (fresh || (purpose === "to-contact" && neverStarted(db, contact)))) return no("no-stop");
         words = filled;
       } else if (fresh && starts === "template") return no("needs-template");
 
@@ -205,7 +209,7 @@ export function createStarts({ store, limits, gate, service, enqueue, join, onOu
 
       // Compared above, and kept with the matter: the text alone. What leaves has what goes around it, unless it is an approved
       // template, which goes as the service approved it.
-      const leaving = purpose === "to-contact" && !template ? sends ?? introduce({ contact, bot, origin, text: words, at: when, byPerson: signed !== undefined }) : words;
+      const leaving = purpose === "to-contact" && !template ? sends ?? introduce({ channel, contact, bot, origin, text: words, at: when, byPerson: signed !== undefined }) : words;
       const id = randomUUID();
       record({ event: "started", origin, channel, bot, start: id, contact, fresh, ...(relation ? { relation } : {}) });
       return store.transaction(() => {

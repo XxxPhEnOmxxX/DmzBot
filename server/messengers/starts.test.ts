@@ -549,8 +549,11 @@ describe("where the service takes only approved templates from who never heard f
   it("does not take one that does not say how to stop to someone new", () => {
     const box = templates();
     expect(said(box.ask("eve", from({ text: "We come on {{when}}." })))).toBe("no-stop");
+    // Who wrote here and was never told how to stop is owed it as much.
     box.known("rui");
-    expect(said(box.ask("rui", from({ text: "We come on {{when}}." })))).toBe("yes");
+    expect(said(box.ask("rui", from({ text: "We come on {{when}}." })))).toBe("no-stop");
+    expect(said(box.ask("rui", from()))).toBe("yes");
+    expect(said(box.ask("rui", { ...from({ text: "We come on {{when}}." }), again: true }))).not.toBe("no-stop");
   });
 
   it("refuses fields that do not fit, one that is not usable, and any where the service has none", () => {

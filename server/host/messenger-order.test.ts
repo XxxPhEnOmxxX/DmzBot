@@ -17,7 +17,7 @@ const AGREED = say("server.messengers.orderAgreed"), DO_NOT = say("server.messen
 
 let lines: Message[], origin: StartOrigin | null, links: ReturnType<MessengerOrderDeps["ways"]>, read: { kind: "connector"; name?: string }[];
 let templates: MessageTemplate[];
-let started: Parameters<MessengerOrderDeps["start"]>[0][], reached: Reached, reachedFor: object[], told: object[], person: string, named: ReturnType<MessengerOrderDeps["named"]>, open: string | null, needed: string | null, mine: { id: string; name: string }[], ended: string[], result: ReturnType<MessengerOrderDeps["start"]>;
+let started: Parameters<MessengerOrderDeps["start"]>[0][], reached: Reached, reachedFor: object[], told: object[], person: string, named: ReturnType<MessengerOrderDeps["named"]>, open: string | null, needed: string | null, owed: boolean, mine: { id: string; name: string }[], ended: string[], result: ReturnType<MessengerOrderDeps["start"]>;
 
 beforeEach(() => {
   vi.useFakeTimers({ now: 1_800_000_000_000 });
@@ -25,6 +25,7 @@ beforeEach(() => {
   origin = { way: "order", person: "p_ana" };
   links = [{ channel: "c", name: "Front desk", finds: true }];
   templates = [VISIT];
+  owed = false;
   needed = null; mine = []; ended = []; read = []; started = []; reachedFor = []; told = []; person = "p_ana"; named = []; open = null;
   reached = { is: "contact", conversation: "talk", contact: "k", fresh: true };
   result = { ok: true, id: "out" };
@@ -42,7 +43,7 @@ const order = () => createMessengerOrder({
   start: (asked) => { started.push(asked); return result; },
   toUser: (asked) => { told.push(asked); return true; },
   personOf: () => person, language: () => "en",
-  introduce: ({ text }) => `INTRO\n\n${text}\n\nSTOPLINE`, introductionNeeded: () => needed,
+  introduce: ({ text }) => `INTRO\n\n${text}\n\nSTOPLINE`, introductionNeeded: () => needed, owesStop: () => owed,
 });
 const ask = (over: object = {}) => order().ask(TURN, { to: `Rui ${PHONE}`, text: "Did the part arrive?", matter: "The part", ...over });
 const card = () => lines.findLast(({ card: one }) => one)!.card!;
@@ -261,6 +262,16 @@ describe("on a channel that takes only approved templates from who never wrote",
   it("refuses to someone new one that does not say how to stop", async () => {
     templates = [{ ...VISIT, text: "We come on {{when}}." }];
     expect(await ask(visit)).toMatchObject({ ok: false });
+  });
+
+  it("asks the same of one for someone who wrote there and was never told how to stop", async () => {
+    named = [{ conversation: "talk", name: "Rui Lima", since: 1_700_000_000_000 }];
+    templates = [{ ...VISIT, text: "We come on {{when}}." }];
+    owed = true;
+    expect(await ask({ ...visit, to: "Rui Lima" })).toMatchObject({ ok: false });
+    expect(lines).toHaveLength(1);
+    owed = false;
+    expect(await ask({ ...visit, to: "Rui Lima" })).toMatchObject({ ok: true });
   });
 
   it("refuses both a text and a template, and a template where the channel has none", async () => {
