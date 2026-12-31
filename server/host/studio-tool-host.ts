@@ -52,7 +52,12 @@ export interface StudioCall {
 
 export function createStudioToolHost({ dataDir, studio, store, identity, turns, readOutside, denials, language, cardRefusal }: StudioToolHostDeps) {
   // The cards a turn applies at once, outside the executor.
-  watchCards(cardMarks({ marks: studio.marks, turns }));
+  const mark = cardMarks({ marks: studio.marks, turns });
+  // A card that carries its change (the groups card) is also told when that change is undone elsewhere.
+  watchCards((card) => {
+    if (card.change && card.undoable) studio.changes.carded(card.change, card);
+    mark(card);
+  });
   const readersOf = createThreadReaders({
     people: () => identity.people.everyone().filter(({ state }) => state === "active").map(({ key }) => key),
     reads: (person, threadId) => studio.viewer(person)?.visible.thread(threadId) === true,

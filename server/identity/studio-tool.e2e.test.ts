@@ -63,6 +63,16 @@ it("finds, pauses and takes back, leaving what the screen leaves but for the way
   await expect.poll(async () => (await turn.card(again.requestId)).undone).toBe(true);
 }, 90_000);
 
+it("says on the groups card too that the history took the change back", async () => {
+  const turn = await turnOf(owner, "a group for the yard");
+  const made = await turn.internal("POST", "team-setup-requests", { plan: { reason: "Asked", org: [{ op: "create_group", name: "Pátio" }] } });
+  expect(made, JSON.stringify(made.body)).toMatchObject({ status: 201, body: { applied: true } });
+  expect((await turn.card(made.body.requestId)).undone).toBeUndefined();
+  const [row] = (await ok(owner, "GET", "/api/studio/changes")).rows;
+  await ok(owner, "POST", `/api/studio/changes/${row.id}/undo`, {});
+  await expect.poll(async () => (await turn.card(made.body.requestId)).undone).toBe(true);
+}, 90_000);
+
 it("blocks at once, and asks on a card for what gives back and what would stop the bot itself", async () => {
   const turn = await turnOf(owner, "no notes for the till"), servers = async () => (await ok(owner, "GET", "/api/bots")).bots.find((one: { id: string }) => one.id === till).mcpServers;
   const block = (blocked: boolean) => turn.change({ op: "set_bot_servers", bot: till, server: "notas", blocked });
