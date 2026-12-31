@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AlertTriangle, Check, Copy, Download, ExternalLink, KeyRound, Loader2, LogIn, X } from "lucide-react";
 import { api, ApiError, type InstanceInfo } from "@/state/store";
 import { useStoreActions, useStoreDispatch } from "@/state/store-select";
@@ -221,16 +221,40 @@ type Unerased = Pick<InstanceInfo, "unerasedConversations" | "unerasedBlocked">;
 /** Deleted conversations whose words are still on this server: those still being tried, and those a person has to erase. */
 export function CodexUnerasedNotice({ unerased, className }: { unerased: Unerased; className?: string }) {
   const blocked = unerased.unerasedBlocked ?? 0, trying = (unerased.unerasedConversations ?? 0) - blocked;
-  const line = (count: number, one: LocaleKey, other: LocaleKey) => count > 0 && (
+  const line = (count: number, one: LocaleKey, other: LocaleKey, extra?: ReactNode) => count > 0 && (
     <div data-codex-unerased className={cn("flex items-start gap-2 rounded-xl border border-warning/25 bg-warning/5 p-2.5", className)}>
       <AlertTriangle size={14} className="mt-0.5 shrink-0 text-warning" aria-hidden="true" />
-      <p className="text-[12px] leading-relaxed text-ink-secondary">{t(count === 1 ? one : other, { count })}</p>
+      <div className="min-w-0">
+        <p className="text-[12px] leading-relaxed text-ink-secondary">{t(count === 1 ? one : other, { count })}</p>
+        {extra}
+      </div>
     </div>
   );
   return <>
     {line(trying, "engines.codexUnerased.one", "engines.codexUnerased.other")}
-    {line(blocked, "engines.codexUnerasedBlocked.one", "engines.codexUnerasedBlocked.other")}
+    {line(blocked, "engines.codexUnerasedBlocked.one", "engines.codexUnerasedBlocked.other", <CodexUnerasedPlaces />)}
   </>;
+}
+
+/** Where to look, as text to copy. The server sends it only to who may configure providers. */
+function CodexUnerasedPlaces() {
+  const [places, setPlaces] = useState<{ unerasedFolders?: string[]; unerasedLinks?: Array<{ link: string; target: string }> }>({});
+  useEffect(() => {
+    let live = true;
+    void api<typeof places>("/api/instances").then((answer) => { if (live) setPlaces(answer); }, () => {});
+    return () => { live = false; };
+  }, []);
+  const folders = places.unerasedFolders ?? [], links = places.unerasedLinks ?? [];
+  if (!folders.length) return null;
+  const text = "block select-all break-all font-mono text-[11px]";
+  return (
+    <div data-codex-unerased-places className="mt-1.5 text-[12px] leading-relaxed text-ink-secondary">
+      {links.map(({ link, target }) => <code key={link} className={text}>{t("engines.codexUnerasedLink", { link, target })}</code>)}
+      {links.length > 0 && <p className="mb-1.5">{t("engines.codexUnerasedLinkCheck")}</p>}
+      <p>{t(folders.length === 1 ? "engines.codexUnerasedFolders.one" : "engines.codexUnerasedFolders.other")}</p>
+      {folders.map((folder) => <code key={folder} className={text}>{folder}</code>)}
+    </div>
+  );
 }
 
 /** The one line a closed provider card says, before anything is opened. */

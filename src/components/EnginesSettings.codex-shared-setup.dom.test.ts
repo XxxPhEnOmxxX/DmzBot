@@ -77,6 +77,24 @@ describe("Settings → Codex accounts", () => {
     ]);
   });
 
+  it("says which folders to clear and where each link points, as text to copy", async () => {
+    fixture.listed = { unerasedFolders: ["/srv/a/codex", "/srv/b/codex"], unerasedLinks: [{ link: "/srv/a/codex/sessions", target: "/elsewhere/x" }] };
+    try {
+      await render([{ ...codex(), unerasedConversations: 1, unerasedBlocked: 1 }]);
+      const box = container.querySelector("[data-codex-unerased-places]")!;
+      expect([...box.querySelectorAll("code")].map((line) => line.textContent)).toEqual(["/srv/a/codex/sessions points to /elsewhere/x", "/srv/a/codex", "/srv/b/codex"]);
+      expect(box.textContent).toContain("Folders:");
+      expect(box.textContent).toContain("delete only the link");
+      expect(box.querySelector("a")).toBeNull();
+      await act(async () => root.render(null));
+      fixture.listed = { unerasedFolders: ["/srv/a/codex"] };
+      await render([{ ...codex(), unerasedConversations: 1, unerasedBlocked: 1 }]);
+      const one = container.querySelector("[data-codex-unerased-places]")!;
+      expect(one.textContent).toContain("Folder:");
+      expect(one.textContent).not.toContain("delete only the link");
+    } finally { fixture.listed = {}; }
+  });
+
   it("says it with no Codex engine listed too", async () => {
     fixture.listed = { unerasedConversations: 2 };
     try {

@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -609,6 +609,32 @@ describe("a conversation that stays, whose words are being cut", () => {
 });
 
 describe("a deleted conversation's Codex words", () => {
+  it.skipIf(process.platform === "win32")("removes nothing through a Codex home that is a link, not even the session's own rollout", async () => {
+    const { home, bots, deleteThreads } = fixture();
+    const elsewhere = join(dirname(home), "elsewhere");
+    const rollout = put(join(elsewhere, "sessions", `rollout-2026-11-10T10-00-00-${SESSION}.jsonl`));
+    symlinkSync(elsewhere, join(home, ".codex"));
+    bots.push({ id: "scout", tasks: [{ threadId: "t1", resumeCursors: { codex: SESSION } }] });
+    await deleteThreads("t1");
+    expect(existsSync(rollout)).toBe(true);
+  });
+
+  it("counts no other engine's session among those it could not tell about", async () => {
+    const cli = fileURLToPath(new URL("../testing/fake-codex-app-server.ts", import.meta.url));
+    chmodSync(cli, 0o755);
+    const { dataDir, home, bots, deleteThreads, leftovers } = fixture({ codexClis: () => [{ cli }] });
+    const other = "33333333-3333-4333-8333-333333333333";
+    put(join(home, ".codex", "future_board_1.sqlite"), "");
+    put(join(dataDir, "events", "t2.ndjson"), `${JSON.stringify({ type: "session.started", provider: "codex", threadId: "t2", sessionId: SESSION })}\n`);
+    put(join(dataDir, "events", "t3.ndjson"), `${JSON.stringify({ type: "session.started", provider: "claudeAgent", threadId: "t3", sessionId: other })}\n`);
+    bots.push({ id: "scout", tasks: [{ threadId: "t2", resumeCursors: {} }, { threadId: "t3", resumeCursors: {} }] });
+    await deleteThreads("t2", "t3");
+    await leftovers.codex.idle();
+    leftovers.codex.stop();
+    const { pending } = JSON.parse(readFileSync(join(dataDir, "codex-pending-delete.json"), "utf8")) as { pending: Array<{ conversation: string }> };
+    expect(pending.map((one) => one.conversation)).toEqual(["t2"]);
+  });
+
   it("leave the engine's own databases, not only its rollout", async () => {
     const cli = fileURLToPath(new URL("../testing/fake-codex-app-server.ts", import.meta.url));
     chmodSync(cli, 0o755);

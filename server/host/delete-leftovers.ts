@@ -175,7 +175,8 @@ function removePiSession(roots: readonly string[], file: string): number {
 }
 
 /** The session ids a conversation's event log says its engines started. */
-function loggedSessions(dataDir: string, threadId: string): string[] {
+/** `ofCodex` gathers those the log says Codex started. */
+function loggedSessions(dataDir: string, threadId: string, ofCodex: Set<string>): string[] {
   const file = join(dataDir, "events", `${threadId}.ndjson`);
   try {
     const stats = lstatSync(file);
@@ -187,12 +188,19 @@ function loggedSessions(dataDir: string, threadId: string): string[] {
   for (const line of readFileSync(file, "utf8").split("\n")) {
     if (!line.includes('"session.started"')) continue;
     try {
-      const event = JSON.parse(line) as { type?: unknown; threadId?: unknown; sessionId?: unknown };
-      if (event.type === "session.started" && event.threadId === threadId && typeof event.sessionId === "string" && event.sessionId) found.push(event.sessionId);
+      const event = JSON.parse(line) as { type?: unknown; provider?: unknown; threadId?: unknown; sessionId?: unknown };
+      if (event.type === "session.started" && event.threadId === threadId && typeof event.sessionId === "string" && event.sessionId) {
+        found.push(event.sessionId);
+        if (event.provider === "codex") ofCodex.add(event.sessionId.toLowerCase());
+      }
     } catch { /* a line cut short by a crash names nothing */ }
   }
   return found;
 }
+
+const isLink = (path: string) => {
+  try { return lstatSync(path).isSymbolicLink(); } catch { return false; }
+};
 
 const cursorsOf = (cursors: Cursors): string[] => Object.values(cursors ?? {}).filter((cursor): cursor is string => typeof cursor === "string" && cursor !== "");
 
@@ -267,6 +275,9 @@ export function createDeleteLeftovers(deps: DeleteLeftoversDeps) {
     },
   });
   void tables?.resume();
+  const ofCodex = new Set<string>();
+  /** The built-in Codex engine's own cursor says whose it is even where the log is gone. */
+  const noteCodexCursor = (cursors: Cursors) => { const cursor = cursors?.codex; if (typeof cursor === "string") ofCodex.add(cursor.toLowerCase()); };
   const codex = createCodexThreadDelete({ dataDir, commands: () => deps.codexClis?.() ?? [], warn });
 
   const attempt = (what: string, run: () => void): boolean => {
@@ -284,6 +295,8 @@ export function createDeleteLeftovers(deps: DeleteLeftoversDeps) {
     const found = nothingNoted();
     for (const match of JSON.stringify(deps.store.messagesFor(threadId)).matchAll(ATTACHMENT)) found.attachments.add(match[1]!);
     for (const bot of deps.store.bots) {
+      if (bot.threadId === threadId) noteCodexCursor(bot.resumeCursors);
+      for (const task of bot.tasks ?? []) if (task.threadId === threadId) noteCodexCursor(task.resumeCursors);
       if (bot.threadId === threadId) for (const cursor of cursorsOf(bot.resumeCursors)) found.sessions.add(cursor);
       for (const task of bot.tasks ?? []) if (task.threadId === threadId) for (const cursor of cursorsOf(task.resumeCursors)) found.sessions.add(cursor);
       for (const task of bot.tasks ?? []) if (task.threadId === threadId && task.cwd) found.folders.add(task.cwd);
@@ -292,7 +305,7 @@ export function createDeleteLeftovers(deps: DeleteLeftoversDeps) {
       if (group.threadId === threadId && group.pinnedCwd) found.folders.add(group.pinnedCwd);
       for (const task of group.tasks ?? []) if (task.threadId === threadId && task.pinnedCwd) found.folders.add(task.pinnedCwd);
     }
-    for (const session of loggedSessions(dataDir, threadId)) found.sessions.add(session);
+    for (const session of loggedSessions(dataDir, threadId, ofCodex)) found.sessions.add(session);
     noted.delete(threadId);
     noted.set(threadId, found);
     if (noted.size > MAX_NOTED) noted.delete(noted.keys().next().value!);
@@ -358,9 +371,10 @@ export function createDeleteLeftovers(deps: DeleteLeftoversDeps) {
     const reached = (roots: readonly string[]) => roots.filter((root) => !relative(dataDir, resolve(root)).startsWith("..") ? plainlyUnder(dataDir, root) && realFolder(root) : true);
     if (ids.size) {
       // Before their rollouts go, which are one of the two things that say which home holds them.
-      if (deps.codexClis) attempt("codex databases", () => codex.remove(new Map(ended.map((session) => [session.toLowerCase(), sessions.get(session)!] as const).filter(([session]) => ids.has(session))), reached(folders.codex)));
+      if (deps.codexClis) attempt("codex databases", () => codex.remove(new Map(ended.map((session) => [session.toLowerCase(), sessions.get(session)!] as const).filter(([session]) => ids.has(session))), reached(folders.codex), ofCodex));
       for (const root of reached(folders.claude)) all = attempt(`engine sessions in ${root}`, () => void removeClaudeSessions(root, ids)) && all;
-      for (const root of reached(folders.codex)) all = attempt(`engine sessions in ${root}`, () => void removeCodexSessions(root, ids)) && all;
+      // Security: nothing is removed through a Codex home that is a link; codex-thread-delete.ts says it instead.
+      for (const root of reached(folders.codex).filter((one) => !isLink(one))) all = attempt(`engine sessions in ${root}`, () => void removeCodexSessions(root, ids)) && all;
     }
     for (const file of files) all = attempt(`the engine session ${file}`, () => void removePiSession(reached(folders.pi), file)) && all;
     return all;
@@ -373,9 +387,12 @@ export function createDeleteLeftovers(deps: DeleteLeftoversDeps) {
     const threads = new Set(going.map(({ threadId }) => threadId).filter((threadId) => ID.test(threadId))), sessions = new Map<string, string>();
     for (const threadId of threads) {
       attempt(`engines of ${threadId}`, () => deps.closeEngines?.(threadId));
-      for (const session of loggedSessions(dataDir, threadId)) sessions.set(session, threadId);
+      for (const session of loggedSessions(dataDir, threadId, ofCodex)) sessions.set(session, threadId);
     }
-    for (const bot of deps.store.bots) for (const task of bot.tasks ?? []) if (threads.has(task.threadId)) for (const cursor of cursorsOf(task.resumeCursors)) sessions.set(cursor, task.threadId);
+    for (const bot of deps.store.bots) for (const task of bot.tasks ?? []) if (threads.has(task.threadId)) {
+      noteCodexCursor(task.resumeCursors);
+      for (const cursor of cursorsOf(task.resumeCursors)) sessions.set(cursor, task.threadId);
+    }
     // The engine's files first: the records are what still names its sessions should this stop halfway.
     let all = false;
     attempt("engine sessions", () => { all = removeSessions(sessions, threads); });

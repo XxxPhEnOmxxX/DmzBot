@@ -7,7 +7,7 @@
 // notify). So the app-server here runs in a home of its own with no config and no sign-in, holding links to nothing but
 // that home's databases and session folders, each checked to be a real folder or a real file with one name.
 import { spawn } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -19,6 +19,10 @@ import { killCliTree, spawnCli } from "../procs.ts";
 
 const PENDING_FILE = "codex-pending-delete.json";
 const SESSION_FOLDERS = ["sessions", "archived_sessions"] as const;
+/** Codex keeps a rollout four folders down. */
+const MAX_DEPTH = 8;
+const MAX_SCAN_ENTRIES = 200_000;
+const MAX_LINKS_SHOWN = 10;
 /** Security: the only files ever opened for writing, by codex-cli 0.177.4's own names, so nothing else that lies in a
  * folder a home names is touched. Its diagnostic log, which never held a conversation's words, is left out. */
 const DATABASES = ["state_5.sqlite", "thread_history_1.sqlite", "goals_1.sqlite", "memories_1.sqlite", "queue_1.sqlite", "turn_metadata_1.sqlite", "agent_message_board_1.sqlite"];
@@ -43,9 +47,26 @@ interface Pending {
   attempts: number;
   /** Waiting will not erase it: a person has to (a link in the way, or a database this server does not write). */
   blocked?: boolean;
+  /** Of a blocked one, what a person has to look at. */
+  folders?: string[];
+  links?: CodexLink[];
 }
 
-class Blocked extends Error {}
+/** A link in the way, and what it says it points to. The target is never looked at. */
+export interface CodexLink { link: string; target: string }
+
+interface Places { folders: string[]; links: CodexLink[] }
+
+/** A log line says what went wrong, never where. */
+const withoutPaths = (error: unknown) => (error instanceof Error ? error.message : String(error)).replace(/(?:[A-Za-z]:)?[\\/][^\s'"]+/g, "<path>");
+
+class Blocked extends Error {
+  readonly places: Places;
+  constructor(message: string, places: Places) {
+    super(message);
+    this.places = places;
+  }
+}
 
 export interface CodexCommand {
   cli: string;
@@ -58,6 +79,8 @@ export interface CodexThreadDeleteDeps {
   /** The Codex programs of this server, tried in order. */
   commands(): readonly CodexCommand[];
   warn?(line: string): void;
+  /** The most entries a sessions tree is looked through for. */
+  maxScanEntries?: number;
   retryMs?: readonly number[];
   /** Added to the app-server's environment, for the fake one in tests. */
   testEnvironment?: Record<string, string>;
@@ -108,14 +131,45 @@ function databaseHomes(dataDir: string, home: string, environments: ReadonlyArra
   return { folders: [...new Set([home, ...outside.map((one) => resolve(one))])], unread: null };
 }
 
-/** The sessions a rollout is named after. Links are looked through for names only, never opened or written. */
-function rolloutSessions(dir: string, found: Set<string>, depth = 0): void {
-  if (depth > 6 || !isFolder(dir)) return;
-  for (const name of names(dir)) {
-    const id = SESSION_ID.exec(name)?.[0]?.toLowerCase();
-    if (id) found.add(id);
-    else rolloutSessions(join(dir, name), found, depth + 1);
+interface Scan {
+  found: Set<string>;
+  links: string[];
+  /** Deeper or larger than is looked through: what else is there is unknown. */
+  cut: boolean;
+  /** The session folders that are real and hold no link. */
+  whole: string[];
+}
+
+/** The sessions the rollouts of `home` are named after. No link below the home is followed, at any level: a turn may
+ * write there, and a link can lead anywhere or back to where it started. */
+function scan(home: string, maxEntries: number): Scan {
+  const out: Scan = { found: new Set(), links: [], cut: false, whole: [] };
+  let entries = 0;
+  const walk = (dir: string, depth: number): void => {
+    for (const name of names(dir)) {
+      if (++entries > maxEntries) out.cut = true;
+      if (out.cut) return;
+      const path = join(dir, name), entry = stats(path);
+      if (!entry) continue;
+      const id = SESSION_ID.exec(name)?.[0]?.toLowerCase();
+      if (id) out.found.add(id);
+      if (entry.isSymbolicLink()) out.links.push(path);
+      else if (entry.isDirectory()) {
+        if (depth >= MAX_DEPTH) out.cut = true;
+        else walk(path, depth + 1);
+      }
+    }
+  };
+  for (const folder of SESSION_FOLDERS) {
+    const top = join(home, folder), entry = stats(top), before = out.links.length;
+    if (entry?.isSymbolicLink()) out.links.push(top);
+    else if (!entry) out.whole.push(folder);
+    else if (entry.isDirectory()) {
+      walk(top, 1);
+      if (out.links.length === before) out.whole.push(folder);
+    }
   }
+  return out;
 }
 
 function listed(file: string): string[] {
@@ -130,34 +184,49 @@ function listed(file: string): string[] {
   }
 }
 
-const rollouts = (home: string): Set<string> => {
-  const found = new Set<string>();
-  for (const folder of SESSION_FOLDERS) rolloutSessions(join(home, folder), found);
-  return found;
-};
-
 /** The logs a removed database left behind: its words can still be in them, and no database is there to empty them. */
 const orphanJournals = (dir: string) => names(dir).filter((name) => {
   const base = /^(.+\.sqlite)-(?:wal|journal)$/.exec(name)?.[1];
-  return base !== undefined && (DATABASES.includes(base) || unknownDatabase(base)) && !existsSync(join(dir, base)) && existsSync(join(dir, name));
+  return base !== undefined && (DATABASES.includes(base) || unknownDatabase(base)) && !stats(join(dir, base));
 });
 
-/** A link whose target is gone holds nothing any more. */
-const databaseNames = (dir: string) => names(dir).filter((name) => (DATABASES.includes(name) || unknownDatabase(name)) && existsSync(join(dir, name)));
+/** A link counts as what it is named, whatever it points to. */
+const databaseNames = (dir: string) => names(dir).filter((name) => DATABASES.includes(name) || unknownDatabase(name));
 
-/** Which of these sessions `home` has, looked for once for all of them. A home that is a link is only looked through for
- * rollouts: its databases are not opened. */
-function held(home: string, dbHomes: readonly string[], sessions: Iterable<string>): string[] {
-  if (!isFolder(home)) return [];
-  const found = rollouts(home);
-  // A database this server cannot read may have any of them.
-  if (dbHomes.some((dbHome) => orphanJournals(dbHome).length || databaseNames(dbHome).some(unknownDatabase))) return [...sessions];
-  if (realFolder(home)) {
-    for (const dbHome of dbHomes) {
-      for (const name of databases(dbHome).filter((one) => CHAT_LIST.test(one))) for (const id of listed(join(dbHome, name))) found.add(id);
+const isLink = (path: string) => Boolean(stats(path)?.isSymbolicLink());
+
+/** Whether something in `dbHome` keeps the server from telling which sessions it has. */
+const opaque = (dbHome: string) => isLink(dbHome) || orphanJournals(dbHome).length > 0
+  || databaseNames(dbHome).some((name) => unknownDatabase(name) || !openable(join(dbHome, name)));
+
+/** Which of these sessions `home` is seen to have, and whether it may have others the server cannot tell about. */
+function held(home: string, dbHomes: readonly string[], sessions: Iterable<string>, maxEntries: number): { holds: string[]; unsure: boolean } {
+  // Security: a turn may be able to put a link where a home was (the box writes the folder above it).
+  if (isLink(home)) return { holds: [], unsure: true };
+  if (!isFolder(home)) return { holds: [], unsure: false };
+  const seen = scan(home, maxEntries), found = seen.found;
+  for (const dbHome of dbHomes) {
+    for (const name of databases(dbHome).filter((one) => CHAT_LIST.test(one))) for (const id of listed(join(dbHome, name))) found.add(id);
+  }
+  const unsure = seen.cut || seen.links.length > 0 || dbHomes.some(opaque);
+  return { holds: [...sessions].filter((session) => found.has(session)), unsure };
+}
+
+/** What a person has to look at: the folders, and every link in the way with what it says it points to. */
+function placesOf(home: string, dbHomes: readonly string[], scanned: readonly string[]): Places {
+  const candidates = [home, ...dbHomes, ...scanned];
+  for (const dbHome of dbHomes.filter((one) => !isLink(one))) {
+    for (const name of names(dbHome)) {
+      const base = name.replace(/-(?:wal|shm|journal)$/, "");
+      if (DATABASES.includes(base) || unknownDatabase(base)) candidates.push(join(dbHome, name));
     }
   }
-  return [...sessions].filter((session) => found.has(session));
+  const links: CodexLink[] = [];
+  for (const link of new Set(candidates)) {
+    if (links.length >= MAX_LINKS_SHOWN || !stats(link)?.isSymbolicLink()) continue;
+    try { links.push({ link, target: readlinkSync(link) }); } catch { /* gone since it was seen */ }
+  }
+  return { folders: [...new Set([home, ...dbHomes])], links };
 }
 
 /** Why some of these sessions' words may stay where the server will not write: said, never passed off as erased. */
@@ -192,7 +261,7 @@ function compact(files: readonly string[]): Promise<void> {
 }
 
 /** `thread/delete` for each session on one app-server. Resolves with those whose rows are gone. */
-async function deleteRows(command: CodexCommand, home: string, dbHome: string, sessions: readonly string[], extra: Record<string, string> = {}): Promise<Set<string>> {
+async function deleteRows(command: CodexCommand, home: string, whole: readonly string[], dbHome: string, sessions: readonly string[], extra: Record<string, string> = {}): Promise<Set<string>> {
   const scratch = mkdtempSync(join(tmpdir(), "dmz-codex-delete-"));
   const gone = new Set<string>();
   let child: ReturnType<typeof spawnCli> | undefined;
@@ -200,8 +269,9 @@ async function deleteRows(command: CodexCommand, home: string, dbHome: string, s
     const clean = join(scratch, "codex");
     mkdirSync(clean);
     // Codex needs both folders to be there: without one it refuses a session it could delete.
+    // One that is a link, or holds one, is left out: app-server must not go where a link leads.
     for (const folder of SESSION_FOLDERS) {
-      if (realFolder(join(home, folder))) symlinkSync(join(home, folder), join(clean, folder), process.platform === "win32" ? "junction" : undefined);
+      if (whole.includes(folder)) symlinkSync(join(home, folder), join(clean, folder), process.platform === "win32" ? "junction" : undefined);
       else mkdirSync(join(clean, folder));
     }
     for (const name of databases(dbHome)) symlinkSync(join(dbHome, name), join(clean, name));
@@ -272,11 +342,19 @@ export function stuckCodexDeletes(dataDir: string): { total: number; blocked: nu
   return { total: count(stuck), blocked: count(stuck.filter((one) => one.blocked)) };
 }
 
+/** The folders and links a person has to look at, of the conversations waiting will not erase. */
+export function blockedCodexPlaces(dataDir: string): Places {
+  const stuck = read(join(dataDir, PENDING_FILE)).filter((one) => one.attempts >= STUCK_AFTER && one.blocked);
+  const links = new Map(stuck.flatMap((one) => one.links ?? []).map((one) => [one.link, one]));
+  return { folders: [...new Set(stuck.flatMap((one) => one.folders ?? [one.home]))], links: [...links.values()] };
+}
+
 export type CodexThreadDelete = ReturnType<typeof createCodexThreadDelete>;
 
 export function createCodexThreadDelete(deps: CodexThreadDeleteDeps) {
   const dataDir = resolve(deps.dataDir), file = join(dataDir, PENDING_FILE);
   const warn = deps.warn ?? ((line: string) => console.warn(line));
+  const maxEntries = deps.maxScanEntries ?? MAX_SCAN_ENTRIES;
   const delays = deps.retryMs ?? RETRY_MS;
   let pending = read(file);
   let running: Promise<void> = Promise.resolve();
@@ -289,7 +367,7 @@ export function createCodexThreadDelete(deps: CodexThreadDeleteDeps) {
       if (pending.length) writeFileAtomic(file, `${JSON.stringify({ pending })}\n`, { mode: 0o600 });
       else rmSync(file, { force: true });
     } catch (error) {
-      warn(`codex delete: what is left to erase could not be noted: ${error instanceof Error ? error.message : String(error)}`);
+      warn(`codex delete: what is left to erase could not be noted: ${withoutPaths(error)}`);
     }
   }
 
@@ -297,22 +375,24 @@ export function createCodexThreadDelete(deps: CodexThreadDeleteDeps) {
 
   async function erase(home: string, entries: readonly Pending[]): Promise<void> {
     if (!stats(home)) return;
+    // Nothing is read or run through a home that is a link: it stays said until the link is gone.
+    if (isLink(home)) throw new Blocked("the Codex home is a link", placesOf(home, [], []));
     const commands = deps.commands();
     const { folders, unread } = databaseHomes(dataDir, home, environments(commands));
     const sessions = entries.map((one) => one.session);
-    const rolloutLeft = () => { const found = rollouts(home); return sessions.some((session) => found.has(session)); };
-    if (!realFolder(home)) {
-      // Nothing is written through the link; once a person has removed the files by hand, nothing is left.
-      if (rolloutLeft() || folders.some((folder) => databaseNames(folder).length || orphanJournals(folder).length)) throw new Blocked("the Codex home is a link");
-      if (unread) throw new Error(unread);
-      return;
-    }
+    const look = () => scan(home, maxEntries);
+    /** Why words may still be under the sessions folders. */
+    const behind = (seen: Scan) => seen.links.length ? "a link under the sessions folders is in the way"
+      : seen.cut ? "the sessions folders are deeper or larger than is looked through"
+      : sessions.some((session) => seen.found.has(session)) ? "a rollout of the session is still there" : null;
+    const blocked = (why: string, seen: Scan) => new Blocked(why, placesOf(home, folders, seen.links));
+    const { whole } = look();
     for (const dbHome of folders.filter((folder) => stats(folder))) {
       let failure: unknown = new Error("no Codex program on this server");
       let done = false;
       for (const command of commands.length ? commands : [{ cli: "codex" }]) {
         try {
-          await deleteRows(command, home, dbHome, sessions, deps.testEnvironment);
+          await deleteRows(command, home, whole, dbHome, sessions, deps.testEnvironment);
           done = true;
           break;
         } catch (error) {
@@ -322,8 +402,9 @@ export function createCodexThreadDelete(deps: CodexThreadDeleteDeps) {
       if (!done) throw failure;
       await compact(databases(dbHome).map((name) => join(dbHome, name)));
     }
-    const left = folders.map((folder) => outOfReach(folder)).find(Boolean) ?? (rolloutLeft() ? "a rollout of the session is still there" : null);
-    if (left) throw new Blocked(left);
+    const seen = look();
+    const left = folders.map((folder) => outOfReach(folder)).find(Boolean) ?? behind(seen);
+    if (left) throw blocked(left, seen);
     // Removing files would not say where the databases are: this is tried again, and clears once config.toml is read.
     if (unread) throw new Error(unread);
   }
@@ -342,8 +423,10 @@ export function createCodexThreadDelete(deps: CodexThreadDeleteDeps) {
           if (!tried.has(key(one))) continue;
           one.attempts++;
           one.blocked = error instanceof Blocked || undefined;
+          one.folders = error instanceof Blocked ? error.places.folders : undefined;
+          one.links = error instanceof Blocked && error.places.links.length ? error.places.links : undefined;
         }
-        warn(`codex delete: the words of ${tried.size} deleted session(s) are still in ${home}: ${error instanceof Error ? error.message : String(error)}`);
+        warn(`codex delete: the words of ${tried.size} deleted session(s) are still there: ${withoutPaths(error)}`);
       }
       save();
     }
@@ -371,13 +454,17 @@ export function createCodexThreadDelete(deps: CodexThreadDeleteDeps) {
   return {
     /** Notes which of these sessions (each with its conversation) a home holds, before anything of them is removed, and
      * erases them off the caller's call. */
-    remove(sessions: ReadonlyMap<string, string>, homes: readonly string[]): void {
+    remove(sessions: ReadonlyMap<string, string>, homes: readonly string[], ofCodex: ReadonlySet<string> = new Set(sessions.keys())): void {
       const known = new Set(pending.map(key));
       const commands = deps.commands();
       let added = false;
-      for (const home of homes.map((one) => resolve(one))) {
-        const { folders } = databaseHomes(dataDir, home, environments(commands));
-        for (const session of held(home, folders, sessions.keys())) {
+      const where = (home: string) => isLink(home) ? [] : databaseHomes(dataDir, home, environments(commands)).folders;
+      const seen = homes.map((one) => resolve(one)).map((home) => ({ home, ...held(home, where(home), sessions.keys(), maxEntries) }));
+      // Where the server cannot tell, it counts Codex's own sessions that no home is seen to have.
+      const placed = new Set(seen.flatMap((one) => one.holds));
+      const unplaced = [...ofCodex].filter((session) => sessions.has(session) && !placed.has(session));
+      for (const { home, holds, unsure } of seen) {
+        for (const session of unsure ? [...holds, ...unplaced] : holds) {
           if (known.has(key({ session, home }))) continue;
           pending.push({ session, conversation: sessions.get(session)!, home, attempts: 0 });
           added = true;

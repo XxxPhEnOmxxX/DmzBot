@@ -32,7 +32,7 @@ import { busyProviderSelections as busySelections } from "../busy-providers.ts";
 import { updateClaudeCli } from "../claude-update.ts";
 import { appUpdateLock } from "../cli-updates.ts";
 import { DATA_DIR, instanceConfigs, persistableInstanceConfigs, saveConfig, withInstanceCli, type AppConfig } from "../config.ts";
-import { stuckCodexDeletes } from "../host/codex-thread-delete.ts";
+import { blockedCodexPlaces, stuckCodexDeletes } from "../host/codex-thread-delete.ts";
 import { addEndpoint, addEndpointSchema, changeEndpointAddress, endpointBaseUrl, endpointModelsReadable, isAddedEndpoint, localServerAlreadyAdded, withEndpointUrls } from "../openai-compat-endpoints.ts";
 import { CustomHeaderValidationError, mergeCustomHeadersPatch } from "../drivers/openai-compat-headers.ts";
 import { findOllama, probeOllama } from "../drivers/ollama.ts";
@@ -196,7 +196,9 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
       const instances = await withOwnStatus(await describeInstances(), { auth }, deps.ownSignIns);
       // With no Codex engine listed there is no card to carry it: what is pending is said all the same.
       const listed = Array.isArray(instances) && instances.some((one) => (one as { driverKind?: string }).driverKind === "codex");
-      return json(res, 200, { instances, claudeSignIn: CLAUDE_SIGN_IN, ...(listed ? {} : unerased()) });
+      // Paths of this server's disk: only for who may configure providers, and only here.
+      const places = may(auth, "providers.manage") && unerased().unerasedBlocked ? blockedCodexPlaces(DATA_DIR) : null;
+      return json(res, 200, { instances, claudeSignIn: CLAUDE_SIGN_IN, ...(listed ? {} : unerased()), ...(places ? { unerasedFolders: places.folders, unerasedLinks: places.links } : {}) });
     }
     if (method === "GET" && path === "/api/instances/ollama") {
       if (!may(auth, "providers.manage")) return json(res, 403, { error: "Only the owner of this server can look for Ollama." });
