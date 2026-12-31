@@ -5,9 +5,9 @@ import { t } from "@/lib/i18n";
 import type { GroupRequest } from "@/lib/open-group";
 import type { LocaleKey } from "@/locales";
 
-/** Each thing a group may lack, and where it is put right; without a place, it is only said. */
 const WAY = "relative rounded-sm font-medium text-accent-text hover:underline touch:before:absolute touch:before:-inset-3";
 
+/** Each thing a group may lack, and where it is put right; without a place, it is only said. */
 const MISSING: Readonly<Record<string, { said: LocaleKey; go?: { label: LocaleKey; block: GroupRequest["block"] | "resource" } }>> = {
   "no-bots": { said: "studio.assembly.noBots", go: { label: "studio.assembly.addBots", block: "group-bots" } },
   "no-coordinator": { said: "studio.assembly.noCoordinator", go: { label: "studio.assembly.chooseCoordinator", block: "group-coordinator" } },
@@ -34,7 +34,7 @@ export function AssemblyNote({ missing, unconnected = [], told = false, onGo, on
   });
   if (!known.length && !unconnected.length) return null;
   const way = (go: NonNullable<(typeof known)[number]["go"]>) => <button type="button" onClick={() => (go.block === "resource" ? onResource?.() : onGo(go.block))} className={WAY}>{t(go.label)}</button>;
-  if (told) return <div data-studio-missing className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[13px] leading-[18px]">{known.map(({ code, go }) => go && <span key={code}>{way(go)}</span>)}{unconnected.map((bot) => <span key={bot.id}><OpenCard id={bot.id} /></span>)}</div>;
+  if (told) return <div data-studio-missing className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[13px] leading-[18px]">{known.map(({ code, go }) => go && <span key={code}>{way(go)}</span>)}{unconnected.map((bot) => <span key={bot.id} className="min-w-0 break-words"><bdi>{bot.name}</bdi>: <OpenCard id={bot.id} /></span>)}</div>;
   return <section data-studio-missing className="mt-3">
     <h3 className="text-[13px] font-medium leading-[18px] text-ink">{t("studio.assembly.missing")}</h3>
     <ul className="mt-1 space-y-1">

@@ -30,7 +30,7 @@ it.each([[false], [true]])("says which bot is missing a connection and opens its
   dispatch.mockClear();
   const host = document.body.appendChild(document.createElement("div")), root = createRoot(host);
   await act(async () => root.render(h(AssemblyNote, { missing: ["no-connection"], unconnected: [{ id: "till", name: "Till" }], told, onGo: vi.fn() })));
-  expect(host.textContent).toContain(told ? "Open its card" : "Till is missing a connection it asked for");
+  expect(host.textContent).toContain(told ? "Till: Open its card" : "Till is missing a connection it asked for");
   await act(async () => host.querySelector("button")!.click());
   expect(dispatch).toHaveBeenCalledWith({ type: "configure", section: "overview", botId: "till" });
   await act(async () => root.unmount());
