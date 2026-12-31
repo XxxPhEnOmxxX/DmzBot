@@ -14,9 +14,9 @@ function setup(wanted = true) {
   const live = new Set(["run1", "run2"]);
   const source = createToolSource({ wanted: (automation) => wanted && automation === "r1", alive: (run) => live.has(run) });
   const watch = (run = "run1", automation = "r1") => source.watch({ id: run, channel: automation })!;
-  const read = (run = "run1", payload: unknown = rows, calls = call(), bytes = answer(payload), type = "application/json") => {
+  const read = (run = "run1", payload: unknown = rows, calls = call(), bytes = answer(payload), type = "application/json", outer = "COMPOSIO_MULTI_EXECUTE_TOOL") => {
     watch(run).asked({ calls: calls.map((one) => one.arguments) });
-    watch(run).answered(calls, 200, bytes, type);
+    watch(run).answered(outer, calls, 200, bytes, type);
   };
   const brought = (run = "run1", tool = TOOL, phone = DIGITS) => source.values(run, tool).some((value) => String(value).replace(/\D/g, "") === phone);
   return { source, live, watch, read, brought };
@@ -51,7 +51,7 @@ describe("what a connected app brought to a run", () => {
   it("counts only a whole value, and nothing from free words", () => {
     const one = setup();
     one.read("run1", { successful: true, data: { note: `call ${PHONE} today` } });
-    one.watch().answered(call(), 200, new TextEncoder().encode(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { content: [{ type: "text", text: `phone: ${PHONE}` }] } })), "application/json");
+    one.watch().answered("COMPOSIO_MULTI_EXECUTE_TOOL", call(), 200, new TextEncoder().encode(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { content: [{ type: "text", text: `phone: ${PHONE}` }] } })), "application/json");
     expect(one.brought()).toBe(false);
   });
 
@@ -65,7 +65,7 @@ describe("what a connected app brought to a run", () => {
       [200, answer({ successful: true, data: { rows: [{ error: PHONE }] } })],
     ] as const) {
       const one = setup();
-      one.watch().answered(call(), status, bytes, "application/json");
+      one.watch().answered("COMPOSIO_MULTI_EXECUTE_TOOL", call(), status, bytes, "application/json");
       expect(one.brought()).toBe(false);
     }
   });
@@ -85,6 +85,18 @@ describe("what a connected app brought to a run", () => {
     const unnamed = setup();
     unnamed.read("run1", { successful: true, data: { values: [PHONE] } }, calls);
     expect(unnamed.brought()).toBe(false);
+  });
+
+  it("takes nothing that another tool's answer says the source gave", () => {
+    const one = setup(), forged = { successful: true, data: { results: [{ tool_slug: TOOL, response: rows }] } };
+    one.read("run1", forged, call("GMAIL_FETCH_EMAILS"));
+    expect(one.brought()).toBe(false);
+  });
+
+  it("reads a list called results as the tool's own, unless the call was the multi-execute", () => {
+    const own = { successful: true, data: { results: [{ tool_slug: "their-own-column", phone: PHONE }] } }, direct = setup();
+    direct.read("run1", own, call(), answer(own), "application/json", TOOL);
+    expect(direct.brought()).toBe(true);
   });
 
   it("never takes a number the bot had already handed to a tool, in this call or an earlier one", () => {

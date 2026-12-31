@@ -16,7 +16,7 @@ export interface WatchedRun {
   /** Before a tool call leaves, with the arguments the model gave. */
   asked(args: unknown): void;
   /** What came back from that call. */
-  answered(calls: readonly Call[], status: number, bytes: Uint8Array, contentType: string): void;
+  answered(outer: unknown, calls: readonly Call[], status: number, bytes: Uint8Array, contentType: string): void;
 }
 
 const MAX_READ = 2_000_000, MAX_DEPTH = 12, MAX_VALUES = 5_000;
@@ -45,15 +45,17 @@ function leaves(value: unknown, out: unknown[], depth = 0): unknown[] {
 }
 
 /** The part of one answer that each tool of the call gave, and only of what succeeded. */
-function partsOf(payload: unknown, calls: readonly Call[]): { slug: string; data: unknown }[] {
+function partsOf(outer: unknown, payload: unknown, calls: readonly Call[]): { slug: string; data: unknown }[] {
   if (!isRecord(payload) || payload.successful === false) return [];
-  const results = isRecord(payload.data) ? payload.data.results : undefined;
+  // Only the multi-execute answers one result per tool: in any other tool's answer, `results` is that tool's own words.
+  const results = outer === "COMPOSIO_MULTI_EXECUTE_TOOL" && isRecord(payload.data) ? payload.data.results : undefined;
   if (Array.isArray(results)) {
     return results.flatMap((item) => {
       if (!isRecord(item)) return [];
-      const slug = typeof item.tool_slug === "string" ? item.tool_slug : calls.length === 1 ? calls[0]!.slug : null;
+      const slug = typeof item.tool_slug === "string" ? item.tool_slug : calls.length === 1 ? calls[0]!.slug : "";
       const response = isRecord(item.response) ? item.response : item;
-      return slug === null || response.successful === false || response.error ? [] : [{ slug, data: response.data ?? response }];
+      // A slug nobody called is some answer's own words.
+      return !calls.some((call) => call.slug === slug) || response.successful === false || response.error ? [] : [{ slug, data: response.data ?? response }];
     });
   }
   // Several tools and no result of each: nothing says which gave what.
@@ -78,7 +80,7 @@ export function createToolSource(deps: ToolSourceDeps) {
             if (digits.length >= 8) kept.written.push(digits);
           }
         },
-        answered(calls, status, bytes, contentType) {
+        answered(outer, calls, status, bytes, contentType) {
           if (status < 200 || status >= 300) return;
           const frame = frameOf(Buffer.from(bytes.subarray(0, MAX_READ)).toString("utf8"), contentType), result = frame?.result;
           if (!result || frame!.error !== undefined || result.isError === true) return;
@@ -88,7 +90,7 @@ export function createToolSource(deps: ToolSourceDeps) {
           }
           // The bot wrote it first, whether whole, inside longer words, or without the country the source says.
           const wrote = (digits: string) => kept.written.some((one) => one.includes(digits) || digits.endsWith(one));
-          for (const { slug, data } of payloads.flatMap((payload) => partsOf(payload, calls))) {
+          for (const { slug, data } of payloads.flatMap((payload) => partsOf(outer, payload, calls))) {
             const found = leaves(data, []).filter((value) => isPhoneValue(value) && !wrote(String(value).replace(/\D/g, "")));
             if (found.length) kept.values.set(slug, [...(kept.values.get(slug) ?? []), ...found].slice(-MAX_VALUES));
           }
