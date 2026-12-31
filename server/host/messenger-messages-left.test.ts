@@ -209,7 +209,7 @@ describe("who may ask for what strangers left", () => {
   function door(more: Partial<Door> = {}) {
     const act = vi.fn(async (..._args: unknown[]) => ({ ok: true, text: "Left.", outside: true as const })), markRead = vi.fn();
     const made = createLeftDoor({
-      left: { has: (owner, bot) => owner === "p_lia" && bot === "assistant", act }, botByThread: () => ({ id: "assistant" }) as never, notOwn: () => false,
+      left: { has: (owner, bot) => owner === "p_lia" && bot === "assistant", act, who: () => null }, botByThread: () => ({ id: "assistant" }) as never, notOwn: () => false,
       mainOf: () => "lia", idOf: (key) => `p_${key}`, originOf: () => ({ way: "order", person: "lia" }), markRead, ...more,
     });
     return { made, act, markRead };
