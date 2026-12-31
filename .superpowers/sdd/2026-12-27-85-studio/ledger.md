@@ -166,3 +166,20 @@
 - Charters de Servidor e conversas e de Identidade e acesso com o que a mudança deixou valendo. `server/studio/` entrou nas unidades do primeiro.
 - Critérios da spec e a prova de cada um: 1 e 2, `server/identity/studio-parity.e2e.test.ts`; 3, `server/identity/studio-operations.e2e.test.ts`; 4, `shared/studio.test.ts` e `server/studio/channels.test.ts` (o nó de canal entrou pela 84 sem mudar o formato).
 - **Falta, à espera da VM livre:** a medição com 30, 300 e 1.200 nós (`server/studio/view.scale.test.ts`), a rodada da skill `verify-dmz`, o relatório e os e2e de grupos do fim do plano. O alvo de 300 ms e 1 MB segue sem medida.
+
+## F14 — cenário grande dentro do alvo (2026-12-29 a 2026-12-31)
+
+- Cortes na `main`: 1 (a estrutura lida uma vez por leitura, `16b5be358b`), 2 a 5 (habilidades, pessoas e importadas; #1158 e #1178) e o das habilidades (`d4ebe75202`).
+- Medida A-B-C-D em 30/12, 98 bots, mediana repetida com bots novos: 480 ms antes dos cortes 2 a 5, 307 com eles, 165 com o corte 1, 148 com o das habilidades.
+- **Corte 6 (bot fechado só com o nome): não feito.** Estimativa de no máximo 50 ms, incerta, e risco médio: hoje aberto e fechado saem da mesma conta, o que garante que digam o mesmo.
+- **Corte 7 (bot por índice): não feito.** Estimativa de cerca de 4 ms; no perfil de 31/12 a busca custa 2 ms por leitura com 98 bots e 9 a 15 com 302, e mexe em `server/store.ts`, que é de todos.
+- Dispensados por 2 = (a), “Todas recomendações” (31/12): 98 bots abaixo do alvo de 0,3 s.
+
+## F13 — fechamento (2026-12-31)
+
+- Base 6b6826a65f (`mudanca/2026-12-27-85`, com a 89). Nenhum arquivo de produto mudou.
+- Focados: 26 arquivos, 423/423 (`view.work`; `studio-read-work`, `studio-read-reach`, `studio-parity`, `studio-operations` e `studio-tool` em `server/identity/`; `server/resource-grants.e2e`; `server/agent-links/`).
+- `verify-dmz` em servidor isolado, duas pessoas: a prévia não muda a versão; aplicar sem o sim dá 409; mover e desfazer pela tela. Pelo bot (`group_setup`, `move_bot`): abre cartão, o sim deixa as duas leituras iguais às do caminho da tela, e o desfazer pelo histórico do Studio devolve as versões iniciais. O cartão aprovado não tem desfazer próprio, que é só do que se aplicou sozinho.
+- E2e de grupos do fim do plano (`org`, `org-access`, `org-power`, `org-journeys`, `org-context`, `visibility-filters`, `lists-parity`, `group-pause`, `group-skills`): 9 arquivos, 71/71.
+- O cenário do plano continua montado depois da 89: 112 nós e 1.804 nomes em bots fechados com 98 bots (antes, 1.802).
+- Decisão do Chefe por delegação de 31/12 (“Tome as decisões mais eficientes e que atendas os principios de projeto e do produto”): a medida sob carga de 12 a 24 vale como teto do tempo; não serve para comparar voltas entre si.
