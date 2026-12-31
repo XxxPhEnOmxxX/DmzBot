@@ -222,6 +222,16 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 
 **Falta:** ações da ferramenta `messenger` (ler, cercado e marcado como leitura de fora; ignorar, bloquear, frequência, desligar), depois da ponta final da 89; responder abre a linha com o recado; transcrição da nota de voz; o aviso de um canal removido não se encerra sozinho.
 
+### P11, ações da ferramenta (sobre a ponta final da 89)
+
+- `messenger` ganha left_read, left_ignore, left_block, left_settings; DMZ_MESSENGER passa a "1", "left" ou "both".
+- Listada só na conversa principal do dono com um bot ligado a canal dele; a rota confere de novo a cada chamada e só aceita turno pedido pela própria pessoa (nem automação, nem despertar do servidor).
+- A leitura vem cercada, uma linha JSON por recado, e marca a conversa como tendo lido conteúdo de fora.
+- Na mesma geração que leu, ignorar, bloquear e mudar a frequência são recusados: o pedido pode ser do desconhecido. O sim para escrever ou agir depois de ler é o da marca de conteúdo de fora que já existe.
+- Passagem de outro bot (`passed` na origem) não pede recado.
+- Revisão exec-rev2 do parcial: C1 (dois testes), C2 (o código já levava `left_ignored`; faltava o teste), C3 (a varredura apaga o que um canal removido guardava e encerra o aviso; a expiração de 30 dias roda em toda varredura).
+- Limite: onde o serviço dá um id que muda por dia, "ignorar" vale para aquele id até o serviço dizer o estável (`who.join`).
+
 ## P10 — conserto da revisão (B1) e modelo aprovado (2026-12-31)
 
 **B1.** A apresentação, a linha de saída e a D4 passam a contar só o que saiu (`sent` ou referência do serviço). `starts.left_as` (`free`, `template`, `none`; `messengers.db` 14, coluna da exec-97c em 58825f5904) guarda o que falhou sem sair, para não voltar a contar quando a fila esquece a linha. Linha antiga (NULL) conta como antes; aviso a usuário nasce `none`. Empilhado sobre 58825f5904, que traz o P11 parcial e o grupo A da 96.
@@ -243,6 +253,9 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 - Provado só contra o WhatsApp falso. Que um número sem conta volte sem identificador é comportamento do serviço real, a conferir na prova do P16.
 - Consulta sem resposta ou com erro também conta.
 - A conexão por QR Code ainda não está no registro dos canais (94 e 95): ninguém a alcança pelo produto.
+- D1 (exec-rev2): o bloqueio pela ferramenta passa a ser o da tela (`contacts.block`): auditoria e fim do que está aberto.
+- Decisões do Chefe (delegação de 31/12): (a) a leitura vale na conversa direta do dono com o bot, também por mensageiro vinculado, nunca em grupo ou sala; (b) ignorar, bloquear e ajustar depois de ler pedem o sim pelo caminho que já existe (`held-actions.ts`; `left_read` isento), e a trava própria "na mesma volta" saiu; (c) a porta compara a pessoa do turno, não a da conversa principal: fica.
+
 
 ## P15, conserto da revisão — o crédito da consulta vale 24 h (2026-12-31)
 

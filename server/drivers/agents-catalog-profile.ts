@@ -55,6 +55,8 @@ export interface CatalogProfile {
   lines?: boolean;
   /** Someone writes in this conversation by a messenger: the messenger tool is mounted. Absent means off. */
   messenger?: boolean;
+  /** The person of this conversation has a channel of their own on this bot, where strangers leave messages. */
+  messagesLeft?: boolean;
   /** A person may have this bot write first to someone outside: write_first is mounted. Absent means off. */
   writeFirst?: boolean;
   /** One of those ways takes approved templates: write_first says so. */
@@ -103,7 +105,7 @@ export function catalogProfileFromEnv(env: NodeJS.ProcessEnv): CatalogProfile {
     room: env.DMZ_ROOM === "1",
     channelEvents: env.DMZ_CHANNEL_EVENTS === "1",
     lines: env.DMZ_LINES === "1",
-    messenger: env.DMZ_MESSENGER === "1",
+    messenger: env.DMZ_MESSENGER === "1" || env.DMZ_MESSENGER === "both", messagesLeft: env.DMZ_MESSENGER === "left" || env.DMZ_MESSENGER === "both",
     writeFirst: env.DMZ_WRITE_FIRST === "1" || env.DMZ_WRITE_FIRST === "templates", writeFirstTemplates: env.DMZ_WRITE_FIRST === "templates",
     messengerGroup: env.DMZ_MESSENGER_GROUP === "1",
     messengerMatter: env.DMZ_MESSENGER_MATTER === "1",

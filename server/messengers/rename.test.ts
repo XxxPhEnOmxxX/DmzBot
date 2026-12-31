@@ -233,3 +233,11 @@ describe("a server that stops in the middle of a change", () => {
     }
   });
 });
+
+it("keeps who was ignored ignored under the new id", () => {
+  const box = fixture();
+  box.store.db.prepare("INSERT INTO left_ignored (channel, ref, at) VALUES ('c', ?, 1)").run(box.ref("lia"));
+  box.change();
+  box.yes();
+  expect(box.all("left_ignored").map((row) => (row as { ref: string }).ref)).toEqual([box.ref("lia2")]);
+});
