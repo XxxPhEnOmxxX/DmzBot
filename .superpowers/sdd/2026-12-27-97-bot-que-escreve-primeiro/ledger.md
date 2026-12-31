@@ -351,7 +351,7 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 - **Causa** (preparo D3, limite anotado no P8): a conversa do contato é uma só, e o motor mantinha o processo dela entre os turnos. O que se falou do assunto de uma pessoa chegava ao turno do assunto de outra sem aparecer no pedido.
 - **Feito** (desenho aprovado pelo Chefe): a chave de cada mensagem do contato fica no registro selado do assunto, sem coluna; o turno preso a assunto recebe só as linhas do assunto da mensagem que responde (`messenger-matter-context.ts`); quando o assunto muda, a sessão do motor não é retomada; linha sem assunto, resumo e digest ficam de fora; o relato e o "fora do assunto" valem pelo assunto da mensagem do turno.
 - **Retiradas:** o filtro, o fim da sessão e o assunto da mensagem, cada uma derruba o e2e de duas pessoas. O `followUp: "queue"` que se acrescentou não derrubava nada (a conversa do contato já é lida por mais de um e põe na fila): retirado.
-- **Limite:** ao passar a conversa a outro bot, a nota de abertura vem da linha anterior e não é filtrada por assunto.
+- **Não verificado:** ao passar a conversa a outro bot, a nota de abertura vem da linha anterior; não há filtro por assunto nela.
 
 ## 31/12, anotados da revisão do P11 (exec-97c)
 
