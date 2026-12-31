@@ -9,6 +9,7 @@ import type { Finder } from "../messengers/finder.ts";
 import type { Introduce } from "../messengers/introduction.ts";
 import { createMatters } from "../messengers/matters.ts";
 import type { Outbox } from "../messengers/outbox.ts";
+import { numberOf } from "../messengers/phone.ts";
 import { permits, ruleOf, type StartOrigin } from "../messengers/start-rule.ts";
 import { neverStarted, type StartLimits, type Starts, WENT } from "../messengers/starts.ts";
 import { createWho } from "../messengers/who.ts";
@@ -51,6 +52,14 @@ export interface OrderHostDeps extends Pick<MessengerOrderDeps, "originOf" | "re
   keeps(key: string, bot: string): boolean;
 }
 
+/** Who already talks with the bot on the channel by that number, however each side wrote it (`numberOf`). */
+export function contactByNumber(store: Pick<MessengerDb, "db" | "open">, channel: string, bot: string, phone: string): string | null {
+  const wanted = numberOf(phone);
+  const row = wanted && store.db.prepare("SELECT k.id, k.sealed FROM conversations v JOIN contacts k ON k.id = v.contact WHERE v.channel = ? AND v.kind = 'direct' AND (v.owner IS NULL OR v.owner = ?)").all(channel, bot)
+    .find((one) => numberOf(openSender(store, "contact", String(one.id), one.sealed as Uint8Array)?.phone ?? "") === wanted);
+  return row ? String(row.id) : null;
+}
+
 export function createOrderHost(deps: OrderHostDeps) {
   const { db, messengers, service, store } = deps, matters = createMatters(db, deps.cancel);
   const recipients = createRecipients({
@@ -85,10 +94,7 @@ export function createOrderHost(deps: OrderHostDeps) {
   /** The row of whom a card is for, by what is already known here: the service is asked nothing before the yes. */
   function contactOf(conversation: string | null, channel: string, bot: string, phone?: string): string | null {
     if (conversation !== null) return String(db.db.prepare("SELECT contact FROM conversations WHERE id = ?").get(conversation)?.contact ?? "") || null;
-    const digits = phone?.replace(/\D/g, "");
-    const row = digits && db.db.prepare("SELECT k.id, k.sealed FROM conversations v JOIN contacts k ON k.id = v.contact WHERE v.channel = ? AND v.kind = 'direct' AND (v.owner IS NULL OR v.owner = ?)").all(channel, bot)
-      .find((one) => openSender(db, "contact", String(one.id), one.sealed as Uint8Array)?.phone?.replace(/\D/g, "") === digits);
-    return row ? String(row.id) : null;
+    return phone === undefined ? null : contactByNumber(db, channel, bot, phone);
   }
 
   const pending = createPendingOrders(deps.dataDir, (conversation) => contactOf(conversation, "", ""));
