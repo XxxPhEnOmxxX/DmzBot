@@ -36,7 +36,7 @@ export interface OutItem extends Omit<Leaving, "answering" | "written" | "messag
 }
 
 /** `too-many`: six tries. `paced`: a day waiting for its turn. `in-doubt`: it may have arrived, and sending again could double it. `no-file`: it is gone. */
-export type Undelivered = Kept | StartWait | RefusedSend | "window-late" | "too-many" | "paced" | "in-doubt" | "no-file" | "unreadable";
+export type Undelivered = Kept | StartWait | RefusedSend | "window-late" | "window-no-reminder" | "window-closed" | "too-many" | "paced" | "in-doubt" | "no-file" | "unreadable";
 export interface Outcome { id: string; conversation: string; purpose: Purpose; thread?: string; message?: string; state: "sent" | "failed"; why?: Undelivered }
 
 export interface OutboxDeps {
@@ -218,7 +218,9 @@ export function createOutbox(deps: OutboxDeps) {
   async function holdForThem(row: Row, channel: string): Promise<void> {
     const { conversation, bot, person } = row, reminder = await deps.reminderOf?.(channel);
     const asks = { conversation, purpose: "reminder" as const, ...(bot === undefined ? {} : { bot }), ...(person === undefined ? {} : { person }) };
-    if (!reminder || !gate.mayLeave(asks).ok) return settle(row, "failed", "window");
+    // Nothing waited, so neither says that it did.
+    if (!reminder) return settle(row, "failed", "window-no-reminder");
+    if (!gate.mayLeave(asks).ok) return settle(row, "failed", "window-closed");
     const now = Date.now();
     store.transaction(() => {
       kept.hold(row.id, "window", now + WINDOW_HELD_MS);

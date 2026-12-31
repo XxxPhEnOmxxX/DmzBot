@@ -35,7 +35,7 @@ Citação: “Tome as decisões mais eficientes e que atendas os principios de p
 - Cadastrar contato: pede confirmação, só quem administra o canal e só pela tela; auditoria e histórico sem nome nem telefone.
 - Lista “Modelos”: ligar um modelo usa o cartão do Studio, uma confirmação só; ajustes às capturas.
 - “Mandar de novo” põe o texto na caixa de resposta, sem enviar, só a quem assumiu a linha.
-- Falha depois do aceite por prazo fechado ganha motivo e frase próprios, em vez da frase dos 7 dias.
+- Falha por prazo fechado: três motivos e três frases (depois do aceite; na hora, sem modelo de pendência; na hora, sem permissão de mandá-lo). A frase dos 7 dias fica só para o que esperou.
 - Nome verificado: campo novo no contrato, só em memória, só a quem administra o canal, nunca em log nem auditoria.
 - Resultado da conexão: “Nome verificado” e “Número”, só neste tipo e só quando o valor existe.
 - Frase da 95 guardada para o P15 (acima).
@@ -55,7 +55,6 @@ Nenhuma dessas decisões foi desfeita.
 
 - Quem escreve sem telefone (nome de usuário) não se liga ao contato cadastrado.
 - Um número “9” seguido de 1 a 5 não casa com a forma sem o 9.
-- A falha na hora por janela fechada e sem modelo de pendência ainda diz que a mensagem esperou 7 dias. O conserto, com frase própria, é uma entrega à parte.
 - O número aparece sem formatação (não há formatador de telefone no produto).
 - Os nomes dos campos de um modelo não são cortados no servidor.
 - `/api/messengers/kinds` diz a qualquer sessão se o servidor tem endereço público.
