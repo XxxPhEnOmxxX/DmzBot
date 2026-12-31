@@ -35,7 +35,10 @@ export function createGroupLeaves({ store: { db, refOf, seal, open }, leave, lef
     try {
       db.prepare("DELETE FROM group_leaves WHERE left_at < ?").run(now() - LATE_MS);
       for (const row of db.prepare("SELECT ref, sealed FROM group_leaves WHERE channel = ? AND left_at IS NULL").all(channel)) {
-        const ref = String(row.ref), group = open("group-leave", JSON.stringify([channel, ref]), row.sealed as Uint8Array);
+        const ref = String(row.ref);
+        // Called off while another was being asked.
+        if (!rowOf(channel, ref)) continue;
+        const group = open("group-leave", JSON.stringify([channel, ref]), row.sealed as Uint8Array);
         if (!group || !await leave(channel, group.toString("utf8"))) continue;
         db.prepare("UPDATE group_leaves SET left_at = ? WHERE channel = ? AND ref = ?").run(now(), channel, ref);
         left?.(channel, group.toString("utf8"));
