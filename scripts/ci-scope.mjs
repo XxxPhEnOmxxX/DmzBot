@@ -462,6 +462,7 @@ export const JOB_TESTS = {
     "scripts/testing/reply-focus-ui.e2e.test.ts", "scripts/testing/routine-run-feedback-ui.e2e.test.ts",
     "scripts/testing/studio-ui.e2e.test.ts", "scripts/testing/studio-config-ui.e2e.test.ts",
     "scripts/testing/studio-people-ui.e2e.test.ts", "scripts/testing/studio-channels-ui.e2e.test.ts",
+    "scripts/testing/studio-events-ui.e2e.test.ts",
     "scripts/testing/team-canvas-ui.e2e.test.ts", "scripts/testing/team-computers-ui.e2e.test.ts",
     "scripts/testing/team-lifecycle-ui.e2e.test.ts", "scripts/testing/team-map-computers-ui.e2e.test.ts", "scripts/testing/team-map-everyone-ui.e2e.test.ts",
     "scripts/testing/team-template-ui.e2e.test.ts", "scripts/testing/tool-selection-ui.e2e.test.ts", "scripts/testing/trust-controls-ui.e2e.test.ts",

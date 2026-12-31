@@ -197,3 +197,16 @@ describe("what the person finds first", () => {
     expect(document.querySelector("[data-waiting]")!.textContent).toContain("company that runs the messenger");
   });
 });
+
+it("offers only what is not linked, or is to be confirmed again, where the accounts are listed below", async () => {
+  mine.channels = [channel("tg", "Front desk", { linked: true }), channel("wa", "Sales"), channel("old", "Yard", { linked: true, again: true })];
+  await draw({ embedded: true, pendingOnly: true });
+  expect(text()).not.toContain("Front desk");
+  expect(text()).toContain("Sales");
+  expect(text()).toContain("Yard");
+  mine.channels = [channel("tg", "Front desk", { linked: true })];
+  await act(async () => { window.dispatchEvent(new Event("focus")); });
+  await settle();
+  expect(text()).toBe("");
+});
+

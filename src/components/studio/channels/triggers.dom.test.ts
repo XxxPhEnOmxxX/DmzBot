@@ -97,6 +97,18 @@ beforeEach(() => {
 afterEach(async () => { await act(async () => root.unmount()); document.body.innerHTML = ""; vi.unstubAllGlobals(); });
 
 describe("the triggers of a link, by who reads them", () => {
+  it("says since when and why one no longer speaks in its groups, and nothing of one that does", async () => {
+    const at = Date.UTC(2026, 11, 30, 14, 5), when = new Date(at).toLocaleString("en-US", { dateStyle: "short", timeStyle: "short" });
+    held = [trigger(), trigger({ id: "t2", name: "Gas", silent: { at, saw: "route", all: true } }), trigger({ id: "t3", name: "Door", silent: { at, saw: "connection", all: false } }),
+      trigger({ id: "t4", name: "Pipe", silent: { at, saw: "command", all: true } }), trigger({ id: "t5", name: "Roof", silent: { at, saw: "engine", all: true } })];
+    await open();
+    expect(row("t1").textContent).not.toContain("speaks in");
+    expect(row("t2").textContent).toContain(`No longer speaks in the group since ${when}: its work tried to use something the group may not see.`);
+    expect(row("t3").textContent).toContain(`No longer speaks in one of its groups since ${when}: its work read a connection the group may not see. It may still speak in the others.`);
+    expect(row("t4").textContent).toContain("its work runs commands on its own.");
+    expect(row("t5").textContent).toContain("the bot's model comes with tools of its own that the app cannot turn off.");
+  });
+
   it("shows who manages the channel and edits the bot the sentence, the state, the counts and every control", async () => {
     await open();
     const text = row("t1").textContent!;

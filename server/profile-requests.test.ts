@@ -15,6 +15,7 @@ import {
 } from "./profile-requests.ts";
 import type { BotRecord } from "./store.ts";
 import { appliesNow, type DirectApplyCheck } from "./direct-apply.ts";
+import { watchCards } from "./studio/card-marks.ts";
 
 interface StoredMessage {
   id: string;
@@ -512,6 +513,7 @@ describe("a bot's profile changes below Full access", () => {
     const { store, bot, addBot } = harness({ name: "Scout" });
     const peer = addBot({ name: "Peer" });
     const service = new ProfileRequestService({ store, autoApply: rule });
+    const noted = vi.fn(), unwatch = watchCards(noted);
     const own = service.submit({ botId: bot.id, threadId: bot.threadId, changes: { title: "Researcher" }, reason: "asked" });
     expect(own).toMatchObject({ state: "applied", appliedBy: "level" });
     expect(bot.title).toBe("Researcher");
@@ -520,6 +522,11 @@ describe("a bot's profile changes below Full access", () => {
     expect(other).toMatchObject({ state: "applied", appliedBy: "level" });
     expect(peer.title).toBe("Changed");
     expect(store.messagesFor(bot.threadId)[1]?.card).toMatchObject({ autoApplied: true, answered: "allow", options: [] });
+    expect(noted.mock.calls).toEqual([
+      [{ threadId: bot.threadId, requestId: own.requestId, botIds: [bot.id], undoable: true }],
+      [{ threadId: bot.threadId, requestId: other.requestId, botIds: [peer.id], undoable: true }],
+    ]);
+    unwatch();
     expect(service.undo({ botId: bot.id, threadId: bot.threadId, requestId: other.requestId })).toMatchObject({ state: "undone", targetBotId: peer.id });
     expect(peer.title).toBe("");
   });

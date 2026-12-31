@@ -61,6 +61,14 @@ describe("where what is open goes in the tree", () => {
     for (const what of ["tools", "folders", "skills", "routines", "links"] as const) expect(show(base, opens(["bot:sec", what])).at.size, what).toBe(0);
   });
 
+  it("is a person's own node, which keeps the bot of theirs that hangs from it", () => {
+    const view: StudioView = { ...base, nodes: [...base.nodes, { id: "person:p_lia", kind: "person", name: "Lia", can: [] }, { id: "bot:own", kind: "bot", name: "own", can: [] }],
+      places: [...base.places, { node: "person:p_lia", parent: "unit:pay" }, { node: "bot:own", parent: "person:p_lia" }] };
+    const lia = "company/unit:pay/person:p_lia", { tree, at } = show(view, opens(["person:p_lia", "person"]), { all: true });
+    expect(at.get(lia)).toEqual({ bot: "person:p_lia", what: "person" });
+    expect(tree.nodes.get(lia)!.children).toEqual([`${lia}/bot:own`]);
+  });
+
   it("is the node of a group or of the company itself, which keeps what hangs from it", () => {
     for (const [node, key] of [["unit:pay", "company/unit:pay"], ["company", "company"]] as const) {
       const before = show(base, new Map(), { detail: 4 }).tree.nodes.get(key)!.children, { tree, at } = show(base, opens([node, "unit"]), { detail: 4 });

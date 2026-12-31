@@ -29,7 +29,6 @@ export interface ChannelNodeProps {
   /** Reads the structure again. */
   reload: () => void;
   /** Opens today's editor of an entry channel. */
-  onOpenEvent?: (id: string) => void;
 }
 
 /** An open channel: how it is doing and which bots answer on it. */
