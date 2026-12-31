@@ -33,8 +33,8 @@ describe("a skill from the owner's own MCP server in a turn with someone from ou
   const now = () => Math.floor(Date.now() / 1000);
   const hold = () => { rmSync(at("release"), { force: true }); rmSync(server.dumpPath, { force: true }); }, letGo = () => writeFileSync(at("release"), "");
   /** The turn that is held: what its engine was told, and its own token for the internal routes. */
-  const turnOf = async (words: string) => {
-    await vi.waitFor(() => { expect(readFileSync(server.dumpPath, "utf8"), tail()).toContain(words); }, WAIT);
+  const turnOf = async (words: string, wait = WAIT) => {
+    await vi.waitFor(() => { expect(readFileSync(server.dumpPath, "utf8"), tail()).toContain(words); }, wait);
     const { mcpConfig, ...told } = JSON.parse(readFileSync(server.dumpPath, "utf8")) as Any;
     const { env } = mcpConfig.mcpServers.agents;
     token = (env.DMZ_GATE_UPSTREAM ? JSON.parse(env.DMZ_GATE_UPSTREAM).env : env).DMZ_COMMS_TOKEN;
@@ -68,8 +68,9 @@ describe("a skill from the owner's own MCP server in a turn with someone from ou
   beforeAll(async () => {
     folder = mkdtempSync(join(tmpdir(), "dmz-outside-skills-"));
     writeFileSync(at("calls.json"), JSON.stringify({ "hold-": [{ name: "Bash", input: { command: "sleep" }, hold: true }] }));
-    telegram = await startTelegram(TOKEN, { groups: true });
-    server = await startIdentityServer({ ...telegram.env, FAKE_CLAUDE_VERSION: "2.1.284", FAKE_CLAUDE_MARKERS_LATEST: "1", FAKE_CLAUDE_TOOL_CALLS_FILE: at("calls.json"), FAKE_CLAUDE_RELEASE: at("release") }, { features: { singleLine: true } });
+    telegram = await startTelegram(TOKEN, { groups: true, readsAll: true });
+    const hooks = ["group-whole-reads-hooks.mjs", "group-triggers-hooks.mjs"].map((file) => `--import=${new URL(`./testing/${file}`, import.meta.url).href}`);
+    server = await startIdentityServer({ ...telegram.env, NODE_OPTIONS: [telegram.env.NODE_OPTIONS, ...hooks].join(" "), FAKE_CLAUDE_VERSION: "2.1.284", FAKE_CLAUDE_MARKERS_LATEST: "1", FAKE_CLAUDE_TOOL_CALLS_FILE: at("calls.json"), FAKE_CLAUDE_RELEASE: at("release") }, { features: { singleLine: true } });
     owner = server.ownerCookie();
     bot = (await ok("POST", "/api/bots", withOnly({ name: "mine", visibility: { people: [] } }, "skill-authoring"))).bot;
     await studio({ op: "add_channel", kind: "telegram", name: "Front", place: { at: "company" }, bot: { bot: bot.id } });
@@ -110,7 +111,7 @@ describe("a skill from the owner's own MCP server in a turn with someone from ou
   }, 300_000);
   afterAll(async () => { letGo(); await server?.stop(); await telegram?.close(); rmSync(folder, { recursive: true, force: true }); });
 
-  const theirs = async (told: string) => {
+  const theirs = async (told: string, refused = [403, 403, 403, 403]) => {
     expect(told, "the other skills stay").toContain(SHARED);
     expect(await read(SHARED)).toContain("Prices.");
     expect.soft(told.includes(MINE), "listed to who is outside").toBe(false);
@@ -120,7 +121,7 @@ describe("a skill from the owner's own MCP server in a turn with someone from ou
     expect.soft(listing.includes(MINE), "nor by the listing of the skill tools").toBe(false);
     // Turning it off or changing it by its name is answered as for a skill that does not exist, with no card to anyone.
     const answers = await manage(MINE);
-    expect(answers.map(({ status }) => status)).toEqual([403, 403, 403, 403]);
+    expect(answers.map(({ status }) => status)).toEqual(refused);
     expect(answers).toEqual(await manage("nao-existe"));
     expect(await skillCards()).toEqual([]);
     const { cwd } = JSON.parse(told) as { cwd: string };
@@ -149,6 +150,24 @@ describe("a skill from the owner's own MCP server in a turn with someone from ou
     await theirs(await turnOf("hold-contact"));
     await releaseAndWait();
   }, 240_000);
+
+  // What someone coming into a group wakes is a conversation of that channel too, and nobody is in it.
+  it("is neither listed nor read in the work someone coming into a group wakes", async () => {
+    const made = ((await ok("GET", "/api/messengers")).channels as Any[])[0]!;
+    const group = async () => ((await ok("GET", `/api/messengers/${made.id}`)) as Any).groups[0] as Any;
+    const { id, revision } = await group();
+    await studio({ op: "change_messenger_group", group: id, revision, mode: "follows", batch: { size: 200, minutes: 1440 } });
+    await studio({ op: "add_trigger", link: made.links[0].id, trigger: { kind: "newcomer", name: "Welcome", instructions: "Look after it. hold-trigger", groups: [id] } });
+    const trigger = ((await ok("GET", "/api/messengers")).channels as Any[])[0]!.links[0].triggers[0] as Any;
+    await studio({ op: "turn_trigger", trigger: trigger.id, revision: trigger.revision, on: true, mandate: { classes: ["write"], native: "refused", outside: "wait" } });
+    const since = now();
+    await vi.waitFor(() => { expect(now()).toBeGreaterThan(since); }, WAIT);
+    hold();
+    telegram.fake.tell({ message: { message_id: number += 1, date: now(), chat: GROUP, from: EVE, new_chat_members: [{ id: 7_009_998_887, is_bot: false, first_name: "Noor" }] } });
+    // Allowed to write alone, deleting still waits for who answers for it, by any name.
+    await theirs(await turnOf("hold-trigger", { ...WAIT, timeout: 200_000 }), [403, 409, 403, 403]);
+    letGo();
+  }, 420_000);
 
   // The control of the two above: the same request is taken where the owner asks it.
   it("is turned off by its name only from the owner's own conversation", async () => {
