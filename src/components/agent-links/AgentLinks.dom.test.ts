@@ -301,15 +301,16 @@ describe("a link of the administration on the list", () => {
     expect(said()).not.toContain("can again send");
   });
 
-  // Lifting the pause of one nobody answers for frees nothing by itself: the row then offers "take over" too.
+  // Lifting the pause of one nobody answers for frees nothing by itself: somebody has to take it over first.
   it.each([
-    [["accept", "limit", "resume", "end"] as const, "The pause is lifted, but Ana can send to Lia again only once someone takes over this link."],
-    [["limit", "resume", "end"] as const, "Ana can again send Lia: notify."],
-  ])("says before resuming what resuming gives (%o)", (actions, says) => {
-    show([made({ actions: [...actions], standing: { status: "paused", reason: "grantor" } })]);
+    [["accept", "limit", "resume", "end"] as const, false, "The pause is lifted, but Ana can send to Lia again only once someone takes over this link."],
+    [["limit", "resume", "end"] as const, true, "The pause is lifted, but Ana can send to Lia again only once the group has someone responsible to take over this link."],
+    [["limit", "resume", "end"] as const, false, "Ana can again send Lia: notify."],
+  ])("says before resuming what resuming gives (%o, %o)", (actions, noReader, says) => {
+    show([made({ actions: [...actions], ...(noReader ? { noReader: true as const } : {}), standing: { status: "paused", reason: "grantor" } })]);
     press("Resume");
     expect(said()).toContain(says);
-    expect(said().includes("can again send")).toBe(!actions.includes("accept" as never));
+    expect(said().includes("can again send")).toBe(says.startsWith("Ana can again"));
   });
 
   it("says of one nobody can read why it stopped and what frees it", () => {

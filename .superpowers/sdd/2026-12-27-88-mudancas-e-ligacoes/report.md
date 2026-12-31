@@ -115,7 +115,7 @@ Decidido pelo Chefe e marcado como revisável pelo usuário:
 
 ## Anotado, sem conserto aqui
 
-- **Assumir uma ligação também pausada à mão — resolvido (31/12).** A confirmação dizia que o lado que pede “volta a poder mandar”, mas ela seguia pausada até “Retomar” (visto na rodada no Chrome). Agora diz “Você passa a responder por ela. Ela continua pausada até você retomar.”; “Assumir” continua sem desfazer a pausa. No caso espelho (revisão da exec-rev3), “Retomar” numa ligação que ainda pede quem assuma diz “A pausa sai, mas … só volta a mandar … depois que alguém assumir esta ligação.”
+- **Assumir uma ligação também pausada à mão — resolvido (31/12).** A confirmação dizia que o lado que pede “volta a poder mandar”, mas ela seguia pausada até “Retomar” (visto na rodada no Chrome). Agora diz “Você passa a responder por ela. Ela continua pausada até você retomar.”; “Assumir” continua sem desfazer a pausa. No caso espelho (revisão da exec-rev3), “Retomar” numa ligação que ainda pede quem assuma diz “A pausa sai, mas … só volta a mandar … depois que alguém assumir esta ligação.” Sem ninguém que possa ler (não há “Assumir”), diz que o grupo precisa antes de um responsável que possa assumi-la.
 - A marca da ligação no mapa só se vê na visão “Ligações”, que é do modo avançado. No celular, a janela “Ligações” se abre pelo mapa, não pela lista.
 - **Fora da frente:** a introdução da janela (`agentLinks.note`, desde a 2026-12-13-14) diz “agentes” onde a tela diz “bots”.
 

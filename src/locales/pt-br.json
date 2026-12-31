@@ -12271,6 +12271,7 @@
   "agentLinks.resume.title": "Retomar esta ligação?",
   "agentLinks.resume.body": "{from} volta a poder mandar a {to}: {can}.",
   "agentLinks.resume.bodyAwaitingTakeOver": "A pausa sai, mas {from} só volta a mandar a {to} depois que alguém assumir esta ligação.",
+  "agentLinks.resume.bodyNoReader": "A pausa sai, mas {from} só volta a mandar a {to} depois que o grupo tiver um responsável que possa assumir esta ligação.",
   "agentLinks.widen": "Ampliar",
   "agentLinks.widen.title": "Ampliar esta ligação?",
   "agentLinks.widen.body": "{from} passa a poder mandar a {to}: {can}.",
