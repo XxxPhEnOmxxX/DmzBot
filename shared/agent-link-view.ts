@@ -28,6 +28,8 @@ export interface LinkView {
   to: LinkViewEnd;
   /** "mine": the viewer is a side of it. "network": seen only because they administer. */
   side: "mine" | "network";
+  /** Made by who administers (ADR 0038): marked as such wherever it is shown. */
+  administration?: true;
   can: LinkAbility[];
   /** The apps of who answers that it may read. */
   reads: string[];

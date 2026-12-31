@@ -187,3 +187,10 @@ Impacto visual **D1** (textos na caixa de entrada). Decisões do Chefe por deleg
 
 - **Decisão do usuário, 31/12** (“Todas recomendações”), preparo decisão 1: “Somar o responsável do grupo tocado pela mudança, lendo “um bot apagado”: a spec (U6) lhe dá as mudanças dos grupos que gerencia, e hoje ele perde a linha quando o bot é apagado. Não vaza nome. Amplia leitura: é do usuário.”
 - Vale para as operações que nomeiam o bot sob a estrutura (`move_bot`, `set_coordinator`); o que só o autor lê do bot continua só dele. Outro grupo que a pessoa não vê continua fora. Vermelho lido antes do código.
+
+## T12c — operações do Studio, mapa e janela Ligações (2026-12-31, exec-88a)
+
+- **Mapa:** pessoas viram destino só para quem administra e só como ligação da administração; a linha entre setores pede pela administração primeiro (a permissão sozinha não conta como responder). Entre pessoas começa em avisar e não oferece “pedir trabalho” (G22). Desfazer o fim de uma ligação da administração recria como da administração.
+- **Escolha (G24):** só quando a linha sai do nó da própria pessoa; começa em “Pedir”, que abre a conversa e não grava.
+- **Caminho de ampliar, assumir e retomar** — Chefe, decisão 1 (a): “o caminho é a janela "Ligações" (aberta do nó da empresa). Entra ali "Assumir", só quando quem criou perdeu a permissão e só a quem administra.” Condições: confirmação que diz o que muda; “Assumir” provado por retirada; componentes que a janela já usa.
+- **Textos** — Chefe aprovou T1 a T6 e C1 a C3 (“textos C1, C2 e C3 da janela Ligações APROVADOS como vieram”; no C2, o prazo só quando mudou, no singular com 1 dia).
