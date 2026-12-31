@@ -36,6 +36,7 @@ export type ChannelOperation =
   | { op: "set_channel_policy"; policy: PersonalPolicy; was: PersonalPolicy }
   | (OfChannel & { op: "set_channel_templates"; templates: ChosenTemplate[] })
   | { op: "release_starts" }
+  | { op: "add_contact"; channel: string; name: string; phone: string }
   | TriggerOperation
   | EventChannelOperation
   | GroupOperation;
