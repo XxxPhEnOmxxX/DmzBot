@@ -397,3 +397,8 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 **F7 (D16(a)).** Entre o sim e o resultado fica um registro em `messenger-orders-pending.json` (diretório de dados), só com ids: pedido, conversa do bot, bot, pessoa e, havendo, conversa e contato. Na subida, quem pediu é avisado e nada é reenviado; o registro sai ao avisar, e na exclusão do contato e do bot. Quem não edita nem opera o bot recebe a versão sem "confira na conversa". **Decisão** (Chefe, por delegação de 31/12): texto aprovado em pt e en.
 
 **Limite.** A queda depois de a mensagem entrar na fila e antes de o registro sair dá o aviso de "não consigo confirmar" para uma mensagem que sai.
+
+## Fonte sumida na tela: o que só estreita salva (exec-97d, 31/12)
+
+- Decisão do Chefe (por delegação de 31/12): "com a lista fora do ar, o aplicativo desconectado ou a ferramenta fora da lista, salvar pela tela passa a aceitar a MESMA fonte já gravada quando o resto só estreita (use `writesNoMore`, a regra que a conversa já usa); ampliar ou trocar de fonte continua recusado." Substitui "salvar recusa slug fora dela" para esse caso. `writesNoMore` passou a `shared/mandate.ts`, usada pelo servidor e pela janela.
+- A frase da falha de leitura perde o "Tente de novo.": o botão fica ao lado.
