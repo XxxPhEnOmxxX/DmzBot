@@ -176,7 +176,8 @@ export function createHistory({ changes, gone, personName, say }: HistoryDeps) {
   function rowOf(reader: HistoryReader, change: Change): { row: StudioHistoryRow; nodes: ReadonlySet<string> } | null {
     const words = say(reader), mine = change.by === reader.id;
     const lines: string[] = [], nodes = new Set<string>();
-    // `orphan`: a line names a deleted bot, and undoing it could only refuse.
+    // `orphan`: a line names what is gone in a way that undoing it could only refuse: a deleted bot, or an archived group
+    // a release would be given back to.
     let whole = true, orphan = false;
     for (const op of change.operations) {
       const told = Object.hasOwn(TABLE, op.op) ? TABLE[op.op]!({ op, change, reader, mine }) : null;
@@ -194,7 +195,7 @@ export function createHistory({ changes, gone, personName, say }: HistoryDeps) {
         whole = false;
         continue;
       }
-      orphan ||= Object.values(told.nodes ?? {}).some((node) => node.startsWith("bot:") && !reader.seen.has(node) && gone(node));
+      orphan ||= Object.values(told.nodes ?? {}).some((node) => (node.startsWith("bot:") || op.op === "withdraw_resource") && !reader.seen.has(node) && gone(node));
       lines.push(words(told.line, params));
       for (const node of Object.values(told.nodes ?? {})) nodes.add(node);
     }

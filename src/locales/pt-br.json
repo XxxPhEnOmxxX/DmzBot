@@ -9684,6 +9684,7 @@
   "server.studio.link.can.ask": "{from} passa a poder fazer perguntas a {to}.",
   "server.studio.link.can.work": "{from} passa a poder pedir trabalho a {to}.",
   "server.studio.link.can.notify": "{from} passa a poder mandar avisos a {to}.",
+  "server.studio.link.groupArchived": "Pausada: o grupo foi arquivado",
   "server.studio.link.paused": "A ligação de {from} com {to} fica pausada.",
   "server.studio.link.resumed": "A ligação de {from} com {to} volta a valer.",
   "server.studio.link.ended": "A ligação de {from} com {to} é encerrada.",

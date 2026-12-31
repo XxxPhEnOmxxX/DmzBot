@@ -198,3 +198,5 @@ Impacto visual **D1** (textos na caixa de entrada). Decisões do Chefe por deleg
 - **Delegação de 31/12 (L2)** — Chefe: “o bot do administrador alcança as ligações de origem administração para pausar, reduzir e encerrar (só os três verbos que ESTREITAM [...])”. Para ter o id, `list` passa a mostrá-las a quem administra, só pelos termos.
 
 - **C1 e A1 da revisão (exec-rev2):** testes prendem que só `move_bot` e `set_coordinator` guardam o lugar do bot apagado (e só de bot); linha que nomeia bot apagado não oferece desfazer. Retiradas lidas.
+
+- **Desfazer com grupo arquivado (2026-12-31, exec-88c; decisões do Chefe pela delegação de 31/12).** Desfazer a retirada de uma liberação recusa como liberar (a linha não oferece “Desfazer”); desfazer a pausa de uma ligação com ponta arquivada recusa com o motivo, em vez de responder que desfez. Limites conhecidos, para o relatório: mudar ou retomar essa ligação direto continua aceito (não dá acesso); a linha de uma ligação viva com grupo arquivado não aparece no Histórico, e o desfazer só existe pela API. Vermelho lido antes.

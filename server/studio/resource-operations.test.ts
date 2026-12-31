@@ -274,6 +274,19 @@ describe("undoing from the history", () => {
   const LATE = OWN_UNDO_MS + 60_000;
   afterEach(() => { later = 0; });
 
+  it("gives nothing back to a group archived since, as releasing to it is refused", async () => {
+    const service = make();
+    grants.setTargets(mcpResource("notas"), [groupTarget("ops")], "cli");
+    const { change } = await yes(service, keeper(), withdraw("unit:ops"));
+    UNITS.get("ops")!.archived = true;
+    try {
+      expect(await refused(service.apply(keeper(), release("unit:ops")))).toMatchObject({ status: 404 });
+      expect(await refused(service.previewUndo(keeper(), change!))).toMatchObject({ status: 409, code: "gone" });
+      expect(await refused(service.undo(keeper(), change!))).toMatchObject({ status: 409, code: "gone" });
+      expect(targets(mcpResource("notas"))).toEqual([]);
+    } finally { UNITS.get("ops")!.archived = false; }
+  });
+
   it("shows who a release goes back to, and waits for the yes", async () => {
     const service = make();
     grants.setTargets(mcpResource("notas"), [groupTarget("ops")], "cli");

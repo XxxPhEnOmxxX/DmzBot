@@ -199,6 +199,8 @@ export function resourceFamily(deps: ResourceFamilyDeps): OperationFamily {
       }, (_by, back) => deps.saveServers(viewer, bot, asked.to ?? undefined, back));
     }
     if (!isDeepStrictEqual(targetsOf(key!), asked.now) || identityOf(key!) !== asked.is) throw stale();
+    // As releasing to it is refused: an archived group gets nothing back.
+    if (asked.to.groups.some((id) => deps.units().get(id)?.archived !== false)) throw gone();
     const living = new Set(deps.bots().map((bot) => bot.id)), to = { ...asked.to, bots: asked.to.bots.filter((id) => living.has(id)) };
     const say = sayTo(viewer), { family, name } = asked, { gained, lost, without, hidden } = reach(viewer, asked, asked.now, to), server = serverOf(key!);
     const ofBots = asked.to.all === asked.now.all && isDeepStrictEqual(asked.to.groups, asked.now.groups);

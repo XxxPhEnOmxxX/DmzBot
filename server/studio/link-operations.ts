@@ -59,7 +59,7 @@ const toggle = <O extends "pause_agent_link" | "resume_agent_link" | "end_agent_
 /** What undoing writes; the schemas above refuse its fields. */
 type Restore = { op: "create_agent_link"; restore: { from: LinkEnd; to: LinkEnd; can: LinkAbility[]; maxRounds: number | null; expiresAt: number | null; administration?: true } };
 type PutBack = { op: "change_agent_link"; link: string; terms: { can: LinkAbility[]; maxRounds: number | null; expiresAt: number | null } };
-type Asked = z.infer<typeof createSchema> | z.infer<typeof changeSchema> | { op: "pause_agent_link" | "resume_agent_link" | "end_agent_link"; link: string } | Restore | PutBack;
+type Asked = z.infer<typeof createSchema> | z.infer<typeof changeSchema> | { op: "pause_agent_link" | "resume_agent_link" | "end_agent_link"; link: string; back?: true } | Restore | PutBack;
 
 const DAY = 86_400_000;
 /** A whole sentence for each, so that it reads well in every language. */
@@ -128,6 +128,10 @@ export function linkFamily({ store, facts, proposal, offered, names, groupName, 
     if (!may || !before || before.state === "ended") throw missing();
     const action = asked.op === "change_agent_link" ? "limit" : asked.op === "pause_agent_link" ? "pause" : asked.op === "resume_agent_link" ? "resume" : "end";
     if (!may.actions.includes(action)) throw before.origin === "administration" ? administrations() : denied();
+    // Undoing a pause of a link to an archived group would answer done and leave it paused: nobody speaks for that end.
+    if (asked.op === "resume_agent_link" && asked.back && [before.from, before.to].some((end) => end.kind === "group" && !facts.groupLives(end.id))) {
+      throw new StudioRefusal(409, "no-group", "server.studio.link.groupArchived");
+    }
     if (asked.op !== "change_agent_link") return done(ops[action as "pause" | "resume" | "end"](may.viewer, before.id), before, may.viewer);
     const over: Partial<LinkTermsInput> = "terms" in asked ? asked.terms : {
       ...(asked.can ? { can: asked.can } : {}), ...(asked.rounds !== undefined ? { maxRounds: asked.rounds } : {}),

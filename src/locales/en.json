@@ -10195,6 +10195,7 @@
   "server.studio.link.can.ask": "{from} will be able to ask {to} questions.",
   "server.studio.link.can.work": "{from} will be able to ask {to} to do work.",
   "server.studio.link.can.notify": "{from} will be able to send {to} notices.",
+  "server.studio.link.groupArchived": "Paused: the group was archived",
   "server.studio.link.paused": "The link from {from} to {to} is paused.",
   "server.studio.link.resumed": "The link from {from} to {to} works again.",
   "server.studio.link.ended": "The link from {from} to {to} ends.",
