@@ -28,7 +28,7 @@ export interface Camera {
 
 export const MIN_SCALE = 0.26, MAX_SCALE = 1.7;
 export const MOVE_MS = 240;
-const FIT_MARGIN = 40;
+export const FIT_MARGIN = 40;
 /** The room left beside a box brought in from past the edge. */
 const EDGE_MARGIN = 24;
 
