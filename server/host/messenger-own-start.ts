@@ -1,0 +1,45 @@
+// What a bot starts by itself with someone outside (spec 2026-12-27-97, sections 2 and 6): the words of a turn the server
+// woke it for, sent only for a demand of that conversation in which it owes the next step. Security invariant: a demand is
+// read from the server's record, and what may not leave leaves nothing but that record waiting for a yes.
+import type { Demand } from "../../shared/demands.ts";
+import type { OutFile } from "../messengers/convert.ts";
+import type { Starts } from "../messengers/starts.ts";
+
+export interface OwnDemands {
+  /** Whether the server woke the bot for the execution that ran last in this conversation. Kept across restarts. */
+  woke(threadId: string): boolean;
+  /** The demands of that execution. */
+  at(threadId: string): Demand[];
+  /** The line this conversation is of. */
+  line(threadId: string): string | null;
+  /** They wait for the yes of who answers for them, and no card asks for it. */
+  kept(demands: readonly Demand[]): void;
+}
+
+export interface OwnStartDeps {
+  demands: OwnDemands;
+  /** The same as `woke`, of the turn as it runs, which also knows the work it handed on. */
+  live(threadId: string): boolean;
+  start: Starts["start"];
+}
+
+export interface OwnWords { conversation: string; bot: string; threadId: string; message: string; text?: string; files?: OutFile[] }
+
+/** It waits for a yes already, or nothing is owed by it any more. */
+const SAYS_NOTHING: ReadonlySet<Demand["status"]> = new Set(["unassigned", "authorization", "cancelled", "transferred"]);
+
+export function createOwnStart({ demands, live, start }: OwnStartDeps) {
+  return {
+    woken: (threadId: string): boolean => live(threadId) || demands.woke(threadId),
+    toContact({ conversation, bot, threadId, message, text = "", files }: OwnWords): void {
+      const line = demands.line(threadId);
+      const owed = demands.at(threadId).filter((one) => one.owner === bot && one.line === line && one.owes === "bot" && !SAYS_NOTHING.has(one.status));
+      const [demand] = owed;
+      if (!demand) return;
+      const origin = { way: "own" as const, demand: demand.id, ...(demand.person === null ? {} : { person: demand.person }), ...(demand.automation === undefined ? {} : { automation: demand.automation }) };
+      const done = start({ conversation, purpose: "to-contact", bot, origin, matter: demand.id, text, ...(files ? { files } : {}), from: { thread: threadId, message } });
+      if (!done.ok) demands.kept(owed);
+    },
+  };
+}
+export type OwnStart = ReturnType<typeof createOwnStart>;

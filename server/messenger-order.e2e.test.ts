@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { MESSENGERS_DB_FILE } from "./messengers/db.ts";
 import { serverLine } from "./server-lines.ts";
+import { demandFiles } from "./testing/demand-files.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
 
 const WAIT = { timeout: 90_000, interval: 150 }, PHONE = "+5527999990000";
@@ -50,7 +51,11 @@ describe("a bot that writes first to someone outside, by a person's order", () =
   beforeAll(async () => {
     folder = mkdtempSync(join(tmpdir(), "dmz-messenger-order-"));
     writeFileSync(at("calls.json"), JSON.stringify({ "hold-": [{ name: "Bash", input: { command: "sleep" }, hold: true }] }));
+    writeFileSync(at("replies.json"), JSON.stringify({ "Promised box": "IT-ARRIVED" }));
+    // Noon where the server is, whatever hour this runs at: nobody outside is written to at night by the bot itself.
+    const ahead = 12 - new Date().getUTCHours();
     server = await startIdentityServer({
+      TZ: `Etc/GMT${ahead > 0 ? "-" : "+"}${Math.abs(ahead)}`, FAKE_CLAUDE_MARKER_REPLIES: at("replies.json"),
       FAKE_CLAUDE_VERSION: "2.1.284", NODE_OPTIONS: `--import=${new URL("./testing/simulated-messenger-hooks.mjs", import.meta.url).href}`, DMZ_TEST_SIMULATED_MESSENGER: folder,
       FAKE_CLAUDE_MARKERS_LATEST: "1", FAKE_CLAUDE_TOOL_CALLS_FILE: at("calls.json"), FAKE_CLAUDE_RELEASE: at("release"),
     }, { features: { singleLine: true } });
@@ -188,6 +193,26 @@ describe("a bot that writes first to someone outside, by a person's order", () =
     expect(open()).toBe(0);
   }, 180_000);
 
+  it("sends what it owes them, woken with nobody there, only as a start of its own", async () => {
+    const files = demandFiles(server), had = out().length, started = () => kept("starts").length, before = started();
+    const theirs = () => files.demands().filter(({ title }) => title === "Promised box");
+    await vi.waitFor(() => { expect(files.demands().every(({ status }) => status === "done")).toBe(true); }, WAIT);
+    const like = files.demands().findLast(({ requester }) => requester.kind !== "person")!;
+    const owe = () => { files.owe(like, 0, { title: "Promised box", quote: "", need: "", owes: "bot", status: "waiting", reason: "depends", askedAt: null }); };
+
+    // The rule of the link takes orders alone: nothing leaves, and it waits for a yes.
+    await server.restart(owe);
+    await vi.waitFor(() => { expect(theirs().map(({ status }) => status), server.output().slice(-2_000)).toEqual(["authorization"]); }, WAIT);
+    expect([out().slice(had), started()]).toEqual([[], before]);
+
+    await studio({ op: "change_link", channel, revision: (await ok("GET", `/api/messengers/${channel}`)).revision, link, start: { ways: ["order", "own"], orders: "users", perDay: 20 } });
+    await server.restart(owe);
+    await vi.waitFor(() => { expect(out().slice(had), server.output().slice(-2_000)).toEqual([expect.objectContaining({ conversation: "rui", text: expect.stringContaining("IT-ARRIVED") })]); }, WAIT);
+    expect((kept("starts") as { way: string }[]).at(-1)!.way).toBe("own");
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    expect(out().slice(had)).toHaveLength(1);
+  }, 240_000);
+
   it("keeps the question through a restart, and starts nothing once the permission is gone", async () => {
     await turn(`again, ${PHONE}`);
     expect(await tool({ text: "Any news?", matter: "News" })).toMatchObject({ status: 200 });
@@ -197,7 +222,7 @@ describe("a bot that writes first to someone outside, by a person's order", () =
     const card = (await cards()).at(-1)!, had = out().length;
     expect((await respond(card, DEALT)).status).toBe(200);
     await vi.waitFor(async () => { expect((await lines()).map(({ tool: one }) => one?.name)).toContain(`notice: ${serverLine("en", "server.messengers.orderNotAllowed")}`); }, WAIT);
-    expect([out().length, kept("starts").length]).toEqual([had, 2]);
+    expect([out().length, kept("starts").length]).toEqual([had, 3]);
   }, 180_000);
 
   it("on a person's own channel introduces any bot of theirs as they chose, and not as the organization's", async () => {

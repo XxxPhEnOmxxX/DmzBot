@@ -378,3 +378,48 @@ describe("a turn that did not get there", () => {
     expect(out.map(({ text }) => text)).toEqual(["All done."]);
   });
 });
+
+describe("a turn the server woke, which nobody there wrote to begin (2026-12-27-97, P9)", () => {
+  let began: unknown[];
+  const woken = (): MessengerReplyDeps => ({ ...deps(), own: { woken: () => true, toContact: (one) => { began.push(one); } } });
+  const answeredAlready = () => [far("q"), last("a", { turnId: "t0" }), last("ANY", { turnId: "t" })];
+  beforeEach(() => { began = []; });
+
+  it("is no answer to a contact: it goes as what the bot itself starts", () => {
+    contact = true;
+    path = answeredAlready().map((one) => (one.id === "q" ? { ...one, sender: undefined } : one));
+    createMessengerReply(woken()).turnSettled(turn);
+    expect(out).toEqual([]);
+    expect(began).toEqual([{ conversation: "talk", bot: "bot", threadId: "main", message: "ANY", text: "ANY" }]);
+  });
+
+  it("is no answer to a person either, who is told of it as of anything nobody asked for", () => {
+    path = answeredAlready();
+    const reply = createMessengerReply(woken());
+    reply.turnSettled(turn);
+    reply.noteLanded(turn, { path: "/note", mime: "audio/mpeg" });
+    expect([out, began]).toEqual([[], []]);
+    expect(reply.unasked("main", "t")?.id).toBe("ANY");
+  });
+
+  it("says nothing there of a turn that failed or was stopped", () => {
+    path = answeredAlready();
+    createMessengerReply(woken()).turnSettled({ ...turn, ...failed() });
+    createMessengerReply(woken()).turnSettled({ ...turn, stoppedByPerson: true });
+    expect([told, out]).toEqual([[], []]);
+  });
+
+  it("says nothing in a group, and tells nobody of it there", () => {
+    owner = undefined;
+    path = answeredAlready();
+    const reply = createMessengerReply(woken());
+    reply.turnSettled(turn);
+    expect([out, began, reply.unasked("main", "t")]).toEqual([[], [], null]);
+  });
+
+  it("still answers who wrote while it ran", () => {
+    path = [far("q"), last("a", { turnId: "t0" }), far("again", OTHER), last("Here.")];
+    createMessengerReply(woken()).turnSettled(turn);
+    expect(out.map(({ text }) => text)).toEqual(["Here."]);
+  });
+});
