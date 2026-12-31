@@ -39,7 +39,8 @@ async function read({ api, bot, context, stop, now, times, reach, tapped }: Read
       try {
         if (got.is === "news") for (const one of [got.message, ...got.besides ?? []]) {
           // Before the core has it: an answer to it may leave at once.
-          if (one.conversation.kind === "direct") reach.heard(one.conversation.id);
+          if (one.is === "blocked") reach.lost(one.conversation.id, "blocked-by-them");
+          else if (one.conversation.kind === "direct") reach.heard(one.conversation.id);
           await context.receive(one);
         }
         context.cursor.write(`${bot.id}:${update.update_id + 1}:${now()}`);
