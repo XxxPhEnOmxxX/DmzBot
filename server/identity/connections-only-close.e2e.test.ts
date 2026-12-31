@@ -2,6 +2,7 @@
 // by the bot's route and by the Studio. A person's own DmzBot is out of the rule, not of its floor.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { withAppOff } from "../../shared/connector-scopes.ts";
 import { EMAIL_SLUG } from "../../shared/email.ts";
 import { appLimits } from "../../src/lib/bot-app-access.ts";
 import { startFakeConnectedApps, type FakeConnectedApps } from "../testing/fake-connected-apps.ts";
@@ -77,20 +78,40 @@ describe("without connectors.manage", () => {
 });
 
 const PERSONS = { gmail: "write", googlecalendar: "write", outlook: "write" };
-it("a first limit made of the bot's own answer, as the Tools node makes it, takes nothing from the other apps", async () => {
+it("a first limit made of the bot's own answer, as the Tools node makes it, takes nothing from the apps each person connects, whose names are not told", async () => {
   const id = await hers(), whole = () => ok(ana, "GET", `/api/bots/${id}/resources`), read = async () => (await whole()).apps as Any[];
   for (const name of ["slack", "notion"]) await ok(root, "PUT", `/api/resource-grants/app/${name}`, { scope: "bots", bots: [id] });
   const before = await read();
   expect(before.map(({ slug, on, level }) => [slug, on, level]).sort()).toEqual([["notion", true, "write"], ["slack", true, "write"]]);
+  expect(await whole(), "who edits the bot is told only the company's apps").not.toHaveProperty("personApps");
   expect((await call(ana, "GET", "/api/connectors/connected")).status, "the company's list is not theirs").toBe(403);
-  await ok(ana, "PATCH", `/api/bots/${id}`, { connectorScopes: appLimits({}, [...before.map(({ slug }) => slug as string), ...(await whole()).personApps ?? [], EMAIL_SLUG], "slack", { level: "read" }) });
+  await ok(ana, "PATCH", `/api/bots/${id}`, { connectorScopes: appLimits({}, [...before.map(({ slug }) => slug as string), EMAIL_SLUG], "slack", { level: "read" }), keepPersonApps: true });
   expect((await read()).map(({ slug, on, level }) => [slug, on, level]).sort()).toEqual([["notion", true, "write"], ["slack", true, "read"]]);
   expect((await saved(id)).connectorScopes.apps).toEqual({ email: "write", notion: "write", slack: "read", ...PERSONS });
-  // The same list as the Studio's own operation makes, and as who manages connections is told.
+  // The same list as the Studio's own operation makes.
   const other = await hers(), operations = [{ op: "set_bot_app", bot: other, app: "email", blocked: true }];
   await ok(root, "POST", "/api/studio/apply", { operations, mark: (await ok(root, "POST", "/api/studio/preview", { operations })).mark });
   expect((await saved(other)).connectorScopes.apps).toEqual({ notion: "write", slack: "write", ...PERSONS });
-  expect((await ok(root, "GET", "/api/connectors/connected")).personApps).toEqual(Object.keys(PERSONS));
+  expect((await ok(root, "GET", "/api/connectors/connected")).personApps, "who manages connections is told").toEqual(Object.keys(PERSONS));
+});
+
+it("the server leaves out of the first list what was turned off or what the tools list leaves out, and adds nothing to a later one", async () => {
+  const scopes = async (id: string) => (await saved(id)).connectorScopes;
+  const off = await hers();
+  await ok(ana, "PATCH", `/api/bots/${off}`, { connectorScopes: withAppOff(undefined, ["gmail", "slack"], "gmail"), keepPersonApps: true });
+  expect((await scopes(off)).apps).toEqual({ slack: "write", googlecalendar: "write", outlook: "write" });
+  expect((await scopes(off)).off).toHaveProperty("gmail");
+  await ok(ana, "PATCH", `/api/bots/${off}`, { connectorScopes: { apps: { slack: "read" } }, keepPersonApps: true });
+  expect((await scopes(off)).apps, "there was a list already").toEqual({ slack: "read" });
+  const tools = await hers();
+  await ok(ana, "PATCH", `/api/bots/${tools}`, { connectorTools: { slack: { tools: "*" } } });
+  await ok(ana, "PATCH", `/api/bots/${tools}`, { connectorScopes: { apps: { slack: "read" } }, keepPersonApps: true });
+  expect((await scopes(tools)).apps, "what the tools list leaves out stays out").toEqual({ slack: "read" });
+  const plain = await hers();
+  await ok(ana, "PATCH", `/api/bots/${plain}`, { connectorScopes: { apps: { slack: "read" } } });
+  expect((await scopes(plain)).apps, "a list nobody asked to complete is saved as sent").toEqual({ slack: "read" });
+  // Saved without them it would take those apps from the bot, and nobody would be told.
+  expect(await set(ana, plain, { keepPersonApps: "gmail" })).toMatchObject({ status: 400, body: { errorKey: "serverError.identity.invalid" } });
 });
 
 describe("in the Studio, without connectors.manage", () => {
