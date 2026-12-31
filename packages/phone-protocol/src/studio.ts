@@ -80,7 +80,8 @@ export interface StudioView {
 
 /** What a group lacks: "no-bots", "no-coordinator", and "no-resource" when its bots have no way to a person. Open: a client
  * passes over one it does not know. */
-export interface StudioWarning { code: string; group: string }
+/** `bot`: the one it is about, when it is about one. */
+export interface StudioWarning { code: string; group: string; bot?: string }
 
 /** One line of what a move gives or takes. */
 export interface StudioImpactLine { family: string; meaning: StudioMeaning; text: string }

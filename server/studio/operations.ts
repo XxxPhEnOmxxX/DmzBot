@@ -91,6 +91,8 @@ export interface OrgBots {
   stage(botId: string, unitId: string | null): void;
   unstage(): void;
   place(person: string, botId: string, at: { unitId: string | null; subgroups: boolean }): void;
+  /** Whether the group is told the bot is missing a connection (studio/unconnected.ts). */
+  unconnected?(person: string, botId: string, unitId: string | undefined): boolean;
 }
 
 export interface OperationsDeps {
@@ -151,7 +153,7 @@ export interface OperationHooks {
   record?(outcome: Outcome): void;
 }
 
-const MISSING_LINES = { "no-bots": "server.org.noBots", "no-coordinator": "server.org.noCoordinator", "no-resource": "server.org.noResource" } as const satisfies Record<MissingCode, ServerLineKey>;
+const MISSING_LINES = { "no-bots": "server.org.noBots", "no-coordinator": "server.org.noCoordinator", "no-resource": "server.org.noResource", "no-connection": "server.org.noConnection" } as const satisfies Record<MissingCode, ServerLineKey>;
 
 export function createOperations({ org, bots, language, paths = OPERATION_PATHS }: OperationsDeps) {
   const sayTo = (person: string) => {
@@ -470,11 +472,14 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
         const whole = starting.has(id);
         if (!whole && !assembled.has(id) && !hadResource.includes(id)) continue;
         const resource = org.work ? org.work.resourceOf(id) !== null : undefined;
-        const bare = whole && !bots.all().some((bot) => !bot.hidden && !bot.defaultBot && sees(bot.id) && placeOf(bot.id)?.unitId === id);
+        const inside = whole ? bots.all().filter((bot) => !bot.hidden && !bot.defaultBot && sees(bot.id) && placeOf(bot.id)?.unitId === id) : [];
+        const lacking = inside.filter((bot) => bots.unconnected?.(person, bot.id, id) === true);
         // One told only of its way to a person is told whether or not a bot is still in it.
-        for (const code of missingOf({ bots: !bare, coordinator: org.coordinatorOf(id) !== null, resource }, whole)) {
-          warnings.push({ code, group: id });
-          lines.push(say(MISSING_LINES[code], { group: name }));
+        for (const code of missingOf({ bots: !whole || inside.length > 0, coordinator: org.coordinatorOf(id) !== null, resource, unconnected: lacking.length > 0 }, whole)) {
+          for (const bot of code === "no-connection" ? lacking : [null]) {
+            warnings.push({ code, group: id, ...(bot && { bot: bot.id }) });
+            lines.push(say(MISSING_LINES[code], { group: name, bot: bot?.name ?? "" }));
+          }
         }
       }
       confirm ||= gives;
