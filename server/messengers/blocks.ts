@@ -40,12 +40,16 @@ export function wishOf({ text, forwarded, media, choice }: Pick<ReceivedMessage,
 export const reachOf = ({ kind, owner }: Pick<MessengerChannel, "kind" | "owner">, service: string = kind): string => (owner === null ? `org/${service}` : `own/${owner}/${service}`);
 
 /** `reach`: `reachOf` the channel; throws when there is no such channel. */
+/** A Brazilian mobile is written with and without the ninth digit, and whoever asked for no more is the same by both. No
+ * other country's numbers are touched, nor a fixed line, which begins with 2 to 5. */
+const samePhone = (phone: string): string => phone.replace(/\D/g, "").replace(/^55([1-9]\d)9([6-9]\d{7})$/, "55$1$2");
+
 export function createBlocks(store: Pick<MessengerDb, "db" | "open" | "refOf">, reach: (channel: string) => string) {
   const { db } = store;
   /** What a contact is known by: the service's id and, where it tells one, the phone. The id is another where the service
    * hides it from each account, and may change. */
   const marksOf = (ref: string, phone?: string): string[] => {
-    const digits = phone?.replace(/\D/g, "");
+    const digits = phone === undefined ? "" : samePhone(phone);
     return digits ? [ref, store.refOf("phone", digits)] : [ref];
   };
   interface Known { marks: string[]; passing: boolean }
