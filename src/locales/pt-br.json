@@ -9324,6 +9324,7 @@
   "server.messengers.group.batch": "No grupo {group}, as mensagens são lidas juntas a cada {size} mensagens ou {minutes} minutos, o que vier primeiro.",
   "server.messengers.group.stopped": "O bot para de ler e de responder no grupo {group}. Ele continua lá, e o grupo não é avisado.",
   "server.messengers.group.refused": "O bot sai do grupo {group}. Se alguém o puser de volta, ele fica em silêncio.",
+  "server.messengers.group.deleted": "[Removido: quem escreveu apagou.]",
   "server.messengers.group.cut": "[Removido: o que quem não vinculou a conta escreve num grupo é guardado por 30 dias.]",
   "server.messengers.group.takenOut": "O bot sai do grupo {group}. A conversa fica guardada.",
   "server.messengers.group.forgetting": "Apagar o grupo {group}: o bot sai dele, e a conversa, as anotações e a identificação do grupo são apagadas em todos os bots. Não dá para desfazer. O que um bot gravou num sistema ligado fica, os avisos já entregues às pessoas continuam com o nome do grupo, e as cópias de segurança guardam o que foi apagado por cerca de cinco semanas.",
