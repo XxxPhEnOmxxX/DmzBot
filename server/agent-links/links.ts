@@ -7,11 +7,11 @@ import type { AuditEventName } from "../../shared/identity/audit-events.ts";
 import type { AgentLinkStore } from "../identity/agent-links.ts";
 import type { OperationPath } from "../studio/operations.ts";
 import { linkChange } from "./history.ts";
-import { allowedBetween, controls, grants, isGoverned, linkStatus, lostGrant, onlyNarrows, ownerOf, sameDirection, type LinkFacts } from "./policy.ts";
+import { allowedBetween, controls, grants, isGoverned, linkStatus, lostGrant, onlyNarrows, ownerOf, sameDirection, stillReads, type LinkFacts } from "./policy.ts";
 
 export type LinkRefusal =
   | "no-person" | "invalid" | "group-asks-only" | "unknown" | "not-yours" | "not-held" | "inactive" | "policy"
-  | "exists" | "not-pending" | "not-paused" | "ended" | "personal-only";
+  | "exists" | "not-pending" | "not-paused" | "ended" | "personal-only" | "administration" | "no-reader";
 export type LinkResult = { ok: true; link: AgentLink } | { ok: false; reason: LinkRefusal };
 
 const no = (reason: LinkRefusal) => ({ ok: false as const, reason });
@@ -31,6 +31,11 @@ export function agentLinks(deps: { store: AgentLinkStore; facts: LinkFacts; now?
     return !terms.can.every((ability) => may.can.includes(ability)) || (!may.releases && Object.keys(terms.released).length > 0);
   };
   const stateOf = (link: AgentLink): AgentLink["state"] => (link.grantedBy !== null && !(needsAdmin(link) && link.adminBy === null) ? "active" : "pending");
+
+  /** Who would read the answering conversation of a link of the administration: the owner of who answers, or, of a group,
+   * someone responsible for it. Never who made it (ADR 0038, item 2). */
+  const readerOf = (to: LinkEnd, ...never: (string | null)[]): string | null =>
+    to.kind === "group" ? facts.responsiblesOf(to.id).find((one) => !never.includes(one)) ?? null : ownerOf(facts, to);
 
   const termsFrom = (input: LinkTermsInput, now: number): LinkTerms | null => {
     const parsed = linkTermsSchema.safeParse(input);
@@ -67,10 +72,37 @@ export function agentLinks(deps: { store: AgentLinkStore; facts: LinkFacts; now?
     return { ok: true, link: saved };
   };
 
+  /** A link of the administration is the administrators' alone, and lets nothing of anyone's out (ADR 0038, items 3 to 5).
+   * Who changes it, or takes it over, answers for it from then on; who reads it stays. */
+  const changeAdministered = (link: AgentLink, person: string, now: number, over: Partial<LinkTermsInput>): LinkResult => {
+    if (!facts.isAdmin(person)) return no("administration");
+    const terms = termsFrom({ ...termsOf(link), ...over }, now);
+    if (!terms) return no("invalid");
+    if (terms.mode !== "requester" || Object.keys(terms.released).length > 0) return no("administration");
+    const next: AgentLink = { ...link, ...terms };
+    if (onlyNarrows(link, next)) return write(next, person, "agents.link-changed", now);
+    if (forbidden(link)) return no("policy");
+    if (beyond(link, terms)) return no("personal-only");
+    return write({ ...next, grantedBy: person, grantedAt: now, adminBy: person, adminAt: now, madeBy: person }, person, "agents.link-changed", now);
+  };
+  const takeOver = (link: AgentLink, person: string, now: number, over: Partial<LinkTermsInput>): LinkResult => {
+    if (!facts.isAdmin(person)) return no("administration");
+    if (!lostGrant(link, facts)) return no("not-pending");
+    if (forbidden(link)) return no("policy");
+    const terms = termsFrom({ ...termsOf(link), ...over }, now);
+    if (!terms || terms.mode !== "requester" || Object.keys(terms.released).length > 0) return no("invalid");
+    if (beyond(link, terms)) return no("personal-only");
+    const readerId = stillReads(link, facts) ? link.readerId : readerOf(link.to, link.requestedBy, link.madeBy, person);
+    if (readerId === null) return no("no-reader");
+    return write({ ...link, ...terms, grantedBy: person, grantedAt: now, adminBy: person, adminAt: now, madeBy: person, readerId }, person, "agents.link-accepted", now);
+  };
+
   return {
-    request(actor: string | null, input: { from: LinkEnd; to: LinkEnd; pairId?: string } & LinkTermsInput): LinkResult {
+    /** `administration`: an administrator links two ends on the screen (ADR 0038). It counts only when who is asked is not
+     * theirs to grant; asking for it is never implied by being one. */
+    request(actor: string | null, input: { from: LinkEnd; to: LinkEnd; pairId?: string; administration?: boolean } & LinkTermsInput): LinkResult {
       if (actor === null) return no("no-person");
-      const { from: asking, to: answering, pairId = null, ...rest } = input;
+      const { from: asking, to: answering, pairId = null, administration = false, ...rest } = input;
       const from = linkEndSchema.safeParse(asking);
       const to = linkEndSchema.safeParse(answering);
       const now = clock();
@@ -81,12 +113,19 @@ export function agentLinks(deps: { store: AgentLinkStore; facts: LinkFacts; now?
       // Its responsible would otherwise be granting other people's own agents (ADR 0023, item 2.1).
       if (ends.to.kind === "group" && ends.to.scope === "people") return no("group-asks-only");
       return store.transaction(() => {
-        const granting = grants(facts, actor, ends.to);
-        if (!granting && !controls(facts, actor, ends.from)) return no("not-yours");
+        // Of a group asked through the administration, a permission does not stand for the responsibility: it would read.
+        const granting = administration && ends.to.kind === "group" ? facts.answersFor(actor, ends.to.id) : grants(facts, actor, ends.to);
+        const administering = administration && !granting;
+        // A group is asked this way only by another group's bots: what is read of that link is its responsibles' alone.
+        if (administering && (!facts.isAdmin(actor) || (ends.to.kind === "group" && !(ends.from.kind === "group" && ends.from.scope !== "people")))) return no("not-yours");
+        const reader = administering ? readerOf(ends.to, actor) : null;
+        if (administering && reader === null) return no(ends.to.kind === "group" ? "no-reader" : "not-yours");
+        if (!granting && !administering && !controls(facts, actor, ends.from)) return no("not-yours");
         const owners = [ownerOf(facts, ends.from), ownerOf(facts, ends.to)];
         if (owners.some((owner) => owner !== null && !facts.personActive(owner))) return no("inactive");
         if (forbidden(ends)) return no("policy");
         if (beyond(ends, terms)) return no("personal-only");
+        if (reader !== null && (terms.mode !== "requester" || Object.keys(terms.released).length > 0)) return no("administration");
         if (granting && !facts.holds(actor, terms.released)) return no("not-held");
         for (const old of store.list(ends.from)) {
           if (old.state === "ended" || !sameDirection(old, ends.from, ends.to)) continue;
@@ -95,7 +134,10 @@ export function agentLinks(deps: { store: AgentLinkStore; facts: LinkFacts; now?
         }
         const link: AgentLink = {
           id: deps.newId?.() ?? randomUUID(), pairId, ...ends, ...terms, state: "pending", requestedBy: actor,
-          grantedBy: granting ? actor : null, grantedAt: granting ? now : null, adminBy: null, adminAt: null, origin: "agreed", madeBy: null, readerId: null,
+          grantedBy: granting || reader !== null ? actor : null, grantedAt: granting || reader !== null ? now : null,
+          // Making it is the admin's yes too, should the installation come to ask for one.
+          adminBy: reader !== null ? actor : null, adminAt: reader !== null ? now : null,
+          ...(reader !== null ? { origin: "administration" as const, madeBy: actor, readerId: reader } : { origin: "agreed" as const, madeBy: null, readerId: null }),
           fromPausedBy: null, toPausedBy: null, endedBy: null, endedAt: null, createdAt: now, updatedAt: now,
         };
         link.state = stateOf(link);
@@ -109,6 +151,7 @@ export function agentLinks(deps: { store: AgentLinkStore; facts: LinkFacts; now?
     /** The owner of who answers says yes, and may set other terms than were asked. On a link whose grantor lost the
      * authority, another who may grant takes it over: a new grant, that keeps nothing the former one released. */
     accept: (actor: string | null, id: string, over: Partial<LinkTermsInput> = {}): LinkResult => onLink(actor, id, (link, person, now) => {
+      if (link.origin === "administration") return takeOver(link, person, now, over);
       if (!grants(facts, person, link.to)) return no("not-yours");
       const takeover = lostGrant(link, facts);
       if (link.grantedBy !== null && !takeover) return no("not-pending");
@@ -133,6 +176,7 @@ export function agentLinks(deps: { store: AgentLinkStore; facts: LinkFacts; now?
     /** Narrowing is either side's, at once. Anything else is the granting side's, and the admin looks again. On a link
      * whose grantor lost the authority, another who widens it starts from nothing that one released, as in `accept`. */
     change: (actor: string | null, id: string, over: Partial<LinkTermsInput>): LinkResult => onLink(actor, id, (link, person, now) => {
+      if (link.origin === "administration") return changeAdministered(link, person, now, over);
       const granting = grants(facts, person, link.to);
       if (!granting && !controls(facts, person, link.from)) return no("not-yours");
       let terms = termsFrom({ ...termsOf(link), ...over }, now);
@@ -155,6 +199,9 @@ export function agentLinks(deps: { store: AgentLinkStore; facts: LinkFacts; now?
     }),
 
     pause: (actor: string | null, id: string): LinkResult => onLink(actor, id, (link, person, now) => {
+      if (link.origin === "administration") {
+        return facts.isAdmin(person) ? write({ ...link, toPausedBy: person }, person, "agents.link-paused", now) : no("administration");
+      }
       const asking = controls(facts, person, link.from);
       const answering = controls(facts, person, link.to);
       if (!asking && !answering) return no("not-yours");
@@ -163,6 +210,11 @@ export function agentLinks(deps: { store: AgentLinkStore; facts: LinkFacts; now?
 
     /** Each side takes back only its own pause. */
     resume: (actor: string | null, id: string): LinkResult => onLink(actor, id, (link, person, now) => {
+      if (link.origin === "administration") {
+        if (!facts.isAdmin(person)) return no("administration");
+        if (link.fromPausedBy === null && link.toPausedBy === null) return no("not-paused");
+        return write({ ...link, fromPausedBy: null, toPausedBy: null }, person, "agents.link-resumed", now);
+      }
       const asking = controls(facts, person, link.from);
       const answering = controls(facts, person, link.to);
       if (!asking && !answering) return no("not-yours");
@@ -172,6 +224,9 @@ export function agentLinks(deps: { store: AgentLinkStore; facts: LinkFacts; now?
 
     /** Either side undoes it. Before the grant, the invited side's is a refusal. */
     end: (actor: string | null, id: string): LinkResult => onLink(actor, id, (link, person, now) => {
+      if (link.origin === "administration") {
+        return facts.isAdmin(person) ? write({ ...link, state: "ended", endedBy: person, endedAt: now }, person, "agents.link-ended", now) : no("administration");
+      }
       const asking = controls(facts, person, link.from);
       if (!asking && !controls(facts, person, link.to)) return no("not-yours");
       const refusal = !asking && link.grantedBy === null;

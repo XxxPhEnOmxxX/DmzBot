@@ -140,6 +140,24 @@ Aprovado pelo Chefe no que não aguarda o usuário. Nenhum código começado: es
   - `history.set(false)` depois da junção com a 87: `useConfigAsk` e `onSetting` passam por `toMap()`; o primeiro tem teste (`StudioPage.dom.test.ts`).
   - **Decisão do Chefe por delegação de 31/12** (“Tome as decisões mais eficientes e que atendas os principios de projeto e do produto”): textos aprovados (frase de `server.org.undoLate` e o botão `approval.applied.openHistory`); os dois cartões ganham o botão, em duas entregas, o de `studio` depois da T13 da 91.
   - **Decisão do Chefe por delegação de 31/12** (mesma citação): o cartão atrasado não mostra “Desfazer”, só “Abrir no histórico” e “Detalhes”; botão que só sabe recusar não fica na tela. O Studio não tem porta de permissão (`/api/studio/changes` é de todos), então não há quem veja o cartão e não abra o Histórico.
+
+
+## T12a — regras do servidor da ligação da administração (2026-12-30, exec-85b)
+
+- **Como se pede:** `agentLinks().request` com `administration: true`. Só vale quando quem pede não concede pelo destino; sem o campo, ser administrador não basta (U1).
+- **O que grava:** `origin: administration`, `madeBy` e `readerId`. O esquema exige `granted_by` em ligação ativa, então `grantedBy` guarda o administrador; todo leitor de conversa, ferramenta recusada e responsável passou a usar `linkReader`.
+- **Quem age:** só quem tem `bots.manage` pausa, retoma, muda, assume e encerra; dono recusa com `administration` (U4). Nada se libera, nem ao ampliar.
+- **Setor como destino** — decisão do Chefe por delegação, revisável pelo usuário. Base: spec, seção “Ligação da administração” (a conversa que atende é do dono do destino; o administrador nunca lê pedido, resposta nem ferramenta recusada). Emenda escrita na mesma seção.
+- **Pergunta aberta ao usuário (vai no relatório):** a leitura da ligação da administração entre setores é a dos responsáveis, como fixado acima?
+
+
+## T12a — verificada (2026-12-31, exec-88a)
+
+- Sobre `f914e4794b` (grupo A e 89). Impacto visual **D0**.
+- **Conserto de isolamento:** a lista de ligações dava ao novo leitor de uma ligação da administração o id e a data da conversa do leitor anterior (a última usada). Agora só conta a conversa aberta para quem lê hoje (`host/agent-link-view.ts`; uma linha no `index.ts`, cedida pelo Chefe). Vermelho lido antes do código.
+- **Barreiras provadas por retirada:** `linkReader` na visão e no turno; dono não pausa, não encerra, não muda; leitor nunca é quem criou; só os termos a quem só administra; pedidos do bot compartilhado; ações só ao administrador (a retirada não derrubava teste nenhum: caso novo em `administration.test.ts`); nada se libera ao criar nem ao mudar; criar exige `bots.manage`; conversa do leitor anterior não é reaproveitada nem listada.
+- Falta: T12b (aviso ao dono e ao leitor, pedido de retirada, `agent_link`) e T12c (operações do Studio, tela, e2e de leitura).
+
 - **T17 — soltar ferramenta sobre um bot e conexão que falta (2026-12-31, exec-88d).** Impacto visual **D2** (mesmo arraste; uma linha a mais na lista do que falta).
   - **Decisão do usuário, 31/12** (“Todas recomendações”): preparo decisão 3, soltar sobre um bot é `release_resource` no nó do bot (spec P10 e plano emendados); decisão 4, “conexão que falta” é item de `group-missing` a partir dos pedidos abertos, só a quem gerencia o grupo e só de bot que ele vê.
   - **Decisão do Chefe por delegação de 31/12** (“Tome as decisões mais eficientes e que atendas os principios de projeto e do produto”): marca por `org-setup-host` e `studio-host` (commits isolados); textos “{bot} está sem uma conexão que pediu” / “{bot} is missing a connection it asked for”, botão “Abrir a ficha” / “Open its card”, linha do servidor “{group}: {bot} está sem uma conexão que pediu.” / “{group}: {bot} is missing a connection it asked for.”. Não diz qual conexão. Uma linha por bot.
