@@ -61,6 +61,9 @@ describe("a bot that writes first to someone outside, by a person's order", () =
     // Noon where the server is, whatever hour this runs at: nobody outside is written to at night by the bot itself.
     const ahead = 12 - new Date().getUTCHours();
     apps = await startFakeConnectedApps();
+    // Connected from the start: the server keeps the connected list for a while, and earlier tests read it.
+    apps.connected.googlesheets = true;
+    apps.catalog.googlesheets = [{ slug: "GOOGLESHEETS_BATCH_GET", tags: ["readOnlyHint"] }, { slug: "GOOGLESHEETS_VALUES_UPDATE", tags: ["updateHint"] }];
     server = await startIdentityServer({
       ...apps.env, TZ: `Etc/GMT${ahead > 0 ? "-" : "+"}${Math.abs(ahead)}`, FAKE_CLAUDE_MARKER_REPLIES: at("replies.json"),
       FAKE_CLAUDE_VERSION: "2.1.284", NODE_OPTIONS: `--import=${new URL("./testing/simulated-messenger-hooks.mjs", import.meta.url).href}`, DMZ_TEST_SIMULATED_MESSENGER: folder,
@@ -340,10 +343,8 @@ describe("a bot that writes first to someone outside, by a person's order", () =
 
   it("lets a routine write to the number its connected app answered, and not once the bot changed the app", async () => {
     const routine = (await ok("POST", "/api/routines", { name: "Reports", botId: bot.id, prompt: "hold- tell who has a report", schedule: { type: "once", at: Date.now() + 86_400_000 }, enabled: true })).routine as { id: string };
-    await ok("PUT", `/api/automations/${routine.id}/mandate`, { classes: ["send-pay", "write"], native: "refused", outside: "refuse", overrides: [{ tool: "GOOGLESHEETS_BATCH_GET", server: "composio", cls: "read" }], writeOutside: { to: "patients", reason: "they asked", source: { kind: "tool", server: "composio", tool: "GOOGLESHEETS_BATCH_GET" }, perDay: 5, defaultCountry: "55" } });
-    apps.connected.googlesheets = true;
-    apps.catalog.googlesheets = [{ slug: "GOOGLESHEETS_BATCH_GET", tags: ["readOnlyHint"] }, { slug: "GOOGLESHEETS_VALUES_UPDATE", tags: ["updateHint"] }];
     await ok("PUT", "/api/resource-grants/app/googlesheets", { scope: "bots", bots: [bot.id] });
+    await ok("PUT", `/api/automations/${routine.id}/mandate`, { classes: ["send-pay", "write"], native: "refused", outside: "refuse", overrides: [{ tool: "GOOGLESHEETS_BATCH_GET", server: "composio", cls: "read" }], writeOutside: { to: "patients", reason: "they asked", source: { kind: "tool", server: "composio", tool: "GOOGLESHEETS_BATCH_GET" }, perDay: 5, defaultCountry: "55" } });
     apps.answers.GOOGLESHEETS_BATCH_GET = { values: [["Bia", "(27) 99999-0002"], ["Cau", "27999990003"]] };
     rmSync(at("release"), { force: true }); rmSync(server.dumpPath, { force: true });
     await ok("POST", `/api/routines/${routine.id}/run`);
