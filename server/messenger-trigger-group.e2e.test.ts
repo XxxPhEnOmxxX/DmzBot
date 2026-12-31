@@ -1,6 +1,5 @@
 // A trigger of a group, on a real server with a fake engine and a fake Telegram (spec 2026-12-27-99, section 5; U3): its
 // work runs confined, and what was said leaves every byte of the server's data at the term, or when the group is deleted.
-import { randomUUID } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

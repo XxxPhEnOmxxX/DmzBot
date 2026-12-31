@@ -12,7 +12,7 @@ import { createTriggerLines } from "./messenger-trigger-lines.ts";
 let dir: string, lines: WorkLines;
 const refOf = (space: string, id: string) => createHash("sha256").update(`${space} ${id}`).digest("base64url");
 const open = (bot: string, origin: string, source: string, place: string, thread: string) =>
-  lines.startSession({ bot, origin: origin as never, source, ref: refOf("trigger-line", place), label: null }, thread).id;
+  lines.startSession({ bot, origin: origin as never, source, ref: refOf("trigger-line", place) }, thread).id;
 const kept = () => createTriggerLines({ lines: { registry: () => lines, refusal: () => new Error("no lines") }, bots: () => [{ id: "orders" }, { id: "desk" }], refOf });
 const threads = (found: ReturnType<ReturnType<typeof kept>["all"]>) => found.flatMap(({ bot, sessions }) => sessions.map(({ thread }) => `${bot}/${thread}`)).sort();
 

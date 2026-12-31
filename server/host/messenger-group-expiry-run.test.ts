@@ -158,7 +158,7 @@ describe("a pass of the term", () => {
 
 describe("a pass of the term over the work of the triggers of groups (2026-12-27-99)", () => {
   let steps: string[], fails: boolean;
-  const trigger = (thread: string) => lines.startSession({ bot: "orders", origin: "group", source: "messenger-trigger:one", ref: channels.refOf("trigger-line", "sales"), label: null }, thread).id;
+  const trigger = (thread: string) => lines.startSession({ bot: "orders", origin: "group", source: "messenger-trigger:one", ref: channels.refOf("trigger-line", "sales") }, thread).id;
   const found = (line: string) => () => [{ bot: "orders", line, sessions: lines.sessionsOf(line) }];
   const pass = (line: string) => expiry((deps) => {
     // The same pass cuts the file's group sessions, which are another matter.

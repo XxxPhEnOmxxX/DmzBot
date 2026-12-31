@@ -12,6 +12,7 @@ import { serverLine } from "../server-lines.ts";
 import type { MessengerDb } from "../messengers/db.ts";
 import type { Message, Store } from "../store.ts";
 import type { FoundLine } from "./line-ending.ts";
+import type { TriggerLine } from "./messenger-trigger-lines.ts";
 import { isGroupLine } from "./messenger-group.ts";
 import type { WorkLinesHost } from "./work-lines-host.ts";
 
@@ -74,7 +75,7 @@ export interface GroupExpiryDeps {
   /** The work of the triggers of groups (messenger-trigger-lines.ts): all of it came from what was said there, so past
    * the term its conversations are deleted, not cut, and so is what their lines learned from it (U5). */
   triggers?: {
-    lines(): readonly FoundLine[];
+    lines(): readonly TriggerLine[];
     /** Stops what runs there and deletes these sessions (line-ending.ts). Rejects when one could not go. */
     erase(found: readonly FoundLine[]): Promise<void>;
     forgetLearned(line: string): Promise<void>;
