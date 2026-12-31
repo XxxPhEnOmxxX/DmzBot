@@ -36,9 +36,9 @@ export interface AutomationStartDeps {
 const TEXT_MAX = 2_000, MATTER_MAX = 120;
 const SAID: Record<OutsideRule, string> = {
   "not-authorised": "this automation is not authorised to write first to people outside. Whoever answers for it can authorise it on the web.",
-  "tool-source": "a tool cannot be the source of a number yet.",
+  "tool-source": "only a connected app can be the source of a number.",
   "no-run": "only the run that received the event can write to the number it brought.",
-  "not-in-source": "that number did not come in the events of this run, so it cannot be written to. Never write a number from anywhere else.",
+  "not-in-source": "that number did not come from the source of this run, so it cannot be written to. Never write a number from anywhere else.",
   "no-country": "the number in this run's events came without its country code, so it cannot be written to. Never add one yourself: whoever answers for the automation can say on the web which country such numbers are of.",
   "invalid-number": "the number in this run's events is not a valid phone number, so it cannot be written to.",
   "no-channel": "this automation may not write first to people outside by any such channel.",
