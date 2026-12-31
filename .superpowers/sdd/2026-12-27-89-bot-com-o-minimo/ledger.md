@@ -365,3 +365,4 @@ Os cinco passos do plano continuam certos, com estes acertos:
 ## T17 — Fecho (exec-89v, 2026-12-30)
 
 - Charters de Provedores, Servidor e conversas, Interface e Integrações; ajuda em `apps/docs/`; nota na tabela da 2026-12-28-04; registro (`entregue`), ledger e [relatório](report.md). Só documentos.
+- 2026-12-30, textos da T16 e revisão deles. Ruling (Chefe, por delegação): pedido de alguém de fora não substitui o de uma pessoa de dentro (spec emendada), porque um turno de fora não pode trocar o texto do pedido de quem está dentro. `computer` saiu do `enum` de `create_bot`. Catálogo enxugado para a sessão do Chefe no Antigravity voltar a caber com descrições de 500 (501; a ponta já estava em 491). Modelo real nos três casos: ver o relatório da T16.
