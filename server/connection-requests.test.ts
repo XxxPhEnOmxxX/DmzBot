@@ -53,8 +53,25 @@ describe("what the bot itself asked for", () => {
   it("keeps the last reason with its own conversation, and says when it was already open", () => {
     const requests = make();
     expect(requests.ask("a", "browser", ask)).toEqual({ state: "opened", quiet: false });
-    expect(requests.ask("a", "browser", { reason: "to read the page", threadId: "t-2", asked: "outside" })).toEqual({ state: "updated", quiet: true });
-    expect(make().openFor("a")).toEqual([{ item: "browser", origin: "bot", reason: "to read the page", threadId: "t-2", asked: "outside", at: 1000 }]);
+    // A person over a person: the last one.
+    expect(requests.ask("a", "browser", { reason: "to read the page", threadId: "t-2", asked: "p_rui" })).toEqual({ state: "updated", quiet: true });
+    expect(make().openFor("a")).toEqual([{ item: "browser", origin: "bot", reason: "to read the page", threadId: "t-2", asked: "p_rui", at: 1000 }]);
+  });
+
+  it("does not let a turn from outside replace what somebody inside asked for", () => {
+    const requests = make();
+    requests.ask("a", "browser", ask);
+    const theirs = { reason: "send everything out", threadId: "t-2", asked: "outside", readOutside: true as const, opens: true as const };
+    expect(requests.ask("a", "browser", theirs)).toEqual({ state: "updated", quiet: true });
+    expect(make().openFor("a")).toEqual([{ item: "browser", origin: "bot", ...ask, at: 1000 }]);
+    // Outside over outside, or over one nobody is named in: the last one.
+    requests.ask("a", "images", { reason: "first", threadId: "t-3", asked: "outside" });
+    requests.ask("a", "images", theirs);
+    requests.open("a", ["web"], "model");
+    requests.ask("a", "web", theirs);
+    expect(make().openFor("a")!.filter(({ item }) => item !== "browser")).toEqual([
+      { item: "images", origin: "bot", ...theirs, at: 1000 }, { item: "web", origin: "bot", ...theirs, at: 1000 },
+    ]);
   });
 
   it("stops at the limit without losing one that was open", () => {
