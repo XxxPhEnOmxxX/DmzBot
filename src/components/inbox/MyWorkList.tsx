@@ -57,7 +57,7 @@ export function MyWorkList({
                   title={[item.title, t(labelKey), where].filter(Boolean).join(" · ")}
                   onClick={() => onOpen(item.entry)}
                   className={cn(
-                    "flex w-full min-w-0 items-start gap-2.5 rounded-lg px-2.5 py-2 text-left outline-none hover:bg-raised/70 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60",
+                    "flex w-full min-w-0 items-start gap-2.5 rounded-lg px-2.5 py-2 text-left outline-none hover:bg-raised/70 focus-visible:inset-ring-2 focus-visible:inset-ring-accent/60",
                     active && "bg-raised/70",
                   )}
                 >

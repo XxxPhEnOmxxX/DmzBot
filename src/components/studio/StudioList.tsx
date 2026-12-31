@@ -116,7 +116,7 @@ export function StudioList({ view, tree: whole, bots, person, choice, onChoice, 
   const botRow = (node: TreeNode) => {
     const { key, id, name } = node, { bot, state, line, target }: BotShow = bots.get(id) ?? { state: held.get(id) ?? "ready" };
     return <button type="button" data-studio-row data-key={key} data-studio-changed={changed(key)} aria-current={chosen.includes(key) || undefined} onClick={() => onChoose(node)}
-      className={cn(ROW, "hover:bg-ink/[0.06]", chosen.includes(key) && "bg-ink/[0.08]", target && "ring-2 ring-inset ring-accent", ringed(key))}>
+      className={cn(ROW, "hover:bg-ink/[0.06]", chosen.includes(key) && "bg-ink/[0.08]", target && "outline-2 -outline-offset-2 outline-accent", ringed(key))}>
       <BotAvatar {...(bot ? mascotOf(bot, state) : { bot: { id, name, color: "silver" } })} label="" size={36} surface="list" rest />
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-2"><span title={name} className={cn(NAME, "font-medium")}><bdi>{name}</bdi></span>{unread(id) && <Unread />}</span>

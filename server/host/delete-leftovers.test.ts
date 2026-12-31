@@ -1,6 +1,8 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createAttachmentReferences } from "../attachment-references.ts";
@@ -603,5 +605,51 @@ describe("a conversation that stays, whose words are being cut", () => {
     expect(leftovers.forgetSessions([{ botId: "scout", threadId: "t1" }])).toBe(false);
     expect(records.map((file) => existsSync(file))).toEqual([true, true, true]);
     expect(warnings).not.toEqual([]);
+  });
+});
+
+describe("a deleted conversation's Codex words", () => {
+  it.skipIf(process.platform === "win32")("removes nothing through a Codex home that is a link, not even the session's own rollout", async () => {
+    const { home, bots, deleteThreads } = fixture();
+    const elsewhere = join(dirname(home), "elsewhere");
+    const rollout = put(join(elsewhere, "sessions", `rollout-2026-11-10T10-00-00-${SESSION}.jsonl`));
+    symlinkSync(elsewhere, join(home, ".codex"));
+    bots.push({ id: "scout", tasks: [{ threadId: "t1", resumeCursors: { codex: SESSION } }] });
+    await deleteThreads("t1");
+    expect(existsSync(rollout)).toBe(true);
+  });
+
+  it("counts no other engine's session among those it could not tell about", async () => {
+    const cli = fileURLToPath(new URL("../testing/fake-codex-app-server.ts", import.meta.url));
+    chmodSync(cli, 0o755);
+    const { dataDir, home, bots, deleteThreads, leftovers } = fixture({ codexClis: () => [{ cli }] });
+    const other = "33333333-3333-4333-8333-333333333333";
+    put(join(home, ".codex", "future_board_1.sqlite"), "");
+    put(join(dataDir, "events", "t2.ndjson"), `${JSON.stringify({ type: "session.started", provider: "codex", threadId: "t2", sessionId: SESSION })}\n`);
+    put(join(dataDir, "events", "t3.ndjson"), `${JSON.stringify({ type: "session.started", provider: "claudeAgent", threadId: "t3", sessionId: other })}\n`);
+    bots.push({ id: "scout", tasks: [{ threadId: "t2", resumeCursors: {} }, { threadId: "t3", resumeCursors: {} }] });
+    await deleteThreads("t2", "t3");
+    await leftovers.codex.idle();
+    leftovers.codex.stop();
+    const { pending } = JSON.parse(readFileSync(join(dataDir, "codex-pending-delete.json"), "utf8")) as { pending: Array<{ conversation: string }> };
+    expect(pending.map((one) => one.conversation)).toEqual(["t2"]);
+  });
+
+  it("leave the engine's own databases, not only its rollout", async () => {
+    const cli = fileURLToPath(new URL("../testing/fake-codex-app-server.ts", import.meta.url));
+    chmodSync(cli, 0o755);
+    const words = "the-deleted-words-".repeat(40);
+    const { home, bots, deleteThreads, leftovers } = fixture({ codexClis: () => [{ cli }] });
+    const codex = join(home, ".codex");
+    put(join(codex, "sessions", "2026", "11", "10", `rollout-2026-11-10T10-00-00-${SESSION}.jsonl`));
+    const db = new DatabaseSync(join(codex, "state_5.sqlite"));
+    db.exec("PRAGMA journal_mode = WAL; CREATE TABLE threads (id TEXT PRIMARY KEY, first_user_message TEXT)");
+    db.prepare("INSERT INTO threads VALUES (?, ?)").run(SESSION, words);
+    db.close();
+    bots.push({ id: "scout", tasks: [{ threadId: "t1", resumeCursors: { codex: SESSION } }] });
+    await deleteThreads("t1");
+    await leftovers.codex.idle();
+    leftovers.codex.stop();
+    expect(readdirSync(codex).filter((name) => name.startsWith("state_5")).some((name) => readFileSync(join(codex, name)).includes(words))).toBe(false);
   });
 });

@@ -42,7 +42,7 @@ export function InboxRowItem({ row, now, onOpen, onAction, inCard = false, curre
       className={cn("group relative flex min-w-0 items-center gap-2 pe-1.5 focus-within:bg-raised/70 hover:bg-raised/70",
         inCard ? (row.unread ? "bg-raised/45" : "bg-transparent") : "rounded-lg", current && "bg-raised/70")}>
       <button type="button" onClick={() => onOpen(row)} {...askContextIntent(row)} aria-current={current || undefined} title={[reason, sender, inCard ? textOf(row) : headline, place].filter(Boolean).join(" · ")}
-        className={cn("flex min-w-0 flex-1 gap-2 pl-2.5 text-left text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60", inCard ? "items-center py-1.5" : "items-start py-2",
+        className={cn("flex min-w-0 flex-1 gap-2 pl-2.5 text-left text-[13px] outline-none focus-visible:inset-ring-2 focus-visible:inset-ring-accent/60", inCard ? "items-center py-1.5" : "items-start py-2",
           row.unread ? "font-semibold text-ink" : "font-normal text-ink-secondary")}>
         {row.tab === "needs-you" ? <span data-inbox-waits className={cn("size-1.5 shrink-0 rounded-full", inCard ? "bg-warning" : "mt-[7px] bg-accent")} role="img" aria-label={t("inbox.waitsOnYou")} />
           : !inCard && <span data-inbox-unread-dot={row.unread ? "" : undefined} aria-hidden="true" className={cn("mt-[7px] size-1.5 shrink-0 rounded-full", row.unread ? "bg-accent" : "bg-transparent")} />}

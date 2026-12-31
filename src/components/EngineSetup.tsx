@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AlertTriangle, Check, Copy, Download, ExternalLink, KeyRound, Loader2, LogIn, X } from "lucide-react";
 import { api, ApiError, type InstanceInfo } from "@/state/store";
 import { useStoreActions, useStoreDispatch } from "@/state/store-select";
 import { cn } from "@/lib/cn";
 import { useSignInStarted } from "@/lib/connect-ai-events";
 import { intlLocale, t } from "@/lib/i18n";
+import type { LocaleKey } from "@/locales";
 import { localizedEngineCliReason } from "@/lib/engine-cli-reason";
 import { engineDisplayName } from "@/lib/engine-name";
 import { copyText } from "@/lib/copy-text";
@@ -213,6 +214,68 @@ export function EngineWarningNotice({
       </div>
     </div>
   );
+}
+
+type Unerased = Pick<InstanceInfo, "unerasedConversations" | "unerasedBlocked">;
+
+/** Deleted conversations whose words are still on this server: those still being tried, and those a person has to erase. */
+export function CodexUnerasedNotice({ unerased, className }: { unerased: Unerased; className?: string }) {
+  const blocked = unerased.unerasedBlocked ?? 0, trying = (unerased.unerasedConversations ?? 0) - blocked;
+  const line = (count: number, one: LocaleKey, other: LocaleKey, extra?: ReactNode) => count > 0 && (
+    <div data-codex-unerased className={cn("flex items-start gap-2 rounded-xl border border-warning/25 bg-warning/5 p-2.5", className)}>
+      <AlertTriangle size={14} className="mt-0.5 shrink-0 text-warning" aria-hidden="true" />
+      <div className="min-w-0">
+        <p className="text-[12px] leading-relaxed text-ink-secondary">{t(count === 1 ? one : other, { count })}</p>
+        {extra}
+      </div>
+    </div>
+  );
+  return <>
+    {line(trying, "engines.codexUnerased.one", "engines.codexUnerased.other")}
+    {line(blocked, "engines.codexUnerasedBlocked.one", "engines.codexUnerasedBlocked.other", <CodexUnerasedPlaces />)}
+  </>;
+}
+
+/** Where to look, as text to copy. The server sends it only to who may configure providers. */
+function CodexUnerasedPlaces() {
+  const [places, setPlaces] = useState<{ unerasedFolders?: string[]; unerasedLinks?: Array<{ link: string; target: string }> }>({});
+  useEffect(() => {
+    let live = true;
+    void api<typeof places>("/api/instances").then((answer) => { if (live) setPlaces(answer); }, () => {});
+    return () => { live = false; };
+  }, []);
+  const folders = places.unerasedFolders ?? [], links = places.unerasedLinks ?? [];
+  if (!folders.length) return null;
+  const text = "block select-all font-mono text-[11px] [overflow-wrap:anywhere]";
+  return (
+    <div data-codex-unerased-places className="mt-1.5 text-[12px] leading-relaxed text-ink-secondary">
+      {links.map(({ link, target }) => <code key={link} className={text}>{t("engines.codexUnerasedLink", { link, target })}</code>)}
+      {links.length > 0 && <p className="mb-1.5">{t("engines.codexUnerasedLinkCheck")}</p>}
+      <p>{t(folders.length === 1 ? "engines.codexUnerasedFolders.one" : "engines.codexUnerasedFolders.other")}</p>
+      {folders.map((folder) => <code key={folder} className={text}>{folder}</code>)}
+    </div>
+  );
+}
+
+/** The one line a closed provider card says, before anything is opened. */
+export function CodexUnerasedShort({ count }: { count: number }) {
+  return (
+    <span data-codex-unerased-short className="flex items-start gap-1.5 text-[12px] leading-[18px] text-ink-secondary">
+      <AlertTriangle size={13} className="mt-0.5 shrink-0 text-warning" aria-hidden="true" />
+      {t(count === 1 ? "engines.codexUnerasedShort.one" : "engines.codexUnerasedShort.other", { count })}
+    </span>
+  );
+}
+
+/** The same notice where no Codex engine is listed to carry it. */
+export function UnlistedCodexUnerased() {
+  const [unerased, setUnerased] = useState<Unerased>({});
+  useEffect(() => {
+    let live = true;
+    void api<Unerased>("/api/instances").then((answer) => { if (live) setUnerased(answer); }, () => {});
+    return () => { live = false; };
+  }, []);
+  return unerased.unerasedConversations ? <div className="space-y-2 px-4"><CodexUnerasedNotice unerased={unerased} /></div> : null;
 }
 
 /** An Antigravity account on Google's native CLI: the one it runs, or, while it runs none, the one its path names. */

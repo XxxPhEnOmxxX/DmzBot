@@ -106,6 +106,23 @@ describe("burger layers", () => {
   });
 });
 
+describe("a step that reads and then changes (2026-12-31-02)", () => {
+  it("did not only look, so the run is offered to be saved", () => {
+    const run = [
+      ask("Fix the client's name in the sheet"),
+      multi("GMAIL_FETCH_EMAILS", { query: "name" }),
+      multi("GOOGLESHEETS_FIND_REPLACE", { spreadsheet_id: "1AbCdEf", find: "Acme", replace: "Acme Ltd" }),
+      multi("GOOGLE_SHEETS_BATCH_FIND_REPLACE", { spreadsheet_id: "1AbCdEf" }),
+      multi("GOOGLE_SHEETS_BATCH_GET", { spreadsheet_id: "1AbCdEf" }),
+    ];
+    const layers = burgerLayers(run);
+    expect(layers.map((layer) => [layer.words, layer.read])).toEqual([
+      ["fetch emails", true], ["find replace", false], ["batch find replace", false], ["batch get", true],
+    ]);
+    expect(draftWorkflow(run.slice(0, 3))?.workflow.steps.map((step) => step.kind)).toEqual(["app", "app"]);
+  });
+});
+
 describe("draftWorkflow", () => {
   it.each(["Bash", "mcp__agents__vm_exec", "mcp__computer__exec", "mcp__localComputer__exec"])("keeps Git mutations when saving a %s release workflow", (name) => {
     const draft = draftWorkflow([

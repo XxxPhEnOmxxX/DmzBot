@@ -8,7 +8,7 @@ import { afterEach, expect, it } from "vitest";
 import { workflowSchema } from "../../shared/skill-burger/format.ts";
 import { RUN_STEP_MARK } from "../../shared/skill-burger/layers.ts";
 import { flushAdminActivity, readAdminActivityRange } from "../admin-activity.ts";
-import { runText } from "../drivers/agents-workflow-tool.ts";
+import { callWorkflowTool, runText } from "../drivers/agents-workflow-tool.ts";
 import { json, readBody } from "../harness/http.ts";
 import { bindBotAuthored } from "../host/bot-authored.ts";
 import type { RequestAuth } from "../request-auth.ts";
@@ -21,7 +21,7 @@ afterEach(async () => {
   await Promise.all(servers.splice(0).map((server) => new Promise((done) => server.close(done))));
 });
 
-async function serve() {
+async function serve(warns?: Parameters<typeof createSkillBurgerRuns>[0]["warns"]) {
   const root = mkdtempSync(join(tmpdir(), "burger-runs-"));
   const bot = `run-burger-${Math.random().toString(36).slice(2, 10)}`;
   const events: StepEvent[] = [];
@@ -37,7 +37,7 @@ async function serve() {
   saveWorkflowSkill({ workflow, origin: bot, botIds: [bot], root });
   let refusal: { error: string; errorKey: string } | null = null;
   const runs = createSkillBurgerRuns({
-    dataDir: root, root, refusesEdit: ({ threadId }) => (threadId === "t1" ? refusal : null),
+    dataDir: root, root, ...(warns ? { warns } : {}), refusesEdit: ({ threadId }) => (threadId === "t1" ? refusal : null),
     executors: () => ({
       app: async (input) => { calls.push(`${input.tool} ${JSON.stringify(input.args)}`); return { ok: true, output: { rows: [[1]] } }; },
       shell: async () => ({ ok: true, output: "" }), browser: async () => ({ ok: true, output: "" }), file: async () => ({ ok: true, output: "" }),
@@ -128,4 +128,32 @@ it("changes no Skill Burger from a conversation that may not, and still runs one
   expect(await h.post("/api/internal/skill-burgers/run", { name: "email-the-sheet" })).toMatchObject({ ok: true });
   h.refuse(null);
   expect(await h.post("/api/internal/skill-burgers/undo", { undo })).toHaveProperty("skill");
+});
+
+it.each([
+  ["the person's own conversation, of someone who may configure the bot", "p_ana", "edit", { steps: [{ step: "Send email", needs: ["browser"] }] }],
+  ["the person's own conversation, of someone who may only talk to it", "p_bo", "chat", { steps: [{ step: "Send email" }] }],
+  ["a room or a routine", null, "edit", { steps: [{ step: "Send email" }] }],
+] as const)("warns a bot's change in %s", async (_name, person, level, expected) => {
+  const h = await serve({
+    bot: () => ({ name: "Ana", approval: "full", browser: false, limits: { off: [], scope: undefined, computer: true } }),
+    asker: () => person, levelOf: () => level,
+  });
+  const changed = await h.post("/api/internal/skill-burgers/edit", { name: "email-the-sheet", action: "add_case", decide: { after: "s1", label: "Which", prompt: "Which?", input: { $step: "s1" } }, case: "web", steps: [{ id: "open", label: "Send email", kind: "browser", action: "open", url: "https://example.org" }] });
+  expect(changed.notRun).toEqual({ bot: "Ana", ...expected });
+});
+
+it("names no other bot to a conversation whose person may not see it, nor to a room", async () => {
+  const h = await serve({ bot: () => ({ name: "Ana", approval: "full", browser: false, limits: { off: [], scope: undefined, computer: true } }), asker: () => null, levelOf: () => "edit" });
+  h.actAs("another-bot");
+  const changed = await h.post("/api/internal/skill-burgers/edit", { name: "email-the-sheet", action: "add_case", decide: { after: "s1", label: "Which", prompt: "Which?", input: { $step: "s1" } }, case: "web", steps: [{ id: "open", label: "Send email", kind: "browser", action: "open", url: "https://example.org" }] });
+  expect(changed).toHaveProperty("skill");
+  expect(changed).not.toHaveProperty("notRun");
+});
+
+it("tells the bot what will not run, with the reason only where one was given", async () => {
+  const answered = async (notRun: unknown) => (await callWorkflowTool("workflow_edit", { name: "x", action: "set_when" }, { client: { apiResponse: async () => ({ ok: true, body: { skill: {}, undo: "u", notRun } }) } } as never)).text;
+  expect(await answered({ bot: "Ana", steps: [{ step: "Ask Kiwi", needs: ["teamwork", "approval"] }] })).toContain('The step "Ask Kiwi" won\'t run with Ana: it needs the "Work between bots" connection and the "Full access" approval level. Tell the person.');
+  expect(await answered({ bot: "Ana", steps: [{ step: "Ask Kiwi" }] })).toContain('The step "Ask Kiwi" won\'t run with Ana. Tell the person to ask whoever manages the bot.');
+  expect(await answered(undefined)).not.toContain("won't run");
 });

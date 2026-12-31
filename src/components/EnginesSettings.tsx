@@ -10,7 +10,7 @@ import { localizedEngineCliReason } from "@/lib/engine-cli-reason";
 import type { EngineCliReason } from "../../shared/engine-cli-reason";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
-import { ApiKeyEngineManage, EngineSetup, EngineWarningNotice, isApiKeyEngine } from "./EngineSetup";
+import { ApiKeyEngineManage, CodexUnerasedNotice, CodexUnerasedShort, EngineSetup, UnlistedCodexUnerased, EngineWarningNotice, isApiKeyEngine } from "./EngineSetup";
 import { CliUpdatesProvider, EngineUpdate, cliUpdateStatus, useCliUpdate } from "./CliUpdates";
 import { AppCopyNotice } from "./EngineAppCopy";
 import { forgetAppCopySwitches } from "@/state/engine-install";
@@ -434,6 +434,7 @@ function EngineRow({ instance, bare = false }: { instance: InstanceInfo; bare?: 
       {engineReady(instance) && <AppCopyNotice instance={instance} className="mt-3" />}
       <EngineUpdate instance={instance} className="mt-3" />
       {instance.snapshot.warning && <EngineWarningNotice warning={instance.snapshot.warning} className="mt-3" />}
+      {instance.unerasedConversations ? <CodexUnerasedNotice unerased={instance} className="mt-3" /> : null}
       {!instance.ownSignIn && engineReady(instance) && instance.snapshot.authenticated === true && (
         instance.authentication?.method === "device-code"
           ? <p className="flex items-center gap-1.5 text-[12px] text-success"><Check size={13} />{t(DEVICE_SIGN_IN_COPY[deviceSignInProvider(instance.driverKind)].connectedAccount)}</p>
@@ -478,8 +479,8 @@ function simpleStatus(instance: InstanceInfo, ready: boolean): { tone: "success"
 
 /** One provider: its mark in the 32 px slot, the status under the name, and one Set up / Manage that opens its fold
  * inside the same card. */
-function ProviderRow({ instance, ready, open, onToggle, compact, children }: {
-  instance: InstanceInfo; ready: boolean; open: boolean; onToggle: () => void; compact: boolean; children: ReactNode;
+function ProviderRow({ instance, ready, open, onToggle, compact, unerased, children }: {
+  instance: InstanceInfo; ready: boolean; open: boolean; onToggle: () => void; compact: boolean; unerased?: number; children: ReactNode;
 }) {
   const status = simpleStatus(instance, ready);
   const cli = useCliUpdate(instance);
@@ -490,6 +491,7 @@ function ProviderRow({ instance, ready, open, onToggle, compact, children }: {
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="truncate text-[14px] leading-5 text-ink">{accountGroupOf(instance) === "antigravity" ? accountGroupTitle("antigravity") : instance.displayName}</span>
         {!(compact && !ready && !status.tone) && <span className="truncate text-[13px] leading-[18px] text-ink-secondary"><StatusDot tone={status.tone} />{status.text}{cliStatus && <span data-cli-update-status="">{` · ${cliStatus}`}</span>}</span>}
+        {!open && unerased ? <CodexUnerasedShort count={unerased} /> : null}
       </span>
       <button type="button" aria-expanded={open} className="ui-button ml-3 shrink-0" onClick={onToggle}>
         {t(open ? "common.close" : ready ? "settings.simple.ai.manage" : "settings.simple.ai.setUp")}
@@ -518,8 +520,10 @@ function GeminiProviderRow({ open, onToggle }: { open: boolean; onToggle: () => 
   </>;
 }
 
-function SimpleEngines({ rows, isReady, renderEngine, more, accountsOnly = false, offerGemini = false, offerModelgo = false }: {
+function SimpleEngines({ rows, isReady, renderEngine, more, accountsOnly = false, offerGemini = false, offerModelgo = false, uneraseOn = () => undefined }: {
   rows: InstanceInfo[];
+  /** How many deleted conversations the card that stands for this row has to say are still here. */
+  uneraseOn?: (instance: InstanceInfo) => number | undefined;
   isReady: (instance: InstanceInfo) => boolean;
   renderEngine: (instance: InstanceInfo, bare?: boolean) => ReactNode;
   more: { id: string; open: boolean; onToggle: () => void };
@@ -533,7 +537,7 @@ function SimpleEngines({ rows, isReady, renderEngine, more, accountsOnly = false
   const [opened, setOpened] = useState<string | null>(null);
   // A hidden provider is gone from the instance list, so without these rows nothing in Settings brings it back.
   const allHidden = useHiddenProviders(), hidden = accountsOnly ? [] : allHidden;
-  const featured = rows.filter((instance) => accountsOnly || isReady(instance) || instance.authentication !== undefined || hasGeminiServer([instance]));
+  const featured = rows.filter((instance) => accountsOnly || uneraseOn(instance) || isReady(instance) || instance.authentication !== undefined || hasGeminiServer([instance]));
   const modelgo = offerModelgo && !accountsOnly ? rows.find((instance) => instance.driverKind === "modelgo") : undefined;
   const others = rows.filter((instance) => !featured.includes(instance) && instance !== modelgo);
   // A hidden Gemini server comes back through its own hidden row; adding another would only make a second one.
@@ -543,7 +547,7 @@ function SimpleEngines({ rows, isReady, renderEngine, more, accountsOnly = false
   const folded = others.length + hidden.length;
   const row = (instance: InstanceInfo, compact: boolean) => {
     const open = opened === instance.instanceId;
-    return <ProviderRow key={instance.instanceId} instance={instance} ready={isReady(instance)} open={open} compact={compact}
+    return <ProviderRow key={instance.instanceId} instance={instance} ready={isReady(instance)} open={open} compact={compact} unerased={uneraseOn(instance)}
       onToggle={() => setOpened(open ? null : instance.instanceId)}>{renderEngine(instance, true)}</ProviderRow>;
   };
   return (
@@ -621,8 +625,14 @@ export function EnginesSettings({ simple = false, more }: { simple?: boolean; mo
       : <EngineRow instance={instance} bare={bare} />;
   };
 
+  const unlistedUnerased = !listed.some((instance) => instance.unerasedConversations) && <UnlistedCodexUnerased />;
+
   if (simple && more) return <CliUpdatesProvider><ProviderUseScope>
-    <SimpleEngines rows={rows} isReady={isReady} renderEngine={renderEngine} more={more} offerGemini={!hostedWorkspace && !hasGeminiServer(state.instances)}
+    {unlistedUnerased}
+    <SimpleEngines rows={rows} isReady={isReady} renderEngine={renderEngine} more={more} uneraseOn={(instance) => {
+      const group = groupOf(instance);
+      return (group ? groups.get(group)!.find((account) => account.unerasedConversations) : instance)?.unerasedConversations;
+    }} offerGemini={!hostedWorkspace && !hasGeminiServer(state.instances)}
       offerModelgo={modelgoOfferable()} />
     {orphanEndpoints && <div className="px-4"><ClaudeEndpoints /><ClaudeBedrockEndpoints /></div>}
     {orphanCodexEndpoints && <div className="px-4"><CodexEndpoints /></div>}
@@ -638,6 +648,7 @@ export function EnginesSettings({ simple = false, more }: { simple?: boolean; mo
         </div>
         <RefreshEngines />
       </div>
+      {unlistedUnerased}
       <EngineSections instances={rows} isReady={isReady} renderEngine={renderEngine} offerModelgo={modelgoOfferable()} />
       {orphanEndpoints && <div className="px-4"><ClaudeEndpoints /><ClaudeBedrockEndpoints /></div>}
       {orphanCodexEndpoints && <div className="px-4"><CodexEndpoints /></div>}

@@ -41,6 +41,20 @@ export function runText(envelope: Json): string {
   return [...reused, "The Skill Burger ran:", ...lines, output].join("\n").trim();
 }
 
+const NEEDS: Record<string, string> = {
+  teamwork: 'the "Work between bots" connection', browser: "the built-in browser", computer: "its own computer", approval: 'the "Full access" approval level',
+};
+
+/** The steps a saved change leaves the burger's bot unable to run; why is in the answer only when the server said it. */
+function notRunText(notRun: Json | undefined): string {
+  if (!notRun) return "";
+  const lines = (Array.isArray(notRun.steps) ? notRun.steps as Json[] : []).map((one) => {
+    const needs = Array.isArray(one.needs) ? (one.needs as string[]).map((need) => NEEDS[need] ?? need) : [];
+    return `The step "${String(one.step)}" won't run with ${String(notRun.bot)}${needs.length ? `: it needs ${needs.join(" and ")}. Tell the person.` : ". Tell the person to ask whoever manages the bot."}`;
+  });
+  return lines.length ? `\n${lines.join("\n")}` : "";
+}
+
 export async function callWorkflowTool(name: string, args: Json, context: ToolCallContext): Promise<ToolCallResult> {
   const { apiResponse } = context.client;
   if (name === RUN_WORKFLOW_TOOL) {
@@ -61,7 +75,7 @@ export async function callWorkflowTool(name: string, args: Json, context: ToolCa
   }
   const { ok, body } = await apiResponse("/api/internal/skill-burgers/edit", { method: "POST", body: JSON.stringify(args) });
   if (!ok) return { text: String(body.error ?? "Couldn't change that Skill Burger."), isError: true };
-  return { text: `Changed the Skill Burger ${String(args.name)}. The card shows it with an Undo; to take it back yourself, call workflow_edit with action "undo" and undo ${JSON.stringify(body.undo)}.` };
+  return { text: `Changed the Skill Burger ${String(args.name)}. The card shows it with an Undo; to take it back yourself, call workflow_edit with action "undo" and undo ${JSON.stringify(body.undo)}.${notRunText(body.notRun as Json | undefined)}` };
 }
 
 export const WORKFLOW_TOOL_DEFINITIONS = [
