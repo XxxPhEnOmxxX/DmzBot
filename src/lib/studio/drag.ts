@@ -70,7 +70,7 @@ const refusal = (unit: string | null, reason: string | undefined, release?: Tool
 
 /** To who gets the tool: the company, a group or a bot. */
 function releaseTo({ can }: Moving, tool: Tool, tree: StudioTree, key: string): Move {
-  const { id, kind, children } = tree.nodes.get(key)!, unit = key === tree.root ? null : id;
+  const { id, children } = tree.nodes.get(key)!, unit = key === tree.root ? null : id;
   const own = children.map((child) => tree.nodes.get(child)!).find((child) => child.kind === FAMILY && child.name === tool.family);
   if (own?.children.some((child) => tree.nodes.get(child)!.id === studioItemId(id, tool.family, tool.name))) return refusal(unit, "has-tool", tool);
   const may = ask({ can }, id, "release_resource");
