@@ -263,6 +263,8 @@ describe("a bot that writes first to someone outside, by a person's order", () =
       for (const to of ["+27999990001", client!]) expect((await write(to)).body.error).toContain("country code");
       expect(out()).toHaveLength(had);
     });
+    // Whoever answers for the automation is told why it did not reach the person.
+    expect((await ok("GET", `/api/automations/${id}/activity`)).events).toContainEqual(expect.objectContaining({ type: "mandate-refused", reason: "no-country-code", needsAttention: true }));
     await ok("PUT", `/api/automations/${id}/mandate`, { ...mandate, writeOutside: { ...mandate.writeOutside, defaultCountry: "55" } });
     await run(coded!, async () => {
       expect((await write("+27999990001")).body.error).toContain("did not come");
