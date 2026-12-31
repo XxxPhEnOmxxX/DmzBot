@@ -246,8 +246,9 @@ describe("people and suppliers by three messengers at once", () => {
       rmSync(at("release"), { force: true });
     };
     /** Once a turn that was asked for is running and held, calls the tool as it. */
-    const running = async (text: string) => {
-      await vi.waitFor(() => { expect(JSON.stringify(dump().prompt), log()).toContain(text); }, WAIT);
+    const running = async (text: string, thread?: string) => {
+      // Also of that conversation: another engine process may quote the words.
+      await vi.waitFor(() => { expect(JSON.stringify(dump().prompt), log()).toContain(text); if (thread) expect(dump().mcpConfig.mcpServers.agents.env.DMZ_THREAD_ID).toBe(thread); }, WAIT);
       const env = dump().mcpConfig.mcpServers.agents.env;
       const call = async (body: object) => {
         const answer = await fetch(`http://127.0.0.1:${server.port()}/api/internal/messenger`, { method: "POST", headers: { authorization: `Bearer ${env.DMZ_COMMS_TOKEN}`, "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -258,7 +259,7 @@ describe("people and suppliers by three messengers at once", () => {
     const asking = async (who: string, bot: string, thread: string, text: string) => {
       rmSync(at("release"), { force: true });
       await ok(who, "POST", `/api/bots/${bot}/messages`, { text, threadId: thread });
-      return running(text);
+      return running(text, thread);
     };
     const blocks = async () => ((await ok(boss, "GET", "/api/identity/audit?limit=100")).events as { event: string }[]).filter(({ event }) => event === "agents.messenger-contact-blocked").length;
 
