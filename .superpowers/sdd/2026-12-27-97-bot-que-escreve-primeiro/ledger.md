@@ -400,3 +400,10 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 - O relato do assunto passa por `tellUser` (`host/messenger-host.ts`): mesmas regras do aviso ao usuário (vínculo, `start-user` na ligação, regra de início por ordem, silêncio, só conversa direta). Sem isso, fica na web, com o motivo dito uma vez. Nenhum texto novo.
 - A origem é `order` de quem tem o assunto (só ordem abre assunto). O envio vai a essa pessoa também quando ela pediu fora da conversa principal; a resposta dela pelo mensageiro cai na conversa principal.
 - Teste: `messenger-order.e2e` (vermelho antes: o relato ficava só na web).
+
+## 31/12, F1: conserto da revisão, assuntos diferentes não dividem turno (exec-97c)
+
+- **Achado 1 (bloqueia).** Mensagem de contato não tem remetente, então duas à espera, de assuntos diferentes, saíam juntas num turno e o relato de uma ia a quem pediu a outra. A fila agora separa pelo assunto do recado (`apart`, injetado no `steer-queue`; `messenger-host.apart`). Nos contatos sem assunto a rajada segue junta.
+- **Achado 2.** Um lote do intake com duas citações ia inteiro ao assunto da primeira. `matter.parts` corta o lote onde a citação muda de assunto; recado sem citação segue o anterior, os do começo vão com o primeiro citado, e as edições vão só na primeira parte. Mensagens retidas somadas a uma citação nova ficam como estavam: ali o contato escolheu.
+- **Limite.** A rajada sem álbum nem atraso já é entregue uma mensagem por vez; o corte vale para álbum e para o que chegou com o servidor fora.
+- Vermelho visto antes em cada um; cada barreira retirada derruba o teste (o e2e de dois assuntos).
