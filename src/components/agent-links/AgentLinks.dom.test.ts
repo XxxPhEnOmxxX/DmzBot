@@ -293,8 +293,11 @@ describe("a link of the administration on the list", () => {
   it("says of one nobody can read why it stopped and what frees it", () => {
     const to = { kind: "group" as const, name: "Sales", mine: false, scope: "bots-coordinator" as const };
     const text = show([made({ to, noReader: true, standing: { status: "paused", reason: "grantor" } })]);
-    expect(text).toContain("Stopped: nobody is responsible for Sales. Give the group someone responsible to take it over.");
-    expect(show([made({ to, standing: { status: "paused", reason: "grantor" } })])).not.toContain("nobody is responsible");
+    const why = "Nobody is responsible for Sales. Give the group someone responsible to take it over.";
+    // On a line of its own, under the terms; the chip alone names the state.
+    expect([...host.querySelectorAll("[data-data-list-note]")].map((note) => note.textContent)).toEqual([why]);
+    expect(text).not.toContain("Stopped");
+    expect(show([made({ to, standing: { status: "paused", reason: "grantor" } })])).not.toContain("Nobody is responsible");
   });
 
   it("is resumed after saying what it may again", () => {

@@ -85,7 +85,5 @@ export function linkFactsLine(link: LinkView): string {
     const since = at.toDateString() === new Date().toDateString() ? at.toLocaleTimeString(intlLocale(), time) : at.toLocaleString(intlLocale(), { month: "short", day: "numeric", ...time });
     parts.push(link.running.count === 1 ? t("agentLinks.running.one", { when: since }) : t("agentLinks.running.other", { count: link.running.count, when: since }));
   }
-  // A whole sentence with its period, so it closes the line.
-  if (link.noReader) parts.push(t("agentLinks.noReader", { to: link.to.name }));
   return parts.join(" · ");
 }

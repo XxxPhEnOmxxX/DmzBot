@@ -55,6 +55,7 @@ function Rows({ label, links, onOpen, onRead, onFiles, onHistory, onAct }: RowsP
         id: link.id,
         title: `${endName(link.from)} → ${endName(link.to)}`,
         meta: linkFactsLine(link),
+        ...(link.noReader ? { note: t("agentLinks.noReader", { to: link.to.name }) } : {}),
         badge: <span data-link-standing={link.standing.status} className="ui-chip">{standingWords(link)}</span>,
         stacked: actions.length + (at ? 1 : 0) + (link.exchange ? 1 : 0) + (link.files ? 1 : 0) + (link.history ? 1 : 0) > 2,
         ...(at || actions.length || link.exchange || link.history ? {
