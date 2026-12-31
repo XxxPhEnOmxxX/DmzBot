@@ -411,11 +411,13 @@ describe("undoing by the path of a bot", () => {
     return (await service.apply(boss(), servers_(true), undefined, by)).change!;
   };
 
-  it("is only of what a bot may do itself", async () => {
-    const service = make(), { change } = await yes(service, keeper(), release("bot:till"));
-    for (const work of [service.previewUndo(boss(), change!, by), service.undo(boss(), change!, undefined, by)]) expect(await refused(work)).toMatchObject({ status: 403, code: "wrong-path" });
-    expect(targets(mcpResource("notas"))).toHaveLength(1);
-    expect(await service.previewUndo(boss(), change!)).toMatchObject({ confirm: true });
+  it("asks the yes of giving back what was withdrawn", async () => {
+    const service = make();
+    await yes(service, keeper(), release("bot:till"));
+    const { change } = await service.apply(boss(), withdraw("bot:till"), undefined, by);
+    expect(await refused(service.undo(boss(), change!, undefined, by))).toMatchObject({ status: 409, code: "confirm" });
+    expect(targets(mcpResource("notas"))).toEqual([]);
+    expect(await service.previewUndo(boss(), change!, by)).toMatchObject({ confirm: true });
   });
 
   it("asks the yes of what gives back even to who has just taken it, and takes it for that preview alone", async () => {
