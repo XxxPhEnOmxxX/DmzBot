@@ -1,7 +1,7 @@
 // A person has a bot write first to someone outside (spec 2026-12-27-97, sections 2 and 3), on a real server with a fake
 // engine and the simulated service: the tool, the card, the yes and what leaves.
 import { randomUUID } from "node:crypto";
-import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -10,6 +10,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { FlowDocument } from "../shared/event-channel.ts";
 import { PENDING_ORDERS_FILE } from "./host/messenger-order-pending.ts";
 import { MESSENGERS_DB_FILE } from "./messengers/db.ts";
+import { readSeal } from "./messengers/seal.ts";
+import { sealSender } from "./messengers/sender.ts";
+import { personKeyOf } from "./person-key.ts";
 import { serverLine } from "./server-lines.ts";
 import { demandFiles } from "./testing/demand-files.ts";
 import { type FakeConnectedApps, startFakeConnectedApps } from "./testing/fake-connected-apps.ts";
@@ -54,10 +57,13 @@ describe("a bot that writes first to someone outside, by a person's order", () =
   beforeAll(async () => {
     folder = mkdtempSync(join(tmpdir(), "dmz-messenger-order-"));
     writeFileSync(at("calls.json"), JSON.stringify({ "hold-": [{ name: "Bash", input: { command: "sleep" }, hold: true }] }));
-    writeFileSync(at("replies.json"), JSON.stringify({ "Promised box": "IT-ARRIVED" }));
+    writeFileSync(at("replies.json"), JSON.stringify({ "Promised box": "IT-ARRIVED", "SECRET-ANA": "REPLY-TO-ANA", "SECRET-BIA": "REPLY-TO-BIA" }));
     // Noon where the server is, whatever hour this runs at: nobody outside is written to at night by the bot itself.
     const ahead = 12 - new Date().getUTCHours();
     apps = await startFakeConnectedApps();
+    // Connected from the start: the server keeps the connected list for a while, and earlier tests read it.
+    apps.connected.googlesheets = true;
+    apps.catalog.googlesheets = [{ slug: "GOOGLESHEETS_BATCH_GET", tags: ["readOnlyHint"] }, { slug: "GOOGLESHEETS_VALUES_UPDATE", tags: ["updateHint"] }];
     server = await startIdentityServer({
       ...apps.env, TZ: `Etc/GMT${ahead > 0 ? "-" : "+"}${Math.abs(ahead)}`, FAKE_CLAUDE_MARKER_REPLIES: at("replies.json"),
       FAKE_CLAUDE_VERSION: "2.1.284", NODE_OPTIONS: `--import=${new URL("./testing/simulated-messenger-hooks.mjs", import.meta.url).href}`, DMZ_TEST_SIMULATED_MESSENGER: folder,
@@ -337,10 +343,8 @@ describe("a bot that writes first to someone outside, by a person's order", () =
 
   it("lets a routine write to the number its connected app answered, and not once the bot changed the app", async () => {
     const routine = (await ok("POST", "/api/routines", { name: "Reports", botId: bot.id, prompt: "hold- tell who has a report", schedule: { type: "once", at: Date.now() + 86_400_000 }, enabled: true })).routine as { id: string };
-    await ok("PUT", `/api/automations/${routine.id}/mandate`, { classes: ["send-pay", "write"], native: "refused", outside: "refuse", overrides: [{ tool: "GOOGLESHEETS_BATCH_GET", server: "composio", cls: "read" }], writeOutside: { to: "patients", reason: "they asked", source: { kind: "tool", server: "composio", tool: "GOOGLESHEETS_BATCH_GET" }, perDay: 5, defaultCountry: "55" } });
-    apps.connected.googlesheets = true;
-    apps.catalog.googlesheets = [{ slug: "GOOGLESHEETS_BATCH_GET", tags: ["readOnlyHint"] }, { slug: "GOOGLESHEETS_VALUES_UPDATE", tags: ["updateHint"] }];
     await ok("PUT", "/api/resource-grants/app/googlesheets", { scope: "bots", bots: [bot.id] });
+    await ok("PUT", `/api/automations/${routine.id}/mandate`, { classes: ["send-pay", "write"], native: "refused", outside: "refuse", overrides: [{ tool: "GOOGLESHEETS_BATCH_GET", server: "composio", cls: "read" }], writeOutside: { to: "patients", reason: "they asked", source: { kind: "tool", server: "composio", tool: "GOOGLESHEETS_BATCH_GET" }, perDay: 5, defaultCountry: "55" } });
     apps.answers.GOOGLESHEETS_BATCH_GET = { values: [["Bia", "(27) 99999-0002"], ["Cau", "27999990003"]] };
     rmSync(at("release"), { force: true }); rmSync(server.dumpPath, { force: true });
     await ok("POST", `/api/routines/${routine.id}/run`);
@@ -445,4 +449,141 @@ describe("a bot that writes first to someone outside, by a person's order", () =
     await ok("DELETE", `/api/bots/${bot.id}`);
     expect(left()).toEqual(["other"]);
   }, 180_000);
+
+  // Two people have the same bot write to the same contact: one line, two matters, and neither sees the other's.
+  it("gives each turn of the contact only what is of its own matter, and reports to who asked of it", async () => {
+    bot = (await ok("POST", "/api/bots", { name: "support", visibility: "everyone" })).bot;
+    await studio({ op: "add_channel", kind: "simulated", name: "Desk", place: { at: "company" }, bot: { bot: bot.id } });
+    const made = ((await ok("GET", "/api/messengers")).channels as Array<{ id: string; name: string; links: { id: string }[] }>).find(({ name }) => name === "Desk")!;
+    [channel, link] = [made.id, made.links[0]!.id];
+    await ok("POST", `/api/messengers/${channel}/connect`, { revision: (await ok("GET", `/api/messengers/${channel}`)).revision, fields: {} });
+    await vi.waitFor(async () => { expect((await ok("GET", `/api/messengers/${channel}`)).state).toBe("on"); }, WAIT);
+    await studio({ op: "change_link", channel, revision: (await ok("GET", `/api/messengers/${channel}`)).revision, link, permissions: ["reply-direct", "write-contact"], start: { ways: ["order"], orders: "users", perDay: 20 } });
+    appendFileSync(at("in.jsonl"), `${JSON.stringify({ channel, knows: { phone: PHONE, id: "rui", conversation: "rui" } })}\n`);
+    /** A conversation of theirs with the bot. */
+    const threadOf = async (cookie: string) => (await ok("POST", `/api/bots/${bot.id}/tasks`, {}, cookie)).task.threadId as string;
+    const said = async (cookie: string, threadId: string) => JSON.stringify((await ok("GET", `/api/threads/${threadId}/messages?limit=100`, undefined, cookie)).messages);
+    /** Has the bot write to Rui by this person's order, and gives it their yes. */
+    const order = async (cookie: string, words: string, text: string, matter: string) => {
+      const threadId = await threadOf(cookie), had = out().length;
+      rmSync(at("release"), { force: true }); rmSync(server.dumpPath, { force: true });
+      await ok("POST", `/api/bots/${bot.id}/messages`, { text: `hold- ${words}`, threadId, sendId: randomUUID() }, cookie);
+      await vi.waitFor(() => { expect(readFileSync(server.dumpPath, "utf8"), server.output().slice(-1_500)).toContain(words); }, WAIT);
+      token = env().DMZ_COMMS_TOKEN!;
+      expect(await tool({ text, matter })).toMatchObject({ status: 200 });
+      writeFileSync(at("release"), "");
+      const card = await vi.waitFor(async () => {
+        const found = ((await ok("GET", `/api/threads/${threadId}/messages?limit=100`, undefined, cookie)).messages as Line[]).findLast(({ card: one }) => one?.startRequest && !one.answered);
+        expect(found).toBeDefined(); return found!;
+      }, WAIT);
+      expect((await server.answer("POST", `/api/threads/${threadId}/respond`, cookie, {}, { requestId: card.card!.requestId, behavior: "answer", message: DEALT }) as { status: number }).status).toBe(200);
+      await vi.waitFor(() => { expect(out().slice(had), server.output().slice(-1_500)).toHaveLength(1); }, WAIT);
+      return threadId;
+    };
+    const ana = await order(owner, "ask about the part for ANA", "Did the part arrive?", "The part");
+    const bia = await order(member, "ask about the bill for BIA", "Is the bill paid?", "The bill");
+    expect(bia).not.toBe(ana);
+    /** What the service knows the message with these words by, to be quoted. */
+    const refOf = (words: string) => readFileSync(at("ids.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as { id: string; text: string }).findLast(({ text }) => text.includes(words))!.id;
+    const [part, bill] = [refOf("Did the part arrive?"), refOf("Is the bill paid?")];
+    const writes = (text: string, replyTo: string) => appendFileSync(at("in.jsonl"), `${JSON.stringify({ channel, news: { is: "message", id: randomUUID(), at: Date.now(), replyTo, conversation: { id: "rui", kind: "direct" }, from: { id: "rui", name: "Name of rui", phone: PHONE }, text } })}\n`);
+    const given = async (text: string) => {
+      await vi.waitFor(() => { expect(readFileSync(server.dumpPath, "utf8"), server.output().slice(-2_000)).toContain(text); }, WAIT);
+      const dump = readFileSync(server.dumpPath, "utf8");
+      token = (JSON.parse((JSON.parse(dump) as { mcpConfig: { mcpServers: { agents: { env: Record<string, string> } } } }).mcpConfig.mcpServers.agents.env.DMZ_GATE_UPSTREAM!) as { env: Record<string, string> }).env.DMZ_COMMS_TOKEN!;
+      return dump;
+    };
+    /** Their message, quoting what it answers, and what the engine was given for the turn it opened. */
+    const hears = async (text: string, replyTo: string) => {
+      rmSync(at("release"), { force: true }); rmSync(server.dumpPath, { force: true });
+      writes(`hold- ${text}`, replyTo);
+      return await given(text);
+    };
+    const report = async (text: string) => { const answer = await fetch(`http://127.0.0.1:${server.port()}/api/internal/messenger`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ action: "report", text }) }); expect(answer.status, await answer.text()).toBe(200); };
+    const replied = async (had: number) => { writeFileSync(at("release"), ""); await vi.waitFor(() => { expect(out().slice(had), server.output().slice(-2_000)).toHaveLength(1); }, WAIT); };
+    const OF_ANA = ["SECRET-ANA", "REPLY-TO-ANA", "PART-REPORT", "Did the part arrive?", "The part", "for ANA"];
+    const OF_BIA = ["SECRET-BIA", "REPLY-TO-BIA", "BILL-REPORT", "Is the bill paid?", "The bill", "for BIA"];
+
+    const first = await hears("SECRET-ANA it arrived", part);
+    /** The process of the engine that had the turn: kept, it holds what was said to it. */
+    const engine = (dump: string) => (JSON.parse(dump) as { pid: number }).pid;
+    let had = out().length;
+    await report("PART-REPORT");
+    await replied(had);
+
+    const second = await hears("SECRET-BIA it is paid", bill);
+    // The engine that had the other matter does not go on with it.
+    expect(engine(second)).not.toBe(engine(first));
+    expect(second).not.toContain('"--resume"');
+    for (const secret of OF_ANA) expect(second, secret).not.toContain(secret);
+    expect(second).toContain("Is the bill paid?");
+    had = out().length;
+    await report("BILL-REPORT");
+    await replied(had);
+
+    // Back to the first: what was of it is there still, and nothing of the other.
+    const third = await hears("and the part is whole", part);
+    expect(third).toContain("SECRET-ANA");
+    expect(third).toContain("REPLY-TO-ANA");
+    expect(engine(third)).not.toBe(engine(second));
+    expect(third).not.toContain('"--resume"');
+    for (const secret of OF_BIA) expect(third, secret).not.toContain(secret);
+
+    // Their words about the other arrive while this turn runs: it waits, and what this turn reports is of its own.
+    await report("AGAIN-REPORT");
+    writes("hold- MID-TURN about the bill", bill);
+    await new Promise((resolve) => setTimeout(resolve, 3_000));
+    rmSync(server.dumpPath, { force: true });
+    had = out().length;
+    await report("WHOLE-REPORT");
+    await vi.waitFor(async () => { expect(await said(owner, ana)).toContain("WHOLE-REPORT"); }, WAIT);
+    expect(await said(member, bia)).not.toContain("WHOLE-REPORT");
+    writeFileSync(at("release"), "");
+    const fourth = await given("MID-TURN");
+    for (const secret of [...OF_ANA, "the part is whole", "AGAIN-REPORT", "WHOLE-REPORT"]) expect(fourth, secret).not.toContain(secret);
+    writeFileSync(at("release"), "");
+
+    // Two wait behind one turn, one of each matter: each has a turn of its own, and its answer.
+    const idle = async () => { await vi.waitFor(async () => { expect((await ok("GET", "/api/bots")).bots.find(({ id }: { id: string }) => id === bot.id).busy).toBeFalsy(); }, WAIT); };
+    const answers = async (from: number, expected: string[]) => { await vi.waitFor(() => { expect(out().slice(from).map(({ text }) => text), server.output().slice(-2_000)).toEqual(expected); }, WAIT); };
+    await idle();
+    await hears("HOLDER", part);
+    had = out().length;
+    writes("SECRET-ANA again", part);
+    writes("SECRET-BIA again", bill);
+    await new Promise((resolve) => setTimeout(resolve, 3_000));
+    writeFileSync(at("release"), "");
+    await answers(had, [expect.any(String), "REPLY-TO-ANA", "REPLY-TO-BIA"]);
+
+    // The same when the service brings both at once.
+    await idle();
+    had = out().length;
+    // An album is one batch, as is what piled up while the server was away.
+    const both = [["SECRET-ANA at once", part], ["SECRET-BIA at once", bill]].map(([text, replyTo]) => `${JSON.stringify({ channel, news: { is: "message", id: randomUUID(), at: Date.now(), album: "two", replyTo, conversation: { id: "rui", kind: "direct" }, from: { id: "rui", name: "Name of rui", phone: PHONE }, text } })}\n`);
+    appendFileSync(at("in.jsonl"), both.join(""));
+    await answers(had, ["REPLY-TO-ANA", "REPLY-TO-BIA"]);
+
+    // Who asked prefers a messenger, where the bot may tell them: what they answered goes there too (spec section 8).
+    await vi.waitFor(async () => { expect((await ok("GET", "/api/bots")).bots.find(({ id }: { id: string }) => id === bot.id).busy).toBeFalsy(); }, WAIT);
+    await server.restart((dir) => {
+      const seal = readSeal(dir)!;
+      server.database((db) => {
+        const id = String(db.prepare("SELECT id FROM people WHERE role = 'owner'").get()!.id), row = randomUUID();
+        db.prepare("INSERT INTO messenger_people (id, space, ref, person_id, sealed, how, created_by, created_at) VALUES (?, ?, ?, ?, ?, 'hand', ?, ?)")
+          .run(row, "simulated", seal.refOf("simulated", "ana-phone"), id, sealSender(seal, "person", row, { id: "ana-phone" }), id, Date.now());
+        mkdirSync(join(dir, "people", personKeyOf(id)), { recursive: true });
+        writeFileSync(join(dir, "people", personKeyOf(id), "preferences.json"), JSON.stringify({ quiet: "off", channel: "simulated" }));
+      });
+    });
+    await vi.waitFor(async () => { expect((await ok("GET", `/api/messengers/${channel}`)).state).toBe("on"); }, WAIT);
+    const to = (who: string) => out().filter(({ conversation }) => conversation === who).map(({ text }) => text);
+    appendFileSync(at("in.jsonl"), `${JSON.stringify({ channel, news: { is: "message", id: randomUUID(), at: Date.now(), conversation: { id: "ana-phone", kind: "direct" }, from: { id: "ana-phone", name: "Ana" }, text: "good morning" } })}\n`);
+    await vi.waitFor(() => { expect(to("ana-phone"), server.output().slice(-2_000)).toHaveLength(1); }, WAIT);
+    await studio({ op: "change_link", channel, revision: (await ok("GET", `/api/messengers/${channel}`)).revision, link, permissions: ["reply-direct", "write-contact", "start-user"], start: { ways: ["order"], orders: "users", perDay: 20 } });
+    await hears("one more thing", part);
+    await report("SENT-REPORT");
+    await vi.waitFor(() => { expect(to("ana-phone").at(-1), server.output().slice(-2_000)).toContain("SENT-REPORT"); }, WAIT);
+    expect(out().filter(({ text }) => text.includes("SENT-REPORT")).map(({ conversation }) => conversation)).toEqual(["ana-phone"]);
+    writeFileSync(at("release"), "");
+  }, 600_000);
 });

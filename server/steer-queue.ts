@@ -322,6 +322,8 @@ export function drainSteeredMessages(
   ) => void | Promise<void>,
   isBlocked?: (botId: string, threadId: string, head: SteerQueueHead) => boolean,
   lead?: FocusLead,
+  /** What keeps two waiting messages in separate turns, beyond who sent them; "" for nothing. */
+  apart?: (botId: string, sendId: string | undefined) => string,
 ): void {
   for (const [threadId, entry] of inWaitingOrder()) {
     // A drain nested in this one took it.
@@ -338,7 +340,7 @@ export function drainSteeredMessages(
     if (bot.busy || isBlocked?.(entry.botId, threadId, entry.items[0])) continue;
     // isBlocked can re-enter this drain; if a nested drain took this entry, it is stale.
     if (queues.get(threadId) !== entry) continue;
-    const group = drainCoalesceHead(entry.items, coalesceIdentity, (item) => item.queuedAt);
+    const group = drainCoalesceHead(entry.items, (item) => `${coalesceIdentity(item)}\n${apart?.(entry.botId, item.sendId) ?? ""}`, (item) => item.queuedAt);
     const ids = group.map((item) => item.messageId);
     settleChatFollowups(ids, "dispatching");
     const rest = entry.items.slice(group.length);

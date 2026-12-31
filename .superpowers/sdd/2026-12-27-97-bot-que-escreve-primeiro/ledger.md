@@ -353,6 +353,21 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 
 **Idade dos outros caminhos (item c).** Retomada por login: a mesma chave, só até 24 h e sem escrita nova (`sign-in-resume.test`). Falta de memória: uma vez, 30 s, sem escrita nova (`team-notices-retry.test`). Limite do provedor: o reenvio não pega o turno do próprio contato (`peer-limit-resend.test`). Todos passam pela mesma conta de falas e de idade.
 
+
+## 31/12, F1: cada turno do contato lê e age só sobre o assunto dele (exec-97c)
+
+- **Causa** (preparo D3, limite anotado no P8): a conversa do contato é uma só, e o motor mantinha o processo dela entre os turnos. O que se falou do assunto de uma pessoa chegava ao turno do assunto de outra sem aparecer no pedido.
+- **Feito** (desenho aprovado pelo Chefe): a chave de cada mensagem do contato fica no registro selado do assunto, sem coluna; o turno preso a assunto recebe só as linhas do assunto da mensagem que responde (`messenger-matter-context.ts`); quando o assunto muda, a sessão do motor não é retomada; linha sem assunto, resumo e digest ficam de fora; o relato e o "fora do assunto" valem pelo assunto da mensagem do turno.
+- **Retiradas:** o filtro, o fim da sessão e o assunto da mensagem, cada uma derruba o e2e de duas pessoas. O `followUp: "queue"` que se acrescentou não derrubava nada (a conversa do contato já é lida por mais de um e põe na fila): retirado.
+- **Não verificado:** ao passar a conversa a outro bot, a nota de abertura vem da linha anterior; não há filtro por assunto nela.
+
+## 31/12, anotados da revisão do P11 (exec-97c)
+
+- O áudio convertido fica sob a pasta que a partida apaga, também o que o transcritor converte.
+- **Decisão do Chefe:** na hora de baixar não há um "bot que vai ler"; baixa-se se alguma ligação do canal tem `media`, a transcrição fica à parte (`files[].said`, selada) e só vai a bot cuja ligação tem `media`, no `left_read` e na linha que a ordem abre.
+- Segunda nota do dia (por pessoa que deixou o recado) e nota de mais de 2 minutos dizem o motivo próprio; textos aprovados pelo Chefe.
+- `handed-work-restart`: `passed: true` restringe (o trabalho passado não lê os recados) e é certo seguir depois de reiniciar; só o esperado do teste mudou.
+
 ## P12 início, conserto da revisão: o país nunca é adivinhado (2026-12-31)
 
 - Achado B1 (exec-rev2): evento com `27999990001` (sem +55) recusava `+5527999990001` e provava `+27999990001`, outro país.
@@ -381,6 +396,15 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 - `able.writeOutside` passa a ser a lista de fontes aceitas (`"event"`, `"tool"`); a tela só oferece o campo do evento e deixa fonte por app e país como estavam (a opção na tela é da exec-97d).
 - **Limites conhecidos:** gravar por outro app que alcança o mesmo dado (Drive sobre a planilha) não suja a fonte; gravar numa execução e ler na seguinte não é barrado; ferramenta de leitura sem a marca do fornecedor e sem nome de leitura não pode ser fonte; um bot a quem o run delega grava na fonte sem ser visto; a spec diz "naquele turno" e vale o run inteiro; `alive` sempre `true` não muda teste (o esquecimento é só memória); fonte de texto livre prova qualquer telefone que esteja lá; o número gravado por caminho que não é app conectado não é visto; reinício do servidor esquece o que o run leu. Ferramenta que o catálogo marca como leitura mas o nome não diz ainda precisa de classe ou reclassificação no mandato para a chamada rodar.
 
+## Tela do P12 e lista de ferramentas (exec-97d, 31/12, decisões do Chefe por delegação de 31/12)
+
+- A ferramenta da fonte se escolhe numa lista, não em texto livre: "(b), lista agora. O critério do usuário é a qualidade da entrega, não a facilidade: ninguém que autoriza uma automação sabe um slug como GOOGLESHEETS_BATCH_GET."
+- A lista sai do servidor, "(a). O GET do mandato traz able.sourceTools [{app, tools:[{slug,name}]}], montado no servidor só com o que o(s) bot(s) DESTA automação pode(m) chamar numa execução dela, e só para quem responde por ela e pode autorizar", e o salvar recusa slug fora dela. Substituído no mesmo dia, depois da revisão do P12b: "a FONTE só pode ser ferramenta marcada só-leitura no catálogo"; sem nenhuma, a tela diz "Nenhum app conectado a este bot tem uma ferramenta de consulta."
+- Textos aprovados pelo Chefe: ferramenta que sumiu, busca sem resultado, ajuda do seletor e "Conecte um app a este bot para usar esta opção." (com "app", como a tela de apps).
+- A caixa da declaração (98, grupo D) vai à parte, sobre o SHA da exec-85a.
+- Anotado pela exec-rev nas faltas do "parar", sem conserto: bloqueio já guardado com 12 algarismos não é mais achado pelo telefone, só pelo id (sem produção, não há dado antigo).
+- Leitura das capturas (Chefe, 31/12): digitar na busca desfaz a escolha; o campo mostra "nome · aplicativo"; rotina diz de onde vem o número; "Nenhum aplicativo conectado a este bot tem uma ferramenta de consulta." (substitui a frase com "app" acima); falha de leitura com "Tentar de novo". Aceito: aplicativo recém-conectado pode levar até 1 min para aparecer.
+
 ## F3 e F7 — decisões aprovadas sem código (exec-97a, 31/12)
 
 **F3 (§6, restaurar cópia).** Enquanto a marca de cópia restaurada existir, o cartão do sim de uma ordem traz a frase `server.messengers.start.afterRestore`, e o atalho do assunto já aberto não vale: a ordem mostra o cartão. **Decisão** (Chefe, por delegação de 31/12), pela recomendação da executora, sobre o atalho.
@@ -388,3 +412,23 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 **F7 (D16(a)).** Entre o sim e o resultado fica um registro em `messenger-orders-pending.json` (diretório de dados), só com ids: pedido, conversa do bot, bot, pessoa e, havendo, conversa e contato. Na subida, quem pediu é avisado e nada é reenviado; o registro sai ao avisar, e na exclusão do contato e do bot. Quem não edita nem opera o bot recebe a versão sem "confira na conversa". **Decisão** (Chefe, por delegação de 31/12): texto aprovado em pt e en.
 
 **Limite.** A queda depois de a mensagem entrar na fila e antes de o registro sair dá o aviso de "não consigo confirmar" para uma mensagem que sai.
+
+## 31/12, F8: a resposta do contato chega pelo canal preferido (exec-97c)
+
+- **Decisão do usuário** (D17(a), respostas de 31/12, "Todas recomendações"): levar pelo canal preferido de quem pediu, além da linha na conversa.
+- O relato do assunto passa por `tellUser` (`host/messenger-host.ts`): mesmas regras do aviso ao usuário (vínculo, `start-user` na ligação, regra de início por ordem, silêncio, só conversa direta). Sem isso, fica na web, com o motivo dito uma vez. Nenhum texto novo.
+- A origem é `order` de quem tem o assunto (só ordem abre assunto). O envio vai a essa pessoa também quando ela pediu fora da conversa principal; a resposta dela pelo mensageiro cai na conversa principal.
+- Teste: `messenger-order.e2e` (vermelho antes: o relato ficava só na web).
+
+## 31/12, F1: conserto da revisão, assuntos diferentes não dividem turno (exec-97c)
+
+- **Achado 1 (bloqueia).** Mensagem de contato não tem remetente, então duas à espera, de assuntos diferentes, saíam juntas num turno e o relato de uma ia a quem pediu a outra. A fila agora separa pelo assunto do recado (`apart`, injetado no `steer-queue`; `messenger-host.apart`). Nos contatos sem assunto a rajada segue junta.
+- **Achado 2.** Um lote do intake com duas citações ia inteiro ao assunto da primeira. `matter.parts` corta o lote onde a citação muda de assunto; recado sem citação segue o anterior, os do começo vão com o primeiro citado, e as edições vão só na primeira parte. Mensagens retidas somadas a uma citação nova ficam como estavam: ali o contato escolheu.
+- **Limite.** A rajada sem álbum nem atraso já é entregue uma mensagem por vez; o corte vale para álbum e para o que chegou com o servidor fora.
+- Vermelho visto antes em cada um; cada barreira retirada derruba o teste (o e2e de dois assuntos).
+
+## Nome "dito por quem pediu" (§3, passo 5; exec-97a, 31/12)
+
+A marca `said` já era gravada. Agora a lista de contatos a mostra (`nameSaid`, só a quem já lê o contato): "Nome informado por quem pediu a mensagem". Mensagem do serviço sem nome não apaga mais o nome dito; nome vindo do serviço, na mensagem ou na troca de id, tira a marca. Provado por teste e por retirada do conserto.
+
+**A juntar com a 98.** O cadastro por quem administra o canal grava o nome pela mesma função (`reached`), com a marca: na junção, a linha valeria também para ele, a quem ninguém pediu mensagem.

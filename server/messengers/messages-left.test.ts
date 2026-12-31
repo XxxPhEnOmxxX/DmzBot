@@ -34,6 +34,15 @@ describe("what a stranger leaves", () => {
     expect(box.left.list("d")).toEqual([]);
   });
 
+  it("keeps the words of a voice note apart, sealed, and within the same room", () => {
+    const box = fixture();
+    box.add("eve", { text: "a".repeat(600), files: [{ kind: "voice", said: "my spoken secret ".repeat(100) }] });
+    const [one] = box.left.list("c");
+    expect([one!.text!.length, one!.files![0]!.said!.length]).toEqual([600, 400]);
+    expect(box.raw()).not.toContain("my spoken secret");
+    expect(box.add("eve", { text: "more" })).toBe("over");
+  });
+
   it("is sealed where it is stored", () => {
     const box = fixture();
     box.add("eve", { text: "my secret words" });

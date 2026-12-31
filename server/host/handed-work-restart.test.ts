@@ -57,7 +57,8 @@ it.each([
   ["an event channel", { automation: "channel", automationRunId: "run-c1" }, OUTSIDE, { way: "automation", person: ANA, automation: "c1" }],
   ["what wakes a bot from a channel", { automation: "channel", automationRunId: "run-t1" }, OUTSIDE, { way: "automation", person: ANA, automation: "t1" }],
   ["a routine", { automation: "schedule", automationRunId: "run-r1" }, { kind: "outside", routine: "r1" } as WorkOrigin, { way: "automation", person: ANA, automation: "r1" }],
-  ["a person", { messageId: "m" }, { kind: "user", request: "x" } as WorkOrigin, { way: "order", person: ANA }],
+  // `passed`: handed on, it is still their order, and never their own turn (what only that one may do stays out of it).
+  ["a person", { messageId: "m" }, { kind: "user", request: "x" } as WorkOrigin, { way: "order", person: ANA, passed: true }],
 ])("work handed on by %s is the same after a restart, and never becomes its author's own request", (_name, request, kept, same) => {
   const dir = at(), nodes = { first: kept, child: kept, grandchild: kept }, first = server(dir, nodes);
   first.began(request);
