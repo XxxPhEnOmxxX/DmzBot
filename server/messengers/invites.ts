@@ -42,6 +42,8 @@ export function createInvites({ store, people }: { store: Pick<MessengerDb, "db"
       const row = db.prepare("SELECT channel, sealed FROM contacts WHERE id = ?").get(contact);
       const sender = row && openSender(store, "contact", contact, row.sealed as Uint8Array);
       if (!row || !sender) throw new MessengerError("missing");
+      // Security: who was registered by their phone is nobody's yet, until the service says who has it.
+      if (db.prepare("SELECT 1 FROM provisional WHERE contact = ?").get(contact)) throw new MessengerError("denied");
       people.bindByHand(by, String(row.channel), sender, personId);
     },
   };

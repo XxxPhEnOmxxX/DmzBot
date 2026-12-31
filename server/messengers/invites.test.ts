@@ -70,6 +70,14 @@ describe("a contact linked by hand", () => {
     expect(people.bindByHand).toHaveBeenCalledWith("p_admin", "a", who, "p_lia");
   });
 
+  // Security: nobody has shown that the phone is this person's, or anybody's.
+  it("is refused while the service has not said who has the phone they were registered by", () => {
+    const { invites, people, wrote, store } = fixture(), contact = wrote("a", { id: "+5511987654321", phone: "+5511987654321" });
+    store.db.prepare("INSERT INTO provisional (contact, by, at) VALUES (?, 'p_admin', 1)").run(contact);
+    expect(() => invites.bindByHand("p_admin", contact, "p_lia")).toThrow(expect.objectContaining({ code: "denied" }));
+    expect(people.bindByHand).not.toHaveBeenCalled();
+  });
+
   it("is refused when it is not there or does not open", () => {
     const { invites, people, wrote, store } = fixture(), contact = wrote("a", LIA);
     expect(() => invites.bindByHand("p_admin", "nobody", "p_lia")).toThrow(expect.objectContaining({ code: "missing" }));
