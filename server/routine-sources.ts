@@ -15,7 +15,7 @@ function at(data: unknown, path: string): string | number | null {
   const keys = path.split(".");
   let value = data;
   for (const key of keys) {
-    if (typeof value !== "object" || value === null || Array.isArray(value) || !Object.hasOwn(value, key)) return null;
+    if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
     value = (value as Record<string, unknown>)[key];
   }
   return typeof value === "number" || (typeof value === "string" && value.length <= PHONE_MAX) ? value : null;

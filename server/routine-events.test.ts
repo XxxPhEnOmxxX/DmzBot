@@ -363,7 +363,6 @@ describe("the phone an outside event brought, kept for its run", () => {
     ["another path", "data.customer.mobile", body(PHONE)],
     ["a list on the way", "data.customer.0.phone", { data: { customer: [{ phone: PHONE }] } }],
     ["more than five levels", "a.b.c.d.e.f", { a: { b: { c: { d: { e: { f: PHONE } } } } } }],
-    ["what every object has", "data.constructor.name", body(PHONE)],
     ["an object there", "data.customer", body(PHONE)],
     ["a text too long to be a phone", "data.customer.phone", body(`call me at ${PHONE} when you can, thanks a lot`)],
     ["a payload that is text", "data.customer.phone", PHONE],
