@@ -25,6 +25,8 @@ const dumped = () => JSON.parse(readFileSync(server.dumpPath, "utf8")) as Seen;
 
 /** A turn of the lead in the room, asked by `who`, and the capability it was handed. */
 async function leadTurn(who: string): Promise<string> {
+  // The engine of the fixture never ends a turn of its own, and a second one would wait behind it.
+  await server.answer("POST", `/api/groups/${room.id}/interrupt`, owner, {}, { threadId: room.threadId });
   const before = (() => { try { return dumped().pid as number; } catch { return 0; } })();
   await ok(who, "POST", `/api/groups/${room.id}/messages`, { text: "ajuste a equipe", threadId: room.threadId, sendId: randomUUID() });
   let bearer = "";
@@ -35,9 +37,24 @@ async function leadTurn(who: string): Promise<string> {
   }, { timeout: 30_000, interval: 100 });
   return bearer;
 }
-const plan = (bearer: string, mcpServers: string[]) => ok(undefined, "POST", "/api/internal/team-setup-requests",
-  { fromBotId: lead, fromThreadId: room.threadId, plan: { reason: "Ligar o estoque", operations: [{ action: "update", botId: clerk.id, fields: { mcpServers } }] } },
-  { authorization: `Bearer ${bearer}` });
+const submit = (bearer: string, mcpServers: string[]) => server.answer("POST", "/api/internal/team-setup-requests", undefined, { authorization: `Bearer ${bearer}` },
+  { fromBotId: lead, fromThreadId: room.threadId, plan: { reason: "Ligar o estoque", operations: [{ action: "update", botId: clerk.id, fields: { mcpServers } }] } });
+const plan = async (bearer: string, mcpServers: string[]) => {
+  const { status, body } = await submit(bearer, mcpServers);
+  expect(status, JSON.stringify(body)).toBeLessThan(300);
+  return body as Seen;
+};
+/** A refused plan: nothing written, and the words are the page's. */
+async function refused(who: string, mcpServers: string[]) {
+  const before = await serversOf(clerk.id);
+  const { status, body } = await submit(await leadTurn(who), mcpServers);
+  expect(status, JSON.stringify(body)).toBe(403);
+  expect(body.error).toContain("permission to manage connections");
+  expect(await serversOf(clerk.id)).toEqual(before);
+}
+const respond = (who: string, requestId: string) => server.answer("POST", `/api/threads/${room.threadId}/respond`, who, {}, { requestId, behavior: "allow" });
+const undo = (who: string, requestId: string) => server.answer("POST", `/api/threads/${room.threadId}/undo`, who, {}, { requestId });
+const manageNoMore = (who: string) => server.database((db) => db.prepare("DELETE FROM profile_permissions WHERE profile_id = ? AND permission = 'connectors.manage'").run(server.profileOf(who)));
 /** The MCP servers a real turn of the clerk starts. */
 async function clerkStarts(): Promise<string[]> {
   // The lead goes on after a setup, so the clerk's turn is told apart by its own words.
@@ -53,7 +70,7 @@ async function clerkStarts(): Promise<string[]> {
   return names;
 }
 
-async function start(leadLevel: "ask" | "full", leadShownTo: "everyone" | "approver" = "everyone") {
+async function start(leadLevel: "ask" | "full", shown?: { only: () => string }) {
   server = await startIdentityServer({ FAKE_CLAUDE_MODE: "hang" });
   owner = server.ownerCookie();
   approver = server.cookieFor(["bots.manage", "bots.trust"]);
@@ -74,8 +91,8 @@ async function start(leadLevel: "ask" | "full", leadShownTo: "everyone" | "appro
   await ok(owner, "PATCH", `/api/bots/${clerk.id}`, { mcpServers: [] });
   if (leadLevel === "full") await ok(owner, "PATCH", `/api/bots/${lead}`, { approvalMode: "full" });
   // A coordinator changes a bot shown to other people than its own on the card alone (peer-roster.ts setupChangeCovered).
-  if (leadShownTo === "approver") {
-    const email = ((await ok(approver, "GET", "/api/identity/me")).person as { email: string }).email;
+  if (shown) {
+    const email = ((await ok(shown.only(), "GET", "/api/identity/me")).person as { email: string }).email;
     const key = ((await ok(owner, "GET", "/api/team/people")).people as { key: string; email: string }[]).find((one) => one.email === email)!.key;
     await ok(owner, "PUT", `/api/bots/${lead}/access`, { everyone: "none", people: { [key]: "edit" } });
   }
@@ -86,36 +103,59 @@ describe("a team setup that applies with no card", () => {
   beforeAll(() => start("ask"), 180_000);
   afterAll(async () => { await server?.stop(); });
 
-  it("turns no server on for who asked and may not manage connections, at Ask", async () => {
+  it("is refused, at Ask, to who may not turn a server on by the bot's page", async () => {
     const page = await server.answer("PATCH", `/api/bots/${clerk.id}`, approver, {}, { mcpServers: ["liberado"] });
     expect(page.status, JSON.stringify(page.body)).toBe(403);
-    const card = await plan(await leadTurn(approver), ["liberado", "nao-liberado"]);
-    console.info(JSON.stringify({ case: "ask", state: card.state, mcpServers: await serversOf(clerk.id) }));
+    await refused(approver, ["liberado"]);
+  }, 120_000);
+
+  // The internal route already asks bots.manage of whoever asked, before the plan is read.
+  it("is refused to who holds neither permission", async () => {
+    const { status, body } = await submit(await leadTurn(server.cookieFor([])), ["liberado"]);
+    expect(status, JSON.stringify(body)).toBe(403);
+    expect(body.error).toContain("bots.manage");
     expect(await serversOf(clerk.id)).toEqual([]);
   }, 120_000);
 
-  it("never starts a server that was not released to the bot, whatever its list says", async () => {
-    const listed = await serversOf(clerk.id);
+  it("keeps a server that was not released to the bot out of its list, and a turn starts only the released one", async () => {
+    const card = await plan(await leadTurn(owner), ["liberado", "nao-liberado"]);
+    expect(card.state).toBe("applied");
+    expect(await serversOf(clerk.id)).toEqual(["liberado"]);
     const started = await clerkStarts();
-    console.info(JSON.stringify({ case: "gate", listed, started }));
-    expect(listed).toEqual(["liberado", "nao-liberado"]);
     expect(started).toContain("liberado");
     expect(started).not.toContain("nao-liberado");
-  }, 60_000);
+  }, 120_000);
+
+  it("is undone, when it narrowed, only by who manages connections", async () => {
+    const card = await plan(await leadTurn(approver), []);
+    expect(await serversOf(clerk.id)).toEqual([]);
+    const back = await undo(approver, card.requestId);
+    expect(back.status, JSON.stringify(back.body)).toBe(403);
+    expect(back.body.errorKey).toBe("serverError.bot.connectionsClosed");
+    expect(await serversOf(clerk.id)).toEqual([]);
+    expect((await undo(owner, card.requestId)).status).toBe(200);
+    expect(await serversOf(clerk.id)).toEqual(["liberado"]);
+  }, 120_000);
 });
 
-describe("approving the card of a team setup", () => {
-  beforeAll(() => start("ask", "approver"), 180_000);
+describe("answering the card of a team setup", () => {
+  let asker: string;
+  beforeAll(async () => {
+    await start("ask", { only: () => (asker = server.cookieFor(["bots.manage", "bots.trust", "connectors.manage", "rooms.create"])) });
+  }, 180_000);
   afterAll(async () => { await server?.stop(); });
 
-  it("turns no server on for who asked, approves and may not manage connections", async () => {
-    const card = await plan(await leadTurn(approver), ["liberado"]);
+  it("is refused to who has stopped managing connections since asking, and the card stays", async () => {
+    const card = await plan(await leadTurn(asker), ["liberado"]);
     expect(card.state).toBe("pending");
-    const answer = await server.answer("POST", `/api/threads/${room.threadId}/respond`, approver, {}, { requestId: card.requestId, behavior: "allow" });
-    // The approval has to be taken, or an empty list would say nothing about what it writes.
-    console.info(JSON.stringify({ case: "card", status: answer.status, outcome: answer.body.outcome, mcpServers: await serversOf(clerk.id) }));
-    expect(answer.status).toBe(200);
+    manageNoMore(asker);
+    const answer = await respond(asker, card.requestId as string);
+    expect(answer.status, JSON.stringify(answer.body)).toBe(403);
+    expect(answer.body.errorKey).toBe("serverError.bot.connectionsClosed");
     expect(await serversOf(clerk.id)).toEqual([]);
+    const again = await respond(owner, card.requestId as string);
+    expect(again.status, JSON.stringify(again.body)).toBe(200);
+    expect(await serversOf(clerk.id)).toEqual(["liberado"]);
   }, 120_000);
 });
 
@@ -123,9 +163,7 @@ describe("a team setup from a conversation at full access", () => {
   beforeAll(() => start("full"), 180_000);
   afterAll(async () => { await server?.stop(); });
 
-  it("turns no server on for who asked and may not manage connections", async () => {
-    const card = await plan(await leadTurn(approver), ["liberado"]);
-    console.info(JSON.stringify({ case: "full", state: card.state, mcpServers: await serversOf(clerk.id) }));
-    expect(await serversOf(clerk.id)).toEqual([]);
+  it("is refused to who may not manage connections", async () => {
+    await refused(approver, ["liberado"]);
   }, 120_000);
 });
