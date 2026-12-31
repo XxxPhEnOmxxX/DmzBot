@@ -2,11 +2,12 @@
 // charged when the step runs, by the same readings asked here (host/bot-limits.ts).
 import type { ApprovalMode } from "../../shared/approval-mode.ts";
 import type { Workflow, WorkflowStep } from "../../shared/skill-burger/format.ts";
+import type { NotRun, StepNeed } from "../../shared/skill-burger/saved.ts";
 import { type BotLimits, missingTool } from "../host/bot-limits.ts";
 import { internalRuleOf, internalUseOf } from "../identity/internal-route-permissions.ts";
 import { stepTools } from "./computer-step.ts";
 
-export type StepNeed = "teamwork" | "browser" | "computer" | "approval";
+export type { NotRun, StepNeed };
 
 /** The bot a burger was made with, as its turns would find it. */
 export interface BurgerBot {
@@ -14,12 +15,6 @@ export interface BurgerBot {
   limits: BotLimits;
   approval: ApprovalMode;
   browser: boolean;
-}
-
-export interface NotRun {
-  bot: string;
-  /** `needs` is left out for someone who may not configure the bot. */
-  steps: Array<{ step: string; needs?: StepNeed[] }>;
 }
 
 const useOf = (path: string) => {
