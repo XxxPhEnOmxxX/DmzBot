@@ -47,9 +47,14 @@ it("leads to the line of the history once the server said it is too late to undo
   const show = (message: Message) => flushSync(() => root.render(createElement(StoreContext.Provider, { value: { state: {}, dispatch } as never },
     createElement(Asked), createElement(ApprovalCard, { bot: { id: "b", name: "Iris" } as never as Bot, message, threadId: "t" }))));
   const open = () => [...container.querySelectorAll("button")].find((one) => one.textContent === "Open in history");
+  const undo = () => [...container.querySelectorAll("button")].find((one) => one.textContent === "Undo");
+  // In time: Undo, and nothing about the history.
   show(late({}));
   expect(open()).toBeUndefined();
+  expect(undo()).toBeDefined();
+  // Late: a button that only refuses does not stay, and the way is the history.
   show(late({ undoLate: true }));
+  expect(undo()).toBeUndefined();
   flushSync(() => open()!.click());
   expect(asked).toBe("c7");
   expect(dispatch).toHaveBeenCalledWith({ type: "showStudio" });
