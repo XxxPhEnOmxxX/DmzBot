@@ -27,6 +27,8 @@ let screenOnly: string | null;
 let withChannel: boolean;
 /** A whole text the preview shows. */
 let shows: string | null;
+/** Whether the preview says part of it is kept from the person. */
+let hides: boolean;
 /** What a run says it could not put back. */
 let notice: string | null;
 
@@ -60,7 +62,7 @@ function make() {
   });
   const narrowed = screenOnly ? { ...family.operations, [screenOnly]: { ...family.operations[screenOnly]!, paths: ["screen" as const] } } : family.operations;
   const interrupted: OperationFamily = { ...family, operations: narrowed,
-    run: (who, operations, hooks, via, by) => family.run(who, operations, { ...hooks, record: (outcome) => hooks.record(notice === null ? outcome : { ...outcome, notices: [notice] }) }, via, by), rehearse: async (...args) => { planned.push(args[0]); const seen = await family.rehearse(...args); between(); return shows === null ? seen : { ...seen, shown: [shows] }; } };
+    run: (who, operations, hooks, via, by) => family.run(who, operations, { ...hooks, record: (outcome) => hooks.record(notice === null ? outcome : { ...outcome, notices: [notice] }) }, via, by), rehearse: async (...args) => { planned.push(args[0]); const seen = await family.rehearse(...args); between(); const told = hides ? { ...seen, hidden: true } : seen; return shows === null ? told : { ...told, shown: [shows] }; } };
   const ids: Record<string, string> = { [ana]: "ana", [rui]: "rui", [owner]: "owner" };
   const changes = createChanges(identity.db), idFor = (key: string) => idOf[key] ?? ids[key]!;
   const history = createStudioHistory({
@@ -93,7 +95,7 @@ beforeEach(() => {
   idOf = Object.fromEntries(made.map((id) => [personKeyOf(id), id]));
   people = { [ana]: person(), [rui]: person(), [owner]: person() };
   bots = [{ id: "main", name: "DmzBot", unitId: "desk" }, { id: "till", name: "Caixa", unitId: "ops" }, { id: "twin", name: "Caixa", unitId: "desk" }];
-  paused = new Set(); readers = [ana]; cards = []; between = () => {}; botOwnerNow = ana; opens = () => true; screenOnly = null; withChannel = false; shows = null; notice = null;
+  paused = new Set(); readers = [ana]; cards = []; between = () => {}; botOwnerNow = ana; opens = () => true; screenOnly = null; withChannel = false; shows = null; hides = false; notice = null;
 });
 afterEach(() => identity.close());
 
@@ -624,6 +626,9 @@ describe("what waits for the person's yes, for the map", () => {
 
   it("has no preview and no node where it could no longer be applied", async () => {
     people[ana] = person({ edits: new Set() });
+    expect(await waiting()).toMatchObject({ preview: null, nodes: [] });
+    people[ana] = person();
+    hides = true;
     expect(await waiting()).toMatchObject({ preview: null, nodes: [] });
   });
 });

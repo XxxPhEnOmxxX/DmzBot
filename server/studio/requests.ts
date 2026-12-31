@@ -404,7 +404,7 @@ export function createStudioRequests({ operations, history, changes, viewer, rea
       return work;
     },
 
-    /** A card of this tool that waits, for who asked: what it would do now, on the nodes they see. Security: told to who
+    /** A card of this tool that waits, for who asked: what it would do now, and on which nodes. Security: told to who
      * may answer it on the conversation and to nobody else; null to them. `closed` once there is nothing to answer. */
     async pending({ threadId, requestId, person }: { threadId: string; requestId: string; person: string }): Promise<StudioAsk | "closed" | null> {
       const card = receipts(threadId).find(({ card: one }) => one!.requestId === requestId)?.card, request = card?.studioRequest;
@@ -415,8 +415,8 @@ export function createStudioRequests({ operations, history, changes, viewer, rea
         const at = await here({ origin: "own", person, threadId }), asked = request.operations as Asked[];
         const touched = affected(asked), { seen } = await carriedOut(at, request);
         if (seen.hidden) return unread;
-        const lines = stopsItself(request.botId, touched) ? [...seen.lines, say(person)("server.studio.itself")] : seen.lines, mine = new Set(at.mine.nodes.map(({ id }) => id));
-        return { ...unread, nodes: [...new Set(touched.flatMap((one) => nodesOf(one as StoredOperation)))].filter((id) => mine.has(id)), preview: { ...seen, lines } };
+        const lines = stopsItself(request.botId, touched) ? [...seen.lines, say(person)("server.studio.itself")] : seen.lines;
+        return { ...unread, nodes: [...new Set(touched.flatMap((one) => nodesOf(one as StoredOperation)))], preview: { ...seen, lines } };
       } catch (error) {
         if (error instanceof StudioRefusal || error instanceof StudioToolRefusal) return unread;
         throw error;
