@@ -42,6 +42,26 @@ describe("asking who has a phone", () => {
     expect(f.start("ana"), "counted when asked, so the full day does not hold it").toBeNull();
   });
 
+  // A start ordered for later is asked about at the order and sent days after, up to thirty.
+  it("counts for a day only, so that starts kept for later do not go over the day's limit", () => {
+    const f = fixture({ limits: LIMITS });
+    for (const to of ["ana", "bo", "cy"]) f.pace().seek()!.found(to);
+    f.pass(5 * DAY);
+    f.again();
+    expect(f.newOnes("new")).toBe(3);
+    for (const to of ["ana", "bo", "cy"]) { expect(f.start(to), to).toBeGreaterThan(0); f.pass(MINUTE); }
+  });
+
+  it("leaves the one it found, once written to within the day, as one already written to", () => {
+    const f = fixture({ limits: LIMITS });
+    f.pace().seek()!.found("ana");
+    f.pass(HOUR);
+    expect(f.start("ana")).toBeNull();
+    f.pass(5 * DAY);
+    expect(f.newOnes("new")).toBe(3);
+    expect(f.start("ana")).toBeNull();
+  });
+
   it("is refused while WhatsApp limits the account", () => {
     const f = fixture();
     f.pace().lock(START + HOUR);
