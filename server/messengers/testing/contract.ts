@@ -266,6 +266,17 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
       expect(rig.arrived()).toEqual(["news"]);
     });
 
+    it("gives the address of a phone with nothing asked of the service, and never where it finds people", async () => {
+      const connection = await open();
+      if (!connection.byPhone) return;
+      expect(connection.find).toBeUndefined();
+      const one = connection.byPhone("+15550100");
+      expect(one).toEqual({ id: expect.any(String), conversation: expect.any(String) });
+      expect(connection.byPhone("+15550100")).toEqual(one);
+      expect(connection.byPhone("+15550199").id).not.toBe(one.id);
+      expect([rig.arrived(), stored], "nothing is written, and nothing is told").toEqual([[], []]);
+    });
+
     it("finds by their phone who is at the service, nobody for one it does not know, and rejects when it could not ask", async () => {
       const connection = await open();
       if (!rig.knows) return void expect(connection.find).toBeUndefined();

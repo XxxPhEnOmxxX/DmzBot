@@ -46,6 +46,7 @@ import { heldBy } from "../messengers/operations.ts";
 import { driverOf, kinds } from "../messengers/registry.ts";
 import { signatureOf } from "../messengers/sign.ts";
 import { createSupervisor } from "../messengers/supervisor.ts";
+import { createRegistration } from "../messengers/registration.ts";
 import type { IngressDoor } from "../webhook-ingress.ts";
 import { createTyping, placesOf, type TurnBegan, type TypingDeps } from "../messengers/typing.ts";
 import { createTrace } from "../messengers/trace.ts";
@@ -83,7 +84,7 @@ import { createMessengerPerson } from "./messenger-person.ts";
 import { createMessengerReply, outFiles, type SettledReply } from "./messenger-reply.ts";
 import { createMessengerStarts } from "./messenger-starts.ts";
 import { personOperator } from "../../shared/bot-operators.ts";
-import { finderOf } from "../messengers/finder.ts";
+import { byPhoneOf, finderOf } from "../messengers/finder.ts";
 import { createOrderHost } from "./messenger-order-host.ts";
 import { createMatters } from "../messengers/matters.ts";
 import { createMessengerMatter } from "./messenger-matter.ts";
@@ -536,7 +537,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     }
   }
   const ordered = createOrderHost({
-    store, db, messengers, service, findIn: finderOf(supervisor.connectionOf), templatesOn: templates.usableOn, blocks, limits: starting.limits, start: starts.start, onOutcome: outbox.onOutcome, originOf: deps.originOf, readOf: deps.readOf, language: deps.personLanguage,
+    store, db, messengers, service, findIn: finderOf(supervisor.connectionOf), registersByPhone: byPhoneOf(supervisor.connectionOf), templatesOn: templates.usableOn, blocks, limits: starting.limits, start: starts.start, onOutcome: outbox.onOutcome, originOf: deps.originOf, readOf: deps.readOf, language: deps.personLanguage,
     personAt: personOf, idOf: (key) => (people.byKey(key)?.state === "active" ? idOf(key) : null), uses: (key, bot) => atLeast(deps.level(key, bot), "chat"), keeps,
     taken: (channel, bot, contact) => contacts.held(channel, bot, contact, deps.heldBy),
     personOf: (auth) => (auth.kind === "session" ? personKey(auth.session) : null),
@@ -561,6 +562,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     studio: {
       triggers: { ...triggers.family, viewsOf: triggers.viewsOf }, groups: viewsOf, grouped: { groups: messengerGroups, connectionView: deps.connectionView, leave: groups.leave, offline: groups.offline, forget: createGroupForget({ store: db, groups: messengerGroups, leave: groups.leave, later: groups.later, out: groups.gone, empty: intake.empty, erase: async (group, by) => { const found = groups.linesOf(group); await createLineEnding(deps).erase(deps.lines.registry()!, found, personKeyOf(by)); } }), present: groups.present, regrouped: supervisor.regroup, list: groups.listed, keep: groups.meet, group: groups.nameOf },
       accounts,
+      phones: createRegistration({ store: db, spaceOf: (channel) => service(channel).space, connectionOf: supervisor.connectionOf, record: (actor, id) => identity.recordAudit({ actor, event: "agents.messenger-contact-registered", details: channelNamed(messengers.channel(id) ?? { id, name: "" }) }) }),
       messengers, unreachable: (kind) => Boolean(driverOf(kind)?.can.needsPublicAddress) && !calls.public(), offered: templates.listed, held: heldBy(db), disconnect: supervisor.disconnect, starting: { ...starting, held: starting.limits.held }, stateOf: (channel) => supervisor.stateOf(channel).is,
       gaps(kind) { const driver = driverOf(kind); return driver ? permissionGaps(driver.can) : {}; },
       ownerOf(botId, reading) { const bot = store.bot(botId), owner = bot && (bot.defaultBot?.person ?? botOwner(bot)); return owner ? once(reading, `person\0${owner}`, () => idOf(owner)) : null; },

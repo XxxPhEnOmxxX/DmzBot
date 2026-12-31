@@ -5,6 +5,7 @@ import type { MessengerChannel } from "../identity/messengers.ts";
 import { refsWith } from "./contact-refs.ts";
 import type { MessengerDb } from "./db.ts";
 import type { ReceivedMessage } from "./intake.ts";
+import { numberOf } from "./phone.ts";
 import { openSender } from "./sender.ts";
 
 export type Why = "asked" | "admin";
@@ -45,7 +46,7 @@ export function createBlocks(store: Pick<MessengerDb, "db" | "open" | "refOf">, 
   /** What a contact is known by: the service's id and, where it tells one, the phone. The id is another where the service
    * hides it from each account, and may change. */
   const marksOf = (ref: string, phone?: string): string[] => {
-    const digits = phone?.replace(/\D/g, "");
+    const digits = phone === undefined ? "" : numberOf(phone);
     return digits ? [ref, store.refOf("phone", digits)] : [ref];
   };
   interface Known { marks: string[]; passing: boolean }
@@ -73,12 +74,16 @@ export function createBlocks(store: Pick<MessengerDb, "db" | "open" | "refOf">, 
     const keep = db.prepare("INSERT INTO blocks (channel, ref, why, by, at) VALUES (?, ?, 'admin', ?, ?) ON CONFLICT DO NOTHING");
     return marks.map((one) => keep.run(channel, one, by, at).changes > 0)[0]!;
   }
+  /** Registered by hand, and not yet told of by the service: known by the phone alone. */
+  const registered = (channel: string, ref: string): boolean =>
+    db.prepare("SELECT 1 FROM contacts k JOIN provisional p ON p.contact = k.id WHERE k.channel = ? AND k.ref = ?").get(channel, ref) !== undefined;
   /** Security: of who the service does not name, an admin's block is found by the phone too, or whoever is blocked would
-   * pass for somebody new. One it names is told by that alone, since the phone may have been another person's. */
+   * pass for somebody new: so also of who was registered by their phone. One it names is told by that alone, since the
+   * phone may have been another person's. */
   const standingOf = (channel: string, { marks: [ref, phone], marks, passing }: Known): Standing => {
     const asked = askedAt(channel, marks);
     if (isBlocked(channel, ref)) return { asked, admin: true };
-    return passing && isBlocked(channel, phone) ? { asked, admin: true, byPhone: true } : { asked, admin: false };
+    return (passing || registered(channel, ref!)) && isBlocked(channel, phone) ? { asked, admin: true, byPhone: true } : { asked, admin: false };
   };
 
   /** When the last thing they wrote was received, on the clock a "stop" is kept by. */

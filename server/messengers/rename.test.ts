@@ -233,3 +233,39 @@ describe("a server that stops in the middle of a change", () => {
     }
   });
 });
+
+describe("someone registered by their phone, once the service says their id", () => {
+  const PHONE = "+5511955550101";
+  const registered = (box: ReturnType<typeof fixture>) => createWho({ store: box.store, spaceOf: () => "one", personOf: () => null }).register("c", { id: PHONE, conversation: PHONE }, PHONE, "Rui", "adm").contact;
+  const found = (box: ReturnType<typeof fixture>) => createWho({ store: box.store, spaceOf: () => "one", personOf: () => null }).contactByPhone("c", PHONE);
+  const told = (box: ReturnType<typeof fixture>) => box.rename.renamed("c", PHONE, { id: "BR.9", phone: PHONE });
+
+  it("is no longer marked, and is still found by the phone", () => {
+    const box = fixture(), contact = registered(box);
+    told(box);
+    expect([box.all("provisional"), found(box)]).toEqual([[], contact]);
+  });
+
+  // Security: an admin's block of the number goes on to the id the service tells for it.
+  it.each([["alone", false], ["joined to who had written by the new id", true]])("stays blocked where an administrator blocked whoever had the phone (%s)", (_case, wrote) => {
+    const box = fixture(), who = createWho({ store: box.store, spaceOf: () => "one", personOf: () => null });
+    who.conversationOf("c", { is: "delete", of: "x", id: "n", at: 1, conversation: { id: "BR.1", kind: "direct" }, from: { id: "BR.1", phone: PHONE } });
+    const idOf = (id: string) => String(box.store.db.prepare("SELECT id FROM contacts WHERE ref = ?").get(box.ref(id))!.id);
+    box.blocks.block("c", idOf("BR.1"), "admin", "adm");
+    box.store.db.exec("DELETE FROM conversations; DELETE FROM contacts");
+    registered(box);
+    if (wrote) box.from("BR.9");
+    told(box);
+    expect(box.blocks.standing("c", idOf("BR.9")).admin).toBe(true);
+    expect(box.blocks.about("c", box.ref("BR.9")).admin).toBe(true);
+  });
+
+  it("is the one already known by that id, with the phone, when they had written meanwhile", () => {
+    const box = fixture();
+    registered(box);
+    box.from("BR.9");
+    const theirs = String(box.store.db.prepare("SELECT id FROM contacts WHERE ref = ?").get(box.ref("BR.9"))!.id);
+    told(box);
+    expect([box.all("provisional"), found(box)]).toEqual([[], theirs]);
+  });
+});

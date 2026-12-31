@@ -611,3 +611,68 @@ describe("what is sent", () => {
     expect(fake.signals).toMatchObject([{ message_id: "w1", typing_indicator: { type: "text" } }]);
   });
 });
+
+describe("a phone nobody showed is at the service", () => {
+  const AT = "+5511975550101", DIGITS = AT.slice(1), USER_ID = "BR.555";
+  const hello = { name: "hello", language: "pt_BR", values: [] as string[] };
+  const first = (id = "m1", conversation = AT) => ({ conversation, id, reply: false, template: hello });
+  const now = () => String(Math.floor(Date.now() / 1000));
+  const told = (id: string, more: object) => fake.call(fake.valueOf({ statuses: [{ id: "wamid.out1", timestamp: now(), biz_opaque_callback_data: id, recipient_id: DIGITS, ...more }] }, NUMBER)).body;
+  const answer = (from: string) => fake.call(fake.valueOf({ messages: [{ id: "w1", from_user_id: USER_ID, from, timestamp: now(), type: "text", text: { body: "hi" } }] }, NUMBER)).body;
+  const ready = async () => {
+    fake.template({ name: "hello", language: "pt_BR", category: "UTILITY", status: "APPROVED", parameter_format: "NAMED", components: [{ type: "BODY", text: "Hello" }] });
+    const one = channel(), connection = await one.connect();
+    return { one, connection };
+  };
+  const renamed = { is: "renamed", conversation: { id: AT, kind: "direct" }, from: { id: AT }, to: expect.objectContaining({ id: USER_ID }) };
+
+  it("is the address the connection gives for it, and is written to by the phone alone", async () => {
+    const { connection } = await ready();
+    expect(connection.byPhone!(AT)).toEqual({ id: AT, conversation: AT });
+    expect(await connection.send(first())).toMatchObject({ is: "sent" });
+    expect(fake.taken[0]!.body).toMatchObject({ to: DIGITS, type: "template" });
+    expect(fake.taken[0]!.body).not.toHaveProperty("recipient");
+  });
+
+  it("is said to have an id once, by the first notice that brings it", async () => {
+    const { one, connection } = await ready();
+    await connection.send(first());
+    await connection.called!(told("m1", { status: "sent", recipient_user_id: USER_ID }));
+    await connection.called!(told("m1", { status: "delivered", recipient_user_id: USER_ID }));
+    expect(one.kept.received).toEqual([expect.objectContaining(renamed)]);
+  });
+
+  it("is said to have it before what they answer, even with another prefix of the same number", async () => {
+    const { one, connection } = await ready();
+    await connection.send(first());
+    await connection.called!(answer("551175550101"));
+    await connection.called!(told("m1", { status: "delivered", recipient_user_id: USER_ID }));
+    expect(one.kept.received.map((message) => message.is)).toEqual(["renamed", "message"]);
+    expect(one.kept.received[0]).toMatchObject(renamed);
+  });
+
+  it("is said again when keeping it failed", async () => {
+    const { one, connection } = await ready();
+    await connection.send(first());
+    one.whenReceived(async () => { throw new Error("the disk is full"); });
+    await expect(connection.called!(told("m1", { status: "sent", recipient_user_id: USER_ID }))).rejects.toThrow();
+    one.whenReceived(async () => {});
+    await connection.called!(told("m1", { status: "sent", recipient_user_id: USER_ID }));
+    expect(one.kept.received).toEqual([expect.objectContaining(renamed)]);
+  });
+
+  it("that the service has nobody at fails with nothing about who it is, and no phone is written to the log", async () => {
+    const { one, connection } = await ready();
+    await connection.send(first());
+    await connection.called!(told("m1", { status: "failed", errors: [{ code: 131026 }] }));
+    expect([one.kept.lost, one.kept.received]).toEqual([[["m1", "gone"]], []]);
+    expect(said.join("\n")).not.toContain(DIGITS);
+  });
+
+  it("is not who a notice about someone else speaks of", async () => {
+    const { one, connection } = await ready();
+    await connection.called!(told("other", { status: "sent", recipient_user_id: USER_ID }));
+    await connection.called!(answer(DIGITS));
+    expect(one.kept.received.map((message) => message.is)).toEqual(["message"]);
+  });
+});

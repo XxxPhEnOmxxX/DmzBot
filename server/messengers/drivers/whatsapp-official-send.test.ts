@@ -7,10 +7,10 @@ import { createWhatsAppOfficialApi } from "./whatsapp-official-api.ts";
 import { createSending, SEND_TIMES, type Sending } from "./whatsapp-official-send.ts";
 
 const TOKEN = `EAA${randomBytes(20).toString("hex")}`, NUMBER = "106540352242922", ACCOUNT = "1", ANA = "BR.111", RUI = "BR.222";
-let fake: FakeWhatsAppOfficial, stop: AbortController, cut: AbortController, said: ConnectionState[], lost: [string, RefusedSend][], ids: number, sending: Sending;
+let fake: FakeWhatsAppOfficial, stop: AbortController, cut: AbortController, said: ConnectionState[], lost: [string, RefusedSend][], phones: [string, string][], ids: number, sending: Sending;
 const make = (times: Partial<typeof SEND_TIMES> = {}) => {
   const api = (signal: AbortSignal) => createWhatsAppOfficialApi({ token: TOKEN, fetch: fake.fetch, signal });
-  return createSending({ api: api(stop.signal), sends: api(cut.signal), phoneNumberId: NUMBER, accountId: ACCOUNT, stop: stop.signal, times: { ...SEND_TIMES, channelMs: 0, deliveredMs: 0, noticeMs: 20, ...times }, account: (state) => { said.push(state); }, notDelivered: (id, why) => { lost.push([id, why]); } });
+  return createSending({ api: api(stop.signal), sends: api(cut.signal), phoneNumberId: NUMBER, accountId: ACCOUNT, stop: stop.signal, times: { ...SEND_TIMES, channelMs: 0, deliveredMs: 0, noticeMs: 20, ...times }, account: (state) => { said.push(state); }, notDelivered: (id, why) => { lost.push([id, why]); }, toPhone: (id, address) => { phones.push([id, address]); } });
 };
 beforeEach(() => {
   fake = createFakeWhatsAppOfficial({ token: TOKEN, appSecret: "a-key" });
@@ -18,6 +18,7 @@ beforeEach(() => {
   fake.number(NUMBER, { account: ACCOUNT });
   for (const user of [ANA, RUI]) fake.wrote(user);
   [stop, cut, said, lost, ids] = [new AbortController(), new AbortController(), [], [], 0];
+  phones = [];
   sending = make();
 });
 afterEach(() => { cut.abort(); stop.abort(); vi.useRealTimers(); fake.check(); });
@@ -30,8 +31,16 @@ describe("a message", () => {
   it("goes to the person's id, never to a phone, with its own id along and no address visited for it", async () => {
     expect(await sending.send(message({ replyTo: "wamid.0" }))).toEqual({ is: "sent", id: "wamid.out1" });
     expect(last()).toEqual({ messaging_product: "whatsapp", recipient_type: "individual", recipient: ANA, type: "text", text: { body: "hi", preview_url: false }, context: { message_id: "wamid.0" }, biz_opaque_callback_data: "out-1" });
-    for (const conversation of ["+5511955550101", "../x", ""]) expect(await sending.send(message({ conversation }))).toEqual({ is: "refused", why: "gone" });
+    for (const conversation of ["+12", "+55x11955550101", "../x", ""]) expect(await sending.send(message({ conversation }))).toEqual({ is: "refused", why: "gone" });
     expect(await sending.send(message({ text: " " }))).toEqual({ is: "refused", why: "unsupported" });
+  });
+
+  it("to a phone says the phone alone, and tells who it went to before it leaves", async () => {
+    fake.template({ name: "hello", language: "pt_BR", category: "UTILITY", status: "APPROVED", parameter_format: "NAMED", components: [{ type: "BODY", text: "Hello" }] });
+    expect(await sending.send(message({ conversation: "+5511955550101", text: "", template: { name: "hello", language: "pt_BR", values: [] } }))).toEqual({ is: "sent", id: "wamid.out1" });
+    expect(last()).toMatchObject({ to: "5511955550101", type: "template" });
+    expect(last()).not.toHaveProperty("recipient");
+    expect(phones).toEqual([["out-1", "+5511955550101"]]);
   });
 
   it("has buttons where all its choices fit in them", async () => {

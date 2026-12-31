@@ -136,6 +136,7 @@ const TABLE: Readonly<Record<string, Describe>> = {
   resume_agent_link: link("server.studio.history.linkResumed"),
   end_agent_link: link("server.studio.history.linkEnded"),
   add_channel: ofChannel("server.studio.history.channelAdded"),
+  add_contact: ofChannel("server.studio.history.channelContactAdded"),
   change_channel: ofChannel("server.studio.history.channelChanged"),
   remove_channel: ofChannel("server.studio.history.channelRemoved"),
   link_bot: ofChannel("server.studio.history.channelBotLinked"),

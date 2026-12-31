@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import type { MessengerDb } from "./db.ts";
 import type { Incoming, Sender } from "./driver.ts";
 import { groupBy } from "./group-moves.ts";
+import { numberOf } from "./phone.ts";
 import { openSender, sealSender, shownName } from "./sender.ts";
 
 export interface WhoDeps {
@@ -22,6 +23,15 @@ export type Who = { person: string } | { contact: string };
 export function createWho({ store, spaceOf, personOf }: WhoDeps) {
   const { db, seal, open, refOf } = store;
 
+  /** Privacy: a phone is kept here by a keyed reference of its digits alone, which holds in its channel. */
+  const phoneRef = (channel: string, phone: string): string => refOf(`phone/${channel}`, numberOf(phone));
+  const contactByPhone = (channel: string, phone: string): string | null =>
+    (db.prepare("SELECT contact FROM contact_phones WHERE channel = ? AND ref = ?").get(channel, phoneRef(channel, phone))?.contact as string | undefined) ?? null;
+  /** The phone is theirs from here on: a number may pass to someone else. */
+  const phoneIs = (channel: string, phone: string, contact: string): void => {
+    db.prepare("INSERT INTO contact_phones (channel, ref, contact) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET contact = excluded.contact").run(channel, phoneRef(channel, phone), contact);
+  };
+
   /** The contact's row, written over with what the service says of them now. */
   function contactOf(channel: string, sender: Sender, at: number): string {
     const ref = refOf(spaceOf(channel), sender.id);
@@ -29,6 +39,7 @@ export function createWho({ store, spaceOf, personOf }: WhoDeps) {
     const sealed = sealSender(store, "contact", id, sender);
     if (had) db.prepare("UPDATE contacts SET sealed = ?, last_at = max(ifnull(last_at, 0), ?) WHERE id = ?").run(sealed, at, id);
     else db.prepare("INSERT INTO contacts (id, channel, ref, sealed, first_at, last_at) VALUES (?, ?, ?, ?, ?, ?)").run(id, channel, ref, sealed, at, at);
+    if (sender.phone) phoneIs(channel, sender.phone, id);
     return id;
   }
 
@@ -51,6 +62,7 @@ export function createWho({ store, spaceOf, personOf }: WhoDeps) {
     db.prepare(`UPDATE contacts SET first_at = min(contacts.first_at, was.first_at), last_at = max(ifnull(contacts.last_at, 0), ifnull(was.last_at, 0)), refused_at = nullif(max(ifnull(contacts.refused_at, 0), ifnull(was.refused_at, 0)), 0)
       FROM (SELECT first_at, last_at, refused_at FROM contacts WHERE id = ?) AS was WHERE contacts.id = ?`).run(was, contact);
     db.prepare("INSERT INTO contact_refs (channel, ref, contact) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET contact = excluded.contact").run(channel, ref, contact);
+    db.prepare("UPDATE contact_phones SET contact = ? WHERE contact = ?").run(contact, was);
     db.prepare("DELETE FROM contacts WHERE id = ?").run(was);
   }
 
@@ -78,18 +90,32 @@ export function createWho({ store, spaceOf, personOf }: WhoDeps) {
     return id;
   }
 
+  /** Who is about to be written to, as the service told of them, with nothing received: a row for each that is not there,
+   * and what is known already stays. `name`: what a person here calls them. */
+  function reached(channel: string, { id: user, conversation: talk, phone, name }: { id: string; conversation: string; phone: string; name?: string }): { conversation: string; contact: string; fresh: boolean } {
+    const ref = refOf(spaceOf(channel), user), place = refOf(`conversation/${channel}`, talk), now = Date.now();
+    const born = randomUUID(), sealed = sealSender(store, "contact", born, { id: user, phone, ...(name ? { name, said: true } : {}) });
+    db.prepare("INSERT INTO contacts (id, channel, ref, sealed, first_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (channel, ref) DO NOTHING").run(born, channel, ref, sealed, now);
+    const contact = db.prepare("SELECT id, last_at FROM contacts WHERE channel = ? AND ref = ?").get(channel, ref)!, row = randomUUID();
+    db.prepare("INSERT INTO conversations (id, channel, ref, kind, contact, sealed) VALUES (?, ?, ?, 'direct', ?, ?) ON CONFLICT (channel, ref) DO NOTHING").run(row, channel, place, contact.id!, seal("conversation", row, JSON.stringify({ id: talk })));
+    phoneIs(channel, phone, String(contact.id));
+    return { conversation: String(db.prepare("SELECT id FROM conversations WHERE channel = ? AND ref = ?").get(channel, place)!.id), contact: String(contact.id), fresh: contact.last_at === null };
+  }
+
   return {
     conversationOf,
+    reached,
+    contactByPhone,
 
-    /** Who is about to be written to, as the service told of them, with nothing received: a row for each that is not there,
-     * and what is known already stays. `name`: what a person here calls them. */
-    reached(channel: string, { id: user, conversation: talk, phone, name }: { id: string; conversation: string; phone: string; name?: string }): { conversation: string; contact: string; fresh: boolean } {
-      const ref = refOf(spaceOf(channel), user), place = refOf(`conversation/${channel}`, talk), now = Date.now();
-      const born = randomUUID(), sealed = sealSender(store, "contact", born, { id: user, phone, ...(name ? { name, said: true } : {}) });
-      db.prepare("INSERT INTO contacts (id, channel, ref, sealed, first_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (channel, ref) DO NOTHING").run(born, channel, ref, sealed, now);
-      const contact = db.prepare("SELECT id, last_at FROM contacts WHERE channel = ? AND ref = ?").get(channel, ref)!, row = randomUUID();
-      db.prepare("INSERT INTO conversations (id, channel, ref, kind, contact, sealed) VALUES (?, ?, ?, 'direct', ?, ?) ON CONFLICT (channel, ref) DO NOTHING").run(row, channel, place, contact.id!, seal("conversation", row, JSON.stringify({ id: talk })));
-      return { conversation: String(db.prepare("SELECT id FROM conversations WHERE channel = ? AND ref = ?").get(channel, place)!.id), contact: String(contact.id), fresh: contact.last_at === null };
+    /** Someone a person who administers the channel registered by name and phone, at a service that does not tell who has a
+     * phone. Who is known by that phone already stays as they are. Otherwise they are marked until the service says their id
+     * (rename.ts), and are linked to nobody meanwhile (invites.ts). */
+    register(channel: string, at: { id: string; conversation: string }, phone: string, name: string, by: string): { contact: string; fresh: boolean } {
+      const known = contactByPhone(channel, phone);
+      if (known !== null) return { contact: known, fresh: false };
+      const { contact } = reached(channel, { ...at, phone, name });
+      db.prepare("INSERT INTO provisional (contact, by, at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING").run(contact, by, Date.now());
+      return { contact, fresh: true };
     },
 
     /** Security: the reference is made with the group's own id, so nobody is followed from one group to another, nor to

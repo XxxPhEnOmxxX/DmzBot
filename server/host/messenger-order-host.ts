@@ -22,6 +22,7 @@ export interface OrderHostDeps extends Pick<MessengerOrderDeps, "originOf" | "re
   messengers: { channels(): readonly MessengerChannel[]; linkFor: Messengers["linkFor"] };
   service(channel: string): { space: string; can: MessengerAbilities };
   findIn(channel: string): Finder | null;
+  registersByPhone?(channel: string): boolean;
   blocks: Blocks;
   limits: StartLimits;
   start: Starts["start"];
@@ -39,7 +40,7 @@ export function createOrderHost(deps: OrderHostDeps) {
   const { db, messengers, service, store } = deps, matters = createMatters(db);
   const recipients = createRecipients({
     store: db, blocks: deps.blocks, limits: deps.limits, taken: deps.taken, personOf: deps.personAt, spaceOf: (channel) => service(channel).space, who: createWho({ store: db, spaceOf: (channel) => service(channel).space, personOf: deps.personAt }),
-    findIn: deps.findIn,
+    findIn: deps.findIn, registersByPhone: deps.registersByPhone,
   });
   /** The links that let this person's order go out; with nobody, those that would let someone's. */
   function open(bot: string, person: string | null) {
@@ -66,7 +67,7 @@ export function createOrderHost(deps: OrderHostDeps) {
 
   const order = createMessengerOrder({
     ...deps, start, named: recipients.named,
-    ways: (bot, person) => open(bot, person).map(({ channel, can }) => ({ channel: channel.id, name: channel.name, finds: can.starts !== "never" && deps.findIn(channel.id) !== null, templates: can.starts === "template" })),
+    ways: (bot, person) => open(bot, person).map(({ channel, can }) => ({ channel: channel.id, name: channel.name, finds: can.starts !== "never" && (deps.findIn(channel.id) !== null || Boolean(deps.registersByPhone?.(channel.id))), templates: can.starts === "template" })),
     openMatter: ({ matter, ...asked }) => matters.find({ ...asked, title: matter }),
     mine: (bot, person, title) => matters.theirs(bot, person, title).map(({ id, conversation }) => {
       const row = db.db.prepare("SELECT k.id, k.sealed FROM conversations v JOIN contacts k ON k.id = v.contact WHERE v.id = ?").get(conversation);

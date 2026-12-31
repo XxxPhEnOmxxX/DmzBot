@@ -3,7 +3,7 @@
 import type { Incoming, IncomingMedia, MediaKind, Sender } from "../driver.ts";
 
 /** What became of a message sent. `id`: its `Outgoing.id`, which goes with it. `code`: the service's own. */
-export interface Settled { is: "sent" | "delivered" | "failed"; message: string; id?: string; code?: number }
+export interface Settled { is: "sent" | "delivered" | "failed"; message: string; id?: string; code?: number; /** Who it went to, by the id of the service, where the notice says. */ user?: string }
 export interface News {
   incoming: Incoming[];
   settled: Settled[];
@@ -84,7 +84,8 @@ function messageOf(message: Fields, names: ReadonlyMap<string, string>, now: num
 function settledOf(status: Fields, now: number): Settled | null {
   const is = own(BECAME, words(status.status)), message = words(status.id), id = words(status.biz_opaque_callback_data), code = fields(list(status.errors)[0]).code;
   if (!is || !message || status.recipient_type === "group" || timeOf(status.timestamp, now) === null) return null;
-  return { is, message, ...(id ? { id } : {}), ...(is === "failed" && typeof code === "number" ? { code } : {}) };
+  const user = matching(status.recipient_user_id, USER);
+  return { is, message, ...(id ? { id } : {}), ...(user ? { user } : {}), ...(is === "failed" && typeof code === "number" ? { code } : {}) };
 }
 
 /** What one call brought of the number `phoneNumberId`, each conversation in the order it was written. */

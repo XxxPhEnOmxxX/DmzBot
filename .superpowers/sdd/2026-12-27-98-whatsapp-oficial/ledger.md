@@ -198,3 +198,17 @@ Próxima ação: P14 (componentes primeiro), P16; P15 e P17 com o usuário
 - Textos do endereço (recusa do cadastro e aviso ao remover o canal): **decisão do Chefe por delegação de 31/12** (“Tome as decisões mais eficientes e que atendas os principios de projeto e do produto”), com o texto dele. O aviso ao remover um canal chamado de fora deixa de falar em celular (decisão 4, “Todas recomendações”, 31/12).
 - Dublê: a morte entre ler e gravar entra pelo gancho de teste (`DMZ_TEST_DIE_ON_RECEIVE`), sem nada no produto.
 - Anotados da revisão do P13 (31/12): o ponta a ponta remove o canal e confere no serviço falso que o endereço saiu (retirado o `signOut`, cai); um modelo sai uma vez só, qualquer que seja o tamanho do texto que ele representa (vermelho lido: saía 4 vezes). O terceiro anotado, o código de verificação na query do GET, que um proxy pode registrar, vira uma frase na documentação de instalação no P16.
+
+## P17 — contato cadastrado pelo telefone (servidor, sem tela)
+
+- Banco dos canais 15 (dado pelo Chefe): marca de provisório e telefone só por referência com chave, por canal. A conexão pode declarar `byPhone` (endereço de um telefone sem consultar o serviço), nunca ao lado de `find`.
+- `add_contact`: só pela tela, só por quem administra o canal, um por chamada, com “sim”. O histórico do Studio guarda só a operação e o canal; a auditoria, quem e o canal. **Decisão do Chefe por delegação de 31/12:** pedir o “sim”; textos dele; telefone nunca em log, erro ou auditoria.
+- Modo oficial: a um telefone vai `to`, nunca `recipient`; o primeiro aviso com identificador, ou a resposta, gera um `renamed` antes da mensagem, também com o nono dígito brasileiro trocado. O telefone à espera fica na sessão selada do canal, por 30 dias.
+- Barreiras retiradas uma a uma e o teste caiu: quem administra (sem a checagem), bot (caminho aberto). Provisório sem vínculo: vermelho lido antes da linha.
+- Início por telefone: a ordem acha, depois do “sim”, só quem escreveu ou foi cadastrado (`messenger-recipient.ts`), sem consultar o serviço nem contar pergunta no limite; `starts.ts` e `host/messenger-order.ts` não mudaram. Vermelho lido (5 testes).
+- Linha do histórico do Studio para o cadastro (“Cadastrou um contato no canal {channel}.”): **decisão do Chefe por delegação de 31/12**, texto aprovado.
+
+## P17 — conserto da revisão (31/12)
+- Um bloqueio de administrador vale para o número: contato cadastrado pelo telefone conta como quem o serviço não nomeia, também depois de esquecido e recadastrado, e o bloqueio passa para o id que o serviço informar. Vermelho lido nos testes da ordem; retiradas as duas proteções, 4 testes caem.
+- “Parar” e bloqueio casam o mesmo número com ou sem o 9 (Brasil) ou o 1 (México): a regra que a conexão já usava passou a `messengers/phone.ts` e vale nas marcas e no cadastro. O 9 só conta em celular (depois dele vem 6 a 9): fixo e celular de mesmos dígitos são dois números (achado da revisão, vermelho lido). Limite que fica: um número “9” seguido de 1 a 5 não casa com a forma sem o 9. Vermelho lido (4 casos). Marcas de telefone gravadas antes com os dígitos crus não casam mais; não há instalação em produção.
+- Limite que fica: quem escreve sem telefone (nome de usuário) não se liga ao cadastro.
