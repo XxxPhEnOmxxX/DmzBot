@@ -113,7 +113,10 @@ export function createTeamBackup(store: Store, routines: Routine[], name: string
   const beside = new Map(exported.map((bot) => [bot.id, access.beside?.read(bot.id)])), capsHidden = [...beside.values()].filter((one) => one?.capHidden).length;
   if (capsHidden) warnings.push(`${capsHidden} bot(s) have a usage cap you may not see. It is not in this file, so they will come back paused.`);
   const botIds = new Set(exported.map((bot) => bot.id));
-  const groups = store.groups.map((group) => {
+  const groups = store.groups.flatMap((group) => {
+    const tasks = history(group);
+    // Security: a room none of whose conversations the exporter may read stays out whole, its name and bulletin too.
+    if (!tasks.length) return [];
     const memberIds = group.memberIds.filter((id) => botIds.has(id));
     if (group.memberIds.some((id) => !store.bot(id))) warnings.push(`Room “${group.name}” contains deleted bots. Its conversation is included with the remaining members.`);
     return {
@@ -123,8 +126,8 @@ export function createTeamBackup(store: Store, routines: Routine[], name: string
         ? { kind: "mentions" as const }
         : group.defaultResponder.kind === "auto" && group.defaultResponder.fallbackBotId && !memberIds.includes(group.defaultResponder.fallbackBotId)
           ? { kind: "auto" as const } : group.defaultResponder,
-      activeTask: group.threadId,
-      tasks: history(group).map((task, index) =>
+      activeTask: tasks.some((task) => task.key === group.threadId) ? group.threadId : tasks[0]!.key,
+      tasks: tasks.map((task, index) =>
         group.dm && index === 0 && typeof group.turnTimeoutMinutes === "number"
           ? { ...task, turnTimeoutMinutes: group.turnTimeoutMinutes }
           : task,
