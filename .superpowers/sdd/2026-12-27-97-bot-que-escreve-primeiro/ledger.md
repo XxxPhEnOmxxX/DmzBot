@@ -269,3 +269,8 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 **Para a tela (2026-12-31):** o `GET` do mandato traz `able.writeOutside`, verdadeiro só em canal de entrada (a barreira continua em `check`); o teto de pessoas novas por dia é `WRITE_OUTSIDE_PER_DAY_MAX`. O texto da recusa por tipo de automação mudou por **decisão do Chefe por delegação de 31/12** (“Tome as decisões mais eficientes e que atendas os principios de projeto e do produto”): diz em palavras comuns que só a automação que começa por mensagem recebida num canal pode.
 
 **Provado retirando:** a recusa fora da tela, a fonte ferramenta (ao autorizar e ao provar), a automação sem canal de entrada, o `bots.trust`, a classe “Enviar e pagar”, o run da própria automação, a marca `outside` (na prova e no lote), o valor guardado e a preservação pelo cartão da conversa. Retirar a regra de `narrows` não derrubava nada, porque a recusa da tela vem antes; ganhou teste direto.
+
+## P12 — O início pela automação (2026-12-31)
+
+- **Decisões do Chefe por delegação de 31/12** (“Tome as decisões mais eficientes e que atendas os principios de projeto e do produto”): a automação escreve só a telefone provado pela fonte, também a contato já conhecido; o limite da autorização conta pessoas distintas no dia, não mensagens. A spec foi emendada.
+- Decisão de execução: sem `at` (a automação escreve quando roda) e sem `close`.
