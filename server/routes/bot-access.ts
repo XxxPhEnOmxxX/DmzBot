@@ -65,6 +65,16 @@ export function writeAccess(deps: AudienceDeps, bot: BotRecord, access: BotAcces
   return updated;
 }
 
+/** Stores a sharing and says in the activity who changed it, the same whoever the change came through. */
+export function saveAccess(deps: AudienceDeps & Pick<BotAccessRouteDeps, "record">, auth: RequestAuth, bot: BotRecord, access: BotAccess): BotRecord | null {
+  const before = accessOf(bot);
+  const updated = writeAccess(deps, bot, access);
+  if (updated && !sameAccess(before, access)) {
+    deps.record?.(auth, { category: "visibility", action: "access.update", target: { kind: "bot", id: updated.id, name: updated.name }, before: { access: before }, after: { access } });
+  }
+  return updated;
+}
+
 export function createBotAccessRoutes(deps: BotAccessRouteDeps): RouteHandler {
   return async ({ req, res, path, method, auth, json, readBody }) => {
     const one = method === "PUT" ? ONE_BOT.exec(path) : null;
@@ -87,11 +97,7 @@ export function createBotAccessRoutes(deps: BotAccessRouteDeps): RouteHandler {
     if (!parsed.ok) return json(res, 400, { error: parsed.error });
     const settled = settledAccess(current, parsed.access, () => true);
     if (!settled.ok) return json(res, 400, { error: settled.error });
-    const before = accessOf(current);
-    const updated = writeAccess(deps, current, settled.access);
-    if (updated && !sameAccess(before, settled.access)) {
-      deps.record?.(auth, { category: "visibility", action: "access.update", target: { kind: "bot", id: updated.id, name: updated.name }, before: { access: before }, after: { access: settled.access } });
-    }
+    const updated = saveAccess(deps, auth, current, settled.access);
     return updated ? json(res, 200, { bot: deps.wireBot(updated) }) : json(res, 404, userError("serverError.bot.missing"));
   };
 }
