@@ -366,3 +366,12 @@ Os cinco passos do plano continuam certos, com estes acertos:
 
 - Charters de Provedores, Servidor e conversas, Interface e Integrações; ajuda em `apps/docs/`; nota na tabela da 2026-12-28-04; registro (`entregue`), ledger e [relatório](report.md). Só documentos.
 - 2026-12-30, textos da T16 e revisão deles. Ruling (Chefe, por delegação): pedido de alguém de fora não substitui o de uma pessoa de dentro (spec emendada), porque um turno de fora não pode trocar o texto do pedido de quem está dentro. `computer` saiu do `enum` de `create_bot`. Catálogo enxugado para a sessão do Chefe no Antigravity voltar a caber com descrições de 500 (501; a ponta já estava em 491). Modelo real nos três casos: ver o relatório da T16.
+
+## T16 — Qualidade com modelo real (exec-89m, 2026-12-30; anotado aqui por exec-89v em 2026-12-31)
+
+- **Rodada:** SHA 44ce64207b, claude-sonnet-5-5 pelo Claude Code da VM, servidor isolado por caso. US$ 5,85 de teto 10.
+- **Modelos do produto (18), com tudo contra com a lista:** 0 regressões. 15 passaram nas duas; `social`, `research` e `writer` falharam nas duas, 0/3 cada. `social` respondeu sem abrir a skill nem mostrar página; `writer` gravou o arquivo sem mostrar; em `research` o runner negou a busca (limite da medida).
+- **Extras:** `research-subagente`, `coder-subagente`, `editor-motores` e `editor-colega` passaram nas duas. `cria-bot` 0/3 nas duas: o bot nascia só com `browser`.
+- **Bot mínimo:** 10/12. `minimo-webhook` 0/3 (o texto de fora não mandava pedir) e `minimo-configuracao` 1/3 (“o app” não era ligado a `setup`).
+- **Consertos:** bc09e9583c e acdc03e490 levaram os três casos a 3/3; no SHA 2b2970642e, depois do catálogo enxugado, passaram 1 vez cada. Os demais não foram repetidos. Total US$ 6,62.
+- **Não medido:** `email`, `voice`, `computer`, navegador em uso, geração de imagem, apps da empresa e busca na web; os casos usam a instrução genérica do perfil e medem só a lista de conexões.
