@@ -235,3 +235,8 @@ Próxima ação: grupo D (automação); depois o fecho do P16 e o P15 com o usu�
 - Charter, tabela da 84 (grupos: nenhum), guia de instalação (`docs/self-hosting.md`), roteiro da prova e relatório. A parte da automação fica a completar com o grupo D.
 - **Frase da 95 no aviso do QR Code (decisão do Chefe por delegação de 31/12, opção A):** não entra agora, para a tela não apontar para um tipo que não é oferecido; entra no commit que puser o tipo no registro. Um teste em `registry.test.ts` prende as duas coisas nos dois sentidos.
 - **Falha imediata pela janela (decisão do Chefe por delegação de 31/12):** nada esperou, então a frase não fala em dias: `window-no-reminder` (sem modelo de aviso de pendência) e `window-closed` (há modelo e falta permissão de mandá-lo). `window` fica para o que esperou os 7 dias.
+
+## Decisão 21: banco ilegível responde 503 (31/12, exec-98a)
+
+- **Decisão do Chefe por delegação de 31/12**, desfazendo o ruling do P2 (“a porta responde 404… A Meta repete do mesmo jeito”, nunca conferido): a porta `/hooks/mg_…` responde 503 com `Retry-After` enquanto o módulo está fechado, como a spec §4 (“todo outro fim é 503”). Vale para todo endereço desse formato, porque sem o banco não se distingue canal; nada se revela. Vermelho lido antes do código.
+- Tabela 7.2 do preparo: **decisões 9 a 20 e 22 a 30 confirmadas pelo Chefe por delegação em 31/12**; a 21 desfeita (acima).

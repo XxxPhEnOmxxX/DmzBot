@@ -40,16 +40,39 @@ Citação: “Tome as decisões mais eficientes e que atendas os principios de p
 - Resultado da conexão: “Nome verificado” e “Número”, só neste tipo e só quando o valor existe.
 - Frase da 95 guardada para o P15 (acima).
 
-### Por delegação anterior, sem resposta do usuário
+### Por delegação anterior, revistas em 31/12
 
-As decisões 9 a 29 do preparo (spec e plano aprovados pelo Chefe em 28/12, e os desvios que cada passo registrou como “Ruling” no ledger) valem como estão e **esperam confirmação**. As que mais mudam o produto:
+As decisões 9 a 30 do preparo não tinham resposta do usuário. O Chefe as decidiu pela delegação de 31/12, e o usuário pode rever ou desfazer.
 
-- modelo de utilidade não conta na trava de mesmo texto a muitos contatos novos (só o limite do dia e o ritmo seguram);
-- este modo fica sem grupo nenhum, diferente da tabela da 84 (emendada);
-- “voltar” dito num modo não desfaz o “parar” marcado no outro;
-- com o banco dos canais ilegível, a porta responde 404, e não 503 como a spec; a recomendação no preparo era voltar ao 503, e **não foi mudado**.
+| Nº | O que ficou | Situação |
+| --- | --- | --- |
+| 9 | spec e plano aprovados (O1 a O10) | confirmada pelo Chefe por delegação em 31/12 |
+| 10 | número que já manda mensagens a outro sistema é recusado, não tomado | confirmada pelo Chefe por delegação em 31/12 |
+| 11 | nenhum modelo nasce ligado; propaganda pode ser ligada, com a categoria à vista | confirmada pelo Chefe por delegação em 31/12 |
+| 12 | fora do prazo, a resposta espera e sai um lembrete; sem modelo de lembrete, falha na hora | confirmada pelo Chefe por delegação em 31/12 |
+| 13 | troca de número mantém conversa e bloqueios; o acesso à conta espera um sim na web | confirmada pelo Chefe por delegação em 31/12 |
+| 14 | modelo de utilidade fora da trava de mesmo texto | confirmada pelo Chefe por delegação em 31/12 |
+| 15 | este modo sem grupo nenhum | confirmada pelo Chefe por delegação em 31/12 |
+| 16 | “parar” vale nos dois modos; “voltar” num não libera o outro | confirmada pelo Chefe por delegação em 31/12 |
+| 17 | o lembrete não conta no limite do dia; 8h às 20h para quem é de fora; exige a permissão de escrever | confirmada pelo Chefe por delegação em 31/12 |
+| 18 | aceita e não entregue conta nos limites; uma parte que falha derruba a mensagem | confirmada pelo Chefe por delegação em 31/12 |
+| 19 | os textos do motivo ficaram para as telas (já cumprido) | confirmada pelo Chefe por delegação em 31/12 |
+| 20 | a automação entra depois, sem descarte (grupo D) | confirmada pelo Chefe por delegação em 31/12 |
+| 21 | banco ilegível respondia 404 | **desfeita** pelo Chefe por delegação em 31/12: responde 503, **aplicada** |
+| 22 | o endereço público é relido só ao abrir o canal | confirmada pelo Chefe por delegação em 31/12 |
+| 23 | endereço deste canal é nosso também sob outro domínio | confirmada pelo Chefe por delegação em 31/12 |
+| 24 | o PIN é apagado antes da tentativa; endereço que some na Meta é reposto | confirmada pelo Chefe por delegação em 31/12 |
+| 25 | mensagem apagada pela pessoa é tratada como apagada | confirmada pelo Chefe por delegação em 31/12 |
+| 26 | identificador trocado sem o anterior, ou com caracteres fora do esperado, é descartado | confirmada pelo Chefe por delegação em 31/12 |
+| 27 | assinatura separada do áudio; CSV e Markdown como texto; modelo com botão, mídia ou autenticação não serve; sem busca por telefone | confirmada pelo Chefe por delegação em 31/12 |
+| 28 | os modelos são relidos ao abrir a tela e, com mais de uma hora, ao enviar, sem relógio | confirmada pelo Chefe por delegação em 31/12 |
+| 29 | o que ficou retido pelo prazo recomeça a contar a espera da vez | confirmada pelo Chefe por delegação em 31/12 |
+| 30 | a frase de 29/12 liberou o código das telas pelo protótipo (as telas depois foram revistas por capturas) | confirmada pelo Chefe por delegação em 31/12 |
 
-Nenhuma dessas decisões foi desfeita.
+## O que o usuário deve saber
+
+- **Aviso repetido a muita gente (decisão 14).** Em geral o DmzBot impede o bot de mandar o mesmo texto a muitos contatos novos. Um modelo que a Meta classifica como “utilidade” (confirmação de pedido, andamento de entrega) **não passa por essa trava**: se passasse, o sexto “seu pedido está pronto” pararia. O que segura o envio é o limite do dia do canal, que pode chegar a 1.000 pessoas novas, e o ritmo de envio. O risco: um modelo de utilidade mal usado chega a muita gente antes de alguém notar, e a Meta pode restringir o número. Quem escolhe quais modelos ficam ligados é quem administra o canal.
+- **Cópia do servidor (decisão 23).** O DmzBot reconhece o próprio canal mesmo que o endereço mude de domínio, para permitir a troca. Em consequência, **uma cópia do servidor com os mesmos dados, ligada em outro endereço, toma o número do original**, e as mensagens passam a chegar à cópia. Ao copiar o servidor para teste, não se liga o canal na cópia.
 
 ## Limites
 
