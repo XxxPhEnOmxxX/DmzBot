@@ -181,6 +181,7 @@ export function createSupervisor(deps: SupervisorDeps) {
     quiet(line);
     line.falls = 0;
     line.asked = null;
+    delete line.accountName;
     enter(line, { is: "off" });
     over(line);
   }
@@ -350,6 +351,8 @@ export function createSupervisor(deps: SupervisorDeps) {
         await end(line);
         if (stopping) return;
         if (fresh) vault.replace(id, fresh); else vault.accept(id);
+        // Read with the credential that was: the new one may open nothing for a while.
+        delete line.accountName;
         line.falls = 0;
         line.asked = by;
         begin(line);
