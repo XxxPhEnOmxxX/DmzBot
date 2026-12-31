@@ -30,6 +30,8 @@ export interface McpShareDeps {
   /** The groups that are not archived, and those a bot is in: its own and those above it. */
   groups(): readonly { id: string; name: string }[];
   lineOf(botId: string): readonly string[];
+  /** Whether a node of the Studio ("bot:<id>", "unit:<id>", "company") is still there to use a resource, seen or not. */
+  stands(node: string): boolean;
   /** Null while a person's own words began the turn. */
   unattended(): { responsible?: string } | null;
   /** Asks the automation's mandate for "Give access" on `target`. */
@@ -149,14 +151,15 @@ export function createMcpShare(deps: McpShareDeps) {
     const studio = deps.unattended() ? null : deps.studio?.(null);
     let from = "", unseen: string[] = [];
     if (studio) {
+      // A release left over for what is gone is nobody's: it is not asked for, nor spoken of.
       const nodes = named.all
-        ? [...(state.all ? ["company"] : []), ...state.bots.map((id) => `bot:${id}`), ...held.map((id) => `unit:${id}`)]
+        ? [...(state.all ? ["company"] : []), ...state.bots.map((id) => `bot:${id}`), ...held.map((id) => `unit:${id}`)].filter(deps.stands)
         : [...state.bots.filter((id) => !bots.includes(id)).map((id) => `bot:${id}`), ...held.filter((id) => !groups.includes(id)).map((id) => `unit:${id}`)];
       const out = await byStudio(studio, "withdraw_resource", resource, nodes, named.all);
       if ("error" in out) return out;
       if (named.all && out.done.length) from = ` from ${out.done.map(nodeSaid).join(", ")}`;
-      // The screen's line: what stays is neither named nor counted.
-      if (out.skipped) unseen = [serverLine("en", "server.studio.impact.hidden")];
+      // What stays is neither named nor counted.
+      if (out.skipped) unseen = [serverLine("en", "server.studio.resource.unseenKeeps")];
     }
     const takesEffect = studio ? release.takesEffect(resource) : release.set(resource, bots, deps.actor(), groups).takesEffect;
     const when = takesEffect === "next-turn" ? " It takes effect from each bot's next turn." : " It takes effect now.";

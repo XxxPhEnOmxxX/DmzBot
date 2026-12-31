@@ -57,6 +57,10 @@ export function createMcpShareHost(deps: McpShareHostDeps) {
       bots: () => deps.store.bots.filter((bot) => !bot.hidden && (bot.id === sender.id || audienceWithin(audienceOf(sender), audienceOf(bot)))),
       groups: () => [...deps.identity.org.read().units.values()].filter((unit) => !unit.archived),
       lineOf: (botId) => unitLine(deps.identity.org.read().units, deps.store.bot(botId)?.unitId),
+      stands: (node) => {
+        const [kind, id = ""] = node.split(":");
+        return kind === "bot" ? Boolean(deps.store.bot(id)) : kind !== "unit" || deps.identity.org.read().units.get(id)?.archived === false;
+      },
       unattended,
       askMandate: (target) => deps.mandates().ask({ ...turn, cls: "grant-access", tool: "mcp_server", server: "agents", target }),
       may: (key, permission) => deps.identity.people.permissionsOf(key)?.has(permission) === true,
