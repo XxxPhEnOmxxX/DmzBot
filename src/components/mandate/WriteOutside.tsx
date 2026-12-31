@@ -4,7 +4,9 @@ import { useId } from "react";
 
 import { isCallingCode } from "../../../shared/calling-codes.ts";
 import { mandateSchema, WRITE_OUTSIDE_PER_DAY_MAX, type Mandate } from "../../../shared/mandate.ts";
+import { cn } from "@/lib/cn";
 import { intlLocale, t } from "@/lib/i18n";
+import { LoadFailed } from "../LoadFailed";
 import { TextField } from "../TextField";
 import { type SourceApp, ToolPicker, toolNamed } from "./ToolPicker";
 
@@ -41,9 +43,10 @@ export function writeOutsideOf(draft: OutsideDraft, sources: OutsideSource[], ap
   return { to, reason, source, perDay, ...(country && { defaultCountry: country }) };
 }
 
-export function WriteOutside({ draft, sources, apps, failed = false, onDraft }: { draft: OutsideDraft; sources: OutsideSource[]; apps: SourceApp[]; failed?: boolean; onDraft(next: OutsideDraft): void }) {
+export function WriteOutside({ draft, sources, apps, failed = false, onDraft, onRetry }: { draft: OutsideDraft; sources: OutsideSource[]; apps: SourceApp[]; failed?: boolean; onDraft(next: OutsideDraft): void; onRetry(): void }) {
   const id = useId();
   const from = fromOf(draft, sources);
+  const noTool = (source: OutsideSource) => source === "tool" && !apps.length && from !== "tool";
   const set = <Key extends keyof OutsideDraft>(key: Key) => (value: OutsideDraft[Key]) => onDraft({ ...draft, [key]: value });
   return (
     <fieldset className="space-y-2">
@@ -64,14 +67,22 @@ export function WriteOutside({ draft, sources, apps, failed = false, onDraft }: 
           <fieldset className="space-y-1.5">
             <legend className="mb-1 text-[12px] font-medium text-ink-secondary">{t("automations.mandate.writeOutside.from")}</legend>
             {sources.map((source) => (
-              <label key={source} className="flex items-start gap-2 text-[13px] text-ink">
-                <input type="radio" name={`${id}-from`} checked={from === source} disabled={source === "tool" && !apps.length && from !== "tool"} onChange={() => set("from")(source)} className="mt-0.5" />
+              <label key={source} className={cn("flex items-start gap-2 text-[13px] text-ink", noTool(source) && "opacity-50")}>
+                <input type="radio" name={`${id}-from`} checked={from === source} disabled={noTool(source)} onChange={() => set("from")(source)} className="mt-0.5" />
                 {t(source === "event" ? "automations.mandate.writeOutside.fromEvent" : "automations.mandate.writeOutside.fromTool")}
               </label>
             ))}
           </fieldset>
         )}
-        {sources.includes("tool") && !apps.length && <p className="text-[12px] text-ink-secondary">{t(failed ? "automations.mandate.writeOutside.toolsFailed" : "automations.mandate.writeOutside.noApp")}</p>}
+        {sources.length === 1 && sources[0] === "tool" && (
+          <div className="flex flex-col gap-1">
+            <span className="text-[12px] font-medium text-ink-secondary">{t("automations.mandate.writeOutside.from")}</span>
+            <span className="text-[13px] text-ink">{t("automations.mandate.writeOutside.fromTool")}</span>
+          </div>
+        )}
+        {sources.includes("tool") && !apps.length && (failed
+          ? <LoadFailed text={t("automations.mandate.writeOutside.toolsFailed")} onRetry={onRetry} className="text-[12px]" />
+          : <p className="text-[12px] text-ink-secondary">{t("automations.mandate.writeOutside.noApp")}</p>)}
         {from === "event" && <TextField label={t("automations.mandate.writeOutside.field")} maxLength={200} help={t("automations.mandate.writeOutside.fieldHelp")} autoComplete="off" value={draft.field} onChange={set("field")} />}
         {from === "tool" && (apps.length > 0 || draft.tool !== "") && <ToolPicker apps={apps} unread={failed} value={draft.tool} onPick={set("tool")} />}
         <TextField label={t("automations.mandate.writeOutside.country")} maxLength={4} help={t("automations.mandate.writeOutside.countryHelp")} autoComplete="off" value={draft.country} onChange={set("country")} />

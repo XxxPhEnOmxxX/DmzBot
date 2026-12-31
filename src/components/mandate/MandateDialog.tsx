@@ -39,8 +39,12 @@ export function mandateWords(mandate: Mandate): string {
   return may.join(", ") || t("automations.mandate.nothing");
 }
 
-function MandateDialog({ name, view, tables, onSave, onClose }: { name: string; view: MandateView; tables: boolean; onSave(mandate: Mandate): Promise<void>; onClose(): void }) {
-  const { able, mandate: had } = view;
+function MandateDialog({ name, view, tables, onSave, onReload, onClose }: { name: string; view: MandateView; tables: boolean; onSave(mandate: Mandate): Promise<void>; onReload(): Promise<MandateView>; onClose(): void }) {
+  const { mandate: had } = view;
+  // Held here: a list that could not be read is asked for again with the window open.
+  const [able, setAble] = useState(view.able);
+  // A second failure leaves the message and its button as they are.
+  const reload = () => void onReload().then((next) => setAble(next.able), () => {});
   // Null until the person touches something: nothing is chosen for them.
   const [chosen, setChosen] = useState<Mandate | null>(had);
   const [saving, setSaving] = useState(false);
@@ -148,7 +152,7 @@ function MandateDialog({ name, view, tables, onSave, onClose }: { name: string; 
             </fieldset>
           )}
           {(able.pages || pages.length > 0) && <PublicPages pages={pages} bot={bot} may={Boolean(able.pages)} draft={draft} onDraft={setDraft} onChange={(list) => setChosen(withPages(list))} />}
-          {sources.length > 0 && <WriteOutside draft={outsiders} sources={sources} apps={apps} failed={able.sourceToolsFailed === true} onDraft={setOutsiders} />}
+          {sources.length > 0 && <WriteOutside draft={outsiders} sources={sources} apps={apps} failed={able.sourceToolsFailed === true} onDraft={setOutsiders} onRetry={reload} />}
           {error && <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-[12px] text-danger">{error}</p>}
         </div>
         <div className="flex justify-end gap-2 border-t border-hairline/40 px-5 py-3.5">
@@ -173,6 +177,7 @@ export async function chooseMandate(id: string, name: string, view: MandateView)
     };
     flushSync(() => root.render(
       <MandateDialog name={name} view={view} tables={config?.features?.dataCleanup === true} onClose={() => end(false)}
+        onReload={() => api<MandateView>(pathOf(id))}
         onSave={async (mandate) => { await api(pathOf(id), { method: "PUT", body: JSON.stringify(mandate) }); end(true); }} />,
     ));
   });

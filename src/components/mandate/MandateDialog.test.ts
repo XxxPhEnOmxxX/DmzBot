@@ -359,6 +359,19 @@ describe("writing first to people outside", () => {
     expect(sent().map(([, body]) => body.writeOutside)).toEqual([filled, undefined]);
   });
 
+  it("reads the tools again when they could not be loaded", async () => {
+    fixture.view = view({ able: able({ sourceTools: [], sourceToolsFailed: true }) });
+    void askMandate("ch1", "Reminders");
+    await tick();
+    press(control(ALLOW));
+    expect(control("A lookup in a connected app").disabled).toBe(true);
+    fixture.view = view({ able: able({ sourceTools: apps }) });
+    press(button("Try again"));
+    await tick();
+    expect(control("A lookup in a connected app").disabled).toBe(false);
+    expect(dialog()?.textContent).not.toContain("Couldn't load the tools");
+  });
+
   it("is part of what the line says the automation may do", async () => {
     const { mandateWords } = await import("./MandateDialog");
     expect(mandateWords({ classes: [], native: "refused", outside: "refuse", writeOutside: filled } as never)).toBe("write first to people outside");

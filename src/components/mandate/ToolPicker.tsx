@@ -28,6 +28,9 @@ export function ToolPicker({ apps, unread, value, onPick }: { apps: SourceApp[];
   const id = useId();
   const list = useRef<HTMLDivElement>(null);
   const chosen = toolNamed(apps, value);
+  const app = apps.find((one) => one.tools.some((tool) => tool.slug === value))?.app;
+  // What was chosen before the search under way, for Escape.
+  const before = useRef(value);
   const groups = matching(apps, query), shown = groups.flatMap((one) => one.tools);
   const current = Math.min(active, shown.length - 1);
   useEffect(() => { if (open) list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: "nearest" }); }, [open, current]);
@@ -42,17 +45,25 @@ export function ToolPicker({ apps, unread, value, onPick }: { apps: SourceApp[];
   return (
     <div className="flex flex-col gap-1">
       <label htmlFor={id} className="text-[12px] font-medium text-ink-secondary">{t("automations.mandate.writeOutside.tool")}</label>
-      <input id={id} value={open ? query : chosen?.name ?? value} autoComplete="off" spellCheck={false} role="combobox" aria-autocomplete="list"
+      <input id={id} value={open ? query : chosen ? `${chosen.name} · ${app}` : value} autoComplete="off" spellCheck={false} role="combobox" aria-autocomplete="list"
         aria-expanded={open} aria-controls={`${id}-list`} aria-activedescendant={open && shown.length ? `${id}-${current}` : undefined}
         aria-describedby={`${id}-help`} aria-invalid={gone || undefined}
         onFocus={() => setOpen(true)} onClick={() => setOpen(true)} onBlur={close}
-        onChange={(event) => { setQuery(event.target.value); setActive(0); setOpen(true); }}
+        onChange={(event) => {
+          // A search chooses nothing: the one chosen before is not saved under other text.
+          if (value && apps.length) { before.current = value; onPick(""); }
+          setQuery(event.target.value); setActive(0); setOpen(true);
+        }}
         onKeyDown={(event) => {
           if (event.key === "ArrowDown") { event.preventDefault(); move(1); }
           else if (event.key === "ArrowUp") { event.preventDefault(); move(-1); }
           else if (event.key === "Enter" && open && shown.length) { event.preventDefault(); pick(shown[current]!.slug); }
           // Prevented, so the window behind it stays open.
-          else if (event.key === "Escape" && open) { event.preventDefault(); close(); }
+          else if (event.key === "Escape" && open) {
+            event.preventDefault();
+            if (!value && before.current) onPick(before.current);
+            close();
+          }
         }}
         className={cn("min-h-[44px] w-full rounded-md border bg-inset px-3 py-2 text-[14px] text-ink outline-none focus:border-accent-border sm:min-h-[36px]", gone ? "border-danger" : "border-ink/50")} />
       {open && (

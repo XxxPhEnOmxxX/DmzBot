@@ -16,12 +16,12 @@ const APPS: SourceApp[] = [
   { app: "Google Calendar", tools: [{ slug: "GOOGLECALENDAR_EVENTS_LIST", name: "List events" }] },
 ];
 let last: OutsideDraft;
-function draw(draft: OutsideDraft, sources: Sources, apps: SourceApp[] = APPS, failed = false) {
+function draw(draft: OutsideDraft, sources: Sources, apps: SourceApp[] = APPS, failed = false, onRetry = () => {}) {
   const host = document.body.appendChild(document.createElement("div"));
   function Held() {
     const [now, set] = useState(draft);
     last = now;
-    return createElement(WriteOutside, { draft: now, sources, apps, failed, onDraft: set });
+    return createElement(WriteOutside, { draft: now, sources, apps, failed, onDraft: set, onRetry });
   }
   flushSync(() => createRoot(host).render(createElement(Held)));
   return host;
@@ -61,7 +61,7 @@ describe("where the number comes from", () => {
     expect(options()).toEqual(["List events"]);
     search("rows");
     key("Enter");
-    expect([combo().value, options()]).toEqual(["Read rows", []]);
+    expect([combo().value, options()]).toEqual(["Read rows · Google Sheets", []]);
     expect(writeOutsideOf(last, BOTH, APPS)).toEqual(app);
     expect(document.body.textContent).toContain("The automation only writes to a number this tool returned in this run.");
   });
@@ -79,7 +79,9 @@ describe("where the number comes from", () => {
 
   it("asks only for the tool where no event starts it, without a choice to make", () => {
     const host = draw({ ...writeOutsideDraft(undefined), on: true }, ["tool"]);
-    expect(host.textContent).not.toContain("Where the number comes from");
+    expect(host.textContent).toContain("Where the number comes from");
+    expect(host.textContent).toContain("A lookup in a connected app");
+    expect(host.querySelectorAll('input[type="radio"]')).toHaveLength(0);
     expect([Boolean(labelled(FIELD)), Boolean(combo())]).toEqual([false, true]);
     expect(writeOutsideOf({ ...writeOutsideDraft(filled), from: "event" }, ["tool"], APPS)).toBeNull();
   });
@@ -87,6 +89,7 @@ describe("where the number comes from", () => {
   it("offers no app where the bot has none, and says what to do", () => {
     const host = draw(writeOutsideDraft(filled), BOTH, []);
     expect(labelled(APP)!.disabled).toBe(true);
+    expect(labelled(APP)!.closest("label")!.className).toContain("opacity-50");
     expect(host.textContent).toContain("No app connected to this bot has a lookup tool.");
     document.body.innerHTML = "";
     const routine = draw({ ...writeOutsideDraft(undefined), on: true }, ["tool"], []);
@@ -99,9 +102,29 @@ describe("where the number comes from", () => {
     expect([host.textContent!.includes("No app connected"), host.textContent!.includes("no longer available")]).toEqual([false, false]);
   });
 
+  it("tries the tools again where they could not be loaded", () => {
+    let tries = 0;
+    const host = draw(writeOutsideDraft(filled), BOTH, [], true, () => { tries += 1; });
+    flushSync(() => [...host.querySelectorAll("button")].find((one) => one.textContent === "Try again")!.click());
+    expect(tries).toBe(1);
+  });
+
+  it("saves no tool while the box holds a search that chose none, and Escape gives the chosen one back", () => {
+    draw(writeOutsideDraft(app), BOTH);
+    open();
+    search("proc");
+    expect(writeOutsideOf(last, BOTH, APPS)).toBeNull();
+    key("Escape");
+    expect([combo().value, last.tool]).toEqual(["Read rows · Google Sheets", "GOOGLESHEETS_BATCH_GET"]);
+    open();
+    search("proc");
+    flushSync(() => combo().blur());
+    expect([combo().value, last.tool, writeOutsideOf(last, BOTH, APPS)]).toEqual(["", "", null]);
+  });
+
   it("opens a saved app source by its name, and takes no tool that is no longer offered", () => {
     draw(writeOutsideDraft(app), BOTH);
-    expect([(labelled(APP) as HTMLInputElement).checked, combo().value]).toEqual([true, "Read rows"]);
+    expect([(labelled(APP) as HTMLInputElement).checked, combo().value]).toEqual([true, "Read rows · Google Sheets"]);
     document.body.innerHTML = "";
     const host = draw(writeOutsideDraft(app), BOTH, APPS.slice(1));
     expect([combo().value, host.textContent!.includes("This tool is no longer available to this bot. Choose another one.")]).toEqual(["GOOGLESHEETS_BATCH_GET", true]);
