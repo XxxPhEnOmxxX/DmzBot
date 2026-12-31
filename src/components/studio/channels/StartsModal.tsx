@@ -45,7 +45,8 @@ export function StartsModal({ channel, onClose }: { channel: string; onClose: ()
   useEffect(() => { void load(); }, [load]);
 
   const row = (one: MessengerStartView) => {
-    const way = one.way === "order" ? t("studio.channels.starts.way.order", { name: one.by ?? "?" }) : t(`studio.channels.starts.way.${one.way}`);
+    const way = one.way !== "order" ? t(`studio.channels.starts.way.${one.way}`)
+      : one.by === null ? t("studio.channels.starts.way.orderUnnamed") : t("studio.channels.starts.way.order", { name: one.by });
     const said = [way, one.to && t(`studio.channels.starts.to.${one.to}`), one.fresh && t("studio.channels.starts.fresh")].filter(Boolean).join(" · ");
     return <li key={one.id} data-start={one.id} className="px-5 py-2.5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">

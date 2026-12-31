@@ -40,6 +40,7 @@ describe("what bots started on a channel", () => {
       start("s6", { state: null, to: null }),
       start("s7", { left: "free" }),
       start("s8", { left: "template" }),
+      start("s9", { way: "order", by: null }),
     ];
     await draw();
     expect(read).toEqual(["/api/messengers/tg/starts"]);
@@ -50,6 +51,7 @@ describe("what bots started on a channel", () => {
     expect(rows()[2]).toContain("On its own · to someone who uses the bot");
     expect(rows()[2]).not.toContain("Tries again");
     expect(rows()[3]).toContain("A bot");
+    expect(rows()[8]).toContain("At a person's request · to someone outside");
     expect(rows()[3]).toContain("Not sent: they asked to stop");
     expect(rows()[4]).toContain("Not sent: for another reason");
     expect(rows()[5]).toContain("The result is no longer kept");

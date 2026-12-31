@@ -228,7 +228,8 @@ export function createMessengerRoutes(deps: MessengerRouteDeps): RouteHandler {
       const listed = listStarts(store.db, id, url.searchParams.get("after"), { now: Date.now(), botOfLink });
       if (!listed) throw invalid();
       return ok({ ...listed, starts: listed.starts.map((one): MessengerStartView => ({
-        ...one, bot: one.bot !== null && deps.seesBot(auth, one.bot) ? { id: one.bot, name: names.bot(one.bot) ?? "" } : null, by: one.by === null ? null : names.byKey(one.by),
+        ...one, bot: one.bot !== null && deps.seesBot(auth, one.bot) ? { id: one.bot, name: names.bot(one.bot) ?? "" } : null, // Security: a name goes only to who finds its person on the map; managing the channel is not that.
+        by: one.by !== null && deps.personByKey(auth, me, one.by) !== null ? names.byKey(one.by) : null,
       })) });
     }
     if (part === "pairing") return ok({ state: connections.stateOf(id).is, step: connections.pairingOf(id, me) } satisfies MessengerPairing);
