@@ -13006,6 +13006,7 @@
   "studio.move.hidden": "Há outros efeitos que você não pode ver.",
   "studio.mark.inside": "Mudou agora, dentro",
   "studio.mark.many": "Seu DmzBot fez {count} mudanças.",
+  "studio.mark.noUndo": "O restante não se desfaz por aqui.",
   "studio.mark.now": "Mudou agora",
   "studio.mark.one": "Seu DmzBot mudou {name}.",
   "studio.mark.see": "Ver no mapa",
