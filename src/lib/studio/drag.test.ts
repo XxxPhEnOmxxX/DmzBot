@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { StudioAction, StudioNode, StudioView } from "../../../shared/studio";
 import { layoutTree } from "./layout";
 import { acrossOf, destinationsOf, dropAt, movingOf, slotOf, stepOf, type Arrange } from "./drag";
+import { litFor } from "@/components/studio/use-node-drag";
 import { buildTree } from "./tree";
 
 const yes = (op: string): StudioAction => ({ op, allowed: true }), no = (op: string, reason: string): StudioAction => ({ op, allowed: false, reason });
@@ -140,7 +141,7 @@ describe("a tool given to a unit or to the company", () => {
   const item = (holder: string, family: string, name: string) => ({ id: `${holder}/${family}/${name}`, holder, family, name, meaning: "granted" as const, origin: { kind: "own" as const }, can: [] });
   const releases = (reason?: string): StudioView => ({
     ...base, items: [item("bot:a", "mcp", "notas"), item("unit:lab", "mcp", "notas"), item("bot:a", "memory", "rotina")],
-    nodes: base.nodes.map((one) => (one.id === "company" || one.id.startsWith("unit:") ? { ...one, can: [...one.can, reason ? no("release_resource", reason) : yes("release_resource")] } : one)),
+    nodes: base.nodes.map((one) => (one.id === "company" || one.id.startsWith("unit:") || one.id.startsWith("bot:") ? { ...one, can: [...one.can, reason ? no("release_resource", reason) : yes("release_resource")] } : one)),
   });
   const NOTES = `${A}/family:bot:a:mcp/bot:a%2Fmcp%2Fnotas`, tool = { family: "mcp", name: "notas" };
 
@@ -150,12 +151,26 @@ describe("a tool given to a unit or to the company", () => {
     expect(movingOf(releases("connectors.manage"), tree, NOTES)).toBeNull();
     expect(movingOf(releases(), tree, `${A}/family:bot:a:memory/bot:a%2Fmemory%2Frotina`)).toBeNull();
   });
-  it("is given to the unit under it or to the company, and not to one that has it nor to a bot", () => {
+  it("is given to the unit under it, to the company or to a bot, and not to one that has it", () => {
     const { at, drop } = map(releases());
     expect(drop(NOTES, at(PAY))).toEqual({ kind: "move", unit: "unit:pay", allowed: true, release: tool });
     expect(drop(NOTES, at("company"))).toEqual({ kind: "move", unit: null, allowed: true, release: tool });
     expect(drop(NOTES, at(LAB))).toEqual({ kind: "move", unit: "unit:lab", allowed: false, reason: "has-tool", release: tool });
-    expect(drop(NOTES, at(B))).toEqual({ kind: "move", unit: "bot:b", allowed: false, reason: "tool-to-bot", release: tool });
+    expect(drop(NOTES, at(B))).toEqual({ kind: "move", unit: "bot:b", allowed: true, release: tool });
+  });
+  it("refuses a bot that has it, and says why a bot does not take it", () => {
+    const have = releases(); have.items.push(item("bot:b", "mcp", "notas"));
+    const kept = map(have);
+    expect(kept.drop(NOTES, kept.at(B))).toEqual({ kind: "move", unit: "bot:b", allowed: false, reason: "has-tool", release: tool });
+    const view = releases(), denied = { ...view, nodes: view.nodes.map((one) => (one.id === "bot:b" ? { ...one, can: [no("release_resource", "connectors.manage")] } : one)) };
+    const { at, drop } = map(denied);
+    expect(drop(NOTES, at(B))).toEqual({ kind: "move", unit: "bot:b", allowed: false, reason: "connectors.manage", release: tool });
+  });
+  it("lights the bots that would take it", () => {
+    const view = releases(), { tree } = map(view), lit = litFor(tree, movingOf(view, tree, NOTES)!)!;
+    expect(lit.has(B)).toBe(true);
+    expect(lit.has(A)).toBe(false);
+    expect(lit.has(LAB)).toBe(false);
   });
   it("is nothing on the bot that has it, nor for a short gesture inside its own unit", () => {
     const { at, drop } = map(releases());

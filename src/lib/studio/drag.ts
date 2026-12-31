@@ -68,14 +68,19 @@ function arrangeTo(tree: StudioTree, moving: Moving, side: Side | undefined, aft
 const within = (key: string, branch: string) => key === branch || key.startsWith(`${branch}/`);
 const refusal = (unit: string | null, reason: string | undefined, release?: Tool): Move => ({ kind: "move", unit, allowed: false, ...(reason !== undefined && { reason }), ...(release && { release }) });
 
-/** To who gets the tool. */
+/** To who gets the tool: the company, a group or a bot. */
 function releaseTo({ can }: Moving, tool: Tool, tree: StudioTree, key: string): Move {
   const { id, kind, children } = tree.nodes.get(key)!, unit = key === tree.root ? null : id;
-  if (kind === "bot") return refusal(unit, "tool-to-bot", tool);
   const own = children.map((child) => tree.nodes.get(child)!).find((child) => child.kind === FAMILY && child.name === tool.family);
   if (own?.children.some((child) => tree.nodes.get(child)!.id === studioItemId(id, tool.family, tool.name))) return refusal(unit, "has-tool", tool);
   const may = ask({ can }, id, "release_resource");
   return may?.allowed === false ? refusal(unit, may.reason, tool) : { kind: "move", unit, allowed: true, release: tool };
+}
+
+/** Whether letting the tool go on this card would give it. */
+export function takesTool(tree: StudioTree, moving: Moving, key: string): boolean {
+  if (!moving.tool || key === tree.nodes.get(tree.nodes.get(moving.key)!.parent!)!.parent) return false;
+  return releaseTo(moving, moving.tool, tree, key).allowed;
 }
 
 /** Into a unit, or into none. A unit whose action the reading does not bring is left for the server to answer. */
