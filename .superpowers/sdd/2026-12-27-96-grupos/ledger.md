@@ -413,3 +413,10 @@ Junção com a 99 P9 (#1188): o `speak` do grupo foi ligado nos gatilhos (`speec
 
 - Conserto 1: o anexo que só o bloco cortado citava entra na lista devida do prazo (`group-expiry.json`) antes do corte; a passagem de hora em hora o remove, se nada mais o cita.
 - Decisões do Chefe por delegação de 31/12 ("Tome as decisões mais eficientes e que atendas os principios de projeto e do produto"): mensagem na fila do bot é cortada na própria fila, antes de ir ao motor; o corte roda também quando o envio falha; as cópias nos registros técnicos do servidor ficam até o prazo e são declaradas na emenda (o recolhimento por sessão pede ligação nova no `server/index.ts`, fora deste conserto). O item 4 da revisão (quem pode apagar é o que o serviço disser) fica anotado.
+
+## Acompanha e Atua prontos e desligados (2026-12-31, exec-96a)
+
+- Decisão do Chefe por delegação de 31/12 ("Tome as decisões mais eficientes e que atendas os principios de projeto e do produto"): o B2 sai em duas partes. A primeira traz testes e registro com `WHOLE_READS` ainda `false` e pode entrar; a segunda só liga, e espera o sim do usuário à estimativa da prova com o Claude real e a prova passar.
+- Nos testes, os modos são ligados só no processo de teste (`server/testing/group-whole-reads-hooks.mjs`, carregado com `--import`); `scripts/testing/whole-reads-hook-ratchet.test.ts` falha se o produto nomear o gancho ou atribuir a constante em outro lugar.
+- Turno acordado em grupo: o de demanda é calado pelo P9 da 97; um turno de grupo não marca lembrete, espera nem demanda (o servidor responde 403 `not_in_group` ao token do próprio turno, provado no e2e dos modos), por isso nada novo foi recusado aqui.
+- Do membro de fora, a auditoria guarda só o número dele no grupo, junto do canal (o nome dado pelo administrador) e do id interno do grupo; apagado o grupo, nada liga o número a alguém (provado no mesmo e2e).
