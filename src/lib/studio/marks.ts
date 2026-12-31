@@ -6,6 +6,10 @@ export interface ChangeMarkRead {
   id: string;
   /** Only those the person sees. */
   nodes: string[];
+  /** The turn that asked: only the marks of one are told together. */
+  request?: string;
+  /** The change in words, as the history says it to this person. */
+  lines?: string[];
   /** By the receipt in the conversation when there is one, which then shows as undone too. */
   undo: { change?: string; threadId?: string; requestId?: string } | null;
 }

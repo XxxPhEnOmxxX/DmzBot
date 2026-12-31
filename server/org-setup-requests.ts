@@ -167,7 +167,7 @@ export function createOrgSetupRequests({ org, bots, store, changes, personId, st
       const { undo, change } = apply(args.person, args.botId, operations);
       const messageId = append(args, { ...request, result: { state: "applied" }, ...(change ? { change } : {}), ...(undo ? { undo } : {}) },
         { title: say("server.org.changedTitle"), subtitle: detail, options: [], answered: "allow", autoApplied: true });
-      noteCard({ threadId: args.threadId, requestId: request.requestId, nodes: (change ? changes.find(change)?.operations ?? [] : []).flatMap(nodesOf), undoable: Boolean(undo && change) });
+      noteCard({ threadId: args.threadId, requestId: request.requestId, nodes: (change ? changes.find(change)?.operations ?? [] : []).flatMap(nodesOf), undoable: Boolean(undo && change), ...(change ? { change } : {}) });
       return { requestId: request.requestId, messageId, title: say("server.org.changedTitle"), summary: say("server.org.changedTitle"), detail, applied: true, state: "applied" as const };
     },
 
