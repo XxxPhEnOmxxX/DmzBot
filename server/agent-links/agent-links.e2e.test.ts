@@ -117,7 +117,7 @@ describe("one person's agent asking another's through a link", () => {
     bruno = server.cookieFor(["bots.create"]);
     anas = await dmzBot(ana);
     brunos = await dmzBot(bruno);
-    scheduler = (await ok(ana, "POST", "/api/bots", { name: "Ana's scheduler" })).bot as Bot;
+    scheduler = (await ok(ana, "POST", "/api/bots", withOnly({ name: "Ana's scheduler" }, "teamwork"))).bot as Bot;
     const keys = [anas.defaultBot!.person!, brunos.defaultBot!.person!];
     ids = server.database((db) => {
       const people = createPeopleDirectory(db).everyone();
@@ -322,6 +322,25 @@ describe("one person's agent asking another's through a link", () => {
     await again.finish();
     await turnWith("reply to:", (one) => JSON.stringify(one.prompt).includes("LINK-REQUEST-FILE-TWO"));
     expect(second.systemPrompt).toBe(attendant.systemPrompt);
+    setLink({ state: "ended", endedAt: 2, endedBy: ids.bruno });
+  }, 180_000);
+
+  // U5 (2026-12-27-88): a link recorded before the rule, between two people's own agents, may still name what it released.
+  it("gives the answer to another person's agent no memory, app or file, whatever the link recorded", async () => {
+    let path = "";
+    await server.restart((dataDir) => { path = join(dataDir, "workspaces", brunos.id, "prices.txt"); });
+    setLink({ mode: "granted", released: { sources: ["memory"], files: [{ name: "prices.txt", path }] } });
+    const turn = await anaAsks("Ask with an old release");
+    const handed = await turn.hand("LINK-REQUEST-OLD: what do you have?");
+    expect(handed.status, handed.text).toBeLessThan(300);
+    const attendant = await turnWith("LINK-REQUEST-OLD", (one) => !JSON.stringify(one.prompt).includes("Ask with an old release"));
+    const given = `${attendant.systemPrompt ?? ""}\n${JSON.stringify(attendant.prompt)}`;
+    for (const never of [PRIVATE, PROFILE, "NOTE-FACT", "prices.txt"]) expect(given, never).not.toContain(never);
+    expect(Object.keys(attendant.mcpConfig?.mcpServers ?? {}).filter((name) => name !== "ogb")).toEqual(["agents"]);
+    expect(attendant.argv).not.toContain("--add-dir");
+    expect(readdirSync(join(attendant.cwd, readdirSync(attendant.cwd).find((name) => name.startsWith("link-turn-"))!))).toEqual([]);
+    await turn.finish();
+    await turnWith("reply to:", (one) => JSON.stringify(one.prompt).includes("LINK-REQUEST-OLD"));
     setLink({ state: "ended", endedAt: 2, endedBy: ids.bruno });
   }, 180_000);
 

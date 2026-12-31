@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { startFakeComposioProject, type FakeComposioProject } from "../testing/fake-composio-project.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 type Bridge = { command: string; args: string[]; env: Record<string, string> };
 type Bot = { id: string; threadId: string; defaultBot?: { person?: string }; tasks?: Array<{ busy?: boolean }> };
@@ -105,7 +106,7 @@ describe("story (a): my agent asks a colleague's agent", () => {
     ana = server.cookieFor(["bots.create", "connections.own"]);
     bruno = server.cookieFor(["bots.create", "connections.own"]);
     // U5 (2026-12-27-88): between two people's own agents nothing is released, so who asks here is a shared bot of Ana's.
-    anas = (await server.answer("POST", "/api/bots", ana, {}, { name: "Ana's scheduler" })).body.bot as Bot;
+    anas = (await server.answer("POST", "/api/bots", ana, {}, withOnly({ name: "Ana's scheduler" }, "teamwork"))).body.bot as Bot;
     brunos = await dmzBot(bruno);
     expect((await server.answer("POST", "/api/team/my-connections/apps/googlecalendar/connect", bruno, {}, {})).status).toBe(200);
     brunosUser = fake.links.at(-1)!.user;
