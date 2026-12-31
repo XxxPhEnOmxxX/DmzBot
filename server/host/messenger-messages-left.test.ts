@@ -17,15 +17,17 @@ afterEach(() => { for (const end of ends.splice(0)) end(); vi.useRealTimers(); }
 function fixture() {
   const dir = mkdtempSync(join(tmpdir(), "dmz-left-host-")), store = openMessengers(dir);
   const told: { to: string; title: string; text: string }[] = [], over: string[] = [], quiet = { until: null as number | null };
-  const open = new Set<string>(), blocked: unknown[][] = [], removed = new Set<string>(), opened: unknown[][] = [], broken = { on: false }, heard: Parameters<Parameters<typeof createMessengerMessagesLeft>[0]["onOutcome"]>[0][] = [];
+  const open = new Set<string>(), blocked: unknown[][] = [], removed = new Set<string>(), opened: unknown[][] = [], broken = { on: false }, files = { on: true, words: "said aloud" as string | null }, fetched: unknown[][] = [], heard: Parameters<Parameters<typeof createMessengerMessagesLeft>[0]["onOutcome"]>[0][] = [];
   const host = createMessengerMessagesLeft({
     store,
     channels: {
       channel: (id) => (removed.has(id) ? null : { owner: id === "shop" ? null : "p_lia" }), channels: () => [{ id: "mine", owner: "p_lia" }, { id: "shop", owner: null }],
       linkFor: (channel, bot) => (channel === "mine" && bot === "assistant" ? {} : null),
+      linksOf: (channel) => (channel === "mine" ? [{ permissions: files.on ? ["reply-direct", "media"] : ["reply-direct"] }] : []),
     },
     block: async (channel, contact, by) => { blocked.push([channel, contact, by]); },
     openLine: (channel, bot, contact, words) => { if (broken.on) throw new Error("no lines"); opened.push([channel, bot, contact, words]); },
+    hearVoice: async (channel, { ref }) => { fetched.push([channel, ref]); return files.words; },
     onOutcome: (listener) => { heard.push(listener); return () => {}; },
     inbox: () => ({
       tellOnce: (to, about, { title, text }) => { if (open.has(about)) return null; open.add(about); told.push({ to, title, text }); return null; },
@@ -44,7 +46,7 @@ function fixture() {
     store.db.prepare("INSERT INTO starts (id, channel, link, way, out, fresh, at) VALUES (?, 'mine', 'l', ?, ?, 0, 1)").run(id, way, id);
     for (const listener of heard) listener({ id, conversation, purpose: "to-contact", state });
   };
-  return { host, told, over, quiet, store, blocked, contact, talk, opened, settles, broken, remove: (channel: string) => removed.add(channel), leave: (who: string, text = `words of ${who}`, channel = "mine") => host.leave(channel, store.refOf("one", who), `Name ${who} +5511999990000`, { text }) };
+  return { host, told, over, quiet, store, blocked, contact, talk, opened, settles, broken, files, fetched, remove: (channel: string) => removed.add(channel), leave: (who: string, text = `words of ${who}`, channel = "mine") => host.leave(channel, store.refOf("one", who), `Name ${who} +5511999990000`, { text }) };
 }
 
 describe("what a stranger leaves", () => {
@@ -262,5 +264,41 @@ describe("answering who left a message", () => {
     box.broken.on = true;
     expect(() => box.settles(talk, "order", "sent")).not.toThrow();
     expect(box.host.list("mine")).toHaveLength(1);
+  });
+});
+
+describe("a voice note that a stranger left", () => {
+  const VOICE = { ref: "f1", kind: "voice" as const }, voiceOf = (box: ReturnType<typeof fixture>, who = "eve", channel = "mine") => box.host.voice(channel, box.store.refOf("one", who), VOICE);
+
+  it("is neither fetched nor transcribed without the permission for files", async () => {
+    const box = fixture();
+    box.files.on = false;
+    expect(await voiceOf(box)).toEqual({ unheard: "no-files" });
+    expect(box.fetched).toEqual([]);
+    box.files.on = true;
+    expect(await voiceOf(box)).toEqual({ text: "said aloud" });
+    expect(box.fetched).toEqual([["mine", "f1"]]);
+  });
+
+  it("is not fetched where nothing of it would be kept", async () => {
+    const box = fixture();
+    box.host.leave("mine", box.store.refOf("one", "eve"), "Eve", { text: "one", files: [{ kind: "voice" }] });
+    for (const who of ["a", "b", "c"]) box.leave("trent", who);
+    for (let n = 0; n < 18; n++) box.leave(`s${n}`);
+    // Eve has one already, trent has all of one day, and the channel has all of its strangers.
+    for (const who of ["eve", "trent", "new"]) expect(await voiceOf(box, who), who).toEqual({ unheard: "failed" });
+    expect(await voiceOf(box, "eve", "shop")).toEqual({ unheard: "failed" });
+    box.host.configure("mine", { off: true });
+    expect(await voiceOf(box, "s0")).toEqual({ unheard: "failed" });
+    expect(box.fetched).toEqual([]);
+  });
+
+  it("says in plain words in their line why it is not there", () => {
+    const box = fixture(), talk = box.talk("eve");
+    box.host.leave("mine", box.store.refOf("one", "eve"), "Eve", { files: [{ kind: "voice", unheard: "no-files" }] });
+    box.host.leave("mine", box.store.refOf("one", "eve"), "Eve", { files: [{ kind: "voice", unheard: "failed" }] });
+    box.host.leave("mine", box.store.refOf("one", "eve"), "Eve", { text: "said aloud", files: [{ kind: "voice" }] });
+    box.settles(talk, "order", "sent");
+    expect(box.opened[0]![3]).toBe("Left a voice note; this channel does not take files.\nLeft a voice note that could not be turned into text.\nsaid aloud");
   });
 });

@@ -4,7 +4,9 @@ import type { MessengerDb } from "./db.ts";
 import type { MediaKind } from "./driver.ts";
 import { shownName } from "./sender.ts";
 
-export interface LeftWords { text?: string; files?: readonly { kind: MediaKind; name?: string }[] }
+/** Why a voice note left is not in words: the channel takes no files, or nobody could transcribe it. */
+export type Unheard = "no-files" | "failed";
+export interface LeftWords { text?: string; files?: readonly { kind: MediaKind; name?: string; unheard?: Unheard }[] }
 /** `ref`: of who left it, in the space of the channel. */
 export interface Left extends LeftWords { number: number; ref: string; name: string; at: number }
 export interface LeftSettings { off: boolean; /** How long at least between notices; null: an hour, or a day with none answered. */ every: number | null }
@@ -63,10 +65,20 @@ export function createMessagesLeft({ db, seal, open }: Pick<MessengerDb, "db" | 
       const room = EACH_CHARACTERS - own.reduce((sum, one) => sum + [...one.text ?? ""].length, 0);
       const words = [...text ?? ""].slice(0, Math.max(room, 0)).join("");
       if (!words && !files?.length) return past(channel, "over");
-      const kept = { name: shownName(name), ...(words ? { text: words } : {}), ...(files?.length ? { files: files.slice(0, FILES).map((file) => ({ kind: file.kind, ...(file.name ? { name: shownName(file.name) } : {}) })) } : {}) };
+      const kept = { name: shownName(name), ...(words ? { text: words } : {}), ...(files?.length ? { files: files.slice(0, FILES).map((file) => ({ kind: file.kind, ...(file.name ? { name: shownName(file.name) } : {}), ...(file.unheard ? { unheard: file.unheard } : {}) })) } : {}) };
       const number = Number(db.prepare("INSERT INTO messages_left (channel, ref, sealed, at) VALUES (?, ?, x'00', ?)").run(channel, ref, Date.now()).lastInsertRowid);
       db.prepare("UPDATE messages_left SET sealed = ? WHERE number = ?").run(seal("message-left", bound(channel, number), JSON.stringify(kept)), number);
       return "kept";
+    },
+
+    /** Whether one more voice note of theirs would be kept: asked before it is fetched. One a day from each. */
+    voiceRoom(channel: string, ref: string): boolean {
+      expire();
+      if (db.prepare("SELECT 1 FROM left_ignored WHERE channel = ? AND ref = ?").get(channel, ref)) return false;
+      const since = Date.now() - DAY;
+      const own = rowsOf(channel).filter((row) => row.ref === ref && Number(row.at) > since).flatMap((row) => read(channel, row));
+      if (own.length >= EACH_MESSAGES || own.some(({ files }) => files?.some(({ kind }) => kind === "voice"))) return false;
+      return own.length > 0 || Number(db.prepare("SELECT count(DISTINCT ref) AS n FROM messages_left WHERE channel = ? AND at > ?").get(channel, since)!.n) < STRANGERS;
     },
 
     /** The channels something is kept of; what is past its time goes on the way. */

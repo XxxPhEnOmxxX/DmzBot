@@ -3,7 +3,8 @@
 // conversation, which a model reads; it is read by the owner's bot when asked.
 import type { TurnRef } from "../../shared/mandate.ts";
 import type { MessengerDb } from "../messengers/db.ts";
-import { createMessagesLeft, type Kept, type LeftWords } from "../messengers/messages-left.ts";
+import type { IncomingMedia } from "../messengers/driver.ts";
+import { createMessagesLeft, type Kept, type Left, type LeftWords, type Unheard } from "../messengers/messages-left.ts";
 import type { Outbox } from "../messengers/outbox.ts";
 import type { StartOrigin } from "../messengers/start-rule.ts";
 import { personKeyOf } from "../person-key.ts";
@@ -14,12 +15,14 @@ import type { PersonInbox } from "./person-inbox.ts";
 export interface MessagesLeftDeps {
   store: Pick<MessengerDb, "db" | "seal" | "open">;
   /** `owner`: a person's id, on the channel of someone's own. */
-  channels: { channel(id: string): { owner: string | null } | null; channels(): readonly { id: string; owner: string | null }[]; linkFor(channel: string, bot: string, person: string): unknown };
+  channels: { channel(id: string): { owner: string | null } | null; channels(): readonly { id: string; owner: string | null }[]; linkFor(channel: string, bot: string, person: string): unknown; linksOf(channel: string): readonly { permissions: readonly string[] }[] };
   /** As a block on the screen is (messengers/contacts.ts): on the record, and what is open with them ends. */
   block(channel: string, contact: string, by: string): Promise<void>;
   inbox(): Pick<PersonInbox, "tellOnce" | "over">;
   /** Opens this contact's line with the bot, with these words as the first of theirs, as what someone outside wrote. */
   openLine(channel: string, bot: string, contact: string, words: string): void;
+  /** The words of a voice note of a stranger; null when nobody heard it (left-voice.ts). */
+  hearVoice(channel: string, voice: IncomingMedia): Promise<string | null>;
   onOutcome: Outbox["onOutcome"];
   language: LineLanguage;
   quietUntil(personKey: string, at: number): number | null;
@@ -31,6 +34,7 @@ const UNANSWERED_MS = 3 * DAY;
 /** How often what waits for its hour is looked at. */
 const SWEEP_MS = 5 * 60_000;
 const about = (channel: string) => `messenger-left:${channel}`;
+const UNHEARD = { "no-files": "server.messengers.leftVoiceNoFiles", failed: "server.messengers.leftVoiceUnheard" } as const satisfies Record<Unheard, string>;
 
 export type LeftAsk =
   | { action: "left_read" }
@@ -106,12 +110,15 @@ export function createMessengerMessagesLeft(deps: MessagesLeftDeps) {
     if (!place) return;
     const channel = String(place.channel), waiting = left.list(channel).filter((one) => one.ref === place.ref);
     if (!waiting.length) return;
-    const words = waiting.flatMap(({ text, files }) => [...(text ? [text] : []), ...(files ?? []).map(({ kind, name }) => `[${name ? `${kind} ${name}` : kind}]`)]).join("\n");
+    const owner = deps.channels.channel(channel)?.owner, language = owner ? deps.language(personKeyOf(owner)) : undefined;
+    const words = waiting.flatMap(({ text, files }: Left) => [...(text ? [text] : []), ...(files ?? []).flatMap(({ kind, name, unheard }) => {
+      if (kind !== "voice") return [`[${name ? `${kind} ${name}` : kind}]`];
+      return unheard ? [serverLine(language, UNHEARD[unheard])] : [];
+    })]).join("\n");
     // The order is out either way; what was left stays listed when its line cannot take it.
     try { deps.openLine(channel, bot, String(place.contact), words); }
     catch (error) { console.warn(`messengers: a message left was not put into its line (${error instanceof Error ? error.name : "unknown"})`); return; }
     left.drop(channel, String(place.ref));
-    const owner = deps.channels.channel(channel)?.owner;
     if (owner) tell(channel, owner);
   }
 
@@ -140,6 +147,14 @@ export function createMessengerMessagesLeft(deps: MessagesLeftDeps) {
     },
     sweep,
     list: left.list,
+    /** Fetched only where what is left would be kept, and only with the permission for files that a link of the channel has. */
+    async voice(channel: string, ref: string, media: IncomingMedia): Promise<{ text: string } | { unheard: Unheard }> {
+      const owner = deps.channels.channel(channel)?.owner;
+      if (owner === null || owner === undefined || left.settings(channel).off || !left.voiceRoom(channel, ref)) return { unheard: "failed" };
+      if (!deps.channels.linksOf(channel).some(({ permissions }) => permissions.includes("media"))) return { unheard: "no-files" };
+      const text = await deps.hearVoice(channel, media);
+      return text === null ? { unheard: "failed" } : { text };
+    },
     configure: left.configure,
     /** Whether this person has a channel of their own that this bot answers on. */
     has: (owner: string, bot: string): boolean => channelsOf(owner, bot).length > 0,
