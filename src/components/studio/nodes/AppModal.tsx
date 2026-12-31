@@ -21,9 +21,10 @@ export function AppModal({ bot, app, apps, field, onClose }: { bot: Bot; app: Bo
   // A first list names every other app, to take nothing from them: only with all of them known may one be started. An answer
   // with no app at all may be one that could not read them.
   const known = manages ? apps.phase === "ready" : slug === EMAIL_SLUG ? Boolean(told?.apps.length) : used?.on === true;
-  const slugs = manages ? everyAppSlug(apps) : [...(told?.apps.map((one) => one.slug) ?? []), ...(told?.personApps ?? []), EMAIL_SLUG], limits = known || bot.connectorScopes !== undefined, tools = known || bot.connectorTools !== undefined;
+  const slugs = manages ? everyAppSlug(apps) : [...(told?.apps.map((one) => one.slug) ?? []), EMAIL_SLUG], limits = known || bot.connectorScopes !== undefined, tools = known || bot.connectorTools !== undefined;
   const accounts = manages ? app.accounts ?? [] : used?.accounts?.map(({ id, name }) => ({ id, alias: name })) ?? [], ids = accounts.map(({ id }) => id), limit = bot.connectorScopes?.accounts?.[slug], allowed = limit?.filter((id) => ids.includes(id)) ?? ids;
-  const put = (next: Parameters<typeof appLimits>[3], at: string) => void save({ connectorScopes: appLimits(bot, slugs, slug, next) }, { at, said, final: !opens });
+  // Who does not manage connections is not told which apps each person connects: the server adds them to a first list.
+  const put = (next: Parameters<typeof appLimits>[3], at: string) => void save({ connectorScopes: appLimits(bot, slugs, slug, next) }, { at, said, final: !opens, ...(!manages && !bot.connectorScopes && { along: { keepPersonApps: true } }) });
   const grant = bot.connectorTools?.[slug]?.tools, picked = !manages && Array.isArray(grant) ? grant : null;
   return <NodeModal onClose={onClose} steps={[{ title: label, body: <div className="space-y-5">
     {!opens && limits && <p className="text-[13px] text-ink-secondary">{t("studio.tools.onlyLess")}</p>}

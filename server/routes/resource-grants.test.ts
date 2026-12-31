@@ -162,10 +162,12 @@ describe("what one bot gets", () => {
     ]);
   });
 
-  it("tells who edits the bot, and only them, the apps each person connects for themselves", async () => {
-    const answer = async (edits: boolean) => (await (await serve({ edits: () => edits })).get("/api/bots/a/resources")).body;
-    expect(await answer(true)).toMatchObject({ personApps: ["notion"] });
-    expect(await answer(false)).not.toHaveProperty("personApps");
+  it("tells nobody, not who edits the bot either, the names of the apps each person connects for themselves", async () => {
+    for (const edits of [true, false]) {
+      const { body } = await (await serve({ edits: () => edits })).get("/api/bots/a/resources");
+      expect(body, `edits: ${edits}`).not.toHaveProperty("personApps");
+      expect(JSON.stringify(body), `edits: ${edits}`).not.toContain("notion");
+    }
   });
 
   it("answers 404 for a bot that is not there", async () => {

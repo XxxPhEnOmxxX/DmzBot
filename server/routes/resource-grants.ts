@@ -119,7 +119,7 @@ export function createResourceGrantRoutes(deps: ResourceGrantRouteDeps): RouteHa
       const connected = answer.apps.length ? await deps.appAccounts().catch(() => ({} as Record<string, never[]>)) : {};
       // Asked again after the wait: the bot as it is now.
       const now = deps.bot(bot.id) ?? bot;
-      return json(res, 200, { ...answer, personApps: deps.personApps(), apps: answer.apps.map((one) => ({ ...one, ...appChoice(now, one.slug, connected[one.slug] ?? []) })) });
+      return json(res, 200, { ...answer, apps: answer.apps.map((one) => ({ ...one, ...appChoice(now, one.slug, connected[one.slug] ?? []) })) });
     }
     return PASS;
   };
