@@ -106,6 +106,45 @@ it("asks of the bot's owner too: who manages bots alone lends no pause to an adm
   expect(given, JSON.stringify(given.body)).toMatchObject({ status: 403, body: { code: "denied" } });
 }, 90_000);
 
+it("shows the map the cards of mcp_server that give access, to who could say yes to them there", async () => {
+  const waiting = async (cookie = owner) => (await ok(cookie, "GET", "/api/studio/asks")).asks as { threadId: string; requestId: string }[];
+  const asked = async (turn: Awaited<ReturnType<typeof turnOf>> & { cookie: string }, body: object) => {
+    const answer = await turn.internal("POST", "mcp-servers", body);
+    expect(answer.status, JSON.stringify(answer.body)).toBe(202);
+    const { messages } = await ok(turn.cookie, "GET", `/api/threads/${turn.threadId}/messages`);
+    return (messages as { card?: any }[]).filter((one) => one.card?.mcpRequest).at(-1)!.card.requestId as string;
+  };
+  const person = async (cookie: string, marker: string) => ({ ...(await turnOf(cookie, marker)), cookie });
+  const release = { action: "release", name: "notas", bots: ["group:Oficina"] };
+
+  // Who reads the conversation and may no longer manage connections gets nothing; who may, and does not read it, neither.
+  const keeper = server.cookieFor(["connectors.manage", "bots.trust"]), theirs = await person(keeper, "give the shop the notes");
+  const kept = await asked(theirs, release);
+  expect([await waiting(keeper), await waiting()]).toMatchObject([[{ requestId: kept }], []]);
+  server.database((db) => db.prepare("DELETE FROM profile_permissions WHERE profile_id = ? AND permission = 'connectors.manage'").run(server.profileOf(keeper)));
+  expect(await waiting(keeper)).toEqual([]);
+
+  const turn = await person(owner, "give the whole shop the notes");
+  const requestId = await asked(turn, release);
+  expect(await waiting()).toMatchObject([{ threadId: turn.threadId, requestId, reason: "", nodes: [`unit:${group}`], preview: { confirm: true, lines: expect.arrayContaining([expect.stringContaining("Oficina")]), gains: [] } }]);
+  await ok(owner, "POST", `/api/threads/${turn.threadId}/respond`, { requestId, behavior: "allow" });
+  expect(await waiting()).toEqual([]);
+
+  const other = (await ok(owner, "POST", "/api/bots", { name: "Balcão" })).bot.id as string;
+  const open = await asked(turn, { action: "release_address", address: "http://10.1.2.3:9443" });
+  const stale = await asked(turn, { action: "release", name: "notas", bots: ["Balcão"] });
+  expect(await waiting()).toMatchObject([
+    { requestId: open, nodes: [], preview: { confirm: true, lines: expect.arrayContaining([expect.stringContaining("10.1.2.3")]) } },
+    { requestId: stale, nodes: [`bot:${other}`], preview: { confirm: true, gains: [{ family: "mcp", text: expect.stringContaining("Balcão") }] } },
+  ]);
+  // A server that reaches elsewhere is not what the card asked for: the yes would apply nothing, and the map shows no preview.
+  await ok(owner, "PUT", "/api/mcp/servers/notas", { command: process.execPath, args: ["--help"] });
+  expect((await waiting())[1]).toMatchObject({ requestId: stale, nodes: [], preview: null });
+  await ok(owner, "POST", `/api/threads/${turn.threadId}/respond`, { requestId: open, behavior: "deny" });
+  await ok(owner, "POST", `/api/threads/${turn.threadId}/respond`, { requestId: stale, behavior: "deny" });
+  expect(await waiting()).toEqual([]);
+}, 120_000);
+
 it("is listed to a person's main bot alone, and answers nothing to a bot that had it left out", async () => {
   const main = await turnOf(owner, "what is there"), other = await turnOf(owner, "and you", till);
   expect([main.env.DMZ_STUDIO, other.env.DMZ_STUDIO]).toEqual(["1", undefined]);

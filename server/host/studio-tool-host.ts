@@ -14,7 +14,7 @@ import { createInternalStudioRoutes } from "../routes/internal-studio.ts";
 import type { RouteHandler } from "../routes/pass.ts";
 import type { Store } from "../store.ts";
 import { cardMarks, watchCards } from "../studio/card-marks.ts";
-import { createAskList, groupAsk } from "../studio/asks.ts";
+import { createAskList, groupAsk, releaseAsk } from "../studio/asks.ts";
 import { createStudioRequests, type StudioTurn } from "../studio/requests.ts";
 import { createThreadReaders } from "../studio/thread-readers.ts";
 import { unitLine } from "../unit-grants.ts";
@@ -62,7 +62,13 @@ export function createStudioToolHost({ dataDir, studio, store, identity, turns, 
     return owner && isPersonKey(owner) ? owner : null;
   };
   const requests = createStudioRequests({ ownerOf, history: studio.history, changes: studio.changes, operations: studio.operations, viewer: studio.viewer, read: studio.read, readersOf, unitsAbove: (botId) => unitLine(identity.org.read().units, store.bot(botId)?.unitId), store, carded: studio.marks.carded, language });
-  const waiting = createAskList({ file: join(dataDir, "studio-asks.json"), onChange: (listener) => void store.onChange(listener), pending: (ask) => (store.messagesFor(ask.threadId).some(({ card }) => card?.requestId === ask.requestId && card.orgRequest) ? groupAsk(ask) : requests.pending(ask)) });
+  const waiting = createAskList({
+    file: join(dataDir, "studio-asks.json"), onChange: (listener) => void store.onChange(listener),
+    pending: (ask) => {
+      const card = store.messagesFor(ask.threadId).find(({ card }) => card?.requestId === ask.requestId)?.card;
+      return card?.orgRequest ? groupAsk(ask) : card?.mcpRequest ? releaseAsk(ask) : requests.pending(ask);
+    },
+  });
   studio.asks.serve(waiting.of);
 
   return {
