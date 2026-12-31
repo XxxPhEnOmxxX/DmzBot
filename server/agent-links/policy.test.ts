@@ -108,12 +108,12 @@ describe("narrowing", () => {
     ["fewer addresses", { released: { classes: ["write"] } }, true],
     ["another file", { released: { files: [{ name: "a", path: "/b" }] } }, false],
     ["fewer rounds", { maxRounds: 2 }, true],
-    ["no round limit", { maxRounds: null }, false],
+    ["no number of its own, where the installation's is higher", { maxRounds: null }, false],
     ["an earlier date", { expiresAt: 500 }, true],
     ["no date", { expiresAt: null }, false],
     ["another mode", { mode: "requester" as const, released: {} }, false],
   ])("%s", (_name, next, expected) => {
-    expect(onlyNarrows(base, { ...base, ...next } as typeof base)).toBe(expected);
+    expect(onlyNarrows(base, { ...base, ...next } as typeof base, 10)).toBe(expected);
   });
 });
 
