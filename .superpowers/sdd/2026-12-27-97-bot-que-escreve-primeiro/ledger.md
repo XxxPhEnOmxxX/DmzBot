@@ -326,3 +326,10 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 - Tela: a lista do que os bots começaram (botão "Começadas por bots", só para quem administra o canal) e, no `MandateDialog`, a autorização de escrever primeiro, só onde o servidor responde `able.writeOutside`. Fonte só por campo do evento até o P12b.
 - 31/12 (exec-97d), decisão do Chefe sobre o A1 da revisão das telas: na lista de inícios o nome de quem pediu só vai a quem passa em seesPerson (personByKey); senão a resposta leva by: null e a tela diz "A pedido de uma pessoa". Vermelho visto na rota e na tela antes do conserto.
 - 31/12 (exec-97d), autorização de escrever primeiro: o campo diz de que é, o motivo tem caixa de três linhas com o limite do esquema à vista; roteiro de navegador autoriza um canal de entrada de verdade. E2e que tinham falhado sem DMZ_BROWSER_SANDBOX=0: 20 passam com a variável; bot-tools-ui:167 e control-dmz-ui:224 falham igual na base b55a5623a2.
+
+## P12c — Telefone vindo de webhook simples ou de evento de app (2026-12-31)
+
+- **Decisão por delegação de 31/12** (Chefe, sobre D10(a)): o campo é um caminho de chaves por ponto (ex.: `data.customer.phone`), sem lista nem curinga, até 5 níveis, e o valor nele tem de ser só o telefone. Rodada manual e teste do gatilho não escrevem a telefone de evento; conversa continuada por uma pessoa segue a regra da ordem; valem os limites da automação de canal de entrada.
+- **O que se guarda** (`server/routine-sources.ts`): só o valor no caminho declarado, só enquanto o run está aberto (na fila, rodando ou esperando), em `routines.json` à parte do run, que os clientes leem. Sobrevive a reinício com o run na fila. Sem caminho declarado na hora da chegada, nada se guarda. Sem versão de banco.
+- **Quem chama** (`server/host/automation-run.ts`): a mesma prova do run de canal (`ownRunOf`); o P12b usa o mesmo fornecedor, também para rotina agendada, e o tipo é recusado pelo mandato.
+- **Limite:** evento que chegou antes de a automação ser autorizada não prova nada.

@@ -293,7 +293,7 @@ describe("a bot that writes first to someone outside, by a person's order", () =
     await ok("PUT", `/api/automations/${id}/mandate`, { classes: ["send-pay"], native: "refused", outside: "refuse", writeOutside: { to: "clients", reason: "they asked", source: { kind: "event", field: "data.customer.phone" }, perDay: 5 } });
     rmSync(at("release"), { force: true }); rmSync(server.dumpPath, { force: true });
     const body = { data: { customer: { phone: `+${client}` }, note: `call +${stranger}` } };
-    expect((await fetch(`http://127.0.0.1:${server.port() + 1}/hooks/${endpointId}`, { method: "POST", headers: { "x-dmzbot-secret": made.secret, "content-type": "application/json" }, body: JSON.stringify(body) })).status).toBe(202);
+    expect((await fetch(`http://127.0.0.1:${server.port() + 1}/hooks/${endpointId}`, { method: "POST", headers: { "x-dmzbot-secret": made.credential.secret, "content-type": "application/json" }, body: JSON.stringify(body) })).status).toBe(202);
     await vi.waitFor(() => { expect(readFileSync(server.dumpPath, "utf8"), server.output().slice(-2_000)).toContain("tell the client"); }, WAIT);
     expect(env().DMZ_WRITE_FIRST).toBe("1");
     token = env().DMZ_COMMS_TOKEN!;

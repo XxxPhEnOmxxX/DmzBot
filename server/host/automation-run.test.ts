@@ -5,10 +5,10 @@ import { automationRunOf } from "./automation-run.ts";
 const RUN = { id: "run-1", routineId: "hook", botId: "bot-1", threadId: "t-1", webhookId: "hook", status: "running" };
 const CALLER = { botId: "bot-1", threadId: "t-1", generation: "g-1" };
 
-const runFor = (run: object = {}, { own = RUN.id as string | undefined, stopped = false, caller = {}, generations = ["g-1"], resumed = false } = {}) =>
+const runFor = (run: object = {}, { own = RUN.id as string | null, stopped = false, caller = {}, generations = ["g-1"], resumed = false } = {}) =>
   automationRunOf({ ...CALLER, ...caller }, {
     request: () => ({ generations: new Set(generations), stopped }),
-    runOf: (generation) => (generation === "g-1" && own !== undefined ? { run: own, resumed } : undefined),
+    runOf: (generation) => (generation === "g-1" && own !== null ? { run: own, resumed } : undefined),
     run: (id) => (id === RUN.id ? ({ ...RUN, ...run } as never) : undefined),
   });
 
@@ -24,7 +24,7 @@ describe("the automation run whose own turn is calling", () => {
   });
 
   it.each<[string, Parameters<typeof runFor>]>([
-    ["a person's turn, though the run waits there", [{ status: "waiting" }, { own: undefined }]],
+    ["a person's turn, though the run waits there", [{ status: "waiting" }, { own: null }]],
     ["a turn a newer one took over", [{}, { generations: ["g-2"] }]],
     ["a stopped turn", [{}, { stopped: true }]],
     ["a run that ended", [{ status: "completed" }]],

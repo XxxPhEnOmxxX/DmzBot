@@ -36,7 +36,7 @@ const unwritten = (key: "serverError.mandate.writeOutsideWeb" | "serverError.man
 /** The automations whose run starts from an event the server keeps a number of: what a source "event" can name. */
 const EVENT_STARTED: ReadonlySet<string> = new Set<WorkSubject["kind"]>(["channel", "webhook", "app"]);
 /** A webhook's or an app event's field is a path of keys (routine-sources.ts): no list, no wildcard, five levels at most. */
-const sourcePath = (field: string): boolean => /^[^.\s*\[\]]+(\.[^.\s*\[\]]+){0,4}$/.test(field);
+const sourcePath = (field: string): boolean => /^[^.\s*[\]]+(\.[^.\s*[\]]+){0,4}$/.test(field);
 /** Who changes a mandate. `screen`: the person themself, on the web screen. */
 export interface MandateAuthor { person: string; unattended: boolean; screen?: true }
 
