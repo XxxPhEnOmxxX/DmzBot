@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { STUDIO_ROOT, type StudioNode, type StudioView } from "../../shared/studio.ts";
 import { createChanges, type NewChange, type StoredOperation } from "./changes.ts";
 import { createStudioHistory } from "./history-reader.ts";
-import "../server-line-packs.ts";
 import { createStudioOperations, type OperationFamily } from "./apply.ts";
 import type { BotLook } from "./bot-look.ts";
 import { resourceFamily } from "./resource-operations.ts";
@@ -27,6 +26,8 @@ let screenOnly: string | null;
 let withChannel: boolean;
 /** A whole text the preview shows. */
 let shows: string | null;
+/** Whether the preview says part of it is kept from the person. */
+let hides: boolean;
 /** What a run says it could not put back. */
 let notice: string | null;
 
@@ -36,7 +37,7 @@ const viewer = (key: string): StudioViewer | null => {
   if (!who?.active) return null;
   return {
     person: key, auth: { kind: "session", via: "cookie", session: { id: "", userId: key }, principal: { permissions: new Set(who.may) } } as unknown as RequestAuth,
-    visible: { bot: (id: string) => !who.unseen.has(id), level: (id: string) => (who.edits.has(id) ? "edit" : "chat") } as unknown as StudioViewer["visible"],
+    visible: { bot: (id: string) => !who.unseen.has(id), level: (id: string) => (who.edits.has(id) ? "edit" : "chat"), thread: () => !who.unseen.has("thread") } as unknown as StudioViewer["visible"],
   };
 };
 const read = async (who: StudioViewer): Promise<StudioView> => {
@@ -60,7 +61,7 @@ function make() {
   });
   const narrowed = screenOnly ? { ...family.operations, [screenOnly]: { ...family.operations[screenOnly]!, paths: ["screen" as const] } } : family.operations;
   const interrupted: OperationFamily = { ...family, operations: narrowed,
-    run: (who, operations, hooks, via, by) => family.run(who, operations, { ...hooks, record: (outcome) => hooks.record(notice === null ? outcome : { ...outcome, notices: [notice] }) }, via, by), rehearse: async (...args) => { planned.push(args[0]); const seen = await family.rehearse(...args); between(); return shows === null ? seen : { ...seen, shown: [shows] }; } };
+    run: (who, operations, hooks, via, by) => family.run(who, operations, { ...hooks, record: (outcome) => hooks.record(notice === null ? outcome : { ...outcome, notices: [notice] }) }, via, by), rehearse: async (...args) => { planned.push(args[0]); const seen = await family.rehearse(...args); between(); const told = hides ? { ...seen, hidden: true } : seen; return shows === null ? told : { ...told, shown: [shows] }; } };
   const ids: Record<string, string> = { [ana]: "ana", [rui]: "rui", [owner]: "owner" };
   const changes = createChanges(identity.db), idFor = (key: string) => idOf[key] ?? ids[key]!;
   const history = createStudioHistory({
@@ -93,7 +94,7 @@ beforeEach(() => {
   idOf = Object.fromEntries(made.map((id) => [personKeyOf(id), id]));
   people = { [ana]: person(), [rui]: person(), [owner]: person() };
   bots = [{ id: "main", name: "DmzBot", unitId: "desk" }, { id: "till", name: "Caixa", unitId: "ops" }, { id: "twin", name: "Caixa", unitId: "desk" }];
-  paused = new Set(); readers = [ana]; cards = []; between = () => {}; botOwnerNow = ana; opens = () => true; screenOnly = null; withChannel = false; shows = null; notice = null;
+  paused = new Set(); readers = [ana]; cards = []; between = () => {}; botOwnerNow = ana; opens = () => true; screenOnly = null; withChannel = false; shows = null; hides = false; notice = null;
 });
 afterEach(() => identity.close());
 
@@ -577,5 +578,56 @@ describe("the changes of the past, by the conversation", () => {
     botOwnerNow = owner;
     expect(await refused(make().submit(turn({ owner }), ask(takeBack(change))))).toMatchObject({ status: 403, code: "denied" });
     expect([...paused]).toEqual(["bot:till"]);
+  });
+});
+
+describe("what waits for the person's yes, for the map", () => {
+  const ask = () => ({ reason: "Pedido", operations: [block(false)] });
+  const waiting = async (person = ana) => {
+    const service = make(), card = cards.at(-1)!.card;
+    return service.pending({ threadId: "t", requestId: card.requestId, person });
+  };
+  beforeEach(async () => {
+    Object.assign(bots.find(({ id }) => id === "till")!, { mcpServers: ["erp"] });
+    await make().submit(turn(), ask());
+  });
+
+  it("is told to who asked, with the preview as it is now and the nodes they see", async () => {
+    expect(await waiting()).toMatchObject({ threadId: "t", requestId: cards[0].card.requestId, reason: "Pedido", nodes: ["bot:till"], preview: { confirm: true, lines: [expect.stringContaining("Caixa")] } });
+    bots.find(({ id }) => id === "till")!.name = "Balcão";
+    expect(await waiting()).toMatchObject({ preview: { lines: [expect.stringContaining("Balcão")] } });
+    expect([rows(), cards.length]).toEqual([[], 1]);
+  });
+
+  it("is nobody else's, and not of who no longer reads the conversation", async () => {
+    expect(await waiting(rui)).toBeNull();
+    people[ana]!.unseen.add("thread");
+    expect(await waiting()).toBeNull();
+    people[ana] = person({ active: false });
+    expect(await waiting()).toBeNull();
+  });
+
+  it("is another card, with a request of its own, once a yes finds the preview changed", async () => {
+    const old = cards[0].card.requestId as string;
+    bots.find(({ id }) => id === "till")!.name = "Balcão";
+    expect(await make().answer({ threadId: "t", requestId: old, behavior: "allow", person: ana })).toMatchObject({ status: 409 });
+    expect(await make().pending({ threadId: "t", requestId: old, person: ana })).toBe("closed");
+    expect(await make().answer({ threadId: "t", requestId: old, behavior: "allow", person: ana })).toMatchObject({ body: { alreadySettled: true } });
+    expect(await waiting()).toMatchObject({ requestId: cards[1].card.requestId, preview: { lines: [expect.stringContaining("Balcão")] } });
+    expect(rows()).toEqual([]);
+  });
+
+  it("is over once the card is answered", async () => {
+    await make().answer({ threadId: "t", requestId: cards[0].card.requestId, behavior: "deny", person: ana });
+    expect(await waiting()).toBe("closed");
+    expect(await make().pending({ threadId: "t", requestId: "other", person: ana })).toBe("closed");
+  });
+
+  it("has no preview and no node where it could no longer be applied", async () => {
+    people[ana] = person({ edits: new Set() });
+    expect(await waiting()).toMatchObject({ preview: null, nodes: [] });
+    people[ana] = person();
+    hides = true;
+    expect(await waiting()).toMatchObject({ preview: null, nodes: [] });
   });
 });
