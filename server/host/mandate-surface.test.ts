@@ -1,6 +1,8 @@
 // What a turn's trigger_info is told of one automation's unattended work, by the level its person sees it at (2026-12-13-10 F6).
 import { describe, expect, it } from "vitest";
 
+import { personKey } from "../person-key.ts";
+import { PASS } from "../routes/table.ts";
 import type { RoutineRun } from "../routines.ts";
 import { createMandateSurface, type MandateSurfaceDeps } from "./mandate-surface.ts";
 
@@ -26,5 +28,37 @@ describe("trigger_info's follow-up", () => {
     const told = surface.followUp("r1", () => ({ person: "p_marta", summary: false, sees: () => false }));
     expect(told).toMatchObject({ results: [{ status: "completed", answer: "OUTPUT-HIDDEN" }] });
     expect(JSON.stringify(told)).not.toContain("TARGET-HIDDEN");
+  });
+});
+
+describe("who answers what the work of a channel trigger waits for (2026-12-27-99)", () => {
+  const answered: unknown[] = [], session = (name: string) => ({ id: name, email: `${name}@example.test`, userId: name, identityPerson: true });
+  const trigger = { id: "t1", name: "Leaks", botId: "bot", createdBy: personKey(session("ana")), enabled: true };
+  const wait = { id: "p1", subject: { kind: "messenger-trigger", id: "t1" }, state: "waiting", cls: "write", tool: "save", reason: "outside-mandate", responsible: personKey(session("ana")), at: 1, expiresAt: 9 };
+  const made = (botShown = true) => createMandateSurface({
+    routines: () => [], webhooks: () => [], apps: () => null, runs: () => [], channels: { get: () => undefined },
+    visible: () => ({ bot: () => botShown, automationLevel: () => "whole" }),
+    authority: { item: (id: string) => (id === "t1" ? trigger : undefined), subjectOf: (id: string) => (id === "t1" ? { kind: "messenger-trigger", id } : undefined) },
+    mandates: { pendings: () => [wait], answer: (...given: unknown[]) => { answered.push(given); return true; }, get: () => undefined },
+    log: { events: () => [] }, turns: {}, store: {},
+  } as unknown as MandateSurfaceDeps);
+  const call = async (surface: ReturnType<typeof made>, account: string, path: string, body?: unknown) => {
+    let status = 0;
+    const context = { req: {}, res: {}, path, method: body ? "POST" : "GET", auth: { kind: "session", session: session(account) }, json: (_res: unknown, code: number) => { status = code; }, readBody: async () => body };
+    for (const route of surface.routes) if (await route(context as never) !== PASS) break;
+    return status;
+  };
+
+  it("takes the answer of the responsible, and of nobody else or of one who no longer sees the bot", async () => {
+    const answer = { allow: true }, path = "/api/automations/t1/pendings/p1";
+    expect(await call(made(), "ana", path, answer)).toBe(200);
+    expect(answered).toHaveLength(1);
+    expect(await call(made(), "bia", path, answer)).not.toBe(200);
+    expect(await call(made(false), "ana", path, answer)).toBe(403);
+    expect(answered).toHaveLength(1);
+  });
+
+  it("opens no other way to change what the trigger may do alone", async () => {
+    expect(made().sees({ kind: "session", session: session("ana") } as never, "t1")).toBe(false);
   });
 });
