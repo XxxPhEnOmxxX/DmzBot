@@ -125,7 +125,7 @@ describe("an automation writing first", () => {
   });
 
   it("takes only an approved template where the channel asks for one, filled and saying how to stop", async () => {
-    const approved: MessageTemplate = { name: "ready", language: "pt_BR", text: "Seu laudo {{1}} está pronto. Responda PARAR para não receber mais.", fields: ["1"], category: "utility", usable: true };
+    const approved: MessageTemplate = { name: "ready", language: "pt_BR", text: "Seu laudo {{1}} está pronto. Responda PARAR para não receber mais.", fields: ["1"], category: "utility", usable: true, state: "APPROVED" };
     const made = setup({ templatesOn: async () => [approved] });
     made.state.ways = [{ channel: "wa", name: "WhatsApp", finds: true, templates: true }];
     expect(await made.say()).toMatchObject({ ok: false });
@@ -135,7 +135,7 @@ describe("an automation writing first", () => {
   });
 
   it("sends no template that does not say how to stop", async () => {
-    const approved: MessageTemplate = { name: "ready", language: "pt_BR", text: "Seu laudo está pronto.", fields: [], category: "utility", usable: true };
+    const approved: MessageTemplate = { name: "ready", language: "pt_BR", text: "Seu laudo está pronto.", fields: [], category: "utility", usable: true, state: "APPROVED" };
     const made = setup({ templatesOn: async () => [approved] });
     made.state.ways = [{ channel: "wa", name: "WhatsApp", finds: true, templates: true }];
     expect(await made.say({ to: PHONE, template: { name: "ready" }, matter: "report" })).toMatchObject({ ok: false });
