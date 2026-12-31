@@ -183,7 +183,7 @@ describe("the public pages of a mandate", () => {
   };
   const type = (label: string, value: string) => {
     const input = document.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value")!.set!.call(input, value);
     flushSync(() => input.dispatchEvent(new Event("input", { bubbles: true })));
   };
   const saved = () => (sent()[0]![1] as { publicPages?: unknown }).publicPages;
@@ -264,10 +264,10 @@ describe("the line that shows an automation's mandate", () => {
 
 describe("writing first to people outside", () => {
   const able = (more: Record<string, unknown> = {}) => ({ classes: true, native: true, botAsksFirst: false, writeOutside: true, ...more });
-  const field = (label: string) => [...document.querySelectorAll("input")].find((one) => one.labels?.[0]?.textContent === label)!;
+  const field = (label: string) => [...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea")].find((one) => one.labels?.[0]?.textContent === label)!;
   const type = (label: string, value: string) => flushSync(() => {
     const input = field(label);
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value")!.set!.call(input, value);
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
   const confirm = () => button("Confirm") as HTMLButtonElement;
@@ -289,7 +289,7 @@ describe("writing first to people outside", () => {
     expect(confirm().disabled).toBe(true);
     type("Who it writes to", "Patients");
     type("Why they expect the message", "They booked");
-    type("Field name", "phone");
+    type("Event field with the phone number", "phone");
     for (const wrong of ["", "0", "1001", "2.5", "ten"]) {
       type("People a day", wrong);
       expect(confirm().disabled, wrong).toBe(true);
@@ -301,6 +301,17 @@ describe("writing first to people outside", () => {
     expect(sent()).toEqual([["/api/automations/ch1/mandate", { classes: [], native: "refused", outside: "refuse", writeOutside: filled }]]);
   });
 
+  it("says what the field is, and shows how long the reason may be in a box of three lines", async () => {
+    fixture.view = view({ able: able() });
+    void askMandate("ch1", "Reminders");
+    await tick();
+    press(control(ALLOW));
+    expect(dialog()?.textContent).toContain("The name of the field, in what the service sends, that carries the recipient's number.");
+    const reason = field("Why they expect the message");
+    expect([reason.tagName, reason.getAttribute("rows"), reason.maxLength]).toEqual(["TEXTAREA", "3", 300]);
+    expect(dialog()?.textContent).toContain("Up to 300 characters.");
+  });
+
   it("keeps it on an unrelated save, and sends none once unticked", async () => {
     const { chooseMandate } = await import("./MandateDialog");
     const had = { classes: [], native: "refused", outside: "refuse", writeOutside: filled };
@@ -308,7 +319,7 @@ describe("writing first to people outside", () => {
       fixture.view = view({ mandate: had, able: able() });
       const answer = chooseMandate("ch1", "Reminders", fixture.view as never);
       await tick();
-      expect(field("Field name").value).toBe("phone");
+      expect(field("Event field with the phone number").value).toBe("phone");
       if (untick) press(control(ALLOW)); else press(control("Operate"));
       press(confirm());
       await answer;
