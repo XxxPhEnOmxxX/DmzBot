@@ -24,7 +24,7 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
-function fixture(options: { profileOff?: string[]; owner?: boolean; ownerRefusal?: TurnOwnerRefusal; group?: boolean; window?: boolean; pictureRefusal?: string; patchRefusal?: string; patchRefusalFor?: (botId: string) => string | null; emptyRegistryBots?: boolean; tts?: AppConfig["tts"]; server?: { refusal: string | null; asker: string | null; person?: string }; readOutside?: boolean; folders?: FolderSettingDeps; connectFirst?: Parameters<typeof createAppSettings>[0]["connectFirst"] } = {}) {
+function fixture(options: { profileOff?: string[]; owner?: boolean; ownerRefusal?: TurnOwnerRefusal; group?: boolean; window?: boolean; pictureRefusal?: string; patchRefusal?: string; patchRefusalFor?: (botId: string) => string | null; emptyRegistryBots?: boolean; tts?: AppConfig["tts"]; server?: { refusal: string | null; asker: string | null; person?: string }; readOutside?: boolean; folders?: FolderSettingDeps; connectFirst?: Parameters<typeof createAppSettings>[0]["connectFirst"]; seesBot?: (person: string, botId: string) => boolean } = {}) {
   const dataDir = mkdtempSync(join(tmpdir(), "app-settings-"));
   dirs.push(dataDir);
   const bots: BotRecord[] = [
@@ -89,6 +89,7 @@ function fixture(options: { profileOff?: string[]; owner?: boolean; ownerRefusal
     removeEngine: async (instanceId) => { engineCalls.push({ remove: instanceId }); engines.splice(engines.findIndex((engine) => engine.instanceId === instanceId), 1); return null; },
     declarations: { state: () => "missing", save: async () => null },
     ...(options.folders ? { folders: options.folders } : {}),
+    ...(options.seesBot ? { seesBot: options.seesBot } : {}),
   });
   const host = createAppSettings({
     store: store as never, dataDir, entries,
@@ -771,13 +772,7 @@ describe("every other setting applies at once with Undo, Full access or not", ()
     const fx = fixture(), kiwi = fx.bots.find((bot) => bot.id === "kiwi") as { toolsOff?: string[]; xResearch?: boolean };
     Object.assign(kiwi, { toolsOff: ["research"], xResearch: false });
     await fx.set("bots.tools", JSON.stringify({ botId: "kiwi", turnOn: ["research"] }));
-    expect(fx.cards().at(-1)!.card.subtitle).toBe("Kiwi: turn on Research. Research stays off for Kiwi until bots.settings xResearch is on, which takes someone who manages bots");
-    Object.assign(kiwi, { toolsOff: ["research"], xResearch: false });
-    await fx.set("bots.settings", JSON.stringify({ botIds: ["kiwi"], xResearch: true }));
-    expect(fx.cards().at(-1)!.card.subtitle).toContain("Research stays off for Kiwi until bots.tools turns it on");
-    Object.assign(kiwi, { toolsOff: [], xResearch: false });
-    await fx.set("bots.settings", JSON.stringify({ botId: "kiwi", xResearch: true }));
-    expect(fx.cards().at(-1)!.card.subtitle).not.toContain("stays off");
+    expect(fx.cards().at(-1)!.card.subtitle).toBe('Kiwi: turn on Research. Research stays off for Kiwi until someone turns it on in "Research", under "Capabilities", under "What it can do on its own" on the bot\'s card in the Studio');
   });
 
   it("the browser proxy takes only a socks5 address, reads as set or not set, and Undo clears it", async () => {
@@ -1349,5 +1344,119 @@ describe("a person's own sidebar folders, arranged by asking", () => {
       expect((await fx.set("sidebar.folders", [])).status).toBe(403);
     }
     expect(store.of(ANA)).toEqual(value);
+  });
+});
+
+describe("the bot card's model fields (bots.settings)", () => {
+  const BACKUP = [{ instanceId: "openai-compat-gw", model: "small" }, { instanceId: "claude", model: "sonnet" }];
+  const settings = (value: Record<string, unknown>) => JSON.stringify({ botId: "kiwi", ...value });
+
+  it("sets backup models, the image model and light turns, and Undo puts each back as the bot ran on it", async () => {
+    const fx = fixture();
+    expect((await fx.set("bots.settings", settings({ fallback: BACKUP, imageModelSelection: { instanceId: "claude", model: "opus" }, lightPeerTurns: true }))).status).toBe(200);
+    expect(fx.cards().at(-1)!.card.subtitle).toBe("Set Kiwi's backup models to Gateway small, Claude sonnet; Use Claude, model opus, for Kiwi's images; Turn on light turns for teammates on Kiwi");
+    expect(await fx.undo()).toEqual({ claimed: true, state: "undone" });
+    expect(fx.botPatches.at(-1)).toEqual({ botId: "kiwi", body: { fallback: [], imageModelSelection: null, lightPeerTurns: false } });
+  });
+
+  it("removes them, saying so, beside a field said by name", async () => {
+    const fx = fixture();
+    Object.assign(fx.bots[0]!, { fallback: BACKUP, imageModelSelection: { instanceId: "claude", model: "opus" }, lightPeerTurns: true });
+    expect((await fx.set("bots.settings", settings({ fallback: [], imageModelSelection: null, lightPeerTurns: false, memoryEnabled: false }))).status).toBe(200);
+    expect(fx.cards().at(-1)!.card.subtitle).toBe("Kiwi: memory off; Remove Kiwi's backup models; Kiwi reads images with its own model; Turn off light turns for teammates on Kiwi");
+    expect(await fx.undo()).toEqual({ claimed: true, state: "undone" });
+    expect(fx.botPatches.at(-1)).toEqual({ botId: "kiwi", body: { fallback: BACKUP, imageModelSelection: { instanceId: "claude", model: "opus" }, lightPeerTurns: true, memoryEnabled: true } });
+  });
+
+  it("names the fields for many bots at once", async () => {
+    const fx = fixture();
+    expect((await fx.set("bots.settings", JSON.stringify({ botIds: "all", lightPeerTurns: true }))).status).toBe(200);
+    expect(fx.cards().at(-1)!.card.subtitle).toBe("Light turns for teammates on for 2 bots (Kiwi, Clive)");
+  });
+
+  it("refuses an engine that does not exist, and more than five backups, changing nothing", async () => {
+    const fx = fixture();
+    expect((await fx.set("bots.settings", settings({ fallback: [{ instanceId: "nope", model: "m" }] }))).body.error).toMatch(/No engine has the id nope/);
+    expect((await fx.set("bots.settings", settings({ imageModelSelection: { instanceId: "nope", model: "m" } }))).body.error).toMatch(/No engine has the id nope/);
+    expect((await fx.set("bots.settings", settings({ fallback: Array.from({ length: 6 }, (_, i) => ({ instanceId: "claude", model: `m${i}` })) }))).status).toBe(400);
+    expect(fx.botPatches).toEqual([]);
+    expect(fx.cards()).toEqual([]);
+  });
+
+  it("sets who checks the work, names them, and Undo takes the check back", async () => {
+    const fx = fixture();
+    expect((await fx.set("bots.settings", settings({ checkWork: { checker: "clive" } }))).status).toBe(200);
+    expect(fx.cards().at(-1)!.card.subtitle).toBe("Turn on check before done for Kiwi, checked by Clive");
+    expect(await fx.undo()).toEqual({ claimed: true, state: "undone" });
+    expect(fx.botPatches.at(-1)).toEqual({ botId: "kiwi", body: { checkWork: null } });
+    await fx.set("bots.settings", settings({ checkWork: {} }));
+    expect(fx.cards().at(-1)!.card.subtitle).toBe("Turn on check before done for Kiwi, checked by another model");
+    await fx.set("bots.settings", settings({ checkWork: null }));
+    expect(fx.cards().at(-1)!.card.subtitle).toBe("Turn off check before done for Kiwi");
+    // The bot reaches itself and still never checks its own work.
+    expect((await fx.set("bots.settings", settings({ checkWork: { checker: "kiwi" } }))).body.error).toBe("checkWork.checker must be another bot here that you can reach");
+  });
+
+  // Security invariant: the write is the server's own, so the person's reach of the checker is asked before it.
+  it("refuses a checker the person does not reach as one that is not there, and the bot itself", async () => {
+    const asked: unknown[] = [];
+    const fx = fixture({ server: { refusal: null, asker: "ana" }, seesBot: (person, botId) => { asked.push([person, botId]); return false; } });
+    const hidden = (await fx.set("bots.settings", settings({ checkWork: { checker: "clive" } }))).body.error;
+    expect(hidden).toBe("checkWork.checker must be another bot here that you can reach");
+    expect(asked).toContainEqual(["ana", "clive"]);
+    expect((await fx.set("bots.settings", settings({ checkWork: { checker: "nobody" } }))).body.error).toBe(hidden);
+    expect((await fx.set("bots.settings", settings({ checkWork: { checker: "kiwi" } }))).body.error).toBe(hidden);
+    expect(fx.botPatches).toEqual([]);
+  });
+
+  it("names no checker in server mode when nobody can say what the person reaches", async () => {
+    const fx = fixture({ server: { refusal: null, asker: "ana" } });
+    expect((await fx.set("bots.settings", settings({ checkWork: { checker: "clive" } }))).status).toBe(409);
+    expect(fx.botPatches).toEqual([]);
+  });
+
+  it("makes the bot ask before sending, never the opposite, and Undo goes back to the rule it had or to none", async () => {
+    const fx = fixture();
+    expect((await fx.set("bots.settings", settings({ outbound: "allow" }))).body.error).toBe('Letting Kiwi send without asking is a person\'s to do, in "Sending on your behalf", under "What it can do on its own" on Kiwi\'s card in the Studio. Tell the user where.');
+    expect(fx.botPatches).toEqual([]);
+    expect((await fx.set("bots.settings", settings({ outbound: "ask" }))).status).toBe(200);
+    expect(fx.cards().at(-1)!.card.subtitle).toBe("Make Kiwi ask before sending on a person's behalf");
+    expect(await fx.undo()).toEqual({ claimed: true, state: "undone" });
+    expect(fx.botPatches.at(-1)).toEqual({ botId: "kiwi", body: { outbound: null } });
+    Object.assign(fx.bots[0]!, { outbound: { policy: "allow" } });
+    await fx.set("bots.settings", settings({ outbound: "ask" }));
+    expect(await fx.undo()).toEqual({ claimed: true, state: "undone" });
+    expect(fx.botPatches.at(-1)).toEqual({ botId: "kiwi", body: { outbound: { policy: "allow" } } });
+  });
+
+  it("turns paid research off, and never on", async () => {
+    const fx = fixture();
+    expect((await fx.set("bots.settings", settings({ xResearch: true }))).body.error).toBe('Turning on research the company pays for is a person\'s to do, in "Research", under "Capabilities", under "What it can do on its own" on Kiwi\'s card in the Studio. Tell the user where.');
+    expect(fx.botPatches).toEqual([]);
+    expect((await fx.set("bots.settings", settings({ xResearch: false }))).status).toBe(200);
+  });
+
+  it("takes keys off the always-allowed list, and only keys that are on it", async () => {
+    const fx = fixture();
+    Object.assign(fx.bots[0]!, { alwaysAllow: ["Bash", "Edit"] });
+    expect((await fx.set("bots.settings", settings({ stopAlwaysAllowing: ["Write"] }))).body.error).toBe("Kiwi doesn't always allow Write");
+    expect((await fx.set("bots.settings", settings({ alwaysAllow: ["Bash", "Edit", "Write"] }))).status).toBe(400);
+    expect(fx.botPatches).toEqual([]);
+    expect((await fx.set("bots.settings", settings({ stopAlwaysAllowing: ["Bash"] }))).status).toBe(200);
+    expect(fx.cards().at(-1)!.card.subtitle).toBe("Stop always allowing Bash on Kiwi");
+    expect(fx.botPatches.at(-1)).toEqual({ botId: "kiwi", body: { alwaysAllow: ["Edit"] } });
+    expect(await fx.undo()).toEqual({ claimed: true, state: "undone" });
+    expect(fx.botPatches.at(-1)).toEqual({ botId: "kiwi", body: { alwaysAllow: ["Bash", "Edit"] } });
+  });
+
+  // Security invariant: putting a key back stops a tool from asking, which takes bots.trust on the screen too.
+  it("puts a key back by Undo only for who holds bots.trust", async () => {
+    const fx = fixture({ server: { refusal: null, asker: "ana" } });
+    Object.assign(fx.bots[0]!, { alwaysAllow: ["Bash"] });
+    await fx.set("bots.settings", settings({ stopAlwaysAllowing: ["Bash"] }));
+    const requestId = String(fx.cards().at(-1)!.card.requestId);
+    const undo = (held: string[]) => fx.host.undo({ threadId: "t-kiwi", requestId, person: "bia", may: (permission) => held.includes(permission) });
+    expect(await undo(["server.manage", "bots.manage"])).toMatchObject({ status: 403 });
+    expect(await undo(["server.manage", "bots.manage", "bots.trust"])).toEqual({ claimed: true, state: "undone" });
   });
 });
