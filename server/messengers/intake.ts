@@ -14,6 +14,7 @@ import { createGroupRounds, type GroupHooks } from "./group-rounds.ts";
 import type { Brought } from "./invites.ts";
 import { shownName } from "./sender.ts";
 import type { TriggerHeard } from "./trigger-heard.ts";
+import type { Kept, LeftWords } from "./messages-left.ts";
 import { createWho, type Who } from "./who.ts";
 
 /** What another bot had, in a conversation it passed on. "message": what they wrote and it left for the other to answer, with
@@ -58,7 +59,7 @@ export type Deliver = (item: Received) => Promise<void>;
 /** What the server itself says there: a code came or an invitation was opened and waits for the yes on the web, an account was linked or is someone
  * else's, there were too many tries, nobody here answers this sender, what they sent is of a kind that is not read here,
  * the channel is of another account and waits for the yes of who was linked, no bot writes to them first any more or may again, or their "stop" was taken as the answer to a question. */
-export type IntakeNotice = "stopped" | "returned" | "chosen" | "offered" | "invited" | "again" | "linked" | "taken" | "limit" | "refused" | "unsupported";
+export type IntakeNotice = "stopped" | "returned" | "left" | "chosen" | "offered" | "invited" | "again" | "linked" | "taken" | "limit" | "refused" | "unsupported";
 
 export interface IntakeDeps {
   /** The groups deleted and still to be left; without it none is. */
@@ -76,6 +77,8 @@ export interface IntakeDeps {
    * when they were asked already. Null: there is nothing to ask. */
   askAgain(channel: string, sender: Sender): "asked" | "waits" | null;
   deliver: Deliver;
+  /** Keeps what a stranger wrote on the channel of someone's own. Null: the channel is nobody's own, and they are refused. */
+  leave?(channel: string, ref: string, name: string, words: LeftWords): Kept | null;
   notice(conversation: string, what: IntakeNotice): void;
   /** They asked for no more messages: what is open with them ends. When it rejects, it is asked again. */
   ended(channel: string, contact: string): Promise<void>;
@@ -225,8 +228,20 @@ export function createIntake(deps: IntakeDeps) {
     };
   };
 
+  /** Null when the channel is nobody's own. */
+  function leftBy(channel: string, sender: Sender, entries: readonly Entry[]): Kept[] | null {
+    const ref = refOf(deps.service(channel).space, sender.id), kept: Kept[] = [];
+    for (const { first: { news }, text } of entries) {
+      if (news.is !== "message") continue;
+      const done = deps.leave!(channel, ref, sender.name ?? "", { ...(text ? { text } : {}), ...(news.media?.length ? { files: news.media.map(({ kind, name }) => ({ kind, ...(name ? { name } : {}) })) } : {}) });
+      if (done === null) return null;
+      kept.push(done);
+    }
+    return kept;
+  }
+
   /** Once a day to each. */
-  function refuse(conversation: string, contact: string, why: "refused" | "invited" = "refused"): void {
+  function refuse(conversation: string, contact: string, why: "refused" | "invited" | "left" = "refused"): void {
     const told = db.prepare("UPDATE contacts SET refused_at = ? WHERE id = ? AND (refused_at IS NULL OR refused_at <= ?)").run(Date.now(), contact, Date.now() - DAY).changes > 0;
     if (told) notice(conversation, why);
   }
@@ -313,7 +328,14 @@ export function createIntake(deps: IntakeDeps) {
     const attend: Attend = waits ? { refuse: "strangers" } : attends({ channel, owner: place.owner as string | null, id: conversation }, person, left.map(({ text }) => text ?? "").join("\n"));
     if ("refuse" in attend) {
       if (left.length) deps.unwanted?.(conversation, left.map(({ first }) => first.ref));
-      return forget(rows, () => { if (left.length) refuse(conversation, contact, waits ? "invited" : "refused"); });
+      const stranger = attend.refuse === "strangers" && person === null && !waits && deps.leave !== undefined;
+      return forget(rows, () => {
+        if (!left.length) return;
+        const kept = stranger ? leftBy(channel, sender, left) : null;
+        // It says the words were noted, so it is not said of those past a limit.
+        if (kept === null) refuse(conversation, contact, waits ? "invited" : "refused");
+        else if (kept.includes("kept")) refuse(conversation, contact, "left");
+      });
     }
     const read = left.filter(({ first: { news }, text }) => !(news.is === "message" && news.unsupported !== undefined && !text && !news.media?.length && news.choice === undefined));
     if (read.length < left.length) {
