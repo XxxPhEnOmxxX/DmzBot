@@ -18,6 +18,7 @@ function world(over: Partial<LinkTurnsDeps> = {}) {
   const marks: Array<[string, unknown]> = [];
   const decisions: unknown[] = [];
   const wrote: unknown[] = [], audits: unknown[] = [], refusedUses: unknown[] = [];
+  const openers = new Map<string, string>();
   const deps: LinkTurnsDeps = {
     sayWrote: (threadId, said) => void wrote.push([threadId, said]),
     sayRefused: (threadId, what) => void refusedUses.push([threadId, what]),
@@ -28,8 +29,10 @@ function world(over: Partial<LinkTurnsDeps> = {}) {
       const task = { threadId: `t${tasks.length + 1}`, title, openedBy: openedBy as never };
       tasks.push(task);
       started.push([botId, opener]);
+      openers.set(task.threadId, opener);
       return task as never;
     },
+    openedFor: (threadId) => openers.get(threadId),
     keyOfPerson: (id) => `p_${id}`,
     nameOfPerson: (id) => id[0]!.toUpperCase() + id.slice(1),
     personalOwner: (botId) => (botId === "ana-bot" ? "ana" : botId === "bruno-bot" ? "bruno" : null),
@@ -364,5 +367,31 @@ describe("the granting person's memory, released by a link", () => {
   it("is never released by a link to a bot others use", () => {
     const now = memory({ to: { kind: "bot", id: "bruno-bot" } });
     expect(world1(() => now, () => true).turns.ownerMemory("bruno-bot", "t1")).toBe("");
+  });
+});
+
+describe("a link of the administration", () => {
+  const administered = () => link({ origin: "administration", madeBy: "adm", readerId: "bruno", grantedBy: "adm" });
+
+  it("is answered in a conversation opened for the owner of who answers, never for who made it", () => {
+    const at = world({ linkOf: administered });
+    at.turns.open(administered(), ask);
+    expect(at.started).toEqual([["bruno-bot", "p_bruno"]]);
+  });
+
+  it("names the reader, not who made it, as who answers for a refusal", () => {
+    const at = world({ linkOf: administered });
+    const task = at.turns.open(administered(), ask);
+    at.turns.answers({ threadId: task.threadId, requestId: "r1", tool: "Bash", summary: "ls", requestType: "tool" } as never, { id: "bruno-bot", name: "Bruno's helper", modelSelection: { instanceId: "i" } } as never, () => {});
+    expect(at.log.record).toHaveBeenCalledWith(expect.objectContaining({ responsible: "p_bruno" }));
+  });
+
+  it("starts another conversation when who reads it changed, and leaves the former one as it was", () => {
+    const at = world({ linkOf: administered });
+    at.turns.open(administered(), ask);
+    at.turns.open(administered(), ask);
+    expect(at.started).toHaveLength(1);
+    at.turns.open({ ...administered(), readerId: "sam" }, ask);
+    expect(at.started).toEqual([["bruno-bot", "p_bruno"], ["bruno-bot", "p_sam"]]);
   });
 });
