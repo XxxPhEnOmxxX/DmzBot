@@ -15,6 +15,8 @@ export interface FakeConnectedApps {
   /** While set, the connected list answers this many more times, then HTTP 503 until cleared. */
   inventoryFailsAfter?: number;
   address: string;
+  /** What a tool answers with, by slug, in place of the stand-ins below. */
+  answers: Record<string, unknown>;
   /** Google Calendar event resources of the primary calendar. */
   events: unknown[];
   /** Composio GMAIL_FETCH_EMAILS messages. */
@@ -42,11 +44,12 @@ const field = (value: unknown, name: string): unknown => (value && typeof value 
 
 export async function startFakeConnectedApps(): Promise<FakeConnectedApps> {
   const fake: Omit<FakeConnectedApps, "url" | "token" | "env" | "close"> = {
-    connected: { gmail: true, googlecalendar: true }, accounts: {}, address: "me@example.test", events: [], emails: [], calls: [], threads: {}, outlook: [], uploads: [],
+    connected: { gmail: true, googlecalendar: true }, answers: {}, accounts: {}, address: "me@example.test", events: [], emails: [], calls: [], threads: {}, outlook: [], uploads: [],
     calendars: [{ id: "me@example.test", primary: true, accessRole: "owner", selected: true }],
   };
 
   function answer(slug: string, args: unknown): unknown {
+    if (Object.hasOwn(fake.answers, slug)) return fake.answers[slug];
     if (slug.startsWith("GMAIL_") && fake.gmailError) throw new ToolFailure(fake.gmailError);
     if (slug === CALENDAR_LIST_TOOL) return { items: fake.events };
     if (slug === CALENDARS_TOOL) return { items: fake.calendars };

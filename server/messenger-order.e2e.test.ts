@@ -11,6 +11,7 @@ import type { FlowDocument } from "../shared/event-channel.ts";
 import { MESSENGERS_DB_FILE } from "./messengers/db.ts";
 import { serverLine } from "./server-lines.ts";
 import { demandFiles } from "./testing/demand-files.ts";
+import { type FakeConnectedApps, startFakeConnectedApps } from "./testing/fake-connected-apps.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
 
 const WAIT = { timeout: 90_000, interval: 150 }, PHONE = "+5527999990000";
@@ -18,7 +19,7 @@ const DEALT = serverLine("en", "server.messengers.orderDealt");
 interface Line { kind: string; card?: { requestId: string; subtitle: string; startRequest?: object; answered?: string }; tool?: { name: string } }
 
 describe("a bot that writes first to someone outside, by a person's order", () => {
-  let folder: string, server: IdentityServer, owner: string, member: string, bot: { id: string; threadId: string }, channel = "", link = "", token = "";
+  let apps: FakeConnectedApps, folder: string, server: IdentityServer, owner: string, member: string, bot: { id: string; threadId: string }, channel = "", link = "", token = "";
   const at = (name: string) => join(folder, name);
   const out = (): { conversation: string; text: string }[] => (existsSync(at("out.jsonl")) ? readFileSync(at("out.jsonl"), "utf8").trim().split("\n").filter(Boolean) : []).map((line) => JSON.parse(line));
   const ok = async (method: string, path: string, body?: unknown, cookie = owner) => {
@@ -55,8 +56,9 @@ describe("a bot that writes first to someone outside, by a person's order", () =
     writeFileSync(at("replies.json"), JSON.stringify({ "Promised box": "IT-ARRIVED" }));
     // Noon where the server is, whatever hour this runs at: nobody outside is written to at night by the bot itself.
     const ahead = 12 - new Date().getUTCHours();
+    apps = await startFakeConnectedApps();
     server = await startIdentityServer({
-      TZ: `Etc/GMT${ahead > 0 ? "-" : "+"}${Math.abs(ahead)}`, FAKE_CLAUDE_MARKER_REPLIES: at("replies.json"),
+      ...apps.env, TZ: `Etc/GMT${ahead > 0 ? "-" : "+"}${Math.abs(ahead)}`, FAKE_CLAUDE_MARKER_REPLIES: at("replies.json"),
       FAKE_CLAUDE_VERSION: "2.1.284", NODE_OPTIONS: `--import=${new URL("./testing/simulated-messenger-hooks.mjs", import.meta.url).href}`, DMZ_TEST_SIMULATED_MESSENGER: folder,
       FAKE_CLAUDE_MARKERS_LATEST: "1", FAKE_CLAUDE_TOOL_CALLS_FILE: at("calls.json"), FAKE_CLAUDE_RELEASE: at("release"),
     }, { features: { singleLine: true } });
@@ -70,7 +72,7 @@ describe("a bot that writes first to someone outside, by a person's order", () =
     await vi.waitFor(async () => { expect((await ok("GET", `/api/messengers/${channel}`)).state).toBe("on"); }, WAIT);
     appendFileSync(at("in.jsonl"), `${JSON.stringify({ channel, knows: { phone: PHONE, id: "rui", conversation: "rui" } })}\n`);
   }, 240_000);
-  afterAll(async () => { await server?.stop(); rmSync(folder, { recursive: true, force: true }); });
+  afterAll(async () => { await server?.stop(); await apps?.close(); rmSync(folder, { recursive: true, force: true }); });
 
   it("has no such tool while nobody let it, and is refused by the server too", async () => {
     await turn("first look");
@@ -331,6 +333,35 @@ describe("a bot that writes first to someone outside, by a person's order", () =
     expect((await write(`+${client}`)).status).toBeGreaterThanOrEqual(400);
     await vi.waitFor(() => { expect(readFileSync(join(dirname(server.dumpPath), "routines.json"), "utf8")).not.toContain("runSources"); }, WAIT);
   }, 180_000);
+
+  it("lets a routine write to the number its connected app answered, and never to one the bot had handed it", async () => {
+    const routine = (await ok("POST", "/api/routines", { name: "Reports", botId: bot.id, prompt: "hold- tell who has a report", schedule: { type: "once", at: Date.now() + 86_400_000 }, enabled: true })).routine as { id: string };
+    await ok("PUT", `/api/automations/${routine.id}/mandate`, { classes: ["send-pay"], native: "refused", outside: "refuse", overrides: [{ tool: "GOOGLESHEETS_BATCH_GET", server: "composio", cls: "read" }], writeOutside: { to: "patients", reason: "they asked", source: { kind: "tool", server: "composio", tool: "GOOGLESHEETS_BATCH_GET" }, perDay: 5, defaultCountry: "55" } });
+    apps.connected.googlesheets = true;
+    await ok("PUT", "/api/resource-grants/app/googlesheets", { scope: "bots", bots: [bot.id] });
+    apps.answers.GOOGLESHEETS_BATCH_GET = { values: [["Bia", "(27) 99999-0002"], ["Cau", "27999990003"]] };
+    rmSync(at("release"), { force: true }); rmSync(server.dumpPath, { force: true });
+    await ok("POST", `/api/routines/${routine.id}/run`);
+    await vi.waitFor(() => { expect(existsSync(server.dumpPath) ? readFileSync(server.dumpPath, "utf8") : "", server.output().slice(-2_000)).toContain("tell who has a report"); }, WAIT);
+    expect(env().DMZ_WRITE_FIRST).toBe("1");
+    token = env().DMZ_COMMS_TOKEN!;
+    const bridge = (JSON.parse(readFileSync(server.dumpPath, "utf8")) as { mcpConfig: { mcpServers: { composio: { env: Record<string, string> } } } }).mcpConfig.mcpServers.composio.env.DMZ_CONNECTOR_TOKEN!;
+    const had = out().length, write = (to: string) => tool({ to, text: "Your report is ready.", matter: "Report" });
+    const read = async (args: object) => {
+      const answer = await fetch(`http://127.0.0.1:${server.port()}/api/internal/connectors/mcp`, { method: "POST", headers: { authorization: `Bearer ${bridge}`, "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "COMPOSIO_MULTI_EXECUTE_TOOL", arguments: { tools: [{ tool_slug: "GOOGLESHEETS_BATCH_GET", arguments: args }] } } }) });
+      expect(await answer.text()).toContain("99999-0002");
+    };
+    try {
+      expect((await write("+5527999990002")).body.error).toContain("did not come");
+      // The third number is in the sheet, and the bot says it in the very call that reads it.
+      await read({ filter: "+5527999990003" });
+      expect((await write("+5527999990003")).body.error).toContain("did not come");
+      expect((await write("+27999990002")).body.error).toContain("did not come");
+      expect(out()).toHaveLength(had);
+      expect(await write("+5527999990002")).toMatchObject({ status: 200 });
+      await vi.waitFor(() => { expect(out().slice(had), server.output().slice(-2_000)).toEqual([expect.objectContaining({ conversation: "stranger" })]); }, WAIT);
+    } finally { await end(); }
+  }, 240_000);
 
   it("on a person's own channel introduces any bot of theirs as they chose, and not as the organization's", async () => {
     bot = (await ok("POST", "/api/bots", { name: "helper" })).bot;

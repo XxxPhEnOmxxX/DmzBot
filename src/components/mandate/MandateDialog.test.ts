@@ -263,7 +263,7 @@ describe("the line that shows an automation's mandate", () => {
 });
 
 describe("writing first to people outside", () => {
-  const able = (more: Record<string, unknown> = {}) => ({ classes: true, native: true, botAsksFirst: false, writeOutside: true, ...more });
+  const able = (more: Record<string, unknown> = {}) => ({ classes: true, native: true, botAsksFirst: false, writeOutside: ["event", "tool"], ...more });
   const field = (label: string) => [...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea")].find((one) => one.labels?.[0]?.textContent === label)!;
   const type = (label: string, value: string) => flushSync(() => {
     const input = field(label);
@@ -274,11 +274,40 @@ describe("writing first to people outside", () => {
   const ALLOW = "Let this automation write first";
   const filled = { to: "Patients", reason: "They booked", source: { kind: "event", field: "phone" }, perDay: 20 };
 
-  it("is offered only where the server says the automation may", async () => {
-    fixture.view = view({ able: able({ writeOutside: false }) });
+  it("is offered only where the server names a source", async () => {
+    fixture.view = view({ able: able({ writeOutside: [] }) });
     void askMandate("r1", "Digest");
     await tick();
     expect(dialog()?.textContent).not.toContain(ALLOW);
+  });
+
+  it("saves a connected app's tool where no event starts the automation", async () => {
+    fixture.view = view({ able: able({ writeOutside: ["tool"] }) });
+    const answer = askMandate("r1", "Reminders");
+    await tick();
+    press(control(ALLOW));
+    type("Who it writes to", "Patients");
+    type("Why they expect the message", "They booked");
+    type("People a day", "20");
+    expect(confirm().disabled).toBe(true);
+    type("Tool name", "GOOGLESHEETS_BATCH_GET");
+    press(confirm());
+    await expect(answer).resolves.toBe(true);
+    expect(sent()[0]![1].writeOutside).toEqual({ ...filled, source: { kind: "tool", server: "composio", tool: "GOOGLESHEETS_BATCH_GET" } });
+  });
+
+  it("opens a saved source and country and keeps them on an unrelated save", async () => {
+    const { chooseMandate } = await import("./MandateDialog");
+    const app = { ...filled, source: { kind: "tool", server: "composio", tool: "GOOGLESHEETS_BATCH_GET" } };
+    for (const had of [app, { ...filled, defaultCountry: "55" }]) {
+      fixture.view = view({ mandate: { classes: [], native: "refused", outside: "refuse", writeOutside: had }, able: able() });
+      const answer = chooseMandate("ch1", "Reminders", fixture.view as never);
+      await tick();
+      press(control("Operate"));
+      press(confirm());
+      await answer;
+    }
+    expect(sent().map(([, body]) => body.writeOutside)).toEqual([app, { ...filled, defaultCountry: "55" }]);
   });
 
   it("asks for whom, why, the field and the people a day, and saves only with all of them", async () => {

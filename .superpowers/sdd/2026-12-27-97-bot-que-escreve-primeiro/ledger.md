@@ -370,3 +370,11 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 - **O que se guarda** (`server/routine-sources.ts`): só o valor no caminho declarado, só enquanto o run está aberto (na fila, rodando ou esperando), em `routines.json` à parte do run, que os clientes leem. Sobrevive a reinício com o run na fila. Sem caminho declarado na hora da chegada, nada se guarda. Sem versão de banco.
 - **Quem chama** (`server/host/automation-run.ts`): a mesma prova do run de canal (`ownRunOf`); o P12b usa o mesmo fornecedor, também para rotina agendada, e o tipo é recusado pelo mandato.
 - **Limite:** evento que chegou antes de a automação ser autorizada não prova nada.
+
+## P12b — Telefone vindo de um app conectado (2026-12-31)
+
+- D11(a), J26: a fonte `{kind:"tool", server:"composio", tool}` passa a provar; a resposta da ferramenta é vista na rota dos apps conectados, guardada só em memória enquanto o run está aberto e só os valores que são telefone (`server/host/messenger-source-tool.ts`). Vale em rotina (também a de hora marcada), webhook, evento de app e canal de entrada. Servidor MCP próprio segue recusado.
+- **Barreira:** número que o bot já passou a alguma chamada de app no run (inclusive na própria chamada da fonte) nunca é provado; só resposta com sucesso, e só a parte da ferramenta-fonte.
+- Mesma regra de país (`fullNumber`).
+- `able.writeOutside` passa a ser a lista de fontes aceitas (`"event"`, `"tool"`); a tela só oferece o campo do evento e deixa fonte por app e país como estavam (a opção na tela é da exec-97d).
+- **Limites conhecidos:** o número que o bot grave na fonte por caminho que não é app conectado (navegador, comando, servidor MCP próprio) e leia depois é provado; reinício do servidor esquece o que o run leu (recusa); run retomado por cartão depois de concluído também.
