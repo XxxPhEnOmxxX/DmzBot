@@ -127,6 +127,16 @@ describe("someone outside who writes to a bot", () => {
     expect(server.output()).not.toMatch(/LIA-SECRET|Name of lia/);
   }, 240_000);
 
+  it("writes to the server's log nothing of what they typed", async () => {
+    writes("noa", "CONTACTWORD-7783 kiwi price?");
+    await vi.waitFor(() => { expect(out("noa"), server.output().slice(-2_000)).toEqual(["Kiwis are two."]); }, WAIT);
+    expect(server.output()).not.toContain("CONTACTWORD-7783");
+    // Their words travel inside an envelope, which the start of a line would carry: the line holds no text at all.
+    const turns = server.output().split("\n").filter((line) => line.startsWith("[dmz-turn] bot="));
+    expect(turns.length).toBeGreaterThan(0);
+    for (const line of turns) expect(line).toMatch(/^\[dmz-turn\] bot=\S+ thread=\S+ chars=\d+( \(spoken\))? images=\d+ depth=\d+ card=(true|false)$/);
+  }, 240_000);
+
   it("goes on in the one conversation, each reading only their own thread", async () => {
     for (const [who, mine, theirs] of [["lia", "plum price", "kiwi price"], ["rui", "kiwi price", "plum price"]] as const) {
       await during(who, `hold-more and the other one, ${who}?`, async ({ told, thread }) => {

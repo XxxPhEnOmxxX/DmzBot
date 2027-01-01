@@ -107,6 +107,18 @@ describe("a bot called in a group", () => {
     expect(sent().filter(({ to }) => to !== GROUP.id)).toEqual([]);
   }, 240_000);
 
+  it("writes to the server's log nothing of what a person typed or a group said", async () => {
+    const before = inGroup().length, logged = () => server.output().split("\n").filter((line) => line.startsWith(`[dmz-turn] bot=${bot} `)).length;
+    const had = logged();
+    rmSync(server.dumpPath, { force: true });
+    const [{ threadId }] = ((await ok("GET", "/api/bots")).bots as Any[]).find(({ id }) => id === bot)!.tasks;
+    await ok("POST", `/api/bots/${bot}/messages`, { text: "PERSONWORD-7781 opening hours?", threadId });
+    await vi.waitFor(() => { expect(logged(), tail()).toBeGreaterThan(had); }, WAIT);
+    says(EVE, "GROUPWORD-7782 what are the opening hours?");
+    await vi.waitFor(() => { expect(inGroup().length, tail()).toBe(before + 1); }, WAIT);
+    expect(server.output()).not.toMatch(/PERSONWORD-7781|GROUPWORD-7782/);
+  }, 240_000);
+
   it("does nothing through a connection for who is from outside, nor for anyone what is not opened there", async () => {
     const before = inGroup().length;
     hold();
