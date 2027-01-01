@@ -1,7 +1,8 @@
 // What is open on the map to configure each bot (2026-12-27-87): one thing at a time on a bot, its card or one of its
 // families, and as many bots at once as the person wants. Lives outside React, for as long as the page does.
 import type { Box, View } from "../camera";
-import type { Side, Size } from "../layout";
+import type { Size } from "../layout";
+import type { Side } from "../tree";
 
 export const FAMILIES = ["tools", "folders", "memory", "skills", "routines", "links", "channels"] as const;
 export type Family = (typeof FAMILIES)[number];
