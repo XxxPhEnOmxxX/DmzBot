@@ -1,7 +1,8 @@
 // The groups of the account, in the thread. Privacy: who is in one is held in memory alone, and only for a while.
-import { areJidsSameUser, type GroupMetadata, type WASocket } from "baileys";
+import { areJidsSameUser, jidDecode, type GroupMetadata, type WASocket } from "baileys";
 
 import type { LineOrder, LineSays } from "./whatsapp-qr-link.ts";
+import { entriesOf } from "./whatsapp-qr-news.ts";
 
 /** How long the list of who is there serves, when no event says it changed. */
 const ROSTER_MS = 5 * 60_000;
@@ -45,6 +46,13 @@ export function createRooms({ socket, say, me }: RoomsDeps) {
 
   function watch(): void {
     const { ev } = socket();
+    // The event of who came has no id of its own; the stub message of the same notice has, and its time.
+    ev.on("messages.upsert", ({ messages }) => {
+      for (const stub of messages) {
+        const found = entriesOf(stub, jidDecode(me().lid)?.user ?? "", (jid) => isMe(jid));
+        if (found) say({ say: "entered", id: found.group, entries: found.entries });
+      }
+    });
     ev.on("groups.upsert", (groups) => {
       for (const group of groups) {
         keep(group);

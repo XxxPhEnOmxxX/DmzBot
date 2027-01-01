@@ -3,7 +3,7 @@
 // &state=loading|empty|error|retry|saving|saved|save-denied|owner-denied|no-manage|many &mode=narrow
 import { useCallback, useEffect, useReducer, useRef, useState, type Dispatch, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { BotConversations, ThreadsPage } from "./components/bot-panel/Conversations";
+import { ThreadsPage } from "./components/bot-panel/Conversations";
 import { PersonAccessSection, useShowsPersonAccess } from "./components/bot-settings/PersonAccessSection";
 import { MentionMenu, teammateChoices, type MentionChoice } from "./components/MentionMenu";
 import { useMenuMotion } from "./components/MenuMotion";
@@ -153,7 +153,6 @@ function MentionsPreview({ bot }: { bot: Bot }) {
 
 function Preview() {
   const [state, dispatch] = useReducer(reducer, { ...initialState, bots: [originalBot], selectedId: originalBot.id });
-  const [allConversations, setAllConversations] = useState(false);
   const showsAccess = useShowsPersonAccess();
   const bot = state.bots[0]!;
   useEffect(() => {
@@ -173,7 +172,7 @@ function Preview() {
       surface = <div className="flex items-center justify-between rounded-xl bg-card p-4"><span>{bot.name}</span><ThreadPresenceFaces threadId="main" /></div>;
       break;
     case "conversations":
-      surface = allConversations ? <ThreadsPage bot={bot} /> : <BotConversations bot={bot} onOpen={() => setAllConversations(true)} />;
+      surface = <ThreadsPage bot={bot} />;
       break;
     case "mentions":
       surface = <MentionsPreview bot={bot} />;

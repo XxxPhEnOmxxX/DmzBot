@@ -29,7 +29,7 @@ describe("a conversation held as a group's", () => {
 
   it("is given its tools and the parts of the prompt by a closed list, with nothing of the person nor of other work", () => {
     expect([...GROUP_TOOLS].sort()).toEqual(["agents", "hooks"]);
-    for (const part of ["user-profile", "recent", "files", "shell", "computer", "browser", "composio", "mcp", "email", "data", "active-routines", "lines-now", "outstanding", "routine", "team-roster"]) expect(GROUP_PARTS.has(part), part).toBe(false);
+    for (const part of ["user-profile", "recent", "files", "shell", "computer", "browser", "composio", "mcp", "email", "data", "active-routines", "lines-now", "outstanding", "routine", "team-roster", "team-computer", "teammate-questions", "bundled-skills", "turn-skills", "skill-instructions"]) expect(GROUP_PARTS.has(part), part).toBe(false);
     expect([...GROUP_PARTS].sort()).toEqual(["coordination", "memory", "memory-rules", "playbooks", "section-context", "skills", "team-memory"]);
     expect(BOT_API_PARTS.has("memory")).toBe(true);
   });
@@ -67,5 +67,21 @@ describe("a conversation with someone outside who is answered only about a matte
   it("refuses at once what its engine asks a person", () => {
     const { fence } = fixture(CONTACT, "contact", () => true);
     expect(fence.answers({ threadId: "t", requestId: "r", requestType: "permission", tool: "Bash", summary: "x" } as never, { id: "s", name: "S", modelSelection: { instanceId: "i" } } as never)).toBe(true);
+  });
+});
+
+describe("the work of a trigger of a group (spec 2026-12-27-99, section 5)", () => {
+  const fenceOf = (confined: (threadId: string) => boolean) => createGroupFence({
+    store: { botByThread: () => ({ id: "sales" }) as never, taskByThread: () => ({ openedBy: { kind: "channel" } }) as never },
+    lines: { registry: () => null }, respond: async () => undefined, release: () => {}, decide: () => {}, confinedTrigger: confined,
+  });
+
+  it("is held as a group's, though it is of nobody outside, and is never one about a matter", () => {
+    const fence = fenceOf((thread) => thread === "t");
+    expect([fence.holds("t"), fence.apart("t"), fence.holds("other")]).toEqual([true, false, false]);
+  });
+
+  it("is held when that cannot be told", () => {
+    expect(fenceOf(() => { throw new Error("unread"); }).holds("t")).toBe(true);
   });
 });

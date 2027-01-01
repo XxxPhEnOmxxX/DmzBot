@@ -1,6 +1,5 @@
 // A bot that reads all of a group of Telegram, where it speaks first and where it only follows, on a real server with a
 // fake engine and a fake Telegram (spec 2026-12-27-96, sections 7 and 8).
-// The product keeps both modes off; they are turned on in the server under test alone (group-whole-reads-hooks.mjs).
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -154,6 +153,10 @@ describe("a bot that speaks first in a group", () => {
   // that group, and what says whose number it was goes with the group.
   it("keeps of who asked for silence only their number, which leads to nobody once the group is deleted", async () => {
     await studio({ op: "change_messenger_group", group: (await group()).id, revision: (await group()).revision, mode: "acts" });
+    // Going up from following, it presents itself again, and reads nothing until the service took that.
+    await vi.waitFor(() => { expect(sent().at(-1)?.text, tail()).toContain("write STOP"); }, WAIT);
+    // What is read is what was written from the second after.
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
     if ((await group()).initiativePaused) await studio({ op: "resume_messenger_initiative", group: (await group()).id, revision: (await group()).revision });
     const { id } = await group(), data = dirname(server.dumpPath);
     telegram.fake.tell({ message: { message_id: number += 1, date: now(), chat: GROUP, from: EVE, text: "@caixa_bot STOP", entities: [{ type: "mention", offset: 0, length: 10 }] } });

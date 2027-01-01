@@ -75,6 +75,7 @@ export function GroupNode({ channel, group, can, connected, hold, changed, onBac
       <h3 className="min-w-0 flex-1 truncate text-[13px] font-semibold"><bdi>{nameOf(group)}</bdi></h3>
     </div>
     <p data-group-state={group.state} className="px-3 py-2 text-[13px]">{stateOf(group)}</p>
+    {group.presenting && <p className="px-3 text-[12px] leading-4 text-warning">{t("studio.groups.presenting")}</p>}
     {leavingOf(group) && <p className="px-3 text-[12px] leading-4 text-warning">{leavingOf(group)}</p>}
     {group.initiativePaused && <p className="px-3 text-[12px] leading-4 text-warning">{t("studio.groups.pausedLong")}</p>}
     {group.state === "active" && group.mode !== "called" && group.readsAll === false && <ul className="mx-3 list-disc ps-4 text-[12px] leading-4 text-ink-secondary">

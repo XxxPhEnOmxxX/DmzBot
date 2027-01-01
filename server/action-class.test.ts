@@ -121,6 +121,7 @@ describe("classOf on DmzBot's own tools", () => {
     expect(act("skill_manage", "teammates")).toBe("grant-access");
     expect(["invite", "accept", "limit", "resume", "settings"].map((action) => act("agent_link", action))).toEqual(Array(5).fill("grant-access"));
     expect(["list", "refuse", "pause", "end"].map((action) => act("agent_link", action))).toEqual(Array(4).fill(null));
+    expect(act("agent_link", "ask_removal")).toBe("write");
   });
 
   it("counts an action it does not know, or none, as a write", () => {

@@ -38,7 +38,7 @@ import { connectedAppGrantSlugs, serviceSlugFor, serviceSlugForCandidates } from
 import { parseMcpResponse, withToolsListFallback } from "./connector-tools-list.ts";
 export { holdPersonalKeyWhile, personalKeysHeld, personalKeyStatus, prepareProjectSession, trustedSessionMcpUrl } from "./composio-session.ts";
 import { catalogFor, type CatalogPagination, type ToolkitCard } from "./composio-catalog.ts";
-import { connectionStarted, forgetInventory, inventoryDiffers, sharedInventory } from "./composio-inventory-cache.ts"; export { connectionChanges, connectionStartedAt } from "./composio-inventory-cache.ts";
+import { connectionStarted, forgetInventory, inventoryDiffers, inventoryRead, onInventoryRead, sharedInventory } from "./composio-inventory-cache.ts"; export { connectionChanges, connectionStartedAt } from "./composio-inventory-cache.ts";
 export { onCatalogChange, rememberCatalogIn, toolkitCategories, type CatalogPagination, type CatalogStopReason, type ToolkitCard } from "./composio-catalog.ts";
 
 /** A Team Cloud member's own installation on a connected-apps service; this server has none of its own. */
@@ -422,7 +422,16 @@ export interface ConnectedServicesInventory {
   complete: boolean;
 }
 
+/** The company installation's accounts at each complete read of them, and no person's own. */
+export function onCompanyAccounts(cfg: () => AppConfig, listener: (services: Record<string, { accounts?: ReadonlyArray<{ id: string }> }>) => void): void {
+  onInventoryRead((identity, services) => { if (identity === connectorToolsIdentity(cfg())) listener(services); });
+}
+
 export async function connectedServicesInventory(cfg: AppConfig, as?: BrokerAccess): Promise<ConnectedServicesInventory> {
+  return inventoryRead(connectorToolsIdentity(cfg, as), await readInventory(cfg, as));
+}
+
+async function readInventory(cfg: AppConfig, as?: BrokerAccess): Promise<ConnectedServicesInventory> {
   const apiKey = as ? null : projectApiKey(cfg);
   if (!apiKey) {
     const response = await brokerRequest("/v1/connectors/connected", undefined, as);
@@ -546,7 +555,7 @@ export async function listConnectorTools(
 const CONNECTOR_TOOLS_CACHE_MS = 60_000;
 let connectorToolsCache: { at: number; identity: string; services: Record<string, ConnectorToolListing[]> } | null = null;
 /** Cache key per backend, so a config switch never serves the previous backend's tools. */
-function connectorToolsIdentity(cfg: AppConfig, as?: BrokerAccess): string {
+export function connectorToolsIdentity(cfg: AppConfig, as?: BrokerAccess): string {
   const apiKey = as ? null : projectApiKey(cfg);
   if (apiKey) return backendFingerprint("project-tools", `${apiBase()}\0${cfg.composio?.userId ?? ""}`, apiKey);
   return as ? backendFingerprint("managed-tools", as.url, as.token) : "none";

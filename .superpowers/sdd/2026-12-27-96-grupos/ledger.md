@@ -5,11 +5,11 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canais-em-grupo.md
 | Passo | Estado (2026-12-31, em `mudanca/2026-12-27-96`, 978198687d) |
 | --- | --- |
 | P1 a P7 | na `main`; **a primeira prova (P1) passou** |
-| P8, Acompanha | código completo, **desligado no produto** (`WHOLE_READS = false` em `shared/messengers.ts`) |
+| P8, Acompanha | código completo, **ligado no produto** em 01/01 (`WHOLE_READS = true` em `shared/messengers.ts`) |
 | P8, o apagado depois de lido | na branch da mudança (`messengers.db` 13); emenda da spec aprovada em 2026-12-31 |
 | P9, prazo | na `main` (#1172); o nome de quem é de fora, na branch (grupo C) |
 | P10, apagar grupo | na `main` (#1184, #1220); a saída anotada e os avisos, na branch |
-| P11, Atua | na `main` (#1207, #1208), desligado pela mesma constante; a palavra de parar, na branch |
+| P11, Atua | na `main` (#1207, #1208), ligado em 01/01 pela mesma constante; a palavra de parar, na branch |
 | P12, Telegram | na `main`; o registro de conexões do produto só tem o canal simulado |
 | P13 e P13b, WhatsApp | na `main` (#1171, #1190) |
 | "procurar grupos" | na `main` (#1165); fora de canal Telegram, na branch |
@@ -451,3 +451,14 @@ Retiradas (uma vez, juntas, cada uma num teste diferente): sem o corte na rota, 
 
 - Decisão do Chefe: a skill importada do MCP pessoal do dono fica fora de toda conversa que um canal abre (contato, grupo, canal de entrada, demanda, canal caído) e de tudo que dela sai (`outsideBorn`), inclusive o que uma entrega de webhook abre. O dono também não a vê ao escrever ele mesmo numa dessas conversas.
 - Limite: a regra é um fato do nascimento da conversa; uma execução de webhook que escreve numa conversa já existente do bot não é alcançada. Visto por leitura.
+
+## Acompanha e Atua ligados (2027-01-01)
+
+- Decisão do usuário, à pergunta de ligar os dois modos: “Todas recomendações”. Entra `WHOLE_READS = true`, só com o canal simulado no registro de conexões do produto. `features.singleLine` não foi perguntada e segue desligada. Substitui o “desligado” das entradas anteriores. A prova 96.3 é a mesma: 10 de 10 com o Claude real, mas no passo 8 o modelo recusou sem tentar, e a versão commitada do roteiro não foi repetida com o real.
+
+## Acompanha → Atua reapresenta (2027-01-01)
+
+- Decisão do Chefe, pela delegação de 31/12: é subir de modo. O bot sai do ler até o serviço aceitar a apresentação de Atua; Atua → Acompanha segue na hora.
+- A linha de saída diz o modo do texto (`presentation` ou `presentation-acts`): texto de outro modo não sai, o aceite dele não libera e a falha dele não avisa. Sem mudança de esquema.
+- Limite: Acompanha → Atua → Acompanha antes do aceite se apresenta de novo no Acompanha antes de ler.
+- Tela e prévia (ordem do Chefe): o nó do grupo diz que aguarda a apresentação (`presenting`, sem data, também a quem só vê o canal) e a prévia de ativar ou mudar diz que o bot se apresenta antes, só onde o serviço entrega tudo.

@@ -4,7 +4,7 @@
 
 ## Resultado
 
-Um bot participa, em **Chamado**, de um grupo que alguém autorizou. Os modos **Acompanha** e **Atua** estão escritos e desligados no produto (`WHOLE_READS = false`). O registro de conexões do produto só tem o canal simulado, então nenhum grupo real é alcançado hoje.
+Um bot participa, em **Chamado**, de um grupo que alguém autorizou. Os modos **Acompanha** e **Atua** estão ligados no produto (`WHOLE_READS = true`), por sim do usuário em 01/01 (“Todas recomendações”). O registro de conexões do produto só tem o canal simulado, então nenhum grupo real é alcançado hoje.
 
 P1 a P13 entraram na `main` pelos pull requests citados no ledger. O restante está em `mudanca/2026-12-27-96` (978198687d): skill do MCP pessoal do dono fora de toda conversa vinda de fora, exclusão depois de lida, palavra de parar, filtro do endereço, textos e telas do grupo C, saída anotada, ponta a ponta local e o roteiro da prova com motor real.
 
@@ -13,7 +13,7 @@ P1 a P13 entraram na `main` pelos pull requests citados no ledger. O restante es
 | Entrega | Estado |
 | --- | --- |
 | skill do MCP pessoal do dono fora de conversa vinda de fora (exec-96a) | **entrou** (978198687d); os testes dela são da entrega dela, ver o ledger |
-| filtro do endereço na fala por gatilho (exec-96a) | a preencher |
+| filtro do endereço na fala por gatilho (exec-96a) | **entrou** (`e03f85a5e6`, e `a8ef147d5a` para a nota de voz) |
 
 ## Testes e gate
 
@@ -30,7 +30,7 @@ P1 a P13 entraram na `main` pelos pull requests citados no ledger. O restante es
 
 Tipos conferidos só nos arquivos tocados: servidor 0 erros; web só 5 erros de globais em arquivos não tocados.
 
-A prova 96.3 não exercitou a barreira de execução: o modelo recusou sem tentar, e ela é provada com o motor falso. Também não provou a gravação da nota da linha pelo motor real.
+A prova 96.3 não exercitou a barreira de execução: o modelo recusou sem tentar, e ela é provada com o motor falso (foi no passo 8 do roteiro). A versão commitada do roteiro não foi repetida com o motor real. Também não provou a gravação da nota da linha pelo motor real.
 
 ## Conferência
 
@@ -42,7 +42,7 @@ Capturas com o Telegram falso e dados sintéticos, Midnight e Daylight, 390 e 14
 | --- | --- |
 | Codex, e motor que não confina, fora de grupos em todos os modos | Chefe, por delegação |
 | todo turno de grupo confinado, também o de quem vinculou a conta | Chefe, por delegação (emenda da seção 5) |
-| Acompanha e Atua entram desligados | Chefe, por delegação de 31/12 |
+| Acompanha e Atua ficaram desligados até 01/01 e foram ligados | Chefe, por delegação de 31/12; usuário, em 01/01 |
 | pedido de silêncio em frase livre é reconhecido pelo modelo; só a palavra fixa não depende dele | usuário (96.4) |
 | nome de quem é de fora apagado aos 30 dias | usuário (96.8) |
 | saída com o canal desligado anotada; autorizar durante a saída | usuário e Chefe (emenda da seção 9) |
@@ -65,7 +65,6 @@ Capturas com o Telegram falso e dados sintéticos, Midnight e Daylight, 390 e 14
 
 ## Pendências
 
-- Ligar Acompanha e Atua: o commit que só liga está fora e os dois modos ficam desligados. A prova passou 10/10; ligar espera o sim do usuário.
 - Prova com Telegram e WhatsApp reais, nos dois grupos de teste (U3, do usuário).
 - Gate completo sobre a integração.
 
@@ -75,10 +74,10 @@ Critérios de sucesso da spec. “Rodou” quer dizer na primeira linha de teste
 
 | Requisito | Teste e resultado observado | Lacuna |
 | --- | --- | --- |
-| 1. três exemplos de ponta a ponta | `server/messenger-groups.e2e.test.ts`: condomínio e obra em Chamado; obra em Atua e pesquisa em Acompanha, com os modos ligados só no teste; rodou em 01/01 | produto com os dois modos desligados; Telegram e WhatsApp reais |
+| 1. três exemplos de ponta a ponta | `server/messenger-groups.e2e.test.ts`: condomínio e obra em Chamado; obra em Atua e pesquisa em Acompanha, com os modos ligados no produto; rodou de novo em 01/01, depois de ligados | Telegram e WhatsApp reais |
 | 2. grupo sem autorização não grava nem roda | `server/messenger-group-discard.e2e.test.ts`; rodou | — |
 | 3. Chamado não grava o que não chama | o mesmo e `messenger-groups.e2e.test.ts`; rodou | — |
-| 4. nada lido antes da apresentação aceita | `server/messenger-group-acts.e2e.test.ts`, com os modos ligados só no teste; rodou | produto desligado |
+| 4. nada lido antes da apresentação aceita | `server/messenger-group-acts.e2e.test.ts`, com os modos ligados no produto; rodou de novo em 01/01, depois de ligados | — |
 | 5. turno de grupo não alcança o que é de uma pessoa | `server/messenger-group-turn.e2e.test.ts`; rodou; prova 96.3 | Telegram e WhatsApp reais |
 | 6. não vinculado não age nem consulta | o mesmo; rodou | — |
 | 7. nenhum cartão, código ou link no grupo | `messenger-group-turn.e2e.test.ts` e `server/host/messenger-group-asks.test.ts`; rodaram no fecho | — |

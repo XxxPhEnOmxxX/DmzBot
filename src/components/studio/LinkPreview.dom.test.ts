@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "@/lib/i18n";
 import type { StudioPreview } from "../../../shared/studio";
 import type { LinkOperation } from "@/lib/studio/link-drag";
+import { configTarget } from "@/lib/studio/config/targets";
 import { LinkPreview } from "./LinkPreview";
 
 const dispatch = vi.fn();
@@ -14,6 +15,11 @@ vi.mock("@/state/store-select", () => ({
   useStoreSelector: (pick: (state: unknown) => unknown) => pick({ bots: [{ id: "other", name: "Billing" }, { id: "mine", name: "Dex", defaultBot: { person: "me@x.test" } }] }),
 }));
 vi.mock("@/lib/default-bot", async (original) => ({ ...await original<typeof import("@/lib/default-bot")>(), useViewerEmail: () => "me@x.test" }));
+
+// The connections as the server answers them: who may not configure the bot is refused, and `can` says who turns one on.
+const connections = vi.hoisted(() => ({ answer: null as unknown }));
+vi.mock("@/lib/studio/use-bot-connections", () => ({ useBotConnections: () => ({ answer: connections.answer, reload: () => {} }) }));
+const teamwork = (can: boolean) => ({ items: [{ id: "teamwork", on: false, can, origin: "manual" }], requests: [] });
 
 const between: LinkOperation = { op: "create_agent_link", from: { kind: "person", id: "me" }, to: { kind: "person", id: "lia" }, administration: true };
 const preview = { mark: "m1", confirm: true, lines: ["Ana will be able to send Lia notices."], shown: [], gains: [], losses: [], hidden: false, undoable: true };
@@ -28,6 +34,7 @@ const press = (text: string) => flushSync(() => button(text)!.click());
 beforeEach(() => {
   setLocale("en");
   dispatch.mockClear(); apply.mockClear(); cancel.mockClear();
+  connections.answer = teamwork(true);
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
 });
@@ -46,11 +53,22 @@ describe("a link between two people's own agents, asked for on the map", () => {
     render(between, false, { ...preview, warnings: [{ code: "no-teamwork", group: "", bot: "other" }] });
     expect(host.textContent).toContain("Ana doesn't have the “Work between bots” connection, so it won't be able to send.");
     press("Connect");
-    expect(dispatch).toHaveBeenCalled();
+    // It lands on the card's connections, where the switch is, not at the top of the card.
+    const opened = dispatch.mock.calls.map(([action]) => action).find((action) => action.type === "configure");
+    expect(opened.botId).toBe("other");
+    expect(configTarget(opened.section, { page: opened.page })).toEqual({ open: "card", row: "connections" });
     expect([cancel.mock.calls.length, apply.mock.calls.length]).toEqual([1, 0]);
     // A bot that is not on this person's list has no card to open: it is only said.
     render(between, false, { ...preview, warnings: [{ code: "no-teamwork", group: "", bot: "theirs" }] });
     expect([host.textContent!.includes("won't be able to send"), button("Connect")]).toEqual([true, undefined]);
+  });
+
+  it("offers the way only to who may turn the connection on for that bot", () => {
+    for (const answer of [teamwork(false), "failed", null]) {
+      connections.answer = answer;
+      render(between, false, { ...preview, warnings: [{ code: "no-teamwork", group: "", bot: "other" }] });
+      expect([host.textContent!.includes("won't be able to send"), button("Connect")]).toEqual([true, undefined]);
+    }
   });
 
   it("from one's own node, asks by conversation unless the administration's is chosen", () => {

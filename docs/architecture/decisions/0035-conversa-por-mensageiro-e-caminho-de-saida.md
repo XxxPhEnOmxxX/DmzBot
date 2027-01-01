@@ -1,5 +1,7 @@
 # ADR 0035 — Conversa por mensageiro e caminho de saída
 
+> **Nota de 2026-12-31** (mudança 2026-12-27-99): o canal de conversa passou a acordar bot, pelos gatilhos. A decisão 1 continua: o gatilho não usa o fluxo, o banco nem as regras do canal de evento; o que espera fica selado no arquivo do mensageiro. A decisão 8 vale para ele: criar, mudar, ligar, assumir e remover só pela web. O que o trabalho diz a um grupo sai pela saída única (decisão 3). Ver a [spec](../../contexts/integracoes-e-servicos/specs/2026-12-27-gatilhos-e-canais-de-evento.md).
+
 | Campo | Valor |
 | --- | --- |
 | Estado | accepted |

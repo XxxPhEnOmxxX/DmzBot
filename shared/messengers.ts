@@ -49,7 +49,7 @@ export type PersonalPolicy = "allow" | "forbid" | { only: string[] };
 /** "called": it reads what calls it. "follows": it reads everything, and speaks when called. "acts": it also speaks first. */
 export const GROUP_MODES = ["called", "follows", "acts"] as const;
 /** Whether a bot may read all of a group yet ("follows", "acts"): the server refuses it and the screen leaves it off. */
-export const WHOLE_READS = false;
+export const WHOLE_READS = true;
 export type GroupMode = (typeof GROUP_MODES)[number];
 /** "pending": nobody decided on it. "refused": the bot leaves, and says nothing if it is put back. "stopped": the bot reads and answers nothing, and is
  * still there, also when it was to be taken out and the service did not let it leave. "out": it is not there. */
@@ -88,6 +88,8 @@ export interface MessengerGroupView {
   waiting?: number;
   lastAt: number;
   initiativePaused: boolean;
+  /** The group has not been told yet, so nothing is read or answered there. */
+  presenting?: true;
   /** Of one that is out: the bot was already leaving when it was authorized. */
   leftWhileAuthorized?: true;
   /** The bot is still in it: it leaves once the channel is back. */

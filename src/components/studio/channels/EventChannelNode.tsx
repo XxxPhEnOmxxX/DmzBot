@@ -19,6 +19,7 @@ import { useChannelChange } from "../../event-channels/use-channel-change";
 import { LoadFailed } from "../../LoadFailed";
 import { NodeRow } from "../open/NodeRow";
 import { EventChannelSlot, slotsOf, slotWho } from "./EventChannelSlot";
+import { EventFlowDoor, filterStep } from "./EventFlowDoor";
 import { useChannelChanges } from "./use-channel-changes";
 
 export interface EventChannelNodeProps {
@@ -27,7 +28,6 @@ export interface EventChannelNodeProps {
   view: StudioView;
   hold: () => () => void;
   reload: () => void;
-  onOpenEvent?: (id: string) => void;
 }
 
 const SMALL = "ui-button ui-button-sm touch:min-h-10", GROUP = "px-3 pt-2 text-[12px] font-semibold leading-4 text-ink-secondary", LINE = "px-3 py-2 text-[13px] text-ink-secondary";
@@ -42,7 +42,7 @@ function filterText(catalog: ChannelCatalog | null, filter: StudioFilter): strin
   return t("studio.channels.event.when", { rules: ways.join(` ${t("studio.channels.event.or")} `) });
 }
 
-export function EventChannelNode({ id, view, hold, reload, onOpenEvent }: EventChannelNodeProps) {
+export function EventChannelNode({ id, view, hold, reload }: EventChannelNodeProps) {
   const node = view.nodes.find((one) => one.id === `event-channel:${id}`);
   const may = (op: string) => node?.can.some((one) => one.op === op && one.allowed) ?? false;
   const changes = may("link_event_channel") || may("turn_event_channel");
@@ -60,9 +60,10 @@ export function EventChannelNode({ id, view, hold, reload, onOpenEvent }: EventC
   }, [id, changes, worded, view.version, tries]);
 
   const bots = useStoreSelector((state) => state.bots);
-  const [linking, setLinking] = useState(false), [address, setAddress] = useState(false);
-  const { change, under, busy } = useChannelChanges({ hold, changed: () => { setTries((now) => now + 1); reload(); } });
-  const card = useChannelChange(id, () => { setTries((now) => now + 1); reload(); });
+  const [linking, setLinking] = useState(false), [address, setAddress] = useState(false), [editing, setEditing] = useState<{ step?: string } | null>(null);
+  const { change, under, busy } = useChannelChanges({ hold, changed: () => reread() });
+  const reread = () => { setTries((now) => now + 1); reload(); };
+  const card = useChannelChange(id, reread);
 
   if (!node) return <p className="p-3 text-[13px] text-ink-secondary">{t("studio.channels.gone")}</p>;
   const revision = detail?.channel.revision, flow = detail?.flow;
@@ -105,19 +106,22 @@ export function EventChannelNode({ id, view, hold, reload, onOpenEvent }: EventC
       const slot = slotOf(link), filter = items(link.id, "event-filter")?.filter, name = nameOf(link.to), slotName = slots.find((one) => one.id === slot)?.name;
       const words = filter === undefined ? "" : filterText(catalog, filter);
       const unlinks = link.can.some((one) => one.op === "unlink_event_channel" && one.allowed);
+      // Security: the door to the editor is only for who may change the channel.
+      const edits = filter !== undefined && detail?.channel.canChange && catalog && flow;
       return <NodeRow key={link.id} data-event-line={link.id} name={name} note={[slotName, words].filter(Boolean).join(": ")}
-        below={unlinks ? <p className="mt-2 flex flex-wrap gap-2">
-          {filter !== undefined && <button type="button" className={SMALL} aria-label={t("studio.channels.event.editFilterOf", { name })} onClick={() => onOpenEvent?.(id)}>{t("studio.channels.event.editFilter")}</button>}
-          <button type="button" className={SMALL} disabled={busy || revision === undefined} aria-label={t("studio.channels.event.unlinkOf", { name })}
-            onClick={() => send(`event-unlink`, { op: "unlink_event_channel", channel: id, revision: revision!, slot, from: end(link.to) })}>{t("studio.channels.event.unlink")}</button>
+        below={unlinks || edits ? <p className="mt-2 flex flex-wrap gap-2">
+          {edits && <button type="button" className={SMALL} aria-label={t("studio.channels.event.editFilterOf", { name })} onClick={() => setEditing({ step: filterStep(catalog, flow, slot) })}>{t("studio.channels.event.editFilter")}</button>}
+          {unlinks && <button type="button" className={SMALL} disabled={busy || revision === undefined} aria-label={t("studio.channels.event.unlinkOf", { name })}
+            onClick={() => send(`event-unlink`, { op: "unlink_event_channel", channel: id, revision: revision!, slot, from: end(link.to) })}>{t("studio.channels.event.unlink")}</button>}
         </p> : undefined} />;
     })}</ul>
     <div className="px-3 empty:hidden">{under("event-unlink", title)}{under("event-link", title)}{under("event-turn", title)}</div>
     <div className="flex flex-wrap gap-2 p-3 empty:hidden">
       {may("link_event_channel") && detail && catalog && <button type="button" className={SMALL} onClick={() => setLinking(true)}>{t("studio.channels.event.link")}</button>}
       {may("turn_event_channel") && detail && <button type="button" className={SMALL} disabled={busy} onClick={() => void turn(node.state === "on" || node.state === "watching" ? "paused" : "on")}>{t(node.state === "on" || node.state === "watching" ? "studio.channels.event.off" : "studio.channels.event.on")}</button>}
-      {onOpenEvent && <button type="button" className={SMALL} onClick={() => onOpenEvent(id)}>{t("studio.channels.openEvent")}</button>}
+      {detail?.channel.canChange && <button type="button" className={SMALL} onClick={() => setEditing({})}>{t("studio.channels.openEvent")}</button>}
     </div>
+    {editing && detail?.channel.canChange && <EventFlowDoor channel={id} step={editing.step} onClose={() => { setEditing(null); reread(); }} onSaved={reread} />}
     {linking && revision !== undefined && <EventChannelSlot id={id} view={view} revision={revision} slots={slots} onChoose={(operation) => send("event-link", operation)} onClose={() => setLinking(false)} />}
   </>;
 }

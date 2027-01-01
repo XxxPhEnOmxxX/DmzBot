@@ -189,7 +189,7 @@ O bot não manda botões nem listas de opções a um grupo: a pergunta dele ali 
 
 O nome do bot escrito solto não chama: “a Ana falou com o Dmz ontem” não é um pedido. Edição não chama de novo. Mensagem encaminhada que contém a menção também não: quem a escreveu não estava falando com o bot.
 
-**Subir de modo.** De Chamado para Acompanha ou Atua, o bot se apresenta antes de ler. **Descer** vale na hora, e o que já foi guardado segue o prazo.
+**Subir de modo.** De Chamado para Acompanha ou Atua, e de Acompanha para Atua, o bot se apresenta antes de ler: sai o texto do modo novo, e leitura e iniciativa recomeçam quando o serviço o aceita. Só o aceite do texto do modo atual libera. **Descer** vale na hora, e o que já foi guardado segue o prazo.
 
 **Telegram sem ver tudo.** Acompanha e Atua exigem que o bot veja tudo. Quando não vê, a tela diz “ainda não lê tudo” e mostra os dois caminhos: torná-lo administrador do grupo, ou desligar o modo de privacidade no BotFather e adicioná-lo de novo. Até lá funciona como Chamado, sem apresentação. A conexão não muda a configuração do bot sozinha, como a 94 já decidiu.
 

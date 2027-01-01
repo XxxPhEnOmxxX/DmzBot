@@ -35,6 +35,8 @@ export interface FlowEditorProps {
   created?: boolean;
   /** Opens with the test open, as it was when the channel was created. */
   testing?: boolean;
+  /** Opens on this step, with its panel. */
+  step?: string;
   onClose: () => void;
   /** `testing`: whether the test was open, be it under a step's panel. */
   onSaved: (channel: ChannelView, testing: boolean) => void;
@@ -64,9 +66,9 @@ export function FlowEditor(props: FlowEditorProps) {
 const SIDE = "absolute inset-y-0 end-0 z-30 flex shadow-2xl [&[hidden]]:hidden lg:static lg:shadow-none";
 type Notice = { tone: "done" | "wrong"; text: string; list?: string[] };
 
-function Editor({ person, channel, bots, groups: given, catalog, saved, created, testing: opensTesting = false, onClose, onSaved }: FlowEditorProps & { person: string; catalog: ChannelCatalog; saved: ChannelDetail | null }) {
+function Editor({ person, channel, bots, groups: given, catalog, saved, created, testing: opensTesting = false, step: opensAt, onClose, onSaved }: FlowEditorProps & { person: string; catalog: ChannelCatalog; saved: ChannelDetail | null }) {
   const draft = useFlowDraft(person, channel, saved), { content, problems, changes, saving, refused } = draft, readOnly = saved !== null && !saved.channel.canChange, onEdit = readOnly ? undefined : draft.edit;
-  const [step, setStep] = useState<string | null>(null), [options, setOptions] = useState(false), [asked, setAsked] = useState<ChannelConfirmation | null>(null), [last, setNotice] = useState<Notice | null>(null), notice = last?.tone === "done" && changes > 0 ? null : last;
+  const [step, setStep] = useState<string | null>(opensAt ?? null), [options, setOptions] = useState(false), [asked, setAsked] = useState<ChannelConfirmation | null>(null), [last, setNotice] = useState<Notice | null>(null), notice = last?.tone === "done" && changes > 0 ? null : last;
   const wide = useMediaQuery(STEP_AND_PANEL_FIT, true), [view, setView] = useState<"board" | "list">("board"), board = wide && view === "board", beside = useMediaQuery(PANEL_BESIDE_BOARD, true);
   const nameOf = (id: string) => bots.find((bot) => bot.id === id)?.name ?? t("eventChannels.edit.otherBot");
   // The channel's own are named too, where this person is offered none.

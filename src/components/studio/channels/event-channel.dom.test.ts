@@ -12,14 +12,19 @@ const fixture = vi.hoisted(() => {
   return { bots: [{ id: "ana", name: "Ana" }, { id: "rui", name: "Rui" }], asked: [] as string[] };
 });
 vi.mock("@/state/store-select", async (original) => ({ ...await original<typeof import("@/state/store-select")>(), useStoreSelector: (pick: (state: unknown) => unknown) => pick({ bots: fixture.bots }) }));
+vi.mock("../../event-channels/FlowEditor", () => ({
+  FlowEditor: ({ channel, step, bots, groups, onClose, onSaved }: any) => h("div", { "data-flow": channel, "data-step": step ?? "", "data-bots": bots.map((one: any) => one.id).join(), "data-groups": groups.map((one: any) => one.id).join() },
+    h("button", { type: "button", onClick: onClose }, "leave"), h("button", { type: "button", onClick: () => onSaved({ id: channel }, false) }, "keep"),
+    h("aside", { onKeyDown: (event: any) => event.preventDefault() }, h("input", { "aria-label": "step field" }))),
+}));
 vi.mock("@/components/mandate/MandateDialog", () => ({ askMandate: async (id: string) => { fixture.asked.push(id); return true; } }));
 
 import { ChannelNode } from "./ChannelNode";
 import { EventChannelPull, EventChannelSlot, eventLinkTargets } from "./EventChannelSlot";
 
 const RULES = [[{ field: "status", is: "equals", value: "paid" }]];
-let host: HTMLDivElement, root: Root, changes: boolean, lines: { slot: string; bot: string; filter?: StudioItem["filter"] }[], state: string, opened: string[];
-let single = false, denied: string[] = [];
+let host: HTMLDivElement, root: Root, changes: boolean, lines: { slot: string; bot: string; filter?: StudioItem["filter"] }[], state: string;
+let mayChange = true, single = false, denied: string[] = [];
 let calls: { method: string; path: string; body?: any }[], confirmFor: (op: any) => Record<string, unknown> | null;
 
 const settle = () => act(async () => { for (let turn = 0; turn < 60; turn += 1) await Promise.resolve(); await new Promise((go) => setTimeout(go, 0)); });
@@ -34,19 +39,20 @@ const view = (): StudioView => {
     ...lines.flatMap(({ slot, bot, filter }) => (filter === undefined ? [] : [own(`event-channel-link:e1/${slot}/bot:${bot}`, "event-filter", slot, { filter })]))];
   return { version: "1", root: "company", places: [], unavailable: [], nodes, links, items };
 };
+let flowNodes: any[] | null = null, flowLinks: [string, string][] = [];
 const detail = () => ({
-  channel: { id: "e1", name: "Orders", revision: 9, state, pausedReason: null, wasOn: true, collecting: false, canChange: true, canRead: true, log: true, source: { mode: "webhook" },
+  channel: { id: "e1", name: "Orders", revision: 9, state, pausedReason: null, wasOn: true, collecting: false, canChange: mayChange, canRead: true, log: true, source: { mode: "webhook" },
     slots: lines.map(({ slot, bot }) => ({ slot, bots: [bot] })), last: null, day: null, refused: null, sample: null, missed: null, requests: [] },
-  flow: { name: "Orders", nodes: [{ id: "n1", type: "wake", name: "New order", to: "new" }, ...(single ? [] : [{ id: "n2", type: "wake", name: "Paid order", to: "paid" }])] },
+  flow: { name: "Orders", links: flowLinks, nodes: flowNodes ?? [{ id: "n1", type: "wake", name: "New order", to: "new" }, ...(single ? [] : [{ id: "n2", type: "wake", name: "Paid order", to: "paid" }])] },
   slots: {}, log: true, fileValues: [],
 });
 const catalog = () => ({ lists: { operators: [{ name: "equals", label: "automations.mandate.read" }],
-  nodes: [{ name: "wake", label: "automations.mandate.all", form: [{ name: "to", control: "slot" }] }] } });
+  nodes: [{ name: "wake", label: "automations.mandate.all", form: [{ name: "to", control: "slot" }] }, { name: "decide", label: "automations.mandate.all", form: [], ways: { each: "cases", name: "way" } }] } });
 
 const button = (name: string, where: ParentNode = document) => [...where.querySelectorAll<HTMLButtonElement>("button")].find((one) => (one.getAttribute("aria-label") ?? one.textContent) === name);
 const press = async (what: HTMLElement | null | undefined) => { expect(what).toBeTruthy(); await act(async () => what!.click()); await settle(); };
 const open = async () => {
-  await act(async () => root.render(h(ChannelNode, { node: "event-channel:e1", view: view(), hold: () => () => {}, reload: () => {}, onOpenEvent: (id: string) => opened.push(id) })));
+  await act(async () => root.render(h(ChannelNode, { node: "event-channel:e1", view: view(), hold: () => () => {}, reload: () => {} })));
   await settle();
 };
 const paths = () => calls.map(({ path }) => path);
@@ -55,13 +61,14 @@ const line = (bot: string) => document.querySelector<HTMLElement>(`[data-event-l
 
 beforeEach(() => {
   setLocale("en");
-  single = false; denied = []; changes = true; state = "on"; calls = []; confirmFor = () => null; opened = []; fixture.asked = [];
+  mayChange = true; single = false; flowNodes = null; flowLinks = []; denied = []; changes = true; state = "on"; calls = []; confirmFor = () => null; fixture.asked = [];
   lines = [{ slot: "new", bot: "ana", filter: "all" }, { slot: "paid", bot: "rui", filter: RULES as never }];
   vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => {
     const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
     const method = init?.method ?? "GET", body = init?.body ? JSON.parse(String(init.body)) : undefined;
     calls.push({ method, path, ...(body ? { body } : {}) });
     if (path === "/api/event-channels/e1") return reply(detail());
+    if (path === "/api/event-channels") return reply({ channels: [], groups: [{ id: "g1", name: "Block A" }] });
     if (path === "/api/event-channels/catalog") return reply(catalog());
     if (path === "/api/event-channels/e1/address") return reply({ url: "https://acme.example/hook", header: "x-key" });
     const operation = body.operations[0], preview = confirmFor(operation);
@@ -124,10 +131,68 @@ describe("an event channel's node", () => {
     expect(document.body.textContent).toContain("https://acme.example/hook");
   });
 
-  it("opens the flow to change a filter", async () => {
+  const editor = () => document.querySelector<HTMLElement>("[data-flow]");
+  const openFilter = async () => { await press(button(t("studio.channels.event.editFilterOf", { name: "Rui" }))); };
+  const decided = () => {
+    flowNodes = [{ id: "in", type: "source" }, { id: "rules", type: "decide", cases: [{ way: "paid", when: [{ field: "status", is: "equals", value: "paid" }] }] },
+      { id: "again", type: "decide", cases: [] }, { id: "n2", type: "wake", name: "Paid order", to: [{ slot: "paid" }] }];
+    flowLinks = [["in", "rules"], ["rules.paid", "again"], ["again", "n2"]];
+  };
+
+  it("opens the flow over the Studio, on the step that asks the rules of that filter", async () => {
+    decided();
     await open();
-    await press(button(t("studio.channels.event.editFilterOf", { name: "Rui" })));
-    expect(opened).toEqual(["e1"]);
+    expect(editor()).toBeNull();
+    await openFilter();
+    expect(editor()!.dataset).toMatchObject({ flow: "e1", step: "rules", bots: "ana,rui", groups: "g1" });
+    expect(document.querySelector("[data-studio-modal]")!.contains(editor())).toBe(true);
+  });
+
+  it("opens the whole flow, on no step, by the node's own button", async () => {
+    await open();
+    await press(button(t("studio.channels.openEvent")));
+    expect([editor()!.getAttribute("data-flow"), editor()!.getAttribute("data-step")]).toEqual(["e1", ""]);
+  });
+
+  it("opens on the step that wakes when no step before it asks anything", async () => {
+    flowNodes = [{ id: "in", type: "source" }, { id: "n2", type: "wake", name: "Paid order", by: "status", to: [{ slot: "paid", value: "paid" }] }];
+    flowLinks = [["in", "n2"]];
+    await open();
+    await openFilter();
+    expect(editor()!.dataset.step).toBe("n2");
+  });
+
+  it("closes the editor by its own way back and by Escape, not by an Escape a step's panel took", async () => {
+    decided();
+    await open();
+    const escape = async (from: Element) => { await act(async () => from.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }))); await settle(); };
+    await openFilter();
+    await press(button("leave"));
+    expect(editor()).toBeNull();
+    await openFilter();
+    await escape(document.querySelector('[aria-label="step field"]')!);
+    expect(editor()).toBeTruthy();
+    await escape(editor()!);
+    expect(editor()).toBeNull();
+  });
+
+  it("reads the channel again after a save, and stays in the editor", async () => {
+    decided();
+    await open();
+    await openFilter();
+    const before = paths().filter((path) => path === "/api/event-channels/e1").length;
+    await press(button("keep"));
+    expect(paths().filter((path) => path === "/api/event-channels/e1").length).toBeGreaterThan(before);
+    expect(editor()).toBeTruthy();
+  });
+
+  it("offers no editor to who may not change the channel, whatever the line offers", async () => {
+    decided();
+    mayChange = false;
+    await open();
+    expect(button(t("studio.channels.event.unlinkOf", { name: "Rui" }))).toBeTruthy();
+    expect(button(t("studio.channels.event.editFilterOf", { name: "Rui" }))).toBeUndefined();
+    expect(button(t("studio.channels.openEvent"))).toBeUndefined();
   });
 
   it("takes a line out with the revision it saw, after the server's yes, in the card's words", async () => {
@@ -187,12 +252,6 @@ describe("an event channel's node", () => {
     await press(button(t("studio.channels.event.on")));
     expect(fixture.asked).toEqual(["e1"]);
     expect(applied()).toEqual([{ op: "turn_event_channel", channel: "e1", revision: 9, to: "on" }]);
-  });
-
-  it("opens the editor of today", async () => {
-    await open();
-    await press(button(t("studio.channels.openEvent")));
-    expect(opened).toEqual(["e1"]);
   });
 });
 

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { IncomingMedia } from "../driver.ts";
 import { plainOf } from "./whatsapp-qr-line.ts";
-import { readNews } from "./whatsapp-qr-news.ts";
+import { entriesOf, readNews } from "./whatsapp-qr-news.ts";
 
 const ACCOUNT = "9000", AT = 1_798_400_000_000, LID = "7001@lid", PHONE = "5511900000002@s.whatsapp.net";
 const { Type } = proto.Message.ProtocolMessage, { AssociationType } = proto.MessageAssociation;
@@ -177,6 +177,45 @@ describe("what is not a message", () => {
 
   it("that is sealed once more is told by its type alone", () => {
     expect(read({ secretEncryptedMessage: { targetMessageKey: { id: "B7" }, secretEncType: 2, encPayload: bytes(9) } })).toEqual({ is: "unreadable", type: "sealed" });
+  });
+});
+
+describe("someone who comes into a group", () => {
+  const GROUP = "120363000000000001@g.us", PHONE_OF = "5511900000003@s.whatsapp.net", OTHER = "7003@lid";
+  /** The stub message the library writes of a group notice: its id and time are those of the notice. */
+  const stub = (participants: object[], type = 27, more: object = {}) => ({ key: { remoteJid: GROUP, id: "N1" }, messageStubType: type, messageTimestamp: AT / 1000, messageStubParameters: participants.map((one) => JSON.stringify(one)), ...more });
+  const come = (participants: object[], type?: number, more?: object) => entriesOf(stub(participants, type, more), ACCOUNT, (jid) => jid === "9000@lid");
+
+  it("is told of once each, by the hidden id when there is one, with the phone apart and never as who they are", () => {
+    expect(come([{ id: OTHER }])).toEqual({ group: GROUP, entries: [{ id: "join/N1/7003", at: AT, from: { id: "7003" } }] });
+    for (const both of [{ id: OTHER, phoneNumber: PHONE_OF }, { id: PHONE_OF, lid: OTHER }]) {
+      expect(come([both]), JSON.stringify(both)).toEqual({ group: GROUP, entries: [{ id: "join/N1/7003", at: AT, from: { id: "7003", aliases: [expect.stringMatching(/^day\//)], phone: "+5511900000003" } }] });
+    }
+    const alone = come([{ id: PHONE_OF }])!;
+    expect(alone.entries[0]!.from).toEqual({ id: expect.stringMatching(/^day\//), passing: true, phone: "+5511900000003" });
+    expect(alone.entries[0]!.id).toBe(`join/N1/${alone.entries[0]!.from.id}`);
+    for (const one of [{ id: OTHER, phoneNumber: PHONE_OF }, { id: PHONE_OF, lid: OTHER }, { id: PHONE_OF }]) {
+      const { id, from } = come([one])!.entries[0]!;
+      expect(JSON.stringify([id, from.id, from.aliases])).not.toContain("5511900000003");
+    }
+  });
+
+  it("is one notice for each who came, and none for the account or for what is nobody", () => {
+    expect(come([{ id: OTHER }, { id: "7004@lid" }, { id: "9000@lid" }, { id: "1@newsletter" }])!.entries.map(({ from }) => from.id)).toEqual(["7003", "7004"]);
+    expect(come([{ id: PHONE_OF, lid: "9000@lid" }])).toBeNull();
+    for (const type of [31, 71]) expect(come([{ id: OTHER }], type)!.entries).toHaveLength(1);
+  });
+
+  it("is told the same way each time the notice comes, also without its id", () => {
+    expect(come([{ id: OTHER }])).toEqual(come([{ id: OTHER }]));
+    const minute = Math.ceil(AT / 60_000), bare = (seconds: number) => come([{ id: OTHER }], 27, { key: { remoteJid: GROUP }, messageTimestamp: minute * 60 + seconds })!.entries[0]!.id;
+    expect([bare(0), bare(59), bare(60)]).toEqual([`join/${GROUP}/7003/${minute}`, `join/${GROUP}/7003/${minute}`, `join/${GROUP}/7003/${minute + 1}`]);
+  });
+
+  it("is not who leaves, is removed or changes standing, and nothing odd throws", () => {
+    for (const type of [28, 29, 30, 32, undefined]) expect(come([{ id: OTHER }], type ?? 0), String(type)).toBeNull();
+    expect(come([{ id: OTHER }], 27, { key: { remoteJid: "7001@lid", id: "N1" } })).toBeNull();
+    for (const odd of [undefined, null, 3, {}, { key: null }, stub([], 27), { ...stub([{ id: OTHER }]), messageStubParameters: ["SECRET{", "null", "3"] }]) expect(entriesOf(odd, ACCOUNT, () => false), JSON.stringify(odd)).toBeNull();
   });
 });
 

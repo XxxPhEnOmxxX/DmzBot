@@ -44,12 +44,13 @@ vi.mock("@/state/store", async (importOriginal) => {
 });
 
 const { useBotApps } = await import("./useBotApps");
-const { appSearchPhase } = await import("./sections");
+// The list is whole only once the inventory, the cards and Email have all answered.
+const phaseOf = (apps: ReturnType<typeof useBotApps>) => (apps.inventorySettled && apps.cardsSettled && apps.emailSettled ? apps.phase : "loading");
 
 let hook = useBotApps;
 function Probe({ bot, load }: { bot: Bot; load: boolean }) {
   const apps = hook(bot, load);
-  return createElement("p", null, `${appSearchPhase(apps)}:${apps.apps.map((app) => app.slug).join(",")}`);
+  return createElement("p", null, `${phaseOf(apps)}:${apps.apps.map((app) => app.slug).join(",")}`);
 }
 
 let host: HTMLDivElement | null = null;

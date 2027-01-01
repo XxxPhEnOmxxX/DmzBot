@@ -2,6 +2,7 @@
 // section 5). Security invariants: what may be called is read again after the yes, which is for those very values; and under
 // "act only" nothing the connection said, not even that it failed and why, reaches the model.
 import type { ActionClass } from "../../shared/action-class.ts";
+import type { MandateAnswer } from "../../shared/mandate.ts";
 import { redactSecretsInText } from "../../shared/redact.ts";
 import { allowsTool, canUseMcpServer } from "../../shared/tool-scope.ts";
 import { contentText, fitResult, type GateBot, type GateServers } from "../connector-gate.ts";
@@ -27,6 +28,9 @@ export interface GroupCallsDeps {
   classOf(connection: string, tool: string, args: Record<string, unknown>, definition: Record<string, unknown>): ActionClass | null;
   /** The yes of that person to exactly this; false when they say no or do not answer. */
   ask(turn: GroupTurn, what: GroupAsk): Promise<boolean>;
+  /** For the work of a trigger of the group, which nobody there asked for (spec 2026-12-27-99): what its mandate says of
+   * this action, in place of anyone's yes. Null for a turn somebody called. */
+  mandate?(turn: GroupTurn, what: { connection: string; tool: string; cls: ActionClass; args: Record<string, unknown> }): MandateAnswer | null;
   /** For the record of what a bot did: never the values, nor the answer. `yes`: who asked confirmed it. */
   record(row: { turn: GroupTurn; connection: string; tool: string; outcome: Outcome; yes: boolean }): void;
   /** What came of a call that waited for a yes, for the bot to say in the group. */
@@ -36,13 +40,14 @@ export interface GroupCallsDeps {
 
 export const GROUP_DONE = "Done. What it answered is not shown here.";
 export const GROUP_WAITS = "It waits for the confirmation of who asked, sent to them outside the group. Say only: a confirmation is needed, and it was sent to who asked. You will be told how it ended; do not call this again.";
+export const GROUP_WAITS_RESPONSIBLE = "It waits for the answer of who answers for this work, asked outside the group. Do not call it again until you are told.";
 export const GROUP_NOT_DONE = "Not done. Say only that it was not done.";
 export const GROUP_UNSURE = "It was sent, and whether it was done could not be confirmed. Say only that, and do not send it again.";
 const stable = (value: unknown): string => JSON.stringify(value, (_key, one: unknown) =>
   one && typeof one === "object" && !Array.isArray(one) ? Object.fromEntries(Object.entries(one).sort(([a], [b]) => (a < b ? -1 : 1))) : one);
 const CALL_MS = 60_000, ANSWER_BYTES = 64 * 1024;
 
-export function createGroupCalls({ reachOf, toolsOf, bot, connects, open, classOf, ask, record, settled, callMs = CALL_MS }: GroupCallsDeps) {
+export function createGroupCalls({ reachOf, toolsOf, bot, connects, open, classOf, ask, mandate, record, settled, callMs = CALL_MS }: GroupCallsDeps) {
   /** What waits for a yes. */
   const waiting = new Set<string>();
   /** An answer in time, or a throw. */
@@ -116,6 +121,12 @@ export function createGroupCalls({ reachOf, toolsOf, bot, connects, open, classO
         const first = await judge();
         if (!first) return end("refused", NOT_IN_GROUP);
         if (!first.ask) return await make(first);
+        // Security: the mandate is asked with a copy, and nothing of a group's words goes to whoever answers it.
+        const given = mandate?.(turn, { connection, tool, cls: first.cls!, args: structuredClone(args) });
+        if (given) {
+          if (given.kind === "allow") return await make(first);
+          return end("refused", given.kind === "refuse" ? given.message : given.kind === "wait" ? GROUP_WAITS_RESPONSIBLE : GROUP_NOT_DONE);
+        }
         const key = stable([turn.threadId, turn.botId, first.person, connection, tool, args]);
         if (!waiting.has(key)) {
           waiting.add(key);

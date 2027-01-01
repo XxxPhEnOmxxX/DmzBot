@@ -20,10 +20,12 @@ export interface GroupViewDeps {
 export const groupViews = ({ groups, found, person }: GroupViewDeps) => (channel: string, sees?: (person: string) => boolean): MessengerGroupView[] => found(channel).flatMap(({ name, leftWhileAuthorized, ...known }) => {
   const group = groups.group(known.id);
   if (!group) return [];
-  const { state, mode, bots, tools, responsible, initiativePausedAt, batch, revision } = group;
+  const { state, mode, bots, tools, responsible, initiativePausedAt, batch, revision, readsSince } = group;
+  // Only that it waits, never since when it reads: nothing is read or answered there until the group is told.
+  const presenting = state === "active" && mode !== null && mode !== "called" && readsSince === null && known.readsAll !== false;
   const named = responsible === null ? null : person(responsible), unseen = named !== null && sees !== undefined && !sees(responsible!);
   return [{
     ...known, ...(state === "out" && leftWhileAuthorized ? { leftWhileAuthorized } : {}), name: groupTitle(name), state, mode, bots, tools: tools.map(({ bot, connection, mark }) => ({ bot, connection, mark })),
-    responsible: unseen ? null : named, ...(unseen ? { hiddenResponsible: true as const } : {}), initiativePaused: initiativePausedAt !== null, batch, revision,
+    responsible: unseen ? null : named, ...(unseen ? { hiddenResponsible: true as const } : {}), initiativePaused: initiativePausedAt !== null, batch, revision, ...(presenting ? { presenting: true as const } : {}),
   }];
 });
