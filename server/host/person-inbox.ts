@@ -514,12 +514,12 @@ export function createPersonInbox(deps: PersonInboxDeps) {
       return item;
     },
     /** What is still going on of what was told with an `about` that starts so. */
-    ongoing(prefix: string): string[] {
-      return [...new Set(items.flatMap((item) => (item.about?.startsWith(prefix) ? [item.about] : [])))];
+    ongoing(prefix: string): { about: string; person: string }[] {
+      return items.flatMap((item) => (item.about?.startsWith(prefix) ? [{ about: item.about, person: item.person }] : []));
     },
-    /** What these notices were about has ended: they are done, and nobody is told. */
-    over(about: string): void {
-      const ended = items.filter((item) => item.about === about);
+    /** What these notices were about has ended, for `person` alone when named: they are done, and nobody is told. */
+    over(about: string, person?: string): void {
+      const ended = items.filter((item) => item.about === about && (!person || item.person === person));
       if (!ended.length) return;
       for (const item of ended) { delete item.about; item.done = true; item.seen = true; }
       save();

@@ -73,7 +73,10 @@ export function onInventoryRead(listener: (identity: string, services: Record<st
   readers.add(listener);
 }
 export function inventoryRead<Service extends ComparedService>(identity: string, inventory: KeptInventory<Service>): KeptInventory<Service> {
-  if (inventory.complete) for (const listener of readers) listener(identity, inventory.services);
+  if (inventory.complete) for (const listener of readers) {
+    // Who asked for the accounts gets them whatever a listener does; the next read tells it again.
+    try { listener(identity, inventory.services); } catch { console.warn("connected apps: what listens to a read of the accounts failed"); }
+  }
   return inventory;
 }
 

@@ -8,13 +8,13 @@ const bot = (over: Partial<BotRecord> = {}) => ({ id: "b1", name: "Dex", created
 const have = (...ids: string[]) => ({ gmail: { accounts: ids.map((id) => ({ id })) } });
 
 function setup(over: Partial<AccountGoneDeps> = {}) {
-  const bots = [bot()], told: { to: string; about: string; title: string; text: string }[] = [], open = new Map<string, string>();
+  const bots = [bot()], told: { to: string; about: string; title: string; text: string }[] = [], open = new Map<string, Set<string>>();
   const deps: AccountGoneDeps = {
     bots: () => bots, ownerOf: (one) => one.createdBy ?? null, responsiblesOf: () => ["rita"], managers: () => ["adm"], may: () => true, personApps: () => [], language: () => "en",
     inbox: () => ({
-      ongoing: (prefix) => [...open.keys()].filter((key) => key.startsWith(prefix)),
-      tellOnce: (to, about, delivery) => { open.set(about, to); told.push({ to, about, title: delivery.title, text: delivery.text }); return {} as never; },
-      over: (about) => void open.delete(about),
+      ongoing: (prefix) => [...open].filter(([about]) => about.startsWith(prefix)).flatMap(([about, who]) => [...who].map((person) => ({ about, person }))),
+      tellOnce: (to, about, delivery) => { open.set(about, new Set([...open.get(about) ?? [], to])); told.push({ to, about, title: delivery.title, text: delivery.text }); return {} as never; },
+      over: (about, person) => { open.get(about)?.delete(person!); if (!open.get(about)?.size) open.delete(about); },
     }),
     ...over,
   };
@@ -73,11 +73,27 @@ describe("an account the bot is limited to that is gone", () => {
 
   it("says nothing from a change of a bot before the accounts were ever read, so a restart tells nothing again", () => {
     const { notices, told, open } = setup();
-    open.set("account-gone:b1:gmail", "ana");
+    open.set("account-gone:b1:gmail", new Set(["ana"]));
     notices.changed();
     expect([told.length, open.size]).toEqual([0, 1]);
     notices.read(have("ca_2"));
     expect(told).toEqual([]);
+  });
+
+  it("is taken from who may no longer change the bot's apps, and told to who answers for it now", () => {
+    const lost = new Set<string>(), { notices, told, open } = setup({ may: (person) => !lost.has(person) });
+    notices.read(have("ca_2"));
+    lost.add("ana");
+    notices.read(have("ca_2"));
+    notices.read(have("ca_2"));
+    expect([told.map((one) => one.to), [...open.get("account-gone:b1:gmail")!]]).toEqual([["ana", "rita"], ["rita"]]);
+  });
+
+  it("is taken only from the one of several who lost the way", () => {
+    const { notices, open } = setup({ may: (person) => person !== "ana" });
+    open.set("account-gone:b1:gmail", new Set(["ana", "rita"]));
+    notices.read(have("ca_2"));
+    expect([...open.get("account-gone:b1:gmail")!]).toEqual(["rita"]);
   });
 
   it("goes only to who may change the bot's apps: its owner, else who answers for it", () => {

@@ -1,5 +1,6 @@
 // A bot limited to accounts of a company app of which none is connected any more goes without the app (G13). Whoever may
-// change the bot's apps hears it once in their own inbox (person-inbox.ts), until it has an account again.
+// change the bot's apps hears it once in their own inbox (person-inbox.ts), until it has an account again or they no longer
+// may change them, and then who may now hears it.
 // Security invariants: told only to who may change those apps, never to who only uses the bot; the line names the bot and
 // the app, never an account. Only a complete read of the company's accounts says one is gone (composio.ts).
 import { accountsGone } from "../../shared/connector-scopes.ts";
@@ -41,10 +42,10 @@ export function createAccountGoneNotices(deps: AccountGoneDeps) {
 
   function settle(): void {
     if (!connected) return;
-    for (const key of deps.inbox().ongoing(PREFIX)) {
+    for (const { about: key, person } of deps.inbox().ongoing(PREFIX)) {
       const [botId, app] = key.slice(PREFIX.length).split(":") as [string, string];
       const bot = deps.bots().find((one) => one.id === botId);
-      if (!bot || !gone(bot, app)) deps.inbox().over(key);
+      if (!bot || !gone(bot, app) || !deps.may(person, bot)) deps.inbox().over(key, person);
     }
   }
 
@@ -64,7 +65,7 @@ export function createAccountGoneNotices(deps: AccountGoneDeps) {
     read(services: Connected): void {
       connected = services;
       settle();
-      const told = new Set(deps.inbox().ongoing(PREFIX));
+      const told = new Set(deps.inbox().ongoing(PREFIX).map((line) => line.about));
       for (const bot of deps.bots()) {
         for (const app of Object.keys(bot.connectorScopes?.accounts ?? {})) if (!told.has(about(bot.id, app)) && gone(bot, app)) tell(bot, app);
       }

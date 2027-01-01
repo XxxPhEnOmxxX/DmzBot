@@ -16,8 +16,8 @@ describe("the account a bot is limited to goes", () => {
     return answer.body;
   };
   const readAccounts = () => server.answer("GET", "/api/connectors/connected", server.ownerCookie(), { "cache-control": "no-cache" }, undefined);
-  const told = async (cookie: string): Promise<Line[]> => ((await ok(cookie, "GET", "/api/inbox", undefined)) as { rows: Line[] }).rows
-    .filter((row) => row.text?.includes("account Dex was limited to"));
+  const told = async (cookie: string, bot = "Dex"): Promise<Line[]> => ((await ok(cookie, "GET", "/api/inbox", undefined)) as { rows: Line[] }).rows
+    .filter((row) => row.text?.includes(`account ${bot} was limited to`));
 
   beforeAll(async () => {
     fake = await startFakeComposioProject("ak_fake_project");
@@ -60,5 +60,34 @@ describe("the account a bot is limited to goes", () => {
 
     await ok(server.ownerCookie(), "PATCH", `/api/bots/${botId}`, { connectorScopes: { apps: { slack: "write" }, accounts: { slack: [second] } } });
     await expect.poll(async () => (await told(ana))[0]?.tab, { timeout: 10_000 }).toBe("done");
+  }, 180_000);
+
+  // The real rule of who may: an owner who is gone is passed over, and who no longer may change the apps loses the line.
+  it("passes over a disabled owner, tells who answers for the bot's group, and takes it back when they may no longer", async () => {
+    const account = fake.connect(company, "notion");
+    await readAccounts();
+    const left = server.cookieFor(["bots.create"]);
+    await ok(left, "GET", "/api/bots", undefined);
+    const shut = ((await ok(left, "POST", "/api/bots", { name: "Shut" })) as { bot: { id: string } }).bot.id;
+    await ok(server.ownerCookie(), "PATCH", `/api/bots/${shut}`, { connectorScopes: { apps: { notion: "write" }, accounts: { notion: [account] } } });
+    const idOf = async (cookie: string) => ((await ok(cookie, "GET", "/api/identity/me", undefined)) as { person: { id: string } }).person.id;
+    const biaId = await idOf(bia), leftId = await idOf(left);
+    const unit = ((await ok(server.ownerCookie(), "POST", "/api/org/units", { name: "Desk" })) as { unit: { id: string } }).unit.id;
+    await ok(server.ownerCookie(), "PUT", `/api/org/units/${unit}/people/${biaId}`, { role: "responsible" });
+    await ok(server.ownerCookie(), "PUT", `/api/bots/${shut}/unit`, { unitId: unit });
+    server.database((db) => db.prepare("UPDATE people SET state = 'disabled' WHERE id = ?").run(leftId));
+
+    fake.accounts.splice(fake.accounts.findIndex((one) => one.id === account), 1);
+    await readAccounts();
+    await expect.poll(async () => (await told(bia, "Shut")).map((line) => line.tab), { timeout: 10_000 }).toEqual(["info"]);
+    expect(await told(server.ownerCookie(), "Shut"), "not next in line").toEqual([]);
+
+    // A group with bots keeps a responsible: the administrator takes it over, and the line moves with it.
+    await ok(server.ownerCookie(), "PUT", `/api/org/units/${unit}/people/${await idOf(server.ownerCookie())}`, { role: "responsible" });
+    await ok(server.ownerCookie(), "PUT", `/api/org/units/${unit}/people/${biaId}`, { role: "member" });
+    await readAccounts();
+    await expect.poll(async () => (await told(bia, "Shut"))[0]?.tab, { timeout: 10_000 }).toBe("done");
+    await readAccounts();
+    await expect.poll(async () => (await told(server.ownerCookie(), "Shut")).map((line) => line.tab), { timeout: 10_000 }).toEqual(["info"]);
   }, 180_000);
 });
