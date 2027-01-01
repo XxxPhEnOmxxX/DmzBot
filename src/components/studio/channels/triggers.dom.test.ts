@@ -5,7 +5,8 @@ import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale, t } from "@/lib/i18n";
-import type { MessengerLinkView, MessengerTriggerView, MessengerView } from "../../../../shared/messengers";
+import { inWords } from "@/lib/studio/in-words";
+import type { GroupMode, MessengerLinkView, MessengerTriggerView, MessengerView } from "../../../../shared/messengers";
 import type { StudioAction, StudioItem, StudioLink, StudioNode, StudioView } from "../../../../shared/studio";
 
 const fixture = vi.hoisted(() => {
@@ -31,6 +32,7 @@ let gaps: MessengerView["gaps"], tellsNewcomers: boolean, held: MessengerTrigger
 let calls: { method: string; path: string; body?: any }[], answer: (path: string, body: any) => { status: number; body: unknown } | null;
 
 const settle = () => act(async () => { for (let turn = 0; turn < 60; turn += 1) await Promise.resolve(); await new Promise((go) => setTimeout(go, 0)); });
+/** As the screen gets it: the reading, with its codes already put in words where it arrives (use-studio). */
 const view = (): StudioView => {
   const can = (op: string): StudioAction[] => [{ op, allowed: manages }];
   const nodes: StudioNode[] = [{ id: "company", kind: "company", name: "Acme", can: [] }, { id: "channel:c1", kind: "channel", name: "Front desk", state: "on", can: [] },
@@ -38,7 +40,7 @@ const view = (): StudioView => {
   const links: StudioLink[] = [{ id: "channel-link:l1", from: "channel:c1", to: "bot:quotes", kind: "channel", state: "active", can: [...can("change_link"), ...can("add_trigger")] },
     ...groups.flatMap((one) => one.bots.map((bot) => ({ id: `channel-group-bot:${one.id}/${bot}`, from: `channel-group:${one.id}`, to: `bot:${bot}`, kind: "channel-group", state: "active", can: [] })))];
   const items: StudioItem[] = groups.flatMap((one) => (one.mode === null ? [] : [{ id: `channel-group:${one.id}/group-mode`, holder: `channel-group:${one.id}`, family: "group-mode", name: one.mode, state: "on", meaning: "assigned" as const, origin: { kind: "own" as const }, can: [] }]));
-  return { version: "1", root: "company", places: groups.map((one) => ({ node: `channel-group:${one.id}`, parent: "channel:c1" })), unavailable: [], nodes, links, items };
+  return inWords({ version: "1", root: "company", places: groups.map((one) => ({ node: `channel-group:${one.id}`, parent: "channel:c1" })), unavailable: [], nodes, links, items });
 };
 const button = (name: string, where: ParentNode = document) => [...where.querySelectorAll<HTMLButtonElement>("button")].find((one) => (one.getAttribute("aria-label") ?? one.textContent) === name);
 const press = async (what: HTMLElement | null | undefined) => { expect(what).toBeTruthy(); await act(async () => what!.click()); await settle(); };
@@ -82,7 +84,8 @@ beforeEach(() => {
     const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
     const method = init?.method ?? "GET", body = init?.body ? JSON.parse(String(init.body)) : undefined;
     calls.push({ method, path, ...(body ? { body } : {}) });
-    channels = [{ id: "c1", kind: "simulated", name: "Front desk", place: { at: "company" }, own: false, on: true, state: "on", revision: 7, manages, gaps, links: [link(held, permissions)], hidden: false }];
+    channels = [{ id: "c1", kind: "simulated", name: "Front desk", place: { at: "company" }, own: false, on: true, state: "on", revision: 7, manages, gaps, links: [link(held, permissions)], hidden: false,
+      groups: groups.map(({ id, name, state, mode, bots }) => ({ id, name, state: state as "active" | "stopped", mode: mode as GroupMode | null, bots, responsible: null })) }];
     if (path === "/api/messengers") return reply({ channels, policy: "allow" });
     if (path === "/api/messengers/kinds") return reply({ kinds: [{ kind: "simulated", can: { tellsNewcomers } }] });
     if (path === "/api/me/messengers") return reply({ linked: [], codes: [], channels: [] });
