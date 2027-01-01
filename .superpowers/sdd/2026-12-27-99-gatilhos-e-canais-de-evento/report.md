@@ -6,7 +6,7 @@ Entregue na branch da mudança, sem prova real. Gatilhos de palavra, de pessoa n
 
 **Limites.**
 
-- Palavra e pessoa nova não ligam em servidor nenhum enquanto a 96 não liberar os modos em que o bot lê o grupo (`WHOLE_READS`), e com a linha única desligada. Só rodam em teste.
+- Palavra e pessoa nova não ligam em servidor nenhum enquanto a linha única (`features.singleLine`) estiver desligada. Os modos em que o bot lê o grupo foram ligados em 01/01 (`WHOLE_READS`, 96), só com o canal simulado no registro.
 - No WhatsApp, o bot sabe que alguém entrou no grupo e quantos entraram, mas não o nome. No exemplo da turma, ele não consegue escrever os nomes na planilha por esse canal.
 - Nota de voz dita num grupo não dispara gatilho de palavra, diga o que disser (decidido).
 - Bloqueio de outro dia a quem hoje entra por outro identificador pode não ser reconhecido (ledger, P13).
@@ -25,7 +25,7 @@ Com motor falso e serviços falsos; nada de serviço real.
 - **Voz:** a nota de voz com a palavra não acorda ninguém nem é transcrita; a mesma palavra escrita acorda um trabalho.
 - **Tela, em português:** os gatilhos de palavra e de pessoa nova feitos e ligados pela tela num grupo que Acompanha, e os dois disparam; o grupo que só responde quando chamado segue com a frase de sempre (`scripts/testing/studio-events-ui.e2e.test.ts`). `WHOLE_READS` ligado só no servidor do teste.
 
-**Defeito achado e consertado:** pela tela não se criava gatilho de palavra nem de pessoa nova em grupo nenhum. O formulário comparava o código do modo com a palavra que a tela já tinha posto no lugar, e tratava todo grupo como “só responde quando chamado”. Em produção não aparecia, porque os modos que leem o grupo ainda estão desligados. Não há outro lugar da web com a mesma troca.
+**Defeito achado e consertado:** pela tela não se criava gatilho de palavra nem de pessoa nova em grupo nenhum. O formulário comparava o código do modo com a palavra que a tela já tinha posto no lugar, e tratava todo grupo como “só responde quando chamado”. Em produção não aparecia, porque os modos que leem o grupo estavam então desligados. Não há outro lugar da web com a mesma troca.
 
 ## Decisões e respostas
 
