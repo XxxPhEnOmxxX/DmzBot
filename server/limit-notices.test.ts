@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { LimitNotices, UNNAMED_STRETCH_MS, limitNoticeText, signedOutNoticeText } from "./limit-notices.ts";
+import { LimitNotices, UNNAMED_STRETCH_MS, limitNoticeText, signedOutNotice } from "./limit-notices.ts";
 import { UNNAMED_LIMIT_MS } from "./limit-resets.ts";
 
 const dirs: string[] = [];
@@ -65,13 +65,24 @@ describe("the notice", () => {
   });
 
   it("names up to three bots a signed-out AI leaves stuck, and none when a backup carries on", () => {
-    const base = { engine: "Claude", bot: "Kai", where: "on the Cloud" };
-    expect(signedOutNoticeText({ ...base, stuck: ["Kai"] })).toBe("Claude is signed out on the Cloud. Sign in again in Settings → AI to keep using it. Until then Kai can't run: it has no backup.");
-    expect(signedOutNoticeText({ ...base, stuck: ["Kai", "Rosa"] })).toContain("Until then Kai and Rosa can't run: they have no backup.");
-    expect(signedOutNoticeText({ ...base, stuck: ["Kai", "Rosa", "Lin"] })).toContain("Until then Kai, Rosa and Lin can't run: they have no backup.");
-    expect(signedOutNoticeText({ ...base, stuck: ["Kai", "Rosa", "Lin", "Ada", "Bo"] })).toContain("Until then Kai, Rosa, Lin and 2 more can't run: they have no backup.");
-    expect(signedOutNoticeText({ ...base, stuck: [] })).toBe("Claude is signed out on the Cloud. Sign in again in Settings → AI to keep using it.");
-    expect(signedOutNoticeText({ ...base, backup: "Codex", stuck: ["Kai"] })).not.toContain("Until then");
+    const base = { engine: "Claude", bot: "Kai" }, said = (facts: object) => signedOutNotice({ ...base, ...facts }).message;
+    const again = "Claude is signed out on this computer. Sign in again in Settings → AI to keep using it.";
+    expect(said({ stuck: ["Kai"] })).toBe(`${again} Until then Kai can't run: it has no backup.`);
+    expect(said({ stuck: ["Kai", "Rosa", "Lin"] })).toBe(`${again} Until then Kai, Rosa, Lin can't run: they have no backup.`);
+    expect(said({ stuck: ["Kai", "Rosa", "Lin", "Ada", "Bo"] })).toBe(`${again} Until then Kai, Rosa, Lin and 2 more can't run: they have no backup.`);
+    expect(said({ stuck: [] })).toBe(again);
+    expect(said({ backup: "Codex", stuck: ["Kai"] })).not.toContain("Until then");
+  });
+
+  // 2027-01-01-06: a refused token was told as a sign-in to do again on this computer, and only in English.
+  it("says the token is what to replace when the server holds it, always with the key the person's language is found by", () => {
+    for (const facts of [{}, { backup: "Codex" }, { stuck: ["Kai"] }, { stuck: ["Kai", "Rosa"] }, { stuck: ["Kai", "Rosa", "Lin", "Ada"] }]) {
+      const token = signedOutNotice({ engine: "Claude", bot: "Kai", token: true, ...facts });
+      expect(token.message).toMatch(/refused the token of Claude/);
+      expect(token.message).not.toMatch(/sign in|this computer|\{/i);
+      expect(token.text.key).toMatch(/^chat\.notice\.tokenRefused/);
+      expect(signedOutNotice({ engine: "Claude", bot: "Kai", ...facts }).text.key).toMatch(/^chat\.notice\.signedOut/);
+    }
   });
 
   it("says in one line what carries on meanwhile, or that the bot waits", () => {

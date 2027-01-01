@@ -53,7 +53,8 @@ export function useNodeActions(bots: ReadonlyMap<string, BotShow>, manageLinks?:
     // Only to who has something to change there: the group's own, the structure's, or on the company the new bot
     // defaults and the channels policy.
     const configures = configure && (instructs || org?.structure === true || (unit === null && (serves || connects)));
-    const newBot = unit !== null && showNewBot ? [{ icon: NewBotIcon, label: t("studio.newBot.here"), onClick: () => setEditing({ what: "bot", unit, name }) }] : [];
+    // As the server answers (org-setup-host.ts): besides making bots, managing that group or every bot.
+    const newBot = unit !== null && showNewBot && (manages || instructs) ? [{ icon: NewBotIcon, label: t("studio.newBot.here"), onClick: () => setEditing({ what: "bot", unit, name }) }] : [];
     return [
       ...newBot,
       ...(configures ? [{ icon: Settings, label: t("studio.configure"), onClick: () => configure(id) }] : []),

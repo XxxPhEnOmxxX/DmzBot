@@ -44,6 +44,8 @@ export function reduceNewChat(state: AppState, action: Action): [state: AppState
     const held = open && action.threadId === newChatThreadId(open.botId) && (action.type === "setModel" || action.type === "updateTask");
     return [held ? { ...state, newChat: { ...open, held: [...open.held, action] } } : state, true];
   }
+  // Opening the bot its first message has just gone to is no way out of it: the map's bar sends, then opens the bot.
+  if (action.type === "select" && action.id === open?.botId && open.pending && !open.pending.failed) return [state, false];
   if (open && LEAVING.has(action.type) && (action.type !== "taskSwitched" || action.bot.id === open.botId)) return [{ ...state, newChat: null }, false];
   return [state, false];
 }

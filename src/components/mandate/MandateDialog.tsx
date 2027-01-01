@@ -171,6 +171,9 @@ function MandateDialog({ name, view, tables, onSave, onReload, onClose }: { name
   );
 }
 
+/** The lines on screen that say what an automation may do: each reads it again once it is given, from wherever that was. */
+const lines = new Set<(id: string) => void>();
+
 /** Opens the step over whatever is on screen. True once a mandate was given, false when the person cancels. */
 export async function chooseMandate(id: string, name: string, view: MandateView): Promise<boolean> {
   const config = await api<{ features?: { dataCleanup?: boolean } }>("/api/config").catch(() => null);
@@ -185,7 +188,7 @@ export async function chooseMandate(id: string, name: string, view: MandateView)
     flushSync(() => root.render(
       <MandateDialog name={name} view={view} tables={config?.features?.dataCleanup === true} onClose={() => end(false)}
         onReload={() => api<MandateView>(pathOf(id))}
-        onSave={async (mandate) => { await api(pathOf(id), { method: "PUT", body: JSON.stringify(mandate) }); end(true); }} />,
+        onSave={async (mandate) => { await api(pathOf(id), { method: "PUT", body: JSON.stringify(mandate) }); end(true); for (const reads of lines) reads(id); }} />,
     ));
   });
 }
@@ -212,14 +215,19 @@ export function MandateLine({ id, name }: { id: string; name: string }) {
     setFailed(false);
     return api<MandateView>(pathOf(id)).then(setView, (error: unknown) => { setView(null); setFailed((error as { status?: number }).status !== 404); });
   };
-  useEffect(() => { void load(); }, [id]);
+  useEffect(() => {
+    void load();
+    const reads = (given: string) => { if (given === id) void load(); };
+    lines.add(reads);
+    return () => { lines.delete(reads); };
+  }, [id]);
   if (failed) return <LoadFailed onRetry={() => void load()} className="text-[12px]" />;
   if (!view?.responsible) return null;
   return (
     <p data-mandate={view.mandate ? "given" : "none"} className="text-[12px] leading-relaxed text-ink-secondary">
       {view.mandate ? t("automations.mandate.line", { what: mandateWords(view.mandate) }) : t("automations.mandate.notSet")}{" "}
       {view.responsible.you
-        ? <button type="button" onClick={() => void chooseMandate(id, name, view).then(load)} className="font-medium text-ink underline underline-offset-2">{t("automations.mandate.change")}</button>
+        ? <button type="button" onClick={() => void chooseMandate(id, name, view)} className="font-medium text-ink underline underline-offset-2">{t("automations.mandate.change")}</button>
         : view.responsible.name && t("automations.mandate.readOnly", { name: view.responsible.name })}
     </p>
   );

@@ -234,7 +234,7 @@ export function createQuotaSwitch(deps: QuotaSwitchDeps): QuotaSwitch {
       // A sign-out is told once, first and without a backup's name: what the person must do is sign in again.
       const told = scope === "signed-out" ? deps.takeover?.tell(thread, from, { scope }) : undefined;
       if (told) {
-        const row = notice(threadId, told, true, true);
+        const row = notice(threadId, told.message, true, true, told.text);
         deps.signedOutNotice?.(threadId, from.instanceId, row);
       }
       const tell = (backup?: ModelSelection) => {

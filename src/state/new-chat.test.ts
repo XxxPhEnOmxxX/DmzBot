@@ -231,6 +231,16 @@ describe("a new conversation opens blank and is made by its first send", () => {
     await vi.waitFor(() => expect(taskPatches).toEqual(["/api/bots/bot/tasks/made"]));
   });
 
+  it("stays in the conversation being made when the bot is opened right after its first send, as the map's bar does", async () => {
+    openBlank();
+    flushSync(() => { dispatch({ type: "send", botId: "bot", threadId: "a", text: "Pause sales", sendId: "map" }); dispatch({ type: "select", id: "bot" }); });
+    expect(newChatBot(pepper(), state.newChat).messages.map((message) => message.text)).toEqual(["Pause sales"]);
+    await vi.waitFor(() => expect(sends).toHaveLength(1));
+
+    expect(sends[0]).toMatchObject({ threadId: "made" });
+    expect(pepper().threadId).toBe("made");
+  });
+
   it("keeps the conversation the person moved to while the first send was making one, and still sends into the new one", async () => {
     let answer!: () => void;
     createAnswer = new Promise((resolve) => { answer = () => resolve(json({ bot: { ...bot("made", ["a", "made"]), messages: [] } }, 201)); });

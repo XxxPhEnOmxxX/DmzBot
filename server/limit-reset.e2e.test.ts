@@ -393,7 +393,7 @@ it("a signed-out Claude with Automatic recovery on: its turns go to the chosen b
     const told = "Verification fixture is signed out on this computer, so Kai is using Codex meanwhile. Sign in again in Settings → AI to keep using Verification fixture.";
     expect(first.flatMap((message) => message.tool?.name?.match(/^(?:recovery|notice):/) ? [message.tool] : [])).toEqual([
       { name: "recovery: Verification fixture is signed out, so Codex took over.", nameCode: "chat.notice.failoverSignedOut", nameParams: { from: "Verification fixture", to: "Codex" }, ok: true },
-      { name: `notice: ${told}`, ok: true, setup: true },
+      { name: `notice: ${told}`, nameCode: "chat.notice.signedOutBackup", nameParams: { engine: "Verification fixture", bot: "Kai", backup: "Codex" }, ok: true, setup: true },
     ]);
     expect(first.some((message) => message.tool?.ok === false), "no failed turn").toBe(false);
     expect(claudePrompts()).toHaveLength(1);
@@ -462,7 +462,7 @@ it.each([
     const threadId = bot.activeTaskId;
     if (recovering) await api("PUT", "/api/config", { automaticRecovery: { enabled: true, backup: bot.modelSelection } });
     // The fixture's starter bot is on the same Claude with no backup too, so the one notice names both as bots that can't run.
-    const told = "Verification fixture is signed out on this computer. Sign in again in Settings → AI to keep using it. Until then Kai, DmzBot and Fixture Starter can't run: they have no backup.";
+    const told = "Verification fixture is signed out on this computer. Sign in again in Settings → AI to keep using it. Until then Kai, DmzBot, Fixture Starter can't run: they have no backup.";
     await control("send", "--bot", bot.id, "--task", threadId, "--text", "Draft the launch plan");
     expect((await control("wait", "--bot", bot.id, "--task", threadId, "--timeout", "30")).status).toBe("needs-user");
     await control("send", "--bot", bot.id, "--task", threadId, "--text", "Are you there?");
@@ -473,9 +473,9 @@ it.each([
     expect(claudePrompts()).toHaveLength(3);
     const messages = [...await messagesOf(api, threadId), ...await messagesOf(api, other.threadId)];
     expect(messages.filter((message) => message.tool?.ok === false), "each refused turn shows it failed, with the sign-in that fixes it")
-      .toEqual(Array(3).fill(expect.objectContaining({ tool: { name: "error: Not logged in · Please run /login", ok: false, setup: true } })));
+      .toEqual(Array(3).fill(expect.objectContaining({ tool: { name: "error: Not logged in · Please run /login", nameCode: "chat.notice.engineSignedOut", nameParams: { name: "Verification fixture" }, ok: false, setup: true } })));
     expect(messages.filter((message) => message.tool?.name?.startsWith("notice:")).map((message) => message.tool))
-      .toEqual([{ name: `notice: ${told}`, ok: true, setup: true }]);
+      .toEqual([{ name: `notice: ${told}`, nameCode: "chat.notice.signedOutStuck", nameParams: { engine: "Verification fixture", bots: "Kai, DmzBot, Fixture Starter" }, ok: true, setup: true }]);
     const notified = (await api("GET", "/api/notifications")).notifications as any[];
     expect(notified.filter((entry) => entry.kind === "notice").map((entry) => entry.body)).toEqual([told]);
     expect(notified.filter((entry) => entry.kind !== "notice"), "no notice a turn").toEqual([]);

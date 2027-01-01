@@ -243,6 +243,26 @@ describe("the line that shows an automation's mandate", () => {
     return { host, root };
   };
 
+  // 2027-01-01-15: given from "Turn on", it stayed as not chosen until the page was loaded again.
+  it("says what was just given on turning the automation on, and only for that automation", async () => {
+    const { host, root } = await draw();
+    expect(host.querySelector("[data-mandate]")?.getAttribute("data-mandate")).toBe("none");
+    const given = async (id: string) => {
+      fixture.view = view();
+      const answer = askMandate(id, "Digest");
+      await tick();
+      press(control("Operate"));
+      fixture.view = view({ mandate: { classes: ["write"], native: "refused", outside: "refuse" } });
+      press(button("Confirm"));
+      await answer;
+      await tick();
+      return host.querySelector("[data-mandate]")?.getAttribute("data-mandate");
+    };
+    expect(await given("another")).toBe("none");
+    expect(await given("r1")).toBe("given");
+    root.unmount();
+  });
+
   it("says it could not be loaded instead of disappearing, and reads it again on Try again", async () => {
     fixture.api.mockRejectedValueOnce(Object.assign(new Error("boom"), { status: 500 }));
     const { host, root } = await draw();

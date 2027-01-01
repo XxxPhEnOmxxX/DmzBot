@@ -470,7 +470,7 @@ describe("a sign-out that goes on", () => {
   const ROSA = { id: "rosa", name: "Rosa" };
 
   it("says it again once a day across all bots, however often turns are refused in between, until it is signed in", () => {
-    const { instance, told, now } = takeover({ where: "on the Cloud" });
+    const { instance, told, now } = takeover();
     expect(instance.tell(KAI, CLAUDE_ON, { scope: "signed-out" })).not.toBeNull();
     for (let turn = 0; turn < 8; turn += 1) {
       now.at += 2 * HOUR;
@@ -508,9 +508,9 @@ describe("a sign-out that goes on", () => {
   it("names the bots with nothing to carry on for them, and leaves out those with a backup", () => {
     const mira = { id: "mira", name: "Mira", modelSelection: CLAUDE_ON };
     const lin = { id: "lin", name: "Lin", modelSelection: CLAUDE_ON };
-    const { instance } = takeover({ where: "on the Cloud", botsOn: () => [mira, lin] as never, signedOutChosen: (botId) => botId === "lin" ? [on("codex", "gpt-6")] : [] });
-    expect(instance.tell(KAI, CLAUDE_ON, { scope: "signed-out" }))
-      .toBe("Claude is signed out on the Cloud. Sign in again in Settings → AI to keep using it. Until then Mira can't run: it has no backup.");
+    const { instance } = takeover({ botsOn: () => [mira, lin] as never, signedOutChosen: (botId) => botId === "lin" ? [on("codex", "gpt-6")] : [] });
+    expect(instance.tell(KAI, CLAUDE_ON, { scope: "signed-out" })?.message)
+      .toBe("Claude is signed out on this computer. Sign in again in Settings → AI to keep using it. Until then Mira can't run: it has no backup.");
   });
 });
 
@@ -525,16 +525,16 @@ describe("an AI that is signed out", () => {
   };
 
   it("sends new turns to a backup the person chose, says it once with the way to sign in, and goes back once signed in", () => {
-    const { instance, told, record } = takeover({ chosen: () => [on("codex", "gpt-6")], where: "on the Cloud" });
+    const { instance, told, record } = takeover({ chosen: () => [on("codex", "gpt-6")] });
     signedOut(instance);
     expect(instance.heldAtStart(KAI, CLAUDE_ON)).toEqual({ scope: "signed-out" });
     expect(instance.backups("kai", CLAUDE_ON, "signed-out")).toEqual([on("codex", "gpt-6")]);
-    expect(instance.tell(KAI, CLAUDE_ON, { scope: "signed-out" })).toBe("Claude is signed out on the Cloud. Sign in again in Settings → AI to keep using it.");
+    expect(instance.tell(KAI, CLAUDE_ON, { scope: "signed-out" })?.message).toBe("Claude is signed out on this computer. Sign in again in Settings → AI to keep using it.");
     expect(instance.tell(KAI, CLAUDE_ON, { scope: "signed-out", backup: on("codex", "gpt-6") }), "once, not once a turn").toBeNull();
     signedOut(instance);
     expect(instance.carriedOn(KAI, "t2", CLAUDE_ON, on("codex", "gpt-6"), { scope: "signed-out" }))
       .toEqual([{ name: "recovery: Claude is signed out, so Codex took over.", nameCode: "chat.notice.failoverSignedOut", nameParams: { from: "Claude", to: "Codex" }, ok: true }]);
-    expect(told.map((entry) => entry.text)).toEqual(["Claude is signed out on the Cloud. Sign in again in Settings → AI to keep using it."]);
+    expect(told.map((entry) => entry.text)).toEqual(["Claude is signed out on this computer. Sign in again in Settings → AI to keep using it."]);
     expect(record.mock.calls.at(-1)![0]).toMatchObject({ threadId: "t2", why: "signed-out", resetsAt: null });
 
     instance.signedIn("claude");
@@ -543,7 +543,7 @@ describe("an AI that is signed out", () => {
     signedOut(instance);
     expect(instance.carriedOn(KAI, "t3", CLAUDE_ON, on("codex", "gpt-6"), { scope: "signed-out" }), "a new sign-out is told again").toEqual([
       { name: "recovery: Claude is signed out, so Codex took over.", nameCode: "chat.notice.failoverSignedOut", nameParams: { from: "Claude", to: "Codex" }, ok: true },
-      { name: "notice: Claude is signed out on the Cloud, so Kai is using Codex meanwhile. Sign in again in Settings → AI to keep using Claude.", ok: true, setup: true },
+      { name: "notice: Claude is signed out on this computer, so Kai is using Codex meanwhile. Sign in again in Settings → AI to keep using Claude.", nameCode: "chat.notice.signedOutBackup", nameParams: { engine: "Claude", bot: "Kai", backup: "Codex" }, ok: true, setup: true },
     ]);
   });
 
@@ -598,6 +598,12 @@ describe("an AI that is signed out", () => {
     expect(instance.firstIncident("kai", CLAUDE_ON, "signed-out")).toBe(false);
     instance.signedIn("claude");
     expect(instance.firstIncident("kai", CLAUDE_ON, "signed-out")).toBe(true);
+  });
+
+  it("words a refused sign-in by what the person does about it: the token the server holds, or the sign-in", () => {
+    expect(takeover({ tokenHeld: (id: string) => id === "claude" }).instance.refusedText("claude").key).toBe("chat.notice.engineTokenRefused");
+    expect(takeover().instance.refusedText("claude").key).toBe("chat.notice.engineSignedOut");
+    expect(takeover({ tokenHeld: () => true }).instance.tell(KAI, CLAUDE_ON, { scope: "signed-out" })?.text?.key).toMatch(/tokenRefused/);
   });
 });
 

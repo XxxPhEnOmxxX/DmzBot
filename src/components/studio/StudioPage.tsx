@@ -217,7 +217,7 @@ function StudioMap({ view, scope, choice, choose, shown, chatOpen, onRetry, hold
     return new Map([...next].map(([node, { show }]) => [node, show]));
   }, [watched, states]);
 
-  const talk = useStudioTalk({ who: scope?.person ?? "", shown, chatOpen, tree, chosen, onTake: (id) => chosen.filter((key) => tree.nodes.get(key)!.id === id).forEach(toggle), list: bots, bots: shows, above: moves.question, onOpen: openTreeBot });
+  const talk = useStudioTalk({ who: scope?.person ?? "", shown, chatOpen, tree, chosen, onTake: (id) => chosen.filter((key) => tree.nodes.get(key)!.id === id).forEach(toggle), list: bots, bots: shows, above: moves.question, onOpen: openTreeBot, onSent: (id) => dispatch({ type: "select", id }) });
   const picking = usePickMany(toggle);
   const layers = useConfigLayers(config);
   useUnsavedGuard(config.drafts);
