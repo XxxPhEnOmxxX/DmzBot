@@ -5355,6 +5355,7 @@ bus.subscribe((event: RuntimeEvent) => {
         tool: { name: `retrying — attempt ${event.attempt + 1}/${RETRY_MAX_ATTEMPTS} in ${Math.round(event.delayMs / 1000)}s — ${event.reason}`, ok: true },
       });
       break;
+    case "turn.answered": if (bot && !replayed) messengerHost.answerEnded({ bot, threadId: event.threadId, turnId: event.turnId, read: event.read, waiting: event.waiting }); break;
     case "context.compacted": pushMessage({ role: "bot", kind: "compaction", engineCompaction: true }); break;
     case "runtime.notice": pushMessage({ role: "bot", kind: "activity", tool: { ...runtimeNoticeTool(event), name: `notice: ${event.message.slice(0, 400)}` } }); break;
     case "runtime.error":

@@ -1,5 +1,5 @@
 // Where a turn's answer goes: by the messenger the last message it read came by, or nowhere but the web when that one was
-// written there (L5). Only the final text and the turn's files leave. A turn that failed says so in fixed words.
+// written there (L5). Only the final text of an answer and the turn's files leave. A turn that failed says so in fixed words.
 import { basename } from "node:path";
 
 import { failedTurnCause } from "../../shared/failed-turn.ts";
@@ -18,6 +18,10 @@ export type SettledReply = Pick<SettledTurn, "threadId" | "turnId" | "stoppedByP
    * it once its own is signed in. Null: nothing more comes. */
   carriesOn?: Promise<"again" | "waits" | null>;
 };
+
+/** An answer that ended with the turn still going on. `read`: how many of the messages that came while it ran the engine
+ * had read by then. `waiting`: how many it had not. */
+export type EndedAnswer = Pick<SettledTurn, "threadId" | "turnId"> & { bot: { id: string }; read: number; waiting: number };
 
 export interface MessengerReplyDeps {
   store: Pick<Store, "activePath">;
@@ -89,6 +93,14 @@ export function createMessengerReply(deps: MessengerReplyDeps) {
     return deps.ownerOf(conversation) !== undefined && spent(read, at, turnId, deps.now?.() ?? Date.now()) ? { ...to, spent: true } : to;
   }
 
+  /** What the turn said and attached since an answer of it that already ended. */
+  const ofTurn = (path: readonly Message[], turnId: string): Message[] =>
+    path.slice(path.findLastIndex((line) => line.turnId === turnId && line.answerEnded === true) + 1).filter((line) => line.role === "bot" && (line.turnId === turnId || line.sentInTurn === turnId));
+  /** Where the turn's last words are, -1 when it said none since an answer of it that already ended. */
+  const lastText = (path: readonly Message[], turnId: string): number => {
+    const at = path.findLastIndex((line) => line.role === "bot" && line.kind === "text" && line.turnId === turnId);
+    return path[at]?.answerEnded ? -1 : at;
+  };
   const filesOf = (lines: readonly Message[]): OutFile[] => outFiles(lines, deps.file);
 
   const anothers = (conversation: string, botId: string): boolean => { const owner = deps.ownerOf(conversation); return owner !== undefined && owner !== botId; };
@@ -101,7 +113,48 @@ export function createMessengerReply(deps: MessengerReplyDeps) {
   /** A turn cut short and the request it belonged to both end, and either may come again after a restart. */
   const sayLost = (from: NonNullable<ReturnType<typeof asked>>, botId: string): void => { deps.finished(from.conversation, from.key, botId, "", true); };
 
+  /** What a turn says there, once: the text of the line at `final`, and the files of `lines`. */
+  function deliver(bot: { id: string }, threadId: string, from: NonNullable<ReturnType<typeof asked>>, final: Message | undefined, lines: readonly Message[]): void {
+    const fixed = deps.instead?.(threadId, bot.id);
+    if (fixed === null) return;
+    const written = fixed ?? (final?.text?.trim() ? final.text : undefined), files = fixed === undefined ? filesOf(lines) : [], message = (final ?? lines.at(-1))?.id;
+    if (message === undefined || (written === undefined && !files.length) || deps.alreadyOut(threadId, message)) return;
+    const { key, spent: _spent, ...where } = from, quotes = deps.quotesOf(key);
+    if (passedOn(from, bot.id)) {
+      if (written !== undefined) deps.finished(where.conversation, key, bot.id, written, deps.undone(bot.id, threadId));
+      return;
+    }
+    if (started(from, threadId)) {
+      // To a person it goes as everything nobody asked for does (unasked); a group has no way to take it yet (96).
+      if (from.person === undefined && deps.ownerOf(where.conversation) !== undefined) deps.own?.toContact({ conversation: where.conversation, bot: bot.id, threadId, message, ...(written === undefined ? {} : { text: written.trim() }), ...(files.length ? { files } : {}) });
+      return;
+    }
+    const text = written === undefined ? undefined : (deps.answeredInGroup?.(where.conversation, written) ?? written).trim() || undefined;
+    if (text === undefined && !files.length) return;
+    deps.enqueue({ ...where, purpose: "reply", bot: bot.id, ...(quotes === undefined ? {} : { quotes }), ...(text === undefined ? {} : { text }), ...(files.length ? { files } : {}), from: { thread: threadId, message } });
+  }
+
+  const conversationAt = (line: Message | undefined): string | null => { const key = messengerKeyOf(line?.sendId); return key === null ? null : deps.conversationOf(key); };
+
   const hand = {
+    /** Sends an answer while newer messages wait for theirs, and returns its line, for the caller to mark `answerEnded`.
+     * Security invariant: it goes to whoever wrote the last message it read. When that cannot be told, it goes only where
+     * every message of the turn came by; otherwise null, and it stays on the web. */
+    answerEnded({ bot, threadId, turnId, read, waiting }: EndedAnswer): string | null {
+      if (!turnId) return null;
+      const path = deps.store.activePath(threadId), final = lastText(path, turnId), line = path[final];
+      if (!line) return null;
+      const begun = Math.max(path.findIndex((one) => one.id === line.requestMessageId), path.findLastIndex((one) => one.turnTerminal === true));
+      const joined = path.flatMap((one, at) => (at > begun && one.role === "user" && one.steered ? [at] : []));
+      if (joined.length !== read + waiting) {
+        const first = path.slice(0, joined[0] ?? final).findLast((one) => one.role === "user");
+        if (new Set([first, ...joined.map((at) => path[at])].map(conversationAt)).size > 1) return null;
+      }
+      const unread = new Set(joined.slice(read)), from = asked(threadId, path.slice(0, final).filter((_one, at) => !unread.has(at)), turnId);
+      if (from) deliver(bot, threadId, from, line, ofTurn(path.slice(0, final + 1), turnId));
+      return line.id;
+    },
+
     /** The voice note made of an answer, ready after it left: it goes where the answer went. */
     noteLanded({ bot, threadId, turnId, stoppedByPerson, internal, ending }: SettledReply, note: { path: string; mime: string }): void {
       if (!turnId || ending || stoppedByPerson || internal) return;
@@ -115,7 +168,7 @@ export function createMessengerReply(deps: MessengerReplyDeps) {
     turnSettled({ bot, threadId, turnId, stoppedByPerson, internal, ending, carriesOn }: SettledReply): void {
       if (!turnId) return;
       const path = deps.store.activePath(threadId);
-      const final = path.findLastIndex((line) => line.role === "bot" && line.kind === "text" && line.turnId === turnId);
+      const final = lastText(path, turnId);
       const read = final < 0 ? path : path.slice(0, final), from = asked(threadId, read, turnId);
       if (!from) return;
       if (ending || stoppedByPerson) {
@@ -130,24 +183,7 @@ export function createMessengerReply(deps: MessengerReplyDeps) {
         }
         return;
       }
-      const lines = path.filter((line) => line.role === "bot" && (line.turnId === turnId || line.sentInTurn === turnId));
-      const fixed = deps.instead?.(threadId, bot.id);
-      if (fixed === null) return;
-      const written = fixed ?? (path[final]?.text?.trim() ? path[final]!.text! : undefined), files = fixed === undefined ? filesOf(lines) : [], message = (path[final] ?? lines.at(-1))?.id;
-      if (message === undefined || (written === undefined && !files.length) || deps.alreadyOut(threadId, message)) return;
-      const { key, spent: _spent, ...where } = from, quotes = deps.quotesOf(key);
-      if (passedOn(from, bot.id)) {
-        if (written !== undefined) deps.finished(where.conversation, key, bot.id, written, deps.undone(bot.id, threadId));
-        return;
-      }
-      if (started(from, threadId)) {
-        // To a person it goes as everything nobody asked for does (unasked); a group has no way to take it yet (96).
-        if (from.person === undefined && deps.ownerOf(where.conversation) !== undefined) deps.own?.toContact({ conversation: where.conversation, bot: bot.id, threadId, message, ...(written === undefined ? {} : { text: written.trim() }), ...(files.length ? { files } : {}) });
-        return;
-      }
-      const text = written === undefined ? undefined : (deps.answeredInGroup?.(where.conversation, written) ?? written).trim() || undefined;
-      if (text === undefined && !files.length) return;
-      deps.enqueue({ ...where, purpose: "reply", bot: bot.id, ...(quotes === undefined ? {} : { quotes }), ...(text === undefined ? {} : { text }), ...(files.length ? { files } : {}), from: { thread: threadId, message } });
+      deliver(bot, threadId, from, path[final], ofTurn(path, turnId));
     },
   };
   return {

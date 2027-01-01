@@ -163,6 +163,8 @@ export function isRuntimeEvent(value: unknown): value is RuntimeEvent {
       return stringOrMissing(value.reason);
     case "turn.started":
       return true;
+    case "turn.answered":
+      return typeof value.read === "number" && typeof value.waiting === "number";
     case "turn.retrying":
       return (
         typeof value.attempt === "number" &&
