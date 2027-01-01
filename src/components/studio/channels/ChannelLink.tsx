@@ -9,6 +9,7 @@ import { MESSENGER_PERMISSIONS, START_WAYS, type GapReason, type MessengerLinkVi
 import type { StudioView } from "../../../../shared/studio";
 import { Switch } from "../../SettingsPrimitives";
 import { NodeModal } from "../open/NodeModal";
+import { ChannelConnect } from "./ChannelConnect";
 import { reasonText } from "../use-studio-changes";
 import { gapText, linkName, permissionName } from "./channel-words";
 import { TriggerList } from "./TriggerList";
@@ -62,6 +63,7 @@ export function ChannelLink({ channel, link, view, hold, changed, onBack }: Chan
       <h3 className="min-w-0 flex-1 truncate text-[13px] font-semibold leading-[18px]"><bdi>{name} · {channel.name}</bdi></h3>
     </div>
     {!changes && why && <p className={`px-3 pb-2 ${QUIET}`}>{reasonText(why)}</p>}
+    <ChannelConnect channel={channel} changed={changed} className="px-3 pb-2" />
     <section className={SECTION}>
       <ul>{MESSENGER_PERMISSIONS.map((one) => {
         const item = view.items.find(({ id }) => id === `${node}/channel-permission/${one}`), gap: GapReason | undefined = channel.gaps[one];
