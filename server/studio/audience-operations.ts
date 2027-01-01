@@ -21,8 +21,8 @@ export interface AudienceFamilyDeps {
   email(entry: string): string | undefined;
   /** Whether their role lets them change every bot. */
   manages(entry: string): boolean;
-  /** What the bot's group gives them, with the group's name; null when it gives nothing. */
-  group(bot: BotRecord, entry: string): { level: BotAccessLevel; name: string } | null;
+  /** What the bot's group gives them, with the group's name; null when it gives nothing. `responds`: as its responsible. */
+  group(bot: BotRecord, entry: string): { level: BotAccessLevel; name: string; responds?: boolean } | null;
   /** Writes and records the sharing before it returns, as the bot's own route does. */
   write(viewer: StudioViewer, botId: string, access: BotAccess): void;
   language?(person: string): string | undefined;
@@ -36,21 +36,25 @@ interface Planned { outcome: FamilyOutcome; write(): void }
 
 const rank = (level: BotAccessLevel | undefined) => levelRank(level ?? "none");
 
-type Source = { level: BotAccessLevel; line: ServerLineKey; params?: Record<string, string> };
+/** `configures`: the line to say when all that is left is a role over the bot, and no other way to talk to it. */
+type Source = { level: BotAccessLevel; line: ServerLineKey; configures?: ServerLineKey; params?: Record<string, string> };
 
 /** What this entry can do with the bot under `access`, and what besides their own entry gives it, strongest first. */
-function held(deps: AudienceFamilyDeps, bot: BotRecord, access: BotAccess, entry: string): { level: BotAccessLevel; sources: Source[] } {
+function held(deps: AudienceFamilyDeps, bot: BotRecord, access: BotAccess, entry: string): { level: BotAccessLevel; shared: BotAccessLevel; sources: Source[] } {
   const open: Source = { level: access.everyone, line: "server.studio.audience.stillOpen" };
   // A domain is no person: what its people get besides is what everyone does.
-  if (entry.startsWith("@")) return { level: higherLevel(access.everyone, access.people[entry] ?? "none"), sources: [open] };
+  if (entry.startsWith("@")) {
+    const level = higherLevel(access.everyone, access.people[entry] ?? "none");
+    return { level, shared: level, sources: [open] };
+  }
   const email = deps.email(entry)?.trim().toLowerCase(), group = deps.group(bot, entry);
   const domains = Object.entries(access.people).flatMap(([other, level]): Source[] =>
     other.startsWith("@") && email?.endsWith(other) ? [{ level, line: "server.studio.audience.stillDomain", params: { domain: other.slice(1) } }] : []);
   const sources: Source[] = [open, ...domains,
-    ...(group ? [{ level: group.level, line: "server.studio.audience.stillGroup" as const, params: { group: group.name } }] : []),
-    ...(deps.manages(entry) ? [{ level: "edit" as const, line: "server.studio.audience.stillAdmin" as const }] : [])];
+    ...(group ? [{ level: group.level, line: "server.studio.audience.stillGroup" as const, params: { group: group.name }, ...(group.responds ? { configures: "server.studio.audience.configuresGroup" as const } : {}) }] : []),
+    ...(deps.manages(entry) ? [{ level: "edit" as const, line: "server.studio.audience.stillAdmin" as const, configures: "server.studio.audience.configuresAdmin" as const }] : [])];
   const shared = memberLevel({ ...bot, access, visibility: visibilityFromAccess(access, botOwner(bot)) }, { person: entry, ...(email ? { email } : {}) });
-  return { level: sources.reduce((most, source) => higherLevel(most, source.level), shared), sources: sources.sort((a, b) => rank(b.level) - rank(a.level)) };
+  return { level: sources.reduce((most, source) => higherLevel(most, source.level), shared), shared, sources: sources.sort((a, b) => rank(b.level) - rank(a.level)) };
 }
 
 const denied = () => new StudioRefusal(403, "denied", "server.org.failed.denied");
@@ -89,12 +93,14 @@ export function audienceFamily(deps: AudienceFamilyDeps): OperationFamily {
     const gives = raised || changed.some((entry) => rank(to.people[entry]) > rank(now.people[entry]));
     // Security: judged by the entry as kept, not by what it amounts to today, since a new one would outlast a later cut of
     // everyone's. It holds for an Undo too, which gives back: that one is the person's, on the screen.
-    if (gives && via === "bot") throw new StudioRefusal(403, "denied", "server.studio.audience.refused");
+    // Not a 403: nothing is wrong with who asks, and the bot is to be told what the path does not do.
+    if (gives && via === "bot") throw new StudioRefusal(409, "denied", "server.studio.audience.refused");
     for (const { id, level } of gives ? [] : lowering) {
       const after = held(deps, bot, to, id);
       if (rank(after.level) <= rank(level)) continue;
-      const source = after.sources[0]!;
-      throw new StudioRefusal(409, "still", source.line, undefined, { who: nameOf(id), bot: bot.name, ...source.params });
+      const over = after.sources.filter((one) => rank(one.level) > rank(level)), source = after.sources[0]!;
+      const line = (rank(after.shared) <= rank(level) && over.every((one) => one.configures) ? source.configures : undefined) ?? source.line;
+      throw new StudioRefusal(409, "still", line, undefined, { who: nameOf(id), bot: bot.name, ...source.params });
     }
     const lineOf = (entry: string) => {
       if (to.people[entry]) return say("server.studio.audience.lowered", { who: nameOf(entry), bot: bot.name });
