@@ -52,7 +52,7 @@ export interface MessengerRouteDeps {
   registry: ReturnType<typeof createRegistry>;
   store: Pick<MessengerDb, "db" | "open" | "refOf">;
   blocks: Pick<Blocks, "standing">;
-  groups: { botsFor(channel: string): GroupBot[]; views(channel: string): MessengerGroupView[]; /** Those the service lists and nothing is kept of. */ listed(channel: string): Promise<readonly { found: string; name?: string }[]> };
+  groups: { botsFor(channel: string): GroupBot[]; views(channel: string, sees?: (person: string) => boolean): MessengerGroupView[]; /** Those the service lists and nothing is kept of. */ listed(channel: string): Promise<readonly { found: string; name?: string }[]> };
   /** What wakes the bot of a link, as this reader may see it. */
   triggers(link: string, reader: { id: string; manages: boolean; sees(person: string): boolean }): MessengerTriggerView[];
   templates: Pick<TemplateCatalog, "read">;
@@ -132,12 +132,12 @@ export function createMessengerRoutes(deps: MessengerRouteDeps): RouteHandler {
     const seen = (bot: string) => deps.seesBot(auth, bot);
     // Security: seeing the channel is not seeing the people who answer for what is on it.
     const sees = (person: string) => deps.personByKey(auth, me, personKeyOf(person)) !== null;
-    const groups = () => ({
+    const groups = (reader?: (person: string) => boolean) => ({
       groupBots: deps.groups.botsFor(channel.id).filter(({ bot }) => seen(bot)),
-      groups: deps.groups.views(channel.id).map((group) => ({ ...group, bots: group.bots.filter(seen), tools: group.tools.filter(({ bot }) => seen(bot)), ...(group.bots.every(seen) ? {} : { hidden: true as const }) })),
+      groups: deps.groups.views(channel.id, reader).map((group) => ({ ...group, bots: group.bots.filter(seen), tools: group.tools.filter(({ bot }) => seen(bot)), ...(group.bots.every(seen) ? {} : { hidden: true as const }) })),
     });
     // Who only answers for its unit is told what each group is and who answers for it, and nothing of how it is set up.
-    const seenGroups = () => groups().groups.map(({ id, name, state, mode, bots, responsible, hidden }) => ({ id, name, state, mode, bots, responsible, ...(hidden ? { hidden } : {}) }));
+    const seenGroups = () => groups(sees).groups.map(({ id, name, state, mode, bots, responsible, hiddenResponsible, hidden }) => ({ id, name, state, mode, bots, responsible, ...(hiddenResponsible ? { hiddenResponsible } : {}), ...(hidden ? { hidden } : {}) }));
     const author = () => {
       const name = names.person(channel.connectedBy ?? channel.createdBy);
       return name === null ? {} : channel.connectedBy === null ? { createdBy: name } : { connectedBy: name };

@@ -77,8 +77,10 @@ export interface MessengerGroupView {
   /** The first is who answers when nobody else was asked. */
   bots: string[];
   tools: { bot: string; connection: string; mark: GroupMark }[];
-  /** The name of who answers for it. */
+  /** The name of who answers for it; null with nobody, and for a reader who does not see that person. */
   responsible: string | null;
+  /** Someone answers for it whom this reader does not see. */
+  hiddenResponsible?: true;
   /** Whether the service lets the bot read all of it, and write there; absent while it did not say. */
   readsAll?: boolean;
   writes?: boolean;
