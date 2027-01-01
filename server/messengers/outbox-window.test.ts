@@ -29,7 +29,7 @@ function fixture({ can = PROFILES.templates as MessengerAbilities, permissions =
   const wrote = (id: string, at = Date.now()) => createWho({ store, spaceOf: () => "one", personOf: () => null }).conversationOf("c", { is: "message", id: `in${++ids}`, at, conversation: { id: `v-${id}`, kind: "direct" }, from: { id }, text: "hi", forwarded: false, mentioned: false, ownNumber: false });
   const lia = wrote("lia");
   store.db.prepare("UPDATE conversations SET owner = 'orders' WHERE id = ?").run(lia);
-  const now = { reminder: REMINDER as typeof REMINDER | null, uses: true, off: [] as string[] };
+  const now = { reminder: REMINDER as typeof REMINDER | null, uses: true, linked: true, off: [] as string[] };
   const link: MessengerLink = testLink({ id: "orders", to: { bot: "orders" }, permissions, default: true, strangers: true });
   const sent: Outgoing[] = [], answers: Sent[] = [], outcomes: Outcome[] = [];
   const connection = { send: async (message: Outgoing) => { sent.push(message); return answers.shift() ?? { is: "sent", id: `s${++ids}` }; } } as unknown as MessengerConnection;
@@ -37,7 +37,7 @@ function fixture({ can = PROFILES.templates as MessengerAbilities, permissions =
   let blocks = createBlocks(store, () => "org/one");
   const make = () => {
     blocks = createBlocks(store, () => "org/one");
-    const service = () => ({ space: "one", can }), gate = createGate({ startWaits: () => null, uses: () => now.uses, store, blocks, messengers, service, personOf: (_c, _s, ref) => (ref === store.refOf("one", "lia") ? "lia" : null), accountBefore: () => false });
+    const service = () => ({ space: "one", can }), gate = createGate({ startWaits: () => null, uses: () => now.uses, store, blocks, messengers, service, personOf: (_c, _s, ref) => (now.linked && ref === store.refOf("one", "lia") ? "lia" : null), accountBefore: () => false });
     const outbox = createOutbox({ store, gate, service, connectionOf: () => connection, signatureOf: () => "Orders", webOf: () => null, language: () => "en", log: () => {}, fileOf: () => null, reminderOf: async () => now.reminder, mayUse: async (_channel, { name }) => !now.off.includes(name) });
     outbox.onOutcome((one) => { outcomes.push(one); });
     return outbox;
@@ -250,5 +250,46 @@ describe("what a bot starts from a template", () => {
     box.outbox.enqueue({ conversation: box.lia, purpose: "reply", bot: "orders", person: "lia", text: "We come on Monday." }, TEMPLATE);
     await box.settle(DAY);
     expect([box.sent, box.whys()]).toEqual([[], ["template"]]);
+  });
+});
+
+/** What a turn the server woke says to who last wrote by a messenger: an answer to nothing, waiting out their quiet hours. */
+describe("an answer to nothing that waits for its hour", () => {
+  const woken = (box: ReturnType<typeof fixture>) => box.send("done", { answering: null, unprompted: true, waitsUntil: Date.now() + 8 * HOUR });
+
+  it("leaves at its hour, also after the server restarts", async () => {
+    const box = fixture();
+    woken(box);
+    await box.settle(HOUR);
+    box.restart();
+    await box.settle(HOUR);
+    expect(box.sent).toEqual([]);
+    await box.settle(6 * HOUR);
+    expect(box.texts()).toEqual([expect.stringContaining("done")]);
+  });
+
+  it("holds back no answer to what they write meanwhile", async () => {
+    const box = fixture();
+    woken(box);
+    await box.settle(HOUR);
+    box.write();
+    box.send("yes");
+    await box.settle();
+    expect(box.texts()).toEqual([expect.stringContaining("yes")]);
+    await box.settle(8 * HOUR);
+    expect(box.texts()).toEqual([expect.stringContaining("yes"), expect.stringContaining("done")]);
+  });
+
+  it.each<[string, (box: ReturnType<typeof fixture>) => void, string]>([
+    ["no longer uses the bot", (box) => { box.now.uses = false; }, "no-permission"],
+    ["unlinked the messenger", (box) => { box.now.linked = false; }, "not-linked"],
+    ["asked for no more", (box) => { box.blocks.block("c", String(box.store.db.prepare("SELECT contact FROM conversations WHERE id = ?").get(box.lia)!.contact), "asked", null); }, "asked"],
+  ])("does not reach who %s before it left", async (_what, happens, why) => {
+    const box = fixture();
+    woken(box);
+    await box.settle(HOUR);
+    happens(box);
+    await box.settle(8 * HOUR);
+    expect([box.sent, box.whys()]).toEqual([[], [why]]);
   });
 });

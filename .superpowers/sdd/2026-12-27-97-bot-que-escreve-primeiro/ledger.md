@@ -440,6 +440,12 @@ A marca `said` já era gravada. Agora a lista de contatos a mostra (`nameSaid`, 
 
 **A juntar com a 98.** O cadastro por quem administra o canal grava o nome pela mesma função (`reached`), com a marca: na junção, a linha valeria também para ele, a quem ninguém pediu mensagem.
 
+## Turno acordado volta a falar onde a pessoa escreveu (P6 e P9; exec-97a, 31/12)
+
+O P9 mandou o turno acordado a usuário sempre pelo aviso, e quem não escolheu canal deixou de receber pelo mensageiro (vermelho de `server/demands-follow-up.e2e.test.ts`; passa em 5b8f738036, cai em d306dd6da2). Isso desfazia o limite que o P6 manteve. **Decisão** (Chefe, por delegação de 31/12; alternativa A): canal escolhido vale; sem escolha, sai na conversa por onde escreveu; senão web. A escolha mora em `messenger-notify.ts`. A mensagem vai marcada `unprompted`: a saída confere o acesso ao bot, e a espera do silêncio não segura a resposta a mensagem nova. Barreiras provadas por retirada.
+
+**Limite.** A nota de voz do turno acordado não sai, como antes. Texto em branco com arquivo não é enviado por este caminho.
+
 ## 31/12, aviso de edição e apagamento entre assuntos (exec-97c)
 
 - **Anotado da releitura do F1.** O aviso de recado mudado ou apagado (`noteChanges`) é uma linha sem assunto. **Não chega ao motor de assunto nenhum:** é linha de atividade, e o que vai ao motor é só texto, widget, app, resumo do dia, compactação e resultado repassado (`isContextMessage`, `delta-context.ts`). Nada mudado no produto.
