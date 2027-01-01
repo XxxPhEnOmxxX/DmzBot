@@ -1,11 +1,12 @@
 // What a bot changed, told to the screen of who asked (2026-12-27-91), on the real server in server mode.
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
 
 import { removeTempDir } from "../testing/cleanup.ts";
 import { startIdentityServer, type EventStreamReader, type IdentityServer } from "../testing/identity-server.ts";
+import { seedIdentity } from "../testing/server-fixture.ts";
 import { studioToolBench } from "../testing/studio-tool.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "dmz-studio-marks-")), dump = join(folder, "spawn.json");
@@ -106,6 +107,24 @@ it("tells the mark again to a screen whose stream a change of who uses a bot end
   const frames = await told(async () => expect((await turn.change({ op: "set_bot_audience", bot: till, people: [{ id: person, level: "none" }] })).status).toBe(201));
   expect(await nodesOfMark(frames)).toEqual([[`bot:${till}`]]);
   expect(Object.keys(frames[0]!.data).sort()).toEqual(["id", "kind", "seq"]);
+}, 90_000);
+
+it("tells nothing again to a script's stream of the same person", async () => {
+  const { token } = seedIdentity({ dataDir: dirname(server.dumpPath), people: [{ profile: "owner", email: "owner@example.test" }] })[0]!;
+  const person = await personKey(server.cookieFor([]));
+  await ok(owner, "PUT", `/api/bots/${till}/access`, { everyone: "none", people: { [person]: "chat" } });
+  const turn = await turnOf(owner, "take them off the till, a script watching"), first = server.stream(owner);
+  const since = encodeURIComponent((await first.waitFor(({ event }) => event === "hello")).data.cursor as string);
+  expect((await turn.change({ op: "set_bot_audience", bot: till, people: [{ id: person, level: "none" }] })).status).toBe(201);
+  await first.closed(5_000);
+  const script = server.stream("", `?since=${since}`, { authorization: `Bearer ${token}` }), back = server.stream(owner, `?since=${since}`);
+  await back.waitFor(({ event }) => event === "studio-mark");
+  await script.waitFor(({ event }) => event === "hello");
+  // A later frame both take has reached the script's, so the notice would have.
+  await ok(owner, "PATCH", "/api/config", { language: "en" });
+  await script.waitFor(({ event }) => event === "config");
+  expect(marked(script)).toEqual([]);
+  script.close(); back.close();
 }, 90_000);
 
 it("reaches the open screen after a person is taken out of a group", async () => {
