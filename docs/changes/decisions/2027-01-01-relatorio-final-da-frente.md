@@ -1,19 +1,27 @@
 # Relatório final da frente de 27/12 e das correções (goal de 30/12, versão c)
 
-Escrito em 01/01/2027 sobre a ponta das junções (`dev/2027-01-01-integra-7`, `64ba99b89f`; `integracao/2026-12-30` está em `d7e2931011`) e sobre as branches `mudanca/<id>`. É um resumo: o detalhe está no `report.md`, no `ledger.md` e no registro de cada mudança. Nenhum teste foi rodado para escrevê-lo. Nenhuma mudança é marcada `verificada`, que é só do usuário.
+Escrito em 01/01/2027 sobre `integracao/2026-12-30` em `dfa51e91e5` e sobre as branches `mudanca/<id>`. É um resumo: o detalhe está no `report.md`, no `ledger.md` e no registro de cada mudança. Nenhum teste foi rodado para escrevê-lo. Nenhuma mudança é marcada `verificada`, que é só do usuário.
 
 ## Gate completo
 
-- **Resultado:** @@GATE@@
-- **Run:** @@RUN@@
+- **Resultado:** verde em `dfa51e91e5`: as 25 partes e a conferência final passaram (01/01/2027, 15h54 UTC). Depois dele entram só documentos.
+- **Run:** 53159736012
 
 O gate roda só Linux e navegador: Windows e macOS não são verificados. Os pesos das partes do gate contam os arquivos da frente, e o e2e dos gatilhos ficou dividido em seis arquivos, para cada parte caber no tempo.
 
-Até o gate, nenhuma das entregas do goal c tem suíte inteira, `typecheck`, `lint` inteiros nem Actions: cada uma rodou testes focados, na máquina de desenvolvimento. A `main` não recebeu nada do goal c.
+Durante as entregas, cada uma rodou só testes focados, na máquina de desenvolvimento. Antes do gate, `typecheck`, `lint`, `vite build` e os evals inteiros passaram na mesma máquina, em `e7be1c1388`.
+
+Rodadas do gate:
+
+- 1 (run 53154713540): caiu no lint;
+- 2 (run 53157493625): caiu em dois testes velhos;
+- 3 (run 53159736012): o resultado acima.
+
+A `main` recebe tudo pelo PR #1233, e não tinha nada do goal c antes dele.
 
 ## Onde está cada mudança
 
-Em `64ba99b89f` estão todas as mudanças da frente e as correções. Por cima entra a que faz o bot se apresentar de novo ao passar de Acompanha para Atua (96). A branch `integracao/2026-12-30` ainda não recebeu o que veio depois da parte 6.
+A branch `integracao/2026-12-30` já recebeu tudo (`dfa51e91e5`): as mudanças da frente, as correções e a nova apresentação do bot ao passar de Acompanha para Atua (96).
 
 | Mudança | O que é | Na integração | Prova do usuário |
 | --- | --- | --- | --- |

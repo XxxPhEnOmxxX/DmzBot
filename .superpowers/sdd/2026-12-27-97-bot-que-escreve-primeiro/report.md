@@ -82,7 +82,7 @@ Citação da delegação: “Tome as decisões mais eficientes e que atendas os 
 - A varredura deixa de fora uma linha do log que não é desta mudança: o registro de turnos gravava o começo do que a pessoa digitava. É a correção 2026-12-31-04.
 - Barreiras de permissão, isolamento e telefone provadas por retirada, passo a passo, no ledger.
 - O que gente de fora escreve não vira skill nem memória: a revisão de skill recebe só o procedimento do turno, e nada do que foi dito; a memória tem duas barreiras independentes (`threadScoped` e `mayCapture`), e o teste só cai com as duas retiradas. Com controle (a mesma frase na conversa de quem pediu é capturada): `server/messenger-order.e2e.test.ts`.
-- **Gate completo:** @@GATE@@ (run @@RUN@@). Typecheck e lint inteiros, suíte e roteiros de navegador no fim da fila.
+- **Gate completo:** verde em `dfa51e91e5`: as 25 partes e a conferência final passaram (01/01/2027, 15h54 UTC). Depois dele entram só documentos (run 53159736012). Ele inclui typecheck e lint inteiros, suíte e roteiros de navegador.
 
 ## Não provado
 
