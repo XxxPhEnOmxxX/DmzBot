@@ -7,7 +7,7 @@ WhatsApp pela API oficial da Meta. O detalhe de cada passo, com o que ficou verm
 | Passo | O que ficou |
 | --- | --- |
 | P1 a P7 | contrato das conexões; porta `/hooks/mg_<canal>`; “parar” nos dois modos do WhatsApp; troca de identificador; modelos por canal; janela de 24 horas e pendência; falha depois do aceite |
-| P8 | início por modelo: por ordem de uma pessoa, com a declaração no cartão do sim; por automação, só com a declaração na autorização (grupo D, servidor). A caixa dessa declaração na tela é entrega da exec-97d, por cima desta |
+| P8 | início por modelo: por ordem de uma pessoa, com a declaração no cartão do sim; por automação, só com a declaração na autorização (grupo D), marcada numa caixa da própria autorização |
 | U3 | o que perdeu a janela espera 7 dias |
 | P9 a P12 | a conexão: abrir, receber, enviar, listar e usar modelos |
 | P13 | rotas, textos e ponta a ponta |
@@ -16,7 +16,6 @@ WhatsApp pela API oficial da Meta. O detalhe de cada passo, com o que ficou verm
 
 ## O que falta
 
-- **Caixa da declaração na autorização (tela do grupo D), da exec-97d:** sem ela, a declaração só se grava pela API, e a automação não começa conversa neste modo. O código, os testes de tela e as capturas são dela; este relatório não os prova.
 - **P15, do usuário:** a prova com número real e a linha em `registry.ts`. Os pontos N1 a N7 da spec só se respondem ali.
 - **Frase no aviso do QR Code** (spec da 95), guardada para o commit que puser o tipo no registro: chave `messengers.kind.whatsapp-qr.risk`, ao fim do texto, pt “Para uma conexão autorizada, use a API oficial.” e en “For an authorized connection, use the official API.”. Decisão do Chefe por delegação de 31/12.
 
@@ -39,13 +38,13 @@ Outras provas da spec:
 | O quê | Automático | Navegador | Só a prova real |
 | --- | --- | --- | --- |
 | modelos: listar, ligar, recusar o que mudou, está pausado ou não serve | `messengers/templates.test.ts`, `operations.test.ts`, `drivers/whatsapp-official-templates.test.ts`, `src/components/studio/channels/ChannelTemplates.dom.test.ts` | capturas do P14 (lista, ligar) | formato real da lista de modelos |
-| início por modelo, por ordem e por automação; sem declaração, nada sai | `server/messenger-template.e2e.test.ts` (canal simulado), `host/messenger-automation-start.test.ts`, `host/mandate.test.ts` | caixa na autorização: capturas da exec-97d (desmarcada, marcada, fonte indisponível e falha; dois temas, 1440 e 390), sobre a branch dela; código e testes de tela **não provados aqui** | — |
+| início por modelo, por ordem e por automação; sem declaração, nada sai | `server/messenger-template.e2e.test.ts` (canal simulado), `host/messenger-automation-start.test.ts`, `host/mandate.test.ts`; a caixa: `src/components/mandate/MandateDialog.test.ts`, `WriteOutside.test.ts` | capturas da exec-97d (desmarcada, marcada, fonte indisponível, falha; dois temas, larga e estreita), de uma prévia isolada da janela, e não do produto com servidor | — |
 | conectar: passos, endereço, código, nome verificado e número | `src/components/studio/channels/ConnectSteps.dom.test.ts`, `routes/messengers.test.ts`, `messengers/supervisor.test.ts` | capturas do P14 (conexão, resultado), duas larguras e dois temas | o que a Meta devolve de verdade; número de outro sistema |
 | número sem consulta, cadastro pelo telefone, bloqueio e “parar” pelo número | `messengers/operations.test.ts`, `who.test.ts`, `blocks.test.ts`, `rename.test.ts`, `host/messenger-recipient.test.ts` | capturas do cadastro de contato | a Meta não ter consulta por telefone (N2); prefixos do Brasil e do México |
 | tabela de erros, repetição, troca de identificador | `drivers/whatsapp-official-send.test.ts`, `whatsapp-official-news.test.ts`, `messengers/rename.test.ts` | não se aplica | os códigos reais, o formato do identificador, arquivo e voz (N4, N5, N7), o link `wa.me` (N1) |
 | porta do Caddy cobre `mg_` | `scripts/testing/deploy-caddyfile.test.ts` | não se aplica | o filtro na frente deixar passar 3 MB |
 
-Rodado em 2027-01-01, sobre o código de `dd011f6c5a`: os arquivos acima de `server/`, `src/` e `scripts/` (lote de unitários e e2e da entrega e o de `server/messengers/drivers/`). **Não rodados:** a suíte inteira, typecheck e lint inteiros, Actions, gate, teclado e leitor de tela das telas novas, a prova real.
+Rodado em 2027-01-01, sobre o código de `dd011f6c5a`: os arquivos acima de `server/`, `src/` e `scripts/` (lote de unitários e e2e da entrega e o de `server/messengers/drivers/`). A caixa na tela entrou depois, pela exec-97d (527dc8f7d9), com os testes dela e a revisão da exec-rev2; não os repeti aqui. **Não rodados:** a suíte inteira, typecheck e lint inteiros, Actions, gate, teclado e leitor de tela das telas novas, a prova real.
 
 ## Decisões
 
@@ -103,6 +102,8 @@ As decisões 9 a 30 do preparo não tinham resposta do usuário. O Chefe as deci
 
 ## Limites
 
+- Onde a caixa é pedida, quem só quer baixar o limite de uma autorização sem declaração também tem de marcá-la, ou desligar “escrever primeiro”.
+- Trocar o país dos números sem código não desmarca a caixa (desmarcam: a quem, por que, tipo de fonte, campo e ferramenta).
 - Mensagem já aceita e agendada sai mesmo que a declaração ou a autorização seja retirada depois: a conferência é no início.
 - Autorização gravada antes desta entrega não tem a declaração e passa a ser recusada no canal de modelos.
 - O nome digitado por quem administra nunca aparece como “informado por quem pediu a mensagem”. Contato guardado antes disso (marca antiga, `said: true`) não mostra a linha; não há instalação em produção.
