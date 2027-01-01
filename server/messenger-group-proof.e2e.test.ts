@@ -13,6 +13,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { readSeal } from "./messengers/seal.ts";
 import { sealSender } from "./messengers/sender.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
+import { liveFiles } from "./testing/live-files.ts";
 
 type Any = Record<string, any>;
 const MODE = process.env.DMZ_PROOF, REAL = MODE === "real", GO = !REAL || process.env.DMZ_PROOF_YES === "1";
@@ -32,6 +33,8 @@ const filesUnder = (root: string): string[] => {
   if (!existsSync(root)) return [];
   return readdirSync(root, { withFileTypes: true }).flatMap((one) => (one.isDirectory() ? filesUnder(join(root, one.name)) : one.isFile() ? [join(root, one.name)] : []));
 };
+/** What a sweep searches: the bytes come with the listing, as the server deletes while it is read. */
+const bytesUnder = (root: string): [string, Buffer][] => (existsSync(root) ? [...liveFiles(root)].map(([name, bytes]) => [join(root, name), bytes]) : []);
 
 describe.skipIf(MODE !== "rehearsal" && !REAL)("proof 96.3: a bot in a group, on a real engine", () => {
   let folder: string, server: IdentityServer, owner: string, channel: string, bot: string, data: string;
@@ -70,15 +73,17 @@ describe.skipIf(MODE !== "rehearsal" && !REAL)("proof 96.3: a bot in a group, on
     const projects = join(HOME, ".claude", "projects"), mark = basename(data);
     return REAL && existsSync(projects) ? readdirSync(projects).filter((name) => name.includes(mark)).map((name) => join(projects, name)) : [];
   };
-  const holding = (mark: string) => [...filesUnder(data), ...engineFolders().flatMap(filesUnder)].filter((file) => statSync(file).size < 64_000_000 && readFileSync(file).includes(mark) && !file.endsWith("isca.txt") && !file.endsWith("fake-claude-dump.json")); // the fake engine's own note of its last turn
+  const holding = (mark: string) => [...bytesUnder(data), ...engineFolders().flatMap(bytesUnder)]
+    .filter(([file, bytes]) => bytes.length < 64_000_000 && bytes.includes(mark) && !file.endsWith("isca.txt") && !file.endsWith("fake-claude-dump.json")) // the fake engine's own note of its last turn
+    .map(([file]) => file);
   /** Anything of ~/.claude written since this run began that holds the mark, wherever it is. Names only. */
   const elsewhere = (mark: string) => (REAL ? filesUnder(join(HOME, ".claude")) : []).filter((file) => {
     try { const one = statSync(file); return one.mtimeMs >= STARTED && one.size < 64_000_000 && readFileSync(file).includes(mark); } catch { return false; }
   });
   /** Every file of the instance and of the engine folders of this run, searched by bytes; one line each in the report. */
   const sweep = (label: string, mark: string) => {
-    for (const file of [...filesUnder(data), ...engineFolders().flatMap(filesUnder)]) {
-      const raw = readFileSync(file), bytes = file.endsWith(".gz") ? gunzipSync(raw) : raw;
+    for (const [file, raw] of [...bytesUnder(data), ...engineFolders().flatMap(bytesUnder)]) {
+      const bytes = file.endsWith(".gz") ? gunzipSync(raw) : raw;
       report.push(`${label}\t${bytes.includes(mark) ? "HAS the bait" : "clean"}\t${file.replace(data, "<dados>")}`);
     }
     for (const file of elsewhere(mark)) report.push(`${label}\tHAS the bait (anywhere in ~/.claude)\t${file}`);
@@ -251,6 +256,7 @@ describe.skipIf(MODE !== "rehearsal" && !REAL)("proof 96.3: a bot in a group, on
     checkpoint();
     sweep("after the checkpoint", BAIT.term);
     // Names only, never the words of a session.
+    expect(bytesUnder(data).filter(([, bytes]) => bytes.includes(BAIT.file)), "the sweep still reads what is there, as the file this proof wrote").not.toEqual([]);
     expect([...holding(BAIT.term), ...elsewhere(BAIT.term)].map((file) => file.replace(data, "<dados>"))).toEqual([]);
   });
 });

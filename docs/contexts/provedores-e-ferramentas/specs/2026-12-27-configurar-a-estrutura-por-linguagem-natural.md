@@ -227,7 +227,7 @@ As rotas `/api/studio/*` seguem a regra da 85: só sessão de pessoa, nunca toke
 | desbloquear app ou servidor | nível editar **e** `connectors.manage`, até o piso; sem `connectors.manage`, só no próprio DmzBot | sim |
 | bloquear skill num bot | `bots.manage`, quem responde pelo bot, ou o dono | não |
 | desbloquear skill | os mesmos | sim |
-| reduzir quem usa o bot | `bots.manage`; nunca em bot pessoal | não |
+| reduzir quem usa o bot | `bots.manage`; nunca em bot pessoal | só quando atinge várias pessoas ou um `@domínio` (emenda de 31/12, 91.4) |
 | liberar recurso | `connectors.manage` | sim |
 | retirar recurso | `connectors.manage` | não, como hoje em `mcp_server` |
 | desfazer do histórico | regra da 88 | quando muda acesso |

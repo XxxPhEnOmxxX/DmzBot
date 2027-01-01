@@ -16,12 +16,14 @@ export interface GroupViewDeps {
   person(id: string): string | null;
 }
 
-export const groupViews = ({ groups, found, person }: GroupViewDeps) => (channel: string): MessengerGroupView[] => found(channel).flatMap(({ name, leftWhileAuthorized, ...known }) => {
+/** `sees`: for a reader who does not manage the channel. Security: a name they may not see never leaves the server. */
+export const groupViews = ({ groups, found, person }: GroupViewDeps) => (channel: string, sees?: (person: string) => boolean): MessengerGroupView[] => found(channel).flatMap(({ name, leftWhileAuthorized, ...known }) => {
   const group = groups.group(known.id);
   if (!group) return [];
   const { state, mode, bots, tools, responsible, initiativePausedAt, batch, revision } = group;
+  const named = responsible === null ? null : person(responsible), unseen = named !== null && sees !== undefined && !sees(responsible!);
   return [{
     ...known, ...(state === "out" && leftWhileAuthorized ? { leftWhileAuthorized } : {}), name: groupTitle(name), state, mode, bots, tools: tools.map(({ bot, connection, mark }) => ({ bot, connection, mark })),
-    responsible: responsible === null ? null : person(responsible), initiativePaused: initiativePausedAt !== null, batch, revision,
+    responsible: unseen ? null : named, ...(unseen ? { hiddenResponsible: true as const } : {}), initiativePaused: initiativePausedAt !== null, batch, revision,
   }];
 });

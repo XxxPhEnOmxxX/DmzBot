@@ -56,6 +56,7 @@ export function ContactsModal({ channel, onClose }: { channel: { id: string; nam
       admin && t("studio.contacts.blocked"),
       one.blocked.includes("asked") && t("studio.contacts.asked"),
       one.barredBy && t("studio.contacts.byPhone"),
+      one.nameSaid && t("studio.contacts.nameSaid"),
       one.lastAt === null ? t("studio.contacts.never") : lastSeen(one.lastAt),
     ].filter(Boolean).join(" · ");
     return <li key={one.id} data-contact={one.id} className="flex flex-wrap items-center gap-2 py-2">

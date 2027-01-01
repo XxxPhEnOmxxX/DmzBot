@@ -105,6 +105,8 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
   const lastRun = (demand: string): Assignment | undefined => { const run = demands.runsOf(demand).at(-1); return run === undefined ? undefined : runtime.get(run); };
   const runs = (demand: string): boolean => demands.runsOf(demand).some((id) => { const run = runtime.get(id); return run !== undefined && !isTerminal(run); });
 
+  const stoppedByContact = ({ status, reason }: Demand): boolean => status === "stalled" && reason === "asked-to-stop";
+
   function change(demand: Demand, patch: DemandPatch, kind: DemandEventKind, by: DemandActor = SERVER): Demand {
     if (Object.keys(patch).length === 0) return demand;
     const next = demands.update(demand.id, demand.version, patch, { kind, at: now(), by });
@@ -118,7 +120,13 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
   const quietUntil = (person: string, at: number): number | null => deps.quietUntil?.(person, at) ?? null;
   const up = deps.raise && createEscalation({
     ...deps.raise, demands, now, quietUntil, rootLine: lineFrom, opened: () => { deps.changed?.(); },
-    resume(demand) {
+    resume(demand, from) {
+      // Security: who asked for no more is never the bot's to do again. What came back closes it.
+      if (stoppedByContact(demand)) {
+        const patch = from.status === "transferred" ? null : close(demand, "server", from.evidence || from.answer?.text);
+        if (patch && !("refused" in patch)) change(demand, patch, "closed");
+        return;
+      }
       if (demand.status === "authorization") return sooner(demand, "answer");
       change(demand, { ...takeUp(), nextCheckAt: now() }, "updated");
       reasons.set(demand.id, "answer");
@@ -334,6 +342,7 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
   }
   function moveOne(demand: Demand, run: Assignment, kind: EventKind): void {
     if (kind === "answered") {
+      if (stoppedByContact(demand)) return;
       const { answeredBy } = run;
       declared.delete(demand.id);
       change(demand, takeUp(), "answered", !answeredBy && demand.person !== null ? { kind: "person", ref: demand.person } : answeredBy?.kind === "bot" ? { kind: "bot", ref: answeredBy.botId } : SERVER);
@@ -496,7 +505,7 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
       attempt("authorize", () => {
         for (const id of ids) {
           const demand = demands.get(id);
-          if (!demand || demand.owner === null || isClosed(demand.status)) continue;
+          if (!demand || demand.owner === null || isClosed(demand.status) || stoppedByContact(demand)) continue;
           change(demand, { ...takeUp(), nextCheckAt: now() }, "authorized", { kind: "person", ref: person });
           reasons.set(id, "authorized");
         }
@@ -535,6 +544,11 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
     /** The demands of the turns running in this conversation. */
     demandsOfTurn: (thread: string): string[] => [...new Set(runtime.all({ nonTerminal: true, assigneeThreadId: thread })
       .filter(({ status }) => status === "running").flatMap(({ id }) => demands.demandsOfRun(id).map((demand) => demand.id)))],
+    /** The last execution begun in this conversation: when, and whether the server woke the bot for it. */
+    lastBegun(thread: string): { at: number; woke: boolean } | null {
+      const run = runtime.all({ assigneeThreadId: thread }).at(-1);
+      return run ? { at: run.createdAt, woke: demands.woke(run.id) } : null;
+    },
     /** Those of the last execution begun in this conversation by then, ended or not. */
     demandsAt(thread: string, at: number): Demand[] {
       const run = runtime.all({ assigneeThreadId: thread }).filter(({ createdAt }) => createdAt <= at).at(-1);
@@ -551,10 +565,23 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
         else ended(demand, run, { kind: status === "needs-input" ? "asked" : status !== "completed" ? "failed" : blocked(demand, false) ? "handed-on" : "answered" });
       });
     },
-    /** Someone cancelled this session of work: nothing is owed in it any more. */
+    /** The contact of this conversation asked for no more messages. What the bot owes them stops for whoever answers for
+     * it to settle by another way, and is tried no more. `ends`: the session ends for it, so the rest is cancelled.
+     * Throws when it cannot be written: the session is not ended over what was not marked. */
+    askedToStop(thread: string, ends: boolean): void {
+      runtime.transaction(() => {
+        for (const demand of demands.openIn(thread)) {
+          if (stoppedByContact(demand)) continue;
+          const owed = demand.owes === "bot", patch = { status: owed ? "stalled" : "cancelled", reason: "asked-to-stop", nextCheckAt: null } as const;
+          if (owed || ends) change(demand, patch, patch.status);
+        }
+      });
+    },
+    /** Someone cancelled this session of work: nothing is owed in it any more. `person` null: the server ends it, as for
+     * who asked for no more, whose stopped demand stays for someone to settle. */
     sessionCancelled(thread: string, person: string | null): void {
       attempt("cancel", () => {
-        for (const demand of demands.openIn(thread)) change(demand, { status: "cancelled", reason: null, nextCheckAt: null }, "cancelled", person === null ? SERVER : { kind: "person", ref: person });
+        for (const demand of demands.openIn(thread)) if (person !== null || !stoppedByContact(demand)) change(demand, { status: "cancelled", reason: null, nextCheckAt: null }, "cancelled", person === null ? SERVER : { kind: "person", ref: person });
       });
     },
     /** Another bot has this conversation now. What waits for work handed on goes on here until its result. */

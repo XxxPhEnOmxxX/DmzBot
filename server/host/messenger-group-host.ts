@@ -34,6 +34,8 @@ export interface MessengerGroupHostDeps extends Pick<MessengerGroupDeps, "lines"
   callers: Pick<GroupCallers, "keep" | "of">;
   /** Whether the service holds this channel back. */
   limited(channel: string): boolean;
+  /** Whether the connection of the channel declares that the bot gets all that is said in its groups. */
+  declaresAll(channel: string): boolean;
   /** The conversations of the bots. */
   talks: MessengerGroupDeps["store"];
   groups: MessengerGroups;
@@ -119,7 +121,11 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
     wholeReads: () => WHOLE_READS,
   });
 
-  const readsOf = (group: string): unknown => db.prepare("SELECT reads FROM group_reads WHERE conversation = ?").get(group)?.reads;
+  /** What the service said of the group. One whose connection declares it all may never be spoken of: it is all. */
+  function readsOf(group: string): unknown {
+    const said = db.prepare("SELECT reads FROM group_reads WHERE conversation = ?").get(group)?.reads, from = said === undefined ? channelOf(group) : null;
+    return said ?? (from !== null && deps.declaresAll(from) ? "all" : undefined);
+  }
   const presentation = createGroupPresentation({
     db, enqueue: deps.enqueue, onOutcome: deps.onOutcome, groups, readsAll: (group) => readsOf(group) === "all", nameOf: deps.nameOf, language: deps.language,
     failed: (group) => { notices.tell(group, "unintroduced"); },

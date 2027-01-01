@@ -160,7 +160,11 @@ export function createFakeTelegram({ token, part = 64 * 1024, pollMs = 15, reads
     tell,
     /** Someone who never opened a conversation with the bot: nothing of it reaches them. */
     stranger(user: number): void { shut.set(user, "stranger"); },
-    blocks(user: number): void { shut.set(user, "blocked"); },
+    blocks(user: number): void {
+      shut.set(user, "blocked");
+      const by = { ...someone, id: user };
+      tell({ my_chat_member: { chat: { id: user, type: "private" }, from: by, date: seconds(), old_chat_member: { user: self, status: "member" }, new_chat_member: { user: self, status: "kicked" } } });
+    },
     /** Someone writes to the bot alone, which opens the conversation, or opens it again. */
     writes(user: number, text = "oi"): void {
       shut.delete(user);

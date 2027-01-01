@@ -22,11 +22,13 @@ export type Who = { person: string } | { contact: string };
 export function createWho({ store, spaceOf, personOf }: WhoDeps) {
   const { db, seal, open, refOf } = store;
 
-  /** The contact's row, written over with what the service says of them now. */
+  /** The contact's row, written over with what the service says of them now. A name a person here said stays until the
+   * service tells one. */
   function contactOf(channel: string, sender: Sender, at: number): string {
     const ref = refOf(spaceOf(channel), sender.id);
-    const had = db.prepare("SELECT id FROM contacts WHERE channel = ? AND ref = ?").get(channel, ref)?.id as string | undefined, id = had ?? randomUUID();
-    const sealed = sealSender(store, "contact", id, sender);
+    const had = db.prepare("SELECT id, sealed FROM contacts WHERE channel = ? AND ref = ?").get(channel, ref), id = had ? String(had.id) : randomUUID();
+    const known = had && openSender(store, "contact", id, had.sealed as Uint8Array);
+    const sealed = sealSender(store, "contact", id, known?.said && !shownName(sender.name ?? "") ? { ...sender, name: known.name, said: true } : sender);
     if (had) db.prepare("UPDATE contacts SET sealed = ?, last_at = max(ifnull(last_at, 0), ?) WHERE id = ?").run(sealed, at, id);
     else db.prepare("INSERT INTO contacts (id, channel, ref, sealed, first_at, last_at) VALUES (?, ?, ?, ?, ?, ?)").run(id, channel, ref, sealed, at, at);
     return id;
@@ -47,6 +49,7 @@ export function createWho({ store, spaceOf, personOf }: WhoDeps) {
     db.prepare("UPDATE conversations SET contact = ? WHERE contact = ?").run(contact, was);
     db.prepare("UPDATE starts SET contact = ? WHERE contact = ?").run(contact, was);
     db.prepare("UPDATE messages_left SET ref = ? WHERE channel = ? AND ref = ?").run(to, channel, ref);
+    db.prepare("UPDATE OR REPLACE left_ignored SET ref = ? WHERE channel = ? AND ref = ?").run(to, channel, ref);
     db.prepare("INSERT OR IGNORE INTO blocks (channel, ref, why, by, at) SELECT channel, ?, why, by, at FROM blocks WHERE channel = ? AND ref = ?").run(to, channel, ref);
     db.prepare(`UPDATE contacts SET first_at = min(contacts.first_at, was.first_at), last_at = max(ifnull(contacts.last_at, 0), ifnull(was.last_at, 0)), refused_at = nullif(max(ifnull(contacts.refused_at, 0), ifnull(was.refused_at, 0)), 0)
       FROM (SELECT first_at, last_at, refused_at FROM contacts WHERE id = ?) AS was WHERE contacts.id = ?`).run(was, contact);

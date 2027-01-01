@@ -28,10 +28,10 @@ const show = (id: string, state: BotState, more: Partial<Bot> = {}, line?: strin
 const shows = new Map([show("led", "working", { unread: true }, "Conferi os boletos."), show("rev", "needs-you"), show("help", "ready")]);
 
 let root: Root, host: HTMLElement, chosen: string[], choice: OpenedChoice;
-function Held({ botAsked, goTo, of = view, bots = shows, activating, people }: { botAsked?: { nodes: ReadonlySet<string>; waiting: boolean }; people?: PeopleActions; goTo?: { key: string }; of?: StudioView; bots?: Map<string, BotShow>; activating?: (id: string) => (() => void) | undefined }) {
+function Held({ marked, botAsked, goTo, of = view, bots = shows, activating, people }: { marked?: ReadonlySet<string>; botAsked?: { nodes: ReadonlySet<string>; waiting: boolean }; people?: PeopleActions; goTo?: { key: string }; of?: StudioView; bots?: Map<string, BotShow>; activating?: (id: string) => (() => void) | undefined }) {
   const [opened, setOpened] = useState<OpenedChoice>(new Map());
   choice = opened;
-  return h(StudioList, { view: of, tree: buildTree(of), bots, choice: opened, onChoice: setOpened, chosen: [], goTo, activating, people, botAsked, onChoose: ({ id }) => chosen.push(id) });
+  return h(StudioList, { view: of, tree: buildTree(of), bots, choice: opened, onChoice: setOpened, chosen: [], goTo, activating, people, marked, botAsked, onChoose: ({ id }) => chosen.push(id) });
 }
 const draw = (props: Parameters<typeof Held>[0] = {}) => act(() => root.render(h(Held, props)));
 const row = (id: string) => [...host.querySelectorAll<HTMLElement>("[data-studio-row]")].find(({ dataset }) => dataset.key!.endsWith(id));
@@ -184,4 +184,12 @@ it("says on the row where a request of a bot would act, and that it waits", () =
   expect(row("bot:led")!.textContent).toContain("Preview");
   draw({ botAsked: { nodes: new Set(["bot:led"]), waiting: true } });
   expect(row("bot:led")!.textContent).toContain("A bot's request is waiting");
+});
+
+it("leaves to a request the row where it is told: no outline of a change there until it is answered", () => {
+  const marked = new Set(["bot:led"]);
+  draw({ marked, botAsked: { nodes: new Set(["bot:led"]), waiting: false } });
+  expect([row("bot:led")!.dataset.studioChanged, row("bot:led")!.className.includes("outline-accent")]).toEqual([undefined, false]);
+  draw({ marked });
+  expect([row("bot:led")!.dataset.studioChanged, row("bot:led")!.className.includes("outline-accent")]).toEqual(["own", true]);
 });

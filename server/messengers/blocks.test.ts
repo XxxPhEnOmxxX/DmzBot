@@ -274,3 +274,59 @@ describe("who asked for no more", () => {
     for (const name of readdirSync(dir)) for (const secret of [PHONE, "5511987654321", "Lia Moreira", "lia-hidden-77"]) expect(readFileSync(join(dir, name)).includes(secret), `${secret} in ${name}`).toBe(false);
   });
 });
+
+describe("a Brazilian mobile written with and without the ninth digit", () => {
+  const stopped = (asked: string, then: string) => {
+    const f = fixture();
+    f.contact("one", "a", "one", asked); f.contact("other", "b", "other", then);
+    f.block("a", "one", "asked", null, 5);
+    return f.standing("b", "other").asked;
+  };
+
+  it("is the same number for who asked for no more, both ways", () => {
+    expect([stopped("+55 11 98765-4321", "+55 11 8765-4321"), stopped("551187654321", "5511987654321")]).toEqual([5, 5]);
+  });
+
+  it("is not taken so of a fixed line, of another number, nor of another country", () => {
+    // A fixed line begins with 2 to 5 and never had the digit.
+    expect(stopped("551133334444", "5511933334444")).toBeNull();
+    expect(stopped("5511987654321", "551187654320")).toBeNull();
+    for (const [one, other] of [["+54 11 98765-4321", "+54 11 8765-4321"], ["+1 511 987-654-321", "+1 511 87-654-321"], ["+595 11 98765-4321", "+595 11 8765-4321"]]) expect(stopped(one!, other!), one).toBeNull();
+  });
+});
+
+describe("who listens for what people say about being written to", () => {
+  const heard = () => {
+    const f = fixture(), said: unknown[] = [];
+    f.onWish((wish, channel, contact) => said.push([wish, channel, contact]));
+    return { ...f, said };
+  };
+
+  it("hears each time they ask and each time they take it back, once", () => {
+    const { block, unblock, said } = heard();
+    block("a", "lia", "asked", null, 5); block("a", "lia", "asked", null, 6);
+    unblock("a", "lia", "asked"); unblock("a", "lia", "asked");
+    expect(said).toEqual([["asked", "a", "lia"], ["returned", "a", "lia"]]);
+  });
+
+  it("hears the taking back on the web, with the contact they are there, or none", () => {
+    const { block, back, said, store } = heard();
+    block("a", "lia", "asked", null, 5);
+    expect(back("a", store.refOf("space", "lia"))).toBe(true);
+    expect(back("a", store.refOf("space", "lia"))).toBe(false);
+    block("a", "lia", "asked", null, 7);
+    store.db.prepare("DELETE FROM contacts WHERE id = 'lia'").run();
+    back("a", store.refOf("space", "lia"));
+    expect(said.filter((one) => (one as string[])[0] === "returned")).toEqual([["returned", "a", "lia"], ["returned", "a", null]]);
+  });
+
+  it("hears nothing of an admin's block, and one that fails neither keeps the wish out nor the others from hearing", () => {
+    const { block, unblock, onWish, standing, said } = heard();
+    block("a", "lia", "admin", "p_admin"); unblock("a", "lia", "admin");
+    expect(said).toEqual([]);
+    const after: string[] = [];
+    onWish(() => { throw new Error("no"); }); onWish((wish) => after.push(wish));
+    expect(block("a", "lia", "asked", null, 5)).toBe(true);
+    expect([standing("a", "lia").asked, after]).toEqual([5, ["asked"]]);
+  });
+});

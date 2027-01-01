@@ -135,3 +135,23 @@ it("shows a request with no node, as of an internal address, and one whose bot i
   expect(panel()!.textContent).toContain("Release 10.0.0.1 to servers.");
   expect(seen).toBeNull();
 });
+
+it("goes under the notice of the map when the two do not fit side by side, and back once it closes", async () => {
+  waiting = [ask("a")];
+  await draw();
+  const card = panel()!, notice = document.createElement("div");
+  card.style.position = "absolute";
+  const lay = (element: HTMLElement, box: Record<string, number>) => { for (const [key, value] of Object.entries(box)) Object.defineProperty(element, key, { configurable: true, get: () => value }); };
+  notice.setAttribute("data-studio-notice", "");
+  lay(card, { offsetLeft: 624, offsetWidth: 360 });
+  lay(notice, { offsetLeft: 290, offsetWidth: 420, offsetTop: 12, offsetHeight: 54 });
+  await act(async () => { host.appendChild(notice); });
+  expect(card.style.top).toBe("74px");
+  expect(card.style.maxHeight).toBe("calc(100% - 90px)");
+  await act(async () => { notice.remove(); });
+  expect([card.style.top, card.style.maxHeight]).toEqual(["", ""]);
+  // Room for both: the card keeps its corner.
+  lay(card, { offsetLeft: 1064 });
+  await act(async () => { host.appendChild(notice); });
+  expect(card.style.top).toBe("");
+});

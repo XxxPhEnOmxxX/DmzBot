@@ -183,7 +183,7 @@ describe("the public pages of a mandate", () => {
   };
   const type = (label: string, value: string) => {
     const input = document.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value")!.set!.call(input, value);
     flushSync(() => input.dispatchEvent(new Event("input", { bubbles: true })));
   };
   const saved = () => (sent()[0]![1] as { publicPages?: unknown }).publicPages;
@@ -259,5 +259,142 @@ describe("the line that shows an automation's mandate", () => {
     const { host, root } = await draw();
     expect(host.textContent).toBe("");
     root.unmount();
+  });
+});
+
+describe("writing first to people outside", () => {
+  const able = (more: Record<string, unknown> = {}) => ({ classes: true, native: true, botAsksFirst: false, writeOutside: ["event", "tool"], ...more });
+  const field = (label: string) => [...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea")].find((one) => one.labels?.[0]?.textContent === label)!;
+  const type = (label: string, value: string) => flushSync(() => {
+    const input = field(label);
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value")!.set!.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const confirm = () => button("Confirm") as HTMLButtonElement;
+  const ALLOW = "Let this automation write first";
+  const filled = { to: "Patients", reason: "They booked", source: { kind: "event", field: "phone" }, perDay: 20 };
+
+  it("is offered only where the server names a source", async () => {
+    fixture.view = view({ able: able({ writeOutside: [] }) });
+    void askMandate("r1", "Digest");
+    await tick();
+    expect(dialog()?.textContent).not.toContain(ALLOW);
+  });
+
+  const apps = [{ app: "Google Sheets", tools: [{ slug: "GOOGLESHEETS_BATCH_GET", name: "Read rows" }] }];
+
+  it("saves a connected app's tool where no event starts the automation", async () => {
+    fixture.view = view({ able: able({ writeOutside: ["tool"], sourceTools: apps }) });
+    const answer = askMandate("r1", "Reminders");
+    await tick();
+    press(control(ALLOW));
+    type("Who it writes to", "Patients");
+    type("Why they expect the message", "They booked");
+    type("People a day", "20");
+    expect(confirm().disabled).toBe(true);
+    flushSync(() => field("Tool name").focus());
+    press(document.querySelector<HTMLElement>('[role="option"]')!);
+    press(confirm());
+    await expect(answer).resolves.toBe(true);
+    expect(sent()[0]![1].writeOutside).toEqual({ ...filled, source: { kind: "tool", server: "composio", tool: "GOOGLESHEETS_BATCH_GET" } });
+  });
+
+  it("opens a saved source and country and keeps them on an unrelated save", async () => {
+    const { chooseMandate } = await import("./MandateDialog");
+    const app = { ...filled, source: { kind: "tool", server: "composio", tool: "GOOGLESHEETS_BATCH_GET" } };
+    for (const had of [app, { ...filled, defaultCountry: "55" }]) {
+      fixture.view = view({ mandate: { classes: [], native: "refused", outside: "refuse", writeOutside: had }, able: able({ sourceTools: apps }) });
+      const answer = chooseMandate("ch1", "Reminders", fixture.view as never);
+      await tick();
+      press(control("Operate"));
+      press(confirm());
+      await answer;
+    }
+    expect(sent().map(([, body]) => body.writeOutside)).toEqual([app, { ...filled, defaultCountry: "55" }]);
+  });
+
+  it("asks for whom, why, the field and the people a day, and saves only with all of them", async () => {
+    fixture.view = view({ able: able() });
+    const answer = askMandate("ch1", "Reminders");
+    await tick();
+    press(control(ALLOW));
+    expect(confirm().disabled).toBe(true);
+    type("Who it writes to", "Patients");
+    type("Why they expect the message", "They booked");
+    type("Event field with the phone number", "phone");
+    for (const wrong of ["", "0", "1001", "2.5", "ten"]) {
+      type("People a day", wrong);
+      expect(confirm().disabled, wrong).toBe(true);
+    }
+    type("People a day", "20");
+    expect(dialog()?.textContent).toContain("From 1 to 1,000.");
+    press(confirm());
+    await expect(answer).resolves.toBe(true);
+    expect(sent()).toEqual([["/api/automations/ch1/mandate", { classes: [], native: "refused", outside: "refuse", writeOutside: filled }]]);
+  });
+
+  it("says what the field is, and shows how long the reason may be in a box of three lines", async () => {
+    fixture.view = view({ able: able() });
+    void askMandate("ch1", "Reminders");
+    await tick();
+    press(control(ALLOW));
+    expect(dialog()?.textContent).toContain("The name of the field, in what the service sends, that carries the recipient's number.");
+    const reason = field("Why they expect the message");
+    expect([reason.tagName, reason.getAttribute("rows"), reason.maxLength]).toEqual(["TEXTAREA", "3", 300]);
+    expect(dialog()?.textContent).toContain("Up to 300 characters.");
+  });
+
+  it("keeps it on an unrelated save, and sends none once unticked", async () => {
+    const { chooseMandate } = await import("./MandateDialog");
+    const had = { classes: [], native: "refused", outside: "refuse", writeOutside: filled };
+    for (const untick of [false, true]) {
+      fixture.view = view({ mandate: had, able: able() });
+      const answer = chooseMandate("ch1", "Reminders", fixture.view as never);
+      await tick();
+      expect(field("Event field with the phone number").value).toBe("phone");
+      if (untick) press(control(ALLOW)); else press(control("Operate"));
+      press(confirm());
+      await answer;
+    }
+    expect(sent().map(([, body]) => body.writeOutside)).toEqual([filled, undefined]);
+  });
+
+  it("reads the tools again when they could not be loaded", async () => {
+    fixture.view = view({ able: able({ sourceTools: [], sourceToolsFailed: true }) });
+    void askMandate("ch1", "Reminders");
+    await tick();
+    press(control(ALLOW));
+    expect(control("A lookup in a connected app").disabled).toBe(true);
+    fixture.view = view({ able: able({ sourceTools: apps }) });
+    press(button("Try again"));
+    await tick();
+    expect(control("A lookup in a connected app").disabled).toBe(false);
+    expect(dialog()?.textContent).not.toContain("Couldn't load the tools");
+  });
+
+  it("saves the source already given when it is out of the list and the rest only narrows", async () => {
+    const { chooseMandate } = await import("./MandateDialog");
+    const had = { ...filled, source: { kind: "tool", tool: "GOOGLESHEETS_BATCH_GET", server: "composio" } };
+    for (const more of [{ sourceTools: [], sourceToolsFailed: true }, { sourceTools: [] }, { sourceTools: [{ app: "HubSpot", tools: [{ slug: "HUBSPOT_SEARCH_CONTACTS", name: "Search contacts" }] }] }]) {
+      fixture.api.mockClear();
+      fixture.view = view({ mandate: { classes: [], native: "refused", outside: "refuse", writeOutside: had }, able: able({ ...more }) });
+      const answer = chooseMandate("ch1", "Reminders", fixture.view as never);
+      await tick();
+      type("People a day", "21");
+      expect(confirm().disabled, "wider").toBe(true);
+      type("People a day", "20");
+      type("Who it writes to", "Everyone");
+      expect(confirm().disabled, "another to").toBe(true);
+      type("Who it writes to", "Patients");
+      type("People a day", "5");
+      press(confirm());
+      await expect(answer).resolves.toBe(true);
+      expect(sent()[0]![1].writeOutside).toEqual({ ...had, perDay: 5 });
+    }
+  });
+
+  it("is part of what the line says the automation may do", async () => {
+    const { mandateWords } = await import("./MandateDialog");
+    expect(mandateWords({ classes: [], native: "refused", outside: "refuse", writeOutside: filled } as never)).toBe("write first to people outside");
   });
 });

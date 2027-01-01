@@ -37,8 +37,12 @@ export function useChangeMarks(view: StudioView) {
 
   useEffect(() => {
     let here = true, last: Promise<unknown> = Promise.resolve();
+    // A stream that could not resume is told the newest notice again: one this screen has is not said twice.
+    const taken = new Set<string>();
     const stop = listenLiveFrames({ onFrame: (frame) => {
       if (frame.kind === "studio-mark") {
+        if (taken.has(frame.id)) return;
+        taken.add(frame.id);
         // In the order they were told, whichever is answered first. One that is gone is only not shown.
         const read = api<ChangeMarkRead>(`/api/studio/marks/${encodeURIComponent(frame.id)}`);
         last = last.then(() => read).then((mark) => {
@@ -47,7 +51,7 @@ export function useChangeMarks(view: StudioView) {
             const held = now.after ? [] : now.marks, same = mark.request !== undefined && held.at(-1)?.request === mark.request;
             return same ? { ...now, marks: [...held, mark] } : { marks: [mark] };
           });
-        }, () => {});
+        }, () => void taken.delete(frame.id));
         return;
       }
       const card = frame.kind === "message.patch" ? (frame as UndoneFrame).message?.card : undefined;

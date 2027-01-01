@@ -178,3 +178,19 @@ it("keeps the answer of an older undo out of the one asked after another request
   expect([...seen.nodes]).toEqual([]);
   expect(seen.notice?.text).toBe("Undone");
 });
+
+it("says nothing again of a notice told a second time, closed or not", async () => {
+  await mark("1", ["bot:a"]);
+  await frame({ kind: "studio-mark", id: "1" });
+  expect(seen.notice?.text).toBe("Your DmzBot changed Cobrança.");
+  await act(async () => seen.dismiss());
+  await frame({ kind: "studio-mark", id: "1" });
+  expect(seen.notice).toBeNull();
+  expect([...seen.nodes]).toEqual([]);
+});
+
+it("takes one whose first reading failed when it is told again", async () => {
+  await frame({ kind: "studio-mark", id: "late" });
+  await mark("late", ["bot:a"]);
+  expect(seen.notice?.text).toBe("Your DmzBot changed Cobrança.");
+});

@@ -77,8 +77,10 @@ export interface MessengerGroupView {
   /** The first is who answers when nobody else was asked. */
   bots: string[];
   tools: { bot: string; connection: string; mark: GroupMark }[];
-  /** The name of who answers for it. */
+  /** The name of who answers for it; null with nobody, and for a reader who does not see that person. */
   responsible: string | null;
+  /** Someone answers for it whom this reader does not see. */
+  hiddenResponsible?: true;
   /** Whether the service lets the bot read all of it, and write there; absent while it did not say. */
   readsAll?: boolean;
   writes?: boolean;
@@ -136,8 +138,10 @@ export interface MessengerTriggerView {
   instructions?: string;
   state: TriggerStanding["is"];
   why?: string;
-  /** What who answers for it is called; null once they are gone. */
+  /** What who answers for it is called; null once they are gone, and for a reader who does not see that person. */
   responsible: string | null;
+  /** Someone answers for it whom this reader does not see. */
+  hiddenResponsible?: true;
   /** How many it took in the last day, and how many came past its brake since its last work. */
   day: number;
   dropped: number;
@@ -163,6 +167,8 @@ export interface MessengerStartView {
   /** They had never written. */
   fresh: boolean;
   state: "waiting" | "sent" | "failed" | null;
+  /** Of one that went: as written text or by an approved template. Null when it has not, or nothing says which. */
+  left: "free" | "template" | null;
   /** While it waits: when it is tried next. */
   until: number | null;
   /** Why it did not leave (server/messengers/outbox.ts, `Undelivered`). */
@@ -246,6 +252,8 @@ export interface MessengerPairing {
 export interface MessengerContactView {
   id: string; name: string | null; phoneEnd: string | null; firstAt: number; lastAt: number | null; linked: boolean;
   person: { id: string; name: string } | null; blocked: ("admin" | "asked")[]; barredBy?: "phone";
+  /** `name` was given by who asked for the message, and the service told none since. */
+  nameSaid?: true;
 }
 export interface MessengerContactsPage { contacts: MessengerContactView[]; next: string | null }
 

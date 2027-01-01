@@ -99,6 +99,15 @@ describe("the groups of a channel", () => {
     for (const never of ["Last activity", "Waiting to be read", "takes it out of the line", "Invalid"]) expect(text(), never).not.toContain(never);
   });
 
+  it("says a person answers for it, to who does not see which", async () => {
+    manages = false; leaked = true; kind = "whatsapp";
+    groups = [{ id: "g1", name: "Suppliers", state: "active", mode: "called", bots: ["quotes"], responsible: null, hiddenResponsible: true } as never];
+    await draw();
+    await open();
+    expect(text()).toContain("Who answers for itA person");
+    expect(text()).not.toContain("Nobody yet");
+  });
+
   it("offers no search of groups where the service lists none", async () => {
     await draw();
     expect(text()).toContain("Groups · 1");

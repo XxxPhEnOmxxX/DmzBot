@@ -22,7 +22,7 @@ export interface StudioMark {
 }
 
 export function createStudioMarks({ tell, now = Date.now }: { tell(person: string, id: string): void; now?(): number }) {
-  const kept = new Map<string, { person: string; at: number; mark: StudioMark }>();
+  const kept = new Map<string, { person: string; at: number; mark: StudioMark }>(), newest = new Map<string, string>();
   const forget = (): void => {
     for (const [id, { at }] of kept) if (now() - at >= MARK_TTL_MS) kept.delete(id);
   };
@@ -33,11 +33,18 @@ export function createStudioMarks({ tell, now = Date.now }: { tell(person: strin
       if (!nodes.length) return;
       const id = randomUUID();
       kept.set(id, { person, at: now(), mark: { id, nodes, ...rest } });
+      newest.set(person, id);
       tell(person, id);
     },
     /** The conversation now has a receipt for that change: taken back by it, the card shows as undone too. */
     carded(receipt: { change: string; threadId: string; requestId: string }): void {
       for (const { mark } of kept.values()) if (mark.undo && "change" in mark.undo && mark.undo.change === receipt.change) mark.undo = receipt;
+    },
+    /** The notice a screen may have missed while its stream was ended: that person's newest, while it stands. */
+    missed(person: string, undone: (mark: StudioMark) => boolean): string | null {
+      forget();
+      const id = newest.get(person), found = id === undefined ? undefined : kept.get(id);
+      return found && !undone(found.mark) ? found.mark.id : null;
     },
     get(person: string, id: string): StudioMark | null {
       forget();
