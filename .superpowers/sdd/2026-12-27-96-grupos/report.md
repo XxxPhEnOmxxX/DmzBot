@@ -74,10 +74,10 @@ Critérios de sucesso da spec. “Rodou” quer dizer na primeira linha de teste
 
 | Requisito | Teste e resultado observado | Lacuna |
 | --- | --- | --- |
-| 1. três exemplos de ponta a ponta | `server/messenger-groups.e2e.test.ts`: condomínio e obra em Chamado; obra em Atua e pesquisa em Acompanha, com os modos ligados só no teste (o produto os tinha desligados); rodou em 01/01 | não rodado de novo com os modos ligados no produto; Telegram e WhatsApp reais |
+| 1. três exemplos de ponta a ponta | `server/messenger-groups.e2e.test.ts`: condomínio e obra em Chamado; obra em Atua e pesquisa em Acompanha, com os modos ligados no produto; rodou de novo em 01/01, depois de ligados | Telegram e WhatsApp reais |
 | 2. grupo sem autorização não grava nem roda | `server/messenger-group-discard.e2e.test.ts`; rodou | — |
 | 3. Chamado não grava o que não chama | o mesmo e `messenger-groups.e2e.test.ts`; rodou | — |
-| 4. nada lido antes da apresentação aceita | `server/messenger-group-acts.e2e.test.ts`, com os modos ligados só no teste (o produto os tinha desligados); rodou | não rodado de novo com os modos ligados no produto |
+| 4. nada lido antes da apresentação aceita | `server/messenger-group-acts.e2e.test.ts`, com os modos ligados no produto; rodou de novo em 01/01, depois de ligados | — |
 | 5. turno de grupo não alcança o que é de uma pessoa | `server/messenger-group-turn.e2e.test.ts`; rodou; prova 96.3 | Telegram e WhatsApp reais |
 | 6. não vinculado não age nem consulta | o mesmo; rodou | — |
 | 7. nenhum cartão, código ou link no grupo | `messenger-group-turn.e2e.test.ts` e `server/host/messenger-group-asks.test.ts`; rodaram no fecho | — |
