@@ -21,9 +21,11 @@ Entregue na branch da mudança, sem prova real. Gatilhos de palavra, de pessoa n
 
 Com motor falso e serviços falsos; nada de serviço real.
 
-- **WhatsApp por QR Code falso:** palavra num grupo que Acompanha, as quatro pessoas novas num grupo que Atua, o canal caído há mais de dez minutos e o canal desligado pelo serviço (`server/messenger-triggers.e2e.test.ts`). O prazo de dez minutos foi encurtado para cinco segundos só no processo de teste (`outage-soon-hooks.mjs`). Os grupos do conector seguem desligados no registro; o teste monta o conector à parte.
+- **WhatsApp por QR Code falso:** palavra num grupo que Acompanha, as quatro pessoas novas num grupo que Atua, o canal caído há mais de dez minutos e o canal desligado pelo serviço (`server/messenger-triggers-whatsapp*.e2e.test.ts`). O prazo de dez minutos foi encurtado para cinco segundos só no processo de teste (`outage-soon-hooks.mjs`). Os grupos do conector seguem desligados no registro; o teste monta o conector à parte.
 - **Voz:** a nota de voz com a palavra não acorda ninguém nem é transcrita; a mesma palavra escrita acorda um trabalho.
 - **Tela, em português:** os gatilhos de palavra e de pessoa nova feitos e ligados pela tela num grupo que Acompanha, e os dois disparam; o grupo que só responde quando chamado segue com a frase de sempre (`scripts/testing/studio-events-ui.e2e.test.ts`). `WHOLE_READS` ligado só no servidor do teste.
+
+Os exemplos, que estavam num arquivo só de 39 minutos, ficaram em seis (`server/messenger-triggers*.e2e.test.ts`), com o preparo em `server/testing/messenger-triggers-groups.ts`: cada parte de testes no Linux do CI tem teto de 25 minutos e o vitest só divide por arquivo. Os 19 casos são os mesmos.
 
 **Defeito achado e consertado:** pela tela não se criava gatilho de palavra nem de pessoa nova em grupo nenhum. O formulário comparava o código do modo com a palavra que a tela já tinha posto no lugar, e tratava todo grupo como “só responde quando chamado”. Em produção não aparecia, porque os modos que leem o grupo estavam então desligados. Não há outro lugar da web com a mesma troca.
 

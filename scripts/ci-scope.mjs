@@ -271,7 +271,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/messenger-group-expiry.e2e.test.ts",
   "server/messenger-groups.e2e.test.ts",
   "server/messenger-trigger.e2e.test.ts",
-  "server/messenger-triggers.e2e.test.ts",
+  "server/messenger-triggers.e2e.test.ts", "server/messenger-triggers-group.e2e.test.ts", "server/messenger-triggers-killed.e2e.test.ts", "server/messenger-triggers-telegram.e2e.test.ts", "server/messenger-triggers-whatsapp.e2e.test.ts", "server/messenger-triggers-whatsapp-down.e2e.test.ts",
   "server/mandate-yes-once.e2e.test.ts",
   "server/demands-board.e2e.test.ts",
   "server/demands-prompt.e2e.test.ts",
