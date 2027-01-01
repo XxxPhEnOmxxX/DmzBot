@@ -513,6 +513,10 @@ export function createPersonInbox(deps: PersonInboxDeps) {
       if (item) { item.about = about; save(); }
       return item;
     },
+    /** What is still going on of what was told with an `about` that starts so. */
+    ongoing(prefix: string): string[] {
+      return [...new Set(items.flatMap((item) => (item.about?.startsWith(prefix) ? [item.about] : [])))];
+    },
     /** What these notices were about has ended: they are done, and nobody is told. */
     over(about: string): void {
       const ended = items.filter((item) => item.about === about);

@@ -9665,6 +9665,8 @@
   "server.connection.audience.only": "Só {name} conversa com este bot.",
   "server.connection.audience.people": "{count} pessoas conversam com este bot.",
   "server.connection.audience.nobody": "Só quem gerencia bots conversa com este.",
+  "server.accountGone.title": "{bot} está sem o {app}",
+  "server.accountGone.text": "A conta do {app} a que {bot} estava limitado não está mais conectada ou entrou de novo. Escolha nos apps de {bot} a conta que ele pode usar.",
   "server.connection.notice.title": "Falta algo a {who}",
   "server.connection.notice.text": "{who} pediu para conectar, e você pode fazer isso: {what}.",
   "server.connection.brings.resource": "Ele passa a usar isto da empresa: {what}.",

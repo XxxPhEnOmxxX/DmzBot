@@ -10178,6 +10178,8 @@
   "server.connection.audience.only": "Only {name} talks to this bot.",
   "server.connection.audience.people": "{count} people talk to this bot.",
   "server.connection.audience.nobody": "Only whoever manages bots talks to this one.",
+  "server.accountGone.title": "{bot} can't use {app}",
+  "server.accountGone.text": "The {app} account {bot} was limited to is gone or was signed in again. In {bot}'s apps, pick the account it may use.",
   "server.connection.notice.title": "{who} is missing something",
   "server.connection.notice.text": "{who} asked to have this connected, and you can do it: {what}.",
   "server.connection.brings.resource": "It can use this of the company's: {what}.",
