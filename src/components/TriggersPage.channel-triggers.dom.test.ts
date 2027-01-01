@@ -58,7 +58,7 @@ const button = (text: string) => [...container.querySelectorAll("button")].find(
 it("lists a trigger with its sentence and who answers for it, and no words or group name the server withheld", async () => {
   const { words: _words, instructions: _instructions, ...unmanaged } = trigger("t2", { groups: [{ id: "g1", name: null }], can: { change: false, stop: false } });
   await show(trigger("t1"), unmanaged);
-  expect(row("t1").textContent).toContain("When someone writes “leak” in Site, Desk opens a ticket");
+  expect(row("t1").textContent).toContain("When someone writes “leak” in Site, Desk: Open a ticket.");
   expect(row("t1").textContent).toContain("Ana answers for it");
   expect(row("t2").textContent).toContain("one of the chosen words in a group you do not see");
   expect(row("t2").textContent).not.toContain("leak”");

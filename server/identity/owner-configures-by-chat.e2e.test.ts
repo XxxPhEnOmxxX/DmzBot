@@ -93,7 +93,7 @@ describe("an owner configuring their own bot, on a server", () => {
 
   it("refuses the whole request for a field or a bot that is not theirs to change", async () => {
     const before = await bot(hers.id);
-    expect(await set(ana, hers, hers.threadId, "bots.settings", { botId: hers.id, voiceNotes: false, xResearch: true })).toContain("xResearch");
+    expect(await set(ana, hers, hers.threadId, "bots.settings", { botId: hers.id, voiceNotes: false, xResearch: true })).toContain('Turning on research the company pays for is a person\'s to do, in "Research", under "Capabilities", under "What it can do on its own" on Ledger\'s card in the Studio. Tell the user where.');
     expect(await set(ana, hers, hers.threadId, "bots.settings", { botId: hers.id, computer: "local" })).not.toContain("Done");
     await set(ana, hers, hers.threadId, "bots.approvalModes", { botId: hers.id, mode: "full" });
     await set(ana, hers, hers.threadId, "bots.settings", { botIds: [hers.id, his.id], voiceNotes: false });
