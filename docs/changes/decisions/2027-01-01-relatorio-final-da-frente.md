@@ -11,7 +11,7 @@ Até o gate, nenhuma das entregas do goal c tem suíte inteira, `typecheck`, `li
 
 ## Onde está cada mudança
 
-Neste momento a integração tem 85, 87, 88, 89, 90, 91, 92, as correções (menos os dois últimos commits, só de prazos de teste) e partes da 96 e da 97. **Ainda não entraram:** o fim da 96 e da 97, e a 98, a 94/95 e a 99.
+Neste momento a integração tem 85, 87, 88, 89, 90, 91, 92, as correções (menos os dois últimos commits, só de prazos de teste) e partes da 96 e da 97. **Ainda não entraram:** o fim da 96 e da 97, e a 98, a 94/95 e a 99. A 96, a 97, a 98 e a 94/95 já estão prontas nas suas branches (a 98 e a 94/95 já contêm a 97).
 
 | Mudança | O que é | Na integração | Prova do usuário |
 | --- | --- | --- | --- |
@@ -23,10 +23,10 @@ Neste momento a integração tem 85, 87, 88, 89, 90, 91, 92, as correções (men
 | 91 | configurar por linguagem natural | sim | pendente |
 | 92 | curador de skills | sim | pendente |
 | correções | 29-xx e 31-xx | sim, quase todas | em parte |
-| 94 e 95 | Telegram e WhatsApp por QR Code | não | pendente |
-| 96 | canais em grupo | em parte | pendente |
-| 97 | bot que escreve primeiro | em parte | pendente |
-| 98 | WhatsApp pela API oficial | não | pendente |
+| 94 e 95 | Telegram e WhatsApp por QR Code | não; pronta na branch | pendente |
+| 96 | canais em grupo | em parte; pronta na branch | pendente |
+| 97 | bot que escreve primeiro | em parte; pronta na branch | pendente |
+| 98 | WhatsApp pela API oficial | não; pronta na branch | pendente |
 | 99 | gatilhos e canais de evento | não | pendente |
 
 Relatórios: `.superpowers/sdd/2026-12-27-<pasta>/report.md`, com as pastas `85-studio`, `87-nos-e-ficha`, `88-mudancas-e-ligacoes`, `89-bot-com-o-minimo`, `90-pessoas`, `91-linguagem-natural`, `92-curador-de-skills`, `94-telegram`, `95-whatsapp`, `96-grupos`, `97-bot-que-escreve-primeiro`, `98-whatsapp-oficial` e `99-gatilhos-e-canais-de-evento`. Registros: `docs/changes/registro/<id>.md`.
@@ -49,7 +49,9 @@ Em todas, "automático" quer dizer teste focado, com motor falso e serviços fal
 - **Verificação:** automático e roteiros de navegador. É a única com gate completo próprio já verde: run 52764375007, sobre `504b93d911`. O que entrou depois não está coberto por ele.
 - **Sem prova:** teclado de celular real; pareamento real; resposta pelo canal a um contato real.
 - **Limites:** a ficha inteira não abre em 200 ms (o primeiro quadro abre, e é essa a meta decidida); 48 quadros/s com dez nós espalhados; um roteiro de tela é instável num ponto.
-- **Aprovado e não feito:** apagar o código morto da retirada (o usuário aprovou em 31/12; os arquivos seguem na integração). Avisar o dono quando a conta conectada troca de id também foi aprovado; não achei o commit.
+- **Aprovados por você em 31/12 e feitos só no fim:**
+  - apagar o código morto da retirada: @@G25@@
+  - avisar o dono quando a conta conectada troca de id: @@G13@@
 
 ### 2026-12-27-88: mudanças com consequência e ligações
 
@@ -140,11 +142,11 @@ Em todas, "automático" quer dizer teste focado, com motor falso e serviços fal
 | Correção | O que resolve | Situação |
 | --- | --- | --- |
 | 28-04, 29-01, 29-02, 29-03, 29-14, 29-19, 29-20, 29-29 | configuração de bots, refeita após reinício, apps pessoais, recusa de permissão, comando de frota, lista no telefone, teste instável, idioma | já na `main` antes do goal; o goal só fechou estados |
-| 29-13 | avisa o passo de fluxo que o bot não vai rodar | integração; registro ainda diz "em andamento" |
-| 29-22 | apagar conversa não deixa o texto no Codex | integração; revisora aprovou; conferida com Codex 0.177.4 sem rede; registro "em andamento" |
+| 29-13 | avisa o passo de fluxo que o bot não vai rodar | integração |
+| 29-22 | apagar conversa não deixa o texto no Codex | integração; revisora aprovou; conferida com Codex 0.177.4 sem rede |
 | 29-31 | "Ver tudo" mostra os bots em equipe pequena | integração; o relato "o mapa não se reenquadra" fechou sem código, por não reproduzir |
-| 29-36 | destino do arraste e anel de foco nos dois temas | integração; registro "em andamento" |
-| 29-39 | o servidor não manda os nomes dos apps pessoais a quem edita o bot | integração; registro "em andamento" |
+| 29-36 | destino do arraste e anel de foco nos dois temas | integração |
+| 29-39 | o servidor não manda os nomes dos apps pessoais a quem edita o bot | integração |
 | 31-01 | exportar a equipe falhava por uma sala que quem exporta não lê (também na `main`) | integração |
 | 31-02 | ferramenta que grava com nome de leitura contava como leitura (**permissão, na `main`**) | integração |
 | 31-03 | aviso em inglês na tela em português | integração |
@@ -161,7 +163,7 @@ Importar bot furando o padrão do administrador (89); ligar servidor de ferramen
 - **Isolamento:** a caixa do turno de um bot consegue gravar no diretório pai da pasta do Codex do servidor e trocá-la por um link. Correção própria logo depois desta frente (você aprovou).
 - **Instalação rodando como root:** bot em acesso total falha todo turno (`claude` recusa). Visto na prova da 96; reprodução em `orquestracao/achados-fora-da-frente.md`.
 - Toda linha da caixa pessoal entra no contexto do modelo do bot pessoal; vale conferir o que mais chega ali com conteúdo de terceiros.
-- Rotina, webhook, app e canal de entrada seguem mandando o nome do responsável a quem não pode ver a pessoa.
+- Rotina, webhook, app e canal de entrada seguem mandando o nome do responsável a quem não pode ver a pessoa. É mudança própria a abrir.
 
 ### Testes que falhavam de vez em quando
 
@@ -189,7 +191,7 @@ Dois commits da 97, já enviados à origem e já presentes na integração, leva
 
 ## Decisões suas
 
-- **31/12, "Todas recomendações"**, à lista de 123 decisões em aberto. Inclui, entre outras: só o responsável do setor vê os grupos sem botões; bot importado herda o computador do grupo ou o geral; alvo de 200 ms vale para o primeiro quadro; e-mail do diretório só a quem administra; apagar o código morto da 87; avisar o dono quando a conta conectada troca de id; rever o texto do `AGENTS.md` antes de aplicar (**não aplicado**); alvo da 85 de 0,3 s para 100 bots. O que cada uma diz está no registro da mudança.
+- **31/12, "Todas recomendações"**, à lista de 123 decisões em aberto. Inclui, entre outras: quem responde só pelo setor vê os grupos, sem botões; bot importado herda o computador do grupo ou o geral; alvo de 200 ms vale para o primeiro quadro; e-mail do diretório só a quem administra; apagar o código morto da 87; avisar o dono quando a conta conectada troca de id; rever o texto do `AGENTS.md` antes de aplicar (**não aplicado**); alvo da 85 de 0,3 s para 100 bots. O que cada uma diz está no registro da mudança.
 - **31/12, "Tome as decisões mais eficientes e que atendas os principios de projeto e do produto"**: o que estava aberto e o que surgisse passou ao Chefe. Exclusão de dados, dependência nova, segredo, gasto real e gravação externa continuaram com você.
 - **31/12, "Vamos fazer todas recomendações exceto aumentar a VM, que não tenho como fazer agora"**: sim à prova com Claude real; apagar o ramo velho da 94/95 (feito); trocar a sessão do Chefe; fechar o Chrome órfão (feito); corrigir o isolamento da caixa depois desta frente; o Chefe decide as perguntas antigas; VM fica como está.
 
@@ -248,6 +250,7 @@ Há ainda as decisões de preparo "a confirmar" (cerca de 160, de antes de 31/12
 
 - Acompanha e Atua entram desligados; um grupo que tinha um deles gravado passa a "Chamado" de fato, para nenhum voltar sozinho.
 - Frase fixa para parar a iniciativa, de qualquer membro; retomar é na web.
+- **Limite aceito:** mensagem apagada no grupo continua nos registros técnicos do servidor até o prazo de 30 dias.
 - Filtro de endereço no que o bot escreve no grupo; a linha de um operador sai como escrita.
 - Quem só responde pelo setor vê nome, estado, modo, bot e quem responde. Quem só vê o canal vê os grupos, e o nome de quem responde só se puder ver a pessoa.
 - Textos e telas: "Sair e não voltar…", cartões de confirmação com o nome do ato, avisos de cópias de segurança e de resposta que pode repetir outra pessoa; saída com o canal desligado fica anotada; autorizar durante a saída cancela a saída ou explica.
@@ -255,6 +258,7 @@ Há ainda as decisões de preparo "a confirmar" (cerca de 160, de antes de 31/12
 
 ### 97
 
+- Nenhum passo foi cortado: todos os do plano entraram.
 - Texto de operador sai sem a apresentação automática; o primeiro início do bot leva apresentação; modelo aprovado não conta como apresentação.
 - Recado: o aviso ao dono é só a contagem; o conteúdo só pela ferramenta, cercado; o dono lê na web ou no mensageiro vinculado, só em conversa direta; nota de voz só com permissão de arquivos, áudio apagado na hora.
 - Cadeia de respostas a um contato: até 2 por mensagem e por 24 h; o resto é início.
@@ -303,6 +307,6 @@ Há ainda as decisões de preparo "a confirmar" (cerca de 160, de antes de 31/12
    - curador com Claude no ambiente funcional (92);
    - áudio dos canais (84) e teclado de celular real.
 4. **Testar no ambiente funcional**, para o estado `verificada`. Antes, conectar nos bots o que cada um usa (89).
-5. **Mudanças próprias a abrir depois do gate** (já aprovadas): e-mail no diretório; isolamento da caixa do turno.
+5. **Mudanças próprias a abrir depois do gate:** e-mail no diretório e isolamento da caixa do turno (já aprovadas); nome do responsável enviado a quem não pode vê-lo.
 6. **Vagas da VM:** a oferta de testar uma ou duas vagas a mais na fila de testes segue sem resposta. Aumentar a VM você disse que não pode agora.
 7. **Rever** as decisões por delegação acima.
