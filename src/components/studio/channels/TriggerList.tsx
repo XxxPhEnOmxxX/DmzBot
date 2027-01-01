@@ -63,7 +63,7 @@ export function TriggerList({ channel, link, view, hold, changed }: TriggerListP
         note={<>
           {triggerWhen({ view: one, channelName: channel.name, channelId: channel.id })}<br />
           {paused && why ? why : `${t(`studio.channels.trigger.state.${one.state}`)}${why ? `: ${why}` : ""}`}
-          {one.day > 0 && ` · ${t("studio.channels.trigger.day", { count: one.day })}`}
+          {one.day > 0 && ` · ${t(`studio.channels.trigger.day.${one.day === 1 ? "one" : "other"}`, { count: one.day })}`}
           {one.dropped > 0 && ` · ${t("studio.channels.trigger.dropped", { count: one.dropped })}`}
           {one.responsible !== null && <><br />{t("automations.channel.responsible", { name: one.responsible })}</>}
           {one.hiddenResponsible && <><br />{t("automations.channel.responsibleAPerson")}</>}

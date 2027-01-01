@@ -261,7 +261,11 @@ export function sourcePhrase(name: string): string {
 
 /** "Every weekday at 9 AM, Scout sends you a summary of your inbox"; "When your sales form sends something, Scout drafts…". */
 export function automationSentence(automation: Pick<Automation, "kind" | "name" | "instructions" | "schedule" | "appTrigger" | "contentHidden" | "authorName" | "channelTrigger">, botName: string): string {
-  if (automation.channelTrigger) return t("automations.sentence.channel", { when: triggerWhen(automation.channelTrigger), bot: botName, does: doesPhrase(automation.instructions) });
+  if (automation.channelTrigger) {
+    const when = triggerWhen(automation.channelTrigger), instructions = automation.instructions.trim();
+    // As it was written: run into the name it read as one broken sentence. Who may not read it is told there is one.
+    return instructions ? t("automations.sentence.channelAs", { when, bot: botName, instructions }) : t("automations.sentence.channel", { when, bot: botName, does: doesPhrase("") });
+  }
   if (automation.contentHidden) {
     const when = automation.kind === "app" && automation.appTrigger ? appWhen(automation.appTrigger)
       : automation.kind === "schedule" && automation.schedule ? plainWhen(automation.schedule)
@@ -348,8 +352,12 @@ export const STATUS_WORD: Record<AutomationStatus["state"], LocaleKey> = {
   working: "automations.status.working", paused: "automations.status.paused", "needs-you": "automations.status.needsYou", done: "automations.status.done",
 };
 
-export const statusWordKey = (automation: Pick<Automation, "pausedReason">, status: AutomationStatus): LocaleKey =>
-  waitsForAuthor(automation) ? "automations.status.awaitingAuthor" : STATUS_WORD[status.state];
+export const statusWordKey = (automation: Pick<Automation, "pausedReason" | "channelTrigger">, status: AutomationStatus): LocaleKey => {
+  if (waitsForAuthor(automation)) return "automations.status.awaitingAuthor";
+  // A trigger is said with its own words, as its channel does: in some languages they agree with it in gender.
+  const own = automation.channelTrigger?.view.state;
+  return own && (status.state === "working" || status.state === "paused") ? `studio.channels.trigger.state.${own === "waiting" ? "on" : own}` : STATUS_WORD[status.state];
+};
 
 const RANK = { "needs-you": 0, working: 1, paused: 2, done: 3 } as const;
 
