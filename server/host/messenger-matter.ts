@@ -18,7 +18,7 @@ export interface MatterReport { person: string; thread: string; bot: string; con
 export type MatterAsk = { action: "report"; text: string; quote?: string; matter?: string; done?: boolean; owes?: boolean } | { action: "off_matter" };
 
 export interface MessengerMatterDeps {
-  matters: Pick<Matters, "openOf" | "scope" | "spoke" | "close" | "promise" | "offOnce" | "of" | "pick" | "held" | "hold" | "unhold" | "bind" | "ofLine">;
+  matters: Pick<Matters, "openOf" | "scope" | "spoke" | "close" | "promise" | "offOnce" | "of" | "pick" | "held" | "hold" | "unhold" | "bind" | "ofLine" | "ofQuoted">;
   /** Asks them there, with numbered choices, which matter their words are of. `answering`: the key of the message. */
   ask(question: { conversation: string; bot: string; answering: string; choices: string[] }): void;
   /** The conversation this turn answers; null when it answers none. */
@@ -77,7 +77,35 @@ export function createMessengerMatter({ matters, of, linkFor, takes, conversatio
     return matters.openOf(conversation, bot).filter(({ id }) => id === of);
   }
 
+  /** What leaves in place of what the model wrote: undefined, its words; null, nothing. */
+  function instead(threadId: string, botId: string): string | null | undefined {
+    if (!only(threadId)) return undefined;
+    const all = lines(threadId), turn = all.slice(all.findLastIndex(({ role }) => role === "user") + 1).map(({ tool }) => tool?.name);
+    if (turn.includes(off("server.messengers.matterOffQuiet"))) return null;
+    const conversation = conversationOf(threadId);
+    if (conversation !== null && repliesSince(conversation, botId, Date.now() - DAY) >= PER_DAY) return null;
+    return turn.includes(off("server.messengers.matterOff")) ? say(null, "server.messengers.nobodyAnswers") : undefined;
+  }
+
   return {
+    instead,
+
+    /** Security: whether what they quote may be shown in the turn this opens: only what is of its own matter. */
+    quotable({ conversation, bot, link, messages }: Received, quoted: string): boolean {
+      if (takes(link)) return true;
+      const matter = matters.ofLine(bot, messages[0]!.key);
+      return matter !== null && matters.ofQuoted(conversation, bot, quoted) === matter;
+    },
+
+    /** The bot's answer to the turn there is on its way out: a quote of it is of the matter of that turn. Words that leave
+     * in its place are not what the line says, so the line stays of none. */
+    sent(threadId: string, botId: string, line: string): void {
+      if (!only(threadId) || instead(threadId, botId) !== undefined) return;
+      const key = messengerKeyOf(lines(threadId).findLast(({ role }) => role === "user")?.sendId);
+      const matter = key === null ? null : matters.ofLine(botId, key);
+      if (matter !== null) matters.bind(matter, [line]);
+    },
+
     /** Security: of what came at once, what quotes another matter is apart, so that it has a turn of its own. */
     parts(item: Received): Received[] {
       const { conversation, bot, link, messages, changes } = item;
@@ -138,16 +166,6 @@ export function createMessengerMatter({ matters, of, linkFor, takes, conversatio
       // Security invariant: of the evidence nothing is kept here; who asked has it in the report.
       if (wanted.done) matters.close(named.id, "done");
       return { ok: true, text: `Done: who asked was told${wanted.done ? ", and this matter is closed" : ""}. Answer this person as usual.` };
-    },
-
-    /** What leaves in place of what the model wrote: undefined, its words; null, nothing. */
-    instead(threadId: string, botId: string): string | null | undefined {
-      if (!only(threadId)) return undefined;
-      const all = lines(threadId), turn = all.slice(all.findLastIndex(({ role }) => role === "user") + 1).map(({ tool }) => tool?.name);
-      if (turn.includes(off("server.messengers.matterOffQuiet"))) return null;
-      const conversation = conversationOf(threadId);
-      if (conversation !== null && repliesSince(conversation, botId, Date.now() - DAY) >= PER_DAY) return null;
-      return turn.includes(off("server.messengers.matterOff")) ? say(null, "server.messengers.nobodyAnswers") : undefined;
     },
 
     /** Who had the latest of them written, by key: the turn is theirs to answer for. Null: it is not held to a matter. */

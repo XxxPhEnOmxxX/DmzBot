@@ -42,6 +42,8 @@ export interface MessengerPersonDeps {
   result(by: string, botId: string, text: string, failed: boolean): string;
   /** Whether whoever wrote still has this bot by this link. */
   still(item: Received): boolean;
+  /** Security: whether what someone outside quotes may be shown in this turn (messenger-matter.ts). */
+  quotable?(item: Received, quoted: string): boolean;
   /** The files taken for these messages are nobody's. */
   drop(conversation: string, keys: readonly string[]): void;
 }
@@ -117,10 +119,12 @@ export function createMessengerPerson(deps: MessengerPersonDeps) {
       if (contact || passed?.summary !== undefined || passed?.read?.length || messages.some((message) => bringsOutside(message, taken.get(message.key) ?? []))) deps.readOutside(threadId);
       // Security invariant: what was read in another line stays marked as that, which keeps it out of skills and memory.
       if (passed?.read?.length) deps.inheritRead(threadId, passed.read);
-      const replyTo = repliedTo(threadId, conversation, messages.find((message) => message.replyTo !== undefined)?.replyTo);
+      const quotes = messages.flatMap((message) => message.replyTo ?? []), shown = contact && deps.quotable ? quotes.find((key) => deps.quotable!(item, key)) : quotes[0];
+      const replyTo = repliedTo(threadId, conversation, shown);
+      const hidden = quotes.length && shown === undefined ? serverLine(deps.language(threadId), "server.messengers.quotedElsewhere") : "";
       handing.set(threadId, { conversation, bot });
       try {
-        await deps.send({ botId: bot, threadId, text: news ? deps.result(passed.by, bot, passed.text, passed.failed === true) : framed && text ? framed(text) : text, sendId, ...(passed && !news ? { app: { context: passedNote(passed), onlyTab: true as const } } : {}), ...(replyTo ? { replyTo } : {}), ...to.as });
+        await deps.send({ botId: bot, threadId, text: news ? deps.result(passed.by, bot, passed.text, passed.failed === true) : framed && text ? [hidden, framed(text)].filter(Boolean).join("\n\n") : text, sendId, ...(passed && !news ? { app: { context: passedNote(passed), onlyTab: true as const } } : {}), ...(replyTo ? { replyTo } : {}), ...to.as });
         refusals.took(first.key);
       } catch (error) {
         refusals.refused(error, first.key, item);
