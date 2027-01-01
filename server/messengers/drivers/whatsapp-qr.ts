@@ -36,7 +36,9 @@ function deferred<T>() {
  * Its keys leave the disk within this. */
 const SETTLE_MS = 60_000;
 
-export function createWhatsAppQr({ thread, unopenedMs, speed, settleMs = SETTLE_MS }: Pick<LinkOptions, "thread"> & { unopenedMs?: number; speed?: number; settleMs?: number } = {}): MessengerDriver {
+/** `groups`: takes part in those the account is in. */
+export function createWhatsAppQr({ thread, unopenedMs, speed, settleMs = SETTLE_MS, groups: takesPart = true }: Pick<LinkOptions, "thread"> & { unopenedMs?: number; speed?: number; settleMs?: number; groups?: boolean } = {}): MessengerDriver {
+  const abilities: MessengerAbilities = takesPart ? can : { ...can, groups: "none" };
   /** The accounts open in this server, each by one channel. */
   const accounts = new Set<string>();
 
@@ -148,7 +150,7 @@ export function createWhatsAppQr({ thread, unopenedMs, speed, settleMs = SETTLE_
       try { notebook = context.account(lid); } catch { void finish({ is: "refused", why: "signed-out" }); return; }
       accounts.add(account = lid);
       sending = createSending({
-        session: keys.session, account: lid, notebook, settings: context.channel.settings, can, mayResend: context.mayResend,
+        session: keys.session, account: lid, notebook, settings: context.channel.settings, can: abilities, mayResend: context.mayResend,
         order: (one) => link.order(one), limited: () => { if (on && !ending) context.state(now()); },
       }, speed);
       context.address(phone);
@@ -207,17 +209,19 @@ export function createWhatsAppQr({ thread, unopenedMs, speed, settleMs = SETTLE_
       show: sending!.show,
       media: files.media,
       regroup: settle,
-      async leave(conversation) {
-        const [me, id] = conversation.split("/");
-        const left = me === account && isGroupAddress(id) && await ask({ do: "leave-group", id }) === true;
-        if (left) groups.delete(id!);
-        return left;
-      },
-      async groups() {
-        const found = await ask({ do: "groups" });
-        if (!Array.isArray(found)) throw new Error("WhatsApp did not say which groups it is in.");
-        return found.map(({ id, name }) => ({ id: `${account}/${id}`, ...(name ? { name } : {}) }));
-      },
+      ...(takesPart ? {
+        async leave(conversation: string) {
+          const [me, id] = conversation.split("/");
+          const left = me === account && isGroupAddress(id) && await ask({ do: "leave-group", id }) === true;
+          if (left) groups.delete(id!);
+          return left;
+        },
+        async groups() {
+          const found = await ask({ do: "groups" });
+          if (!Array.isArray(found)) throw new Error("WhatsApp did not say which groups it is in.");
+          return found.map(({ id, name }) => ({ id: `${account}/${id}`, ...(name ? { name } : {}) }));
+        },
+      } : {}),
       // Security: the phone goes to the thread and to WhatsApp, and is written down nowhere.
       async find(phone) {
         const counted = ending ? null : sending!.seek();
@@ -250,7 +254,7 @@ export function createWhatsAppQr({ thread, unopenedMs, speed, settleMs = SETTLE_
 
   return {
     kind: KIND,
-    can,
+    can: abilities,
     setup: [{ name: "phone", secret: true, optional: true }, ...LIMITS], risky: true,
     // Security: whether one id is the same person to two numbers is not documented, so no link counts on it.
     identitySpace: ({ id }) => `${KIND}/${id}`,

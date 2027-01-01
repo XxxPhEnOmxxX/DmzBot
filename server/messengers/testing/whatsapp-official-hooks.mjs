@@ -5,7 +5,7 @@ import { registerHooks } from "node:module";
 
 const address = process.env.DMZ_TEST_WHATSAPP_OFFICIAL;
 if (address) {
-  const target = new URL("../registry.ts", import.meta.url).href, made = "createRegistry([simulated])";
+  const target = new URL("../registry.ts", import.meta.url).href, made = "whatsappQr(WHATSAPP_GROUPS)])";
   registerHooks({
     load(url, context, nextLoad) {
       const result = nextLoad(url, context);
@@ -14,7 +14,7 @@ if (address) {
       if (!source.includes(made)) throw new Error("whatsapp-official-hooks.mjs no longer knows how the registry is made.");
       return { ...result, source: `import { existsSync, readFileSync, rmSync } from "node:fs";
 import { createWhatsAppOfficial } from "./drivers/whatsapp-official.ts";
-${source.replace(made, "createRegistry([simulated, dying(createWhatsAppOfficial({ fetch: testFetch }))])")}
+${source.replace(made, "whatsappQr(WHATSAPP_GROUPS), dying(createWhatsAppOfficial({ fetch: testFetch }))])")}
 /** Dies, with no goodbye, the first time the words of the file arrive: read and proven at the door, and written nowhere. */
 function dying(driver: ReturnType<typeof createWhatsAppOfficial>) {
   return { ...driver, open: (context: Parameters<typeof driver.open>[0]) => driver.open({ ...context, async receive(message) {

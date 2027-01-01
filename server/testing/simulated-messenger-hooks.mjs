@@ -32,9 +32,9 @@ if (folder) {
     load(url, context, nextLoad) {
       const result = nextLoad(url, context);
       if (url !== target) return result;
-      const own = String(result.source), only = "createRegistry([simulated])";
+      const own = String(result.source), only = "createRegistry([simulated, ";
       if (profiles && !own.includes(only)) throw new Error("The registry no longer lists its connections as this hook expects.");
-      const listed = profiles ? own.replace(only, "createRegistry([simulated, ...Object.entries(testProfiles).map(([kind, can]) => ({ ...testCreate({ can, space: kind }), kind }))])") : own;
+      const listed = profiles ? own.replace(only, "createRegistry([simulated, ...Object.entries(testProfiles).map(([kind, can]) => ({ ...testCreate({ can, space: kind }), kind })), ") : own;
       return { ...result, source: `${listed}
 ${profiles ? 'import { createSimulated as testCreate } from "./drivers/simulated.ts";\nimport { PROFILES as testProfiles } from "./testing/profiles.ts";' : ""}
 import { appendFileSync as testAppend, existsSync as testExists, readFileSync as testRead } from "node:fs";
