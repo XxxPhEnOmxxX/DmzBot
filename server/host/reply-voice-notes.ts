@@ -46,7 +46,7 @@ export interface ReplyVoiceNoteDeps {
   /** The note is on the turn's reply. */
   landed?(turn: SettledTurn, note: { path: string; mime: string }): void;
   /** The words as the conversation they go to may hear them: a note of a group's answer leaves with it. */
-  heard?(threadId: string, text: string): string;
+  heard(threadId: string, text: string): string;
   /** The language a line in this conversation is written in. */
   language(threadId: string): string | undefined;
 }
@@ -96,7 +96,7 @@ export function createReplyVoiceNotes(deps: ReplyVoiceNoteDeps) {
     const lines = () => deps.store.messagesFor(turn.threadId).filter((message) => message.role === "bot" && message.kind === "text" && message.turnId === turn.turnId);
     const said = lines();
     if (said.some(audio)) return;
-    const heard = (text: string) => deps.heard?.(turn.threadId, text) ?? text;
+    const heard = (text: string) => deps.heard(turn.threadId, text);
     const reply = heard((said.findLast((message) => message.turnTerminal) ?? said.at(-1))?.text ?? "");
     const failure = failureWords(turn);
     const words = failure
