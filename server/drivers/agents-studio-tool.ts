@@ -6,11 +6,14 @@ import type { ToolCallContext, ToolCallResult } from "./agents-call.ts";
 
 export const STUDIO_TOOL = {
   name: "studio",
-  description: "Find, pause and block bots, groups and tools of the structure. Call empty for how.",
+  description: "Pause or resume a bot or a whole group; take one MCP server, app or skill away from a single bot, or give it back; find what each has and undo. Call empty for how.",
   inputSchema: { type: "object", additionalProperties: false, properties: {
     look: { type: "string" }, reason: { type: "string" }, operations: { type: "array", items: { type: "object" } },
   } },
 };
+
+/** Said in the answers of the tools a model reaches for instead (2027-01-01-11), only to a bot that has this one. */
+export const STUDIO_HINT = "To pause or resume a bot or a whole group, or to take a server, app or skill away from one bot only, use the studio tool. Never archive, delete or withdraw it from everyone in place of that.";
 
 /** Answered, not listed: what a call with nothing hands over. */
 export const STUDIO_OPERATIONS_SCHEMA = { type: "array", minItems: 1, maxItems: 1, items: { type: "object", additionalProperties: false, properties: {

@@ -8,9 +8,10 @@ import { disabledNativeSkillNames } from "../native-skill-choices.ts";
 // Built-in Claude Code tools that work only in Claude Code's own terminal or app, yet ride every model call of a bot turn at
 // about 4,900 tokens: Workflow runs in the background, which a turn turns off, and needs a person opting in at /workflows;
 // ScheduleWakeup paces a /loop, where a bot has wait_until; ReportFindings draws in a host UI there is none of; ListAgents
-// lists this machine's other Claude sessions. An engine or a guest turn that lists its own tools has left them out already,
+// lists this machine's other Claude sessions. Security: RemoteTrigger runs agents in the cloud of the Claude account the
+// server holds, outside the bot box, the limits and the Audit (2027-01-01-09). An engine or a guest turn that lists its own tools has left them out already,
 // and a bot that inherits this machine's setup keeps them.
-export const BUILT_INS_NO_BOT_CAN_USE = ["Workflow", "ScheduleWakeup", "ReportFindings", "ListAgents"] as const;
+export const BUILT_INS_NO_BOT_CAN_USE = ["Workflow", "ScheduleWakeup", "ReportFindings", "ListAgents", "RemoteTrigger"] as const;
 
 /** DmzBot's ask_user puts the same one to four questions on one card, at about a fifth of AskUserQuestion's 4.6 KB
  * that rides every model call. */

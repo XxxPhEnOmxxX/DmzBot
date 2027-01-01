@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import type { Action } from "@/state/store";
 
 /** A group to open on Settings → Groups, at one of its blocks. Every request is a new object, so asking again lands there again. */
-export interface GroupRequest { unit: string; block: "group-bots" | "group-coordinator" }
+export interface GroupRequest { unit: string; block: "group-bots" | "group-people" | "group-coordinator" }
 
 let latest: GroupRequest | null = null;
 const watchers = new Set<() => void>();
