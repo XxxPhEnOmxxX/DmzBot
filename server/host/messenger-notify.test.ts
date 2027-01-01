@@ -8,15 +8,17 @@ const NOW = Date.now(), ANA = { key: "p_ana", id: "ana" }, OWN = { way: "own" as
 
 function fixture(more: Partial<NotifyDeps> = {}) {
   const asked: StartRequest[] = [];
-  const now = { prefers: "telegram" as string | undefined, quiet: null as number | null, why: {} as Record<string, "asked" | "no-permission" | "never-wrote"> };
+  const answered: unknown[] = [], now = { prefers: "telegram" as string | undefined, quiet: null as number | null, why: {} as Record<string, "asked" | "no-permission" | "never-wrote"> };
   const notify = createMessengerNotify({
     preferred: () => now.prefers, quietUntil: () => now.quiet,
     placesOf: (_person, kind) => (kind === "telegram" ? ["t1"] : kind === "whatsapp" ? ["w1"] : []),
+    answer(item) { answered.push(item); return "a1"; },
     start(request) { asked.push(request); const why = now.why[request.conversation]; return why ? { ok: false, why } : { ok: true, id: `o${asked.length}` }; },
     ...more,
   });
   const tell = (text = "The report is ready.") => notify({ bot: "orders", person: ANA, origin: OWN, text, from: { thread: "t", message: "m" } });
-  return { asked, now, tell };
+  const tellWhereWrote = () => notify({ bot: "orders", person: ANA, origin: OWN, text: "Done.", from: { thread: "t", message: "m" }, wrote: "c1" });
+  return { asked, answered, now, tell, tellWhereWrote };
 }
 
 describe("telling a user by the channel they prefer", () => {
@@ -58,9 +60,31 @@ describe("telling a user by the channel they prefer", () => {
 
   it("starts nothing for a turn nobody can place", () => {
     const f = fixture();
-    expect(createMessengerNotify({ preferred: () => "telegram", quietUntil: () => null, placesOf: () => ["t1"], start: () => { throw new Error("asked"); } })({ bot: "orders", person: ANA, origin: null, text: "x", from: { thread: "t", message: "m" } }))
+    expect(createMessengerNotify({ preferred: () => "telegram", quietUntil: () => null, placesOf: () => ["t1"], answer: () => { throw new Error("answered"); }, start: () => { throw new Error("asked"); } })({ bot: "orders", person: ANA, origin: null, text: "x", from: { thread: "t", message: "m" } }))
       .toEqual({ is: "kept", channel: "telegram", why: "no-permission" });
     expect(f.asked).toEqual([]);
+  });
+});
+
+describe("a user who chose no channel and last wrote by a messenger", () => {
+  it("is answered there, as no start, once their quiet hours end", () => {
+    const f = fixture();
+    f.now.prefers = undefined;
+    f.now.quiet = NOW + 3_600_000;
+    expect([f.tellWhereWrote(), f.asked]).toEqual([{ is: "going" }, []]);
+    expect(f.answered).toEqual([{ conversation: "c1", purpose: "reply", bot: "orders", person: "ana", answering: null, unprompted: true, text: "Done.", from: { thread: "t", message: "m" }, waitsUntil: NOW + 3_600_000 }]);
+  });
+
+  it("hears nothing there if they chose the web", () => {
+    const f = fixture();
+    f.now.prefers = "web";
+    expect([f.tellWhereWrote(), f.asked, f.answered]).toEqual([{ is: "web" }, [], []]);
+  });
+
+  it("is told by the channel they chose, and not where they wrote", () => {
+    const f = fixture();
+    f.tellWhereWrote();
+    expect([f.asked.map(({ conversation }) => conversation), f.answered]).toEqual([["t1"], []]);
   });
 });
 

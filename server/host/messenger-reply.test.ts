@@ -400,7 +400,13 @@ describe("a turn the server woke, which nobody there wrote to begin (2026-12-27-
     reply.turnSettled(turn);
     reply.noteLanded(turn, { path: "/note", mime: "audio/mpeg" });
     expect([out, began]).toEqual([[], []]);
-    expect(reply.unasked("main", "t")?.id).toBe("ANY");
+    const said = reply.unasked("main", "t");
+    expect([said?.line.id, said?.wrote]).toEqual(["ANY", { conversation: "talk", person: "ana" }]);
+  });
+
+  it("names no messenger to tell them in when their last message came by the web", () => {
+    path = [far("q"), last("a", { turnId: "t0" }), web("q2"), last("ANY", { turnId: "t" })];
+    expect(createMessengerReply(woken()).unasked("main", "t")).toEqual({ line: path.at(-1) });
   });
 
   it("says nothing there of a turn that failed or was stopped", () => {
