@@ -1,3 +1,4 @@
+import { audienceFamily } from "./audience-operations.ts";
 import { describe, expect, it } from "vitest";
 
 import { fullInputSchema } from "../drivers/agents-catalog.ts";
@@ -19,13 +20,9 @@ const none = {} as never;
 const FAMILIES: Record<FamilyName, OperationFamily> = {
   groups: groupFamily({ operations: none, impact: none, changed: none, heldBots: none, stop: none }), arrange: arrangeFamily(none), resources: resourceFamily(none), choices: choiceFamily(none), connections: connectionFamily(none), "agent-links": linkFamily(none),
   channels: messengerFamily(none), "messenger-groups": messengerGroupFamily(none),
-  "event-channels": eventChannelFamily(none), triggers: triggerFamily(none),
+  "event-channels": eventChannelFamily(none), triggers: triggerFamily(none), audience: audienceFamily(none),
 };
 const every = Object.values(FAMILIES);
-/** Operations a bot does not reach yet, though the table says by which tool. It only gets shorter. */
-const PENDING = ["agent-links/change_agent_link", "agent-links/create_agent_link", "agent-links/end_agent_link", "agent-links/pause_agent_link", "agent-links/resume_agent_link",
-  "connections/connect_bot", "connections/disconnect_bot"];
-
 describe("each operation of the Studio", () => {
   it("has a tool that does it, or a written reason to have none", () => {
     const { missing, unknown } = uncovered(every), at = "BOT_TOOLS in server/studio/bot-tools.ts";
@@ -40,13 +37,13 @@ describe("each operation of the Studio", () => {
     expect(uncovered(every.filter((one) => one !== FAMILIES.arrange)).unknown).toEqual(["arrange/arrange"]);
   });
 
-  it("comes by a bot exactly when a tool that exists does it", () => {
+  it("comes by a bot exactly when a tool that exists does it, or says why that tool does it its own way", () => {
     const reached = (family: OperationFamily, op: string, { tool }: Extract<BotTool, { tool: string }>) => family.operations[op]!.paths.includes("bot") && fullInputSchema(tool) !== undefined;
     const waiting = every.flatMap((family) => Object.keys(family.operations).flatMap((op) => {
       const by = botToolOf(family.name, op)!;
-      return "tool" in by && !reached(family, op, by) ? [`${family.name}/${op}`] : [];
+      return "tool" in by && !by.own && !reached(family, op, by) ? [`${family.name}/${op}`] : [];
     }));
-    expect(waiting.sort()).toEqual(PENDING);
+    expect(waiting).toEqual([]);
   });
 
   it("on a channel or a group of a messenger is for the screen alone (N3)", () => {

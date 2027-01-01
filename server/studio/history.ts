@@ -127,6 +127,7 @@ const TABLE: Readonly<Record<string, Describe>> = {
   pause: ({ op, mine }) => ({ line: op.paused ? "server.studio.history.paused" : "server.studio.history.resumed", nodes: { node: text(op.node) }, may: mine }),
   set_bot_servers: ofBot("server.studio.history.serversChanged"),
   set_bot_server_list: ofBot("server.studio.history.serversChanged"),
+  set_bot_audience: ofBot("server.studio.history.audienceChanged"),
   set_bot_app: ofBot("server.studio.history.appsChanged"),
   set_bot_skill: ofBot("server.studio.history.skillsChanged"),
   connect_bot: ofBot("server.studio.history.connected"),
