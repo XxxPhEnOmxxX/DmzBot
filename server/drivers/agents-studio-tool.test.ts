@@ -4,7 +4,8 @@ import type { AddressInfo } from "node:net";
 import { expect, it, vi } from "vitest";
 
 import { agentsMcp } from "./agents-mcp.ts";
-import { callStudio, STUDIO_OPERATIONS_SCHEMA, STUDIO_TOOL } from "./agents-studio-tool.ts";
+import { callTool } from "./agents-call.ts";
+import { callStudio, STUDIO_HINT, STUDIO_OPERATIONS_SCHEMA, STUDIO_TOOL } from "./agents-studio-tool.ts";
 
 const calling = (answer: { ok: boolean; status: number; body: object }) => {
   const apiResponse = vi.fn(async (_path: string, _init?: { method?: string; body?: string }) => answer);
@@ -75,4 +76,15 @@ it("sends each call with the engine's own number for it, or the request's, and n
 
 it("is no tool of a bot that was not given it", async () => {
   expect(await agentsMcp(ENV)({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "studio", arguments: {} } } as never)).toMatchObject({ error: { code: -32602 } });
+});
+
+// 2027-01-01-11: a model asked to pause a group went to group_setup and mcp_server, and offered to archive it instead.
+it("says in its one line, and in the answers of the tools mistaken for it, that it pauses and blocks for one bot", async () => {
+  expect(STUDIO_TOOL.description).toMatch(/pause.*whole group.*away from a single bot/i);
+  const client = { api: async () => ({ groups: [] }), apiResponse: async () => ({ ok: true, status: 200, body: { text: "released to Sales" } }) };
+  const ask = async (name: string, args: object, studio: boolean) => (await callTool(name, args as never, { botId: "b", threadId: "t", externalRuntime: false, sharedComputers: false, client: client as never, ...(studio ? { studio: true } : {}) })).text;
+  for (const [name, args] of [["group_setup", {}], ["mcp_server", { action: "list" }], ["mcp_server", { action: "withdraw", name: "docs", bots: ["Ana"] }]] as const) {
+    expect(await ask(name, args, true), name).toContain(STUDIO_HINT);
+    expect(await ask(name, args, false), name).not.toContain("studio tool");
+  }
 });

@@ -5,15 +5,16 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { setLocale } from "@/lib/i18n";
 
+const fixture = vi.hoisted(() => ({ refuse: null as null | number, dispatch: vi.fn() }));
 vi.hoisted(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
 // The editor has its own tests; here it matters what it is opened with.
 vi.mock("../NewBotDialog", () => ({ NewBotDialog: ({ readyBotId, unitId }: { readyBotId?: string; unitId?: string }) => h("div", { "data-editor": `${unitId} ${readyBotId ?? "none"}` }) }));
-vi.mock("@/state/store-select", () => ({ useStoreDispatch: () => () => {} }));
+vi.mock("@/state/store-select", () => ({ useStoreDispatch: () => fixture.dispatch }));
 vi.mock("@/lib/thread-preferences", () => ({ useShowThreads: () => true }));
 vi.mock("@/lib/use-permission", () => ({ useCanCustomizeNewBot: () => false }));
 vi.mock("@/state/api", () => ({ api: async (path: string) => path === "/api/bot-models"
   ? { models: [{ id: "new", kind: "plain" }, { id: "inbox", kind: "ready" }] }
-  : { apps: [], mcp: [], born: { connected: ["web", "dmzbot-docs"], missing: [] } } }));
+  : fixture.refuse ? Promise.reject(Object.assign(new Error("no"), { status: fixture.refuse })) : { apps: [], mcp: [], born: { connected: ["web", "dmzbot-docs"], missing: [] } } }));
 import { NewBotModal } from "./NewBotModal";
 
 let host: HTMLDivElement, root: Root;
@@ -48,4 +49,20 @@ it("names a built-in skill the model brings, and says under it who may switch it
 
 it("opens it blank when no model was chosen", async () => {
   expect(await more()).toBe("buy none");
+});
+
+it.each([[409, true], [500, false]])("says the group has nobody in it, with the way to add a person, and nothing else as that (%i)", async (status, noPeople) => {
+  fixture.refuse = status;
+  const onClose = vi.fn();
+  try {
+    await act(async () => root.render(h(NewBotModal, { key: status, unitId: "empty", unitName: "Vendas", onClose })));
+    await settle();
+  } finally { fixture.refuse = null; }
+  expect(Boolean(document.querySelector("[data-new-bot-no-people]"))).toBe(noPeople);
+  expect(Boolean(document.querySelector("[data-load-failed]"))).toBe(!noPeople);
+  if (!noPeople) return;
+  expect(document.body.textContent).toContain("Nobody is in Vendas yet");
+  await act(async () => [...document.querySelectorAll("button")].find((one) => one.textContent === "Add a person")!.click());
+  expect(fixture.dispatch).toHaveBeenCalledWith({ type: "toggleAppSettings", open: true, section: "groups" });
+  expect(onClose).toHaveBeenCalled();
 });

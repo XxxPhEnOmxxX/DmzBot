@@ -4,6 +4,7 @@
 import { CONNECTION_IDS } from "../../shared/connections.ts";
 import type { Json } from "./agents-client.ts";
 import { completedProposalResult } from "./agents-proposal-result.ts";
+import { STUDIO_HINT } from "./agents-studio-tool.ts";
 import type { ToolCallContext } from "./agents-call.ts";
 
 export const GROUP_SETUP_TOOL = {
@@ -45,7 +46,7 @@ const WITH_WORK = { ...GROUP_OPERATIONS_SCHEMA, items: { ...GROUP_OPERATIONS_SCH
 } } };
 const WORK_HOW = " set_group_work names the group's resource bot (bot, in the group or below it), the one that can reach a person for what the others cannot settle, and that person (person; none is who answers for the group). A group without one uses the group above's; resource false means it has none, so tell the person.";
 
-export async function callGroupSetup(args: Json, context: Pick<ToolCallContext, "botId" | "threadId" | "client">,
+export async function callGroupSetup(args: Json, context: Pick<ToolCallContext, "botId" | "threadId" | "client" | "studio">,
   createBot: (args: Json, group: string) => Promise<{ text: string; isError?: boolean }>): Promise<{ text: string; isError?: boolean }> {
   const { api } = context.client;
   const operations = Array.isArray(args.operations) ? args.operations : [];
@@ -53,7 +54,7 @@ export async function callGroupSetup(args: Json, context: Pick<ToolCallContext, 
     const catalog = await api("/api/internal/team-setup-catalog");
     if (catalog.error) return { text: String(catalog.error), isError: true };
     const groups = (catalog.groups ?? []) as Array<{ work?: unknown }>, work = groups.some((group) => group.work !== undefined);
-    return { text: JSON.stringify({ how: work ? HOW + WORK_HOW : HOW, operations: work ? WITH_WORK : GROUP_OPERATIONS_SCHEMA, groups }) };
+    return { text: JSON.stringify({ how: [work ? HOW + WORK_HOW : HOW, ...(context.studio ? [STUDIO_HINT] : [])].join(" "), operations: work ? WITH_WORK : GROUP_OPERATIONS_SCHEMA, groups }) };
   }
   const [first] = operations as Array<{ op?: unknown; group?: unknown } | null>;
   if ((operations as Array<{ op?: unknown } | null>).some((one) => one?.op === "create_bot")) {
