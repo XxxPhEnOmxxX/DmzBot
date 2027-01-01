@@ -169,12 +169,10 @@ export function createMessengerRoutes(deps: MessengerRouteDeps): RouteHandler {
     const page = rows.slice(0, PAGE), last = page.at(-1);
     return {
       contacts: page.map((row) => {
-        // An administrator registered them: the name is not one that who asked for a message gave.
-        const registered = store.db.prepare("SELECT 1 FROM provisional WHERE contact = ?").get(row.id!) !== undefined;
         const sender = openSender(store, "contact", String(row.id), row.sealed as Uint8Array), person = space === undefined ? null : people.personOf(space, String(row.ref));
         const { asked, admin, byPhone } = blocks.standing(channel.id, String(row.id));
         return {
-          id: String(row.id), name: sender?.name ?? null, ...(sender?.said && !registered ? { nameSaid: true as const } : {}), phoneEnd: sender?.phone?.slice(-4) ?? null, firstAt: Number(row.first_at), lastAt: row.last_at as number | null, linked: person !== null,
+          id: String(row.id), name: sender?.name ?? null, ...(sender?.said === "order" ? { nameSaid: true as const } : {}), phoneEnd: sender?.phone?.slice(-4) ?? null, firstAt: Number(row.first_at), lastAt: row.last_at as number | null, linked: person !== null,
           // Who answers for a group is not told of people outside it.
           person: person !== null && manages ? { id: person, name: names.person(person) ?? "" } : null, blocked: [...(admin ? ["admin" as const] : []), ...(asked === null ? [] : ["asked" as const])], ...(byPhone ? { barredBy: "phone" as const } : {}),
         };

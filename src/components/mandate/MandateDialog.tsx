@@ -81,7 +81,7 @@ function MandateDialog({ name, view, tables, onSave, onReload, onClose }: { name
     setError("");
     try {
       const { writeOutside: kept, ...rest } = withPages(withDraft(pages, draft, bot));
-      const outside = sources.length ? writeOutsideOf(outsiders, sources, apps) ?? undefined : kept;
+      const outside = sources.length ? writeOutsideOf(outsiders, sources, apps, had?.writeOutside) ?? undefined : kept;
       await onSave(outside ? { ...rest, writeOutside: outside } : rest);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
@@ -157,7 +157,7 @@ function MandateDialog({ name, view, tables, onSave, onReload, onClose }: { name
         </div>
         <div className="flex justify-end gap-2 border-t border-hairline/40 px-5 py-3.5">
           <button type="button" onClick={onClose} className="rounded-xl px-4 py-2 text-[13px] text-ink-secondary hover:bg-raised hover:text-ink">{t("automations.newBox.cancel")}</button>
-          <button type="button" disabled={saving || (!chosen && !draft.source.trim() && !outsiders.on) || (sources.length > 0 && outsiders.on && !writeOutsideOf(outsiders, sources, apps))} onClick={() => void save()} className="rounded-xl bg-accent px-4 py-2 text-[13px] font-medium text-accent-ink hover:brightness-110 disabled:opacity-40">{t("automations.mandate.save")}</button>
+          <button type="button" disabled={saving || (!chosen && !draft.source.trim() && !outsiders.on) || (sources.length > 0 && outsiders.on && !writeOutsideOf(outsiders, sources, apps, had?.writeOutside))} onClick={() => void save()} className="rounded-xl bg-accent px-4 py-2 text-[13px] font-medium text-accent-ink hover:brightness-110 disabled:opacity-40">{t("automations.mandate.save")}</button>
         </div>
       </div>
     </div>

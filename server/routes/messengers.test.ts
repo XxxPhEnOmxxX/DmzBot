@@ -12,6 +12,8 @@ import { findRoute } from "../identity/route-gate.ts";
 import { activePerson, temporaryIdentity } from "../identity/test-fixtures.ts";
 import { permissionGaps } from "../messengers/abilities.ts";
 import { createBlocks } from "../messengers/blocks.ts";
+import { createRename } from "../messengers/rename.ts";
+import { createWho } from "../messengers/who.ts";
 import { openMessengers } from "../messengers/db.ts";
 import type { DriverContext, MessengerDriver, Sender } from "../messengers/driver.ts";
 import { createSimulated } from "../messengers/drivers/simulated.ts";
@@ -348,18 +350,22 @@ describe("the contacts of a channel", () => {
   it("say which name was given by who asked for the message, and not the one the service told", async () => {
     const { call, admin, shared, wrote } = fixture(), { id } = shared();
     wrote(id, { id: "told", name: "Ana" }, 9);
-    wrote(id, { id: "said", name: "Rui", said: true } as Sender, 5);
-    wrote(id, { id: "none", said: true } as Sender, 1);
+    wrote(id, { id: "said", name: "Rui", said: "order" } as Sender, 5);
+    wrote(id, { id: "none", said: "order" } as Sender, 1);
     const { contacts } = (await call(admin, "GET", `/${id}/contacts`)).body as { contacts: { name: string | null; nameSaid?: true }[] };
     expect(contacts.map(({ name, nameSaid }) => [name, nameSaid])).toEqual([["Ana", undefined], ["Rui", true], [null, undefined]]);
   });
 
-  it("do not say that who asked gave the name of one an administrator registered", async () => {
-    const { call, admin, shared, wrote, store } = fixture(), { id } = shared();
-    wrote(id, { id: "typed", name: "Rui", said: true } as Sender, 5);
-    store.db.prepare("INSERT INTO provisional (contact, by, at) VALUES ('k-typed', ?, 1)").run(admin);
-    const { contacts } = (await call(admin, "GET", `/${id}/contacts`)).body as { contacts: { name: string | null; nameSaid?: true }[] };
-    expect(contacts.map(({ name, nameSaid }) => [name, nameSaid])).toEqual([["Rui", undefined]]);
+  it("do not say that who asked gave the name of one an administrator registered, also once the service told their id with no name", async () => {
+    const { call, admin, shared, store } = fixture(), { id } = shared();
+    const spaceOf = () => "space", who = createWho({ store, spaceOf, personOf: () => null });
+    const rename = createRename({ store, spaceOf, people: { renamed: () => null, askRename: () => false, openRenames: () => [], expireRenames: () => [] }, outbox: { holdFor() {}, release() {}, changed() {} }, wake() {} });
+    const listed = async () => ((await call(admin, "GET", `/${id}/contacts`)).body as { contacts: { name: string | null; nameSaid?: true }[] }).contacts.map(({ name, nameSaid }) => [name, nameSaid]);
+    who.register(id, { id: "typed", conversation: "typed" }, PHONE, "Rui", admin);
+    expect(await listed()).toEqual([["Rui", undefined]]);
+    rename.renamed(id, "typed", { id: "told" });
+    expect(store.db.prepare("SELECT count(*) AS n FROM provisional").get()).toEqual({ n: 0 });
+    expect(await listed()).toEqual([["Rui", undefined]]);
   });
 
   it("say which block came by the phone of another contact, and lifting it there is enough", async () => {
