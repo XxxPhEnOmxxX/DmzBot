@@ -32,7 +32,7 @@ export type DemandCommand =
 
 /** `missing`: not there for them. `changed`: something else came first. `working`: a turn is at it. `unreachable`: that
  * bot cannot have it. `nothing`: no change to undo. */
-export type DemandRefusal = "missing" | "changed" | "not-yours" | "closed" | "open" | "working" | "not-waiting" | "cycle" | "unreachable" | "no-person" | "nothing" | "bad";
+export type DemandRefusal = "missing" | "changed" | "not-yours" | "closed" | "open" | "working" | "not-waiting" | "cycle" | "unreachable" | "no-person" | "nothing" | "bad" | "asked-to-stop";
 export type DemandResult = { ok: true; demand: Demand } | { ok: false; refused: DemandRefusal };
 
 export interface DemandCommandsDeps {
@@ -289,6 +289,9 @@ export function createDemandCommands(deps: DemandCommandsDeps) {
     const demand = demands.get(command.id);
     if (!demand || view.seen(who, demand) === null) return refuse("missing");
     if (command.version !== undefined && command.version !== demand.version) refuse("changed");
+    // Security: who asked for no more is never a bot's to take up again; only a person, on screen.
+    const retakes = command.do === "reopen" || command.do === "assign" || command.do === "same" || (command.do === "update" && command.owes !== undefined);
+    if (retakes && demand.status === "stalled" && demand.reason === "asked-to-stop" && view.atScreen(who) === undefined) refuse("asked-to-stop");
     if (command.do === "same") return same(who, demand);
     const no = against(who, demand, command.do);
     if (no) refuse(no);

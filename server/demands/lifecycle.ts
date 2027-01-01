@@ -198,9 +198,10 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
     const wanted = named.get(root.id);
     if (wanted !== undefined) {
       const demand = demands.get(wanted);
-      if (demand && !isClosed(demand.status) && (demand.owner === root.assignee.botId)) return demand;
+      if (demand && !isClosed(demand.status) && !stoppedByContact(demand) && demand.owner === root.assignee.botId) return demand;
     }
-    const open = demands.openIn(threadOf(root));
+    // Security: no execution goes on with what is owed to who asked for no more.
+    const open = demands.openIn(threadOf(root)).filter((d) => !stoppedByContact(d));
     if (root.goalRunId !== undefined) return open.find(({ id }) => lastRun(id)?.goalRunId === root.goalRunId);
     const free = open.filter((d) => d.owner === root.assignee.botId && !runs(d.id));
     if (by) return free.find((d) => d.run?.id === by.id) ?? free.find((d) => requester.kind === "channel" && same(d.requester, requester) && d.status === "waiting" && d.owes === "outside");
