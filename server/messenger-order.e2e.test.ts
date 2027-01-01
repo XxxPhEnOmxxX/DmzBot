@@ -509,6 +509,8 @@ describe("a bot that writes first to someone outside, by a person's order", () =
     const OF_BIA = ["SECRET-BIA", "REPLY-TO-BIA", "BILL-REPORT", "Is the bill paid?", "The bill", "for BIA"];
 
     const first = await hears("SECRET-ANA it arrived", part);
+    // What began the matter is no line of their conversation: the bot is told only that something was quoted.
+    expect(first).toContain(serverLine("en", "server.messengers.quotedElsewhere"));
     /** The process of the engine that had the turn: kept, it holds what was said to it. */
     const engine = (dump: string) => (JSON.parse(dump) as { pid: number }).pid;
     let had = out().length;

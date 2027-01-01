@@ -71,6 +71,13 @@ describe("an outside contact's message", () => {
     expect([sends[0]!.replyTo?.id, sends[0]!.text]).toEqual(["reply-1", "<<E então?>>"]);
   });
 
+  it("says that something was quoted when what it quotes is no line of this conversation, as what began the matter", async () => {
+    contact = () => ({ threadId: "talk", trigger: { kind: "routine", label: "Office" }, framed: (text) => `<<${text}>>` });
+    person = createMessengerPerson({ ...deps(), quotable: () => true });
+    await person.deliver(outside([message("Sobre isto?", { replyTo: "c".repeat(43) })]));
+    expect([sends[0]!.replyTo, sends[0]!.text]).toEqual([undefined, "They quoted an earlier message, which is not shown here.\n\n<<Sobre isto?>>"]);
+  });
+
   it("is not given while there is no conversation for it", async () => {
     contact = () => null;
     await expect(person.deliver(outside([message("Oi")]))).rejects.toThrow();

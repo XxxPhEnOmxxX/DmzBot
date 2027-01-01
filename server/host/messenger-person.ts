@@ -121,7 +121,7 @@ export function createMessengerPerson(deps: MessengerPersonDeps) {
       if (passed?.read?.length) deps.inheritRead(threadId, passed.read);
       const quotes = messages.flatMap((message) => message.replyTo ?? []), shown = contact && deps.quotable ? quotes.find((key) => deps.quotable!(item, key)) : quotes[0];
       const replyTo = repliedTo(threadId, conversation, shown);
-      const hidden = quotes.length && shown === undefined ? serverLine(deps.language(threadId), "server.messengers.quotedElsewhere") : "";
+      const hidden = contact && quotes.length && !replyTo ? serverLine(deps.language(threadId), "server.messengers.quotedElsewhere") : "";
       handing.set(threadId, { conversation, bot });
       try {
         await deps.send({ botId: bot, threadId, text: news ? deps.result(passed.by, bot, passed.text, passed.failed === true) : framed && text ? [hidden, framed(text)].filter(Boolean).join("\n\n") : text, sendId, ...(passed && !news ? { app: { context: passedNote(passed), onlyTab: true as const } } : {}), ...(replyTo ? { replyTo } : {}), ...to.as });
