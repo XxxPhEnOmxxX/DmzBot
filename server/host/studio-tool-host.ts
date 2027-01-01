@@ -81,6 +81,9 @@ export function createStudioToolHost({ dataDir, studio, store, identity, turns, 
 
   return {
     undo: requests.undo,
+    /** The mark whose notice a screen of theirs may have missed while its stream was ended, while it still stands. */
+    missed: (person: string) => studio.marks.missed(person, ({ change, undo }) => Boolean(change && studio.changes.find(change)?.undoneAt)
+      || Boolean(undo?.requestId && undo.threadId && store.messagesFor(undo.threadId).find(({ card }) => card?.requestId === undo.requestId)?.card?.undone)),
     /** Null when the card is not of this tool, and only then: the next host is asked. */
     answer: ({ auth, ...args }: { threadId: string; requestId: string; behavior: string; auth: RequestAuth }) => requests.answer({ ...args, person: askerOf(auth) }),
     internal(call: StudioCall): RouteHandler {
