@@ -864,7 +864,7 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     await fx.instance.adapter.sendTurn({ threadId: "t-built-ins", text: "hi" });
     await fx.recorder.until((event) => event.type === "turn.completed");
     const seen = JSON.parse(readFileSync(dump, "utf8"));
-    expect(seen.argv[seen.argv.indexOf("--disallowedTools") + 1].split(",")).toEqual(["Workflow", "ScheduleWakeup", "ReportFindings", "ListAgents", "AskUserQuestion"]);
+    expect(seen.argv[seen.argv.indexOf("--disallowedTools") + 1].split(",")).toEqual(["Workflow", "ScheduleWakeup", "ReportFindings", "ListAgents", "RemoteTrigger", "AskUserQuestion"]);
 
     const noAsk = join(fx.scratch, "built-ins-no-ask.json");
     await fx.create(undefined, { FAKE_CLAUDE_DUMP: noAsk });

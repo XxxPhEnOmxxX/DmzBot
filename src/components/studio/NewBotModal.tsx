@@ -10,6 +10,7 @@ import type { NewBotDefaults } from "../../../shared/new-bot-defaults";
 import { BotCreationDraft, EMPTY_BOT_DEFAULTS } from "@/lib/bot-creation-draft";
 import { createConfiguredBot } from "@/lib/create-configured-bot";
 import { t } from "@/lib/i18n";
+import { openGroup } from "@/lib/open-group";
 import { announceNewBot, startingTemplate, type BotDefaultsAnswer } from "@/lib/new-bot";
 import { readyBot, readyBotTemplate } from "@/lib/ready-bots";
 import { useShowThreads } from "@/lib/thread-preferences";
@@ -34,7 +35,7 @@ const whyMissing = (item: string): string => t(item === "computer" ? "studio.new
 export function NewBotModal({ unitId, unitName, onClose }: { unitId: string; unitName: string; onClose: () => void }) {
   const dispatch = useStoreDispatch(), showThreads = useShowThreads(), customizes = useCanCustomizeNewBot();
   const [defaults, setDefaults] = useState<NewBotDefaults | null>(null), [name, setName] = useState(""), [modelId, setModelId] = useState("new");
-  const [models, setModels] = useState<BotModel[] | "failed" | null>(null), [born, setBorn] = useState<Born | "failed" | null>(null);
+  const [models, setModels] = useState<BotModel[] | "failed" | null>(null), [born, setBorn] = useState<Born | "failed" | "no-people" | null>(null);
   const [error, setError] = useState(""), [busy, setBusy] = useState(false), [all, setAll] = useState(false), [round, setRound] = useState(0);
   const again = () => setRound((one) => one + 1);
 
@@ -53,7 +54,7 @@ export function NewBotModal({ unitId, unitName, onClose }: { unitId: string; uni
   }, [round]);
   useEffect(() => {
     let gone = false;
-    api<Born>(`/api/new-bot?unitId=${encodeURIComponent(unitId)}&model=${encodeURIComponent(modelId)}`).then((answer) => { if (!gone) setBorn(answer); }, () => { if (!gone) setBorn("failed"); });
+    api<Born>(`/api/new-bot?unitId=${encodeURIComponent(unitId)}&model=${encodeURIComponent(modelId)}`).then((answer) => { if (!gone) setBorn(answer); }, (cause: { status?: number }) => { if (!gone) setBorn(cause?.status === 409 ? "no-people" : "failed"); });
     return () => { gone = true; };
   }, [unitId, modelId, round]);
 
@@ -77,7 +78,9 @@ export function NewBotModal({ unitId, unitName, onClose }: { unitId: string; uni
 
   if (all) return createPortal(<NewBotDialog unitId={unitId} readyBotId={readyBot(modelId)?.id} onClose={onClose} />, document.body);
   const failed = models === "failed" || born === "failed";
-  const rows = born && born !== "failed" ? [
+  // A group with nobody in it has no one to answer for a bot: trying again changes nothing, adding a person does.
+  const noPeople = born === "no-people";
+  const rows = born && born !== "failed" && born !== "no-people" ? [
     ...[...MINIMUM.map((id) => [id, itemLabel(id)] as const), ["ask", t("studio.newBot.item.ask")] as const].map(([id, label]) => ({ id, label, origin: t("studio.card.connections.origin.minimum") })),
     ...[...born.mcp.filter((one) => one.released && one.on).map((one) => one.name), ...born.apps.filter((one) => one.released && one.on).map((one) => one.slug)].map((label) => ({ id: `granted:${label}`, label, origin: t("studio.newBot.granted", { unit: unitName }) })),
     ...born.born.connected.map((id) => ({ id, label: itemLabel(id), origin: t("studio.newBot.fromModel") })),
@@ -85,7 +88,10 @@ export function NewBotModal({ unitId, unitName, onClose }: { unitId: string; uni
   return <NodeModal onClose={onClose} steps={[{
     title: t("sidebar.newBot"),
     body: <div className="space-y-3 text-[13px] leading-[18px]">
-      {failed ? <LoadFailed text={t("studio.newBot.failed")} onRetry={again} /> : !born || !models ? <Loading /> : <>
+      {noPeople ? <div role="alert" data-new-bot-no-people="" className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <p className="min-w-0 flex-1">{t("studio.newBot.noPeople", { unit: unitName })}</p>
+        <button type="button" className="ui-button ui-button-sm ui-button-primary" onClick={() => { dispatch(openGroup(unitId, "group-people")); onClose(); }}>{t("studio.newBot.addPerson")}</button>
+      </div> : failed ? <LoadFailed text={t("studio.newBot.failed")} onRetry={again} /> : !born || !models ? <Loading /> : <>
         <label className="block">
           <span className="text-[12px] text-ink-secondary">{t("studio.newBot.name")}</span>
           <span className="mt-1 flex gap-2">
@@ -119,8 +125,8 @@ export function NewBotModal({ unitId, unitName, onClose }: { unitId: string; uni
       </>}
     </div>,
     foot: <>
-      <button type="button" className="ui-button ui-button-sm me-auto" onClick={() => setAll(true)}>{t("studio.newBot.more")}</button>
-      <button type="button" className="ui-button ui-button-sm ui-button-primary" disabled={busy || failed || !born || !models || !name.trim()} onClick={() => void create()}>{t("newBot.create")}</button>
+      {!noPeople && <button type="button" className="ui-button ui-button-sm me-auto" onClick={() => setAll(true)}>{t("studio.newBot.more")}</button>}
+      <button type="button" className="ui-button ui-button-sm ui-button-primary" disabled={busy || failed || noPeople || !born || !models || !name.trim()} onClick={() => void create()}>{t("newBot.create")}</button>
     </>,
   }]} />;
 }

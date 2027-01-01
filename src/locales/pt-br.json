@@ -13339,6 +13339,8 @@
   "studio.newBot.missing.connectors": "quem gerencia conexões concede",
   "studio.newBot.more": "Mais opções",
   "studio.newBot.failed": "Não carregou.",
+  "studio.newBot.noPeople": "Ainda não há ninguém em {unit}. Adicione uma pessoa para responder pelos bots e depois crie um aqui.",
+  "studio.newBot.addPerson": "Adicionar uma pessoa",
   "studio.node.asks.one": "1 pedido de conexão",
   "studio.node.asks": "{count} pedidos de conexão",
   "studio.card.missing": "O que falta",

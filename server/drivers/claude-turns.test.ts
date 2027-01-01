@@ -79,7 +79,7 @@ describe("ClaudeDriver turns (fake CLI)", () => {
   it("leaves a bot without a selection launching as before", async () => {
     const seen = await launched("scope-absent", undefined);
     expect(seen.tools).toBeUndefined();
-    expect(seen.denied).toEqual(["Workflow", "ScheduleWakeup", "ReportFindings", "ListAgents", "AskUserQuestion"]);
+    expect(seen.denied).toEqual(["Workflow", "ScheduleWakeup", "ReportFindings", "ListAgents", "RemoteTrigger", "AskUserQuestion"]);
   });
 
   it("relaunches the conversation's process and resumes it when the selection changes", async () => {
