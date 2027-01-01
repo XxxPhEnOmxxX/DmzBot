@@ -4,23 +4,23 @@ Mudança: 2026-12-27-98
 Responsável: exec-98; `server/messengers/drivers/whatsapp-official*`, `server/messengers/testing/fake-whatsapp-official.ts` e, no núcleo de canais, só o que cada passo do plano nomeia
 Base: 2026-12-29, branch `dev/2026-12-27-98-contrato`, sobre a `origin/main` com o #1099
 Autorização: spec e plano aprovados pelo Chefe em 2026-12-28, por [delegação do usuário](../../../docs/changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md); goal de 2026-12-29. P1 a P14 só contra o serviço falso; nenhuma chamada à Meta
-Progresso em 2027-01-01: tudo o que não depende da prova está na branch `mudanca/2026-12-27-98` (P1 a P7 e P9 a P12 já na `main`, #1152 e #1191). A automação do P8 (grupo D) está feita no servidor; a caixa na tela é da exec-97d
+Progresso em 2027-01-01: tudo o que não depende da prova está na branch `mudanca/2026-12-27-98` (P1 a P7 e P9 a P12 já na `main`, #1152 e #1191), com a automação do P8 (grupo D) no servidor e na tela
 Evidência: ver a seção de cada passo e o [relatório](report.md)
 Bloqueios: P15 espera o usuário presente
-Próxima ação: a tela do grupo D (exec-97d) e o P15 com o usuário
+Próxima ação: o P15 com o usuário
 
 [Spec](../../../docs/contexts/integracoes-e-servicos/specs/2026-12-27-canal-do-whatsapp-api-oficial.md) · [plano](../../../docs/contexts/integracoes-e-servicos/plans/2026-12-27-canal-do-whatsapp-api-oficial.md) · [ADR 0035](../../../docs/architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md)
 
 | Passo | Estado |
 | --- | --- |
 | P1 a P7 | na `main` |
-| P8 | início por ordem feito; automação feita no servidor (grupo D); caixa na tela com a exec-97d |
+| P8 | feito: início por ordem e por automação, com a caixa da declaração na tela |
 | U3 | feita |
 | P9 a P12 | na `main` |
 | P13 | feito: rotas, textos e ponta a ponta contra o serviço falso |
 | P14 | feito: telas de conectar, resultado, modelos e motivos |
 | P15 | com o usuário presente; a linha no registro só entra com ele |
-| P16 | feito: charter, registro, relatório e roteiro; falta o que a tela do grupo D trouxer |
+| P16 | feito: charter, registro, relatório e roteiro |
 | P17 | feito: servidor e tela |
 
 ## Decisões do Chefe em 2026-12-29
