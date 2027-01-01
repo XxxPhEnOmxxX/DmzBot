@@ -255,3 +255,12 @@ Decisão do Chefe por delegação de 31/12 ("Tome as decisões mais eficientes e
 Feito aqui: `writeOutside.agreed` (ampliar só na tela), `able.writeOutsideDeclares`, a recusa, `relation: "agreed"` no início e `writeOutsideAgreed` na auditoria do mandato. Sem coluna nova: o mandato é arquivo. A caixa na tela e as duas chaves dela são da exec-97d, por cima deste commit. Autorização antiga não tem a declaração: no canal de modelos passa a ser recusada.
 
 Desvio do plano: `starts.ts`, `messenger-order.ts`, a ferramenta `write_first` e os goldens não mudaram (a ordem de uma pessoa já declarava, e o campo `template` já existia).
+
+## Grupo D: a caixa na tela (P8, 01/01, exec-97d)
+
+A caixa aparece depois de "Pessoas por dia", só onde o servidor diz `writeOutsideDeclares`; Confirmar fica parado sem ela; trocar a quem, por que, o tipo da fonte, o campo ou a ferramenta desmarca; onde não é pedida, a declaração gravada volta no PUT.
+
+Decisões do Chefe (01/01, por delegação):
+
+- Borda "fonte fora da lista + canal que pede declaração + mandato sem `agreed`": a tela não salva, porque marcar a declaração numa autorização sem fonte válida não serve para nada; mas diz por que ("Não dá para salvar: a fonte do número não está disponível."). A frase vale para todo caso em que a fonte indisponível trava o salvar; campo só por preencher não a mostra. Desligar "escrever primeiro" salva o resto.
+- A regra de só estreitar vale para a parte "escrever primeiro", não para o mandato inteiro.
