@@ -80,7 +80,7 @@ const WORDS = {
  * `quotedIn`: the reference of the conversation what it quotes was in; in one of another id that number is another message.
  * `voices`: the voice notes made of its recordings, in base64 by the `ref` of each; there once that was tried.
  * `paced`: since when it waits its turn; not there when what it waits for is something else. */
-interface Held { signed?: string; quotes?: string; quotedIn?: string; text?: string; files?: readonly OutFile[]; choices?: readonly string[]; pieces?: Piece[]; next?: number; doubted?: true; paced?: number; voices?: Record<string, string>; template?: Outgoing["template"] }
+interface Held { signed?: string; quotes?: string; quotedIn?: string; text?: string; files?: readonly OutFile[]; choices?: readonly string[]; pieces?: Piece[]; next?: number; doubted?: true; paced?: number; voices?: Record<string, string>; template?: Outgoing["template"]; unprompted?: true }
 interface Row { id: string; conversation: string; purpose: Purpose; bot?: string; person?: string; thread?: string; message?: string; state: "waiting" | "sending"; attempts: number; written: number; due: number; answering: number | null; way?: StartWay; held: Held | null }
 
 export function createOutbox(deps: OutboxDeps) {
@@ -107,9 +107,19 @@ export function createOutbox(deps: OutboxDeps) {
     db.prepare("DELETE FROM outbox WHERE settled_at < ?").run(cleaned - REMEMBERED_MS);
   }
 
+  /** It waits for its hour and answers no one, so it holds no answer back. */
+  const waitsAlone = (row: Row): boolean => row.held?.unprompted === true && row.due > Date.now();
+
   function first(conversation: string, answer = false): Row | null {
-    const row = db.prepare(`SELECT *, (SELECT way FROM starts WHERE out = outbox.id) AS way FROM outbox WHERE conversation = ? AND state IN ('waiting', 'sending') AND id NOT IN (SELECT out FROM held) ${answer ? "AND purpose IN ('reply', 'question', 'notice')" : ""} ORDER BY number LIMIT 1`).get(conversation);
-    if (!row) return null;
+    const rows = db.prepare(`SELECT *, (SELECT way FROM starts WHERE out = outbox.id) AS way FROM outbox WHERE conversation = ? AND state IN ('waiting', 'sending') AND id NOT IN (SELECT out FROM held) ${answer ? "AND purpose IN ('reply', 'question', 'notice')" : ""} ORDER BY number ${answer ? "" : "LIMIT 1"}`).all(conversation);
+    for (const row of rows) {
+      const found = rowOf(conversation, row);
+      if (!answer || !waitsAlone(found)) return found;
+    }
+    return null;
+  }
+
+  function rowOf(conversation: string, row: Record<string, unknown>): Row {
     const id = String(row.id), opened = row.sealed ? store.open("outgoing", id, row.sealed as Uint8Array) : null;
     const text = (name: "bot" | "person" | "thread" | "message") => (row[name] === null ? {} : { [name]: String(row[name]) });
     return {
@@ -122,7 +132,7 @@ export function createOutbox(deps: OutboxDeps) {
    * its turn: an answer behind it goes ahead. */
   function pick(conversation: string): { row: Row | null; until: number } {
     const row = first(conversation), until = row?.due ?? 0;
-    if (row?.held?.paced === undefined || answers(row.purpose) || until <= Date.now()) return { row, until };
+    if (row?.held?.paced === undefined || (answers(row.purpose) && !waitsAlone(row)) || until <= Date.now()) return { row, until };
     const answer = first(conversation, true);
     return answer ? { row: answer, until: Math.min(answer.due, until) } : { row, until };
   }
@@ -242,7 +252,7 @@ export function createOutbox(deps: OutboxDeps) {
     if (!row.held) { settle(row, "failed", "unreadable"); return true; }
     // One of which something may have left goes on to its end.
     const held = row.held, whole = row.state === "waiting" && !held.next && !held.doubted;
-    const leave = gate.mayLeave({ ...row, ...(held.signed === undefined ? {} : { byPerson: true }), ...(whole && !answers(row.purpose) ? { start: row.id } : {}) });
+    const leave = gate.mayLeave({ ...row, ...(held.signed === undefined ? {} : { byPerson: true }), ...(held.unprompted ? { unprompted: true as const } : {}), ...(whole && !answers(row.purpose) ? { start: row.id } : {}) });
     if (!leave.ok && "at" in leave && leave.at !== null) {
       if (row.due > Date.now()) await sleep(until - Date.now(), conversation);
       else hold(row, held, leave.at - Date.now(), leave.why, row.attempts);
@@ -356,7 +366,7 @@ export function createOutbox(deps: OutboxDeps) {
     const text = item.text?.trim() ? tidy(item.text) : undefined, files = item.files?.map((file) => ({ ...file, name: tidy(file.name) }));
     if (text === undefined && !files?.length) throw new Error("There is nothing to send.");
     const id = randomUUID(), now = Date.now();
-    const held: Held = { ...(template ? { template: { ...template, values: Object.fromEntries(Object.entries(template.values).map(([field, value]) => [field, tidy(value)])) } } : {}), ...(item.signed === undefined ? {} : { signed: item.signed }), ...(item.quotes === undefined ? {} : { quotes: item.quotes, quotedIn: String(place.ref) }), ...(text === undefined ? {} : { text }), ...(files?.length ? { files } : {}), ...(item.choices?.length ? { choices: item.choices.map(tidy) } : {}), ...(item.waitsUntil === undefined ? {} : { paced: Math.max(now, item.askedFor ?? 0) }) };
+    const held: Held = { ...(template ? { template: { ...template, values: Object.fromEntries(Object.entries(template.values).map(([field, value]) => [field, tidy(value)])) } } : {}), ...(item.signed === undefined ? {} : { signed: item.signed }), ...(item.quotes === undefined ? {} : { quotes: item.quotes, quotedIn: String(place.ref) }), ...(text === undefined ? {} : { text }), ...(files?.length ? { files } : {}), ...(item.choices?.length ? { choices: item.choices.map(tidy) } : {}), ...(item.waitsUntil === undefined ? {} : { paced: Math.max(now, item.askedFor ?? 0) }), ...(item.unprompted ? { unprompted: true as const } : {}) };
     db.prepare("INSERT INTO outbox (id, conversation, purpose, bot, person, thread, message, answering, created_at, due_at, sealed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
       .run(id, conversation, purpose, bot ?? null, person ?? null, from?.thread ?? null, from?.message ?? item.about ?? null, receivedAt(conversation, item), now, item.waitsUntil ?? now, sealed(id, held));
     clean();

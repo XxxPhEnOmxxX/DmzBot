@@ -157,12 +157,15 @@ export function createMessengerReply(deps: MessengerReplyDeps) {
       const { key: _key, spent: _spent, answering = null, ...where } = asked(threadId, deps.store.activePath(threadId)) ?? { key: "", conversation: "" };
       return answering === null ? null : { ...where, answering };
     },
-    /** What a turn said last, when it answers nobody in a messenger and it ended well: nothing above takes it anywhere. */
-    unasked(threadId: string, turnId: string): Message | null {
+    /** What a turn said last, when it answers nobody in a messenger and it ended well: nothing above takes it anywhere.
+     * `wrote`: where the person it may be told to wrote from, when their last message came by a messenger. */
+    unasked(threadId: string, turnId: string): { line: Message; wrote?: { conversation: string; person: string } } | null {
       const path = deps.store.activePath(threadId), final = path.findLastIndex((line) => line.role === "bot" && line.kind === "text" && line.turnId === turnId);
       if (final < 0) return null;
       const from = asked(threadId, path.slice(0, final), turnId);
-      return !from || (from.person !== undefined && started(from, threadId) && deps.ownerOf(from.conversation) !== undefined) ? path[final]! : null;
+      if (!from) return { line: path[final]! };
+      if (from.person === undefined || !started(from, threadId) || deps.ownerOf(from.conversation) === undefined) return null;
+      return { line: path[final]!, wrote: { conversation: from.conversation, person: from.person } };
     },
     /** Work this conversation had handed on is over, with no turn there to read what came of it. */
     workLost(bot: { id: string }, threadId: string): void {
