@@ -105,8 +105,8 @@ export function Administered({ person, items, invite }: { person: string; items:
 interface Mine { linked: { id: string; name: string | null; channels: string[]; stopped?: string[] }[]; channels: { id: string; name: string; kind: string }[] }
 
 /** The person's own channels, in one block: what still waits, the accounts that are linked, one a line with the channels it
- * serves (undone, or taking messages again where they asked to stop), and the web. */
-export function MyAccounts({ pending, web, onChanged }: { pending: ReactNode; web: ReactNode; onChanged: () => void }) {
+ * serves (undone, or taking messages again where they asked to stop), and the web. `pending` is given how to have them read again. */
+export function MyAccounts({ pending, web, onChanged }: { pending: (reload: () => void) => ReactNode; web: ReactNode; onChanged: () => void }) {
   const { data, failed, load } = useRead<Mine>("/api/me/messengers");
   const { send, busy, refused, clear, dialog } = useSend();
   const [said, setSaid] = useState(""), [undoing, setUndoing] = useState<Mine["linked"][number] | null>(null);
@@ -117,7 +117,7 @@ export function MyAccounts({ pending, web, onChanged }: { pending: ReactNode; we
   const changed = (words: string) => { setSaid(words); setUndoing(null); void load(); onChanged(); };
   return <>
     <Group label={t("studio.personOpen.mine")}>
-      {pending}
+      {pending(() => void load())}
       {!data && failed && <LoadFailed onRetry={() => void load()} className="p-3" />}
       <ul className="divide-y divide-hairline">{data?.linked.map((one) => <NodeRow key={one.id} name={one.channels.join(", ") || nameOf(one)} note={one.channels.length ? nameOf(one) : undefined}
         menu={<button type="button" className={SMALL} aria-label={t("studio.personOpen.undoAccount", { name: nameOf(one) })} onClick={() => { clear(); setUndoing(one); }}>{t("studio.personOpen.undo")}</button>}

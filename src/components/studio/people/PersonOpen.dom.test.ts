@@ -59,14 +59,14 @@ describe("an open person", () => {
   });
 
   it("gives a person their own channels in place and reads nothing of the account or of the company's channels", async () => {
-    await draw({ self: true, invite: true, people: false, mine: h("p", null, "My channels here") });
+    await draw({ self: true, invite: true, people: false, mine: () => h("p", null, "My channels here") });
     expect(text()).toContain("My channels here");
     expect(gets).toEqual(["/api/me/messengers"]);
     expect(names()).not.toContain("Invite to a channel");
   });
 
   it("never mounts somebody's own channels on another person's node", async () => {
-    await draw({ mine: h("p", null, "My channels here") });
+    await draw({ mine: () => h("p", null, "My channels here") });
     expect(text()).not.toContain("My channels here");
     expect(gets).not.toContain("/api/me/messengers");
   });
@@ -177,7 +177,7 @@ describe("an open person", () => {
 
   it("lets a person undo an account and take messages again where they asked to stop", async () => {
     mine = { linked: [{ id: "l1", name: "Lia F.", channels: ["Front desk"], stopped: ["tg"] }], codes: [], channels: [{ id: "tg", name: "Front desk", kind: "telegram", linked: true }] };
-    await draw({ self: true, mine: h("p", null, "My channels here") });
+    await draw({ self: true, mine: () => h("p", null, "My channels here") });
     await press("Receive again on Front desk");
     // An account is told by the channels it serves, and by its name under them.
     expect([...document.querySelectorAll("li")].find((one) => one.textContent!.startsWith("Front desk"))!.textContent).toContain("Front deskLia F.");
@@ -207,7 +207,7 @@ describe("an open person", () => {
 });
 
 it("names the person's own block on their node, and nobody else's", async () => {
-  await draw({ self: true, mine: h("p", null, "Offered here") });
+  await draw({ self: true, mine: () => h("p", null, "Offered here") });
   const block = [...document.querySelectorAll("h3")].find((one) => one.textContent === "My channels")!.parentElement!;
   expect(block.textContent).toContain("Offered here");
   expect(block.textContent).toContain("Web: active");

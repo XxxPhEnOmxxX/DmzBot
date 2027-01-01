@@ -9793,6 +9793,7 @@
   "server.messengers.messagesAgain": "Done: you may get messages here again. To stop them, send STOP.",
   "server.messengers.stopWasAnswer": "I took that as the answer to my question. To get no more messages here, send STOP again.",
   "server.messengers.someone": "Someone from the team",
+  "server.messengers.startTapped": "(Notice from the server: this person tapped Start in Telegram and asked for nothing. A short greeting is enough.)",
   "server.messengers.forwardedText": "Forwarded message, written by someone else:",
   "server.messengers.fileNotAllowed": "(A file came by the channel, {name}, and was not fetched: this bot does not take files there.)",
   "server.messengers.fileNotSupported": "(A file came by the channel, {name}, and this kind of file does not come through it.)",

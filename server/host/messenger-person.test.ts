@@ -23,6 +23,7 @@ let sends: DirectSendInput[], thread: Message[], events: string[], answer: () =>
 const deps = (): MessengerPersonDeps => ({
   store: { messagesFor: () => thread, appendMessage: (_thread, line) => { const made = { id: `m${thread.length}`, at: 0, ...line } as Message; thread.push(made); return made; } },
   person: (key) => (key === ANA ? { name: "Ana", email: "ana@acme.test" } : null),
+  startButton: (channel) => channel === "c",
   conversation: (key, bot) => (key === ANA && bot === "bot" ? "main" : null),
   contact: (one) => contact!(one),
   send: async (input) => { sends.push(input); events.push("send"); return answer(); },
@@ -203,6 +204,37 @@ describe("a linked person's message", () => {
     expect(thread).toHaveLength(2);
     expect(thread.every((line) => line.role === "bot" && line.kind === "activity" && line.tool?.name.startsWith("notice: "))).toBe(true);
     expect(thread[0]!.tool!.name).toContain("Boa noite");
+  });
+});
+
+describe("a linked person who only tapped Start", () => {
+  const TAPPED = "(Notice from the server: this person tapped Start in Telegram and asked for nothing. A short greeting is enough.)";
+  const sent = async (messages: ReceivedMessage[], more: Partial<Received> = {}) => {
+    await person.deliver(item(messages, more));
+    return sends.at(-1)!.text;
+  };
+
+  it("is told to the bot in the server's words, which no engine reads as a command", async () => {
+    expect(await sent([message("/start")])).toBe(TAPPED);
+    sends = []; expect(await sent([message("/start"), message("/start", { key: LATER })])).toBe(TAPPED);
+  });
+
+  it("says nothing of it beside what they did write", async () => {
+    expect(await sent([message("/start"), message("Oi", { key: LATER })])).toBe("Oi");
+  });
+
+  it("leaves every other command and text as typed", async () => {
+    for (const text of ["/stop", "/help", "/start agora", "start", "/Start"]) {
+      sends = [];
+      expect(await sent([message(text)]), text).toBe(text);
+    }
+  });
+
+  it("is only of a channel with that button, and never of someone outside or of forwarded words", async () => {
+    expect(await sent([message("/start")], { channel: "other" })).toBe("/start");
+    sends = []; expect(await sent([message("/start", { forwarded: true })])).toContain("> /start");
+    contact = () => ({ threadId: "talk", trigger: { kind: "routine", label: "Office" }, framed: (text) => `<<${text}>>` });
+    sends = []; expect(await sent([message("/start")], { who: { contact: "k1" } })).toBe("<</start>>");
   });
 });
 

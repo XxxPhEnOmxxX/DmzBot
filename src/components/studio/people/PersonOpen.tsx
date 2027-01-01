@@ -32,7 +32,7 @@ export function PersonOpen({ note, items, self, advanced, invite, people, person
   /** The key the map knows them by. Without it nothing is administered from here. */
   person?: string;
   /** The reader's own channels. Mounted on their own node alone: it is always of whoever is signed in. */
-  mine?: ReactNode;
+  mine?: (onLinked: () => void) => ReactNode;
   onOpenPeople?: () => void;
 }) {
   useActiveLocale();
@@ -40,7 +40,7 @@ export function PersonOpen({ note, items, self, advanced, invite, people, person
   const others = !self && advanced && person !== undefined;
   return <div>
     <p className="border-b border-hairline px-3 py-2 text-[13px] text-ink-secondary">{note}</p>
-    {self && <MyAccounts onChanged={() => setVersion((now) => now + 1)} pending={<div key={version}>{mine}</div>}
+    {self && <MyAccounts onChanged={() => setVersion((now) => now + 1)} pending={(reload) => <div key={version}>{mine?.(reload)}</div>}
       web={<ul><NodeRow name={t("studio.personOpen.active")} /></ul>} />}
     {others && <Administered person={person} items={items} invite={invite} />}
     {others && people && <Account person={person} onOpenPeople={onOpenPeople} />}

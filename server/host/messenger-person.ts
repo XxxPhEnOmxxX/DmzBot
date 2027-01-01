@@ -38,6 +38,8 @@ export interface MessengerPersonDeps {
   /** The files of these messages (messengers/media.ts). Rejects for the message to come again. */
   files(item: Received): Promise<Taken>;
   nameOf(botId: string): string | null;
+  /** Whether people open this channel by a button that sends "/start" (Telegram's). */
+  startButton(channel: string): boolean;
   /** What `by` finished for a contact, as the bot that has them now reads it. */
   result(by: string, botId: string, text: string, failed: boolean): string;
   /** Whether whoever wrote still has this bot by this link. */
@@ -115,7 +117,12 @@ export function createMessengerPerson(deps: MessengerPersonDeps) {
       // The person was told already, and the bot has nothing to do about it.
       if (!news && files.every(({ not }) => not === "not-allowed") && !messages.some((message) => (message.passed?.text ?? message.text ?? message.choice ?? "").trim())) return;
       const images = imageRoom();
-      const text = messages.map((message) => wordsOf(threadId, message, taken.get(message.key) ?? [], images, contact)).filter(Boolean).join("\n\n");
+      // A linked person's bare "/start" is the button, not words of theirs: an engine would read it as a command of its own.
+      const tapped = !contact && deps.startButton(item.channel) ? messages.filter((message) => message.text === "/start" && !message.forwarded && !message.media?.length) : [];
+      const said = messages.filter((message) => !tapped.includes(message));
+      const text = said.length
+        ? said.map((message) => wordsOf(threadId, message, taken.get(message.key) ?? [], images, contact)).filter(Boolean).join("\n\n")
+        : serverLine(deps.language(threadId), "server.messengers.startTapped");
       if (contact || passed?.summary !== undefined || passed?.read?.length || messages.some((message) => bringsOutside(message, taken.get(message.key) ?? []))) deps.readOutside(threadId);
       // Security invariant: what was read in another line stays marked as that, which keeps it out of skills and memory.
       if (passed?.read?.length) deps.inheritRead(threadId, passed.read);
