@@ -464,6 +464,26 @@ describe("a contact who asked to get no more messages", () => {
     fx.sound();
   });
 
+  it("stays stopped when what its execution still asked is answered", async () => {
+    const fx = fixture(), turn = fx.begin("Order 7");
+    await fx.end(turn, cards());
+    const { id, version } = fx.only();
+    fx.life().demands.update(id, version, { owes: "bot" }, { kind: "updated", at: fx.now(), by: { kind: "server" } });
+    fx.life().askedToStop("t-kiwi", false);
+    fx.coordinator.answerRoot(turn, "Large");
+    expect(fx.only()).toMatchObject({ status: "stalled", reason: "asked-to-stop", nextCheckAt: null });
+    fx.sound();
+  });
+
+  it("says so when it cannot mark what is owed, so the session is not ended over it, and marks it when asked again", async () => {
+    const fx = await owing(), demands = fx.life().demands, write = demands.update;
+    demands.update = () => { throw new Error("disk"); };
+    expect(() => fx.life().askedToStop("t-kiwi", true)).toThrow("disk");
+    demands.update = write;
+    fx.life().askedToStop("t-kiwi", true);
+    expect(fx.only()).toMatchObject({ status: "stalled", reason: "asked-to-stop" });
+  });
+
   it("is cancelled all the same when a person ends the session", async () => {
     const fx = await owing();
     fx.life().askedToStop("t-kiwi", false);

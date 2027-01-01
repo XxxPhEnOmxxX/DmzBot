@@ -89,7 +89,7 @@ describe("a bot that writes first, by the three ways at once", () => {
 
   beforeAll(async () => {
     folder = mkdtempSync(join(tmpdir(), "dmz-messenger-starts-"));
-    writeFileSync(at("calls.json"), JSON.stringify({ "hold-": [{ name: "Bash", input: { command: "sleep" }, hold: true }] }));
+    writeFileSync(at("calls.json"), JSON.stringify(Object.fromEntries(["hold-", "could not go on"].map((mark) => [mark, [{ name: "Bash", input: { command: "sleep" }, hold: true }]]))));
     writeFileSync(at("replies.json"), JSON.stringify({ "lost my umbrella": "If it turns up I will tell you.", "Umbrella found": UMBRELLA }));
     // Noon where the server is: nobody outside is written to at night by an automation or by the bot itself.
     const ahead = 12 - new Date().getUTCHours();
@@ -212,6 +212,12 @@ describe("a bot that writes first, by the three ways at once", () => {
     let owed = "";
     await server.restart(() => { owed = files.owe(like, 0, { title: "Umbrella found", quote: "", need: "", owes: "bot", status: "waiting", reason: "depends", askedAt: null, nextCheckAt: Date.now() + 86_400_000 }); });
     const had = out(VERA).filter(({ text }) => text.includes(UMBRELLA)).length, starts = kept("SELECT id FROM starts").length;
+    // The condominium's group has a bot that reaches a person: what the porter cannot go on with goes up to it.
+    const desk = (await ok("POST", "/api/bots", { name: "desk", visibility: "everyone" })).bot as Bot;
+    const unit = (await ok("POST", "/api/org/units", { name: "Gate" })).unit.id as string, bossId = server.database((db) => String(db.prepare("SELECT id FROM people WHERE email = 'owner@example.test'").get()!.id));
+    await ok("PUT", `/api/org/units/${unit}/people/${bossId}`, { role: "responsible" });
+    for (const { id } of [porter, desk]) await ok("PUT", `/api/bots/${id}/unit`, { unitId: unit });
+    server.database((db) => { db.prepare("INSERT INTO org_unit_work (unit_id, resource_bot_id, resource_person_id, pick, types) VALUES (?, ?, ?, 'load', '[]')").run(unit, desk.id, bossId); });
     writes(channels.Front, VERA, "parar");
     await vi.waitFor(() => { expect(audited("agents.messenger-stop-asked"), log()).toHaveLength(2); }, WAIT);
     await server.restart(() => { files.due(owed); });
@@ -219,6 +225,22 @@ describe("a bot that writes first, by the three ways at once", () => {
     expect([out(VERA).filter(({ text }) => text.includes(UMBRELLA)).length, kept("SELECT id FROM starts").length]).toEqual([had, starts]);
     // What the bot owed them did not die quietly: it is stopped, for who answers for it to settle another way.
     const stopped = () => files.demands().filter(({ title }) => title === "Umbrella found");
+    expect(stopped().map(({ status, reason }) => [status, reason])).toEqual([["stalled", "asked-to-stop"], ["stalled", "asked-to-stop"]]);
+    // It went up once for each, saying so; the bot woken for it reaches the person by no way of its own.
+    const up = () => files.demands().filter(({ raised }) => raised?.bot === porter.id);
+    expect(up().map(({ owner: bot, raised }) => [bot, raised!.cause])).toEqual([[desk.id, "asked-to-stop"], [desk.id, "asked-to-stop"]]);
+    const sent = out(VERA).length;
+    await started(() => server.restart(() => { for (const { id } of up()) files.due(id); }), "nobody is to write to them");
+    expect((await tool(VERA, "We are still looking.", "Umbrella")).status).toBeGreaterThanOrEqual(400);
+    writeFileSync(at("release"), "");
+    // Nor by what its person orders from there.
+    reachable(channels.Office, VERA);
+    const again = await order(lab, boss, VERA, "Your umbrella is here.", "Umbrella again");
+    await again.yes();
+    await vi.waitFor(async () => { expect((await lines(lab)).map(({ tool: one }) => one?.name).filter((name) => name === `notice: ${serverLine("en", "server.messengers.orderAsked")}`), log()).toHaveLength(1); }, WAIT);
+    await server.restart(() => { for (const { id } of up()) files.due(id); });
+    await new Promise((resolve) => setTimeout(resolve, 5_000));
+    expect([out(VERA).length, up().length]).toEqual([sent, 2]);
     expect(stopped().map(({ status, reason }) => [status, reason])).toEqual([["stalled", "asked-to-stop"], ["stalled", "asked-to-stop"]]);
     // Its board says who asked only to who operates the bot, and reads that conversation.
     const card = async () => (await ok("GET", `/api/demands/${owed}`)).demand as Any;

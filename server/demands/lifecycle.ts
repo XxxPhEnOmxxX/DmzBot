@@ -120,7 +120,13 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
   const quietUntil = (person: string, at: number): number | null => deps.quietUntil?.(person, at) ?? null;
   const up = deps.raise && createEscalation({
     ...deps.raise, demands, now, quietUntil, rootLine: lineFrom, opened: () => { deps.changed?.(); },
-    resume(demand) {
+    resume(demand, from) {
+      // Security: who asked for no more is never the bot's to do again. What came back closes it.
+      if (stoppedByContact(demand)) {
+        const patch = from.status === "transferred" ? null : close(demand, "server", from.evidence || from.answer?.text);
+        if (patch && !("refused" in patch)) change(demand, patch, "closed");
+        return;
+      }
       if (demand.status === "authorization") return sooner(demand, "answer");
       change(demand, { ...takeUp(), nextCheckAt: now() }, "updated");
       reasons.set(demand.id, "answer");
@@ -336,6 +342,7 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
   }
   function moveOne(demand: Demand, run: Assignment, kind: EventKind): void {
     if (kind === "answered") {
+      if (stoppedByContact(demand)) return;
       const { answeredBy } = run;
       declared.delete(demand.id);
       change(demand, takeUp(), "answered", !answeredBy && demand.person !== null ? { kind: "person", ref: demand.person } : answeredBy?.kind === "bot" ? { kind: "bot", ref: answeredBy.botId } : SERVER);
@@ -498,7 +505,7 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
       attempt("authorize", () => {
         for (const id of ids) {
           const demand = demands.get(id);
-          if (!demand || demand.owner === null || isClosed(demand.status)) continue;
+          if (!demand || demand.owner === null || isClosed(demand.status) || stoppedByContact(demand)) continue;
           change(demand, { ...takeUp(), nextCheckAt: now() }, "authorized", { kind: "person", ref: person });
           reasons.set(id, "authorized");
         }
@@ -559,9 +566,10 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
       });
     },
     /** The contact of this conversation asked for no more messages. What the bot owes them stops for whoever answers for
-     * it to settle by another way, and is tried no more. `ends`: the session ends for it, so the rest is cancelled. */
+     * it to settle by another way, and is tried no more. `ends`: the session ends for it, so the rest is cancelled.
+     * Throws when it cannot be written: the session is not ended over what was not marked. */
     askedToStop(thread: string, ends: boolean): void {
-      attempt("stop", () => {
+      runtime.transaction(() => {
         for (const demand of demands.openIn(thread)) {
           if (stoppedByContact(demand)) continue;
           const owed = demand.owes === "bot", patch = { status: owed ? "stalled" : "cancelled", reason: "asked-to-stop", nextCheckAt: null } as const;

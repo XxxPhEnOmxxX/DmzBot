@@ -55,7 +55,9 @@ export function createOwnStart({ demands, live, start }: OwnStartDeps) {
       const done = start({ conversation, purpose: "to-contact", bot, origin, text, ...(files ? { files } : {}), from: { thread: threadId, message } });
       if (done.ok) return;
       // No yes lets anyone write to who asked for no more.
-      if (done.why === "asked") demands.askedToStop(threadId, false);
+      if (done.why === "asked") {
+        try { demands.askedToStop(threadId, false); } catch (error) { console.error(`messengers: what is owed was not marked (${error instanceof Error ? error.name : "unknown"})`); }
+      }
       else demands.kept(owed);
     },
   };
