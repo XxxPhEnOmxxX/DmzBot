@@ -10,6 +10,7 @@ import { engineDisplayName } from "@/lib/engine-name";
 import { cn } from "@/lib/cn";
 import type { LocaleKey } from "@/locales";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { ProviderKey } from "./ProviderKey";
 import { ProviderUseReason, useProviderUse } from "./ProviderUse";
 import { ClaudeRenewal, ClaudeSignIn, ClaudeSignInFacts } from "./ClaudeSignIn";
 import { claudeSignedInText } from "@/lib/claude-sign-in";
@@ -277,6 +278,7 @@ function AccountRow({ group, instance, several, signingIn, onSignIn, onSignInDon
       </div>
       {accountActions(group, instance).remove && <ProviderUseReason id={inUseId(instance)} reason={inUse} className="mt-1 ps-9" />}
       {setsUp && <div data-account-setup={instance.instanceId} className="pl-9"><EngineSetup instance={instance} unframed inAccount /></div>}
+      <ProviderKey instance={instance} className="mt-2 ps-9" />
       {group === "claude" && signedIn && !signingIn && <div className="ps-9">
         <ClaudeSignInFacts account={account} />
         <ClaudeRenewal account={account} onSignIn={onSignIn} className="mt-2" />
@@ -390,7 +392,10 @@ export function AccountsCard({ group, accounts, advanced, bare = false }: { grou
   const noteId = useId();
   return (
     <EngineCard instance={primary} summary={summaryFor(group, accounts)} bare={bare}>
-      {!listed ? <EngineSetup instance={primary} unframed /> : (
+      {!listed ? <>
+        {accounts.map((instance) => <ProviderKey key={instance.instanceId} instance={instance} className="mb-3" />)}
+        <EngineSetup instance={primary} unframed />
+      </> : (
         <div className="space-y-2">
           <ul data-accounts={group} className="divide-y divide-hairline/40 rounded-xl border border-hairline/50 bg-panel/40">
             {accounts.map((instance) => (
