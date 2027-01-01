@@ -4,6 +4,7 @@ import { openBotSettings } from "@/components/bot-panel/panel-link";
 import { Segmented } from "@/components/bot-panel/rows";
 import { myDefaultBot, DEFAULT_BOT_NAME, useViewerEmail } from "@/lib/default-bot";
 import { t } from "@/lib/i18n";
+import { useBotConnections } from "@/lib/studio/use-bot-connections";
 import type { LinkOperation, LinkTerms } from "@/lib/studio/link-drag";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { MovePreview } from "./MovePreview";
@@ -38,14 +39,22 @@ export function LinkPreview({ mayAsk, ...props }: Words & { mayAsk?: boolean }) 
   return mayAsk ? <AskOrAdminister {...props} /> : <Administered {...props} />;
 }
 
-/** Who asks cannot send over the link without “Teamwork” (G23): said, with the way to their bot's card where this person has it. */
+/** Who asks cannot send over the link without “Teamwork” (G23): said, with the way to that connection's switch on their bot's
+ * card where this person may turn it on. */
 function CannotSend({ bot, from, onCancel }: { bot: string; from: string; onCancel: () => void }) {
-  const listed = useStoreSelector((state) => state.bots.some((one) => one.id === bot)), dispatch = useStoreDispatch();
+  const listed = useStoreSelector((state) => state.bots.some((one) => one.id === bot));
   return <p data-link-cannot-send className="mt-2 flex flex-wrap items-center gap-x-2 text-[13px] leading-[18px] text-ink-secondary">
     <CircleAlert size={14} aria-hidden className="shrink-0 text-warning" />
     <span className="min-w-0 break-words">{t("studio.link.noTeamwork", { from, connection: t("botAccess.capabilities.teamwork") })}</span>
-    {listed && <button type="button" onClick={() => { openBotSettings(dispatch, "overview", { botId: bot }); onCancel(); }} className="relative rounded-sm font-medium text-accent-text hover:underline touch:before:absolute touch:before:-inset-3">{t("studio.link.connect")}</button>}
+    {listed && <Connect bot={bot} onCancel={onCancel} />}
   </p>;
+}
+
+function Connect({ bot, onCancel }: { bot: string; onCancel: () => void }) {
+  const { answer } = useBotConnections(bot, true, ""), dispatch = useStoreDispatch();
+  // Unread (or refused to who does not configure the bot) offers nothing.
+  if (!answer || answer === "failed" || !answer.items.some(({ id, can }) => id === "teamwork" && can)) return null;
+  return <button type="button" onClick={() => { openBotSettings(dispatch, "access", { botId: bot, page: "connections" }); onCancel(); }} className="relative rounded-sm font-medium text-accent-text hover:underline touch:before:absolute touch:before:-inset-3">{t("studio.link.connect")}</button>;
 }
 
 function Administered({ from, to, operation, preview, error, sending, onTerms, onApply, onCancel, children }: Words & { children?: ReactNode }) {
