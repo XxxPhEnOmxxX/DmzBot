@@ -15,7 +15,7 @@ if (folder) {
   const prepare = DatabaseSync.prototype.prepare, plan = `${folder}/die.json`;
   DatabaseSync.prototype.prepare = function prepared(sql) {
     const made = Reflect.apply(prepare, this, [sql]);
-    if (!/\b(?:inbox|outbox)\b/.test(sql) || /^\s*SELECT/i.test(sql)) return made;
+    if (!/\b(?:inbox|outbox|trigger_events|trigger_outages)\b/.test(sql) || /^\s*SELECT/i.test(sql)) return made;
     const run = made.run.bind(made);
     made.run = (...values) => {
       const at = existsSync(plan) ? JSON.parse(readFileSync(plan, "utf8")) : null, now = at !== null && sql.includes(at.write);

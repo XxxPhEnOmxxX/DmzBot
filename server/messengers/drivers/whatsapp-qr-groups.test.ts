@@ -49,7 +49,30 @@ describe("a group of WhatsApp", () => {
     f.fake.addMember(GROUP, `${BIA.lid}@lid`, ADMIN);
     f.fake.removeMember(GROUP, `${BIA.lid}@lid`, ADMIN);
     await quiet(500);
-    expect([of(f, "joined").length, of(f, "left").length]).toEqual([1, 0]);
+    expect([of(f, "joined").filter((one) => one.bot).length, of(f, "left").length]).toEqual([1, 0]);
+  }, 60_000);
+
+  it("tells of who comes in, keeping no phone, once also when the account was away", async () => {
+    const logged = (["log", "info", "warn", "error"] as const).map((level) => vi.spyOn(console, level));
+    const f = await fixture(), entered = () => of(f, "joined").filter((one) => !one.bot);
+    await inGroup(f);
+    f.fake.addMember(GROUP, `${BIA.lid}@lid`, ADMIN, { phone_number: `${BIA.phone}@s.whatsapp.net` });
+    await vi.waitFor(() => { expect(entered()).toHaveLength(1); }, WAIT);
+    expect(entered()[0]).toMatchObject({ bot: false, conversation: { id: HERE, kind: "group" }, from: { id: BIA.lid, phone: `+${BIA.phone}` } });
+    f.fake.removeMember(GROUP, `${BIA.lid}@lid`, ADMIN);
+    f.channels.get("one")!.on = false;
+    await f.supervisor.disconnect("one");
+    f.fake.addMember(GROUP, "90000000000004@lid", ADMIN, { phone_number: "5511900000004@s.whatsapp.net" });
+    f.channels.get("one")!.on = true;
+    await f.connect("one");
+    await vi.waitFor(() => { expect(entered()).toHaveLength(2); }, WAIT);
+    await quiet(1000);
+    expect(entered().map(({ from }) => from.id)).toEqual([BIA.lid, "90000000000004"]);
+    for (const phone of [BIA.phone, "5511900000004"]) {
+      expect(session(f)).not.toContain(phone);
+      expect(f.bytes()).not.toContain(phone);
+      expect(logged.flatMap((one) => one.mock.calls).join()).not.toContain(phone);
+    }
   }, 60_000);
 
   it("brings what is written there, with who wrote, who was called and what was answered", async () => {

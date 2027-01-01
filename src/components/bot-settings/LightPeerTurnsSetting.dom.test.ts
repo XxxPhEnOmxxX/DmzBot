@@ -17,7 +17,7 @@ vi.mock("../ModelPicker", () => ({ ModelPicker: () => null, EffortRow: () => nul
 const { setLocale } = await import("@/lib/i18n");
 const { ModelSection } = await import("./ModelSection");
 const { BotEditorContext } = await import("./BotEditorContext");
-const { BOT_SECTIONS, sectionMatches } = await import("./sections");
+const { findSettings } = await import("@/lib/studio/config/find-setting");
 
 const engine = (lightModel?: string) => ({
   instanceId: "claude", driverKind: "claudeAgent", displayName: "Claude", snapshot: { state: "available" },
@@ -75,6 +75,7 @@ describe("teammates' questions and notices on the light model", () => {
   });
 
   it("is found by searching the settings for the light model", () => {
-    expect(sectionMatches(BOT_SECTIONS.find((entry) => entry.id === "model")!, "light model")).toBe(true);
+    const owner = { edits: true, setsUp: true, talks: true, advanced: true, shared: true, operators: true, can: () => true, apps: [] };
+    expect(findSettings("light model", owner).map(({ id }) => id)).toContain("light");
   });
 });

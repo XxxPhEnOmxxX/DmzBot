@@ -24,7 +24,7 @@ import { MainThreadMark } from "./SidebarRowMarkers";
 import { isArchived, mainThreadFirst, orderedThreadList, threadRowActions } from "./SidebarThreadRow";
 import { openBotSettings } from "./bot-panel/panel-link";
 import { UsageBars } from "./EngineUsage";
-import { PUBLISH_ITEM, usePublishItem } from "./publish-template";
+import { usePublishItem } from "./publish-template";
 import { api } from "@/state/api";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { canChat } from "@/lib/can-chat";
@@ -240,16 +240,6 @@ export function ChatMoreMenu({ bot, phoneHeader = false }: { bot: Bot; phoneHead
   return <RoundChatMoreMenu key={bot.threadId} bot={bot} phoneHeader={phoneHeader} />;
 }
 
-export const EXPORT_ITEMS = ["copy", "download"];
-
-/** The Share button's items: Publish, then this conversation copied or downloaded. */
-const exportItems = (items: SidebarMenuItem[]): SidebarMenuItem[] => [
-  ...items.filter((item) => item.key === PUBLISH_ITEM).map((item) => ({ ...item, separatorBefore: false })),
-  ...items.filter((item) => EXPORT_ITEMS.includes(item.key)).map((item, index) => ({
-    ...item, heading: undefined, separatorBefore: index === 0, label: t(item.key === "copy" ? "chat.export.copyConversation" : "chat.export.downloadConversation"),
-  })),
-];
-
 /** The same menu as the chat header's plain ⋯ in Advanced mode, opening on hover below the header. */
 export function ChatHeaderMenu({ bot }: { bot: Bot }): JSX.Element {
   const { items, on } = useChatMoreItems(bot);
@@ -269,42 +259,6 @@ export function ChatHeaderMenu({ bot }: { bot: Bot }): JSX.Element {
           title={t("chat.more")}
         >
           <MoreHorizontal size={16} />
-        </span>
-      )}
-    />
-  );
-}
-
-const PANEL_THREAD_ITEMS = ["find", "new-thread", "threads", "start-fresh", "set-main", "share-team", "share-person", "usage", "activity", "inspector"];
-
-const startsGroup = (items: SidebarMenuItem[]) => items.map((item, index) => ({ ...item, heading: undefined, separatorBefore: index === 0 }));
-
-/** The bot panel's one ⋯: this bot's settings, this thread's actions, then Publish and this thread copied or downloaded. */
-export function PanelMoreMenu({ bot, className, place = "home" }: PanelMoreProps): JSX.Element {
-  return <PanelMoreSheet key={bot.threadId} bot={bot} className={className} place={place} />;
-}
-
-/** `home`: a round button at the panel's start, opening from that edge. `page`: an inner page's header button at its end,
- * opening from the end edge. */
-type PanelMorePlace = "home" | "page";
-type PanelMoreProps = { bot: Bot; className: string; place?: PanelMorePlace };
-
-// Bot settings is the gear beside this menu in the panel's header, not an item in it.
-function PanelMoreSheet({ bot, className, place }: PanelMoreProps): JSX.Element {
-  const home = place === "home";
-  const { items } = useChatMoreItems(bot);
-  const thread = PANEL_THREAD_ITEMS.flatMap((key) => items.filter((item) => item.key === key));
-  const sheet = [...startsGroup(thread), ...startsGroup(exportItems(items))].map((item, index) => index === 0 ? { ...item, separatorBefore: false } : item);
-  return (
-    <SidebarPopoverMenu
-      items={sheet}
-      ariaLabel={t("chat.more")}
-      align={home ? "start" : "end"}
-      triggerClassName={home ? "rounded-full" : "rounded-lg"}
-      triggerTitle={t("chat.more")}
-      renderTrigger={({ open }) => (
-        <span data-panel-share data-panel-more className={cn(className, open && (home ? ELEVATED_OPEN : "bg-ink/[0.08] text-ink"))}>
-          <MoreHorizontal size={16} aria-hidden="true" />
         </span>
       )}
     />

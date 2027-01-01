@@ -318,7 +318,7 @@ export function StudioTreeView({ view, camera, look, bots, happenings, work = NO
     {menu && <OpenMenu key={menu.key} tree={whole} view={view} menu={menu} actionsOf={actionsOf} onDrop={moves?.onDrop} moves={moves} onClose={() => setMenu(null)} />}
     {moves?.over}
     <StudioLinks tree={whole} links={links} />
-    <StudioMinimap camera={camera} tree={tree} layout={layout} />
+    <StudioMinimap camera={camera} tree={tree} layout={layout} open={near ? at : undefined} />
     <FocusedState bot={keyboard.focused === null ? undefined : tree.nodes.get(keyboard.focused)} show={bots.get(tree.nodes.get(keyboard.focused ?? "")?.id ?? "")} />
   </div>;
 }

@@ -117,6 +117,9 @@ const SITES: Readonly<Record<string, readonly Site[]>> = {
   "server/group-exec.ts": [{ calls: { execFile: 1, spawn: 1 }, held: "server", why: "the group runner the server's own programs use" }],
   "server/headless/host-doctor.ts": [{ calls: { execFile: 1 }, held: "server", why: "the headless doctor" }],
   "server/host/bitwarden-cli.ts": [{ calls: { execFile: 1 }, held: "server", why: "the Bitwarden CLI" }],
+  // Erasing a deleted conversation is the server's work, outside the box. The app-server reads session files a boxed
+  // turn could write, so it runs in a scratch home with no config and no sign-in (the file's header).
+  "server/host/codex-thread-delete.ts": [{ calls: { spawn: 1, spawnCli: 1 }, held: "server", why: "compacts Codex's databases, and deletes a deleted conversation's rows through an app-server in a clean home" }],
   "server/host/conversation-folder-cleanup.ts": [{ calls: { execFile: 3 }, held: "server", why: "removes a conversation's folder" }],
   "server/live-codex.ts": [{ calls: { spawnCli: 1 }, held: "server", why: "live voice, only on the local computer (live-access.ts)" }],
   "server/mcp-app-connections.ts": [{ calls: { spawnCli: 1 }, held: "bot", why: "an app's MCP server in the chat" }],

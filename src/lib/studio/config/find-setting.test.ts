@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { PAGE_IDS } from "@/components/bot-panel/panel-link";
-import { BOT_SECTIONS } from "@/components/bot-settings/sections";
 import { setLocale } from "@/lib/i18n";
+import { OLD_BOT_SECTIONS } from "@/testing/old-bot-sections";
 import { findSettings, type Asker } from "./find-setting";
 import { configTarget } from "./targets";
 
@@ -20,7 +20,7 @@ describe("finding a setting of a bot", () => {
   });
 
   it("still finds something by every word the old search knew", () => {
-    for (const { id, keywords } of BOT_SECTIONS) for (const word of keywords) expect(found(word), `${id}: ${word}`).not.toEqual([]);
+    for (const { id, keywords } of OLD_BOT_SECTIONS) for (const word of keywords) expect(found(word), `${id}: ${word}`).not.toEqual([]);
   });
 
   it.each([["soul.md", "instructions"], ["composio", "apps"], ["api key", "vault"], ["senha", "vault"], ["cron", "routines"], ["effort", "effort"], ["rollback", "history"], ["billing", "usage"], ["workspace", "folder"]])("finds by %s the setting %s", (word, id) => {
@@ -75,8 +75,8 @@ describe("finding a setting of a bot", () => {
   });
 
   it("leads where the links lead: no setting of its own place", () => {
-    const places = new Set([...BOT_SECTIONS.map(({ id }) => configTarget(id)), ...PAGE_IDS.map((page) => configTarget("overview", { page }))].map((target) => `${target.open}/${target.row ?? ""}/${target.modal ?? ""}`));
-    const all = new Set([...BOT_SECTIONS.flatMap(({ keywords }) => keywords), "threads", "group"].flatMap((word) => findSettings(word, OWNER)).map(({ target }) => `${target.open}/${target.row ?? ""}/${target.modal ?? ""}`));
+    const places = new Set([...OLD_BOT_SECTIONS.map(({ id }) => configTarget(id)), ...PAGE_IDS.map((page) => configTarget("overview", { page }))].map((target) => `${target.open}/${target.row ?? ""}/${target.modal ?? ""}`));
+    const all = new Set([...OLD_BOT_SECTIONS.flatMap(({ keywords }) => keywords), "threads", "group"].flatMap((word) => findSettings(word, OWNER)).map(({ target }) => `${target.open}/${target.row ?? ""}/${target.modal ?? ""}`));
     // The card itself and what is only missing are no setting.
     for (const place of places) if (!["card//", "card/missing/"].includes(place)) expect([...all], place).toContain(place);
   });

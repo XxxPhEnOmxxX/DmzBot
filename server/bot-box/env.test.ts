@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
+import { AGENTS_MCP_ENV } from "../drivers/agents-mcp-env.ts";
 import { BOX_ENV_NAMES, BOX_ENV_NEVER, BOX_ENV_DMZ_NAMES, BOX_ENV_DMZ_PREFIXES, boxEnvironment, boxEnvironmentAllows, instanceEnvNames, spawnAllowEnv } from "./env.ts";
 
 /** Every other `DMZ_` name the server's code knows: decided to stay on the server, never in a bot's environment. A name
@@ -172,6 +173,12 @@ describe("the box's environment allow-list", () => {
     expect(undecided, "add each to BOX_ENV_DMZ_NAMES in env.ts if a bot's engine, hook or MCP proxy reads it, else to SERVER_ONLY_DMZ here").toEqual([]);
     expect([...BOX_ENV_DMZ_NAMES].filter((name) => SERVER_ONLY_DMZ.has(name))).toEqual([]);
     for (const name of SERVER_ONLY_DMZ) if (!name.endsWith("_")) expect(boxEnvironmentAllows(name), name).toBe(false);
+  });
+
+  // Codex hands its MCP servers their settings by name from its own environment, which is the box's: a setting the box
+  // drops is lost to the agents server, and a bot with no computer would be offered the computer's tools.
+  it("passes every setting the agents server takes", () => {
+    expect(AGENTS_MCP_ENV.filter((name) => !boxEnvironmentAllows(name))).toEqual([]);
   });
 
   it("the test build's box key (test-box-hook.ts) never reaches a bot's box, even vouched for", () => {

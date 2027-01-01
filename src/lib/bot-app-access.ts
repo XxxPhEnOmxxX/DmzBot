@@ -34,12 +34,6 @@ export function accountsFor<T extends { id: string }>(bot: AccessBot, slug: stri
   return !was && accounts.length === 1 ? { use: [accounts[0]!.id] } : { ask: accounts };
 }
 
-/** The app is on, limited to accounts that are all gone: signing in again gives an account another id. */
-export function accountsGone(bot: AccessBot, slug: string, connected: readonly { id: string }[] = []): boolean {
-  const limit = bot.connectorScopes?.accounts?.[slug];
-  return Boolean(limit && connected.length && !connected.some(({ id }) => limit.includes(id)));
-}
-
 /** Why such an app is on and gives nothing: nobody picked its accounts yet, or those picked are gone. */
 export const accountsGoneText = (bot: AccessBot, slug: string) => (bot.connectorScopes?.accounts?.[slug]?.length === 0 ? "apps.accountNone" : "apps.accountGone");
 

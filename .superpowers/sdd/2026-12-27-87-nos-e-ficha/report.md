@@ -39,14 +39,13 @@ Medido na `main` com o #1231, produção, 300 nós, VM de 16 núcleos sem placa 
 
 Vale para o primeiro quadro ou para a ficha inteira? Recomendação: para o primeiro quadro, que é o que a pessoa vê e já cumpre. Levar a ficha inteira a 200 ms pede montar só ao rolar o que fica abaixo da dobra, o que é decisão de desenho.
 
-### Código morto, fora da lista aprovada (U1)
+### Código morto, fora da lista aprovada (U1): apagado
 
-A retirada apagou só o que a lista nomeava. Ficam sem uso no produto, à espera do sim:
+O usuário aprovou em 31/12 (`G25`). Cada nome da lista foi conferido sem uso na integração `d9fc284ab8` e saiu, com os testes e os textos que só ele usava (62 chaves em `en.json` e `pt-br.json`) e os hashes de chaves que não existem mais (142 entradas em `source-hashes.json`).
 
-- Arquivos: `bot-panel/{HeavyBotRow,Keeps,memory-notes}`, `bot-settings/{MemoryFileRows,MemoryUpkeepCard,sections}`, `lib/bot-overview-text`.
-- Exportações: `BotConversations`, `RoutinesCard`, `NewRoutineButton` (só as prévias), `DefaultBotHideNavRow`, `BotKeeps`, `PanelMoreMenu`, `preloadOverNetwork`; o ramo fora de janela de `AvatarEditorCard`.
-- `src/testing/bot-settings.tsx`, `scripts/verify-bot-settings.ts` e a superfície `settings` de `control-dmz-ui.ts`, que não abrem mais janela nenhuma. Recomendação: aposentar.
-- Os textos que só esses nomes usam, e os hashes das 77 chaves retiradas em `source-hashes.json`.
+- **Ficou um:** `DefaultBotHideNavRow` segue em uso por `DefaultBotHideRow`, na identidade do bot novo. Só deixou de ser exportado.
+- **Foi junto:** `docs/verification/bot-settings.md` e o link para ele, que descreviam só a superfície apagada.
+- **Teste que usava peça apagada e prova outra coisa:** a busca de configurações (`find-setting`, `targets`) lê a lista antiga de seções de `src/testing/old-bot-sections.ts`; o cartão do modelo leve e o `useBotApps` foram adaptados; `Conversations.dom.test.ts` passou a montar a página e o botão de nova conversa, e perdeu os nove testes que eram só do cartão.
 
 ### Provas do usuário
 
@@ -66,7 +65,7 @@ A retirada apagou só o que a lista nomeava. Ficam sem uso no produto, à espera
 
 ### Perguntas abertas
 
-- Avisar o dono quando a conta conectada troca de id e o bot fica sem o app. Recomendação: avisar pela caixa pessoal. Hoje o app fica fora em silêncio.
+- **Feito (`G13`, aprovado em 31/12):** o dono, ou quem responde pelo bot da organização, é avisado na caixa pessoal quando nenhuma conta a que o bot está limitado segue conectada (`account-gone-notices.ts`). Uma vez por bot e app; encerra quando ele volta a ter uma conta. Só leitura completa das contas da empresa conta. A linha não leva toque até os apps: a caixa não tem esse gesto. A linha da caixa expira em 30 dias: se a conta continuar fora, o aviso sai de novo então (aceito pelo Chefe). Quem deixa de poder mudar os apps perde a linha, e quem responde hoje é avisado na leitura seguinte. Limites: depois de escolhida a conta nova, o aviso pode levar até a próxima leitura para sumir; e a falta só é notada quando alguém abre os apps ou o bot tenta usar.
 - A spec da 2026-12-27-96 diz que o responsável do setor vê os grupos do canal; o servidor só os manda a quem administra o canal, e vale o que mostra menos.
 
 ## Limites conhecidos

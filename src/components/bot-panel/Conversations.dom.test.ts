@@ -26,7 +26,7 @@ vi.mock("@/lib/use-media-query", async (importOriginal) => ({
   useMediaQuery: () => fixture.wide,
 }));
 
-const { BotConversations, CONVERSATIONS_SHOWN, ThreadsPage, forgetConversationLines } = await import("./Conversations");
+const { NewThreadButton, ThreadsPage, forgetConversationLines } = await import("./Conversations");
 
 const now = Date.now();
 const task = (threadId: string, title: string, order: number, extra: Partial<Task> = {}): Task =>
@@ -61,7 +61,6 @@ const research = (extra: Partial<Bot> = {}): Bot => ({
 
 let host: HTMLDivElement;
 let root: Root;
-const render = (bot: Bot, onOpen: (page: string) => void = () => {}) => flushSync(() => root.render(createElement(BotConversations, { bot, onOpen })));
 const page = (bot: Bot) => flushSync(() => root.render(createElement(ThreadsPage, { bot })));
 const settle = async () => {
   for (let i = 0; i < 4; i++) await new Promise((resolve) => setTimeout(resolve, 0));
@@ -97,7 +96,7 @@ afterEach(() => {
   host.remove();
 });
 
-describe("a bot's conversations in its panel", () => {
+describe("a bot's conversations on its Threads page", () => {
   it("offers the public web conversation link alongside the app link in Advanced mode, and copies its exact address", async () => {
     setAdvancedMode(true);
     const writeText = vi.fn(() => Promise.resolve());
@@ -130,93 +129,10 @@ describe("a bot's conversations in its panel", () => {
     setAdvancedMode(false);
   });
 
-  it("lists three, newest first, with the open one marked, and Show more opens the Threads page", () => {
-    const opened: string[] = [];
-    render(research(), (page) => opened.push(page));
-    expect(CONVERSATIONS_SHOWN).toBe(3);
-    expect(listed()).toEqual(["hiring", "launch", "who"]);
-    expect(row("who").getAttribute("aria-current")).toBe("true");
-    expect(row("launch").getAttribute("aria-current")).toBeNull();
-    expect(row("who").className).toContain("bg-ink/[0.06]");
-    expect(row("launch").className).not.toContain("bg-ink/[0.06]");
-    expect(listed()).not.toContain("run");
-    expect(host.querySelector('[data-panel-card="conversations"] [data-card-label]')!.textContent).toBe("Threads");
-    const more = host.querySelector('[data-panel-page="threads"]')!;
-    expect(more.textContent).toBe("Show more");
-    click(more);
-    expect(opened).toEqual(["threads"]);
-  });
-
-  it("draws each row as a thread icon, its title, and Working, Waiting or when it last changed, as the Threads page does", () => {
-    render(research({ threadId: "pricing", messages: [] }));
-    expect(listed()).toEqual(["hiring", "launch", "pricing"]);
-    expect(row("pricing").textContent).toBe("Competitor pricingWorking");
-    expect(row("pricing").querySelector("[data-thread-working]")!.className).toContain("text-success");
-    expect(row("pricing").querySelector("time")).toBeNull();
-    expect(row("launch").querySelector("[data-thread-working]")).toBeNull();
-    render(research({ threadId: "pricing", messages: [], tasks: tasks.map((task) => task.threadId === "launch" ? { ...task, busy: true, activity: "waiting-on-you" as const } : task) }));
-    expect(row("launch").querySelector("[data-thread-status]")!.textContent).toBe("Waiting");
-    expect(row("launch").querySelector("[data-thread-status]")!.className).toContain("text-warning");
-    expect(row("launch").querySelector("[data-thread-working]")).toBeNull();
-    expect(row("launch").querySelector("svg")).not.toBeNull();
-    expect(row("hiring").querySelector("time")!.className).toContain("text-ink-tertiary");
-  });
-
-  it("keeps the open conversation listed in the third place when it is older than the first three", () => {
-    render(research({ threadId: "gift", messages: [] }));
-    expect(listed()).toEqual(["hiring", "launch", "gift"]);
-  });
-
-  it("lists the main thread first, above a pinned one, however old it is", () => {
-    render(research({ mainThreadId: "gift" }));
-    expect(listed()).toEqual(["gift", "hiring", "who"]);
-    render(research({ mainThreadId: "hiring" }));
-    expect(listed().slice(0, 2)).toEqual(["hiring", "launch"]);
-  });
-
-  it("fetches no last lines for the card", async () => {
-    render(research());
-    await settle();
-    expect(fixture.api).not.toHaveBeenCalled();
-  });
-
-  it("lists the only thread with Show more into the Threads page, and search opens the page on its field", () => {
-    const opened: string[] = [];
-    render(research({ tasks: [task("who", "Who am I?", 2)] }), (page) => opened.push(page));
-    expect(host.querySelector("[data-conversations-new]")).not.toBeNull();
-    expect(listed()).toEqual(["who"]);
-    click(host.querySelector('[data-panel-page="threads"]'));
-    expect(opened).toEqual(["threads"]);
-    opened.length = 0;
-    click(host.querySelector("[data-conversations-search]"));
-    expect(opened).toEqual(["threads"]);
-    page(research({ tasks: [task("who", "Who am I?", 2)] }));
-    expect(document.activeElement).toBe(host.querySelector("[data-conversations-query]"));
-    expect(listed()).toEqual(["who"]);
-  });
-
-  it("focuses the page's search only when the card's search asked for it", () => {
-    page(research());
-    expect(host.querySelector("[data-conversations-query]")).not.toBeNull();
-    expect(document.activeElement).not.toBe(host.querySelector("[data-conversations-query]"));
-  });
-
   it("sets the page's rows in the panel's type: never bolder than medium, a 12px time and a larger unread dot", () => {
     page(research());
     const list = host.querySelector('[role="list"]')!.className.split(" ");
     expect(list).toEqual(expect.arrayContaining(["[&_.font-semibold]:font-medium", "[&_time]:text-[12px]", "[&_time]:text-ink-tertiary", "[&_span.bg-accent]:size-2"]));
-  });
-
-  it("puts search, then a New thread icon button, on the section's label line, above the rows", () => {
-    render(research());
-    expect(host.querySelector('[data-panel-card="conversations"]')!.getAttribute("aria-label")).toBe("Threads");
-    const search = host.querySelector("[data-conversations-search]")!;
-    expect(search.getAttribute("aria-label")).toBe("Search threads");
-    const add = host.querySelector("[data-conversations-new]")!;
-    expect([add.getAttribute("aria-label"), add.getAttribute("title"), add.textContent]).toEqual(["New thread", "New thread", ""]);
-    expect(add.closest("[data-card-label]")).toBe(search.closest("[data-card-label]"));
-    expect(search.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(add.compareDocumentPosition(host.querySelector("[data-conversation]")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("marks an unread reply with a dot and a pinned conversation with a pin before its time, a running one with how long it has worked, and one waiting on the person", async () => {
@@ -325,15 +241,6 @@ describe("a bot's conversations in its panel", () => {
     expect(listed()).toHaveLength(10);
   });
 
-  it("opens a conversation, and leaves the open one alone", () => {
-    render(research());
-    click(row("launch"));
-    expect(fixture.dispatch.mock.calls).toEqual([[{ type: "switchTask", botId: "research", threadId: "launch" }]]);
-    fixture.dispatch.mockReset();
-    click(row("who"));
-    expect(fixture.dispatch).not.toHaveBeenCalled();
-  });
-
   it("opens a conversation from the Threads page", () => {
     page(research());
     click(row("pricing").querySelector('[data-sidebar-thread-row="pricing"]'));
@@ -342,18 +249,19 @@ describe("a bot's conversations in its panel", () => {
 
   it("opens and starts a conversation at phone width", () => {
     fixture.wide = false;
-    render(research());
-    click(row("launch"));
+    page(research());
+    click(row("launch").querySelector('[data-sidebar-thread-row="launch"]'));
     expect(fixture.dispatch.mock.calls).toEqual([
       [{ type: "switchTask", botId: "research", threadId: "launch" }],
     ]);
     fixture.dispatch.mockReset();
+    flushSync(() => root.render(createElement(NewThreadButton, { bot: research(), className: "", iconSize: 14 })));
     click(host.querySelector("[data-conversations-new]"));
     expect(fixture.dispatch.mock.calls).toEqual([[{ type: "newTask", botId: "research" }]]);
   });
 
   it("starts a new thread from its button, keeping the panel open on a wide window", () => {
-    render(research());
+    flushSync(() => root.render(createElement(NewThreadButton, { bot: research(), className: "", iconSize: 14 })));
     const add = host.querySelector("[data-conversations-new]")!;
     expect(add.getAttribute("aria-keyshortcuts")).toBe("Meta+T Control+T");
     click(add);
@@ -409,17 +317,12 @@ describe("a bot's conversations in its panel", () => {
 
   it("keeps the open conversation listed when it is archived and the only one left", () => {
     const two = [task("who", "Who am I?", 2, { archivedAt: now - 1000 }), task("deck", "Summarise the board deck", 4, { archivedAt: now - 2000 })];
-    render(research({ tasks: two }));
-    expect(listed()).toEqual(["who"]);
-    expect(host.querySelector('[data-panel-page="threads"]')!.textContent).toBe("Show more");
     page(research({ tasks: two }));
     expect(listed()).toEqual(["who"]);
     expect(toggleOf("archived").textContent).toBe("Archived1");
   });
 
   it("lists archived threads under Archived on the page, where they can be unarchived", () => {
-    render(research({ tasks: tasks.map((task) => task.threadId === "launch" || task.threadId === "deck" ? { ...task, archivedAt: now - 1000 } : task) }));
-    expect(listed()).toEqual(["hiring", "who", "pricing"]);
     page(research({ tasks: tasks.map((task) => task.threadId === "launch" || task.threadId === "deck" ? { ...task, archivedAt: now - 1000 } : task) }));
     const active = ["pricing", "hiring", "who", "podcasts", "compare", "trip", "taxes", "gift"];
     expect(listed()).toEqual(active);
@@ -436,8 +339,6 @@ describe("a bot's conversations in its panel", () => {
   it("moves ended threads out of the card into Ended on the page, folded until opened", () => {
     const lead = { botId: "lead", name: "Lead", at: now };
     const endedTasks = tasks.map((task) => task.threadId === "launch" || task.threadId === "pricing" ? { ...task, busy: false, activity: undefined, closedBy: lead } : task);
-    render(research({ tasks: endedTasks }));
-    expect(listed()).toEqual(["hiring", "who", "deck"]);
     page(research({ tasks: endedTasks }));
     const active = ["hiring", "who", "deck", "podcasts", "compare", "trip", "taxes", "gift"];
     expect(listed()).toEqual(active);
@@ -454,8 +355,6 @@ describe("a bot's conversations in its panel", () => {
   it("keeps an ended conversation in the list while it is open or the main one, and finds ended ones in search", () => {
     const lead = { botId: "lead", name: "Lead", at: now };
     const endedTasks = tasks.map((task) => ["who", "gift", "deck"].includes(task.threadId) ? { ...task, closedBy: lead } : task);
-    render(research({ mainThreadId: "gift", tasks: endedTasks }));
-    expect(listed()).toEqual(["gift", "hiring", "who"]);
     page(research({ mainThreadId: "gift", tasks: endedTasks }));
     expect(listed()).toContain("who");
     expect(listed()).not.toContain("deck");
@@ -464,11 +363,9 @@ describe("a bot's conversations in its panel", () => {
     expect(listed()).toEqual(["deck"]);
   });
 
-  it("lists the card when the only other conversation has ended, and finds it on the page", () => {
+  it("finds on the page the only other conversation, which has ended", () => {
     const lead = { botId: "lead", name: "Lead", at: now };
     const two = [task("who", "Who am I?", 2), task("deck", "Summarise the board deck", 4, { closedBy: lead })];
-    render(research({ tasks: two }));
-    expect(listed()).toEqual(["who"]);
     page(research({ tasks: two }));
     expect(toggleOf("ended").textContent).toBe("Ended1");
     type(host.querySelector<HTMLInputElement>("[data-conversations-query]")!, "board");

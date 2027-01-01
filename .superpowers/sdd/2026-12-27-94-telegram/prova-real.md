@@ -9,7 +9,7 @@ Um ensaio com um bot de verdade, criado só para teste. Tudo já foi provado con
 - **Aqui:** a prova usa um bot de teste, e só o usuário escreve para ele.
 - **No servidor que receber canais de verdade:** disco cifrado, com a chave guardada à parte, é requisito. Confere-se antes de o primeiro canal aceitar contato de fora.
 
-A tela de conectar (T20 da 87) já entrou: no nó **Canais**, “Novo canal”, tipo Telegram, nome, “Criar canal”; a mesma janela pede o token. Ela ainda não diz tudo o que a spec pede (ver abaixo).
+A tela de conectar já entrou: no nó **Canais**, “Novo canal”, tipo Telegram, nome, “Criar canal”; a mesma janela mostra o passo a passo do @BotFather e pede o token.
 
 Faltam duas coisas. Sem qualquer uma delas, a prova não começa.
 
@@ -20,16 +20,17 @@ Faltam duas coisas. Sem qualquer uma delas, a prova não começa.
 
 **O token** é digitado pelo usuário, na tela. Não vai a conversa, arquivo, comando nem captura.
 
-## O que a tela de hoje mostra
+## O que a tela mostra
 
-Lido no código em 2026-12-30, sem rodar a tela. Os textos próprios do Telegram estão nos catálogos e nenhuma tela os lê. O “espera-se” do roteiro continua o da spec; a diferença abaixo se anota na prova, se ainda existir nesse dia.
+Conferido no código e nos testes em 2026-12-31. **Não provado** com o Telegram real: a prova é do usuário.
 
-| Passo | A spec pede | A tela mostra hoje |
-| --- | --- | --- |
-| antes do 1 | como criar o bot no @BotFather | só o campo “Token” |
-| 1 | “O Telegram não aceitou este token.” | “O serviço recusou a credencial. Digite de novo.” |
-| 2 | “Conectado como @nome.” | “Conectado.” |
-| 3 | o bot já está ligado a outro sistema | “Outro sistema está usando esta mesma conexão.” |
+| Passo | A tela mostra |
+| --- | --- |
+| antes do 1 | como criar o bot no @BotFather, a nota das 24 horas, o campo “Token do bot” e o aviso do disco |
+| 1 | “O Telegram não aceitou este token. Gere outro no @BotFather e cole aqui.” |
+| 2 | “Conectado como @nome.”, a quem administra o canal |
+| 3 | “Este bot já está ligado a outro sistema. Crie um bot só para o DmzBot.” |
+| 8 | nada na janela: confere-se na conversa |
 
 ## Roteiro
 

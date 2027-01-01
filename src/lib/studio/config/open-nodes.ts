@@ -1,6 +1,8 @@
 // What is open on the map to configure each bot (2026-12-27-87): one thing at a time on a bot, its card or one of its
 // families, and as many bots at once as the person wants. Lives outside React, for as long as the page does.
+import type { Box, View } from "../camera";
 import type { Size } from "../layout";
+import type { Side } from "../tree";
 
 export const FAMILIES = ["tools", "folders", "memory", "skills", "routines", "links", "channels"] as const;
 export type Family = (typeof FAMILIES)[number];
@@ -58,6 +60,19 @@ const UNMEASURED = 240;
 
 /** The width of an open node and the height it scrolls past, in pixels of the screen. */
 export const openLimits = (what: OpenWhat, viewport: Size): Size => ({ width: Math.min(what === "card" ? CARD_WIDTH : WIDTH, viewport.width), height: Math.floor(viewport.height * TALLEST) });
+
+/** What the pill at the foot of the map takes of it, and the least an open node is cut to for it. */
+const PILL = 66, SHORTEST = 160;
+
+/** How tall an open node may be on the screen with its top at `top`: its limit, and never down under the pill. */
+export const openRoom = (limit: number, top: number, viewport: Size): number => Math.min(limit, Math.max(SHORTEST, Math.floor(viewport.height - PILL - top)));
+
+/** Where an open node falls on the screen. `box` is the room the tree keeps for it. */
+export function openOnScreen(what: OpenWhat, view: View, box: Box, side: Side | undefined, viewport: Size): Box {
+  const grows = Math.max(1, view.scale), { width: wide, height: limit } = openLimits(what, viewport), width = wide * grows;
+  const x = view.x + (side === "left" ? (box.x + box.width) * view.scale - width : box.x * view.scale), y = view.y + box.y * view.scale;
+  return { x, y, width, height: openRoom(Math.min(limit, box.height * OPEN_SCALE) * grows, y, viewport) };
+}
 
 /** The room the tree keeps for an open node, in the map's own units: what it takes of the screen at the smallest zoom it is
  * drawn at, so that no zoom arranges the tree again. `measured` and `viewport` are in pixels of the screen. */
