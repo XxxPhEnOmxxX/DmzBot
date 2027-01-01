@@ -255,3 +255,9 @@ Decisão do Chefe por delegação de 31/12 ("Tome as decisões mais eficientes e
 Feito aqui: `writeOutside.agreed` (ampliar só na tela), `able.writeOutsideDeclares`, a recusa, `relation: "agreed"` no início e `writeOutsideAgreed` na auditoria do mandato. Sem coluna nova: o mandato é arquivo. A caixa na tela e as duas chaves dela são da exec-97d, por cima deste commit. Autorização antiga não tem a declaração: no canal de modelos passa a ser recusada.
 
 Desvio do plano: `starts.ts`, `messenger-order.ts`, a ferramenta `write_first` e os goldens não mudaram (a ordem de uma pessoa já declarava, e o campo `template` já existia).
+
+## Nome dito: quem disse (31/12, exec-85a)
+
+Decisão do Chefe: o contato guarda quem deu o nome, `said: "order" | "admin"`, e a lista só mostra "Nome informado por quem pediu a mensagem" para `order`. Some a regra que olhava o `provisional` na rota: a marca saía quando o serviço informava o id sem nome, e o nome digitado pelo administrador passava a dizer que veio de quem pediu. Limite: contato guardado antes disto (`said: true`) não mostra a linha; não há instalação em produção.
+
+Limite do grupo D: mensagem já aceita e agendada sai mesmo que a declaração ou a autorização seja retirada depois.
