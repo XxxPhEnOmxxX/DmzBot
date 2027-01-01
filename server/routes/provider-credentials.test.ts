@@ -164,7 +164,7 @@ describe("a provider's declaration and key", () => {
     const { call } = await serve();
     for (const id of ["claude-keyed", "acme", "absent"]) expect((await call("POST", `/api/instances/${id}/credential/start`)).status).toBe(404);
     expect((await (await serve(ownerTestSession(), { boxed: () => false, loginFile: () => undefined })).call("POST", "/api/instances/claude/credential/start")).status).toBe(409);
-    expect((await (await serve(holding(["bots.manage"]))).call("POST", "/api/instances/claude/credential/start")).status).toBe(403);
+    expect((await (await serve(holding("bots.manage"))).call("POST", "/api/instances/claude/credential/start")).status).toBe(403);
   });
 
   it("removes the key: the next request has none", async () => {
