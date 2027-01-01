@@ -22,12 +22,14 @@ export interface EventChannelThreadsDeps {
   guides?(channel: string, botId: string): boolean;
   /** The flow ended the subject of this conversation, by an event of this type. */
   subjectClosed?(threadId: string, event: string): void;
+  /** The time zone of a person, by key. */
+  zone?(person: string): string | undefined;
   now?(): number;
 }
 
 const keyOf = (batch: string) => `event-channel:${batch}`;
 
-export function createEventChannelThreads({ channels, store, lines, kept = () => false, guides = () => false, subjectClosed, now = Date.now }: EventChannelThreadsDeps) {
+export function createEventChannelThreads({ channels, store, lines, kept = () => false, guides = () => false, subjectClosed, zone, now = Date.now }: EventChannelThreadsDeps) {
   const { conversations } = channels;
   const listeners: ((thread: string) => void)[] = [];
 
@@ -52,7 +54,7 @@ export function createEventChannelThreads({ channels, store, lines, kept = () =>
     // Opened for this same notice before a stop. One that ended is not used again: its notice waited for a new run.
     const opened = store.tasks(botId).find((task) => task.creationKey === creationKey && !task.closedBy);
     if (opened) return opened.threadId;
-    const title = sessionTitle(channel.flow.name, now(), store.tasks(botId).map((task) => task.title));
+    const title = sessionTitle(channel.flow.name, now(), store.tasks(botId).map((task) => task.title), zone?.(channel.author));
     const task = store.createTask(botId, title, false, undefined, { kind: "channel", botId: bot.id, name: bot.name, at: now() }, undefined, undefined, undefined, undefined, creationKey);
     if (!task) throw new Error("The conversation of this notice could not be opened.");
     return task.threadId;

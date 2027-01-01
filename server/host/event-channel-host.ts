@@ -38,6 +38,7 @@ export interface EventChannelHostDeps extends Pick<EventChannelWakeDeps, "single
   /** When something last happened in a conversation (line-idle.ts). Asked only with the single line on; off, only events count. */
   usedAt?(threadId: string): number;
   subjectClosed?: EventChannelThreadsDeps["subjectClosed"];
+  zone?: EventChannelThreadsDeps["zone"];
   mcp: ChannelMcp;
   ingress(): { available: boolean; baseUrl: string };
   visible(auth: RequestAuth): SeenBots;
@@ -87,7 +88,7 @@ export function channelParties(bots: ServerBots, org?: ChannelOrg): Pick<EventCh
 
 export type EventChannelHost = ReturnType<typeof createEventChannelHost>;
 
-export function createEventChannelHost({ dataDir, ingress, visible, people, level, bot, units, respondsFor, need, tools, mcp, store, busy, botState, spent, waits, stopTurn, deleteTasks, authority, parked, lines, kept, guides, usedAt, subjectClosed, ...lent }: EventChannelHostDeps) {
+export function createEventChannelHost({ dataDir, ingress, visible, people, level, bot, units, respondsFor, need, tools, mcp, store, busy, botState, spent, waits, stopTurn, deleteTasks, authority, parked, lines, kept, guides, usedAt, subjectClosed, zone, ...lent }: EventChannelHostDeps) {
   const channels = openEventChannels(dataDir, { authorship: {
     taking(channel, { slots }, by) {
       // The bots named and still there; who may put a team in it is asked by whoever takes the change.
@@ -101,7 +102,7 @@ export function createEventChannelHost({ dataDir, ingress, visible, people, leve
   }, answers: (channel, slot) => {
     const filling = channel.slots[slot];
     return filling !== undefined && lent.members(filling).some((id) => botState(id) !== "missing" && !spent(id) && takes(id, channel, slot));
-  }, ...(usedAt ? { usedAt: (threadId: string) => (lent.singleLine() ? usedAt(threadId) : null) } : {}) }), threads = createEventChannelThreads({ channels, store, lines, ...(kept ? { kept } : {}), ...(guides ? { guides } : {}), ...(subjectClosed ? { subjectClosed } : {}) });
+  }, ...(usedAt ? { usedAt: (threadId: string) => (lent.singleLine() ? usedAt(threadId) : null) } : {}) }), threads = createEventChannelThreads({ channels, store, lines, ...(kept ? { kept } : {}), ...(guides ? { guides } : {}), ...(subjectClosed ? { subjectClosed } : {}), ...(zone ? { zone } : {}) });
   const { lacks: ready, ownerLacks, leftOut, takes } = createChannelReadiness({ channels, people, level, bot, need, tool: mcp.state, members: lent.members, units, respondsFor });
   const wake = createEventChannelWake({
     channels, threads, ready, ownerLacks, ...lent, works: busy, questions: { store, waits, stopTurn },

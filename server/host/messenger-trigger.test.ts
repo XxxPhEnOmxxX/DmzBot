@@ -26,7 +26,7 @@ const trigger = (id: string, more: Partial<MessengerTrigger> = {}): MessengerTri
   instructions: `Do ${id}.`, responsible: "p_ana", enabled: true, pausedReason: null, revision: 1, createdAt: 1, updatedAt: 1, ...more,
 });
 
-function fixture() {
+function fixture(zone?: (person: string) => string | undefined) {
   const dir = mkdtempSync(join(tmpdir(), "dmz-trigger-work-")), store = openMessengers(dir);
   closes.push(() => removeTempDir(dir), () => store.close());
   const triggers = new Map([["a", trigger("a")], ["b", trigger("b", { name: "Trigger b" })]]), standing = new Map<string, TriggerStanding>(), blocked = new Map<string, AutomationPause>(), left = new Set<string>();
@@ -38,7 +38,7 @@ function fixture() {
       events, refOf: store.refOf, lines, triggers: { byId: (id) => triggers.get(id) ?? null, firesAt: (id, place) => triggers.has(id) && (standing.get(id)?.is ?? "on") === "on" && !left.has(place) },
       channelName: () => "Front desk", check: (id) => blocked.get(id), runs: host.deps.runs,
       store: { ...host.store, createTask: (...asked: Parameters<typeof host.store.createTask>) => { opened.push(asked); return host.store.createTask(...asked); }, activePath: (thread: string) => messages.get(thread) ?? [] } as never,
-      kept: (thread) => kept.has(thread), tell: (news) => { told.push(news); },
+      kept: (thread) => kept.has(thread), ...(zone ? { zone } : {}), tell: (news) => { told.push(news); },
     });
     closes.push(() => work.stop());
     return work;
@@ -61,6 +61,13 @@ function fixture() {
 }
 
 describe("one that fired", () => {
+  it("is titled with the hour of who answers for it", () => {
+    const { runs, fell, start, opened } = fixture((person) => (person === personKeyOf("p_ana") ? "Asia/Tokyo" : undefined));
+    fell();
+    start(runs[0]!);
+    expect(opened[0]![1]).toBe(`Trigger a · ${new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 16).replace("T", " ")}`);
+  });
+
   it("is one run of its bot, for who answers for it, and one conversation of its own line, closed as it ends", () => {
     const { runs, fell, start, end, lines, host, work, opened, waiting } = fixture();
     fell();

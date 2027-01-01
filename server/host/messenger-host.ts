@@ -153,6 +153,8 @@ export interface MessengerHostDeps {
   markRead(threadId: string, source: OutsideSource): void;
   inbox(): Pick<PersonInbox, "deliver" | "tellOnce" | "over">;
   personLanguage(key: string | undefined): string | undefined;
+  /** The time zone of a person, by key. */
+  zone?(person: string): string | undefined;
   threadLanguage(threadId: string): string | undefined;
   publicUrl(): string | null;
   /** The receiver services outside call. */
@@ -328,7 +330,13 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     return owner !== undefined && (owner === null || owner === personId) && messengers.linkFor(channel, bot, personId) !== null && uses(personId, bot);
   };
   const strangers = createMessengerMandate({ messengers, authority: deps.authority, db: db.db });
-  const contacts = createMessengerContact({ db: db.db, store, lines: deps.lines, endSession: deps.endSession, busy: deps.busy, dropFiles: deps.dropFiles, deleteTasks: deps.deleteTasks, passedOn: deps.passedOn, channelName: (channel) => messengers.channel(channel)?.name ?? null, stopped: (thread) => deps.own?.askedToStop?.(thread, true), nameOf: (id, sealed) => openSender(db, "contact", id, sealed)?.name ?? null });
+  /** Whoever answers for a conversation of a contact: whose the channel is, who lets it answer the unknown, or whose the bot is. */
+  const answersForContact = (channel: string, botId: string): string | null => {
+    const owner = messengers.channel(channel)?.owner, link = messengers.linkFor(channel, botId), bot = store.bot(botId);
+    return (owner ? personKeyOf(owner) : link && strangers.responsible(link.id)) || (bot && (bot.defaultBot?.person ?? botOwner(bot))) || null;
+  };
+  const zoneOf = (person: string | null): string | undefined => (person === null ? undefined : deps.zone?.(person));
+  const contacts = createMessengerContact({ zone: (channel, botId) => zoneOf(answersForContact(channel, botId)), db: db.db, store, lines: deps.lines, endSession: deps.endSession, busy: deps.busy, dropFiles: deps.dropFiles, deleteTasks: deps.deleteTasks, passedOn: deps.passedOn, channelName: (channel) => messengers.channel(channel)?.name ?? null, stopped: (thread) => deps.own?.askedToStop?.(thread, true), nameOf: (id, sealed) => openSender(db, "contact", id, sealed)?.name ?? null });
   deps.own?.namedBy?.(contacts.contactName);
   const personOf = accounts.speaks, trace = createTrace(db), owners = createOwners(db);
   const outage = createMessengerOutage({ inbox: deps.inbox, channels: messengers, language: deps.personLanguage });
@@ -394,6 +402,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   const callers = createGroupCallers(db);
   const groupLeaves = createGroupLeaves({ store: db, leave: (channel, id) => supervisor.leave(channel, id), left: (channel, id) => { groups.leftBehind(channel, id); } });
   const groups = createMessengerGroupHost({
+    zone: (conversation) => { const responsible = messengerGroups.responsibleOf(conversation); return zoneOf(responsible === null ? null : personKeyOf(responsible)); },
     store: db, callers, limited: (id) => { const state = supervisor.stateOf(id); return state.is === "on" && state.limited !== undefined; }, declaresAll: (id) => service(id).can.groupReads === "all", enqueue: outbox.enqueue, onOutcome: outbox.onOutcome, talks: store, lines: deps.lines, busy: deps.busy, groups: messengerGroups, channel: messengers.channel, nameOf, confines: deps.confines, connects: deps.connects,
     publicUrl: deps.publicUrl, uses: usesInGroup, leaves: (channel, id) => supervisor.leave(channel, id), connected: (channel) => supervisor.connectionOf(channel) !== null, leavesLater: (channel, id) => { groupLeaves.add(channel, id); }, stays: (channel, id) => groupLeaves.cancel(channel, id),
     async lists(channel) {
@@ -493,7 +502,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   const invites = createInvites({ store: db, people: accounts });
   const triggers = createTriggerHost({
     store: db, triggers: messengerTriggers, messengers, authority: deps.authority, audit: identity.recordAudit, mandates: deps.mandates, edits: (personId, bot) => deps.level(personKeyOf(personId), bot) === "edit",
-    work: { runs: deps.runs, lines: deps.lines, store, kept: deps.kept }, notice: outage, personName: (id) => people.byKey(personKeyOf(id))?.name ?? null, groupName: groups.nameOf, groupMode: (id) => messengerGroups.group(id)?.mode ?? undefined,
+    work: { runs: deps.runs, lines: deps.lines, store, kept: deps.kept, zone: deps.zone }, notice: outage, personName: (id) => people.byKey(personKeyOf(id))?.name ?? null, groupName: groups.nameOf, groupMode: (id) => messengerGroups.group(id)?.mode ?? undefined,
     people: { spaceOf: (channel) => service(channel).space, personOf, uses: usesInGroup, ours: signedIn.ours },
     news: { deliver: (to, item) => deps.inbox().deliver(to, item), language: deps.personLanguage, isActive: (key) => people.byKey(key)?.state === "active", botName: nameOf },
     confines: deps.confines, mandate: deps.mandate, singleLine: deps.singleLine, teamwork: deps.teamwork,
