@@ -152,7 +152,9 @@ export function createAgentLinkToolHost(deps: AgentLinkToolHostDeps) {
       const word = (one: LinkName) => (typeof one === "string" ? one : `\u0001${unseen.push(UNSEEN[one.unseen]) - 1}\u0001`);
       const said = (at: string) => serverLine(language, unseen[Number(at)]!);
       const text = serverLine(language, typeof name !== "string" && name.unseen === "administration" ? UNNAMED[news] ?? NEWS[news] : NEWS[news], { name: word(name), can: allowed, from: word(from ?? mine), to: word(to ?? mine) })
+        // oxlint-disable-next-line no-control-regex -- \u0001 marks where an unnamed party goes
         .replace(/(?<=^|\. )\u0001(\d)\u0001/g, (_, at: string) => said(at)[0]!.toUpperCase() + said(at).slice(1))
+        // oxlint-disable-next-line no-control-regex -- \u0001 marks where an unnamed party goes
         .replace(/\u0001(\d)\u0001/g, (_, at: string) => said(at));
       deps.deliver(who.key, { title: serverLine(language, "server.links.news.title"), text, botId: own?.id ?? "" });
       // A personal DmzBot's main conversation is its first one, whichever is open now.
