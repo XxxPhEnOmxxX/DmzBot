@@ -408,6 +408,33 @@ describe("writing first to people outside", () => {
     }
   });
 
+  const TICK = "To save, check the declaration.";
+  const described = () => document.getElementById(confirm().getAttribute("aria-describedby") ?? "")?.textContent;
+
+  it("says the declaration is what is missing, only when nothing else is, and ties the reason to Confirm", async () => {
+    const { chooseMandate } = await import("./MandateDialog");
+    fixture.view = view({ mandate: had(filled), able: able({ writeOutsideDeclares: true }) });
+    void chooseMandate("ch1", "Reminders", fixture.view as never);
+    await tick();
+    expect(described()).toBe(TICK);
+    type("People a day", "");
+    expect(described()).toBeUndefined();
+    expect(dialog()!.textContent).not.toContain(TICK);
+    type("People a day", "20");
+    press(control("I declare that the people"));
+    expect(described()).toBeUndefined();
+    expect(dialog()!.textContent).not.toContain(TICK);
+  });
+
+  it("puts the unavailable source before the declaration", async () => {
+    const { chooseMandate } = await import("./MandateDialog");
+    fixture.view = view({ mandate: had(byTool), able: able({ sourceTools: [], writeOutsideDeclares: true }) });
+    void chooseMandate("ch1", "Reminders", fixture.view as never);
+    await tick();
+    expect(described()).toBe(WHY);
+    expect(dialog()!.textContent).not.toContain(TICK);
+  });
+
   it("does not blame the source for a field still to be filled", async () => {
     fixture.view = view({ able: able({ writeOutside: ["tool"], sourceTools: apps }) });
     void askMandate("r1", "Reminders");

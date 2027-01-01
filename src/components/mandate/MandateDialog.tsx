@@ -1,7 +1,7 @@
 // What an automation may do by itself (ADR 0021), chosen by its responsible: the step asked before it is turned on, and
 // the line that shows and changes it. It takes the automation's id alone, so it serves every kind the server has a
 // mandate for. The server decides what is allowed; what this dims is only a courtesy.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { X } from "lucide-react";
@@ -52,6 +52,7 @@ function MandateDialog({ name, view, tables, onSave, onReload, onClose }: { name
   const [draft, setDraft] = useState(NO_DRAFT);
   const [outsiders, setOutsiders] = useState(() => writeOutsideDraft(had?.writeOutside));
   const ref = useRef<HTMLDivElement>(null);
+  const whyId = useId();
   useModalDialog(ref, onClose);
   const waits = able.wait !== false;
   const sources = able.writeOutside ?? [], apps = able.sourceTools ?? [], declares = able.writeOutsideDeclares === true;
@@ -89,6 +90,9 @@ function MandateDialog({ name, view, tables, onSave, onReload, onClose }: { name
     }
   };
   const held = sources.length > 0 && outsiders.on && !writeOutsideOf(outsiders, sources, apps, declares);
+  // One reason at a time, and only those the fields themselves do not show.
+  const blocker = !held ? null : sourceUnavailable(outsiders, sources, apps) ? "automations.mandate.writeOutside.sourceUnavailable" as const
+    : writeOutsideOf(outsiders, sources, apps) ? "automations.mandate.writeOutside.agreedMissing" as const : null;
   const row = "flex items-start gap-2 text-[13px] text-ink";
   const why = "block text-[12px] text-ink-secondary";
 
@@ -157,9 +161,9 @@ function MandateDialog({ name, view, tables, onSave, onReload, onClose }: { name
           {error && <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-[12px] text-danger">{error}</p>}
         </div>
         <div className="flex flex-wrap justify-end gap-2 border-t border-hairline/40 px-5 py-3.5">
-          {held && sourceUnavailable(outsiders, sources, apps) && <p role="status" className="w-full text-[12px] text-warning">{t("automations.mandate.writeOutside.sourceUnavailable")}</p>}
+          {blocker && <p id={whyId} role="status" className="w-full text-[12px] text-warning">{t(blocker)}</p>}
           <button type="button" onClick={onClose} className="rounded-xl px-4 py-2 text-[13px] text-ink-secondary hover:bg-raised hover:text-ink">{t("automations.newBox.cancel")}</button>
-          <button type="button" disabled={saving || (!chosen && !draft.source.trim() && !outsiders.on) || held} onClick={() => void save()} className="rounded-xl bg-accent px-4 py-2 text-[13px] font-medium text-accent-ink hover:brightness-110 disabled:opacity-40">{t("automations.mandate.save")}</button>
+          <button type="button" disabled={saving || (!chosen && !draft.source.trim() && !outsiders.on) || held} aria-describedby={blocker ? whyId : undefined} onClick={() => void save()} className="rounded-xl bg-accent px-4 py-2 text-[13px] font-medium text-accent-ink hover:brightness-110 disabled:opacity-40">{t("automations.mandate.save")}</button>
         </div>
       </div>
     </div>
