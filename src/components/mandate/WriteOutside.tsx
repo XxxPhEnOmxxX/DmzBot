@@ -31,6 +31,11 @@ export function writeOutsideDraft(had: Mandate["writeOutside"]): OutsideDraft {
 
 const fromOf = (draft: OutsideDraft, sources: OutsideSource[]): OutsideSource => sources.includes(draft.from) ? draft.from : sources[0]!;
 
+/** A source of the number that cannot be used, which is not the same as one still to be chosen. */
+export function sourceUnavailable(draft: OutsideDraft, sources: OutsideSource[], apps: SourceApp[]): boolean {
+  return fromOf(draft, sources) === "tool" && !toolNamed(apps, draft.tool) && (!apps.length || draft.tool !== "");
+}
+
 /** Null while it is off or something is missing. */
 export function writeOutsideOf(draft: OutsideDraft, sources: OutsideSource[], apps: SourceApp[] = [], declares = false): NonNullable<Mandate["writeOutside"]> | null {
   const to = draft.to.trim(), reason = draft.reason.trim(), country = draft.country.trim(), perDay = Number(draft.perDay);

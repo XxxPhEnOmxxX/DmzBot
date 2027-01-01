@@ -388,6 +388,47 @@ describe("writing first to people outside", () => {
     expect(sent()[0]![1].writeOutside).toEqual({ ...filled, agreed: true });
   });
 
+  const WHY = "Can't save: the source of the number isn't available.";
+  const byTool = { ...filled, source: { kind: "tool", tool: "GOOGLESHEETS_BATCH_GET", server: "composio" } };
+  const had = (writeOutside: unknown) => ({ classes: [], native: "refused", outside: "refuse", writeOutside });
+
+  it("says why it cannot save while the source of the number is not available", async () => {
+    const { chooseMandate } = await import("./MandateDialog");
+    const gone = [{ sourceTools: [], sourceToolsFailed: true }, { sourceTools: [] }, { sourceTools: [{ app: "HubSpot", tools: [{ slug: "HUBSPOT_SEARCH_CONTACTS", name: "Search contacts" }] }] }];
+    for (const more of [...gone, { sourceTools: [], writeOutsideDeclares: true }]) {
+      fixture.view = view({ mandate: had(byTool), able: able(more) });
+      const answer = chooseMandate("ch1", "Reminders", fixture.view as never);
+      await tick();
+      type("People a day", "21");
+      expect(confirm().disabled).toBe(true);
+      expect(dialog()!.querySelector('[role="status"]')?.textContent).toContain(WHY);
+      press(button("Cancel"));
+      await answer;
+      await tick();
+    }
+  });
+
+  it("does not blame the source for a field still to be filled", async () => {
+    fixture.view = view({ able: able({ writeOutside: ["tool"], sourceTools: apps }) });
+    void askMandate("r1", "Reminders");
+    await tick();
+    press(control(ALLOW));
+    expect(confirm().disabled).toBe(true);
+    expect(dialog()!.textContent).not.toContain(WHY);
+  });
+
+  it("saves the rest once writing first is turned off, whatever the source", async () => {
+    const { chooseMandate } = await import("./MandateDialog");
+    fixture.view = view({ mandate: had(byTool), able: able({ sourceTools: [], sourceToolsFailed: true, writeOutsideDeclares: true }) });
+    const answer = chooseMandate("ch1", "Reminders", fixture.view as never);
+    await tick();
+    press(control(ALLOW));
+    expect(dialog()!.textContent).not.toContain(WHY);
+    press(confirm());
+    await expect(answer).resolves.toBe(true);
+    expect(sent()[0]![1]).toEqual({ classes: [], native: "refused", outside: "refuse" });
+  });
+
   it("is part of what the line says the automation may do", async () => {
     const { mandateWords } = await import("./MandateDialog");
     expect(mandateWords({ classes: [], native: "refused", outside: "refuse", writeOutside: filled } as never)).toBe("write first to people outside");
