@@ -129,6 +129,15 @@ describe("the groups of a channel", () => {
     ]) expect(text(), said).toContain(said);
   });
 
+  const WAITS = "Waiting for the introduction to reach the group. Until then, the bot neither reads nor answers there.";
+  it.each([[true, true], [false, true], [true, false]])("says that a group waits for the introduction, also to who only sees the channel (manages %s, waits %s)", async (manage, presenting) => {
+    manages = manage; leaked = true;
+    groups = [group({ mode: "follows" as never, ...(presenting ? { presenting: true as const } : {}) })];
+    await draw();
+    await open();
+    expect(text().includes(WAITS)).toBe(presenting);
+  });
+
   it("opens one with what is known of it", async () => {
     groups = [group({ mode: "follows" as never, readsAll: false, writes: false, waiting: 17, initiativePaused: true })];
     await draw();

@@ -141,7 +141,7 @@ export function createMessengerRoutes(deps: MessengerRouteDeps): RouteHandler {
       groups: deps.groups.views(channel.id, reader).map((group) => ({ ...group, bots: group.bots.filter(seen), tools: group.tools.filter(({ bot }) => seen(bot)), ...(group.bots.every(seen) ? {} : { hidden: true as const }) })),
     });
     // Who only answers for its unit is told what each group is and who answers for it, and nothing of how it is set up.
-    const seenGroups = () => groups(sees).groups.map(({ id, name, state, mode, bots, responsible, hiddenResponsible, hidden }) => ({ id, name, state, mode, bots, responsible, ...(hiddenResponsible ? { hiddenResponsible } : {}), ...(hidden ? { hidden } : {}) }));
+    const seenGroups = () => groups(sees).groups.map(({ id, name, state, mode, bots, responsible, hiddenResponsible, hidden, presenting }) => ({ id, name, state, mode, bots, responsible, ...(presenting ? { presenting } : {}), ...(hiddenResponsible ? { hiddenResponsible } : {}), ...(hidden ? { hidden } : {}) }));
     const author = () => {
       const name = names.person(channel.connectedBy ?? channel.createdBy);
       return name === null ? {} : channel.connectedBy === null ? { createdBy: name } : { connectedBy: name };

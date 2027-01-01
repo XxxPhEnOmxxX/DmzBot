@@ -349,6 +349,7 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
     },
     /** Whether the group's channel is down, so that leaving it waits. */
     offline,
+    readsAll: (group: string): boolean => readsOf(group) === "all",
     /** Has the bot leave once the channel is back; false while the channel is up. */
     later(group: string): boolean {
       const from = channelOf(group), id = from === null ? undefined : kept(group)?.id;
