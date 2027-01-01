@@ -484,12 +484,41 @@ describe("a contact who asked to get no more messages", () => {
     expect(fx.only()).toMatchObject({ status: "stalled", reason: "asked-to-stop" });
   });
 
-  it("is cancelled all the same when a person ends the session", async () => {
+  it("is not what a new execution goes on with, though its caller named it", async () => {
+    const fx = await owing(), { id } = fx.only();
+    fx.life().askedToStop("t-kiwi", false);
+    fx.begin("Order 7 again", { demand: id });
+    expect(fx.life().demands.get(id)).toMatchObject({ status: "stalled", reason: "asked-to-stop" });
+    expect(fx.life().demands.runsOf(id)).toHaveLength(1);
+    expect(fx.all()).toHaveLength(2);
+    fx.sound();
+  });
+
+  it("is not what the next turn of the same goal goes on with", async () => {
+    const fx = fixture();
+    await fx.end(fx.begin("Order 7", { goalRunId: "goal-1" }));
+    const { id, version } = fx.only();
+    fx.life().demands.update(id, version, { status: "waiting", owes: "bot", reason: "depends", closedAt: undefined } as never, { kind: "reopened", at: fx.now(), by: { kind: "server" } });
+    fx.life().askedToStop("t-kiwi", false);
+    fx.begin("Order 7", { goalRunId: "goal-1" });
+    expect(fx.life().demands.get(id)).toMatchObject({ status: "stalled", reason: "asked-to-stop" });
+    expect(fx.life().demands.runsOf(id)).toHaveLength(1);
+  });
+
+  it("keeps saying why when another bot takes the conversation", async () => {
+    const fx = await owing();
+    fx.life().askedToStop("t-kiwi", false);
+    fx.life().sessionPassed("t-kiwi", { kind: "server" });
+    expect(fx.only()).toMatchObject({ status: "transferred", reason: "asked-to-stop" });
+    fx.sound();
+  });
+
+  it("is cancelled all the same when a person ends the session, still saying why", async () => {
     const fx = await owing();
     fx.life().askedToStop("t-kiwi", false);
     fx.life().sessionCancelled("t-kiwi", "p_op");
     await flush();
-    expect(fx.only()).toMatchObject({ status: "cancelled" });
+    expect(fx.only()).toMatchObject({ status: "cancelled", reason: "asked-to-stop" });
     fx.sound();
   });
 });

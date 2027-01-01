@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
 import type { Demand } from "../../shared/demands.ts";
+import type { CoordinatorHost } from "../coordinator.ts";
+import { type DemandLifecycle, openDemandLifecycle } from "../demands/lifecycle.ts";
 import type { StartRequest } from "../messengers/starts.ts";
+import { RuntimeCoordinator } from "../runtime-coordinator.ts";
 import { createOwnStart } from "./messenger-own-start.ts";
 
 const demand = (more: Partial<Demand> = {}): Demand => ({ id: "d", line: "line", owner: "bot", owes: "bot", status: "active", person: "p_ana", ...more }) as Demand;
@@ -71,3 +74,34 @@ describe("what the bot itself owes someone outside (2026-12-27-97, P9, E5)", () 
     expect(kept).toEqual(["d"]);
   });
 });
+
+// Through the real demands: the mark that failed as the turn ended is made when the bot next tries to write.
+describe("a stop whose mark could not be written as the turn ended", () => {
+  it("is made when the bot next tries to write: nothing leaves, and what it owes stops", async () => {
+    const coordinator = { validate: () => undefined, busy: () => false, park: () => {}, report: () => {}, changed: () => {}, names: () => ({ requester: "Lia", assignee: "Bot", person: "Ana" }),
+      leadOf: () => false, levelOf: () => ({ level: "full" }), run: () => new Promise(() => {}) } as unknown as CoordinatorHost;
+    let life!: DemandLifecycle;
+    const runtime = new RuntimeCoordinator({ dataDir: ":memory:", host: coordinator, now: () => 1_800_000_000_000, log: () => {},
+      demands: (store) => (life = openDemandLifecycle(store, { now: () => 1_800_000_000_000, who: () => ({ person: "p_ana" }), lineOf: () => ({ id: "line", label: "Order", session: true }), rootLine: () => null,
+        words: { writing: () => false, pending: () => false }, conversationLost: () => false, sessionDone: () => {}, log: () => {} })) });
+    runtime.beginTurn({ id: "turn", address: { botId: "bot", threadId: "thread" }, brief: "Order 7", level: "full", origin: { kind: "outside", event: true } as never });
+    const sent: unknown[] = [];
+    const own = createOwnStart({
+      demands: { woke: () => true, began: () => 0, at: (thread) => life.demandsAt(thread, 1_800_000_000_000), line: () => "line", kept: () => {}, askedToStop: (thread, ends) => { life.askedToStop(thread, ends); } },
+      live: () => true,
+      // The gate refuses whoever asked for no more (messengers/gate.ts).
+      start: (request) => { sent.push(request); return { ok: false, why: "asked" }; },
+    });
+    const write = life.demands.update;
+    life.demands.update = () => { throw new Error("disk"); };
+    expect(() => life.askedToStop("thread", true)).toThrow("disk");
+    life.demands.update = write;
+    expect(life.demands.list({})).toMatchObject([{ status: "active", owes: "bot" }]);
+    own.toContact(said);
+    expect(sent).toHaveLength(1);
+    expect(life.demands.list({})).toMatchObject([{ status: "stalled", reason: "asked-to-stop" }]);
+    own.toContact(said);
+    expect(life.demands.list({})).toMatchObject([{ status: "stalled", reason: "asked-to-stop" }]);
+  });
+});
+
