@@ -359,18 +359,22 @@ describe("who authorises writing first to people outside", () => {
     expect(() => made.mandates.give("r1", app, screen)).toThrow(expect.objectContaining({ errorKey: "serverError.mandate.writeOutsideEventOnly" }));
   });
 
-  it("takes from the screen only a tool it offered for this automation, even to narrow", () => {
-    const app = mandate({ classes: ["send-pay"], writeOutside: { ...writeOutside, source: { kind: "tool", server: "composio", tool: "GOOGLESHEETS_BATCH_GET" } } });
+  it("takes from the screen only a tool it offered for this automation, unless the saved source stays and nothing widens", () => {
+    const app = mandate({ classes: ["send-pay"], writeOutside: { ...writeOutside, perDay: 5, source: { kind: "tool", server: "composio", tool: "GOOGLESHEETS_BATCH_GET" } } });
+    const gone = expect.objectContaining({ errorKey: "serverError.mandate.writeOutsideToolGone" });
     const made = setup();
     for (const sourceTools of [undefined, [], ["GOOGLESHEETS_LOOKUP"]]) {
-      expect(() => made.mandates.give("r1", app, { ...marcos, screen: true, sourceTools }), String(sourceTools)).toThrow(expect.objectContaining({ errorKey: "serverError.mandate.writeOutsideToolGone" }));
+      expect(() => made.mandates.give("r1", app, { ...marcos, screen: true, sourceTools }), String(sourceTools)).toThrow(gone);
     }
     made.mandates.give("r1", app, screen);
-    const fewer = { ...app, writeOutside: { ...app.writeOutside!, perDay: 1 } };
-    expect(() => made.mandates.give("r1", fewer, { ...marcos, screen: true })).toThrow(expect.objectContaining({ errorKey: "serverError.mandate.writeOutsideToolGone" }));
-    // A conversation that only narrows it names no tool anew.
-    made.mandates.give("r1", fewer, marcos);
-    expect(made.mandates.get("r1")!.writeOutside!.perDay).toBe(1);
+    const blind = { ...marcos, screen: true as const, sourceTools: [] };
+    const had = app.writeOutside!;
+    // Security: with the source out of the list, nothing that widens it goes through.
+    for (const wider of [{ perDay: 6 }, { to: "everyone" }, { reason: "another" }, { source: { kind: "tool" as const, server: "composio", tool: "GOOGLESHEETS_LOOKUP" } }, { defaultCountry: "351" }]) {
+      expect(() => made.mandates.give("r1", { ...app, writeOutside: { ...had, ...wider } }, blind), JSON.stringify(wider)).toThrow(gone);
+    }
+    made.mandates.give("r1", { ...app, classes: [], writeOutside: { ...had, perDay: 1 } }, blind);
+    expect([made.mandates.get("r1")!.writeOutside!.perDay, made.mandates.get("r1")!.classes]).toEqual([1, []]);
   });
 
   it("takes a connected app as the source, on a routine as on an entry channel", () => {

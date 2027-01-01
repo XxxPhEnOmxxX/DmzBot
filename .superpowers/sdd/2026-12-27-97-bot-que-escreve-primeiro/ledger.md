@@ -413,6 +413,11 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 
 **Limite.** A queda depois de a mensagem entrar na fila e antes de o registro sair dá o aviso de "não consigo confirmar" para uma mensagem que sai.
 
+## Fonte sumida na tela: o que só estreita salva (exec-97d, 31/12)
+
+- Decisão do Chefe (por delegação de 31/12): "com a lista fora do ar, o aplicativo desconectado ou a ferramenta fora da lista, salvar pela tela passa a aceitar a MESMA fonte já gravada quando o resto só estreita (use `writesNoMore`, a regra que a conversa já usa); ampliar ou trocar de fonte continua recusado." Substitui "salvar recusa slug fora dela" para esse caso. `writesNoMore` passou a `shared/mandate.ts`, usada pelo servidor e pela janela.
+- A frase da falha de leitura perde o "Tente de novo.": o botão fica ao lado.
+
 ## 31/12, F8: a resposta do contato chega pelo canal preferido (exec-97c)
 
 - **Decisão do usuário** (D17(a), respostas de 31/12, "Todas recomendações"): levar pelo canal preferido de quem pediu, além da linha na conversa.
