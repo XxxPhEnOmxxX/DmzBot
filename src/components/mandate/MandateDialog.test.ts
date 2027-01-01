@@ -426,6 +426,20 @@ describe("writing first to people outside", () => {
     expect(dialog()!.textContent).not.toContain(TICK);
   });
 
+  it("asks for the declaration, not the source, where ticking it is all it takes to save what only narrows", async () => {
+    const { chooseMandate } = await import("./MandateDialog");
+    const declared = { ...byTool, agreed: true };
+    fixture.view = view({ mandate: had(declared), able: able({ sourceTools: [], writeOutsideDeclares: true }) });
+    const answer = chooseMandate("ch1", "Reminders", fixture.view as never);
+    await tick();
+    press(control("I declare that the people"));
+    expect(described()).toBe(TICK);
+    press(control("I declare that the people"));
+    press(confirm());
+    await expect(answer).resolves.toBe(true);
+    expect(sent()[0]![1].writeOutside).toEqual(declared);
+  });
+
   it("puts the unavailable source before the declaration", async () => {
     const { chooseMandate } = await import("./MandateDialog");
     fixture.view = view({ mandate: had(byTool), able: able({ sourceTools: [], writeOutsideDeclares: true }) });
@@ -454,6 +468,27 @@ describe("writing first to people outside", () => {
     press(confirm());
     await expect(answer).resolves.toBe(true);
     expect(sent()[0]![1]).toEqual({ classes: [], native: "refused", outside: "refuse" });
+  });
+
+  it("saves the source already given when it is out of the list and the rest only narrows", async () => {
+    const { chooseMandate } = await import("./MandateDialog");
+    const had = { ...filled, source: { kind: "tool", tool: "GOOGLESHEETS_BATCH_GET", server: "composio" } };
+    for (const more of [{ sourceTools: [], sourceToolsFailed: true }, { sourceTools: [] }, { sourceTools: [{ app: "HubSpot", tools: [{ slug: "HUBSPOT_SEARCH_CONTACTS", name: "Search contacts" }] }] }]) {
+      fixture.api.mockClear();
+      fixture.view = view({ mandate: { classes: [], native: "refused", outside: "refuse", writeOutside: had }, able: able({ ...more }) });
+      const answer = chooseMandate("ch1", "Reminders", fixture.view as never);
+      await tick();
+      type("People a day", "21");
+      expect(confirm().disabled, "wider").toBe(true);
+      type("People a day", "20");
+      type("Who it writes to", "Everyone");
+      expect(confirm().disabled, "another to").toBe(true);
+      type("Who it writes to", "Patients");
+      type("People a day", "5");
+      press(confirm());
+      await expect(answer).resolves.toBe(true);
+      expect(sent()[0]![1].writeOutside).toEqual({ ...had, perDay: 5 });
+    }
   });
 
   it("is part of what the line says the automation may do", async () => {

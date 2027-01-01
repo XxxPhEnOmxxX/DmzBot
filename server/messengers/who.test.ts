@@ -108,7 +108,7 @@ describe("the name said by who asked for the message", () => {
   it.each([["no name", undefined], ["an empty name", ""], ["a name of nothing shown", " \u200b "]])("stays when the service tells %s", (_, name) => {
     const { writes, kept } = world();
     writes(name);
-    expect(kept()).toEqual(["Rui", true]);
+    expect(kept()).toEqual(["Rui", "order"]);
   });
 
   it("gives way to the one the service tells, which no message without one takes away as said", () => {

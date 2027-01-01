@@ -352,13 +352,13 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     store: db, limits: starting.limits, gate, service, enqueue: outbox.enqueue, join: outbox.join, onOutcome: outbox.onOutcome, record: starting.record, stopped: starting.stopped, introduce,
     keeps,
   });
-  const notify = createMessengerNotify({ ...deps.preferences, placesOf: toldPlacesOf(db.db, { channels: messengers.channels, serves: (channel, bot, personId) => messengers.linkFor(channel, bot, personId) !== null, spaceOf: (channel) => service(channel).space, refsOf: accounts.refsOf }), start: starts.start });
+  const notify = createMessengerNotify({ ...deps.preferences, placesOf: toldPlacesOf(db.db, { channels: messengers.channels, serves: (channel, bot, personId) => messengers.linkFor(channel, bot, personId) !== null, spaceOf: (channel) => service(channel).space, refsOf: accounts.refsOf }), start: starts.start, answer: outbox.enqueue });
   const fileAt = (path: string) => { const ref = basename(path), found = openStoredFile(ref); return found && { ref, bytes: found.size }; };
   /** Beside the web, where it is already. Why it stayed there is told once, until one goes. */
-  function tellUser(bot: BotRecord, threadId: string, line: Message, origin: Told["origin"], files: readonly Message[] = [line], key = deps.mainOf(threadId, bot)): void {
+  function tellUser(bot: BotRecord, threadId: string, line: Message, origin: Told["origin"], files: readonly Message[] = [line], key = deps.mainOf(threadId, bot), wrote?: { conversation: string; person: string }): void {
     const id = key === null ? null : idOf(key), text = line.text?.trim();
     if (key === null || id === null || !text) return;
-    const done = notify({ bot: bot.id, person: { key, id }, origin, text, files: outFiles(files, fileAt), from: { thread: threadId, message: line.id } }), about = `messenger-notify:${key}:${bot.id}`;
+    const done = notify({ bot: bot.id, person: { key, id }, origin, text, files: outFiles(files, fileAt), from: { thread: threadId, message: line.id }, ...(wrote?.person === id ? { wrote: wrote.conversation } : {}) }), about = `messenger-notify:${key}:${bot.id}`;
     if (done.is === "going") deps.inbox().over(about);
     if (done.is !== "kept") return;
     const words = deps.personLanguage(key), named = { bot: bot.name, channel: messengers.channels().find(({ kind, on }) => on && kind === done.channel)?.name ?? done.channel };
@@ -662,7 +662,11 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       catch (error) { console.error(`messengers: what a bot would say in a group was not handed over (${error instanceof Error ? error.name : "unknown"})`); }
       try {
         const bot = turn.turnId && !turn.ending && !turn.stoppedByPerson && !turn.internal ? store.bot(turn.bot.id) : null, said = bot && reply.unasked(turn.threadId, turn.turnId!), origin = said && deps.wokenFor(turn.threadId);
-        if (bot && said && origin) tellUser(bot, turn.threadId, said, origin, store.activePath(turn.threadId).filter((line) => line.role === "bot" && (line.turnId === turn.turnId || line.sentInTurn === turn.turnId)));
+        if (bot && said && origin) {
+          const lines = store.activePath(turn.threadId).filter((line) => line.role === "bot" && (line.turnId === turn.turnId || line.sentInTurn === turn.turnId));
+          // A conversation that is not the main one is still the one of who wrote there.
+          tellUser(bot, turn.threadId, said.line, origin, lines, deps.mainOf(turn.threadId, bot) ?? (said.wrote ? personKeyOf(said.wrote.person) : null), said.wrote);
+        }
       } catch (error) { console.error(`messengers: a person was not told (${error instanceof Error ? error.name : "unknown"})`); }
       const over = ending.get(turn.threadId);
       if (!over || !ending.delete(turn.threadId)) return;

@@ -5067,7 +5067,7 @@
   "automations.mandate.writeOutside.toolGone": "Esta ferramenta não está mais disponível para este bot. Escolha outra.",
   "automations.mandate.writeOutside.toolNoMatch": "Nenhuma ferramenta encontrada.",
   "automations.mandate.writeOutside.sourceUnavailable": "Não dá para salvar: a fonte do número não está disponível.",
-  "automations.mandate.writeOutside.toolsFailed": "Não foi possível carregar as ferramentas agora. Tente de novo.",
+  "automations.mandate.writeOutside.toolsFailed": "Não foi possível carregar as ferramentas agora.",
   "automations.mandate.writeOutside.noApp": "Nenhum aplicativo conectado a este bot tem uma ferramenta de consulta.",
   "automations.mandate.writeOutside.country": "País dos números sem código",
   "automations.mandate.writeOutside.countryHelp": "Só o código do país, por exemplo 55. Vale para os números que chegam sem +. Se ficar em branco, esses números são recusados. Se o serviço já manda o número com o código do país, ele precisa vir com +.",

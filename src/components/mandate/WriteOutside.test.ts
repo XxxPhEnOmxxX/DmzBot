@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { WriteOutside, writeOutsideDraft, writeOutsideOf, type OutsideDraft, type SourceApp } from "./WriteOutside";
+import { writesNoMore } from "../../../shared/mandate";
 
 type Sources = ("event" | "tool")[];
 const BOTH: Sources = ["event", "tool"];
@@ -46,6 +47,14 @@ const search = (text: string) => flushSync(() => {
   combo().dispatchEvent(new Event("input", { bubbles: true }));
 });
 const key = (name: string) => flushSync(() => { combo().dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true })); });
+
+describe("what the screen may save with the source out of the list", () => {
+  it("takes declaring that the people agreed as writing more, and taking the declaration away as not", () => {
+    const declared = { ...app, agreed: true as const };
+    expect([writesNoMore(declared, app), writesNoMore(app, declared), writesNoMore(declared, declared)]).toEqual([false, true, true]);
+    expect(writeOutsideOf(writeOutsideDraft(declared), BOTH, [], declared)).toEqual(declared);
+  });
+});
 
 describe("where the number comes from", () => {
   it("asks which one where both serve, and saves the slug of the tool chosen by its name", () => {
@@ -98,8 +107,8 @@ describe("where the number comes from", () => {
 
   it("says the tools could not be loaded, and keeps the saved one in sight", () => {
     const host = draw(writeOutsideDraft(app), BOTH, [], true);
-    expect([combo().value, host.textContent!.includes("Couldn't load the tools right now. Try again.")]).toEqual(["GOOGLESHEETS_BATCH_GET", true]);
-    expect([host.textContent!.includes("No app connected"), host.textContent!.includes("no longer available")]).toEqual([false, false]);
+    expect([combo().value, host.textContent!.includes("Couldn't load the tools right now.")]).toEqual(["GOOGLESHEETS_BATCH_GET", true]);
+    expect([host.textContent!.includes("No app connected"), host.textContent!.includes("no longer available"), host.textContent!.includes("right now. Try again.")]).toEqual([false, false, false]);
   });
 
   it("tries the tools again where they could not be loaded", () => {
@@ -167,9 +176,9 @@ describe("the declaration a channel of approved templates asks for", () => {
     const host = ask(filled, true);
     expect(box()!.checked).toBe(false);
     expect(host.textContent).toContain("The declaration is recorded in your name.");
-    expect(writeOutsideOf(last, BOTH, APPS, true)).toBeNull();
+    expect(writeOutsideOf(last, BOTH, APPS, undefined, true)).toBeNull();
     flushSync(() => box()!.click());
-    expect(writeOutsideOf(last, BOTH, APPS, true)).toEqual(declared);
+    expect(writeOutsideOf(last, BOTH, APPS, undefined, true)).toEqual(declared);
   });
 
   it("is unticked by another to, why or source, and not by the people a day or the country", () => {

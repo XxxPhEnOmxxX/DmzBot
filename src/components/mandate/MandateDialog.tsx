@@ -82,17 +82,18 @@ function MandateDialog({ name, view, tables, onSave, onReload, onClose }: { name
     setError("");
     try {
       const { writeOutside: kept, ...rest } = withPages(withDraft(pages, draft, bot));
-      const outside = sources.length ? writeOutsideOf(outsiders, sources, apps, declares) ?? undefined : kept;
+      const outside = sources.length ? writeOutsideOf(outsiders, sources, apps, had?.writeOutside, declares) ?? undefined : kept;
       await onSave(outside ? { ...rest, writeOutside: outside } : rest);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
       setSaving(false);
     }
   };
-  const held = sources.length > 0 && outsiders.on && !writeOutsideOf(outsiders, sources, apps, declares);
-  // One reason at a time, and only those the fields themselves do not show.
-  const blocker = !held ? null : sourceUnavailable(outsiders, sources, apps) ? "automations.mandate.writeOutside.sourceUnavailable" as const
-    : writeOutsideOf(outsiders, sources, apps) ? "automations.mandate.writeOutside.agreedMissing" as const : null;
+  const held = sources.length > 0 && outsiders.on && !writeOutsideOf(outsiders, sources, apps, had?.writeOutside, declares);
+  // One reason at a time, and only those the fields themselves do not show. The declaration, where ticking it is enough.
+  const blocker = !held ? null
+    : writeOutsideOf({ ...outsiders, agreed: true }, sources, apps, had?.writeOutside, declares) ? "automations.mandate.writeOutside.agreedMissing" as const
+    : sourceUnavailable(outsiders, sources, apps) ? "automations.mandate.writeOutside.sourceUnavailable" as const : null;
   const row = "flex items-start gap-2 text-[13px] text-ink";
   const why = "block text-[12px] text-ink-secondary";
 

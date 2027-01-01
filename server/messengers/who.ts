@@ -38,7 +38,7 @@ export function createWho({ store, spaceOf, personOf }: WhoDeps) {
     const ref = refOf(spaceOf(channel), sender.id);
     const had = db.prepare("SELECT id, sealed FROM contacts WHERE channel = ? AND ref = ?").get(channel, ref), id = had ? String(had.id) : randomUUID();
     const known = had && openSender(store, "contact", id, had.sealed as Uint8Array);
-    const sealed = sealSender(store, "contact", id, known?.said && !shownName(sender.name ?? "") ? { ...sender, name: known.name, said: true } : sender);
+    const sealed = sealSender(store, "contact", id, known?.said && !shownName(sender.name ?? "") ? { ...sender, name: known.name, said: known.said } : sender);
     if (had) db.prepare("UPDATE contacts SET sealed = ?, last_at = max(ifnull(last_at, 0), ?) WHERE id = ?").run(sealed, at, id);
     else db.prepare("INSERT INTO contacts (id, channel, ref, sealed, first_at, last_at) VALUES (?, ?, ?, ?, ?, ?)").run(id, channel, ref, sealed, at, at);
     if (sender.phone) phoneIs(channel, sender.phone, id);
@@ -95,9 +95,9 @@ export function createWho({ store, spaceOf, personOf }: WhoDeps) {
 
   /** Who is about to be written to, as the service told of them, with nothing received: a row for each that is not there,
    * and what is known already stays. `name`: what a person here calls them. */
-  function reached(channel: string, { id: user, conversation: talk, phone, name }: { id: string; conversation: string; phone: string; name?: string }): { conversation: string; contact: string; fresh: boolean } {
+  function reached(channel: string, { id: user, conversation: talk, phone, name }: { id: string; conversation: string; phone: string; name?: string }, said: "order" | "admin" = "order"): { conversation: string; contact: string; fresh: boolean } {
     const ref = refOf(spaceOf(channel), user), place = refOf(`conversation/${channel}`, talk), now = Date.now();
-    const born = randomUUID(), sealed = sealSender(store, "contact", born, { id: user, phone, ...(name ? { name, said: true } : {}) });
+    const born = randomUUID(), sealed = sealSender(store, "contact", born, { id: user, phone, ...(name ? { name, said } : {}) });
     db.prepare("INSERT INTO contacts (id, channel, ref, sealed, first_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (channel, ref) DO NOTHING").run(born, channel, ref, sealed, now);
     const contact = db.prepare("SELECT id, last_at FROM contacts WHERE channel = ? AND ref = ?").get(channel, ref)!, row = randomUUID();
     db.prepare("INSERT INTO conversations (id, channel, ref, kind, contact, sealed) VALUES (?, ?, ?, 'direct', ?, ?) ON CONFLICT (channel, ref) DO NOTHING").run(row, channel, place, contact.id!, seal("conversation", row, JSON.stringify({ id: talk })));
@@ -116,7 +116,7 @@ export function createWho({ store, spaceOf, personOf }: WhoDeps) {
     register(channel: string, at: { id: string; conversation: string }, phone: string, name: string, by: string): { contact: string; fresh: boolean } {
       const known = contactByPhone(channel, phone);
       if (known !== null) return { contact: known, fresh: false };
-      const { contact } = reached(channel, { ...at, phone, name });
+      const { contact } = reached(channel, { ...at, phone, name }, "admin");
       db.prepare("INSERT INTO provisional (contact, by, at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING").run(contact, by, Date.now());
       return { contact, fresh: true };
     },

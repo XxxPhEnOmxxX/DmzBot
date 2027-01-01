@@ -91,10 +91,10 @@ describe("a contact the service says has another id now", () => {
 
   it.each([["a name", "Lia Souza", ["Lia Souza", false]], ["no name", undefined, ["Lia", true]], ["an empty name", "", ["Lia", true]]])("keeps the name said of them only while the service tells %s", (_, name, kept) => {
     const box = fixture(), row = box.all("contacts")[0]!, id = String(row.id);
-    box.store.db.prepare("UPDATE contacts SET sealed = ? WHERE id = ?").run(sealSender(box.store, "contact", id, { id: "lia", name: "Lia", said: true }), id);
+    box.store.db.prepare("UPDATE contacts SET sealed = ? WHERE id = ?").run(sealSender(box.store, "contact", id, { id: "lia", name: "Lia", said: "order" }), id);
     box.rename.renamed("c", "lia", { id: "lia2", ...(name === undefined ? {} : { name }) });
     const sender = openSender(box.store, "contact", id, box.all("contacts")[0]!.sealed as Uint8Array)!;
-    expect([sender.name, sender.said ?? false]).toEqual(kept);
+    expect([sender.name, sender.said === "order"]).toEqual(kept);
   });
 
   it("answers to the new id", async () => {

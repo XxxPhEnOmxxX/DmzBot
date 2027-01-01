@@ -603,7 +603,7 @@ describe("what counts as having said who writes and how to stop (2026-12-27-97, 
     box.known("rui");
     box.now.linked.add("rui");
     // The way a bot tells a user (host/messenger-notify.ts), which is where an order to a number of theirs ends.
-    const notify = createMessengerNotify({ preferred: () => "simulated", quietUntil: () => null, placesOf: () => [box.place("rui")], start: (asked) => box.starts.start(asked) });
+    const notify = createMessengerNotify({ preferred: () => "simulated", quietUntil: () => null, placesOf: () => [box.place("rui")], start: (asked) => box.starts.start(asked), answer: () => { throw new Error("answered"); } });
     expect(notify({ person: { key: "p_rui", id: "rui" }, bot: "orders", origin: ORDER, text: "Yours." })).toEqual({ is: "going" });
     await box.settle(2 * DAY);
     if (forgotten) box.store.db.prepare("DELETE FROM outbox").run();
