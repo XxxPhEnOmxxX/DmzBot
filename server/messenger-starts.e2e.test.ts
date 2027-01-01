@@ -9,7 +9,7 @@
 // channel apart (messengers/blocks.test); the contact deleted and the backup put back (blocks.test, restored.test); a block
 // in Telegram (drivers/telegram.test).
 import { randomUUID } from "node:crypto";
-import { appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -21,6 +21,7 @@ import { MESSENGERS_DB_FILE } from "./messengers/db.ts";
 import { serverLine } from "./server-lines.ts";
 import { demandFiles } from "./testing/demand-files.ts";
 import { type FakeConnectedApps, startFakeConnectedApps } from "./testing/fake-connected-apps.ts";
+import { liveFiles } from "./testing/live-files.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
 
 type Any = Record<string, any>;
@@ -284,7 +285,7 @@ describe("a bot that writes first, by the three ways at once", () => {
     const asked = /^\[dmz-turn\] bot=\S+ text="hold- ask /;
     const backup = await ok("POST", "/api/teams/export", { format: "backup" }), audit = await ok("GET", "/api/identity/audit?limit=100"), data = dirname(server.dumpPath);
     const places = new Map<string, Buffer>([["the log", Buffer.from(server.output().split("\n").filter((line) => !asked.test(line)).join("\n"))], ["the backup", Buffer.from(JSON.stringify(backup))], ["the audit", Buffer.from(JSON.stringify(audit))]]);
-    for (const entry of readdirSync(data, { recursive: true, withFileTypes: true })) if (entry.isFile()) places.set(join(entry.parentPath, entry.name).slice(data.length + 1), readFileSync(join(entry.parentPath, entry.name)));
+    for (const [name, bytes] of liveFiles(data)) places.set(name, bytes);
     const holding = (mark: string) => [...places].filter(([, bytes]) => bytes.includes(mark)).map(([name]) => name);
     expect(places.has(MESSENGERS_DB_FILE)).toBe(true);
     expect(holding(PART).length, "it looks where things are").toBeGreaterThan(0);
