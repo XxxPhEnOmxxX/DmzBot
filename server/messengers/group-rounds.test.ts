@@ -57,6 +57,14 @@ describe("what calls a bot in a group", () => {
     expect(got[1]!.messages[0]!.quoted).toBeUndefined();
   });
 
+  // Asking for no more is between a person and a bot (2026-12-27-97): in a group the words are for who is in it.
+  it.each(["parar", "stop"])("is a turn when it says %s, and blocks nobody", async (word) => {
+    await says("eve", word);
+    await settled();
+    expect(got.map(({ messages }) => messages.map(({ text }) => text))).toEqual([[word]]);
+    expect([store.db.prepare("SELECT * FROM blocks").all(), store.db.prepare("SELECT * FROM stops").all()]).toEqual([[], []]);
+  });
+
   it("is a turn, with who wrote it told by a number of the group", async () => {
     await says("eve", "@bot what time?");
     await settled();

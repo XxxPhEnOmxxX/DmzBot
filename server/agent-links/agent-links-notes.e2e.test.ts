@@ -8,6 +8,7 @@ import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { liveFiles } from "../testing/live-files.ts";
 
 type Bot = { id: string; threadId: string; defaultBot?: { person?: string }; tasks?: Array<{ busy?: boolean }> };
 type Dump = { prompt: unknown; mcpConfig?: { mcpServers: Record<string, { env: Record<string, string> }> } };
@@ -87,11 +88,7 @@ describe("a note between two people's own agents", () => {
 
   const inbox = async (cookie: string) => (await server.answer("GET", "/api/inbox", cookie)).body as { threadId: string; botId: string; rows: Array<{ text: string; kind: string }> };
   /** Every file of the data folder that holds these bytes. */
-  const holding = (folder: string, needle: string): string[] => readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
-    const path = join(folder, entry.name);
-    if (entry.isDirectory()) return holding(path, needle);
-    return entry.isFile() && readFileSync(path).includes(needle) ? [path] : [];
-  });
+  const holding = (folder: string, needle: string): string[] => [...liveFiles(folder)].filter(([, bytes]) => bytes.includes(needle)).map(([name]) => join(folder, name));
 
   it("is delivered with no turn, and leaves no byte once the conversation that holds it is deleted", async () => {
     const brunoEmail = server.database((db) => String(db.prepare("SELECT email FROM people ORDER BY created_at DESC, rowid DESC LIMIT 1").get()!.email));
