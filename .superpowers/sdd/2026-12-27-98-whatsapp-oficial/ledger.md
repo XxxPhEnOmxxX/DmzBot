@@ -256,6 +256,16 @@ Feito aqui: `writeOutside.agreed` (ampliar só na tela), `able.writeOutsideDecla
 
 Desvio do plano: `starts.ts`, `messenger-order.ts`, a ferramenta `write_first` e os goldens não mudaram (a ordem de uma pessoa já declarava, e o campo `template` já existia).
 
+## Grupo D: a caixa na tela (P8, 01/01, exec-97d)
+
+A caixa aparece depois de "Pessoas por dia", só onde o servidor diz `writeOutsideDeclares`; Confirmar fica parado sem ela; trocar a quem, por que, o tipo da fonte, o campo ou a ferramenta desmarca; onde não é pedida, a declaração gravada volta no PUT.
+
+Decisões do Chefe (01/01, por delegação):
+
+- Borda "fonte fora da lista + canal que pede declaração + mandato sem `agreed`": a tela não salva, porque marcar a declaração numa autorização sem fonte válida não serve para nada; mas diz por que ("Não dá para salvar: a fonte do número não está disponível."). A frase vale para todo caso em que a fonte indisponível trava o salvar; campo só por preencher não a mostra. Desligar "escrever primeiro" salva o resto.
+- A regra de só estreitar vale para a parte "escrever primeiro", não para o mandato inteiro.
+- Quando a declaração é a única coisa que falta, o rodapé diz "Para salvar, marque a declaração."; a fonte indisponível tem prioridade, uma frase por vez, ligada ao Confirmar por `aria-describedby`.
+
 ## Nome dito: quem disse (31/12, exec-85a)
 
 Decisão do Chefe: o contato guarda quem deu o nome, `said: "order" | "admin"`, e a lista só mostra "Nome informado por quem pediu a mensagem" para `order`. Some a regra que olhava o `provisional` na rota: a marca saía quando o serviço informava o id sem nome, e o nome digitado pelo administrador passava a dizer que veio de quem pediu. Limite: contato guardado antes disto (`said: true`) não mostra a linha; não há instalação em produção.

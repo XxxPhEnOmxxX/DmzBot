@@ -17,12 +17,12 @@ const APPS: SourceApp[] = [
   { app: "Google Calendar", tools: [{ slug: "GOOGLECALENDAR_EVENTS_LIST", name: "List events" }] },
 ];
 let last: OutsideDraft;
-function draw(draft: OutsideDraft, sources: Sources, apps: SourceApp[] = APPS, failed = false, onRetry = () => {}) {
+function draw(draft: OutsideDraft, sources: Sources, apps: SourceApp[] = APPS, failed = false, onRetry = () => {}, declares = false) {
   const host = document.body.appendChild(document.createElement("div"));
   function Held() {
     const [now, set] = useState(draft);
     last = now;
-    return createElement(WriteOutside, { draft: now, sources, apps, failed, onDraft: set, onRetry });
+    return createElement(WriteOutside, { draft: now, sources, apps, failed, declares, onDraft: set, onRetry });
   }
   flushSync(() => createRoot(host).render(createElement(Held)));
   return host;
@@ -52,7 +52,7 @@ describe("what the screen may save with the source out of the list", () => {
   it("takes declaring that the people agreed as writing more, and taking the declaration away as not", () => {
     const declared = { ...app, agreed: true as const };
     expect([writesNoMore(declared, app), writesNoMore(app, declared), writesNoMore(declared, declared)]).toEqual([false, true, true]);
-    expect(writeOutsideOf(writeOutsideDraft(declared), BOTH, [], declared)).toEqual(app);
+    expect(writeOutsideOf(writeOutsideDraft(declared), BOTH, [], declared)).toEqual(declared);
   });
 });
 
@@ -159,5 +159,47 @@ describe("the country of numbers without a code", () => {
     draw(writeOutsideDraft(app), ["tool"]);
     type(COUNTRY, "351");
     expect(writeOutsideOf(last, ["tool"], APPS)).toEqual({ ...app, defaultCountry: "351" });
+  });
+});
+
+const DECLARE = "I declare that the people this automation writes to agreed to receive messages from the company.";
+
+describe("the declaration a channel of approved templates asks for", () => {
+  const box = () => [...document.querySelectorAll("label")].find((one) => one.textContent?.startsWith(DECLARE))?.querySelector("input");
+  const declared = { ...filled, agreed: true as const };
+  const ask = (had: Parameters<typeof writeOutsideDraft>[0], declares: boolean) => draw(writeOutsideDraft(had), BOTH, APPS, false, undefined, declares);
+
+  it("is asked only where the server says so, and nothing is saved without it", () => {
+    ask(filled, false);
+    expect(box()).toBeUndefined();
+    document.body.innerHTML = "";
+    const host = ask(filled, true);
+    expect(box()!.checked).toBe(false);
+    expect(host.textContent).toContain("The declaration is recorded in your name.");
+    expect(writeOutsideOf(last, BOTH, APPS, undefined, true)).toBeNull();
+    flushSync(() => box()!.click());
+    expect(writeOutsideOf(last, BOTH, APPS, undefined, true)).toEqual(declared);
+  });
+
+  it("is unticked by another to, why or source, and not by the people a day or the country", () => {
+    ask(declared, true);
+    expect(box()!.checked).toBe(true);
+    type("People a day", "5");
+    type(COUNTRY, "55");
+    expect(box()!.checked).toBe(true);
+    const changes = [
+      () => type("Who it writes to", "Everyone"), () => type("Why they expect the message", "Another"), () => type(FIELD, "other"),
+      () => flushSync(() => labelled(APP)!.click()), () => { open(); key("ArrowDown"); key("Enter"); },
+    ];
+    for (const [index, change] of changes.entries()) {
+      if (!box()!.checked) flushSync(() => box()!.click());
+      change();
+      expect(box()!.checked, String(index)).toBe(false);
+    }
+  });
+
+  it("is sent back as saved where it is not asked", () => {
+    ask(declared, false);
+    expect(writeOutsideOf(last, BOTH, APPS)).toEqual(declared);
   });
 });
