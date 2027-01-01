@@ -16,6 +16,7 @@ import type { MessageTemplate } from "../messengers/driver.ts";
 import type { NotStarted, Relation, StartRequest } from "../messengers/starts.ts";
 import { rendered, saysHowToStop } from "../messengers/templates.ts";
 import type { StartOrigin } from "../messengers/start-rule.ts";
+import type { PendingOrders } from "./messenger-order-pending.ts";
 import { readRecipient, type Reached } from "./messenger-recipient.ts";
 
 type Order = Extract<StartOrigin, { way: "order" }>;
@@ -33,6 +34,8 @@ export interface OrderedStart {
   relation?: Relation;
   template?: StartRequest["template"];
   notBefore?: number;
+  /** The message as the person was shown it, with what goes around the text. */
+  sends?: string;
   /** The person said yes to this very message. */
   again?: true;
 }
@@ -51,6 +54,12 @@ export interface MessengerOrderDeps {
   end(id: string): void;
   /** What the conversation read of outside. */
   readOf(threadId: string): readonly OutsideSource[];
+  /** The text as it would leave, with who is writing and how to make it stop. */
+  introduce(asked: { conversation: string | null; channel: string; /** Of whom there is no conversation yet to name. */ phone?: string; bot: string; origin: Order; text: string; at: number }): string;
+  /** Of someone's own bot that was not told how to introduce itself: the name to suggest, this once. Null: go on. */
+  introductionNeeded(bot: string, person: string, channel: string): string | null;
+  /** Who has this conversation was never told how to stop. */
+  owesStop(conversation: string): boolean;
   reach(asked: { channel: string; bot: string; by: string; phone: string; name?: string }): Promise<Reached>;
   start(asked: OrderedStart): { ok: true; id: string; until?: number } | { ok: false; why: NotStarted; at?: number };
   /** Tells a user of the bot, in their own conversation with it. False: there is none. */
@@ -58,6 +67,11 @@ export interface MessengerOrderDeps {
   /** The key of who answers. */
   personOf(auth: RequestAuth): string | null;
   language(person: string): string | undefined;
+  /** Whether what bots start by themselves is held after a backup was put back (messengers/restored.ts). */
+  restored(): boolean;
+  pending: Pick<PendingOrders, "all" | "begin" | "at" | "done">;
+  /** Whether the person may read the conversation the bot has with whom it writes to. */
+  sees(person: string, bot: string): boolean;
 }
 export interface Told { ok: boolean; text: string }
 
@@ -101,8 +115,9 @@ export function createMessengerOrder(deps: MessengerOrderDeps) {
       const from = [...new Set(deps.readOf(threadId).map(({ kind, name }) => name ?? kind))].join(", ");
       lines.push(`${say(person, "server.messengers.orderNotYours")}${from ? ` ${say(person, "server.messengers.orderRead", { from })}` : ""}`);
     }
+    if (deps.restored()) lines.push(say(person, "server.messengers.start.afterRestore"));
     const question = asked.template ? "server.messengers.orderConsent" : asked.phone === undefined ? null : "server.messengers.orderKnows";
-    return [lines.join("\n"), asked.text, ...(question ? [say(person, question)] : [])].join("\n\n");
+    return [lines.join("\n"), asked.sends ?? asked.text, ...(question ? [say(person, question)] : [])].join("\n\n");
   }
 
   return {
@@ -141,24 +156,28 @@ export function createMessengerOrder(deps: MessengerOrderDeps) {
       let text = free, template: Request["template"];
       if (chosen && !way.templates) return no("that channel has no templates: give text.");
       if (way.templates && (chosen || !known)) {
-        const all = await deps.templatesOn(way.channel), usable = known ? all : all.filter((one) => saysHowToStop(one.text));
+        const owes = !known || deps.owesStop(known.conversation);
+        const all = await deps.templatesOn(way.channel), usable = owes ? all.filter((one) => saysHowToStop(one.text)) : all;
         const help = usable.length ? `Approved there:\n${listed(usable)}` : "No approved template on that channel may be sent to them.";
         if (!chosen) return no(`that service takes only an approved template for someone who never wrote. Call again with template {name, language, fields}, without text. ${help}`);
         const found = all.filter((one) => one.name === chosen.name && (chosen.language === undefined || one.language === chosen.language));
         if (found.length !== 1) return no(`${found.length ? "that template is in more than one language: give the language." : "there is no such template on there."} ${help}`);
         const values = Object.fromEntries(Object.entries(chosen.fields ?? {}).map(([field, value]) => [field, redactSecretsInText(value.trim())])), filled = rendered(found[0]!, values);
         if (filled === null) return no(`give each field of the template, one line of up to 200 characters, and no other. ${help}`);
-        if (!known && !saysHowToStop(found[0]!.text)) return no(`that template does not say how to stop, so it cannot be the first message. ${help}`);
+        if (owes && !saysHowToStop(found[0]!.text)) return no(`that template does not say how to stop, so it cannot be the first message. ${help}`);
         text = filled;
         template = { name: found[0]!.name, language: found[0]!.language, values };
       }
+      // An approved template goes as it is, so there is nothing of theirs to put before it.
+      const suggested = template ? null : deps.introductionNeeded(bot, person, way.channel);
+      if (suggested !== null) return no(`first ask them, this once, how you should introduce yourself to people outside: with a name, a sentence of theirs, or nothing. Set their answer in the setting profile.introduction, then ask to send again. You may suggest they have you say you are the assistant of ${suggested}.`);
       const asked: Request = {
         person, bot, channel: way.channel, channelName: way.name, text, matter, until: Date.now() + OPEN_MS, ...(template ? { template } : {}),
         ...(known ? { conversation: known.conversation, name: known.name, since: known.since } : { ...(byPhone ? { phone: meant.phone } : {}), ...(meant.name ? { name: meant.name } : {}) }),
         ...(notBefore === undefined ? {} : { notBefore }),
       };
 
-      const open = known && !template && deps.readOf(threadId).length === 0 ? deps.openMatter({ conversation: known.conversation, bot, person, matter }) : null;
+      const open = known && !template && !deps.restored() && deps.readOf(threadId).length === 0 ? deps.openMatter({ conversation: known.conversation, bot, person, matter }) : null;
       if (known && open !== null) {
         const done = deps.start({ conversation: known.conversation, bot, origin, text, matter, thread: threadId, open, ...(notBefore === undefined ? {} : { notBefore }) });
         if (done.ok) return { ok: true, text: `It ${done.until === undefined ? "is on its way" : `goes at ${new Date(done.until).toISOString()}`}, as part of the matter they opened. They are told here what came of it.` };
@@ -166,6 +185,7 @@ export function createMessengerOrder(deps: MessengerOrderDeps) {
         if (done.why !== "insisting") return no(say(person, WHY[done.why] ?? "server.messengers.orderNotAllowed"));
       }
       const waits = store.messagesFor(threadId).some((line) => line.card?.startRequest && isOpen(line, line.card.startRequest) && ["person", "channel", "conversation", "phone", "text", "matter", "notBefore"].every((field) => line.card!.startRequest![field as keyof Request] === asked[field as keyof Request]));
+      if (!template) asked.sends = deps.introduce({ conversation: asked.conversation ?? null, channel: asked.channel, ...(asked.phone === undefined ? {} : { phone: asked.phone }), bot, origin, text, at: notBefore ?? Date.now() });
       if (!waits) store.appendMessage(threadId, { role: "bot", kind: "options", card: {
         title: say(person, "server.messengers.orderTitle", { name: asked.name ?? asked.phone! }), subtitle: subtitleOf(threadId, asked),
         options: template ? [say(person, "server.messengers.orderAgreed"), say(person, "server.messengers.orderDoNot")]
@@ -197,6 +217,7 @@ export function createMessengerOrder(deps: MessengerOrderDeps) {
       settle({ answered: "answer", answeredText: card.options[picked] });
 
       const done = { status: 200, body: { ok: true, outcome: "answered" } }, origin: Order = { way: "order", person };
+      deps.pending.begin({ request: requestId, thread: threadId, bot, person, ...(asked.conversation === undefined ? {} : { conversation: asked.conversation }) });
       try {
         if (!deps.ways(bot, person).some(({ channel }) => channel === asked.channel)) { failed(threadId, person, "no-permission"); return done; }
         // It may have been turned off or edited since the card.
@@ -216,17 +237,27 @@ export function createMessengerOrder(deps: MessengerOrderDeps) {
             return done;
           }
           ({ conversation } = reached);
+          deps.pending.at(requestId, { conversation });
         }
         const relation: Relation | undefined = template ? "agreed" : asked.phone === undefined ? undefined : RELATIONS[picked]?.[0];
-        const started = deps.start({ conversation, bot, origin, text, matter, thread: threadId, again: true, ...(relation ? { relation } : {}), ...(template ? { template } : {}), ...(asked.notBefore === undefined ? {} : { notBefore: asked.notBefore }) });
+        const started = deps.start({ conversation, bot, origin, text, matter, thread: threadId, again: true, ...(relation ? { relation } : {}), ...(template ? { template } : {}), ...(asked.sends === undefined ? {} : { sends: asked.sends }), ...(asked.notBefore === undefined ? {} : { notBefore: asked.notBefore }) });
         if (started.ok && started.until !== undefined) notice(threadId, person, "server.messengers.orderWaits", true, { time: day(person, started.until, true) });
         else if (started.ok) notice(threadId, person, "server.messengers.orderGoing", true);
         else failed(threadId, person, started.why);
       } catch (error) {
         console.error(`messengers: an order was not carried out (${error instanceof Error ? error.name : "unknown"})`);
         notice(threadId, person, "server.messengers.orderFailed", false);
-      }
+      } finally { deps.pending.done(requestId); }
       return done;
+    },
+
+    /** As the server starts: the yes it stopped on before it knew what came of it. Nothing is sent again. */
+    recover(): void {
+      for (const { request, thread, bot, person } of deps.pending.all()) {
+        const asked = lineOf(thread, request)?.card?.startRequest;
+        if (asked) notice(thread, person, deps.sees(person, bot) ? "server.messengers.orderUnsure" : "server.messengers.orderUnsureBlind", false, { name: asked.name ?? asked.phone! });
+        deps.pending.done(request);
+      }
     },
   };
 }

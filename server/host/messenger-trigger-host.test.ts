@@ -15,7 +15,7 @@ import { createTriggerHost } from "./messenger-trigger-host.ts";
 const closes: (() => void)[] = [];
 afterEach(() => { for (const close of closes.splice(0).toReversed()) close(); });
 
-function fixture({ speech, mandate }: { speech?: Parameters<typeof createTriggerHost>[0]["speech"]; mandate?: { classes: string[]; native: string } } = {}) {
+function fixture({ speech, mandate, gone }: { speech?: Parameters<typeof createTriggerHost>[0]["speech"]; mandate?: { classes: string[]; native: string }; gone?: true } = {}) {
   const { db, close } = temporaryIdentity(), dir = mkdtempSync(join(tmpdir(), "dmz-trigger-host-")), store = openMessengers(dir);
   closes.push(close, () => { rmSync(dir, { recursive: true, force: true }); }, () => { store.db.close(); });
   const [ana, rui] = ["ana@acme.test", "rui@acme.test"].map((email) => activePerson(db, email, "admin").id) as [string, string];
@@ -29,19 +29,40 @@ function fixture({ speech, mandate }: { speech?: Parameters<typeof createTrigger
   const line = { id: "line-1", origin: "group" as const, source: "", ref: "" };
   const host = createTriggerHost({
     store, triggers, messengers, authority: { register() {}, check: () => undefined, claim: () => undefined, removed() {} } as never, audit() {}, mandates: { get: () => mandate as never, check() {}, give() {} },
-    edits: (person) => person === ana, work: { lines: { registry: () => ({ lineOfThread: () => line, lineAt: (key: { source: string; ref: string }) => (key.source === line.source && key.ref === line.ref ? line : null) }) } } as never, speech, notice: { out() {}, over() {} }, news: {} as never, people: {} as never, personName: (person) => (person === ana ? "Ana" : null), groupName: () => "The site",
+    edits: (person) => person === ana, work: { lines: { registry: () => ({ lineOfThread: () => line, lineAt: (key: { source: string; ref: string }) => (key.source === line.source && key.ref === line.ref ? line : null) }) } } as never, speech, notice: { out() {}, over() {} }, news: {} as never, people: {} as never, personName: (person) => (person === ana && !gone ? "Ana" : null), groupName: () => "The site",
   });
   return { ana, rui, id, link, store, triggers, groups, host, line };
 }
 
 describe("what is read of a trigger", () => {
+  // Security: the name of who answers goes only to who sees that person; the answer says there is one, and nothing of whom.
+  it("names who answers to who sees them, says there is someone to who does not, and nothing once they are gone", () => {
+    const { ana, rui, link, triggers, host } = fixture();
+    triggers.add(ana, link, { kind: "word", name: "Leaks", groups: ["g"], words: ["leak"], instructions: "Open a ticket." });
+    const asked: string[] = [], read = (sees?: (person: string) => boolean) => host.viewsOf(link, { id: rui, manages: true, sees })[0]!;
+    expect(read(() => true)).toMatchObject({ responsible: "Ana" });
+    expect(read(() => true)).not.toHaveProperty("hiddenResponsible");
+    for (const sees of [(person: string) => (asked.push(person), false), undefined]) {
+      expect(read(sees)).toMatchObject({ responsible: null, hiddenResponsible: true });
+      expect(JSON.stringify(read(sees))).not.toContain(ana);
+    }
+    expect(asked[0]).toBe(ana);
+    const gone = fixture({ gone: true });
+    gone.triggers.add(gone.ana, gone.link, { kind: "word", name: "Leaks", groups: ["g"], words: ["leak"], instructions: "Open a ticket." });
+    for (const sees of [() => true, () => false]) {
+      const one = gone.host.viewsOf(gone.link, { id: gone.rui, manages: true, sees })[0]!;
+      expect(one.responsible).toBeNull();
+      expect(one).not.toHaveProperty("hiddenResponsible");
+    }
+  });
+
   it("has its words, what it is told and its group's name for who manages the channel alone", () => {
     const { ana, rui, link, triggers, host } = fixture();
     const { id } = triggers.add(ana, link, { kind: "word", name: "Leaks", groups: ["g"], words: ["leak"], instructions: "Open a ticket." });
     const common = { id, kind: "word", name: "Leaks", perPerson: 3, perGroup: 20, state: "off", responsible: "Ana", day: 0, dropped: 0, revision: 1 };
-    expect(host.viewsOf(link, { id: ana, manages: true })).toEqual([{ ...common, words: ["leak"], instructions: "Open a ticket.", groups: [{ id: "g", name: "The site" }], can: { change: true, stop: true } }]);
+    expect(host.viewsOf(link, { id: ana, manages: true, sees: () => true })).toEqual([{ ...common, words: ["leak"], instructions: "Open a ticket.", groups: [{ id: "g", name: "The site" }], can: { change: true, stop: true } }]);
     expect(host.viewsOf(link, { id: rui, manages: true })[0]!.can, "who does not edit the bot").toEqual({ change: false, stop: true });
-    expect(host.viewsOf(link, { id: ana, manages: false })).toEqual([{ ...common, groups: [{ id: "g", name: null }], can: { change: false, stop: false } }]);
+    expect(host.viewsOf(link, { id: ana, manages: false, sees: () => true })).toEqual([{ ...common, groups: [{ id: "g", name: null }], can: { change: false, stop: false } }]);
     expect(host.viewsOf("another", { id: ana, manages: true })).toEqual([]);
   });
 

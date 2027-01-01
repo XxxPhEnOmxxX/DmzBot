@@ -46,6 +46,13 @@ describe("contacts of a channel", () => {
     expect(dialog()).toContain("Asked to get no more messages");
   });
 
+  it("says when the name is one given by who asked for the message", async () => {
+    pages[0]!.contacts = [contact("c1", "Ana"), contact("c2", "Rui", { nameSaid: true })];
+    await draw();
+    const rows = [...document.querySelectorAll("[data-contact]")].map((row) => row.textContent ?? "");
+    expect(rows.map((row) => row.includes("Name given by whoever asked for the message"))).toEqual([false, true]);
+  });
+
   it("has nothing to do with them for who does not manage the channel", async () => {
     await draw(false);
     for (const name of ["Block", "Delete contact"]) expect(buttons(name), name).toEqual([]);

@@ -11,6 +11,7 @@ import { ChannelLink } from "./ChannelLink";
 import { ChannelTemplates } from "./ChannelTemplates";
 import { ConnectModal } from "./ConnectModal";
 import { ContactsModal } from "./ContactsModal";
+import { StartsModal } from "./StartsModal";
 import { FindGroups } from "./FindGroups";
 import { GroupList, GroupNode } from "./GroupNode";
 import { LinkMine } from "./LinkMine";
@@ -46,7 +47,7 @@ function Messenger({ node, view, hold, reload, id }: ChannelNodeProps & { id: st
   const { change, under } = useChannelChanges({ hold, changed });
   const [open, setOpen] = useState<string | null>(null), [naming, setNaming] = useState<string | null>(null), [linking, setLinking] = useState<string | null>(null);
   const seen = view.nodes.find((one) => one.id === node), channel = seen && list?.channels.find((one) => one.id === id);
-  const [modal, setModal] = useState<"connect" | "contacts" | "test" | "find" | null>(null), close = () => setModal(null);
+  const [modal, setModal] = useState<"connect" | "contacts" | "starts" | "test" | "find" | null>(null), close = () => setModal(null);
   const [group, setGroup] = useState<string | null>(null);
   // What the kind does says what the node shows; only who manages may write a test, and only into a simulated one.
   const { kinds } = useKinds(Boolean(channel));
@@ -81,6 +82,7 @@ function Messenger({ node, view, hold, reload, id }: ChannelNodeProps & { id: st
     <div className="flex flex-wrap gap-2 border-t border-hairline p-3">
       {channel.manages && <button type="button" className="ui-button ui-button-sm touch:min-h-11" onClick={() => setModal("connect")}>{t("studio.channels.connect")}</button>}
       <button type="button" className="ui-button ui-button-sm touch:min-h-11" onClick={() => setModal("contacts")}>{t("studio.channels.contacts")}</button>
+      {channel.manages && <button type="button" className="ui-button ui-button-sm touch:min-h-11" onClick={() => setModal("starts")}>{t("studio.channels.starts.button")}</button>}
       {channel.manages && simulated && channel.state === "on" && <button type="button" className="ui-button ui-button-sm touch:min-h-11" onClick={() => setModal("test")}>{t("studio.channels.test")}</button>}
       {may("link_bot") && linking === null && <button type="button" className="ui-button ui-button-sm" onClick={() => setLinking("")}><Plus size={14} aria-hidden />{t("studio.channels.link")}</button>}
       {may("change_channel") && naming === null && <button type="button" className="ui-button ui-button-sm" onClick={() => setNaming(channel.name)}>{t("studio.channels.rename")}</button>}
@@ -104,6 +106,7 @@ function Messenger({ node, view, hold, reload, id }: ChannelNodeProps & { id: st
     </div>
     {modal === "connect" && <ConnectModal channel={channel} onClose={close} changed={changed} />}
     {modal === "contacts" && <ContactsModal channel={channel} registers={kind?.can?.starts === "template"} onClose={close} />}
+    {modal === "starts" && <StartsModal channel={channel.id} onClose={close} />}
     {modal === "find" && <FindGroups channel={channel.id} hold={hold} changed={changed} onClose={close} />}
     {modal === "test" && <TestChat channel={{ id: channel.id, name: channel.name, simulated }} onClose={close} />}
   </>;

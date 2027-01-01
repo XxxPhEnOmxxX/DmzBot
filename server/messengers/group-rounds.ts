@@ -23,6 +23,8 @@ export interface CalledInGroup {
   linked: boolean;
   text: string;
   quoted?: { name: string | null; text?: string; media?: readonly IncomingMedia[] };
+  /** The key of what it answers, so that deleting that one reaches what is quoted here. */
+  quotedKey?: string;
   media?: readonly IncomingMedia[];
   forwarded: boolean;
 }
@@ -47,6 +49,8 @@ export interface GroupHooks {
   read(item: ReadInGroup): Promise<void>;
   /** The service said something of the group that may let the bot be told it reads it. */
   readable?(conversation: string): void;
+  /** Who wrote a message of the group deleted it (group-blocks.ts). */
+  deleted?(conversation: string, key: string): void;
   /** Whether somebody ever decided on this group. */
   decided(conversation: string): boolean;
   /** The bot is no longer in it. What waits there is forgotten after this; when it throws, it is told again. */
@@ -103,7 +107,7 @@ export function createGroupRounds({ store: { db, transaction, refOf }, blocks, w
       said: {
         key, ...(numberingOf({ db }, group, by) === numberingOf({ db }, group) ? { id: news.id } : {}), at: news.at, member: label, name, linked: person !== null, text, forwarded: news.forwarded, ...(media?.length ? { media } : {}),
         ...(quoted && (saidBefore || quoted.media?.length) && !(quoted.from && blocked(channel, quoted.from))
-          ? { quoted: { name: shownName(quoted.from?.name ?? "") || null, ...(saidBefore ? { text: saidBefore } : {}), ...(quoted.media?.length ? { media: quoted.media } : {}) } } : {}),
+          ? { ...(news.replyTo === undefined ? {} : { quotedKey: refOf(numberingOf({ db }, group, by), news.replyTo) }), quoted: { name: shownName(quoted.from?.name ?? "") || null, ...(saidBefore ? { text: saidBefore } : {}), ...(quoted.media?.length ? { media: quoted.media } : {}) } } : {}),
       },
     };
   }

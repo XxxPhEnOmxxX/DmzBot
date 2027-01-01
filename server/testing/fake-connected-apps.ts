@@ -15,6 +15,10 @@ export interface FakeConnectedApps {
   /** While set, the connected list answers this many more times, then HTTP 503 until cleared. */
   inventoryFailsAfter?: number;
   address: string;
+  /** What a tool answers with, by slug, in place of the stand-ins below. */
+  answers: Record<string, unknown>;
+  /** Each app's tool catalogue, with the hints Composio tags a tool with. */
+  catalog: Record<string, Array<{ slug: string; tags: string[] }>>;
   /** Google Calendar event resources of the primary calendar. */
   events: unknown[];
   /** Composio GMAIL_FETCH_EMAILS messages. */
@@ -42,11 +46,12 @@ const field = (value: unknown, name: string): unknown => (value && typeof value 
 
 export async function startFakeConnectedApps(): Promise<FakeConnectedApps> {
   const fake: Omit<FakeConnectedApps, "url" | "token" | "env" | "close"> = {
-    connected: { gmail: true, googlecalendar: true }, accounts: {}, address: "me@example.test", events: [], emails: [], calls: [], threads: {}, outlook: [], uploads: [],
+    connected: { gmail: true, googlecalendar: true }, answers: {}, catalog: {}, accounts: {}, address: "me@example.test", events: [], emails: [], calls: [], threads: {}, outlook: [], uploads: [],
     calendars: [{ id: "me@example.test", primary: true, accessRole: "owner", selected: true }],
   };
 
   function answer(slug: string, args: unknown): unknown {
+    if (Object.hasOwn(fake.answers, slug)) return fake.answers[slug];
     if (slug.startsWith("GMAIL_") && fake.gmailError) throw new ToolFailure(fake.gmailError);
     if (slug === CALENDAR_LIST_TOOL) return { items: fake.events };
     if (slug === CALENDARS_TOOL) return { items: fake.calendars };
@@ -108,6 +113,7 @@ export async function startFakeConnectedApps(): Promise<FakeConnectedApps> {
       user = wanted.user_id ?? user;
       return res.end(JSON.stringify({ session_id: "session", mcp: { type: "http", url: `${url.origin}/v1/mcp` }, config: { user_id: user, multi_account: { enable: true, max_accounts_per_toolkit: 5 } } }));
     }
+    if (url.pathname === "/tools") return res.end(JSON.stringify({ items: fake.catalog[url.searchParams.get("toolkit_slug") ?? ""] ?? [] }));
     if (url.pathname === "/auth_configs") return res.end(JSON.stringify({ items: [] }));
     if (url.pathname === "/connected_accounts") {
       return res.end(JSON.stringify({ items: Object.keys(fake.connected).flatMap((slug) => accountsOf(slug).map((account) => ({ ...account, user_id: user, toolkit: { slug } }))) }));

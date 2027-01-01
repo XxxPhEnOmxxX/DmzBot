@@ -9,6 +9,7 @@ import type { HandoffView } from "../coordinator.ts";
 import type { OutFile } from "../messengers/convert.ts";
 import type { OutItem } from "../messengers/outbox.ts";
 import type { Message, Store } from "../store.ts";
+import type { OwnStart } from "./messenger-own-start.ts";
 import type { SettledTurn } from "./reply-voice-notes.ts";
 
 export type SettledReply = Pick<SettledTurn, "threadId" | "turnId" | "stoppedByPerson" | "internal" | "ending"> & {
@@ -45,6 +46,21 @@ export interface MessengerReplyDeps {
   /** What leaves in place of what the model wrote there: undefined, its words; null, nothing (messenger-matter.ts). */
   instead?(threadId: string, botId: string): string | null | undefined;
   say(conversation: string, botId: string, what: "failed" | "stopped" | "waits", answering: string | null): void;
+  /** What a turn the server woke says to someone (messenger-own-start.ts). Absent: none is woken. */
+  own?: Pick<OwnStart, "woken" | "older" | "toContact">;
+  now?(): number;
+}
+
+/** What one message of someone outside gives the right to: the notice and one result, for a day. */
+const ANSWERS = 2, ANSWERED_FOR_MS = 24 * 60 * 60_000;
+
+/** Whether the answers to the line at `at` are used up, the turn `turnId` aside. A turn is one, however much it said.
+ * Security invariant: an age that cannot be told is past. */
+function spent(read: readonly Message[], at: number, turnId: string | undefined, now: number): boolean {
+  if (!(now - read[at]!.at <= ANSWERED_FOR_MS)) return true;
+  const said = read.slice(at + 1).filter((line) => line.role === "bot" && line.kind === "text" && (line.text?.trim() || line.attachments?.length))
+    .map((line) => line.sentInTurn ?? line.turnId ?? line.id);
+  return new Set(said.filter((one) => turnId === undefined || one !== turnId)).size >= ANSWERS;
 }
 
 const KINDS = { image: "image", file: "document", audio: "audio" } as const;
@@ -61,13 +77,16 @@ export const outFiles = (lines: readonly Message[], open: MessengerReplyDeps["fi
 export function createMessengerReply(deps: MessengerReplyDeps) {
   /** Security invariant: a line only names the conversation it came by. Whether that one is still the person's, and the
    * bot's to answer, the way out checks as the answer leaves (messengers/gate.ts). */
-  function asked(threadId: string, read: readonly Message[]): { conversation: string; person?: string; answering: string | null; key: string } | null {
+  function asked(threadId: string, read: readonly Message[], turnId?: string): { conversation: string; person?: string; answering: string | null; key: string; spent?: true } | null {
     const at = read.findLastIndex((one) => one.role === "user"), line = read[at];
     const key = line && !line.peerAsk && !line.relayed ? messengerKeyOf(line.sendId) : null;
     const conversation = key === null ? null : deps.conversationOf(key), person = line?.sender?.id === undefined ? null : deps.personId(line.sender.id);
     if (conversation === null) return null;
-    const to = { conversation, answering: alreadyAnswered(read, at) ? null : key, key: key! };
-    return person !== null ? { ...to, person } : deps.contact(threadId) && !line?.sender ? to : null;
+    const to = { conversation, answering: alreadyAnswered(read, at) || deps.own?.older(threadId, line!.at) ? null : key, key: key! };
+    if (person !== null) return { ...to, person };
+    if (!deps.contact(threadId) || line?.sender) return null;
+    // A group is no contact's own conversation.
+    return deps.ownerOf(conversation) !== undefined && spent(read, at, turnId, deps.now?.() ?? Date.now()) ? { ...to, spent: true } : to;
   }
 
   const filesOf = (lines: readonly Message[]): OutFile[] => outFiles(lines, deps.file);
@@ -75,6 +94,10 @@ export function createMessengerReply(deps: MessengerReplyDeps) {
   const anothers = (conversation: string, botId: string): boolean => { const owner = deps.ownerOf(conversation); return owner !== undefined && owner !== botId; };
   /** The bot answered them before it passed them on, so what ends now is the work it had handed on. */
   const passedOn = (from: NonNullable<ReturnType<typeof asked>>, botId: string) => from.person === undefined && from.answering === null && anothers(from.conversation, botId);
+  /** Security invariant (2026-12-27-97, section 2): in a turn the server woke, what nobody there wrote to begin is no
+   * answer, nor is what comes past the answers a contact's message gives the right to. It is something the bot starts, with
+   * the rule of a start, and in a group it is nothing. */
+  const started = (from: NonNullable<ReturnType<typeof asked>>, threadId: string): boolean => from.spent === true || (from.answering === null && deps.own?.woken(threadId) === true);
   /** A turn cut short and the request it belonged to both end, and either may come again after a restart. */
   const sayLost = (from: NonNullable<ReturnType<typeof asked>>, botId: string): void => { deps.finished(from.conversation, from.key, botId, "", true); };
 
@@ -83,9 +106,9 @@ export function createMessengerReply(deps: MessengerReplyDeps) {
     noteLanded({ bot, threadId, turnId, stoppedByPerson, internal, ending }: SettledReply, note: { path: string; mime: string }): void {
       if (!turnId || ending || stoppedByPerson || internal) return;
       const path = deps.store.activePath(threadId), final = path.findLastIndex((line) => line.role === "bot" && line.kind === "text" && line.turnId === turnId);
-      const from = final < 0 ? null : asked(threadId, path.slice(0, final)), found = from && deps.file(note.path);
-      if (!from || !found || deps.instead?.(threadId, bot.id) !== undefined) return;
-      const { key: _key, ...where } = from, files: OutFile[] = [{ ...found, kind: "audio", name: basename(note.path), mime: note.mime }];
+      const from = final < 0 ? null : asked(threadId, path.slice(0, final), turnId), found = from && deps.file(note.path);
+      if (!from || !found || started(from, threadId) || deps.instead?.(threadId, bot.id) !== undefined) return;
+      const { key: _key, spent: _spent, ...where } = from, files: OutFile[] = [{ ...found, kind: "audio", name: basename(note.path), mime: note.mime }];
       deps.enqueue({ ...where, purpose: "reply", bot: bot.id, files, from: { thread: threadId, message: path[final]!.id } });
     },
 
@@ -93,12 +116,12 @@ export function createMessengerReply(deps: MessengerReplyDeps) {
       if (!turnId) return;
       const path = deps.store.activePath(threadId);
       const final = path.findLastIndex((line) => line.role === "bot" && line.kind === "text" && line.turnId === turnId);
-      const read = final < 0 ? path : path.slice(0, final), from = asked(threadId, read);
+      const read = final < 0 ? path : path.slice(0, final), from = asked(threadId, read, turnId);
       if (!from) return;
       if (ending || stoppedByPerson) {
         // It goes on by itself, or gave way to a newer message, whose turn answers.
         const goesOn = ending?.stop?.handoffPath !== undefined || (ending?.interrupted === true && failedTurnCause(lastNonReceipt(path)?.tool?.name ?? "") === null);
-        const end = (what: "failed" | "stopped" | "waits") => { if (passedOn(from, bot.id)) sayLost(from, bot.id); else deps.say(from.conversation, bot.id, what, from.answering); };
+        const end = (what: "failed" | "stopped" | "waits") => { if (passedOn(from, bot.id)) sayLost(from, bot.id); else if (!started(from, threadId)) deps.say(from.conversation, bot.id, what, from.answering); };
         if (stoppedByPerson) end("stopped");
         else if (!goesOn && (!internal || passedOn(from, bot.id))) {
           const say = (how: "again" | "waits" | null) => { if (how !== "again") end(how ?? "failed"); };
@@ -112,9 +135,14 @@ export function createMessengerReply(deps: MessengerReplyDeps) {
       if (fixed === null) return;
       const written = fixed ?? (path[final]?.text?.trim() ? path[final]!.text! : undefined), files = fixed === undefined ? filesOf(lines) : [], message = (path[final] ?? lines.at(-1))?.id;
       if (message === undefined || (written === undefined && !files.length) || deps.alreadyOut(threadId, message)) return;
-      const { key, ...where } = from, quotes = deps.quotesOf(key);
+      const { key, spent: _spent, ...where } = from, quotes = deps.quotesOf(key);
       if (passedOn(from, bot.id)) {
         if (written !== undefined) deps.finished(where.conversation, key, bot.id, written, deps.undone(bot.id, threadId));
+        return;
+      }
+      if (started(from, threadId)) {
+        // To a person it goes as everything nobody asked for does (unasked); a group has no way to take it yet (96).
+        if (from.person === undefined && deps.ownerOf(where.conversation) !== undefined) deps.own?.toContact({ conversation: where.conversation, bot: bot.id, threadId, message, ...(written === undefined ? {} : { text: written.trim() }), ...(files.length ? { files } : {}) });
         return;
       }
       const text = written === undefined ? undefined : (deps.answeredInGroup?.(where.conversation, written) ?? written).trim() || undefined;
@@ -126,13 +154,15 @@ export function createMessengerReply(deps: MessengerReplyDeps) {
     ...hand,
     /** Who waits for the turn that runs there, and by which message; null when it answers nobody in a messenger. */
     answered(threadId: string): { conversation: string; person?: string; answering: string } | null {
-      const { key: _key, answering = null, ...where } = asked(threadId, deps.store.activePath(threadId)) ?? { key: "", conversation: "" };
+      const { key: _key, spent: _spent, answering = null, ...where } = asked(threadId, deps.store.activePath(threadId)) ?? { key: "", conversation: "" };
       return answering === null ? null : { ...where, answering };
     },
-    /** What a turn said last, when what it read came by no messenger and it ended well: nothing above takes it anywhere. */
+    /** What a turn said last, when it answers nobody in a messenger and it ended well: nothing above takes it anywhere. */
     unasked(threadId: string, turnId: string): Message | null {
       const path = deps.store.activePath(threadId), final = path.findLastIndex((line) => line.role === "bot" && line.kind === "text" && line.turnId === turnId);
-      return final < 0 || asked(threadId, path.slice(0, final)) ? null : path[final]!;
+      if (final < 0) return null;
+      const from = asked(threadId, path.slice(0, final), turnId);
+      return !from || (from.person !== undefined && started(from, threadId) && deps.ownerOf(from.conversation) !== undefined) ? path[final]! : null;
     },
     /** Work this conversation had handed on is over, with no turn there to read what came of it. */
     workLost(bot: { id: string }, threadId: string): void {

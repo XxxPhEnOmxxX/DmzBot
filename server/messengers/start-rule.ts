@@ -6,7 +6,8 @@ import type { MessengerLink } from "../identity/messengers.ts";
 
 /** Whose a start is. `person`: who ordered it, or in whose name it is; `demand`: what the bot owes that it is for. */
 export type StartOrigin =
-  | { way: "order"; person: string }
+  /** `passed`: another bot handed on what the person asked for. */
+  | { way: "order"; person: string; passed?: true }
   | { way: "automation"; person: string; automation: string }
   | { way: "own"; demand: string; person?: string; automation?: string };
 
