@@ -1,7 +1,7 @@
 // A person has a bot write first to someone outside (spec 2026-12-27-97, sections 2 and 3), on a real server with a fake
 // engine and the simulated service: the tool, the card, the yes and what leaves.
 import { randomUUID } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -14,6 +14,7 @@ import { readSeal } from "./messengers/seal.ts";
 import { sealSender } from "./messengers/sender.ts";
 import { personKeyOf } from "./person-key.ts";
 import { serverLine } from "./server-lines.ts";
+import { liveFiles } from "./testing/live-files.ts";
 import { demandFiles } from "./testing/demand-files.ts";
 import { type FakeConnectedApps, startFakeConnectedApps } from "./testing/fake-connected-apps.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
@@ -573,8 +574,8 @@ describe("a bot that writes first to someone outside, by a person's order", () =
       return dump;
     };
     /** Whether the server has these words written somewhere of its own. */
-    const stored = (words: string) => readdirSync(dirname(server.dumpPath), { recursive: true, withFileTypes: true })
-      .some((entry) => entry.isFile() && !entry.name.endsWith("dump.json") && readFileSync(join(entry.parentPath, entry.name)).includes(words));
+    const stored = (words: string) => [...liveFiles(dirname(server.dumpPath))]
+      .some(([name, bytes]) => !name.endsWith("dump.json") && bytes.includes(words));
     const changes = (news: { is: "edit"; of: string; text: string } | { is: "delete"; of: string }) => appendFileSync(at("in.jsonl"), `${JSON.stringify({ channel, news: { ...news, conversation: { id: "rui", kind: "direct" }, from: { id: "rui", name: "Name of rui", phone: PHONE } } })}\n`);
     const [edited, deleted] = [serverLine("en", "server.messengers.changedLater", { text: "EDITED-MARK" }), serverLine("en", "server.messengers.deletedLater")];
     const billId = randomUUID();
