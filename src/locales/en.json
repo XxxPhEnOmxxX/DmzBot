@@ -12530,6 +12530,7 @@
   "studio.groups.refuseYes": "Refuse",
   "studio.groups.others": "and others you cannot see",
   "studio.groups.nobody": "Nobody yet",
+  "studio.groups.somePerson": "A person",
   "studio.groups.noBot": "None",
   "studio.groups.yes": "Yes",
   "studio.groups.adminsOnly": "No: administrators only",
