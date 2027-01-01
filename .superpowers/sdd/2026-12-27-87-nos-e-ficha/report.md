@@ -65,7 +65,7 @@ O usuário aprovou em 31/12 (`G25`). Cada nome da lista foi conferido sem uso na
 
 ### Perguntas abertas
 
-- **Feito (`G13`, aprovado em 31/12):** o dono, ou quem responde pelo bot da organização, é avisado na caixa pessoal quando nenhuma conta a que o bot está limitado segue conectada (`account-gone-notices.ts`). Uma vez por bot e app; encerra quando ele volta a ter uma conta. Só leitura completa das contas da empresa conta. A linha não leva toque até os apps: a caixa não tem esse gesto.
+- **Feito (`G13`, aprovado em 31/12):** o dono, ou quem responde pelo bot da organização, é avisado na caixa pessoal quando nenhuma conta a que o bot está limitado segue conectada (`account-gone-notices.ts`). Uma vez por bot e app; encerra quando ele volta a ter uma conta. Só leitura completa das contas da empresa conta. A linha não leva toque até os apps: a caixa não tem esse gesto. A linha da caixa expira em 30 dias: se a conta continuar fora, o aviso sai de novo então (aceito pelo Chefe).
 - A spec da 2026-12-27-96 diz que o responsável do setor vê os grupos do canal; o servidor só os manda a quem administra o canal, e vale o que mostra menos.
 
 ## Limites conhecidos
