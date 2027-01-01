@@ -295,6 +295,25 @@ describe("a Brazilian mobile written with and without the ninth digit", () => {
   });
 });
 
+describe("one writing of a number finds what was kept by another", () => {
+  // With and without the ninth digit of Brazil, and the 1 of Mexico.
+  const PAIRS = [["5511987654321", "551187654321"], ["+55 11 8765-4321", "+55 11 98765-4321"], ["+52 1 55 1234 5678", "+52 55 1234 5678"], ["525512345678", "5215512345678"]] as const;
+
+  it.each(PAIRS)("finds a stop kept by %s when asked by %s", (kept, asked) => {
+    const f = fixture();
+    f.contact("one", "a", "one", kept); f.contact("other", "b", "other", asked);
+    f.block("a", "one", "asked", null, 5);
+    expect(f.standing("b", "other").asked).toBe(5);
+  });
+
+  it.each(PAIRS)("finds an administrator's block kept by %s for who the service does not name, asked by %s", (kept, asked) => {
+    const f = fixture();
+    f.contact("one", "a", "one", kept);
+    f.block("a", "one", "admin", "p_adm", 5);
+    expect(f.about("a", f.store.refOf("space", "nobody"), asked, true)).toMatchObject({ admin: true, byPhone: true });
+  });
+});
+
 describe("who listens for what people say about being written to", () => {
   const heard = () => {
     const f = fixture(), said: unknown[] = [];

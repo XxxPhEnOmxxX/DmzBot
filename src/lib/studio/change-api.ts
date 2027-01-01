@@ -2,7 +2,7 @@
 import type { IdleHours } from "../../../shared/idle-hours";
 import type { Mandate } from "../../../shared/mandate";
 import type { OrgOperation } from "../../../shared/org";
-import type { GroupMark, GroupMode, LinkTarget, MessengerPermission, PersonalPolicy, Place, StartRule } from "../../../shared/messengers";
+import type { ChosenTemplate, GroupMark, GroupMode, LinkTarget, MessengerPermission, PersonalPolicy, Place, StartRule } from "../../../shared/messengers";
 import { parseNodeId, STUDIO_ROOT, type StudioApplied, type StudioItem, type StudioPreview } from "../../../shared/studio";
 import { t } from "@/lib/i18n";
 import { api, ApiError } from "@/state/api";
@@ -34,7 +34,9 @@ export type ChannelOperation =
   | (OfChannel & { link: string } & ({ op: "change_link"; permissions?: MessengerPermission[]; strangers?: boolean; mandate?: Mandate; start?: StartRule; idleHours?: IdleHours | null } | { op: "unlink_bot"; heir?: string } | { op: "resume_link_starts" }))
   | { op: "add_channel"; kind: string; name: string; place: Place; bot?: LinkTarget }
   | { op: "set_channel_policy"; policy: PersonalPolicy; was: PersonalPolicy }
+  | (OfChannel & { op: "set_channel_templates"; templates: ChosenTemplate[] })
   | { op: "release_starts" }
+  | { op: "add_contact"; channel: string; name: string; phone: string }
   | TriggerOperation
   | EventChannelOperation
   | GroupOperation;

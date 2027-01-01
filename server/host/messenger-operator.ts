@@ -102,6 +102,8 @@ export function createMessengerOperator({ store, conversationOf, personId, conta
 
   /** Null: it is not known, or was never for them. */
   function outOf(threadId: string, message: Message): LineOut | null {
+    // What the bot answered: only what was on its way out has something to say.
+    if (message.role === "bot") return leftAs(threadId, message.id);
     if (message.operator !== "person") return null;
     const left = leftAs(threadId, message.id);
     if (left || !isReply(message) || Date.now() - message.at > REMEMBERED_MS) return left;

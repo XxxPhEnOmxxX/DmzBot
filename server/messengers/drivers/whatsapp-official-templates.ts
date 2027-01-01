@@ -10,20 +10,27 @@ const fieldsOf = (value: unknown): Fields => (typeof value === "object" && value
 const words = (value: unknown): string => (typeof value === "string" ? value : "");
 const FIELD = /\{\{(\w+)\}\}/g;
 
+/** Text from the service is cut here, never left to a screen. A name and a language are asked for by what they are, so one
+ * that is too long or not one line is not listed rather than cut. A text longer than any the service takes is cut and may not
+ * be turned on, for what is approved must be what was read. */
+const MAX = { name: 512, language: 32, text: 4096, word: 64 };
+const ONE_LINE = /^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u;
+const askable = (value: unknown, max: number): boolean => words(value).length <= max && ONE_LINE.test(words(value));
+
 /** Null for what has no name to be asked for by. */
 export function templateOf(value: unknown): OfficialTemplate | null {
   const { name, language, category, status, parameter_format: format, components } = fieldsOf(value);
-  if (!words(name) || !words(language)) return null;
+  if (!askable(name, MAX.name) || !askable(language, MAX.language)) return null;
   const parts = Array.isArray(components) ? components.map(fieldsOf) : [], kind = (part: Fields) => words(part.type).toUpperCase(), of = (type: string) => words(parts.find((part) => kind(part) === type)?.text);
   const body = of("BODY"), header = of("HEADER"), footer = of("FOOTER"), named = words(format).toUpperCase() === "NAMED";
   const found = [...new Set([...body.matchAll(FIELD)].map(([, field]) => field!))], fields = named ? found : found.sort((a, b) => Number(a) - Number(b));
   const known = parts.every((part) => ["BODY", "FOOTER"].includes(kind(part)) || (kind(part) === "HEADER" && words(part.format).toUpperCase() === "TEXT"));
   const fits = known && body !== "" && !`${header}${body.replace(FIELD, "")}${footer}`.includes("{{") && (named || fields.every((field, at) => field === String(at + 1)))
     && (named || ["", "POSITIONAL"].includes(words(format).toUpperCase())) && words(category).toUpperCase() !== "AUTHENTICATION";
-  const state = words(status).toUpperCase();
+  const state = words(status).toUpperCase().slice(0, MAX.word), text = [header, body, footer].filter(Boolean).join("\n\n");
   return {
-    name: words(name), language: words(language), category: words(category).toLowerCase(), text: [header, body, footer].filter(Boolean).join("\n\n"),
-    fields, usable: !fits ? "unsupported" : state === "APPROVED" ? true : "state", state, named,
+    name: words(name), language: words(language), category: words(category).toLowerCase().slice(0, MAX.word), text: text.slice(0, MAX.text),
+    fields, usable: !fits || text.length > MAX.text ? "unsupported" : state === "APPROVED" ? true : "state", state, named,
   };
 }
 

@@ -66,3 +66,14 @@ it("says what became of a line of the web on its way out", () => {
   const { leftAs } = createTrace(store);
   expect(["waiting", "sending", "sent", "failed", "other"].map((message) => leftAs("t", message))).toEqual([{ is: "going" }, { is: "going" }, { is: "sent" }, { is: "failed", why: "blocked" }, null]);
 });
+
+it("counts the messages of a line that did not leave, each once", () => {
+  const add = store.db.prepare("INSERT INTO outbox (id, conversation, purpose, thread, message, state, created_at, due_at) VALUES (?, 'v', 'reply', ?, ?, ?, 1, 1)");
+  add.run("1", "t", "a", "failed");
+  add.run("2", "t", "a", "failed");
+  add.run("3", "t", "b", "sent");
+  add.run("4", "t", null, "failed");
+  add.run("5", "another", "c", "failed");
+  const { failedOf } = createTrace(store);
+  expect([failedOf("t"), failedOf("another"), failedOf("none")]).toEqual([1, 1, 0]);
+});

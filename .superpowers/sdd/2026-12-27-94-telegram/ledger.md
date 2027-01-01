@@ -15,7 +15,7 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canal-do-telegram.
 | P7 | feito: botões; seis proteções de P5 a P7 retiradas uma a uma, e os testes pegaram todas |
 | P8a | feito: conectar, convidar, convite vencido, bloquear, apagar e canal pessoal, só pelas rotas; seis proteções retiradas uma a uma, e os testes pegaram todas |
 | P8b | feito: transferência pelo Telegram falso, linha do registro pronta e fora dele |
-| P9 | espera a T20 da 87, a hora com o usuário e a linha do registro; roteiro pronto |
+| P9 | espera a hora com o usuário e a linha do registro; roteiro pronto. A T20 da 87 entrou, mas a janela ainda não mostra os textos do Telegram (instruções, @nome, recusas próprias) |
 | P10 | espera o P9; documentos que não dependem dele, adiantados |
 
 ## Decisões e riscos

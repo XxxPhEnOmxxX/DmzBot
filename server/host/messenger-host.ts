@@ -21,7 +21,7 @@ import { permissionGaps } from "../messengers/abilities.ts";
 import { createAccounts } from "../messengers/accounts.ts";
 import { createAsks } from "../messengers/asks.ts";
 import { createBlocks, reachOf } from "../messengers/blocks.ts";
-import { createCalls, type CallsDeps } from "../messengers/calls.ts";
+import { closedDoor, createCalls, type CallsDeps } from "../messengers/calls.ts";
 import { contactBy } from "../messengers/contact-refs.ts";
 import { createContacts } from "../messengers/contacts.ts";
 import { createAttend } from "../messengers/attend.ts";
@@ -48,6 +48,7 @@ import { heldBy } from "../messengers/operations.ts";
 import { driverOf, kinds } from "../messengers/registry.ts";
 import { signatureOf } from "../messengers/sign.ts";
 import { createSupervisor } from "../messengers/supervisor.ts";
+import { createRegistration } from "../messengers/registration.ts";
 import type { IngressDoor } from "../webhook-ingress.ts";
 import { createTyping, placesOf, type TurnBegan, type TypingDeps } from "../messengers/typing.ts";
 import { createTrace } from "../messengers/trace.ts";
@@ -88,7 +89,7 @@ import { createMessengerReply, outFiles, type SettledReply } from "./messenger-r
 import { createOwnStart, type OwnDemands } from "./messenger-own-start.ts";
 import { createMessengerStarts } from "./messenger-starts.ts";
 import { personOperator } from "../../shared/bot-operators.ts";
-import { finderOf } from "../messengers/finder.ts";
+import { byPhoneOf, finderOf } from "../messengers/finder.ts";
 import { createOrderHost, type OrderHostDeps } from "./messenger-order-host.ts";
 import { createMatters } from "../messengers/matters.ts";
 import { createMessengerMatter } from "./messenger-matter.ts";
@@ -226,6 +227,7 @@ export interface MessengerHost {
   /** The write_first tool, for one turn, and whether the bot may list it in this conversation. */
   writeFirst(turn: WriteFirstTurn): RouteHandler;
   listsWriteFirst(bot: BotRecord, threadId: string, automation?: string): boolean | "templates";
+  takesTemplates(botId: string, person: string, automation: string): boolean;
   /** Whether the turn there answers a conversation of a messenger (host/held-actions.ts). */
   answersThere(threadId: string): boolean;
   /** An operator passes on who writes in one of these conversations, the last that a messenger's came in. */
@@ -275,7 +277,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   try { db = openMessengers(deps.dataDir); }
   catch (error) {
     console.error(`messengers: not started. ${error instanceof Error ? error.message : String(error)}`);
-    return { routes: NOT_WORKING, queues: null, door: async () => false, start() {}, async stop() {}, release() {}, turnStarted() {}, apart: () => "", matterOnly: () => true, matterLines: (_threadId, lines) => lines, heard: (_threadId, text) => text, turnSettled() {}, workLost() {}, reported() {}, noteLanded() {}, botGone(botId, name) { messengers.botGone(botId, name); }, sessionEnded() {}, operatorWrote() {}, groupTurn: { began() {} }, groupTool: () => async () => PASS, tool: () => async () => PASS, listsTool: () => false, writeFirst: () => async () => PASS, listsWriteFirst: () => false, answersThere: () => false, leftWho: () => null, transfer: () => ({ ok: false, why: "not-here" }), passAnswered: () => null,
+    return { routes: NOT_WORKING, queues: null, door: closedDoor, start() {}, async stop() {}, release() {}, turnStarted() {}, apart: () => "", matterOnly: () => true, matterLines: (_threadId, lines) => lines, heard: (_threadId, text) => text, turnSettled() {}, workLost() {}, reported() {}, noteLanded() {}, botGone(botId, name) { messengers.botGone(botId, name); }, sessionEnded() {}, operatorWrote() {}, groupTurn: { began() {} }, groupTool: () => async () => PASS, tool: () => async () => PASS, listsTool: () => false, writeFirst: () => async () => PASS, listsWriteFirst: () => false, takesTemplates: () => false, answersThere: () => false, leftWho: () => null, transfer: () => ({ ok: false, why: "not-here" }), passAnswered: () => null,
       ways: { routes: ROUTES, cameBy: () => null, files: () => false, outOf: (_threadId, message) => (isReply(message) ? { is: "failed", why: "unreadable" } : null), isOut: () => false, barred: () => null }, contactOf: (threadId) => (isContactThread(store, threadId) ? { person: null } : undefined), quiet: { waits: ({ origin }) => origin === "contact", idleHours }, responsible: () => undefined, standing: () => undefined };
   }
 
@@ -561,7 +563,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   const mine = createMyMessengersRoutes({ ...accounts, blocks, sensitive });
   const viewsOf = groupViews({ groups: messengerGroups, found: groups.found, person: (id) => people.byKey(personKeyOf(id))?.name ?? null });
   const shared = createMessengerRoutes({
-    groups: { botsFor: messengerGroups.botsFor, views: viewsOf, listed: groups.listed }, triggers: triggers.viewsOf, messengers, connections: supervisor, registry: { kinds, driverOf }, store: db, templates, blocks, starting, transaction: org.transaction, people: accounts, bindByHand: invites.bindByHand, ...outside,
+    groups: { botsFor: messengerGroups.botsFor, views: viewsOf, listed: groups.listed }, triggers: triggers.viewsOf, callAt: calls.addressOf, publicAddress: calls.public, messengers, connections: supervisor, registry: { kinds, driverOf }, store: db, templates, blocks, starting, transaction: org.transaction, people: accounts, bindByHand: invites.bindByHand, ...outside,
     names: { bot: nameOf, person: (id) => people.byKey(personKeyOf(id))?.name ?? null, byKey: (key) => people.byKey(key)?.name ?? null }, seesBot: deps.seesBot, personByKey: (auth, me, key) => { const found = people.byKey(key); return found && seesPerson(org.read(), auth, me, found.id) ? found.id : null; }, language: languageOf, changed: studioChanged,
   });
   /** The server may have stopped between the end of a turn and its answer being on its way. One at a time, with room for
@@ -587,7 +589,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       deps.introductions.asked(person);
       return personName(person) ?? "";
     },
-    store, db, messengers, service, findIn: finderOf(supervisor.connectionOf), templatesOn: templates.usableOn, blocks, limits: starting.limits, start: starts.start, onOutcome: outbox.onOutcome, cancel: outbox.cancel, originOf: deps.originOf, readOf: deps.readOf, language: deps.personLanguage,
+    store, db, messengers, service, findIn: finderOf(supervisor.connectionOf), registersByPhone: byPhoneOf(supervisor.connectionOf), templatesOn: templates.usableOn, blocks, limits: starting.limits, start: starts.start, onOutcome: outbox.onOutcome, cancel: outbox.cancel, originOf: deps.originOf, readOf: deps.readOf, language: deps.personLanguage,
     personAt: personOf, idOf: (key) => (people.byKey(key)?.state === "active" ? idOf(key) : null), uses: (key, bot) => atLeast(deps.level(key, bot), "chat"), keeps,
     taken: (channel, bot, contact) => contacts.held(channel, bot, contact, deps.heldBy),
     personOf: (auth) => (auth.kind === "session" ? personKey(auth.session) : null),
@@ -612,7 +614,8 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     studio: {
       triggers: { ...triggers.family, viewsOf: triggers.viewsOf }, groups: viewsOf, grouped: { groups: messengerGroups, connectionView: deps.connectionView, leave: groups.leave, offline: groups.offline, forget: createGroupForget({ store: db, groups: messengerGroups, leave: groups.leave, later: groups.later, out: groups.gone, empty: intake.empty, erase: async (group, by) => { const found = groups.linesOf(group); await createLineEnding(deps).erase(deps.lines.registry()!, found, personKeyOf(by)); } }), present: groups.present, regrouped: supervisor.regroup, list: groups.listed, keep: groups.meet, group: groups.nameOf },
       accounts,
-      messengers, offered: templates.listed, held: heldBy(db), disconnect: supervisor.disconnect, starting: { ...starting, held: starting.limits.held }, stateOf: (channel) => supervisor.stateOf(channel).is,
+      phones: createRegistration({ store: db, spaceOf: (channel) => service(channel).space, connectionOf: supervisor.connectionOf, record: (actor, id) => identity.recordAudit({ actor, event: "agents.messenger-contact-registered", details: channelNamed(messengers.channel(id) ?? { id, name: "" }) }) }),
+      messengers, unreachable: (kind) => Boolean(driverOf(kind)?.can.needsPublicAddress) && !calls.public(), offered: templates.listed, held: heldBy(db), disconnect: supervisor.disconnect, starting: { ...starting, held: starting.limits.held }, stateOf: (channel) => supervisor.stateOf(channel).is,
       gaps(kind) { const driver = driverOf(kind); return driver ? permissionGaps(driver.can) : {}; },
       ownerOf(botId, reading) { const bot = store.bot(botId), owner = bot && (bot.defaultBot?.person ?? botOwner(bot)); return owner ? once(reading, `person\0${owner}`, () => idOf(owner)) : null; },
     },
@@ -691,6 +694,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     tool: createInternalMessengerRoutes({ transfer: transfers.transfer, stop: stopMessages, matter: matter.act, say: triggers.say, left: leftDoor.ask }),
     writeFirst: createInternalWriteFirstRoutes(ordered.ask),
     // Whoever is outside orders nothing, and a group has nobody to say yes.
+    takesTemplates: (botId, person, automation) => ordered.takesTemplates(botId, person, automation),
     listsWriteFirst: (bot, threadId, automation) => groups.of(threadId) === null && !contacts.has(threadId) && ordered.lists(bot.id, automation === undefined ? bot.defaultBot?.person ?? null : null, automation),
     answersThere: (threadId) => transfers.asked(threadId) !== null,
     leftWho: leftDoor.who,
@@ -721,7 +725,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       return link && strangers.standing(link.id) ? { person: strangers.responsible(link.id), item: link.id } : { person: null };
     },
     ways: {
-      routes: ROUTES, outOf: operator.outOf, isOut: trace.alreadyOut, begin,
+      routes: ROUTES, outOf: operator.outOf, failedOuts: trace.failedOf, isOut: trace.alreadyOut, begin,
       barred({ origin, source, ref }) {
         const contact = origin === "contact" ? contactBy(db.db, source, ref) : null;
         return contact === null ? null : blocks.keptFromPeople(source, contact);

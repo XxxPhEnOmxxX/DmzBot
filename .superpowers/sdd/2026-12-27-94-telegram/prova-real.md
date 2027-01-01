@@ -9,15 +9,27 @@ Um ensaio com um bot de verdade, criado só para teste. Tudo já foi provado con
 - **Aqui:** a prova usa um bot de teste, e só o usuário escreve para ele.
 - **No servidor que receber canais de verdade:** disco cifrado, com a chave guardada à parte, é requisito. Confere-se antes de o primeiro canal aceitar contato de fora.
 
-Faltam três coisas. Sem qualquer uma delas, a prova não começa.
+A tela de conectar (T20 da 87) já entrou: no nó **Canais**, “Novo canal”, tipo Telegram, nome, “Criar canal”; a mesma janela pede o token. Ela ainda não diz tudo o que a spec pede (ver abaixo).
 
-1. **A tela de conectar (T20 da 87).** É nela que o usuário digita o token. Ainda não está pronta.
-2. **Ligar o Telegram no código.** Hoje ele fica fora da lista de canais, e um teste falha se entrar. Quem executa o P9 muda `server/messengers/registry.ts` e `registry.test.ts` numa entrega só dela, e o Chefe atualiza o servidor da prova. Na `main`, essa linha mostra o Telegram a quem administra canais em toda instalação atualizada. Por isso a linha vale só na versão da prova, e vai à `main` depois dela, no [P9b do plano](../../../docs/contexts/integracoes-e-servicos/plans/2026-12-27-canal-do-telegram.md#p9b--telegram-no-registro-de-canais) (decisão do Chefe, 2026-12-29).
-3. **A hora combinada com o usuário,** presente do começo ao fim.
+Faltam duas coisas. Sem qualquer uma delas, a prova não começa.
+
+1. **Ligar o Telegram no código.** Hoje ele fica fora da lista de canais, e um teste falha se entrar. Quem executa o P9 muda `server/messengers/registry.ts` e `registry.test.ts` numa entrega só dela, e o Chefe atualiza o servidor da prova. Na `main`, essa linha mostra o Telegram a quem administra canais em toda instalação atualizada. Por isso a linha vale só na versão da prova, e vai à `main` depois dela, no [P9b do plano](../../../docs/contexts/integracoes-e-servicos/plans/2026-12-27-canal-do-telegram.md#p9b--telegram-no-registro-de-canais) (decisão do Chefe, 2026-12-29).
+2. **A hora combinada com o usuário,** presente do começo ao fim.
 
 **O usuário traz:** um celular com Telegram e um bot criado no @BotFather só para a prova. O link do bot não é passado a mais ninguém.
 
 **O token** é digitado pelo usuário, na tela. Não vai a conversa, arquivo, comando nem captura.
+
+## O que a tela de hoje mostra
+
+Lido no código em 2026-12-30, sem rodar a tela. Os textos próprios do Telegram estão nos catálogos e nenhuma tela os lê. O “espera-se” do roteiro continua o da spec; a diferença abaixo se anota na prova, se ainda existir nesse dia.
+
+| Passo | A spec pede | A tela mostra hoje |
+| --- | --- | --- |
+| antes do 1 | como criar o bot no @BotFather | só o campo “Token” |
+| 1 | “O Telegram não aceitou este token.” | “O serviço recusou a credencial. Digite de novo.” |
+| 2 | “Conectado como @nome.” | “Conectado.” |
+| 3 | o bot já está ligado a outro sistema | “Outro sistema está usando esta mesma conexão.” |
 
 ## Roteiro
 

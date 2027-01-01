@@ -48,7 +48,7 @@ export interface LineAccessHostDeps {
   /** Who writes in this line by a messenger goes on with another bot (host/messenger-transfer.ts). */
   transfer?: WorkLinesRouteDeps["transfer"];
   /** What becomes of what an operator writes to who the line is with (host/messenger-operator.ts). */
-  messengers?: { outOf: NonNullable<WorkLinesRouteDeps["outOf"]> } & Pick<LineReplyDeps, "isOut" | "barred" | "begin">;
+  messengers?: { outOf: NonNullable<WorkLinesRouteDeps["outOf"]>; failedOuts?: WorkLinesRouteDeps["failedOuts"] } & Pick<LineReplyDeps, "isOut" | "barred" | "begin">;
 }
 
 export function lineAudience(line: Line): Audience {
@@ -121,7 +121,7 @@ export function createLineAccessHost({ on, lines, places, store, operators, peop
       const key = who.slice(who.indexOf(":") + 1);
       return (who.startsWith("bot:") ? store.bot(key)?.name : personName(key) ?? people.byKey(key)?.name) || null;
     },
-    ...(transfer ? { transfer } : {}), ...(reply ? { reply } : {}), ...(messengers ? { outOf: messengers.outOf } : {}), mayTransfer: (person, line) => access.allows({ person }, line.id, "take") === "operator",
+    ...(transfer ? { transfer } : {}), ...(reply ? { reply } : {}), ...(messengers ? { outOf: messengers.outOf, failedOuts: messengers.failedOuts } : {}), mayTransfer: (person, line) => access.allows({ person }, line.id, "take") === "operator",
     act, can: act.can, holdOf: ({ id }) => ({ paused: actions.held.holds.paused(id), takenBy: actions.held.holds.takenBy(id) }), personName: (key) => personName(key) ?? "",
     registry: lines.registry, bot: listed, sees,
     linesOf: places.linesOf, sessionsOf: (line, person) => sessionsOf(line, { person }), handedOn: (person, _line, sessions) => handedOn(person, sessions),

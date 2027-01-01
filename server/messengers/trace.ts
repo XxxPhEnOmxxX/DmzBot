@@ -27,6 +27,8 @@ export function createTrace({ db }: Pick<MessengerDb, "db">) {
       if (!row) return null;
       return row.state === "failed" ? { is: "failed", why: row.why as Undelivered } : { is: row.state === "sent" ? "sent" : "going" };
     },
+    /** How many messages of the line did not leave, for as long as the outbox remembers them. */
+    failedOf: (thread: string): number => Number(db.prepare("SELECT count(DISTINCT message) AS n FROM outbox WHERE thread = ? AND state = 'failed' AND message IS NOT NULL").get(thread)!.n),
     /** Whether the bot said anything there from then on, the server's word on its work included, sent or not. */
     saidSince: (conversation: string, at: number): boolean => db.prepare("SELECT 1 FROM outbox WHERE conversation = ? AND bot IS NOT NULL AND created_at >= ?").get(conversation, at) !== undefined,
     /** The direct conversations with a bot that someone wrote in during the last day anything happened, the last first: the

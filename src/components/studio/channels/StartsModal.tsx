@@ -12,7 +12,7 @@ const NOTE = "text-[13px] text-ink-secondary";
 const WHY = [
   "channel-off", "no-link", "no-permission", "blocked", "asked", "not-owner", "not-linked", "other-account",
   "reminder", "insisting", "hours", "day-limit", "same-text", "restored",
-  "blocked-by-them", "window", "gone", "too-large", "unsupported", "template", "held-back", "payment",
+  "blocked-by-them", "window", "window-late", "window-no-reminder", "window-closed", "gone", "too-large", "unsupported", "template", "held-back", "payment",
   "too-many", "paced", "in-doubt", "no-file", "unreadable", "closed",
 ] as const;
 const whyText = (why: string | null): string => t(`studio.channels.starts.why.${WHY.find((code) => code === why) ?? "other"}`);

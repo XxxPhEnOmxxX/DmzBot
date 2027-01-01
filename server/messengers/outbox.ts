@@ -3,7 +3,7 @@
 // (core.guard.test.ts); the content is sealed while it waits and gone once it is settled; the log never has it.
 import { randomUUID } from "node:crypto";
 
-import type { StartWay } from "../../shared/messengers.ts";
+import { WINDOW_HELD_DAYS, type StartWay } from "../../shared/messengers.ts";
 import { redactSecretsInText } from "../redact.ts";
 import { serverLine, type ServerLineKey } from "../server-lines.ts";
 import { convert, type ConvertLine, type OutFile, type Piece } from "./convert.ts";
@@ -36,7 +36,7 @@ export interface OutItem extends Omit<Leaving, "answering" | "written" | "messag
 }
 
 /** `too-many`: six tries. `paced`: a day waiting for its turn. `in-doubt`: it may have arrived, and sending again could double it. `no-file`: it is gone. */
-export type Undelivered = Kept | StartWait | RefusedSend | "too-many" | "paced" | "in-doubt" | "no-file" | "unreadable" | "closed";
+export type Undelivered = Kept | StartWait | RefusedSend | "window-late" | "window-no-reminder" | "window-closed" | "too-many" | "paced" | "in-doubt" | "no-file" | "unreadable" | "closed";
 export interface Outcome { id: string; conversation: string; purpose: Purpose; thread?: string; message?: string; state: "sent" | "failed"; why?: Undelivered }
 
 export interface OutboxDeps {
@@ -68,7 +68,7 @@ const TRIES = 6, FIRST_WAIT_MS = 2_000, WAIT_GROWS = 3, LONGEST_WAIT_MS = 5 * 60
 /** The longest a message waits its turn. */
 const PACED_MS = DAY;
 /** How long what came past the window waits for them to write (U3). */
-const WINDOW_HELD_MS = 7 * DAY;
+const WINDOW_HELD_MS = WINDOW_HELD_DAYS * DAY;
 
 const WORDS = {
   tableInFile: "server.messengers.tableInFile", tableOnWeb: "server.messengers.tableOnWeb", tableName: "server.messengers.tableName",
@@ -228,7 +228,9 @@ export function createOutbox(deps: OutboxDeps) {
   async function holdForThem(row: Row, channel: string): Promise<void> {
     const { conversation, bot, person } = row, reminder = await deps.reminderOf?.(channel);
     const asks = { conversation, purpose: "reminder" as const, ...(bot === undefined ? {} : { bot }), ...(person === undefined ? {} : { person }) };
-    if (!reminder || !gate.mayLeave(asks).ok) return settle(row, "failed", "window");
+    // Nothing waited, so neither says that it did.
+    if (!reminder) return settle(row, "failed", "window-no-reminder");
+    if (!gate.mayLeave(asks).ok) return settle(row, "failed", "window-closed");
     const now = Date.now();
     store.transaction(() => {
       kept.hold(row.id, "window", now + WINDOW_HELD_MS);
@@ -280,12 +282,13 @@ export function createOutbox(deps: OutboxDeps) {
     const { bot, person } = row, words = deps.language(person ?? undefined);
     const place = db.prepare("SELECT kind, ref, sealed FROM conversations WHERE id = ?").get(conversation), opened = place && store.open("conversation", conversation, place.sealed as Uint8Array);
     // Anyone in a group could tap a choice.
-    const pieces = held.pieces ?? convert(held, place?.kind === "group" ? { ...can, choices: 0 } : can, {
+    // A template is one message, whatever the words it stands for would be cut into.
+    const pieces = held.pieces ?? (held.template ? [{ text: held.text }] : convert(held, place?.kind === "group" ? { ...can, choices: 0 } : can, {
       link: person === undefined ? null : deps.webOf({ conversation, purpose: row.purpose, person, ...(bot === undefined ? {} : { bot }), ...(row.thread && row.message ? { from: { thread: row.thread, message: row.message } } : {}) }),
-      media: leave.media, // A template's text is the service's: nothing is added to it.
-      signature: held.template ? null : held.signed !== undefined ? held.signed : bot === undefined || row.purpose === "notice" || row.purpose === "reminder" ? null : deps.signatureOf(leave.channel, bot),
+      media: leave.media,
+      signature: held.signed !== undefined ? held.signed : bot === undefined || row.purpose === "notice" || row.purpose === "reminder" ? null : deps.signatureOf(leave.channel, bot),
       say: (line, params) => serverLine(words, WORDS[line], params),
-    });
+    }));
     const next = held.next ?? 0, piece = pieces[next]!, media = piece.file && mediaOf(piece.file, bot, held.voices);
     if (piece.file && !leave.media) { settle(row, "failed", "no-permission"); return true; }
     if (media === null) { settle(row, "failed", "no-file"); return true; }
@@ -298,7 +301,7 @@ export function createOutbox(deps: OutboxDeps) {
     try {
       sent = await connection.send({
         conversation: (JSON.parse(opened.toString("utf8")) as { id: string }).id, id: `${row.id}-${next}`, reply: answers(row.purpose), ...(held.quotes !== undefined && held.quotedIn === place?.ref && next === 0 ? { replyTo: held.quotes } : {}),
-        ...(piece.text === undefined ? {} : { text: piece.text }), ...(media ? { media } : {}), ...(piece.choices ? { choices: piece.choices, openChoices: serverLine(words, "server.messengers.openChoices") } : {}), ...(held.template ? { template: held.template } : {}),
+        ...(piece.text === undefined || held.template ? {} : { text: piece.text }), ...(media ? { media } : {}), ...(piece.choices ? { choices: piece.choices, openChoices: serverLine(words, "server.messengers.openChoices") } : {}), ...(held.template ? { template: held.template } : {}),
       });
     } catch (error) {
       log(`messengers: a connection failed while sending (${error instanceof Error ? error.name : "unknown"})`);
@@ -420,7 +423,8 @@ export function createOutbox(deps: OutboxDeps) {
       const row = part === undefined ? undefined : db.prepare("SELECT o.* FROM outbox o JOIN conversations v ON v.id = o.conversation WHERE o.id = ? AND v.channel = ? AND o.state <> 'failed' AND o.sent_ref IS NOT NULL").get(part, channel);
       if (!row) return;
       const text = (name: "thread" | "message") => (row[name] === null ? {} : { [name]: String(row[name]) }), conversation = String(row.conversation);
-      settle({ id: String(row.id), conversation, purpose: row.purpose as Purpose, ...text("thread"), ...text("message") }, "failed", why);
+      // A closed window told after the service took it: nothing was held for them, so it does not say the same as one that waited.
+      settle({ id: String(row.id), conversation, purpose: row.purpose as Purpose, ...text("thread"), ...text("message") }, "failed", why === "window" ? "window-late" : why);
       wake(conversation);
     },
 

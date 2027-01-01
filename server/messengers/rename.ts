@@ -5,6 +5,7 @@
 import type { MessengerDb } from "./db.ts";
 import type { Sender } from "./driver.ts";
 import type { Outbox } from "./outbox.ts";
+import { numberOf } from "./phone.ts";
 import { openSender, sealSender, shownName } from "./sender.ts";
 
 /** As long as the question stands on the web. */
@@ -49,6 +50,14 @@ export function createRename({ store, spaceOf, people, outbox, wake, log = (line
     // What the service says of the new id over what was known of them. A name it tells is no longer one a person here said.
     const named = shownName(to.name ?? "") ? { said: undefined } : { name: known?.name };
     if (!now) db.prepare("UPDATE contacts SET ref = ?, sealed = ? WHERE id = ?").run(toRef, sealSender({ seal }, "contact", was, { ...known, ...to, ...named }), was);
+    // Security: who was registered by a phone an administrator blocked stays blocked under the id the service tells for it.
+    if (known?.phone && db.prepare("SELECT 1 FROM provisional WHERE contact = ?").get(was)) {
+      db.prepare("INSERT INTO blocks (channel, ref, why, by, at) SELECT channel, ?, why, by, at FROM blocks WHERE channel = ? AND ref = ? AND why = 'admin' ON CONFLICT DO NOTHING")
+        .run(toRef, channel, refOf("phone", numberOf(known.phone)));
+    }
+    // The service has now told of who was registered by their phone.
+    db.prepare("DELETE FROM provisional WHERE contact IN (?, ?)").run(was, contact);
+    db.prepare("UPDATE contact_phones SET contact = ? WHERE contact = ?").run(contact, was);
     const mine = db.prepare("SELECT id, owner, owner_since AS since FROM conversations WHERE contact = ? AND kind = 'direct'").get(was);
     const theirs = db.prepare("SELECT id, owner FROM conversations WHERE channel = ? AND ref = ?").get(channel, convRef);
     if (mine && theirs && theirs.id !== mine.id) {
