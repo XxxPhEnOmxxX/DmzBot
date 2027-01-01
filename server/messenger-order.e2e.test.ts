@@ -626,6 +626,16 @@ describe("a bot that writes first to someone outside, by a person's order", () =
     }
     // Of what nothing says which matter it is, the bot is told only that something was quoted.
     expect(await turn("QUOTING-NOTHING", "never-said")).toContain(serverLine("en", "server.messengers.quotedElsewhere"));
+    // A line of theirs that is there, of a matter that is over: the turn goes on with the open one, and is not shown it.
+    await idle();
+    const before = out().length;
+    await hears("BILL-DONE all paid", bill);
+    const done = await fetch(`http://127.0.0.1:${server.port()}/api/internal/messenger`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ action: "report", text: "Paid.", quote: "BILL-DONE all paid", done: true }) });
+    expect(done.status, await done.text()).toBe(200);
+    await replied(before);
+    const closed = await turn("QUOTING-CLOSED", toBia);
+    expect(closed).toContain(serverLine("en", "server.messengers.quotedElsewhere"));
+    for (const secret of OF_BIA) expect(closed, secret).not.toContain(secret);
 
     // Who asked prefers a messenger, where the bot may tell them: what they answered goes there too (spec section 8).
     await vi.waitFor(async () => { expect((await ok("GET", "/api/bots")).bots.find(({ id }: { id: string }) => id === bot.id).busy).toBeFalsy(); }, WAIT);
