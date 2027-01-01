@@ -77,7 +77,7 @@ function Messenger({ node, view, hold, reload, id }: ChannelNodeProps & { id: st
     <ul className="divide-y divide-hairline border-t border-hairline">{channel.links.map((one) => <NodeRow key={one.id} data-studio-row={one.id} name={linkName(one)} out={!one.serves} note={one.default ? t("studio.channels.default") : undefined} onOpen={() => setOpen(one.id)} />)}</ul>
     {channel.hidden && <p className="px-3 py-2 text-[12px] leading-4 text-ink-secondary">{t("studio.channels.hidden")}</p>}
     {why && <p className="border-t border-hairline px-3 py-2 text-[12px] leading-4 text-ink-secondary">{why === "connectors.manage" ? t("studio.channels.readOnly") : reasonText(why)}</p>}
-    {groups && (groups.length > 0 || takesGroups) && <GroupList channel={channel} groups={groups} connected={connected} onOpen={setGroup} onFind={takesGroups && connected && channel.kind !== MESSENGER_KIND.telegram ? () => setModal("find") : undefined} />}
+    {groups && (groups.length > 0 || takesGroups) && <GroupList channel={channel} groups={groups} connected={connected} onOpen={setGroup} onFind={channel.manages && takesGroups && connected && channel.kind !== MESSENGER_KIND.telegram ? () => setModal("find") : undefined} />}
     {kind?.can?.starts === "template" && <ChannelTemplates channel={channel} hold={hold} changed={changed} />}
     <LinkMine channel={channel.id} embedded />
     <div className="flex flex-wrap gap-2 border-t border-hairline p-3">
