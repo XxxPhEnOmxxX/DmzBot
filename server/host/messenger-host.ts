@@ -352,7 +352,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   const callers = createGroupCallers(db);
   const groupLeaves = createGroupLeaves({ store: db, leave: (channel, id) => supervisor.leave(channel, id), left: (channel, id) => { groups.leftBehind(channel, id); } });
   const groups = createMessengerGroupHost({
-    store: db, callers, limited: (id) => { const state = supervisor.stateOf(id); return state.is === "on" && state.limited !== undefined; }, enqueue: outbox.enqueue, onOutcome: outbox.onOutcome, talks: store, lines: deps.lines, busy: deps.busy, groups: messengerGroups, channel: messengers.channel, nameOf, confines: deps.confines, connects: deps.connects,
+    store: db, callers, limited: (id) => { const state = supervisor.stateOf(id); return state.is === "on" && state.limited !== undefined; }, declaresAll: (id) => service(id).can.groupReads === "all", enqueue: outbox.enqueue, onOutcome: outbox.onOutcome, talks: store, lines: deps.lines, busy: deps.busy, groups: messengerGroups, channel: messengers.channel, nameOf, confines: deps.confines, connects: deps.connects,
     publicUrl: deps.publicUrl, uses: usesInGroup, leaves: (channel, id) => supervisor.leave(channel, id), connected: (channel) => supervisor.connectionOf(channel) !== null, leavesLater: (channel, id) => { groupLeaves.add(channel, id); }, stays: (channel, id) => groupLeaves.cancel(channel, id),
     async lists(channel) {
       const connection = supervisor.connectionOf(channel);
