@@ -1,6 +1,6 @@
 # Relatório final da frente de 27/12 e das correções (goal de 30/12, versão c)
 
-Escrito em 01/01/2027 sobre `integracao/2026-12-30` em `d9fc284ab8` e sobre a ponta das branches `mudanca/<id>`. É um resumo: o detalhe está no `report.md`, no `ledger.md` e no registro de cada mudança. Nenhum teste foi rodado para escrevê-lo. Nenhuma mudança é marcada `verificada`, que é só do usuário.
+Escrito em 01/01/2027 sobre `integracao/2026-12-30` em `d7e2931011` e sobre a ponta das branches `mudanca/<id>`. É um resumo: o detalhe está no `report.md`, no `ledger.md` e no registro de cada mudança. Nenhum teste foi rodado para escrevê-lo. Nenhuma mudança é marcada `verificada`, que é só do usuário.
 
 ## Gate completo
 
@@ -11,7 +11,7 @@ Até o gate, nenhuma das entregas do goal c tem suíte inteira, `typecheck`, `li
 
 ## Onde está cada mudança
 
-Neste momento a integração tem 85, 87, 88, 89, 90, 91, 92, as correções (menos os dois últimos commits, só de prazos de teste) e partes da 96 e da 97. **Ainda não entraram:** o fim da 96 e da 97, e a 98, a 94/95 e a 99. A 96, a 97, a 98 e a 94/95 já estão prontas nas suas branches (a 98 e a 94/95 já contêm a 97).
+Neste momento a integração tem 85, 87, 88, 89, 90, 91, 92, 96, 97, 98 e as correções. **Ainda não entraram:** a 99, a 94/95 (pronta na branch), as pendências da 87 (com o "Conectar" da 88) e os consertos dos testes que falharam na varredura.
 
 | Mudança | O que é | Na integração | Prova do usuário |
 | --- | --- | --- | --- |
@@ -22,11 +22,11 @@ Neste momento a integração tem 85, 87, 88, 89, 90, 91, 92, as correções (men
 | 90 | pessoas no Studio | sim | pendente |
 | 91 | configurar por linguagem natural | sim | pendente |
 | 92 | curador de skills | sim | pendente |
-| correções | 29-xx e 31-xx | sim, quase todas | em parte |
+| correções | 29-xx e 31-xx | sim | em parte |
 | 94 e 95 | Telegram e WhatsApp por QR Code | não; pronta na branch | pendente |
-| 96 | canais em grupo | em parte; pronta na branch | pendente |
-| 97 | bot que escreve primeiro | em parte; pronta na branch | pendente |
-| 98 | WhatsApp pela API oficial | não; pronta na branch | pendente |
+| 96 | canais em grupo | sim | pendente |
+| 97 | bot que escreve primeiro | sim | pendente |
+| 98 | WhatsApp pela API oficial | sim | pendente |
 | 99 | gatilhos e canais de evento | não | pendente |
 
 Relatórios: `.superpowers/sdd/2026-12-27-<pasta>/report.md`, com as pastas `85-studio`, `87-nos-e-ficha`, `88-mudancas-e-ligacoes`, `89-bot-com-o-minimo`, `90-pessoas`, `91-linguagem-natural`, `92-curador-de-skills`, `94-telegram`, `95-whatsapp`, `96-grupos`, `97-bot-que-escreve-primeiro`, `98-whatsapp-oficial` e `99-gatilhos-e-canais-de-evento`. Registros: `docs/changes/registro/<id>.md`.
@@ -69,6 +69,7 @@ Em todas, "automático" quer dizer teste focado, com motor falso e serviços fal
 - **Verificação:** automático; rodada com modelo real (US$ 6,62): sem regressão; 15 dos 18 modelos de bot passaram.
 - **Sem prova:** os modelos `social`, `research` e `writer` falharam com e sem a mudança; Codex real; teclado de celular real.
 - **Defeito que já estava na `main`, consertado aqui:** importar um bot furava o padrão do administrador.
+- **Defeito achado e consertado:** um bot Codex em ambiente isolado, sem computador, recebia na lista ferramentas de computador que o servidor sempre recusava (`b1af84308e`, a caminho da integração).
 - **Espera o usuário:** duas coisas importantes. (1) Depois de atualizar, **todos os bots ficam com o mínimo** e é preciso conectar em cada um o que ele usa (lista no relatório). (2) Um bot importado de pacote, **sem o seu sim**, usa o computador do grupo ou o geral, com os arquivos e logins que estiverem nele; foi decidido pelo Chefe e pode ser desfeito.
 
 ### 2026-12-27-90: pessoas no Studio
@@ -124,7 +125,7 @@ Em todas, "automático" quer dizer teste focado, com motor falso e serviços fal
 
 ### 2026-12-27-98: WhatsApp pela API oficial
 
-- **Entrou (na branch):** a conexão, os modelos, a janela de 24 h, as telas e o cadastro de contato por telefone. O tipo **não está no registro**: só depois da prova.
+- **Entrou:** a conexão, os modelos, a janela de 24 h, as telas e o cadastro de contato por telefone. O tipo **não está no registro**: só depois da prova.
 - **Verificação:** automático contra um serviço falso; capturas.
 - **Sem prova:** **nenhuma chamada à Meta**; o PIN não é procurado no log; teclado e leitor de tela.
 - **Dois riscos para você saber:** um modelo de "utilidade" não passa pela trava de mesmo texto (só o limite do dia, até 1.000, e o ritmo); uma cópia do servidor com os mesmos dados, em outro endereço, **toma o número do original**.
@@ -170,6 +171,10 @@ Importar bot furando o padrão do administrador (89); ligar servidor de ferramen
 ### Navegador antes do gate
 
 Sobre `da7e535ead`, 46 de 48 arquivos verdes. Os 2 restantes (`saved-login` e `sign-in-code`) caem porque o Chrome roda como root nesta máquina, e caem igual na `main`. A causa está confirmada em um deles; no outro é a provável.
+
+### Em aberto, ainda sem conclusão
+
+`messenger-whatsapp-official.e2e`: dois casos de retomada depois de reinício.
 
 ### Testes que falhavam de vez em quando
 
