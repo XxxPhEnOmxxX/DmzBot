@@ -107,12 +107,12 @@ Em todas, "automático" quer dizer teste focado, com motor falso e serviços fal
 
 ### 2026-12-27-96: canais em grupo
 
-- **Entrou:** o bot participa, quando chamado, de um grupo autorizado. Os modos **Acompanha** e **Atua** estão escritos e **desligados**.
+- **Entrou:** o bot participa, quando chamado, de um grupo autorizado. Os modos **Acompanha** e **Atua** estão escritos; por sua decisão de 01/01 entram **ligados**, só com o canal simulado (a caminho da integração, onde ainda estão desligados).
 - **Verificação:** automático, com os três exemplos de ponta a ponta no canal simulado; **prova com Claude real 10/10** (cerca de US$ 0,70).
 - **Sem prova:** a prova real **não exercitou a barreira de execução** (o modelo recusou sem tentar; ela só está provada com o motor falso) nem a gravação de nota no grupo; o roteiro commitado não foi repetido com o real; Telegram e WhatsApp reais.
 - **Defeitos achados e consertados:** skill do MCP pessoal do dono visível a gente de fora; o sim pedido num grupo não chegava à conversa direta; o WhatsApp não gravava o que o bot lê em grupo já conhecido.
 - **Limites:** palavra de gatilho dita em nota de voz não chama o bot; autorizar enquanto a saída está sendo pedida ainda tira o bot; uma falha de um teste de apagar grupo (1 em 7, não repetida em 20) ficou sem causa; a tela tem cinco ramos por serviço.
-- **Espera o usuário:** ligar ou não Acompanha e Atua; prova nos grupos reais.
+- **Espera o usuário:** prova nos grupos reais.
 
 ### 2026-12-27-97: bot que escreve primeiro
 
@@ -121,7 +121,7 @@ Em todas, "automático" quer dizer teste focado, com motor falso e serviços fal
 - **Sem prova:** nenhum serviço, canal, motor ou app real, nem o catálogo do Composio; a 21ª resposta de um assunto e alguns casos de contato sem servidor inteiro. **O dado que aceita consultar um número no WhatsApp (gasta um contato do dia, vale 24 h) ainda espera a sua confirmação.**
 - **Defeitos achados e consertados:** uma mensagem de contato podia render 7 mensagens do bot para fora; número sem código de país podia virar o número de um estranho; um turno misturava assuntos e o relato de uma pessoa ia a outra; citar uma mensagem levava o assunto de outra pessoa; o "parar" cancelava a promessa do bot calado. Seis testes de permissão apagados por um commit foram repostos.
 - **Limites:** seção "Limites declarados" do relatório.
-- **Espera o usuário:** o roteiro da prova real; a coautoria (abaixo).
+- **Espera o usuário:** o roteiro da prova real.
 
 ### 2026-12-27-98: WhatsApp pela API oficial
 
@@ -129,7 +129,7 @@ Em todas, "automático" quer dizer teste focado, com motor falso e serviços fal
 - **Verificação:** automático contra um serviço falso; capturas.
 - **Sem prova:** **nenhuma chamada à Meta**; o PIN não é procurado no log; teclado e leitor de tela.
 - **Dois riscos para você saber:** um modelo de "utilidade" não passa pela trava de mesmo texto (só o limite do dia, até 1.000, e o ritmo); uma cópia do servidor com os mesmos dados, em outro endereço, **toma o número do original**.
-- **Limites:** resposta já aceita e agendada sai mesmo que a autorização seja retirada depois.
+- **Limites:** resposta já aceita e agendada sai mesmo que a autorização seja retirada depois; um arquivo recebido que falha por mais de 3 minutos vira só um aviso ao bot (a caminho da integração).
 - **Espera o usuário:** a prova com número real (roteiro `prova-real.md`), e com ela a frase "use a API oficial" no aviso do QR Code.
 
 ### 2026-12-27-99: gatilhos e canais de evento
@@ -137,7 +137,7 @@ Em todas, "automático" quer dizer teste focado, com motor falso e serviços fal
 - **Entrou (na branch):** gatilhos de palavra, pessoa nova e canal caído; canal de evento como nó.
 - **Verificação:** automático, com os três exemplos de ponta a ponta e o servidor morto em pontos do caminho.
 - **Sem prova:** serviço e modelo reais; os exemplos contra o WhatsApp falso (dependem da 94/95 na integração); queda no meio de um fim por cancelamento; capturas em 1024 px.
-- **Limites:** palavra e pessoa nova **não ligam em servidor nenhum** enquanto Acompanha/Atua e a linha única estiverem desligados; voz não dispara; bloqueio de outro dia a quem hoje entra por outro identificador pode não ser reconhecido; sem a linha única ninguém lê a conversa de "canal caiu".
+- **Limites:** o gatilho de palavra e o de pessoa nova **ainda não disparam**: `features.singleLine` segue desligada (Acompanha e Atua ligados não bastam); no WhatsApp, a entrada no grupo chega sem nome; voz não dispara; bloqueio de outro dia a quem hoje entra por outro identificador pode não ser reconhecido; sem a linha única ninguém lê a conversa de "canal caiu".
 - **Espera o usuário:** o roteiro U4 do relatório.
 
 ### Correções de 29/12 a 31/12
@@ -198,13 +198,15 @@ Dois roteiros do mapa falhavam na integração por terem ficado velhos em relaç
 
 ### Commits com coautoria
 
-Dois commits da 97, já enviados à origem e já presentes na integração, levam a linha `Co-Authored-By`, contra o `AGENTS.md`: `9201f6382b` e `e696c13ad6`. Outros sete, ainda locais, foram reescritos antes do envio.
+Dois commits da 97, já enviados à origem e já presentes na integração, levam a linha `Co-Authored-By`, contra o `AGENTS.md`: `9201f6382b` e `e696c13ad6`. Outros sete, ainda locais, foram reescritos antes do envio. Por sua decisão de 01/01 os dois ficam; a linha some quando o pull request à `main` for condensado num só commit, sem push forçado.
 
 ## Decisões suas
 
 - **31/12, "Todas recomendações"**, à lista de 123 decisões em aberto. Inclui, entre outras: quem responde só pelo setor vê os grupos, sem botões; bot importado herda o computador do grupo ou o geral; alvo de 200 ms vale para o primeiro quadro; e-mail do diretório só a quem administra; apagar o código morto da 87; avisar o dono quando a conta conectada troca de id; rever o texto do `AGENTS.md` antes de aplicar (**não aplicado**); alvo da 85 de 0,3 s para 100 bots. O que cada uma diz está no registro da mudança.
 - **31/12, "Tome as decisões mais eficientes e que atendas os principios de projeto e do produto"**: o que estava aberto e o que surgisse passou ao Chefe. Exclusão de dados, dependência nova, segredo, gasto real e gravação externa continuaram com você.
 - **31/12, "Vamos fazer todas recomendações exceto aumentar a VM, que não tenho como fazer agora"**: sim à prova com Claude real; apagar o ramo velho da 94/95 (feito); trocar a sessão do Chefe; fechar o Chrome órfão (feito); corrigir o isolamento da caixa depois desta frente; o Chefe decide as perguntas antigas; VM fica como está.
+
+- **01/01, "Todas recomendações"**, a três perguntas do Chefe: ligar Acompanha e Atua, só com o canal simulado (`features.singleLine` não foi perguntada e segue desligada); deixar a coautoria nos dois commits da 97, que some ao condensar no pull request; trocar a sessão do Chefe antes do gate.
 
 ## Decisões tomadas por delegação
 
@@ -264,7 +266,7 @@ Há ainda as decisões de preparo "a confirmar" (cerca de 160, de antes de 31/12
 
 ### 96
 
-- Acompanha e Atua entram desligados; um grupo que tinha um deles gravado passa a "Chamado" de fato, para nenhum voltar sozinho.
+- Acompanha e Atua tinham ficado desligados até a sua resposta, e agora entram ligados (ver "Decisões suas"); um grupo que tinha um deles gravado passa a "Chamado" de fato, para nenhum voltar sozinho.
 - Frase fixa para parar a iniciativa, de qualquer membro; retomar é na web.
 - **Limite aceito:** mensagem apagada no grupo continua nos registros técnicos do servidor até o prazo de 30 dias.
 - Filtro de endereço no que o bot escreve no grupo; a linha de um operador sai como escrita.
@@ -309,9 +311,8 @@ Há ainda as decisões de preparo "a confirmar" (cerca de 160, de antes de 31/12
 
 ## Espera você
 
-1. **Ligar Acompanha e Atua.** Estão desligados porque você ainda não respondeu. A prova passou 10/10, com as ressalvas acima. O commit que só liga está guardado (`b8cfe6e794`). Sem eles, os gatilhos de palavra e de pessoa nova da 99 também não ligam.
-2. **Coautoria** nos dois commits da 97: (a) deixar e registrar, o que serve se o pull request à `main` for esmagado (recomendação do Chefe); (b) reescrever a branch, o que exige push forçado e só com o seu sim. Como já estão na integração, reescrever agora alcança também ela.
-3. **Provas reais**, que não seguram o fim:
+1. **Ligar a linha única (`features.singleLine`).** Segue desligada e, por isso, o gatilho de palavra e o de pessoa nova da 99 ainda não disparam, mesmo com Acompanha e Atua ligados. Sem ela também ninguém lê a conversa de "canal caiu".
+2. **Provas reais**, que não seguram o fim:
    - WhatsApp pela API oficial (98, P15);
    - WhatsApp por QR Code (95, número descartável);
    - Telegram (94, bot de teste);
@@ -322,7 +323,7 @@ Há ainda as decisões de preparo "a confirmar" (cerca de 160, de antes de 31/12
    - **91 com modelo real, com você presente**;
    - curador com Claude no ambiente funcional (92);
    - áudio dos canais (84) e teclado de celular real.
-4. **Testar no ambiente funcional**, para o estado `verificada`. Antes, conectar nos bots o que cada um usa (89).
-5. **Mudanças próprias a abrir depois do gate:** e-mail no diretório e isolamento da caixa do turno (já aprovadas); nome do responsável enviado a quem não pode vê-lo.
-6. **Vagas da VM:** a oferta de testar uma ou duas vagas a mais na fila de testes segue sem resposta. Aumentar a VM você disse que não pode agora.
-7. **Rever** as decisões por delegação acima.
+3. **Testar no ambiente funcional**, para o estado `verificada`. Antes, conectar nos bots o que cada um usa (89).
+4. **Mudanças próprias a abrir depois do gate:** e-mail no diretório e isolamento da caixa do turno (já aprovadas); nome do responsável enviado a quem não pode vê-lo.
+5. **Vagas da VM:** a oferta de testar uma ou duas vagas a mais na fila de testes segue sem resposta. Aumentar a VM você disse que não pode agora.
+6. **Rever** as decisões por delegação acima.
