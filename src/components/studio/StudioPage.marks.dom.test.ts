@@ -19,6 +19,8 @@ const frames = vi.hoisted(() => ({ listeners: new Set<(frame: never) => void>() 
 vi.mock("@/lib/live-events", async (original) => ({ ...await original<typeof import("@/lib/live-events")>(), listenLiveFrames: (listener: { onFrame: (frame: never) => void }) => { frames.listeners.add(listener.onFrame); return () => frames.listeners.delete(listener.onFrame); } }));
 let state: AppState, dispatch: Mock<(action: Action) => void>;
 vi.mock("@/state/store", async (original) => ({ ...await original<typeof import("@/state/store")>(), useStore: () => ({ state, dispatch }) }));
+const cleared = vi.hoisted(() => vi.fn());
+vi.mock("./ChangeMark", async (original) => ({ ...await original<typeof import("./ChangeMark")>(), clearOfNotice: cleared }));
 const { StudioPage } = await import("./StudioPage");
 
 const node = (id: string, name: string, more: Partial<StudioNode> = {}): StudioNode => ({ id, kind: id.split(":")[0]!, name, can: [], ...more });
@@ -52,6 +54,7 @@ beforeEach(async () => {
   const rect = HTMLElement.prototype.getBoundingClientRect;
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) { return this.matches("[data-studio-canvas]") ? new DOMRect(0, 0, room.width, room.height) : rect.call(this); });
   dispatch = vi.fn();
+  cleared.mockReset();
   live.reload.mockReset(); live.activity.mockReset();
   state = { ...initialState, connected: true, hydrated: true, selectedId: "led", activeView: "studio", bots: [bot("led", "Conciliador", { messages: [reply] }), bot("rel", "Versões")] };
   props = { shown: true, chatOpen: false };
@@ -88,6 +91,8 @@ describe("what the bot just changed", () => {
     expect(world()).not.toBe(before);
     expect(item("bot:far")!.tabIndex).toBe(0);
     expect(document.activeElement).toBe(item("bot:far"));
+    // Once the map has landed, an open card there is kept out from under the notice.
+    await vi.waitFor(() => expect(cleared).toHaveBeenCalledWith(expect.any(HTMLElement), expect.anything(), expect.stringMatching(/\/bot:far$/)));
   });
 
   it("makes room inside the marked node for the words, and gives it back", async () => {

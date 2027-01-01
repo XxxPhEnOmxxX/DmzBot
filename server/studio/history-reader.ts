@@ -10,7 +10,7 @@ import { createHistory, type HistoryReader } from "./history.ts";
 import type { StudioViewer } from "./structure.ts";
 
 export interface StudioHistoryDeps {
-  changes: Pick<Changes, "page">;
+  changes: Pick<Changes, "page" | "find">;
   view(viewer: StudioViewer): Promise<StudioView>;
   /** The groups of the person's reading of the structure, with whether they manage each. */
   groups(person: string): readonly { id: string; manages: boolean }[];
@@ -27,9 +27,10 @@ const TRIGGER = /\/channel-trigger\/(.+)$/;
 export function createStudioHistory({ changes, view, groups, linkEnded, gone, personName, personId, language }: StudioHistoryDeps) {
   const history = createHistory({
     changes, gone, personName: (id) => personName(personKeyOf(id)),
-    say: (reader) => (key, params) => serverLine(language?.(personKeyOf(reader.id)), key, params),
+    say: (reader) => (key, params) => serverLine(language?.(reader.spokenTo ?? personKeyOf(reader.id)), key, params),
   });
-  return async (viewer: StudioViewer, ask: { node?: string; before?: string }): Promise<StudioHistory> => {
+  /** `spokenTo`: whose language the lines are in, when not the viewer's. */
+  return async (viewer: StudioViewer, ask: { node?: string; before?: string; ids?: readonly string[] }, spokenTo?: string): Promise<StudioHistory> => {
     const read = await view(viewer);
     const seen = new Map<string, string>(read.nodes.map((node) => [node.id, node.name]));
     for (const link of read.links) seen.set(link.id, "");
@@ -38,7 +39,7 @@ export function createStudioHistory({ changes, view, groups, linkEnded, gone, pe
       if (trigger) seen.set(`channel-trigger:${trigger}`, item.name);
     }
     const reader: HistoryReader = {
-      id: personId(viewer.person), may: (permission) => may(viewer.auth, permission), seen,
+      id: personId(viewer.person), ...(spokenTo ? { spokenTo } : {}), may: (permission) => may(viewer.auth, permission), seen,
       manages: new Set(groups(viewer.person).flatMap((one) => (one.manages ? [one.id] : []))),
       link: (id) => (seen.has(`link:${id}`) ? "seen" : linkEnded(id) ? "ended" : "hidden"),
     };

@@ -116,7 +116,7 @@ export interface BotMessageRouteDeps {
   drainQueuedSends(): void;
   answeringCardAs(auth: RequestAuth, threadId: string, requestId: string, work: () => Promise<unknown>): Promise<void>;
   resolveAndSendTrust(res: ServerResponse, threadId: string, requestId: string, behavior: Behavior): boolean;
-  resolveAndSendTeamSetup(res: ServerResponse, args: { botId: string; threadId: string; requestId: string; behavior: string }, ownerReview: boolean): Promise<boolean>;
+  resolveAndSendTeamSetup(res: ServerResponse, args: { botId: string; threadId: string; requestId: string; behavior: string; auth: RequestAuth }, ownerReview: boolean): Promise<boolean>;
   resolveAndSendMcp(res: ServerResponse, args: McpCardAnswer): Promise<boolean>;
   /** A card about an entry channel; null when it is another kind. */
   answerChannelCard: EventChannelCards["respond"];
@@ -623,7 +623,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       return await answeringCardAs(auth, bot.threadId, String(body.requestId), async () => {
         if (resolveAndSendTrust(res, bot.threadId, String(body.requestId), behavior)) return;
         const answer = { botId: bot.id, threadId: bot.threadId, requestId: String(body.requestId), behavior, ...mcpCardAnswerer(auth) };
-        if (await resolveAndSendTeamSetup(res, answer, teamReview(auth))) return;
+        if (await resolveAndSendTeamSetup(res, { ...answer, auth }, teamReview(auth))) return;
         if (await resolveAndSendMcp(res, answer)) return;
         const groups = await answerOrgCard?.({ ...answer, ...(typeof body.message === "string" ? { message: body.message } : {}), auth });
         if (groups) return json(res, groups.status, groups.body);
@@ -736,7 +736,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
         if (setupCard) {
           const setupBotId = setupCard.from?.botId ?? store.botByThread(threadId)?.id;
           if (!setupBotId) return json(res, 400, { error: "This team setup has no valid owner" });
-          if (await resolveAndSendTeamSetup(res, { botId: setupBotId, threadId, requestId, behavior }, teamReview(auth))) return;
+          if (await resolveAndSendTeamSetup(res, { botId: setupBotId, threadId, requestId, behavior, auth }, teamReview(auth))) return;
         }
         const groupCard = await answerOrgCard?.({ threadId, requestId, behavior, ...(typeof body.message === "string" ? { message: body.message } : {}), auth });
         if (groupCard) return json(res, groupCard.status, groupCard.body);

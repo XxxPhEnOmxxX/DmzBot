@@ -60,3 +60,16 @@ it("leads to the line of the history once the server said it is too late to undo
   expect(dispatch).toHaveBeenCalledWith({ type: "showStudio" });
   takeAskedChange();
 });
+
+it("treats the card of the tool studio the same way once it is too late", () => {
+  const show = (more: object) => flushSync(() => root.render(createElement(StoreContext.Provider, { value: { state: {}, dispatch: vi.fn() } as never },
+    createElement(ApprovalCard, { bot: { id: "b", name: "Iris" } as never as Bot, threadId: "t", message: { id: "m", role: "bot", kind: "options", at: 1, card: {
+      title: "Structure changed", subtitle: "Why: Asked", options: [], requestId: "studio-1", tool: "studio", answered: "allow", autoApplied: true,
+      studioRequest: { requestId: "studio-1", botId: "b", threadId: "t", person: "me", reason: "Asked", operations: [], result: { state: "applied" }, change: "c7", undoable: true, ...more },
+    } } as Message }))));
+  const button = (words: string) => [...container.querySelectorAll("button")].find((one) => one.textContent === words);
+  show({});
+  expect([button("Undo") !== undefined, button("Open in history") !== undefined]).toEqual([true, false]);
+  show({ undoLate: true });
+  expect([button("Undo") !== undefined, button("Open in history") !== undefined]).toEqual([false, true]);
+});

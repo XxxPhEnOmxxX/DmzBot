@@ -107,6 +107,8 @@ export interface RegistryDeps {
   pinBot(botId: string, pinned: boolean): Promise<string | null>;
   /** PATCH /api/bots/:id as the bot's Settings panel does; a refusal comes back as its text. */
   patchBot(botId: string, body: Record<string, unknown>): Promise<string | null>;
+  /** Whether this person reaches this bot, as its route answers; absent, no bot is named for them in server mode. */
+  seesBot?(person: string, botId: string): boolean;
   /** One conversation's approval level, set back by Undo after its bot's own was. */
   restoreThreadMode(botId: string, threadId: string, mode: ApprovalMode): void;
   /** Another of the Settings window's routes, called as the window calls it. */
@@ -393,6 +395,7 @@ export function routeBackedRegistry(deps: {
   cfg(): AppConfig;
   store: Pick<Store, "bots" | "patchTask">;
   profileOff: NonNullable<RegistryDeps["profileOff"]>;
+  seesBot?: RegistryDeps["seesBot"];
   routes: { config: RouteHandler; botOrder: RouteHandler; botPatch: RouteHandler; instances: RouteHandler } & Record<AppRoute, RouteHandler>;
   providers: Pick<ProviderRegistry, "instances" | "lastSnapshot">;
   credentials(): CredentialConfig;
@@ -448,7 +451,7 @@ export function routeBackedRegistry(deps: {
     ...(deps.preferences ? { preferences: deps.preferences } : {}),
     ...(network ? { network: { ...network, bots: () => deps.store.bots,
       saveBotList: (botId: string, list: string[]) => refusal(callRoute(deps.routes.botPatch, { method: "PATCH", path: `/api/bots/${encodeURIComponent(botId)}`, body: { networkAllow: list.length ? list : null }, auth })) } } : {}),
-    cfg: deps.cfg, bots: () => deps.store.bots, profileOff: deps.profileOff, credentials: deps.credentials, window: deps.window,
+    cfg: deps.cfg, bots: () => deps.store.bots, profileOff: deps.profileOff, seesBot: deps.seesBot, credentials: deps.credentials, window: deps.window,
     saveConfig: (patch) => refusal(callRoute(deps.routes.config, { method: "PUT", path: "/api/config", body: patch, auth })),
     reorderBots: (botIds) => refusal(callRoute(deps.routes.botOrder, { method: "PUT", path: "/api/bots/order", body: { botIds }, auth })),
     pinBot: (botId, pinned) => refusal(callRoute(deps.routes.botPatch, { method: "PATCH", path: `/api/bots/${encodeURIComponent(botId)}`, body: { pinned }, auth })),

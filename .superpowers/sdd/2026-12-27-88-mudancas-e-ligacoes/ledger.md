@@ -140,6 +140,7 @@ Aprovado pelo Chefe no que não aguarda o usuário. Nenhum código começado: es
   - `history.set(false)` depois da junção com a 87: `useConfigAsk` e `onSetting` passam por `toMap()`; o primeiro tem teste (`StudioPage.dom.test.ts`).
   - **Decisão do Chefe por delegação de 31/12** (“Tome as decisões mais eficientes e que atendas os principios de projeto e do produto”): textos aprovados (frase de `server.org.undoLate` e o botão `approval.applied.openHistory`); os dois cartões ganham o botão, em duas entregas, o de `studio` depois da T13 da 91.
   - **Decisão do Chefe por delegação de 31/12** (mesma citação): o cartão atrasado não mostra “Desfazer”, só “Abrir no histórico” e “Detalhes”; botão que só sabe recusar não fica na tela. O Studio não tem porta de permissão (`/api/studio/changes` é de todos), então não há quem veja o cartão e não abra o Histórico.
+  - **Cartão da ferramenta `studio` (2026-12-31):** passado o prazo, a mesma regra: marca `studioRequest.undoLate`, o botão “Desfazer” sai, entra “Abrir no histórico”, e a recusa usa `server.org.undoLate` (a frase `server.studio.undoLate` saiu dos catálogos). Vem da revisão da decisão 13 da 91 (anotado 1) e depende da 88 e da 91 juntas.
 
 
 ## T12a — regras do servidor da ligação da administração (2026-12-30, exec-85b)

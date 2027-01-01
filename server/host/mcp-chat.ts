@@ -12,6 +12,7 @@ import { listMcpServers } from "../mcp-registry.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { applyMcpChange, otherBotsGiven, showMcpActivity, type InternalMcpDeps } from "../routes/internal-mcp.ts";
 import type { BotRecord, Store } from "../store.ts";
+import { serveReleaseAsks } from "../studio/asks.ts";
 import { workspaceDir } from "../workspace.ts";
 import type { McpConfig } from "./mcp-config.ts";
 import { createMcpShareHost, type McpShareHostDeps } from "./mcp-share-host.ts";
@@ -21,7 +22,7 @@ import { createMcpSignInCards } from "./mcp-sign-in-cards.ts";
 import type { SecretCards } from "./secret-cards.ts";
 import type { TeamConnectionsHost } from "./team-connections-host.ts";
 
-export interface McpChatDeps extends Pick<McpShareHostDeps, "identity" | "mandates" | "readOutside"> {
+export interface McpChatDeps extends Pick<McpShareHostDeps, "identity" | "mandates" | "readOutside" | "turns" | "studio"> {
   store: Store;
   cfg: AppConfig;
   mcpOAuth: McpOAuthManager;
@@ -53,6 +54,17 @@ export function createMcpChat(deps: McpChatDeps) {
     },
     answer: answerCardNode,
     decide: (row) => appendDecision(DATA_DIR, { ...row, botName: store.bot(row.botId)?.name, tool: "mcp_server", source: row.decision === "card-shown" ? "no-grant" : "user" }),
+  });
+
+  // The map's view of a card that gives access (studio/asks.ts): only for who reads the conversation and could say yes.
+  serveReleaseAsks(async ({ threadId, requestId, person }) => {
+    const { people } = deps.identity;
+    const request = mcpRequests.waiting(threadId, requestId, (permission) => people.isActive(person) && people.permissionsOf(person)?.has(permission) === true);
+    if (request === "closed" || !request) return request;
+    const bot = store.bot(request.botId), id = people.byKey(person)?.id;
+    if (!bot || !id || !deps.studio().viewer(person)?.visible.thread(threadId)) return null;
+    const share = shareFor(bot, threadId, undefined, { language: () => threadLanguage(threadId), propose: () => ({ text: "" }) });
+    return { threadId, requestId, reason: "", ...((await share.seen(request, id)) ?? { nodes: [], preview: null }) };
   });
 
   const mcpSignInCards = createMcpSignInCards({

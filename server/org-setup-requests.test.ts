@@ -64,7 +64,7 @@ const stored = () => {
   return { changes: createChanges(identity.db), personId: idOf, now: () => Date.now() + later, studio: () => ({ family, impact: ({ person: who }: StudioViewer, move: object) => {
     const { gains = [], losses = [], hidden = false } = impact(who, move), line = (text: string) => ({ family: "mcp", meaning: "granted" as const, text });
     return { gains: gains.map(line), losses: losses.map(line), hidden, stays: "" };
-  }, viewer: (key: string) => ({ person: key, visible: { bot: (id: string) => !unseen.get(key)?.has(id) } }) as unknown as StudioViewer }) };
+  }, viewer: (key: string) => ({ person: key, visible: { bot: (id: string) => !unseen.get(key)?.has(id), thread: () => !unseen.get(key)?.has("thread") } }) as unknown as StudioViewer }) };
 };
 const kept = () => identity.db.prepare('SELECT "by", via, bot_id, operations, undone_at FROM org_changes ORDER BY rowid').all().map((row) => ({ by: row.by, via: row.via, bot: row.bot_id, operations: JSON.parse(String(row.operations)), undone: row.undone_at !== null }));
 
@@ -128,7 +128,7 @@ describe("what applies at once", () => {
     expect(done).toMatchObject({ applied: true, state: "applied" });
     expect(names()).toEqual(["Sul", "Financeiro"]);
     expect(card()).toMatchObject({ answered: "allow", autoApplied: true, options: [] });
-    expect(noted.mock.calls).toEqual([[{ threadId: "t1", requestId: card().requestId, nodes: host.units().map((unit) => `unit:${unit.id}`), undoable: true }]]);
+    expect(noted.mock.calls).toEqual([[{ threadId: "t1", requestId: card().requestId, nodes: host.units().map((unit) => `unit:${unit.id}`), undoable: true, change: expect.any(String) }]]);
     unwatch();
     expect(requests.undo({ threadId: "t1", requestId: card().requestId!, person: boss.key })).toMatchObject({ state: "undone" });
     expect(names()).toEqual([]);
@@ -226,6 +226,49 @@ describe("what waits for a yes", () => {
 
   it("answers null for a card that is not its own", () => {
     expect(requests.respond({ threadId: "t1", requestId: "zz", behavior: "allow", person: "p_x" })).toBeNull();
+  });
+});
+
+describe("a groups card that waits, for the map", () => {
+  it("is told to who asked while they read the conversation, with what its yes would do now, and is over once answered", () => {
+    const boss = person("admin@x.test", "admin"), gina = person("gina@x.test"), other = person("other@x.test", "admin");
+    const unit = host.createUnit(boss.key, { name: "Sul" }).id;
+    impact = () => ({ gains: ["Notas"], hidden: true });
+    submit(boss, [{ op: "add_person", group: "Sul", person: gina.email, role: "responsible" }]);
+    const ask = () => ({ threadId: "t1", requestId: card().requestId!, person: boss.key });
+    expect(requests.pending(ask())).toMatchObject({ reason: "asked", nodes: [`unit:${unit}`], preview: { confirm: true, lines: [expect.stringContaining("gina@x.test")] } });
+    expect(requests.pending({ ...ask(), person: other.key })).toBeNull();
+    unseen.set(boss.key, new Set(["thread"]));
+    expect(requests.pending(ask())).toBeNull();
+    unseen.clear();
+    expect([host.view(boss.key).units[0]!.people, kept()]).toEqual([[], []]);
+    requests.respond({ ...ask(), behavior: "allow" });
+    expect(requests.pending(ask())).toBe("closed");
+  });
+
+  it("shows what moving a bot gives, says that part is kept from who asks, and has no preview where it no longer applies", () => {
+    const boss = person("admin@x.test", "admin");
+    const unit = host.createUnit(boss.key, { name: "Sul" }).id;
+    host.setPerson(boss.key, unit, person("gina@x.test").id, "responsible");
+    gains = () => ["Notas"];
+    impact = () => ({ gains: ["Notas"], hidden: true });
+    submit(boss, [{ op: "move_bot", bot: "till", group: unit }]);
+    const ask = { threadId: "t1", requestId: card().requestId!, person: boss.key };
+    expect(requests.pending(ask)).toMatchObject({ nodes: ["bot:till", `unit:${unit}`], preview: { gains: [{ text: "Notas" }], hidden: true } });
+    bots.splice(0, 1);
+    expect(requests.pending(ask)).toMatchObject({ preview: null, nodes: [] });
+  });
+
+  it("comes without its preview, rather than failing, when reading what it would do breaks", () => {
+    const boss = person("admin@x.test", "admin");
+    const unit = host.createUnit(boss.key, { name: "Sul" }).id;
+    host.setPerson(boss.key, unit, person("gina@x.test").id, "responsible");
+    submit(boss, [{ op: "move_bot", bot: "till", group: unit }]);
+    impact = () => { throw new TypeError("broken"); };
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(requests.pending({ threadId: "t1", requestId: card().requestId!, person: boss.key })).toMatchObject({ reason: "asked", preview: null, nodes: [] });
+    expect(logged).toHaveBeenCalledWith(expect.stringContaining("broken"));
+    logged.mockRestore();
   });
 });
 
