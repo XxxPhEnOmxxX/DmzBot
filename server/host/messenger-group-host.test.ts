@@ -61,7 +61,7 @@ beforeEach(() => {
     },
     lists: async () => listing,
     dataDir: dir, rewriteQueued: rewriteQueuedMessages,
-    leaves: async (...one) => { left.push(one); return leaves(); }, connected: () => up, leavesLater: (...one) => { owed.push(one); }, stays: () => {}, readOutside: (thread) => { outside.push(thread); },
+    leaves: async (...one) => { left.push(one); return leaves(); }, connected: () => up, leavesLater: (...one) => { owed.push(one); }, stays: () => false, readOutside: (thread) => { outside.push(thread); },
     async files({ messages }) { whileFetching(); return new Map(messages.flatMap(({ key }) => (files[key] ? [[key, files[key]] as const] : []))); },
     drop: (_group, keys) => { told.push(`drop ${keys.join()}`); }, waits: (group, bot) => { told.push(`waits ${group} ${bot}`); }, failed: (group, bot) => { told.push(`failed ${group} ${bot}`); },
     taken: (thread) => thread === "t0" && held, stop: async (bot, thread) => { stopped.push(`${bot} ${thread}`); if (failing.length) throw failing.shift(); }, over: (thread) => { if (broken) throw new Error("unreadable"); stopped.push(`asks ${thread}`); }, changed: (channel) => { marks.push(`changed ${channel ?? ""}`); },
