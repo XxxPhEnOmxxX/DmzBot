@@ -1,5 +1,5 @@
 // Loaded with --import by tests alone: in that process only, the modes "follows" and "acts" of a messenger's group are
-// there (WHOLE_READS of shared/messengers.ts), which the product keeps off until they are proven. Security invariant: no
+// there (WHOLE_READS of shared/messengers.ts), whatever the product declares. Security invariant: no
 // setting and no environment variable reaches it, and nothing of the product imports it (whole-reads-hook-ratchet).
 import { registerHooks } from "node:module";
 

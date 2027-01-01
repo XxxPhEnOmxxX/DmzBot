@@ -416,8 +416,6 @@ export function createDeleteLeftovers(deps: DeleteLeftoversDeps) {
     for (const bot of entries(root)) removeUnder(dataDir, join(root, bot, "memory", "threads", `${threadId}.md`));
   }
 
-  /** What only a channel's subject has, by its line or by the conversation that has none: its memory layer, with its notes
-   * and tables, and its engine home. */
   /** What a channel's subject learned: its memory layers, with their notes and tables. */
   async function removeLayers(line: string): Promise<void> {
     const subject = subjectAudience(line);
@@ -427,6 +425,8 @@ export function createDeleteLeftovers(deps: DeleteLeftoversDeps) {
     }
   }
 
+  /** What only a channel's subject has, by its line or by the conversation that has none: its memory layer, with its notes
+   * and tables, and its engine home. */
   async function removeSubject(line: string): Promise<void> {
     const subject = subjectAudience(line), home = audienceHome(dataDir, subject);
     attempt(`the engine home of ${line}`, () => {

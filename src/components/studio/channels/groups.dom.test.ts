@@ -9,12 +9,10 @@ import type { StudioView } from "../../../../shared/studio";
 
 const fixture = vi.hoisted(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  return { reading: { whole: false }, bots: [{ id: "quotes", name: "Quotes" }, { id: "sales", name: "Sales" }], servers: [{ name: "erp", enabled: true }] satisfies McpServerSummary[] };
+  return { bots: [{ id: "quotes", name: "Quotes" }, { id: "sales", name: "Sales" }], servers: [{ name: "erp", enabled: true }] satisfies McpServerSummary[] };
 });
 vi.mock("@/state/store-select", async (original) => ({ ...await original<typeof import("@/state/store-select")>(), useStoreSelector: (pick: (state: unknown) => unknown) => pick({ bots: fixture.bots }) }));
 vi.mock("@/lib/mcp-servers", async (original) => ({ ...await original<typeof import("@/lib/mcp-servers")>(), useMcpServers: () => ({ servers: fixture.servers, error: false, refresh: async () => fixture.servers }) }));
-
-vi.mock("../../../../shared/messengers", async (original) => ({ ...await original<typeof import("../../../../shared/messengers")>(), get WHOLE_READS() { return fixture.reading.whole; } }));
 
 import { ChannelNode } from "./ChannelNode";
 import { type MessengerFoundGroups, type MessengerKindView } from "../../../../shared/messengers";
@@ -211,16 +209,13 @@ describe("the groups of a channel", () => {
     expect(text()).toContain("Stop in Suppliers?");
   });
 
-  it("offers reading the whole group, with what each way does, once the server does", async () => {
+  it("offers reading the whole group, with what each way does", async () => {
     groups = [group({ state: "pending" as never, mode: null as never, responsible: null as never, revision: 0 })];
-    fixture.reading.whole = true;
-    try {
-      await draw();
-      await open();
-      await press("Authorize…");
-      expect([radio("Follows").disabled, radio("Acts").disabled]).toEqual([false, false]);
-      expect(text()).not.toContain("Not available yet");
-    } finally { fixture.reading.whole = false; }
+    await draw();
+    await open();
+    await press("Authorize…");
+    expect([radio("Follows").disabled, radio("Acts").disabled]).toEqual([false, false]);
+    expect(text()).not.toContain("Not available yet");
   });
 
   it("decides on a pending group in two steps, sending nothing on before the yes", async () => {
