@@ -70,7 +70,9 @@ Citação da delegação: “Tome as decisões mais eficientes e que atendas os 
 
 - Pedido de parar gravado antes do nono dígito com 12 algarismos só é achado pelo identificador (não há dado de produção).
 - Quem é conhecido por identificadores diferentes em dois canais pode ter de escrever “voltar” em cada um.
-- Pela ferramenta de parar, uma falha ao gravar o que ficou por dever deixa a sessão aberta, sem nova tentativa automática.
+- Pela ferramenta de parar, uma falha ao gravar o que ficou por dever deixa a sessão aberta e, no fim do turno, não há nova tentativa. A demanda que ficou ativa é marcada na primeira vez em que o bot tentar escrever: o portão recusa com “asked” e a marca é feita aí, sem nada sair.
+- Bot nenhum retoma, por ato próprio, demanda parada por esse pedido (nem outra execução segue com ela); pode encerrá-la com o resultado. Só uma pessoa da equipe, na tela, retoma. Trabalho novo para a mesma pessoa de fora segue barrado no portão.
+- No quadro, o motivo e o nome de quem pediu só aparecem com o cartão aberto.
 - Responder a quem deixou recado é pelo nome: sem nome, ou dois iguais num serviço sem telefone, não se responde por ali. Onde o serviço troca o id todo dia, “ignorar” vale até ele dizer o estável.
 
 ## Provas
