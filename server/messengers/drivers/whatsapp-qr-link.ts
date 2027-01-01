@@ -11,7 +11,7 @@ import { Worker } from "node:worker_threads";
 
 import { resolveProxy } from "../../proxy-paths.ts";
 import type { DriverContext, MediaKind, SessionEntry } from "../driver.ts";
-import { onDay, type FileRef } from "./whatsapp-qr-news.ts";
+import { onDay, type Entry, type FileRef } from "./whatsapp-qr-news.ts";
 import type { CapStatus } from "./whatsapp-qr-pace.ts";
 import type { Sending } from "./whatsapp-qr-send.ts";
 import type { Arrived } from "./whatsapp-qr-unopened.ts";
@@ -42,6 +42,8 @@ export type LineSays =
   | { say: "group"; id: string }
   /** The account came into a group, or is out of it, or what it may do there changed. `by`: who did it, by their address. */
   | { say: "room"; id: string; what: "joined" | "left" | "state"; by?: string; name?: string; writes?: boolean }
+  /** Others than the account came into the group. */
+  | { say: "entered"; id: string; entries: Entry[] }
   /** The answer to the order of the same `ask`. */
   | { say: "asked"; ask: number; value: boolean | { id: string; name: string }[] | null }
   /** How the message of that id went. `gone`: nobody at WhatsApp has the address. `failed`: it did not leave. `unknown`: it

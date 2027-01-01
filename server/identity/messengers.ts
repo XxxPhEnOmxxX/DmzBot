@@ -103,7 +103,7 @@ const REFUSALS = {
   trigger: [400, "this is no trigger, or its kind cannot change"],
   group: [400, "there is no such group on this channel"],
   follows: [409, "only the bot that follows a group is woken by what happens in it"],
-  expiry: [409, "what a group says cannot be deleted in time yet, so it wakes no bot"],
+  expiry: [409, "with the single line of work off, what a group says cannot all be deleted in time, so it wakes no bot"],
   person: [400, "there is no such active person this channel serves"],
   "never-in": [409, "this person never came in, so they have no bot of their own for the channel to serve"],
   passing: [409, "the service has not said who this is"],

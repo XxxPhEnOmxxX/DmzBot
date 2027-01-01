@@ -339,6 +339,8 @@ describe("a service that refuses the account", () => {
     await pass(60 * MINUTE);
     expect(again.stateOf("one")).toEqual({ is: "refused", why: "banned" });
     expect(f.opens.filter(({ channel }) => channel === "one")).toHaveLength(1);
+    // The server may have stopped before it was told: whoever hears it keeps what was (host/messenger-trigger-outage.ts).
+    expect(f.told).toEqual(["one banned", "one banned"]);
   });
 
   it("because another system reads its messages stays out through a restart, with that as the reason", async () => {

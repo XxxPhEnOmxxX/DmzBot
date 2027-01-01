@@ -1,16 +1,18 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { ActionClass } from "../../shared/action-class.ts";
+import type { MandateAnswer } from "../../shared/mandate.ts";
 import type { GateBot } from "../connector-gate.ts";
 import type { GroupTool } from "../identity/messenger-groups.ts";
-import { createGroupCalls, GROUP_DONE, GROUP_NOT_DONE, GROUP_UNSURE, GROUP_WAITS } from "./messenger-group-call.ts";
+import { createGroupCalls, GROUP_DONE, GROUP_NOT_DONE, GROUP_UNSURE, GROUP_WAITS, GROUP_WAITS_RESPONSIBLE } from "./messenger-group-call.ts";
 import { NOT_IN_GROUP, type GroupReach } from "./messenger-group-reach.ts";
 
 const PLANTED = "PLANTED-4471", TURN = { botId: "sales", threadId: "g", generation: "1" };
 
 function fixture(mark: GroupTool["mark"] = "act") {
-  const calls: { tool: string; args: unknown }[] = [], asked: unknown[] = [], recorded: { outcome: string }[] = [], settled: string[] = [];
+  const calls: { tool: string; args: unknown }[] = [], asked: unknown[] = [], recorded: { outcome: string }[] = [], settled: string[] = [], mandated: object[] = [];
   const now = {
+    mandate: null as MandateAnswer | null,
     reach: { person: "ana" } as GroupReach | null, own: true, bot: { id: "sales", name: "Sales" } as GateBot | undefined,
     tools: [{ bot: "sales", connection: "crm", mark, reads: ["find"] }] as GroupTool[],
     listed: [{ name: "find", annotations: { readOnlyHint: true } }, { name: "save" }, { name: "hidden", _meta: { ui: { visibility: ["app"] } } }] as Record<string, unknown>[],
@@ -25,6 +27,7 @@ function fixture(mark: GroupTool["mark"] = "act") {
     },
     classOf: (_connection, tool): ActionClass | null => (now.listed.find(({ name }) => name === tool)?.annotations ? null : "write"),
     ask: async (_turn, what) => { asked.push(structuredClone(what)); return now.yes(); },
+    mandate: (_turn, what) => { if (now.mandate) mandated.push(structuredClone(what)); return now.mandate; },
     record: (row) => { recorded.push(row); }, settled: (_turn, { text }) => { settled.push(text); }, callMs: 60,
   });
   /** What the model is told in the end: at once, or once the person answered. */
@@ -34,7 +37,7 @@ function fixture(mark: GroupTool["mark"] = "act") {
     await vi.waitFor(() => expect(settled).toHaveLength(before + 1));
     return settled.at(-1)!;
   }
-  return { now, calls, asked, recorded, settled, group, run };
+  return { now, calls, asked, recorded, settled, mandated, group, run };
 }
 
 describe("a call to a marked connection in a group", () => {
@@ -146,5 +149,42 @@ describe("a call to a marked connection in a group", () => {
     expect(await box.run()).toBe(GROUP_NOT_DONE);
     box.now.opens = true; box.now.listed = null as never;
     expect(await box.run()).toBe(GROUP_NOT_DONE);
+  });
+});
+
+describe("a call of the work of a trigger of a group (spec 2026-12-27-99, section 5)", () => {
+  const triggered = (answer: MandateAnswer, mark: GroupTool["mark"] = "read-act") => {
+    const box = fixture(mark);
+    box.now.mandate = answer;
+    return box;
+  };
+
+  it("is made at once where the mandate covers it, and nobody is asked", async () => {
+    const box = triggered({ kind: "allow" });
+    expect(await box.run()).toContain(PLANTED);
+    expect([box.calls.length, box.asked, box.settled]).toEqual([1, [], []]);
+    expect(box.mandated).toEqual([{ connection: "crm", tool: "save", cls: "write", args: { client: "Eve" } }]);
+  });
+
+  it("is not made where the mandate refuses or makes it wait, and nothing is asked or said later", async () => {
+    for (const [answer, said] of [
+      [{ kind: "refuse", reason: "outside-mandate", message: "Outside." }, "Outside."],
+      [{ kind: "wait", pendingId: "p1" }, GROUP_WAITS_RESPONSIBLE],
+      [{ kind: "not-unattended" }, GROUP_NOT_DONE],
+    ] as [MandateAnswer, string][]) {
+      const box = triggered(answer);
+      expect(await box.run(), answer.kind).toBe(said);
+      expect([box.calls, box.asked, box.settled], answer.kind).toEqual([[], [], []]);
+    }
+  });
+
+  it("still needs the mark of the group, and reads without asking the mandate", async () => {
+    const reading = triggered({ kind: "refuse", reason: "outside-mandate", message: "Outside." });
+    expect(await reading.run("find")).toContain(PLANTED);
+    expect(reading.mandated).toEqual([]);
+    const unmarked = triggered({ kind: "allow" });
+    unmarked.now.tools = [];
+    expect(await unmarked.run()).toBe(NOT_IN_GROUP);
+    expect(unmarked.calls).toEqual([]);
   });
 });

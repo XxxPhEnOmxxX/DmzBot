@@ -127,7 +127,7 @@ describe("a skill from the owner's own MCP server in a turn with someone from ou
   }, 300_000);
   afterAll(async () => { letGo(); await server?.stop(); await telegram?.close(); rmSync(folder, { recursive: true, force: true }); });
 
-  const theirs = async (told: string, refused = [403, 403, 403, 403]) => {
+  const theirs = async (told: string) => {
     expect(told, "the other skills stay").toContain(SHARED);
     expect(await read(SHARED)).toContain("Prices.");
     expect.soft(told.includes(MINE), "listed to who is outside").toBe(false);
@@ -137,7 +137,7 @@ describe("a skill from the owner's own MCP server in a turn with someone from ou
     expect.soft(listing.includes(MINE), "nor by the listing of the skill tools").toBe(false);
     // Turning it off or changing it by its name is answered as for a skill that does not exist, with no card to anyone.
     const answers = await manage(MINE);
-    expect(answers.map(({ status }) => status)).toEqual(refused);
+    expect(answers.map(({ status }) => status)).toEqual([403, 403, 403, 403]);
     expect(answers).toEqual(await manage("nao-existe"));
     expect(await skillCards()).toEqual([]);
     const { cwd } = JSON.parse(told) as { cwd: string };
@@ -183,9 +183,10 @@ describe("a skill from the owner's own MCP server in a turn with someone from ou
     await vi.waitFor(() => { expect(now()).toBeGreaterThan(since); }, WAIT);
     hold();
     telegram.fake.tell({ message: { message_id: number += 1, date: now(), chat: GROUP, from: EVE, new_chat_members: [{ id: 7_009_998_887, is_bot: false, first_name: "Noor" }] } });
-    // Allowed to write alone, deleting still waits for who answers for it, by any name.
-    await theirs(await turnOf("hold-trigger", { ...WAIT, timeout: 200_000 }), [403, 409, 403, 403]);
-    await childStaysOutside("hold-trigger-child");
+    // Also allowed to write alone: its work runs confined, as a turn of the group does.
+    await theirs(await turnOf("hold-trigger", { ...WAIT, timeout: 200_000 }));
+    const child = await fetch(`http://127.0.0.1:${server.port()}/api/internal/threads`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ title: "child", message: "child" }) });
+    expect([child.status, ((await child.json()) as Any).code], "nor does it open another conversation").toEqual([403, "not_in_group"]);
     letGo();
   }, 420_000);
 

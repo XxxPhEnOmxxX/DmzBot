@@ -1288,6 +1288,14 @@ export class RoutineManager {
     if (run) this.failRun(run, why);
   }
 
+  /** Privacy: a trigger's run keeps nothing its turn said, but the engine's words for why it failed may quote its group,
+   * so they go with its conversation: at the term, and when the group is deleted (2026-12-27-99). */
+  forgetTriggerFailures(threadIds: readonly string[]): void {
+    const held = this.runs.filter((run) => run.batchRef?.startsWith("mt_") && run.threadId !== undefined && threadIds.includes(run.threadId) && (run.error !== undefined || run.attention !== undefined));
+    for (const run of held) { delete run.error; delete run.errorCode; delete run.errorParams; delete run.attention; delete run.attentionCode; delete run.attentionParams; }
+    if (held.length) this.save();
+  }
+
   failThread(threadId: string, message: string, facts: RoutineFailureFacts = {}) {
     const run = this.runs.find((r) => r.threadId === threadId && ["running", "waiting"].includes(r.status));
     if (run) this.settleFailure(run, message, facts);
