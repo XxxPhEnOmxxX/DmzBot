@@ -127,6 +127,8 @@ describe("WhatsApp by the official API", () => {
       from(ANA, "wamid.voice", 0, { type: "audio", audio: { id: "9102", mime_type: "audio/ogg", voice: true } }),
     ]);
     const before = sent(ANA).length, restarted = server.restart();
+    // A call the server that is going down still takes is news that came live, and each one is a turn of its own.
+    await vi.waitFor(async () => { await expect(fetch(`http://127.0.0.1:${server.port() + 1}/`)).rejects.toThrow(); }, { timeout: 60_000, interval: 5 });
     await vi.waitFor(async () => { await brings(call); }, WAIT);
     await restarted;
     await again(call);
