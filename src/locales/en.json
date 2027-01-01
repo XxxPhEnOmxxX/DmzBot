@@ -5156,6 +5156,7 @@
   "automations.mandate.writeOutside.toolHelp": "The automation only writes to a number this tool returned in this run.",
   "automations.mandate.writeOutside.toolGone": "This tool is no longer available to this bot. Choose another one.",
   "automations.mandate.writeOutside.toolNoMatch": "No tool found.",
+  "automations.mandate.writeOutside.sourceUnavailable": "Can't save: the source of the number isn't available.",
   "automations.mandate.writeOutside.toolsFailed": "Couldn't load the tools right now. Try again.",
   "automations.mandate.writeOutside.noApp": "No app connected to this bot has a lookup tool.",
   "automations.mandate.writeOutside.country": "Country of numbers without a code",
