@@ -16,6 +16,7 @@ import { sealSender } from "./messengers/sender.ts";
 import { personKeyOf } from "./person-key.ts";
 import { serverLine } from "./server-lines.ts";
 import type { PROFILES } from "./messengers/testing/profiles.ts";
+import { liveFiles } from "./testing/live-files.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
 import { STATE_MARKER } from "./work-lines/session-state.ts";
 
@@ -226,7 +227,7 @@ describe("people and suppliers by three messengers at once", () => {
     writes("mine", zed, words);
     await comes(zed, serverLine("en", "server.messengers.messageTaken"));
     const data = dirname(server.dumpPath);
-    const holding = (mark: string) => readdirSync(data, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile() && readFileSync(join(entry.parentPath, entry.name)).includes(mark)).map((entry) => entry.name);
+    const holding = (mark: string) => [...liveFiles(data)].filter(([, bytes]) => bytes.includes(mark)).map(([name]) => name);
     await vi.waitFor(() => { expect(holding(serverLine("en", "server.messengers.messageLeft")).length, log()).toBeGreaterThan(0); }, WAIT);
     for (const mark of [zed.name, zed.phone, zed.id, words]) {
       expect(holding(mark), mark).toEqual([]);
@@ -378,7 +379,7 @@ describe("people and suppliers by three messengers at once", () => {
   it("leaves who wrote in no file, database, log, audit or backup in the clear", async () => {
     const backup = await ok(boss, "POST", "/api/teams/export", { format: "backup" }), audit = await ok(boss, "GET", "/api/identity/audit?limit=100"), data = dirname(server.dumpPath);
     const places = new Map<string, Buffer>([["the log", Buffer.from(server.output())], ["the backup", Buffer.from(JSON.stringify(backup))], ["the audit", Buffer.from(JSON.stringify(audit))]]);
-    for (const entry of readdirSync(data, { recursive: true, withFileTypes: true })) if (entry.isFile()) places.set(join(entry.parentPath, entry.name).slice(data.length + 1), readFileSync(join(entry.parentPath, entry.name)));
+    for (const [name, bytes] of liveFiles(data)) places.set(name, bytes);
     const holding = (mark: string) => [...places].filter(([, bytes]) => bytes.includes(mark)).map(([name]) => name);
     expect(places.has("messengers.db")).toBe(true);
     expect(holding("price of bolts").length, "it looks where things are").toBeGreaterThan(0);

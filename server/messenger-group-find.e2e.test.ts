@@ -1,7 +1,7 @@
 // "Look for groups" on a real server (spec 2026-12-27-96, G13): looking keeps nothing of the groups the account is in, only
 // one the list had can be added, and the added one stays as silent as any pending group until someone lets the bot in.
 import { randomUUID } from "node:crypto";
-import { appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
@@ -9,6 +9,7 @@ import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import type { MessengerGroupView } from "../shared/messengers.ts";
 import { createMessengers } from "./identity/messengers.ts";
 import { createOrg } from "./identity/org.ts";
+import { liveFiles } from "./testing/live-files.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
 
 const WAIT = { timeout: 40_000, interval: 150 };
@@ -37,12 +38,12 @@ afterAll(async () => { await server?.stop(); rmSync(folder, { recursive: true, f
 const tell = (line: object) => appendFileSync(join(folder, "in.jsonl"), `${JSON.stringify({ channel, ...line })}\n`);
 const write = (news: object) => tell({ news: { id: randomUUID(), at: Date.now(), ...news } });
 const ask = async (method: string, path: string, body?: unknown) => (await server.answer(method, path, server.ownerCookie(), {}, body)) as { status: number; body: any };
-const files = (at: string): string[] => readdirSync(at, { withFileTypes: true }).flatMap((one) => (one.isDirectory() ? files(join(at, one.name)) : one.isFile() ? [join(at, one.name)] : []));
 const absent = (planted: readonly string[]) => {
-  const all = files(data).filter((file) => statSync(file).size > 0);
-  expect(all.some((file) => file.endsWith("messengers.db"))).toBe(true);
+  const all = [...liveFiles(data)].filter(([, bytes]) => bytes.length > 0);
+  expect(all.some(([file]) => file.endsWith("messengers.db"))).toBe(true);
+  expect(all.some(([, bytes]) => bytes.includes(channel)), "it reads what is there").toBe(true);
   for (const word of planted) {
-    expect(all.filter((file) => readFileSync(file).includes(word)), word).toEqual([]);
+    expect(all.filter(([, bytes]) => bytes.includes(word)).map(([file]) => file), word).toEqual([]);
     expect(server.output().includes(word), word).toBe(false);
   }
 };

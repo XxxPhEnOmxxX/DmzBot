@@ -1,13 +1,14 @@
 // On a real server, a group that nobody let the bot into leaves no word of what is written there: not in a database, a
 // file, a log or an engine's prompt (spec 2026-12-27-96, section 3).
 import { randomUUID } from "node:crypto";
-import { appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
 import { createMessengers } from "./identity/messengers.ts";
 import { createOrg } from "./identity/org.ts";
+import { liveFiles } from "./testing/live-files.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
 
 const WAIT = { timeout: 40_000, interval: 150 };
@@ -32,8 +33,6 @@ beforeAll(async () => {
 }, 240_000);
 afterAll(async () => { await server?.stop(); rmSync(folder, { recursive: true, force: true }); });
 
-const files = (at: string): string[] => readdirSync(at, { withFileTypes: true }).flatMap((one) => (one.isDirectory() ? files(join(at, one.name)) : one.isFile() ? [join(at, one.name)] : []));
-
 it("keeps nothing of a group nobody decided on, and goes on with who writes directly", async () => {
   const [word, member, name, phone, group, title] = PLANTED as [string, string, string, string, string, string];
   const write = (news: object) => appendFileSync(join(folder, "in.jsonl"), `${JSON.stringify({ channel, news: { id: randomUUID(), at: Date.now(), ...news } })}\n`);
@@ -45,10 +44,11 @@ it("keeps nothing of a group nobody decided on, and goes on with who writes dire
   const out = () => (existsSync(join(folder, "out.jsonl")) ? readFileSync(join(folder, "out.jsonl"), "utf8").trim().split("\n").map((line) => (JSON.parse(line) as { conversation: string }).conversation) : []);
   await vi.waitFor(() => expect(out(), server.output().slice(-2_000)).toEqual(["direct-1"]), WAIT);
 
-  const all = files(data).filter((file) => statSync(file).size > 0);
-  expect(all.some((file) => file.endsWith("messengers.db"))).toBe(true);
+  const all = [...liveFiles(data)].filter(([, bytes]) => bytes.length > 0);
+  expect(all.some(([file]) => file.endsWith("messengers.db"))).toBe(true);
+  expect(all.some(([, bytes]) => bytes.includes(channel)), "it reads what is there").toBe(true);
   for (const planted of PLANTED) {
-    expect(all.filter((file) => readFileSync(file).includes(planted)), planted).toEqual([]);
+    expect(all.filter(([, bytes]) => bytes.includes(planted)).map(([file]) => file), planted).toEqual([]);
     expect(server.output().includes(planted), planted).toBe(false);
   }
 }, 90_000);

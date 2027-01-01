@@ -1,13 +1,14 @@
 // On a real server, with the connection to Telegram taking part in groups and the permission given, a group that nobody
 // decided on opens no turn and leaves no word of what is written there (spec 2026-12-27-96, section 3). What happens in
 // one that was let in is in messenger-group-turn.e2e.test.ts.
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
 import { startTelegram, type TelegramServer } from "./messengers/testing/telegram-server.ts";
 import { serverLine } from "./server-lines.ts";
+import { liveFiles } from "./testing/live-files.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
 
 type Any = Record<string, any>;
@@ -65,8 +66,9 @@ it("opens no turn and keeps nothing of a group nobody decided on, and goes on wi
   expect(server.output(), "no turn").not.toContain("[dmz-turn]");
   expect(existsSync(server.dumpPath), "no engine was called").toBe(false);
   expect(telegram.fake.handedOver("photo-1")).toBe(0);
-  const data = dirname(server.dumpPath), files = readdirSync(data, { recursive: true, withFileTypes: true }).filter((one) => one.isFile()).map((one) => join(one.parentPath, one.name)).filter((file) => statSync(file).size > 0);
-  expect(files.some((file) => file.endsWith("messengers.db"))).toBe(true);
+  const data = dirname(server.dumpPath), files = [...liveFiles(data)].filter(([, bytes]) => bytes.length > 0);
+  expect(files.some(([file]) => file.endsWith("messengers.db"))).toBe(true);
+  expect(files.some(([, bytes]) => bytes.includes(id)), "it reads what is there").toBe(true);
   // What is kept is sealed, and would not be found by its words: nothing of the group waits there, not even that.
   const db = new DatabaseSync(join(data, "messengers.db"), { readOnly: true });
   try {
@@ -74,7 +76,7 @@ it("opens no turn and keeps nothing of a group nobody decided on, and goes on wi
     for (const table of ["inbox", "outbox"]) expect(db.prepare(`SELECT count(*) AS n FROM ${table} t JOIN conversations v ON v.id = t.conversation WHERE v.kind = 'group'`).get()!.n, table).toBe(0);
   } finally { db.close(); }
   for (const planted of PLANTED) {
-    expect(files.filter((file) => readFileSync(file).includes(planted)), planted).toEqual([]);
+    expect(files.filter(([, bytes]) => bytes.includes(planted)).map(([file]) => file), planted).toEqual([]);
     expect(server.output().includes(planted), planted).toBe(false);
   }
   telegram.fake.check();
