@@ -107,7 +107,7 @@ function choosing({ takes = false, open = [BILL, PART] } = {}) {
   const matter = createMessengerMatter({
     words: () => "",
     matters: {
-      close: () => {}, promise: () => {},
+      close: () => {}, promise: () => {}, ofQuoted: () => null,
       openOf: () => open, scope: () => (picked ? open.filter(({ id }) => id === picked) : open), spoke: () => {}, offOnce: () => true,
       of: (_conversation, _bot, quoted) => (quoted === "of-the-part" ? "m1" : quoted === "of-the-bill" ? "m2" : "ask"), pick: (id) => { picked = id; },
       held: () => held, hold: (_conversation, _bot, next) => { held = next; }, unhold: () => { held = null; },

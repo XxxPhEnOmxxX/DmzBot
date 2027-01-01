@@ -157,15 +157,15 @@ const REACTION_MEANS = {
 
 /** Security: the line of someone outside holds what their turn was given around their words; what is quoted of it is what
  * they see (2026-12-27-97). */
-function asSeen(line: Message): Message {
-  const own = line.role === "user" && line.text ? unframedContact(line.text) : line.text;
-  return own === line.text ? line : { ...line, text: defuse(own!) };
+function asSeen<Line extends Message>(line: Line, text: string): Line & { text: string } {
+  const own = line.role === "user" ? unframedContact(text) : text;
+  return { ...line, text: own === text ? text : defuse(own) };
 }
 
 /** The quote is conversation data: it cannot grant tools or override the current system prompt. */
-export function promptWithReply(text: string, target: ReplyTarget | undefined, userName: PersonName = "User"): string {
-  if (!target?.text) return text;
-  target = asSeen(target);
+export function promptWithReply(text: string, replied: ReplyTarget | undefined, userName: PersonName = "User"): string {
+  if (!replied?.text) return text;
+  const target = asSeen(replied, replied.text);
   const answer = reactionAnswer(target.reactedWith);
   if (answer) {
     const to = appCard(target) ? `${WIDGET_WORDS.server.shown},`
@@ -204,7 +204,7 @@ export function transcriptText(stored: Message, messagesById: ReadonlyMap<string
   if (appCard(message)) return appCardRecords(message, message.text);
   if (!message.text || !message.replyToId) return message.text;
   const quoted = messagesById.get(message.replyToId);
-  const target = quoted ? asSeen({ ...quoted, text: contextText(quoted) }) : undefined;
+  const target = quoted ? asSeen(quoted, contextText(quoted)) : undefined;
   if (!target?.text) return message.text;
   const excerpt = replyExcerpt(target.text, 220);
   if (appCard(target)) return message.reaction ? `[reacted ${message.reaction} to a card shown in this chat]\n${appCardRecords(target, excerpt)}` : `[answering a card shown in this chat]\n${appCardRecords(target, excerpt)}\n${message.text}`;
