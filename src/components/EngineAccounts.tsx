@@ -35,9 +35,17 @@ export function accountGroupOf(instance: InstanceInfo): AccountGroup | null {
     ? "chatgpt" : null;
 }
 
-type AccountState = "signedIn" | "signedOut" | "unknown" | "unavailable";
+type AccountState = "refused" | "signedIn" | "signedOut" | "unknown" | "unavailable";
+
+/** The saved token or key the provider turned down, in words; the account waits for another, whatever its program says. */
+function refusedCredential(instance: InstanceInfo): string | null {
+  const state = instance.credential?.state;
+  if (state !== "refused" && state !== "expired") return null;
+  return t(instance.driverKind === "claudeAgent" ? `providerToken.state.${state}` : `providerKey.state.${state}`);
+}
 
 function accountState(instance: InstanceInfo): AccountState {
+  if (refusedCredential(instance)) return "refused";
   if (instance.snapshot.state !== "available") return "unavailable";
   return instance.snapshot.authenticated === true ? "signedIn" : instance.snapshot.authenticated === false ? "signedOut" : "unknown";
 }
@@ -68,12 +76,13 @@ export function accountActions(group: AccountGroup, instance: InstanceInfo): { s
 
 /** Ready while any account can run a turn: the same rule a single provider card uses. */
 export function accountsReady(accounts: InstanceInfo[]): boolean {
-  return accounts.some(engineReady);
+  return accounts.some((instance) => engineReady(instance) && !refusedCredential(instance));
 }
 
 function summaryFor(group: AccountGroup, accounts: InstanceInfo[]): EngineCardSummary {
   const signedIn = accounts.filter((instance) => accountState(instance) === "signedIn");
   const ready = accountsReady(accounts);
+  const refused = ready ? null : accounts.map(refusedCredential).find(Boolean);
   const installed = accounts.some((instance) => instance.snapshot.state === "available");
   const subtitle = accounts.length > 1
     ? t("accounts.count", { count: String(accounts.length), signedIn: String(signedIn.length) })
@@ -82,8 +91,8 @@ function summaryFor(group: AccountGroup, accounts: InstanceInfo[]): EngineCardSu
     title: accountGroupTitle(group),
     subtitle,
     ready,
-    status: ready ? t("onboarding.engines.ready") : installed ? t("model.signInRequired") : t("onboarding.engines.needsSetup"),
-    action: ready ? t("engines.library.manage") : installed ? t("accounts.signIn") : t("engines.library.setup"),
+    status: ready ? t("onboarding.engines.ready") : refused ? refused : installed ? t("model.signInRequired") : t("onboarding.engines.needsSetup"),
+    action: ready || refused ? t("engines.library.manage") : installed ? t("accounts.signIn") : t("engines.library.setup"),
   };
 }
 
@@ -233,7 +242,7 @@ function AccountRow({ group, instance, several, signingIn, onSignIn, onSignInDon
   const account = instance.snapshot.account;
   // This server cannot run the provider's sign-in (a remote browser for a local-only flow): say why, offer nothing.
   const blocked = blockedReasonText(instance.snapshot);
-  const detail = blocked && state !== "signedIn" ? blocked : state === "signedIn"
+  const detail = state === "refused" ? refusedCredential(instance)! : blocked && state !== "signedIn" ? blocked : state === "signedIn"
     ? group === "claude" ? claudeSignedInText(account)
     : account?.method === "api-key" ? t("accounts.apiKey") : [account?.email, account?.organization].filter(Boolean).join(" · ") || t(group === "antigravity" ? "engineSetup.antigravity.signedInGoogle" : "accounts.signedIn")
     : state === "signedOut" ? t("accounts.notSignedIn")
@@ -259,7 +268,7 @@ function AccountRow({ group, instance, several, signingIn, onSignIn, onSignInDon
       <div className="flex min-h-9 items-center gap-3">
         <span aria-hidden="true" className={cn("flex size-6 shrink-0 items-center justify-center rounded-full",
           state === "signedIn" ? "bg-success/15 text-success" : "bg-control text-ink-secondary")}>
-          {state === "signedIn" ? <Check size={13} /> : <span className={cn("size-1.5 rounded-full", state === "signedOut" ? "bg-warning" : "bg-ink-tertiary")} />}
+          {state === "signedIn" ? <Check size={13} /> : <span className={cn("size-1.5 rounded-full", state === "signedOut" || state === "refused" ? "bg-warning" : "bg-ink-tertiary")} />}
         </span>
         {renaming ? <RenameForm instance={instance} onDone={() => setRenaming(false)} /> : (
           <>
@@ -267,7 +276,7 @@ function AccountRow({ group, instance, several, signingIn, onSignIn, onSignInDon
               <div className="truncate text-[13px] font-medium text-ink" title={engineDisplayName(instance)}>{engineDisplayName(instance)}</div>
               <div className="truncate text-[12px] text-ink-secondary" title={detail}>{detail}</div>
             </div>
-            {state !== "signedIn" && state !== "unavailable" && !blocked && !signingIn && (
+            {state !== "signedIn" && state !== "unavailable" && state !== "refused" && !blocked && !signingIn && (
               <button ref={signInButton} type="button" onClick={onSignIn} className={state === "signedOut" ? "ui-button ui-button-primary ui-button-sm shrink-0" : "shrink-0 rounded-lg bg-control px-3 py-1.5 text-[12px] font-semibold text-ink hover:bg-raised-hover"}>
                 {t("accounts.signIn")}
               </button>

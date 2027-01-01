@@ -75,4 +75,18 @@ describe("the credential on a provider's accounts card", () => {
     await render(claude({ credential: undefined }));
     expect(keys()).toEqual([]);
   });
+
+  it.each([["refused", "The provider refused this token"], ["expired", "This token has expired"]] as const)("never says ready or signed in over a token that is %s (2027-01-01-07)", async (state, words) => {
+    const ready = { state: "available", authenticated: true } as InstanceInfo["snapshot"];
+    await render(claude({ snapshot: ready, credential: { state } }));
+    const row = container.querySelector('[data-account="claude"]')!;
+    expect(row.getAttribute("data-account-state")).toBe("refused");
+    expect(row.textContent).toContain(words);
+    expect(container.textContent).not.toContain("Ready");
+    expect(row.textContent).not.toMatch(/Signed in|Sign-in active/);
+    expect(row.querySelector('[data-provider-key] input[type="password"]')).not.toBeNull();
+    await render(claude({ snapshot: ready, credential: { state: "configured" } }));
+    expect(container.querySelector('[data-account="claude"]')!.getAttribute("data-account-state")).toBe("signedIn");
+    expect(container.textContent).toContain("Ready");
+  });
 });
