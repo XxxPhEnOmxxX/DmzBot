@@ -29,7 +29,7 @@ import type { WorkLinesHost } from "./work-lines-host.ts";
 
 export interface DemandBoardHostDeps {
   on(): boolean;
-  demands: Pick<DemandsHost, "life" | "asks" | "authorize" | "onChange" | "onUnassigned" | "lead" | "held">;
+  demands: Pick<DemandsHost, "life" | "asks" | "authorize" | "onChange" | "onUnassigned" | "lead" | "held" | "contactName">;
   /** How a group gives out what it is asked (identity/unit-work.ts). */
   rule(unit: string): GroupRule;
   seen(thread: string): SeenValues | null;

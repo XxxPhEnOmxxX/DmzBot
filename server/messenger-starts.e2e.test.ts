@@ -2,13 +2,14 @@
 // the simulated service: an order (workshop), an automation (laboratory) and the bot's own (condominium). Then "stop" across
 // them, the server killed on the way out, and what all of it left on the disk.
 //
-// "Stop" by who asks and how it started. Here: a contact × automation and × the bot's own, and another channel of the same
+// "Stop" by who asks and how it started. Here: a contact × automation and × the bot's own (what it owed them stays stopped
+// on the board, `asked-to-stop`), and another channel of the same
 // service. Proven elsewhere: a contact × order (messenger-order.e2e, "closes what was open with whom asks for no more");
 // what waited in the queue and the operator's day (messengers/stop.test); a linked person, the phrases and someone's own
 // channel apart (messengers/blocks.test); the contact deleted and the backup put back (blocks.test, restored.test); a block
 // in Telegram (drivers/telegram.test).
 import { randomUUID } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -125,10 +126,10 @@ describe("a bot that writes first, by the three ways at once", () => {
     reachable(channels.Mine, RUI); reachable(channels.Office, BIA); reachable(channels.Office, CAU); reachable(channels.Front, BIA);
 
     routine = (await ok("POST", "/api/routines", { name: "Reports", botId: lab.id, prompt: "hold- tell who has a report", schedule: { type: "once", at: Date.now() + 86_400_000 }, enabled: true })).routine.id;
-    await ok("PUT", `/api/automations/${routine}/mandate`, { classes: ["send-pay", "write"], native: "refused", outside: "refuse", overrides: [{ tool: "GOOGLESHEETS_BATCH_GET", server: "composio", cls: "read" }], writeOutside: { to: "patients", reason: "they left their number", source: { kind: "tool", server: "composio", tool: "GOOGLESHEETS_BATCH_GET" }, perDay: 15, defaultCountry: "55" } });
     apps.connected.googlesheets = true;
     apps.catalog.googlesheets = [{ slug: "GOOGLESHEETS_BATCH_GET", tags: ["readOnlyHint"] }];
     await ok("PUT", "/api/resource-grants/app/googlesheets", { scope: "bots", bots: [lab.id] });
+    await ok("PUT", `/api/automations/${routine}/mandate`, { classes: ["send-pay", "write"], native: "refused", outside: "refuse", overrides: [{ tool: "GOOGLESHEETS_BATCH_GET", server: "composio", cls: "read" }], writeOutside: { to: "patients", reason: "they left their number", source: { kind: "tool", server: "composio", tool: "GOOGLESHEETS_BATCH_GET" }, perDay: 15, defaultCountry: "55" } });
     apps.answers.GOOGLESHEETS_BATCH_GET = { values: [[BIA.name, BIA.phone], [CAU.name, CAU.phone]] };
   }, 300_000);
   afterAll(async () => { await server?.stop(); await apps?.close(); rmSync(folder, { recursive: true, force: true }); });
@@ -179,7 +180,7 @@ describe("a bot that writes first, by the three ways at once", () => {
   }, 300_000);
 
   it("a patient says stop: the routine writes to them no more, nor anyone by another number, also after a restart, until they return", async () => {
-    const had = () => out(BIA).filter(({ text }) => text.includes("report") || text.includes("again")).length;
+    const had = () => out(BIA).filter(({ text }) => text.includes("Your report")).length;
     writes(channels.Office, BIA, "parar");
     await vi.waitFor(() => { expect(audited("agents.messenger-stop-asked"), log()).toHaveLength(1); }, WAIT);
     await vi.waitFor(() => { expect(kept("SELECT why FROM matters WHERE why = 'stopped'")).toHaveLength(1); }, WAIT);
@@ -216,6 +217,19 @@ describe("a bot that writes first, by the three ways at once", () => {
     await server.restart(() => { files.due(owed); });
     await new Promise((resolve) => setTimeout(resolve, 10_000));
     expect([out(VERA).filter(({ text }) => text.includes(UMBRELLA)).length, kept("SELECT id FROM starts").length]).toEqual([had, starts]);
+    // What the bot owed them did not die quietly: it is stopped, for who answers for it to settle another way.
+    const stopped = () => files.demands().filter(({ title }) => title === "Umbrella found");
+    expect(stopped().map(({ status, reason }) => [status, reason])).toEqual([["stalled", "asked-to-stop"], ["stalled", "asked-to-stop"]]);
+    // Its board says who asked only to who operates the bot, and reads that conversation.
+    const card = async () => (await ok("GET", `/api/demands/${owed}`)).demand as Any;
+    const who = (await card()).who;
+    const { email } = (await ok("GET", "/api/identity/me")).person as { email: string };
+    const key = ((await ok("GET", "/api/team/people")).people as { key: string; email: string }[]).find((one) => one.email === email)!.key;
+    await ok("PUT", `/api/bots/${porter.id}/operators`, { operators: [`person:${key}`] });
+    expect([who, (await card()).who]).toEqual([undefined, VERA.name]);
+    // Deleting the contact takes it too.
+    await ok("DELETE", `/api/messengers/${channels.Front}/contacts/${kept("SELECT contact FROM starts WHERE way = 'own'")[0]!.contact}`);
+    expect(stopped()).toEqual([]);
   }, 240_000);
 
   it.each([
@@ -239,7 +253,7 @@ describe("a bot that writes first, by the three ways at once", () => {
     // The service is the process's own: what it was given before the fall is gone with it, so what is counted is after.
     await vi.waitFor(() => { expect(out(who).length, `${step}\n${log()}`).toBe(sent); }, WAIT);
     expect(audited("agents.messenger-started").length, step).toBe(recorded + 1);
-    expect(kept("SELECT id FROM starts WHERE out IS NOT NULL AND out NOT IN (SELECT id FROM outbox)"), step).toEqual([]);
+    expect(kept("SELECT id FROM starts WHERE contact IS NOT NULL AND out IS NOT NULL AND out NOT IN (SELECT id FROM outbox)"), step).toEqual([]);
   }, 300_000);
 
   it("leaves no number, name or word of any of them in the databases, the log, the audit or the backup", async () => {
