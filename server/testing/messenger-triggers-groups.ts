@@ -105,7 +105,7 @@ const lidOf = (user: number) => `9${user}`.padEnd(14, "0"), phoneOf = (user: num
 
 /** WhatsApp by QR code, over a fake WhatsApp: the connection is in no server's registry yet (messengers/registry.ts). */
 export async function whatsappService(): Promise<Service> {
-  const { fake, env, close } = await startWhatsApp();
+  const { fake, env, close } = await startWhatsApp({ groups: true });
   const people = new Map<number, FakePerson>();
   const person = (user: number, name: string) => people.get(user) ?? people.set(user, fake.person(phoneOf(user), lidOf(user), name)).get(user)!;
   const heard: string[] = [];

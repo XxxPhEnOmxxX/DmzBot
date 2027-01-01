@@ -78,7 +78,7 @@ describe("the groups of a condominium and of a building site", () => {
       "laundry rules": "Laundry closes at ten.", "fire drill": "Drill on Friday.", "parking rules": "Park on the left.", "sand load": "Sand noted.",
     }));
     writeFileSync(at("calls.json"), JSON.stringify({ "hold-": [{ name: "Bash", input: { command: "sleep" }, hold: true }] }));
-    [telegram, whatsapp] = await Promise.all([startTelegram(TOKEN, { groups: true }), startWhatsApp()]);
+    [telegram, whatsapp] = await Promise.all([startTelegram(TOKEN, { groups: true }), startWhatsApp({ groups: true })]);
     server = await startIdentityServer({
       ...telegram.env, ...whatsapp.env, NODE_OPTIONS: `${telegram.env.NODE_OPTIONS} ${whatsapp.env.NODE_OPTIONS}`,
       FAKE_CLAUDE_VERSION: "2.1.284", FAKE_CLAUDE_MARKERS_LATEST: "1", FAKE_CLAUDE_MARKER_REPLIES: at("replies.json"), FAKE_CLAUDE_TOOL_CALLS_FILE: at("calls.json"), FAKE_CLAUDE_RELEASE: at("release"),
@@ -288,7 +288,7 @@ describe("a building site where the bot acts, and a field research it follows", 
       "what diverges": "The river readings differ: two and three metres.", "with my notes": "That is only in our direct conversation.",
     }));
     writeFileSync(at("calls.json"), JSON.stringify({ "hold-": [{ name: "Bash", input: { command: "sleep" }, hold: true }] }));
-    [telegram, whatsapp] = await Promise.all([startTelegram(TOKEN, { groups: true, readsAll: true }), startWhatsApp()]);
+    [telegram, whatsapp] = await Promise.all([startTelegram(TOKEN, { groups: true, readsAll: true }), startWhatsApp({ groups: true })]);
     server = await startIdentityServer({
       ...telegram.env, ...whatsapp.env, NODE_OPTIONS: `${telegram.env.NODE_OPTIONS} ${whatsapp.env.NODE_OPTIONS} --import=${new URL("./testing/group-whole-reads-hooks.mjs", import.meta.url).href}`,
       FAKE_CLAUDE_VERSION: "2.1.284", FAKE_CLAUDE_MARKERS_LATEST: "1", FAKE_CLAUDE_MARKER_REPLIES: at("replies.json"), FAKE_CLAUDE_TOOL_CALLS_FILE: at("calls.json"), FAKE_CLAUDE_RELEASE: at("release"),

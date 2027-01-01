@@ -11,9 +11,10 @@ export interface WhatsAppServer {
   close(): Promise<void>;
 }
 
-export async function startWhatsApp(): Promise<WhatsAppServer> {
+/** `groups`: takes part in them, which the connection as shipped does not. */
+export async function startWhatsApp({ groups = false }: { groups?: boolean } = {}): Promise<WhatsAppServer> {
   const fake = await startFakeWhatsApp();
   const hooks = pathToFileURL(`${import.meta.dirname}/whatsapp-qr-hooks.mjs`).href;
   const turned = { url: fake.url, root: Buffer.from(fake.root.publicKey).toString("base64"), serial: fake.root.serial, files: fake.files.port };
-  return { fake, env: { NODE_OPTIONS: `--import=${hooks}`, DMZ_TEST_WHATSAPP_QR: JSON.stringify(turned) }, close: () => fake.close() };
+  return { fake, env: { NODE_OPTIONS: `--import=${hooks}`, DMZ_TEST_WHATSAPP_QR: JSON.stringify(turned), ...(groups ? { DMZ_TEST_WHATSAPP_QR_GROUPS: "1" } : {}) }, close: () => fake.close() };
 }
