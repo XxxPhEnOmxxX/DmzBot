@@ -100,7 +100,7 @@ import { createInternalWriteFirstRoutes, type WriteFirstTurn } from "../routes/i
 import { createMessengerNotify, toldPlacesOf, WHY_KEPT, type NotifyDeps, type Told } from "./messenger-notify.ts";
 import { openedByTrigger } from "./messenger-trigger.ts";
 import { createTriggerHost, type TriggerHost, type TriggerHostDeps } from "./messenger-trigger-host.ts";
-import { createTriggerLines } from "./messenger-trigger-lines.ts";
+import { createTriggerLines, dropGoneMarks } from "./messenger-trigger-lines.ts";
 import { createMessengerTransfer, type MessengerTransfer, type MessengerTransferDeps, type Transferred } from "./messenger-transfer.ts";
 import type { PersonInbox } from "./person-inbox.ts";
 import type { StudioHostDeps } from "./studio-host.ts";
@@ -125,6 +125,8 @@ export interface MessengerHostDeps {
   running: TypingDeps["running"];
   dropFiles: MessengerContactDeps["dropFiles"];
   deleteTasks: MessengerContactDeps["deleteTasks"];
+  /** Deletes what a line learned, and resolves once it is gone (host/delete-leftovers.ts). */
+  forgetLearned(line: string): Promise<void>;
   /** Whether an operator took over the line of this conversation. */
   taken(threadId: string): boolean;
   /** Ends the turn that runs there. */
@@ -233,7 +235,7 @@ export interface MessengerHost {
   /** Keeps what the line of a trigger's work is about to see; absent where nothing of a messenger runs. */
   lineReach?: TriggerHost["lineReach"];
   /** For the term of what groups said (messenger-group-expiry.ts). */
-  triggerWork: { lines: ReturnType<typeof createTriggerLines>["all"]; erase(found: readonly FoundLine[]): Promise<void> };
+  triggerWork: { lines: ReturnType<typeof createTriggerLines>["all"]; erase(found: readonly FoundLine[]): Promise<void>; dropMarks(): void };
   /** Whether this conversation is the work of a trigger of a group, which runs confined as a turn of that group does. */
   confinedOf(threadId: string): boolean;
   /** The write_first tool, for one turn, and whether the bot may list it in this conversation. */
@@ -289,7 +291,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   try { db = openMessengers(deps.dataDir); }
   catch (error) {
     console.error(`messengers: not started. ${error instanceof Error ? error.message : String(error)}`);
-    return { routes: NOT_WORKING, queues: null, door: closedDoor, start() {}, async stop() {}, release() {}, turnStarted() {}, apart: () => "", matterOnly: () => true, matterLines: (_threadId, lines) => lines, heard: (_threadId, text) => text, turnSettled() {}, workLost() {}, reported() {}, noteLanded() {}, botGone(botId, name) { messengers.botGone(botId, name); }, sessionEnded() {}, operatorWrote() {}, groupTurn: { began() {} }, groupTool: () => async () => PASS, tool: () => async () => PASS, listsTool: () => false, confinedOf: (threadId) => openedByTrigger(store, threadId), writeFirst: () => async () => PASS, listsWriteFirst: () => false, triggerWork: { lines: () => [], erase: async () => {} }, takesTemplates: () => false, answersThere: () => false, leftWho: () => null, transfer: () => ({ ok: false, why: "not-here" }), passAnswered: () => null,
+    return { routes: NOT_WORKING, queues: null, door: closedDoor, start() {}, async stop() {}, release() {}, turnStarted() {}, apart: () => "", matterOnly: () => true, matterLines: (_threadId, lines) => lines, heard: (_threadId, text) => text, turnSettled() {}, workLost() {}, reported() {}, noteLanded() {}, botGone(botId, name) { messengers.botGone(botId, name); }, sessionEnded() {}, operatorWrote() {}, groupTurn: { began() {} }, groupTool: () => async () => PASS, tool: () => async () => PASS, listsTool: () => false, confinedOf: (threadId) => openedByTrigger(store, threadId), writeFirst: () => async () => PASS, listsWriteFirst: () => false, triggerWork: { lines: () => [], erase: async () => {}, dropMarks: () => {} }, takesTemplates: () => false, answersThere: () => false, leftWho: () => null, transfer: () => ({ ok: false, why: "not-here" }), passAnswered: () => null,
       ways: { routes: ROUTES, cameBy: () => null, files: () => false, outOf: (_threadId, message) => (isReply(message) ? { is: "failed", why: "unreadable" } : null), isOut: () => false, barred: () => null }, contactOf: (threadId) => (isContactThread(store, threadId) ? { person: null } : undefined), quiet: { waits: ({ origin }) => origin === "contact", idleHours }, responsible: () => undefined, standing: () => undefined };
   }
 
@@ -487,6 +489,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     }
   };
   const triggerLines = createTriggerLines({ lines: deps.lines, bots: () => store.bots, refOf: db.refOf });
+  const dropMarks = () => dropGoneMarks({ db: db.db, registry: deps.lines.registry(), dataDir: deps.dataDir });
   const invites = createInvites({ store: db, people: accounts });
   const triggers = createTriggerHost({
     store: db, triggers: messengerTriggers, messengers, authority: deps.authority, audit: identity.recordAudit, mandates: deps.mandates, edits: (personId, bot) => deps.level(personKeyOf(personId), bot) === "edit",
@@ -622,7 +625,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       return answered === PASS ? shared(context) : answered;
     },
     studio: {
-      triggers: { ...triggers.family, viewsOf: triggers.viewsOf }, groups: viewsOf, grouped: { groups: messengerGroups, connectionView: deps.connectionView, leave: groups.leave, offline: groups.offline, forget: createGroupForget({ store: db, groups: messengerGroups, leave: groups.leave, later: groups.later, out: groups.gone, empty: intake.empty, erase: async (group, by) => { const found = [...groups.linesOf(group), ...triggerLines.ofGroup(group)]; triggers.forgetPlace(group); await createLineEnding(deps).erase(deps.lines.registry()!, found, personKeyOf(by)); } }), present: groups.present, regrouped: supervisor.regroup, list: groups.listed, keep: groups.meet, group: groups.nameOf },
+      triggers: { ...triggers.family, viewsOf: triggers.viewsOf }, groups: viewsOf, grouped: { groups: messengerGroups, connectionView: deps.connectionView, leave: groups.leave, offline: groups.offline, forget: createGroupForget({ store: db, groups: messengerGroups, leave: groups.leave, later: groups.later, out: groups.gone, empty: intake.empty, erase: async (group, by) => { const worked = triggerLines.ofGroup(group), found = [...groups.linesOf(group), ...worked]; triggers.forgetPlace(group); await createLineEnding(deps).erase(deps.lines.registry()!, found, personKeyOf(by)); for (const { line } of worked) await deps.forgetLearned(line); dropMarks(); } }), present: groups.present, regrouped: supervisor.regroup, list: groups.listed, keep: groups.meet, group: groups.nameOf },
       accounts,
       phones: createRegistration({ store: db, spaceOf: (channel) => service(channel).space, connectionOf: supervisor.connectionOf, record: (actor, id) => identity.recordAudit({ actor, event: "agents.messenger-contact-registered", details: channelNamed(messengers.channel(id) ?? { id, name: "" }) }) }),
       messengers, unreachable: (kind) => Boolean(driverOf(kind)?.can.needsPublicAddress) && !calls.public(), offered: templates.listed, held: heldBy(db), disconnect: supervisor.disconnect, starting: { ...starting, held: starting.limits.held }, stateOf: (channel) => supervisor.stateOf(channel).is,
@@ -721,7 +724,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       return done;
     },
     triggerRuns: triggers.runs, lineReach: triggers.lineReach, confinedOf: triggers.confinedOf,
-    triggerWork: { lines: triggerLines.all, erase: (found) => createLineEnding(deps).erase(deps.lines.registry()!, found, null) },
+    triggerWork: { lines: triggerLines.all, erase: (found) => createLineEnding(deps).erase(deps.lines.registry()!, found, null), dropMarks },
     groupTurn: groupTurns,
     groupTool: createInternalGroupConnectionRoutes(groupTurns),
     passAnswered: (args) => groupTurns.answer(args) ?? transfers.answered(args) ?? ordered.answer(args),

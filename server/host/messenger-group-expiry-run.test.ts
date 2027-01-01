@@ -218,6 +218,7 @@ describe("a pass of the term over the work of the triggers of groups (2026-12-27
       lines: found(line),
       erase: async (going) => { if (fails) throw new Error("still working"); steps.push(`erase ${going.flatMap(({ sessions }) => sessions.map(({ thread }) => thread)).join()}`); },
       forgetLearned: async (gone) => { steps.push(gone === line ? "learned" : `learned ${gone}`); },
+      dropMarks: () => {},
     };
   });
   beforeEach(() => { steps = []; fails = false; said = {}; });

@@ -43,7 +43,7 @@ describe("why a trigger's run failed", () => {
     const expiry = createGroupExpiry({
       dataDir: dir, lines: { registry: () => lines }, now: () => clock, busy: () => false, queues: null, threadLanguage: () => "en", store: { bots: [] } as never,
       forgetSessions: () => true, forgetCopies: () => {}, forgetRuns: () => {}, removeUploads: async () => {},
-      triggers: { lines: triggerLines.all, erase: (found) => ending.erase(lines, found, null), forgetLearned: async () => {} },
+      triggers: { lines: triggerLines.all, erase: (found) => ending.erase(lines, found, null), forgetLearned: async () => {}, dropMarks: () => {} },
     } satisfies GroupExpiryDeps);
     clock += 29 * DAY;
     await expiry.expire().uploads;

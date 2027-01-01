@@ -96,6 +96,8 @@ export interface GroupExpiryDeps {
     /** Stops what runs there and deletes these sessions (line-ending.ts). Rejects when one could not go. */
     erase(found: readonly FoundLine[]): Promise<void>;
     forgetLearned(line: string): Promise<void>;
+    /** Takes the marks of the lines of which nothing is left (messenger-trigger-lines.ts). */
+    dropMarks(): void;
   };
   now?(): number;
 }
@@ -197,7 +199,7 @@ export function createGroupExpiry(deps: GroupExpiryDeps) {
       ...going.map((found) => eraseTriggerWork(found).catch((error: unknown) => {
         console.error(`messengers: what the work of a trigger kept past its term stayed behind (${error instanceof Error ? error.name : "unknown"})`);
       })),
-    ]).then(() => {});
+    ]).then(() => { deps.triggers?.dropMarks(); });
     return { sessions: sessions + going.reduce((total, { sessions: past }) => total + past.length, 0), uploads };
   }
 

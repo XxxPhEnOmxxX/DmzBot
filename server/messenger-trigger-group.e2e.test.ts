@@ -38,6 +38,8 @@ describe("a trigger of a group", () => {
   const channelNow = async () => (await ok("GET", `/api/messengers/${channel}`)) as Any;
   const triggerNow = async () => (await channelNow()).links[0].triggers[0] as Any;
   const holding = (word: string) => scan(data, word);
+  /** The marks of lines that may no longer speak. */
+  const marks = () => { const db = new DatabaseSync(join(data, "messengers.db"), { readOnly: true }); try { return Number(db.prepare("SELECT count(*) AS n FROM trigger_lines").get()!.n); } finally { db.close(); } };
   const triggerLines = () => { const db = new DatabaseSync(join(data, "work-lines.db"), { readOnly: true }); try { return Number(db.prepare("SELECT count(*) AS n FROM lines WHERE source LIKE 'messenger-trigger:%'").get()!.n); } finally { db.close(); } };
   const dump = () => JSON.parse(readFileSync(server.dumpPath, "utf8")) as Any;
   type Internal = (path: string, body?: object) => Promise<{ status: number; body: Any }>;
@@ -163,13 +165,15 @@ describe("a trigger of a group", () => {
 
   it("leaves in no byte what was said, past the term, and has it all there a day before", async () => {
     for (const word of [OUTSIDE, ANSWER]) expect(holding(word), word).not.toEqual([]);
-    await server.restart(() => { quote(FAILED); age(29 * DAY); });
+    await server.restart(() => { quote(FAILED); mark(); age(29 * DAY); });
+    expect(marks()).toBeGreaterThan(0);
     for (const word of [OUTSIDE, ANSWER, FAILED]) expect(holding(word), word).not.toEqual([]);
     await server.restart(() => age(2 * DAY));
     await vi.waitFor(() => {
       for (const word of [OUTSIDE, ANSWER, FAILED]) expect(holding(word), `${word}\n${tail()}`).toEqual([]);
     }, WAIT);
     expect(triggerLines()).toBe(0);
+    await vi.waitFor(() => { expect(marks(), tail()).toBe(0); }, WAIT);
   }, 280_000);
 
   it("goes with the group that is deleted while its channel is down, and stays on the books waiting", async () => {
@@ -179,7 +183,8 @@ describe("a trigger of a group", () => {
     await working(AGAIN);
     letGo();
     await finished();
-    await server.restart(() => quote(FAILED));
+    await server.restart(() => { quote(FAILED); mark(); });
+    expect(marks()).toBeGreaterThan(0);
     await vi.waitFor(async () => { expect(await channelNow()).toMatchObject({ state: "on" }); }, WAIT);
     for (const word of [AGAIN, FAILED]) expect(holding(word), word).not.toEqual([]);
     // Disconnected, the leaving waits for the channel to come back; what is kept goes at once.
@@ -188,9 +193,17 @@ describe("a trigger of a group", () => {
     await studio({ op: "forget_messenger_group", group: id, revision });
     await vi.waitFor(() => { expect([...holding(AGAIN), ...holding(FAILED)], tail()).toEqual([]); }, WAIT);
     expect(triggerLines()).toBe(0);
+    await vi.waitFor(() => { expect(marks(), tail()).toBe(0); }, WAIT);
     expect(await triggerNow()).toMatchObject({ state: "waiting", groups: [] });
     expect(existsSync(at("called.json"))).toBe(true);
   }, 280_000);
+
+  /** With the server off: as if the work of each line had seen more than its group may, which confined work rarely does. */
+  function mark(): void {
+    const lines = new DatabaseSync(join(data, "work-lines.db"), { readOnly: true }), db = new DatabaseSync(join(data, "messengers.db"));
+    try { for (const row of lines.prepare("SELECT id FROM lines WHERE source LIKE 'messenger-trigger:%'").all()) db.prepare("INSERT INTO trigger_lines (line, saw, at) VALUES (?, 'engine', 0) ON CONFLICT DO NOTHING").run(String(row.id)); }
+    finally { lines.close(); db.close(); }
+  }
 
   /** With the server off: as if the engine had quoted the group in why each run of a trigger failed. */
   function quote(words: string): void {
