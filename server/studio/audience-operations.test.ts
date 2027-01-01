@@ -7,19 +7,27 @@ import type { RequestAuth } from "../request-auth.ts";
 import { createStudioOperations, StudioRefusal } from "./apply.ts";
 import { audienceFamily } from "./audience-operations.ts";
 import { createChanges } from "./changes.ts";
+import { serverLine } from "../server-lines.ts";
 import { createStudioRequests } from "./requests.ts";
 import type { StudioViewer } from "./structure.ts";
 
 const [ANA, BIA, CAIO] = ["ana", "bia", "caio"].map((id) => personKeyOf(id)) as [string, string, string];
 
+const NAMES: Record<string, string> = { [ANA]: "Ana", [BIA]: "Bia", [CAIO]: "Caio" };
+
 type Bot = { id: string; name: string; access: BotAccess; defaultBot?: { person?: string } };
 
 let identity: ReturnType<typeof temporaryIdentity>, bossId: string, bots: Bot[], unseen: Set<string>;
+let emails: Record<string, string>, grouped: Set<string>, managers: Set<string>, written: number;
 
 beforeEach(async () => {
   identity = temporaryIdentity();
   bossId = activePerson(identity.db, "boss@example.com", "admin").id;
   unseen = new Set();
+  emails = { [ANA]: "ana@acme.com" };
+  grouped = new Set();
+  managers = new Set();
+  written = 0;
   bots = [
     { id: "b-fig", name: "Fig", access: { everyone: "none", people: { [ANA]: "chat", [BIA]: "edit", [CAIO]: "chat" } } },
     { id: "b-open", name: "Open", access: { everyone: "chat", people: { [ANA]: "chat" } } },
@@ -36,8 +44,10 @@ const viewer = (...permissions: string[]): StudioViewer => ({
 const keeper = () => viewer("bots.manage");
 const studio = () => createStudioOperations({
   families: [audienceFamily({
-    bot: (id) => (bots.find((one) => one.id === id) ?? null) as never, personName: (key) => key, isActive: () => true,
-    write: (_viewer, id, access) => { bots.find((one) => one.id === id)!.access = access; },
+    bot: (id) => (bots.find((one) => one.id === id) ?? null) as never, personName: (key) => NAMES[key] ?? null, isActive: () => true,
+    email: (key) => emails[key], manages: (key) => managers.has(key),
+    group: (_bot, key) => (grouped.has(key) ? { level: "chat", name: "Sales" } : null),
+    write: (_viewer, id, access) => { written += 1; bots.find((one) => one.id === id)!.access = access; },
   })],
   asNow: (who) => who, changes: createChanges(identity.db), version: () => 1, personId: () => bossId,
   nodeName: (_who, node) => node,
@@ -68,11 +78,6 @@ describe("who uses a bot, asked to a bot", () => {
     expect(accessOf("b-fig")).toEqual({ everyone: "none", people: { [ANA]: "chat", [BIA]: "edit", [CAIO]: "chat" } });
   });
 
-  it("gives nobody anything by taking a person out of a bot open to all", async () => {
-    await studio().apply(keeper(), audience("b-open", [ANA, "none"]), undefined, { via: "bot" });
-    expect(accessOf("b-open")).toEqual({ everyone: "chat", people: {} });
-  });
-
   it("is only for who manages bots, on a bot they see, and never on a person's own", async () => {
     expect(await refused(studio().apply(viewer("connectors.manage"), audience("b-fig", [ANA, "none"]), undefined, { via: "bot" }))).toMatchObject({ status: 403 });
     unseen.add("b-fig");
@@ -86,6 +91,62 @@ describe("who uses a bot, asked to a bot", () => {
     const preview = await operations.previewUndo(keeper(), change!);
     await operations.undo(keeper(), change!, preview.mark);
     expect(accessOf("b-fig").people[ANA]).toBe("chat");
+  });
+});
+
+describe("what is left after taking from someone", () => {
+  const taking = (bot: string, ...people: [string, string][]) => studio().apply(keeper(), audience(bot, ...people), undefined, { via: "bot" });
+  const wordsOf = async (work: Promise<unknown>) => {
+    try { await work; } catch (error) { if (error instanceof StudioRefusal) return { status: error.status, words: serverLine(undefined, error.line, error.params) }; throw error; }
+    throw new Error("it was not refused");
+  };
+  const set = (id: string, access: BotAccess) => { bots.find((one) => one.id === id)!.access = access; };
+  const kept = (because: string) => `Ana would still have access to Fig: ${because}. Change that on the bot's page in the Studio. Nothing was changed.`;
+
+  it("says who stops using it when nothing is left", async () => {
+    const lines = async (...people: [string, string][]) => (await studio().preview(keeper(), audience("b-fig", ...people), "bot", {})).lines;
+    expect(await lines([ANA, "none"])).toEqual(["Ana stops using Fig."]);
+    expect(await lines([BIA, "chat"])).toEqual(["Bia now has less access to Fig."]);
+  });
+
+  it("refuses, writing nothing, where the bot is open to everyone, with or without an entry", async () => {
+    set("b-fig", { everyone: "chat", people: { [ANA]: "edit" } });
+    for (const id of ["none", "view"]) expect(await wordsOf(taking("b-fig", [ANA, id]))).toEqual({ status: 409, words: kept("the bot is open to everyone") });
+    set("b-fig", { everyone: "chat", people: {} });
+    expect(await wordsOf(taking("b-fig", [ANA, "none"]))).toEqual({ status: 409, words: kept("the bot is open to everyone") });
+    expect(written).toBe(0);
+  });
+
+  it("names the domain, the group or the role that keeps them", async () => {
+    set("b-fig", { everyone: "none", people: { "@acme.com": "chat", [ANA]: "chat" } });
+    expect((await wordsOf(taking("b-fig", [ANA, "none"]))).words).toBe(kept("it applies to everyone at acme.com"));
+    set("b-fig", { everyone: "none", people: { [ANA]: "chat" } });
+    grouped.add(ANA);
+    expect((await wordsOf(taking("b-fig", [ANA, "none"]))).words).toBe(kept("it comes from the group Sales"));
+    grouped.clear();
+    managers.add(ANA);
+    expect((await wordsOf(taking("b-fig", [ANA, "none"]))).words).toBe(kept("Ana manages the bots"));
+    expect(written).toBe(0);
+  });
+
+  it("refuses all when one of several would still have it", async () => {
+    managers.add(BIA);
+    expect((await wordsOf(taking("b-fig", [ANA, "none"], [BIA, "none"]))).words).toContain("Bia would still have access");
+    expect(written).toBe(0);
+  });
+
+  it("takes a person out together with what else reaches them", async () => {
+    set("b-fig", { everyone: "none", people: { "@acme.com": "chat", [ANA]: "chat" } });
+    const preview = await studio().preview(keeper(), audience("b-fig", [ANA, "none"], ["@acme.com", "none"]), "bot", {});
+    expect(preview.lines).toEqual(["acme.com no longer gives access to Fig.", "Ana stops using Fig."]);
+  });
+
+  it("is already so for who is at what was asked by what they really have, and writes nothing", async () => {
+    set("b-fig", { everyone: "chat", people: { [ANA]: "view" } });
+    for (const who of [ANA, CAIO]) await taking("b-fig", [who, "chat"]);
+    set("b-fig", { everyone: "none", people: {} });
+    await taking("b-fig", [ANA, "none"]);
+    expect(written).toBe(0);
   });
 });
 
@@ -107,6 +168,11 @@ describe("asked in a conversation others read", () => {
   it("is not done where a reader may not read who the bot is shared with", async () => {
     await expect(requests(false)()).rejects.toMatchObject({ code: "elsewhere" });
     expect(accessOf("b-fig").people[ANA]).toBe("chat");
+  });
+
+  it("says nothing of who has access where a reader may not read it, a refusal included", async () => {
+    bots[0]!.access = { everyone: "chat", people: {} };
+    await expect(requests(false)()).rejects.toMatchObject({ code: "elsewhere" });
   });
 
   it("is done where every reader may", async () => {

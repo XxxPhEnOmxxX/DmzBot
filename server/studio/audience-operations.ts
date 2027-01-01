@@ -1,10 +1,11 @@
 // Who uses a bot, changed by a bot (2026-12-27-91, T12). Security invariant: a bot only takes access away; a call that
-// would leave anyone with more than they had is refused whole. To give it back is the person's, on the screen.
+// would leave anyone with more than they had is refused whole. To give it back is the person's, on the screen. What is
+// said of someone is what they can really do afterwards, so a call that would not bring them down to it is refused whole.
 import { z } from "zod";
 
-import { BOT_ACCESS_LEVELS, levelRank, sameAccess, type BotAccess, type BotAccessLevel } from "../../shared/bot-access.ts";
+import { BOT_ACCESS_LEVELS, higherLevel, levelRank, sameAccess, visibilityFromAccess, type BotAccess, type BotAccessLevel } from "../../shared/bot-access.ts";
 import { botOwner } from "../../shared/bot-owner.ts";
-import { accessOf } from "../bot-visibility.ts";
+import { accessOf, memberLevel } from "../bot-visibility.ts";
 import { may } from "../request-auth.ts";
 import { serverLine, type ServerLineKey } from "../server-lines.ts";
 import type { BotRecord } from "../store.ts";
@@ -17,6 +18,11 @@ export interface AudienceFamilyDeps {
   /** The name of who holds this entry of a bot's sharing; null when it names nobody here. */
   personName(entry: string): string | null;
   isActive(entry: string): boolean;
+  email(entry: string): string | undefined;
+  /** Whether their role lets them change every bot. */
+  manages(entry: string): boolean;
+  /** What the bot's group gives them, with the group's name; null when it gives nothing. */
+  group(bot: BotRecord, entry: string): { level: BotAccessLevel; name: string } | null;
   /** Writes and records the sharing before it returns, as the bot's own route does. */
   write(viewer: StudioViewer, botId: string, access: BotAccess): void;
   language?(person: string): string | undefined;
@@ -27,6 +33,25 @@ const schema = z.object({ op: z.literal("set_bot_audience"), bot: text, people: 
 type PutBack = { op: "set_bot_audience"; bot: string; to: BotAccess; now: BotAccess };
 type Asked = z.infer<typeof schema> | PutBack;
 interface Planned { outcome: FamilyOutcome; write(): void }
+
+const rank = (level: BotAccessLevel | undefined) => levelRank(level ?? "none");
+
+type Source = { level: BotAccessLevel; line: ServerLineKey; params?: Record<string, string> };
+
+/** What this entry can do with the bot under `access`, and what besides their own entry gives it, strongest first. */
+function held(deps: AudienceFamilyDeps, bot: BotRecord, access: BotAccess, entry: string): { level: BotAccessLevel; sources: Source[] } {
+  const open: Source = { level: access.everyone, line: "server.studio.audience.stillOpen" };
+  // A domain is no person: what its people get besides is what everyone does.
+  if (entry.startsWith("@")) return { level: higherLevel(access.everyone, access.people[entry] ?? "none"), sources: [open] };
+  const email = deps.email(entry)?.trim().toLowerCase(), group = deps.group(bot, entry);
+  const domains = Object.entries(access.people).flatMap(([other, level]): Source[] =>
+    other.startsWith("@") && email?.endsWith(other) ? [{ level, line: "server.studio.audience.stillDomain", params: { domain: other.slice(1) } }] : []);
+  const sources: Source[] = [open, ...domains,
+    ...(group ? [{ level: group.level, line: "server.studio.audience.stillGroup" as const, params: { group: group.name } }] : []),
+    ...(deps.manages(entry) ? [{ level: "edit" as const, line: "server.studio.audience.stillAdmin" as const }] : [])];
+  const shared = memberLevel({ ...bot, access, visibility: visibilityFromAccess(access, botOwner(bot)) }, { person: entry, ...(email ? { email } : {}) });
+  return { level: sources.reduce((most, source) => higherLevel(most, source.level), shared), sources: sources.sort((a, b) => rank(b.level) - rank(a.level)) };
+}
 
 const denied = () => new StudioRefusal(403, "denied", "server.org.failed.denied");
 
@@ -40,7 +65,9 @@ export function audienceFamily(deps: AudienceFamilyDeps): OperationFamily {
     const language = deps.language?.(viewer.person);
     const say = (key: ServerLineKey, params?: Record<string, string>) => serverLine(language, key, params);
     const now = accessOf(bot);
-    let to: BotAccess;
+    let to: BotAccess, raised = false;
+    const nameOf = (entry: string) => entry.startsWith("@") ? entry.slice(1) : deps.personName(entry) ?? say("server.studio.history.goneOther");
+    const lowering: { id: string; level: BotAccessLevel }[] = [];
     if ("to" in asked) {
       if (!sameAccess(now, asked.now)) throw new StudioRefusal(409, "stale", "server.studio.refused.since");
       // Who has no account any more is given nothing back.
@@ -48,20 +75,31 @@ export function audienceFamily(deps: AudienceFamilyDeps): OperationFamily {
     } else {
       const people = { ...now.people };
       for (const { id, level } of asked.people) {
+        const before = held(deps, bot, now, id).level;
+        // Who is already there is left as they are, whatever their entry says.
+        if (rank(level) === rank(before)) continue;
+        raised ||= rank(level) > rank(before);
+        lowering.push({ id, level });
         if (level === "none") delete people[id];
         else people[id] = level;
       }
       to = { everyone: now.everyone, people };
     }
     const changed = [...new Set([...Object.keys(now.people), ...Object.keys(to.people)])].filter((entry) => now.people[entry] !== to.people[entry]);
-    const rank = (level: BotAccessLevel | undefined) => levelRank(level ?? "none");
-    const gives = changed.some((entry) => rank(to.people[entry]) > rank(now.people[entry]));
+    const gives = raised || changed.some((entry) => rank(to.people[entry]) > rank(now.people[entry]));
     // Security: judged by the entry as kept, not by what it amounts to today, since a new one would outlast a later cut of
     // everyone's. It holds for an Undo too, which gives back: that one is the person's, on the screen.
     if (gives && via === "bot") throw new StudioRefusal(403, "denied", "server.studio.audience.refused");
+    for (const { id, level } of gives ? [] : lowering) {
+      const after = held(deps, bot, to, id);
+      if (rank(after.level) <= rank(level)) continue;
+      const source = after.sources[0]!;
+      throw new StudioRefusal(409, "still", source.line, undefined, { who: nameOf(id), bot: bot.name, ...source.params });
+    }
     const lineOf = (entry: string) => {
-      const who = deps.personName(entry) ?? say("server.studio.history.goneOther");
-      return say(to.people[entry] ? "server.studio.audience.lowered" : "server.studio.audience.removed", { who, bot: bot.name });
+      if (to.people[entry]) return say("server.studio.audience.lowered", { who: nameOf(entry), bot: bot.name });
+      if (entry.startsWith("@")) return say("server.studio.audience.domainRemoved", { domain: nameOf(entry), bot: bot.name });
+      return say("server.studio.audience.removed", { who: nameOf(entry), bot: bot.name });
     };
     const lines = "to" in asked ? [say("server.studio.history.audienceChanged", { bot: bot.name })] : changed.map(lineOf);
     const told = changed.map((entry) => ({ family: "audience", meaning: "assigned" as const, text: "to" in asked ? say("server.studio.history.audienceChanged", { bot: bot.name }) : lineOf(entry) }));

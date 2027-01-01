@@ -48,7 +48,7 @@ import { readImportedSkills, setImportedSkillEnabled } from "../imported-skills.
 import { setNativeSkillEnabled } from "../native-skill-choices.ts";
 import { listBotSkillsWithOrigin, setSkillEnabled } from "../skills.ts";
 import { setLibrarySkillOptOut, skillsLibraryEnabled } from "../skill-library.ts";
-import { mayManageUnit } from "../unit-audience.ts";
+import { mayManageUnit, unitLevel } from "../unit-audience.ts";
 import type { createManages } from "../identity/manages.ts";
 import type { createOrgSetupHost } from "./org-setup-host.ts";
 import { studioView, studioViewNow, type StudioDeps } from "../studio/view.ts";
@@ -215,6 +215,11 @@ export function createStudioHost({ store, identity, visible, resources, computer
       audienceFamily({
         bot: (id) => store.bot(id), language, write: ({ auth }, id, access) => shareBot(auth, store.bot(id)!, access),
         personName: (entry) => identity.people.byKey(entry)?.name ?? null, isActive: (entry) => identity.people.byKey(entry)?.state === "active",
+        email: (entry) => identity.people.byKey(entry)?.email, manages: (entry) => identity.people.permissionsOf(entry)?.has("bots.manage") === true,
+        group(bot, entry) {
+          const level = respondsForBot(entry, bot.id) ? "edit" as const : unitLevel(bot, identity.people.byKey(entry)?.email, entry);
+          return level === "none" ? null : { level, name: identity.org.read().units.get(bot.unitId!)?.name ?? "" };
+        },
       }),
       resourceFamily({
         release, bots: () => store.bots, units: () => identity.org.read().units, cutTakesEffect: resources.cutTakesEffect, language, opens,
