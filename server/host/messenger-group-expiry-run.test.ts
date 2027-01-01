@@ -5,9 +5,11 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { openMessengers, type MessengerDb } from "../messengers/db.ts";
+import { createGroupBlocks } from "../messengers/group-blocks.ts";
 import type { Message } from "../store.ts";
+import { createWho } from "../messengers/who.ts";
 import { openWorkLines, type WorkLines } from "../work-lines/lines.ts";
-import { createGroupExpiry, type GroupExpiryDeps } from "./messenger-group-expiry.ts";
+import { createGroupExpiry, oweUploads, type GroupExpiryDeps } from "./messenger-group-expiry.ts";
 
 const DAY = 24 * 60 * 60_000, START = 100 * DAY;
 let dir: string, lines: WorkLines, channels: MessengerDb, clock: number, said: Record<string, Message[]>, running: Set<string>, engines: boolean;
@@ -131,6 +133,14 @@ describe("a pass of the term", () => {
     expect(existsSync(join(dir, "group-expiry.json"))).toBe(false);
   });
 
+  // A message deleted while the uploads go hands its own over, and must not be lost with the ones being removed.
+  it("keeps what was handed over while it removed", async () => {
+    writeFileSync(join(dir, "group-expiry.json"), JSON.stringify(["a9-antigo.png"]));
+    const pass = expiry((deps) => { deps.removeUploads = async () => { oweUploads(dir, ["late-1.pdf"]); }; }).expire();
+    await pass.uploads;
+    expect(JSON.parse(readFileSync(join(dir, "group-expiry.json"), "utf8"))).toEqual(["late-1.pdf"]);
+  });
+
   it("writes down the uploads before it cuts, and rewrites the journal after", async () => {
     clock += 40 * DAY;
     const order: string[] = [];
@@ -153,5 +163,44 @@ describe("a pass of the term", () => {
     expect(channels.db.prepare("SELECT conversation, received_at AS at, sealed IS NULL AS emptied FROM inbox ORDER BY number").all().map((row) => ({ ...row }))).toEqual([
       { conversation: "g", at: START, emptied: 1 }, { conversation: "d", at: START, emptied: 0 }, { conversation: "g", at: START + 20 * DAY, emptied: 0 },
     ]);
+  });
+
+  it("lets go of where a message of a group went once it is as old as the term", () => {
+    channels.db.prepare("INSERT INTO conversations (id, channel, ref, kind, sealed, last_at) VALUES ('g', 'office', ?, 'group', x'00', 1)").run(channels.refOf("c", "g"));
+    const blocks = createGroupBlocks(channels.db);
+    blocks.keep("g", "t1", "messenger-a", [{ ref: channels.refOf("m", "old"), position: 1, quoted: false, at: clock }, { ref: channels.refOf("m", "new"), position: 2, quoted: false, at: clock + 20 * DAY }]);
+    clock += 30 * DAY;
+    expiry().expire();
+    expect(channels.db.prepare("SELECT position FROM group_blocks").all().map((row) => Number(row.position))).toEqual([2]);
+  });
+});
+
+describe("the names of who wrote in a group", () => {
+  /** What is kept of each member of the group: their number there, and the name if it is still there. */
+  const kept = () => channels.db.prepare("SELECT conversation, ref, label, sealed FROM group_members ORDER BY label").all()
+    .map((row) => ({ label: Number(row.label), ...JSON.parse(channels.open("member", `${String(row.conversation)}/${String(row.ref)}`, row.sealed as Uint8Array)!.toString()) as { name?: string; linked?: true } }));
+  const wrote = (group: string, id: string, name: string, linked = false) => createWho({ store: channels, spaceOf: () => "one", personOf: () => null }).memberOf(group, { id, name }, clock, linked);
+  const groupAt = (id: string) => createWho({ store: channels, spaceOf: () => "one", personOf: () => null }).conversationOf("c", { is: "message", id: "m", at: clock, conversation: { id, kind: "group" }, from: { id: "x" }, text: "x" } as never);
+
+  it("go once they are silent for the whole term, and only of who is from outside", async () => {
+    const group = groupAt("g1");
+    wrote(group, "1", "Silentino");
+    wrote(group, "2", "Vinculada", true);
+    clock += 29 * DAY;
+    wrote(group, "3", "Recente");
+    await expiry().expire().uploads;
+    expect(kept().map(({ name }) => name)).toEqual(["Silentino", "Vinculada", "Recente"]);
+    clock += DAY;
+    await expiry().expire().uploads;
+    expect(kept()).toEqual([{ label: 1 }, { label: 2, name: "Vinculada", linked: true }, { label: 3, name: "Recente" }]);
+  });
+
+  it("come back, under the same number, with who writes again", async () => {
+    const group = groupAt("g1");
+    wrote(group, "1", "Silentino");
+    clock += 30 * DAY;
+    await expiry().expire().uploads;
+    expect(wrote(group, "1", "Silentino").label).toBe(1);
+    expect(kept()).toEqual([{ label: 1, name: "Silentino" }]);
   });
 });

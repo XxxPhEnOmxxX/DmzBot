@@ -170,7 +170,7 @@ Canal e bot ligam-se muitos para muitos. A ligação guarda o alvo (um bot, ou o
 | escrever a contato externo | `write-contact` | idem |
 | participar de grupos | `groups` | idem, 96; o modo é por grupo |
 | mídia | `media` | sim, nos dois sentidos |
-| administrar grupo | `manage-group` | idem, 96 |
+| administrar grupo | `manage-group` | nenhuma: fora da 96 (G14 da [spec dos grupos](2026-12-27-canais-em-grupo.md)); fica para mudança própria |
 
 Perfis são atalhos que preenchem as permissões: *Só responder*, *Conversa com arquivos*, *Conversa e avisos*, *Tudo, menos administrar grupo*. O perfil não é guardado: a leitura o deduz das permissões e mostra “personalizado” quando nenhum bate. Assim os dois nunca discordam.
 

@@ -45,6 +45,7 @@ function harness(messages: Message[], cfg: AppConfig = { tts: { everyReply: true
     save: vi.fn(() => ({ path: "/a/note.mp3", mime: "audio/mpeg" })),
     remove: vi.fn(),
     redact: (text: string) => text,
+    heard: (_threadId: string, text: string) => text,
     language: () => undefined,
   };
   return { deps, appended, notes: createReplyVoiceNotes(deps as any) };
@@ -59,6 +60,12 @@ it("says which note landed on which turn, and nothing when none did", async () =
   expect(landed.mock.calls).toEqual([[turn, { path: "/a/note.mp3", mime: "audio/mpeg" }]]);
   await createReplyVoiceNotes({ ...deps, landed } as any).turnSettled(turn);
   expect(landed).toHaveBeenCalledTimes(1);
+});
+
+it("speaks and writes down the reply as the place it goes to may hear it", async () => {
+  const { deps } = harness([reply("Open dmz.example.test now.")]), speak = vi.fn(deps.speak);
+  await createReplyVoiceNotes({ ...deps, speak, heard: (threadId: string, text: string) => (threadId === "th" ? text.replace("dmz.example.test", "(hidden)") : text) } as any).turnSettled({ bot, threadId: "th", turnId: "t1", stoppedByPerson: false, internal: false });
+  expect((speak.mock.calls[0] as unknown[])[1]).toBe("Open (hidden) now.");
 });
 
 it("skips a turn the person stopped, an internal or note-carrying turn and an empty reply", async () => {

@@ -23,6 +23,8 @@ export interface CalledInGroup {
   linked: boolean;
   text: string;
   quoted?: { name: string | null; text?: string; media?: readonly IncomingMedia[] };
+  /** The key of what it answers, so that deleting that one reaches what is quoted here. */
+  quotedKey?: string;
   media?: readonly IncomingMedia[];
   forwarded: boolean;
 }
@@ -47,6 +49,8 @@ export interface GroupHooks {
   read(item: ReadInGroup): Promise<void>;
   /** The service said something of the group that may let the bot be told it reads it. */
   readable?(conversation: string): void;
+  /** Who wrote a message of the group deleted it (group-blocks.ts). */
+  deleted?(conversation: string, key: string): void;
   /** Whether somebody ever decided on this group. */
   decided(conversation: string): boolean;
   /** The bot is no longer in it. What waits there is forgotten after this; when it throws, it is told again. */
@@ -97,13 +101,13 @@ export function createGroupRounds({ store: { db, transaction, refOf }, blocks, w
     if (bot === null) return null;
     const known = who.linkedTo(channel, news.from), person = known !== null && hooks.uses(channel, known, bot) ? known : null;
     if (person === null && endless.rests(group, memberIn(group, news.from))) return null;
-    const { label, name } = who.memberOf(group, news.from, news.at), saidBefore = quoted?.text?.trim();
+    const { label, name } = who.memberOf(group, news.from, news.at, known !== null), saidBefore = quoted?.text?.trim();
     return {
       key, bot, person, entry,
       said: {
         key, ...(numberingOf({ db }, group, by) === numberingOf({ db }, group) ? { id: news.id } : {}), at: news.at, member: label, name, linked: person !== null, text, forwarded: news.forwarded, ...(media?.length ? { media } : {}),
         ...(quoted && (saidBefore || quoted.media?.length) && !(quoted.from && blocked(channel, quoted.from))
-          ? { quoted: { name: shownName(quoted.from?.name ?? "") || null, ...(saidBefore ? { text: saidBefore } : {}), ...(quoted.media?.length ? { media: quoted.media } : {}) } } : {}),
+          ? { ...(news.replyTo === undefined ? {} : { quotedKey: refOf(numberingOf({ db }, group, by), news.replyTo) }), quoted: { name: shownName(quoted.from?.name ?? "") || null, ...(saidBefore ? { text: saidBefore } : {}), ...(quoted.media?.length ? { media: quoted.media } : {}) } } : {}),
       },
     };
   }
@@ -113,7 +117,7 @@ export function createGroupRounds({ store: { db, transaction, refOf }, blocks, w
     if (gone || news.is === "delete" || blocked(channel, news.from)) return null;
     const text = (said ?? "").trim(), media = news.is === "message" ? news.media : undefined;
     if (!text && !media?.length) return null;
-    const known = who.linkedTo(channel, news.from), { label, name } = who.memberOf(group, news.from, news.at);
+    const known = who.linkedTo(channel, news.from), { label, name } = who.memberOf(group, news.from, news.at, known !== null);
     return { key, at: news.at, member: label, name, linked: known !== null && hooks.uses(channel, known, bot), text, forwarded: news.is === "message" && news.forwarded, ...(media?.length ? { media } : {}) };
   }
   const heardAll = (channel: string, group: string, bot: string, entries: readonly Entry[]): CalledInGroup[] =>

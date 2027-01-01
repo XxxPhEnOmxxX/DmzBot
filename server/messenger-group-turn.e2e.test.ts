@@ -97,11 +97,26 @@ describe("a bot called in a group", () => {
     expect(inGroup()[0]!.more, "it quotes what it answers").toContain(String(asked));
     const { mcpConfig, ...rest } = dump(), told = JSON.stringify(rest);
     expect(Object.keys(mcpConfig.mcpServers)).toEqual(["agents"]);
+    // Security: the engine is told to leave its own command, file, search and helper tools out, so none is there to load.
+    const argv = rest.argv as string[], off = argv[argv.indexOf("--disallowedTools") + 1]!.split(",");
+    expect(off).toEqual(expect.arrayContaining(["Bash", "Read", "Write", "Edit", "Glob", "Grep", "WebSearch", "WebFetch", "Agent"]));
     // Of the two tools of a messenger, the one of a talk with one person has no place there.
     expect(own().DMZ_MESSENGER_GROUP).toBe("1");
     expect(own()).not.toHaveProperty("DMZ_MESSENGER");
     expect(told, "no folder of the server, and no files").not.toMatch(/shared folder|working folder/);
     expect(sent().filter(({ to }) => to !== GROUP.id)).toEqual([]);
+  }, 240_000);
+
+  it("writes to the server's log nothing of what a person typed or a group said", async () => {
+    const before = inGroup().length, logged = () => server.output().split("\n").filter((line) => line.startsWith(`[dmz-turn] bot=${bot} `)).length;
+    const had = logged();
+    rmSync(server.dumpPath, { force: true });
+    const [{ threadId }] = ((await ok("GET", "/api/bots")).bots as Any[]).find(({ id }) => id === bot)!.tasks;
+    await ok("POST", `/api/bots/${bot}/messages`, { text: "PERSONWORD-7781 opening hours?", threadId });
+    await vi.waitFor(() => { expect(logged(), tail()).toBeGreaterThan(had); }, WAIT);
+    says(EVE, "GROUPWORD-7782 what are the opening hours?");
+    await vi.waitFor(() => { expect(inGroup().length, tail()).toBe(before + 1); }, WAIT);
+    expect(server.output()).not.toMatch(/PERSONWORD-7781|GROUPWORD-7782/);
   }, 240_000);
 
   it("does nothing through a connection for who is from outside, nor for anyone what is not opened there", async () => {
@@ -113,6 +128,12 @@ describe("a bot called in a group", () => {
     expect((await internal("group-connections", { action: "list" })).body.text).toMatch(/^Not done/);
     for (const path of ["threads", "session-search?q=x", "lines"]) expect(await internal(path), path).toMatchObject({ status: 403, body: { code: "not_in_group" } });
     expect(await internal("coordinate-bots", { botIds: [bot], message: "x" })).toMatchObject({ status: 403, body: { code: "not_in_group" } });
+    // Asked all the same, with the turn's own token: commands, files, the browser, the computer, rooms, searches and memory.
+    for (const path of ["vm-exec", "attach-file", "post-to-room", "post-to-thread", "messenger", "research/search", "share", "team-memory", "memory/log"]) {
+      expect(await internal(path, {}), path).toMatchObject({ status: 403, body: { code: "not_in_group" } });
+    }
+    // The browser and the computer are refused before that: the turn was never given them.
+    for (const path of ["browser/mcp", "computer/mcp"]) expect((await internal(path, {})).status, path).toBe(403);
     letGo();
     await vi.waitFor(() => { expect(inGroup().length, tail()).toBe(before + 1); }, WAIT);
     expect(existsSync(at("called.json"))).toBe(false);

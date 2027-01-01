@@ -2,18 +2,13 @@ import { describe, expect, it } from "vitest";
 import { turnStartLogLine } from "./turn-log.ts";
 
 describe("turnStartLogLine", () => {
-  const turn = { botId: "bot-1", text: "what is six times seven", images: 0, depth: 0, card: false };
+  const turn = { botId: "bot-1", threadId: "thread-1", text: "call me at 555 0100", images: 0, depth: 0, card: false };
 
-  it("shows the start of a typed prompt, so a stuck turn can be traced", () => {
-    expect(turnStartLogLine({ ...turn, spoken: false })).toBe(
-      '[dmz-turn] bot=bot-1 text="what is six times seven" images=0 depth=0 card=false',
-    );
-    expect(turnStartLogLine({ ...turn, text: "x".repeat(200), spoken: false })).toContain(`text="${"x".repeat(70)}" `);
+  it("says which conversation and how long the prompt was, never what it says", () => {
+    expect(turnStartLogLine({ ...turn, spoken: false })).toBe("[dmz-turn] bot=bot-1 thread=thread-1 chars=19 images=0 depth=0 card=false");
   });
 
-  it("never logs words spoken on a Live call", () => {
-    const line = turnStartLogLine({ ...turn, images: 1, depth: 0, card: true, spoken: true });
-    expect(line).not.toContain("six times seven");
-    expect(line).toBe("[dmz-turn] bot=bot-1 text=(spoken) images=1 depth=0 card=true");
+  it("marks a turn that came in on a call", () => {
+    expect(turnStartLogLine({ ...turn, images: 1, card: true, spoken: true })).toBe("[dmz-turn] bot=bot-1 thread=thread-1 chars=19 (spoken) images=1 depth=0 card=true");
   });
 });

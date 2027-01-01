@@ -79,6 +79,7 @@ export function GroupDecisionModal({ channel, group, botName, changed, onClose }
         </label>;
       })}
     </fieldset>
+    <ul className={`mt-3 list-disc ps-4 ${NOTE}`}>{(["warnBackups", "warnRepeat", "warnCommon"] as const).map((one) => <li key={one}>{t(`studio.groups.${one}`)}</li>)}</ul>
     {!group.hidden && chosen.map((bot, nth) => connectionsOf(bot).map((connection, at) => <fieldset key={keyOf(bot, connection)} className="mt-3">
       <legend className="font-semibold"><bdi>{t("studio.groups.connectionOf", { connection, bot: botName(bot) })}</bdi></legend>
       {(["none", ...GROUP_MARKS] as const).map((mark) => <label key={mark} className={ROW}>

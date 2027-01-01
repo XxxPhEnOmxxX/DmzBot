@@ -94,12 +94,12 @@ export function createWho({ store, spaceOf, personOf }: WhoDeps) {
 
     /** Security: the reference is made with the group's own id, so nobody is followed from one group to another, nor to
      * their direct conversation; of them only the name they show is kept, and never their id or phone. */
-    memberOf(group: string, sender: Sender, at: number): GroupMember {
+    memberOf(group: string, sender: Sender, at: number, linked = false): GroupMember {
       const ref = refOf(`member/${group}`, sender.id), name = shownName(sender.name ?? "");
       const had = db.prepare("SELECT label FROM group_members WHERE conversation = ? AND ref = ?").get(group, ref)?.label;
       const label = Number(had ?? db.prepare("SELECT ifnull(max(label), 0) + 1 AS next FROM group_members WHERE conversation = ?").get(group)!.next);
       db.prepare("INSERT INTO group_members (conversation, ref, label, sealed, last_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (conversation, ref) DO UPDATE SET sealed = excluded.sealed, last_at = max(last_at, excluded.last_at)")
-        .run(group, ref, label, seal("member", `${group}/${ref}`, JSON.stringify(name ? { name } : {})), at);
+        .run(group, ref, label, seal("member", `${group}/${ref}`, JSON.stringify(name ? { name, ...(linked ? { linked } : {}) } : {})), at);
       return { label, name: name || null };
     },
 
