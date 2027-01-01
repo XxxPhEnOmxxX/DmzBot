@@ -100,6 +100,7 @@ describe("the accounts an app goes on in", () => {
     expect(appSwitchPatch(none, [], "gmail", true, ["ca_1"])).toEqual({ connectorScopes: { apps: { gmail: "read" }, accounts: { gmail: ["ca_1"] } } });
     // Unread, or each person's own: nothing is known to be gone. Read and empty: they are.
     expect([accountsGone(bot, "gmail", null), accountsGone(bot, "gmail", [])]).toEqual([false, true]);
-    expect(accountsGone({ connectorScopes: { apps: { gmail: "write" } } }, "gmail", one)).toBe(false);
+    const unlimited = { connectorScopes: { apps: { gmail: "write" as const }, accounts: {} } };
+    expect(accountsGone(unlimited, "gmail", one)).toBe(false);
   });
 });
