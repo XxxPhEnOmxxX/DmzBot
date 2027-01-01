@@ -2,13 +2,13 @@
 
 | Campo | Valor |
 | --- | --- |
-| Estado | proposed |
+| Estado | rejected |
 | Data | 2026-12-29 |
 | Escopo | plataforma |
 | Mudanças | 2026-12-29-10 |
 | Emenda | [ADR 0037](0037-bot-so-tem-o-que-alguem-conectou.md): o contexto e a frase do item 2 que dizem que limite ausente é liberado |
 
-Proposta com a [spec](../../contexts/servidor-e-conversas/specs/2026-12-29-limites-sempre-gravados.md), aprovada pelo Chefe em 2026-12-29 por delegação do usuário. Nasce do [grilling](../../../.superpowers/sdd/2026-12-29-10-limites-gravados/grilling.md), respondido pelo usuário em 2026-12-29 (L1 a L11). **Citação** (relatada pelo Chefe): “Todas recomendações”. Passa a `accepted` com a execução.
+Proposta com a [spec](../../contexts/servidor-e-conversas/specs/2026-12-29-limites-sempre-gravados.md), aprovada pelo Chefe em 2026-12-29 por delegação do usuário. Nasce do [grilling](../../../.superpowers/sdd/2026-12-29-10-limites-gravados/grilling.md), respondido pelo usuário em 2026-12-29 (L1 a L11). **Citação** (relatada pelo Chefe): “Todas recomendações”. Rejeitada em 2027-01-01, quando o usuário descartou a mudança ([decisão](../../changes/registro/2026-12-29-10.md#decisões)): a ADR 0037 continua sem emenda.
 
 ## Contexto e problema
 
