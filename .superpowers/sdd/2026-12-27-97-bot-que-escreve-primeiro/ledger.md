@@ -413,6 +413,11 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 
 **Limite.** A queda depois de a mensagem entrar na fila e antes de o registro sair dá o aviso de "não consigo confirmar" para uma mensagem que sai.
 
+## Fonte sumida na tela: o que só estreita salva (exec-97d, 31/12)
+
+- Decisão do Chefe (por delegação de 31/12): "com a lista fora do ar, o aplicativo desconectado ou a ferramenta fora da lista, salvar pela tela passa a aceitar a MESMA fonte já gravada quando o resto só estreita (use `writesNoMore`, a regra que a conversa já usa); ampliar ou trocar de fonte continua recusado." Substitui "salvar recusa slug fora dela" para esse caso. `writesNoMore` passou a `shared/mandate.ts`, usada pelo servidor e pela janela.
+- A frase da falha de leitura perde o "Tente de novo.": o botão fica ao lado.
+
 ## 31/12, F8: a resposta do contato chega pelo canal preferido (exec-97c)
 
 - **Decisão do usuário** (D17(a), respostas de 31/12, "Todas recomendações"): levar pelo canal preferido de quem pediu, além da linha na conversa.
@@ -432,3 +437,9 @@ Do usuário, em 31/12: "Todas recomendações" (vale a recomendação do preparo
 A marca `said` já era gravada. Agora a lista de contatos a mostra (`nameSaid`, só a quem já lê o contato): "Nome informado por quem pediu a mensagem". Mensagem do serviço sem nome não apaga mais o nome dito; nome vindo do serviço, na mensagem ou na troca de id, tira a marca. Provado por teste e por retirada do conserto.
 
 **A juntar com a 98.** O cadastro por quem administra o canal grava o nome pela mesma função (`reached`), com a marca: na junção, a linha valeria também para ele, a quem ninguém pediu mensagem.
+
+## 31/12, aviso de edição e apagamento entre assuntos (exec-97c)
+
+- **Anotado da releitura do F1.** O aviso de recado mudado ou apagado (`noteChanges`) é uma linha sem assunto. **Não chega ao motor de assunto nenhum:** é linha de atividade, e o que vai ao motor é só texto, widget, app, resumo do dia, compactação e resultado repassado (`isContextMessage`, `delta-context.ts`). Nada mudado no produto.
+- Guarda em `messenger-order.e2e`: recado do assunto B editado e apagado sob um turno de A; o turno de A na sessão mantida e o de uma sessão nova não trazem a palavra, o recado de B nem os avisos. Com o aviso gravado como texto, o teste cai (a palavra chega ao turno de A).
+- Quem passar a levar o aviso ao motor precisa antes dar a ele o assunto do recado mudado.
