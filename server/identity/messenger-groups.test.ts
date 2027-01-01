@@ -229,6 +229,21 @@ describe("since when it reads", () => {
     expect(groups.standing("g")).toMatchObject({ mode: "acts", readsSince: null });
   });
 
+  // 2026-12-27-96: from following to acting is a step up, which the group is told of before anything is read.
+  it("waits to be told again from following to acting, and is at once from acting to following", () => {
+    const { groups, admin, clock } = fixture({ whole: true });
+    const since = () => { const now = groups.standing("g"); return now?.is === "active" ? now.readsSince : "not active"; };
+    groups.activate(admin, "g", 0, { ...CALLED, mode: "follows" });
+    groups.presented("g", clock.now());
+    groups.change(admin, "g", 1, { mode: "acts" });
+    expect(since()).toBeNull();
+    clock.advance(1_000);
+    groups.presented("g", clock.now());
+    const told = clock.now();
+    groups.change(admin, "g", 2, { mode: "follows" });
+    expect(since()).toBe(told);
+  });
+
   it("says how much is read at once, as who let it in set it", () => {
     const { groups, admin } = fixture({ whole: true }), batch = { size: 10, minutes: 5 };
     groups.activate(admin, "g", 0, { ...CALLED, mode: "follows", batch });

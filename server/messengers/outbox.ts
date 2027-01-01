@@ -19,7 +19,7 @@ export interface OutItem extends Omit<Leaving, "answering" | "written" | "messag
   /** The key of the message it answers; null: of none. A notice that does not say is about the last one received. */
   answering?: string | null;
   /** What a message of the server itself is, so that how it ended is known for what it was. */
-  about?: "presentation" | "initiative";
+  about?: "presentation" | "presentation-acts" | "initiative";
   text?: string;
   files?: readonly OutFile[];
   choices?: readonly string[];
