@@ -6,8 +6,10 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-bot-que-escreve-pr
 | --- | --- |
 | P1 | na `main` (#934); **a primeira prova passou** |
 | P2 a P8b | na `main` (P7 #1153, P8 #1180, P8b #1194) |
-| P10 | feito na branch `dev/2026-12-27-97-p10` |
-| P9, P11 a P16 | a seguir |
+| P9 a P15 | na `mudanca/2026-12-27-97` |
+| P16 | ponta a ponta e documentos feitos; prova real com o usuário e gate no fim da fila |
+
+Fecho e limites: [relatório](report.md).
 
 ## Resultado do P1
 
@@ -443,3 +445,8 @@ A marca `said` já era gravada. Agora a lista de contatos a mostra (`nameSaid`, 
 - **Anotado da releitura do F1.** O aviso de recado mudado ou apagado (`noteChanges`) é uma linha sem assunto. **Não chega ao motor de assunto nenhum:** é linha de atividade, e o que vai ao motor é só texto, widget, app, resumo do dia, compactação e resultado repassado (`isContextMessage`, `delta-context.ts`). Nada mudado no produto.
 - Guarda em `messenger-order.e2e`: recado do assunto B editado e apagado sob um turno de A; o turno de A na sessão mantida e o de uma sessão nova não trazem a palavra, o recado de B nem os avisos. Com o aviso gravado como texto, o teste cai (a palavra chega ao turno de A).
 - Quem passar a levar o aviso ao motor precisa antes dar a ele o assunto do recado mudado.
+
+## P16 — Ponta a ponta e fechamento (exec-97b, 31/12 e 01/01)
+
+- `server/messenger-starts.e2e.test.ts`: os três exemplos juntos (ordem, automação, próprio bot), o “parar” por automação e por promessa do bot, em outro canal e depois de reiniciar, o servidor morto em cinco pontos do envio, e a varredura de telefone, nome e texto em bancos, log, auditoria e cópia. O resto da matriz do “parar” aponta, no cabeçalho do arquivo, o teste que já cobre. Só no canal simulado.
+- **Achado:** a promessa do bot a quem pediu para parar era cancelada calada. **Decisão por delegação de 31/12:** fica parada no quadro, com o motivo `asked-to-stop`; quem pediu aparece só a quem opera o bot.
