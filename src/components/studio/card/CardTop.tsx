@@ -28,7 +28,7 @@ export function CardTop({ state }: { state: BotState }) {
       <div className="min-w-0 flex-1"><BotStateMark state={state} word className="text-[13px]" />{below("avatar")}</div>
       {who.talks && <button type="button" onClick={() => openBot(dispatch, bot, threads)} className="ui-button ui-button-sm shrink-0 gap-1.5"><MessageSquare size={14} aria-hidden />{t("studio.card.talk")}</button>}
       <CardMenu />
-      {drawing && <NodeModal onClose={() => setDrawing(false)} steps={[{ title: t("botPanel.avatar.edit"), body: <><AvatarEditorCard bot={bot} inModal generates={who.setsUp} onClose={() => setDrawing(false)}
+      {drawing && <NodeModal onClose={() => setDrawing(false)} steps={[{ title: t("botPanel.avatar.edit"), body: <><AvatarEditorCard bot={bot} generates={who.setsUp}
         onPatch={(patch) => void save(patch, { at: "avatar", said: t("common.saved"), absent: { avatarCrop: "mascot", avatarZoom: 1, avatarFocusX: 0.5, avatarFocusY: 0.5 } })} />{below("avatar")}</> }]} />}
     </div>
     <TextRow id="name" label={t("botSettings.identity.name")} value={bot.name} limit={BOT_PROFILE_LIMITS.name} required />

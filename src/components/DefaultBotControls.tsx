@@ -81,7 +81,7 @@ export function DefaultBotHideRow({ bot }: { bot: Bot }) {
   );
 }
 
-export function DefaultBotHideNavRow({ bot }: { bot: Bot }) {
+function DefaultBotHideNavRow({ bot }: { bot: Bot }) {
   const dispatch = useStoreDispatch();
   if (!bot.defaultBot || bot.sidebarHidden) return null;
   return (

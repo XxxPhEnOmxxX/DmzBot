@@ -39,14 +39,13 @@ Medido na `main` com o #1231, produção, 300 nós, VM de 16 núcleos sem placa 
 
 Vale para o primeiro quadro ou para a ficha inteira? Recomendação: para o primeiro quadro, que é o que a pessoa vê e já cumpre. Levar a ficha inteira a 200 ms pede montar só ao rolar o que fica abaixo da dobra, o que é decisão de desenho.
 
-### Código morto, fora da lista aprovada (U1)
+### Código morto, fora da lista aprovada (U1): apagado
 
-A retirada apagou só o que a lista nomeava. Ficam sem uso no produto, à espera do sim:
+O usuário aprovou em 31/12 (`G25`). Cada nome da lista foi conferido sem uso na integração `d9fc284ab8` e saiu, com os testes e os textos que só ele usava (62 chaves em `en.json` e `pt-br.json`) e os hashes de chaves que não existem mais (142 entradas em `source-hashes.json`).
 
-- Arquivos: `bot-panel/{HeavyBotRow,Keeps,memory-notes}`, `bot-settings/{MemoryFileRows,MemoryUpkeepCard,sections}`, `lib/bot-overview-text`.
-- Exportações: `BotConversations`, `RoutinesCard`, `NewRoutineButton` (só as prévias), `DefaultBotHideNavRow`, `BotKeeps`, `PanelMoreMenu`, `preloadOverNetwork`; o ramo fora de janela de `AvatarEditorCard`.
-- `src/testing/bot-settings.tsx`, `scripts/verify-bot-settings.ts` e a superfície `settings` de `control-dmz-ui.ts`, que não abrem mais janela nenhuma. Recomendação: aposentar.
-- Os textos que só esses nomes usam, e os hashes das 77 chaves retiradas em `source-hashes.json`.
+- **Ficou um:** `DefaultBotHideNavRow` segue em uso por `DefaultBotHideRow`, na identidade do bot novo. Só deixou de ser exportado.
+- **Foi junto:** `docs/verification/bot-settings.md` e o link para ele, que descreviam só a superfície apagada.
+- **Teste que usava peça apagada e prova outra coisa:** a busca de configurações (`find-setting`, `targets`) lê a lista antiga de seções de `src/testing/old-bot-sections.ts`; o cartão do modelo leve e o `useBotApps` foram adaptados; `Conversations.dom.test.ts` passou a montar a página e o botão de nova conversa, e perdeu os nove testes que eram só do cartão.
 
 ### Provas do usuário
 
