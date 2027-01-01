@@ -284,6 +284,7 @@ const MESSAGE = 'textarea[aria-label="Message to bots"]';
         await send("Input.dispatchMouseEvent", { type: "mouseWheel", x: at.x, y: at.y, deltaX: 0, deltaY: -80 });
         return false;
       }, { timeout: 15_000, interval: 150, message: "the group on the screen" }).toBe(true);
+      await evaluate(`document.querySelector(${JSON.stringify(tool)}).scrollIntoView({ block: "nearest" })`);
       // Where the tool and the group do not fit on the screen together, the menu gives it as the drag does.
       if (width === 1440) await drag(tool, unitOf(fresh), async () => {
         expect(await evaluate(says("[data-studio-ghost]", "Give to Contracts"))).toBe(true);
