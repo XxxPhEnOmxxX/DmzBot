@@ -15,6 +15,7 @@ import type { CalledInGroup, ReceivedInGroup } from "../messengers/group-rounds.
 import type { TakenFile } from "../messengers/media.ts";
 import type { Message, TaskRecord } from "../store.ts";
 import { openWorkLines, type WorkLines } from "../work-lines/lines.ts";
+import { serverLine, type ServerLineKey } from "../server-lines.ts";
 import { createMessengerGroupHost } from "./messenger-group-host.ts";
 import { drainSteeredMessages, dropQueuedMessages, queueSteeredMessage, rewriteQueuedMessages } from "../steer-queue.ts";
 
@@ -484,6 +485,20 @@ describe("an address of this server", () => {
     host.settled({ botId: "orders", threadId: thread!, turnId: "t1" });
     expect(enqueued).toEqual([expect.objectContaining({ text: `See ${HIDDEN}` })]);
   });
+
+  // The voice note of an answer is made of this, and goes to the group (host/reply-voice-notes.ts).
+  it("is not heard either in the voice note of what is answered in a group", async () => {
+    await called([say("k1", "where is it?")]);
+    const [{ threadId }] = sent as [DirectSendInput];
+    expect([host.heard(threadId, `At ${OWN}/a`), host.heard("elsewhere", `At ${OWN}/a`)]).toEqual([`At ${HIDDEN}`, `At ${OWN}/a`]);
+  });
+
+  // What the work of a trigger says goes by `speak` (messenger-host.ts), with no turn of the group around it.
+  it("does not reach a group in what the work of a trigger says", () => {
+    standing = { is: "active", mode: "acts", bots: ["orders"], readsSince: 1 };
+    expect(host.speak("sales", "orders", `Ready at ${OWN}/threads/a1.`).ok).toBe(true);
+    expect(enqueued).toEqual([expect.objectContaining({ purpose: "to-group", text: `Ready at ${HIDDEN}.` })]);
+  });
 });
 
 describe("what was deleted by who wrote it", () => {
@@ -571,4 +586,27 @@ it("writes down the leaving of a group only while its channel is down", () => {
   expect([host.later("sales"), owed]).toEqual([false, []]);
   up = false;
   expect([host.later("sales"), owed]).toEqual([true, [["office", "-100"]]]);
+});
+
+// What the server itself writes in a group does not go through the filter of addresses, so none of it may carry one, and
+// none may take a name or words from outside: the only places to fill are the ones listed here.
+describe("the fixed lines that reach a group", () => {
+  const LINES: readonly [ServerLineKey, string[]][] = [
+    // The presentation. {bot} is the bot's name, as whoever looks after it wrote it.
+    ["server.messengers.group.intro", ["bot", "days"]], ["server.messengers.group.introActs", ["bot", "days"]],
+    // Work that waits, failed, stopped or takes no files.
+    ["server.messengers.workWaits", []], ["server.messengers.contactTurnFailed", []], ["server.messengers.contactTurnStopped", []], ["server.messengers.contactNoFiles", []],
+    // What the way in says (messengers/notices.ts).
+    ["server.messengers.noMoreMessages", []], ["server.messengers.messagesAgain", []], ["server.messengers.stopWasAnswer", []], ["server.messengers.codeOffered", []], ["server.messengers.inviteOpened", []],
+    ["server.messengers.accountAgain", []], ["server.messengers.accountLinked", []], ["server.messengers.accountTaken", []], ["server.messengers.tooManyTries", []], ["server.messengers.nobodyAnswers", []], ["server.messengers.kindNotRead", []],
+    // What the way out adds to an answer (messengers/convert.ts). {name} is of a file the bot made; {link} is of one person, and a group has none.
+    ["server.messengers.textInFile", []], ["server.messengers.textName", []], ["server.messengers.fileNotSent", ["name"]],
+  ];
+  it.each(["en", "pt-br"])("carry no address and leave only these places to fill, in %s", (language) => {
+    for (const [key, places] of LINES) {
+      const line = serverLine(language, key);
+      expect([...line.matchAll(/\{(\w+)\}/g)].map((one) => one[1]).sort(), key).toEqual(places);
+      expect(line, key).not.toMatch(/:\/\/|\bwww\.|[a-z0-9-]+\.(?:com|net|org|test|br)\b/i);
+    }
+  });
 });

@@ -300,9 +300,13 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
     },
   };
   const unaddressed = (text: string): string => withoutOwnAddress(text, deps.publicUrl(), serverLine(deps.language(), "server.messengers.group.addressHidden"));
+  // Every line a bot writes into a group leaves by here, or is told by `answered` or `heard`, all through `unaddressed`.
+  const speak: typeof pace.speak = (group, bot, text, how) => pace.speak(group, bot, unaddressed(text), how);
   return {
     hooks,
-    speak: pace.speak,
+    speak,
+    /** A bot's words as the conversation they go to may hear them, for what is not sent as a line: a voice note. */
+    heard: (threadId: string, text: string): string => (talk.groupOf(threadId) === null ? text : unaddressed(text)),
     mayLeaveFirst: pace.mayLeave,
     /** A turn ended well in a conversation. Of a batch that was read where the bot speaks first, what it chose to say leaves. */
     settled({ botId, threadId, turnId }: { botId: string; threadId: string; turnId: string }): void {
@@ -312,7 +316,7 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
       if (at < 0 || !caller?.silent) return;
       const { say, quiet } = readSaid(path[at]!.text ?? "");
       if (quiet) restIfAsked(caller.conversation);
-      else if (say !== null) pace.speak(caller.conversation, botId, unaddressed(say), { wait: true });
+      else if (say !== null) speak(caller.conversation, botId, say, { wait: true });
     },
     /** What a bot answers in a conversation, without the mark that asks for quiet; of a group, it rests when it is there. */
     answered(conversation: string, text: string): string {
