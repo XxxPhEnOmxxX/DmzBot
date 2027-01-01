@@ -12187,7 +12187,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         }
         sseClients.add(client);
         // A screen that cannot resume may have lost the notice of a mark: its id alone is told again, and it reads it as always.
-        const missed = since !== null && !resumed && client.person ? studioTool.missed(personKey(client.person)) : null;
+        const missed = since !== null && !resumed && client.person && receivesFrame(client, "studio-mark") ? studioTool.missed(personKey(client.person)) : null;
         if (missed) client.send("studio-mark", JSON.stringify({ kind: "studio-mark", id: missed, seq: lastSeq }), `${STREAM_ID}:${lastSeq}`);
       }, () => { if (active) sseClients.delete(active); });
     }
