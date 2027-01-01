@@ -456,3 +456,10 @@ O P9 mandou o turno acordado a usuário sempre pelo aviso, e quem não escolheu 
 
 - `server/messenger-starts.e2e.test.ts`: os três exemplos juntos (ordem, automação, próprio bot), o “parar” por automação e por promessa do bot, em outro canal e depois de reiniciar, o servidor morto em cinco pontos do envio, e a varredura de telefone, nome e texto em bancos, log, auditoria e cópia. O resto da matriz do “parar” aponta, no cabeçalho do arquivo, o teste que já cobre. Só no canal simulado.
 - **Achado:** a promessa do bot a quem pediu para parar era cancelada calada. **Decisão por delegação de 31/12:** fica parada no quadro, com o motivo `asked-to-stop`; quem pediu aparece só a quem opera o bot.
+
+### Revisão do F11: a demanda parada voltava a ativa (exec-rev, 01/01)
+
+- **Achado que bloqueava:** a demanda `asked-to-stop` subia ao bot de recursos e, encerrada a filha, voltava a ser do bot.
+- **Decisão do Chefe por delegação:** a subida fica, uma vez; o pedido diz que ninguém escreva à pessoa; a original nunca volta a ativa: filha concluída a encerra com o resultado, filha falha ou cancelada a deixa parada. Falha ao marcar não deixa o fim da sessão cancelar nada.
+- Filha já aberta por outro motivo, só daquele pai, passa a dizer o motivo novo.
+- Provas: `demands/escalate.test.ts`, `demands/lifecycle.test.ts` e, num servidor inteiro com bot de recursos, o caso do visitante em `messenger-starts.e2e.test.ts`.

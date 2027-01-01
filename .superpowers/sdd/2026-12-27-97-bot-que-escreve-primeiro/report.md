@@ -35,7 +35,7 @@ Citação da delegação: “Tome as decisões mais eficientes e que atendas os 
 - **Listas e telas:** a lista de inícios diz se saiu por texto livre ou modelo; “A pedido de <pessoa>” só a quem pode vê-la; botão “Começadas por bots” só para quem administra; o nome dito por quem pediu aparece no contato, e não no que o administrador cadastrou; motivo de não envio em palavras (“o assunto foi encerrado”).
 - **Automação:** escreve só a telefone provado, mesmo a contato conhecido; o limite conta pessoas por dia; o país nunca é adivinhado; o campo do webhook e do evento de app é um caminho de chaves, e rodada manual não escreve.
 - **App conectado como fonte:** a ferramenta é escolhida numa lista; só ferramenta de consulta (marca no catálogo do Composio ou nome de leitura sem verbo de escrita; na dúvida não é); chamar antes outra coisa no mesmo app deixa o run sem prova; com a lista fora do ar a janela salva só o que estreita, e o resto do mandato segue editável.
-- **“Parar”:** o assunto de automação ou do próprio bot fecha sem aviso, só na auditoria; assunto com mensagem marcada não fecha por inatividade; a promessa do bot fica parada no quadro, com o motivo, e não é cancelada calada.
+- **“Parar”:** o assunto de automação ou do próprio bot fecha sem aviso, só na auditoria; assunto com mensagem marcada não fecha por inatividade; a promessa do bot fica parada no quadro, com o motivo, e não é cancelada calada; com bot de recursos no grupo, sobe a ele uma vez, dizendo que ninguém escreva à pessoa, e nunca volta a ser do bot: o que vier concluído a encerra, e sem isso segue parada.
 - **Assuntos:** citar uma mensagem leva o turno ao assunto dela; de assunto encerrado ou desconhecido o trecho não entra.
 - **Consulta do WhatsApp por QR (J28):** consultar um número gasta um contato novo do dia; o crédito vale 24 h. **Espera a confirmação do usuário**, como J1 a J28 do preparo.
 
@@ -70,6 +70,7 @@ Citação da delegação: “Tome as decisões mais eficientes e que atendas os 
 
 - Pedido de parar gravado antes do nono dígito com 12 algarismos só é achado pelo identificador (não há dado de produção).
 - Quem é conhecido por identificadores diferentes em dois canais pode ter de escrever “voltar” em cada um.
+- Pela ferramenta de parar, uma falha ao gravar o que ficou por dever deixa a sessão aberta, sem nova tentativa automática.
 - Responder a quem deixou recado é pelo nome: sem nome, ou dois iguais num serviço sem telefone, não se responde por ali. Onde o serviço troca o id todo dia, “ignorar” vale até ele dizer o estável.
 
 ## Provas
@@ -81,9 +82,8 @@ Citação da delegação: “Tome as decisões mais eficientes e que atendas os 
 
 ## Ainda por entrar
 
-As duas decisões já estão na lista acima; o código delas ainda não está na branch.
+A decisão já está na lista acima; o código ainda não está na branch.
 
-- Por onde o bot retoma com um usuário (alternativa A, exec-97a): sem ela, `server/demands-follow-up.e2e.test.ts`, “asks again by the messenger the person wrote by”, fica vermelho.
 - A citação entre assuntos (exec-97c): o assunto da mensagem citada, e o trecho só como a pessoa o vê.
 
 ## Não provado
