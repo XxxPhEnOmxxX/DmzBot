@@ -118,6 +118,8 @@ function Steps({ channel, kind, changed, onClose, every }: { channel: MessengerV
     setBusy(true); setRefused(null);
     const secrets = setup.filter((field) => field.secret).map((field) => field.name);
     setTyped((held) => Object.fromEntries(Object.entries(held).filter(([name]) => !secrets.includes(name))));
+    // Each request is a pairing of its own, and the next one is accepted again.
+    setAccepted(false);
     try {
       const now = await api<MessengerView>(`${base}/connect`, { method: "POST", body: JSON.stringify({ revision, fields, ...(risky ? { accept: true } : {}) }) });
       setRevision(now.revision);
@@ -188,7 +190,7 @@ function Steps({ channel, kind, changed, onClose, every }: { channel: MessengerV
   const name = read?.accountName;
   const verified = name === undefined ? null : kindText(channel.kind, "verifiedName", { name }), number = address === undefined ? null : kindText(channel.kind, "number", { address });
   const ended = (why && (kindText(channel.kind, `refused.${why}`) ?? t(ENDED[why]))) || t("studio.connect.ended.other"), hint = why ? kindText(channel.kind, `hint.${why}`) : null;
-  const again = () => { if (risky) setAccepted(false); if (risky || why === "credentials" || is === "off") setAsking(true); else void send({}); };
+  const again = () => { if (risky || why === "credentials" || is === "off") setAsking(true); else void send({}); };
   const spoken = unread ? t("studio.connect.unread") : step ? t(step.show === "qr" ? "studio.connect.spokenQr" : "studio.connect.spokenCode") : is === "on" ? done : is === "refused" ? ended : t(is === "down" ? "studio.channels.state.down" : "studio.connect.opening");
   const camera = setup.some((field) => field.name === "phone");
 
