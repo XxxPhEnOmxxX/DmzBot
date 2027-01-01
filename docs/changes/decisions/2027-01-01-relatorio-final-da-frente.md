@@ -13,7 +13,7 @@ Até o gate, nenhuma das entregas do goal c tem suíte inteira, `typecheck`, `li
 
 ## Onde está cada mudança
 
-Em `64ba99b89f` estão todas as mudanças da frente e as correções. Falta juntar a que faz o bot se apresentar de novo ao passar de Acompanha para Atua (96). A branch `integracao/2026-12-30` ainda não recebeu o que veio depois da parte 6.
+Em `64ba99b89f` estão todas as mudanças da frente e as correções. Por cima entra a que faz o bot se apresentar de novo ao passar de Acompanha para Atua (96). A branch `integracao/2026-12-30` ainda não recebeu o que veio depois da parte 6.
 
 | Mudança | O que é | Na integração | Prova do usuário |
 | --- | --- | --- | --- |
@@ -108,7 +108,7 @@ Em todas, "automático" quer dizer teste focado, com motor falso e serviços fal
 
 ### 2026-12-27-96: canais em grupo
 
-- **Entrou:** o bot participa, quando chamado, de um grupo autorizado. Os modos **Acompanha** e **Atua** estão escritos; por sua decisão de 01/01 entram **ligados**, só com o canal simulado. Ao passar de Acompanha para Atua, o bot se apresenta de novo e, até o aceite, não lê nem responde (`3bb389ab0b`, a caminho da integração).
+- **Entrou:** o bot participa, quando chamado, de um grupo autorizado. Os modos **Acompanha** e **Atua** estão escritos; por sua decisão de 01/01 entram **ligados**, só com o canal simulado. Ao passar de Acompanha para Atua, o bot se apresenta de novo e, até o aceite, não lê nem responde (`3bb389ab0b`); a tela e a prévia dizem isso (`f56d8e9bcc`). Limites: voltar a Acompanha antes do aceite exige nova apresentação, e, se o serviço recusar as falas no grupo, ele fica sem leitura até uma passar; o que foi escrito entre a troca e o aceite não é lido.
 - **Verificação:** automático, com os três exemplos de ponta a ponta no canal simulado; **prova com Claude real 10/10** (cerca de US$ 0,70).
 - **Sem prova:** a prova real **não exercitou a barreira de execução** (o modelo recusou sem tentar; ela só está provada com o motor falso) nem a gravação de nota no grupo; o roteiro commitado não foi repetido com o real; Telegram e WhatsApp reais.
 - **Defeitos achados e consertados:** skill do MCP pessoal do dono visível a gente de fora; o sim pedido num grupo não chegava à conversa direta; o WhatsApp não gravava o que o bot lê em grupo já conhecido.
