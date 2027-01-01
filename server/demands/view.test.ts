@@ -48,6 +48,10 @@ describe("a demand stopped because who it is for asked for no more", () => {
     const { view, add } = boardWorld(), demand = add("contact", { owes: "bot", status: "stalled", reason: "asked-to-stop", nextCheckAt: null, person: ANA });
     expect(view.open({ person: OPERATOR }, demand.id)).toMatchObject({ who: "Rui" });
     for (const reader of [ANA, BOB, ADMIN, HEAD]) expect(JSON.stringify(view.open({ person: reader }, demand.id)), reader).not.toContain("Rui");
+    // Who reads the whole of one of their own without operating the bot is not given the name.
+    const theirs = add("ana", { owes: "bot", status: "stalled", reason: "asked-to-stop", nextCheckAt: null });
+    expect(view.open({ person: ANA }, theirs.id)).toMatchObject({ view: "all" });
+    expect(JSON.stringify(view.open({ person: ANA }, theirs.id))).not.toContain("Rui");
     expect(view.open({ person: OPERATOR }, add("contact", { status: "stalled", reason: "access", nextCheckAt: null }).id)).not.toHaveProperty("who");
   });
 });

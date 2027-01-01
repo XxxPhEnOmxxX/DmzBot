@@ -70,8 +70,6 @@ export interface Demand {
   label: string;
   status: DemandStatus;
   reason: DemandReason | null;
-  /** Who asked for no more (`asked-to-stop`), only to who may read that name; absent otherwise. */
-  who?: string;
   urgent: boolean;
   dueAt: number | null;
   /** When the server looks at it again: set exactly while it is followed. */
@@ -146,6 +144,8 @@ export interface DemandRow extends Omit<DemandOutline, "view" | "opens"> {
   need: string;
   owes: DemandOwer;
   reason: DemandReason | null;
+  /** Who asked for no more (`asked-to-stop`), only to who may read that name; absent otherwise. */
+  who?: string;
   urgent: boolean;
   dueAt: number | null;
   nextCheckAt: number | null;
