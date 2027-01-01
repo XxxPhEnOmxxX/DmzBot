@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, MessageSquare, Plus, Search } from "lucide-react";
+import { ChevronDown, Plus, Search } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
@@ -7,16 +7,13 @@ import { useAdvancedMode } from "@/lib/interface-mode";
 import type { LocaleKey } from "@/locales";
 import { api, currentTaskBot, openBotThread, visibleMessages, type Bot, type Message } from "@/state/store";
 import { lastLine } from "../sidebar-preview";
-import { formatUpdatedAt, isArchived, isWorking, mainThreadFirst, orderedThreadList, SidebarThreadRow, stampClock, threadRecency, threadRowActions, threadUpdatedLabel, useRelativeNow } from "../SidebarThreadRow";
+import { isArchived, isWorking, mainThreadFirst, orderedThreadList, SidebarThreadRow, stampClock, threadRecency, threadRowActions, useRelativeNow } from "../SidebarThreadRow";
 import { filterTasks } from "../TaskPicker";
-import type { PageId } from "./panel-link";
-import { labelIconButtonCls, ListHeading, panelCardSurfaceCls, RowIcon, rowCls, ShowMoreRow } from "./rows";
-import { localizedTaskTitle } from "@/lib/task-title";
+import { panelCardSurfaceCls } from "./rows";
 import { useSettingsPlace } from "../settings/settings-place";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { canChat } from "@/lib/can-chat";
 
-export const CONVERSATIONS_SHOWN = 3;
 const PANEL_ROW_LOOK = "[&_.font-semibold]:font-medium [&_time]:text-[12px] [&_time]:text-ink-tertiary [&_span.bg-accent]:size-2";
 const LAST_LINE_PAGE = 8;
 const MAX_CACHED = 200;
@@ -174,16 +171,6 @@ export function useSidebarRecentMessages(bot: Bot, task: { threadId: string; upd
   return task.threadId === bot.threadId ? visibleMessages(bot) : fetched.get(key) ?? latestLines(key);
 }
 
-let searchNext: string | null = null;
-export function searchThreadsNext(botId: string): void {
-  searchNext = botId;
-}
-function takeSearchNext(botId: string): boolean {
-  const asked = searchNext === botId;
-  searchNext = null;
-  return asked;
-}
-
 /** Tests only. */
 export function forgetConversationLines(): void {
   generation++;
@@ -270,68 +257,6 @@ function ThreadRows({ label, children }: { label: string; children: ReactNode })
   return <div role="list" aria-label={label} className={cn("flex flex-col gap-px", PANEL_ROW_LOOK)}>{children}</div>;
 }
 
-function ThreadLine({ task, current, now, onSelect }: { task: PanelThread; current: boolean; now: number; onSelect: (task: PanelThread) => void }) {
-  const at = threadRecency(task);
-  const stamp = stampClock(at, now);
-  const when = at > 0 ? (stamp === undefined ? formatUpdatedAt(at) : threadUpdatedLabel(at, stamp)) : "";
-  const title = localizedTaskTitle(task.title) || t("task.newShort");
-  return (
-    <div role="listitem">
-    <button
-      type="button"
-      data-conversation={task.threadId}
-      aria-current={current || undefined}
-      onClick={() => onSelect(task)}
-      className={cn(rowCls, "min-h-0 w-full rounded-lg px-2.5 py-2 text-start", current ? "bg-ink/[0.06]" : "hover:bg-ink/[0.03]")}
-    >
-      <RowIcon icon={MessageSquare} />
-      <span className="flex min-w-0 flex-1 items-center gap-1.5">
-        <span className="truncate text-[14px] font-medium text-ink" title={title}>{title}</span>
-      </span>
-      {task.activity === "waiting-on-you" ? <span data-thread-status="" className="shrink-0 text-[12px] text-warning">{t("task.waiting")}</span>
-        : isWorking(task) ? <span data-thread-status="" data-thread-working="" className="shrink-0 text-[12px] text-success">{t("chat.activity.working")}</span>
-        : when && <time dateTime={new Date(at).toISOString()} className="shrink-0 text-[12px] tabular-nums text-ink-tertiary">{when}</time>}
-    </button>
-    </div>
-  );
-}
-
-export function BotConversations({ bot, onOpen }: { bot: Bot; onOpen: (page: PageId) => void }) {
-  const { conversations, ended, archived, select } = useBotThreads(bot);
-  const top = conversations.slice(0, CONVERSATIONS_SHOWN);
-  const open = conversations.find((task) => task.threadId === bot.threadId);
-  const shown = open && !top.includes(open) ? [...top.slice(0, CONVERSATIONS_SHOWN - 1), open] : top;
-  const now = useRelativeNow();
-  const advanced = useAdvancedMode();
-  const title = t("botPanel.threads.title");
-
-  return (
-    <section data-panel-card="conversations" aria-label={title}>
-      <ListHeading action={<>
-        <button
-          type="button"
-          data-conversations-search
-          aria-label={t("botPanel.threads.search")}
-          title={t("botPanel.threads.search")}
-          onClick={() => { searchThreadsNext(bot.id); onOpen("threads"); }}
-          className={labelIconButtonCls}
-        >
-          <Search size={14} aria-hidden="true" />
-        </button>
-        <NewThreadButton bot={bot} className={labelIconButtonCls} iconSize={14} />
-      </>}>{title}</ListHeading>
-      <div data-panel-card-surface="" className={cn("py-1", panelCardSurfaceCls(advanced))}>
-        <div role="list" aria-label={title} className="px-1">
-          {shown.map((task) => (
-            <ThreadLine key={task.threadId} task={task} current={task.threadId === bot.threadId} now={now} onSelect={select} />
-          ))}
-        </div>
-        {conversations.length + ended.length + archived.length > 0 && <ShowMoreRow data-panel-page="threads" onClick={() => onOpen("threads")} />}
-      </div>
-    </section>
-  );
-}
-
 type GroupId = "working" | "settled" | "ended" | "archived";
 const GROUP_LABEL: Record<GroupId, LocaleKey> = {
   working: "botPanel.threads.working",
@@ -370,7 +295,6 @@ export function ThreadsPage({ bot, onOpened }: { bot: Bot; onOpened?: () => void
   const threads = useBotThreads(bot, onOpened);
   const { conversations, ended, archived } = threads;
   const [query, setQuery] = useState("");
-  const [searchFirst] = useState(() => takeSearchNext(bot.id));
   const [folded, setFolded] = useState<ReadonlySet<GroupId>>(() => new Set(["ended", "archived"]));
   const needle = query.trim();
   const { preview, row } = useThreadRows(bot, threads, [...conversations, ...ended, ...(needle || !folded.has("archived") ? archived : [])]);
@@ -397,7 +321,6 @@ export function ThreadsPage({ bot, onOpened }: { bot: Bot; onOpened?: () => void
       <label className="flex h-9 items-center gap-2 rounded-lg border border-hairline/60 bg-inset px-3 focus-within:border-focus">
         <Search size={14} aria-hidden="true" className="shrink-0 text-ink-tertiary" />
         <input
-          autoFocus={searchFirst}
           type="search"
           data-conversations-query
           dir="auto"

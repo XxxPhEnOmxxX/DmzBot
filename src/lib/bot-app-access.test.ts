@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { accountsFor, accountsGone, accountsGoneText, appSwitchPatch, botAppScope } from "./bot-app-access";
+import { accountsGone } from "../../shared/connector-scopes";
+import { accountsFor, accountsGoneText, appSwitchPatch, botAppScope } from "./bot-app-access";
 
 describe("what one bot may do with a connected app", () => {
   it("is everything while nobody has scoped the bot", () => {
@@ -97,8 +98,8 @@ describe("the accounts an app goes on in", () => {
     const none = { connectorScopes: { apps: { gmail: "read" as const }, accounts: { gmail: [] } } };
     expect([accountsGone(none, "gmail", one), accountsGoneText(none, "gmail"), accountsGoneText(bot, "gmail")]).toEqual([true, "apps.accountNone", "apps.accountGone"]);
     expect(appSwitchPatch(none, [], "gmail", true, ["ca_1"])).toEqual({ connectorScopes: { apps: { gmail: "read" }, accounts: { gmail: ["ca_1"] } } });
-    // Unread, or each person's own: nothing is known to be gone.
-    expect(accountsGone(bot, "gmail", [])).toBe(false);
+    // Unread, or each person's own: nothing is known to be gone. Read and empty: they are.
+    expect([accountsGone(bot, "gmail", null), accountsGone(bot, "gmail", [])]).toEqual([false, true]);
     expect(accountsGone({ connectorScopes: { apps: { gmail: "write" } } }, "gmail", one)).toBe(false);
   });
 });

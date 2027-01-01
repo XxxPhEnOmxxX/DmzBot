@@ -44,6 +44,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/identity/backup-connections.e2e.test.ts",
   "server/identity/assembling-team.e2e.test.ts",
   "server/identity/studio-links.e2e.test.ts",
+  "server/identity/account-gone.e2e.test.ts",
   "server/identity/studio-history.e2e.test.ts",
   "server/identity/stored-limits.e2e.test.ts",
   "server/identity/team-setup-connections.e2e.test.ts",

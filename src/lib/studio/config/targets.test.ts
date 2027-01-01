@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PAGE_IDS } from "@/components/bot-panel/panel-link";
-import { BOT_SECTIONS } from "@/components/bot-settings/sections";
+import { OLD_BOT_SECTIONS } from "@/testing/old-bot-sections";
 import { configTarget, landing } from "./targets";
 
 describe("where a link to a bot's settings lands", () => {
@@ -16,8 +16,8 @@ describe("where a link to a bot's settings lands", () => {
   });
 
   it("knows the 17 sections there are", () => {
-    expect(BOT_SECTIONS).toHaveLength(17);
-    for (const { id } of BOT_SECTIONS) expect(configTarget(id), id).toBeDefined();
+    expect(OLD_BOT_SECTIONS).toHaveLength(17);
+    for (const { id } of OLD_BOT_SECTIONS) expect(configTarget(id), id).toBeDefined();
   });
 
   it.each([
