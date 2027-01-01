@@ -461,3 +461,4 @@ Retiradas (uma vez, juntas, cada uma num teste diferente): sem o corte na rota, 
 - Decisão do Chefe, pela delegação de 31/12: é subir de modo. O bot sai do ler até o serviço aceitar a apresentação de Atua; Atua → Acompanha segue na hora.
 - A linha de saída diz o modo do texto (`presentation` ou `presentation-acts`): texto de outro modo não sai, o aceite dele não libera e a falha dele não avisa. Sem mudança de esquema.
 - Limite: Acompanha → Atua → Acompanha antes do aceite se apresenta de novo no Acompanha antes de ler.
+- Tela e prévia (ordem do Chefe): o nó do grupo diz que aguarda a apresentação (`presenting`, sem data, também a quem só vê o canal) e a prévia de ativar ou mudar diz que o bot se apresenta antes, só onde o serviço entrega tudo.

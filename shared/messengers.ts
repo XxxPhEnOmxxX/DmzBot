@@ -88,6 +88,8 @@ export interface MessengerGroupView {
   waiting?: number;
   lastAt: number;
   initiativePaused: boolean;
+  /** The group has not been told yet, so nothing is read or answered there. */
+  presenting?: true;
   /** Of one that is out: the bot was already leaving when it was authorized. */
   leftWhileAuthorized?: true;
   /** The bot is still in it: it leaves once the channel is back. */
