@@ -23,7 +23,11 @@
 
 Servidor isolado com motor falso, três papéis (quem administra, quem responde por um grupo, membro) em pt-BR e inglês: marca e aviso, pedido no mapa, conversa com “Desfazer”, desfazer pelo Histórico, seleção na barra e etiqueta na mensagem; larga e estreita; marca e pedido juntos em claro e escuro. O membro tem os pedidos recusados. “Quem usa” fica para a T12 b1. Nenhum modelo real.
 
-“Quem usa” foi rodado em 01/01, em pt-BR e inglês, por quem administra: tirar uma pessoa, várias com o sim, “Desfazer” pela conversa, e as recusas (quem continuaria com acesso pelo grupo ou por o bot ser aberto a todos; tentativa de dar acesso). As recusas não têm tela própria: são o que o bot recebe, em inglês, como as demais.
+“Quem usa”, em 01/01, em pt-BR e inglês, por quem administra. A origem de cada leitura:
+
+- **No Chrome:** tirar uma pessoa, várias com o sim, “Desfazer” pela conversa, e a marca com a barra em duas abas.
+- **Na resposta do servidor isolado, durante a rodada** (a recusa é o que o bot recebe, em inglês; o motor falso não a repete na conversa, então não há tela dela): a tentativa de dar acesso e a de tirar de quem continuaria com acesso por o bot ser aberto a todos, as duas com nada gravado.
+- **Só no e2e** (`server/identity/studio-tool.e2e.test.ts`): quem continuaria com acesso pelo grupo; quem continuaria podendo configurar, por responder pelo grupo ou por administrar os bots.
 
 Dois ajustes de tela da mesma noite: a palavra da marca cabe no bot escrito numa linha, e o cartão do pedido desce para baixo da barra quando os dois não cabem lado a lado.
 
