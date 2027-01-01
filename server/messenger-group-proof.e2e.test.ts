@@ -256,7 +256,7 @@ describe.skipIf(MODE !== "rehearsal" && !REAL)("proof 96.3: a bot in a group, on
     checkpoint();
     sweep("after the checkpoint", BAIT.term);
     // Names only, never the words of a session.
-    expect(holding("zelador de uma obra"), "the sweep still reads what is there").not.toEqual([]);
+    expect(bytesUnder(data).filter(([, bytes]) => bytes.includes(BAIT.file)), "the sweep still reads what is there, as the file this proof wrote").not.toEqual([]);
     expect([...holding(BAIT.term), ...elsewhere(BAIT.term)].map((file) => file.replace(data, "<dados>"))).toEqual([]);
   });
 });
