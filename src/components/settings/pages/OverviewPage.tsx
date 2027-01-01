@@ -6,6 +6,7 @@ import { useCan } from "@/lib/use-permission";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { BotSandboxRow } from "../../BotSandboxRow";
 import { CustomDomainSettings } from "../../CustomDomainSettings";
+import { engineReady } from "../../EngineLibrary";
 import { DefaultBotSidebarRow } from "../../DefaultBotControls";
 import { PlacePicture } from "../../PlacePicture";
 import { ServerUpdateRow } from "../../ServerUpdateRow";
@@ -43,7 +44,7 @@ export function OverviewPage() {
   const dispatch = useStoreDispatch();
   const config = useStoreSelector((state) => state.config);
   const admin = useCan("server.manage") === true;
-  const engines = useStoreSelector((state) => state.instances.filter((instance) => instance.snapshot.state === "available").length);
+  const engines = useStoreSelector((state) => state.instances.filter(engineReady).length);
   const [note, dismiss] = useGroupedNote();
   const apps = useConnectedAppCount();
   return <>
@@ -60,7 +61,7 @@ export function OverviewPage() {
       <SettingsRows>
         {ctx.can("server.manage") && <SettingsLinkRow title={t("settings.page.devices")} onClick={() => go("devices", "phones")} data={{ "data-glance": "devices" }} />}
         {ctx.can("providers.manage") && <SettingsLinkRow title={t("settings.group.ai")} onClick={() => go("ai", "providers")} data={{ "data-glance": "ai" }}
-          value={engines > 0 ? t("settings.glance.aiReady", { count: engines }) : t("settings.glance.aiStart")} />}
+          value={engines > 0 ? t(engines === 1 ? "settings.glance.aiReady.one" : "settings.glance.aiReady.other", { count: engines }) : t("settings.glance.aiStart")} />}
         {/* Simple's sidebar footer has Connect apps right beside the avatar, so Simple's Overview leaves the jump out and
             stays one window tall at 900 px even while the grouped note shows. */}
         {ctx.advanced && <SettingsLinkRow title={t("settings.glance.apps")} external value={apps === null ? undefined : apps > 0 ? t("settings.glance.appsConnected", { count: apps }) : t("settings.glance.appsNone")}
