@@ -1,7 +1,7 @@
 // What an automation may do by itself (ADR 0021), chosen by its responsible: the step asked before it is turned on, and
 // the line that shows and changes it. It takes the automation's id alone, so it serves every kind the server has a
 // mandate for. The server decides what is allowed; what this dims is only a courtesy.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { X } from "lucide-react";
@@ -13,12 +13,12 @@ import { t } from "@/lib/i18n";
 import { api } from "@/state/store";
 import { LoadFailed } from "../LoadFailed";
 import { NO_DRAFT, PublicPages, withDraft } from "./PublicPages";
-import { type OutsideSource, type SourceApp, writeOutsideOf, WriteOutside, writeOutsideDraft } from "./WriteOutside";
+import { type OutsideSource, type SourceApp, sourceUnavailable, writeOutsideOf, WriteOutside, writeOutsideDraft } from "./WriteOutside";
 
 export interface MandateView {
   mandate: Mandate | null;
   responsible: { name: string | null; you: boolean };
-  able: { classes: boolean; native: boolean; botAsksFirst: boolean; wait?: boolean; pages?: boolean; writeOutside?: OutsideSource[]; sourceTools?: SourceApp[]; sourceToolsFailed?: boolean; peers?: { id: string; name: string }[] };
+  able: { classes: boolean; native: boolean; botAsksFirst: boolean; wait?: boolean; pages?: boolean; writeOutside?: OutsideSource[]; writeOutsideDeclares?: boolean; sourceTools?: SourceApp[]; sourceToolsFailed?: boolean; peers?: { id: string; name: string }[] };
   /** The automation's bot, whose pages a mandate names. */
   bot?: string;
 }
@@ -52,9 +52,10 @@ function MandateDialog({ name, view, tables, onSave, onReload, onClose }: { name
   const [draft, setDraft] = useState(NO_DRAFT);
   const [outsiders, setOutsiders] = useState(() => writeOutsideDraft(had?.writeOutside));
   const ref = useRef<HTMLDivElement>(null);
+  const whyId = useId();
   useModalDialog(ref, onClose);
   const waits = able.wait !== false;
-  const sources = able.writeOutside ?? [], apps = able.sourceTools ?? [];
+  const sources = able.writeOutside ?? [], apps = able.sourceTools ?? [], declares = able.writeOutsideDeclares === true;
   const picked: Mandate = chosen ?? { classes: [], native: "refused", outside: "refuse" };
   const now: Mandate = waits ? picked : { ...picked, outside: "refuse" };
   const change = (more: Partial<Mandate>) => setChosen({ ...now, ...more });
@@ -81,13 +82,18 @@ function MandateDialog({ name, view, tables, onSave, onReload, onClose }: { name
     setError("");
     try {
       const { writeOutside: kept, ...rest } = withPages(withDraft(pages, draft, bot));
-      const outside = sources.length ? writeOutsideOf(outsiders, sources, apps, had?.writeOutside) ?? undefined : kept;
+      const outside = sources.length ? writeOutsideOf(outsiders, sources, apps, had?.writeOutside, declares) ?? undefined : kept;
       await onSave(outside ? { ...rest, writeOutside: outside } : rest);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
       setSaving(false);
     }
   };
+  const held = sources.length > 0 && outsiders.on && !writeOutsideOf(outsiders, sources, apps, had?.writeOutside, declares);
+  // One reason at a time, and only those the fields themselves do not show. The declaration, where ticking it is enough.
+  const blocker = !held ? null
+    : writeOutsideOf({ ...outsiders, agreed: true }, sources, apps, had?.writeOutside, declares) ? "automations.mandate.writeOutside.agreedMissing" as const
+    : sourceUnavailable(outsiders, sources, apps) ? "automations.mandate.writeOutside.sourceUnavailable" as const : null;
   const row = "flex items-start gap-2 text-[13px] text-ink";
   const why = "block text-[12px] text-ink-secondary";
 
@@ -152,12 +158,13 @@ function MandateDialog({ name, view, tables, onSave, onReload, onClose }: { name
             </fieldset>
           )}
           {(able.pages || pages.length > 0) && <PublicPages pages={pages} bot={bot} may={Boolean(able.pages)} draft={draft} onDraft={setDraft} onChange={(list) => setChosen(withPages(list))} />}
-          {sources.length > 0 && <WriteOutside draft={outsiders} sources={sources} apps={apps} failed={able.sourceToolsFailed === true} onDraft={setOutsiders} onRetry={reload} />}
+          {sources.length > 0 && <WriteOutside draft={outsiders} sources={sources} apps={apps} failed={able.sourceToolsFailed === true} declares={declares} onDraft={setOutsiders} onRetry={reload} />}
           {error && <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-[12px] text-danger">{error}</p>}
         </div>
-        <div className="flex justify-end gap-2 border-t border-hairline/40 px-5 py-3.5">
+        <div className="flex flex-wrap justify-end gap-2 border-t border-hairline/40 px-5 py-3.5">
+          {blocker && <p id={whyId} role="status" className="w-full text-[12px] text-warning">{t(blocker)}</p>}
           <button type="button" onClick={onClose} className="rounded-xl px-4 py-2 text-[13px] text-ink-secondary hover:bg-raised hover:text-ink">{t("automations.newBox.cancel")}</button>
-          <button type="button" disabled={saving || (!chosen && !draft.source.trim() && !outsiders.on) || (sources.length > 0 && outsiders.on && !writeOutsideOf(outsiders, sources, apps, had?.writeOutside))} onClick={() => void save()} className="rounded-xl bg-accent px-4 py-2 text-[13px] font-medium text-accent-ink hover:brightness-110 disabled:opacity-40">{t("automations.mandate.save")}</button>
+          <button type="button" disabled={saving || (!chosen && !draft.source.trim() && !outsiders.on) || held} aria-describedby={blocker ? whyId : undefined} onClick={() => void save()} className="rounded-xl bg-accent px-4 py-2 text-[13px] font-medium text-accent-ink hover:brightness-110 disabled:opacity-40">{t("automations.mandate.save")}</button>
         </div>
       </div>
     </div>

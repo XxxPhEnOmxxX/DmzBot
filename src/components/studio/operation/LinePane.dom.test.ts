@@ -4,8 +4,9 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import type { LineDetail, LineMessage, LineReplySent, LineView } from "../../../../shared/work-lines";
-import { setLocale } from "@/lib/i18n";
+import { WINDOW_HELD_DAYS } from "../../../../shared/messengers";
+import { LINE_NOT_OUT, type LineDetail, type LineMessage, type LineReplySent, type LineView } from "../../../../shared/work-lines";
+import { loadLocale, setLocale } from "@/lib/i18n";
 import { ApiError } from "@/state/api";
 
 const api = vi.hoisted(() => vi.fn());
@@ -217,8 +218,96 @@ it("says what became of what did not reach them", async () => {
     message("d", { is: "failed", why: "blocked-by-them" }), message("e", { is: "failed", why: "window" }), message("f", { is: "sent" }), message("g", { is: "web" })]);
   await draw();
   expect([...container.querySelectorAll("li")].map((row) => row.querySelector("[data-line-out]")?.textContent ?? null)).toEqual([
-    "Sending…", "Not sent: an admin blocked this contact.", "Not sent: they asked for no more messages.", "Not sent: they blocked this channel.", "Not sent.", null, null,
+    "Sending…", "Not sent: an admin blocked this contact.", "Not sent: they asked for no more messages.", "Not sent: they blocked this channel.", "Not sent: it waited 7 days for the person to write and they did not.", null, null,
   ]);
+});
+
+it("says of one refused after it was accepted that the time to reply had closed, not that it waited", async () => {
+  taken(sentBack, [{ id: "a", at: 1, role: "user", kind: "text", text: "a", operator: true, out: { is: "failed", why: "window-late" } }]);
+  await draw();
+  expect(container.querySelector("[data-line-out]")!.textContent).toBe("Not delivered: the time to reply to this person had already closed.");
+});
+
+it("says of one with no template to tell them with that the channel lacks it, not that it waited", async () => {
+  taken(sentBack, [{ id: "a", at: 1, role: "user", kind: "text", text: "a", operator: true, out: { is: "failed", why: "window-no-reminder" } }]);
+  await draw();
+  expect(container.querySelector("[data-line-out]")!.textContent).toBe("Not sent: the time to reply to this person had already closed, and this channel has no template that says something waits.");
+});
+
+it("says of one that did not leave that the time to reply had closed, when there is a template and no leave to send it", async () => {
+  taken(sentBack, [{ id: "a", at: 1, role: "user", kind: "text", text: "a", operator: true, out: { is: "failed", why: "window-closed" } }]);
+  await draw();
+  expect(container.querySelector("[data-line-out]")!.textContent).toBe("Not sent: the time to reply to this person had already closed.");
+});
+
+const failedBy = (why: "window" | "window-late" | "window-no-reminder" | "window-closed" | "gone", more: Partial<LineMessage> = {}): LineMessage => ({ id: "a", at: 1, role: "bot", kind: "text", text: "Your order left.", out: { is: "failed", why }, ...more });
+
+it.each(["window", "window-late", "window-no-reminder", "window-closed"] as const)("offers to send again what the closed window kept (%s): it fills the field and sends nothing", async (why) => {
+  taken(sentBack, [failedBy(why)]);
+  await draw();
+  await press("Send again");
+  expect(reply()!.value).toBe("Your order left.");
+  expect(document.activeElement).toBe(reply());
+  expect(posted()).toEqual([]);
+});
+
+it("offers it to who took the line over alone, only where there is text, and only for the window", async () => {
+  taken(sentBack, [failedBy("window")]);
+  listed = [view({ taken: { ...mine, mine: false } })];
+  await draw();
+  expect(button("Send again")).toBeUndefined();
+  flushSync(() => root.render(null));
+  taken(sentBack, [failedBy("window", { text: undefined }), failedBy("gone", { id: "b" })]);
+  await draw();
+  expect(button("Send again")).toBeUndefined();
+});
+
+it("offers nothing to send again where the subject was closed", async () => {
+  taken(sentBack, [{ ...failedBy("window"), out: { is: "failed", why: "closed" } }]);
+  await draw();
+  expect(container.querySelector("[data-line-out]")!.textContent).toBe("Not sent: the matter was closed.");
+  expect(button("Send again")).toBeUndefined();
+});
+
+it("does not write over what is in the field: the button waits and says why", async () => {
+  taken(sentBack, [failedBy("window")]);
+  await draw();
+  await write("Half written");
+  expect(button("Send again")!.disabled).toBe(true);
+  expect(container.textContent).toContain("Send or clear what is written first.");
+  expect(reply()!.value).toBe("Half written");
+});
+
+it("has its own words for every reason something did not leave", async () => {
+  for (const locale of ["en", "pt-br"] as const) {
+    await loadLocale(locale);
+    setLocale(locale);
+    taken(sentBack, LINE_NOT_OUT.map((why) => ({ id: why, at: 1, role: "bot", kind: "text", text: why, out: { is: "failed", why } })));
+    await draw();
+    const said = [...container.querySelectorAll("[data-line-out]")].map((row) => row.textContent!);
+    expect(said).toHaveLength(LINE_NOT_OUT.length);
+    expect(new Set(said).size, `${locale}: no two alike`).toBe(said.length);
+    for (const text of said) expect(text, locale).not.toMatch(/studio\.|\{|^(Not sent|Não foi enviada)\.$/);
+    expect(said[LINE_NOT_OUT.indexOf("window")]).toContain(String(WINDOW_HELD_DAYS));
+    flushSync(() => root.render(null));
+  }
+  setLocale("en");
+});
+
+// Reading someone else's line is written down, so it is read again only when something in it failed since.
+it("reads the line once more when the list counts a new thing that did not leave, and never else", async () => {
+  listed = [view({ failedOuts: 1 })];
+  await draw();
+  await vi.advanceTimersByTimeAsync(40_000);
+  await settle();
+  expect(details()).toBe(1);
+  listed = [view({ failedOuts: 2 })];
+  await vi.advanceTimersByTimeAsync(10_000);
+  await settle();
+  expect(details()).toBe(2);
+  await vi.advanceTimersByTimeAsync(40_000);
+  await settle();
+  expect(details()).toBe(2);
 });
 
 it("never passes a reply of an operator with no name for something the other side said", async () => {

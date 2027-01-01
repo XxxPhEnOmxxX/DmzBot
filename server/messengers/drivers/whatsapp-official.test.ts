@@ -40,7 +40,7 @@ afterEach(async () => {
 /** A channel with its own storage, which outlives each connection. */
 function channel(id = "ch_1", { number = NUMBER, account = ACCOUNT, typed = { token: TOKEN, appSecret: KEY } }: { number?: string; account?: string; typed?: Record<string, string> } = {}) {
   const secrets = new Map(Object.entries(typed).map(([name, value]) => [name, Buffer.from(value)]));
-  const kept = { address: null as string | null, states: [] as ConnectionState[], accounts: [] as string[], received: [] as Incoming[], lost: [] as string[][] };
+  const kept = { address: null as string | null, states: [] as ConnectionState[], accounts: [] as string[], names: [] as string[], received: [] as Incoming[], lost: [] as string[][] };
   let receive: DriverContext["receive"] = async () => {};
   let mine = true;
   const ref = () => ({ id, kind: "whatsapp-official", settings: { phoneNumberId: number, accountId: account }, ...(kept.address === null ? {} : { address: kept.address }) });
@@ -49,7 +49,7 @@ function channel(id = "ch_1", { number = NUMBER, account = ACCOUNT, typed = { to
   const leaving = () => ({ channel: ref(), secrets: { read, write: () => {}, clear: () => {} }, call: callAt(`${HERE}${id}`), signal: new AbortController().signal });
   const connect = async (stop = new AbortController(), url = `${HERE}${id}`) => {
     const context: DriverContext = {
-      channel: ref(), signal: stop.signal, address: (value) => { kept.address = value; }, state: (next) => { kept.states.push(next); }, pairing: () => {}, mayResend: () => true, notDelivered: (id, why) => { kept.lost.push([id, why]); },
+      channel: ref(), signal: stop.signal, address: (value) => { kept.address = value; }, accountName: (value) => { kept.names.push(value); }, state: (next) => { kept.states.push(next); }, pairing: () => {}, mayResend: () => true, notDelivered: (id, why) => { kept.lost.push([id, why]); },
       account(one) { if (!mine) throw new Error("another account"); kept.accounts.push(one); return { read: () => null, write: () => {} }; },
       secrets: { read, write: (name, value) => { secrets.set(name, Buffer.from(value)); }, clear: () => secrets.clear() },
       session: memorySession(), cursor: { read: () => null, write: () => {} }, receive: async (message) => { await receive(message); kept.received.push(message); },
@@ -131,7 +131,7 @@ describe("opening", () => {
     await one.connect();
     expect(fake.numberOf(NUMBER).address).toBe(ADDRESS);
     expect(fake.accountOf(ACCOUNT).subscribed).toBe(true);
-    expect(one.kept).toEqual({ address: "551155550100", states: [{ is: "connecting" }, { is: "on" }], accounts: [NUMBER], received: [], lost: [] });
+    expect(one.kept).toEqual({ address: "551155550100", states: [{ is: "connecting" }, { is: "on" }], accounts: [NUMBER], names: ["Acme"], received: [], lost: [] });
   });
 
   it("changes nothing when it is opened again", async () => {
@@ -328,6 +328,17 @@ describe("once it is on", () => {
       expect(fake.calls, "and it asks nothing more").toHaveLength(count);
       await connection.close();
     }
+  });
+
+  it("says the name the service verified again each time it looks at the number, and none when there is none", async () => {
+    fake.number(NUMBER, { account: ACCOUNT });
+    const one = channel();
+    await one.connect();
+    fake.numberOf(NUMBER).verifiedName = "Acme Goods";
+    await later();
+    fake.numberOf(NUMBER).verifiedName = null;
+    await later();
+    expect(one.kept.names.filter((name, at) => name !== one.kept.names[at - 1])).toEqual(["Acme", "Acme Goods", ""]);
   });
 
   it("puts its address back when the number has none, or an old one of this channel", async () => {
@@ -609,5 +620,70 @@ describe("what is sent", () => {
     await connection.called!(fake.call(fake.valueOf({ messages: [{ id: "w1", from_user_id: user, timestamp: String(Math.floor(Date.now() / 1000)), type: "text", text: { body: "x" } }] }, NUMBER)).body);
     await connection.show(user, "typing");
     expect(fake.signals).toMatchObject([{ message_id: "w1", typing_indicator: { type: "text" } }]);
+  });
+});
+
+describe("a phone nobody showed is at the service", () => {
+  const AT = "+5511975550101", DIGITS = AT.slice(1), USER_ID = "BR.555";
+  const hello = { name: "hello", language: "pt_BR", values: {} };
+  const first = (id = "m1", conversation = AT) => ({ conversation, id, reply: false, template: hello });
+  const now = () => String(Math.floor(Date.now() / 1000));
+  const told = (id: string, more: object) => fake.call(fake.valueOf({ statuses: [{ id: "wamid.out1", timestamp: now(), biz_opaque_callback_data: id, recipient_id: DIGITS, ...more }] }, NUMBER)).body;
+  const answer = (from: string) => fake.call(fake.valueOf({ messages: [{ id: "w1", from_user_id: USER_ID, from, timestamp: now(), type: "text", text: { body: "hi" } }] }, NUMBER)).body;
+  const ready = async () => {
+    fake.template({ name: "hello", language: "pt_BR", category: "UTILITY", status: "APPROVED", parameter_format: "NAMED", components: [{ type: "BODY", text: "Hello" }] });
+    const one = channel(), connection = await one.connect();
+    return { one, connection };
+  };
+  const renamed = { is: "renamed", conversation: { id: AT, kind: "direct" }, from: { id: AT }, to: expect.objectContaining({ id: USER_ID }) };
+
+  it("is the address the connection gives for it, and is written to by the phone alone", async () => {
+    const { connection } = await ready();
+    expect(connection.byPhone!(AT)).toEqual({ id: AT, conversation: AT });
+    expect(await connection.send(first())).toMatchObject({ is: "sent" });
+    expect(fake.taken[0]!.body).toMatchObject({ to: DIGITS, type: "template" });
+    expect(fake.taken[0]!.body).not.toHaveProperty("recipient");
+  });
+
+  it("is said to have an id once, by the first notice that brings it", async () => {
+    const { one, connection } = await ready();
+    await connection.send(first());
+    await connection.called!(told("m1", { status: "sent", recipient_user_id: USER_ID }));
+    await connection.called!(told("m1", { status: "delivered", recipient_user_id: USER_ID }));
+    expect(one.kept.received).toEqual([expect.objectContaining(renamed)]);
+  });
+
+  it("is said to have it before what they answer, even with another prefix of the same number", async () => {
+    const { one, connection } = await ready();
+    await connection.send(first());
+    await connection.called!(answer("551175550101"));
+    await connection.called!(told("m1", { status: "delivered", recipient_user_id: USER_ID }));
+    expect(one.kept.received.map((message) => message.is)).toEqual(["renamed", "message"]);
+    expect(one.kept.received[0]).toMatchObject(renamed);
+  });
+
+  it("is said again when keeping it failed", async () => {
+    const { one, connection } = await ready();
+    await connection.send(first());
+    one.whenReceived(async () => { throw new Error("the disk is full"); });
+    await expect(connection.called!(told("m1", { status: "sent", recipient_user_id: USER_ID }))).rejects.toThrow();
+    one.whenReceived(async () => {});
+    await connection.called!(told("m1", { status: "sent", recipient_user_id: USER_ID }));
+    expect(one.kept.received).toEqual([expect.objectContaining(renamed)]);
+  });
+
+  it("that the service has nobody at fails with nothing about who it is, and no phone is written to the log", async () => {
+    const { one, connection } = await ready();
+    await connection.send(first());
+    await connection.called!(told("m1", { status: "failed", errors: [{ code: 131026 }] }));
+    expect([one.kept.lost, one.kept.received]).toEqual([[["m1", "gone"]], []]);
+    expect(said.join("\n")).not.toContain(DIGITS);
+  });
+
+  it("is not who a notice about someone else speaks of", async () => {
+    const { one, connection } = await ready();
+    await connection.called!(told("other", { status: "sent", recipient_user_id: USER_ID }));
+    await connection.called!(answer(DIGITS));
+    expect(one.kept.received.map((message) => message.is)).toEqual(["message"]);
   });
 });

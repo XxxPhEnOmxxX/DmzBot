@@ -4,16 +4,15 @@ Um ensaio com um número de verdade, só para teste. Tudo já foi provado contra
 
 ## Antes de começar
 
-Estado em 2026-12-29, quando este roteiro foi escrito. Cada item se confere de novo na hora.
+Estado em 2027-01-01. Cada item se confere de novo na hora.
 
 ### O que falta no produto
 
 | Falta | Sem ele |
 | --- | --- |
-| P13: rota com o endereço e o código de verificação, textos da conexão e o gancho que desfaz o endereço ao remover o canal | o usuário não tem o que colar na Meta, e remover o canal não tira o endereço |
-| Tela de conectar, com a família “Modelos” (P14, sobre a 87) | nada começa |
 | Linha do canal em `server/messengers/registry.ts`, que só entra na versão da prova | o tipo não aparece, e um teste falha se entrar antes |
-| P8: o bot escrever primeiro por modelo | os passos marcados **[I]** são pulados |
+
+Rotas, endereço e código de verificação, telas de conectar e de modelos, resultado da conexão, cadastro de contato e “Mandar de novo” já estão prontos.
 
 Como na [prova do Telegram](../2026-12-27-94-telegram/prova-real.md), a linha no registro vale só na versão da prova e vai à `main` depois dela.
 
@@ -25,8 +24,8 @@ Em 2026-12-29 o usuário mandou seguir a recomendação da spec em cada pergunta
 | --- | --- |
 | U1, regra da Meta para “provedores de IA” | o modo é usado nos bots da organização, cada um com uma função definida; “o bot pessoal de quem escreve” não se liga nele. Na dúvida, pergunta-se à Meta antes de conectar um número de trabalho |
 | U2, número real | a prova usa um, no fim, com o usuário presente e só com o celular dele. A hora ainda se combina |
-| U3, resposta que perdeu a janela | espera 7 dias (a troca das 24 horas entra com o P8) |
-| U4, telefone que nunca escreveu | pode, por modelo aprovado e a contato cadastrado; é o P17, que não trava esta prova |
+| U3, resposta que perdeu a janela | espera 7 dias |
+| U4, telefone que nunca escreveu | pode, por modelo aprovado e a contato cadastrado por quem administra o canal (passo 25) |
 
 ### O que o usuário traz
 
@@ -61,7 +60,7 @@ Cada passo diz quem age e o que se espera. O que sair diferente é anotado, e a 
 1. **Tipo sem endereço público** (antes de definir `DMZ_WEBHOOK_PUBLIC_URL`). Espera-se: o tipo aparece como indisponível, com o motivo, e não se cadastra.
 2. **Credencial inventada.** O usuário digita um token com a forma certa que não existe. Espera-se: recusa, e nada muda na Meta.
 3. **Endereço no aplicativo.** O usuário cola o endereço e o código de verificação no painel do aplicativo e marca o campo `messages`. Espera-se: a Meta aceita a verificação.
-4. **Credenciais de verdade.** Espera-se: nome verificado, número e estado “no ar”. O PIN, se usado, não volta à tela e é apagado.
+4. **Credenciais de verdade.** Espera-se: “Conectado.”, o nome verificado e o número. O PIN, se usado, não volta à tela e é apagado.
 5. **Número que aponta para outro sistema** (só se houver um jeito sem risco, como apontar o aplicativo a um endereço inventado antes). Espera-se: recusa com “em uso” e nada mudado.
 
 ### Conversar
@@ -94,6 +93,18 @@ Cada passo diz quem age e o que se espera. O que sair diferente é anotado, e a 
 
 23. Procurar o token, a chave, o PIN, o código de verificação e o telefone no log, na auditoria e nos arquivos, sem escrever o valor em comando: quem conduz combina com o usuário como, antes de começar.
 24. Remover o canal. O usuário decide se revoga o token.
+
+### O que entrou depois do roteiro (fazer antes dos passos 23 e 24)
+
+25. **Contato cadastrado.** Quem administra cadastra o celular do usuário em “Contatos”, com o código do país, e confirma. Espera-se: “Contato cadastrado.”, e a lista não mostra o número inteiro. **[I]** A ordem de escrever a ele sai por modelo, e a resposta cai na mesma conversa.
+26. **Resposta depois do prazo.** Se der para provocar (resposta aceita e recusada por prazo fechado, erro 131047). Espera-se: “Não foi entregue: o prazo para responder a esta pessoa já tinha fechado.” e, para quem assumiu a linha, “Mandar de novo”, que só põe o texto na caixa.
+
+### Ao fechar a prova
+
+Ao pôr a linha do canal em `registry.ts`, no mesmo commit:
+
+- acrescentar ao fim de `messengers.kind.whatsapp-qr.risk` a frase aprovada (decisão do Chefe por delegação de 31/12): pt “Para uma conexão autorizada, use a API oficial.” e en “For an authorized connection, use the official API.”. O teste de `registry.test.ts` que prende as duas coisas passa a exigir a frase;
+- grupos seguem desligados neste modo (a conexão declara `none`).
 
 ## Pontos que só esta prova responde
 

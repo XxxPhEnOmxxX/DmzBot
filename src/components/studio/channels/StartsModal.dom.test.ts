@@ -2,11 +2,12 @@
 import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setLocale } from "@/lib/i18n";
+import { loadLocale, setLocale } from "@/lib/i18n";
 
 vi.hoisted(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
 import { StartsModal } from "./StartsModal";
 import type { MessengerStartView } from "../../../../shared/messengers";
+import { LINE_NOT_OUT } from "../../../../shared/work-lines";
 
 const start = (id: string, more: Partial<MessengerStartView> = {}): MessengerStartView => ({ id, at: Date.UTC(2026, 11, 30, 14, 2), bot: { id: "z", name: "Zelador" }, way: "automation", by: null, to: "contact", fresh: false, state: "sent", until: null, why: null, left: null, ...more });
 
@@ -57,6 +58,23 @@ describe("what bots started on a channel", () => {
     expect(rows()[5]).toContain("The result is no longer kept");
     expect(rows()[6]).toContain("Sent as written text");
     expect(rows()[7]).toContain("Sent with an approved template");
+  });
+
+  it("has its own words for every reason something did not leave", async () => {
+    // Those two are of an answer on a line, never of a start (outbox.ts, `Undelivered`).
+    const whys = LINE_NOT_OUT.filter((why) => why !== "nowhere" && why !== "not-sent");
+    pages[0]!.starts = whys.map((why) => start(why, { state: "failed", why }));
+    for (const [locale, other] of [["en", "for another reason"], ["pt-br", "por outro motivo"]] as const) {
+      await loadLocale(locale);
+      setLocale(locale);
+      await draw();
+      const said = rows();
+      expect(said).toHaveLength(whys.length);
+      said.forEach((text, at) => expect(text, `${locale} ${whys[at]}`).not.toMatch(new RegExp(`studio\\.|${other}`)));
+      await act(async () => root.unmount());
+      root = createRoot(document.body.appendChild(document.createElement("div")));
+    }
+    setLocale("en");
   });
 
   it("says there is none, and reads again after a failure", async () => {

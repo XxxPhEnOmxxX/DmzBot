@@ -291,6 +291,34 @@ describe("who authorises writing first to people outside", () => {
     for (const defaultCountry of ["+55", "0", "00", "055", "5555", "br", "", "99", "210", "999"]) expect(() => mandateSchema.parse(mandate({ classes: ["send-pay"], writeOutside: { ...writeOutside, defaultCountry } })), defaultCountry).toThrow();
   });
 
+  it("counts declaring that the people agreed as widening, and taking the declaration away as not", () => {
+    const next = (agreed?: true) => mandate({ classes: ["send-pay"], writeOutside: { ...writeOutside, ...(agreed ? { agreed } : {}) } });
+    expect([narrows(next(), next(true)), narrows(next(true), next(true)), narrows(next(true), next())]).toEqual([true, true, false]);
+    expect(() => mandateSchema.parse(mandate({ classes: ["send-pay"], writeOutside: { ...writeOutside, agreed: false as unknown as true } }))).toThrow();
+  });
+
+  it("takes the declaration from the screen alone, and writes in the audit that it was given", () => {
+    const { mandates, audits } = entry();
+    mandates.give("r1", given(), screen);
+    const declared = mandate({ classes: ["send-pay"], writeOutside: { ...writeOutside, agreed: true } });
+    for (const by of [marcos, { person: MARCOS, unattended: true }]) expect(() => mandates.give("r1", declared, by)).toThrow(expect.objectContaining({ status: 403 }));
+    mandates.give("r1", declared, screen);
+    expect(mandates.get("r1")!.writeOutside!.agreed).toBe(true);
+    expect(audits.at(-1)).toMatchObject({ event: "agents.mandate-changed", details: { writeOutsideAgreed: true } });
+    expect(audits[0]!.details).not.toHaveProperty("writeOutsideAgreed");
+  });
+
+  it("tells the screen to ask for the declaration where this automation may write by a channel with templates", () => {
+    const asked: unknown[] = [];
+    const made = setup({ takesTemplates: (botId, person, automation) => { asked.push([botId, person, automation]); return true; } });
+    made.channels.add("r1");
+    expect(made.mandates.able("r1").writeOutsideDeclares).toBe(true);
+    expect(asked[0]).toEqual([made.items.get("r1")!.botId, MARCOS, "r1"]);
+    expect(entry().mandates.able("r1").writeOutsideDeclares).toBe(false);
+    // A routine's numbers come from a lookup by a tool: the declaration is asked of that source too.
+    expect(setup({ takesTemplates: () => true }).mandates.able("r1").writeOutsideDeclares).toBe(true);
+  });
+
   it("tells the screen which automation may have it: the one of an entry channel alone", () => {
     expect(entry().mandates.able("r1").writeOutside).toEqual(["event", "tool"]);
     expect(setup().mandates.able("r1").writeOutside).toEqual(["tool"]);
@@ -370,7 +398,7 @@ describe("who authorises writing first to people outside", () => {
     const blind = { ...marcos, screen: true as const, sourceTools: [] };
     const had = app.writeOutside!;
     // Security: with the source out of the list, nothing that widens it goes through.
-    for (const wider of [{ perDay: 6 }, { to: "everyone" }, { reason: "another" }, { source: { kind: "tool" as const, server: "composio", tool: "GOOGLESHEETS_LOOKUP" } }, { defaultCountry: "351" }]) {
+    for (const wider of [{ perDay: 6 }, { to: "everyone" }, { reason: "another" }, { source: { kind: "tool" as const, server: "composio", tool: "GOOGLESHEETS_LOOKUP" } }, { defaultCountry: "351" }, { agreed: true as const }]) {
       expect(() => made.mandates.give("r1", { ...app, writeOutside: { ...had, ...wider } }, blind), JSON.stringify(wider)).toThrow(gone);
     }
     made.mandates.give("r1", { ...app, classes: [], writeOutside: { ...had, perDay: 1 } }, blind);
@@ -685,6 +713,12 @@ describe("asking another agent through a link (2026-12-13-14 L8)", () => {
     mandates.writeRefused(turn("chat"));
     // One line a run: the second call of the first added nothing, and a turn with no automation none.
     expect(log.events().map((line) => [line.runId, line.count])).toEqual([["run1", 1], ["run2", 1]]);
+  });
+
+  it("tells who answers that the authorisation does not declare that the people agreed", () => {
+    const { mandates, log } = setup();
+    mandates.writeRefused(turn(), "no-consent");
+    expect(log.events()).toMatchObject([{ type: "mandate-refused", tool: "write_first", reason: "no-consent", needsAttention: true }]);
   });
 
   it("tells who answers when the number came without its country code", () => {

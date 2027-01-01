@@ -47,6 +47,19 @@ function reachable(baseUrl: string): string | null {
   return url.href.replace(/\/+$/, "");
 }
 
+/** Closes the connection too: what is left of a body nobody will read is not waited for. */
+function refuse(res: ServerResponse, status: number, error: string, headers: Record<string, string> = {}): true {
+  for (const [name, value] of Object.entries({ connection: "close", ...headers })) res.setHeader(name, value);
+  json(res, status, { error });
+  return true;
+}
+const unknown = (res: ServerResponse) => refuse(res, 401, "Invalid webhook URL or secret");
+const again = (res: ServerResponse) => refuse(res, 503, "Try again later", { "retry-after": RETRY_AFTER_S });
+
+/** The door while the module is shut. No channel can be told from another then, so each of this shape is asked to call
+ * again, and nothing the service holds is given up. */
+export const closedDoor: IngressDoor = async (req, res) => (ADDRESS.test(req.url ?? "") ? again(res) : false);
+
 export function createCalls({ store, channel, kinds, driverOf, connectionOf, receiver }: CallsDeps, { waitMs = STORED_WITHIN_MS }: { waitMs?: number } = {}) {
   const vault = createVault(store);
   /** What a call is checked against where there is no secret. It never leaves this process. */
@@ -59,15 +72,6 @@ export function createCalls({ store, channel, kinds, driverOf, connectionOf, rec
     const found = channel(id), own = found && driverOf(found.kind)?.calls;
     return own ? { there: true, calls: own } : { there: false, calls: kinds.map((kind) => driverOf(kind)?.calls).find(Boolean) };
   }
-
-  /** Closes the connection too: what is left of a body nobody will read is not waited for. */
-  function refuse(res: ServerResponse, status: number, error: string, headers: Record<string, string> = {}): true {
-    for (const [name, value] of Object.entries({ connection: "close", ...headers })) res.setHeader(name, value);
-    json(res, status, { error });
-    return true;
-  }
-  const unknown = (res: ServerResponse) => refuse(res, 401, "Invalid webhook URL or secret");
-  const again = (res: ServerResponse) => refuse(res, 503, "Try again later", { "retry-after": RETRY_AFTER_S });
 
   /** True once all that the call brought is stored. */
   async function stored(id: string, body: Buffer): Promise<boolean> {
@@ -128,6 +132,11 @@ export function createCalls({ store, channel, kinds, driverOf, connectionOf, rec
 
   return {
     door,
+    /** Whether a service could call this server at all. */
+    public(): boolean {
+      const { available, baseUrl } = receiver();
+      return available && reachable(baseUrl) !== null;
+    },
     /** Where the service calls the channel. Null while it could not. Security: with the code, someone may point another
      * account's calls here, so it goes only to the service and to who administers the channel. */
     addressOf(id: string): CallAddress | null {

@@ -165,6 +165,72 @@ describe("the connections of the channels", () => {
   });
 });
 
+describe("the name a service verified for the account", () => {
+  it("is held as said, one line of a bounded length, gone with the server, and never stored or logged", async () => {
+    const said = vi.spyOn(console, "warn").mockImplementation(() => {}), log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const f = fixture(), supervisor = f.make();
+    f.service.service("one").nameAs("Front Desk");
+    void supervisor.connect("one", {}, "admin");
+    void supervisor.connect("two", {}, "admin");
+    await pass();
+    expect(supervisor.accountNameOf("two")).toBeNull();
+    expect(supervisor.accountNameOf("one")).toBe("Front Desk");
+    f.contexts[0]!.accountName("  Acme\n\u202eGoods\u0007 ");
+    expect(supervisor.accountNameOf("one")).toBe("Acme Goods");
+    f.contexts[0]!.accountName("x".repeat(500));
+    expect(supervisor.accountNameOf("one")).toBe("x".repeat(100));
+    f.contexts[0]!.accountName(" ");
+    expect(supervisor.accountNameOf("one")).toBeNull();
+    f.contexts[0]!.accountName("Acme Goods");
+    for (const table of f.store.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all()) expect(JSON.stringify(f.store.db.prepare(`SELECT * FROM ${table.name}`).all())).not.toContain("Acme Goods");
+    await supervisor.stop();
+    f.service.service("one").nameAs("");
+    const again = f.make();
+    again.start();
+    await pass();
+    expect(again.accountNameOf("one")).toBeNull();
+    expect(JSON.stringify([...said.mock.calls, ...log.mock.calls])).not.toContain("Acme");
+    await again.stop();
+  });
+
+  it("is forgotten when the channel opens again, until the new connection says it", async () => {
+    const f = fixture(), supervisor = f.make();
+    void supervisor.connect("one", {}, "admin");
+    await pass();
+    f.contexts[0]!.accountName("Acme Goods");
+    f.service.service("one").fall();
+    await pass(MINUTE);
+    expect(f.opens).toHaveLength(2);
+    expect(supervisor.accountNameOf("one")).toBeNull();
+  });
+
+  it("goes when the channel is turned off or removed", async () => {
+    const f = fixture(), supervisor = f.make();
+    f.service.service("one").nameAs("Front Desk");
+    f.service.service("two").nameAs("Back Office");
+    void supervisor.connect("one", {}, "admin");
+    void supervisor.connect("two", {}, "admin");
+    await pass();
+    f.channels.get("one")!.on = false;
+    await supervisor.disconnect("one");
+    expect(supervisor.accountNameOf("one")).toBeNull();
+    f.channels.delete("two");
+    await supervisor.disconnect("two");
+    expect(supervisor.accountNameOf("two")).toBeNull();
+  });
+
+  it("goes with the credential it was read with, also when the new one opens nothing yet", async () => {
+    const f = fixture({ setup: [{ name: "token", secret: true }], can: { ...createSimulated().can, needsPublicAddress: true } }), supervisor = f.make();
+    f.io.call = { url: "https://bots.example.com/hooks/mg_", token: "code", ours: () => "this" };
+    void supervisor.connect("one", { token: "first" }, "admin");
+    await pass();
+    f.contexts[0]!.accountName("Acme Goods");
+    f.io.call = null;
+    await supervisor.connect("one", { token: "second" }, "admin");
+    expect(supervisor.accountNameOf("one")).toBeNull();
+  });
+});
+
 describe("a connection that falls", () => {
   it("is opened again, waiting longer each time and never more than five minutes", async () => {
     let broken = true;
@@ -660,8 +726,9 @@ describe("the credential", () => {
 });
 
 describe("a device of the account", () => {
-  const paired = async (signOut: NonNullable<MessengerDriver["signOut"]>) => {
-    const f = fixture({ signOut }), supervisor = f.make();
+  const paired = async (signOut: NonNullable<MessengerDriver["signOut"]>, can?: MessengerAbilities) => {
+    const f = fixture({ signOut, can }), supervisor = f.make();
+    if (can?.needsPublicAddress) f.io.call = { url: "https://bots.example.com/hooks/", token: "made-up", ours: () => "this" };
     supervisor.start();
     await pass();
     f.contexts[0]!.session.commit({ write: [{ name: "creds/main", value: Buffer.from("key") }] });
@@ -716,6 +783,12 @@ describe("a device of the account", () => {
       expect(f.rows()).toBe(0);
     }
     expect(JSON.stringify(vi.mocked(console.warn).mock.calls), "Security: nothing of the error").not.toContain("5511900000001");
+  });
+
+  it("says that what may stay is this server's address, for a kind the service calls", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const f = await paired(async () => false, { ...createSimulated().can, needsPublicAddress: true });
+    expect(await f.removed()).toEqual({ stays: true, address: true });
   });
 
   it("is waited for ten seconds and no more, and writes nothing after", async () => {

@@ -51,12 +51,12 @@ describe("a new channel", () => {
     expect(operations).toEqual([{ op: "add_channel", kind: "telegram", name: "Purchasing", place: { at: "unit", id: "buy" }, bot: { bot: "led" } }]);
     expect(changed).toHaveBeenCalled();
     expect(dialog()).toContain("Connect Purchasing");
-    expect(dialog()).toContain("Token");
+    expect(dialog()).toContain("Bot token");
   });
 
   it("calls each service by its own name", async () => {
     await draw();
-    expect([...document.querySelector("select")!.querySelectorAll("option")].map((one) => one.textContent)).toEqual(["Telegram", "invented", "WhatsApp"]);
+    expect([...document.querySelector("select")!.querySelectorAll("option")].map((one) => one.textContent)).toEqual(["Telegram", "WhatsApp", "Test channel"]);
   });
 
   it("offers each person's own bot and the bots that are nobody's own to answer", async () => {

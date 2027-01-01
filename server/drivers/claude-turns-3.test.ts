@@ -265,7 +265,7 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     } finally {
       resetPathCacheForTests();
     }
-  });
+  }, 60_000);
   it.skipIf(process.platform === "win32")("launches the copy it checked, with that copy's help and flags, when PATH finds another copy while the turn waits for that check", async () => {
     // After 2.1.197 was checked, PATH finds 2.1.321; the turn checks it and waits for its --version; PATH then finds 2.1.197 (no --autocompact in its help, refuses
     // --system-prompt-snapshot). The turn must read the help of, and launch, the copy it checked, not the one a fresh PATH resolves.

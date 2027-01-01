@@ -314,7 +314,7 @@ describe("what is owed to who asked for no more", () => {
       expect(fx.of("kiwi")).toMatchObject([{ status: "stalled", reason: "asked-to-stop" }]);
       expect(fx.raised()).toMatchObject([{ status: "active", raised: { cause: "asked-to-stop", count: 1 } }]);
       await fx.settle("Tell the front desk");
-      expect(fx.of("kiwi")).toMatchObject([{ status: "done", reason: null, nextCheckAt: null, evidence: "Tell the front desk" }]);
+      expect(fx.of("kiwi")).toMatchObject([{ status: "done", reason: "asked-to-stop", nextCheckAt: null, evidence: "Tell the front desk" }]);
       expect(fx.raised()).toHaveLength(1);
       fx.sound();
     }

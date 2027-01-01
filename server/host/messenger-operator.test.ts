@@ -85,6 +85,15 @@ describe("whether what an operator wrote to them left", () => {
     expect(outOf("t", path[1]!), "by what was there when it was written").toEqual({ is: "failed", why: "not-sent" });
   });
 
+  it("is said of the bot's own answer too, once it was on its way out", () => {
+    path = [far(), line("answer", { role: "bot" })];
+    expect(outOf("t", path[1]!), "never sent by a channel").toBeNull();
+    for (const now of [{ is: "going" }, { is: "sent" }, { is: "failed", why: "blocked" }] as const) {
+      left = now;
+      expect(outOf("t", path[1]!)).toEqual(now);
+    }
+  });
+
   it("is not said of what guided the bot, nor once it is no longer remembered", () => {
     path = [far(), said("guided", { at: Date.now() }), reply("old", { at: Date.now() - 31 * 86_400_000 })];
     expect([outOf("t", path[1]!), outOf("t", path[2]!)]).toEqual([null, null]);

@@ -372,6 +372,104 @@ describe("writing first to people outside", () => {
     expect(dialog()?.textContent).not.toContain("Couldn't load the tools");
   });
 
+  it("asks for the declaration where the channel takes approved templates, and confirms only with it", async () => {
+    fixture.view = view({ able: able({ writeOutsideDeclares: true }) });
+    const answer = askMandate("ch1", "Reminders");
+    await tick();
+    press(control(ALLOW));
+    type("Who it writes to", "Patients");
+    type("Why they expect the message", "They booked");
+    type("Event field with the phone number", "phone");
+    type("People a day", "20");
+    expect(confirm().disabled).toBe(true);
+    press(control("I declare that the people"));
+    press(confirm());
+    await expect(answer).resolves.toBe(true);
+    expect(sent()[0]![1].writeOutside).toEqual({ ...filled, agreed: true });
+  });
+
+  const WHY = "Can't save: the source of the number isn't available.";
+  const byTool = { ...filled, source: { kind: "tool", tool: "GOOGLESHEETS_BATCH_GET", server: "composio" } };
+  const had = (writeOutside: unknown) => ({ classes: [], native: "refused", outside: "refuse", writeOutside });
+
+  it("says why it cannot save while the source of the number is not available", async () => {
+    const { chooseMandate } = await import("./MandateDialog");
+    const gone = [{ sourceTools: [], sourceToolsFailed: true }, { sourceTools: [] }, { sourceTools: [{ app: "HubSpot", tools: [{ slug: "HUBSPOT_SEARCH_CONTACTS", name: "Search contacts" }] }] }];
+    for (const more of [...gone, { sourceTools: [], writeOutsideDeclares: true }]) {
+      fixture.view = view({ mandate: had(byTool), able: able(more) });
+      const answer = chooseMandate("ch1", "Reminders", fixture.view as never);
+      await tick();
+      type("People a day", "21");
+      expect(confirm().disabled).toBe(true);
+      expect(dialog()!.querySelector('[role="status"]')?.textContent).toContain(WHY);
+      press(button("Cancel"));
+      await answer;
+      await tick();
+    }
+  });
+
+  const TICK = "To save, check the declaration.";
+  const described = () => document.getElementById(confirm().getAttribute("aria-describedby") ?? "")?.textContent;
+
+  it("says the declaration is what is missing, only when nothing else is, and ties the reason to Confirm", async () => {
+    const { chooseMandate } = await import("./MandateDialog");
+    fixture.view = view({ mandate: had(filled), able: able({ writeOutsideDeclares: true }) });
+    void chooseMandate("ch1", "Reminders", fixture.view as never);
+    await tick();
+    expect(described()).toBe(TICK);
+    type("People a day", "");
+    expect(described()).toBeUndefined();
+    expect(dialog()!.textContent).not.toContain(TICK);
+    type("People a day", "20");
+    press(control("I declare that the people"));
+    expect(described()).toBeUndefined();
+    expect(dialog()!.textContent).not.toContain(TICK);
+  });
+
+  it("asks for the declaration, not the source, where ticking it is all it takes to save what only narrows", async () => {
+    const { chooseMandate } = await import("./MandateDialog");
+    const declared = { ...byTool, agreed: true };
+    fixture.view = view({ mandate: had(declared), able: able({ sourceTools: [], writeOutsideDeclares: true }) });
+    const answer = chooseMandate("ch1", "Reminders", fixture.view as never);
+    await tick();
+    press(control("I declare that the people"));
+    expect(described()).toBe(TICK);
+    press(control("I declare that the people"));
+    press(confirm());
+    await expect(answer).resolves.toBe(true);
+    expect(sent()[0]![1].writeOutside).toEqual(declared);
+  });
+
+  it("puts the unavailable source before the declaration", async () => {
+    const { chooseMandate } = await import("./MandateDialog");
+    fixture.view = view({ mandate: had(byTool), able: able({ sourceTools: [], writeOutsideDeclares: true }) });
+    void chooseMandate("ch1", "Reminders", fixture.view as never);
+    await tick();
+    expect(described()).toBe(WHY);
+    expect(dialog()!.textContent).not.toContain(TICK);
+  });
+
+  it("does not blame the source for a field still to be filled", async () => {
+    fixture.view = view({ able: able({ writeOutside: ["tool"], sourceTools: apps }) });
+    void askMandate("r1", "Reminders");
+    await tick();
+    press(control(ALLOW));
+    expect(confirm().disabled).toBe(true);
+    expect(dialog()!.textContent).not.toContain(WHY);
+  });
+
+  it("saves the rest once writing first is turned off, whatever the source", async () => {
+    const { chooseMandate } = await import("./MandateDialog");
+    fixture.view = view({ mandate: had(byTool), able: able({ sourceTools: [], sourceToolsFailed: true, writeOutsideDeclares: true }) });
+    const answer = chooseMandate("ch1", "Reminders", fixture.view as never);
+    await tick();
+    press(control(ALLOW));
+    expect(dialog()!.textContent).not.toContain(WHY);
+    press(confirm());
+    await expect(answer).resolves.toBe(true);
+    expect(sent()[0]![1]).toEqual({ classes: [], native: "refused", outside: "refuse" });
+  });
+
   it("saves the source already given when it is out of the list and the rest only narrows", async () => {
     const { chooseMandate } = await import("./MandateDialog");
     const had = { ...filled, source: { kind: "tool", tool: "GOOGLESHEETS_BATCH_GET", server: "composio" } };

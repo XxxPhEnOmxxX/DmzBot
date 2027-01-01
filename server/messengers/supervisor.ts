@@ -80,6 +80,8 @@ interface Line {
   state: ConnectionState;
   attempt: Attempt | null;
   falls: number;
+  /** As the connection of the last opening said it (`DriverContext.accountName`). */
+  accountName?: string;
   /** Who asked for it, when it was not on since: its pairing is not an outage, and may be of another account. */
   asked: string | null;
   /** The last notice given, until it is over. */
@@ -89,6 +91,9 @@ interface Line {
   /** What is done to a channel's connection is done one thing at a time. */
   work: Promise<void>;
 }
+
+/** A name the service says, fit to be put on a screen. */
+const oneLine = (value: string): string => [...value.replace(/\s+/g, " ").replace(/[\p{Cc}\p{Cf}]/gu, "").trim()].slice(0, 100).join("");
 
 /** Security: only the kind of an error is logged, since its text may quote an address that carries the credential. */
 const warn = (what: string, id: string, error: unknown) => console.warn(`channels: ${what} (${id}): ${error instanceof Error ? error.name : typeof error}`);
@@ -176,6 +181,7 @@ export function createSupervisor(deps: SupervisorDeps) {
     quiet(line);
     line.falls = 0;
     line.asked = null;
+    delete line.accountName;
     enter(line, { is: "off" });
     over(line);
   }
@@ -225,6 +231,7 @@ export function createSupervisor(deps: SupervisorDeps) {
 
     const attempt: Attempt = { stop: new AbortController(), opening: Promise.resolve(null), connection: null, onAt: null, over: false, closed: false };
     line.attempt = attempt;
+    delete line.accountName;
     enter(line, { is: "connecting" });
     // Security: a connection already closed must not lay its old session over a new credential.
     const open = <A extends unknown[], T>(use: (...args: A) => T) => (...args: A): T => {
@@ -236,6 +243,7 @@ export function createSupervisor(deps: SupervisorDeps) {
       ...(call ? { call } : {}),
       channel: { id: channel.id, kind: channel.kind, settings: channel.settings, ...(known === null ? {} : { address: known }) },
       address: open(address.write),
+      accountName: open((value) => { line.accountName = oneLine(value); }),
       secrets: { read: open(secrets.read), write: open(secrets.write), clear: open(secrets.clear) },
       session: { read: open(session.read), names: open(session.names), commit: open(session.commit) },
       cursor: { read: open(cursor.read), write: open(cursor.write) },
@@ -343,6 +351,8 @@ export function createSupervisor(deps: SupervisorDeps) {
         await end(line);
         if (stopping) return;
         if (fresh) vault.replace(id, fresh); else vault.accept(id);
+        // Read with the credential that was: the new one may open nothing for a while.
+        delete line.accountName;
         line.falls = 0;
         line.asked = by;
         begin(line);
@@ -351,8 +361,8 @@ export function createSupervisor(deps: SupervisorDeps) {
 
     /** Closes the channel and signs it out, once the registry has it off or gone. Gone, its credential goes too; `stays`: the
      * service may still have something of it, for someone to take off by hand. */
-    async disconnect(id: string): Promise<{ stays: boolean }> {
-      const line = lineOf(id), left = { stays: false };
+    async disconnect(id: string): Promise<{ stays: boolean; address?: true }> {
+      const line = lineOf(id), left: { stays: boolean; address?: true } = { stays: false };
       await run(line, async () => {
         quiet(line);
         await end(line);
@@ -364,6 +374,7 @@ export function createSupervisor(deps: SupervisorDeps) {
           return;
         }
         left.stays = !await signOut(line, "removed");
+        if (left.stays && line.channel && deps.driverOf(line.channel.kind)?.can.needsPublicAddress) left.address = true;
         vault.forget(id);
         lines.delete(id);
       });
@@ -372,6 +383,7 @@ export function createSupervisor(deps: SupervisorDeps) {
 
     /** What its connection last said of its own address. */
     addressOf: (id: string): string | null => vault.addressOf(id).read(),
+    accountNameOf: (id: string): string | null => lines.get(id)?.accountName || null,
     stateOf: (id: string): ConnectionState => lines.get(id)?.state ?? { is: "off" },
     pairingOf: (id: string, person: string): PairingStep => pairing.read(id, person),
     connectionOf,

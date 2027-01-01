@@ -51,6 +51,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/messenger-group-forget.e2e.test.ts",
   "server/messenger-group-proof.e2e.test.ts",
   "server/messenger-telegram-groups-off.e2e.test.ts",
+  "server/messenger-whatsapp-official.e2e.test.ts",
   "server/identity/never-wider.e2e.test.ts",
   "server/identity/audit-without-values.e2e.test.ts",
   "server/identity/manager-floor.e2e.test.ts",

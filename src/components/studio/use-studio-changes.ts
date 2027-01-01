@@ -161,7 +161,8 @@ export function useStudioChanges({ hold }: { hold: () => () => void }) {
     close();
     setNotice(null);
     // What gives is shown first: a switch turned back on, and what connects or releases.
-    if (("blocked" in operation && !operation.blocked) || operation.op === "connect_bot" || operation.op === "release_resource") { ask(operation, { node, unit: null, gives: true }); return; }
+    // A contact already there changes nothing and asks no yes, so it is looked at first too; `text` says it was registered.
+    if (("blocked" in operation && !operation.blocked) || operation.op === "connect_bot" || operation.op === "release_resource" || operation.op === "add_contact") { ask(operation, { node, unit: null, gives: true, ...(operation.op === "add_contact" && { activated: text }) }); return; }
     const mine = question.current = { operation, release: latest.current.hold() };
     void once(async () => {
       const answer = await applyChange(operation);

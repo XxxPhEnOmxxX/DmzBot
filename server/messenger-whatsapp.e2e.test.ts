@@ -62,7 +62,7 @@ describe("WhatsApp by QR code", () => {
     }, WAIT);
     return value;
   };
-  const connectChannel = async (fields: Record<string, string> = {}) => await ok("POST", `/api/messengers/${channel}/connect`, { revision: (await view()).revision, fields });
+  const connectChannel = async (fields: Record<string, string> = {}) => await ok("POST", `/api/messengers/${channel}/connect`, { revision: (await view()).revision, fields, accept: true });
   const linesOf = async (cookie: string) => {
     const bot = ((await ok("GET", "/api/bots", undefined, cookie)).bots as Any[]).find((one) => one.defaultBot)!;
     return (await ok("GET", `/api/threads/${bot.threadId}/messages?limit=100`, undefined, cookie)).messages as Any[];

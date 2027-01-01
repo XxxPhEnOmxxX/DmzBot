@@ -108,6 +108,12 @@ describe("a channel's node", () => {
     expect(host.querySelector("[data-channel-author]")).toBeNull();
   });
 
+  it("says until when its service lets it start nothing, to whoever sees it", async () => {
+    channels = [channel({ kind: "whatsapp-qr", manages: false, limited: { until: Date.UTC(2027, 0, 2, 14) } })];
+    await node();
+    expect(document.body.textContent).toMatch(/WhatsApp has limited this number until .*2.*\. Replies go on; the bot does not start conversations\./);
+  });
+
   it("opens today's editor for an entry channel", async () => {
     const opened: string[] = [];
     await draw((props) => h(ChannelNode, { ...props, view: { ...props.view, nodes: [{ id: "event-channel:e9", kind: "event-channel", name: "Orders", state: "on", can: [] }] }, node: "event-channel:e9", onOpenEvent: (id: string) => opened.push(id) }));

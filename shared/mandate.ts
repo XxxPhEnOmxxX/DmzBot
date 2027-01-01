@@ -24,6 +24,9 @@ const writeOutside = z.strictObject({
   perDay: z.number().int().min(1).max(WRITE_OUTSIDE_PER_DAY_MAX),
   /** The country code of the numbers the source brings without one; absent, such a number proves nothing. */
   defaultCountry: z.string().refine(isCallingCode, "not a country calling code").optional(),
+  /** Who authorises declares that these people agreed to receive messages; a channel that starts only by an approved
+   * template takes nothing from an automation without it (spec 2026-12-27-98, section 6). */
+  agreed: z.literal(true).optional(),
 });
 
 export const mandateSchema = z.strictObject({
@@ -50,7 +53,8 @@ const sameSource = (one: NonNullable<Mandate["writeOutside"]>["source"], other: 
 export function writesNoMore(next: Mandate["writeOutside"], was: Mandate["writeOutside"]): boolean {
   if (!next) return true;
   return Boolean(was) && next.to === was!.to && next.reason === was!.reason && sameSource(next.source, was!.source) && next.perDay <= was!.perDay
-    && (next.defaultCountry === undefined || next.defaultCountry === was!.defaultCountry);
+    && (next.defaultCountry === undefined || next.defaultCountry === was!.defaultCountry)
+    && (next.agreed === undefined || next.agreed === was!.agreed);
 }
 
 /** The tools of one connected app an automation may name as the source of a number, by the names people read. */
