@@ -443,3 +443,14 @@ A marca `said` já era gravada. Agora a lista de contatos a mostra (`nameSaid`, 
 - **Anotado da releitura do F1.** O aviso de recado mudado ou apagado (`noteChanges`) é uma linha sem assunto. **Não chega ao motor de assunto nenhum:** é linha de atividade, e o que vai ao motor é só texto, widget, app, resumo do dia, compactação e resultado repassado (`isContextMessage`, `delta-context.ts`). Nada mudado no produto.
 - Guarda em `messenger-order.e2e`: recado do assunto B editado e apagado sob um turno de A; o turno de A na sessão mantida e o de uma sessão nova não trazem a palavra, o recado de B nem os avisos. Com o aviso gravado como texto, o teste cai (a palavra chega ao turno de A).
 - Quem passar a levar o aviso ao motor precisa antes dar a ele o assunto do recado mudado.
+
+## 01/01, citação entre assuntos (exec-97c)
+
+Decisão (por delegação, 01/01): "citar uma mensagem leva o turno ao assunto dela; se o assunto acabou ou não se sabe, o trecho não entra e o bot só é avisado de que houve uma citação. O trecho citado é sempre só o que a pessoa vê no mensageiro, nunca o texto interno do turno nem a nota de quem pediu."
+
+- **Provado antes.** A citação levava o assunto B ao turno de A, com o texto inteiro do turno de B (a nota de quem pediu junto).
+- **Assunto da citada.** O que começou o assunto (a saída do início), a resposta do bot (a linha é guardada no assunto quando sai) e o recado da própria pessoa. Resposta que saiu com palavras fixas no lugar das do modelo não é de assunto nenhum.
+- **Trecho.** Só entra quando é do assunto do turno; senão, a linha do servidor "They quoted an earlier message, which is not shown here." (texto aprovado pelo Chefe). O trecho de gente de fora é sempre só o que a pessoa vê, também na fila e no histórico (`replies.ts`). Grupo não usa `replyTo`.
+- **`transfer` no turno preso a assunto.** Recusado no portão: só o que a ferramenta lista (`report`, `off_matter`).
+- **Anterior à 97.** A moldura dentro da citação também está na `main` (mesmo contato; não cruza pessoas, mas leva texto interno à conversa). Entra na `main` com o gate.
+- **Limite.** Linha respondida antes deste conserto não tem assunto guardado: citá-la dá só o aviso.

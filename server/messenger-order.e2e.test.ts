@@ -138,6 +138,9 @@ describe("a bot that writes first to someone outside, by a person's order", () =
       const refused = await fetch(`http://127.0.0.1:${server.port()}/api/internal/${path}`, { method, headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, ...(method === "POST" ? { body: "{}" } : {}) });
       expect([path, refused.status]).toEqual([path, 403]);
     }
+    // Of its own tool, only what is listed there.
+    const passed = await fetch(`http://127.0.0.1:${server.port()}/api/internal/messenger`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ action: "transfer", to: "support" }) });
+    expect(passed.status).toBe(403);
     const act = async (body: object) => { const answer = await fetch(`http://127.0.0.1:${server.port()}/api/internal/messenger`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify(body) }); return answer.status === 200 ? 200 : `${answer.status} ${await answer.text()}`; };
     expect(await act({ action: "report", text: "The part arrived.", quote: "it arrived, thanks" })).toBe(200);
     await vi.waitFor(async () => { expect(JSON.stringify(await lines())).toContain("The part arrived."); }, WAIT);
@@ -590,6 +593,26 @@ describe("a bot that writes first to someone outside, by a person's order", () =
     // Started again, it was told what was said before of this matter.
     expect(fresh).toContain("PART-BEFORE");
     for (const dump of [resumed, fresh]) for (const words of ["EDITED-MARK", "BILL-MARKABLE", edited, deleted]) expect(dump, words).not.toContain(words);
+
+    // Quoting what the bot answered there, or what they wrote before, is of that matter, also two at once.
+    await idle();
+    const [toAna, toBia] = [refOf("REPLY-TO-ANA"), refOf("REPLY-TO-BIA")];
+    had = out().length;
+    appendFileSync(at("in.jsonl"), [["SECRET-ANA quoting", toAna], ["SECRET-BIA quoting", toBia]].map(([text, replyTo]) => `${JSON.stringify({ channel, news: { is: "message", id: randomUUID(), at: Date.now(), album: "three", replyTo, conversation: { id: "rui", kind: "direct" }, from: { id: "rui", name: "Name of rui", phone: PHONE }, text } })}\n`).join(""));
+    await answers(had, ["REPLY-TO-ANA", "REPLY-TO-BIA"]);
+    const ownId = randomUUID();
+    await turn("PART-OWN-WORDS", part, ownId);
+    for (const [quoted, seen] of [[toAna, "REPLY-TO-ANA"], [ownId, "PART-OWN-WORDS"]] as const) {
+      await turn("BILL-ELSE", bill);
+      const dump = await turn("QUOTING", quoted);
+      const excerpts = [...dump.matchAll(/--- quoted excerpt ---(.*?)--- end quoted excerpt ---/gs)].map(([, said]) => said!);
+      expect(excerpts.at(-1), seen).toContain(seen);
+      // Security: what is quoted is what they saw, never what the turn was given around it, nor another matter.
+      for (const said of excerpts) for (const inside of ["UNTRUSTED CONTACT MESSAGE", "asked you to", ...OF_BIA]) expect(said, inside).not.toContain(inside);
+      for (const secret of OF_BIA) expect(dump, secret).not.toContain(secret);
+    }
+    // Of what nothing says which matter it is, the bot is told only that something was quoted.
+    expect(await turn("QUOTING-NOTHING", "never-said")).toContain(serverLine("en", "server.messengers.quotedElsewhere"));
 
     // Who asked prefers a messenger, where the bot may tell them: what they answered goes there too (spec section 8).
     await vi.waitFor(async () => { expect((await ok("GET", "/api/bots")).bots.find(({ id }: { id: string }) => id === bot.id).busy).toBeFalsy(); }, WAIT);
