@@ -13041,6 +13041,8 @@
   "studio.demands.changed": "Esta demanda mudou.",
   "studio.demands.askedToStop": "{who} pediu para não receber mais mensagens. Resolva por outro meio ou encerre a demanda.",
   "studio.demands.askedToStopUnnamed": "A pessoa pediu para não receber mais mensagens. Resolva por outro meio ou encerre a demanda.",
+  "studio.demands.askedToStopClosed": "{who} pediu para não receber mais mensagens.",
+  "studio.demands.askedToStopClosedUnnamed": "A pessoa pediu para não receber mais mensagens.",
   "studio.demands.keep": "Manter",
   "studio.demands.showEnded": "Mostrar concluídas",
   "studio.demands.hideEnded": "Esconder concluídas",
