@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { createSeal, MESSENGERS_KEY_FILE, readSeal, type Seal } from "./seal.ts";
 
 export const MESSENGERS_DB_FILE = "messengers.db";
-const SCHEMA_VERSION = 12;
+const SCHEMA_VERSION = 15;
 
 /** The operation of the channels; who has access to what is in identity.db. Every `ref` is a keyed reference and every
  * `sealed` a sealed value (seal.ts): the table refuses anything else in their place. `channel`, `bot`, `thread` and `by`
@@ -38,7 +38,12 @@ const SCHEMA_VERSION = 12;
  * what showed it. trigger_outages: a channel that fell and is not back.
  * held: a row of the outbox that waits and is not to go yet, until `until`: for the other side to write again ("window"), or
  * for a person to say the new identity is theirs ("confirm"). reminders: when a conversation was told that something waits.
- * group_leaves: a group deleted while its channel was down, which the bot is still to leave (group-leaves.ts). */
+ * group_leaves: a group deleted while its channel was down, which the bot is still to leave (group-leaves.ts).
+ * group_blocks: where each message of a group went in the rows of the lines, to take out what is deleted (group-blocks.ts).
+ * left_settings: what the owner of a personal bot chose about what strangers leave, and how much was past the limits.
+ * left_ignored: whose are not kept (messages-left.ts).
+ * provisional: a contact someone who administers the channel registered by hand, whom the service has not told of yet: linked
+ * to nobody. contact_phones: whose each registered phone is, by a keyed reference and never the number. */
 const REFUSALS = "CREATE TABLE refusals (channel TEXT PRIMARY KEY, why TEXT NOT NULL CHECK (why IN ('banned', 'signed-out', 'credentials', 'in-use', 'unpaired')), at INTEGER NOT NULL) STRICT;";
 const ADDRESSES = "CREATE TABLE addresses (channel TEXT PRIMARY KEY, sealed BLOB NOT NULL) STRICT;";
 const PAUSES = "CREATE TABLE pauses (link TEXT PRIMARY KEY, why TEXT NOT NULL, at INTEGER NOT NULL) STRICT;";
@@ -116,7 +121,7 @@ CREATE INDEX matters_open ON matters(spoke_at) WHERE closed_at IS NULL;
 CREATE TABLE starts (
   id TEXT PRIMARY KEY, channel TEXT NOT NULL, link TEXT NOT NULL, contact TEXT REFERENCES contacts(id) ON DELETE SET NULL, matter TEXT REFERENCES matters(id) ON DELETE SET NULL,
   way TEXT NOT NULL CHECK (way IN ('order', 'automation', 'own')), by TEXT, out TEXT, fresh INTEGER NOT NULL CHECK (fresh IN (0, 1)), at INTEGER NOT NULL
-) STRICT;
+, left_as TEXT CHECK (left_as IN ('free', 'template', 'none'))) STRICT;
 CREATE INDEX starts_contact ON starts(contact, at);
 CREATE INDEX starts_matter ON starts(matter);
 CREATE INDEX starts_link ON starts(link, at);
@@ -143,6 +148,23 @@ CREATE TABLE trigger_overflow (
 CREATE TABLE trigger_lines (line TEXT PRIMARY KEY, saw TEXT NOT NULL, at INTEGER NOT NULL) STRICT;
 CREATE TABLE trigger_outages (channel TEXT PRIMARY KEY, why TEXT NOT NULL, at INTEGER NOT NULL) STRICT;`;
 const LEAVES = "CREATE TABLE group_leaves (channel TEXT NOT NULL, ref TEXT NOT NULL CHECK (length(ref) = 43), sealed BLOB NOT NULL, left_at INTEGER, PRIMARY KEY (channel, ref)) STRICT;";
+const BLOCKS = `
+CREATE TABLE group_blocks (
+  conversation TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE, ref TEXT NOT NULL CHECK (length(ref) = 43), thread TEXT NOT NULL,
+  send_id TEXT NOT NULL, position INTEGER NOT NULL, quoted INTEGER NOT NULL CHECK (quoted IN (0, 1)), at INTEGER NOT NULL,
+  PRIMARY KEY (conversation, ref, thread, send_id, position, quoted)
+) STRICT;
+CREATE INDEX group_blocks_thread ON group_blocks(thread);`;
+const LEFT = `
+CREATE TABLE left_settings (
+  channel TEXT PRIMARY KEY, off INTEGER NOT NULL DEFAULT 0 CHECK (off IN (0, 1)), every INTEGER, excess INTEGER NOT NULL DEFAULT 0, excess_at INTEGER
+) STRICT;
+CREATE TABLE left_ignored (channel TEXT NOT NULL, ref TEXT NOT NULL CHECK (length(ref) = 43), at INTEGER NOT NULL, PRIMARY KEY (channel, ref)) STRICT;`;
+const REGISTERED = `
+CREATE TABLE provisional (contact TEXT PRIMARY KEY REFERENCES contacts(id) ON DELETE CASCADE, by TEXT NOT NULL, at INTEGER NOT NULL) STRICT;
+CREATE TABLE contact_phones (
+  channel TEXT NOT NULL, ref TEXT NOT NULL CHECK (length(ref) = 43), contact TEXT NOT NULL REFERENCES contacts(id) ON DELETE CASCADE, PRIMARY KEY (channel, ref)
+) STRICT;`;
 const HELD = `
 CREATE TABLE held (
   out TEXT PRIMARY KEY REFERENCES outbox(id) ON DELETE CASCADE, why TEXT NOT NULL CHECK (why IN ('window', 'confirm')), until INTEGER NOT NULL
@@ -191,6 +213,9 @@ ${GROUP_CALLS}
 ${TRIGGERS}
 ${HELD}
 ${LEAVES}
+${BLOCKS}
+${LEFT}
+${REGISTERED}
 `;
 const KEY_CHECK = "key";
 
@@ -202,7 +227,9 @@ const versionOf = (db: DatabaseSync) => Number((db.prepare("PRAGMA user_version"
  * all that is known is the channel it was asked on. 6 to 7 (2026-12-27-84) brought how often bots passed a conversation on,
  * 7 to 8 (2026-12-27-95) the ids a contact was known by before, 8 to 9 (2026-12-27-96) whose each turn in a group is,
  * 9 to 10 (2026-12-27-99) what wakes a bot from a channel, 10 to 11 (2026-12-27-98) what waits to be let out,
- * and 11 to 12 (2026-12-27-96) the groups still to be left.
+ * 11 to 12 (2026-12-27-96) the groups still to be left, 12 to 13 (2026-12-27-96) where each message of a group went,
+ * 13 to 14 (2026-12-27-97) what the owner of a personal bot chose about what strangers leave, and how a start reached
+ * someone who never wrote (`starts.left_as`), and 14 to 15 (2026-12-27-98) who was registered by hand.
  * One step for each version, with the tables of that version. */
 function migrate(db: DatabaseSync, from: number): void {
   if (from < 2) db.exec(ADDRESSES);
@@ -229,6 +256,11 @@ function migrate(db: DatabaseSync, from: number): void {
   if (from < 10) db.exec(TRIGGERS);
   if (from < 11) db.exec(HELD);
   if (from < 12) db.exec(LEAVES);
+  if (from < 13) db.exec(BLOCKS);
+  if (from < 14) db.exec(LEFT);
+  // A database from before 6 has just had `starts` made, with the column.
+  if (from >= 6 && from < 14) db.exec("ALTER TABLE starts ADD COLUMN left_as TEXT CHECK (left_as IN ('free', 'template', 'none'))");
+  if (from < 15) db.exec(REGISTERED);
 }
 
 /** Written beside its place and moved there whole, so a file in place that has no tables is damage, not a first start. */

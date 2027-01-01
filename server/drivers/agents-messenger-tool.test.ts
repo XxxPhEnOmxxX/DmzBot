@@ -5,7 +5,7 @@ import { classOf } from "../action-class.ts";
 import { callTool } from "./agents-call.ts";
 import { availableTools, catalogProfileFromEnv } from "./agents-catalog.ts";
 import { withDeferMarks } from "./agents-claude-defer.ts";
-import { MATTER_MESSENGER_TOOL_DEFINITION, MESSENGER_TOOL, MESSENGER_TOOL_DEFINITION } from "./agents-messenger-tool.ts";
+import { BOTH_MESSENGER_TOOL_DEFINITION, LEFT_MESSENGER_TOOL_DEFINITION, MATTER_MESSENGER_TOOL_DEFINITION, MESSENGER_TOOL, MESSENGER_TOOL_DEFINITION } from "./agents-messenger-tool.ts";
 
 const tools = (env: Record<string, string> = {}) => availableTools(catalogProfileFromEnv(env));
 
@@ -53,5 +53,32 @@ describe("the messenger tool where someone outside is answered only about a matt
     expect(sent).toEqual([{ action: "report", text: "It arrived.", quote: "arrived", matter: "The part" }]);
     await callTool(MESSENGER_TOOL, { action: "report", text: "Yes.", done: true, owes: false } as never, { client: { apiResponse: async (_path: string, init: { body: string }) => { sent.push(JSON.parse(init.body)); return { ok: true, body: {} }; } } } as never);
     expect(sent.at(-1)).toEqual({ action: "report", text: "Yes.", done: true, owes: false });
+  });
+});
+
+describe("the messenger tool for the owner of a personal bot with a channel of their own", () => {
+  const actions = (env: Record<string, string>) => (tools(env).find(({ name }) => name === MESSENGER_TOOL)?.inputSchema as { properties: { action: { enum: string[] } } } | undefined)?.properties.action.enum;
+  const LEFT = ["left_read", "left_ignore", "left_block", "left_settings"];
+
+  it("reads and settles what strangers left, and has the rest only where it answers a messenger", () => {
+    expect(actions({ DMZ_MESSENGER: "left" })).toEqual(LEFT);
+    expect(actions({ DMZ_MESSENGER: "both" })).toEqual(["transfer", "stop_messages", "speak", ...LEFT]);
+    expect(actions({ DMZ_MESSENGER: "1" })).not.toContain("left_read");
+    expect(actions({})).toBeUndefined();
+  });
+
+  it("takes at most 700 bytes and names no messenger", () => {
+    for (const definition of [LEFT_MESSENGER_TOOL_DEFINITION, BOTH_MESSENGER_TOOL_DEFINITION]) {
+      expect(Buffer.byteLength(JSON.stringify(definition))).toBeLessThanOrEqual(700);
+      expect(JSON.stringify(definition)).not.toMatch(/telegram|whatsapp/i);
+    }
+  });
+
+  it("sends the number and the settings as they were given", async () => {
+    const sent: unknown[] = [];
+    const client = { apiResponse: async (_path: string, init: { body: string }) => { sent.push(JSON.parse(init.body)); return { ok: true, body: { text: "Done." } }; } };
+    await callTool(MESSENGER_TOOL, { action: "left_block", number: 3 } as never, { client } as never);
+    await callTool(MESSENGER_TOOL, { action: "left_settings", off: false, every_hours: 24 } as never, { client } as never);
+    expect(sent).toEqual([{ action: "left_block", number: 3 }, { action: "left_settings", off: false, every_hours: 24 }]);
   });
 });

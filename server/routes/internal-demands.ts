@@ -36,6 +36,7 @@ const REFUSED: Record<Exclude<DemandRefusal, "missing">, string> = {
   changed: "Not done: it changed meanwhile. Read it again.", closed: "Not done: it is already closed.", open: "Not done: it is still open.",
   "not-yours": "Not done: that is not yours to do in this turn.", working: "Not done: a turn is at it now.", "not-waiting": "Not done: it waits for no answer.",
   cycle: "Not done: they would wait for each other.", unreachable: "Not done: that bot cannot have it.", "no-person": "Not done: no person answers for it here.",
+  "asked-to-stop": "Not done: the person outside asked to get no more messages, so this stays stopped. Only someone of the team takes it up again, on screen. Do not try another way; you may close it with what you found.",
   nothing: "Nothing to do: there is no change of yours to undo, or this turn was asked nothing of its own.", bad: `Not done. ${USAGE}`,
 };
 const PERSONS = "Not done: a person owes that step. It closes with evidence that is their own words, copied exactly from a message they wrote in this conversation since it opened. If the step is yours now, update owes to bot.";

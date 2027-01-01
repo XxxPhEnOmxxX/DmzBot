@@ -199,6 +199,18 @@ describe("WhatsApp by the official API", () => {
     whatsapp.fake.check();
   }, 240_000);
 
+  it("takes an order by phone to who never wrote, where the channel registers by phone and finds nobody", async () => {
+    const phone = "+5511955550199";
+    hold();
+    await ok("POST", `/api/bots/${sales.id}/messages`, { text: `hold-number tell Rui at ${phone} about the new time`, threadId: sales.threadId, sendId: randomUUID() });
+    await turnOf("about the new time");
+    expect(await tool("write-first", { to: `Rui ${phone}`, matter: "The new time", template: { name: "visit", fields: { day: "13/01", time: "10h" } } })).toMatchObject({ status: 200 });
+    await letGo();
+    const card = ((await ok("GET", `/api/threads/${sales.threadId}/messages?limit=100`)).messages as Line[]).findLast(({ card }) => card?.startRequest)!.card!;
+    expect(card.subtitle).toContain(phone);
+    await ok("POST", `/api/threads/${sales.threadId}/respond`, { requestId: card.requestId, behavior: "answer", message: serverLine("en", "server.messengers.orderDoNot") });
+  }, 240_000);
+
   it("keeps a question past the window, and gives it with its three buttons once they write", async () => {
     const id = (await ok("GET", "/api/identity/me")).person.id as string;
     await server.restart((dataDir) => server.database((db) => {
@@ -272,5 +284,13 @@ describe("WhatsApp by the official API", () => {
     });
     expect([read, found]).toEqual([true, []]);
     for (const secret of [TOKEN, KEY, code, PHONE, "ANA-SECRET"]) expect(log).not.toContain(secret);
+  }, 240_000);
+
+  it("takes the address off the service when the channel is removed", async () => {
+    await vi.waitFor(async () => { expect((await ok("GET", `/api/messengers/${channel}`)).state, text()).toBe("on"); }, WAIT);
+    expect(whatsapp.fake.numberOf(NUMBER).address).toContain(`/hooks/mg_${channel}`);
+    await studio({ op: "remove_channel", channel, revision: await revision() });
+    await vi.waitFor(() => { expect(whatsapp.fake.numberOf(NUMBER).address, text()).toBeNull(); }, WAIT);
+    whatsapp.fake.check();
   }, 240_000);
 });

@@ -39,7 +39,7 @@ function channel(id = "ch_1", { token = TOKEN as string | null, receive }: { tok
   const session = memorySession();
   const connect = async (stop = new AbortController(), by = driver) => {
     const connection = await by.open({
-      channel: ref(), signal: stop.signal, account: () => ({ read: () => null, write: () => {} }), address: (value) => { kept.addresses.push(value); }, state: (next) => { kept.states.push(next); }, pairing: () => {}, notDelivered: () => {}, mayResend: () => true,
+      channel: ref(), signal: stop.signal, account: () => ({ read: () => null, write: () => {} }), address: (value) => { kept.addresses.push(value); }, accountName: () => {}, state: (next) => { kept.states.push(next); }, pairing: () => {}, notDelivered: () => {}, mayResend: () => true,
       secrets: { read: (name) => (name === "token" && token !== null ? Buffer.from(token) : null), write: () => {}, clear: () => {} },
       session, cursor: { read: () => kept.point, write: (value) => { kept.point = value; } },
       receive: receive ?? (async (message) => { kept.got.push(message); }),
@@ -636,6 +636,14 @@ describe("who is out of reach", () => {
     expect(sends()).toBe(3);
   });
 
+  it("tells the core that they blocked the bot, and tries nothing until they write", async () => {
+    const one = channel(), connection = await one.connect();
+    fake.blocks(7);
+    await vi.waitFor(() => expect(one.got.map(({ is }) => is)).toEqual(["blocked"]));
+    expect(await connection.send(word())).toEqual({ is: "refused", why: "blocked-by-them" });
+    expect(sends()).toBe(0);
+  });
+
   it("imitates who Telegram does not let a bot reach", async () => {
     const connection = await channel().connect();
     fake.stranger(7);
@@ -654,7 +662,7 @@ describe("who is out of reach", () => {
   it("stays so when that cannot be written down, and nothing leaves when it cannot be read", async () => {
     const one = channel(), connection = await one.connect();
     vi.spyOn(one.session, "commit").mockImplementationOnce(() => { throw new Error("full"); });
-    fake.blocks(7);
+    fake.stranger(7);
     await connection.send(word());
     expect(await connection.send(word())).toEqual({ is: "refused", why: "blocked-by-them" });
     expect(sends()).toBe(1);

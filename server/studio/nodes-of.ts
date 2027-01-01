@@ -23,7 +23,7 @@ const NODES: Readonly<Record<string, NodesOf>> = {
   ...every(bot, "set_bot_servers", "set_bot_app", "set_bot_skill", "connect_bot", "disconnect_bot"),
   ...every(nothing,
     "create_agent_link", "change_agent_link", "pause_agent_link", "resume_agent_link", "end_agent_link",
-    "add_channel", "change_channel", "remove_channel", "link_bot", "change_link", "unlink_bot", "set_channel_policy", "resume_link_starts", "release_starts", "set_channel_templates",
+    "add_channel", "change_channel", "remove_channel", "link_bot", "change_link", "unlink_bot", "set_channel_policy", "resume_link_starts", "release_starts", "set_channel_templates", "add_contact",
     "activate_messenger_group", "change_messenger_group", "stop_messenger_group", "refuse_messenger_group", "take_out_messenger_group", "resume_messenger_initiative", "resend_messenger_presentation", "add_messenger_group", "forget_messenger_group",
     "link_event_channel", "unlink_event_channel", "turn_event_channel", "fill_event_channel",
     "add_trigger", "change_trigger", "turn_trigger", "take_trigger", "remove_trigger", "restore_trigger", "revert_trigger"),

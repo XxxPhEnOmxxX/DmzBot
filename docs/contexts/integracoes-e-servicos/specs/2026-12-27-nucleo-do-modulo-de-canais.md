@@ -150,7 +150,7 @@ Como as três conexões previstas cabem:
 | Entrada | busca, com o ponto em `cursor` | um socket por número | chamada HTTPS; responde 200 depois de `receive` |
 | Escreve primeiro | nunca; quem já escreveu ao bot pode receber outra (97) | livre, com a proteção da Q33 na conexão | só modelo, fora de 24 h |
 | Segredo | token | sessão, regravada a cada mensagem (L4) | token e chave de assinatura |
-| Grupo | existente; o que lê depende do papel do bot | existente, tudo | só os criados por ela |
+| Grupo | existente; o que lê depende do papel do bot | existente, tudo | nenhum: a 98 não entrega grupo (O8) |
 | Convite | link de início com token | link com texto pronto | link com texto pronto |
 
 O ritmo de cada serviço (mensagens por segundo, pausas da Q33) é da conexão: ela devolve `later`. A proteção da Q33 só vale para o que o bot inicia (I1), por isso `Outgoing` diz se é resposta.

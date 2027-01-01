@@ -17,6 +17,8 @@ export type DemandScope = { kind: "me" } | { kind: "bot" | "unit"; id: string };
 export interface DemandBot { name: string; unit: string | null; personal: string | null }
 
 export interface DemandViewDeps {
+  /** The name of the contact of a line; null: none is kept, or no longer. */
+  contactName?(line: string): string | null;
   demands: Pick<DemandStore, "get" | "list" | "count" | "events" | "linksOf">;
   access: Pick<LineAccess, "allows" | "operates" | "reachLine">;
   /** Null: gone, or not to be shown. */
@@ -83,10 +85,17 @@ export function createDemandView(deps: DemandViewDeps) {
     const { id, label, status, owner, owes, person, version } = demand, reader = atScreen(who);
     return { view: "outline", id, label, status, owner: owner === null ? null : { id: owner, name: deps.bot(owner)?.name ?? "" }, version, ...(owes === "person" && reader !== undefined && person === reader ? { yours: true as const } : {}) };
   }
+  /** Privacy: the contact's name is only for who operates the bot, who reads their conversation. */
+  function named(who: DemandAsker, { reason, line, owner }: Demand): { who?: string } {
+    const person = atScreen(who);
+    if (reason !== "asked-to-stop" || person === undefined || line === null || owner === null || !access.operates({ person }, owner)) return {};
+    const name = deps.contactName?.(line);
+    return name ? { who: name } : {};
+  }
   // Privacy: field by field, so that what is added to a demand is shown by nobody until it is written here.
   function row(who: DemandAsker, demand: Demand): DemandRow {
     const { title, need, owes, reason, urgent, dueAt, nextCheckAt, createdAt, updatedAt } = demand;
-    return { ...outline(who, demand), view: "all", title, need, owes, reason, urgent, dueAt, nextCheckAt, createdAt, updatedAt };
+    return { ...outline(who, demand), view: "all", title, need, owes, reason, ...named(who, demand), urgent, dueAt, nextCheckAt, createdAt, updatedAt };
   }
   function listed(who: DemandAsker, demand: Demand): DemandSeen | null {
     const as = reading(who, demand);

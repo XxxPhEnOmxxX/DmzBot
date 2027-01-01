@@ -225,6 +225,7 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
                           </div>
                           {name && <div className="mt-0.5 text-[13px] text-ink">{sentenceOf(automation)}</div>}
                           {automation.channelTrigger && automation.authorName && <div className="mt-0.5 text-[13px] text-ink-secondary">{t("automations.channel.responsible", { name: automation.authorName })}</div>}
+                          {automation.channelTrigger?.view.hiddenResponsible && <div className="mt-0.5 text-[13px] text-ink-secondary">{t("automations.channel.responsibleAPerson")}</div>}
                           {status.state === "needs-you"
                             ? <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[13px] text-warning">{t("automations.needsYou", { reason: status.reason ?? "" })}<FixButton automation={automation} status={status} actions={actions} onEdit={() => automation.kind !== "channel" && setEditing({ kind: automation.kind, id: automation.id })} className="relative z-10" /></div>
                             : <div className="mt-0.5 text-[13px] text-ink-secondary">{statusLine(automation)}</div>}

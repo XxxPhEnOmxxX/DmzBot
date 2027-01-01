@@ -97,6 +97,13 @@ beforeEach(() => {
 afterEach(async () => { await act(async () => root.unmount()); document.body.innerHTML = ""; vi.unstubAllGlobals(); });
 
 describe("the triggers of a link, by who reads them", () => {
+  it("says a person answers for one whose responsible the reader does not see, and nothing once they are gone", async () => {
+    held = [trigger({ responsible: null, hiddenResponsible: true }), trigger({ id: "t2", responsible: null })];
+    await open();
+    expect(row("t1").textContent).toContain("A person answers for it");
+    expect(row("t2").textContent).not.toContain("answers for it");
+  });
+
   it("shows who manages the channel and edits the bot the sentence, the state, the counts and every control", async () => {
     await open();
     const text = row("t1").textContent!;
@@ -125,7 +132,8 @@ describe("the triggers of a link, by who reads them", () => {
     expect(row("t1").textContent).toContain(t("automations.channel.someWord", { where: t("automations.channel.unseenGroup") }));
     expect(row("t1").querySelectorAll("button, [role=switch]")).toHaveLength(0);
     expect(button(t("studio.channels.trigger.add"))).toBeUndefined();
-    expect(paths()).toEqual(NODE);
+    // The kinds are asked for by anyone: they say whether this channel has templates to count, and nothing of it.
+    expect(paths()).toEqual([...NODE, "/api/messengers/kinds"]);
   });
 
   it("asks nothing about a channel the person does not see", async () => {

@@ -404,3 +404,64 @@ it("counts as read outside when a conversation it was worked in was started fres
   expect([stays, fresh, gone].map((one) => fx.life.wordsLost(one!.id))).toEqual([false, true, true]);
   expect(fx.life.demands.threadsOf(gone!.id), "it goes on where it also ran").toEqual(["t-4"]);
 });
+
+describe("one whose person outside asked for no more", () => {
+  const stopped = () => {
+    const fx = boardWorld();
+    fx.registry.openSession(fx.lines.ana, "t-ana");
+    const { id } = fx.add("ana", { status: "stalled", reason: "asked-to-stop", nextCheckAt: null });
+    return { fx, id, bot: { thread: "t-ana", self: "kiwi" } };
+  };
+
+  it("is not taken up again by any act of a bot, which is told why", () => {
+    for (const command of [{ do: "update", owes: "bot" }, { do: "update", owes: "outside" }, { do: "update", owes: "person" }, { do: "reopen" }, { do: "assign", to: "fig" }, { do: "same" }] as const) {
+      const { fx, id, bot } = stopped();
+      expect(fx.runDemand(bot, { ...command, id }), JSON.stringify(command)).toEqual({ ok: false, refused: "asked-to-stop" });
+      expect(fx.get(id)).toMatchObject({ status: "stalled", reason: "asked-to-stop", owner: "kiwi" });
+    }
+  });
+
+  it("is still named and closed by its bot, with what it found", () => {
+    const { fx, id, bot } = stopped();
+    expect(ok(fx.runDemand(bot, { do: "update", id, title: "Call them instead" }))).toMatchObject({ status: "stalled", reason: "asked-to-stop" });
+    expect(ok(fx.runDemand(bot, { do: "close", id, evidence: "Told at the front desk" }))).toMatchObject({ status: "done", evidence: "Told at the front desk" });
+  });
+
+  it("is not reopened by a bot after it is closed or cancelled either, however the bot gets there", () => {
+    const ends = [
+      [{ do: "close", evidence: "Told at the front desk" }, "done"],
+      [{ do: "close" }, "unconfirmed"],
+      [{ do: "cancel" }, "cancelled"],
+    ] as const;
+    for (const [end, status] of ends) {
+      const { fx, id, bot } = stopped();
+      // A bot has no `cancel` in a conversation: that one is a person's, on screen, and takes nothing up.
+      expect(ok(fx.runDemand(end.do === "cancel" ? { person: ANA } : bot, { ...end, id }))).toMatchObject({ status, reason: "asked-to-stop" });
+      for (const command of [{ do: "reopen" }, { do: "update", owes: "bot" }, { do: "assign", to: "fig" }, { do: "same" }] as const) {
+        expect(fx.runDemand(bot, { ...command, id }), `${status} ${command.do}`).toEqual({ ok: false, refused: "asked-to-stop" });
+        expect(fx.get(id)).toMatchObject({ status, reason: "asked-to-stop" });
+      }
+    }
+  });
+
+  it("goes back to stopped, never to active, when the bot undoes its own closing", () => {
+    const { fx, id, bot } = stopped();
+    ok(fx.runDemand(bot, { do: "close", id }));
+    expect(ok(fx.runDemand(bot, { do: "undo", id }))).toMatchObject({ status: "stalled", reason: "asked-to-stop", nextCheckAt: null });
+    expect(fx.runDemand(bot, { do: "update", id, owes: "bot" })).toEqual({ ok: false, refused: "asked-to-stop" });
+  });
+
+  it("follows the usual rules for its bot once a person takes up the closed one", () => {
+    const { fx, id, bot } = stopped();
+    ok(fx.runDemand(bot, { do: "close", id }));
+    expect(ok(fx.runDemand({ person: ANA }, { do: "reopen", id }))).toMatchObject({ status: "active", reason: null });
+    expect(ok(fx.runDemand(bot, { do: "update", id, owes: "outside" }))).toMatchObject({ status: "waiting", owes: "outside" });
+  });
+
+  it("is taken up again by a person, on screen", () => {
+    for (const command of [{ do: "reopen" }, { do: "update", owes: "bot" }] as const) {
+      const { fx, id } = stopped();
+      expect(ok(fx.runDemand({ person: ANA }, { ...command, id })), command.do).toMatchObject({ status: "active", owes: "bot", reason: null });
+    }
+  });
+});

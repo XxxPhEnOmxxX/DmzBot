@@ -42,7 +42,7 @@ const rig = (options: Parameters<typeof createSimulated>[0], learns = false) => 
     arrived: () => service.sent().map(({ text }) => text ?? ""),
     answerNext: (answer) => service.answerNext(answer === "later" ? { is: "later", afterMs: 5 } : answer === "refused" ? { is: "refused", why: "blocked-by-them" } : { is: "unknown" }),
     hold: () => service.hold(),
-    knows: (phone, sender) => { service.knows(phone, { id: sender, conversation: `with-${sender}` }); },
+    ...(options?.byPhone ? {} : { knows: (phone: string, sender: string) => { service.knows(phone, { id: sender, conversation: `with-${sender}` }); } }),
     askAgain: async (text) => service.askAgain(text) !== null,
     ...(driver.can.groups === "none" ? {} : { groups: groupsOf(service) }),
     ...(driver.can.needsPublicAddress ? {
@@ -62,6 +62,7 @@ const rig = (options: Parameters<typeof createSimulated>[0], learns = false) => 
   } satisfies ContractRig;
 };
 for (const [name, can] of Object.entries(PROFILES)) messengerContract(`simulated, ${name}`, rig({ can }));
+messengerContract("simulated, that takes a phone without telling who has it", rig({ can: PROFILES.templates, byPhone: true }));
 messengerContract("simulated, in no group", rig({ can: { ...PROFILES.free, groups: "none" } }));
 messengerContract("simulated, with no list of its groups", rig({ can: PROFILES.replies, lists: false }));
 messengerContract("simulated, with an address it learns", rig({ address: "https://learnt.invalid/bot" }, true));
@@ -75,7 +76,7 @@ describe("the simulated channel", () => {
     const got: Incoming[] = [], states: ConnectionState[] = [], steps: PairingStep[] = [];
     const opening = driver.open({
       channel: { ...channel, id }, secrets: { read: () => null, write: () => {}, clear: () => {} }, session: memorySession(), cursor: { read: () => point, write: (value) => { point = value; } },
-      receive: receive ?? (async (message) => { got.push(message); }), state: (next) => { states.push(next); }, account: () => ({ read: () => null, write: () => {} }), address: () => {}, pairing: (step) => { steps.push(step); }, ...(call ? { call } : {}), notDelivered: () => {}, mayResend: () => true, signal: stop.signal,
+      receive: receive ?? (async (message) => { got.push(message); }), state: (next) => { states.push(next); }, account: () => ({ read: () => null, write: () => {} }), address: () => {}, accountName: () => {}, pairing: (step) => { steps.push(step); }, ...(call ? { call } : {}), notDelivered: () => {}, mayResend: () => true, signal: stop.signal,
     });
     void opening.then((one) => open.push(one), () => {});
     return { opening, got, states, steps, at: () => point };
@@ -114,7 +115,7 @@ describe("the simulated channel", () => {
     hears(fresh);
     open.push(await fresh.open({
       channel, secrets: { read: () => null, write: () => {}, clear: () => {} }, session: memorySession(), cursor: { read: () => before.at(), write: () => {} },
-      receive: async ({ id }) => { got.push(id); }, state: () => {}, account: () => ({ read: () => null, write: () => {} }), address: () => {}, pairing: () => {}, notDelivered: () => {}, mayResend: () => true, signal: new AbortController().signal,
+      receive: async ({ id }) => { got.push(id); }, state: () => {}, account: () => ({ read: () => null, write: () => {} }), address: () => {}, accountName: () => {}, pairing: () => {}, notDelivered: () => {}, mayResend: () => true, signal: new AbortController().signal,
     }));
     await vi.waitFor(() => expect(got.length).toBeGreaterThan(0));
   });

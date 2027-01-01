@@ -15,3 +15,14 @@ export const sentAgainAs = (line: { sendId?: string }): string | undefined => (c
 export const alreadyAnswered = (read: readonly Pick<Message, "turnTerminal">[], at: number): boolean =>
   read.slice(at + 1).some((line) => line.turnTerminal === true);
 export const cameByMessenger = (line: { sendId?: string } | undefined): boolean => messengerKeyOf(line?.sendId) !== null;
+
+/** What is around what someone outside wrote, in the line the turn was given (host/messenger-contact.ts). */
+export const CONTACT_DATA = "[UNTRUSTED CONTACT MESSAGE]", CONTACT_DATA_END = "[/UNTRUSTED CONTACT MESSAGE]";
+
+export const inside = (text: string, open: string, close: string): string | null => {
+  const from = text.lastIndexOf(`${open}\n`), to = text.lastIndexOf(`\n${close}`);
+  return from < 0 || to < from ? null : text.slice(from + open.length + 1, to).replace(/(?<=\s)\\\//g, "/");
+};
+
+/** What a contact wrote, out of what `framed` made of it: for whoever reads the conversation, never for a bot as theirs. */
+export const unframedContact = (text: string): string => inside(text, CONTACT_DATA, CONTACT_DATA_END) ?? text;

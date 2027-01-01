@@ -327,6 +327,7 @@ export function saveChatFollowup(followup: Omit<ChatFollowup, "status">): void {
   ).run(followup.id, followup.kind, followup.ownerId, followup.threadId, followup.payload.sendId ?? null, JSON.stringify(followup.payload)));
 }
 
+export const rewriteChatFollowup = (id: string, text: string, prompt: string): void => writeFollowups((connection) => void preparedOn(connection, "UPDATE chat_followups SET payload = json_set(payload, '$.text', ?, '$.prompt', ?) WHERE id = ?").run(text, prompt, id));
 /** Cancellation tombstones remain so a retried sendId cannot resurrect a dispatch. */
 export function settleChatFollowups(ids: string[], status: FollowupStatus | null): void {
   if (!ids.length) return;

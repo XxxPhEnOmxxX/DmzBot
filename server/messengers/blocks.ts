@@ -5,9 +5,12 @@ import type { MessengerChannel } from "../identity/messengers.ts";
 import { refsWith } from "./contact-refs.ts";
 import type { MessengerDb } from "./db.ts";
 import type { ReceivedMessage } from "./intake.ts";
+import { numberOf } from "./phone.ts";
 import { openSender } from "./sender.ts";
 
 export type Why = "asked" | "admin";
+/** What someone said themselves about being written to. */
+export type Wish = "asked" | "returned";
 /** `asked`: when they last asked for no more; null: they did not. `byPhone`: the admin blocked another contact with their
  * phone, and the service does not say whether they are the same. */
 export interface Standing { asked: number | null; admin: boolean; byPhone?: true }
@@ -45,7 +48,7 @@ export function createBlocks(store: Pick<MessengerDb, "db" | "open" | "refOf">, 
   /** What a contact is known by: the service's id and, where it tells one, the phone. The id is another where the service
    * hides it from each account, and may change. */
   const marksOf = (ref: string, phone?: string): string[] => {
-    const digits = phone?.replace(/\D/g, "");
+    const digits = phone === undefined ? "" : numberOf(phone);
     return digits ? [ref, store.refOf("phone", digits)] : [ref];
   };
   interface Known { marks: string[]; passing: boolean }
@@ -73,12 +76,23 @@ export function createBlocks(store: Pick<MessengerDb, "db" | "open" | "refOf">, 
     const keep = db.prepare("INSERT INTO blocks (channel, ref, why, by, at) VALUES (?, ?, 'admin', ?, ?) ON CONFLICT DO NOTHING");
     return marks.map((one) => keep.run(channel, one, by, at).changes > 0)[0]!;
   }
+  /** Registered by hand, and not yet told of by the service: known by the phone alone. */
+  const registered = (channel: string, ref: string): boolean =>
+    db.prepare("SELECT 1 FROM contacts k JOIN provisional p ON p.contact = k.id WHERE k.channel = ? AND k.ref = ?").get(channel, ref) !== undefined;
+  const listeners: ((wish: Wish, channel: string, contact: string | null) => void)[] = [];
+  /** A listener that fails leaves the wish as it was kept. */
+  const tell = (wish: Wish, channel: string, contact: string | null): void => {
+    for (const listener of listeners) {
+      try { listener(wish, channel, contact); } catch (error) { console.error(`messengers: a wish was not heard (${error instanceof Error ? error.name : "unknown"})`); }
+    }
+  };
   /** Security: of who the service does not name, an admin's block is found by the phone too, or whoever is blocked would
-   * pass for somebody new. One it names is told by that alone, since the phone may have been another person's. */
+   * pass for somebody new: so also of who was registered by their phone. One it names is told by that alone, since the
+   * phone may have been another person's. */
   const standingOf = (channel: string, { marks: [ref, phone], marks, passing }: Known): Standing => {
     const asked = askedAt(channel, marks);
     if (isBlocked(channel, ref)) return { asked, admin: true };
-    return passing && isBlocked(channel, phone) ? { asked, admin: true, byPhone: true } : { asked, admin: false };
+    return (passing || registered(channel, ref!)) && isBlocked(channel, phone) ? { asked, admin: true, byPhone: true } : { asked, admin: false };
   };
 
   /** When the last thing they wrote was received, on the clock a "stop" is kept by. */
@@ -86,6 +100,9 @@ export function createBlocks(store: Pick<MessengerDb, "db" | "open" | "refOf">, 
     db.prepare("SELECT max(i.received_at) AS at FROM inbox i JOIN conversations v ON v.id = i.conversation WHERE v.contact = ?").get(contact)!.at as number | null;
 
   return {
+    /** Told each time someone asks for no more, and each time they take it back, however they did. */
+    onWish(listener: (wish: Wish, channel: string, contact: string | null) => void): void { listeners.push(listener); },
+
     /** What keeps a person at the keyboard from writing to them (spec 2026-12-27-97, section 6): an admin's block, or their
      * own "stop" unless they wrote after it, and then for a day from their last message. */
     keptFromPeople(channel: string, contact: string, now = Date.now()): "blocked" | "asked" | null {
@@ -111,6 +128,7 @@ export function createBlocks(store: Pick<MessengerDb, "db" | "open" | "refOf">, 
       if (why === "admin") return blockAll(channel, marks, by, at);
       const had = askedAt(channel, marks);
       mark(channel, marks, at);
+      if (had === null) tell("asked", channel, contact);
       return had === null;
     },
 
@@ -124,11 +142,17 @@ export function createBlocks(store: Pick<MessengerDb, "db" | "open" | "refOf">, 
         const every = [...marks, ...refsWith(db, channel, marks[0]!)];
         return db.prepare(`DELETE FROM blocks WHERE channel = ? AND why = 'admin' AND ref IN (${every.map(() => "?").join()})`).run(channel, ...every).changes > 0;
       }
-      return lift(channel, marks);
+      const lifted = lift(channel, marks);
+      if (lifted) tell("returned", channel, contact);
+      return lifted;
     },
 
     /** They take back "stop" themselves, on the web, by the account they are linked by. Whether it was there. */
-    back: (channel: string, ref: string, phone?: string): boolean => lift(channel, marksOf(ref, phone)),
+    back(channel: string, ref: string, phone?: string): boolean {
+      const lifted = lift(channel, marksOf(ref, phone));
+      if (lifted) tell("returned", channel, (db.prepare("SELECT id FROM contacts WHERE channel = ? AND ref = ?").get(channel, ref)?.id as string | undefined) ?? null);
+      return lifted;
+    },
 
     /** They wrote, and the service may say more of them than when they asked: the phone, or a new id. */
     seen(channel: string, contact: string): void {

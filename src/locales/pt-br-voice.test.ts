@@ -12,6 +12,7 @@ const STEP_BESIDE: Record<string, string> = {
   "chat.goals.loadFailed": "a Try again button beside it",
   "chat.handoffExchange.failed": "a Try again button under it",
   "computer.preview.cantConnect": "the problem and a retry button follow it",
+  "automations.mandate.writeOutside.toolsFailed": "a Try again button beside it",
   "common.loadFailed": "a Try again button beside it",
   "studio.links.askersFailed": "a Try again button beside it",
   "teamFiles.loadFailed": "a Try again button under it",

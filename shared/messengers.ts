@@ -130,8 +130,10 @@ export interface MessengerTriggerView {
   instructions?: string;
   state: TriggerStanding["is"];
   why?: string;
-  /** What who answers for it is called; null once they are gone. */
+  /** What who answers for it is called; null once they are gone, and for a reader who does not see that person. */
   responsible: string | null;
+  /** Someone answers for it whom this reader does not see. */
+  hiddenResponsible?: true;
   /** How many it took in the last day, and how many came past its brake since its last work. */
   day: number;
   dropped: number;
@@ -157,6 +159,8 @@ export interface MessengerStartView {
   /** They had never written. */
   fresh: boolean;
   state: "waiting" | "sent" | "failed" | null;
+  /** Of one that went: as written text or by an approved template. Null when it has not, or nothing says which. */
+  left: "free" | "template" | null;
   /** While it waits: when it is tried next. */
   until: number | null;
   /** Why it did not leave (server/messengers/outbox.ts, `Undelivered`). */
@@ -196,9 +200,14 @@ export interface MessengerView {
   groupBots?: GroupBot[];
   /** What the service calls the account, to who manages the channel alone. */
   address?: string;
+  /** The name the service confirmed for the account, to who manages the channel alone. */
+  accountName?: string;
   /** Its service lets it start nothing, until `until` when it said. */
   limited?: { until: number | null };
 }
+
+/** How long what waits for the person to write again is kept before it is given up (messengers/outbox.ts). */
+export const WINDOW_HELD_DAYS = 7;
 
 /** A message the service approved beforehand, turned on for the bots of a channel as it was seen then (`mark`: of its
  * text). `reminder`: the one that says something waits. */
@@ -230,7 +239,7 @@ export interface MessengerKindView {
   simulated: boolean;
   /** Whoever connects accepts, each time, a risk the service puts on the account. */
   risky?: true;
-  can?: { groups?: string; tellsNewcomers?: boolean };
+  can?: { groups?: string; tellsNewcomers?: boolean; starts?: "free" | "template" | "never" };
   gaps?: PermissionGaps;
   /** False: a new channel of this kind cannot be registered on this server, and `why`. */
   available?: boolean;
@@ -248,6 +257,8 @@ export interface MessengerPairing {
 export interface MessengerContactView {
   id: string; name: string | null; phoneEnd: string | null; firstAt: number; lastAt: number | null; linked: boolean;
   person: { id: string; name: string } | null; blocked: ("admin" | "asked")[]; barredBy?: "phone";
+  /** `name` was given by who asked for the message, and the service told none since. */
+  nameSaid?: true;
 }
 export interface MessengerContactsPage { contacts: MessengerContactView[]; next: string | null }
 
