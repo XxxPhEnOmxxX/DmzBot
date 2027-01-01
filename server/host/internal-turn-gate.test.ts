@@ -91,6 +91,7 @@ describe("a turn in a messenger's group", () => {
     expect(await ask(turns, "POST vm-exec", { botId: "anas", threadId: "group", actor: ANA })).toEqual({ error: NOT_IN_GROUP, code: "not_in_group" });
     for (const route of ["POST memory", "GET skills", "POST mcp-call", "POST group-connections"]) expect(await ask(turns, route, { botId: "anas", threadId: "matter", actor: ANA }), route).toEqual({ error: NOT_IN_GROUP, code: "not_in_group" });
     expect(await ask(turns, "POST messenger", { botId: "anas", threadId: "matter", actor: ANA }, { action: "off_matter" })).not.toEqual({ error: NOT_IN_GROUP, code: "not_in_group" });
+    for (const action of ["transfer", "stop_messages", "speak", "left_read", undefined]) expect(await ask(turns, "POST messenger", { botId: "anas", threadId: "matter", actor: ANA }, { action }), String(action)).toEqual({ error: NOT_IN_GROUP, code: "not_in_group" });
     expect((await openTo("other", ANA)).length).toBe(every.length);
   });
 
