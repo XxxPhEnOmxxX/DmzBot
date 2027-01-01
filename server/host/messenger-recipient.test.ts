@@ -82,7 +82,7 @@ describe("someone by their phone, after the yes", () => {
     const [contact] = rows("contacts"), [talk] = rows("conversations");
     expect(contact).toMatchObject({ channel: "c", last_at: null });
     expect(talk).toMatchObject({ contact: contact!.id, last_at: null, owner: null });
-    expect(openSender(store, "contact", String(contact!.id), contact!.sealed as Uint8Array)).toEqual({ id: RUI.id, phone: PHONE, name: "Rui", said: true });
+    expect(openSender(store, "contact", String(contact!.id), contact!.sealed as Uint8Array)).toEqual({ id: RUI.id, phone: PHONE, name: "Rui", said: "order" });
   });
 
   it("is the one contact when two ask at the same time, and the name the service gave stays", async () => {
