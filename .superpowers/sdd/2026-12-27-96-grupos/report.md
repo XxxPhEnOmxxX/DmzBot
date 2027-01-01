@@ -47,6 +47,11 @@ Capturas com o Telegram falso e dados sintéticos, Midnight e Daylight, 390 e 14
 | nome de quem é de fora apagado aos 30 dias | usuário (96.8) |
 | saída com o canal desligado anotada; autorizar durante a saída | usuário e Chefe (emenda da seção 9) |
 
+## Defeitos achados pelos exemplos, consertados em 01/01
+
+- WhatsApp em grupo já conhecido nunca gravava o que o bot lê: em Acompanha e Atua não saía a apresentação e tudo era descartado. Vale o que a conexão declara.
+- O pedido de confirmação feito num grupo nunca chegava à conversa direta de quem pediu, em nenhum serviço: ficava só na web. A consulta agora vai pelo contato; o teste de unidade anterior dublava essa consulta.
+
 ## Limites conhecidos
 
 - Falha isolada de `messenger-group-forget.e2e` (apagar sem deixar byte): caiu 1 vez em 7, não se repetiu em 20 rodadas, causa não encontrada. Se voltar no gate, a asserção se identifica.
@@ -70,7 +75,7 @@ Critérios de sucesso da spec. “Rodou” quer dizer na primeira linha de teste
 
 | Requisito | Teste e resultado observado | Lacuna |
 | --- | --- | --- |
-| 1. três exemplos de ponta a ponta | `server/messenger-groups.e2e.test.ts`: condomínio e obra, **em Chamado**; rodou | obra em Atua e pesquisa em Acompanha não rodaram como exemplo |
+| 1. três exemplos de ponta a ponta | `server/messenger-groups.e2e.test.ts`: condomínio e obra em Chamado; obra em Atua e pesquisa em Acompanha, com os modos ligados só no teste; rodou em 01/01 | produto com os dois modos desligados; Telegram e WhatsApp reais |
 | 2. grupo sem autorização não grava nem roda | `server/messenger-group-discard.e2e.test.ts`; rodou | — |
 | 3. Chamado não grava o que não chama | o mesmo e `messenger-groups.e2e.test.ts`; rodou | — |
 | 4. nada lido antes da apresentação aceita | `server/messenger-group-acts.e2e.test.ts`, com os modos ligados só no teste; rodou | produto desligado |

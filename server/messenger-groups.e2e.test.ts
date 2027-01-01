@@ -236,6 +236,7 @@ const ASKED = "The cement delivery was not confirmed. Is it coming?";
 describe("a building site where the bot acts, and a field research it follows", () => {
   let folder: string, telegram: TelegramServer, whatsapp: WhatsAppServer, server: IdentityServer, boss: string, linked: string, token = "", number = 10;
   const bots = { site: "", research: "" }, channels = { site: "", research: "" };
+  let engineerLink = "";
   const people = new Map<string, FakePerson>();
   const at = (name: string) => join(folder, name), tail = () => server.output().slice(-2_500);
   const ok = async (method: string, path: string, body?: unknown, who = boss) => {
@@ -311,6 +312,7 @@ describe("a building site where the bot acts, and a field research it follows", 
       const seal = readSeal(dataDir)!, idOf = (one: string) => String(db.prepare("SELECT id FROM people WHERE email = ?").get(one)!.id);
       for (const [space, id, name] of [["telegram", String(LINKED.id), LINKED.first_name], [`whatsapp-qr/${channels.site}`, BOSS.lid, BOSS.name]] as const) {
         const row = randomUUID();
+        if (id === BOSS.lid) engineerLink = row;
         db.prepare("INSERT INTO messenger_people (id, space, ref, person_id, sealed, how, created_by, created_at) VALUES (?, ?, ?, ?, ?, 'hand', ?, ?)")
           .run(row, space, seal.refOf(space, id), idOf(email), sealSender(seal, "person", row, { id, name }), idOf("owner@example.test"), Date.now());
       }
@@ -331,7 +333,6 @@ describe("a building site where the bot acts, and a field research it follows", 
     const members = [RUI, BOSS, MUTE].map((one) => `${one.lid}@lid`);
     whatsapp.fake.group(FIELD, members, FIELD_NAME);
     whatsapp.fake.addAccount(FIELD, members[0]!);
-    await pause(3_000); whatsapp.fake.announce(FIELD, true, members[0]!); await pause(2_000); whatsapp.fake.announce(FIELD, false, members[0]!); await pause(2_000); // TEMP
     await activate(channels.site, { mode: "acts", bots: [bots.site], tools: [{ bot: bots.site, connection: "crm", mark: "act" }], batch: { size: 3, minutes: 30 } });
     await activate(channels.research, { mode: "follows", bots: [bots.research], tools: [], batch: { size: 5, minutes: 30 } });
     // What is read starts when the service takes the presentation, and both services date a message by the second.
@@ -363,17 +364,36 @@ describe("a building site where the bot acts, and a field research it follows", 
     await siteWrites("hold-boss register the cement order", BOSS, true);
     await turnOf("hold-boss");
     expect((await internal("group-connections", { action: "call", connection: "crm", tool: "save_order", arguments: { supplier: "Cimentos" } })).body.text).toContain("confirmation");
-    await pause(8_000); { const dbg = new DatabaseSync(join(dirname(server.dumpPath), "messengers.db"), { readOnly: true }); console.log("ROWS", JSON.stringify(dbg.prepare("SELECT purpose, state, why, message, conversation, person IS NOT NULL AS p FROM outbox").all()), JSON.stringify(dbg.prepare("SELECT id, kind FROM conversations").all())); dbg.close(); const cards: unknown[] = []; for (const bot of (await ok("GET", "/api/bots", undefined, linked)).bots as Any[]) for (const { threadId } of bot.tasks ?? []) for (const { card } of (await ok("GET", `/api/threads/${threadId}/messages?limit=50`, undefined, linked)).messages as Any[]) if (card?.groupRequest) cards.push([bot.name, card.subtitle, card.expired]); console.log("CARDS", JSON.stringify(cards)); } // TEMP
     await comes(directSent, "save_order");
     expect(existsSync(at("called.json")), "not before the yes").toBe(false);
-    expect(siteSent().slice(before).join("\n")).not.toContain("save_order");
+    expect(siteSent().slice(before).join("\n"), "the request stays out of the group").not.toMatch(/save_order|Cimentos/);
     letGo();
     await nextSecond();
+    // Someone else's yes, in their own talk and in the group, is nobody's.
+    await person(RUI).write("Yes");
+    await siteWrites("Yes", MUTE);
+    await pause(8_000);
+    expect(existsSync(at("called.json")), "not by another").toBe(false);
     await person(BOSS).write("Yes");
     await comes(siteSent, "It was done.");
     expect(JSON.parse(readFileSync(at("called.json"), "utf8"))).toMatchObject({ name: "save_order", arguments: { supplier: "Cimentos" } });
     expect(JSON.stringify(whatsapp.fake.sent)).not.toContain(PLANTED);
     expect(server.output()).not.toContain(PLANTED);
+  }, 300_000);
+
+  it("site: takes no yes of who was unlinked between the request and it", async () => {
+    rmSync(at("called.json"), { force: true });
+    hold();
+    await siteWrites("hold-again register the sand order", BOSS, true);
+    await turnOf("hold-again");
+    expect((await internal("group-connections", { action: "call", connection: "crm", tool: "save_order", arguments: { supplier: "Areias" } })).body.text).toContain("confirmation");
+    await comes(directSent, "Areias");
+    letGo();
+    await ok("DELETE", `/api/me/messengers/${engineerLink}`, undefined, linked);
+    await nextSecond();
+    await person(BOSS).write("Yes");
+    await pause(10_000);
+    expect(existsSync(at("called.json")), "not after the link is undone").toBe(false);
   }, 300_000);
 
   it("research: reads the findings saying nothing, and answers the divergences when the coordinator calls", async () => {
