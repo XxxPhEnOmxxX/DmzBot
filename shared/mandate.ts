@@ -42,6 +42,17 @@ export const mandateSchema = z.strictObject({
 });
 export type Mandate = z.infer<typeof mandateSchema>;
 
+/** The same field or tool, whatever the order of the keys. */
+const sameSource = (one: NonNullable<Mandate["writeOutside"]>["source"], other: NonNullable<Mandate["writeOutside"]>["source"]) =>
+  one.kind === "event" ? other.kind === "event" && one.field === other.field : other.kind === "tool" && one.tool === other.tool && one.server === other.server;
+
+/** Whether writing to people outside stays as it was, but for a lower limit, or is taken away. */
+export function writesNoMore(next: Mandate["writeOutside"], was: Mandate["writeOutside"]): boolean {
+  if (!next) return true;
+  return Boolean(was) && next.to === was!.to && next.reason === was!.reason && sameSource(next.source, was!.source) && next.perDay <= was!.perDay
+    && (next.defaultCountry === undefined || next.defaultCountry === was!.defaultCountry);
+}
+
 /** The tools of one connected app an automation may name as the source of a number, by the names people read. */
 export interface SourceApp { app: string; tools: { slug: string; name: string }[] }
 

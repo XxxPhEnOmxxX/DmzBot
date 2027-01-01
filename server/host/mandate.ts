@@ -7,7 +7,7 @@ import { resolve } from "node:path";
 
 import type { ActionClass } from "../../shared/action-class.ts";
 import { userErrorThrown } from "../user-errors.ts";
-import { mandateSchema, type ActionAsk, type Mandate, type MandateAnswer, type PageAnswer, type MandateRefusal, type SettledAnswer, type TurnRef, type UnattendedTurn, type WorkSubject } from "../../shared/mandate.ts";
+import { mandateSchema, writesNoMore, type ActionAsk, type Mandate, type MandateAnswer, type PageAnswer, type MandateRefusal, type SettledAnswer, type TurnRef, type UnattendedTurn, type WorkSubject } from "../../shared/mandate.ts";
 import type { Permission } from "../../shared/identity/permissions.ts";
 import type { AuditEntry } from "../identity/audit.ts";
 import { DRAFT_TOOL } from "../read-and-draft.ts";
@@ -114,13 +114,6 @@ export interface DemandWork {
 }
 export type DemandSource = (turn: TurnRef) => DemandWork | undefined;
 interface Behind { item?: AutomationItem; subject?: WorkSubject; link?: LinkWork; demand?: DemandWork }
-
-/** Whether writing to people outside stays as it was, but for a lower limit, or is taken away. */
-function writesNoMore(next: Mandate["writeOutside"], was: Mandate["writeOutside"]): boolean {
-  if (!next) return true;
-  return Boolean(was) && next.to === was!.to && next.reason === was!.reason && JSON.stringify(next.source) === JSON.stringify(was!.source) && next.perDay <= was!.perDay
-    && (next.defaultCountry === undefined || next.defaultCountry === was!.defaultCountry);
-}
 
 /** Whether `next` lets the automation do nothing that `was` did not. */
 export function narrows(next: Mandate, was: Mandate): boolean {
@@ -475,9 +468,10 @@ export function createMandate(deps: MandateDeps) {
         if (subject.kind !== "channel" && !sourcePath(source.field)) throw unwritten("serverError.mandate.writeOutsideFieldPath");
       }
     }
-    // Security: a save from the screen names only a tool the screen was given for this automation, also one that stays.
+    // Security: a save from the screen names only a tool the screen was given for this automation; one out of that list stays
+    // only as it was saved, or narrower.
     const named = mandate.writeOutside?.source;
-    if (by.screen && named?.kind === "tool" && !by.sourceTools?.includes(named.tool)) throw unwritten("serverError.mandate.writeOutsideToolGone");
+    if (by.screen && named?.kind === "tool" && !by.sourceTools?.includes(named.tool) && !writesNoMore(mandate.writeOutside, current(item).writeOutside)) throw unwritten("serverError.mandate.writeOutsideToolGone");
     const bots = item.botIds ?? [item.botId];
     // Security: a new name is one the screen offers, so nobody names an agent they have not been shown.
     const known = new Set([...(current(item).mayAsk ?? []).map((one) => `${one.kind}/${one.id}`), ...(deps.peersOf?.(bots) ?? []).map((one) => `bot/${one.id}`)]);

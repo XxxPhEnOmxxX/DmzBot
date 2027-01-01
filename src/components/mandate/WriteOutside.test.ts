@@ -98,8 +98,8 @@ describe("where the number comes from", () => {
 
   it("says the tools could not be loaded, and keeps the saved one in sight", () => {
     const host = draw(writeOutsideDraft(app), BOTH, [], true);
-    expect([combo().value, host.textContent!.includes("Couldn't load the tools right now. Try again.")]).toEqual(["GOOGLESHEETS_BATCH_GET", true]);
-    expect([host.textContent!.includes("No app connected"), host.textContent!.includes("no longer available")]).toEqual([false, false]);
+    expect([combo().value, host.textContent!.includes("Couldn't load the tools right now.")]).toEqual(["GOOGLESHEETS_BATCH_GET", true]);
+    expect([host.textContent!.includes("No app connected"), host.textContent!.includes("no longer available"), host.textContent!.includes("right now. Try again.")]).toEqual([false, false, false]);
   });
 
   it("tries the tools again where they could not be loaded", () => {

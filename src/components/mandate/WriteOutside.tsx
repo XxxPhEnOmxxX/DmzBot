@@ -3,7 +3,7 @@
 import { useId } from "react";
 
 import { isCallingCode } from "../../../shared/calling-codes.ts";
-import { mandateSchema, WRITE_OUTSIDE_PER_DAY_MAX, type Mandate } from "../../../shared/mandate.ts";
+import { mandateSchema, WRITE_OUTSIDE_PER_DAY_MAX, writesNoMore, type Mandate } from "../../../shared/mandate.ts";
 import { cn } from "@/lib/cn";
 import { intlLocale, t } from "@/lib/i18n";
 import { LoadFailed } from "../LoadFailed";
@@ -31,16 +31,16 @@ export function writeOutsideDraft(had: Mandate["writeOutside"]): OutsideDraft {
 
 const fromOf = (draft: OutsideDraft, sources: OutsideSource[]): OutsideSource => sources.includes(draft.from) ? draft.from : sources[0]!;
 
-/** Null while it is off or something is missing. */
-export function writeOutsideOf(draft: OutsideDraft, sources: OutsideSource[], apps: SourceApp[] = []): NonNullable<Mandate["writeOutside"]> | null {
+/** Null while it is off or something is missing. A tool out of the list serves only what writes no more than `had`. */
+export function writeOutsideOf(draft: OutsideDraft, sources: OutsideSource[], apps: SourceApp[] = [], had?: Mandate["writeOutside"]): NonNullable<Mandate["writeOutside"]> | null {
   const to = draft.to.trim(), reason = draft.reason.trim(), country = draft.country.trim(), perDay = Number(draft.perDay);
   const from = fromOf(draft, sources), named = (from === "event" ? draft.field : draft.tool).trim();
   if (!draft.on || !to || !reason || !named || (country && !isCallingCode(country))) return null;
-  if (from === "tool" && !toolNamed(apps, named)) return null;
   if (!/^\d+$/.test(draft.perDay.trim()) || perDay < 1 || perDay > WRITE_OUTSIDE_PER_DAY_MAX) return null;
   // A connected app alone serves as a tool: one of the person's own servers is refused.
   const source = from === "event" ? { kind: from, field: named } : { kind: from, server: "composio", tool: named };
-  return { to, reason, source, perDay, ...(country && { defaultCountry: country }) };
+  const made = { to, reason, source, perDay, ...(country && { defaultCountry: country }) };
+  return from === "tool" && !toolNamed(apps, named) && !writesNoMore(made, had) ? null : made;
 }
 
 export function WriteOutside({ draft, sources, apps, failed = false, onDraft, onRetry }: { draft: OutsideDraft; sources: OutsideSource[]; apps: SourceApp[]; failed?: boolean; onDraft(next: OutsideDraft): void; onRetry(): void }) {
