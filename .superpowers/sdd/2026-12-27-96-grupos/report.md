@@ -13,7 +13,7 @@ P1 a P13 entraram na `main` pelos pull requests citados no ledger. O restante es
 | Entrega | Estado |
 | --- | --- |
 | skill do MCP pessoal do dono fora de conversa vinda de fora (exec-96a) | **entrou** (978198687d); os testes dela são da entrega dela, ver o ledger |
-| filtro do endereço na fala por gatilho (exec-96a) | a preencher |
+| filtro do endereço na fala por gatilho (exec-96a) | **entrou** (`e03f85a5e6`, e `a8ef147d5a` para a nota de voz) |
 
 ## Testes e gate
 
