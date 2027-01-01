@@ -162,4 +162,31 @@ describe("a Claude token where the bots could not use it", () => {
     expect(container.querySelector<HTMLButtonElement>('[data-provider-key-form] button[type="submit"]')!.disabled).toBe(true);
     expect(container.querySelector<HTMLInputElement>('[data-provider-key-form] input')!.disabled).toBe(true);
   });
+
+  it("signs Claude in with no terminal: the link, then the code, and never the token's command to run", async () => {
+    const claude = engine({ instanceId: "claude", driverKind: "claudeAgent", displayName: "Claude", declaration: undefined });
+    fixture.api.mockImplementation(async (path: string) => path.endsWith("/start")
+      ? { auth: { phase: "waiting", flowId: "f1", authorizationUrl: "https://claude.ai/oauth/authorize?code=true", expiresAt: new Date(Date.now() + 900_000).toISOString() } } : { ok: true });
+    render(claude);
+    flushSync(() => button("Sign in with Claude")!.click());
+    flushSync(() => container.querySelector<HTMLElement>("[data-claude-open]")!.click());
+    await settle();
+    expect(container.querySelector<HTMLAnchorElement>("a[data-claude-open]")!.href).toBe("https://claude.ai/oauth/authorize?code=true");
+    const code = container.querySelector<HTMLInputElement>("[data-claude-code] input")!;
+    flushSync(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(code, "alice-12345678#state");
+      code.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await submit("[data-claude-code]");
+    expect(fixture.api).toHaveBeenCalledWith("/api/instances/claude/credential/complete", { method: "POST", body: JSON.stringify({ flowId: "f1", code: "alice-12345678#state" }) });
+    expect(refreshInstances).toHaveBeenCalled();
+    expect(container.querySelector("[data-claude-sign-in]")).toBeNull();
+  });
+
+  it("offers no such sign-in for another AI, nor with the sandbox off", () => {
+    render(engine());
+    expect(container.querySelector("[data-claude-token-sign-in]")).toBeNull();
+    render(engine({ driverKind: "claudeAgent", declaration: undefined, credential: { state: "missing", sandboxOff: true } }));
+    expect(container.querySelector("[data-claude-token-sign-in]")).toBeNull();
+  });
 });

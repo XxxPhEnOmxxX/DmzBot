@@ -9,6 +9,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import type { ProviderCredentialStatus, ProviderDeclaration } from "../../shared/provider-credential";
+import { InAppSignIn } from "./ClaudeSignIn";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { KEY_FIELD } from "./keys/KeyRow";
 
@@ -38,6 +39,7 @@ export function ProviderKey({ instance, className }: { instance: InstanceInfo; c
   const secret = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [signingIn, setSigningIn] = useState(false);
   const [addressOpen, setAddressOpen] = useState(false);
   const [confirming, setConfirming] = useState<"credential" | "declaration" | null>(null);
   const { credential, declaration } = instance;
@@ -73,10 +75,13 @@ export function ProviderKey({ instance, className }: { instance: InstanceInfo; c
         <span>{t(copy.title)}</span>
         <span data-provider-key-state="" className="text-ink-secondary">{t(copy[credential.state])}</span>
       </p>
-      {!declarable && <p className="text-[12px] leading-relaxed text-ink-secondary">{t("providerToken.hint")}</p>}
-      {credential.sandboxOff && <p data-provider-notice="sandbox-off" role="alert" className="text-[12px] leading-relaxed text-danger">{t("providerToken.sandboxOff")}</p>}
+            {credential.sandboxOff && <p data-provider-notice="sandbox-off" role="alert" className="text-[12px] leading-relaxed text-danger">{t("providerToken.sandboxOff")}</p>}
       {credential.loginFile && <p data-provider-notice="login-file" role="alert" className="break-words text-[12px] leading-relaxed text-danger">{t("providerToken.loginFile", { path: credential.loginFile })}</p>}
       {!declarable && <p data-terms-notice="" className="text-[12px] leading-relaxed text-ink-secondary">{t("providerTerms.sharedAccount")}</p>}
+      {!declarable && !credential.sandboxOff && (signingIn
+        ? <InAppSignIn instance={instance} own={false} token onDone={() => setSigningIn(false)} />
+        : <button type="button" data-claude-token-sign-in="" disabled={busy} onClick={() => setSigningIn(true)} className={cn(BUTTON, credential.state !== "configured" && "ui-button-primary")}>{t("providerToken.signIn")}</button>)}
+      {!declarable && <p className="text-[12px] leading-relaxed text-ink-secondary">{t("providerToken.orPaste")}</p>}
       {declaration && <p className="break-all font-mono text-[11px] text-ink-secondary">{declaration.baseUrl}</p>}
       {(declaration || !declarable) && (
         <form data-provider-key-form="" onSubmit={saveKey} className="flex flex-wrap items-center gap-2">

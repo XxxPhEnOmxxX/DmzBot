@@ -11,6 +11,8 @@ import type { AppConfig } from "../config.ts";
 import { json, readBody } from "../harness/http.ts";
 import { setReleaseSource, type InternalAddress } from "../internal-addresses.ts";
 import type { AuditEntry } from "../identity/audit.ts";
+import { ClaudeSetupToken } from "../drivers/claude-setup-token.ts";
+import { FAKE_TOKEN, GOOD_CODE, fakeSetupToken } from "../testing/fake-setup-token.ts";
 import { CLAUDE_TOKEN_DESTINATION } from "../drivers/claude-token.ts";
 import { createProviderCredentialStore } from "../provider-credential-store.ts";
 import type { RequestAuth } from "../request-auth.ts";
@@ -44,6 +46,7 @@ async function serve(auth: RequestAuth = ownerTestSession(), sandbox?: { boxed()
   const credentials = createProviderCredentialStore(dataDir);
   const audit: AuditEntry[] = [], seen: unknown[] = [];
   for (const level of ["log", "warn", "error"] as const) vi.spyOn(console, level).mockImplementation((...args) => { seen.push(args); });
+  const { cli } = fakeSetupToken(dataDir);
   const cfg = { instances: {
     acme: { driver: "customAcp", config: { cli: "acme-agent" } },
     qwen: { driver: "qwenAgent", config: {} },
@@ -52,7 +55,7 @@ async function serve(auth: RequestAuth = ownerTestSession(), sandbox?: { boxed()
     plain: { driver: "codex", config: {} },
     "chatgpt-declared": { driver: "codex", config: {} },
     coder: { driver: "codex", config: { endpoint: { url: "https://llm.acme.test/v1", models: ["m"] } } },
-    claude: { driver: "claudeAgent", config: {} },
+    claude: { driver: "claudeAgent", config: { cli } },
     "claude-keyed": { driver: "claudeAgent", config: { requireApiKey: true } },
   } } as unknown as AppConfig;
   const deps = {
@@ -72,7 +75,7 @@ async function serve(auth: RequestAuth = ownerTestSession(), sandbox?: { boxed()
     activeGroupTurnForBot: () => null,
     visibleFor: () => ({ bot: () => true, thread: () => true }),
     providerCredentials: {
-      store: credentials, port: 8799, ...(sandbox ? { sandbox } : {}),
+      store: credentials, port: 8799, setupToken: new ClaudeSetupToken(), ...(sandbox ? { sandbox } : {}),
       record: (entry: AuditEntry) => { audit.push(entry); },
       resolve: async (host: string) => (ADDRESSES[host] ? [{ address: ADDRESSES[host]!, family: 4 }] : []),
     },
@@ -140,6 +143,28 @@ describe("a provider's declaration and key", () => {
     expect((await save("claude-keyed")).status).toBe(400);
     expect(await listed("claude-keyed")).not.toHaveProperty("credential");
     expect(everything()).not.toContain(SECRET);
+  });
+
+  it.runIf(process.platform === "linux")("signs Claude in from the page: the token goes to the vault and never to the answer", async () => {
+    const { call, listed, credentials, audit, told, everything } = await serve();
+    const { body: { auth } } = await call("POST", "/api/instances/claude/credential/start");
+    expect(auth).toMatchObject({ phase: "waiting", authorizationUrl: expect.stringContaining("https://claude.ai/oauth/authorize?") });
+    expect((await call("GET", `/api/instances/claude/credential/status?flowId=${auth.flowId}`)).body.auth).toEqual(auth);
+    expect(await call("POST", "/api/instances/claude/credential/complete", { flowId: auth.flowId, code: "1234" })).toMatchObject({ status: 400, body: { reason: "wrong_code", errorKey: "serverError.claudeToken.wrongCode" } });
+    expect(await call("POST", "/api/instances/claude/credential/complete", { flowId: auth.flowId, code: GOOD_CODE })).toEqual({ status: 200, body: { ok: true } });
+    expect(await credentials.current("claude", CLAUDE_TOKEN_DESTINATION)).toBe(FAKE_TOKEN);
+    expect(await listed("claude")).toMatchObject({ credential: { state: "configured" } });
+    expect(events(audit)).toEqual(["agents.provider-key-saved"]);
+    expect(told).toEqual(["claude"]);
+    expect(everything()).not.toContain(FAKE_TOKEN);
+    expect(everything()).not.toContain(GOOD_CODE);
+  });
+
+  it("offers that sign-in only for a Claude subscription, with the sandbox on, to who manages providers", async () => {
+    const { call } = await serve();
+    for (const id of ["claude-keyed", "acme", "absent"]) expect((await call("POST", `/api/instances/${id}/credential/start`)).status).toBe(404);
+    expect((await (await serve(ownerTestSession(), { boxed: () => false, loginFile: () => undefined })).call("POST", "/api/instances/claude/credential/start")).status).toBe(409);
+    expect((await (await serve(holding("bots.manage"))).call("POST", "/api/instances/claude/credential/start")).status).toBe(403);
   });
 
   it("removes the key: the next request has none", async () => {

@@ -144,15 +144,17 @@ function TerminalSignIn({ instance, onDone, onStart }: { instance: InstanceInfo;
   );
 }
 
-function SmallPrint() {
-  const [before, after = ""] = t("claudeSignIn.inApp.smallPrint").split("{command}");
-  return <p className="text-[12px] leading-relaxed text-ink-tertiary">{before}<code className="font-mono">claude auth login</code>{after}</p>;
+function SmallPrint({ token }: { token: boolean }) {
+  const [before, after = ""] = t(token ? "providerToken.smallPrint" : "claudeSignIn.inApp.smallPrint").split("{command}");
+  return <p className="text-[12px] leading-relaxed text-ink-tertiary">{before}<code className="font-mono">{token ? "claude setup-token" : "claude auth login"}</code>{after}</p>;
 }
 
 /** Away from the computer: the server runs `claude auth login` there, the person signs in on Claude's page, and the code
  * Claude shows is pasted back. Security: the code goes to that command once; it is never logged, stored or shown again. */
-function InAppSignIn({ instance, own, onDone, onStart }: {
-  instance: InstanceInfo; own: boolean; onDone?: (signedIn: boolean) => void; onStart?: () => void;
+export function InAppSignIn({ instance, own, token = false, onDone, onStart }: {
+  instance: InstanceInfo; own: boolean;
+  /** Makes the one-year token the server keeps, in place of signing Claude Code itself in. */
+  token?: boolean; onDone?: (signedIn: boolean) => void; onStart?: () => void;
 }) {
   const { refreshInstances, refreshModels } = useStoreActions();
   const instanceId = instance.instanceId;
@@ -163,7 +165,7 @@ function InAppSignIn({ instance, own, onDone, onStart }: {
   const [busy, setBusy] = useState<"start" | "finish" | "cancel" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const fieldId = useId(), hintId = useId(), detailsId = useId();
-  const base = `/api/instances/${encodeURIComponent(instanceId)}/${own ? "own-auth" : "auth"}`;
+  const base = `/api/instances/${encodeURIComponent(instanceId)}/${token ? "credential" : own ? "own-auth" : "auth"}`;
   const link = claudeSignInLink(auth?.authorizationUrl);
   const flowId = auth?.phase === "waiting" ? auth.flowId : null;
   const remotePlace = useRemoteSignInPlace();
@@ -299,8 +301,8 @@ function InAppSignIn({ instance, own, onDone, onStart }: {
         </form>
       )}
       {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
-      <SmallPrint />
-      {!own && <p data-terms-notice="" className="text-[12px] leading-relaxed text-ink-secondary">{t("providerTerms.sharedAccount")}</p>}
+      <SmallPrint token={token} />
+      {!own && !token && <p data-terms-notice="" className="text-[12px] leading-relaxed text-ink-secondary">{t("providerTerms.sharedAccount")}</p>}
       <div className="flex flex-wrap items-center gap-3">
         {output.length > 0 && (
           <button type="button" aria-expanded={details} aria-controls={detailsId} onClick={() => setDetails((open) => !open)}
@@ -309,7 +311,7 @@ function InAppSignIn({ instance, own, onDone, onStart }: {
             <ChevronDown size={12} aria-hidden="true" className={cn("transition-transform duration-[120ms] motion-reduce:transition-none", details && "rotate-180")} />
           </button>
         )}
-        {!own && <ApiKeyLink />}
+        {!own && !token && <ApiKeyLink />}
       </div>
       {output.length > 0 && (
         <pre id={detailsId} hidden={!details} data-claude-output=""
