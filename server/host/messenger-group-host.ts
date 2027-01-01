@@ -29,7 +29,7 @@ import { createMessengerGroupNotices, type MessengerGroupNoticesDeps } from "./m
 import { createRefusals, type RefusalsDeps } from "./messenger-refusals.ts";
 import { fileWords, imageRoom, quoted as asQuote, untagged, type ImageRoom } from "./messenger-words.ts";
 
-export interface MessengerGroupHostDeps extends Pick<MessengerGroupDeps, "lines" | "busy">, RefusalsDeps, Pick<GroupHooks, "nameOf" | "uses">, Pick<GroupFacts, "confines" | "connects"> {
+export interface MessengerGroupHostDeps extends Pick<MessengerGroupDeps, "lines" | "busy" | "zone">, RefusalsDeps, Pick<GroupHooks, "nameOf" | "uses">, Pick<GroupFacts, "confines" | "connects"> {
   store: Pick<MessengerDb, "db" | "open" | "seal" | "refOf">;
   callers: Pick<GroupCallers, "keep" | "of">;
   /** Whether the service holds this channel back. */
@@ -79,7 +79,7 @@ export interface MessengerGroupHostDeps extends Pick<MessengerGroupDeps, "lines"
 
 export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
   const { store: { db, open, refOf }, talks, groups, channel } = deps;
-  const talk = createMessengerGroup({ db, refOf, store: talks, lines: deps.lines, busy: deps.busy, channelName: (id) => channel(id)?.name ?? null });
+  const talk = createMessengerGroup({ db, refOf, store: talks, lines: deps.lines, busy: deps.busy, zone: deps.zone, channelName: (id) => channel(id)?.name ?? null });
   const channelOf = (group: string): string | null => {
     const found = db.prepare("SELECT channel FROM conversations WHERE id = ? AND kind = 'group'").get(group)?.channel;
     return typeof found === "string" ? found : null;
