@@ -124,11 +124,19 @@ describe("the triggers of a link, by who reads them", () => {
     const text = row("t1").textContent!;
     expect(text).toContain(t("automations.channel.word", { words: `“leak” ${t("automations.channel.or")} “no water”`, where: "Block A" }));
     expect(text).toContain(t("studio.channels.trigger.state.on"));
-    expect(text).toContain(t("studio.channels.trigger.day", { count: 7 }));
+    expect(text).toContain(t("studio.channels.trigger.day.other", { count: 7 }));
     expect(text).toContain(t("studio.channels.trigger.dropped", { count: 2 }));
     expect(text).toContain("Rui");
     for (const name of ["turnOff", "edit", "remove"] as const) expect(button(t(`studio.channels.trigger.${name}Of`, { name: "Leaks" }))).toBeTruthy();
     expect(button(t("studio.channels.trigger.add"))).toBeTruthy();
+  });
+
+  it("counts one firing in the singular", async () => {
+    setLocale("pt-br");
+    held = [trigger({ day: 1 }), trigger({ id: "t2", name: "Door", day: 2 })];
+    await open();
+    expect(row("t1").textContent).toContain("1 disparo em 24 h");
+    expect(row("t2").textContent).toContain("2 disparos em 24 h");
   });
 
   it("lets who manages the channel but does not edit the bot turn off and remove, and nothing else", async () => {

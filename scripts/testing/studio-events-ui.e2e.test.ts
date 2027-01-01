@@ -30,6 +30,18 @@ if (!enabled) console.info("skipping the Studio events UI e2e: set DMZ_UI_E2E=1 
 
 const flow = JSON.parse(readFileSync(new URL("../../server/testing/fixtures/event-flows/format-1/work-orders.json", import.meta.url), "utf8")) as FlowDocument;
 const pressText = (label: string) => `(() => { const one = [...document.querySelectorAll("button")].find((button) => (button.getAttribute("aria-label") ?? button.textContent.trim()) === ${JSON.stringify(label)} && !button.disabled); one?.click(); return Boolean(one); })()`;
+/** Scrolls the open node until the button is in it, and says whether what lies at its middle is the button itself, with the
+ * node's foot above the map's pill and clear of the small map. */
+const reachable = (label: string) => `(() => {
+  const one = [...document.querySelectorAll("[data-studio-open] button")].find((button) => button.textContent.trim() === ${JSON.stringify(label)} && !button.disabled);
+  if (!one) return false;
+  const scroller = one.closest(".overflow-y-auto"), over = one.getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom;
+  if (over > 0) scroller.scrollTop += over;
+  const box = one.getBoundingClientRect(), card = scroller.parentElement.getBoundingClientRect();
+  const pill = document.querySelector("[data-studio-talk]")?.getBoundingClientRect(), small = document.querySelector("[data-studio-minimap]")?.getBoundingClientRect();
+  const on = (other) => other && card.left < other.right && card.right > other.left && card.top < other.bottom && card.bottom > other.top;
+  return one.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)) && !on(pill) && !on(small);
+})()`;
 const says = (text: string) => `document.body.textContent.includes(${JSON.stringify(text)})`;
 
 (enabled ? it : it.skip)("opens an event channel on the map, links and takes out its bots, and has the menu on a phone", async () => {
@@ -185,6 +197,8 @@ const says = (text: string) => `document.body.textContent.includes(${JSON.string
     await press("Turn on the trigger Office fell");
     await until(`(() => { const one = document.querySelector('input[name="mandate-model"]'); one?.click(); return Boolean(one); })()`, 30_000);
     await press("Confirm");
+    await until(reachable("Apply"), 30_000);
+    await shot("triggers-1-confirm");
     await press("Apply");
     await expect.poll(async () => (await triggers())[0]!.state, { timeout: 20_000 }).toBe("on");
 
@@ -316,6 +330,8 @@ const says = (text: string) => `document.body.textContent.includes(${JSON.string
       await press(`Ligar o gatilho ${name}`);
       await until(`(() => { const one = document.querySelector('input[name="mandate-model"]'); one?.click(); return Boolean(one); })()`, 30_000);
       await press("Confirmar");
+      await until(reachable("Aplicar"), 30_000);
+      await shot(`groups-confirm-${words ? "word" : "newcomer"}`);
       await press("Aplicar");
       await expect.poll(async () => (await triggers()).find((one) => one.name === name)?.state, { timeout: 20_000 }).toBe("on");
     };
@@ -337,7 +353,7 @@ const says = (text: string) => `document.body.textContent.includes(${JSON.string
     await expect.poll(worked, { timeout: 240_000, interval: 2_000 }).toBe(2);
     await open();
     await link();
-    await until(`(${section}).textContent.includes("1 disparos em 24 h")`, 30_000);
+    await until(`(${section}).textContent.includes("1 disparo em 24 h")`, 30_000);
     await shot("groups-fired");
   } finally {
     page?.close();
