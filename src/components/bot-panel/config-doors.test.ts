@@ -23,7 +23,7 @@ const DOORS: readonly (readonly [file: string, call: string, lands: readonly Lan
   ...[0, 1, 2, 3].map(() => ["components/ChatView.tsx", CHAT, [MEMORY, OVERVIEW]] as const),
   ["components/ChatView.tsx", "openBotSettings(dispatch, \"memory\")", [MEMORY]],
   ["components/ComputerFilesPane.tsx", "openBotSettings(dispatch, \"access\", { page: \"folder\" })", [["access", "folder", { open: "folders" }]]],
-  ["components/ComputerPanel.tsx", "openBotSettings(dispatch, where, { botId: bot.id })", [OVERVIEW, ["access", undefined, card("where")]]],
+  ["components/ComputerPanel.tsx", "openBotSettings(dispatch, where, { botId: bot.id, page: toSettings.page })", [OVERVIEW, ["access", undefined, card("where")], ["access", "connections", card("connections")]]],
   ["components/EngineUsage.tsx", "openBotSettings(dispatch, \"model\")", [MODEL]],
   ["components/FirstReplyRescueRow.tsx", "openBotSettings(dispatch, \"model\", { botId: rescue.botId })", [MODEL]],
   ["components/HeaderThreadTabs.tsx", "openBotSettings(dispatch, \"overview\")", [OVERVIEW]],
@@ -35,6 +35,8 @@ const DOORS: readonly (readonly [file: string, call: string, lands: readonly Lan
   ["components/SidebarThreadLabels.tsx", "openBotSettings(dispatch, \"overview\", { botId: bot.id, page: \"threads\" })", [THREADS]],
   ["components/SidebarThreadRow.tsx", "openBotSettings(dispatch, \"memory\", { botId })", [MEMORY]],
   ["components/VoiceSetupDialog.tsx", "openBotSettings(dispatch, \"voice\", { botId: bot.id })", [["voice", undefined, card("voice")]]],
+  ["components/studio/AssemblyNote.tsx", "openBotSettings(dispatch, \"overview\", { botId: id })", [OVERVIEW]],
+  ["components/studio/LinkPreview.tsx", "openBotSettings(dispatch, \"access\", { botId: bot, page: \"connections\" })", [["access", "connections", card("connections")]]],
   ["components/studio/StudioPage.tsx", "openBotSettings(dispatch, \"overview\", { botId: parseNodeId(id)!.id })", [OVERVIEW]],
   ["components/studio/UnitMenu.tsx", "openBotSettings(dispatch, section, { botId: bot.id })", [OVERVIEW, MODEL]],
 ];
