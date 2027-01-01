@@ -23,6 +23,7 @@ import { NodeMenu } from "./NodeMenu";
 import { NewPersonModal } from "./people/NewPersonModal";
 import { linkChoices } from "./use-link-drag";
 import { linksFrom } from "@/lib/studio/link-drag";
+import { standingOfEvent } from "../../../shared/channel-standing";
 import type { StudioMoves } from "./StudioMoves";
 import { howManyPeople, personNote } from "./person-words";
 import { NODE_NOTE } from "./StudioNodeFrame";
@@ -131,25 +132,30 @@ export function StudioList({ view, tree: whole, bots, person, choice, onChoice, 
       </span>
     </button>;
   };
+  const eventNote = (id: string) => {
+    const one = view.nodes.find((node) => node.id === id);
+    return `${t("studio.channels.event.kind")} · ${t(`studio.channels.standing.${standingOfEvent(one?.state ?? "", one?.why ?? null).standing}`)}`;
+  };
   const branchRow = (node: TreeNode) => {
     const { key, id, kind, name, role, children } = node;
     const open = opened.has(key), within = [...inside.get(key) ?? []], Arrow = open ? ChevronDown : ChevronRight;
     const part = kind === "people" ? howManyPeople(children.length) : personNote(states.get(id), role);
     const face = <>
-      <Arrow size={16} aria-hidden className={cn("shrink-0 text-ink-secondary", !open && "rtl:-scale-x-100", (!children.length || kind === "channel" || kind === "person") && "invisible")} />
+      <Arrow size={16} aria-hidden className={cn("shrink-0 text-ink-secondary", !open && "rtl:-scale-x-100", (!children.length || kind === "channel" || kind === "event-channel" || kind === "person") && "invisible")} />
       {kind === "person" && <InitialsAvatar initials={profileInitials({ name })} size={28} fontSize={12} className="bg-control text-[12px]" />}
       {kind === "people" && <Users size={20} aria-hidden className="mx-1 shrink-0 text-ink-secondary" />}
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-2"><span title={name} className={cn(NAME, kind === "unit" && "font-semibold")}><bdi>{name}</bdi></span>{!open && within.some(unread) && <Unread />}</span>
         {kind === "person" || kind === "people" ? part && <span className={cn("block truncate text-ink-secondary", NODE_NOTE)}>{part}</span>
           : kind === "channel" ? <span className={cn("block truncate text-ink-secondary", NODE_NOTE)}>{channelState({ state: view.nodes.find((one) => one.id === id)?.state ?? "", why: undefined })}</span>
+          : kind === "event-channel" ? <span className={cn("block truncate text-ink-secondary", NODE_NOTE)}>{eventNote(id)}</span>
           : <BranchNote bots={within.length} needing={within.filter((bot) => bots.get(bot)?.state === "needs-you").length} held={held.get(id)} />}
         {mark(key)}
       </span>
     </>;
     const activate = kind === "unit" ? activating?.(id) : undefined;
     // A channel and a person open from their row, so what is under them has a button of its own.
-    const channel = kind === "channel", opens = channel || kind === "person";
+    const channel = kind === "channel" || kind === "event-channel", opens = channel || kind === "person";
     const row = opens ? <button type="button" data-studio-row data-key={key} data-studio-changed={changed(key)} aria-current={chosen.includes(key) || undefined} onClick={() => onChoose(node)} className={cn(ROW, "hover:bg-ink/[0.06]", ringed(key))}>{face}</button>
       : children.length ? <button type="button" data-studio-row data-key={key} data-studio-changed={changed(key)} aria-expanded={open} onClick={() => onChoice(new Map(choice).set(key, !open))} className={cn(ROW, "hover:bg-ink/[0.06]", ringed(key))}>{face}</button>
       : <div data-studio-row data-key={key} data-studio-changed={changed(key)} tabIndex={-1} className={cn(ROW, ringed(key))}>{face}</div>;

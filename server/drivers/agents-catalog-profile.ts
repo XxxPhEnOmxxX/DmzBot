@@ -63,6 +63,8 @@ export interface CatalogProfile {
   writeFirstTemplates?: boolean;
   /** The conversation is of a messenger's group: only what is on a closed list is mounted. Absent means off. */
   messengerGroup?: boolean;
+  /** It is the work of a trigger of that group, which may also ask to speak there. */
+  messengerSpeak?: boolean;
   /** Someone outside is answered there only about a matter: one tool is mounted. Absent means off. */
   messengerMatter?: boolean;
   imageGeneration?: boolean;
@@ -107,7 +109,8 @@ export function catalogProfileFromEnv(env: NodeJS.ProcessEnv): CatalogProfile {
     lines: env.DMZ_LINES === "1",
     messenger: env.DMZ_MESSENGER === "1" || env.DMZ_MESSENGER === "both", messagesLeft: env.DMZ_MESSENGER === "left" || env.DMZ_MESSENGER === "both",
     writeFirst: env.DMZ_WRITE_FIRST === "1" || env.DMZ_WRITE_FIRST === "templates", writeFirstTemplates: env.DMZ_WRITE_FIRST === "templates",
-    messengerGroup: env.DMZ_MESSENGER_GROUP === "1",
+    messengerGroup: env.DMZ_MESSENGER_GROUP === "1" || env.DMZ_MESSENGER_GROUP === "trigger",
+    messengerSpeak: env.DMZ_MESSENGER_GROUP === "trigger",
     messengerMatter: env.DMZ_MESSENGER_MATTER === "1",
     imageGeneration: env.DMZ_IMAGE_GENERATION === "1",
     videoGeneration: env.DMZ_VIDEO_GENERATION === "1",

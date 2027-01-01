@@ -43,12 +43,12 @@ function fixture() {
   const decide = (by: string, group: string, decision: Partial<GroupDecision> = {}) => groups.activate(by, group, groups.group(group)!.revision, { mode: "follows", bots: ["quotes"], tools: [], ...decision });
   decide(admin, "g"); decide(admin, "g2", { mode: "acts" }); decide(admin, "called", { mode: "called", bots: ["quotes", "spare"] }); decide(admin, "o"); decide(lia, "p", { bots: ["of-lia"] });
 
-  const edits = new Set([`${admin} quotes`, `${second} quotes`, `${admin} spare`, `${lia} of-lia`, `${bo} quotes`]), expiry = { on: true };
+  const edits = new Set([`${admin} quotes`, `${second} quotes`, `${admin} spare`, `${lia} of-lia`, `${bo} quotes`]), expiry = { on: true }, confining = { on: true as boolean | null };
   const triggers = createMessengerTriggers(db, messengers, groups, clock.now);
-  const facts = { edits: (person: string, bot: string) => edits.has(`${person} ${bot}`), expires: () => expiry.on };
+  const facts = { edits: (person: string, bot: string) => edits.has(`${person} ${bot}`), expires: () => expiry.on, confines: () => { if (confining.on === null) throw new Error("unread"); return confining.on; } };
   triggers.judgeWith(facts);
   const audited = () => readAudit(db, { limit: 200 }).events.filter(({ event }) => event.startsWith("agents.messenger-trigger-")).reverse();
-  return { db, clock, admin, second, lia, bo, bots, messengers, groups, triggers, main, other, own, at, linkOf, allow, edits, expiry, audited, facts };
+  return { db, clock, admin, second, lia, bo, bots, messengers, groups, triggers, main, other, own, at, linkOf, allow, edits, expiry, confining, audited, facts };
 }
 const refusal = (work: () => unknown): [number, string] | "done" => {
   try { work(); } catch (error) { if (error instanceof MessengerError) return [error.status, error.code]; throw error; }
@@ -283,6 +283,20 @@ describe("one that is on waits", () => {
     const { db, standing } = on(), before = rows(db);
     standing();
     expect(rows(db)).toBe(before);
+  });
+});
+
+describe("an engine that cannot run a turn with nothing of its own", () => {
+  it("leaves a trigger of a group waiting, also when it cannot be told, and not one for a channel that falls", () => {
+    const { triggers, admin, main, linkOf, confining } = fixture(), link = linkOf(main);
+    const said = triggers.add(admin, link, word("g")), down = triggers.add(admin, link, DOWN);
+    for (const one of [said, down]) triggers.turn(admin, one.id, 1, true);
+    for (const on of [false, null]) {
+      confining.on = on;
+      expect(triggers.standingOf(said.id), String(on)).toEqual({ is: "waiting", why: "engine" });
+      expect(triggers.firesAt(said.id, "g")).toBe(false);
+      expect(triggers.standingOf(down.id)).toEqual({ is: "on" });
+    }
   });
 });
 

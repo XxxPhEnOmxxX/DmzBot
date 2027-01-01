@@ -4,6 +4,7 @@
 import type { BurstManager } from "../burst/manager.ts";
 import type { ConnectionRequests } from "../connection-requests.ts";
 import type { Coordinator } from "../coordinator.ts";
+import type { RoutineManager } from "../routines.ts";
 import { serverLine } from "../server-lines.ts";
 import type { Store } from "../store.ts";
 
@@ -12,12 +13,13 @@ export interface DeletedRunsDeps {
   coordinator: Pick<Coordinator, "stopWaitedFor" | "forgetThreads">;
   bursts: Pick<BurstManager, "forgetThreads">;
   connectionRequests: Pick<ConnectionRequests, "forgetThreads">;
+  routines: Pick<RoutineManager, "forgetTriggerFailures">;
   language(threadId: string): string | undefined;
   /** What else keeps something of a conversation outside it, gone before it is (link-notes.ts, person-inbox.ts). */
   also?: ReadonlyArray<{ forgetThreads(threadIds: readonly string[]): void }>;
 }
 
-export function createDeletedRuns({ store, coordinator, bursts, connectionRequests, language, also = [] }: DeletedRunsDeps) {
+export function createDeletedRuns({ store, coordinator, bursts, connectionRequests, routines, language, also = [] }: DeletedRunsDeps) {
   /** The other bot's conversation says why its work stopped. Security: never of which conversation, nor who deleted it. */
   function told(stopped: readonly { threadId: string }[]): void {
     for (const { threadId } of stopped) {
@@ -34,6 +36,7 @@ export function createDeletedRuns({ store, coordinator, bursts, connectionReques
     told(coordinator.forgetThreads(threadIds));
     bursts.forgetThreads(threadIds);
     for (const one of also) one.forgetThreads(threadIds);
+    routines.forgetTriggerFailures(threadIds);
     before(threadIds);
   };
 

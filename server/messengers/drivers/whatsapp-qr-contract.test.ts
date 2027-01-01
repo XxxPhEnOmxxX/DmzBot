@@ -48,6 +48,7 @@ messengerContract("WhatsApp by a paired phone", async (): Promise<ContractRig> =
       account: "DmzBot",
       put(name) { const id = gid(name); fake.group(id, [other()]); inOrder(() => fake.addAccount(id, other())); },
       takeOut(name) { const id = gid(name); inOrder(() => fake.removeMember(id, account, other())); },
+      enter(name, sender) { const id = gid(name); inOrder(() => fake.addMember(id, `${sender}@lid`, other())); },
       move: () => false,
       let(name, may) { const id = gid(name); inOrder(() => fake.announce(id, !may.writes, other())); return true; },
       write({ group: name, sender, text, calls, quoted }) {

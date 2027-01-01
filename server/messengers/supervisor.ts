@@ -320,7 +320,7 @@ export function createSupervisor(deps: SupervisorDeps) {
         // The server may have died between the refusal and the end of the session.
         if (why && driver) tell(id, () => endSession(id, why, driver));
         if (!on) tell(id, () => deps.over(id));
-        else if (why) enter(line, { is: "refused", why });
+        else if (why) { enter(line, { is: "refused", why }); if (why !== "unpaired") out(line, why); }
         else void run(line, () => begin(line));
       }
     },

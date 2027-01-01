@@ -8,6 +8,7 @@ import type { TriggerBatch, TriggerEvents } from "../messengers/trigger-events.t
 import { personKeyOf } from "../person-key.ts";
 import type { EventRunInput } from "../routine-events.ts";
 import type { RoutineRun } from "../routines.ts";
+import { savesOpen } from "../save-batch.ts";
 import type { Store } from "../store.ts";
 import { lineIntro } from "../work-lines/line-intro.ts";
 import type { Line, NamedKey } from "../work-lines/lines.ts";
@@ -17,12 +18,25 @@ import type { WorkLinesHost } from "./work-lines-host.ts";
 
 const RETRY_MS = 60_000;
 const SOURCE = "messenger-trigger:";
+/** A trigger's kind never changes, so the line says by itself that what it holds is of a channel that fell. */
+const DOWN = `${SOURCE}down:`;
 const LET_GO = "What this was to be done for no longer holds";
 const ENDED = new Set<RoutineRun["status"]>(["completed", "failed", "missed", "cancelled"]);
 const nameOf = (error: unknown): string => (error instanceof Error ? error.name : "error");
 
 /** Security: of a trigger, and not of the group it is about, whose origin it shares with other lines. */
 export const isTriggerLine = (line: Pick<Line, "origin" | "source"> | null | undefined): boolean => line?.origin === "group" && line.source.startsWith(SOURCE);
+/** Of a channel that fell: nothing a group said is in it. */
+export const isDownLine = (line: Pick<Line, "origin" | "source">): boolean => isTriggerLine(line) && line.source.startsWith(DOWN);
+const triggerIdOf = (source: string): string => source.slice(source.startsWith(DOWN) ? DOWN.length : SOURCE.length);
+/** The trigger whose work about a channel that fell this line holds; null for any other line. */
+export const downTriggerOf = (line: Pick<Line, "origin" | "source">): string | null => (isDownLine(line) ? triggerIdOf(line.source) : null);
+
+/** Whether a trigger opened this conversation, as the conversation itself says. */
+export function openedByTrigger(store: Pick<Store, "botByThread" | "taskByThread">, threadId: string): boolean {
+  const bot = store.botByThread(threadId);
+  return bot !== undefined && bot !== null && store.taskByThread(bot.id, threadId)?.creationKey?.startsWith(SOURCE) === true;
+}
 
 /** What who answers for a trigger is to hear. */
 export interface TriggerNotice { type: "failed" | "dropped"; trigger: string; name: string; bot: string; person: string }
@@ -36,7 +50,7 @@ export interface TriggerWorkDeps {
   check(trigger: string): AutomationPause | undefined;
   runs: { enqueueWebhook(input: EventRunInput): { id: string }; cancelRun(id: string, reason: string): Promise<unknown>; runById(id: string): Run | undefined };
   lines: Pick<WorkLinesHost, "registry" | "refusal">;
-  store: Pick<Store, "bot" | "tasks" | "createTask" | "taskByThread" | "setTaskClosedBy" | "activePath">;
+  store: Pick<Store, "bot" | "botByThread" | "tasks" | "createTask" | "taskByThread" | "setTaskClosedBy" | "activePath">;
   refOf(space: string, id: string): string;
   /** Someone took this conversation over: its work ending does not close it. */
   kept(threadId: string): boolean;
@@ -51,7 +65,7 @@ export function createTriggerWork({ events, triggers, channelName, check, runs, 
   const holding = ({ trigger, place }: TriggerBatch): MessengerTrigger | null => (check(trigger) === undefined && triggers.firesAt(trigger, place) ? triggers.byId(trigger) : null);
   /** The batch of a run that is of a trigger. */
   const batchOf = ({ batchRef }: Pick<Run, "batchRef">): TriggerBatch | null => (batchRef === undefined ? null : events.batch(batchRef));
-  const keyOf = ({ id, bot, name }: MessengerTrigger, place: string): NamedKey => ({ bot, origin: "group", source: `${SOURCE}${id}`, ref: refOf("trigger-line", place), label: name });
+  const keyOf = ({ id, bot, name, kind }: MessengerTrigger, place: string): NamedKey => ({ bot, origin: "group", source: `${kind === "down" ? DOWN : SOURCE}${id}`, ref: refOf("trigger-line", place), label: name });
 
   function leave(ids: readonly string[]): void {
     for (const id of ids) runs.cancelRun(id, LET_GO).catch((error: unknown) => { console.error(`channel triggers: could not cancel run ${id} (${nameOf(error)})`); });
@@ -116,10 +130,21 @@ export function createTriggerWork({ events, triggers, channelName, check, runs, 
     if (bot && task && !task.closedBy) store.setTaskClosedBy(bot.id, threadId, { botId: bot.id, name: bot.name, at: Date.now() });
   }
 
-  function over({ id, status, threadId, webhookId }: Run): void {
-    events.ended(id);
+  // Noted only after the queue's own file says the run is over (save-batch.ts writes it as the pass returns). A stop
+  // before that runs it again, and a conversation closed by then would have another opened for a work that has nothing.
+  function over(run: Run): void {
+    if (!savesOpen()) return noteOver(run);
+    queueMicrotask(() => {
+      try { noteOver(run); }
+      catch (error) { console.error(`channel triggers: could not note the end of run ${run.id} (${nameOf(error)})`); }
+    });
+  }
+
+  function noteOver({ id, status, threadId, webhookId }: Run): void {
+    // Noted last: a stop in the middle leaves the run as running, and the start of the server ends it again.
     if (threadId) close(threadId, status);
     if (!letGo.delete(id) && (status === "failed" || status === "missed") && webhookId !== undefined) news("failed", webhookId);
+    events.ended(id);
     schedule();
   }
 
@@ -193,12 +218,22 @@ export function createTriggerWork({ events, triggers, channelName, check, runs, 
       const batch = batchOf(run), trigger = batch && triggers.byId(batch.trigger);
       return batch && trigger ? { key: keyOf(trigger, batch.place) } : null;
     },
+    /** Whether this conversation is of the work of a trigger of a group, which runs as a turn of that group does (spec
+     * 2026-12-27-99, section 5). Security: what cannot be read is held to that. Its own conversation says it is a
+     * trigger's, so one that cannot be read elsewhere is not taken for someone's. */
+    confinedOf(threadId: string): boolean {
+      try {
+        if (!openedByTrigger(store, threadId)) return false;
+        const line = lines.registry()?.lineOfThread(threadId);
+        return !line || !isTriggerLine(line) || triggers.byId(triggerIdOf(line.source))?.kind !== "down";
+      } catch { return true; }
+    },
     /** The line a conversation of a trigger works in, and the group it is about, while the trigger still watches it; null
      * for a conversation of no trigger. */
     lineOf(threadId: string): { line: string; trigger: string; group: string | null } | null {
       const line = lines.registry()?.lineOfThread(threadId);
       if (!line || !isTriggerLine(line)) return null;
-      const trigger = line.source.slice(SOURCE.length), group = triggers.byId(trigger)?.groups.find((one) => refOf("trigger-line", one) === line.ref);
+      const trigger = triggerIdOf(line.source), group = triggers.byId(trigger)?.groups.find((one) => refOf("trigger-line", one) === line.ref);
       return { line: line.id, trigger, group: group !== undefined && triggers.firesAt(trigger, group) ? group : null };
     },
     /** The line of each group a trigger watches; null where no work of it was done. */
@@ -208,7 +243,7 @@ export function createTriggerWork({ events, triggers, channelName, check, runs, 
     },
     /** The person key of whom this conversation's asks are for; null when no trigger opened it. */
     authorOf(threadId: string): string | null {
-      const line = lines.registry()?.lineOfThread(threadId), trigger = line && isTriggerLine(line) ? triggers.byId(line.source.slice(SOURCE.length)) : null;
+      const line = lines.registry()?.lineOfThread(threadId), trigger = line && isTriggerLine(line) ? triggers.byId(triggerIdOf(line.source)) : null;
       return trigger && personKeyOf(trigger.responsible);
     },
   };

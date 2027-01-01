@@ -30,6 +30,8 @@ export interface AgentsConversation {
   writeFirst?: boolean | "templates";
   /** It is of a messenger's group. */
   messengerGroup?: boolean;
+  /** It is the work of a trigger of that group. */
+  messengerTrigger?: boolean;
   /** Someone outside is answered there only about a matter. */
   messengerMatter?: boolean;
   /** The bot has no computer: none connected to it, none shared by its group. */
@@ -64,7 +66,7 @@ export function agentsServerEnv(conversation: AgentsConversation, turn: AgentsTu
     DMZ_SKILL_BURGER: flag(host.skillBurger !== false),
     DMZ_MEMORY_ENABLED: flag(bot.memoryEnabled !== false),
     DMZ_SHARED_COMPUTERS_ENABLED: flag(host.sharedComputers),
-    DMZ_TEAM_PEOPLE: flag(host.team), DMZ_ROOM: flag(conversation.room), DMZ_CHANNEL_EVENTS: flag(conversation.channelEvents === true), ...(conversation.lines ? { DMZ_LINES: "1" } : {}), ...(conversation.messenger ? { DMZ_MESSENGER: conversation.messenger === true ? "1" : conversation.messenger } : {}), ...(conversation.writeFirst ? { DMZ_WRITE_FIRST: conversation.writeFirst === "templates" ? "templates" : "1" } : {}), ...(conversation.messengerGroup ? { DMZ_MESSENGER_GROUP: "1" } : {}), ...(conversation.messengerMatter ? { DMZ_MESSENGER_MATTER: "1" } : {}),
+    DMZ_TEAM_PEOPLE: flag(host.team), DMZ_ROOM: flag(conversation.room), DMZ_CHANNEL_EVENTS: flag(conversation.channelEvents === true), ...(conversation.lines ? { DMZ_LINES: "1" } : {}), ...(conversation.messenger ? { DMZ_MESSENGER: conversation.messenger === true ? "1" : conversation.messenger } : {}), ...(conversation.writeFirst ? { DMZ_WRITE_FIRST: conversation.writeFirst === "templates" ? "templates" : "1" } : {}), ...(conversation.messengerGroup ? { DMZ_MESSENGER_GROUP: conversation.messengerTrigger ? "trigger" : "1" } : {}), ...(conversation.messengerMatter ? { DMZ_MESSENGER_MATTER: "1" } : {}),
     DMZ_VOICE_NOTES: flag(host.voiceNotes),
     DMZ_SPEECH: flag(host.speech === true),
     DMZ_X_RESEARCH: flag(host.x && bot.xResearch !== false),

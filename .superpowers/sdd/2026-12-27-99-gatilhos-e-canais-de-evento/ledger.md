@@ -7,10 +7,10 @@ Mudança: 2026-12-27-99
 Responsável: exec-99; os arquivos de cada passo do plano, e os disputados só depois de avisar a dona pelo Chefe
 Base: 2026-12-29, dev/2026-12-27-99-regra-e-canal-de-evento, a partir de e9ea98a357, sem alteração local
 Autorização: plano aprovado pelo Chefe em 2026-12-28, por delegação do usuário; goal de 2026-12-29. U1 a U5 sem resposta: vale o padrão da spec
-Progresso: P1 a P4, P14 e P15 feitos
+Progresso: P1 a P5, P7, P8, P11, P12, P14 a P17 e P19 na main; P6 e P9 na main em parte (sem ligar o gatilho; a fala do grupo vem com o P11 da 96); P9b feito, esperando a ponta
 Evidência: na tabela e em cada passo abaixo. Typecheck inteiro, suíte e telas: não rodados, ficam para a ponta no Actions
-Bloqueios: P6, P7, P9, P10, P12 e P13 esperam a 96; P10 também a 81 e a U3; P17, a T19 da 87; P18, a T11 da 88; a prova real do P20, o usuário
-Próxima ação: P5, no que não depende do P3; o P3, com a versão 10 do messengers.db, depois da 9 da 96
+Bloqueios: P13 espera o P13 da 96; P18, o protótipo da diferença; a prova real do P20, o usuário
+Próxima ação: P10, depois do P9b na main; com ele palavra e pessoa nova passam a poder ligar, e o e2e cobre a ligação do confinamento em server/index.ts
 ```
 
 | Passo | Estado |
@@ -25,7 +25,9 @@ Próxima ação: P5, no que não depende do P3; o P3, com a versão 10 do messen
 | P8 | pronto e ligado ao supervisor, provado no mesmo e2e |
 | P11 | pronto e ligado: operações, `MessengerLinkView.triggers` e item `channel-trigger`; falta `silent`, que é do P9 |
 | P16 | pronto e ligado ao Studio (operações, ações na leitura, e2e de ligar, desfazer, pausar e ligar) |
-| P6, P7, P9, P10, P12, P13, P17 a P20 | a fazer |
+| P6, P9, P17 | na main: P6 sem ligar o gatilho, P9 (#1188), P17 (#1193) |
+| P9b | feito: testes vermelhos antes em parte; 15 barreiras retiradas uma a uma, todas pegas |
+| P10, P13, P18, P20 | a fazer |
 
 Versões de banco dadas pelo Chefe em 2026-12-29: `identity.db` 17 (P2) e `messengers.db` 10 (P3), que só entra depois da 9, da 96.
 
@@ -104,7 +106,7 @@ Impacto visual aceito pelo Chefe em 2026-12-29: P17 e P18, D3, com protótipo da
 - P6: 12 proteções retiradas, 11 pegas. A que sobra, `follows` na regra, é redundante: em Acompanha e Atua o grupo tem um bot só, e quando ele não serve o `keepsOf` não guarda nada.
 - P6 sem e2e: `expires` responde `false`, então nenhum servidor liga um gatilho de palavra até o P10 e a U3.
 - P7: feito sem ligar o gatilho. Habilidade `tellsNewcomers` (simulado sim; Telegram, WhatsApp QR e oficial não, até o P12) e item novo na bateria comum.
-- Ruling (P7): quem entra é visto em `intake.newcomer`, que não cria grupo nem guarda nada além do que espera; a mesma pessoa conta uma vez por gatilho e grupo em 24 h.
+- Ruling (P7): quem entra é visto em `intake.newcomer`, que não cria grupo nem guarda nada além do que espera; a mesma pessoa conta uma vez por gatilho e grupo em 10 minutos (corrigido em 31/12: dizia 24 h; o código sempre usou 10 min, como a spec).
 - P7: 7 proteções retiradas, 6 pegas. A que sobra (filtro por tipo em `entered`) é redundante: a `firesOn` recusa gatilho de palavra para quem entrou.
 - Ponta n99a vermelha (run 52512054670). Meus: variável sem uso em `studio/channels.test.ts`; três testes de migração fixavam `identity.db` 16; a guarda de `subject-audience.test.ts` não conhecia `messenger-trigger.ts`, que abre conversa de assunto e de nenhuma pessoa, como o canal de evento. Não é meu: `internal-addresses.e2e` acusa "4998" dentro de um horário (`roomFeedSince` 1798544998903), e os outros dois casos caem em cascata.
 - P12: feito. `chat_member` pedido sempre (só chega a administrador) e `new_chat_members` dá uma notícia por pessoa; `tellsNewcomers` só com grupos ligados. Nenhum teste que já existia mudou de expectativa sobre `new_chat_members` (o único usa `{}`); mudaram os de `allowed_updates` e `besides`, agora lista.
@@ -123,6 +125,9 @@ Impacto visual aceito pelo Chefe em 2026-12-29: P17 e P18, D3, com protótipo da
   O que se reaproveita: a cerca, a seleção de ferramentas e a chamada feita pelo servidor da 96; a marca da linha continua para o que sobrar.
 
 - Ruling (P9b, aprovado pelo Chefe em 29/12): todo trabalho de gatilho de grupo é confinado, também em Acompanha. Confinar só onde ele poderia falar deixaria a linha marcada para sempre quando o grupo passasse a Atua. Custo se errado: em Acompanha o trabalho perde arquivos, busca e repasse sem precisar.
+- P9b, Ruling: a pergunta ao responsável usa a porta do mandato das outras automações, sem cartão próprio, e o alvo é só o nome da conexão: nada do que o grupo escreveu vai a quem responde. Custo se errado: a pessoa decide vendo menos.
+- P9b, limite: a ligação do confinamento em `server/index.ts` (cerca, `speaks`, `mandate`) e a espera retomada pelo mandato não têm prova de ponta a ponta, porque gatilho de palavra e de pessoa nova não ligam até o P10.
+- P9b, rótulo: em Acompanha o trabalho também perde arquivos, comandos, navegador, busca e repasse.
 - P9, entregue o motor: marca da linha, porta, ação `speak`, ligação. `speak()` do grupo não é passado até o P11 da 96 (responde que não). Fica para a entrega seguinte: `silent` na visão, o aviso na confirmação de ligar quando o bot vai marcar a linha, e o teste da frase de troca de responsável.
 - P9, Ruling: `tools/list` e `initialize` de app conectado não marcam (não trazem conteúdo); chamada de app conectado marca sempre, porque nenhuma marca lista as leituras dele por aquela rota.
 - P19, achado das capturas (29/12, aprovado pelo Chefe): o painel do gatilho pausado por falta de permissão mostra o motivo, com as frases que as outras automações já usam (não citam grupo nem pessoa). Não repete quando o acompanhamento responde.
@@ -132,3 +137,38 @@ Impacto visual aceito pelo Chefe em 2026-12-29: P17 e P18, D3, com protótipo da
 - P18 (exec-99t), PARCIAL: `channels/EventChannelNode.tsx` no lugar do botão do `ChannelNode`: como chega, para onde vai com o filtro em frase, "Ligar a…" com vaga e trocar ou dividir, tirar, ligar e desligar, endereço só ao abrir. `PreviewBody` passa a desenhar as frases do sim (`preview.phrases`). **Faltam** o arrasto e o "Ligar a…" do menu do mapa (88 T11), o nó no mapa (87 T19b) e o roteiro com servidor de verdade. "Editar filtro" abre o editor, sem ir ao passo: o `FlowEditor` não recebe passo.
 - P18: quem não pode mudar o canal não pede detalhe, e só pede o catálogo quando há regra a dizer. 15 testes; 12 proteções retiradas, todas pegas (três pediram teste novo).
 - P18, gesto (exec-99t), empilhado sobre a T11 da 88 (2b52c49640): o canal de evento puxa linha e tem "Ligar a…" no mapa e na lista; os alvos saem da leitura, a vaga é perguntada onde cai (`EventChannelPull`), e a prévia só aparece quando o servidor pede o sim, como no botão do nó. O caminho de `create_agent_link` não mudou. 5 testes; 6 retiradas, todas pegas. **Falta** o nó abrir no mapa (T19b) e o roteiro com servidor de verdade.
+
+## Grupo C (exec-99c, 31/12)
+
+Delegação, citação literal do usuário (31/12 00:05 UTC): “Tome as decisões mais eficientes e que atendas os principios de projeto e do produto”. Recomendações do preparo aceitas: “Todas recomendações”. As linhas abaixo marcadas “Chefe” são decisão do Chefe por essa delegação.
+
+- **99.3 (usuário, “Todas recomendações”):** “Editar filtro” abre o editor no passo do filtro, sem sair do Studio. É o próprio `FlowEditor`, numa janela sobre o Studio (`channels/EventFlowDoor.tsx`), com a propriedade nova `step`. O passo é o mais próximo antes de quem acorda a vaga que pergunta alguma regra; sem nenhum, o que acorda.
+- **“Abrir o editor” (Chefe):** abre a mesma janela, sem passo. Os dois botões só existem para quem pode mudar o canal (`channel.canChange`); o servidor já recusava o salvar dos outros (`server/routes/event-channels.ts`, teste em `event-channels.test.ts`: retirada a recusa, 5 testes caem). A propriedade `onOpenEvent`, que ninguém passava, saiu. Por isso o conserto 79b7a317a9 (esconder o botão sem porta) não foi aplicado.
+- **`silent` na lista (Chefe, textos):** a linha do gatilho diz desde quando e por que não fala no grupo, em um grupo ou em todos, pelo tipo do que viu, sem nome. No motivo do motor, “o app”, e não “o servidor” (Chefe).
+- **Falta:** o nó do canal de evento não abre no mapa na base (2d32dbb009 não chegou); entra com c395aaaa1d e 06abb6ef1c sobre o SHA da exec-90a.
+
+## 31/12, grupo A (exec-99a): P9b sobre a base da 89 e P10
+
+Citações do usuário: "Todas recomendações" e "Tome as decisões mais eficientes e que atendas os principios de projeto e do produto" (31/12). Decisões marcadas "Chefe" são dele, por essa delegação.
+
+- Decisão do usuário: 99.1 o trabalho de gatilho em grupo é sempre confinado; 99.2 o aviso de "canal caiu" não vence (só texto de grupo); 99.4 com a linha única desligada, palavra e pessoa nova não ligam, com aviso; 99.9 frases da confirmação aprovadas.
+- Decisão do Chefe (99.6): quem responde pelo gatilho lê a conversa de "canal caiu", só leitura, com a autoridade dele valendo e editando o bot, e só com a linha única ligada. Fatos conferidos antes: o aviso que entra não tem texto de fora, mas o trabalho roda não confinado, e a conversa pode trazer o que o bot buscar. Sem a linha única ninguém a lê (limite; dito na confirmação de ligar).
+- Decisão do Chefe (99.7, 99.8 e texto da 99.6): frases como estão nos catálogos.
+- P10, Ruling: a linha de "canal caiu" diz isso na própria `source` (`messenger-trigger:down:<id>`), porque o tipo de um gatilho não muda. Vale também com o canal removido, sem coluna nova. Linhas de queda criadas antes venceriam como de grupo: não há instalação em produção.
+- P10, limite: a leitura é só a regra de acesso à linha; nenhuma tela nova lista essa conversa para quem responde.
+- Decisão do Chefe por delegação: `waits.engine` diz o mesmo motivo que a 99c ("o modelo do bot traz ferramentas próprias que o servidor não consegue desligar"); `saw.engine` diz "o modelo do bot"; `saw.command` como estava.
+- P10, limite: gatilho de palavra e de pessoa nova só liga em grupo lido por inteiro (`WHOLE_READS`, da 96). O e2e da ligação fica pulado até lá; provado numa árvore descartável com a constante ligada só ali.
+- P13 (exec-99b, 30/12): o WhatsApp por QR diz `tellsNewcomers: true` e dá uma notícia por pessoa que entra, também a recebida ao reconectar. O conector segue fora do registro; provado só no falso. Testes vermelhos antes; retiradas três proteções (telefone na notícia, telefone como id, filtro da própria conta), todas pegas.
+- P13, Ruling: `group-participants.update` não traz id nem hora. A notícia sai da mensagem de aviso que a biblioteca grava do mesmo comunicado (`messages.upsert`), com o id e a hora dele; sem id, grupo, pessoa e minuto, como o plano diz.
+- P13, limites: a entrada não passa pelo diário, então a que chegar com o servidor caindo se perde.
+- P13, desvio do plano, **decisão do Chefe por delegação de 31/12** (usuário: "Tome as decisões mais eficientes e que atendas os principios de projeto e do produto"): a notícia de entrada leva o telefone só em memória, até a checagem de bloqueio, como as mensagens já fazem; o núcleo o tira antes de passar aos gatilhos, e ele não vai a banco nem a log. Motivo: bloqueio de administrador vale também para quem só é conhecido pelo telefone. O plano dizia que o telefone não chega ao núcleo.
+
+- Decisão do Chefe por delegação (guarda `everyday-words`): o motivo de prazo e o de motor dizem "o app", não "o servidor"; sem exceção em `ALLOWED`. A frase de `server.messengers.trigger.unread` a guarda não acusa e fica.
+- Revisão do P10 (B1), consertado: a rota de atividade mostra resultados só a quem vê a automação (`sees`); `answers` vale só para o sim ou não. Quem só responde pelo gatilho não recebe mais as linhas das execuções.
+- Anotado da revisão (saída das execuções do gatilho no prazo e no apagar grupo), conferido com o agendador real: não há o que apagar. A execução que leva eventos não grava a resposta (`routines.ts`), nem o texto da pergunta ou do pedido de aprovação (`routine-waits.ts`); o teste em `routine-events.test.ts` prende isso, e retirar qualquer das duas proteções o derruba. Fica no registro a mensagem de falha do motor (`error`). Nenhum código de exclusão foi acrescentado; o Chefe decide se quer mais (delegação do usuário, 31/12: "Todas recomendações").
+- Decisão do Chefe (31/12), sobre o `error` das execuções de gatilho: a mensagem de falha do motor pode trazer texto de terceiro e sai com a conversa. `forgetTriggerFailures` (`routines.ts`) apaga `error` e `attention`, com os códigos e parâmetros, na exclusão da conversa (`deleted-runs.ts`), por onde passam o prazo de 30 dias, o apagar grupo e o apagar a conversa à mão. Vale para toda execução de gatilho, também a de "canal caiu" quando a conversa dela é apagada à mão (não vence pelo prazo).
+- O e2e do gatilho de grupo (pulado sem `WHOLE_READS`) é intermitente no teste da espera pelo responsável, também sem esta mudança (em 364f812a21); o teste de apagar grupo depende dele.
+- Limites do motivo da falha apagado (pedidos pela revisora, 31/12): `routines.json` é reescrito sem zerar os blocos antigos do disco; cópias de segurança feitas antes e notificação já enviada ainda guardam o motivo.
+- Teste 2 do e2e do gatilho de grupo, intermitente: corrida do teste, não do produto (provada forçando a ordem, mesmo ENOENT). A pendência existe antes de o primeiro turno acabar, e segurar de novo apagava o arquivo de soltura antes de o motor falso o ler. O teste agora espera a resposta do primeiro turno; três rodadas seguidas, 4 de 4, com `WHOLE_READS` ligado só em árvore descartável.
+- **Verbos da janela do canal de evento (Chefe, 31/12):** “Ligar a…” (apontar para um bot ou setor) e “Ligar o canal” repetiam o verbo em português. Primeiro o Chefe aprovou “Ativar o canal”; voltou atrás, porque o estado diz “Ligado” e o gatilho “Ligar o gatilho”. Fica: o canal se liga e desliga, e o botão de apontar passa a “Ligar a um bot ou setor…” (chave própria da janela, `studio.channels.event.link`; o inglês “Link to…” não repete).
+- P13, limite (achado da revisão, 31/12): bloqueio feito em outro dia a quem então só era conhecido pelo contato passageiro e pelo telefone, e que hoje entra identificado por LID, não é reconhecido: o id do dia muda, e o telefone não é consultado de quem o serviço identifica (regra de `blocks.ts`, a mesma das mensagens). No mesmo dia, o alias barra. Ruling do Chefe por delegação de 31/12 (usuário: "Tome as decisões mais eficientes e que atendas os principios de projeto e do produto"): a regra fica como está. Mudar é decisão sobre `blocks.ts`, fora desta mudança.

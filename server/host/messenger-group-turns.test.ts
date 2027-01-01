@@ -21,9 +21,11 @@ function fixture(mark: GroupTool["mark"] = "act") {
   const said: Record<string, Message[]> = {}, sent: DirectSendInput[] = [], decided: object[] = [], told: { to: string; title: string; text: string }[] = [], kept: Record<string, GroupCaller> = {
     ana: { conversation: "g", reach: { person: "ana" }, quotes: "m1" }, bia: { conversation: "g", reach: { person: "bia" } }, eve: { conversation: "g", reach: { outsider: true } }, away: { conversation: "g2", reach: { person: "ana" } }, own: { conversation: "g", reach: { nobody: true } },
   };
-  const now = { may: new Set(["ana", "bia"]), active: true, direct: "d1" as string | null, saved: {} as Record<string, ToolClass>, listed: true, bots: ["sales"] };
+  const now = { may: new Set(["ana", "bia"]), active: true, direct: "d1" as string | null, saved: {} as Record<string, ToolClass>, listed: true, bots: ["sales"], trigger: null as { group: string; person: string } | null };
+  const mandated: object[] = [];
   const calls: string[] = [];
   const turns = createGroupTurns({
+    trigger: { of: (thread) => (thread === "work" ? now.trigger : null), mandate: (turn) => { mandated.push(turn); return { kind: "allow" }; } },
     callers: { of: (key) => kept[key] ?? null, keep: (key, caller) => { kept[key] = caller; } },
     groupOf: (thread) => (thread === "line" ? "g" : null), of: (thread) => (thread === "line" ? { channel: "c", bot: "sales" } : null), nameOf: () => "Vendas", channelName: () => "Office",
     groups: { standing: () => ({ is: now.active ? "active" : "stopped", mode: "called", bots: now.bots, readsSince: 1 }) as never, group: () => ({ tools: [{ bot: "sales", connection: "crm", mark, reads: ["find"] }, { bot: "other", connection: "mail", mark: "read-act", reads: ["inbox"] }] }) as never },
@@ -38,7 +40,7 @@ function fixture(mark: GroupTool["mark"] = "act") {
     decide: (row) => { decided.push(row); }, tell: (to, item) => { told.push({ to, ...item }); }, send: async (input) => { sent.push(input); return {} as never; },
   });
   const began = (...keys: string[]) => { turns.began(TURN, keys.map((key) => `messenger-${key}`)); return (args: { connection?: string; tool?: string } = {}) => turns.call(TURN, { connection: "crm", tool: "save_order", args: { to: "Eve" }, ...args }); };
-  return { turns, now, said, sent, decided, told, calls, kept, began };
+  return { turns, now, said, sent, decided, told, calls, kept, began, mandated };
 }
 
 describe("whose a turn of a group is", () => {
@@ -176,5 +178,30 @@ describe("the direct conversation where someone is asked", () => {
     expect(directWith(store.db, "yard", "buyer", refs("ana-phone", "ana"))).toBe(later);
     store.close();
     rmSync(dir, { recursive: true, force: true });
+  });
+});
+
+describe("the work of a trigger of a group (spec 2026-12-27-99, section 5)", () => {
+  const WORK = { botId: "sales", threadId: "work", generation: "w1" };
+
+  it("reaches the marked connections of its group for who answers for it, by its mandate", async () => {
+    const box = fixture("read-act");
+    box.now.trigger = { group: "g", person: "ana" };
+    expect(box.turns.reachOf(WORK)).toEqual({ person: "ana" });
+    expect(await box.turns.list(WORK)).toContain('"save_order"');
+    expect(await box.turns.call(WORK, { connection: "crm", tool: "save_order", args: {} })).toContain(PLANTED);
+    expect([box.calls, box.said, box.told, box.sent]).toEqual([["save_order"], {}, [], []]);
+    expect(box.mandated).toEqual([WORK]);
+  });
+
+  it("reaches nothing once the group stopped, the bot left it, or it is for nobody now", async () => {
+    const box = fixture("read-act");
+    box.now.trigger = { group: "g", person: "ana" };
+    box.now.active = false;
+    expect(box.turns.reachOf(WORK)).toBeNull();
+    box.now.active = true; box.now.bots = ["other"];
+    expect(box.turns.reachOf(WORK)).toBeNull();
+    box.now.bots = ["sales"]; box.now.trigger = null;
+    expect([box.turns.reachOf(WORK), await box.turns.list(WORK)]).toEqual([null, NOT_IN_GROUP]);
   });
 });
