@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
 
+import { personKeyOf } from "../person-key.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { withOnly } from "../testing/bot-with-everything.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
@@ -194,4 +195,43 @@ it("is listed to a person's main bot alone, and answers nothing to a bot that ha
     expect(await main.change(pause(`bot:${till}`))).toMatchObject(refused);
     expect(changes()).toBe(before);
   } finally { await ok(owner, "PATCH", `/api/bots/${main.botId}`, { toolScope: null }); }
+}, 90_000);
+
+it("keeps who the group or their role still lets in, says which and writes nothing", async () => {
+  const desk = (await ok(owner, "POST", "/api/bots", { name: "Balcão" })).bot.id as string;
+  await ok(owner, "PUT", `/api/bots/${desk}/unit`, { unitId: group });
+  const who = async (cookie: string) => (await ok(cookie, "GET", "/api/identity/me")).person as { id: string };
+  const [member, manager, lead] = [await who(server.cookieFor([])), await who(server.cookieFor(["bots.manage"])), await who(rui)];
+  await ok(owner, "PUT", `/api/org/units/${group}/people/${member.id}`, { role: "member" });
+  await ok(owner, "PUT", `/api/bots/${desk}/access`, { everyone: "none", people: { [personKeyOf(manager.id)]: "chat" } });
+  const sharing = async () => (await ok(owner, "GET", "/api/bots")).bots.find((one: { id: string }) => one.id === desk).access;
+  const turn = await turnOf(owner, "take them off the desk"), [kept, before] = [await sharing(), changes()];
+  // Test people have no name of their own: the server says the one it gives them, the same in both places.
+  for (const [person, left] of [
+    [member, /(.+) would still have access to Balcão: it comes from the group Oficina\./],
+    [lead, /(.+) would still be able to configure Balcão: \1 is responsible for the group Oficina\./],
+    [manager, /(.+) would still be able to configure Balcão: \1 manages the bots\./],
+  ] as const) {
+    const { status, body } = await turn.change({ op: "set_bot_audience", bot: desk, people: [{ id: personKeyOf(person.id), level: "none" }] });
+    expect([status, body.code], JSON.stringify(body)).toEqual([409, "still"]);
+    expect(body.error).toMatch(left);
+    console.log(body.error);
+  }
+  expect([await sharing(), changes()]).toEqual([kept, before]);
+}, 90_000);
+
+it("tells the bot that it only takes access away, and who may not change bots only that it may not", async () => {
+  const desk = (await ok(owner, "POST", "/api/bots", { name: "Portaria" })).bot.id as string;
+  const one = (await ok(server.cookieFor([]), "GET", "/api/identity/me")).person.id as string;
+  const give = { op: "set_bot_audience", bot: desk, people: [{ id: personKeyOf(one), level: "chat" }] };
+  // Rui sees the bot and may not change who uses it.
+  const seer = (await ok(rui, "GET", "/api/identity/me")).person.id as string;
+  await ok(owner, "PUT", `/api/bots/${desk}/access`, { everyone: "none", people: { [personKeyOf(seer)]: "chat" } });
+  const sharing = async () => (await ok(owner, "GET", "/api/bots")).bots.find((bot: { id: string }) => bot.id === desk).access;
+  const admin = await turnOf(owner, "let them use the front desk"), [kept, before] = [await sharing(), changes()];
+  expect(await admin.change(give)).toMatchObject({ status: 409, body: { error: "Not done: A bot can only take access away. To give it, use the bot's page in the Studio." } });
+  const other = await (await turnOf(rui, "open the front desk to them")).change(give);
+  expect(other.status, JSON.stringify(other.body)).toBe(403);
+  expect(other.body.error).toBe("Not done: the person you act for may not do this, or the owner of this bot may not.");
+  expect([await sharing(), changes()]).toEqual([kept, before]);
 }, 90_000);

@@ -217,8 +217,8 @@ export function createStudioHost({ store, identity, visible, resources, computer
         personName: (entry) => identity.people.byKey(entry)?.name ?? null, isActive: (entry) => identity.people.byKey(entry)?.state === "active",
         email: (entry) => identity.people.byKey(entry)?.email, manages: (entry) => identity.people.permissionsOf(entry)?.has("bots.manage") === true,
         group(bot, entry) {
-          const level = respondsForBot(entry, bot.id) ? "edit" as const : unitLevel(bot, identity.people.byKey(entry)?.email, entry);
-          return level === "none" ? null : { level, name: identity.org.read().units.get(bot.unitId!)?.name ?? "" };
+          const responds = respondsForBot(entry, bot.id), level = responds ? "edit" as const : unitLevel(bot, identity.people.byKey(entry)?.email, entry);
+          return level === "none" ? null : { level, responds, name: identity.org.read().units.get(bot.unitId!)?.name ?? "" };
         },
       }),
       resourceFamily({

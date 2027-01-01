@@ -10075,6 +10075,8 @@
   "server.studio.audience.stillDomain": "{who} would still have access to {bot}: it applies to everyone at {domain}. Change that on the bot's page in the Studio. Nothing was changed.",
   "server.studio.audience.stillGroup": "{who} would still have access to {bot}: it comes from the group {group}. Change that on the bot's page in the Studio. Nothing was changed.",
   "server.studio.audience.stillAdmin": "{who} would still have access to {bot}: {who} manages the bots. Change that on the bot's page in the Studio. Nothing was changed.",
+  "server.studio.audience.configuresGroup": "{who} would still be able to configure {bot}: {who} is responsible for the group {group}. To take away only the conversation, change that on the bot's page in the Studio. Nothing was changed.",
+  "server.studio.audience.configuresAdmin": "{who} would still be able to configure {bot}: {who} manages the bots. To take away only the conversation, change that on the bot's page in the Studio. Nothing was changed.",
   "server.studio.history.audienceChanged": "Who uses {bot} changed.",
   "server.studio.resource.withdrawGroup": "Withdraws {what} from the group \"{group}\".",
   "server.studio.resource.withdrawAll": "Withdraws the release of {what} to every bot.",
