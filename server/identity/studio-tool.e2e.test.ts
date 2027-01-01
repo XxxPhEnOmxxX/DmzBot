@@ -215,7 +215,6 @@ it("keeps who the group or their role still lets in, says which and writes nothi
     const { status, body } = await turn.change({ op: "set_bot_audience", bot: desk, people: [{ id: personKeyOf(person.id), level: "none" }] });
     expect([status, body.code], JSON.stringify(body)).toEqual([409, "still"]);
     expect(body.error).toMatch(left);
-    console.log(body.error);
   }
   expect([await sharing(), changes()]).toEqual([kept, before]);
 }, 90_000);
