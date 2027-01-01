@@ -7,14 +7,14 @@ import { createOwnStart } from "./messenger-own-start.ts";
 const demand = (more: Partial<Demand> = {}): Demand => ({ id: "d", line: "line", owner: "bot", owes: "bot", status: "active", person: "p_ana", ...more }) as Demand;
 const said = { conversation: "talk", bot: "bot", threadId: "thread", message: "m", text: "It arrived." };
 
-let owed: Demand[], asked: StartRequest[], kept: string[], refuses: boolean, live: boolean, woke: boolean, began: number | null;
+let owed: Demand[], asked: StartRequest[], kept: string[], stoppedAt: unknown[], refuses: boolean | "asked", live: boolean, woke: boolean, began: number | null;
 const make = () => createOwnStart({
-  demands: { woke: () => woke, began: () => began, at: () => owed, line: () => "line", kept: (all) => { kept.push(...all.map(({ id }) => id)); } },
+  demands: { woke: () => woke, began: () => began, at: () => owed, line: () => "line", kept: (all) => { kept.push(...all.map(({ id }) => id)); }, askedToStop: (thread, ends) => { stoppedAt.push([thread, ends]); } },
   live: () => live,
-  start: (request) => { asked.push(request); return refuses ? { ok: false, why: "no-permission" } : { ok: true, id: "o" }; },
+  start: (request) => { asked.push(request); return refuses ? { ok: false, why: refuses === "asked" ? "asked" : "no-permission" } : { ok: true, id: "o" }; },
 });
 
-beforeEach(() => { owed = [demand()]; asked = []; kept = []; refuses = false; live = false; woke = true; began = 10; });
+beforeEach(() => { owed = [demand()]; asked = []; kept = []; stoppedAt = []; refuses = false; live = false; woke = true; began = 10; });
 
 describe("what the bot itself owes someone outside (2026-12-27-97, P9, E5)", () => {
   it("is woken as the live record or the kept one says", () => {
@@ -57,6 +57,12 @@ describe("what the bot itself owes someone outside (2026-12-27-97, P9, E5)", () 
     owed = [demand({ status: "done" })];
     make().toContact(said);
     expect(asked).toHaveLength(1);
+  });
+
+  it("asks for no yes when they asked for no more: what is owed them stops there", () => {
+    refuses = "asked";
+    make().toContact(said);
+    expect([kept, stoppedAt]).toEqual([[], [["thread", false]]]);
   });
 
   it("keeps the demand for a yes when it may not leave", () => {
