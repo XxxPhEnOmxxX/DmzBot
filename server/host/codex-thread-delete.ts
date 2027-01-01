@@ -254,7 +254,7 @@ for (const file of process.argv.slice(1)) {
 function compact(files: readonly string[]): Promise<void> {
   if (!files.length) return Promise.resolve();
   return new Promise((done, failed) => {
-    const child = spawn(process.execPath, ["--no-warnings", "-e", COMPACT, ...files], { env: {}, stdio: "ignore", timeout: COMPACT_TIMEOUT_MS });
+    const child = spawn(process.execPath, ["--no-warnings", "-e", COMPACT, ...files], { env: {}, stdio: "ignore", timeout: COMPACT_TIMEOUT_MS, windowsHide: true });
     child.once("error", failed);
     child.once("exit", (code) => code === 0 ? done() : failed(new Error("a Codex database is in use and was not compacted")));
   });
