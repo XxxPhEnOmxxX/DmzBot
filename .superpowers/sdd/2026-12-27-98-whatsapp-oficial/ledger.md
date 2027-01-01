@@ -264,3 +264,4 @@ Decisões do Chefe (01/01, por delegação):
 
 - Borda "fonte fora da lista + canal que pede declaração + mandato sem `agreed`": a tela não salva, porque marcar a declaração numa autorização sem fonte válida não serve para nada; mas diz por que ("Não dá para salvar: a fonte do número não está disponível."). A frase vale para todo caso em que a fonte indisponível trava o salvar; campo só por preencher não a mostra. Desligar "escrever primeiro" salva o resto.
 - A regra de só estreitar vale para a parte "escrever primeiro", não para o mandato inteiro.
+- Quando a declaração é a única coisa que falta, o rodapé diz "Para salvar, marque a declaração."; a fonte indisponível tem prioridade, uma frase por vez, ligada ao Confirmar por `aria-describedby`.
