@@ -1,17 +1,19 @@
 # Relatório final da frente de 27/12 e das correções (goal de 30/12, versão c)
 
-Escrito em 01/01/2027 sobre `integracao/2026-12-30` em `d7e2931011` e sobre a ponta das branches `mudanca/<id>`. É um resumo: o detalhe está no `report.md`, no `ledger.md` e no registro de cada mudança. Nenhum teste foi rodado para escrevê-lo. Nenhuma mudança é marcada `verificada`, que é só do usuário.
+Escrito em 01/01/2027 sobre a ponta das junções (`dev/2027-01-01-integra-7`, `64ba99b89f`; `integracao/2026-12-30` está em `d7e2931011`) e sobre as branches `mudanca/<id>`. É um resumo: o detalhe está no `report.md`, no `ledger.md` e no registro de cada mudança. Nenhum teste foi rodado para escrevê-lo. Nenhuma mudança é marcada `verificada`, que é só do usuário.
 
 ## Gate completo
 
 - **Resultado:** @@GATE@@
 - **Run:** @@RUN@@
 
+O gate roda só Linux e navegador: Windows e macOS não são verificados. Os pesos das partes do gate contam os arquivos da frente, e o e2e dos gatilhos ficou dividido em seis arquivos, para cada parte caber no tempo.
+
 Até o gate, nenhuma das entregas do goal c tem suíte inteira, `typecheck`, `lint` inteiros nem Actions: cada uma rodou testes focados, na máquina de desenvolvimento. A `main` não recebeu nada do goal c.
 
 ## Onde está cada mudança
 
-Neste momento a integração tem 85, 87, 88, 89, 90, 91, 92, 96, 97, 98 e as correções. **Ainda não entraram:** a 99, a 94/95 (pronta na branch), as pendências da 87 (com o "Conectar" da 88) e os consertos dos testes que falharam na varredura.
+Em `64ba99b89f` estão todas as mudanças da frente e as correções. Falta juntar a que faz o bot se apresentar de novo ao passar de Acompanha para Atua (96). A branch `integracao/2026-12-30` ainda não recebeu o que veio depois da parte 6.
 
 | Mudança | O que é | Na integração | Prova do usuário |
 | --- | --- | --- | --- |
@@ -23,11 +25,11 @@ Neste momento a integração tem 85, 87, 88, 89, 90, 91, 92, 96, 97, 98 e as cor
 | 91 | configurar por linguagem natural | sim | pendente |
 | 92 | curador de skills | sim | pendente |
 | correções | 29-xx e 31-xx | sim | em parte |
-| 94 e 95 | Telegram e WhatsApp por QR Code | não; pronta na branch | pendente |
+| 94 e 95 | Telegram e WhatsApp por QR Code | sim | pendente |
 | 96 | canais em grupo | sim | pendente |
 | 97 | bot que escreve primeiro | sim | pendente |
 | 98 | WhatsApp pela API oficial | sim | pendente |
-| 99 | gatilhos e canais de evento | não | pendente |
+| 99 | gatilhos e canais de evento | sim | pendente |
 
 Relatórios: `.superpowers/sdd/2026-12-27-<pasta>/report.md`, com as pastas `85-studio`, `87-nos-e-ficha`, `88-mudancas-e-ligacoes`, `89-bot-com-o-minimo`, `90-pessoas`, `91-linguagem-natural`, `92-curador-de-skills`, `94-telegram`, `95-whatsapp`, `96-grupos`, `97-bot-que-escreve-primeiro`, `98-whatsapp-oficial` e `99-gatilhos-e-canais-de-evento`. Registros: `docs/changes/registro/<id>.md`.
 
@@ -52,7 +54,6 @@ Em todas, "automático" quer dizer teste focado, com motor falso e serviços fal
 - **Aprovados por você em 31/12 e feitos só no fim:**
   - apagar o código morto da retirada: feito (`b74bfad578`). Da lista só ficou `DefaultBotHideNavRow`, que está em uso.
   - avisar o dono quando a conta conectada troca de id: feito e revisado (`7259bdaabd`). Limites: a falta só é notada quando alguém abre os apps ou o bot tenta usar; se a conta continuar fora, o aviso volta em 30 dias; o aviso não leva com um toque aos apps; depois de escolhida a conta nova, pode levar até a leitura seguinte para sumir.
-- Estes dois e o "Conectar" da 88, abaixo, estão a caminho da integração e ainda não nela.
 
 ### 2026-12-27-88: mudanças com consequência e ligações
 
@@ -60,7 +61,7 @@ Em todas, "automático" quer dizer teste focado, com motor falso e serviços fal
 - **Verificação:** automático; navegador na janela "Ligações" com os três papéis, pt-BR e inglês, larga e estreita.
 - **Sem prova:** o arraste de ferramenta sobre bot só foi capturado em tela muito larga; o cartão "Abrir como tarefa" só por teste, porque a linha única está desligada; mensageiro em grupo em montagem sem ponta a ponta próprio; um critério da spec parcial (gesto com menu e teclado nas três larguras).
 - **Limites:** seção "Limites declarados" do relatório (destinos lentos com centenas de bots, grupo arquivado, marca só na visão Ligações).
-- **Depois (a caminho da integração):** o "Conectar" da prévia de ligação leva à linha das conexões na ficha do bot (`607e75af63`).
+- **Depois:** o "Conectar" da prévia de ligação leva à linha das conexões na ficha do bot (`607e75af63`).
 - **Espera o usuário:** testar; rever o que mudou em relação ao protótipo de puxar a linha.
 
 ### 2026-12-27-89: bot nasce com o mínimo
@@ -69,7 +70,7 @@ Em todas, "automático" quer dizer teste focado, com motor falso e serviços fal
 - **Verificação:** automático; rodada com modelo real (US$ 6,62): sem regressão; 15 dos 18 modelos de bot passaram.
 - **Sem prova:** os modelos `social`, `research` e `writer` falharam com e sem a mudança; Codex real; teclado de celular real.
 - **Defeito que já estava na `main`, consertado aqui:** importar um bot furava o padrão do administrador.
-- **Defeito achado e consertado:** um bot Codex em ambiente isolado, sem computador, recebia na lista ferramentas de computador que o servidor sempre recusava (`b1af84308e`, a caminho da integração).
+- **Defeito achado e consertado:** um bot Codex em ambiente isolado, sem computador, recebia na lista ferramentas de computador que o servidor sempre recusava (`b1af84308e`).
 - **Espera o usuário:** duas coisas importantes. (1) Depois de atualizar, **todos os bots ficam com o mínimo** e é preciso conectar em cada um o que ele usa (lista no relatório). (2) Um bot importado de pacote, **sem o seu sim**, usa o computador do grupo ou o geral, com os arquivos e logins que estiverem nele; foi decidido pelo Chefe e pode ser desfeito.
 
 ### 2026-12-27-90: pessoas no Studio
@@ -99,15 +100,15 @@ Em todas, "automático" quer dizer teste focado, com motor falso e serviços fal
 
 ### 2026-12-27-94 e 95: Telegram e WhatsApp por QR Code
 
-- **Entrou (na branch):** os dois canais, completos contra serviços falsos, e a janela de conectar. **Nenhum está no registro de canais**, então ninguém os alcança.
+- **Entrou:** os dois canais, completos contra serviços falsos, e a janela de conectar. **Nenhum está no registro de canais**, então ninguém os alcança.
 - **Verificação:** automático; capturas da janela com respostas de mentira.
 - **Sem prova:** tudo com o serviço real; imagem em arm64; voz.
-- **Limites:** quem puser as linhas no registro precisa manter os grupos desligados. No Telegram, a linha escrita no plano abriria os grupos se não passar `groups: false`. No WhatsApp, a chave e o teste que desligam os grupos só estão na branch `prova/2026-12-27-94-95`. Não há teto para afrouxar os limites de envio, só o aviso. Na integração, o texto do contexto que diz "banco na versão 13" deve passar a 15.
+- **Limites:** quem puser as linhas no registro precisa manter os grupos desligados. No Telegram, a linha escrita no plano abriria os grupos se não passar `groups: false`. No WhatsApp, a chave e o teste que desligam os grupos só estão na branch `prova/2026-12-27-94-95`. Não há teto para afrouxar os limites de envio, só o aviso.
 - **Espera o usuário:** bot de teste no Telegram; número descartável no WhatsApp.
 
 ### 2026-12-27-96: canais em grupo
 
-- **Entrou:** o bot participa, quando chamado, de um grupo autorizado. Os modos **Acompanha** e **Atua** estão escritos; por sua decisão de 01/01 entram **ligados**, só com o canal simulado (a caminho da integração, onde ainda estão desligados).
+- **Entrou:** o bot participa, quando chamado, de um grupo autorizado. Os modos **Acompanha** e **Atua** estão escritos; por sua decisão de 01/01 entram **ligados**, só com o canal simulado. Ao passar de Acompanha para Atua, o bot se apresenta de novo e, até o aceite, não lê nem responde (`3bb389ab0b`, a caminho da integração).
 - **Verificação:** automático, com os três exemplos de ponta a ponta no canal simulado; **prova com Claude real 10/10** (cerca de US$ 0,70).
 - **Sem prova:** a prova real **não exercitou a barreira de execução** (o modelo recusou sem tentar; ela só está provada com o motor falso) nem a gravação de nota no grupo; o roteiro commitado não foi repetido com o real; Telegram e WhatsApp reais.
 - **Defeitos achados e consertados:** skill do MCP pessoal do dono visível a gente de fora; o sim pedido num grupo não chegava à conversa direta; o WhatsApp não gravava o que o bot lê em grupo já conhecido.
@@ -129,14 +130,15 @@ Em todas, "automático" quer dizer teste focado, com motor falso e serviços fal
 - **Verificação:** automático contra um serviço falso; capturas.
 - **Sem prova:** **nenhuma chamada à Meta**; o PIN não é procurado no log; teclado e leitor de tela.
 - **Dois riscos para você saber:** um modelo de "utilidade" não passa pela trava de mesmo texto (só o limite do dia, até 1.000, e o ritmo); uma cópia do servidor com os mesmos dados, em outro endereço, **toma o número do original**.
-- **Limites:** resposta já aceita e agendada sai mesmo que a autorização seja retirada depois; um arquivo recebido que falha por mais de 3 minutos vira só um aviso ao bot (a caminho da integração).
+- **Limites:** resposta já aceita e agendada sai mesmo que a autorização seja retirada depois; um arquivo recebido que falha por mais de 3 minutos vira só um aviso ao bot.
 - **Espera o usuário:** a prova com número real (roteiro `prova-real.md`), e com ela a frase "use a API oficial" no aviso do QR Code.
 
 ### 2026-12-27-99: gatilhos e canais de evento
 
-- **Entrou (na branch):** gatilhos de palavra, pessoa nova e canal caído; canal de evento como nó.
+- **Entrou:** gatilhos de palavra, pessoa nova e canal caído; canal de evento como nó.
 - **Verificação:** automático, com os três exemplos de ponta a ponta e o servidor morto em pontos do caminho.
-- **Sem prova:** serviço e modelo reais; os exemplos contra o WhatsApp falso (dependem da 94/95 na integração); queda no meio de um fim por cancelamento; capturas em 1024 px.
+- **Telas:** o nó aberto em 1024 px termina acima da pílula de conversa (`994f8dfa9a`). Limite: ele não encolhe abaixo de 160 px, então um nó arrastado até o pé do mapa ainda pode ficar sob a pílula.
+- **Sem prova:** serviço e modelo reais; queda no meio de um fim por cancelamento; capturas em 1024 px.
 - **Limites:** o gatilho de palavra e o de pessoa nova **ainda não disparam**: `features.singleLine` segue desligada (Acompanha e Atua ligados não bastam); no WhatsApp, a entrada no grupo chega sem nome; voz não dispara; bloqueio de outro dia a quem hoje entra por outro identificador pode não ser reconhecido; sem a linha única ninguém lê a conversa de "canal caiu".
 - **Espera o usuário:** o roteiro U4 do relatório.
 
@@ -168,13 +170,23 @@ Importar bot furando o padrão do administrador (89); ligar servidor de ferramen
 - Toda linha da caixa pessoal entra no contexto do modelo do bot pessoal; vale conferir o que mais chega ali com conteúdo de terceiros.
 - Rotina, webhook, app e canal de entrada seguem mandando o nome do responsável a quem não pode ver a pessoa. É mudança própria a abrir.
 
+### Mensageiros de ponta a ponta
+
+Segundo o Chefe: 219 verdes em `43c4da835b`, com os modos desligados; os de grupo e gatilho, 71 verdes em `e3f1e7daf0`, com os modos ligados. Nenhum deles com serviço real.
+
+### Limites apontados pela revisão (por leitura)
+
+- Apagar canal ou bot deixa o que o gatilho guardou de um evento ainda não trabalhado até a passada seguinte.
+- Um banco com grupo gravado como Acompanha ou Atua que nunca passou pela versão com os modos desligados retoma o modo; só há casos assim em teste ou prova.
+- A revisora não rodou suíte, tipos, lint nem navegador.
+
 ### Navegador antes do gate
 
 Sobre `da7e535ead`, 46 de 48 arquivos verdes. Os 2 restantes (`saved-login` e `sign-in-code`) caem porque o Chrome roda como root nesta máquina, e caem igual na `main`. A causa está confirmada em um deles; no outro é a provável.
 
 ### Em aberto, ainda sem conclusão
 
-`messenger-whatsapp-official.e2e`: dois casos de retomada depois de reinício.
+`messenger-whatsapp-official.e2e`: dois casos de retomada depois de reinício. Depois disso o teste ganhou um conserto de corrida (`43c4da835b`: a chamada repetida passa a esperar o servidor antigo parar); não há registro aqui de que ele feche os dois casos.
 
 ### Testes que falhavam de vez em quando
 
@@ -238,6 +250,7 @@ Há ainda as decisões de preparo "a confirmar" (cerca de 160, de antes de 31/12
 
 ### 88
 
+- O pedido de retirada de uma ligação (`ask_removal`) conta como escrita.
 - O "Conectar" da prévia de ligação, quando falta "Trabalho entre bots", leva direto à linha das conexões.
 - Desfazer com prazo vencido: frases aprovadas e "Abrir no histórico"; o botão "Desfazer" some. Quando desfazer tiraria acesso, frase própria.
 - A tarefa aberta de um recado guarda o texto mesmo depois de apagada a conversa, marcada como de fora; lembrete não dispara com a ligação encerrada ou pausada.
