@@ -1,5 +1,7 @@
 # Spec — Todo limite do bot fica gravado, e o que faltar vale como fechado (2026-12-29-10)
 
+> **Descartada pelo usuário em 2027-01-01** ([decisão](../../../changes/registro/2026-12-29-10.md#decisões)). Fica como histórico: nada daqui foi executado.
+
 **Aprovada pelo Chefe em 2026-12-29,** por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md), com D1 a D7. U1 e U2 seguem com o usuário. Grilling: [rodada 1, respondida em 2026-12-29](../../../../.superpowers/sdd/2026-12-29-10-limites-gravados/grilling.md) (L1 a L11). Registro: [2026-12-29-10](../../../changes/registro/2026-12-29-10.md). Plano: [2026-12-29-limites-sempre-gravados](../plans/2026-12-29-limites-sempre-gravados.md). ADR: [0040](../../../architecture/decisions/0040-limite-do-bot-sempre-gravado.md), proposta.
 
 Fatos do código lidos em 887fc4cabb e conferidos com a `main` em ed138fea48, sem execução. **O goal de 2026-12-29 vai só até a spec e o plano:** nada daqui é executado nele.

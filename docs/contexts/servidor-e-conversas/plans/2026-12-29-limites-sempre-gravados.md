@@ -1,5 +1,7 @@
 # Plano — Todo limite do bot fica gravado, e o que faltar vale como fechado (2026-12-29-10)
 
+> **Descartada pelo usuário em 2027-01-01** ([decisão](../../../changes/registro/2026-12-29-10.md#decisões)). Fica como histórico: nada daqui foi executado.
+
 **Aprovado pelo Chefe em 2026-12-29,** por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md). Spec: [2026-12-29-limites-sempre-gravados](../specs/2026-12-29-limites-sempre-gravados.md). Grilling: [respondido](../../../../.superpowers/sdd/2026-12-29-10-limites-gravados/grilling.md). ADR: [0040](../../../architecture/decisions/0040-limite-do-bot-sempre-gravado.md).
 
 > **Não é executado no goal de 2026-12-29.** O goal leva esta mudança só até a spec e o plano. O código começa quando o Chefe ou o usuário abrir a execução.

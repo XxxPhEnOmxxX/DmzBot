@@ -33,7 +33,7 @@ Desde 2026-12-30 a finalização segue **uma mudança por vez**, na ordem 87 →
 - **Fase 3.** Servidor: 94 (Telegram), depois 95 (WhatsApp por QR Code). Tela: 87 (nós que abrem no lugar) e 89 (bot com o mínimo).
 - **Fase 4.** Servidor: 96 (grupos) e 97 (bot que escreve primeiro). Tela: 88 (mudanças com consequência) e 90 (pessoas).
 - **Fase 5.** Servidor: 98 (WhatsApp oficial) e 99 (gatilhos). Tela: 91 (linguagem natural).
-- **Fase 6.** Servidor: 92 (curador de skills) e a segunda leva de canais (2026-12-29-11, ainda sem grilling).
+- **Fase 6.** Servidor: 92 (curador de skills). A segunda leva de canais (2026-12-29-11) foi descartada.
 
 **Fora do escopo desde o grilling da 85:** Kinema e a base documental consultável.
 
