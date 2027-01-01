@@ -18,7 +18,7 @@ import { type OutsideSource, type SourceApp, writeOutsideOf, WriteOutside, write
 export interface MandateView {
   mandate: Mandate | null;
   responsible: { name: string | null; you: boolean };
-  able: { classes: boolean; native: boolean; botAsksFirst: boolean; wait?: boolean; pages?: boolean; writeOutside?: OutsideSource[]; sourceTools?: SourceApp[]; sourceToolsFailed?: boolean; peers?: { id: string; name: string }[] };
+  able: { classes: boolean; native: boolean; botAsksFirst: boolean; wait?: boolean; pages?: boolean; writeOutside?: OutsideSource[]; writeOutsideDeclares?: boolean; sourceTools?: SourceApp[]; sourceToolsFailed?: boolean; peers?: { id: string; name: string }[] };
   /** The automation's bot, whose pages a mandate names. */
   bot?: string;
 }
@@ -54,7 +54,7 @@ function MandateDialog({ name, view, tables, onSave, onReload, onClose }: { name
   const ref = useRef<HTMLDivElement>(null);
   useModalDialog(ref, onClose);
   const waits = able.wait !== false;
-  const sources = able.writeOutside ?? [], apps = able.sourceTools ?? [];
+  const sources = able.writeOutside ?? [], apps = able.sourceTools ?? [], declares = able.writeOutsideDeclares === true;
   const picked: Mandate = chosen ?? { classes: [], native: "refused", outside: "refuse" };
   const now: Mandate = waits ? picked : { ...picked, outside: "refuse" };
   const change = (more: Partial<Mandate>) => setChosen({ ...now, ...more });
@@ -81,7 +81,7 @@ function MandateDialog({ name, view, tables, onSave, onReload, onClose }: { name
     setError("");
     try {
       const { writeOutside: kept, ...rest } = withPages(withDraft(pages, draft, bot));
-      const outside = sources.length ? writeOutsideOf(outsiders, sources, apps) ?? undefined : kept;
+      const outside = sources.length ? writeOutsideOf(outsiders, sources, apps, declares) ?? undefined : kept;
       await onSave(outside ? { ...rest, writeOutside: outside } : rest);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
@@ -152,12 +152,12 @@ function MandateDialog({ name, view, tables, onSave, onReload, onClose }: { name
             </fieldset>
           )}
           {(able.pages || pages.length > 0) && <PublicPages pages={pages} bot={bot} may={Boolean(able.pages)} draft={draft} onDraft={setDraft} onChange={(list) => setChosen(withPages(list))} />}
-          {sources.length > 0 && <WriteOutside draft={outsiders} sources={sources} apps={apps} failed={able.sourceToolsFailed === true} onDraft={setOutsiders} onRetry={reload} />}
+          {sources.length > 0 && <WriteOutside draft={outsiders} sources={sources} apps={apps} failed={able.sourceToolsFailed === true} declares={declares} onDraft={setOutsiders} onRetry={reload} />}
           {error && <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-[12px] text-danger">{error}</p>}
         </div>
         <div className="flex justify-end gap-2 border-t border-hairline/40 px-5 py-3.5">
           <button type="button" onClick={onClose} className="rounded-xl px-4 py-2 text-[13px] text-ink-secondary hover:bg-raised hover:text-ink">{t("automations.newBox.cancel")}</button>
-          <button type="button" disabled={saving || (!chosen && !draft.source.trim() && !outsiders.on) || (sources.length > 0 && outsiders.on && !writeOutsideOf(outsiders, sources, apps))} onClick={() => void save()} className="rounded-xl bg-accent px-4 py-2 text-[13px] font-medium text-accent-ink hover:brightness-110 disabled:opacity-40">{t("automations.mandate.save")}</button>
+          <button type="button" disabled={saving || (!chosen && !draft.source.trim() && !outsiders.on) || (sources.length > 0 && outsiders.on && !writeOutsideOf(outsiders, sources, apps, declares))} onClick={() => void save()} className="rounded-xl bg-accent px-4 py-2 text-[13px] font-medium text-accent-ink hover:brightness-110 disabled:opacity-40">{t("automations.mandate.save")}</button>
         </div>
       </div>
     </div>

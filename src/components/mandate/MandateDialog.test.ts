@@ -372,6 +372,22 @@ describe("writing first to people outside", () => {
     expect(dialog()?.textContent).not.toContain("Couldn't load the tools");
   });
 
+  it("asks for the declaration where the channel takes approved templates, and confirms only with it", async () => {
+    fixture.view = view({ able: able({ writeOutsideDeclares: true }) });
+    const answer = askMandate("ch1", "Reminders");
+    await tick();
+    press(control(ALLOW));
+    type("Who it writes to", "Patients");
+    type("Why they expect the message", "They booked");
+    type("Event field with the phone number", "phone");
+    type("People a day", "20");
+    expect(confirm().disabled).toBe(true);
+    press(control("I declare that the people"));
+    press(confirm());
+    await expect(answer).resolves.toBe(true);
+    expect(sent()[0]![1].writeOutside).toEqual({ ...filled, agreed: true });
+  });
+
   it("is part of what the line says the automation may do", async () => {
     const { mandateWords } = await import("./MandateDialog");
     expect(mandateWords({ classes: [], native: "refused", outside: "refuse", writeOutside: filled } as never)).toBe("write first to people outside");

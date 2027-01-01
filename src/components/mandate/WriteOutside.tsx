@@ -18,36 +18,41 @@ const REASON_MAX = mandateSchema.shape.writeOutside.unwrap().shape.reason.maxLen
 /** Where the number may come from, as the server says for this automation. */
 export type OutsideSource = NonNullable<Mandate["writeOutside"]>["source"]["kind"];
 
-export interface OutsideDraft { on: boolean; to: string; reason: string; from: OutsideSource; field: string; tool: string; country: string; perDay: string }
+export interface OutsideDraft { on: boolean; to: string; reason: string; from: OutsideSource; field: string; tool: string; country: string; perDay: string; agreed: boolean }
 
 export function writeOutsideDraft(had: Mandate["writeOutside"]): OutsideDraft {
   const source = had?.source;
   return {
     on: Boolean(had), to: had?.to ?? "", reason: had?.reason ?? "", from: source?.kind ?? "event",
     field: source?.kind === "event" ? source.field : "", tool: source?.kind === "tool" ? source.tool : "",
-    country: had?.defaultCountry ?? "", perDay: had ? String(had.perDay) : "",
+    country: had?.defaultCountry ?? "", perDay: had ? String(had.perDay) : "", agreed: had?.agreed === true,
   };
 }
 
 const fromOf = (draft: OutsideDraft, sources: OutsideSource[]): OutsideSource => sources.includes(draft.from) ? draft.from : sources[0]!;
 
 /** Null while it is off or something is missing. */
-export function writeOutsideOf(draft: OutsideDraft, sources: OutsideSource[], apps: SourceApp[] = []): NonNullable<Mandate["writeOutside"]> | null {
+export function writeOutsideOf(draft: OutsideDraft, sources: OutsideSource[], apps: SourceApp[] = [], declares = false): NonNullable<Mandate["writeOutside"]> | null {
   const to = draft.to.trim(), reason = draft.reason.trim(), country = draft.country.trim(), perDay = Number(draft.perDay);
   const from = fromOf(draft, sources), named = (from === "event" ? draft.field : draft.tool).trim();
   if (!draft.on || !to || !reason || !named || (country && !isCallingCode(country))) return null;
   if (from === "tool" && !toolNamed(apps, named)) return null;
+  if (declares && !draft.agreed) return null;
   if (!/^\d+$/.test(draft.perDay.trim()) || perDay < 1 || perDay > WRITE_OUTSIDE_PER_DAY_MAX) return null;
   // A connected app alone serves as a tool: one of the person's own servers is refused.
   const source = from === "event" ? { kind: from, field: named } : { kind: from, server: "composio", tool: named };
-  return { to, reason, source, perDay, ...(country && { defaultCountry: country }) };
+  return { to, reason, source, perDay, ...(country && { defaultCountry: country }), ...(draft.agreed && { agreed: true as const }) };
 }
 
-export function WriteOutside({ draft, sources, apps, failed = false, onDraft, onRetry }: { draft: OutsideDraft; sources: OutsideSource[]; apps: SourceApp[]; failed?: boolean; onDraft(next: OutsideDraft): void; onRetry(): void }) {
+export function WriteOutside({ draft, sources, apps, failed = false, declares = false, onDraft, onRetry }: { draft: OutsideDraft; sources: OutsideSource[]; apps: SourceApp[]; failed?: boolean; declares?: boolean; onDraft(next: OutsideDraft): void; onRetry(): void }) {
   const id = useId();
   const from = fromOf(draft, sources);
   const noTool = (source: OutsideSource) => source === "tool" && !apps.length && from !== "tool";
-  const set = <Key extends keyof OutsideDraft>(key: Key) => (value: OutsideDraft[Key]) => onDraft({ ...draft, [key]: value });
+  const set = <Key extends keyof OutsideDraft>(key: Key) => (value: OutsideDraft[Key]) => {
+    // What was declared is about these people and where their number comes from: another of either is declared again.
+    const other = (key === "to" || key === "reason" || key === "from" || key === "field" || key === "tool") && draft[key] !== value;
+    onDraft({ ...draft, [key]: value, ...(other && { agreed: false }) });
+  };
   return (
     <fieldset className="space-y-2">
       <legend className="mb-1.5 text-[12px] font-semibold uppercase tracking-wider text-ink-tertiary">{t("automations.mandate.writeOutside.title")}</legend>
@@ -87,6 +92,12 @@ export function WriteOutside({ draft, sources, apps, failed = false, onDraft, on
         {from === "tool" && (apps.length > 0 || draft.tool !== "") && <ToolPicker apps={apps} unread={failed} value={draft.tool} onPick={set("tool")} />}
         <TextField label={t("automations.mandate.writeOutside.country")} maxLength={4} help={t("automations.mandate.writeOutside.countryHelp")} autoComplete="off" value={draft.country} onChange={set("country")} />
         <TextField label={t("automations.mandate.writeOutside.perDay")} help={t("automations.mandate.writeOutside.perDayHelp", { max: WRITE_OUTSIDE_PER_DAY_MAX.toLocaleString(intlLocale()) })} autoComplete="off" value={draft.perDay} onChange={set("perDay")} />
+        {declares && (
+          <label className="flex items-start gap-2 text-[13px] text-ink">
+            <input type="checkbox" checked={draft.agreed} aria-describedby={`${id}-agreed-help`} onChange={(event) => set("agreed")(event.target.checked)} className="mt-0.5" />
+            <span>{t("automations.mandate.writeOutside.agreed")}<span id={`${id}-agreed-help`} className="block text-[12px] text-ink-secondary">{t("automations.mandate.writeOutside.agreedHelp")}</span></span>
+          </label>
+        )}
       </div>}
     </fieldset>
   );
