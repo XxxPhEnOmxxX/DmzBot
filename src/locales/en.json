@@ -5154,7 +5154,7 @@
   "automations.mandate.writeOutside.toolHelp": "The automation only writes to a number this tool returned in this run.",
   "automations.mandate.writeOutside.toolGone": "This tool is no longer available to this bot. Choose another one.",
   "automations.mandate.writeOutside.toolNoMatch": "No tool found.",
-  "automations.mandate.writeOutside.toolsFailed": "Couldn't load the tools right now. Try again.",
+  "automations.mandate.writeOutside.toolsFailed": "Couldn't load the tools right now.",
   "automations.mandate.writeOutside.noApp": "No app connected to this bot has a lookup tool.",
   "automations.mandate.writeOutside.country": "Country of numbers without a code",
   "automations.mandate.writeOutside.countryHelp": "Just the country code, for example 55. It applies to numbers that arrive without +. If left blank, those numbers are refused. If the service already sends the number with the country code, it has to come with +.",
