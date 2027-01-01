@@ -29,7 +29,7 @@ import type { WorkLinesHost } from "./work-lines-host.ts";
 
 export interface DemandBoardHostDeps {
   on(): boolean;
-  demands: Pick<DemandsHost, "life" | "asks" | "authorize" | "onChange" | "onUnassigned" | "lead" | "held">;
+  demands: Pick<DemandsHost, "life" | "asks" | "authorize" | "onChange" | "onUnassigned" | "lead" | "held" | "contactName">;
   /** How a group gives out what it is asked (identity/unit-work.ts). */
   rule(unit: string): GroupRule;
   seen(thread: string): SeenValues | null;
@@ -98,7 +98,7 @@ export function createDemandBoardHost(deps: DemandBoardHostDeps): RouteHandler {
     },
     leadsHere(bot, thread) { const unit = store.groupByThread(thread)?.unitId; return unit !== undefined && leads(bot, unit) ? unit : null; },
     privateTo: (thread, person) => audienceMember(deps.audienceOf(thread)) === person,
-    personName: (key) => deps.personName(key) ?? "", asks: demands.asks,
+    personName: (key) => deps.personName(key) ?? "", contactName: demands.contactName, asks: demands.asks,
   });
   const commands = createDemandCommands({
     life, access, view, now: Date.now, uses, reaches: uses,

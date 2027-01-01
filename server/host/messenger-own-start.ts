@@ -16,6 +16,10 @@ export interface OwnDemands {
   line(threadId: string): string | null;
   /** They wait for the yes of who answers for them, and no card asks for it. */
   kept(demands: readonly Demand[]): void;
+  /** The contact of this conversation asked for no more (demands/lifecycle.ts). */
+  askedToStop(threadId: string, ends: boolean): void;
+  /** Who gives the name of the contact of a line, as the board reads it. */
+  namedBy?(name: (lineId: string) => string | null): void;
 }
 
 export interface OwnStartDeps {
@@ -49,7 +53,12 @@ export function createOwnStart({ demands, live, start }: OwnStartDeps) {
       const origin = { way: "own" as const, demand: demand.id, ...(demand.person === null ? {} : { person: demand.person }), ...(demand.automation === undefined ? {} : { automation: demand.automation }) };
       // No matter: a demand is none (`starts.matter`), so what the bot starts by itself is counted together.
       const done = start({ conversation, purpose: "to-contact", bot, origin, text, ...(files ? { files } : {}), from: { thread: threadId, message } });
-      if (!done.ok) demands.kept(owed);
+      if (done.ok) return;
+      // No yes lets anyone write to who asked for no more.
+      if (done.why === "asked") {
+        try { demands.askedToStop(threadId, false); } catch (error) { console.error(`messengers: what is owed was not marked (${error instanceof Error ? error.name : "unknown"})`); }
+      }
+      else demands.kept(owed);
     },
   };
 }

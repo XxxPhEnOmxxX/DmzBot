@@ -8,11 +8,13 @@ import { DatabaseSync } from "node:sqlite";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { FlowDocument } from "../shared/event-channel.ts";
+import { CAPTURE_MARKER } from "./memory-capture.ts";
 import { PENDING_ORDERS_FILE } from "./host/messenger-order-pending.ts";
 import { MESSENGERS_DB_FILE } from "./messengers/db.ts";
 import { readSeal } from "./messengers/seal.ts";
 import { sealSender } from "./messengers/sender.ts";
 import { personKeyOf } from "./person-key.ts";
+import { SKILL_REVIEW_MARKER } from "./skill-review.ts";
 import { serverLine } from "./server-lines.ts";
 import { liveFiles } from "./testing/live-files.ts";
 import { demandFiles } from "./testing/demand-files.ts";
@@ -57,7 +59,15 @@ describe("a bot that writes first to someone outside, by a person's order", () =
 
   beforeAll(async () => {
     folder = mkdtempSync(join(tmpdir(), "dmz-messenger-order-"));
-    writeFileSync(at("calls.json"), JSON.stringify({ "hold-": [{ name: "Bash", input: { command: "sleep" }, hold: true }] }));
+    writeFileSync(at("calls.json"), JSON.stringify({
+      // Two failures of a tool and then its success: what has the skill review count the work of a line.
+      RECOVER: [false, false, true].map((ok) => ({ name: "Bash", input: { command: "make" }, ok, output: ok ? "done" : "exit code 1" })),
+      "hold-": [{ name: "Bash", input: { command: "sleep" }, hold: true }],
+    }));
+    writeFileSync(at("routes.json"), JSON.stringify({
+      [CAPTURE_MARKER]: JSON.stringify([{ text: "The crate code is CAPTURED-FACT", kind: "decision", confidence: 0.9 }]),
+      [SKILL_REVIEW_MARKER]: JSON.stringify({ changes: [] }),
+    }));
     writeFileSync(at("replies.json"), JSON.stringify({ "Promised box": "IT-ARRIVED", "SECRET-ANA": "REPLY-TO-ANA", "SECRET-BIA": "REPLY-TO-BIA" }));
     // Noon where the server is, whatever hour this runs at: nobody outside is written to at night by the bot itself.
     const ahead = 12 - new Date().getUTCHours();
@@ -68,7 +78,7 @@ describe("a bot that writes first to someone outside, by a person's order", () =
     server = await startIdentityServer({
       ...apps.env, TZ: `Etc/GMT${ahead > 0 ? "-" : "+"}${Math.abs(ahead)}`, FAKE_CLAUDE_MARKER_REPLIES: at("replies.json"),
       FAKE_CLAUDE_VERSION: "2.1.284", NODE_OPTIONS: `--import=${new URL("./testing/simulated-messenger-hooks.mjs", import.meta.url).href}`, DMZ_TEST_SIMULATED_MESSENGER: folder,
-      FAKE_CLAUDE_MARKERS_LATEST: "1", FAKE_CLAUDE_TOOL_CALLS_FILE: at("calls.json"), FAKE_CLAUDE_RELEASE: at("release"),
+      FAKE_CLAUDE_MARKERS_LATEST: "1", FAKE_CLAUDE_TEXT_ROUTES: at("routes.json"), FAKE_CLAUDE_TEXT_LOG: at("one-shots.jsonl"), FAKE_CLAUDE_TOOL_CALLS_FILE: at("calls.json"), FAKE_CLAUDE_RELEASE: at("release"),
     }, { features: { singleLine: true } });
     owner = server.ownerCookie();
     member = server.cookieFor([]);
@@ -640,4 +650,42 @@ describe("a bot that writes first to someone outside, by a person's order", () =
     expect(out().filter(({ text }) => text.includes("SENT-REPORT")).map(({ conversation }) => conversation)).toEqual(["ana-phone"]);
     writeFileSync(at("release"), "");
   }, 600_000);
+
+  it("learns nothing from what someone outside wrote, neither into a skill nor into memory", async () => {
+    const SAID = "CONTACT-ONLY-QZX", MATTER = "crate KQW";
+    const prompts = (marker: string) => (existsSync(at("one-shots.jsonl")) ? readFileSync(at("one-shots.jsonl"), "utf8").split("\n").filter(Boolean) : [])
+      .map((line) => (JSON.parse(line) as { prompt: string }).prompt).filter((prompt) => prompt.includes(marker));
+    /** What the bot keeps to use again: its notes, its memory and its skills. */
+    const learned = () => [...liveFiles(dirname(server.dumpPath))]
+      .filter(([name]) => /workspaces|skill/.test(name)).map(([, bytes]) => bytes.toString("utf8")).join("\n");
+    await turn(`ask Rui about the ${MATTER}`);
+    expect(await tool({ text: `Did the ${MATTER} arrive?`, matter: "The crate" })).toMatchObject({ status: 200 });
+    await end();
+    const card = (await cards()).findLast(({ card: one }) => !one!.answered)!;
+    expect((await respond(card, DEALT)).status).toBe(200);
+    // Who asked prefers a messenger here, so what leaves may be more than the message to Rui.
+    const ref = await vi.waitFor(() => {
+      const found = readFileSync(at("ids.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as { id: string; text: string }).findLast(({ text }) => out().some((one) => one.conversation === "rui" && one.text === text && text.includes(`Did the ${MATTER} arrive?`)));
+      expect(found, server.output().slice(-2_000)).toBeDefined(); return found!.id;
+    }, WAIT);
+
+    await ok("PUT", "/api/config", { memory: { captureQuietMs: 1_000 } });
+    await ok("PATCH", "/api/config", { features: { skillReviewSteps: 3 } });
+    appendFileSync(at("in.jsonl"), `${JSON.stringify({ channel, news: { is: "message", id: randomUUID(), at: Date.now(), replyTo: ref, conversation: { id: "rui", kind: "direct" }, from: { id: "rui", name: "Name of rui", phone: PHONE }, text: `RECOVER ${SAID}, the ${MATTER} is here` } })}\n`);
+    // The review ran over the work of that turn, and was given what was done and none of what was said.
+    const review = await vi.waitFor(() => { const [found] = prompts(SKILL_REVIEW_MARKER); expect(found, server.output().slice(-2_000)).toBeDefined(); return found!; }, WAIT);
+    for (const said of [SAID, MATTER]) expect(review, said).not.toContain(said);
+    expect(review).toContain("Bash: failed");
+
+    // Control: the same words in the conversation of who asked are captured, so capture runs here. What the contact's turn
+    // would have had captured was due before it.
+    writeFileSync(at("release"), "");
+    await ok("POST", `/api/bots/${bot.id}/messages`, { text: `Write down ${SAID}.`, threadId: bot.threadId, sendId: randomUUID() });
+    await vi.waitFor(() => {
+      expect(prompts(CAPTURE_MARKER).some((prompt) => prompt.includes(`Write down ${SAID}`)), server.output().slice(-2_000)).toBe(true);
+      expect(learned()).toContain("CAPTURED-FACT");
+    }, WAIT);
+    expect(prompts(CAPTURE_MARKER).filter((prompt) => prompt.includes(`RECOVER ${SAID}`))).toEqual([]);
+    for (const said of [SAID, `${MATTER} is here`]) expect(learned(), said).not.toContain(said);
+  }, 300_000);
 });
