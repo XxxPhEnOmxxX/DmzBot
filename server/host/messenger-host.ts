@@ -76,7 +76,7 @@ import { createLineEnding } from "./line-ending.ts";
 import { createGroupForget } from "./messenger-group-forget.ts";
 import { createGroupLeaves } from "../messengers/group-leaves.ts";
 import { createMessengerGroupHost, type MessengerGroupHostDeps } from "./messenger-group-host.ts";
-import { createGroupTurns, type GroupTurns, type GroupTurnsDeps } from "./messenger-group-turns.ts";
+import { createGroupTurns, directWith, type GroupTurns, type GroupTurnsDeps } from "./messenger-group-turns.ts";
 import { createMatterTurns } from "./messenger-matter-context.ts";
 import { createMessengerContact, isContactThread, type MessengerContactDeps } from "./messenger-contact.ts";
 import { createMessengerMandate } from "./messenger-mandate.ts";
@@ -420,14 +420,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     ...deps.calls, callers, of: groups.of, groupOf: groups.groupOf, nameOf: groups.nameOf, groups: messengerGroups, connects: deps.connects, store, language: deps.personLanguage, send: deps.send,
     bot: (id) => store.bot(id) ?? undefined, channelName: (channel) => messengers.channel(channel)?.name ?? null,
     mayUse: (channel, personId, bot) => accounts.speakingFor(channel, personId).length > 0 && usesInGroup(channel, personId, bot),
-    // One another bot has is not where this one asks.
-    directIn(channel, bot, personId) {
-      for (const ref of accounts.speakingFor(channel, personId)) {
-        const id = db.db.prepare("SELECT id FROM conversations WHERE channel = ? AND ref = ? AND kind = 'direct' AND owner = ?").get(channel, ref, bot)?.id;
-        if (typeof id === "string") return id;
-      }
-      return null;
-    },
+    directIn: (channel, bot, personId) => directWith(db.db, channel, bot, accounts.speakingFor(channel, personId)),
     conversation(personId, botId) { const bot = store.bot(botId); return bot ? deps.conversation(personKeyOf(personId), bot) : null; },
     personOf(auth) { const key = auth.kind === "session" ? personKey(auth.session) : null, id = key === null ? null : idOf(key); return key === null || id === null ? null : { key, id }; },
     nameOfPerson: (id) => people.byKey(personKeyOf(id))?.name ?? null,

@@ -1,11 +1,13 @@
 // The examples of the spec of 2026-12-27-96 end to end, on one real server with a fake engine, a fake Telegram and a fake
 // WhatsApp: two groups, two bots, linked and outside members at once, the server killed at each step, and nothing of who
-// or what was there left where it should not be. Here the groups are in "called"; the other modes are not yet on.
+// or what was there left where it should not be. The product keeps "follows" and "acts" off: the site that acts and the
+// field research that follows run on a server of their own, where the modes are on (group-whole-reads-hooks.mjs).
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { readSeal } from "./messengers/seal.ts";
@@ -224,4 +226,202 @@ describe("the groups of a condominium and of a building site", () => {
     } finally { db.close(); }
     telegram.fake.check();
   }, 120_000);
+});
+
+const PLANTED = "PLANTED-7731", NOTEBOOK = "zz-caderno-9137";
+const RESEARCH = { id: -7_005_550_777, type: "group", title: "Rivers survey" };
+const FIELDERS = ["Uma", "Dois", "Tres", "Quatro", "Cinco"].map((first_name, index) => ({ id: 7_004_000_001 + index, is_bot: false, first_name }));
+const ASKED = "The cement delivery was not confirmed. Is it coming?";
+
+describe("a building site where the bot acts, and a field research it follows", () => {
+  let folder: string, telegram: TelegramServer, whatsapp: WhatsAppServer, server: IdentityServer, boss: string, linked: string, token = "", number = 10;
+  const bots = { site: "", research: "" }, channels = { site: "", research: "" };
+  let engineerLink = "";
+  const people = new Map<string, FakePerson>();
+  const at = (name: string) => join(folder, name), tail = () => server.output().slice(-2_500);
+  const ok = async (method: string, path: string, body?: unknown, who = boss) => {
+    const answer = (await server.answer(method, path, who, {}, body)) as { status: number; body: any };
+    expect(answer.status, `${method} ${path}: ${JSON.stringify(answer.body)}`).toBeLessThan(300);
+    return answer.body;
+  };
+  const studio = async (operation: object) => { const { mark } = await ok("POST", "/api/studio/preview", { operations: [operation] }); await ok("POST", "/api/studio/apply", { operations: [operation], mark }); };
+  const now = () => Math.floor(Date.now() / 1000);
+  const view = async (channel: string): Promise<Any> => await ok("GET", `/api/messengers/${channel}`);
+  const hold = () => { rmSync(at("release"), { force: true }); rmSync(server.dumpPath, { force: true }); }, letGo = () => writeFileSync(at("release"), "");
+  const prompted = () => { try { return readFileSync(server.dumpPath, "utf8"); } catch { return ""; } };
+  const turnOf = async (words: string) => {
+    await vi.waitFor(() => { expect(prompted(), tail()).toContain(words); }, WAIT);
+    const { env } = (JSON.parse(prompted()) as Any).mcpConfig.mcpServers.agents;
+    token = JSON.parse(env.DMZ_GATE_UPSTREAM).env.DMZ_COMMS_TOKEN as string;
+  };
+  const internal = async (path: string, body?: object) => {
+    const answer = await fetch(`http://127.0.0.1:${server.port()}/api/internal/${path}`, { method: body ? "POST" : "GET", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) });
+    return { status: answer.status, body: await answer.json() as { text?: string; code?: string } };
+  };
+  const person = (who: typeof RUI) => people.get(who.lid) ?? people.set(who.lid, whatsapp.fake.person(who.phone, who.lid, who.name)).get(who.lid)!;
+  const siteWrites = async (text: string, who: typeof RUI, call = false) => {
+    await person(who).writeIn(FIELD, call ? { extendedTextMessage: { text: `@x ${text}`, contextInfo: { mentionedJid: [`${OURS.lid}@lid`] } } } : text);
+  };
+  const siteSent = () => whatsapp.fake.sent.filter(({ to }) => to === FIELD).map(({ text }) => text);
+  const directSent = () => whatsapp.fake.sent.filter(({ to }) => to === `${BOSS.lid}@lid`).map(({ text }) => text);
+  const researchWrites = (text: string, from: typeof RESIDENT, call = false) => {
+    telegram.fake.tell({ message: { message_id: number += 1, date: now(), chat: RESEARCH, from, text: call ? `@caixa_bot ${text}` : text, ...(call ? { entities: [{ type: "mention", offset: 0, length: 10 }] } : {}) } });
+  };
+  const researchSent = () => telegram.fake.calls.filter(({ method, params }) => method === "sendMessage" && Number(params.chat_id) === RESEARCH.id).map(({ params }) => String(params.text));
+  const comes = async (list: () => string[], words: string) => { await vi.waitFor(() => { expect(list().join("\n"), tail()).toContain(words); }, WAIT); };
+  const activate = async (channel: string, more: object) => {
+    const group = async () => (await view(channel)).groups[0] as Any;
+    await vi.waitFor(async () => { expect(await group(), tail()).toMatchObject({ state: "pending" }); }, WAIT);
+    const { id, revision } = await group();
+    await studio({ op: "activate_messenger_group", group: id, revision, ...more });
+  };
+  const nextSecond = async () => { const since = now(); await vi.waitFor(() => { expect(now()).toBeGreaterThan(since); }, WAIT); };
+
+  beforeAll(async () => {
+    folder = mkdtempSync(join(tmpdir(), "dmz-groups-acts-e2e-"));
+    writeFileSync(at("tools.json"), JSON.stringify([{ name: "save_order", inputSchema: { type: "object" } }]));
+    writeFileSync(at("result.txt"), PLANTED);
+    writeFileSync(at("replies.json"), JSON.stringify({
+      "cement was agreed": `Noted for myself.\n[SAY TO THE GROUP]\n${ASKED}\n[/SAY TO THE GROUP]`,
+      "leaves at two": "Thank you, the engineer registers it.", "good morning": "Morning.", "has ended": "It was done.",
+      "river reading": "Two readings differ.\n[SAY TO THE GROUP]\nNobody asked for this.\n[/SAY TO THE GROUP]",
+      "what diverges": "The river readings differ: two and three metres.", "with my notes": "That is only in our direct conversation.",
+    }));
+    writeFileSync(at("calls.json"), JSON.stringify({ "hold-": [{ name: "Bash", input: { command: "sleep" }, hold: true }] }));
+    [telegram, whatsapp] = await Promise.all([startTelegram(TOKEN, { groups: true, readsAll: true }), startWhatsApp()]);
+    server = await startIdentityServer({
+      ...telegram.env, ...whatsapp.env, NODE_OPTIONS: `${telegram.env.NODE_OPTIONS} ${whatsapp.env.NODE_OPTIONS} --import=${new URL("./testing/group-whole-reads-hooks.mjs", import.meta.url).href}`,
+      FAKE_CLAUDE_VERSION: "2.1.284", FAKE_CLAUDE_MARKERS_LATEST: "1", FAKE_CLAUDE_MARKER_REPLIES: at("replies.json"), FAKE_CLAUDE_TOOL_CALLS_FILE: at("calls.json"), FAKE_CLAUDE_RELEASE: at("release"),
+    }, {
+      features: { singleLine: true },
+      mcpServers: { crm: { command: process.execPath, args: [fileURLToPath(new URL("./testing/fake-mcp-server.ts", import.meta.url))], env: { FAKE_MCP_TOOLS_FILE: at("tools.json"), FAKE_MCP_CALL_FILE: at("called.json"), FAKE_MCP_RESULT_FILE: at("result.txt") } } },
+    });
+    boss = server.ownerCookie(); linked = server.cookieFor([]);
+    bots.site = (await ok("POST", "/api/bots", { name: "buyer", visibility: "everyone" })).bot.id;
+    bots.research = (await ok("POST", "/api/bots", { name: "surveyor", visibility: "everyone" })).bot.id;
+    await ok("PUT", "/api/resource-grants/mcp/crm", { scope: "bots", bots: [bots.site] });
+    await ok("PATCH", `/api/bots/${bots.site}`, { mcpServers: ["crm"] });
+    for (const [key, kind, name] of [["site", "whatsapp-qr", "Yard"], ["research", "telegram", "Survey"]] as const) {
+      await studio({ op: "add_channel", kind, name, place: { at: "company" }, bot: { bot: bots[key] } });
+      const made = ((await ok("GET", "/api/messengers")).channels as Any[]).find((one) => one.name === name)!;
+      channels[key] = made.id;
+      await studio({ op: "change_link", channel: made.id, revision: made.revision, link: made.links[0].id, permissions: ["reply-direct", "groups"] });
+    }
+    const { email } = (await ok("GET", "/api/identity/me", undefined, linked)).person as { email: string };
+    await server.restart((dataDir) => server.database((db) => {
+      const seal = readSeal(dataDir)!, idOf = (one: string) => String(db.prepare("SELECT id FROM people WHERE email = ?").get(one)!.id);
+      for (const [space, id, name] of [["telegram", String(LINKED.id), LINKED.first_name], [`whatsapp-qr/${channels.site}`, BOSS.lid, BOSS.name]] as const) {
+        const row = randomUUID();
+        if (id === BOSS.lid) engineerLink = row;
+        db.prepare("INSERT INTO messenger_people (id, space, ref, person_id, sealed, how, created_by, created_at) VALUES (?, ?, ?, ?, ?, 'hand', ?, ?)")
+          .run(row, space, seal.refOf(space, id), idOf(email), sealSender(seal, "person", row, { id, name }), idOf("owner@example.test"), Date.now());
+      }
+    }));
+    await ok("PUT", `/api/bots/${bots.research}/memory/mine/file?path=MEMORY.md`, { text: `# Memory\n\n- ${NOTEBOOK}: her own readings\n` }, linked);
+    await ok("POST", `/api/messengers/${channels.research}/connect`, { revision: (await view(channels.research)).revision, fields: { token: TOKEN } });
+    await vi.waitFor(async () => { expect(await view(channels.research), tail()).toMatchObject({ state: "on" }); }, WAIT);
+    await ok("POST", `/api/messengers/${channels.site}/connect`, { revision: (await view(channels.site)).revision, fields: {} });
+    let qr = "";
+    await vi.waitFor(async () => { const { step } = await ok("GET", `/api/messengers/${channels.site}/pairing`); expect(step?.show, tail()).toBe("qr"); qr = String(step.value); }, WAIT);
+    expect(whatsapp.fake.scan(qr, OURS)).toBe(true);
+    await vi.waitFor(() => { expect(whatsapp.fake.connected(), tail()).toBe(true); }, WAIT);
+    await vi.waitFor(async () => { expect(await view(channels.site), tail()).toMatchObject({ state: "on" }); }, WAIT);
+
+    telegram.fake.tell({ my_chat_member: { chat: RESEARCH, from: FIELDERS[0]!, date: now(), old_chat_member: { user: BOT, status: "left" }, new_chat_member: { user: BOT, status: "member" } } });
+    // The fake keeps what is said to a group only where its members are there to open it.
+    [RUI, BOSS, MUTE].forEach(person);
+    const members = [RUI, BOSS, MUTE].map((one) => `${one.lid}@lid`);
+    whatsapp.fake.group(FIELD, members, FIELD_NAME);
+    whatsapp.fake.addAccount(FIELD, members[0]!);
+    await activate(channels.site, { mode: "acts", bots: [bots.site], tools: [{ bot: bots.site, connection: "crm", mark: "act" }], batch: { size: 3, minutes: 30 } });
+    await activate(channels.research, { mode: "follows", bots: [bots.research], tools: [], batch: { size: 5, minutes: 30 } });
+    // What is read starts when the service takes the presentation, and both services date a message by the second.
+    await vi.waitFor(() => { expect([siteSent().length, researchSent().length], `SENT ${JSON.stringify(whatsapp.fake.sent).slice(0, 900)} ${tail()}`).toEqual([1, 1]); }, WAIT);
+    await nextSecond();
+  }, 400_000);
+  afterAll(async () => { writeFileSync(at("release"), ""); await server?.stop(); await whatsapp?.close(); await telegram?.close(); rmSync(folder, { recursive: true, force: true }); });
+
+  it("site: asks in the group for what was agreed and not confirmed, and talks with a supplier who has no account", async () => {
+    await siteWrites("the cement was agreed for this morning", BOSS);
+    await siteWrites("the crane is here", MUTE);
+    await siteWrites("nothing from the gate yet", RUI);
+    await vi.waitFor(() => { expect(siteSent().slice(1), tail()).toEqual([ASKED]); }, WAIT);
+    await siteWrites("the truck leaves at two", RUI, true);
+    await comes(siteSent, "Thank you, the engineer registers it.");
+    expect(siteSent().join("\n")).not.toContain("Noted for myself");
+  }, 300_000);
+
+  it("site: registers nothing for the supplier, and for the engineer only after their yes in the direct talk", async () => {
+    hold();
+    await siteWrites("hold-rui register my order", RUI, true);
+    await turnOf("hold-rui");
+    expect((await internal("group-connections", { action: "call", connection: "crm", tool: "save_order", arguments: {} })).body.text).toMatch(/^Not done/);
+    letGo();
+    await person(BOSS).write("good morning");
+    await comes(directSent, "Morning.");
+    hold();
+    const before = siteSent().length;
+    await siteWrites("hold-boss register the cement order", BOSS, true);
+    await turnOf("hold-boss");
+    expect((await internal("group-connections", { action: "call", connection: "crm", tool: "save_order", arguments: { supplier: "Cimentos" } })).body.text).toContain("confirmation");
+    await comes(directSent, "save_order");
+    expect(existsSync(at("called.json")), "not before the yes").toBe(false);
+    expect(siteSent().slice(before).join("\n"), "the request stays out of the group").not.toMatch(/save_order|Cimentos/);
+    letGo();
+    await nextSecond();
+    // Someone else's yes, in their own talk and in the group, is nobody's.
+    await person(RUI).write("Yes");
+    await siteWrites("Yes", MUTE);
+    await pause(8_000);
+    expect(existsSync(at("called.json")), "not by another").toBe(false);
+    await person(BOSS).write("Yes");
+    await comes(siteSent, "It was done.");
+    expect(JSON.parse(readFileSync(at("called.json"), "utf8"))).toMatchObject({ name: "save_order", arguments: { supplier: "Cimentos" } });
+    expect(JSON.stringify(whatsapp.fake.sent)).not.toContain(PLANTED);
+    expect(server.output()).not.toContain(PLANTED);
+  }, 300_000);
+
+  it("site: takes no yes of who was unlinked between the request and it", async () => {
+    rmSync(at("called.json"), { force: true });
+    hold();
+    await siteWrites("hold-again register the sand order", BOSS, true);
+    await turnOf("hold-again");
+    expect((await internal("group-connections", { action: "call", connection: "crm", tool: "save_order", arguments: { supplier: "Areias" } })).body.text).toContain("confirmation");
+    await comes(directSent, "Areias");
+    letGo();
+    await ok("DELETE", `/api/me/messengers/${engineerLink}`, undefined, linked);
+    await nextSecond();
+    await person(BOSS).write("Yes");
+    await pause(10_000);
+    expect(existsSync(at("called.json")), "not after the link is undone").toBe(false);
+  }, 300_000);
+
+  it("research: reads the findings saying nothing, and answers the divergences when the coordinator calls", async () => {
+    FIELDERS.forEach((who, index) => researchWrites(`river reading ${index + 1}: ${index < 3 ? "two" : "three"} metres`, who));
+    await vi.waitFor(() => { expect(prompted(), tail()).toContain("river reading 5"); }, WAIT);
+    // The longest a bot that speaks first waits to leave is a minute.
+    await pause(70_000);
+    expect(researchSent(), "the presentation alone").toHaveLength(1);
+    researchWrites("a late finding at the mouth", FIELDERS[0]!);
+    hold();
+    researchWrites("hold-diverge what diverges?", LINKED, true);
+    await turnOf("hold-diverge");
+    expect(prompted(), "what was not read yet goes with the call").toContain("a late finding at the mouth");
+    letGo();
+    await comes(researchSent, "two and three metres");
+    expect(researchSent()).toHaveLength(2);
+  }, 300_000);
+
+  it("research: reaches none of the coordinator's own notes from the group", async () => {
+    hold();
+    researchWrites("hold-notes compare that with my notes", LINKED, true);
+    await turnOf("hold-notes");
+    for (const path of ["threads", "session-search?q=caderno", "lines"]) expect(await internal(path), path).toMatchObject({ status: 403, body: { code: "not_in_group" } });
+    for (const path of ["team-memory", "memory/log"]) expect(await internal(path, {}), path).toMatchObject({ status: 403, body: { code: "not_in_group" } });
+    expect(prompted()).not.toContain(NOTEBOOK);
+    letGo();
+    await comes(researchSent, "only in our direct conversation");
+    expect(JSON.stringify(telegram.fake.calls)).not.toContain(NOTEBOOK);
+    telegram.fake.check();
+  }, 300_000);
 });
