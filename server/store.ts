@@ -60,7 +60,7 @@ export type {
 export type { GroupTask as GroupTaskRecord, BotProject as BotProjectRecord } from "../shared/wire.ts";
 export type { InstalledPlaybook, InstalledPackageMetadata, MascotColor, MascotExpression } from "../shared/wire.ts";
 
-export type Message = WireMessage & { /** The turn an attach_file line was sent in; never makes it that turn's reply. */ sentInTurn?: string; /** On a request line of a link's conversation: the answer reached who asked. */ deliveredBack?: true; /** The ids selected on the Studio's map with this line (host/studio-focus-host.ts). Never sent as they are. */ studioFocus?: string[] };
+export type Message = WireMessage & { /** The turn an attach_file line was sent in; never makes it that turn's reply. */ sentInTurn?: string; /** An answer that ended with its turn still going on, for a message that came meanwhile (host/messenger-reply.ts). */ answerEnded?: true; /** On a request line of a link's conversation: the answer reached who asked. */ deliveredBack?: true; /** The ids selected on the Studio's map with this line (host/studio-focus-host.ts). Never sent as they are. */ studioFocus?: string[] };
 
 export interface GroupPackageStamp {
   installId: string;

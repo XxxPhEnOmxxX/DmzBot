@@ -448,6 +448,10 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     expect(fx.recorder.events.indexOf(completed)).toBeGreaterThan(fx.recorder.events.indexOf(answered));
     expect(fx.recorder.events.filter((e) => e.type === "turn.completed")).toHaveLength(1);
     expect(fx.recorder.events.filter((e) => e.type === "session.started")).toHaveLength(2);
+    // The answer to the first message ended before the second was read.
+    const ended = fx.recorder.events.filter((e) => e.type === "turn.answered");
+    expect(ended).toEqual([expect.objectContaining({ read: 0, waiting: 1 })]);
+    expect(fx.recorder.events.indexOf(ended[0]!)).toBeLessThan(fx.recorder.events.indexOf(answered));
     expect(fx.recorder.events.every((e) => e.turnId === turnId)).toBe(true);
     expect(completed).toMatchObject({ ok: true, cost: 0.02, usage: { input: 24, output: 10, cachedInput: 4 } });
     await expect(fx.instance.adapter.steer!("t-late-steer", "late")).resolves.toBe("refused");
