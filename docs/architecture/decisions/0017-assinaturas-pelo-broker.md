@@ -2,6 +2,8 @@
 
 > **Emendada pela [ADR 0024](0024-provedores-por-declaracao-e-caixa-obrigatoria.md)** (2026-12-24): §1 (motor por declaração; Grok Build e Bedrock saem), §6 (sem modelo reserva por instância) e §8 (experimentos). Aceita em 2026-12-24.
 >
+> **Emenda de 2027-01-01 (2027-01-01-08):** o token longo do Claude também pode ser gerado pelo servidor, com a pessoa autorizando no navegador e colando o código; colar um token pronto (Q370) continua. Decisão do usuário, com o risco dos termos da Anthropic apresentado antes ([registro](../../changes/registro/2027-01-01-08.md)).
+>
 > **Emenda de 2026-12-26 (Q923):** §8 item 3, o login do plano ChatGPT em servidor remoto é o endereço de retorno colado na tela.
 
 | Campo | Valor |

@@ -9,8 +9,10 @@ import type { ProviderCredentialStatus, ProviderDeclaration } from "../../shared
 import { BOX_BROKER_PORT, BOX_EGRESS_PORT } from "../bot-box/box.ts";
 import { persistableInstanceConfigs, type AppConfig } from "../config.ts";
 import { declarationProblem, declaredProvider, hasOwnAddress, usableDeclaration } from "../credential-declaration.ts";
+import type { ClaudeSetupToken } from "../drivers/claude-setup-token.ts";
 import { CLAUDE_TOKEN_DESTINATION, takesClaudeToken } from "../drivers/claude-token.ts";
-import { userError } from "../user-errors.ts";
+import { signInReasonOf } from "../../shared/sign-in-outcome.ts";
+import { userError, userErrorFields } from "../user-errors.ts";
 import type { InstanceConfigMap } from "../contracts.ts";
 import { released, targetOf } from "../internal-addresses.ts";
 import type { AuditEntry } from "../identity/audit.ts";
@@ -27,6 +29,8 @@ export interface ProviderCredentialDeps {
   resolve(host: string): Promise<ReadonlyArray<{ address: string }>>;
   /** Whether bots run inside the sandbox, and the sign-in file there that would stop one. */
   sandbox?: { boxed(): boolean; loginFile(driver: string): string | undefined };
+  /** Claude's sign-in that makes the token on this server, for who would rather not open a terminal. */
+  setupToken?: ClaudeSetupToken;
   /** Told of a key saved or removed, of a destination declared with no key lost, and of an instance removed. */
   refusals?: { credentialChanged(instanceId: string): void; declared(instanceId: string): void; forgotten(instanceId: string): void };
 }
@@ -47,6 +51,7 @@ const declarationBody = z.object({
 /** Printable, with no space: what a header can carry, and no line break to add another. */
 const credentialBody = z.object({ secret: z.string().trim().regex(/^[\x21-\x7e]{1,8192}$/) }).strict();
 
+const JSON_ONLY = { error: "content-type must be application/json" };
 const ROUTE = /^\/api\/instances\/([\w.-]+)\/(declaration|credential)$/;
 
 /** Each instance that takes a declaration, with it and the state of its key. Only for who manages providers: the member's
@@ -100,14 +105,64 @@ async function internalRefusal(baseUrl: string, deps: ProviderCredentialDeps): P
   return released("provider", targetOf(url), addresses.map(({ address }) => address)) ? null : userError("serverError.addresses.providerNotReleased");
 }
 
+const SIGN_IN_ROUTE = /^\/api\/instances\/([\w.-]+)\/credential\/(start|complete|cancel|status)$/;
+
+/** Signing Claude in from the page (2027-01-01-08): the link, then the code, and the token goes straight to the vault.
+ * Nothing answers with the code or the token, and only the session that began a sign-in sees or finishes it. */
+async function claudeTokenSignIn(ctx: RouteContext, deps: ProviderCredentialDeps, host: ProviderCredentialHost): Promise<typeof PASS | void> {
+  const { req, res, method, path, url, auth, json, readBody } = ctx;
+  const route = SIGN_IN_ROUTE.exec(path);
+  if (!route || !deps.setupToken || method !== (route[2] === "status" ? "GET" : "POST")) return PASS;
+  const actor = actorOf(auth);
+  if (!actor || auth.kind !== "session") return json(res, 403, userError("serverError.identity.permission", { permission: "providers.manage" }));
+  if (method === "POST" && route[2] !== "start" && !String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
+    return json(res, 415, JSON_ONLY);
+  }
+  res.setHeader("cache-control", "no-store");
+  const [, instanceId, action] = route as unknown as [string, string, "start" | "complete" | "cancel" | "status"];
+  const owner = auth.session.id, flows = deps.setupToken;
+  const entry = () => {
+    const instances = persistableInstanceConfigs(host.cfg), found = Object.hasOwn(instances, instanceId) ? instances[instanceId] : undefined;
+    return found && !declaredProvider(found) && takesClaudeToken(found) ? found : null;
+  };
+  const taken = entry();
+  if (!taken) return json(res, 404, userError("serverError.claudeToken.gone"));
+  if (deps.sandbox && !deps.sandbox.boxed()) return json(res, 409, userError("serverError.provider.tokenNeedsSandbox"));
+  try {
+    if (action === "status") return json(res, 200, { auth: flows.status(instanceId, owner, url.searchParams.get("flowId") ?? "") });
+    if (action === "start") {
+      const cli = (taken.config as { cli?: unknown } | undefined)?.cli;
+      return json(res, 200, { auth: await flows.start(instanceId, owner, typeof cli === "string" && cli ? cli : "claude") });
+    }
+    const body = await readBody(req, 8192), flowId = typeof body?.flowId === "string" ? body.flowId : "";
+    if (action === "cancel") {
+      flows.cancel(instanceId, owner, flowId);
+      return json(res, 200, { ok: true });
+    }
+    const secret = await flows.complete(instanceId, owner, flowId, typeof body?.code === "string" ? body.code : "");
+    // The engine may have been removed or moved to a key while Claude answered.
+    if (!entry()) return json(res, 404, userError("serverError.claudeToken.gone"));
+    deps.store.set(instanceId, secret, CLAUDE_TOKEN_DESTINATION);
+    deps.record({ actor, event: "agents.provider-key-saved", details: { resource: instanceId } });
+    deps.refusals?.credentialChanged(instanceId);
+    host.changed();
+    return json(res, 200, { ok: true });
+  } catch (error) {
+    const fields = userErrorFields(error), reason = signInReasonOf(error);
+    if (!fields.errorKey) throw error;
+    return json(res, (error as { status?: number }).status ?? 409, { error: (error as Error).message, ...fields, ...(reason ? { reason } : {}) });
+  }
+}
+
 export async function providerCredentialRoute(ctx: RouteContext, deps: ProviderCredentialDeps | undefined, host: ProviderCredentialHost): Promise<typeof PASS | void> {
   const { req, res, method, path, auth, json, readBody } = ctx;
+  if (deps && SIGN_IN_ROUTE.test(path)) return claudeTokenSignIn(ctx, deps, host);
   const route = ROUTE.exec(path);
   if (!deps || !route || (method !== "PUT" && method !== "DELETE")) return PASS;
   const actor = actorOf(auth);
   if (!actor) return json(res, 403, { error: "Only a signed-in person who manages providers can change this." });
   if (method === "PUT" && !String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
-    return json(res, 415, { error: "content-type must be application/json" });
+    return json(res, 415, JSON_ONLY);
   }
   res.setHeader("cache-control", "no-store");
   const [, instanceId, what] = route as unknown as [string, string, "declaration" | "credential"];

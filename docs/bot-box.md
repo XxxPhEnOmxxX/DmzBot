@@ -251,8 +251,9 @@ planted there: Codex's account and catalog reads name OpenAI's provider (a plant
 With the box on, a bot's process never holds a provider's key or a subscription's sign-in: only the broker's token
 (2026-12-14-27, ADR 0024).
 
-- **Claude by subscription:** someone with `providers.manage` pastes the token of `claude setup-token` in Settings →
-  AI → Providers. With the box off the token is not taken, because Claude turns fail with one saved.
+- **Claude by subscription:** in Settings → AI → Providers, someone with `providers.manage` either signs in with Claude,
+  where the server runs `claude setup-token` outside the box and keeps the token it prints, or pastes a token made on
+  their own computer. With the box off the token is not taken, because Claude turns fail with one saved.
 - **ChatGPT plan:** the server does the sign-in and renews it. From another computer, the person approves in their own
   browser and pastes the address it returns to (ADR 0017).
 - **A key with an address** (Codex, Qwen, Hermes, Kimi, a declared engine, an internal model): the provider is declared
