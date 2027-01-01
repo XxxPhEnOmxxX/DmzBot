@@ -23,7 +23,7 @@ export interface MessengerMatterDeps {
   ask(question: { conversation: string; bot: string; answering: string; choices: string[] }): void;
   /** The conversation this turn answers; null when it answers none. */
   conversationOf(threadId: string): string | null;
-  lines(threadId: string): readonly Pick<Message, "role" | "tool" | "sendId">[];
+  lines(threadId: string): readonly Pick<Message, "id" | "role" | "tool" | "sendId" | "requestMessageId">[];
   /** What they wrote in the message being answered, and nothing of what the server put around it. */
   words(threadId: string): string;
   /** Writes a line there that only the company reads. */
@@ -101,7 +101,9 @@ export function createMessengerMatter({ matters, of, linkFor, takes, conversatio
      * in its place are not what the line says, so the line stays of none. */
     sent(threadId: string, botId: string, line: string): void {
       if (!only(threadId) || instead(threadId, botId) !== undefined) return;
-      const key = messengerKeyOf(lines(threadId).findLast(({ role }) => role === "user")?.sendId);
+      // Security: of the turn that wrote it, never of whatever they said last.
+      const all = lines(threadId), request = all.find(({ id }) => id === line)?.requestMessageId;
+      const key = request === undefined ? null : messengerKeyOf(all.find(({ id, role }) => id === request && role === "user")?.sendId);
       const matter = key === null ? null : matters.ofLine(botId, key);
       if (matter !== null) matters.bind(matter, [line]);
     },
