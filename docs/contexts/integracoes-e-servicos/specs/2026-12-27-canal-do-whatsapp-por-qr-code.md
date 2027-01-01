@@ -370,10 +370,10 @@ O administrador ajusta os quatro primeiros. Afrouxar um padrão mostra o risco a
 
 | O quê | O código impede? |
 | --- | --- |
-| escrever a quem não pediu nem tem relação com a organização | **Em parte.** Exige a permissão de iniciar, que nasce desligada, e o limite de contatos novos. Se há relação, só a pessoa sabe: orientação na tela |
-| mandar a mesma mensagem a uma lista | **Em parte.** O ritmo e o limite diário a tornam lenta e curta. O código não compara textos: orientação |
-| insistir depois de trava, cota ou “parar” | **Sim.** A saída segura até a data de fim, e o bloqueio da 84 corta o que o bot inicia |
-| insistir depois de silêncio | **Em parte.** No máximo 4 por hora ao mesmo contato; o resto é orientação |
+| escrever a quem não pediu nem tem relação com a organização | **Em parte.** Iniciar é permissão desligada por padrão, com limite de contatos novos; a ordem de uma pessoa pede o sim dela, a automação só escreve ao telefone que a fonte autorizada prova, e o próprio bot nunca escreve a contato novo (97). Se há relação, só a pessoa sabe: orientação na tela |
+| mandar a mesma mensagem a uma lista | **Em parte.** O mesmo texto a mais de 5 contatos novos em 24 horas para a ligação e avisa quem a administra (97); texto reescrito passa: o ritmo e o limite diário a tornam lenta e curta |
+| insistir depois de trava, cota ou “parar” | **Sim.** A saída segura até a data de fim. O “parar” corta o que o bot inicia em todos os canais da empresa no serviço, com ou sem o nono dígito, fecha os assuntos e cancela o marcado (97) |
+| insistir depois de silêncio | **Em parte.** No máximo 4 por hora ao mesmo contato; sem resposta, 2 por assunto com um dia entre elas e 4 em 30 dias, depois 1 por semana com novo sim (97); o resto é orientação |
 | parear de novo para fugir da trava ou do ritmo | **Sim.** Contadores e data de fim ficam no caderno da conta (A6) e voltam com ela |
 | trocar de número para continuar o que causou o banimento | **Não.** O número novo começa o aquecimento do zero; a escolha é de quem administra: orientação |
 | ligar o mesmo número em dois canais deste servidor | **Sim.** O segundo é recusado como em uso |

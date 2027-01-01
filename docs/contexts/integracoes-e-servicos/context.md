@@ -6,7 +6,7 @@
 | --- | --- |
 | Slug | `integracoes-e-servicos` |
 | Estado | complete |
-| Revisão | 2026-12-31 |
+| Revisão | 2027-01-01 |
 | Índices | [Roadmap](../../../ROADMAP.md) · [Contextos](../README.md) |
 
 ## Propósito e fronteira
@@ -39,6 +39,10 @@ Invariantes:
 - Num grupo, o bot só usa uma conexão marcada para quem está vinculado e pode usar o bot, com a credencial do próprio bot; toda ação espera o sim dessa pessoa fora do grupo (`messenger-group-call.ts`, `messenger-group-asks.ts`). Cada bot tem uma conversa própria por grupo.
 - O que se guarda de um grupo vale 30 dias (`server/host/messenger-group-expiry.ts`); as anotações e os nomes de membros ficam. “Apagar grupo” tira o bot e apaga conversas, anotações, membros, fila, decisão e nome; com o canal desconectado, apaga o local e sai ao reconectar. Ficam os avisos já entregues, a auditoria e as cópias de segurança.
 - O que quem escreveu apaga depois de o bot ler sai da linha (e da citação em outra), e a sessão é relida (`messengers/group-blocks.ts`, `host/messenger-group-cut.ts`); respostas e anotações do bot ficam, e o histórico do motor, por até 30 dias. O Telegram não avisa exclusão.
+- **Bot que escreve primeiro** (2026-12-27-97, [spec](specs/2026-12-27-bot-que-escreve-primeiro.md)): todo início tem um de três caminhos, e o servidor diz qual é o do turno. A **ordem** de uma pessoa pede o sim dela, com destino e texto à vista. A **automação** só escreve a gente de fora com a autorização `writeOutside` do mandato, dada na web, e só ao telefone que uma fonte do próprio run prova: campo do evento (canal de entrada, webhook, evento de app) ou ferramenta de consulta de um app conectado; o país de número sem `+` nunca é adivinhado (`server/host/messenger-source.ts`, `messenger-source-tool.ts`). O **próprio bot** nunca escreve a um contato novo. Cada ligação diz quais caminhos aceita e quantas pessoas de fora por dia; a contato há ainda o horário das 8h às 20h (automação e bot), a insistência curta, a parada por texto igual e a apresentação com a linha de saída (`server/messengers/starts.ts`, `introduction.ts`).
+- **Assunto de contato:** quem de fora recebeu um início é atendido só sobre ele, sem memória, skills, conexões nem arquivos. Cada turno lê e responde só o assunto da mensagem, e o relato vai só a quem o pediu (`server/host/messenger-matter.ts`, `messenger-matter-context.ts`). Cada mensagem de fora dá direito a até 2 falas do bot, por 24 horas; o que passa disso é início.
+- **Recado ao bot pessoal:** desconhecido que escreve ao canal de alguém deixa um recado, guardado selado por 30 dias, sem turno; o dono lê pela ferramenta `messenger`, só em conversa direta (`server/host/messenger-messages-left.ts`).
+- **“Parar”** vale para a empresa naquele serviço (e, à parte, para os canais pessoais de um dono), com ou sem o nono dígito, e só a própria pessoa o desfaz. Fecha os assuntos abertos, cancela o que estava marcado, é auditado, e a promessa que o bot devia fica parada no quadro (`asked-to-stop`), sem nada sair; bot nenhum a retoma por ato próprio, nem depois de encerrada (pode encerrá-la com o resultado), só uma pessoa na tela; encerrada, ela guarda o motivo e o cartão diz só o fato.
 - Segredos do modo Cloud entram por pipe herdado, não por variável de ambiente (`server/cloud-secrets.ts`).
 - Só o dono usa um computador emprestado, no código de Team Cloud que resta (`server/cloud-lending.ts`).
 - Mensagem de um canal de conversa só é dada como recebida depois de gravada, e só é esquecida junto com o que o servidor responde a ela. O servidor morto em qualquer escrita não perde mensagem nem dá um segundo turno; a resposta pode sair repetida, uma vez, só no serviço que não reconhece o reenvio (`server/messengers/crash.test.ts`).

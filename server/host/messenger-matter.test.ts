@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 
+import { messengerSendId } from "../messenger-lines.ts";
 import type { Held } from "../messengers/matters.ts";
 import { createMessengerMatter, type MessengerMatterDeps } from "./messenger-matter.ts";
 
-const NO_CHOICE = { close: () => {}, promise: () => {}, of: () => null, pick: () => {}, held: () => null, hold: () => {}, unhold: () => {}, bind: () => {}, ofLine: (_bot: string, key: string) => (key === "k1" ? "m1" : null) };
+const NO_CHOICE = { close: () => {}, promise: () => {}, of: () => null, pick: () => {}, held: () => null, hold: () => {}, unhold: () => {}, bind: () => {}, ofLine: (_bot: string, key: string) => (key === "k1" ? "m1" : null), ofQuoted: () => null };
 const PART = { id: "m1", title: "The part", text: "Did the part arrive?", person: "p_ana", thread: "t" };
 function fixture({ takes = false, open = [PART], link = true as boolean, of = { channel: "c", bot: "orders" } as { channel: string; bot: string } | null } = {}) {
   const deps: MessengerMatterDeps = {
@@ -106,7 +107,7 @@ function choosing({ takes = false, open = [BILL, PART] } = {}) {
   const matter = createMessengerMatter({
     words: () => "",
     matters: {
-      close: () => {}, promise: () => {},
+      close: () => {}, promise: () => {}, ofQuoted: () => null,
       openOf: () => open, scope: () => (picked ? open.filter(({ id }) => id === picked) : open), spoke: () => {}, offOnce: () => true,
       of: (_conversation, _bot, quoted) => (quoted === "of-the-part" ? "m1" : quoted === "of-the-bill" ? "m2" : "ask"), pick: (id) => { picked = id; },
       held: () => held, hold: (_conversation, _bot, next) => { held = next; }, unhold: () => { held = null; },
@@ -220,5 +221,42 @@ describe("the matter of a turn", () => {
     });
     matter.choose({ conversation: "v", bot: "orders", link: "l1", who: { contact: "r" }, messages: [{ key: "k9" }], changes: [] } as never);
     expect(bound).toEqual([["m1", ["k9"]]]);
+  });
+});
+
+describe("what is quoted in a conversation held to a matter", () => {
+  /** `k1` is of m1: the key of the turn's message, and a line the bot answered in it. */
+  function quoting({ takes = false, bound = [] as unknown[], said = [{ role: "user", sendId: messengerSendId("k1") }] as unknown[] } = {}) {
+    return createMessengerMatter({
+      matters: { ...NO_CHOICE, openOf: () => [PART], scope: () => [PART], spoke: () => {}, offOnce: () => true, ofQuoted: (_v: string, _bot: string, quoted: string) => ({ mine: "m1", other: "m2" })[quoted] ?? null, bind: (id: string, keys: string[]) => { bound.push([id, keys]); } },
+      of: () => ({ channel: "c", bot: "orders" }), linkFor: () => ({ id: "l1" }) as never, takes: () => takes,
+      conversationOf: () => "v", lines: () => said as never, mark: () => {}, repliesSince: () => 0, tell: () => true, ask: () => {}, say: (_person, key) => key, contactName: () => "", words: () => "",
+    });
+  }
+  const turn = { conversation: "v", bot: "orders", link: "l1", messages: [{ key: "k1" }] } as never;
+
+  it("shows only what is of the turn's own matter", () => {
+    expect(["mine", "other", "unknown"].map((quoted) => quoting().quotable(turn, quoted))).toEqual([true, false, false]);
+    expect(quoting().quotable({ conversation: "v", bot: "orders", link: "l1", messages: [{ key: "k9" }] } as never, "mine")).toBe(false);
+    expect(quoting({ takes: true }).quotable(turn, "other")).toBe(true);
+  });
+
+  it("keeps an answer with the matter of the turn that wrote it, whatever they said after", () => {
+    const bound: unknown[] = [];
+    const said = [{ id: "u1", role: "user", sendId: messengerSendId("k1") }, { id: "u2", role: "user", sendId: messengerSendId("k9") }, { id: "line-9", role: "bot", requestMessageId: "u1" }];
+    quoting({ bound, said }).sent("s", "orders", "line-9");
+    expect(bound).toEqual([["m1", ["line-9"]]]);
+  });
+
+  it("keeps which matter the bot's answer is of", () => {
+    const bound: unknown[] = [];
+    const of = (request?: string) => [{ id: "u1", role: "user", sendId: messengerSendId("k1") }, { id: "line-9", role: "bot", ...(request ? { requestMessageId: request } : {}) }];
+    quoting({ bound, said: of("u1") }).sent("s", "orders", "line-9");
+    expect(bound).toEqual([["m1", ["line-9"]]]);
+    const none: unknown[] = [];
+    quoting({ takes: true, bound: none, said: of("u1") }).sent("s", "orders", "line-9");
+    // Where the line does not say what it answers, it is of none.
+    quoting({ bound: none, said: of() }).sent("s", "orders", "line-9");
+    expect(none).toEqual([]);
   });
 });

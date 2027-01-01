@@ -1,4 +1,7 @@
 // What a bot of a group cannot settle goes up to the group's resource bot (2026-12-27-81, P8): through the real coordinator.
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import type { Demand } from "../../shared/demands.ts";
@@ -11,13 +14,13 @@ import { type DemandLifecycle, openDemandLifecycle } from "./lifecycle.ts";
 const HOUR = 60 * 60_000, DAY = 24 * HOUR;
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 
-function fixture(more: Partial<EscalateDeps> = {}, quietUntil: (person: string, at: number) => number | null = () => null) {
+function fixture(more: Partial<EscalateDeps> = {}, quietUntil: (person: string, at: number) => number | null = () => null, dataDir = ":memory:") {
   let now = 1_800_000_000_000, turns = 0, life!: DemandLifecycle;
   const logged: string[] = [];
   const host = { validate: () => undefined, busy: () => false, park: () => {}, report: () => {}, changed: () => {}, names: () => ({ requester: "Ana", assignee: "Kiwi", person: "Ana" }),
     leadOf: () => false, levelOf: () => ({ level: "full" }), run: () => new Promise(() => {}) } as unknown as CoordinatorHost;
   const coordinator = new RuntimeCoordinator({
-    dataDir: ":memory:", host, now: () => now, log: () => {},
+    dataDir, host, now: () => now, log: () => {},
     demands: (runtime) => (life = openDemandLifecycle(runtime, {
       now: () => now, who: ({ origin, assignee }) => ({ person: origin.kind !== "person" ? null : assignee.botId === "helper" ? "p_bea" : "p_ana", ...(origin.kind === "routine" ? { automation: origin.ref! } : {}) }),
       lineOf: ({ bot, thread }) => ({ id: `line-${bot}-${thread}`, label: "Order", session: false }), rootLine: () => ({ origin: "item", id: "line-x" }),
@@ -284,5 +287,71 @@ describe("what a bot cannot settle", () => {
     const fx = fixture({ resourceOf: () => { throw new Error("identity.db"); } });
     await fx.fail("Order shirts");
     expect(fx.of("kiwi")).toMatchObject([{ status: "active", reason: "failure", nextCheckAt: fx.now() + DAY }]);
+  });
+});
+
+describe("what is owed to who asked for no more", () => {
+  /** As the intake does it: the mark, then the session ends. */
+  const stop = (fx: ReturnType<typeof fixture>) => { fx.life().askedToStop("t-kiwi", true); fx.life().sessionCancelled("t-kiwi", null); };
+  const held = async () => {
+    const fx = fixture();
+    fx.begin("Order shirts"); fx.life().halt(fx.of("kiwi")[0]!, "no-answer");
+    return fx;
+  };
+  const clean = async () => {
+    const fx = fixture();
+    await fx.end(fx.begin("Order shirts"));
+    const [one] = fx.of("kiwi");
+    fx.life().demands.update(one!.id, one!.version, { status: "waiting", owes: "bot", reason: null, nextCheckAt: fx.now() + DAY }, { kind: "reopened", at: fx.now(), by: { kind: "server" } });
+    return fx;
+  };
+  const failing = async () => { const fx = fixture(); await fx.fail("Order shirts"); return fx; };
+
+  it("goes up once, and what comes back closes it: it is never the bot's to do again", async () => {
+    for (const from of [clean, failing, held]) {
+      const fx = await from();
+      stop(fx);
+      expect(fx.of("kiwi")).toMatchObject([{ status: "stalled", reason: "asked-to-stop" }]);
+      expect(fx.raised()).toMatchObject([{ status: "active", raised: { cause: "asked-to-stop", count: 1 } }]);
+      await fx.settle("Tell the front desk");
+      expect(fx.of("kiwi")).toMatchObject([{ status: "done", reason: "asked-to-stop", nextCheckAt: null, evidence: "Tell the front desk" }]);
+      expect(fx.raised()).toHaveLength(1);
+      fx.sound();
+    }
+  });
+
+  it("stays stopped, and goes up no more, when what went up fails or is cancelled", async () => {
+    for (const end of ["fails", "cancelled"] as const) {
+      const fx = await failing();
+      stop(fx);
+      const [child] = fx.raised();
+      if (end === "fails") fx.life().halt(child!, "no-answer");
+      else fx.life().demands.update(child!.id, fx.get(child!).version, { status: "cancelled", reason: null, nextCheckAt: null }, { kind: "cancelled", at: fx.now(), by: { kind: "server" } });
+      fx.pass(3 * DAY);
+      fx.life().askedToStop("t-kiwi", true);
+      expect(fx.of("kiwi"), end).toMatchObject([{ status: "stalled", reason: "asked-to-stop", nextCheckAt: null }]);
+      expect(fx.raised(), end).toHaveLength(1);
+    }
+  });
+
+  it("stays so over a restart of the server, with no second step up", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "dmz-escalate-"));
+    try {
+      const fx = fixture({}, undefined, dir);
+      await fx.fail("Order shirts");
+      stop(fx);
+      const again = fixture({}, undefined, dir);
+      again.pass(3 * DAY);
+      expect(again.of("kiwi")).toMatchObject([{ status: "stalled", reason: "asked-to-stop", nextCheckAt: null }]);
+      expect(again.raised()).toHaveLength(1);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  it("is not taken up by a yes given after the stop", async () => {
+    const fx = await failing();
+    stop(fx);
+    const [one] = fx.of("kiwi");
+    fx.life().authorized([one!.id], "p_ana");
+    expect(fx.get(one!)).toMatchObject({ status: "stalled", reason: "asked-to-stop", nextCheckAt: null });
   });
 });
