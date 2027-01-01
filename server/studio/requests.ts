@@ -270,6 +270,10 @@ export function createStudioRequests({ operations, history, changes, viewer, rea
     const wanted = asked.map((one) => aimed(one, mine, shared));
     const itself = stopsItself(turn.botId, wanted), { readOutside } = turn, { by, owner } = bounds(turn.owner, who, readers);
     try {
+      // Security: it names who a bot is shared with, which only who edits it reads, so this is asked before anything, a
+      // refusal of the preview included.
+      const shares = wanted.filter((one) => one.op === "set_bot_audience");
+      if (shares.some((one) => readers.some((reader) => reader.visible.level(one.bot as string) !== "edit"))) throw no(409, "elsewhere", ELSEWHERE);
       const seen = await operations.preview(by, wanted, "bot", { readOutside, owner });
       if (seen.hidden) throw no(409, "elsewhere", ELSEWHERE);
       const request = { requestId: newId(), botId: turn.botId, threadId: turn.threadId, person: who.person, reason, operations: wanted, ...(readOutside ? { readOutside } : {}), ...(turn.callId ? { callId: turn.callId } : {}) };

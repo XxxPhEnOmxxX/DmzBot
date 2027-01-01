@@ -20,7 +20,7 @@ const NODES: Readonly<Record<string, NodesOf>> = {
   ...every((kept) => [...bot(kept), ...group(kept)], "set_coordinator", "move_bot"),
   set_reach: () => [STUDIO_ROOT],
   ...every(node, "arrange", "pause", "release_resource", "withdraw_resource"),
-  ...every(bot, "set_bot_servers", "set_bot_server_list", "set_bot_app", "set_bot_skill", "connect_bot", "disconnect_bot"),
+  ...every(bot, "set_bot_audience", "set_bot_servers", "set_bot_server_list", "set_bot_app", "set_bot_skill", "connect_bot", "disconnect_bot"),
   ...every(nothing,
     "create_agent_link", "change_agent_link", "pause_agent_link", "resume_agent_link", "end_agent_link",
     "add_channel", "change_channel", "remove_channel", "link_bot", "change_link", "unlink_bot", "set_channel_policy", "resume_link_starts", "release_starts", "set_channel_templates",
