@@ -109,7 +109,9 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
 
   function change(demand: Demand, patch: DemandPatch, kind: DemandEventKind, by: DemandActor = SERVER): Demand {
     if (Object.keys(patch).length === 0) return demand;
-    const next = demands.update(demand.id, demand.version, patch, { kind, at: now(), by });
+    // Security: that its person asked for no more outlives its closing; only taking it up again takes that away.
+    const kept: DemandPatch = demand.reason === "asked-to-stop" && patch.status !== undefined && isClosed(patch.status) ? { ...patch, reason: demand.reason } : patch;
+    const next = demands.update(demand.id, demand.version, kept, { kind, at: now(), by });
     if (patch.nextCheckAt !== undefined) reasons.delete(demand.id);
     deps.changed?.();
     if (isClosed(next.status) && !isClosed(demand.status)) { declared.delete(next.id); closed(next); }

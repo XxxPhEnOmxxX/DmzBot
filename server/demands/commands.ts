@@ -291,7 +291,7 @@ export function createDemandCommands(deps: DemandCommandsDeps) {
     if (command.version !== undefined && command.version !== demand.version) refuse("changed");
     // Security: who asked for no more is never a bot's to take up again; only a person, on screen.
     const retakes = command.do === "reopen" || command.do === "assign" || command.do === "same" || (command.do === "update" && command.owes !== undefined);
-    if (retakes && demand.status === "stalled" && demand.reason === "asked-to-stop" && view.atScreen(who) === undefined) refuse("asked-to-stop");
+    if (retakes && demand.reason === "asked-to-stop" && view.atScreen(who) === undefined) refuse("asked-to-stop");
     if (command.do === "same") return same(who, demand);
     const no = against(who, demand, command.do);
     if (no) refuse(no);

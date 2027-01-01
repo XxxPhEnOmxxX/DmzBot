@@ -505,12 +505,20 @@ describe("a contact who asked to get no more messages", () => {
     expect(fx.life().demands.runsOf(id)).toHaveLength(1);
   });
 
-  it("is cancelled all the same when a person ends the session", async () => {
+  it("keeps saying why when another bot takes the conversation", async () => {
+    const fx = await owing();
+    fx.life().askedToStop("t-kiwi", false);
+    fx.life().sessionPassed("t-kiwi", { kind: "server" });
+    expect(fx.only()).toMatchObject({ status: "transferred", reason: "asked-to-stop" });
+    fx.sound();
+  });
+
+  it("is cancelled all the same when a person ends the session, still saying why", async () => {
     const fx = await owing();
     fx.life().askedToStop("t-kiwi", false);
     fx.life().sessionCancelled("t-kiwi", "p_op");
     await flush();
-    expect(fx.only()).toMatchObject({ status: "cancelled" });
+    expect(fx.only()).toMatchObject({ status: "cancelled", reason: "asked-to-stop" });
     fx.sound();
   });
 });

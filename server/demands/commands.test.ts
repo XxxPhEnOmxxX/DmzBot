@@ -427,6 +427,37 @@ describe("one whose person outside asked for no more", () => {
     expect(ok(fx.runDemand(bot, { do: "close", id, evidence: "Told at the front desk" }))).toMatchObject({ status: "done", evidence: "Told at the front desk" });
   });
 
+  it("is not reopened by a bot after it is closed or cancelled either, however the bot gets there", () => {
+    const ends = [
+      [{ do: "close", evidence: "Told at the front desk" }, "done"],
+      [{ do: "close" }, "unconfirmed"],
+      [{ do: "cancel" }, "cancelled"],
+    ] as const;
+    for (const [end, status] of ends) {
+      const { fx, id, bot } = stopped();
+      // A bot has no `cancel` in a conversation: that one is a person's, on screen, and takes nothing up.
+      expect(ok(fx.runDemand(end.do === "cancel" ? { person: ANA } : bot, { ...end, id }))).toMatchObject({ status, reason: "asked-to-stop" });
+      for (const command of [{ do: "reopen" }, { do: "update", owes: "bot" }, { do: "assign", to: "fig" }, { do: "same" }] as const) {
+        expect(fx.runDemand(bot, { ...command, id }), `${status} ${command.do}`).toEqual({ ok: false, refused: "asked-to-stop" });
+        expect(fx.get(id)).toMatchObject({ status, reason: "asked-to-stop" });
+      }
+    }
+  });
+
+  it("goes back to stopped, never to active, when the bot undoes its own closing", () => {
+    const { fx, id, bot } = stopped();
+    ok(fx.runDemand(bot, { do: "close", id }));
+    expect(ok(fx.runDemand(bot, { do: "undo", id }))).toMatchObject({ status: "stalled", reason: "asked-to-stop", nextCheckAt: null });
+    expect(fx.runDemand(bot, { do: "update", id, owes: "bot" })).toEqual({ ok: false, refused: "asked-to-stop" });
+  });
+
+  it("follows the usual rules for its bot once a person takes up the closed one", () => {
+    const { fx, id, bot } = stopped();
+    ok(fx.runDemand(bot, { do: "close", id }));
+    expect(ok(fx.runDemand({ person: ANA }, { do: "reopen", id }))).toMatchObject({ status: "active", reason: null });
+    expect(ok(fx.runDemand(bot, { do: "update", id, owes: "outside" }))).toMatchObject({ status: "waiting", owes: "outside" });
+  });
+
   it("is taken up again by a person, on screen", () => {
     for (const command of [{ do: "reopen" }, { do: "update", owes: "bot" }] as const) {
       const { fx, id } = stopped();
