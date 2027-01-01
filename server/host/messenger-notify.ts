@@ -1,8 +1,9 @@
 // Tells a user something by the channel they prefer, beside the web, where it always is (spec 2026-12-27-97, section 8).
-// They chose one channel: when that one does not take it, no other is tried.
+// They chose one channel: when that one does not take it, no other is tried. Who chose none is answered where they wrote.
 import type { DatabaseSync } from "node:sqlite";
 
 import type { ServerLineKey } from "../server-lines.ts";
+import type { Outbox } from "../messengers/outbox.ts";
 import type { NotStarted, StartRequest, Starts } from "../messengers/starts.ts";
 
 export interface NotifyDeps {
@@ -13,17 +14,26 @@ export interface NotifyDeps {
   /** The direct conversations they have on channels of that kind which this bot serves, the one it talks in first. */
   placesOf(person: { id: string }, kind: string, bot: string): readonly string[];
   start: Starts["start"];
+  answer: Outbox["enqueue"];
 }
-export interface Told extends Pick<StartRequest, "bot" | "origin" | "text" | "files" | "from"> { person: { key: string; id: string } }
+export interface Told extends Pick<StartRequest, "bot" | "origin" | "text" | "files" | "from"> {
+  person: { key: string; id: string };
+  /** The messenger conversation their last message in this thread came by; none: it came by the web, or nobody wrote it. */
+  wrote?: string;
+}
 /** `web`: they asked for nowhere else. `kept`: only there, and why. */
 export type Notified = { is: "going" } | { is: "web" } | { is: "kept"; channel: string; why: NotStarted };
 
-export function createMessengerNotify({ preferred, quietUntil, placesOf, start }: NotifyDeps) {
-  return function notify({ person, bot, origin, text, files, from }: Told): Notified {
-    const channel = preferred(person.key);
+export function createMessengerNotify({ preferred, quietUntil, placesOf, start, answer }: NotifyDeps) {
+  return function notify({ person, bot, origin, text, files, from, wrote }: Told): Notified {
+    const channel = preferred(person.key), until = quietUntil(person.key, Date.now());
+    if (channel === undefined && wrote !== undefined) {
+      // An answer to nothing: no start, so it takes no leave to write first and counts for no limit.
+      answer({ conversation: wrote, purpose: "reply", bot, person: person.id, answering: null, unprompted: true, text, ...(files?.length ? { files } : {}), ...(from ? { from } : {}), ...(until === null ? {} : { waitsUntil: until }) });
+      return { is: "going" };
+    }
     if (channel === undefined || channel === "web") return { is: "web" };
     if (origin === null) return { is: "kept", channel, why: "no-permission" };
-    const until = quietUntil(person.key, Date.now());
     let why: NotStarted | undefined;
     for (const conversation of placesOf(person, channel, bot)) {
       const done = start({
