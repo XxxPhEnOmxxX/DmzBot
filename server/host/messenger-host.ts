@@ -190,9 +190,9 @@ export interface MessengerHost {
   reported(bot: BotRecord, threadId: string, line: Message, by: Extract<StartOrigin, { way: "automation" }> | null): void;
   /** What this conversation had handed on is over, and no turn there reads what came of it. */
   workLost(botId: string, threadId: string): void;
-  /** The voice note of an answer, once it is there. */
   /** A bot's words as the conversation may hear them: of a group, with no address of this server. */
   heard(threadId: string, text: string): string;
+  /** The voice note of an answer, once it is there. */
   noteLanded(turn: SettledReply, note: { path: string; mime: string }): void;
   botGone(botId: string, name: string): void;
   /** Someone who took a line over wrote this in it, on the web (host/line-actions-host.ts). */
