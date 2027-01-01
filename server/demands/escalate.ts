@@ -19,8 +19,8 @@ export interface EscalateHost extends EscalateDeps {
   now(): number;
   quietUntil(person: string, at: number): number | null;
   rootLine(demand: Demand): RootLine | null;
-  /** The first demand goes on, with what was answered. */
-  resume(demand: Demand): void;
+  /** The first demand goes on, with what was answered in `from`. */
+  resume(demand: Demand, from: Demand): void;
   stall(demand: Demand): void;
   cancel(demand: Demand): void;
   opened(): void;
@@ -65,7 +65,13 @@ export function createEscalation(host: EscalateHost) {
       if (held && waitingFor(held.id).every(({ id }) => id === demand.id)) host.cancel(held);
       return null;
     }
-    if (held) return held.id;
+    if (held) {
+      // One that went up before the person asked for no more is told so, unless others wait for it too.
+      if (cause === "asked-to-stop" && held.raised!.cause !== cause && waitingFor(held.id).every(({ id }) => id === demand.id)) {
+        demands.update(held.id, held.version, { raised: { ...held.raised!, cause } }, { kind: "updated", at: now(), by: SERVER });
+      }
+      return held.id;
+    }
     if (!to || to.bot === owner) return null;
     const by = host.automationOf(demand), linked = { kind: "linked" as const, at: now(), by: SERVER };
     const same = by === undefined ? undefined : demands.list({ open: true, owner: to.bot }).find(({ raised }) => raised?.by === by && raised.cause === cause);
@@ -102,7 +108,7 @@ export function createEscalation(host: EscalateHost) {
     changed(before: Demand, next: Demand): void {
       if (next.raised) {
         if (next.status === "stalled" && before.status !== "stalled") for (const one of waitingFor(next.id)) stallWith(one);
-        if (isClosed(next.status) && next.status !== "cancelled" && !isClosed(before.status)) for (const one of waitingFor(next.id)) host.resume(one);
+        if (isClosed(next.status) && next.status !== "cancelled" && !isClosed(before.status)) for (const one of waitingFor(next.id)) host.resume(one, next);
         return;
       }
       const trouble = troubleOf(next);

@@ -312,7 +312,8 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     return owner !== undefined && (owner === null || owner === personId) && messengers.linkFor(channel, bot, personId) !== null && uses(personId, bot);
   };
   const strangers = createMessengerMandate({ messengers, authority: deps.authority, db: db.db });
-  const contacts = createMessengerContact({ db: db.db, store, lines: deps.lines, endSession: deps.endSession, busy: deps.busy, dropFiles: deps.dropFiles, deleteTasks: deps.deleteTasks, passedOn: deps.passedOn, channelName: (channel) => messengers.channel(channel)?.name ?? null });
+  const contacts = createMessengerContact({ db: db.db, store, lines: deps.lines, endSession: deps.endSession, busy: deps.busy, dropFiles: deps.dropFiles, deleteTasks: deps.deleteTasks, passedOn: deps.passedOn, channelName: (channel) => messengers.channel(channel)?.name ?? null, stopped: (thread) => deps.own?.askedToStop?.(thread, true), nameOf: (id, sealed) => openSender(db, "contact", id, sealed)?.name ?? null });
+  deps.own?.namedBy?.(contacts.contactName);
   const personOf = accounts.speaks, trace = createTrace(db), owners = createOwners(db);
   const outage = createMessengerOutage({ inbox: deps.inbox, channels: messengers, language: deps.personLanguage });
   const blocks = createBlocks(db, (id) => {

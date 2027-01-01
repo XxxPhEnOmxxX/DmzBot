@@ -11,7 +11,7 @@ import { openWorkLines, type WorkLines } from "../work-lines/lines.ts";
 import { createMessengerContact } from "./messenger-contact.ts";
 
 const LIA = "l".repeat(43), RUI = "r".repeat(43);
-let dir: string, lines: WorkLines, readable: boolean, tasks: Array<TaskRecord & { bot: string; creationKey?: string }>, words: string[], saidAt: number, cut: boolean;
+let marked: unknown[], dir: string, lines: WorkLines, readable: boolean, tasks: Array<TaskRecord & { bot: string; creationKey?: string }>, words: string[], saidAt: number, cut: boolean;
 let ended: unknown[][], fails: string | undefined, works: string[], dropped: string[], filesStay: string[];
 let contacts: ReturnType<typeof createMessengerContact>, passedOn: unknown[][], known: DatabaseSync;
 
@@ -23,7 +23,9 @@ beforeEach(() => {
   db.exec("CREATE TABLE contacts (id TEXT, channel TEXT, ref TEXT); CREATE TABLE contact_refs (channel TEXT, ref TEXT, contact TEXT)");
   for (const [id, channel, ref] of [["lia", "office", LIA], ["rui", "office", RUI], ["lia-2", "shop", LIA]]) db.prepare("INSERT INTO contacts VALUES (?, ?, ?)").run(id!, channel!, ref!);
   const tasksOf = (bot: string) => tasks.filter((task) => task.bot === bot);
+  marked = [];
   contacts = createMessengerContact({
+    stopped: (threadId) => { marked.push([threadId, ended.length]); },
     async endSession(bot, threadId, person) {
       ended.push([bot, threadId, person]);
       if (threadId === fails) throw new Error("the engine is stuck");
@@ -189,6 +191,16 @@ describe("a contact who is not to be served any more", () => {
     expect(others.map((thread) => lines.sessionsOf(lines.lineOfThread(thread)!.id)[0]!.endedAt)).toEqual([null, null]);
     await contacts.end("office", "lia", null);
     expect(ended, "again, there is nothing left").toHaveLength(2);
+  });
+
+  it("marks what is owed them before their own stop ends the session, and not when an administrator ends it", async () => {
+    const open = [contacts.contactThread("office", "a", "lia"), contacts.contactThread("office", "b", "lia")];
+    await contacts.end("office", "lia", "p_boss");
+    expect(marked).toEqual([]);
+    const again = [contacts.contactThread("office", "a", "rui")];
+    fails = again[0];
+    await expect(contacts.end("office", "rui", null)).rejects.toThrow("stuck");
+    expect([marked, open.length]).toEqual([[[again[0], 2]], 2]);
   });
 
   it("has the others ended when one does not, and is told so", async () => {

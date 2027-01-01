@@ -13150,6 +13150,8 @@
   "studio.demands.cancel": "Cancelar demanda",
   "studio.demands.cancelBody": "O bot para de trabalhar nela. Dá para reabrir depois.",
   "studio.demands.changed": "Esta demanda mudou.",
+  "studio.demands.askedToStop": "{who} pediu para não receber mais mensagens. Resolva por outro meio ou encerre a demanda.",
+  "studio.demands.askedToStopUnnamed": "A pessoa pediu para não receber mais mensagens. Resolva por outro meio ou encerre a demanda.",
   "studio.demands.keep": "Manter",
   "studio.demands.showEnded": "Mostrar concluídas",
   "studio.demands.hideEnded": "Esconder concluídas",
