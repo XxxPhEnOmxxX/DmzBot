@@ -138,6 +138,8 @@ type Sent =
 | recusa `in-use`, ao lado de `banned`, `signed-out` e `credentials` | a credencial está certa, mas outro sistema já lê as mensagens da conta | 94 |
 | `unsupported` na mensagem (`sticker`, `location`, `contact`, `poll`, `other`) | quem manda algo que a conexão não lê recebe um aviso, sem turno | 94 |
 | `session`, `account`, recusa `unpaired`, estado `limited` e espera `paced` | sessão em muitas partes, troca de conta, pareamento que ninguém fez, conta que responde mas não inicia, e ritmo que protege a conta | 95 |
+| `can.soundAlone` e `signOut` | som que sai sem texto ao lado; ao remover o canal, tirar do serviço o que ele guarda deste servidor | 95 |
+| `risky` e `SetupField.limit` | o tipo que o serviço proíbe pede o aceite do risco a cada pareamento (`accept` em `…/connect`, recusado sem ele e gravado na auditoria); o limite de envio diz o padrão, o piso e o lado que afrouxa | 95 |
 | `leave`, `groups`, `quoted` e os avisos `left`, `moved` e `group` | o que a conta é e pode em cada grupo | 96 |
 | `find` e `mayResend` | achar quem tem um telefone; perguntar antes de entregar de novo o que o serviço pede | 97 |
 

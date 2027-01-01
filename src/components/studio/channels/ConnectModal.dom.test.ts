@@ -191,6 +191,22 @@ describe("a kind its service forbids", () => {
     expect(document.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked).toBe(false);
   });
 
+  it("asks for the acceptance again for every pairing: after the fields come back, and after a refusal", async () => {
+    const box = () => document.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    const accept = () => act(async () => box().click());
+    refuse = { status: 400, body: { error: "No." } };
+    await draw(whatsapp());
+    await accept();
+    await press("Connect");
+    expect([box().checked, button("Connect")!.disabled]).toEqual([false, true]);
+    refuse = null;
+    pairing = { state: "pairing", step: { show: "qr", value: "made-up", until: Date.now() + 60_000 } };
+    await accept();
+    await press("Connect");
+    await press("I can't use the camera");
+    expect([box().checked, button("Connect")!.disabled]).toEqual([false, true]);
+  });
+
   it("keeps the limits closed until one differs from its default", async () => {
     await draw(whatsapp());
     expect(limitsButton().getAttribute("aria-expanded")).toBe("false");
