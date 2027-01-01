@@ -196,8 +196,13 @@ describe("activating it", () => {
     const proposed = await asBot(turn, "team-setup-requests", { fromBotId: outside.id, fromThreadId: turn.threadId, plan: { reason: "Ready", org: [{ op: "activate_unit", group: "Balcão" }] } });
     expect([proposed.status, proposed.body.applied]).toEqual([201, false]);
     expect(await state(gina, `unit:${desk}`)).toBe("assembling");
+    // The map shows that card to who asked, and to nobody else (T10).
+    const waiting = async (cookie: string) => (await ok(cookie, "GET", "/api/studio/asks")).asks as Json[];
+    expect(await waiting(gina)).toMatchObject([{ threadId: turn.threadId, requestId: proposed.body.requestId, nodes: [`unit:${desk}`], preview: { confirm: true } }]);
+    expect(await waiting(owner)).toEqual([]);
     const answered = await ok(gina, "POST", `/api/threads/${turn.threadId}/respond`, { requestId: proposed.body.requestId, behavior: "allow" });
     expect(answered.result, JSON.stringify(answered)).toEqual({ state: "applied" });
+    expect(await waiting(gina)).toEqual([]);
     await interrupt(gina, outside);
     expect(await state(gina, `unit:${desk}`)).toBeUndefined();
     // The group above it is still being put together, and holds it.

@@ -35,7 +35,7 @@ const gina: Who = { id: "gina", sees: ["unit:tax", "bot:desk", `person:${personK
 
 const did = (operations: StoredOperation[], more: Partial<NewChange> = {}) =>
   changes.recordChange({ by: "boss", via: "screen", operations, undo: operations, orgVersion: 1, touched: [{ key: "x", after: 1 }], ...more });
-const read = (who: Who, ask: { node?: string; before?: string } = {}) => history().read(reader(who), ask);
+const read = (who: Who, ask: { node?: string; before?: string; ids?: string[] } = {}) => history().read(reader(who), ask);
 const lines = (who: Who) => read(who).rows.flatMap((row) => row.lines);
 
 describe("the history of changes", () => {
@@ -75,6 +75,13 @@ describe("the history of changes", () => {
     did([{ op: "pause", node: "bot:till", paused: true }]);
     expect(lines({ ...boss, id: "ze" })).toEqual([]);
     expect(lines(boss)).toEqual(["Paused Caixa.", "Changed the apps of Caixa."]);
+  });
+
+  it("gives, of the ids asked for, only the rows the person reads, however old", () => {
+    const first = did([{ op: "pause", node: "bot:till", paused: true }]), hidden = did([{ op: "activate_unit", group: "pay" }]);
+    for (let n = 0; n <= PAGE; n++) did([{ op: "activate_unit", group: "tax" }]);
+    expect(read(boss, { ids: [first, "nothing"] }).rows.map(({ id }) => id)).toEqual([first]);
+    expect(read(gina, { ids: [hidden] })).toEqual({ rows: [] });
   });
 
   it("names the people of a group only to who reads them there", () => {

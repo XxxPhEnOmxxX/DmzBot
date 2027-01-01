@@ -33,7 +33,7 @@ export interface ResourceFamilyDeps {
   cutTakesEffect(server: string): "now" | "next-turn";
   /** Whether who asks may leave the bot with what `patch` gives back: its floor and managing connections (host/bot-floor.ts).
    * The screen is told as it saves; a change by a bot is asked while it is planned, so that the bot's owner is asked too. */
-  opens(viewer: StudioViewer, bot: ResourceBot, patch: { mcpServers: string[] }): boolean;
+  opens(viewer: StudioViewer, bot: ResourceBot, patch: { mcpServers: string[] | undefined }): boolean;
   /** Saves and records which servers the bot uses; undefined is every one. `back`: its author puts back a change just made. */
   saveServers(viewer: StudioViewer, bot: ResourceBot, servers: string[] | undefined, back?: boolean): void;
   pauses: {
@@ -58,7 +58,7 @@ type Targets = Required<ReleaseState>;
  * change left, and `is` what the resource was. */
 type PutBack =
   | { op: "release_resource" | "withdraw_resource"; family: "mcp" | "app"; name: string; to: Targets; now: Targets; is: string }
-  | { op: "set_bot_servers"; bot: string; to: string[] | null; now: string[] | null };
+  | { op: "set_bot_servers" | "set_bot_server_list"; bot: string; to: string[] | null; now: string[] | null };
 type Asked = z.infer<typeof releaseSchema> | z.infer<typeof withdrawSchema> | z.infer<typeof serversSchema> | z.infer<typeof pauseSchema> | PutBack;
 
 /** What an operation would do, and the doing of it. */
@@ -68,6 +68,15 @@ const missing = () => new StudioRefusal(404, "missing", "server.studio.refused.m
 const denied = () => new StudioRefusal(403, "denied", "server.org.failed.denied");
 const stale = () => new StudioRefusal(409, "stale", "server.studio.refused.since");
 const gone = () => new StudioRefusal(409, "gone", "server.studio.refused.gone");
+
+/** What the History keeps of a bot's whole server list written elsewhere ("set up a team"); null is every server. */
+export function serverListChange(bot: string, before: string[] | null, after: string[] | null) {
+  return {
+    operations: [{ op: "set_bot_server_list", bot, servers: after }],
+    undo: [{ op: "set_bot_server_list", bot, to: before, now: after }],
+    touched: [{ key: `bot:${bot}.servers`, after: { list: after } }],
+  };
+}
 
 export function resourceFamily(deps: ResourceFamilyDeps): OperationFamily {
   const { release, pauses } = deps;
@@ -117,7 +126,7 @@ export function resourceFamily(deps: ResourceFamilyDeps): OperationFamily {
     return { gained, lost, without, hidden };
   }
 
-  function targeting(viewer: StudioViewer, asked: z.infer<typeof releaseSchema> | z.infer<typeof withdrawSchema>, key: ResourceKey): Planned {
+  function targeting(viewer: StudioViewer, asked: z.infer<typeof releaseSchema> | z.infer<typeof withdrawSchema>, key: ResourceKey, via: OperationPath): Planned {
     const say = sayTo(viewer), { family, name } = asked, gives = asked.op === "release_resource";
     const node = parseNodeId(asked.node), what = phrase(viewer, family, name), now = targetsOf(key);
     if (node?.kind !== STUDIO_ROOT && node?.kind !== "unit" && node?.kind !== "bot") throw missing();
@@ -146,7 +155,8 @@ export function resourceFamily(deps: ResourceFamilyDeps): OperationFamily {
     // By the name it is kept under, so that the fact it touches is found by it.
     const kept = { ...asked, name: key.slice(family.length + 1) };
     const undo: PutBack = { op: asked.op, family, name, to: now, now: to, is: identityOf(key) };
-    return plan({ lines, hidden, confirm: true, ...(gives ? { gains: told } : { losses: told }), undo: [undo as unknown as StoredOperation], kept: [kept] },
+    // Taking back by a bot is at once, as mcp_server always did; on the screen it waits for the yes.
+    return plan({ lines, hidden, confirm: gives || via === "screen", ...(gives ? { gains: told } : { losses: told }), undo: [undo as unknown as StoredOperation], kept: [kept] },
       (by) => void put(key, to, by));
   }
   const put = (key: ResourceKey, { all, bots, groups }: Targets, by: string) => release.set(key, all ? "all" : bots, by, groups);
@@ -183,20 +193,24 @@ export function resourceFamily(deps: ResourceFamilyDeps): OperationFamily {
 
   /** Puts back what a change replaced, for who may make that change. */
   function puttingBack(viewer: StudioViewer, asked: PutBack, key: ResourceKey | null): Planned {
-    if (asked.op === "set_bot_servers") {
+    if ("bot" in asked) {
       const bot = botSeen(viewer, asked.bot);
       if (viewer.visible.level(bot.id) !== "edit") throw denied();
       if (!isDeepStrictEqual(bot.mcpServers ?? null, asked.now)) throw stale();
       const say = sayTo(viewer), who = bot.name, now = asked.now ?? [], to = asked.to ?? release.servers().filter(({ server }) => mcpServerServes(server, bot.id)).map((one) => one.name);
       const gives = to.filter((one) => !now.includes(one)), takes = now.filter((one) => !to.includes(one));
       const told = (gain: boolean) => (name: string) => impact(viewer, gain, "mcp", name, who);
+      // Security: a list written whole is given back only by who may give it, its author included, and is told so before
+      // any yes; the floor lets anyone narrow.
+      const list = asked.op === "set_bot_server_list";
+      if (list && !deps.opens(viewer, bot, { mcpServers: asked.to ?? undefined })) throw denied();
       return plan({
         lines: [
           ...gives.map((name) => say("server.studio.servers.unblocked", { who, what: phrase(viewer, "mcp", name) })), ...takes.map((name) => say("server.studio.servers.blocked", { who, what: phrase(viewer, "mcp", name) })),
           ...(asked.to === null ? [say("server.studio.servers.unlisted", { who })] : []),
         ],
         gains: gives.map(told(true)), losses: takes.map(told(false)), confirm: gives.length > 0 || asked.to === null,
-      }, (_by, back) => deps.saveServers(viewer, bot, asked.to ?? undefined, back));
+      }, (_by, back) => deps.saveServers(viewer, bot, asked.to ?? undefined, list ? false : back));
     }
     if (!isDeepStrictEqual(targetsOf(key!), asked.now) || identityOf(key!) !== asked.is) throw stale();
     // As releasing to it is refused: an archived group gets nothing back.
@@ -228,16 +242,18 @@ export function resourceFamily(deps: ResourceFamilyDeps): OperationFamily {
   function planned(viewer: StudioViewer, asked: Asked, key: ResourceKey | null, via: OperationPath): Planned {
     if ("to" in asked) return puttingBack(viewer, asked, key);
     if (asked.op === "set_bot_servers") return choosing(viewer, asked, via);
-    return asked.op === "pause" ? pausing(viewer, asked) : targeting(viewer, asked, key!);
+    return asked.op === "pause" ? pausing(viewer, asked) : targeting(viewer, asked, key!, via);
   }
 
   const targetsTouched = ({ family, name }: StoredOperation) => [`resource:${family}:${name}`];
   return {
     name: "resources",
     operations: {
-      release_resource: { paths: ["screen"], input: releaseSchema, alone: true, touches: targetsTouched },
-      withdraw_resource: { paths: ["screen"], input: withdrawSchema, alone: true, touches: targetsTouched },
+      release_resource: { paths: ["screen", "bot"], input: releaseSchema, alone: true, touches: targetsTouched },
+      withdraw_resource: { paths: ["screen", "bot"], input: withdrawSchema, alone: true, touches: targetsTouched },
       set_bot_servers: { paths: ["screen", "bot"], input: serversSchema, alone: true, touches: ({ bot }) => [`bot:${bot}.servers`], givenBackBy: ({ blocked }) => (blocked === true ? "connectors.manage" : null) },
+      // Never asked for: it is only the way back of a list "set up a team" wrote.
+      set_bot_server_list: { paths: ["bot"], input: z.never(), alone: true, touches: ({ bot }) => [`bot:${bot}.servers`] },
       pause: { paths: ["screen", "bot"], input: pauseSchema, alone: true, touches: ({ node }) => [`${node}.paused`] },
     },
     valueOf(key) {

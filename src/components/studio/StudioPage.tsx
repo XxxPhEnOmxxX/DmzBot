@@ -5,7 +5,7 @@ import { t } from "@/lib/i18n";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { openGroup, type GroupRequest } from "@/lib/open-group";
 import { heldOf, type BotState } from "@/lib/studio/bot-state";
-import { brought, createCamera } from "@/lib/studio/camera";
+import { brought, createCamera, MOVE_MS } from "@/lib/studio/camera";
 import { createDetail, openedAt, sizeAt, treeAt, type StudioLook, isWorkLook } from "@/lib/studio/detail";
 import { createHappenings, handedTo, newestReply } from "@/lib/studio/happenings";
 import { areaOf, loadArea, saveArea, showsAny, viewOf } from "@/lib/studio/kept-area";
@@ -39,6 +39,8 @@ import { useHistoryView } from "./history-view";
 import { useStudioMoves } from "./StudioMoves";
 import { StudioTreeView } from "./StudioTreeView";
 import { UndoNotice } from "./UndoNotice";
+import { useBotAsk } from "./BotAsk";
+import { clearOfNotice } from "./ChangeMark";
 import { useChangeMarks } from "./use-change-marks";
 import { useNodeActions, type PeopleActions } from "./UnitMenu";
 import { NodeInside } from "./open/NodeInside";
@@ -176,6 +178,7 @@ function StudioMap({ view, scope, choice, choose, shown, chatOpen, onRetry, hold
   const openUnit = useCallback((id: string) => { toMap(); if (listed && !onPhone) show(false); config.nodes.open(id, "unit"); }, [config, history.toggle, listed, onPhone, show]);
   const moves = useStudioMoves({ view, hold, onGroup, onResource: openUnit });
   const changes = useChangeMarks(view), { newest, dismiss } = changes;
+  const botAsk = useBotAsk({ waiting: Boolean(moves.question), botName: (threadId) => bots.find((bot) => bot.threadId === threadId || bot.tasks?.some((task) => task.threadId === threadId))?.name });
   // A new mark starts the ten seconds again.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const onSeen = useCallback(() => dismiss(), [dismiss, newest]);
@@ -185,7 +188,12 @@ function StudioMap({ view, scope, choice, choose, shown, chatOpen, onRetry, hold
     toMap();
     select(key);
     setGoTo({ key });
+    // Once the map has landed: an open card there shows whole, out from under the notice.
+    window.clearTimeout(landing.current);
+    landing.current = window.setTimeout(() => { if (page.current) clearOfNotice(page.current, camera, key); }, MOVE_MS * 2);
   };
+  const landing = useRef<number>(undefined);
+  useEffect(() => () => window.clearTimeout(landing.current), []);
   const [happenings] = useState(createHappenings);
   useEffect(() => { happenings.connected(connected); }, [happenings, connected]);
   const [states, setStates] = useState<ReadonlyMap<string, BotState>>(new Map());
@@ -284,11 +292,12 @@ function StudioMap({ view, scope, choice, choose, shown, chatOpen, onRetry, hold
     <div className="shrink-0 border-b border-hairline max-md:ps-12"><StudioTopBar listed={listed} onListed={show} history={history.toggle} tree={tree} look={look} onLook={setLook} advanced={advanced} focus={focus} bots={shows} links={view.links} work={work} choice={choice} onChoice={choose} onSelect={select} onGo={setGoTo} workLooks={works.looks} settingsOf={settingsOf} withheld={view.nodes.some(({ id, items }) => id === inFocus && items === "withheld")} onSetting={(botId, target) => { toMap(); if (listed && !onPhone) show(false); goToConfig(config, nodeId("bot", botId), target); }}>{extras.controls}</StudioTopBar></div>
     <div className="relative flex min-h-0 flex-1">
       {/* A desktop dragged from its panel may be let go on the company: CanvasComputers looks for these two marks. */}
-      <div data-team-canvas className="relative min-w-0 flex-1">
-      {history.view ?? <WorkViews works={works} chatOpen={chatOpen}>{listed ? <><StudioList view={view} tree={tree} bots={talk.bots} person={person} choice={choice} onChoice={choose} chosen={chosen} goTo={goTo} activating={moves.activating} marked={changes.nodes} moves={moves} people={people} onConfigure={onPhone ? configure : undefined} onChoose={(node) => { select(node.key); open(node); }} />{moves.over}</>
-      : <div {...picking} className="size-full"><StudioTreeView view={view} camera={camera} look={look} bots={extras.dressed} screens={extras.screens} actionsOf={actionsOf} happenings={happenings} work={work} marked={changes.nodes} focus={focus} chosen={chosen} onPoint={point} person={person} choice={choice} onChoice={choose}
+      <div data-team-canvas className="relative flex min-w-0 flex-1 flex-col">
+      <div className="min-h-0 flex-1">{history.view ?? <WorkViews works={works} chatOpen={chatOpen}>{listed ? <><StudioList view={view} tree={tree} bots={talk.bots} person={person} choice={choice} onChoice={choose} chosen={chosen} goTo={goTo} activating={moves.activating} marked={changes.nodes} botAsked={botAsk.asked} moves={moves} people={people} onConfigure={onPhone ? configure : undefined} onChoose={(node) => { select(node.key); open(node); }} />{moves.over}</>
+      : <div {...picking} className="size-full"><StudioTreeView view={view} camera={camera} look={look} bots={extras.dressed} screens={extras.screens} actionsOf={actionsOf} happenings={happenings} work={work} marked={changes.nodes} botAsked={botAsk.asked} focus={focus} chosen={chosen} onPoint={point} person={person} choice={choice} onChoice={choose}
         onChoose={(node) => { select(node.key); open(node); }} onSelect={({ key }, adds) => (adds ? toggle : select)(key)} onOpen={(node) => { select(node.key); open(node); }} onConfigure={configure} config={onPhone ? undefined : config} renderOpen={renderOpen} onRetry={onRetry} goTo={goTo} moves={moves} onBackgroundClick={() => { if (!talk.open) select(null); }} /></div>}
-      </WorkViews>}
+      </WorkViews>}</div>
+      {botAsk.element}
       {!moves.speaking && changes.notice && <UndoNotice text={changes.notice.text} node={changes.notice.canSee ?? undefined} change={changes.notice.canUndo ? "" : undefined} stays={changes.notice.stays} sending={changes.notice.sending}
         onUndo={changes.undo} onDone={onSeen} onSee={changes.notice.canSee === null ? undefined : () => see(changes.notice!.canSee!)} />}
       {talk.element}
