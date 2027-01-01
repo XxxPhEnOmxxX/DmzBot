@@ -52,7 +52,7 @@ export type LineNotOut = "nowhere" | "not-sent"
   // What a start waited for until it was given up (server/messengers/starts.ts); an answer waits for none of them.
   | "reminder" | "insisting" | "hours" | "day-limit" | "same-text" | "restored"
   | "channel-off" | "no-link" | "no-permission" | "blocked" | "asked" | "blocked-by-them" | "not-owner" | "not-linked" | "other-account"
-  | "window" | "gone" | "too-large" | "unsupported" | "template" | "held-back" | "payment" | "too-many" | "paced" | "in-doubt" | "no-file" | "unreadable";
+  | "window" | "gone" | "too-large" | "unsupported" | "template" | "held-back" | "payment" | "too-many" | "paced" | "in-doubt" | "no-file" | "unreadable" | "closed";
 export interface LineMessage {
   id: string;
   at: number;

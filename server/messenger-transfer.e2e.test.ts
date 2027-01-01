@@ -182,6 +182,7 @@ describe("a conversation passed to another bot", () => {
     writes("rui", "hold-stop leave me alone");
     await turnOf("leave me alone");
     expect((await tool({ action: "stop_messages" })).status).toBe(200);
+    expect(audits("agents.messenger-stop-asked"), "what the bot's tool did is in the audit").toHaveLength(1);
     letGo();
     await vi.waitFor(async () => { expect((await detail((await lines(bots.sales)).at(-1)!.id, bots.sales)).sessions.length).toBeGreaterThan(0); expect(out("rui")).toHaveLength(1); }, WAIT);
     await new Promise((resolve) => setTimeout(resolve, 2_000));

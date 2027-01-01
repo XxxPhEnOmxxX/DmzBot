@@ -19,19 +19,30 @@ export interface TurnRequest { generations: ReadonlySet<string>; stopped?: boole
 /** `over`: the run ended well, and a card its turn left open brought the work back. */
 export interface ChannelRun { id: string; channel: string; subject: string; over: boolean }
 
-/** The channel's run whose own turn is calling, or null. Security invariant: a run may wait for a colleague while a person
+type OwnRun = Pick<RoutineRun, "id" | "routineId" | "botId" | "threadId" | "webhookId" | "batchRef" | "subjectRef" | "status" | "endedBy">;
+export interface OwnRunDeps {
+  request(threadId: string): TurnRequest | undefined;
+  runOf(generation: string): TurnBehind | undefined;
+  run(id: string): OwnRun | undefined;
+}
+
+/** The automation run whose own turn is calling, or null. Security invariant: a run may wait for a colleague while a person
  * talks in its conversation, so its being open there proves nothing: the run has to be the one behind this very turn
  * (host/channel-turns.ts). A room's turn is behind none, and work handed on to another conversation is not the run's own.
  * Once the run is over, only what a card its turn left open resumed is still its own, and only if it ended well. */
-export function channelRunOf({ botId, threadId, generation, externalRuntime }: ChannelEventCaller, { request, runOf, run }: {
-  request(threadId: string): TurnRequest | undefined;
-  runOf(generation: string): TurnBehind | undefined;
-  run(id: string): Pick<RoutineRun, "id" | "botId" | "threadId" | "webhookId" | "batchRef" | "subjectRef" | "status" | "endedBy"> | undefined;
-}): ChannelRun | null {
+export function ownRunOf({ botId, threadId, generation, externalRuntime }: ChannelEventCaller, { request, runOf, run }: OwnRunDeps): { run: OwnRun; over: boolean } | null {
   const turn = request(threadId), own = runOf(generation);
   if (externalRuntime || own === undefined || !turn || turn.stopped || !turn.generations.has(generation)) return null;
   const found = run(own.run), over = found?.status === "completed" && found.endedBy === undefined && own.resumed;
   if (!found || found.botId !== botId || found.threadId !== threadId || (found.status !== "running" && found.status !== "waiting" && !over)) return null;
+  return { run: found, over };
+}
+
+/** The channel's run whose own turn is calling (`ownRunOf`), or null. */
+export function channelRunOf(caller: ChannelEventCaller, deps: OwnRunDeps): ChannelRun | null {
+  const own = ownRunOf(caller, deps);
+  if (!own) return null;
+  const { run: found, over } = own;
   return found.batchRef === undefined || found.webhookId === undefined || found.subjectRef === undefined ? null : { id: found.id, channel: found.webhookId, subject: found.subjectRef, over };
 }
 

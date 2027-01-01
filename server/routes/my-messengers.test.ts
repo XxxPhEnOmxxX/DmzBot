@@ -1,8 +1,13 @@
+import { mkdtempSync, rmSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 import { MessengerError, type MessengerRefusal } from "../identity/messengers.ts";
 import { json } from "../harness/http.ts";
+import { createBlocks } from "../messengers/blocks.ts";
+import { openMessengers } from "../messengers/db.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { callRoute } from "./call-route.ts";
 import { createMyMessengersRoutes, type MyMessengersRouteDeps } from "./my-messengers.ts";
@@ -57,6 +62,17 @@ describe("/api/me/messengers", () => {
     for (const [path, body, auth] of [["/l2/return", { channel: "c2" }, LIA], ["/l1/return", { channel: "c9" }, LIA], ["/l1/return", { channel: "c2" }, as("p_bo")]] as const) expect((await call("POST", path, body, auth)).status).toBe(404);
     expect((await call("POST", "/l1/return", {})).status).toBe(400);
     expect(back).toHaveBeenCalledTimes(1);
+  });
+
+  it("is heard by who listens for the wish when the person takes it back on the web", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "dmz-my-messengers-")), store = openMessengers(dir), blocks = createBlocks(store, () => "org/one"), heard: unknown[] = [];
+    try {
+      blocks.onWish((wish, channel, contact) => heard.push([wish, channel, contact]));
+      store.db.prepare("INSERT INTO stops (scope, ref, at) VALUES ('org/one', ?, 1)").run("r".repeat(43));
+      const { call } = fixture({ accountOf: () => ({ ref: "r".repeat(43), channels: ["c1"] }), blocks });
+      expect(await call("POST", "/l1/return", { channel: "c1" })).toMatchObject({ status: 200 });
+      expect(heard).toEqual([["returned", "c1", null]]);
+    } finally { store.close(); rmSync(dir, { recursive: true, force: true }); }
   });
 
   it("asks for the code sent by e-mail when the address was never proven", async () => {

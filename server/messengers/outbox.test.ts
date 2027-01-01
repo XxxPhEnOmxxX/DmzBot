@@ -712,3 +712,13 @@ it("choices go with the word that opens them where they are a list, in the langu
   expect(box.sent[0]!.openChoices!.length).toBeLessThanOrEqual(20);
   expect(box.sent[1]).not.toHaveProperty("openChoices");
 });
+
+it("takes back a message that waits for its time, which then never leaves, and nothing else", async () => {
+  const box = fixture();
+  const later = box.send("later", { waitsUntil: Date.now() + DAY }), now = box.send("now");
+  box.outbox.cancel(later);
+  await box.settle(2 * DAY);
+  expect([box.texts(), box.outcomes.map(({ id, state, why }) => [id, state, why])]).toEqual([["now"], [[later, "failed", "closed"], [now, "sent", undefined]]]);
+  box.outbox.cancel(now);
+  expect(box.outcomes).toHaveLength(2);
+});

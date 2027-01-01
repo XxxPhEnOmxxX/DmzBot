@@ -729,6 +729,17 @@ describe("WebhookManager", () => {
   });
 });
 
+describe("what a delivery carries to its run", () => {
+  it("is the payload of an outside delivery, and nothing of the person's own test", () => {
+    const h = harness();
+    const { webhook, secret } = create(h.manager);
+    h.manager.receive(webhook.endpointId, secret, { payload: { data: { phone: "+55 11 98888-7777" } }, deliveryId: "one" });
+    expect(h.queued.at(-1)).toMatchObject({ data: { data: { phone: "+55 11 98888-7777" } } });
+    h.manager.test(webhook.id, { data: { phone: "+55 11 98888-7777" } });
+    expect(h.queued.at(-1)).not.toHaveProperty("data");
+  });
+});
+
 describe("turning a webhook back on, Run now, and a deleted bot's webhooks", () => {
   it("turns a paused webhook back on, and Run now works while it is paused, like a schedule's", () => {
     const h = harness();

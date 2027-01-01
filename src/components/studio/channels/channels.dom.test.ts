@@ -235,6 +235,13 @@ describe("a link between a bot and a channel", () => {
     expect(applied()).toEqual([{ op: "change_link", channel: "c1", revision: 7, link: "l1", strangers: false }]);
   });
 
+  it("says a person answers for unknown people when the server gives no name", async () => {
+    channels = [channel({ links: [link({ strangers: true, mandate: { classes: [], native: "refused", outside: "refuse" }, mandateBy: null })] })];
+    await node();
+    await open();
+    expect(document.body.textContent).toContain("Unknown people are answered. A person answers for this.");
+  });
+
   it("has no unknown people on a channel of someone's own", async () => {
     channels = [channel({ own: true })];
     await node();
@@ -403,6 +410,17 @@ describe("what an open channel opens", () => {
     expect(button("Contacts")).toBeTruthy();
     expect(button("Connect")).toBeUndefined();
     expect(button("Test conversation")).toBeUndefined();
+  });
+
+  it("shows what bots started there to who manages it, and to nobody else", async () => {
+    await node();
+    await press(button("Started by bots"));
+    expect(document.querySelector("[data-studio-modal] h2")!.textContent).toBe("Conversations bots started");
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    channels = [channel({ manages: false })];
+    await node();
+    expect(button("Started by bots")).toBeUndefined();
   });
 
   it("has no test conversation for a real service, or while off", async () => {
