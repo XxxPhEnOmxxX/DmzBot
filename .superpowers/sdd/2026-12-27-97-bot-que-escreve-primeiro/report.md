@@ -36,7 +36,7 @@ Citação da delegação: “Tome as decisões mais eficientes e que atendas os 
 - **Automação:** escreve só a telefone provado, mesmo a contato conhecido; o limite conta pessoas por dia; o país nunca é adivinhado; o campo do webhook e do evento de app é um caminho de chaves, e rodada manual não escreve.
 - **App conectado como fonte:** a ferramenta é escolhida numa lista; só ferramenta de consulta (marca no catálogo do Composio ou nome de leitura sem verbo de escrita; na dúvida não é); chamar antes outra coisa no mesmo app deixa o run sem prova; com a lista fora do ar a janela salva só o que estreita, e o resto do mandato segue editável.
 - **“Parar”:** o assunto de automação ou do próprio bot fecha sem aviso, só na auditoria; assunto com mensagem marcada não fecha por inatividade; a promessa do bot fica parada no quadro, com o motivo, e não é cancelada calada; com bot de recursos no grupo, sobe a ele uma vez, dizendo que ninguém escreva à pessoa, e nunca volta a ser do bot: o que vier concluído a encerra, e sem isso segue parada.
-- **Assuntos:** citar uma mensagem leva o turno ao assunto dela; de assunto encerrado ou desconhecido o trecho não entra.
+- **Assuntos:** citar uma mensagem leva o turno ao assunto dela; num turno preso a um assunto, o trecho de outro assunto, de assunto encerrado ou de origem desconhecida não entra, e o bot é avisado de que houve citação, também quando o citado não é linha da conversa (a mensagem que abriu o assunto); o que se cita de gente de fora é só o que ela vê. A resposta do bot é guardada no assunto do turno que a escreveu, e não no da última coisa que a pessoa disse; linha que não diz a que responde não é de assunto nenhum.
 - **Consulta do WhatsApp por QR (J28):** consultar um número gasta um contato novo do dia; o crédito vale 24 h. **Espera a confirmação do usuário**, como J1 a J28 do preparo.
 
 ## Limites declarados
@@ -46,6 +46,7 @@ Citação da delegação: “Tome as decisões mais eficientes e que atendas os 
 - O bot não fica sabendo de mensagem que o contato editou ou apagou depois: o aviso é uma linha na conversa, que não vai ao motor.
 - O motor que não roda um turno sem shell nem nada seu não atende o contato, que continua recusado.
 - Passada a conversa a outro bot, a nota de abertura não é filtrada por assunto (não verificado).
+- Resposta que saiu antes do conserto da citação não tem assunto guardado: citá-la dá só o aviso.
 - A pessoa de fora é respondida só sobre o assunto; um segundo turno sem mensagem nova, para quem pediu para parar e voltou, fica na web.
 
 **Do envio**
@@ -80,13 +81,8 @@ Citação da delegação: “Tome as decisões mais eficientes e que atendas os 
 - Os três exemplos da spec, o “parar”, a queda do servidor no envio e a varredura em bruto: `server/messenger-starts.e2e.test.ts`, **só no canal simulado** (os serviços falsos de Telegram e de WhatsApp são provados em testes próprios, e não nos três exemplos).
 - A varredura deixa de fora uma linha do log que não é desta mudança: o registro de turnos gravava o começo do que a pessoa digitava. É a correção 2026-12-31-04.
 - Barreiras de permissão, isolamento e telefone provadas por retirada, passo a passo, no ledger.
+- O que gente de fora escreve não vira skill nem memória: a revisão de skill recebe só o procedimento do turno, e nada do que foi dito; a memória tem duas barreiras independentes (`threadScoped` e `mayCapture`), e o teste só cai com as duas retiradas. Com controle (a mesma frase na conversa de quem pediu é capturada): `server/messenger-order.e2e.test.ts`.
 - **Gate completo:** @@GATE@@ (run @@RUN@@). Typecheck e lint inteiros, suíte e roteiros de navegador no fim da fila.
-
-## Ainda por entrar
-
-A decisão já está na lista acima; o código ainda não está na branch.
-
-- A citação entre assuntos (exec-97c): o assunto da mensagem citada, e o trecho só como a pessoa o vê.
 
 ## Não provado
 
