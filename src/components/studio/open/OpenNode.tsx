@@ -4,7 +4,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { around } from "@/lib/studio/layout";
 import type { Camera } from "@/lib/studio/camera";
-import { OPEN_SCALE, openLimits } from "@/lib/studio/config/open-nodes";
+import { OPEN_SCALE, openLimits, openRoom } from "@/lib/studio/config/open-nodes";
 import { broughtClear, type OpenPlace } from "@/lib/studio/config/open-tree";
 import { ViewerBoundary } from "../../file-viewers/ViewerBoundary";
 import { LoadFailed } from "../../LoadFailed";
@@ -38,17 +38,23 @@ export const OpenNode = memo(function OpenNode({ place, title, camera, config, r
 }) {
   useActiveLocale();
   const { bot, what } = place, { side } = node, left = side === "left", name = placeName(bot, what);
-  const face = useRef<HTMLDivElement>(null), head = useRef<HTMLDivElement>(null), scroller = useRef<HTMLDivElement>(null), content = useRef<HTMLDivElement>(null);
+  const face = useRef<HTMLDivElement>(null), card = useRef<HTMLDivElement>(null), reads = useRef<HTMLDivElement>(null), head = useRef<HTMLDivElement>(null), scroller = useRef<HTMLDivElement>(null), content = useRef<HTMLDivElement>(null);
   const [slot, setSlot] = useState<HTMLElement | null>(null), [tries, setTries] = useState(0), named = useId();
   const viewport = useSyncExternalStore(camera.subscribe, camera.size), { width, height: limit } = openLimits(what, viewport ?? { width: 0, height: 0 });
+  const keepSlot = useCallback((element: HTMLDivElement | null) => { reads.current = element; setSlot(element); }, []);
   const reading = useSyncExternalStore(config.reading.subscribe, () => config.reading.close() !== undefined);
 
+  // Straight on the elements, as the map moves: its size on the screen, and a foot that stays above the map's own.
   useLayoutEffect(() => {
-    const element = face.current!;
-    const scale = () => { element.style.transform = `scale(${1 / Math.min(1, Math.max(OPEN_SCALE, camera.get().scale))})`; };
-    scale();
-    return camera.subscribe(scale);
-  }, [camera]);
+    const place = () => {
+      const { y, scale } = camera.get(), size = camera.size();
+      face.current!.style.transform = `scale(${1 / Math.min(1, Math.max(OPEN_SCALE, scale))})`;
+      const grows = Math.max(1, scale), tall = size ? openRoom(limit * grows, y + box.y * scale, size) / grows : limit;
+      card.current!.style.maxHeight = reads.current!.style.maxHeight = `${Math.floor(tall)}px`;
+    };
+    place();
+    return camera.subscribe(place);
+  }, [camera, limit, box.y]);
 
   // Straight on the element: React listens to the wheel from outside the canvas, which takes it first.
   useLayoutEffect(() => {
@@ -96,7 +102,7 @@ export const OpenNode = memo(function OpenNode({ place, title, camera, config, r
     className={cn("group/node absolute focus-visible:outline-none!", reading ? "z-20" : "z-10")} style={{ left: box.x, top: box.y, width: box.width, height: box.height }}>
     <div ref={face} data-studio-open={bot} data-studio-what={what} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()}
       className="absolute top-0 cursor-auto select-text touch-auto" style={{ width: `${width}px`, [left ? "right" : "left"]: 0, transformOrigin: left ? "100% 0" : "0 0" }}>
-      <div data-studio-changed={changed && (changed.own ? "own" : "inside")} className={cn("flex flex-col overflow-hidden rounded-xl bg-menu text-ink shadow-lg group-focus-visible/node:outline-2 group-focus-visible/node:outline-offset-2 group-focus-visible/node:outline-focus motion-safe:animate-fade-in", changed ? "border-2 border-accent" : "border border-hairline")} style={{ maxHeight: limit }}>
+      <div ref={card} data-studio-changed={changed && (changed.own ? "own" : "inside")} className={cn("flex flex-col overflow-hidden rounded-xl bg-menu text-ink shadow-lg group-focus-visible/node:outline-2 group-focus-visible/node:outline-offset-2 group-focus-visible/node:outline-focus motion-safe:animate-fade-in", changed ? "border-2 border-accent" : "border border-hairline")}>
         <div ref={head} className="flex shrink-0 items-center gap-1 border-b border-hairline py-1.5 pe-1.5 ps-1.5">
           <button type="button" onClick={close} aria-expanded title={title} className="min-w-0 flex-1 truncate rounded-md px-1.5 py-1 text-start text-[13px] font-semibold leading-[18px] hover:bg-ink/[0.06] touch:py-2.5"><bdi id={named}>{title}</bdi></button>
           {changed && <span aria-hidden data-studio-changed-word className="shrink-0 px-1 text-[12px] font-semibold text-accent-text">{changedWord(changed)}</span>}
@@ -112,7 +118,7 @@ export const OpenNode = memo(function OpenNode({ place, title, camera, config, r
           </div>
         </div>
       </div>
-      <div ref={setSlot} className="pointer-events-none absolute top-0 *:pointer-events-auto" style={over ? { insetInline: 0, height: limit } : { [left ? "right" : "left"]: width + BESIDE, width: READING_WIDTH, height: limit }} />
+      <div ref={keepSlot} className="pointer-events-none absolute top-0 *:pointer-events-auto" style={over ? { insetInline: 0, height: limit } : { [left ? "right" : "left"]: width + BESIDE, width: READING_WIDTH, height: limit }} />
     </div>
   </div>;
 });
