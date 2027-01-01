@@ -80,3 +80,16 @@ it("takes the turn of the call that made the change, which is how the marks of o
   await inCallTurn({ threadId: "t1", generation: "g1" }, () => markingApply(applyOf(made) as never, changes, marks).apply(viewer, [], undefined, { via: "bot" }));
   expect(marks.get("p_ana", tell.mock.calls[0]![1])).toMatchObject({ request: "g1", change: "c1", undo: null });
 });
+
+it("names again the newest notice of a person, while it lasts and was not undone", () => {
+  const { marks, tell, later } = setup();
+  expect(marks.missed("p_ana", () => false)).toBeNull();
+  marks.add(mine);
+  marks.add({ ...mine, nodes: ["bot:b"] });
+  const newest = tell.mock.calls[1]![1];
+  expect(marks.missed("p_ana", () => false)).toBe(newest);
+  expect(marks.missed("p_rui", () => false)).toBeNull();
+  expect(marks.missed("p_ana", ({ nodes }) => nodes.includes("bot:b"))).toBeNull();
+  later(MARK_TTL_MS);
+  expect(marks.missed("p_ana", () => false)).toBeNull();
+});
