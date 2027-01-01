@@ -252,7 +252,7 @@ it("a database of the messengers of version 12 gets who was registered by hand a
   const dir = folder(), one = openMessengers(dir);
   fill(one);
   const rows = (db: DatabaseSync) => ["contacts", "conversations", "outbox", "group_leaves"].map((table) => db.prepare(`SELECT * FROM ${table}`).all()), had = rows(one.db);
-  one.db.exec(`DROP TABLE contact_phones; DROP TABLE provisional; DROP TABLE group_blocks; DROP TABLE left_settings; DROP TABLE left_ignored; ${noStartColumn} PRAGMA user_version = 12`);
+  one.db.exec(`DROP TABLE contact_phones; DROP TABLE provisional; DROP TABLE group_blocks; ALTER TABLE conversations DROP COLUMN bot_was_leaving; DROP TABLE left_settings; DROP TABLE left_ignored; ${noStartColumn} PRAGMA user_version = 12`);
   one.close();
   const { db } = open(dir), sql = (from: DatabaseSync) => from.prepare("SELECT name, sql FROM sqlite_master ORDER BY name").all();
   expect(rows(db)).toEqual(had);

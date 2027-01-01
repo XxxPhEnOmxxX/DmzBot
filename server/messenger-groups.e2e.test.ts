@@ -106,7 +106,7 @@ describe("the groups of a condominium and of a building site", () => {
     }));
     await ok("POST", `/api/messengers/${channels.condo}/connect`, { revision: (await view(channels.condo)).revision, fields: { token: TOKEN } });
     await on(channels.condo);
-    await ok("POST", `/api/messengers/${channels.field}/connect`, { revision: (await view(channels.field)).revision, fields: {} });
+    await ok("POST", `/api/messengers/${channels.field}/connect`, { revision: (await view(channels.field)).revision, fields: {}, accept: true });
     let qr = "";
     await vi.waitFor(async () => { const { step } = await ok("GET", `/api/messengers/${channels.field}/pairing`); expect(step?.show, tail()).toBe("qr"); qr = String(step.value); }, WAIT);
     expect(whatsapp.fake.scan(qr, OURS)).toBe(true);
@@ -320,7 +320,7 @@ describe("a building site where the bot acts, and a field research it follows", 
     await ok("PUT", `/api/bots/${bots.research}/memory/mine/file?path=MEMORY.md`, { text: `# Memory\n\n- ${NOTEBOOK}: her own readings\n` }, linked);
     await ok("POST", `/api/messengers/${channels.research}/connect`, { revision: (await view(channels.research)).revision, fields: { token: TOKEN } });
     await vi.waitFor(async () => { expect(await view(channels.research), tail()).toMatchObject({ state: "on" }); }, WAIT);
-    await ok("POST", `/api/messengers/${channels.site}/connect`, { revision: (await view(channels.site)).revision, fields: {} });
+    await ok("POST", `/api/messengers/${channels.site}/connect`, { revision: (await view(channels.site)).revision, fields: {}, accept: true });
     let qr = "";
     await vi.waitFor(async () => { const { step } = await ok("GET", `/api/messengers/${channels.site}/pairing`); expect(step?.show, tail()).toBe("qr"); qr = String(step.value); }, WAIT);
     expect(whatsapp.fake.scan(qr, OURS)).toBe(true);
