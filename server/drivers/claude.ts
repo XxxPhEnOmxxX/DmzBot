@@ -483,6 +483,8 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
         /** Steer uuids no model call has taken in yet. Without --replay-user-messages the CLI never
          * says whether a steer was folded in or runs next. */
         pendingSteers: Set<string>;
+        /** Steers written, the pending ones included. */
+        steers: number;
         deferred: NativeTurnResult | null;
         calls?: CallUsages;
         continuationGrace: ReturnType<typeof setTimeout> | null;
@@ -841,7 +843,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
       if (!turn.sessionReset && !imagesOver && !onlyTurn && live && !live.turn && !live.closing && live.child.exitCode === null && live.argsKey === argsKey && (sessionId ? sessionId === live.sessionId : !live.resumed)) {
         stopIdleClose(`${instanceId}\0${threadId}`, live.idleTimer); // busy again: no longer idle
         const engineStart = live.spare ? "prestarted" : "warm"; if (live.spare) { live.spare = false; live.resumed = undefined; live.take?.(turnId); appendNative(threadId, { dir: "out", source: "claude.session", msg: { took: "prestarted" } }); }
-        live.turn = { turnId, input: turn, retryAbort, settled: false, sawStreamDelta: false, awaitingInit: true, pendingSteers: new Set(), deferred: null, continuationGrace: null, continuationSilence: null };
+        live.turn = { turnId, input: turn, retryAbort, settled: false, sawStreamDelta: false, awaitingInit: true, pendingSteers: new Set(), steers: 0, deferred: null, continuationGrace: null, continuationSilence: null };
         active.set(threadId, { stop: () => interrupt(threadId, live, retry, retryAbort), turnId, asks: live.asks });
         emit({ ...base(threadId, turnId), type: "turn.started", engineStart });
         const volatile = turn.systemVolatile ?? "", roster = turn.systemRoster ?? "", body = warmVolatileText(turn, live);
@@ -1014,7 +1016,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
         sawInit: false,
         nativePermissionMode: null,
         replaysUserMessages,
-        turn: spare ? null : { turnId, input: turn, retryAbort, settled: false, sawStreamDelta: false, pendingSteers: new Set(), deferred: null, continuationGrace: null, continuationSilence: null },
+        turn: spare ? null : { turnId, input: turn, retryAbort, settled: false, sawStreamDelta: false, pendingSteers: new Set(), steers: 0, deferred: null, continuationGrace: null, continuationSilence: null },
         idleTimer: null,
         closing: false, spare, take: (taker) => { turnId = taker; }, ...(spare ? { tools: spareTools.forProcess(query, started), spareMs, spareAt: Date.now(), ...(sessionId ? { resumed: sessionId } : {}) } : {}),
         stderr: "",
@@ -1298,6 +1300,8 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
             if (t && !t.settled && (queuedTurns > 0 || t.pendingSteers.size > 0)) {
                 // Hold the result: a turn.completed now would revoke the turn's capabilities under
                 // the continuation (its internal tools would answer 401).
+              const waiting = t.pendingSteers.size;
+              if (native.ok && !t.stopRequested) emit({ ...base(threadId, t.turnId), type: "turn.answered", read: t.steers - waiting, waiting });
               if (!session.replaysUserMessages) t.pendingSteers.clear();
               t.deferred = sumNativeTurnResults(t.deferred, native);
               t.calls?.clear();
@@ -1541,15 +1545,17 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
       // Counted before the write: a `result` read while the words are in flight must hold for them.
       const id = randomUUID();
       turn.pendingSteers.add(id);
+      turn.steers += 1;
+      const unwritten = () => { if (turn.pendingSteers.delete(id)) turn.steers -= 1; };
       const written = writeUser(s, threadId, { ...message, uuid: id });
       // Still starting up: the words wait in order behind the turn's own message, as they would in the CLI's stdin. A
       // CLI that never starts fails the turn, which offers them again.
       if (!s.startedYet) {
-        void written.then((ok) => { if (!ok) turn.pendingSteers.delete(id); });
+        void written.then((ok) => { if (!ok) unwritten(); });
         return "steered";
       }
       if (!(await written)) {
-        turn.pendingSteers.delete(id);
+        unwritten();
         return "refused";
       }
       if (!turn.settled && turn.continuationGrace) turn.armGrace?.();
