@@ -1,17 +1,22 @@
 // An entry channel on the Studio's map, in the real app over the fake engine: its node opens in place, a bot is linked to a
 // slot and taken out by the node's own buttons, the map's menu links too, and the list on a phone has that menu
 // (2026-12-27-99). And the triggers of a bot on a channel people talk through: made, turned on, fired by the channel
-// falling, turned off and removed from the channel's node, over the simulated service. Run with DMZ_UI_E2E=1 (or with the pinned browser already installed). Screenshots go to
+// falling, turned off and removed from the channel's node, over the simulated service; and in Portuguese the triggers of a
+// word and of new people on a followed group, made on the screen and fired, with the group modes the product keeps off turned
+// on in the server under test alone (group-whole-reads-hooks.mjs). Run with DMZ_UI_E2E=1 (or with the pinned browser already installed). Screenshots go to
 // DMZ_STUDIO_SHOTS when it is set.
 import { randomUUID } from "node:crypto";
 import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { expect, it } from "vitest";
 
 import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import type { FlowDocument } from "../../shared/event-channel.ts";
 import type { MessengerView } from "../../shared/messengers.ts";
+import { readSeal } from "../../server/messengers/seal.ts";
+import { sealSender } from "../../server/messengers/sender.ts";
 import { startIdentityServer, type IdentityServer } from "../../server/testing/identity-server.ts";
 import { launchVerificationServer } from "../control-dmz.ts";
 import { ENABLE_ADVANCED_UI, ensureUiBrowser, UI_TOOLS_DIR } from "./control-dmz-ui.ts";
@@ -215,6 +220,125 @@ const says = (text: string) => `document.body.textContent.includes(${JSON.string
       await page.capture().then((image) => { writeFileSync(file, image); console.info(`Studio at the failure: ${file}`); }).catch(() => {});
     }
     throw error;
+  } finally {
+    page?.close();
+    await page?.exited(10_000);
+    await preview?.close();
+    await server?.stop();
+    rmSync(folder, { recursive: true, force: true });
+    rmSync(profile, { recursive: true, force: true });
+  }
+}, 900_000);
+
+(enabled ? it : it.skip)("makes on the screen, in Portuguese, the triggers of a word and of new people on a followed group, and both fire", async () => {
+  const { chrome } = await ensureUiBrowser();
+  if (chrome && !process.env.DMZ_CDP_CHROME) process.env.DMZ_CDP_CHROME = chrome;
+  const { openHeadlessChrome } = await import("./headless-chrome.ts");
+  const folder = mkdtempSync(join(tmpdir(), "dmz-studio-groups-")), profile = mkdtempSync(join(tmpdir(), "dmz-studio-events-chrome-"));
+  let server: IdentityServer | undefined, preview: MountedPreview | undefined, page: HeadlessPage | undefined;
+  try {
+    server = await startIdentityServer({
+      NODE_OPTIONS: `--import=${new URL("../../server/testing/simulated-messenger-hooks.mjs", import.meta.url).href} --import=${new URL("../../server/testing/group-whole-reads-hooks.mjs", import.meta.url).href}`, DMZ_TEST_SIMULATED_MESSENGER: folder,
+    }, { features: { singleLine: true } });
+    const fixture = { info: { url: `http://127.0.0.1:${server.port()}` }, auth: { cookie: server.ownerCookie() } };
+    const api = fixtureApi(fixture);
+    await api("PATCH", "/api/config", { language: "pt-br" });
+    const desk = String(((await api("POST", "/api/bots", { name: "portaria", visibility: "everyone" })).bot as { id: string }).id);
+    for (const bot of (await api("GET", "/api/bots?messages=0")).bots as { id: string; defaultBot?: object }[]) if (bot.defaultBot) await api("PATCH", `/api/bots/${bot.id}`, { welcomed: true });
+    const studio = async (operation: object) => {
+      const { mark } = await api("POST", "/api/studio/preview", { operations: [operation] });
+      await api("POST", "/api/studio/apply", { operations: [operation], ...(mark !== undefined && { mark }) });
+    };
+    await studio({ op: "add_channel", kind: "simulated", name: "Predio", place: { at: "company" }, bot: { bot: desk } });
+    const channelNow = async () => ((await api("GET", "/api/messengers")).channels as MessengerView[])[0]!;
+    const made = await channelNow(), channel = made.id;
+    await studio({ op: "change_link", channel, revision: made.revision, link: made.links[0]!.id, permissions: ["reply-direct", "groups"] });
+    const say = (more: object) => appendFileSync(join(folder, "in.jsonl"), `${JSON.stringify({ channel, ...more })}\n`);
+    const inGroup = (id: string, name: string, news: object) => say({ news: { id: randomUUID(), at: Date.now(), conversation: { id, kind: "group", name }, ...news } });
+    say({ be: "the-account" });
+    await api("POST", `/api/messengers/${channel}/connect`, { revision: (await channelNow()).revision, fields: {} });
+    await expect.poll(async () => (await channelNow()).state, { timeout: 60_000 }).toBe("on");
+    const groups = async () => ((await api("GET", `/api/messengers/${channel}`)) as unknown as MessengerView).groups ?? [];
+    for (const [id, name, mode] of [["g1", "Bloco A", "follows"], ["g2", "Portaria", "called"]] as const) {
+      inGroup(id, name, { is: "joined", bot: true, from: { id: "admin" } });
+      inGroup(id, name, { is: "group", reads: "all", writes: true, from: { id: "admin" } });
+      await expect.poll(async () => (await groups()).find((one) => one.name === name)?.state, { timeout: 60_000 }).toBe("pending");
+      const group = (await groups()).find((one) => one.name === name)!;
+      await studio({ op: "activate_messenger_group", group: group.id, revision: group.revision, mode, bots: [desk], tools: [] });
+    }
+    // A word wakes a bot only of somebody the server knows: the resident is linked by hand, to the only person there is.
+    let dataDir = "";
+    await server.restart((data) => server!.database((db) => {
+      dataDir = data;
+      const person = String(db.prepare("SELECT id FROM people LIMIT 1").get()!.id), seal = readSeal(data)!, row = randomUUID();
+      db.prepare("INSERT INTO messenger_people (id, space, ref, person_id, sealed, how, created_by, created_at) VALUES (?, ?, ?, ?, ?, 'hand', ?, ?)")
+        .run(row, "simulated", seal.refOf("simulated", "55"), person, sealSender(seal, "person", row, { id: "55" }), person, Date.now());
+    }));
+    await expect.poll(async () => (await channelNow()).state, { timeout: 60_000 }).toBe("on");
+    const triggers = async () => (await channelNow()).links[0]!.triggers;
+
+    preview = await mountPreview(fixture, { entry: "/scripts/testing/threads-preview.tsx", route: "/__threads.html", title: "Studio", viewport: "width=device-width, initial-scale=1", logLevel: "warn" });
+    page = await openHeadlessChrome(profile);
+    const { send, evaluate, until, capture } = page;
+    const shot = async (name: string) => { if (process.env.DMZ_STUDIO_SHOTS) writeFileSync(join(process.env.DMZ_STUDIO_SHOTS, `${name}.png`), await capture()); };
+    const open = async () => {
+      await send("Emulation.setDeviceMetricsOverride", { width: 1024, height: 768, deviceScaleFactor: 1, mobile: false });
+      await send("Page.navigate", { url: preview!.previewUrl });
+      await until(STUDIO_SHOWN, 300_000);
+    };
+    const press = (label: string) => until(pressText(label), 30_000);
+    const section = `document.querySelector('[data-channel-section="triggers"]')`, dialog = `document.querySelector("[role=dialog]")`;
+    const type = (label: string, text: string) => until(`(() => { const one = document.querySelector('[role=dialog] [aria-label=${JSON.stringify(label)}]'); if (!one) return false; Object.getOwnPropertyDescriptor(one.constructor.prototype, "value").set.call(one, ${JSON.stringify(text)}); one.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`, 30_000);
+    const choose = (label: string) => until(`(() => { const one = document.querySelector('[role=dialog] input[aria-label=${JSON.stringify(label)}]:not([disabled])'); if (one && !one.checked) one.click(); return Boolean(one?.checked); })()`, 30_000);
+    const link = async () => {
+      await expect.poll(async () => {
+        if (await evaluate(`Boolean(${section})`)) return true;
+        if (await evaluate(`(() => { const one = document.querySelector("[data-studio-open]")?.querySelector('button[title="portaria"]'); one?.click(); return Boolean(one); })()`)) return false;
+        if (!await evaluate(`(() => { const one = document.querySelector(${JSON.stringify(`${studioNode(`channel:${channel}`)} [title="Predio"]`)}); one?.click(); return Boolean(one); })()`)) await evaluate(studioPress("Expandir tudo"));
+        return false;
+      }, { timeout: 90_000, interval: 700, message: "the link's triggers on the channel's node" }).toBe(true);
+    };
+    /** Makes one on the group that is followed and turns it on; the group that is only called cannot be chosen. */
+    const add = async (kind: string, name: string, words?: string) => {
+      await link();
+      await press("Adicionar gatilho");
+      await choose(kind);
+      await until(`(${dialog}).textContent.includes("Portaria — o bot só responde quando chamado")`, 30_000);
+      expect(await evaluate(`document.querySelector('[role=dialog] input[aria-label="Portaria"]').disabled`)).toBe(true);
+      await choose("Bloco A");
+      await type("Nome do gatilho", name);
+      if (words) await type("Palavras", words);
+      await type("O que o bot faz", "Abra uma tarefa sobre isso.");
+      await shot(`groups-form-${words ? "word" : "newcomer"}`);
+      await press("Salvar desligado");
+      await expect.poll(async () => (await triggers()).find((one) => one.name === name)?.state, { timeout: 20_000 }).toBe("off");
+      await link();
+      await press(`Ligar o gatilho ${name}`);
+      await until(`(() => { const one = document.querySelector('input[name="mandate-model"]'); one?.click(); return Boolean(one); })()`, 30_000);
+      await press("Confirmar");
+      await press("Aplicar");
+      await expect.poll(async () => (await triggers()).find((one) => one.name === name)?.state, { timeout: 20_000 }).toBe("on");
+    };
+
+    await open();
+    await evaluate(ENABLE_ADVANCED_UI);
+    await open();
+    await add("alguém escreve uma palavra", "Vazamentos", "vazamento");
+    await open();
+    await add("alguém entra no grupo", "Chegadas");
+
+    // What came in the same second the trigger was turned on is not of it.
+    await new Promise((done) => setTimeout(done, 2_000));
+    inGroup("g1", "Bloco A", { is: "message", from: { id: "55", name: "Lia" }, text: "vazamento no 302" });
+    inGroup("g1", "Bloco A", { is: "joined", bot: false, from: { id: "77", name: "Rui" } });
+    // What is said is joined for a minute before the work, and who comes in for two.
+    const worked = () => { const db = new DatabaseSync(join(dataDir, "work-lines.db"), { readOnly: true }); try { return Number(db.prepare("SELECT count(*) AS n FROM sessions WHERE line IN (SELECT id FROM lines WHERE source LIKE 'messenger-trigger:%')").get()!.n); } finally { db.close(); } };
+    await expect.poll(async () => (await triggers()).map(({ name, day }) => `${name}:${day}`).sort(), { timeout: 240_000 }).toEqual(["Chegadas:1", "Vazamentos:1"]);
+    await expect.poll(worked, { timeout: 240_000, interval: 2_000 }).toBe(2);
+    await open();
+    await link();
+    await until(`(${section}).textContent.includes("1 disparos em 24 h")`, 30_000);
+    await shot("groups-fired");
   } finally {
     page?.close();
     await page?.exited(10_000);

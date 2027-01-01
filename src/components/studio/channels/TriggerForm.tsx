@@ -22,10 +22,10 @@ const same = (one: unknown, other: unknown) => JSON.stringify(one) === JSON.stri
 const inRange = (value: string, max: number) => Number.isInteger(Number(value)) && Number(value) >= 1 && Number(value) <= max;
 
 /** The groups under this channel, each with whether the bot reads all that is said there, and why not. */
-function groupsOf(view: StudioView, channel: string, bot: string) {
-  const under = new Set(view.places.filter(({ parent }) => parent === `channel:${channel}`).map(({ node }) => node));
+function groupsOf(view: StudioView, channel: MessengerView, bot: string) {
+  const under = new Set(view.places.filter(({ parent }) => parent === `channel:${channel.id}`).map(({ node }) => node));
   return view.nodes.filter((node) => node.kind === "channel-group" && under.has(node.id)).map((node) => {
-    const mode = view.items.find((item) => item.holder === node.id && item.family === "group-mode")?.name;
+    const mode = channel.groups?.find((one) => one.id === parseNodeId(node.id)!.id)?.mode;
     const there = view.links.some((one) => one.from === node.id && one.to === `bot:${bot}`);
     const why = node.state !== "active" ? "stopped" as const : !there ? "notThere" as const : mode === "follows" || mode === "acts" ? null : "called" as const;
     return { id: parseNodeId(node.id)!.id, name: node.name, why };
@@ -61,7 +61,7 @@ export function TriggerForm({ channel, link, view, editing, onClose, onDone }: T
     return () => { left = true; };
   }, [channel.kind]);
 
-  const heard = kind !== "down", list = listed(words), groups = groupsOf(view, channel.id, bot);
+  const heard = kind !== "down", list = listed(words), groups = groupsOf(view, channel, bot);
   const wordsRight = list.length >= 1 && list.length <= 20 && list.every((word) => word.length >= 2 && word.length <= 60);
   const ready = name.trim() && instructions.trim()
     && (!heard || (takesGroups && chosen.length > 0 && inRange(perPerson, 20) && inRange(perGroup, 100))) && (kind !== "word" || wordsRight);
