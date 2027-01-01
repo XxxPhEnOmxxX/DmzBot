@@ -86,6 +86,11 @@ export function createProviderRefusalsHost(deps: ProviderRefusalsHostDeps) {
 
   return {
     ...refusals,
+    /** The server holds this AI's subscription token, so a sign-in it refuses is that token's. */
+    tokenHeld(instanceId: string): boolean {
+      const instance = deps.instances()[instanceId];
+      return instance !== undefined && subscriptionHeld({ ...instance, instanceId }, deps.dataDir);
+    },
     /** Once at start: an AI a sign-in file keeps from running is said in the server's log, with what to do. */
     logBlocked(): void {
       for (const instanceId of Object.keys(deps.instances())) {

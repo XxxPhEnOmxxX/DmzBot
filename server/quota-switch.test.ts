@@ -487,13 +487,14 @@ describe("quota switch", () => {
 
     describe("an AI that is signed out", () => {
       const SIGNED_OUT = "Not logged in · Please run /login";
-      const NOTICE = "Claude is signed out on the Cloud. Sign in again in Settings → AI to keep using it.";
+      const NOTICE = "Claude is signed out on this computer. Sign in again in Settings → AI to keep using it.";
+      const TEXT = { key: "chat.notice.signedOutAgain", params: { engine: "Claude" } };
       let scopes: unknown[];
       beforeEach(() => {
         scopes = [];
         deps.takeover = {
           weighBackups: (_botId, _from, scope) => { scopes.push(scope); return { backups, skipped: [] }; }, passedOver: () => {},
-          tell: (who, from, facts) => { told.push({ botId: who.id, from, facts }); return told.length === 1 ? NOTICE : null; },
+          tell: (who, from, facts) => { told.push({ botId: who.id, from, facts }); return told.length === 1 ? { message: NOTICE, text: TEXT } : null; },
           moved: (_botId, threadId, from, to, resetsAt, scope) => { moves.push({ threadId, from, to, ...(resetsAt ? { resetsAt } : {}), ...(scope ? { scope } : {}) } as never); },
         };
         quota = createQuotaSwitch(deps);
@@ -511,7 +512,7 @@ describe("quota switch", () => {
         const messageId = said("plan the launch");
         await signedOut({ messageId });
         expect(notices()).toEqual([
-          { name: `notice: ${NOTICE}`, ok: true, setup: true },
+          { name: `notice: ${NOTICE}`, nameCode: TEXT.key, nameParams: TEXT.params, ok: true, setup: true },
           { name: "notice: continuing on Codex while Claude is signed out", nameCode: "chat.notice.backupContinuingSignedOut", nameParams: { name: "Codex", engine: "Claude" }, ok: true },
         ]);
         expect(new Set(scopes), "the backups are weighed for a sign-out, at the refusal and again before the move").toEqual(new Set(["signed-out"]));
@@ -528,7 +529,7 @@ describe("quota switch", () => {
         quota = createQuotaSwitch({ ...deps, signedOutNotice: (threadId, instanceId, row) => shown.push({ threadId, instanceId, id: row.id }) });
         await signedOut({ messageId: said("hi") });
         await signedOut({ messageId: said("hi again") });
-        expect(notices()).toEqual([{ name: `notice: ${NOTICE}`, ok: true, setup: true }]);
+        expect(notices()).toEqual([{ name: `notice: ${NOTICE}`, nameCode: TEXT.key, nameParams: TEXT.params, ok: true, setup: true }]);
         const notice = store.messagesFor(bot.threadId).find((message) => message.tool?.name === `notice: ${NOTICE}`)!;
         expect(shown, "the notice is handed on, to say the AI is signed in again later").toEqual([{ threadId: bot.threadId, instanceId: defaultSelection().instanceId, id: notice.id }]);
         expect(thread().modelSelection).toEqual(defaultSelection());

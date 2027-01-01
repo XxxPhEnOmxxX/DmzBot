@@ -30,9 +30,9 @@ const bot = (id: string, name: string, more: Partial<Bot> = {}) => ({ id, name, 
 const mine = bot("mine", "Assistente", { defaultBot: { person: "p_ana" } } as Partial<Bot>);
 
 let container: HTMLDivElement, root: Root, chosen: string[], shown: boolean, chatOpen: boolean, who: string, marked: ReadonlyMap<string, BotShow>;
-const opened = vi.fn(), unselected = vi.fn();
+const opened = vi.fn(), wentTo = vi.fn(), unselected = vi.fn();
 function Page() {
-  const talk = useStudioTalk({ who, shown, chatOpen, tree, chosen, onTake: (id: string) => { chosen = chosen.filter((key) => tree.nodes.get(key)!.id !== id); draw(); }, list: state.bots, bots: new Map(state.bots.map((one) => [`bot:${one.id}`, { bot: one, state: "ready" as const }])), onOpen: opened });
+  const talk = useStudioTalk({ who, shown, chatOpen, tree, chosen, onTake: (id: string) => { chosen = chosen.filter((key) => tree.nodes.get(key)!.id !== id); draw(); }, list: state.bots, bots: new Map(state.bots.map((one) => [`bot:${one.id}`, { bot: one, state: "ready" as const }])), onOpen: opened, onSent: wentTo });
   marked = talk.bots;
   useEscapeLayers({ bar: talk.close, selection: unselected });
   return h("div", null, h("button", { id: "map" }), talk.element);
@@ -64,7 +64,7 @@ beforeEach(() => {
   localStorage.clear();
   who = `ana-${++person}`; viewer = "p_ana"; chosen = []; shown = true; chatOpen = false;
   stopLine = async () => ({ stop: false });
-  for (const mock of [dispatch, opened, unselected, asked]) mock.mockReset();
+  for (const mock of [dispatch, opened, wentTo, unselected, asked]) mock.mockReset();
   state = { ...initialState, bots: [mine, bot("led", "Conciliador"), bot("rev", "Revisora"), bot("shop", "Oficina"), bot("aud", "Auditor", { yourAccess: "view" } as Partial<Bot>)] };
   container = document.body.appendChild(document.createElement("div"));
   root = createRoot(container);
@@ -237,7 +237,8 @@ describe("after it is sent", () => {
   it("to one bot, opens its conversation, with no summary, and starts the next one empty", async () => {
     open("bot:led"); await go("Feche maio");
     expect(sends()).toMatchObject([{ botId: "led", threadId: "led-1", text: "Feche maio" }]);
-    expect(opened.mock.calls).toEqual([["led"]]);
+    expect(wentTo.mock.calls).toEqual([["led"]]);
+    expect(opened, "the conversation that got it, not the one the bot opens to").not.toHaveBeenCalled();
     expect(bar()).toBeNull();
     expect(lines()).toEqual([]);
     flushSync(() => sends()[0]!.onSent!());
@@ -257,7 +258,7 @@ describe("after it is sent", () => {
 
   it("to several, opens the summary, and one that failed goes again alone", async () => {
     open(); await go("@Conciliador @Revisora @Oficina bom dia");
-    expect(opened).not.toHaveBeenCalled();
+    expect(wentTo).not.toHaveBeenCalled();
     const [led, rev, shop] = sends();
     flushSync(() => { led!.onSent!(); rev!.onError!(); shop!.onSent!(); });
     expect(lines()).toEqual([["led", "sent"], ["rev", "failed"], ["shop", "sent"]]);
