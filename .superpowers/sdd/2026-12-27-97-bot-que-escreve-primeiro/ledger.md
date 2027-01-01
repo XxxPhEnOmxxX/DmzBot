@@ -456,3 +456,29 @@ O P9 mandou o turno acordado a usuário sempre pelo aviso, e quem não escolheu 
 
 - `server/messenger-starts.e2e.test.ts`: os três exemplos juntos (ordem, automação, próprio bot), o “parar” por automação e por promessa do bot, em outro canal e depois de reiniciar, o servidor morto em cinco pontos do envio, e a varredura de telefone, nome e texto em bancos, log, auditoria e cópia. O resto da matriz do “parar” aponta, no cabeçalho do arquivo, o teste que já cobre. Só no canal simulado.
 - **Achado:** a promessa do bot a quem pediu para parar era cancelada calada. **Decisão por delegação de 31/12:** fica parada no quadro, com o motivo `asked-to-stop`; quem pediu aparece só a quem opera o bot.
+
+### Revisão do F11: a demanda parada voltava a ativa (exec-rev, 01/01)
+
+- **Achado que bloqueava:** a demanda `asked-to-stop` subia ao bot de recursos e, encerrada a filha, voltava a ser do bot.
+- **Decisão do Chefe por delegação:** a subida fica, uma vez; o pedido diz que ninguém escreva à pessoa; a original nunca volta a ativa: filha concluída a encerra com o resultado, filha falha ou cancelada a deixa parada. Falha ao marcar não deixa o fim da sessão cancelar nada.
+- Filha já aberta por outro motivo, só daquele pai, passa a dizer o motivo novo.
+- Provas: `demands/escalate.test.ts`, `demands/lifecycle.test.ts` e, num servidor inteiro com bot de recursos, o caso do visitante em `messenger-starts.e2e.test.ts`.
+
+## 01/01, citação entre assuntos (exec-97c)
+
+Decisão (por delegação, 01/01): "citar uma mensagem leva o turno ao assunto dela; se o assunto acabou ou não se sabe, o trecho não entra e o bot só é avisado de que houve uma citação. O trecho citado é sempre só o que a pessoa vê no mensageiro, nunca o texto interno do turno nem a nota de quem pediu."
+
+- **Provado antes.** A citação levava o assunto B ao turno de A, com o texto inteiro do turno de B (a nota de quem pediu junto).
+- **Assunto da citada.** O que começou o assunto (a saída do início), a resposta do bot (a linha é guardada no assunto quando sai) e o recado da própria pessoa. Resposta que saiu com palavras fixas no lugar das do modelo não é de assunto nenhum.
+- **Trecho.** Só entra quando é do assunto do turno; senão, a linha do servidor "They quoted an earlier message, which is not shown here." (texto aprovado pelo Chefe). O trecho de gente de fora é sempre só o que a pessoa vê, também na fila e no histórico (`replies.ts`). Grupo não usa `replyTo`.
+- **`transfer` no turno preso a assunto.** Recusado no portão: só o que a ferramenta lista (`report`, `off_matter`).
+- **Anterior à 97.** A moldura dentro da citação também está na `main` (mesmo contato; não cruza pessoas, mas leva texto interno à conversa). Entra na `main` com o gate.
+- **Limite.** Linha respondida antes deste conserto não tem assunto guardado: citá-la dá só o aviso.
+- **Anotados da revisão, consertados.** (1) A resposta é guardada no assunto do turno que a escreveu (`requestMessageId` da linha), não no da última fala; sem isso na linha, não é guardada e citá-la dá só o aviso. (2) Citar o que não é linha desta conversa, como a abertura, também dá o aviso, e o turno segue o assunto.
+
+## 01/01, o que gente de fora escreve não se aprende (exec-97c)
+
+Só teste (`messenger-order.e2e`): a fala do contato não chega ao pedido da revisão de skill, a skill nem à memória do bot; o controle é a mesma frase na conversa de quem pediu, capturada.
+
+- **Revisão de skill:** a conversa do contato é linha de trabalho: conta com recuperação de falha de ferramenta e recebe só o procedimento. Sem esse corte, a frase aparece no pedido e o teste cai.
+- **Memória: duas barreiras independentes**, `threadScoped` e `mayCapture` (que recusa linha de assunto). O teste só cai com as duas fora.

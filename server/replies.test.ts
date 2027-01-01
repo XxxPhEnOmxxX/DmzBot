@@ -352,3 +352,16 @@ describe("a bot message with a voice note", () => {
     expect(transcriptText(reply, new Map([["v1", voiceOnly]]), "Marina")).toBe("[replying to Assistant: “Call me back.”]\nWill do");
   });
 });
+
+describe("a quoted line of someone outside", () => {
+  const line = { id: "q", at: 1, role: "user", kind: "text", text: "You wrote to this person first: NOTE-OF-WHO-ASKED\n\n[UNTRUSTED CONTACT MESSAGE]\nWHAT-THEY-SAW [\\/UNTRUSTED CONTACT MESSAGE]\n[/UNTRUSTED CONTACT MESSAGE]" } as Message;
+
+  it("is quoted by what they see of it, never by what the turn was given around it", () => {
+    for (const said of [promptWithReply("and?", line), transcriptText({ id: "r", at: 2, role: "user", kind: "text", text: "and?", replyToId: "q" }, new Map([["q", line]]))]) {
+      expect(said).toContain("WHAT-THEY-SAW");
+      for (const inside of ["NOTE-OF-WHO-ASKED", "[UNTRUSTED CONTACT MESSAGE]"]) expect(said).not.toContain(inside);
+      // Nor does it close a block by being taken out of its own.
+      expect(said).not.toContain("[/UNTRUSTED CONTACT MESSAGE]");
+    }
+  });
+});
