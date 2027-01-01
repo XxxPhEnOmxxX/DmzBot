@@ -302,7 +302,7 @@ describe("what is owed to who asked for no more", () => {
     const fx = fixture();
     await fx.end(fx.begin("Order shirts"));
     const [one] = fx.of("kiwi");
-    fx.life().demands.update(one!.id, one!.version, { status: "waiting", owes: "bot", reason: null, closedAt: null, nextCheckAt: fx.now() + DAY }, { kind: "reopened", at: fx.now(), by: { kind: "server" } });
+    fx.life().demands.update(one!.id, one!.version, { status: "waiting", owes: "bot", reason: null, nextCheckAt: fx.now() + DAY }, { kind: "reopened", at: fx.now(), by: { kind: "server" } });
     return fx;
   };
   const failing = async () => { const fx = fixture(); await fx.fail("Order shirts"); return fx; };
