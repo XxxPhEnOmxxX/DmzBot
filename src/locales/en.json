@@ -5143,6 +5143,7 @@
   "automations.mandate.writeOutside.title": "Writing first to people outside",
   "automations.mandate.writeOutside.agreed": "I declare that the people this automation writes to agreed to receive messages from the company.",
   "automations.mandate.writeOutside.agreedHelp": "Required on channels where a conversation can only start with an approved template. Having received the person's contact is not enough. The declaration is recorded in your name.",
+  "automations.mandate.writeOutside.agreedMissing": "To save, check the declaration.",
   "automations.mandate.writeOutside.allow": "Let this automation write first",
   "automations.mandate.writeOutside.allowWhy": "It writes with nobody watching, only to whom you describe here and within the limit.",
   "automations.mandate.writeOutside.to": "Who it writes to",

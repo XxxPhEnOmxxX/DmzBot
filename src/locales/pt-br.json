@@ -5052,6 +5052,7 @@
   "automations.mandate.writeOutside.title": "Escrever primeiro a pessoas de fora",
   "automations.mandate.writeOutside.agreed": "Declaro que as pessoas a quem esta automação escreve concordaram em receber mensagens da empresa.",
   "automations.mandate.writeOutside.agreedHelp": "Obrigatório nos canais em que a conversa só começa por um modelo aprovado. Ter recebido o contato da pessoa não basta. A declaração fica registrada em seu nome.",
+  "automations.mandate.writeOutside.agreedMissing": "Para salvar, marque a declaração.",
   "automations.mandate.writeOutside.allow": "Deixar esta automação escrever primeiro",
   "automations.mandate.writeOutside.allowWhy": "Ela escreve sem ninguém olhando, só a quem você descrever aqui e dentro do limite.",
   "automations.mandate.writeOutside.to": "A quem ela escreve",
