@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { StudioAsk } from "../../../shared/studio-asks";
 import { t } from "@/lib/i18n";
 import { useStudioAsks } from "@/lib/studio/asks";
@@ -90,10 +90,35 @@ export function useBotAsk({ waiting, botName }: { waiting: boolean; botName: (th
   return { element, asked };
 }
 
+/**
+ * The card goes under the notice of the map when the map is too narrow for the two side by side, so that neither hides
+ * the other. It looks at what is laid out, not at the window: the conversation and the panels take from the map.
+ */
+function useUnderNotice() {
+  const own = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const card = own.current!, map = card.parentElement!;
+    const place = () => {
+      const notice = map.querySelector<HTMLElement>(":scope > [data-studio-notice]");
+      if (notice) sizes.observe(notice);
+      const under = notice && getComputedStyle(card).position === "absolute" && notice.offsetLeft + notice.offsetWidth > card.offsetLeft && notice.offsetLeft < card.offsetLeft + card.offsetWidth
+        ? notice.offsetTop + notice.offsetHeight + 8 : undefined;
+      card.style.top = under === undefined ? "" : `${under}px`;
+      card.style.maxHeight = under === undefined ? "" : `calc(100% - ${under + 16}px)`;
+    };
+    const sizes = new ResizeObserver(place), comes = new MutationObserver(place);
+    sizes.observe(map);
+    comes.observe(map, { childList: true });
+    place();
+    return () => { sizes.disconnect(); comes.disconnect(); };
+  }, []);
+  return own;
+}
+
 /** Beside the map on a wide screen; on a phone, a sheet under it, so that the node stays in sight. */
 function Panel({ title, busy, children }: { title: string; busy?: boolean; children: React.ReactNode }) {
-  const heading = useId();
-  return <section data-studio-ask aria-labelledby={heading} aria-busy={busy || undefined}
+  const heading = useId(), own = useUnderNotice();
+  return <section ref={own} data-studio-ask aria-labelledby={heading} aria-busy={busy || undefined}
     className="z-30 overflow-y-auto overscroll-contain border-hairline bg-menu p-4 text-ink shadow-lg motion-safe:animate-fade-in max-md:max-h-[60dvh] max-md:w-full max-md:shrink-0 max-md:rounded-t-2xl max-md:border-t md:absolute md:end-4 md:top-4 md:max-h-[calc(100%-2rem)] md:w-[360px] md:rounded-xl md:border">
     <h2 id={heading} className="break-words text-[14px] font-semibold leading-5">{title}</h2>
     {children}

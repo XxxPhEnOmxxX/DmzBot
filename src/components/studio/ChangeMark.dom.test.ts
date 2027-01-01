@@ -35,6 +35,21 @@ it("starts the word where the node's own text starts, at any zoom, and leaves ro
   root.unmount();
 });
 
+it("lifts the word off the border of a bot written in one line", () => {
+  const host = document.body.appendChild(document.createElement("div"));
+  host.setAttribute("data-studio-world", "");
+  rects({ node: new DOMRect(400, 0, 100, 26), name: new DOMRect(410, 4, 40, 10) });
+  const bottom = (kind: string) => {
+    host.innerHTML = `<div data-studio-node data-key="company/unit:a" data-kind="${kind}" data-detail="2" data-at="node"><bdi data-at="name">A</bdi></div><div></div>`;
+    const root = createRoot(host.lastElementChild!);
+    flushSync(() => root.render(h(ChangeMarks, { tree: {} as StudioTree, layout: { boxes: new Map([["company/unit:a", box]]) } as unknown as StudioLayout, detail: 2, nodes: new Set(["unit:a"]) })));
+    const word = host.querySelector<HTMLElement>("[data-studio-changed] span")!, found = parseFloat(word.style.bottom);
+    root.unmount();
+    return found;
+  };
+  expect(bottom("bot")).toBeGreaterThan(bottom("unit"));
+});
+
 it("draws where a request of a bot would act with a dashed outline and its own word", () => {
   setLocale("en");
   const layout = { boxes: new Map([["company/unit:a", box]]) } as unknown as StudioLayout;

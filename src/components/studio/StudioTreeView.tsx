@@ -217,9 +217,11 @@ export function StudioTreeView({ view, camera, look, bots, happenings, work = NO
   const keyboard = useTreeKeys({ camera, whole, tree, opened, layout, showing: { detail, look, advanced, screens }, person, choice, goTo, arrange, onChoice, onToggle: toggle, onSelect, onOpen, onConfigure, onRetry });
 
   const { drag, ghost, props: dragging } = useNodeDrag({ camera, view, tree: whole, layout, moves });
-  const changed = useMemo(() => markedPlaces(whole, (key) => layout.boxes.has(key), marked ?? NO_BOTS), [whole, layout, marked]);
+  const askedAt = useMemo(() => markedPlaces(whole, (key) => layout.boxes.has(key), botAsked?.nodes ?? NO_BOTS), [whole, layout, botAsked]);
+  // Where a request is drawn, what changed is not: the two words would lie on one another. The notice still says it.
+  const changed = useMemo(() => new Map([...markedPlaces(whole, (key) => layout.boxes.has(key), marked ?? NO_BOTS)].filter(([key]) => !askedAt.has(key))), [whole, layout, marked, askedAt]);
   /** The nodes that keep a line free for a mark's word, what changed or what a bot asks alike. */
-  const worded = useMemo(() => new Set([...changed.keys(), ...markedPlaces(whole, (key) => layout.boxes.has(key), botAsked?.nodes ?? NO_BOTS).keys()]), [whole, layout, changed, botAsked]);
+  const worded = useMemo(() => new Set([...changed.keys(), ...askedAt.keys()]), [changed, askedAt]);
   const movable = useMemo<ReadonlySet<string>>(() => new Set(moves ? [...layout.boxes.keys()].filter((key) => movingOf(view, whole, key)) : []), [moves === undefined, layout, view, whole]);
   /** An entry channel has no other action: who may link it has the menu for that. */
   const pulls = (id: string) => moves !== undefined && linksFrom(view, id);
@@ -303,7 +305,7 @@ export function StudioTreeView({ view, camera, look, bots, happenings, work = NO
         })}
       </Life>
       {/* While something is carried the outline waits. */}
-      {!drag && marked && marked.size > 0 && <ChangeMarks tree={whole} layout={layout} detail={detail} nodes={marked} open={near ? at : undefined} />}
+      {!drag && marked && marked.size > 0 && <ChangeMarks tree={whole} layout={layout} detail={detail} nodes={marked} taken={askedAt} open={near ? at : undefined} />}
       {!drag && botAsked && <ChangeMarks tree={whole} layout={layout} detail={detail} nodes={botAsked.nodes} ask={botAsked.waiting ? "waiting" : "preview"} />}
       {drag?.drop && <DropMarks tree={whole} layout={layout} detail={detail} moving={drag.moving} drop={drag.drop} />}
       {!pull && !drag && focus !== null && layout.boxes.has(focus) && linkable(focus) && <LinkHandle box={layout.boxes.get(focus)!} detail={detail} onPointerDown={(event) => start(event, focus)} />}
