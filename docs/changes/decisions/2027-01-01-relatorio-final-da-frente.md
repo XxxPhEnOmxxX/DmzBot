@@ -50,8 +50,9 @@ Em todas, "automático" quer dizer teste focado, com motor falso e serviços fal
 - **Sem prova:** teclado de celular real; pareamento real; resposta pelo canal a um contato real.
 - **Limites:** a ficha inteira não abre em 200 ms (o primeiro quadro abre, e é essa a meta decidida); 48 quadros/s com dez nós espalhados; um roteiro de tela é instável num ponto.
 - **Aprovados por você em 31/12 e feitos só no fim:**
-  - apagar o código morto da retirada: @@G25@@
-  - avisar o dono quando a conta conectada troca de id: @@G13@@
+  - apagar o código morto da retirada: feito (`b74bfad578`). Da lista só ficou `DefaultBotHideNavRow`, que está em uso.
+  - avisar o dono quando a conta conectada troca de id: feito e revisado (`7259bdaabd`). Limites: a falta só é notada quando alguém abre os apps ou o bot tenta usar; se a conta continuar fora, o aviso volta em 30 dias; o aviso não leva com um toque aos apps; depois de escolhida a conta nova, pode levar até a leitura seguinte para sumir.
+- Estes dois e o "Conectar" da 88, abaixo, estão a caminho da integração e ainda não nela.
 
 ### 2026-12-27-88: mudanças com consequência e ligações
 
@@ -59,6 +60,7 @@ Em todas, "automático" quer dizer teste focado, com motor falso e serviços fal
 - **Verificação:** automático; navegador na janela "Ligações" com os três papéis, pt-BR e inglês, larga e estreita.
 - **Sem prova:** o arraste de ferramenta sobre bot só foi capturado em tela muito larga; o cartão "Abrir como tarefa" só por teste, porque a linha única está desligada; mensageiro em grupo em montagem sem ponta a ponta próprio; um critério da spec parcial (gesto com menu e teclado nas três larguras).
 - **Limites:** seção "Limites declarados" do relatório (destinos lentos com centenas de bots, grupo arquivado, marca só na visão Ligações).
+- **Depois (a caminho da integração):** o "Conectar" da prévia de ligação leva à linha das conexões na ficha do bot (`607e75af63`).
 - **Espera o usuário:** testar; rever o que mudou em relação ao protótipo de puxar a linha.
 
 ### 2026-12-27-89: bot nasce com o mínimo
@@ -165,6 +167,10 @@ Importar bot furando o padrão do administrador (89); ligar servidor de ferramen
 - Toda linha da caixa pessoal entra no contexto do modelo do bot pessoal; vale conferir o que mais chega ali com conteúdo de terceiros.
 - Rotina, webhook, app e canal de entrada seguem mandando o nome do responsável a quem não pode ver a pessoa. É mudança própria a abrir.
 
+### Navegador antes do gate
+
+Sobre `da7e535ead`, 46 de 48 arquivos verdes. Os 2 restantes (`saved-login` e `sign-in-code`) caem porque o Chrome roda como root nesta máquina, e caem igual na `main`. A causa está confirmada em um deles; no outro é a provável.
+
 ### Testes que falhavam de vez em quando
 
 | Teste | Explicação |
@@ -219,8 +225,13 @@ Há ainda as decisões de preparo "a confirmar" (cerca de 160, de antes de 31/12
 - 85: alvo de 0,3 s medido com 98 bots, sob carga, vale como teto; cortes 6 e 7 não feitos.
 - 92: textos do curador liberados; restaurar uma arquivada desligada diz que segue desligada; skill citada no mural de sala do bot não é arquivada; se o texto de um setor não puder ser lido, nada daquele setor muda na passada.
 
+### 87
+
+- Aviso da conta conectada: vai ao dono, ou a quem responde pelo bot da organização, na caixa pessoal, uma vez por bot e app, sem nome nem e-mail da conta.
+
 ### 88
 
+- O "Conectar" da prévia de ligação, quando falta "Trabalho entre bots", leva direto à linha das conexões.
 - Desfazer com prazo vencido: frases aprovadas e "Abrir no histórico"; o botão "Desfazer" some. Quando desfazer tiraria acesso, frase própria.
 - A tarefa aberta de um recado guarda o texto mesmo depois de apagada a conversa, marcada como de fora; lembrete não dispara com a ligação encerrada ou pausada.
 - "Conexão que falta": uma linha por bot, só a quem gerencia o grupo e vê o bot, sem dizer qual.
@@ -283,7 +294,7 @@ Há ainda as decisões de preparo "a confirmar" (cerca de 160, de antes de 31/12
 
 - Telefone na notícia de entrada fica só em memória até a checagem de bloqueio.
 - Quem responde lê a conversa de "canal caiu" só com a linha única ligada.
-- O que o bot gerou em gatilho de grupo é apagado em 30 dias e junto com o grupo.
+- O que o bot gerou em gatilho de grupo é apagado em 30 dias e junto com o grupo. A anotação técnica de que a conversa viu mais do que o grupo pode ver (sem conteúdo nem nome) sai junto com o grupo ou em 30 dias, sempre depois da conversa.
 - Textos de gatilho, do gatilho que deixou de falar, dos botões do nó de evento ("Ligar o canal" fica; o outro vira "Ligar a um bot…").
 - Bloqueio de outro dia: fica a regra que as mensagens já seguem.
 
