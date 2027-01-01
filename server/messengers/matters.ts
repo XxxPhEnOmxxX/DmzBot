@@ -19,8 +19,8 @@ export interface OpenMatter { id: string; title: string; text?: string; person: 
 
 /** What waits while they are asked which matter it is of: the choices as they were offered, and when. */
 export interface Held { ids: string[]; choices: string[]; messages: ReceivedMessage[]; at: number }
-/** What of a matter is kept sealed. `picked`: when they last said their words were of it. `lines`: the keys of their
- * messages that are of it. */
+/** What of a matter is kept sealed. `picked`: when they last said their words were of it. `lines`: what is of it, by the
+ * keys of their messages and the lines of the web that the bot answered with. */
 interface Sealed { title?: string; text?: string; picked?: number; held?: Held; lines?: string[] }
 const LINES = 200;
 
@@ -75,9 +75,20 @@ export function createMatters({ db, seal, open }: Pick<MessengerDb, "db" | "seal
     for (const { id } of openOf(conversation, bot)) if (stateOf(id).held) rewrite(id, ({ held: _held, ...rest }) => rest);
   }
 
+  /** Which matter of this bot there, open or not, a message they can quote is of: what began it, what the bot answered
+   * there, or what they wrote. Null when nothing says. */
+  function ofQuoted(conversation: string, bot: string, quoted: string): string | null {
+    const rows = db.prepare("SELECT id, sealed FROM matters WHERE conversation = ? AND bot = ? ORDER BY opened_at DESC").all(conversation, bot);
+    const sent = db.prepare("SELECT o.message, s.matter FROM outbox o LEFT JOIN starts s ON s.out = o.id WHERE o.conversation = ? AND o.sent_ref = ?").get(conversation, quoted);
+    const named = [quoted, ...(typeof sent?.message === "string" ? [sent.message] : [])];
+    const found = typeof sent?.matter === "string" ? rows.find(({ id }) => id === sent.matter) : rows.find(({ id, sealed }) => kept(String(id), sealed).lines?.some((line) => named.includes(line)));
+    return found ? String(found.id) : null;
+  }
+
   return {
     openOf,
     close,
+    ofQuoted,
     /** Closes every open one of a conversation that `isStopped`, and says who is told: those a person ordered whose
      * message was on the way or gone. */
     stopped(isStopped: (conversation: string) => boolean): { thread: string; person: string; title: string }[] {
@@ -129,7 +140,7 @@ export function createMatters({ db, seal, open }: Pick<MessengerDb, "db" | "seal
     of(conversation: string, bot: string, quoted?: string): string | "ask" | null {
       const found = openOf(conversation, bot);
       if (found.length < 2) return found[0]?.id ?? null;
-      const named = quoted === undefined ? undefined : db.prepare("SELECT s.matter FROM outbox o JOIN starts s ON s.out = o.id WHERE o.conversation = ? AND o.sent_ref = ?").get(conversation, quoted)?.matter;
+      const named = quoted === undefined ? null : ofQuoted(conversation, bot, quoted);
       return found.find(({ id }) => id === named)?.id ?? "ask";
     },
     find({ conversation, bot, person, title }: Omit<Matter, "thread">): string | null {

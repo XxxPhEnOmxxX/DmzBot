@@ -10,6 +10,7 @@ import { createTurnAuthority, type TurnRefusal } from "../identity/turn-authorit
 import { type BotLimits, botLimitRefusal, missingTool } from "./bot-limits.ts";
 import { createBodyNeeds, type BodyNeedsDeps, type BodyTurn } from "./internal-body-needs.ts";
 import { NOT_IN_GROUP, routeInGroup, routeInMatter } from "./messenger-group-reach.ts";
+import { MATTER_MESSENGER_TOOL_DEFINITION } from "../drivers/agents-messenger-tool.ts";
 import { respondsForBot } from "../bot-responsibility.ts";
 import { narrowedHere, withWholeAuthority } from "../request-context.ts";
 import { userError } from "../user-errors.ts";
@@ -48,6 +49,11 @@ export function agentPermissionRefusal(permission: Permission) {
   return { ...userError("serverError.agents.permission", { permission }), code: "agent_permission" as const, permission };
 }
 
+/** Security: of the messenger route, a turn held to a matter may call only what its tool lists. */
+const IN_MATTER: ReadonlySet<unknown> = new Set(MATTER_MESSENGER_TOOL_DEFINITION.inputSchema.properties.action.enum);
+const listedInMatter = async (method: string, path: string, readBody: () => Promise<unknown>): Promise<boolean> =>
+  method !== "POST" || path !== "/api/internal/messenger" || IN_MATTER.has((await readBody() as { action?: unknown } | null)?.action);
+
 export function createInternalTurnGate({ people, bot, body, limits, readsRoom, web, givesOut, inGroup, apart, lineReach, onRefused }: InternalTurnGateDeps) {
   const turns = createTurnAuthority({
     permissionsOf: (key) => people.permissionsOf(key),
@@ -67,7 +73,7 @@ export function createInternalTurnGate({ people, bot, body, limits, readsRoom, w
     // The gate (route-gate.ts) has already refused these; said again, so no caller of this passes one by.
     if (!line || line.turn === "off") return undeclared;
     // Security: anyone in the group writes to the model. The answer names no permission, so it says nothing of who asked.
-    if (ofMatter(capability.threadId) ? !routeInMatter(method, path) : routeInGroup(method, path) !== "open" && ofGroup(capability.threadId)) return { error: NOT_IN_GROUP, code: "not_in_group" as const };
+    if (ofMatter(capability.threadId) ? !routeInMatter(method, path) || !await listedInMatter(method, path, readBody) : routeInGroup(method, path) !== "open" && ofGroup(capability.threadId)) return { error: NOT_IN_GROUP, code: "not_in_group" as const };
     // Security: its group knows only the kind and the state of that, so its words reach no room, bot or memory by a tool.
     if (method !== "GET" && !CARRIES.test(path) && givesOut?.(capability.threadId) && !(path === "/api/internal/demands" && GIVES.has((await readBody() as { action?: unknown } | null)?.action))) {
       return { error: "Not done: this conversation only says who in your group does it. Call demands with action assign, its id and to.", code: "gives_out" as const };

@@ -9902,6 +9902,7 @@
   "server.messengers.matterOff": "Asked about something else: a fixed answer was sent.",
   "server.messengers.matterOffQuiet": "Asked about something else again: nothing was sent.",
   "server.messengers.matterWhich": "What is this answer about?",
+  "server.messengers.quotedElsewhere": "They quoted an earlier message, which is not shown here.",
   "server.messengers.introOrg": "I am {bot}, the automated assistant of {organization}. I write on behalf of {organization}.",
   "server.messengers.introOrgFor": "I am {bot}, the automated assistant of {organization}. I write at the request of {person}.",
   "server.messengers.stopLine": "To stop receiving messages, reply STOP.",

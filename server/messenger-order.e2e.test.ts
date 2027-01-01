@@ -1,7 +1,7 @@
 // A person has a bot write first to someone outside (spec 2026-12-27-97, sections 2 and 3), on a real server with a fake
 // engine and the simulated service: the tool, the card, the yes and what leaves.
 import { randomUUID } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -149,6 +149,9 @@ describe("a bot that writes first to someone outside, by a person's order", () =
       const refused = await fetch(`http://127.0.0.1:${server.port()}/api/internal/${path}`, { method, headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, ...(method === "POST" ? { body: "{}" } : {}) });
       expect([path, refused.status]).toEqual([path, 403]);
     }
+    // Of its own tool, only what is listed there.
+    const passed = await fetch(`http://127.0.0.1:${server.port()}/api/internal/messenger`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ action: "transfer", to: "support" }) });
+    expect(passed.status).toBe(403);
     const act = async (body: object) => { const answer = await fetch(`http://127.0.0.1:${server.port()}/api/internal/messenger`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify(body) }); return answer.status === 200 ? 200 : `${answer.status} ${await answer.text()}`; };
     expect(await act({ action: "report", text: "The part arrived.", quote: "it arrived, thanks" })).toBe(200);
     await vi.waitFor(async () => { expect(JSON.stringify(await lines())).toContain("The part arrived."); }, WAIT);
@@ -516,6 +519,8 @@ describe("a bot that writes first to someone outside, by a person's order", () =
     const OF_BIA = ["SECRET-BIA", "REPLY-TO-BIA", "BILL-REPORT", "Is the bill paid?", "The bill", "for BIA"];
 
     const first = await hears("SECRET-ANA it arrived", part);
+    // What began the matter is no line of their conversation: the bot is told only that something was quoted.
+    expect(first).toContain(serverLine("en", "server.messengers.quotedElsewhere"));
     /** The process of the engine that had the turn: kept, it holds what was said to it. */
     const engine = (dump: string) => (JSON.parse(dump) as { pid: number }).pid;
     let had = out().length;
@@ -602,6 +607,36 @@ describe("a bot that writes first to someone outside, by a person's order", () =
     expect(fresh).toContain("PART-BEFORE");
     for (const dump of [resumed, fresh]) for (const words of ["EDITED-MARK", "BILL-MARKABLE", edited, deleted]) expect(dump, words).not.toContain(words);
 
+    // Quoting what the bot answered there, or what they wrote before, is of that matter, also two at once.
+    await idle();
+    const [toAna, toBia] = [refOf("REPLY-TO-ANA"), refOf("REPLY-TO-BIA")];
+    had = out().length;
+    appendFileSync(at("in.jsonl"), [["SECRET-ANA quoting", toAna], ["SECRET-BIA quoting", toBia]].map(([text, replyTo]) => `${JSON.stringify({ channel, news: { is: "message", id: randomUUID(), at: Date.now(), album: "three", replyTo, conversation: { id: "rui", kind: "direct" }, from: { id: "rui", name: "Name of rui", phone: PHONE }, text } })}\n`).join(""));
+    await answers(had, ["REPLY-TO-ANA", "REPLY-TO-BIA"]);
+    const ownId = randomUUID();
+    await turn("PART-OWN-WORDS", part, ownId);
+    for (const [quoted, seen] of [[toAna, "REPLY-TO-ANA"], [ownId, "PART-OWN-WORDS"]] as const) {
+      await turn("BILL-ELSE", bill);
+      const dump = await turn("QUOTING", quoted);
+      const excerpts = [...dump.matchAll(/--- quoted excerpt ---(.*?)--- end quoted excerpt ---/gs)].map(([, said]) => said!);
+      expect(excerpts.at(-1), seen).toContain(seen);
+      // Security: what is quoted is what they saw, never what the turn was given around it, nor another matter.
+      for (const said of excerpts) for (const inside of ["UNTRUSTED CONTACT MESSAGE", "asked you to", ...OF_BIA]) expect(said, inside).not.toContain(inside);
+      for (const secret of OF_BIA) expect(dump, secret).not.toContain(secret);
+    }
+    // Of what nothing says which matter it is, the bot is told only that something was quoted.
+    expect(await turn("QUOTING-NOTHING", "never-said")).toContain(serverLine("en", "server.messengers.quotedElsewhere"));
+    // A line of theirs that is there, of a matter that is over: the turn goes on with the open one, and is not shown it.
+    await idle();
+    const before = out().length;
+    await hears("BILL-DONE all paid", bill);
+    const done = await fetch(`http://127.0.0.1:${server.port()}/api/internal/messenger`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ action: "report", text: "Paid.", quote: "BILL-DONE all paid", done: true }) });
+    expect(done.status, await done.text()).toBe(200);
+    await replied(before);
+    const closed = await turn("QUOTING-CLOSED", toBia);
+    expect(closed).toContain(serverLine("en", "server.messengers.quotedElsewhere"));
+    for (const secret of OF_BIA) expect(closed, secret).not.toContain(secret);
+
     // Who asked prefers a messenger, where the bot may tell them: what they answered goes there too (spec section 8).
     await vi.waitFor(async () => { expect((await ok("GET", "/api/bots")).bots.find(({ id }: { id: string }) => id === bot.id).busy).toBeFalsy(); }, WAIT);
     await server.restart((dir) => {
@@ -631,9 +666,8 @@ describe("a bot that writes first to someone outside, by a person's order", () =
     const prompts = (marker: string) => (existsSync(at("one-shots.jsonl")) ? readFileSync(at("one-shots.jsonl"), "utf8").split("\n").filter(Boolean) : [])
       .map((line) => (JSON.parse(line) as { prompt: string }).prompt).filter((prompt) => prompt.includes(marker));
     /** What the bot keeps to use again: its notes, its memory and its skills. */
-    const learned = () => readdirSync(dirname(server.dumpPath), { recursive: true, withFileTypes: true })
-      .filter((entry) => entry.isFile() && /workspaces|skill/.test(join(entry.parentPath, entry.name)))
-      .map((entry) => readFileSync(join(entry.parentPath, entry.name), "utf8")).join("\n");
+    const learned = () => [...liveFiles(dirname(server.dumpPath))]
+      .filter(([name]) => /workspaces|skill/.test(name)).map(([, bytes]) => bytes.toString("utf8")).join("\n");
     await turn(`ask Rui about the ${MATTER}`);
     expect(await tool({ text: `Did the ${MATTER} arrive?`, matter: "The crate" })).toMatchObject({ status: 200 });
     await end();
