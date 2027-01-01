@@ -56,6 +56,28 @@ describe("an outside contact's message", () => {
     expect(events).toEqual(["outside talk", "send"]);
   });
 
+  it("says only that something was quoted when what it quotes is of another matter", async () => {
+    contact = () => ({ threadId: "talk", trigger: { kind: "routine", label: "Office" }, framed: (text) => `<<${text}>>` });
+    thread.push({ id: "reply-1", at: 0, role: "bot", kind: "text", text: "OTHER-MATTER" });
+    const asked: string[] = [];
+    person = createMessengerPerson({ ...deps(), quotable: (_item, quoted) => { asked.push(quoted); return false; } });
+    await person.deliver(outside([message("E então?", { replyTo: LATER })]));
+    expect(asked).toEqual([LATER]);
+    expect(sends[0]!.replyTo).toBeUndefined();
+    expect(sends[0]!.text).toBe("They quoted an earlier message, which is not shown here.\n\n<<E então?>>");
+    // The same line, where it may be shown.
+    sends = []; person = createMessengerPerson({ ...deps(), quotable: () => true });
+    await person.deliver(outside([message("E então?", { key: LATER, replyTo: LATER })]));
+    expect([sends[0]!.replyTo?.id, sends[0]!.text]).toEqual(["reply-1", "<<E então?>>"]);
+  });
+
+  it("says that something was quoted when what it quotes is no line of this conversation, as what began the matter", async () => {
+    contact = () => ({ threadId: "talk", trigger: { kind: "routine", label: "Office" }, framed: (text) => `<<${text}>>` });
+    person = createMessengerPerson({ ...deps(), quotable: () => true });
+    await person.deliver(outside([message("Sobre isto?", { replyTo: "c".repeat(43) })]));
+    expect([sends[0]!.replyTo, sends[0]!.text]).toEqual([undefined, "They quoted an earlier message, which is not shown here.\n\n<<Sobre isto?>>"]);
+  });
+
   it("is not given while there is no conversation for it", async () => {
     contact = () => null;
     await expect(person.deliver(outside([message("Oi")]))).rejects.toThrow();

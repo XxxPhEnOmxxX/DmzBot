@@ -2,7 +2,7 @@
 // section 3): a server that was off past the term cuts as it starts, and no byte of what someone from outside wrote, or of
 // what the bot answered them, is left in its data.
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { readSeal } from "./messengers/seal.ts";
 import { sealSender } from "./messengers/sender.ts";
 import { startTelegram, type TelegramServer } from "./messengers/testing/telegram-server.ts";
+import { liveFiles } from "./testing/live-files.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
 
 type Any = Record<string, any>;
@@ -33,9 +34,8 @@ describe("what a group keeps, past its term", () => {
   const now = () => Math.floor(Date.now() / 1000);
   const says = (from: typeof EVE, text: string, more: object = {}) => telegram.fake.tell({ message: { message_id: number += 1, date: now(), chat: GROUP, from, text: `@caixa_bot ${text}`, entities: [{ type: "mention", offset: 0, length: 10 }], ...more } });
   const inGroup = () => telegram.fake.calls.filter(({ method, params }) => method === "sendMessage" && Number(params.chat_id) === GROUP.id).map(({ params }) => String(params.text));
-  const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? files(join(dir, entry.name)) : entry.isFile() ? [join(dir, entry.name)] : []));
   /** Every file of the server's data that holds the word; what the fake engine was told is the test's own. */
-  const holding = (word: string) => files(data).filter((file) => !file.endsWith("fake-claude-dump.json") && readFileSync(file).includes(word)).map((file) => file.slice(data.length + 1));
+  const holding = (word: string) => [...liveFiles(data)].filter(([file, bytes]) => !file.endsWith("fake-claude-dump.json") && bytes.includes(word)).map(([file]) => file);
 
   beforeAll(async () => {
     folder = mkdtempSync(join(tmpdir(), "dmz-group-term-"));
