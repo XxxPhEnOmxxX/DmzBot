@@ -15,19 +15,21 @@ type Automation = Extract<StartOrigin, { way: "automation" }>;
 /** `run`: the entry channel's run behind this turn (routes/channel-event.ts, `channelRunOf`). */
 export interface AutomationTurn extends TurnRef { botId: string; run?(): { id: string; channel: string } | null }
 /** Why the responsible is told: it did not reach the person. */
-export type OutsideRule = Exclude<SourceAnswer, "proven"> | "no-channel" | "day-limit";
+export type OutsideRule = Exclude<SourceAnswer, "proven"> | "no-channel" | "no-consent" | "day-limit";
 
 export interface AutomationStartDeps {
   proves(turn: AutomationTurn, automation: string, phone: string): SourceAnswer;
   /** The mandate's number of the day; absent: none. */
   perDay(automation: string): number | undefined;
+  /** Whether the mandate declares that who the automation writes to agreed to receive messages. */
+  agreed(automation: string): boolean;
   /** The distinct people this automation wrote first in the last day, and whether this phone on the channel is one. */
   writtenToday(automation: string, channel: string, bot: string, phone: string): { people: number; among: boolean };
   /** The channels where this automation of this person may write to people outside now. */
   ways(bot: string, person: string, automation: string): Way[];
   templatesOn(channel: string): Promise<readonly MessageTemplate[]>;
   reach(asked: { channel: string; bot: string; by: string; phone: string; automation: string }): Promise<Reached>;
-  start(asked: { conversation: string; bot: string; origin: Automation; text: string; matter: string; thread: string; template?: StartRequest["template"] }): { ok: true; id: string; until?: number } | { ok: false; why: NotStarted; at?: number };
+  start(asked: { conversation: string; bot: string; origin: Automation; text: string; matter: string; thread: string; template?: StartRequest["template"]; relation?: "agreed" }): { ok: true; id: string; until?: number } | { ok: false; why: NotStarted; at?: number };
   toUser(asked: { person: string; bot: string; text: string; origin: Automation }): boolean;
   /** Tells who answers for the automation, once in each run. */
   outsideRule(turn: AutomationTurn, why: OutsideRule): void;
@@ -43,6 +45,7 @@ const SAID: Record<OutsideRule, string> = {
   "no-country": "the number in this run's events came without its country code, so it cannot be written to. Never add one yourself: whoever answers for the automation can say on the web which country such numbers are of.",
   "invalid-number": "the number in this run's events is not a valid phone number, so it cannot be written to.",
   "no-channel": "this automation may not write first to people outside by any such channel.",
+  "no-consent": "the authorization does not declare that the people agreed to receive messages. Tell whoever answers for this automation, who can declare it on the web, and do not try again.",
   "day-limit": "this automation already wrote to as many people as its authorisation allows in a day.",
 };
 
@@ -73,6 +76,7 @@ export function createAutomationStart(deps: AutomationStartDeps) {
         if (!ways.length) return "no-channel";
         // With more than one the call has to say which, and nothing leaves.
         if (ways.length > 1) return { ways };
+        if (ways[0]!.templates && !deps.agreed(automation)) return "no-consent";
         const { people, among } = deps.writtenToday(automation, ways[0]!.channel, bot, phone);
         return !among && people >= max ? "day-limit" : { ways };
       }
@@ -101,7 +105,7 @@ export function createAutomationStart(deps: AutomationStartDeps) {
       if (typeof second === "string") return refuse(second);
       if (reached.is === "no") return no(reached.why === "not-found" ? "nobody at that service has that phone." : `that person cannot be written to (${reached.why}).`);
       if (reached.is === "user") return deps.toUser({ person: reached.person, bot, text, origin }) ? { ok: true, text: "It is a user of yours, so it was told in their conversation with you." } : no("it is a user with no conversation with you to tell.");
-      const started = deps.start({ conversation: reached.conversation, bot, origin, text, matter, thread: threadId, ...(template ? { template } : {}) });
+      const started = deps.start({ conversation: reached.conversation, bot, origin, text, matter, thread: threadId, ...(template ? { template, relation: "agreed" as const } : {}) });
       if (!started.ok) return no(`it did not leave (${started.why}).`);
       return { ok: true, text: started.until === undefined ? "It is on its way." : `It goes at ${new Date(started.until).toISOString()}.` };
     },

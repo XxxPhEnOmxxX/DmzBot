@@ -13,10 +13,11 @@ const ask = { to: PHONE, text: "Your report is ready.", matter: "report" };
 
 function setup(over: Partial<AutomationStartDeps> = {}) {
   const calls = { reached: [] as unknown[], started: [] as unknown[], users: [] as unknown[], refused: [] as string[] };
-  const state = { proof: "proven" as SourceAnswer, people: 0, among: false, ways: [{ channel: "tg", name: "Telegram", finds: true }] as { channel: string; name: string; finds: boolean; templates?: boolean }[] };
+  const state = { proof: "proven" as SourceAnswer, agreed: false, people: 0, among: false, ways: [{ channel: "tg", name: "Telegram", finds: true }] as { channel: string; name: string; finds: boolean; templates?: boolean }[] };
   const start = createAutomationStart({
     proves: () => state.proof,
     perDay: () => 2,
+    agreed: () => state.agreed,
     writtenToday: () => ({ people: state.people, among: state.among }),
     ways: () => state.ways,
     templatesOn: async () => [] as MessageTemplate[],
@@ -127,7 +128,7 @@ describe("an automation writing first", () => {
   it("takes only an approved template where the channel asks for one, filled and saying how to stop", async () => {
     const approved: MessageTemplate = { name: "ready", language: "pt_BR", text: "Seu laudo {{1}} está pronto. Responda PARAR para não receber mais.", fields: ["1"], category: "utility", usable: true, state: "APPROVED" };
     const made = setup({ templatesOn: async () => [approved] });
-    made.state.ways = [{ channel: "wa", name: "WhatsApp", finds: true, templates: true }];
+    Object.assign(made.state, { agreed: true, ways: [{ channel: "wa", name: "WhatsApp", finds: true, templates: true }] });
     expect(await made.say()).toMatchObject({ ok: false });
     expect(made.calls.started).toEqual([]);
     expect(await made.say({ to: PHONE, template: { name: "ready", fields: { "1": "42" } }, matter: "report" })).toMatchObject({ ok: true });
@@ -137,8 +138,45 @@ describe("an automation writing first", () => {
   it("sends no template that does not say how to stop", async () => {
     const approved: MessageTemplate = { name: "ready", language: "pt_BR", text: "Seu laudo está pronto.", fields: [], category: "utility", usable: true, state: "APPROVED" };
     const made = setup({ templatesOn: async () => [approved] });
-    made.state.ways = [{ channel: "wa", name: "WhatsApp", finds: true, templates: true }];
+    Object.assign(made.state, { agreed: true, ways: [{ channel: "wa", name: "WhatsApp", finds: true, templates: true }] });
     expect(await made.say({ to: PHONE, template: { name: "ready" }, matter: "report" })).toMatchObject({ ok: false });
     expect(made.calls.started).toEqual([]);
+  });
+
+  // Spec 2026-12-27-98, section 6: where only an approved template starts a conversation, whoever authorised the automation
+  // declared that the people agreed to receive messages; without it nothing starts there.
+  const WA = { channel: "wa", name: "WhatsApp", finds: true, templates: true };
+  const READY: MessageTemplate = { name: "ready", language: "pt_BR", text: "Ready. Reply STOP to get no more.", fields: [], category: "utility", usable: true, state: "APPROVED" };
+  const byTemplate = { to: PHONE, template: { name: "ready" }, matter: "report" };
+
+  it("starts nothing by templates while the authorisation does not declare that the people agreed, and asks the service nothing", async () => {
+    const made = setup({ templatesOn: async () => [READY] });
+    made.state.ways = [WA];
+    expect(await made.say(byTemplate)).toMatchObject({ ok: false, text: expect.stringContaining("do not try again") });
+    expect([made.calls.reached, made.calls.started, made.calls.users]).toEqual([[], [], []]);
+    expect(made.calls.refused).toEqual(["no-consent"]);
+  });
+
+  it("records the declaration with the start it makes by a template", async () => {
+    const made = setup({ templatesOn: async () => [READY] });
+    Object.assign(made.state, { agreed: true, ways: [WA] });
+    expect(await made.say(byTemplate)).toMatchObject({ ok: true });
+    expect(made.calls.started).toMatchObject([{ relation: "agreed", template: { name: "ready" } }]);
+  });
+
+  it("asks for the declaration again after the service was asked: it may have been taken away meanwhile", async () => {
+    const made = setup({ templatesOn: async () => [READY], async reach() { made.state.agreed = false; return { is: "contact", conversation: "c1", contact: "k1", fresh: true }; } });
+    Object.assign(made.state, { agreed: true, ways: [WA] });
+    expect(await made.say(byTemplate)).toMatchObject({ ok: false });
+    expect(made.calls.started).toEqual([]);
+    expect(made.calls.refused).toEqual(["no-consent"]);
+  });
+
+  it("asks which channel before it asks for the declaration", async () => {
+    const made = setup();
+    made.state.ways = [WA, { channel: "tg", name: "Telegram", finds: true }];
+    expect(await made.say()).toMatchObject({ ok: false, text: expect.stringContaining("WhatsApp, Telegram") });
+    expect(made.calls.refused).toEqual([]);
+    expect(await made.say({ ...ask, channel: "Telegram" })).toMatchObject({ ok: true });
   });
 });

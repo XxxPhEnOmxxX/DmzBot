@@ -190,3 +190,19 @@ it("closes every one whose person asked for no more, and says who is told of eac
   expect(matters.stopped(() => true)).toEqual([{ thread: "t", person: "p_ana", title: "The part" }]);
   expect(matters.ofMessage("o1")).toEqual({ thread: "t", person: "p_ana", closed: "stopped" });
 });
+
+it("tells what a quoted message is of: what began it, what the bot answered and what they wrote, closed or not", () => {
+  const matters = createMatters(store), part = begun(matters, "o1", { ago: 2000 }), bill = begun(matters, "o2", { ago: 1000, title: "The bill" });
+  const ref = (name: string) => store.refOf("out", name);
+  // An answer of the bot that left: its row of the outbox names the line of the web.
+  store.db.prepare("INSERT INTO outbox (id, conversation, purpose, message, state, sent_ref, created_at, due_at) VALUES ('r1', 'v', 'reply', 'line-9', 'sent', ?, 1, 1)").run(ref("answer"));
+  matters.bind(part, ["line-9", ref("theirs")]);
+  for (const quoted of [ref("answer"), ref("theirs"), ref("o1")]) expect([matters.of("v", "orders", quoted), matters.ofQuoted("v", "orders", quoted)]).toEqual([part, part]);
+  expect(matters.of("v", "orders", ref("o2"))).toBe(bill);
+  expect(matters.ofQuoted("v", "orders", ref("nothing"))).toBeNull();
+  expect([matters.ofQuoted("v", "sales", ref("o1")), matters.ofQuoted("w", "orders", ref("o1"))]).toEqual([null, null]);
+  matters.close(part, "done");
+  expect(matters.ofQuoted("v", "orders", ref("answer"))).toBe(part);
+  // With one left open, a quote of what is over goes on with that one.
+  expect(matters.of("v", "orders", ref("answer"))).toBe(bill);
+});

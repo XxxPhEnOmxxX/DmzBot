@@ -255,13 +255,59 @@ type BotRecord = {
     await expect.poll(async () => (await view()).scale).toBeGreaterThan(panned.scale);
     await evaluate(studioPress("See everything"));
     await steady();
+    // This tree passes the screen by little where bots are drawn: it is cut at the ends, with the company on the screen,
+    // the bots drawn and the minimap saying there is more (2026-12-29-31).
     expect(await evaluate(`(() => {
       const room = document.querySelector('[data-studio-canvas]').getBoundingClientRect();
-      return [...document.querySelectorAll('[data-studio-node]')].every(node => {
+      const inside = node => {
         const rect = node.getBoundingClientRect();
         return rect.left >= room.left - 1 && rect.top >= room.top - 1 && rect.right <= room.right + 1 && rect.bottom <= room.bottom + 1;
-      });
-    })()`)).toBe(true);
+      };
+      return {
+        company: inside(document.querySelector(${JSON.stringify(studioNode("company"))})),
+        bots: document.querySelectorAll('[data-studio-node][data-kind="bot"]').length > 0,
+        cut: ![...document.querySelectorAll('[data-studio-node]')].every(inside),
+        minimap: Boolean(document.querySelector('[data-studio-minimap]')),
+      };
+    })()`)).toEqual({ company: true, bots: true, cut: true, minimap: true });
+    // The minimap draws the whole tree, what was left out too, and dragging the map brings each of it onto the screen.
+    const drawn = await evaluate(`[...document.querySelectorAll('[data-studio-minimap] path')].reduce((all, path) => all + (path.getAttribute('d').match(/M/g)?.length ?? 0), 0)`) as number;
+    // Only what is near the screen is in the document: what is whole on it now, by key.
+    const onScreen = () => evaluate(`(() => {
+      const room = document.querySelector('[data-studio-canvas]').getBoundingClientRect();
+      return [...document.querySelectorAll('[data-studio-node]')].filter(node => {
+        const rect = node.getBoundingClientRect();
+        return rect.left >= room.left - 1 && rect.top >= room.top - 1 && rect.right <= room.right + 1 && rect.bottom <= room.bottom + 1;
+      }).map(node => node.dataset.key);
+    })()`) as Promise<string[]>;
+    const seen = new Set(await onScreen());
+    expect(seen.size).toBeLessThan(drawn);
+    const room = await evaluate(`(() => { const { width, height } = document.querySelector('[data-studio-canvas]').getBoundingClientRect(); return { width, height }; })()`) as { width: number; height: number };
+    const steps = [-1, -0.5, 0, 0.5, 1];
+    for (const across of steps) {
+      for (const down of steps) {
+        if (seen.size === drawn || (!across && !down)) continue;
+        await drag("[data-studio-canvas]", { x: across * room.width, y: down * room.height });
+        await steady();
+        for (const key of await onScreen()) seen.add(key);
+      }
+    }
+    expect(seen.size).toBe(drawn);
+
+    // A map that fits is shown whole, with no minimap to say there is more.
+    await evaluate(studioPress("Collapse all"));
+    await evaluate(studioPress("See everything"));
+    await steady();
+    expect(await evaluate(`(() => {
+      const room = document.querySelector('[data-studio-canvas]').getBoundingClientRect();
+      return {
+        whole: [...document.querySelectorAll('[data-studio-node]')].every(node => {
+          const rect = node.getBoundingClientRect();
+          return rect.left >= room.left - 1 && rect.top >= room.top - 1 && rect.right <= room.right + 1 && rect.bottom <= room.bottom + 1;
+        }),
+        minimap: Boolean(document.querySelector('[data-studio-minimap]')),
+      };
+    })()`)).toEqual({ whole: true, minimap: false });
 
     await evaluate(RELOAD_STUDIO);
     await openMap();

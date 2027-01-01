@@ -9,6 +9,7 @@ import type { Finder } from "../messengers/finder.ts";
 import type { Introduce } from "../messengers/introduction.ts";
 import { createMatters } from "../messengers/matters.ts";
 import type { Outbox } from "../messengers/outbox.ts";
+import { numberOf } from "../messengers/phone.ts";
 import { permits, ruleOf, type StartOrigin } from "../messengers/start-rule.ts";
 import { neverStarted, type StartLimits, type Starts, WENT } from "../messengers/starts.ts";
 import { createWho } from "../messengers/who.ts";
@@ -28,12 +29,13 @@ export interface OrderHostDeps extends Pick<MessengerOrderDeps, "originOf" | "re
   /** Tells a user of the bot, in their own conversation with it. False: there is none. */
   toUser(asked: { person: string; bot: string; text: string; origin: Order | Automation }): boolean;
   /** What lets an automation write first (spec 2026-12-27-97, U2); absent, none does. `refused`: tells who answers for it. */
-  automation?: Pick<MessengerSourceDeps, "mandate" | "events" | "answered" | "changed"> & { refused(turn: AutomationTurn, why?: "no-country" | "invalid-number"): void };
+  automation?: Pick<MessengerSourceDeps, "mandate" | "events" | "answered" | "changed"> & { refused(turn: AutomationTurn, why?: "no-country" | "invalid-number" | "no-consent"): void };
   store: MessengerOrderDeps["store"];
   db: Pick<MessengerDb, "db" | "seal" | "open" | "refOf">;
   messengers: { channels(): readonly MessengerChannel[]; linkFor: Messengers["linkFor"] };
   service(channel: string): { space: string; can: MessengerAbilities };
   findIn(channel: string): Finder | null;
+  registersByPhone?(channel: string): boolean;
   blocks: Blocks;
   limits: StartLimits;
   start: Starts["start"];
@@ -50,11 +52,19 @@ export interface OrderHostDeps extends Pick<MessengerOrderDeps, "originOf" | "re
   keeps(key: string, bot: string): boolean;
 }
 
+/** Who already talks with the bot on the channel by that number, however each side wrote it (`numberOf`). */
+export function contactByNumber(store: Pick<MessengerDb, "db" | "open">, channel: string, bot: string, phone: string): string | null {
+  const wanted = numberOf(phone);
+  const row = wanted && store.db.prepare("SELECT k.id, k.sealed FROM conversations v JOIN contacts k ON k.id = v.contact WHERE v.channel = ? AND v.kind = 'direct' AND (v.owner IS NULL OR v.owner = ?)").all(channel, bot)
+    .find((one) => numberOf(openSender(store, "contact", String(one.id), one.sealed as Uint8Array)?.phone ?? "") === wanted);
+  return row ? String(row.id) : null;
+}
+
 export function createOrderHost(deps: OrderHostDeps) {
   const { db, messengers, service, store } = deps, matters = createMatters(db, deps.cancel);
   const recipients = createRecipients({
     store: db, blocks: deps.blocks, limits: deps.limits, taken: deps.taken, personOf: deps.personAt, spaceOf: (channel) => service(channel).space, who: createWho({ store: db, spaceOf: (channel) => service(channel).space, personOf: deps.personAt }),
-    findIn: deps.findIn,
+    findIn: deps.findIn, registersByPhone: deps.registersByPhone,
   });
   /** The links that let this person's order, or this automation of theirs, go out; with nobody, those that would let
    * someone's order. */
@@ -84,14 +94,11 @@ export function createOrderHost(deps: OrderHostDeps) {
   /** The row of whom a card is for, by what is already known here: the service is asked nothing before the yes. */
   function contactOf(conversation: string | null, channel: string, bot: string, phone?: string): string | null {
     if (conversation !== null) return String(db.db.prepare("SELECT contact FROM conversations WHERE id = ?").get(conversation)?.contact ?? "") || null;
-    const digits = phone?.replace(/\D/g, "");
-    const row = digits && db.db.prepare("SELECT k.id, k.sealed FROM conversations v JOIN contacts k ON k.id = v.contact WHERE v.channel = ? AND v.kind = 'direct' AND (v.owner IS NULL OR v.owner = ?)").all(channel, bot)
-      .find((one) => openSender(db, "contact", String(one.id), one.sealed as Uint8Array)?.phone?.replace(/\D/g, "") === digits);
-    return row ? String(row.id) : null;
+    return phone === undefined ? null : contactByNumber(db, channel, bot, phone);
   }
 
   const pending = createPendingOrders(deps.dataDir, (conversation) => contactOf(conversation, "", ""));
-  const waysOf = (bot: string, person: string, automation?: string) => open(bot, person, automation).map(({ channel, can }) => ({ channel: channel.id, name: channel.name, finds: can.starts !== "never" && deps.findIn(channel.id) !== null, templates: can.starts === "template" }));
+  const waysOf = (bot: string, person: string, automation?: string) => open(bot, person, automation).map(({ channel, can }) => ({ channel: channel.id, name: channel.name, finds: can.starts !== "never" && (deps.findIn(channel.id) !== null || Boolean(deps.registersByPhone?.(channel.id))), templates: can.starts === "template" }));
   async function reach({ channel, bot, by, ...asked }: Parameters<MessengerOrderDeps["reach"]>[0], automation?: string) {
     const way = open(bot, by, automation).find((one) => one.channel.id === channel);
     return way ? await recipients.reach({ ...asked, channel, bot, by, link: way.link.id, perDay: way.rule.perDay }) : { is: "no" as const, why: "unreachable" as const };
@@ -104,7 +111,8 @@ export function createOrderHost(deps: OrderHostDeps) {
   }
   const allowed = deps.automation, automated = allowed && createAutomationStart({
     proves: (turn, automation, phone) => createMessengerSource({ mandate: allowed.mandate, runOf: () => (turn as AutomationTurn).run?.() ?? null, events: allowed.events, answered: allowed.answered, changed: allowed.changed })(turn, automation, phone),
-    perDay: (automation) => allowed.mandate(automation)?.writeOutside?.perDay, outsideRule: (turn, why) => allowed.refused(turn, why === "no-country" || why === "invalid-number" ? why : undefined),
+    perDay: (automation) => allowed.mandate(automation)?.writeOutside?.perDay, outsideRule: (turn, why) => allowed.refused(turn, why === "no-country" || why === "invalid-number" || why === "no-consent" ? why : undefined),
+    agreed: (automation) => allowed.mandate(automation)?.writeOutside?.agreed === true,
     writtenToday, ways: waysOf, templatesOn: deps.templatesOn, start: (asked) => start(asked), toUser: deps.toUser,
     reach: ({ automation, ...asked }) => reach(asked, automation),
   });
@@ -145,6 +153,7 @@ export function createOrderHost(deps: OrderHostDeps) {
     return origin?.way === "automation" && automated ? automated.ask(turn, origin, asking) : order.ask(turn, asking);
   }
   return { ...order, ask, forgotten: pending.dropContact, botGone: pending.dropBot,
+    takesTemplates: (bot: string, person: string, automation: string): boolean => open(bot, person, automation).some(({ can }) => can.starts === "template"),
     /** Whether anyone's order could go out by this bot, and by a channel with templates; `person`: of whose own it is.
      * With `automation`, whether that one of theirs could. */
     lists(bot: string, person: string | null, automation?: string): boolean | "templates" {

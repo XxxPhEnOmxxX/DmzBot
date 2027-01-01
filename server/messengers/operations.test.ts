@@ -33,18 +33,19 @@ function fixture({ language }: { language?: string } = {}) {
   const bots: Record<string, { name: string; owner: string | null; own: boolean }> = {
     quotes: { name: "Quotes", owner: admin, own: false }, deliveries: { name: "Deliveries", owner: null, own: false }, "of-lia": { name: "Lia's", owner: lia, own: true },
   };
-  const hidden = new Set<string>(), owners = new Map<string, number>(), offered: { now: OfferedTemplate[] | null } = { now: [] };
+  const address = { gone: false }, hidden = new Set<string>(), owners = new Map<string, number>(), offered: { now: OfferedTemplate[] | null } = { now: [] };
   const org = createOrg(db), messengers = createMessengers(db, org.read), changes = createChanges(db);
   messengers.judgeWith({
     bot: (id) => bots[id] ?? null, ownBotOf: (person) => Object.keys(bots).find((id) => bots[id]!.own && bots[id]!.owner === person) ?? null,
     gaps: (kind) => kind === "simulated" ? {} : kind === "mute" ? { media: "no-media" } : null,
   });
-  const disconnect = vi.fn(async (_id: string) => ({ stays: false })), changed = vi.fn(), waiting = { links: new Set<string>(), all: false }, letLink = vi.fn(), letAll = vi.fn();
+  const disconnect = vi.fn(async (_id: string): Promise<{ stays: boolean; address?: true }> => ({ stays: false })), changed = vi.fn(), waiting = { links: new Set<string>(), all: false }, letLink = vi.fn(), letAll = vi.fn();
+  const phones = { at: "ok" as "ok" | "off" | "no", had: new Set<string>(), add: vi.fn((_by: string, _channel: string, _name: string, phone: string) => { phones.had.add(phone); }) };
   const starting = { held: (link: string) => (waiting.links.has(link) ? "same-text" as const : null), heldAfterRestore: () => waiting.all, letLink, letAll };
   const service = createStudioOperations({
     families: [messengerFamily({
-      messengers, disconnect, changed, starting, transaction: (work) => withTransaction(db, work), personId: (key) => ids.get(key)!,
-      held: () => owners, offered: () => offered.now, names: { bot: (id) => bots[id]?.name ?? null, unit: () => "Sales team" }, language: () => language,
+      messengers, disconnect, changed, starting, phones: { reach: () => phones.at, known: (_channel: string, phone: string) => phones.had.has(phone), add: phones.add }, transaction: (work) => withTransaction(db, work), personId: (key) => ids.get(key)!,
+      unreachable: (kind) => kind === "simulated" && address.gone, held: () => owners, offered: () => offered.now, names: { bot: (id) => bots[id]?.name ?? null, unit: () => "Sales team" }, language: () => language,
     })],
     asNow: (who) => who, nodeName: () => null, changes, version: () => 1, personId: (key) => ids.get(key)!,
   });
@@ -60,7 +61,7 @@ function fixture({ language }: { language?: string } = {}) {
   const stored = () => ["messenger_channels", "messenger_links", "org_changes", "audit", "settings"].map((table) => JSON.stringify(db.prepare(`SELECT * FROM ${table}`).all()));
   const only = () => messengers.channels()[0]!;
   const secondBoss = () => { const { id } = activePerson(db, "second@acme.test", "admin"); ids.set(personKeyOf(id), id); return caller(id); };
-  return { db, admin, lia, boss, member, secondBoss, messengers, service, yes, shared, personal, stored, org: { db, org }, ids, caller, only, hidden, owners, offered, disconnect, changed, waiting, letLink, letAll };
+  return { db, admin, lia, boss, member, secondBoss, messengers, service, yes, shared, personal, stored, org: { db, org }, ids, caller, only, address, hidden, owners, offered, disconnect, changed, waiting, letLink, letAll, phones };
 }
 const refused = async (work: Promise<unknown>) => {
   try { await work; } catch (error) { if (error instanceof StudioRefusal) return { status: error.status, code: error.code, preview: error.preview }; throw error; }
@@ -74,7 +75,7 @@ describe("the path", () => {
     const operations = [
       { op: "add_channel", kind: "simulated", name: "x", place: COMPANY, bot: { bot: "quotes" } }, { op: "change_channel", ...at, name: "y" }, { op: "remove_channel", ...at },
       { op: "link_bot", ...at, to: { bot: "deliveries" } }, { op: "change_link", ...at, link, permissions: [] }, { op: "unlink_bot", ...at, link },
-      { op: "set_channel_policy", policy: "forbid", was: "allow" }, { op: "resume_link_starts", ...at, link }, { op: "release_starts" }, { op: "set_channel_templates", ...at, templates: [] },
+      { op: "set_channel_policy", policy: "forbid", was: "allow" }, { op: "resume_link_starts", ...at, link }, { op: "release_starts" }, { op: "set_channel_templates", ...at, templates: [] }, { op: "add_contact", channel: channel.id, name: "Rui", phone: "+5511955550101" },
     ];
     // An automation's turn is of the person it answers for, so it comes as one of these two.
     for (const who of [boss, member]) for (const operation of operations) {
@@ -104,6 +105,14 @@ describe("a preview", () => {
 });
 
 describe("adding and changing a channel", () => {
+  it("refuses a kind the service of which could not call this server, and keeps nothing", async () => {
+    const { service, boss, address, stored } = fixture(), before = stored();
+    address.gone = true;
+    expect(await refused(service.preview(boss, [{ op: "add_channel", kind: "simulated", name: "Front desk", place: COMPANY, bot: { bot: "quotes" } }]))).toMatchObject({ status: 409, code: "address" });
+    expect(await refused(service.apply(boss, [{ op: "add_channel", kind: "simulated", name: "Front desk", place: COMPANY, bot: { bot: "quotes" } }]))).toMatchObject({ status: 409, code: "address" });
+    expect(stored()).toEqual(before);
+  });
+
   it("asks no yes, and undoing takes the channel away while nobody touched it", async () => {
     const { service, boss, messengers, only, changed, disconnect } = fixture();
     const done = await service.apply(boss, [{ op: "add_channel", kind: "simulated", name: "Front desk", place: COMPANY, bot: { bot: "quotes" } }]);
@@ -168,6 +177,13 @@ describe("removing a channel", () => {
     disconnect.mockResolvedValueOnce({ stays: true });
     const done = await yes(boss, { op: "remove_channel", channel: id, revision: 1 });
     expect(done).toEqual({ change: expect.any(String), undoable: false, notice: expect.stringMatching(/Front desk.*connected devices/) });
+  });
+
+  it("says to take the address off in the service's dashboard when the service calls this server", async () => {
+    const { boss, shared, yes, disconnect } = fixture(), { id } = shared();
+    disconnect.mockResolvedValueOnce({ stays: true, address: true });
+    const done = await yes(boss, { op: "remove_channel", channel: id, revision: 1 });
+    expect(done).toEqual({ change: expect.any(String), undoable: false, notice: expect.stringMatching(/Front desk.*address.*service's dashboard/) });
   });
 });
 
@@ -468,7 +484,11 @@ describe("the templates the bots of a channel may use", () => {
     expect(on()).toEqual([]);
     const asked = set(channel, [chosen("order"), chosen("waits", { reminder: true })]), preview = await service.preview(boss, [asked]);
     expect(preview.confirm).toBe(true);
-    expect(preview.lines.join(" ")).toMatch(/order.*waits/);
+    expect(preview.lines).toEqual([
+      expect.stringMatching(/may now send the template “order”.*only to people who already wrote/),
+      expect.stringMatching(/may now send the template “waits”.*only to people who already wrote/),
+      expect.stringMatching(/the template waits says that something waits/),
+    ]);
     const applied = await yes(boss, asked);
     expect(on()).toEqual([["order", false], ["waits", true]]);
     expect(db.prepare("SELECT actor FROM audit WHERE event = 'agents.messenger-templates-set'").all()).toEqual([{ actor: admin }]);
@@ -509,11 +529,62 @@ describe("the templates the bots of a channel may use", () => {
     expect((await refused(service.preview(boss, [set(channel, [chosen("order")])]))).code).toMatch(/stale/);
   });
 
+  it("says which one changes, what the change lets the bots do, and nothing of the ones that stay", async () => {
+    const { yes, channel, boss, offered, service, only } = open(), stop = "Reply STOP to stop.";
+    offered.now = [...offered.now!, listed("greeting", { text: stop })];
+    const greeting = chosen("greeting", { mark: markOf(stop) }), waits = chosen("waits", { reminder: true });
+    await yes(boss, set(channel, [waits]));
+    expect((await service.preview(boss, [set(only(), [waits, greeting])])).lines).toEqual([expect.stringMatching(/may now send the template “greeting”, also to people who never wrote\./)]);
+    await yes(boss, set(only(), [waits, greeting]));
+    expect((await service.preview(boss, [set(only(), [waits])])).lines).toEqual([expect.stringMatching(/may no longer send the template “greeting”\./)]);
+    expect((await service.preview(boss, [set(only(), [chosen("waits"), greeting])])).lines).toEqual([expect.stringMatching(/no template says that something waits/)]);
+  });
+
   it("keeps what was on without asking the list again, and turns it off without it", async () => {
     const { yes, channel, boss, offered, on, only } = open();
     await yes(boss, set(channel, [chosen("order"), chosen("waits")]));
     offered.now = null;
     await yes(boss, set(only(), [chosen("order")]));
     expect(on()).toEqual([["order", false]]);
+  });
+});
+
+describe("a contact registered by phone", () => {
+  const add = (channel: string, more: object = {}) => ({ op: "add_contact", channel, name: "Rui", phone: "+55 (11) 95555-0101", ...more });
+
+  it("is registered by who administers the channel, on their yes, with the phone as digits", async () => {
+    const { boss, shared, yes, service, phones } = fixture(), { id } = shared();
+    expect(await service.preview(boss, [add(id)])).toMatchObject({ confirm: true, lines: [expect.stringMatching(/Rui.*Front desk.*approved template/)] });
+    expect(phones.add, "seeing it first writes nothing").not.toHaveBeenCalled();
+    await yes(boss, add(id));
+    expect(phones.add).toHaveBeenCalledExactlyOnceWith(expect.any(String), id, "Rui", "+5511955550101");
+    const again = await service.preview(boss, [add(id)]);
+    expect(again).toMatchObject({ confirm: false, lines: [expect.stringContaining("already")] });
+  });
+
+  // Security: it lets bots write to a phone nobody showed is at the service.
+  it("is refused to who does not administer the channel", async () => {
+    const { shared, member, service, phones } = fixture(), { id } = shared();
+    await expect(service.preview(member, [add(id)])).rejects.toMatchObject({ code: expect.stringMatching(/denied|missing/) });
+    expect(phones.add).not.toHaveBeenCalled();
+  });
+
+  it("is refused to the responsible of the channel's group, who only sees it", async () => {
+    const { service, db, admin, lia, member, messengers, phones } = fixture(), org = createOrg(db), sales = org.createUnit("cli", { name: "Sales" });
+    org.setPerson("cli", sales.id, lia, "responsible");
+    const { id } = messengers.add(admin, { kind: "simulated", name: "Front desk", place: { at: "unit", id: sales.id }, default: { bot: "quotes" } });
+    await expect(service.preview(member, [add(id)])).rejects.toMatchObject({ code: "denied" });
+    expect(phones.add).not.toHaveBeenCalled();
+  });
+
+  it("is refused without a full phone or a name, while the channel is out, and where it registers nobody", async () => {
+    const { boss, shared, service, phones } = fixture(), { id } = shared();
+    for (const [more, code] of [[{ phone: "11955550101" }, "phone"], [{ phone: "+12" }, "phone"], [{ name: "  " }, "contactName"], [{ name: "x".repeat(81) }, "contactName"]] as const) {
+      await expect(service.preview(boss, [add(id, more)])).rejects.toMatchObject({ code });
+    }
+    phones.at = "off";
+    await expect(service.preview(boss, [add(id)])).rejects.toMatchObject({ code: "off" });
+    phones.at = "no";
+    await expect(service.preview(boss, [add(id)])).rejects.toMatchObject({ code: "byPhone" });
   });
 });

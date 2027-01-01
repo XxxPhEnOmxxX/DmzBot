@@ -25,6 +25,8 @@ export interface LineView {
   /** Work it handed on and waits for: to which bot, and in which room when it is there. Never what it is. Null: one whoever asks does not see. */
   handedOn: { bot: string | null; room: string | null }[];
   since: number;
+  /** For who operates the bot alone: how many messages of it did not leave, when any did not. */
+  failedOuts?: number;
 }
 /** What `POST /api/bots/:id/lines/:line/actions` takes. `text`: what to say, for `guide` alone; `session`: the conversation to say it in, else the one last used. */
 export const LINE_ACTIONS = ["guide", "pause", "resume", "cancel", "take", "return"] as const;
@@ -48,11 +50,14 @@ export interface LineSessionView {
  * it was on its way, and the same words with the same `sendId` go again. `blocked`: by an admin; `asked`: they asked for no
  * more messages; `blocked-by-them`: they blocked the channel on the service. */
 export type LineOut = { is: "going" | "sent" | "web" } | { is: "failed"; why: LineNotOut };
-export type LineNotOut = "nowhere" | "not-sent"
+export const LINE_NOT_OUT = [
+  "nowhere", "not-sent",
   // What a start waited for until it was given up (server/messengers/starts.ts); an answer waits for none of them.
-  | "reminder" | "insisting" | "hours" | "day-limit" | "same-text" | "restored"
-  | "channel-off" | "no-link" | "no-permission" | "blocked" | "asked" | "blocked-by-them" | "not-owner" | "not-linked" | "other-account"
-  | "window" | "gone" | "too-large" | "unsupported" | "template" | "held-back" | "payment" | "too-many" | "paced" | "in-doubt" | "no-file" | "unreadable" | "closed";
+  "reminder", "insisting", "hours", "day-limit", "same-text", "restored",
+  "channel-off", "no-link", "no-permission", "blocked", "asked", "blocked-by-them", "not-owner", "not-linked", "other-account",
+  "window", "window-late", "window-no-reminder", "window-closed", "gone", "too-large", "unsupported", "template", "held-back", "payment", "too-many", "paced", "in-doubt", "no-file", "unreadable", "closed",
+] as const;
+export type LineNotOut = (typeof LINE_NOT_OUT)[number];
 export interface LineMessage {
   id: string;
   at: number;

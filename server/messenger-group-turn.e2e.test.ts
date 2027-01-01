@@ -6,7 +6,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { readSeal } from "./messengers/seal.ts";
 import { sealSender } from "./messengers/sender.ts";
@@ -89,6 +89,8 @@ describe("a bot called in a group", () => {
     const since = now();
     await vi.waitFor(() => { expect(now()).toBeGreaterThan(since); }, WAIT);
   }, 300_000);
+  // A test that stops halfway leaves its turn held, and the group takes one at a time.
+  afterEach(() => letGo());
   afterAll(async () => { letGo(); await server?.stop(); await telegram?.close(); rmSync(folder, { recursive: true, force: true }); });
 
   it("answers who is from outside in the group, over their message, with nothing of its own to use", async () => {
@@ -114,6 +116,8 @@ describe("a bot called in a group", () => {
     const [{ threadId }] = ((await ok("GET", "/api/bots")).bots as Any[]).find(({ id }) => id === bot)!.tasks;
     await ok("POST", `/api/bots/${bot}/messages`, { text: "PERSONWORD-7781 opening hours?", threadId });
     await vi.waitFor(() => { expect(logged(), tail()).toBeGreaterThan(had); }, WAIT);
+    // The line comes before the engine writes its dump, which would then cover the one of the next turn.
+    await vi.waitFor(() => { expect(readFileSync(server.dumpPath, "utf8"), tail()).toContain("PERSONWORD-7781"); }, WAIT);
     says(EVE, "GROUPWORD-7782 what are the opening hours?");
     await vi.waitFor(() => { expect(inGroup().length, tail()).toBe(before + 1); }, WAIT);
     expect(server.output()).not.toMatch(/PERSONWORD-7781|GROUPWORD-7782/);

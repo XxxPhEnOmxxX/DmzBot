@@ -47,11 +47,11 @@ describe("a skill from the owner's own MCP server in a turn with someone from ou
     return JSON.stringify(await answer.json());
   };
   const read = (name: string) => internal(`skill-read?name=${name}`);
-  /** skill_manage, asked by name: turning off, deleting, renaming and writing over. */
-  const manage = async (name: string) => Promise.all([
+  /** skill_manage, asked by name: turning off, deleting, renaming and writing over, all at once unless `only` one. */
+  const manage = async (name: string, only?: string) => Promise.all([
     { action: "disable" }, { action: "delete" }, { action: "rename", new_name: "outro-nome" },
     { action: "update", skill_md: skillMd(name, "Changed."), source: "conversation" },
-  ].map(async (asked) => {
+  ].filter(({ action }) => !only || action === only).map(async (asked) => {
     const answer = await fetch(`http://127.0.0.1:${server.port()}/api/internal/skills/stage`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ ...asked, skill_name: name }) });
     return { status: answer.status, body: await answer.json() as Any };
   }));
@@ -212,7 +212,8 @@ describe("a skill from the owner's own MCP server in a turn with someone from ou
     hold();
     await ok("POST", `/api/bots/${bot.id}/messages`, { text: "hold-manage", threadId: bot.threadId });
     await turnOf("hold-manage");
-    const [off] = await manage(MINE);
+    // Alone: asked at once, the deleting may get there first, and then there is nothing to turn off.
+    const [off] = await manage(MINE, "disable");
     expect(off, JSON.stringify(off)).toMatchObject({ status: 201 });
     expect((await skillCards()).map(({ skillRequest }) => skillRequest.name)).toContain(MINE);
     letGo();

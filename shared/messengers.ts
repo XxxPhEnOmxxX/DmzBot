@@ -207,7 +207,16 @@ export interface MessengerView {
   /** To who only answers for the unit of the channel, each group has nothing but what MessengerGroupSummary requires. */
   groups?: (MessengerGroupSummary & { hidden?: true })[];
   groupBots?: GroupBot[];
+  /** What the service calls the account, to who manages the channel alone. */
+  address?: string;
+  /** The name the service confirmed for the account, to who manages the channel alone. */
+  accountName?: string;
+  /** Its service lets it start nothing, until `until` when it said. */
+  limited?: { until: number | null };
 }
+
+/** How long what waits for the person to write again is kept before it is given up (messengers/outbox.ts). */
+export const WINDOW_HELD_DAYS = 7;
 
 /** A message the service approved beforehand, turned on for the bots of a channel as it was seen then (`mark`: of its
  * text). `reminder`: the one that says something waits. */
@@ -235,10 +244,15 @@ export interface MessengerCode { id: string; code: string; link: string | null; 
 /** As `GET /api/messengers/kinds` answers, of what a screen uses. */
 export interface MessengerKindView {
   kind: string;
-  fields: readonly { name: string; secret: boolean; optional?: true }[];
+  fields: readonly { name: string; secret: boolean; optional?: true; limit?: { usual: number; least: number; looser: "under" | "over" } }[];
   simulated: boolean;
-  can?: { groups?: string; tellsNewcomers?: boolean };
+  /** Whoever connects accepts, each time, a risk the service puts on the account. */
+  risky?: true;
+  can?: { groups?: string; tellsNewcomers?: boolean; starts?: "free" | "template" | "never" };
   gaps?: PermissionGaps;
+  /** False: a new channel of this kind cannot be registered on this server, and `why`. */
+  available?: boolean;
+  why?: "public-address";
 }
 
 /** As `GET /api/messengers/<id>/pairing` answers: how the connection is doing, and what the person does to pair it. Why it

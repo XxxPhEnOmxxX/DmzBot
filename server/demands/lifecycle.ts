@@ -109,7 +109,9 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
 
   function change(demand: Demand, patch: DemandPatch, kind: DemandEventKind, by: DemandActor = SERVER): Demand {
     if (Object.keys(patch).length === 0) return demand;
-    const next = demands.update(demand.id, demand.version, patch, { kind, at: now(), by });
+    // Security: that its person asked for no more outlives its closing; only taking it up again takes that away.
+    const kept: DemandPatch = demand.reason === "asked-to-stop" && patch.status !== undefined && isClosed(patch.status) ? { ...patch, reason: demand.reason } : patch;
+    const next = demands.update(demand.id, demand.version, kept, { kind, at: now(), by });
     if (patch.nextCheckAt !== undefined) reasons.delete(demand.id);
     deps.changed?.();
     if (isClosed(next.status) && !isClosed(demand.status)) { declared.delete(next.id); closed(next); }
@@ -198,9 +200,10 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
     const wanted = named.get(root.id);
     if (wanted !== undefined) {
       const demand = demands.get(wanted);
-      if (demand && !isClosed(demand.status) && (demand.owner === root.assignee.botId)) return demand;
+      if (demand && !isClosed(demand.status) && !stoppedByContact(demand) && demand.owner === root.assignee.botId) return demand;
     }
-    const open = demands.openIn(threadOf(root));
+    // Security: no execution goes on with what is owed to who asked for no more.
+    const open = demands.openIn(threadOf(root)).filter((d) => !stoppedByContact(d));
     if (root.goalRunId !== undefined) return open.find(({ id }) => lastRun(id)?.goalRunId === root.goalRunId);
     const free = open.filter((d) => d.owner === root.assignee.botId && !runs(d.id));
     if (by) return free.find((d) => d.run?.id === by.id) ?? free.find((d) => requester.kind === "channel" && same(d.requester, requester) && d.status === "waiting" && d.owes === "outside");

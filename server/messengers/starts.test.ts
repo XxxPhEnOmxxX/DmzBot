@@ -531,15 +531,16 @@ describe("where the service takes only approved templates from who never heard f
     expect([box.rows("starts"), box.rows("outbox")]).toEqual([0, 0]);
     expect(said(box.ask("eve", from()))).toBe("yes");
     await box.settle();
-    expect(box.sent.map(({ text, template }) => [text, template])).toEqual([["We come on Monday. Reply STOP to get no more.", { name: "visit", language: "en", values: { when: "Monday" } }]]);
+    expect(box.sent.map(({ text, template }) => [text, template])).toEqual([[undefined, { name: "visit", language: "en", values: { when: "Monday" } }]]);
   });
 
   it("goes as the service approved it, with nothing around it", async () => {
     const box = templates();
-    box.now.intro = (text) => `HELLO\n\n${text}`;
+    let introduced = 0;
+    box.now.intro = (text) => { introduced++; return `HELLO\n\n${text}`; };
     expect(said(box.ask("eve", from()))).toBe("yes");
     await box.settle();
-    expect(box.sent.map(({ text }) => text)).toEqual(["We come on Monday. Reply STOP to get no more."]);
+    expect([introduced, box.sent.map(({ text, template }) => [text, template?.values])]).toEqual([0, [[undefined, { when: "Monday" }]]]);
   });
 
   it("takes free words to someone who wrote a while ago", () => {

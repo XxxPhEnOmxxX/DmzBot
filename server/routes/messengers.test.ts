@@ -12,8 +12,10 @@ import { findRoute } from "../identity/route-gate.ts";
 import { activePerson, temporaryIdentity } from "../identity/test-fixtures.ts";
 import { permissionGaps } from "../messengers/abilities.ts";
 import { createBlocks } from "../messengers/blocks.ts";
+import { createRename } from "../messengers/rename.ts";
+import { createWho } from "../messengers/who.ts";
 import { openMessengers } from "../messengers/db.ts";
-import type { MessengerDriver, Sender } from "../messengers/driver.ts";
+import type { DriverContext, MessengerDriver, Sender } from "../messengers/driver.ts";
 import { createSimulated } from "../messengers/drivers/simulated.ts";
 import { createRegistry } from "../messengers/registry.ts";
 import { sealSender } from "../messengers/sender.ts";
@@ -31,7 +33,7 @@ afterEach(async () => { for (const close of closes.splice(0).reverse()) await cl
 const TOKEN = "123:very-secret-token", PHONE = "+5511987654321";
 const as = (id: string, token = false) => ({ kind: "session", session: { id: `s_${id}`, userId: id, ...(token ? { token: true } : {}) } }) as unknown as RequestAuth;
 
-function fixture() {
+function fixture({ forbidden = false } = {}) {
   const { db, close } = temporaryIdentity(), dir = mkdtempSync(join(tmpdir(), "dmz-messenger-routes-")), store = openMessengers(dir);
   closes.push(close, () => { store.close(); rmSync(dir, { recursive: true, force: true }); });
   const [admin, gina, lia, bo] = [["admin@acme.test", "admin"], ["gina@acme.test", "member"], ["lia@acme.test", "member"], ["bo@acme.test", "member"]].map(([email, profile]) => activePerson(db, email!, profile!).id) as [string, string, string, string];
@@ -40,7 +42,14 @@ function fixture() {
   const simulated = createSimulated(), plain = createSimulated({ space: "wired" });
   /** A service with a credential and a public setting, and no other side here. */
   const wired: MessengerDriver = { kind: "wired", can: { ...plain.can, groups: "none" }, setup: [{ name: "token", secret: true }, { name: "region", secret: false }, { name: "note", secret: false, optional: true }], identitySpace: plain.identitySpace, link: plain.link, open: plain.open };
-  const registry = createRegistry([simulated, wired]);
+  /** A service that calls this server. */
+  const called: MessengerDriver = { kind: "called", can: { ...plain.can, groups: "none", needsPublicAddress: true }, setup: [], identitySpace: plain.identitySpace, link: plain.link, open: plain.open, calls: { mayRead: () => false, proves: () => null } };
+  /** A service that forbids what this connection does, with a limit of its own, and that names its account. */
+  const heard: DriverContext[] = [];
+  const risky: MessengerDriver = { kind: "risky", risky: true, can: { ...plain.can, groups: "none" }, setup: [{ name: "perHour", secret: false, optional: true, limit: { usual: 4, least: 1, looser: "over" } }], identitySpace: plain.identitySpace, link: plain.link,
+    open: async (context) => { const connection = await plain.open(context); context.address("front_desk_bot"); context.accountName("Acme Goods"); heard.push(context); return connection; } };
+  const registry = createRegistry([simulated, wired, called, ...(forbidden ? [risky] : [])]);
+  const reachable = { now: true };
   const bots: Record<string, { name: string; owner: string | null; own: boolean }> = { quotes: { name: "Quotes", owner: null, own: false }, deliveries: { name: "Deliveries", owner: null, own: false }, "of-lia": { name: "Lia's", owner: lia, own: true } };
   const messengers = createMessengers(db, org.read), hidden = new Set<string>(), linked = new Map<string, string>(), started = new Map<string, number>();
   messengers.judgeWith({ bot: (id) => bots[id] ?? null, ownBotOf: () => null, gaps: (kind) => { const driver = registry.driverOf(kind); return driver && permissionGaps(driver.can); } });
@@ -56,6 +65,7 @@ function fixture() {
       }),
     },
     triggers: (link, reader) => { asked.push([link, reader]); return []; }, messengers, connections, registry, store, changed, blocks: createBlocks(store, () => "org/one"), transaction: (work) => withTransaction(db, work),
+    callAt: (channel) => (reachable.now ? { url: `https://bots.example.com/hooks/mg_${channel}`, token: "made-up-code", ours: () => null } : null), publicAddress: () => reachable.now,
     templates: { read: async () => [{ name: "order", language: "pt_BR", category: "utility", text: "Ready.", fields: [], usable: true, state: "APPROVED" }] },
     starting: { limits: { today: (link) => started.get(link) ?? 0, held: (link) => (started.has(link) ? "same-text" : null) }, heldAfterRestore: () => started.has("backup") },
     people: { unlinkFrom: vi.fn((by, _channel, person) => { if (person === "p1" || by !== admin) throw new MessengerError("missing"); }), invite: vi.fn(async () => ({ until: 9 })), personOf: (space, ref) => linked.get(`${space}/${ref}`) ?? null },
@@ -78,10 +88,10 @@ function fixture() {
     await vi.waitFor(() => expect(connections.stateOf(id).is).toBe("on"));
     return id;
   };
-  return { db, store, admin, gina, lia, bo, desk, simulated, messengers, connections, deps, hidden, started, linked, changed, groupBots, asked, call, shared, personal, wrote, on };
+  return { db, store, admin, gina, lia, bo, desk, simulated, messengers, connections, deps, hidden, started, linked, changed, groupBots, asked, reachable, call, shared, personal, wrote, on, heard };
 }
 const ROUTES = [["GET", ""], ["GET", "/kinds"], ["GET", "/c1"], ["POST", "/c1/connect"], ["POST", "/c1/disconnect"], ["GET", "/c1/pairing"], ["GET", "/c1/contacts"], ["GET", "/c1/starts"], ["GET", "/c1/templates"], ["GET", "/c1/groups"], ["POST", "/c1/contacts/k1/block"], ["POST", "/c1/contacts/k1/unblock"],
-  ["POST", "/c1/contacts/k1/bind"], ["DELETE", "/c1/contacts/k1"], ["DELETE", "/c1/people/p1"], ["DELETE", "/c1/people/p_lia"], ["POST", "/c1/invites"], ["POST", "/c1/simulate"]] as const;
+  ["POST", "/c1/contacts/k1/bind"], ["DELETE", "/c1/contacts/k1"], ["DELETE", "/c1/people/p1"], ["DELETE", "/c1/people/p_lia"], ["POST", "/c1/invites"], ["POST", "/c1/simulate"], ["GET", "/c1/call-address"]] as const;
 
 describe("/api/messengers", () => {
   it("is for a person's own session: a script token and a bot's turn are refused, and the table has every route", async () => {
@@ -241,9 +251,30 @@ describe("/api/messengers", () => {
 
   it("tells the kinds with what each can do, what it cannot and the fields it asks for", async () => {
     const { call, bo } = fixture(), { kinds } = (await call(bo, "GET", "/kinds")).body as { kinds: { kind: string }[] };
-    expect(kinds.map(({ kind }) => kind)).toEqual(["simulated", "wired"]);
+    expect(kinds.map(({ kind }) => kind)).toEqual(["simulated", "wired", "called"]);
     expect(kinds[1]).toMatchObject({ can: { groups: "none" }, gaps: { groups: "no-groups" }, fields: [{ name: "token", secret: true }, { name: "region", secret: false }, { name: "note", optional: true }], simulated: false });
     expect(kinds[0]).toMatchObject({ simulated: true });
+  });
+
+  it("says a kind that is called from outside is not available without a public address, and why", async () => {
+    const { call, bo, reachable } = fixture();
+    const read = async () => ((await call(bo, "GET", "/kinds")).body.kinds as { kind: string; available: boolean; why?: string }[]).map(({ kind, available, why }) => [kind, available, why]);
+    expect(await read()).toEqual([["simulated", true, undefined], ["wired", true, undefined], ["called", true, undefined]]);
+    reachable.now = false;
+    expect(await read()).toEqual([["simulated", true, undefined], ["wired", true, undefined], ["called", false, "public-address"]]);
+  });
+
+  it("gives the address and the code of a channel that is called to who administers it alone", async () => {
+    const { call, admin, gina, desk, shared, reachable } = fixture(), { id } = shared("called", { at: "unit", id: desk });
+    const read = (who: string) => call(who, "GET", `/${id}/call-address`);
+    expect(await read(admin)).toMatchObject({ status: 200, body: { url: `https://bots.example.com/hooks/mg_${id}`, token: "made-up-code" } });
+    expect((await read(admin)).body).not.toHaveProperty("ours");
+    const only = await read(gina);
+    expect(only.status).toBe(403);
+    expect(JSON.stringify(only)).not.toContain("made-up-code");
+    reachable.now = false;
+    expect(await read(admin)).toMatchObject({ status: 409, body: { code: "address" } });
+    expect((await call(admin, "GET", `/${shared().id}/call-address`)).status).toBe(404);
   });
 });
 
@@ -339,10 +370,22 @@ describe("the contacts of a channel", () => {
   it("say which name was given by who asked for the message, and not the one the service told", async () => {
     const { call, admin, shared, wrote } = fixture(), { id } = shared();
     wrote(id, { id: "told", name: "Ana" }, 9);
-    wrote(id, { id: "said", name: "Rui", said: true } as Sender, 5);
-    wrote(id, { id: "none", said: true } as Sender, 1);
+    wrote(id, { id: "said", name: "Rui", said: "order" } as Sender, 5);
+    wrote(id, { id: "none", said: "order" } as Sender, 1);
     const { contacts } = (await call(admin, "GET", `/${id}/contacts`)).body as { contacts: { name: string | null; nameSaid?: true }[] };
     expect(contacts.map(({ name, nameSaid }) => [name, nameSaid])).toEqual([["Ana", undefined], ["Rui", true], [null, undefined]]);
+  });
+
+  it("do not say that who asked gave the name of one an administrator registered, also once the service told their id with no name", async () => {
+    const { call, admin, shared, store } = fixture(), { id } = shared();
+    const spaceOf = () => "space", who = createWho({ store, spaceOf, personOf: () => null });
+    const rename = createRename({ store, spaceOf, people: { renamed: () => null, askRename: () => false, openRenames: () => [], expireRenames: () => [] }, outbox: { holdFor() {}, release() {}, changed() {} }, wake() {} });
+    const listed = async () => ((await call(admin, "GET", `/${id}/contacts`)).body as { contacts: { name: string | null; nameSaid?: true }[] }).contacts.map(({ name, nameSaid }) => [name, nameSaid]);
+    who.register(id, { id: "typed", conversation: "typed" }, PHONE, "Rui", admin);
+    expect(await listed()).toEqual([["Rui", undefined]]);
+    rename.renamed(id, "typed", { id: "told" });
+    expect(store.db.prepare("SELECT count(*) AS n FROM provisional").get()).toEqual({ n: 0 });
+    expect(await listed()).toEqual([["Rui", undefined]]);
   });
 
   it("say which block came by the phone of another contact, and lifting it there is enough", async () => {
@@ -492,4 +535,51 @@ it("shows the templates to who manages the channel, and to who only sees it how 
   expect((await call(admin, "GET", `/${id}/templates`)).body).toEqual({ revision: 1, templates: [expect.objectContaining({ name: "order", text: "Ready.", on: false, changed: false, mark: expect.any(String) })] });
   messengers.setTemplates(admin, id, 1, [{ name: "order", language: "pt_BR", mark: "m", category: "utility", reminder: false }]);
   expect((await call(gina, "GET", `/${id}/templates`)).body).toEqual({ count: 1 });
+});
+
+describe("a kind its service forbids", () => {
+  it("opens nothing until who connects accepts the risk, each time, and says who did", async () => {
+    const { call, admin, db, shared, messengers, connections, heard } = fixture({ forbidden: true }), { id } = shared("risky");
+    const refused = await call(admin, "POST", `/${id}/connect`, { revision: 1, fields: {} });
+    expect([refused.status, refused.body.code]).toEqual([400, "risk"]);
+    expect([messengers.channel(id)!.on, messengers.channel(id)!.revision, connections.stateOf(id).is, heard.length]).toEqual([false, 1, "off", 0]);
+    const done = await call(admin, "POST", `/${id}/connect`, { revision: 1, fields: {}, accept: true });
+    expect(done.status).toBe(200);
+    await vi.waitFor(() => expect(connections.stateOf(id).is).toBe("on"));
+    const [event] = readAudit(db, { limit: 50 }).events.filter(({ event, details }) => event === "agents.messenger-changed" && details.risk === "accepted");
+    expect(event).toMatchObject({ actor: admin });
+    expect((await call(admin, "POST", `/${id}/connect`, { revision: messengers.channel(id)!.revision, fields: {} })).status).toBe(400);
+  });
+
+  it("refuses a limit that is not a whole number it takes, instead of going by the default in silence", async () => {
+    const { call, admin, shared, messengers } = fixture({ forbidden: true }), { id } = shared("risky");
+    for (const perHour of ["ten", "0", "1.5", "-1"]) {
+      const { status, body } = await call(admin, "POST", `/${id}/connect`, { revision: 1, fields: { perHour }, accept: true });
+      expect([status, body.field], perHour).toEqual([400, "perHour"]);
+    }
+    expect(messengers.channel(id)!.on).toBe(false);
+  });
+
+  it("says which kinds need the acceptance, and each limit with its default", async () => {
+    const { call, admin } = fixture({ forbidden: true });
+    const kinds = (await call(admin, "GET", "/kinds")).body.kinds as { kind: string; risky?: true; fields: unknown[] }[];
+    expect(kinds.filter((one) => one.risky).map((one) => one.kind)).toEqual(["risky"]);
+    expect(kinds.find((one) => one.kind === "risky")!.fields).toEqual([{ name: "perHour", secret: false, optional: true, limit: { usual: 4, least: 1, looser: "over" } }]);
+  });
+
+  it("names the account, and the name verified for it, to who manages the channel alone, and says to who sees it until when it starts nothing", async () => {
+    const { call, admin, gina, desk, shared, connections, heard } = fixture({ forbidden: true }), { id } = shared("risky", { at: "unit", id: desk });
+    await call(admin, "POST", `/${id}/connect`, { revision: 1, fields: {}, accept: true });
+    await vi.waitFor(() => expect(connections.stateOf(id).is).toBe("on"));
+    expect((await call(admin, "GET", `/${id}`)).body).toMatchObject({ address: "front_desk_bot", accountName: "Acme Goods" });
+    expect((await call(gina, "GET", `/${id}`)).body).not.toHaveProperty("address");
+    expect((await call(gina, "GET", `/${id}`)).body).not.toHaveProperty("accountName");
+    expect(JSON.stringify((await call(gina, "GET", "")).body)).not.toContain("Acme Goods");
+    expect((await call(admin, "GET", `/${id}`)).body).not.toHaveProperty("limited");
+    heard[0]!.state({ is: "on", limited: { until: 5_000 } });
+    await vi.waitFor(async () => expect((await call(gina, "GET", `/${id}`)).body).toMatchObject({ limited: { until: 5_000 } }));
+    // What is owed to the service is not this: the service did not limit the account.
+    heard[0]!.state({ is: "on", limited: { until: null, why: "payment" } });
+    await vi.waitFor(async () => expect((await call(gina, "GET", `/${id}`)).body).not.toHaveProperty("limited"));
+  });
 });

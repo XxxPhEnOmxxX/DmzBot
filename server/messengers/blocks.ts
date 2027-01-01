@@ -5,6 +5,7 @@ import type { MessengerChannel } from "../identity/messengers.ts";
 import { refsWith } from "./contact-refs.ts";
 import type { MessengerDb } from "./db.ts";
 import type { ReceivedMessage } from "./intake.ts";
+import { numberOf } from "./phone.ts";
 import { openSender } from "./sender.ts";
 
 export type Why = "asked" | "admin";
@@ -41,17 +42,13 @@ export function wishOf({ text, forwarded, media, choice }: Pick<ReceivedMessage,
  * reaches, where another kind reaches it too (driver.ts). */
 export const reachOf = ({ kind, owner }: Pick<MessengerChannel, "kind" | "owner">, service: string = kind): string => (owner === null ? `org/${service}` : `own/${owner}/${service}`);
 
-/** A Brazilian mobile is written with and without the ninth digit, and whoever asked for no more is the same by both. No
- * other country's numbers are touched, nor a fixed line, which begins with 2 to 5. */
-const samePhone = (phone: string): string => phone.replace(/\D/g, "").replace(/^55([1-9]\d)([6-9]\d{7})$/, (_, area: string, rest: string) => `55${area}9${rest}`);
-
 /** `reach`: `reachOf` the channel; throws when there is no such channel. */
 export function createBlocks(store: Pick<MessengerDb, "db" | "open" | "refOf">, reach: (channel: string) => string) {
   const { db } = store;
   /** What a contact is known by: the service's id and, where it tells one, the phone. The id is another where the service
    * hides it from each account, and may change. */
   const marksOf = (ref: string, phone?: string): string[] => {
-    const digits = phone === undefined ? "" : samePhone(phone);
+    const digits = phone === undefined ? "" : numberOf(phone);
     return digits ? [ref, store.refOf("phone", digits)] : [ref];
   };
   interface Known { marks: string[]; passing: boolean }
@@ -79,6 +76,9 @@ export function createBlocks(store: Pick<MessengerDb, "db" | "open" | "refOf">, 
     const keep = db.prepare("INSERT INTO blocks (channel, ref, why, by, at) VALUES (?, ?, 'admin', ?, ?) ON CONFLICT DO NOTHING");
     return marks.map((one) => keep.run(channel, one, by, at).changes > 0)[0]!;
   }
+  /** Registered by hand, and not yet told of by the service: known by the phone alone. */
+  const registered = (channel: string, ref: string): boolean =>
+    db.prepare("SELECT 1 FROM contacts k JOIN provisional p ON p.contact = k.id WHERE k.channel = ? AND k.ref = ?").get(channel, ref) !== undefined;
   const listeners: ((wish: Wish, channel: string, contact: string | null) => void)[] = [];
   /** A listener that fails leaves the wish as it was kept. */
   const tell = (wish: Wish, channel: string, contact: string | null): void => {
@@ -87,11 +87,12 @@ export function createBlocks(store: Pick<MessengerDb, "db" | "open" | "refOf">, 
     }
   };
   /** Security: of who the service does not name, an admin's block is found by the phone too, or whoever is blocked would
-   * pass for somebody new. One it names is told by that alone, since the phone may have been another person's. */
+   * pass for somebody new: so also of who was registered by their phone. One it names is told by that alone, since the
+   * phone may have been another person's. */
   const standingOf = (channel: string, { marks: [ref, phone], marks, passing }: Known): Standing => {
     const asked = askedAt(channel, marks);
     if (isBlocked(channel, ref)) return { asked, admin: true };
-    return passing && isBlocked(channel, phone) ? { asked, admin: true, byPhone: true } : { asked, admin: false };
+    return (passing || registered(channel, ref!)) && isBlocked(channel, phone) ? { asked, admin: true, byPhone: true } : { asked, admin: false };
   };
 
   /** When the last thing they wrote was received, on the clock a "stop" is kept by. */

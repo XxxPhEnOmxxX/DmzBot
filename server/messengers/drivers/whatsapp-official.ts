@@ -7,6 +7,7 @@ import type { SafeFetch } from "../../safe-fetch.ts";
 import type { ConnectionState, DriverContext, MediaSink, MessengerConnection, MessengerDriver, RefusedBecause } from "../driver.ts";
 import { askLess, badToken, createWhatsAppOfficialApi, punished, unknownThing, unregistered, WhatsAppCallError, type Answer, type WhatsAppOfficialApi } from "./whatsapp-official-api.ts";
 import { FILE, newsOf } from "./whatsapp-official-news.ts";
+import { createByPhone } from "./whatsapp-official-phones.ts";
 import { createSending, SEND_TIMES, WHATSAPP_OFFICIAL } from "./whatsapp-official-send.ts";
 
 const HOUR = 60 * 60_000;
@@ -38,7 +39,7 @@ const calls: NonNullable<MessengerDriver["calls"]> = {
   },
 };
 
-interface NumberNow { display_phone_number?: unknown; status?: unknown; webhook_configuration?: { phone_number?: unknown; whatsapp_business_account?: unknown; application?: unknown } }
+interface NumberNow { display_phone_number?: unknown; verified_name?: unknown; status?: unknown; webhook_configuration?: { phone_number?: unknown; whatsapp_business_account?: unknown; application?: unknown } }
 /** Where the calls of a number go: by its own address, or else by the account's, or else by the app's. */
 const placesOf = ({ webhook_configuration: at }: NumberNow) => {
   const [number, account, app] = [at?.phone_number, at?.whatsapp_business_account, at?.application].map((url) => (typeof url === "string" && url ? url : null));
@@ -51,7 +52,8 @@ const taken = (now: NumberNow, ours: NonNullable<DriverContext["call"]>["ours"])
 };
 const LIMITED = ["RESTRICTED", "RATE_LIMITED"], OUT = ["DISCONNECTED", "PENDING"];
 const stateOf = ({ status }: NumberNow): ConnectionState => (LIMITED.includes(String(status)) ? { is: "on", limited: { until: null } } : { is: "on" });
-const readNumber = (api: WhatsAppOfficialApi, id: string) => api.call<NumberNow>("GET", id, { fields: "display_phone_number,status,webhook_configuration" });
+const readNumber = (api: WhatsAppOfficialApi, id: string) => api.call<NumberNow>("GET", id, { fields: "display_phone_number,verified_name,status,webhook_configuration" });
+const verifiedName = ({ verified_name: name }: NumberNow): string => (typeof name === "string" ? name : "");
 const point = (api: WhatsAppOfficialApi, id: string, url: string, token?: string) =>
   api.call("POST", id, { webhook_configuration: { override_callback_uri: url, ...(token === undefined ? {} : { verify_token: token }) } });
 
@@ -118,6 +120,7 @@ export function createWhatsAppOfficial({ fetch, ...given }: { fetch: SafeFetch; 
       if (places.number !== call.url) took("point", await point(api, phoneNumberId, call.url, call.token));
       const phone = String(now.display_phone_number ?? "").replace(/\D/g, "");
       if (PHONE.test(phone)) context.address(phone);
+      context.accountName(verifiedName(now));
       last = stateOf(now);
     } catch (error) { finish(); throw error; }
     context.state(last);
@@ -137,6 +140,7 @@ export function createWhatsAppOfficial({ fetch, ...given }: { fetch: SafeFetch; 
         return say(badToken(answer) || unknownThing(answer) ? { is: "refused", why: "credentials" } : unregistered(answer) ? { is: "refused", why: "signed-out" } : punished(answer) ? { is: "on", limited: { until: null } } : { is: "down" });
       }
       const now = answer.result;
+      context.accountName(verifiedName(now));
       if (now.status === "BANNED") return say({ is: "refused", why: "banned" });
       if (taken(now, call!.ours)) return say({ is: "refused", why: "in-use" });
       if (OUT.includes(String(now.status))) return say({ is: "refused", why: "signed-out" });
@@ -151,17 +155,23 @@ export function createWhatsAppOfficial({ fetch, ...given }: { fetch: SafeFetch; 
     };
     later();
 
-    const sending = createSending({ api, sends, phoneNumberId, accountId, stop: stop.signal, times, account: say, notDelivered: (id, why) => context.notDelivered(id, why) });
+    const phones = createByPhone(context.session);
+    const sending = createSending({ toPhone: phones.sent, api, sends, phoneNumberId, accountId, stop: stop.signal, times, account: say, notDelivered: (id, why) => context.notDelivered(id, why) });
 
     /** Stores what a call brought, one by one. What fails leaves the rest for when the service calls again: what is
      * already stored is known by its id. */
     async function bring(body: Buffer): Promise<void> {
       let said: unknown;
       try { said = JSON.parse(body.toString("utf8")); } catch { return console.warn(`channels: a call of the service could not be read (${context.channel.id})`); }
-      const { incoming, settled, unread } = newsOf(said, phoneNumberId, Date.now());
+      const news = newsOf(said, phoneNumberId, Date.now()), { incoming, settled, unread } = news;
       if (unread.length) console.warn(`channels: the service brought what could not be taken in (${context.channel.id}): ${[...new Set(unread)].join(", ")}`);
       // First, for a message may be waiting for it. Said again when the call is repeated, it changes nothing.
       for (const one of settled) sending.settled(one);
+      for (const { change, kept } of phones.known(news)) {
+        stop.signal.throwIfAborted();
+        await context.receive(change);
+        kept();
+      }
       for (const message of incoming) {
         stop.signal.throwIfAborted();
         await context.receive(message);
@@ -188,6 +198,7 @@ export function createWhatsAppOfficial({ fetch, ...given }: { fetch: SafeFetch; 
 
     return {
       send: sending.send,
+      byPhone: (phone) => ({ id: phone, conversation: phone }),
       show: sending.show,
       templates: sending.templates,
       media,

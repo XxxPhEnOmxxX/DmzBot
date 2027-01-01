@@ -13,6 +13,7 @@ import { createSimulated, type SimulatedNews } from "./drivers/simulated.ts";
 import type { Standing } from "./group-intake.ts";
 import { createIntake, type Received } from "./intake.ts";
 import { createSupervisor } from "./supervisor.ts";
+import { numberOf } from "./phone.ts";
 
 const ends: (() => Promise<void> | void)[] = [];
 afterEach(async () => { for (const end of ends.splice(0).reverse()) await end(); vi.restoreAllMocks(); });
@@ -155,7 +156,7 @@ describe("a group the bot is in", () => {
 
   it("keeps nothing of who comes by the phone alone, when an admin blocked whoever has it", async () => {
     const box = await fixture(() => active("acts"));
-    box.store.db.prepare("INSERT INTO blocks (channel, ref, why, by, at) VALUES ('c', ?, 'admin', NULL, 1)").run(box.store.refOf("phone", EVE.phone.replace(/\D/g, "")));
+    box.store.db.prepare("INSERT INTO blocks (channel, ref, why, by, at) VALUES ('c', ?, 'admin', NULL, 1)").run(box.store.refOf("phone", numberOf(EVE.phone)));
     await box.writes({ text: "the planted line", mentioned: true, from: { id: "day-1", passing: true, phone: EVE.phone } } as object);
     await box.writes({ text: "from who has it now", from: { id: "someone", phone: EVE.phone } } as object);
     expect(box.kept()).toMatchObject([{ text: "from who has it now" }]);

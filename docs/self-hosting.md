@@ -597,6 +597,17 @@ things:
 Set `DMZ_WEBHOOK_PUBLIC_URL=https://your.domain` too, so hook URLs are shown
 with the public address.
 
+### A messaging channel that calls this server
+
+WhatsApp through Meta's official API is not offered yet: it is waiting for a
+proof with a real number. Once it is, it needs `DMZ_WEBHOOK_PUBLIC_URL` with a
+public HTTPS address; without one the kind shows as unavailable. Meta calls
+`/hooks/mg_<channel>` on that address, with bodies of up to 3 MB, which anything
+in front of the server has to let through. To check the address, Meta sends the
+verification code in the query string of a `GET`, so a proxy that logs full URLs
+keeps it: mask it or keep those logs private. The code alone proves no call,
+since every `POST` must carry Meta's signature.
+
 ## Opening a desktop from another device
 
 In the browser, **Take control** turns the Computer panel's picture into the

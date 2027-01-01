@@ -204,3 +204,14 @@ it("on a narrow screen shows one column at a time, chosen by keyboard", async ()
   flushSync(() => document.querySelector<HTMLButtonElement>('[data-demand-pick="stalled"]')!.click());
   expect(column("stalled").className).not.toContain("max-md:hidden");
 });
+
+it("says on an ended one only that its person asked for no more, with nothing left to settle", async () => {
+  open = [row("s", "stalled", { reason: "asked-to-stop", who: "Ana" })];
+  closed = [row("z", "done", { reason: "asked-to-stop", who: "Bo" }), row("y", "cancelled", { reason: "asked-to-stop" })];
+  await draw();
+  await press("Show ended");
+  expect(card("s").textContent).toContain("Ana asked not to receive messages any more. Settle it some other way, or close the demand.");
+  expect(card("z").textContent).toContain("Bo asked not to receive more messages.");
+  expect(card("y").textContent).toContain("The person asked not to receive more messages.");
+  expect(card("z").textContent + card("y").textContent).not.toContain("Settle it");
+});
