@@ -1,13 +1,13 @@
 # 2026-12-27-98 — relatório
 
-WhatsApp pela API oficial da Meta. O detalhe de cada passo, com o que ficou vermelho antes e o que foi provado retirando, está no [ledger](ledger.md). Estado em 2026-12-31: **em andamento**. Tudo foi provado contra um serviço falso; nenhuma chamada foi feita à Meta, e a conexão **não é oferecida a ninguém** até a [prova real](prova-real.md) (P15), com o usuário.
+WhatsApp pela API oficial da Meta. O detalhe de cada passo, com o que ficou vermelho antes e o que foi provado retirando, está no [ledger](ledger.md). Estado em 2027-01-01: **em andamento**. Tudo foi provado contra um serviço falso; nenhuma chamada foi feita à Meta, e a conexão **não é oferecida a ninguém** até a [prova real](prova-real.md) (P15), com o usuário.
 
 ## O que foi entregue
 
 | Passo | O que ficou |
 | --- | --- |
 | P1 a P7 | contrato das conexões; porta `/hooks/mg_<canal>`; “parar” nos dois modos do WhatsApp; troca de identificador; modelos por canal; janela de 24 horas e pendência; falha depois do aceite |
-| P8 | início por ordem de uma pessoa, por modelo, com a declaração de consentimento |
+| P8 | início por modelo: por ordem de uma pessoa, com a declaração no cartão do sim; por automação, só com a declaração na autorização (grupo D, servidor). A caixa dessa declaração na tela é entrega da exec-97d, por cima desta |
 | U3 | o que perdeu a janela espera 7 dias |
 | P9 a P12 | a conexão: abrir, receber, enviar, listar e usar modelos |
 | P13 | rotas, textos e ponta a ponta |
@@ -16,9 +16,36 @@ WhatsApp pela API oficial da Meta. O detalhe de cada passo, com o que ficou verm
 
 ## O que falta
 
-- **Automação (grupo D): a completar com o grupo D.** A declaração na autorização e o início por modelo pela automação.
+- **Caixa da declaração na autorização (tela do grupo D), da exec-97d:** sem ela, a declaração só se grava pela API, e a automação não começa conversa neste modo. O código, os testes de tela e as capturas são dela; este relatório não os prova.
 - **P15, do usuário:** a prova com número real e a linha em `registry.ts`. Os pontos N1 a N7 da spec só se respondem ali.
 - **Frase no aviso do QR Code** (spec da 95), guardada para o commit que puser o tipo no registro: chave `messengers.kind.whatsapp-qr.risk`, ao fim do texto, pt “Para uma conexão autorizada, use a API oficial.” e en “For an authorized connection, use the official API.”. Decisão do Chefe por delegação de 31/12.
+
+## Critérios da spec, um a um
+
+“Automático” é teste com motor falso e serviço falso local. “Navegador” é captura tirada por agente e olhada pelo Chefe, não teste repetível nem uso pelo usuário. “Prova real” é o P15, **não rodado**.
+
+| Critério | Automático | Navegador | Só a prova real |
+| --- | --- | --- | --- |
+| 1. os três exemplos de ponta a ponta | `server/messenger-whatsapp-official.e2e.test.ts`: modelo com dois campos e conversa livre depois da resposta; pergunta guardada pela janela e entregue com três botões; o que chegou durante o reinício num turno só | não se aplica | os mesmos fluxos com a Meta |
+| 2. bateria comum sem exceção | `drivers/whatsapp-official-contract.test.ts` (os casos de grupo são pulados: a conexão declara que não tem grupo) | não se aplica | — |
+| 3. núcleo não cita WhatsApp nem Meta | `messengers/core.guard.test.ts` | não se aplica | — |
+| 4. chamada sem assinatura não grava nem abre turno, e a resposta não revela o canal | `messengers/calls.test.ts`; `drivers/whatsapp-official.test.ts`; ponta a ponta, “takes nothing that is not signed” | não se aplica | a assinatura que a Meta de fato manda, e a verificação do endereço |
+| 5. morte do servidor: nada perdido nem dobrado | `messengers/calls-crash.test.ts`; ponta a ponta, morte entre ler e gravar. **Exceção aceita:** morrendo entre enviar e saber, a resposta sai uma vez a mais | não se aplica | quanto a Meta espera e repete (N6) |
+| 6. fora da janela, nenhum texto livre chega à Meta | `messengers/outbox-window.test.ts`, `reply-window.test.ts`; ponta a ponta, resposta guardada pela janela | não se aplica | o erro 131047 real, e se reação abre a janela (N3) |
+| 7. segredos fora de log, disco, auditoria e backup | ponta a ponta: token, chave, PIN, código e telefone não ficam em claro no disco; token, chave, código e telefone não aparecem em log, auditoria nem backup. **O PIN não é procurado no log, e argumento de processo não tem teste** | o código de verificação aparece só a quem administra (capturas) | o que um proxy na frente registra do código na query do GET |
+
+Outras provas da spec:
+
+| O quê | Automático | Navegador | Só a prova real |
+| --- | --- | --- | --- |
+| modelos: listar, ligar, recusar o que mudou, está pausado ou não serve | `messengers/templates.test.ts`, `operations.test.ts`, `drivers/whatsapp-official-templates.test.ts`, `src/components/studio/channels/ChannelTemplates.dom.test.ts` | capturas do P14 (lista, ligar) | formato real da lista de modelos |
+| início por modelo, por ordem e por automação; sem declaração, nada sai | `server/messenger-template.e2e.test.ts` (canal simulado), `host/messenger-automation-start.test.ts`, `host/mandate.test.ts` | caixa na autorização: capturas da exec-97d (desmarcada, marcada, fonte indisponível e falha; dois temas, 1440 e 390), sobre a branch dela; código e testes de tela **não provados aqui** | — |
+| conectar: passos, endereço, código, nome verificado e número | `src/components/studio/channels/ConnectSteps.dom.test.ts`, `routes/messengers.test.ts`, `messengers/supervisor.test.ts` | capturas do P14 (conexão, resultado), duas larguras e dois temas | o que a Meta devolve de verdade; número de outro sistema |
+| número sem consulta, cadastro pelo telefone, bloqueio e “parar” pelo número | `messengers/operations.test.ts`, `who.test.ts`, `blocks.test.ts`, `rename.test.ts`, `host/messenger-recipient.test.ts` | capturas do cadastro de contato | a Meta não ter consulta por telefone (N2); prefixos do Brasil e do México |
+| tabela de erros, repetição, troca de identificador | `drivers/whatsapp-official-send.test.ts`, `whatsapp-official-news.test.ts`, `messengers/rename.test.ts` | não se aplica | os códigos reais, o formato do identificador, arquivo e voz (N4, N5, N7), o link `wa.me` (N1) |
+| porta do Caddy cobre `mg_` | `scripts/testing/deploy-caddyfile.test.ts` | não se aplica | o filtro na frente deixar passar 3 MB |
+
+Rodado em 2027-01-01, sobre o código de `dd011f6c5a`: os arquivos acima de `server/`, `src/` e `scripts/` (lote de unitários e e2e da entrega e o de `server/messengers/drivers/`). **Não rodados:** a suíte inteira, typecheck e lint inteiros, Actions, gate, teclado e leitor de tela das telas novas, a prova real.
 
 ## Decisões
 
@@ -76,6 +103,10 @@ As decisões 9 a 30 do preparo não tinham resposta do usuário. O Chefe as deci
 
 ## Limites
 
+- Mensagem já aceita e agendada sai mesmo que a declaração ou a autorização seja retirada depois: a conferência é no início.
+- Autorização gravada antes desta entrega não tem a declaração e passa a ser recusada no canal de modelos.
+- O nome digitado por quem administra nunca aparece como “informado por quem pediu a mensagem”. Contato guardado antes disso (marca antiga, `said: true`) não mostra a linha; não há instalação em produção.
+- Fonte por evento compara os algarismos do número como vieram: com e sem o nono dígito é recusado (fecha, não abre).
 - Quem escreve sem telefone (nome de usuário) não se liga ao contato cadastrado.
 - Um número “9” seguido de 1 a 5 não casa com a forma sem o 9.
 - O número aparece sem formatação (não há formatador de telefone no produto).

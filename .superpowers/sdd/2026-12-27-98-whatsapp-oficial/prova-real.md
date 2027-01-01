@@ -4,14 +4,14 @@ Um ensaio com um número de verdade, só para teste. Tudo já foi provado contra
 
 ## Antes de começar
 
-Estado em 2026-12-31. Cada item se confere de novo na hora.
+Estado em 2027-01-01. Cada item se confere de novo na hora.
 
 ### O que falta no produto
 
 | Falta | Sem ele |
 | --- | --- |
 | Linha do canal em `server/messengers/registry.ts`, que só entra na versão da prova | o tipo não aparece, e um teste falha se entrar antes |
-| P8, parte da automação (grupo D): a declaração de consentimento na autorização e o início por modelo | a automação não escreve primeiro neste modo; a ordem de uma pessoa escreve |
+| A caixa da declaração de consentimento na autorização da automação (tela do grupo D) | a automação não escreve primeiro neste modo, salvo com a declaração gravada pela API; a ordem de uma pessoa escreve |
 
 Rotas, endereço e código de verificação, telas de conectar e de modelos, resultado da conexão, cadastro de contato e “Mandar de novo” já estão prontos.
 
