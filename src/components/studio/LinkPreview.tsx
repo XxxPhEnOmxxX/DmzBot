@@ -43,10 +43,9 @@ export function LinkPreview({ mayAsk, ...props }: Words & { mayAsk?: boolean }) 
  * card where this person may turn it on. */
 function CannotSend({ bot, from, onCancel }: { bot: string; from: string; onCancel: () => void }) {
   const listed = useStoreSelector((state) => state.bots.some((one) => one.id === bot));
-  return <p data-link-cannot-send className="mt-2 flex flex-wrap items-center gap-x-2 text-[13px] leading-[18px] text-ink-secondary">
-    <CircleAlert size={14} aria-hidden className="shrink-0 text-warning" />
-    <span className="min-w-0 break-words">{t("studio.link.noTeamwork", { from, connection: t("botAccess.capabilities.teamwork") })}</span>
-    {listed && <Connect bot={bot} onCancel={onCancel} />}
+  return <p data-link-cannot-send className="mt-2 flex items-start gap-x-2 text-[13px] leading-[18px] text-ink-secondary">
+    <CircleAlert size={14} aria-hidden className="mt-0.5 shrink-0 text-warning" />
+    <span className="min-w-0 break-words">{t("studio.link.noTeamwork", { from, connection: t("botAccess.capabilities.teamwork") })}{listed && <Connect bot={bot} onCancel={onCancel} />}</span>
   </p>;
 }
 
@@ -54,7 +53,7 @@ function Connect({ bot, onCancel }: { bot: string; onCancel: () => void }) {
   const { answer } = useBotConnections(bot, true, ""), dispatch = useStoreDispatch();
   // Unread (or refused to who does not configure the bot) offers nothing.
   if (!answer || answer === "failed" || !answer.items.some(({ id, can }) => id === "teamwork" && can)) return null;
-  return <button type="button" onClick={() => { openBotSettings(dispatch, "access", { botId: bot, page: "connections" }); onCancel(); }} className="relative rounded-sm font-medium text-accent-text hover:underline touch:before:absolute touch:before:-inset-3">{t("studio.link.connect")}</button>;
+  return <button type="button" onClick={() => { openBotSettings(dispatch, "access", { botId: bot, page: "connections" }); onCancel(); }} className="relative ml-2 rounded-sm font-medium text-accent-text hover:underline touch:before:absolute touch:before:-inset-3">{t("studio.link.connect")}</button>;
 }
 
 function Administered({ from, to, operation, preview, error, sending, onTerms, onApply, onCancel, children }: Words & { children?: ReactNode }) {
