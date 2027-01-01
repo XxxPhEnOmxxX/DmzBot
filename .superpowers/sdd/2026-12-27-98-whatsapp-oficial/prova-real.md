@@ -11,7 +11,6 @@ Estado em 2027-01-01. Cada item se confere de novo na hora.
 | Falta | Sem ele |
 | --- | --- |
 | Linha do canal em `server/messengers/registry.ts`, que só entra na versão da prova | o tipo não aparece, e um teste falha se entrar antes |
-| A caixa da declaração de consentimento na autorização da automação (tela do grupo D) | a automação não escreve primeiro neste modo, salvo com a declaração gravada pela API; a ordem de uma pessoa escreve |
 
 Rotas, endereço e código de verificação, telas de conectar e de modelos, resultado da conexão, cadastro de contato e “Mandar de novo” já estão prontos.
 
